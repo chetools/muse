@@ -777,6 +777,133 @@ pre-v69 behaviour (tests/wall_regression_v69.py
 covers the reconciler's correction of a tile stranded
 with no legacy flags, the zoom round-trip fraction
 restore, and the proxy wiring and size effect).
+v70 (2026-11-28, the workflow-review decisions): the Packages
+page is read-only - packages are listed and shown with their
+full text, and the student link is built from the package
+record (no course information is typed); creating versions
+and every lifecycle step go through pkg_admin.mjs only. The
+YouTube acoustic similarity is display only: the 0.85
+threshold, its Setup setting, the flag and the grade-blanking
+are removed, and final grades pre-fill for every submission
+whose integrity verifies (a similarity that was not computed
+shows as a dash). Injection flags are the grader's: the app
+displays the flags carried in the submission package
+(audit.py reads them from its verification section) and no
+longer scans transcripts itself. The check schema rises to
+8: the cross-check result no longer carries a threshold or a
+verdict, so stored checks are re-done once.
+v71 (2026-11-28): the download log collapses a target's
+unchanged skips into one summary line. Before v71 every
+pre-fetch skip (the Canvas listing matched the local
+download record, 0 bytes fetched) wrote its own Activity
+line, so an automatic pass over many assignments logged
+a line per submission and read as if every video had
+been examined, when nothing had been fetched. Now
+_DownloadLogSummary counts a target's unchanged skips as
+its records are produced, and flush() — called when the
+target is done — logs one line: "[course / assignment]
+N submissions listed, M unchanged — 0 bytes downloaded".
+Everything that actually happened keeps its individual
+line, exactly as before: a download, a not-in-format
+attempt, a rejected package, an error, and the fallback
+skip that did fetch the ZIP and matched its hash.
+Scanning, downloading and checking are unchanged.
+v72 (2026-11-28): refresh and download are one action.
+Before v72 the dashboard offered "Refresh list from
+Canvas" and "Download new / changed submissions" as two
+buttons, and a pass reported its phases separately, as
+if listing and fetching were two operations the teacher
+chose between. They are not: a pass lists, compares
+against the local record, and fetches only the
+differences, and the teacher always wants all three.
+The two buttons are now one "Check Canvas" button, which
+runs the whole pass and reports one outcome sentence —
+"Check Canvas: N new downloaded, M changed downloaded,
+K unchanged, E errors." — in the result span, in the
+Activity log, and as the automatic pass's summary. A
+download counts as changed when its watermark key was
+already in the download state when the pass began, and
+as new otherwise. The phases underneath (scan_targets,
+the watermark comparison, download_target) are untouched,
+as are the routes: the button still posts to
+/api/download, whose response gains the new/changed/
+unchanged counts and the outcome sentence itself.
+v73 (2026-11-28): a downloaded video is stale when its
+source link has changed. Before v73 the wall video of a
+submission unit was downloaded once, from the first
+submission's YouTube link, and was replaced only when
+the file was missing or its format tag had changed: a
+later attempt carrying a different video was still
+cross-checked — and played — against the first video.
+Measured on the teacher's machine: a corrected
+resubmission whose package and link were both right
+scored the earlier video's similarity (0.5458, the
+recording-1 pairing) on two successive attempts. Now
+every download records the video ID it came from
+(video-source.json, beside video-format.json); a file
+whose recorded source differs from the link it would
+be checked against — or which has no source record, as
+every pre-v73 download has not — is deleted and
+fetched again, in the automatic pass and in the resume
+scan alike, for the current attempt and for previous
+attempts alike. The check-input fingerprint gains the
+package's YouTube video ID, and a move confined to the
+video, its ID or the acoustic tooling stays an
+acoustic-side move, so a link change earns the acoustic
+re-check, not a full one, once the right video is on
+disk.
+v74 (2026-11-28): the v73 fix did not take effect in the
+pass that fetched the replacement video. The automatic
+pass runs its check stage and its video stage in
+parallel: the check stage planned its input fingerprint
+at pass start and measured the cross-check against the
+stale video still on disk, storing the old similarity
+(0.5458) again under the new link's video ID, and the
+pass's follow-up stage re-ran only packages whose stored
+cross-check was "not downloaded" (available False) — a
+measured result, however stale, was excluded, so the
+pass finished with the wrong similarity standing. The
+follow-up now owes a re-check to every package whose
+stored check no longer matches its current inputs under
+the same _check_mode decision the check stage itself
+uses, so a video replaced during the pass earns its
+acoustic re-check in that same pass, whichever way the
+parallel race fell.
+v75 (2026-11-28), from a fresh review of the whole
+workflow for stale-artefact errors — five further fixes.
+(1) A store lookup no longer falls back to the pre-v16
+bare user-id key: a surviving legacy entry was read as
+every assignment's entry for that student, so another
+assignment's check, final grade and examined mark could
+be displayed for a submission, and shipped for it in
+the Gradebook CSV. (2) The check-input fingerprint now
+hashes the package ZIP itself instead of carrying the
+download watermark's recorded hash, and a moved audio
+or ZIP input is a full-check move: before, media bytes
+replaced on disk were classified media-only while the
+watermark and HTML hash matched, the integrity check
+never re-ran, and the manual YouTube check restamped
+the stale verdict as current. (3) A download that
+installs the current attempt — the wall's attempts
+fetch and the redownload run, both scopes — works from
+a fresh Canvas listing; under the shared caches a
+resubmission inside the ten-minute TTL was downloaded
+from the older listing over the newer package already
+on disk. (4) The media signature is a full-file SHA-256:
+before, it hashed only the first and last megabyte, so
+a same-size change confined to the middle of a large
+file left the signature, and the verdict it guards,
+unchanged. (5) Cleanup now forgets the unit's
+attempt-format record and its time marks with the rest
+of its records, and a loose video's wall proxy is
+deleted with the video instead of being left behind
+as an unclaimed loose video.
+v75 (2026-11-28): the Section 2 "How this works" text
+is rewritten shorter, laid out in a responsive grid
+instead of a single 80-character column on a wide
+page, and now explains the Warnings column (injection
+flag, check error, package mismatch), which no text
+described before.
 """
 
 import argparse
@@ -809,7 +936,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-APP_VERSION = "v69"
+APP_VERSION = "v75"
 CONFIG_PATH = Path(os.environ.get("TEACHER_AUDIT_CONFIG",
                                   HERE / "config.json"))
 
@@ -820,7 +947,6 @@ DEFAULTS = {
     "grading_admin_token": "",
     "course_id": 0,
     "assignment_id": 0,
-    "acoustic_threshold": 0.85,
     "appeal_period_passed": False,
     "data_dir": "data",
 }
@@ -1101,7 +1227,6 @@ def public_status(cfg):
         "assignment_id": cfg.get("assignment_id") or 0,
         "courses_auto": not isinstance(cfg.get("course_ids"), list),
         "appeal_period_passed": bool(cfg.get("appeal_period_passed")),
-        "acoustic_threshold": cfg.get("acoustic_threshold", 0.85),
         "ffmpeg_available": bool(audit.find_ffmpeg()),
         "auto": AUTO_STATE["summary"],
         "auto_last": AUTO_STATE["last"],
@@ -1124,16 +1249,18 @@ def require_canvas(cfg):
 
 # ------------------------------------------------- HW prompt packages
 #
-# Management of the grading prompt packages held on the grading
-# Worker (HW Signing v2), from the Packages page (/packages). The
-# app proxies the Worker's admin API: the admin token is entered
-# once on that page, stored only in config.json beside this file
-# (the same treatment as the Canvas token), sent only as the
-# X-Admin-Token header to the configured Worker, and never sent
-# back to the browser — the status reports only whether one is set.
-# The Worker enforces the package lifecycle (draft -> trialled ->
-# open -> closed -> retired) and the trial gate; this layer only
-# carries the teacher's instruction and reports the Worker's answer.
+# The grading prompt packages held on the grading Worker (HW
+# Signing v2), viewed from the Packages page (/packages). The
+# page is read-only (v70): the app proxies the Worker's admin
+# API for the list and the show, and builds the student link
+# from the package record; creating versions and every
+# lifecycle step (draft -> trialled -> open -> closed ->
+# retired, with the trial gate) belong to pkg_admin.mjs only.
+# The admin token is entered once on that page, stored only in
+# config.json beside this file (the same treatment as the
+# Canvas token), sent only as the X-Admin-Token header to the
+# configured Worker, and never sent back to the browser — the
+# status reports only whether one is set.
 # Transport follows audit.py (requests when installed, else urllib,
 # with retries for connections dropped mid-body — the show response
 # carries a whole package text, so a cut body is the common case
@@ -1153,8 +1280,8 @@ class _WorkerRefused(ValueError):
     """The Worker answered with an error status. `transient_seen`
     records that an earlier attempt of the same call was dropped
     mid-connection, so the request may already have been applied —
-    the create/status wrappers use it to reconcile instead of
-    reporting a refusal the teacher's own click caused."""
+    a wrapper can reconcile instead of reporting a refusal the
+    teacher's own click caused."""
 
     def __init__(self, msg, transient_seen=False):
         super().__init__(msg)
@@ -1334,88 +1461,14 @@ def hw_package_show(cfg, pkg):
     return rec
 
 
-def hw_package_create(cfg, text, pkg_name=None):
-    """Upload package text as a new draft version. The name comes
-    from the header line, "# Prompt package (pkg: <name>)", exactly
-    as pkg_admin.mjs takes it; an explicit name is the fallback when
-    the text carries no header. The Worker assigns the version and
-    the content hash, and refuses text identical to a stored
-    version."""
-    if not isinstance(text, str) or not text.strip():
-        raise ValueError("the package text is empty")
-    name = None
-    head = "\n".join(text.split("\n")[:10])
-    m = re.search(r"pkg:\s*([A-Za-z0-9][A-Za-z0-9-]*)", head)
-    if m:
-        name = m.group(1)
-    elif pkg_name and re.fullmatch(
-            r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", str(pkg_name)):
-        name = str(pkg_name)
-    if not name:
-        raise ValueError(
-            "no package name found: the text must have a header of "
-            'the form "# Prompt package (pkg: <name>)", or a package '
-            "name must be given")
-    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    for rec in hw_packages_list(cfg):
-        if rec.get("pkg", "").rsplit(" v", 1)[0] == name \
-                and rec.get("content_sha256") == sha:
-            raise ValueError(
-                "the grading Worker refused the request (HTTP 409): "
-                "identical package text already stored")
-    try:
-        return worker_admin(cfg, "POST", "/admin/packages",
-                            {"pkg_name": name, "text": text})
-    except _WorkerRefused as e:
-        # A dropped first attempt may have stored the package before
-        # its response was cut: the retry's duplicate refusal then
-        # names our own upload. Reconcile against the list.
-        if e.transient_seen and "identical package text" in str(e):
-            for rec in hw_packages_list(cfg):
-                base_name, _, _v = rec.get("pkg", "").rpartition(" v")
-                if base_name == name \
-                        and rec.get("content_sha256") == sha:
-                    return rec
-        raise
-
-
-def hw_package_status(cfg, pkg, status, trial=None, override_reason=None):
-    body = {"status": status}
-    if trial is not None:
-        body["trial"] = trial
-    if override_reason:
-        body["override_reason"] = override_reason
-    try:
-        return worker_admin(
-            cfg, "POST",
-            "/admin/packages/" + urllib.parse.quote(str(pkg), safe="")
-            + "/status", body)
-    except _WorkerRefused as e:
-        # A dropped first attempt may have applied the change before
-        # its response was cut: the retry then meets "cannot move
-        # <target> to <target>". If the package is in fact in the
-        # target state (with the trial just recorded, for a trial),
-        # the change stands — return the record instead of the
-        # refusal.
-        if e.transient_seen and "cannot move" in str(e):
-            rec = hw_package_meta(cfg, pkg)
-            if rec.get("status") == status and (
-                    status != "trialled"
-                    or rec.get("trial") == trial):
-                return {k: rec.get(k) for k in (
-                    "pkg", "version", "content_sha256", "status",
-                    "trial", "jobs", "created_at")}
-        raise
-
-
 def hw_package_meta(cfg, pkg):
     """One package version's record without its text: status,
     content hash, trial, job counts. A one-character slice of the
     show endpoint carries the whole metadata in a small response
     (Worker 2.3.0); against an older Worker the same request
     returns the full record and the text is simply dropped here.
-    Callers that need only the metadata (the student link, the
-    status reconciliation) use this — fetching the full text to
+    Callers that need only the metadata (the student link) use
+    this — fetching the full text to
     check a hash made Build-and-verify link download the package
     twice, which on a connection that drops calls took tens of
     seconds or failed outright (teacher's report, 2026-11-09)."""
@@ -1429,18 +1482,22 @@ def hw_package_meta(cfg, pkg):
     return rec
 
 
-def hw_package_link(cfg, pkg, course, asg, page_base=None):
+def hw_package_link(cfg, pkg, course=None, asg=None, page_base=None):
     """Build the student link for an open package and verify it the
     way pkg_admin.mjs does: the record is fetched, the link is
     parsed back and every parameter recovered, and the record is
     fetched again to confirm the package is still open with the
-    same content hash. Returns {"link": ...}."""
+    same content hash. Returns {"link": ...}.
+
+    The labels need no typing (2026-11-28, decision 7): the
+    assignment label defaults to the package's base name (the
+    pkg without its " v<n>" version suffix) and the course label
+    is omitted when not supplied — the values come from the
+    package record / the selected homework, not from typed
+    course information."""
     pkg = str(pkg)
     course = str(course or "").strip()
-    asg = str(asg or "").strip()
-    if not course or not asg:
-        raise ValueError("the link needs a course label and an "
-                         "assignment label (for example CHE4061, HW5)")
+    asg = str(asg or "").strip() or pkg.rsplit(" v", 1)[0]
     base = (page_base or "").strip() or STUDENT_PAGE_BASE
     rec = hw_package_meta(cfg, pkg)
     if rec.get("status") != "open":
@@ -1450,10 +1507,11 @@ def hw_package_link(cfg, pkg, course, asg, page_base=None):
             "for an open package")
     if not rec.get("content_sha256"):
         raise ValueError(
-            f'the Worker record for "{pkg}" has no content hash')
+            f'the Worker record for "{pkg}" carries no content hash')
     params = {"w": (cfg.get("worker_base_url") or "").rstrip("/"),
-              "pkg": pkg, "ph": rec["content_sha256"],
-              "course": course, "asg": asg}
+              "pkg": pkg, "ph": rec["content_sha256"], "asg": asg}
+    if course:
+        params["course"] = course
     link = base + "?" + urllib.parse.urlencode(params)
     got = dict(urllib.parse.parse_qsl(
         urllib.parse.urlparse(link).query))
@@ -1469,7 +1527,8 @@ def hw_package_link(cfg, pkg, course, asg, page_base=None):
             "link verification failed: the Worker no longer reports "
             f'"{pkg}" as open with the same content hash; no link '
             "was issued")
-    return {"link": link, "pkg": pkg, "course": course, "asg": asg}
+    return {"link": link, "pkg": pkg, "course": course or None,
+            "asg": asg}
 
 
 # ---------------------------------------------------------------- http
@@ -1701,6 +1760,22 @@ def fetch_history_cached(cfg, course_id, assignment_id):
     return subs
 
 
+def fetch_history_fresh(cfg, course_id, assignment_id):
+    """fetch_submissions_for_history without the cache, and
+    refresh the cache with the result (v75). A download that
+    installs a package as the CURRENT attempt must work from
+    a fresh listing: under the shared cache, a resubmission
+    inside the TTL was downloaded from the older listing,
+    over the newer package a fresh pass had already fetched.
+    Previous-attempt enumeration keeps the cache
+    (fetch_history_cached); only current-attempt downloads
+    pay for the fresh walk."""
+    subs = fetch_submissions_for_history(cfg, course_id, assignment_id)
+    with _HIST_LOCK:
+        _HIST[(str(course_id), str(assignment_id))] = (time.time(), subs)
+    return subs
+
+
 def clear_history_cache():
     with _HIST_LOCK:
         _HIST.clear()
@@ -1866,15 +1941,17 @@ def roster_map_cached(cfg, course_id):
 
 
 def store_get(store, key, user_id=None):
-    """Store lookup by unit key, falling back to the pre-v16 bare
-    user_id key so grades, finals and examined marks recorded by
-    earlier versions for the previously selected assignment are
-    not lost."""
-    if key in store:
-        return store[key]
-    if user_id is not None:
-        return store.get(str(user_id))
-    return None
+    """Store lookup by unit key only (v75). Before v75 a miss
+    fell back to the pre-v16 bare user_id key, so a surviving
+    legacy entry was read as every assignment's entry for
+    that student: another assignment's check, final grade
+    and examined mark could be displayed for this one, and
+    shipped for it in the Gradebook CSV. A miss now returns
+    None; every consumer already handles an absent unit
+    entry, which is the ordinary state of an unchecked
+    submission. (The user_id argument is retained for the
+    call sites; it no longer takes part in the lookup.)"""
+    return store.get(key)
 
 
 def store_has(store, key, user_id=None):
@@ -2138,15 +2215,17 @@ def downloaded_attempt_packages(cfg):
 
 
 def suggested_final(check):
-    """The grade that stands when integrity is clean (audit v2): the
-    student's estimated grades. None when anything is flagged."""
+    """The grade that pre-fills the final-grade column (audit v2):
+    the student's estimated grades, for every submission whose
+    integrity checks verify (v70, 2026-11-28: pre-fill is not
+    held back by the YouTube similarity - it is display only,
+    and the teacher decides). None when an integrity check
+    itself fails."""
     if not check:
         return None
     if not check.get("internally_consistent"):
         return None
     if check.get("injection_suspected"):
-        return None
-    if check.get("youtube", {}).get("youtube_flag"):
         return None
     g = check.get("estimated_grades") or {}
     if "completeness" in g and "accuracy" in g:
@@ -2224,8 +2303,7 @@ def _youtube_result(cfg, pkg):
                 parsed, cfg)
         return {
             "available": False, "youtube_flag": False,
-            "passed": None, "threshold":
-                float(cfg.get("acoustic_threshold", 0.85)),
+            "passed": None,
             "similarity": None, "acoustic_configured": False,
             "reason": "no YouTube link in the package"}
     except Exception as ye:  # noqa: BLE001 - recorded, not fatal
@@ -2255,8 +2333,8 @@ def _check_one_package(cfg, pkg, base_entry):
 def _youtube_only_entry(cfg, pkg, base_entry):
     """Re-run only the acoustic cross-check of a stored entry and
     merge it (v36): the package itself is unchanged, so its
-    fingerprints, receipt verification and injection scan stand;
-    only the downloaded video or the acoustic threshold moved."""
+    fingerprints, receipt verification and injection flags stand;
+    only the downloaded video moved."""
     entry = dict(base_entry or {})
     entry["youtube"] = _youtube_result(cfg, pkg)
     entry["checked_at"] = datetime.now(timezone.utc).isoformat()
@@ -2268,24 +2346,28 @@ def _youtube_only_entry(cfg, pkg, base_entry):
 # A check result is a deterministic function of its inputs: the
 # package files (watermarked immutable — a new submission is a new
 # submitted_at / attempt / ZIP hash), the downloaded YouTube video,
-# the acoustic threshold, the grading Worker that verifies the
+# the grading Worker that verifies the
 # receipt, and the semantics of the check itself. The fingerprint
-# below records exactly those inputs: the download watermark, one
-# small content hash (the HTML file, which carries the grades,
-# critique and transcript claims), a size-and-sample signature
-# for the large media files, and the check-schema number — so
+# below records exactly those inputs: the package ZIP's own
+# SHA-256 (v75; before v75 the download watermark's recorded
+# hash stood here, so a ZIP replaced on disk left the
+# fingerprint unchanged), one small content hash (the HTML
+# file, which carries the grades, critique and transcript
+# claims), a size-and-full-hash signature for the large media
+# files, and the check-schema number — so
 # deciding that a package can be skipped costs little next to
 # the check itself (hash recomputation, a Worker round trip and
-# two Chromaprint fingerprints). Detection bound: the media
-# files are guarded by size and a hash of their first and last
-# megabyte; an edit that preserves the size and both sampled
-# regions is not detected. The package's own content is pinned
-# exactly by the watermark and HTML hashes; the sample signature
-# guards the downloaded video, which has no content hash, and
-# survives the files being copied, which a modification-time
-# signature did not (v38; before v38 the media signature was
-# size and modification time, and the fingerprint recorded the
-# app version in place of the check schema).
+# two Chromaprint fingerprints). The media files are guarded
+# by a SHA-256 of every byte (v75; before v75 the signature
+# hashed only the first and last megabyte, so an edit that
+# preserved the size and both sampled regions — a spliced
+# middle segment of the downloaded video, the middle of an
+# audio-form package's WAV — was not detected). The content
+# signatures survive the files being copied, which a
+# modification-time signature did not (v38; before v38 the
+# media signature was size and modification time, and the
+# fingerprint recorded the app version in place of the
+# check schema).
 
 # Raised only when a change alters what a check computes or
 # what its result means — never for a release as such. A stored
@@ -2322,26 +2404,31 @@ def _youtube_only_entry(cfg, pkg, base_entry):
 # one, so a stored check computed over a stray audio file
 # beside a fingerprint package predates the correction.
 # Both are re-done once.
-CHECK_SCHEMA = 7
+# Schema 8 (v70): the YouTube cross-check is display only - its
+# result carries no threshold and no verdict (youtube_flag and
+# content_flag are always False; passed records only that a
+# comparison was measured) - so stored checks written under
+# the flag meanings are re-done once.
+CHECK_SCHEMA = 8
 
-_SAMPLE_BYTES = 1024 * 1024
+_HASH_BLOCK_BYTES = 1024 * 1024
 
 
 def _media_sig(path):
-    """[size, sample SHA-256] of one file, or None when it is
-    absent. The sample is the first _SAMPLE_BYTES and, when the
-    file is larger, the last _SAMPLE_BYTES; a file no larger
-    than the sample is hashed whole."""
+    """[size, full SHA-256] of one file, or None when it is
+    absent. The hash covers every byte, read in blocks (v75;
+    before v75 it covered only the first and last megabyte,
+    so a same-size change confined to the middle of a file
+    over 2 MiB left the signature — and the stored verdict
+    it guards — unchanged)."""
     try:
         p = Path(path)
         size = p.stat().st_size
         h = hashlib.sha256()
         with p.open("rb") as f:
-            head = f.read(_SAMPLE_BYTES)
-            h.update(head)
-            if size > len(head):
-                f.seek(max(len(head), size - _SAMPLE_BYTES))
-                h.update(f.read())
+            for block in iter(lambda: f.read(_HASH_BLOCK_BYTES),
+                              b""):
+                h.update(block)
     except OSError:
         return None
     return [size, h.hexdigest()]
@@ -2349,30 +2436,46 @@ def _media_sig(path):
 
 def _package_check_inputs(cfg, pkg, dl_state):
     """The fingerprint of everything one package's stored check
-    depends on (v36)."""
+    depends on (v36). (The dl_state argument is retained for
+    the call sites; the download watermark is no longer a
+    check input — v75.)"""
     folder = Path(pkg["html_path"]).parent
     zip_path = pkg.get("zip_path") or str(folder / "package.zip")
-    wkey = None
-    if pkg.get("course_id") and pkg.get("assignment_id"):
-        wkey = (f"{pkg['course_id']}:{pkg['assignment_id']}"
-                f":{pkg['user_id']}")
-        if pkg.get("is_attempt"):
-            wkey += f":attempt-{pkg['attempt_no']}"
-    mark = dl_state.get(wkey) if wkey else None
-    if mark is None:
-        # Flat legacy layout: the watermark key is the bare user id.
-        mark = dl_state.get(str(pkg["user_id"])) or {}
+    # v75: the ZIP's own hash, computed from package.zip on
+    # disk. Before v75 this input was the download watermark's
+    # recorded zip_sha256, so a package.zip replaced on disk
+    # (a manual swap, a backup restore, a sync tool's
+    # reconciliation) left the fingerprint unchanged while
+    # the bytes it named changed, and the stored check stood
+    # for a package that was never hashed.
+    try:
+        zip_sha = audit.sha256_file(zip_path)
+    except OSError:
+        zip_sha = None
     try:
         html_sha = audit.sha256_file(pkg["html_path"])
     except OSError:
         html_sha = None
+    # v73: the package's YouTube video ID. Before v73 the
+    # fingerprint pinned the downloaded video file but not
+    # the link the package carries, so a stored check could
+    # stand — or re-run — against a video fetched for a
+    # different link without any input recording the change.
+    video_id = None
+    try:
+        parsed = audit.parse_package(
+            Path(pkg["html_path"]).read_text(encoding="utf-8"))
+        video_id = audit.youtube_video_id(
+            (parsed.get("verification") or {}).get("youtube_link"))
+    except Exception:  # noqa: BLE001 - the ID is one input among many
+        video_id = None
     return {
-        "zip_sha256": mark.get("zip_sha256"),
+        "zip_sha256": zip_sha,
         "audio": _media_sig(pkg["audio_path"]),
         "html_sha256": html_sha,
         "zip": _media_sig(zip_path),
         "video": _media_sig(_video_file_for(cfg, pkg)),
-        "threshold": float(cfg.get("acoustic_threshold", 0.85)),
+        "video_id": video_id,
         "worker": cfg.get("worker_base_url"),
         "check_schema": CHECK_SCHEMA,
         # v64: the app-check era. A stored fingerprint written
@@ -2417,24 +2520,50 @@ def _acoustic_degraded(existing):
         and yt.get("similarity") is None
 
 
+def _sig_current_form(sig):
+    """True when a stored media signature is in the current
+    [size, hex-digest] form. A signature in an older form —
+    the pre-v38 size-and-modification-time pair — differs
+    from a current signature in form, not necessarily in
+    content; _classify_check_diff judges such a move by the
+    package's content hashes instead."""
+    return isinstance(sig, (list, tuple)) and len(sig) == 2 \
+        and isinstance(sig[1], str) and len(sig[1]) == 64 \
+        and all(c in "0123456789abcdef" for c in sig[1])
+
+
 def _classify_check_diff(stored, current):
     """The one classification of how a stored check's inputs
     differ from the current inputs (v62): returns (diff,
     media_only, acoustic_side). diff is the set of input keys
     that moved, with a pre-v38 fingerprint's missing check-schema
     entry set aside (not a moved input). media_only is True when
-    the moved keys are only media signatures (audio / zip /
-    video) while the stored ZIP watermark and HTML hash still
-    pin the same package content. acoustic_side is True when the
-    move can affect only the acoustic part: media_only, or a
-    move confined to the video, the threshold or the acoustic
-    tooling. A missing app-check-era entry in a pre-v64
+    the moved keys are only media signatures while the ZIP's
+    own hash and the HTML hash still pin the same package
+    content, and the move is either confined to the video or
+    a signature-form move (every moved stored signature
+    predates the current form — the v38 migration case).
+    acoustic_side is True when the move can affect only the
+    acoustic part: media_only, or a move confined to the video
+    or the acoustic tooling. A missing app-check-era entry in a pre-v64
     fingerprint is likewise acoustic-side only (v64): it is
     set aside from diff and reported through acoustic_side,
     so _check_mode can owe a degraded pre-v64 result its one
     re-check without a full check. Both _check_mode and the
     /api/youtube-check fingerprint refresh judge differences
-    through this one implementation."""
+    through this one implementation.
+
+    v75: before v75 any move confined to the media
+    signatures (audio / zip / video) was media_only while
+    the watermark and HTML hash matched, so media bytes
+    replaced on disk — the audio or the ZIP itself — earned
+    at most the acoustic re-check, and usually none: the
+    stored integrity verdict stood for bytes that were
+    never hashed against the signed bundle. A current-form
+    signature that moved now means the bytes moved, and an
+    audio or ZIP move is a full-check move, never
+    media-only; only a video-only move, or the legacy
+    signature-form move above, remains media-only."""
     diff = {k for k in current if stored.get(k) != current.get(k)}
     if "check_schema" in diff and "check_schema" not in stored:
         diff.discard("check_schema")
@@ -2445,13 +2574,17 @@ def _classify_check_diff(stored, current):
     era_only = "app_check_era" in diff and "app_check_era" not in stored
     if era_only:
         diff.discard("app_check_era")
+    moved_media = diff & {"audio", "zip", "video"}
+    form_only = bool(moved_media) and all(
+        not _sig_current_form(stored.get(k)) for k in moved_media)
     media_only = bool(
         diff and diff <= {"audio", "zip", "video"}
         and stored.get("zip_sha256")
         and stored.get("zip_sha256") == current.get("zip_sha256")
-        and stored.get("html_sha256") == current.get("html_sha256"))
+        and stored.get("html_sha256") == current.get("html_sha256")
+        and (form_only or diff <= {"video"}))
     acoustic_side = bool(
-        media_only or diff <= {"video", "threshold", "acoustic_tool"}
+        media_only or diff <= {"video", "video_id", "acoustic_tool"}
         or (era_only and not diff))
     return diff, media_only, acoustic_side
 
@@ -2501,7 +2634,19 @@ def _check_mode(existing, inputs, force):
     and a result that measured is not re-run for the era
     alone. The re-check stores the era, so it is not owed
     again: this is the v37 rule (no per-pass retrying) with
-    one more trigger, not an exception to it."""
+    one more trigger, not an exception to it.
+
+    v75: the fingerprint's zip_sha256 is the package ZIP's
+    own hash, and the media signatures are full-file hashes
+    (see _package_check_inputs and _media_sig). A stored
+    fingerprint written before v75 therefore differs in the
+    era entry and earns its one full check on the upgrade,
+    as at every version rise. Within v75, a moved audio or
+    ZIP input is a full-check move (see _classify_check_diff):
+    before v75 such a move was classified media-only while
+    the download watermark and HTML hash matched, so media
+    bytes replaced on disk never re-ran the integrity check
+    and the stored verdict stood for unmeasured bytes."""
     if force:
         return "full"
     if existing is None or existing.get("error"):
@@ -2522,7 +2667,7 @@ def _check_mode(existing, inputs, force):
         return None
     if media_only:
         return "youtube" if "video" in diff else None
-    if diff <= {"video", "threshold", "acoustic_tool"}:
+    if diff <= {"video", "video_id", "acoustic_tool"}:
         if diff == {"acoustic_tool"} \
                 and not _acoustic_degraded(existing):
             return None
@@ -2536,9 +2681,9 @@ def run_checks(cfg, force=False, only_keys=None, stats=None):
     "check_inputs" fingerprint still matches its inputs is skipped
     — its result is a deterministic function of those inputs, so
     re-running could only reproduce it. A package owed only an
-    acoustic update (its video arrived or changed, the
-    threshold moved, or — for a result that never measured —
-    the acoustic tooling changed) gets that part alone. Everything else — no
+    acoustic update (its video arrived or changed, or — for
+    a result that never measured — the acoustic tooling
+    changed) gets that part alone. Everything else — no
     stored check, an error entry, a changed package, a pre-v36
     entry with no fingerprint, or force — gets the full check.
     only_keys, when given, restricts the run to those store keys
@@ -2640,10 +2785,8 @@ def run_checks(cfg, force=False, only_keys=None, stats=None):
         else:
             verdict = "clean" if entry.get("internally_consistent") \
                 else "FLAGGED"
-            if (entry.get("youtube") or {}).get("youtube_flag"):
-                verdict = "FLAGGED (YouTube acoustic mismatch)"
-            elif (entry.get("youtube") or {}).get("passed"):
-                verdict += ", YouTube acoustic match"
+            if (entry.get("youtube") or {}).get("passed"):
+                verdict += ", YouTube similarity measured"
             kind = "acoustic re-check" if mode == "youtube" \
                 else "integrity check"
             log_activity("check", f"{kind} done — {label} ({verdict})")
@@ -2704,6 +2847,109 @@ def _log_download_record(rec):
         log_activity("download", f"submission downloaded — {name}{where}")
 
 
+def _is_unchanged_skip(rec):
+    """True when a download record is a pre-fetch skip: the
+    Canvas listing matched the local download record and no
+    bytes were fetched (the v32 skip rule, decided from the
+    listing alone). The other kinds _log_download_record
+    renders — a download, a not-in-format attempt, a
+    rejected package, an error, and the fallback skip that
+    did fetch the ZIP and matched its hash — are not
+    unchanged skips and keep their individual lines."""
+    return (bool(rec.get("skipped"))
+            and not rec.get("fetched_bytes")
+            and not rec.get("rejected")
+            and not rec.get("not_in_format")
+            and "error" not in rec)
+
+
+class _DownloadLogSummary:
+    """v71: one download target's Activity log. Records are
+    fed in as the target's download produces them; a record
+    for something that actually happened is logged at once
+    by _log_download_record, exactly as before, while an
+    unchanged skip is only counted. flush(), called when
+    the target is done, emits the counted skips as one
+    summary line, so a pass over many assignments no longer
+    writes a line per unchanged submission."""
+
+    def __init__(self, label):
+        self._label = label
+        self.listed = 0
+        self.unchanged = 0
+
+    def record(self, rec):
+        rec = {**rec, "target_label": self._label}
+        self.listed += 1
+        if _is_unchanged_skip(rec):
+            self.unchanged += 1
+            return
+        _log_download_record(rec)
+
+    def flush(self):
+        if self.unchanged:
+            log_activity(
+                "download",
+                f"[{self._label}] {self.listed} submissions "
+                f"listed, {self.unchanged} unchanged — "
+                "0 bytes downloaded")
+
+
+def _download_state_keys(cfg):
+    """The watermark keys in the download state, as a set:
+    "<course_id>:<assignment_id>:<user_id>" (plus
+    ":attempt-<n>" for earlier attempts). Read before a
+    pass begins, it is what tells a download of a package
+    the app already knew about (changed) from a first
+    download (new)."""
+    state = read_json_file(
+        audit.data_dir(cfg) / "download-state.json", {})
+    return set(state) if isinstance(state, dict) else set()
+
+
+def _classify_download_records(records, known_keys, key_prefix):
+    """v72: one pass's outcome totals from its download
+    records. A record carrying an error counts as an
+    error; an unchanged skip (v71's _is_unchanged_skip,
+    and the fallback skip whose fetched ZIP matched the
+    local record by hash) counts as unchanged; a download
+    counts as changed when its watermark key —
+    "<key_prefix>:<user_id>" — was already in known_keys
+    when the pass began, and as new otherwise. Records
+    for attempts that are not packages (not_in_format)
+    and packages already on record as rejected count in
+    none of the four totals; each keeps its individual
+    log line, as before."""
+    counts = {"new": 0, "changed": 0, "unchanged": 0, "errors": 0}
+    for rec in records:
+        if "error" in rec:
+            counts["errors"] += 1
+        elif _is_unchanged_skip(rec):
+            counts["unchanged"] += 1
+        elif rec.get("skipped"):
+            if not rec.get("rejected"):
+                counts["unchanged"] += 1
+        elif rec.get("not_in_format"):
+            continue
+        elif key_prefix is not None and \
+                f"{key_prefix}:{rec.get('user_id')}" in known_keys:
+            counts["changed"] += 1
+        else:
+            counts["new"] += 1
+    return counts
+
+
+def _check_canvas_line(counts):
+    """v72: the one outcome sentence of a Check Canvas
+    pass, stated the same way in the dashboard result
+    span, the Activity log and the automatic pass's
+    summary."""
+    return (f"Check Canvas: {counts['new']} new downloaded, "
+            f"{counts['changed']} changed downloaded, "
+            f"{counts['unchanged']} unchanged, "
+            f"{counts['errors']} errors.")
+
+
 def download_target(cfg, target, force=False):
     """Download the packages of one scanned assignment into its own
     nested folder, watermarked under its own key prefix. Records are
@@ -2711,9 +2957,7 @@ def download_target(cfg, target, force=False):
     cid, aid = target["course_id"], target["assignment_id"]
     label = f"{target.get('course_name')} / {target.get('assignment_name')}"
 
-    def progress(rec):
-        _log_download_record({**rec, "target_label": label})
-
+    agg = _DownloadLogSummary(label)
     subs = fetch_submissions_for(cfg, cid, aid)
     with _SCAN_LOCK:
         _SCAN["subs"][(cid, aid)] = subs
@@ -2721,8 +2965,9 @@ def download_target(cfg, target, force=False):
         cfg,
         fetch_submissions_fn=lambda c: subs,
         fetch_bytes_fn=fetch_bytes_web, force=force,
-        progress_fn=progress, subdir=f"{cid}/{aid}",
+        progress_fn=agg.record, subdir=f"{cid}/{aid}",
         key_prefix=f"{cid}:{aid}")
+    agg.flush()
     return records
 
 
@@ -2736,8 +2981,6 @@ def _integrity_text(check):
                 if flags else "injection flag")
     if check and not check.get("internally_consistent", True):
         return "integrity FAILED"
-    if (check.get("youtube") or {}).get("youtube_flag"):
-        return "YouTube mismatch"
     if check:
         return "clean"
     return "not checked"
@@ -3104,9 +3347,10 @@ def start_redownload(cfg, body):
                 cid, aid = t["course_id"], t["assignment_id"]
                 label = (f"{t.get('course_name')} / "
                          f"{t.get('assignment_name')}")
+                agg = _DownloadLogSummary(label)
 
-                def progress(rec, label=label):
-                    _log_download_record({**rec, "target_label": label})
+                def progress(rec, label=label, agg=agg):
+                    agg.record(rec)
                     with _REDL_LOCK:
                         if rec.get("not_in_format"):
                             k = (rec.get("user_name"),
@@ -3137,13 +3381,21 @@ def start_redownload(cfg, body):
 
                 try:
                     # v65: scope "previous" downloads the earlier
-                    # attempts too, from the cached history walk
-                    # the plan already made (include_history);
-                    # every other scope — and every automatic
-                    # pass — downloads current attempts only, as
-                    # since v62.
+                    # attempts too, from the history walk
+                    # (include_history); every other scope — and
+                    # every automatic pass — downloads current
+                    # attempts only, as since v62.
+                    # v75: both branches fetch the listing fresh.
+                    # The history walk includes each submission's
+                    # current attempt, and the current scope's
+                    # listing came from the scan cache; under
+                    # either cache a resubmission inside the TTL
+                    # was downloaded from the older listing over
+                    # the newer package already on disk. The
+                    # plan's enumeration keeps the cache — only
+                    # the downloads pay for fresh listings.
                     if f["scope"] == "previous":
-                        subs = fetch_history_cached(cfg, cid, aid)
+                        subs = fetch_history_fresh(cfg, cid, aid)
                         audit.download_packages(
                             cfg,
                             fetch_submissions_fn=lambda c, s=subs: s,
@@ -3155,7 +3407,14 @@ def start_redownload(cfg, body):
                             user_ids=entry["user_ids"],
                             include_history=True)
                     else:
-                        subs = scan_submissions(cfg, t)
+                        # v75: a fresh listing, as download_target
+                        # fetches for the automatic pass; the
+                        # fresh listing replaces the scan cache's
+                        # copy, so the views that follow the run
+                        # see what the run saw.
+                        subs = fetch_submissions_for(cfg, cid, aid)
+                        with _SCAN_LOCK:
+                            _SCAN["subs"][(cid, aid)] = subs
                         audit.download_packages(
                             cfg,
                             fetch_submissions_fn=lambda c, s=subs: s,
@@ -3173,6 +3432,7 @@ def start_redownload(cfg, body):
                         f"{type(e).__name__}: {e}; continuing")
                     with _REDL_LOCK:
                         REDL_STATE["target_errors"] += 1
+                agg.flush()
                 with _REDL_LOCK:
                     REDL_STATE["targets_done"] += 1
             # v66: the run ends by checking what it fetched —
@@ -3380,7 +3640,12 @@ def wall_attempts(cfg, key):
 def fetch_unit_attempts(cfg, key):
     """Download one unit's attempts on demand (v32): the history
     fetch for its assignment, restricted to this student, with
-    previous attempts stored per attempt. Returns the rows."""
+    previous attempts stored per attempt. Returns the rows.
+    v75: the history fetch is fresh, not the shared cache —
+    this download installs the unit's current attempt, and
+    under the cache a resubmission inside the TTL was
+    downloaded from the older listing over the newer package
+    already on disk."""
     split = _split_unit_key(key)
     if not split:
         raise ValueError("unknown submission")
@@ -3391,7 +3656,7 @@ def fetch_unit_attempts(cfg, key):
     if target is None:
         raise ValueError("that course / homework is not in the "
                          "current scan")
-    subs = fetch_history_cached(cfg, int(cid), int(aid))
+    subs = fetch_history_fresh(cfg, int(cid), int(aid))
     audit.download_packages(
         cfg, fetch_submissions_fn=lambda c: subs,
         fetch_bytes_fn=fetch_bytes_web, subdir=f"{cid}/{aid}",
@@ -3454,25 +3719,38 @@ def pending_work(cfg):
     try:
         # v39: a downloaded video recorded under an old format
         # tag (or with no record) is owed a re-download too.
+        # v73: a downloaded video whose recorded source is not
+        # the current link's video (or which has no source
+        # record) is owed one too.
         n_vid = sum(1 for st in wall_students(cfg)
                     if st["source"] != "demo" and st.get("youtube")
                     and (not st.get("downloaded")
                          or not _video_format_current(
                              cfg, youtube_video_file(
-                                 cfg, st["id"], st["user_id"]))))
+                                 cfg, st["id"], st["user_id"]))
+                         or not _video_source_current(
+                             cfg, youtube_video_file(
+                                 cfg, st["id"], st["user_id"]),
+                             audit.youtube_video_id(st["youtube"]))))
         for p in att_pkgs:
             _att_vid = attempt_video_path(cfg, p["key"],
                                           p["attempt_no"])
-            if _att_vid.exists() and _video_format_current(cfg,
-                                                           _att_vid):
-                continue
             try:
                 parsed = audit.parse_package(
                     Path(p["html_path"]).read_text(encoding="utf-8"))
-                if (parsed["verification"] or {}).get("youtube_link"):
-                    n_vid += 1
+                _att_link = (parsed["verification"] or {}).get(
+                    "youtube_link")
             except Exception:  # noqa: BLE001 - advisory only
-                pass
+                _att_link = None
+            if _att_vid.exists() and _video_format_current(cfg,
+                                                           _att_vid) \
+                    and _video_source_current(
+                        cfg, _att_vid,
+                        audit.youtube_video_id(_att_link)
+                        if _att_link else None):
+                continue
+            if _att_link:
+                n_vid += 1
     except Exception:  # noqa: BLE001 - the count is advisory only
         n_vid = 0
     vids_dir = root / "videos"
@@ -3509,23 +3787,33 @@ def auto_pipeline(cfg, download_fn=None, checks_fn=None, video_fn=None):
         if any(pend.values()):
             log_activity(
                 "auto",
-                "pass started — work to do (new or left incomplete): "
+                "Check Canvas started — work to do (new or left "
+                "incomplete): "
                 f"{pend['packages']} submission download(s), "
                 f"{pend['checks']} integrity check(s), "
                 f"{pend['videos']} video download(s)"
                 + (f", {pend['partial_videos']} partial video file(s) "
                    "to resume" if pend["partial_videos"] else ""))
         else:
-            log_activity("auto", "pass started — everything is up to date; "
-                                 "checking Canvas for anything new")
+            log_activity("auto", "Check Canvas started — everything is "
+                                 "up to date; checking for anything new")
         if download_fn is not None:
             records = download_fn()
+            outcome_counts = _classify_download_records(
+                records, set(), None)
         else:
             records = []
+            outcome_counts = {"new": 0, "changed": 0,
+                              "unchanged": 0, "errors": 0}
+            known_keys = _download_state_keys(cfg)
             for t in scan_targets(cfg, force=True):
-                records.extend(download_target(cfg, t))
-        new_pkgs = sum(1 for r in records
-                       if "error" not in r and not r.get("skipped"))
+                target_records = download_target(cfg, t)
+                records.extend(target_records)
+                target_counts = _classify_download_records(
+                    target_records, known_keys,
+                    f"{t['course_id']}:{t['assignment_id']}")
+                for kind in outcome_counts:
+                    outcome_counts[kind] += target_counts[kind]
         video_fn = video_fn or download_youtube_medium
         outcome = {"got": 0, "failed": 0}
 
@@ -3553,7 +3841,8 @@ def auto_pipeline(cfg, download_fn=None, checks_fn=None, video_fn=None):
                     continue
                 if st.get("downloaded") and not _refresh_stale_video(
                         cfg, youtube_video_file(cfg, st["id"],
-                                                st["user_id"])):
+                                                st["user_id"]),
+                        st["youtube"]):
                     continue
                 log_activity("video", "video download started — "
                                       f"{st['name']}")
@@ -3563,6 +3852,9 @@ def auto_pipeline(cfg, download_fn=None, checks_fn=None, video_fn=None):
                         / f"{st['id']}.mp4"
                     if _dl_file.exists():
                         _record_video_format(cfg, _dl_file)
+                        _record_video_source(
+                            cfg, _dl_file,
+                            audit.youtube_video_id(st["youtube"]))
                     outcome["got"] += 1
                     log_activity("video", "video downloaded — "
                                           f"{st['name']}")
@@ -3587,7 +3879,8 @@ def auto_pipeline(cfg, download_fn=None, checks_fn=None, video_fn=None):
                     continue
                 if r.get("downloaded") and not _refresh_stale_video(
                         cfg, attempt_video_path(cfg, r["unit_key"],
-                                                r["attempt_no"])):
+                                                r["attempt_no"]),
+                        r["youtube"]):
                     continue
                 stem = f"{r['unit_key']}-attempt-{r['attempt_no']}"
                 log_activity("video", "video download started — "
@@ -3599,6 +3892,9 @@ def auto_pipeline(cfg, download_fn=None, checks_fn=None, video_fn=None):
                         / f"{stem}.mp4"
                     if _dl_file.exists():
                         _record_video_format(cfg, _dl_file)
+                        _record_video_source(
+                            cfg, _dl_file,
+                            audit.youtube_video_id(r["youtube"]))
                     outcome["got"] += 1
                     log_activity("video", "video downloaded — "
                                           f"{r['name']} "
@@ -3620,25 +3916,49 @@ def auto_pipeline(cfg, download_fn=None, checks_fn=None, video_fn=None):
         # Follow-up: the acoustic YouTube cross-check inside the
         # integrity checks needs the downloaded video, which the
         # parallel stage may only just have fetched. When this pass
-        # downloaded a video for a package whose stored cross-check
-        # is still "not downloaded", run the checks once more so the
-        # cross-check completes in the same pass instead of waiting
-        # for the next one.
+        # downloaded a video, run the checks once more for every
+        # package whose stored check no longer matches its current
+        # inputs, so the cross-check completes in the same pass
+        # instead of waiting for the next one.
+        # v74: the owed set is the _check_mode decision itself,
+        # not only the "not downloaded" entries (available False).
+        # The parallel check stage plans its input fingerprint at
+        # pass start and measures against whichever video file is
+        # on disk at that moment, so for a unit whose video the
+        # video stage was replacing as stale (v73) the check stage
+        # re-measured the OLD video, stored its similarity again,
+        # and pinned the old file's signature beside the new
+        # link's video ID. That stored result is measured
+        # (available True), so the pre-v74 follow-up excluded it
+        # and the pass finished with the wrong video's similarity
+        # standing — the 0.5458 case survived a full v73 pass.
+        # Judged by _check_mode after the downloads, that same
+        # entry is owed an acoustic re-check (its video input
+        # moved), whichever way the parallel race fell: measured
+        # against the old file, interrupted while the file was
+        # missing, or measured against the new file under a
+        # fingerprint planned before it arrived.
         if outcome["got"]:
             try:
                 store_now = results_store(cfg)
-                owed = [p["key"] for p in downloaded_packages(cfg)
-                        if ((store_get(store_now, p["key"], p["user_id"])
-                             or {}).get("youtube") or {}).get("available")
-                        is False
-                        and youtube_video_file(cfg, p["key"], p["user_id"]).exists()]
-                owed += [p["attempt_key"]
-                         for p in downloaded_attempt_packages(cfg)
-                         if ((store_now.get(p["attempt_key"])
-                              or {}).get("youtube") or {}).get("available")
-                         is False
-                         and attempt_video_path(
-                             cfg, p["key"], p["attempt_no"]).exists()]
+                dl_now = read_json_file(
+                    _state_file(cfg, "download-state.json"), {})
+                owed = []
+                for p in downloaded_packages(cfg):
+                    if _video_file_for(cfg, p).exists() \
+                            and _check_mode(
+                                store_get(store_now, p["key"],
+                                          p["user_id"]),
+                                _package_check_inputs(cfg, p, dl_now),
+                                False) is not None:
+                        owed.append(p["key"])
+                for p in downloaded_attempt_packages(cfg):
+                    if _video_file_for(cfg, p).exists() \
+                            and _check_mode(
+                                store_now.get(p["attempt_key"]),
+                                _package_check_inputs(cfg, p, dl_now),
+                                False) is not None:
+                        owed.append(p["attempt_key"])
             except Exception:  # noqa: BLE001 - advisory only
                 owed = []
             if owed:
@@ -3658,11 +3978,11 @@ def auto_pipeline(cfg, download_fn=None, checks_fn=None, video_fn=None):
                                       f"for {n_proxy} video(s)")
         except Exception:  # noqa: BLE001 - advisory only
             pass
-        summary = (f"{new_pkgs} new/changed submission(s) downloaded, "
-                   f"integrity checks run, {outcome['got']} video(s) "
-                   f"downloaded"
-                   + (f", {outcome['failed']} video download(s) failed"
-                      if outcome["failed"] else ""))
+        # v72: the pass's summary is the one Check Canvas
+        # outcome sentence. The checks and video downloads
+        # that follow the downloads keep their own log
+        # lines, as before.
+        summary = _check_canvas_line(outcome_counts)
     except Exception as e:  # noqa: BLE001 - recorded, never fatal
         summary = f"pass stopped early: {type(e).__name__}: {e}"
     finally:
@@ -3892,10 +4212,6 @@ def build_gradebook_rows(cfg, course_id=None, assignment_id=None):
                      if _flags else "")
             warnings.append(f"{student}: prompt-injection flag on the "
                             f"submitted transcript{_when}")
-        if (_check.get("youtube") or {}).get("youtube_flag"):
-            warnings.append(f"{student}: YouTube acoustic cross-check "
-                            "flag — the student's YouTube video does not match "
-                            "the submitted audio")
         if _check.get("grade_receipt_ok") is False:
             warnings.append(f"{student}: grade signature FAILED — "
                             "the grades and critique in the submission "
@@ -4101,6 +4417,15 @@ def selective_cleanup(cfg, keys, include_exports=False,
     state_path = _state_file(cfg, "download-state.json")
     state = read_json_file(state_path, {})
     state_dirty = False
+    # v75: the unit's attempt-format record and time marks
+    # are the unit's records too; both are loaded here and
+    # written back with the stores below. Before v75 cleanup
+    # left them behind (see the per-unit removal in the loop).
+    af_path = _state_file(cfg, "attempt-formats.json")
+    attempt_formats = read_json_file(af_path, {})
+    af_dirty = False
+    marks = marks_store(cfg)
+    marks_dirty = False
     for key in keys:
         pkg = pkgs.get(key)
         if not pkg:
@@ -4128,6 +4453,8 @@ def selective_cleanup(cfg, keys, include_exports=False,
                 # a same-named file that appears later without
                 # the app's download cannot inherit its tag.
                 _forget_video_format(cfg, vf)
+                # v73: the source record goes with it too.
+                _forget_video_source(cfg, vf)
                 # v69: the wall proxy goes with its original.
                 _vp = video_proxy_path(vf)
                 if _vp.exists():
@@ -4152,6 +4479,23 @@ def selective_cleanup(cfg, keys, include_exports=False,
                 changed = True
             if changed:
                 write_json_atomic(_state_file(cfg, store_name), store)
+        # v75: the attempt-format record and the time marks
+        # go with the unit, as its check, final and examined
+        # records do. Before v75 both survived: the table
+        # kept reporting the unit's previous attempts as
+        # known not-in-format from a record whose packages
+        # were gone, and the marks export kept the student's
+        # name, email and time marks after everything else
+        # of theirs had been deleted.
+        if key in attempt_formats:
+            del attempt_formats[key]
+            af_dirty = True
+        if key in marks:
+            del marks[key]
+            marks_dirty = True
+        if sole and uid in marks:
+            del marks[uid]
+            marks_dirty = True
         skey = (f"{pkg['course_id']}:{pkg['assignment_id']}:{uid}"
                 if pkg["course_id"] else None)
         if skey and skey in state:
@@ -4171,6 +4515,7 @@ def selective_cleanup(cfg, keys, include_exports=False,
                     removed_files += 1
                     vf.unlink()
                     _forget_video_format(cfg, vf)
+                    _forget_video_source(cfg, vf)
         if sole and uid in state:
             del state[uid]
             state_dirty = True
@@ -4183,6 +4528,10 @@ def selective_cleanup(cfg, keys, include_exports=False,
                 _state_file(cfg, "package-index.json"), idx)
     if state_dirty and not include_watermark:
         write_json_atomic(state_path, state)
+    if af_dirty:
+        write_json_atomic(af_path, attempt_formats)
+    if marks_dirty:
+        save_marks(cfg, marks)
     if include_exports:
         exports_dir = root / "exports"
         if exports_dir.exists():
@@ -4206,6 +4555,17 @@ def selective_cleanup(cfg, keys, include_exports=False,
             removed_files += 1
             f.unlink()
             _forget_video_format(cfg, f)
+            _forget_video_source(cfg, f)
+            # v75: the wall proxy goes with the file, as in
+            # the per-unit branch above — before v75 it was
+            # left behind, and thereafter appeared in the
+            # cleanup inventory as an unclaimed loose video
+            # in its own right.
+            _vp = video_proxy_path(f)
+            if _vp.exists():
+                freed += _vp.stat().st_size
+                removed_files += 1
+                _vp.unlink()
     log_activity("system", f"cleanup: deleted {units} submission(s), "
                            f"{removed_files} file(s), "
                            f"{freed} byte(s) freed")
@@ -4507,16 +4867,67 @@ def _forget_video_format(cfg, path):
         write_json_atomic(_state_file(cfg, "video-format.json"), store)
 
 
-def _refresh_stale_video(cfg, path):
-    """Delete a downloaded video whose recorded format tag is not
-    the current one (v39) and report whether a re-download is
-    owed. A file with no registry entry — every pre-v39
-    download — is stale. A failed delete is left alone: the
-    file stays and the next pass tries again."""
+# The source record of the wall videos (v73): the YouTube
+# video ID each downloaded file came from, kept in
+# video-source.json beside video-format.json. Before v73 a
+# unit's video was downloaded once, from the first
+# submission's link, and a later attempt carrying a
+# different video was still cross-checked against the
+# first one, because nothing recorded which video the
+# file on disk actually was.
+
+def _video_source_store(cfg):
+    return read_json_file(_state_file(cfg, "video-source.json"), {})
+
+
+def _record_video_source(cfg, path, vid):
+    if not vid:
+        return
+    store = _video_source_store(cfg)
+    if store.get(Path(path).name) != vid:
+        store[Path(path).name] = vid
+        write_json_atomic(_state_file(cfg, "video-source.json"), store)
+
+
+def _forget_video_source(cfg, path):
+    store = _video_source_store(cfg)
+    if Path(path).name in store:
+        del store[Path(path).name]
+        write_json_atomic(_state_file(cfg, "video-source.json"), store)
+
+
+def _video_source_current(cfg, path, vid):
+    """True when the file at path is recorded as downloaded
+    from the video ID vid (v73). A link that does not parse
+    to an ID makes no claim, so the file stands; a file
+    with no source record — every pre-v73 download — is
+    not current for any link, so it is fetched once more
+    under v73 and recorded."""
+    if not vid:
+        return True
+    return _video_source_store(cfg).get(Path(path).name) == vid
+
+
+def _refresh_stale_video(cfg, path, youtube_url=None):
+    """Delete a downloaded video that no longer stands for
+    what it would be checked against, and report whether a
+    re-download is owed: its recorded format tag is not the
+    current one (v39), or — when the link it belongs to is
+    given — its recorded source is not that link's video
+    (v73; a file with no source record, every pre-v73
+    download, is stale for any link). A failed delete is
+    left alone: the file stays and the next pass tries
+    again."""
     try:
-        if path.exists() and not _video_format_current(cfg, path):
+        if path.exists() and (
+                not _video_format_current(cfg, path)
+                or not _video_source_current(
+                    cfg, path,
+                    audit.youtube_video_id(youtube_url)
+                    if youtube_url else None)):
             path.unlink()
             _forget_video_format(cfg, path)
+            _forget_video_source(cfg, path)
             # v69: the wall proxy belongs to the deleted
             # original; it goes with it, so a tile can never
             # play a stale take's proxy after a re-download.
@@ -4750,6 +5161,7 @@ def download_youtube_medium(cfg, user_id, youtube_url):
                               timeout=1200)
         if proc.returncode == 0 and target.exists():
             _record_video_format(cfg, target)
+            _record_video_source(cfg, target, vid)
             # v69: the wall proxy is queued in the background;
             # the download itself never waits for the encode.
             ensure_video_proxy(cfg, target)
@@ -4776,6 +5188,9 @@ section{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px 18p
 section p.mut,section details p,section>details{max-width:80ch}
 details.howitworks{margin:10px 0}
 details.howitworks summary{cursor:pointer;font-size:13px;color:#243b53;font-weight:600}
+details.howitworks p{max-width:none}
+.hwgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:2px 26px}
+.hwgrid p{margin:6px 0}
 h2{font-size:16px;margin:0 0 10px} h3{font-size:14px;margin:14px 0 6px}
 label{display:block;font-size:13px;margin:8px 0 3px}
 input[type=text],input[type=password],input[type=number],input[type=date],select{width:100%;max-width:520px;padding:7px 9px;border:1px solid #bbb;border-radius:5px;font-size:14px;box-sizing:border-box}
@@ -4846,7 +5261,6 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 </details>
 <p class="mut" id="cfgmeta"></p>
 </div><div class="col">
-<label>YouTube acoustic similarity threshold (0–1)</label><input type="number" id="acoustic_threshold" step="0.01" min="0" max="1">
 <h3>Activity</h3>
 <div id="activitylog" aria-live="off"></div>
 <p class="mut">Background work is logged here; automatic passes start once a Canvas token is saved, then repeat every 10 minutes.</p>
@@ -4857,8 +5271,7 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 </section>
 
 <section><h2>2. Submissions and audit</h2>
-<p><button id="refresh">Refresh list from Canvas</button>
-<button id="download">Download new / changed submissions</button>
+<p><button id="checkcanvas">Check Canvas</button>
 <button id="checkall">Run integrity checks</button>
 <button class="secondary" id="exportcoded">Export coded grading sections</button>
 <span id="exportresult"></span> <span id="dlresult"></span></p>
@@ -4909,12 +5322,15 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 <th>Package integrity</th><th>Grade signature</th><th>YouTube match</th><th>Warnings</th><th>Grade</th>
 <th title="auto-saves · amber = differs from signed grade">Final grade</th><th>Examined</th></tr></thead><tbody id="subs"></tbody></table>
 <details class="howitworks"><summary>How this works</summary>
-<p class="mut"><strong>Grade</strong>: one composite score out of 10 — completeness (0–5, how much of the question the explanation covers) plus accuracy (0–5, how much of it is right); the split stays in the student's submission HTML and critique and is not shown here. Submissions are not re-graded: for any case you want to decide yourself — flagged, appealed, or simply one you choose to look at — open the video wall, watch the video and read the transcript, and enter your grade there or in the Final grade column; an entered grade overrides the student's grade.</p>
-<p class="mut"><strong>YouTube match</strong>: the acoustic cross-check also runs as part of Run integrity checks, once the student's YouTube video has been downloaded for the wall: it compares the video's audio with the submitted recording by Chromaprint fingerprint similarity only (which survives YouTube transcoding; duration is not used), and shows the similarity number, or "FLAGGED" plus the number, in the YouTube match column; a flagged submission's final grade stays blank until you enter one. A package in the older audio form is measured from its WAV in the same way. When no comparison could be made, the cell names the reason instead — "no usable media" (the package holds neither a fingerprint file nor a WAV), "no fingerprint" (the submitted fingerprint is missing or unreadable, or the WAV's fingerprint could not be computed) or "video fingerprint failed" (the downloaded video's fingerprint could not be computed) — and a notice above the table summarises the states shown.</p>
-<p class="mut"><strong>Re-checks</strong>: the automatic passes skip a package whose files and video are unchanged since its stored check, and re-run only the acoustic part when a video arrives or changes, or when the acoustic tooling changes for a video that could not be measured before; a video that could not be measured is not retried on every pass. Run integrity checks re-checks every downloaded package in full.</p>
-<p class="mut"><strong>Examined</strong>: ticked once you have hovered the student's video on the wall (its audio plays) or opened it there; you can also tick or untick it here. With the default sort, students not yet examined are listed first — they are the queue; the tick is the only mark. (The submission itself is no longer viewed here: everything in it is on the video wall.)</p>
-<p class="mut">Select, sort, filter and group the submissions below — the same view applies on the video wall, and the choice is kept in this browser. “Graded” means a grade is present: the signed grade from the package, or a final grade you entered. Sorting by Examined lists the not-yet-examined first (ascending). Attempts set to “Include previous” adds a subordinate row for each earlier attempt already downloaded, under its submission; nothing is downloaded from here — use the Redownload tool above with “Include previous attempts” for the rest.</p>
-<p class="mut">Final grade: pre-filled from the student's grade when integrity is clean. It saves by itself when you change it and leave the field; a changed value is the teacher's. A cell shaded amber differs from the signed grade, which is shown beside it. A flagged submission stays blank until you enter a final grade. Where an assignment's expected package is set (section 3) and a submission was graded under a different package, the cell shows no grade field: the mismatch stands in the Warnings column instead.</p>
+<div class="hwgrid">
+<p class="mut"><strong>Grade</strong>: one composite score out of 10 — completeness (0–5) plus accuracy (0–5); the split is in the student's submission HTML and critique, not shown here. Submissions are not re-graded: to decide a case yourself, watch it on the video wall and enter your grade there or in Final grade; an entered grade overrides the student's.</p>
+<p class="mut"><strong>YouTube match</strong>: the acoustic cross-check, run as part of Run integrity checks once the video is downloaded: Chromaprint fingerprint similarity between the video's audio and the submitted recording (survives YouTube transcoding; duration is not used). Display only — nothing is flagged by it and no grade is held back by it. A dash means no comparison could be made; the notice above the table summarises those cases. A package in the older audio form is measured from its WAV in the same way.</p>
+<p class="mut"><strong>Warnings</strong>: what on a row needs your attention — a prompt-injection flag on the transcript, with the time of the first flagged passage; a failed check's error; or a package mismatch, where the submission was graded under a different prompt package than the one section 3 sets for the assignment. An empty cell means none of these applies.</p>
+<p class="mut"><strong>Re-checks</strong>: automatic passes skip an unchanged package, and re-run only the acoustic part when a video arrives or changes. Run integrity checks re-checks every downloaded package in full.</p>
+<p class="mut"><strong>Examined</strong>: ticked once you hover or open the student's video on the wall; you can also tick or untick it here. With the default sort, students not yet examined are listed first — they are the queue.</p>
+<p class="mut"><strong>The view</strong>: select, sort, filter and group with the controls above the table; the same view applies on the video wall and is kept in this browser. “Graded” means a signed grade is present, or a final grade you entered. Attempts set to “Include previous” adds a row for each earlier attempt already downloaded; use the Redownload tool above to fetch the rest.</p>
+<p class="mut"><strong>Final grade</strong>: pre-filled from the student's grade when integrity is clean; it saves by itself when you change it and leave the field. A cell shaded amber differs from the signed grade, which is shown beside it. A flagged submission stays blank until you enter a final grade. Where an assignment's expected package is set (section 3) and a submission was graded under a different package, the cell shows no grade field: the mismatch stands in the Warnings column instead.</p>
+</div>
 </details>
 </section>
 
@@ -4937,7 +5353,7 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 <p class="mut">Delete local working material, grouped by course and assignment, with sizes shown before anything is deleted.</p>
 <p><a href="/cleanup" style="color:#243b53;font-weight:600">Open the Cleanup page →</a></p>
 <h3>HW prompt packages</h3>
-<p class="mut">Prompt packages live on the grading Worker; the Packages page lists every version and manages its lifecycle.</p>
+<p class="mut">Prompt packages live on the grading Worker; the Packages page lists every version and shows its full text (read-only — the lifecycle is managed with pkg_admin.mjs).</p>
 <p><a href="/packages" style="color:#243b53;font-weight:600">Open the Packages page →</a></p>
 </section>
 </main>
@@ -5013,9 +5429,8 @@ function renderStatusMeta(){
   renderDemoState();
   $("canvas_base_url").value=STATUS.canvas_base_url;
   $("worker_base_url").value=STATUS.worker_base_url;
-  $("acoustic_threshold").value=STATUS.acoustic_threshold;
   $("tokenstate").textContent=STATUS.token_set?"— a token is saved":"— no token saved yet";
-  $("autoline").textContent="Automatic passes (at startup, as soon as a token is saved, then every 10 min): scan all your published teaching courses, download new submissions, then integrity checks and YouTube videos in parallel. Last: "+
+  $("autoline").textContent="Check Canvas runs automatically (at startup, as soon as a token is saved, then every 10 min): all your published teaching courses are checked, new or changed submissions are downloaded, then integrity checks and YouTube videos run in parallel. Last: "+
     (STATUS.auto_last? new Date(STATUS.auto_last).toLocaleTimeString():"—")+" — "+STATUS.auto;
   $("cfgmeta").textContent="App "+(STATUS.app_version||"")+" · Config: "+STATUS.config_file+" · Data: "+STATUS.data_dir+
     " · Downloaded submissions: "+STATUS.downloaded_count+
@@ -5170,7 +5585,7 @@ window.gbDownloadCourse=cid=>{
 $("savecfg").onclick=async ()=>{
   await api("/api/settings",{canvas_base_url:$("canvas_base_url").value,
     canvas_token:$("canvas_token").value, worker_base_url:$("worker_base_url").value,
-    acoustic_threshold:parseFloat($("acoustic_threshold").value)});
+    worker_base_url:$("worker_base_url").value});
   $("canvas_token").value="";
   await loadStatus(); $("connresult").textContent="Saved.";
   await refreshSubs();
@@ -5345,22 +5760,16 @@ function bindViewS(){
 // match and Warnings, one short token each. Returns an
 // array of four cell HTML strings. The mismatch text, when
 // given, stands in the Warnings cell.
-// The YouTube match cell names why no comparison was made
-// (v64), from the cross-check's stored machine-readable
-// reason: "no usable media" (the package's media entry is
-// neither the fingerprint file nor a WAV — v65: an
-// audio-form package's WAV is fingerprinted and measured,
-// so the v64 "old format" token is gone), "no fingerprint"
-// (the submitted fingerprint is missing, empty or
-// unreadable, or the WAV's fingerprint could not be
-// computed) or "video fingerprint failed" (the video's
-// fingerprint could not be computed). A degraded result
-// stored before v64 has no reason and shows "not measured".
-// The blanket "unavailable" token is gone: it blamed the
-// tooling even when the tooling worked and the package was
-// at fault. The stored diagnostic behind the reason (when
-// the cross-check recorded one) rides on the token as a
-// tooltip (v67).
+// The YouTube match cell is display only (v70): the
+// measured similarity number, or a dash when no comparison
+// was made. The stored machine-readable reason behind a
+// dash (v64: "not-fingerprint-format" — the package's media
+// entry is neither the fingerprint file nor a WAV;
+// "submitted-fingerprint-missing"; "video-fingerprint-
+// failed") is aggregated by the notice above the table, and
+// the stored diagnostic behind the reason (when the
+// cross-check recorded one) rides on the dash as a tooltip
+// (v67).
 function integCells(c, downloaded, mismatch){
   c=c||{};
   const pkg = !downloaded ? '<span class="badge">—</span>' :
@@ -5369,7 +5778,7 @@ function integCells(c, downloaded, mismatch){
      badge(c.internally_consistent,"OK","FAILED"));
   const sig = !downloaded || c.grade_receipt_ok===undefined ? '<span class="mut">—</span>' :
     badge(c.grade_receipt_ok===true,"OK","FAILED");
-  const flags=[c.injection_suspected? "injection"+((c.injection_flags&&c.injection_flags.length)? " @ "+fmtT(c.injection_flags[0].at_s):"") : "", (c.youtube&&c.youtube.youtube_flag)?"youtube":"", c.error?esc(c.error):""].filter(Boolean).join(", ");
+  const flags=[c.injection_suspected? "injection"+((c.injection_flags&&c.injection_flags.length)? " @ "+fmtT(c.injection_flags[0].at_s):"") : "", c.error?esc(c.error):""].filter(Boolean).join(", ");
   const ytSim = c.youtube && c.youtube.similarity!=null ? Number(c.youtube.similarity).toFixed(4) : null;
   const ytReason = c.youtube ? (c.youtube.reason||"") : "";
   // The stored fingerprint diagnostic rides on the token as
@@ -5382,15 +5791,15 @@ function integCells(c, downloaded, mismatch){
   // header, not the package, was at fault.
   const ytDiag = c.youtube ? (c.youtube.submitted_fingerprint_error||c.youtube.video_fingerprint_error||"") : "";
   const ytTitle = ytDiag ? ' title="'+esc(ytDiag)+'"' : "";
+  // Display only (v70): the cell shows the measured similarity
+  // number, or a dash when no comparison was made. Nothing is
+  // flagged by it. The stored reason and fingerprint diagnostic
+  // ride on the dash as a tooltip, and the notice above the
+  // table summarises the not-measured states.
   const yt = !downloaded || !c.youtube ? '<span class="mut">—</span>' :
     c.youtube.error ? '<span class="badge bad">error</span>' :
-    c.youtube.youtube_flag ? '<span class="badge bad">FLAGGED'+(ytSim!=null ? ' '+esc(ytSim) : "")+"</span>" :
-    (c.youtube.passed && ytSim!=null) ? '<span class="badge ok">'+esc(ytSim)+"</span>" :
-    !c.youtube.available ? '<span class="mut">—</span>' :
-    ytReason==="not-fingerprint-format" ? '<span class="mut">no usable media</span>' :
-    ytReason==="submitted-fingerprint-missing" ? '<span class="mut"'+ytTitle+'>no fingerprint</span>' :
-    ytReason==="video-fingerprint-failed" ? '<span class="mut"'+ytTitle+'>video fingerprint failed</span>' :
-    '<span class="mut">not measured</span>';
+    ytSim!=null ? '<span class="badge">'+esc(ytSim)+"</span>" :
+    '<span class="mut"'+ytTitle+'>—</span>';
   const flg = flags ? '<span class="badge warn">'+esc(flags)+"</span>" : "";
   const mis = mismatch ? '<span class="err">'+mismatch+"</span>" : "";
   return [pkg, sig, yt, (flg&&mis ? flg+"<br>"+mis : flg+mis)];
@@ -5400,14 +5809,13 @@ function integCells(c, downloaded, mismatch){
 // "not-measured" for a degraded result stored before v64
 // (which carries no reason). Null when the row is not in
 // that state — not downloaded, no YouTube entry, an error,
-// a flag, a measured pass, or no video yet. The notice
+// a measured similarity, or no video yet. The notice
 // above the table aggregates these states over the shown
 // rows and states them once, not once per row.
 function ytNotMeasured(c, downloaded){
   c=c||{};
   if(!(downloaded && c.youtube && !c.youtube.error
-    && !c.youtube.youtube_flag
-    && !(c.youtube.passed && c.youtube.similarity!=null)
+    && c.youtube.similarity==null
     && c.youtube.available)) return null;
   return c.youtube.reason || "not-measured";
 }
@@ -5621,8 +6029,7 @@ $("rmdemos").onclick=async ()=>{
     : "No generated examples to remove.";
   await loadStatus();
 };
-$("refresh").onclick=refreshSubs;
-$("download").onclick=async ()=>{ const r=await api("/api/download",{}); $("dlresult").textContent="Download: "+r.downloaded+" new/changed, "+r.skipped+" unchanged"+(r.errors?", "+r.errors+" failed":"")+"."; await loadStatus(); await refreshSubs(); };
+$("checkcanvas").onclick=async ()=>{ const r=await api("/api/download",{}); $("dlresult").textContent=r.outcome||""; await loadStatus(); await refreshSubs(); };
 $("checkall").onclick=async ()=>{ const r=await api("/api/check-all",{}); $("dlresult").textContent="Integrity checks: "+r.checked+" OK"+(r.errors?(", "+r.errors+" failed (see the row)"):"")+" of "+r.total+" downloaded submission(s)"+(r.attempt_total?(", plus "+r.attempt_checked+" previous-attempt check(s)"+(r.attempt_errors?(", "+r.attempt_errors+" failed"):"")):"")+"."; await refreshSubs(); };
 $("exportcoded").onclick=async ()=>{ const r=await api("/api/export",{}); $("exportresult").textContent=r.count+" coded files in "+r.export_dir+" (mapping stays in the data folder)."; };
 // ---- Redownload tool (v32) ----
@@ -5814,7 +6221,7 @@ async function pollActivity(){
         refreshSubs(); refreshCounts(); updateCourseBadges();
       }
     }
-    if(j.auto) $("autoline").textContent="Automatic passes (at startup, as soon as a token is saved, then every 10 min): scan all your published teaching courses, download new submissions, then integrity checks and YouTube videos in parallel. Last: "+
+    if(j.auto) $("autoline").textContent="Check Canvas runs automatically (at startup, as soon as a token is saved, then every 10 min): all your published teaching courses are checked, new or changed submissions are downloaded, then integrity checks and YouTube videos run in parallel. Last: "+
       (STATUS&&STATUS.auto_last? new Date(STATUS.auto_last).toLocaleTimeString():"—")+" — "+j.auto+(j.running?" (a pass is running now)":"");
   }catch(e){ /* the panel retries on the next tick */ }
   ACTBUSY=false;
@@ -8143,12 +8550,12 @@ th{white-space:nowrap;font-size:12px}
 .panel{border:1px solid #ddd;border-radius:8px;padding:12px 14px;margin:10px 0;background:#fbfbf9}
 </style></head><body>
 <header><h1>HW Packages — Teacher Audit <span class="appver">· @@APP_VERSION@@</span></h1>
-<p><a href="/">← Back to the dashboard</a> · The grading prompt packages held on the grading Worker: every version, its status, and its lifecycle.</p></header>
+<p><a href="/">← Back to the dashboard</a> · The grading prompt packages held on the grading Worker: every version and its status. This page is read-only — the package lifecycle (new versions, trials, opening, closing, retiring) is managed with pkg_admin.mjs.</p></header>
 <main>
 <p id="spinner">Working…</p><p id="globalerr" class="err"></p>
 
 <section><h2>Grading admin token</h2>
-<p class="mut">Package management uses the grading Worker's admin API. The admin token is stored only in the local config file on this computer, is sent only to the grading Worker, and is never shown again — this page reports only whether one is saved. The Worker address is the one in Setup on the dashboard (<span id="workeraddr"></span>).</p>
+<p class="mut">Viewing packages uses the grading Worker's admin API. The admin token is stored only in the local config file on this computer, is sent only to the grading Worker, and is never shown again — this page reports only whether one is saved. The Worker address is the one in Setup on the dashboard (<span id="workeraddr"></span>).</p>
 <label>Admin token <span class="mut" id="admintokenstate"></span> (leave blank to keep the saved token)</label>
 <input type="password" id="admin_token" autocomplete="off">
 <p><button id="savetoken">Save admin token</button>
@@ -8158,23 +8565,13 @@ th{white-space:nowrap;font-size:12px}
 
 <section><h2>All packages</h2>
 <p><button id="refreshpkgs">Refresh list</button> <span id="pkgcount" class="mut"></span></p>
-<p class="mut">One row per version. A package version's text never changes: a correction is a new version, uploaded below as a new draft.</p>
-<p class="mut">Lifecycle: draft → trialled (a trial of 5/5 completeness and 5/5 accuracy, or a lower trial with your override reason recorded) → open (the Worker accepts grading jobs only against open packages) → closed (no new jobs; graded jobs stay retrievable until they expire) → retired (kept, not deleted, for as long as a grade can be appealed).</p>
+<p class="mut">One row per version. A package version's text never changes: a correction is a new version. Lifecycle: draft → trialled (a trial of 5/5 completeness and 5/5 accuracy, or a lower trial with an override reason recorded) → open (the Worker accepts grading jobs only against open packages) → closed (no new jobs; graded jobs stay retrievable until they expire) → retired (kept, not deleted, for as long as a grade can be appealed). Show gives the full record and text; for an open package, Student link builds the verified link from the package record — no course information is typed.</p>
 <table><thead><tr><th>Package</th><th>Status</th><th>Trial</th><th>Jobs</th><th>Content SHA-256</th><th>Created</th><th>Actions</th></tr></thead><tbody id="pkgs"></tbody></table>
 <div id="pkgdetail"></div>
 <div id="pkgpanel"></div>
 </section>
 
-<section><h2>New package version</h2>
-<p class="mut">Paste the approved package text, or choose the Markdown file — the text is read on this computer and sent only to the grading Worker. The package name comes from the header line, <span class="hash"># Prompt package (pkg: &lt;name&gt;)</span>; if the text has no header, give the name here. The Worker assigns the next version number and the content SHA-256, and stores the text as a <strong>draft</strong>: it cannot take jobs until its trial is recorded and it is opened, above.</p>
-<label>Package file (optional)</label>
-<input type="file" id="pkgfile" accept=".md,.txt,text/markdown,text/plain">
-<label>Package name (only if the text has no header)</label>
-<input type="text" id="pkgname">
-<label>Package text</label>
-<textarea id="pkgtext" rows="14" spellcheck="false"></textarea>
-<p><button id="createpkg">Upload as new draft</button> <span id="createresult"></span></p>
-</section>
+
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -8227,16 +8624,8 @@ function jobsText(j){
 function renderPkgs(){
   $("pkgs").innerHTML=PKGS.map((p,i)=>{
     const acts=['<button class="secondary" onclick="showPkg('+i+')">Show</button>'];
-    if(p.status==="draft"){
-      acts.push('<button class="secondary" onclick="trialPanel('+i+')">Record trial</button>');
-      acts.push('<button class="secondary" onclick="setStatus('+i+',\'retired\')">Retire</button>');
-    }else if(p.status==="trialled"){
-      acts.push('<button onclick="setStatus('+i+',\'open\')">Open</button>');
-    }else if(p.status==="open"){
+    if(p.status==="open"){
       acts.push('<button class="secondary" onclick="linkPanel('+i+')">Student link</button>');
-      acts.push('<button class="secondary" onclick="setStatus('+i+',\'closed\')">Close</button>');
-    }else if(p.status==="closed"){
-      acts.push('<button class="secondary" onclick="setStatus('+i+',\'retired\')">Retire</button>');
     }
     return "<tr><td><strong>"+esc(p.pkg)+"</strong></td><td>"+statusBadge(p.status)+"</td>"+
       "<td>"+(p.trial? esc(p.trial.completeness)+" / 5 completeness<br>"+esc(p.trial.accuracy)+" / 5 accuracy":"—")+"</td>"+
@@ -8266,38 +8655,11 @@ window.showPkg=async i=>{
     '<pre class="pkgtext">'+esc(rec.text||"")+"</pre></div>";
   $("pkgdetail").scrollIntoView({behavior:"smooth",block:"start"});
 };
-window.trialPanel=i=>{
-  const p=PKGS[i];
-  $("pkgdetail").innerHTML="";
-  $("pkgpanel").innerHTML='<div class="panel"><h3>Record trial — '+esc(p.pkg)+'</h3>'+
-    '<p class="mut">The trial grades a model attempt against this package. Completeness 5/5 and accuracy 5/5 opens the gate; a lower trial is recorded only with your override reason, which is stored on the package.</p>'+
-    '<label>Completeness (0–5)</label><input type="number" id="trial_c" min="0" max="5" step="1" style="max-width:120px">'+
-    '<label>Accuracy (0–5)</label><input type="number" id="trial_a" min="0" max="5" step="1" style="max-width:120px">'+
-    '<label>Override reason (required below 5/5 + 5/5)</label><input type="text" id="trial_o">'+
-    '<p><button onclick="submitTrial('+i+')">Record trial</button> '+
-    '<button class="secondary" onclick="closePanel()">Cancel</button></p></div>';
-  $("pkgpanel").scrollIntoView({behavior:"smooth",block:"start"});
-};
-window.submitTrial=async i=>{
-  const p=PKGS[i];
-  const c=parseInt($("trial_c").value), a=parseInt($("trial_a").value);
-  if(isNaN(c)||isNaN(a)||c<0||c>5||a<0||a>5){ alert("Enter both trial scores as whole numbers, 0–5."); return; }
-  const o=$("trial_o").value.trim();
-  if((c<5||a<5)&&!o){ alert("A trial below 5/5 + 5/5 needs an override reason."); return; }
-  const body={pkg:p.pkg,status:"trialled",completeness:c,accuracy:a};
-  if(o) body.override_reason=o;
-  await api("/api/hw-packages/status",body);
-  $("pkgpanel").innerHTML="";
-  await loadPkgs();
-};
 window.linkPanel=i=>{
   const p=PKGS[i];
   $("pkgdetail").innerHTML="";
   $("pkgpanel").innerHTML='<div class="panel"><h3>Student link — '+esc(p.pkg)+'</h3>'+
-    '<p class="mut">Built for this open package and verified before it is shown: the Worker record is fetched again and must still be open with the same content hash. Paste the link into the Canvas assignment as it stands.</p>'+
-    '<label>Course label</label><input type="text" id="link_course" placeholder="CHE4061">'+
-    '<label>Assignment label</label><input type="text" id="link_asg" placeholder="HW5">'+
-    '<label>Student page address</label><input type="text" id="link_base" value="https://chetools.github.io/muse/hw-signing-v2/">'+
+    '<p class="mut">Built for this open package from its Worker record and verified before it is shown: the record is fetched again and must still be open with the same content hash. The assignment label is the package name; no course information is typed. Paste the link into the Canvas assignment as it stands.</p>'+
     '<p><button onclick="makeLink('+i+')">Build and verify link</button> '+
     '<button class="secondary" onclick="closePanel()">Cancel</button></p>'+
     '<div id="linkout"></div></div>';
@@ -8305,9 +8667,7 @@ window.linkPanel=i=>{
 };
 window.makeLink=async i=>{
   const p=PKGS[i];
-  const r=await api("/api/hw-packages/link",{pkg:p.pkg,
-    course:$("link_course").value,asg:$("link_asg").value,
-    page_base:$("link_base").value});
+  const r=await api("/api/hw-packages/link",{pkg:p.pkg});
   $("linkout").innerHTML='<label>The verified student link</label>'+
     '<input type="text" id="linktext" readonly value="'+esc(r.link)+'">'+
     '<p><button class="secondary" onclick="copyLink()">Copy link</button></p>';
@@ -8318,16 +8678,6 @@ window.copyLink=()=>{
   else document.execCommand("copy");
 };
 window.closePanel=()=>{ $("pkgpanel").innerHTML=""; };
-window.setStatus=async (i,target)=>{
-  const p=PKGS[i];
-  const msgs={open:"Open "+p.pkg+"? The Worker will accept grading jobs against it.",
-    closed:"Close "+p.pkg+"? No new grading jobs will be accepted; jobs already graded stay retrievable until they expire.",
-    retired:"Retire "+p.pkg+"? It is kept on the Worker, not deleted, and can take no further lifecycle steps."};
-  if(!confirm(msgs[target]||("Move "+p.pkg+" to "+target+"?"))) return;
-  await api("/api/hw-packages/status",{pkg:p.pkg,status:target});
-  $("pkgpanel").innerHTML=""; $("pkgdetail").innerHTML="";
-  await loadPkgs();
-};
 $("refreshpkgs").onclick=()=>{ loadPkgs().catch(()=>{}); };
 $("savetoken").onclick=async ()=>{
   const v=$("admin_token").value;
@@ -8344,22 +8694,6 @@ $("cleartoken").onclick=async ()=>{
   $("admintokenstate").textContent="— no token saved yet";
   $("tokenresult").textContent="Removed.";
   PKGS=[]; renderPkgs();
-};
-$("pkgfile").onchange=async ()=>{
-  const f=$("pkgfile").files[0];
-  if(f) $("pkgtext").value=await f.text();
-};
-$("createpkg").onclick=async ()=>{
-  const text=$("pkgtext").value;
-  if(!text.trim()){ alert("Paste the package text (or choose its file) first."); return; }
-  if(!confirm("Upload this text to the grading Worker as a new draft version? The stored text of a version never changes afterwards.")) return;
-  const body={text:text};
-  if($("pkgname").value.trim()) body.pkg_name=$("pkgname").value.trim();
-  const rec=await api("/api/hw-packages/create",body);
-  $("createresult").textContent="Stored as "+rec.pkg+" — status "+rec.status+", content SHA-256 "+rec.content_sha256+".";
-  $("pkgtext").value=""; $("pkgname").value=""; $("pkgfile").value="";
-  await loadPkgs();
-  $("pkgs").scrollIntoView({behavior:"smooth",block:"start"});
 };
 async function init(){
   try{
@@ -8765,23 +9099,6 @@ class Handler(BaseHTTPRequestHandler):
             for k in ("course_id", "assignment_id"):
                 if body.get(k) is not None:
                     cfg[k] = _whole_number(body[k], k, 0, 999999999999)
-            if body.get("acoustic_threshold") is not None:
-                raw_thr = body["acoustic_threshold"]
-                if isinstance(raw_thr, bool):
-                    raise ValueError(
-                        "the acoustic threshold must be a number "
-                        "between 0 and 1")
-                try:
-                    thr = float(raw_thr)
-                except (TypeError, ValueError):
-                    raise ValueError(
-                        "the acoustic threshold must be a number "
-                        "between 0 and 1") from None
-                if not math.isfinite(thr) or not 0 <= thr <= 1:
-                    raise ValueError(
-                        "the acoustic threshold must be a number "
-                        "between 0 and 1")
-                cfg["acoustic_threshold"] = thr
             if body.get("appeal_period_passed") is not None:
                 cfg["appeal_period_passed"] = _setting_bool(
                     body["appeal_period_passed"], "appeal_period_passed")
@@ -8835,39 +9152,6 @@ class Handler(BaseHTTPRequestHandler):
                                       else "saved")
                                    + " (Packages page)")
             self._send(200, public_status(cfg))
-        elif u.path == "/api/hw-packages/status":
-            pkg = str(body.get("pkg") or "")
-            target = str(body.get("status") or "")
-            if not pkg or target not in (
-                    "trialled", "open", "closed", "retired"):
-                raise ValueError(
-                    "the status change needs a package and one of: "
-                    "trialled, open, closed, retired")
-            trial = None
-            if target == "trialled":
-                c, a = body.get("completeness"), body.get("accuracy")
-                if not (isinstance(c, int) and not isinstance(c, bool)
-                        and isinstance(a, int)
-                        and not isinstance(a, bool)
-                        and 0 <= c <= 5 and 0 <= a <= 5):
-                    raise ValueError(
-                        "recording a trial needs completeness and "
-                        "accuracy as whole numbers from 0 to 5")
-                trial = {"completeness": c, "accuracy": a}
-            rec = hw_package_status(
-                cfg, pkg, target, trial=trial,
-                override_reason=(str(body["override_reason"]).strip()
-                                 if body.get("override_reason")
-                                 else None))
-            log_activity("system", f"package {pkg} -> {target}")
-            self._send(200, rec)
-        elif u.path == "/api/hw-packages/create":
-            rec = hw_package_create(
-                cfg, body.get("text"),
-                pkg_name=body.get("pkg_name"))
-            log_activity("system", f"package {rec.get('pkg')} uploaded "
-                                   "as a draft")
-            self._send(200, rec)
         elif u.path == "/api/hw-packages/link":
             self._send(200, hw_package_link(
                 cfg, body.get("pkg"), body.get("course"),
@@ -8876,17 +9160,31 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, test_connection(cfg))
         elif u.path == "/api/download":
             require_canvas(cfg)
-            log_activity("download", "manual download started — all "
-                                     "scanned courses")
+            log_activity("download", "Check Canvas started — all "
+                                     "scanned courses (manual)")
             records = []
+            counts = {"new": 0, "changed": 0,
+                      "unchanged": 0, "errors": 0}
+            known_keys = _download_state_keys(cfg)
             for t in scan_targets(cfg, force=True):
-                records.extend(download_target(
-                    cfg, t, force=bool(body.get("force"))))
+                target_records = download_target(
+                    cfg, t, force=bool(body.get("force")))
+                records.extend(target_records)
+                target_counts = _classify_download_records(
+                    target_records, known_keys,
+                    f"{t['course_id']}:{t['assignment_id']}")
+                for kind in counts:
+                    counts[kind] += target_counts[kind]
+            outcome_line = _check_canvas_line(counts)
+            log_activity("download", outcome_line)
             self._send(200, {
-                "downloaded": sum(1 for r in records
-                                  if "error" not in r and not r.get("skipped")),
+                "downloaded": counts["new"] + counts["changed"],
+                "new": counts["new"],
+                "changed": counts["changed"],
+                "unchanged": counts["unchanged"],
+                "outcome": outcome_line,
                 "skipped": sum(1 for r in records if r.get("skipped")),
-                "errors": sum(1 for r in records if "error" in r),
+                "errors": counts["errors"],
                 "total": len(records)})
         elif u.path == "/api/check-all":
             require_canvas(cfg)
@@ -8960,8 +9258,8 @@ class Handler(BaseHTTPRequestHandler):
                 # package) is never stamped here — it is still owed
                 # a full check; and the refresh applies only when
                 # the inputs that moved since the full check are
-                # the acoustic ones (video, threshold, and —
-                # since v37 — the acoustic tooling) — if the
+                # the acoustic ones (video, and — since
+                # v37 — the acoustic tooling) — if the
                 # package itself or the Worker changed, the stored
                 # integrity results belong to the old inputs and
                 # the package is still owed its full check.
@@ -8969,8 +9267,13 @@ class Handler(BaseHTTPRequestHandler):
                 # judges it — a pre-v38 fingerprint's missing
                 # schema entry is not a moved input, and media
                 # signatures that moved only in form (the stored
-                # ZIP watermark and HTML hash still pin the same
+                # ZIP hash and HTML hash still pin the same
                 # package content) are acoustic-side moves.
+                # v75: a current-form media signature that
+                # moved is a content move, not a form move —
+                # an audio or ZIP change is not acoustic-side,
+                # so this refresh never stamps the stale
+                # integrity verdict as current across one.
                 dl_state = read_json_file(
                     _state_file(cfg, "download-state.json"), {})
                 current = _package_check_inputs(cfg, pkg, dl_state)

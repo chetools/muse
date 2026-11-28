@@ -8,16 +8,16 @@ import worker from "./worker.js";
 // ------------------------------------------------------- D1 shim
 // Minimal SQL engine covering exactly the statement shapes worker.js
 // uses: INSERT with ?/NULL values; SELECT (*, column list, COUNT(*),
-// MAX(col)) with AND-combined =, <>, <, <=, >, >=, IS [NOT] NULL
-// conditions and ORDER BY; UPDATE ... SET col = ?/NULL ... WHERE ...;
-// DELETE ... WHERE ... . INSERT also enforces the schema's uniqueness
-// rules: the primary keys, UNIQUE(pkg, code_lookup) on jobs, the
-// jobs_one_final partial unique index (one live final per pkg +
-// audio fingerprint), the jobs_one_per_recording partial unique
-// index (2.6.0: one live job of any kind per pkg + audio
-// fingerprint), and the job_code_aliases primary key.
+// MAX(col), LENGTH(col) AS alias) with AND-combined =, <>, <, <=, >,
+// >=, IS [NOT] NULL conditions and ORDER BY; UPDATE ... SET
+// col = ?/NULL/col + n ... WHERE ...; DELETE ... WHERE ... . INSERT
+// also enforces the schema's uniqueness rules: the primary keys,
+// UNIQUE(pkg, code_lookup) on jobs, the jobs_one_per_recording
+// partial unique index (2.9.0: one live job per pkg + audio
+// fingerprint + transcript hash + run identifier), the spent_tokens
+// primary key and the job_creation_counts primary key.
 function createDb() {
-  const tables = { packages: [], jobs: [], db_meta: [] };
+  const tables = { packages: [], jobs: [], db_meta: [], spent_tokens: [], job_creation_counts: [] };
 
   function resolveToken(tok, args, ptr) {
     tok = tok.trim();
@@ -89,7 +89,14 @@ function createDb() {
     const cols = list.split(",").map((s) => s.trim());
     return rows.map((r) => {
       const o = {};
-      for (const c of cols) o[c] = r[c];
+      for (const c of cols) {
+        const lm = /^LENGTH\((\w+)\)\s+AS\s+(\w+)$/i.exec(c);
+        if (lm) {
+          o[lm[2]] = r[lm[1]] == null ? null : Array.from(String(r[lm[1]])).length;
+        } else {
+          o[c] = r[c];
+        }
+      }
       return o;
     });
   }
@@ -112,20 +119,27 @@ function createDb() {
             tables.jobs.some((r) => r.pkg === row.pkg && r.code_lookup === row.code_lookup)) {
           throw new Error("UNIQUE constraint failed: jobs.pkg, jobs.code_lookup");
         }
-        // Partial unique index jobs_one_final (schema.sql): among
-        // non-expired finals, (pkg, audio_sha256) is unique.
-        if (row.kind === "final" && row.status !== "expired" &&
-            tables.jobs.some((r) => r.kind === "final" && r.status !== "expired" &&
-              r.pkg === row.pkg && r.audio_sha256 === row.audio_sha256)) {
-          throw new Error("UNIQUE constraint failed: index 'jobs_one_final'");
-        }
-        // Partial unique index jobs_one_per_recording (2.6.0):
-        // among non-expired jobs of any kind, (pkg, audio_sha256)
-        // is unique.
+        // Partial unique index jobs_one_per_recording (2.9.0):
+        // among non-expired jobs of any kind, (pkg, audio_sha256,
+        // transcript_sha256, run_id) is unique. A missing run_id
+        // reads as the empty string, as the Worker stores it.
         if (row.status !== "expired" &&
             tables.jobs.some((r) => r.status !== "expired" &&
-              r.pkg === row.pkg && r.audio_sha256 === row.audio_sha256)) {
+              r.pkg === row.pkg && r.audio_sha256 === row.audio_sha256 &&
+              r.transcript_sha256 === row.transcript_sha256 &&
+              (r.run_id ?? "") === (row.run_id ?? ""))) {
           throw new Error("UNIQUE constraint failed: index 'jobs_one_per_recording'");
+        }
+      }
+      if (table === "spent_tokens") {
+        if (tables.spent_tokens.some((r) => r.token_key === row.token_key)) {
+          throw new Error("UNIQUE constraint failed: spent_tokens.token_key");
+        }
+      }
+      if (table === "job_creation_counts") {
+        if (tables.job_creation_counts.some(
+          (r) => r.pkg === row.pkg && r.day === row.day)) {
+          throw new Error("UNIQUE constraint failed: job_creation_counts.pkg, job_creation_counts.day");
         }
       }
       if (table === "packages") {
@@ -144,16 +158,25 @@ function createDb() {
     m = /^UPDATE\s+(\w+)\s+SET\s+(.+?)\s+WHERE\s+(.+)$/is.exec(sql);
     if (m) {
       const [, table, setStr, where] = m;
-      const ptr = { i: 0 };
-      const assigns = setStr.split(",").map((s) => {
+      const rawAssigns = setStr.split(",").map((s) => {
         const am = /^(\w+)\s*=\s*(.+)$/.exec(s.trim());
         if (!am) throw new Error("unsupported SET: " + s);
-        return [am[1], resolveToken(am[2], args, ptr)];
+        return [am[1], am[2].trim()];
       });
+      // SET values are resolved per row: a token of the form
+      // "col + n" reads the row's current value (the ceiling's
+      // conditional increment); every other token resolves as
+      // before. Bind arguments are consumed in SET order first,
+      // identically for every row, then by the WHERE conditions.
       let changes = 0;
       for (const row of tables[table]) {
-        const p2 = { i: ptr.i };
-        if (evalConds(row, where, args, p2)) {
+        const ptr = { i: 0 };
+        const assigns = rawAssigns.map(([c, tok]) => {
+          const im = /^(\w+)\s*\+\s*(\d+)$/.exec(tok);
+          if (im) return [c, (row[im[1]] || 0) + Number(im[2])];
+          return [c, resolveToken(tok, args, ptr)];
+        });
+        if (evalConds(row, where, args, ptr)) {
           for (const [c, v] of assigns) row[c] = v;
           changes++;
         }
@@ -837,7 +860,7 @@ check("graded job past its graded expiry reports expired", r.status === 200 && r
   // 7-day ungraded cap measured from an 8-day-old creation.
   row.created_at = new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString();
   row.expires_at = new Date(Date.now() - 1000).toISOString();
-  await call("/grading/pending", { method: "GET", token: GRADING }); // runs the sweep
+  await call("/grading/pending", { method: "GET", token: GRADING }); // 2.8.1: pending no longer sweeps; the creation call below does
   const rr = await call("/jobs", { body: { ...finalBase, retrieval_code: "finalthree9" } });
   check("expired final frees the fingerprint for a new final", rr.status === 200);
 }
@@ -911,11 +934,13 @@ check("F3: job whose transcript hash does not match its transcript rejected",
 }
 
 // ------------------------------------------------------- finalize (turn a graded job into the submission)
-// 2.7.4: finalize binds no video. It marks the job final, enforces
-// one final per recording, and holds the graded bundle in the
-// no-video form (youtube_video_sha256 "none"). youtube_* fields an
-// older page still sends are accepted and ignored: the token is
-// not verified.
+// 2.7.4: finalize binds no video. It marks the job final and
+// holds the graded bundle in the no-video form
+// (youtube_video_sha256 "none"). youtube_* fields an older page
+// still sends are accepted and ignored: the token is not
+// verified. (2.9.0: the one-final-per-recording enforcement this
+// section originally also covered is eliminated — see (c) below
+// and the 2.9.0 section.)
 {
   const finBody = {
     pkg: "test-package v1", retrieval_code: "pushone9",
@@ -991,9 +1016,9 @@ check("F3: job whose transcript hash does not match its transcript rejected",
   r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "finconflict9" } });
   check("duplicate submission code does not retrieve the job (no alias, 2.8.0)",
     r.status === 403);
-  // (c) Finalize's own one-final guard still applies when a final
-  // already exists for the recording: set it up by direct row
-  // edit, since POST /jobs can no longer create the second job.
+  // (c) 2.9.0: the one-final guard is eliminated — a different
+  // final job for the same recording no longer blocks a finalize.
+  // Set up the second final by direct row edit.
   r = await call("/jobs", { body: { ...jobBase, retrieval_code: "finpractice9", audio_sha256: "e5".repeat(32) } });
   check("practice job for the finalize-conflict recording created",
     r.status === 200 && !r.body.duplicate);
@@ -1007,7 +1032,12 @@ check("F3: job whose transcript hash does not match its transcript rejected",
     row.kind = "final";
   }
   r = await call("/jobs/finalize", { body: { ...finBody, retrieval_code: "finpractice9" } });
-  check("(c) finalize blocked when a different final job already exists for the recording", r.status === 409);
+  check("(c) finalize succeeds although a different final job exists for the recording (one-final rule eliminated, 2.9.0)",
+    r.status === 200 && r.body.ok === true);
+  {
+    const row = db._tables.jobs.find((j) => j.audio_sha256 === "e5".repeat(32) && j.kind === "final");
+    check("(c) both jobs for the recording now stand final", !!row);
+  }
 }
 
 // ------------------------------------------------------- binding eliminated (2.7.4)
@@ -1112,7 +1142,11 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.8.0", r.status === 200 && r.body.version === "2.8.0");
+check("health: version is 2.11.0", r.status === 200 && r.body.version === "2.11.0");
+check("health: the root response serves the chain difficulty only (2.10.0)",
+  r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
+  !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
+  typeof r.body.server_time === "string");
 check("health: only the current semester database is used",
   r.body.databases === 1);
 
@@ -1590,19 +1624,22 @@ check("fingerprint-less bundle carries chromaprint_sha256 none and a null chroma
   });
   check("second result post for one job is refused (2.7.1)",
     rr2.status === 409);
-  // 2.8.0: EVERY duplicate is status only — the proof-of-holding
-  // distinction is removed. A duplicate with a different
-  // transcript and one with the job's own transcript are answered
-  // identically, and neither code retrieves the job.
-  const alienTranscript = "A completely different explanation.";
+  // 2.9.0: dedup is narrowed — the same recording with a
+  // DIFFERENT transcript is a new job, not a duplicate (the
+  // student's penalty is the re-transcription that produced the
+  // different transcript). Only a byte-identical resubmission
+  // (same audio, same transcript, same run identifier) is a
+  // duplicate, answered status only, and its code does not
+  // retrieve the earlier job.
+  const alienTranscript = "A completely different explanation of the same recording, spoken again in other words.";
   const alienHash = await sha256Hex(alienTranscript);
   const ra = await call("/jobs", { body: { ...jobBase, retrieval_code: "alien27101",
     audio_sha256: "b7".repeat(32), transcript: alienTranscript, transcript_sha256: alienHash } });
-  check("duplicate with a different transcript gets status only (2.8.0)",
-    ra.status === 200 && ra.body.duplicate === true &&
-    !("alias_created" in ra.body) && !("result" in ra.body) && !("transcript" in ra.body));
+  check("same recording with a different transcript is a NEW job (dedup narrowed, 2.9.0)",
+    ra.status === 200 && !ra.body.duplicate && typeof ra.body.job_id === "string" &&
+    ra.body.job_id !== noFpJob);
   const rs = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "alien27101" } });
-  check("duplicate code does not retrieve the job (2.8.0)", rs.status === 403);
+  check("the new job's own code retrieves it", rs.status === 200 && rs.body.status === "queued");
   const ro = await call("/jobs", { body: { ...jobBase, retrieval_code: "owner27101",
     audio_sha256: "b7".repeat(32) } });
   check("duplicate with the job's own transcript is also status only (2.8.0)",
@@ -1716,6 +1753,11 @@ check("claim response carries claimed_at (2.7.2)", r.status === 200 && typeof c1
   const row = db._tables.jobs.find((j) => j.job_id === c1Job);
   row.status = "queued"; row.claimed_at = null; row.claim_expires = null;
 }
+// The instance binding is the claimed_at string, stamped to
+// the millisecond; a real re-claim follows a 15-minute lease,
+// never the same millisecond. Pause so the two instances are
+// distinct on a fast machine as they always are in production.
+await new Promise((res) => setTimeout(res, 5));
 r = await call("/grading/claim", { token: GRADING, body: { job_id: c1Job } });
 const c1SecondClaim = r.body.claimed_at;
 check("re-claim after the lease lapses issues a new claimed_at",
@@ -1779,6 +1821,509 @@ check("same recording in the new semester is a NEW job (no cross-database dedup,
   r.status === 200 && !r.body.duplicate && r.body.job_id !== xdJob &&
   db2._tables.jobs.some((j) => j.job_id === r.body.job_id));
 db._tables.db_meta.length = 0;
+
+// ------------------------------------------------------- 2.9.0
+// Friction-based resubmission control: narrowed dedup with the
+// run identifier, the 10-word minimum, the proof-of-work token
+// (dedup-first order, replay, bucket window), the per-package
+// daily creation ceiling, two finals for one recording, the
+// pending transcript_length, and the status injection flags.
+const LONG_A = "The first full explanation of the process, given in complete sentences throughout the recording.";
+const LONG_B = "The second full explanation of the process, reworded and spoken again from the beginning here.";
+const LONG_A_SHA = await sha256Hex(LONG_A);
+const LONG_B_SHA = await sha256Hex(LONG_B);
+const M290 = "aa29".repeat(16);
+
+// Root carries server time and the proof-of-work parameters.
+r = await call("/", { method: "GET" });
+check("2.10.0: root carries server_time and the chain difficulty only",
+  r.status === 200 && typeof r.body.server_time === "string" &&
+  r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
+  !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow));
+
+// Dedup matrix.
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290a001", audio_sha256: M290, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-A" } });
+check("2.9.0 dedup: first job created", r.status === 200 && !r.body.duplicate);
+const m290Job = r.body.job_id;
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290a002", audio_sha256: M290, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-A" } });
+check("2.9.0 dedup: identical resubmission (same audio, transcript, run) is a duplicate",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === m290Job);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290a003", audio_sha256: M290, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-B" } });
+check("2.9.0 dedup: same transcript from a NEW transcription run is a new job",
+  r.status === 200 && !r.body.duplicate && r.body.job_id !== m290Job);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290a004", audio_sha256: M290, transcript: LONG_B, transcript_sha256: LONG_B_SHA, run_id: "run-A" } });
+check("2.9.0 dedup: same recording, different transcript is a new job",
+  r.status === 200 && !r.body.duplicate);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290a005", audio_sha256: "bb29".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-A" } });
+check("2.9.0 dedup: same transcript under different audio is a new job (Component C dropped)",
+  r.status === 200 && !r.body.duplicate);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290a006", audio_sha256: M290, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "bad run id" } });
+check("2.9.0: a malformed run identifier is rejected", r.status === 400);
+
+// 10-word minimum (whitespace-separated tokens of the canonical
+// transcript).
+const NINE = "one two three four five six seven eight nine";
+const TEN = "one two three four five six seven eight nine ten";
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290w001", audio_sha256: "cc29".repeat(16), transcript: NINE, transcript_sha256: await sha256Hex(NINE) } });
+check("2.9.0: a 9-word transcript is refused in plain language",
+  r.status === 400 && /too short/.test(r.body.error || ""));
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290w002", audio_sha256: "cc29".repeat(16), transcript: TEN, transcript_sha256: await sha256Hex(TEN) } });
+check("2.9.0: a 10-word transcript is accepted", r.status === 200 && !r.body.duplicate);
+
+// Pending carries transcript_length (SQL LENGTH, characters).
+const UNICODE_T = "café 🔥 one two three four five six seven eight";
+const UNICODE_SHA = await sha256Hex(UNICODE_T);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290u001", audio_sha256: "dd29".repeat(16), transcript: UNICODE_T, transcript_sha256: UNICODE_SHA } });
+check("2.9.0 setup: unicode transcript job created", r.status === 200 && !r.body.duplicate);
+const unicodeJob = r.body.job_id;
+r = await call("/grading/pending", { method: "GET", token: GRADING });
+{
+  const entry = r.body.find((j) => j.job_id === unicodeJob);
+  check("2.9.0: pending entry carries transcript_length in characters (not UTF-16 units)",
+    !!entry && entry.transcript_length === Array.from(UNICODE_T).length &&
+    entry.transcript_chars === UNICODE_T.length &&
+    entry.transcript_length === entry.transcript_chars - 1);
+}
+
+// Proof of work (2.10.0): the chain is the only proof. The
+// legacy single-shot token (2.9.0) is eliminated — the teacher's
+// decision of 2026-11-28 — so a submission carrying the old
+// token fields is treated exactly like one carrying no proof:
+// accepted while POW_REQUIRED is off, refused when it is on.
+// solvePow below still mints genuinely valid old tokens, to
+// prove they are ignored; solveChain mirrors the page's chain
+// exactly (webapp js/pow.js): link i's seed is
+// "chain:<audio>:<run>:<i>:<chunk hash>:<prev digest hex>".
+// Since 2.11.0 the chain carries one more link, the binding
+// link: its seed is the same construction with index = the
+// chunk count, the transcript SHA-256 in the chunk-hash
+// position and the canonical package label appended, and its
+// nonce rides as the nonces array's extra final element. The
+// returned digests include the binding digest last — that is
+// the spent-store key.
+const { createHash } = await import("node:crypto");
+function lzBits(buf) {
+  let n = 0;
+  for (const b of buf) { if (b === 0) { n += 8; continue; } n += Math.clz32(b) - 24; break; }
+  return n;
+}
+function solvePow(audio, tSha, runId, bucket, bits) {
+  for (let nonce = 0; ; nonce++) {
+    const d = createHash("sha256").update(`${audio}:${tSha}:${runId}:${bucket}:${nonce}`).digest();
+    if (lzBits(d) >= bits) return String(nonce);
+  }
+}
+const bucketNow = Math.floor(Date.now() / (30 * 60 * 1000));
+const CHAIN_BITS = 12;
+const CHAIN_GENESIS = "0".repeat(64);
+function solveChain(audio, runId, chunkHashes, bits, pkg, transcriptSha256) {
+  let prev = CHAIN_GENESIS;
+  const nonces = [];
+  const digests = [];
+  const solve = (seed) => {
+    for (let nonce = 0; ; nonce++) {
+      const d = createHash("sha256").update(`${seed}:${nonce}`).digest();
+      if (lzBits(d) >= bits) {
+        nonces.push(String(nonce)); digests.push(d.toString("hex"));
+        prev = d.toString("hex");
+        return;
+      }
+    }
+  };
+  for (let i = 0; i < chunkHashes.length; i++) {
+    solve(`chain:${audio}:${runId}:${i}:${chunkHashes[i]}:${prev}`);
+  }
+  solve(`chain:${audio}:${runId}:${chunkHashes.length}:${transcriptSha256}:${prev}:${pkg}`);
+  return { chain: { count: chunkHashes.length, chunk_hashes: chunkHashes, nonces }, digests };
+}
+function verifyChainLocal(audio, runId, chain, bits) {
+  let prev = CHAIN_GENESIS;
+  for (let i = 0; i < chain.count; i++) {
+    const seed = `chain:${audio}:${runId}:${i}:${chain.chunk_hashes[i]}:${prev}`;
+    const d = createHash("sha256").update(`${seed}:${chain.nonces[i]}`).digest();
+    if (lzBits(d) < bits) return false;
+    prev = d.toString("hex");
+  }
+  return true;
+}
+const CHUNK_TEXTS = ["alpha chunk of the explanation", "bravo chunk follows on", "charlie chunk in the middle", "delta chunk at the end"];
+const CHUNK_HASHES = [];
+for (const t of CHUNK_TEXTS) CHUNK_HASHES.push(await sha256Hex(t));
+const envPow = { ...env, POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+const POW_AUDIO = "ee29".repeat(16);
+const powBody = { ...jobBase, retrieval_code: "m290p001", audio_sha256: POW_AUDIO, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-P" };
+r = await call("/jobs", { body: powBody, e: envPow });
+check("2.10.0 pow: no proof under enforcement is refused", r.status === 400);
+r = await call("/jobs", { body: { ...powBody, pow_bucket: bucketNow, pow_nonce: solvePow(POW_AUDIO, LONG_A_SHA, "run-P", bucketNow, 10) }, e: envPow });
+check("2.10.0 pow: a valid legacy token is NOT a proof under enforcement (treated as no proof)",
+  r.status === 400);
+r = await call("/jobs", { body: { ...powBody, pow_bucket: bucketNow, pow_nonce: solvePow(POW_AUDIO, LONG_A_SHA, "run-P", bucketNow, 10) } });
+check("2.10.0 pow: in the permissive phase the same token-carrying body is accepted — as a no-proof creation",
+  r.status === 200 && !r.body.duplicate);
+const powJob = r.body.job_id;
+r = await call("/jobs", { body: { ...powBody, retrieval_code: "m290p002" }, e: envPow });
+check("2.10.0 pow: a duplicate is answered before any proof work (no proof needed)",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === powJob);
+
+// Creation ceiling: creations only, per package per day.
+async function openPkg(name, text) {
+  const h = await sha256Hex(text);
+  await call("/admin/packages", { body: { pkg_name: name, text }, token: ADMIN });
+  await rpStatus(name + " v1", { status: "trialled", trial: { completeness: 5, accuracy: 5 } });
+  await rpStatus(name + " v1", { status: "open" });
+  return h;
+}
+const CEIL_TEXT = PKG_TEXT + "\nCeiling package.\n";
+const ceilHash = await openPkg("ceiling-package", CEIL_TEXT);
+const envCeil = { ...env, JOB_CREATION_CEILING: "3" };
+const ceilBase = { ...jobBase, pkg: "ceiling-package v1", pkg_content_sha256: ceilHash, transcript: LONG_A, transcript_sha256: LONG_A_SHA };
+for (let i = 1; i <= 3; i++) {
+  r = await call("/jobs", { body: { ...ceilBase, retrieval_code: "ceil000" + i, audio_sha256: ("c" + i).repeat(32) }, e: envCeil });
+  check("2.9.0 ceiling: creation " + i + " of 3 succeeds", r.status === 200 && !r.body.duplicate);
+}
+r = await call("/jobs", { body: { ...ceilBase, retrieval_code: "ceil0009", audio_sha256: "c9".repeat(32) }, e: envCeil });
+check("2.9.0 ceiling: the fourth creation is refused in plain language",
+  r.status === 429 && /limit/.test(r.body.error || ""));
+r = await call("/jobs", { body: { ...ceilBase, retrieval_code: "ceil0010", audio_sha256: "c1".repeat(32) }, e: envCeil });
+check("2.9.0 ceiling: a duplicate response does not consume the ceiling (still answered as a duplicate)",
+  r.status === 200 && r.body.duplicate === true);
+// A refused proof does not consume the ceiling either.
+const CEIL2_TEXT = PKG_TEXT + "\nCeiling proof package.\n";
+const ceil2Hash = await openPkg("ceiling-proof-package", CEIL2_TEXT);
+const envCeilPow = { ...env, JOB_CREATION_CEILING: "1", POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+const ceil2Base = { ...jobBase, pkg: "ceiling-proof-package v1", pkg_content_sha256: ceil2Hash, transcript: LONG_A, transcript_sha256: LONG_A_SHA, audio_sha256: "d1".repeat(32) };
+r = await call("/jobs", { body: { ...ceil2Base, retrieval_code: "ctok0001" }, e: envCeilPow });
+check("2.10.0 ceiling: a proof-less creation under enforcement is refused", r.status === 400);
+r = await call("/jobs", { body: { ...ceil2Base, retrieval_code: "ctok0002", pow_chain: solveChain("d1".repeat(32), "", CHUNK_HASHES, CHAIN_BITS, "ceiling-proof-package v1", LONG_A_SHA).chain }, e: envCeilPow });
+check("2.10.0 ceiling: the refused proof did not consume the ceiling — a valid creation still lands",
+  r.status === 200 && !r.body.duplicate);
+
+// Proof of work, chain form (2.10.0), under an enforcing env.
+// The solver and verifier are defined in the proof section
+// above.
+const envChain = { ...env, POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+const CHAIN_AUDIO = "c210".repeat(16);
+const chainBody = { ...jobBase, audio_sha256: CHAIN_AUDIO, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-C" };
+r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100001" }, e: envChain });
+check("2.10.0 chain: no proof under enforcement is refused", r.status === 400);
+const goodChain = solveChain(CHAIN_AUDIO, "run-C", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100002", pow_chain: goodChain.chain }, e: envChain });
+check("2.10.0 chain: a valid chain creates the job", r.status === 200 && !r.body.duplicate);
+// An invalid link: a chain solved for a fresh audio, with the
+// nonce at position 1 replaced by one that does not meet the
+// difficulty for its seed (chosen, and the whole chain confirmed
+// invalid, with the test's own verifier before submitting). A
+// fresh audio carries the submission past dedup, so the refusal
+// is the chain verification's own.
+{
+  const invAudio = "c211".repeat(16);
+  const solved = solveChain(invAudio, "run-C", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+  const seed1 = `chain:${invAudio}:run-C:1:${CHUNK_HASHES[1]}:${solved.digests[0]}`;
+  let bad = "0";
+  for (let n = 0; ; n++) {
+    const d = createHash("sha256").update(`${seed1}:${n}`).digest();
+    if (lzBits(d) < CHAIN_BITS && String(n) !== solved.chain.nonces[1]) { bad = String(n); break; }
+  }
+  const broken = { ...solved.chain, nonces: [...solved.chain.nonces] };
+  broken.nonces[1] = bad;
+  if (verifyChainLocal(invAudio, "run-C", broken, CHAIN_BITS)) throw new Error("test setup: mutated chain still verifies");
+  r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100003", audio_sha256: invAudio, pow_chain: broken }, e: envChain });
+  check("2.10.0 chain: an invalid link is refused", r.status === 400);
+}
+// A broken chain: a chain solved for a fresh audio, with one
+// chunk hash replaced — every later link's seed shifts, and the
+// presented nonces no longer verify.
+{
+  const brkAudio = "c212".repeat(16);
+  const solved = solveChain(brkAudio, "run-C", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+  const broken = { ...solved.chain, chunk_hashes: [...CHUNK_HASHES] };
+  let k = 0;
+  do {
+    broken.chunk_hashes[1] = await sha256Hex("a different chunk text " + k++);
+  } while (verifyChainLocal(brkAudio, "run-C", broken, CHAIN_BITS));
+  r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100004", audio_sha256: brkAudio, pow_chain: broken }, e: envChain });
+  check("2.10.0 chain: a broken chain (chunk hash replaced) is refused", r.status === 400);
+}
+// A malformed shape: the count disagrees with the arrays.
+r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100005", audio_sha256: "c213".repeat(16), pow_chain: { count: 3, chunk_hashes: CHUNK_HASHES, nonces: goodChain.chain.nonces } }, e: envChain });
+check("2.10.0 chain: a malformed chain (count mismatch) is refused", r.status === 400);
+// Per-chunk difficulty is enforced: a chain whose first link
+// meets exactly 12 bits does not pass a 14-bit deployment.
+{
+  const envChain14 = { ...env, POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: "14" };
+  let prev = CHAIN_GENESIS;
+  const nonces = [];
+  for (let i = 0; i < CHUNK_HASHES.length; i++) {
+    const seed = `chain:${CHAIN_AUDIO}:run-C14:${i}:${CHUNK_HASHES[i]}:${prev}`;
+    const want = i === 0 ? (d) => lzBits(d) === CHAIN_BITS : (d) => lzBits(d) >= 14;
+    for (let nonce = 0; ; nonce++) {
+      const d = createHash("sha256").update(`${seed}:${nonce}`).digest();
+      if (want(d)) { nonces.push(String(nonce)); prev = d.toString("hex"); break; }
+    }
+  }
+  // The binding nonce (2.11.0) is solved properly at 14 bits,
+  // so the refusal below is the weak first link's own.
+  const bindSeed = `chain:${CHAIN_AUDIO}:run-C14:${CHUNK_HASHES.length}:${LONG_A_SHA}:${prev}:test-package v1`;
+  for (let nonce = 0; ; nonce++) {
+    const d = createHash("sha256").update(`${bindSeed}:${nonce}`).digest();
+    if (lzBits(d) >= 14) { nonces.push(String(nonce)); break; }
+  }
+  const weak = { count: CHUNK_HASHES.length, chunk_hashes: CHUNK_HASHES, nonces };
+  r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100006", audio_sha256: "c214".repeat(16), run_id: "run-C14", pow_chain: weak }, e: envChain14 });
+  check("2.10.0 chain: a link below the per-chunk difficulty is refused", r.status === 400);
+}
+// The legacy token fields are not read at all (2.10.0): a valid
+// chain carrying them creates on the chain; an invalid chain
+// carrying a valid token is refused — the token does not rescue
+// it; and a valid token alone under enforcement is refused,
+// exactly like no proof (also covered in the proof section
+// above, in both phases).
+{
+  const bothAudio = "c215".repeat(16);
+  const ch = solveChain(bothAudio, "run-B", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+  r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100007", audio_sha256: bothAudio, run_id: "run-B", pow_chain: ch.chain, pow_bucket: bucketNow, pow_nonce: "0" }, e: envChain });
+  check("2.10.0 legacy: a valid chain with token fields riding creates the job (fields ignored)", r.status === 200 && !r.body.duplicate);
+  const bothAudio2 = "c216".repeat(16);
+  const badChain = { ...solveChain(bothAudio2, "run-B2", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA).chain, nonces: ["0", "0", "0", "0", "0"] };
+  const goodNonce = solvePow(bothAudio2, LONG_A_SHA, "run-B2", bucketNow, 10);
+  r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100008", audio_sha256: bothAudio2, run_id: "run-B2", pow_chain: badChain, pow_bucket: bucketNow, pow_nonce: goodNonce }, e: envChain });
+  check("2.10.0 legacy: an invalid chain with a valid token is refused (the token is not a proof)", r.status === 400);
+  const legacyAudio = "c217".repeat(16);
+  r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100010", audio_sha256: legacyAudio, run_id: "run-L", pow_bucket: bucketNow, pow_nonce: solvePow(legacyAudio, LONG_A_SHA, "run-L", bucketNow, 10) }, e: envChain });
+  check("2.10.0 legacy: a legacy token alone is refused under enforcement (treated as no proof)", r.status === 400);
+}
+// Replay: a chain is single-use. Its second presentation — under
+// a different package, where dedup cannot answer — is refused by
+// the spent store, and no job is created.
+const CHAIN_PKG_TEXT = PKG_TEXT + "\nChain package.\n";
+const chainPkgHash = await openPkg("chain-package", CHAIN_PKG_TEXT);
+const replayChain = solveChain(CHAIN_AUDIO, "run-R", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100011", run_id: "run-R", pow_chain: replayChain.chain }, e: envChain });
+check("2.10.0 chain: first use of the replay-test chain creates its job", r.status === 200 && !r.body.duplicate);
+check("2.11.0 chain: the spent store holds the chain's binding digest under the sentinel bucket",
+  db._tables.spent_tokens.some((row) => row.token_key === replayChain.digests[replayChain.digests.length - 1] && row.bucket === 999999999999));
+r = await call("/jobs", { body: { ...jobBase, pkg: "chain-package v1", pkg_content_sha256: chainPkgHash, retrieval_code: "c2100012", audio_sha256: CHAIN_AUDIO, transcript: LONG_B, transcript_sha256: LONG_B_SHA, run_id: "run-R", pow_chain: replayChain.chain }, e: envChain });
+check("2.10.0 chain: a spent chain cannot be replayed under another package", r.status === 400);
+check("2.10.0 chain: the refused replay created no job",
+  !db._tables.jobs.some((j) => j.pkg === "chain-package v1"));
+// A duplicate presentation does not consume the chain: dedup
+// answers first, and the same chain then creates a genuinely new
+// job under another package.
+{
+  const envDup = { ...env, POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+  const dupAudio = "c218".repeat(16);
+  const first = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100013", audio_sha256: dupAudio, run_id: "run-D" }, e: envDup });
+  check("2.10.0 chain setup: tokenless creation in the permissive phase", first.status === 200 && !first.body.duplicate);
+  const dupChain = solveChain(dupAudio, "run-D", CHUNK_HASHES, CHAIN_BITS, "chain-package v1", LONG_A_SHA);
+  r = await call("/jobs", { body: { ...chainBody, retrieval_code: "c2100013", audio_sha256: dupAudio, run_id: "run-D", pow_chain: dupChain.chain }, e: envDup });
+  check("2.10.0 chain: a duplicate is answered before any chain work", r.status === 200 && r.body.duplicate === true && r.body.job_id === first.body.job_id);
+  r = await call("/jobs", { body: { ...jobBase, pkg: "chain-package v1", pkg_content_sha256: chainPkgHash, retrieval_code: "c2100014", audio_sha256: dupAudio, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-D", pow_chain: dupChain.chain }, e: envDup });
+  check("2.10.0 chain: the duplicate presentation left the chain unspent — it creates under another package", r.status === 200 && !r.body.duplicate);
+}
+
+// ------------------------------------------------------- 2.11.0
+// The 2026-11-28 fresh-review fixes: the chain binding link,
+// duplicate-resubmission fingerprint persistence, canonical
+// package identity, and the creation order (a ceiling refusal
+// or a failed INSERT leaves the chain unspent and the ceiling
+// unconsumed).
+
+// --- Binding link: the chain is bound to the package and the
+// graded transcript.
+const envBind = { ...env, POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+const BIND_AUDIO = "b211".repeat(16);
+const boundChain = solveChain(BIND_AUDIO, "run-BIND", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110001", audio_sha256: BIND_AUDIO, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
+check("2.11.0 binding: a correctly bound chain creates the job", r.status === 200 && !r.body.duplicate);
+check("2.11.0 binding: the spent key is the binding digest, not the final chunk digest",
+  db._tables.spent_tokens.some((row) => row.token_key === boundChain.digests[boundChain.digests.length - 1]) &&
+  !db._tables.spent_tokens.some((row) => row.token_key === boundChain.digests[boundChain.digests.length - 2]));
+r = await call("/jobs", { body: { ...jobBase, pkg: "chain-package v1", pkg_content_sha256: chainPkgHash, retrieval_code: "b2110002", audio_sha256: BIND_AUDIO, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
+check("2.11.0 binding: the same chain presented under a different package is refused", r.status === 400);
+r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110003", audio_sha256: BIND_AUDIO, transcript: LONG_B, transcript_sha256: LONG_B_SHA, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
+check("2.11.0 binding: the same chain presented with a different transcript is refused", r.status === 400);
+{
+  const nbSolved = solveChain("b212".repeat(16), "run-BIND", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+  const unbound = { ...nbSolved.chain, nonces: nbSolved.chain.nonces.slice(0, CHUNK_HASHES.length) };
+  r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110004", audio_sha256: "b212".repeat(16), run_id: "run-BIND", pow_chain: unbound }, e: envBind });
+  check("2.11.0 binding: a chain without the binding nonce is refused", r.status === 400);
+}
+
+// --- Duplicate resubmission: a valid fingerprint the stored
+// job lacks is persisted onto it; one it holds is kept.
+const FP_D64 = fpBase64(FP_D);
+const FP_E64 = fpBase64(FP_E);
+const FP_F64 = fpBase64(FP_F);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "fp2110001", audio_sha256: "f211".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-FP1" } });
+check("2.11.0 fingerprint setup: job without a fingerprint created", r.status === 200 && !r.body.duplicate);
+const fpJob = r.body.job_id;
+check("2.11.0 fingerprint setup: the stored job holds no fingerprint",
+  db._tables.jobs.find((j) => j.job_id === fpJob).chromaprint == null);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "fp2110002", audio_sha256: "f211".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-FP1", chromaprint: FP_D64 } });
+check("2.11.0 fingerprint: the resubmission is answered as a duplicate of the same job",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === fpJob);
+check("2.11.0 fingerprint: the duplicate's valid fingerprint is persisted onto the stored job",
+  db._tables.jobs.find((j) => j.job_id === fpJob).chromaprint === FP_D64);
+await call("/grading/claim", { token: GRADING, body: { job_id: fpJob } });
+r = await call("/grading/result", {
+  token: GRADING,
+  body: { job_id: fpJob, claimed_at: claimAt(fpJob), completeness: 5, accuracy: 5, critique: "Fingerprint persistence grade." },
+});
+check("2.11.0 fingerprint setup: job graded", r.status === 200 && r.body.ok === true);
+r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "fp2110001" } });
+const fpPersistHash = await sha256HexBytes(Buffer.from(FP_D64, "base64"));
+check("2.11.0 fingerprint: grading signs the persisted fingerprint, not \"none\"",
+  r.status === 200 && r.body.result && r.body.result.chromaprint_sha256 === fpPersistHash &&
+  r.body.chromaprint === FP_D64);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "fp2110003", audio_sha256: "f212".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-FP2", chromaprint: FP_E64 } });
+const fpJob2 = r.body.job_id;
+check("2.11.0 fingerprint setup: job with a fingerprint created", r.status === 200 && !!fpJob2);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "fp2110004", audio_sha256: "f212".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-FP2", chromaprint: FP_F64 } });
+check("2.11.0 fingerprint: a duplicate carrying a different fingerprint is still a duplicate",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === fpJob2);
+check("2.11.0 fingerprint: the stored fingerprint is kept untouched",
+  db._tables.jobs.find((j) => j.job_id === fpJob2).chromaprint === FP_E64);
+
+// --- Canonical package identity: "v01" is "v1" end to end.
+const RESP_TEXT = PKG_TEXT + "\nRespell package.\n";
+const respHash = await openPkg("respell-package", RESP_TEXT);
+r = await call("/jobs", { body: { ...jobBase, pkg: "respell-package v01", pkg_content_sha256: respHash, retrieval_code: "rsp211001", audio_sha256: "a211".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-RSP" } });
+check("2.11.0 respell: creation under the v01 spelling succeeds under the canonical label",
+  r.status === 200 && !r.body.duplicate && r.body.pkg === "respell-package v1");
+const respJob = r.body.job_id;
+check("2.11.0 respell: the job row is stored under the canonical label",
+  db._tables.jobs.find((j) => j.job_id === respJob).pkg === "respell-package v1");
+r = await call("/jobs", { body: { ...jobBase, pkg: "respell-package v1", pkg_content_sha256: respHash, retrieval_code: "rsp211002", audio_sha256: "a211".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-RSP" } });
+check("2.11.0 respell: a byte-identical resubmission under the v1 spelling is a duplicate of the v01 job",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === respJob);
+r = await call("/jobs/status", { body: { pkg: "respell-package v01", retrieval_code: "rsp211001" } });
+check("2.11.0 respell: the code retrieves the job under the v01 spelling",
+  r.status === 200 && r.body.status === "queued");
+const respStatusV01 = r.body;
+r = await call("/jobs/status", { body: { pkg: "respell-package v1", retrieval_code: "rsp211001" } });
+check("2.11.0 respell: the same code under the v1 spelling retrieves the same job",
+  r.status === 200 && r.body.status === respStatusV01.status &&
+  r.body.expires_at === respStatusV01.expires_at &&
+  r.body.queue_ahead === respStatusV01.queue_ahead);
+r = await call("/jobs/status", { body: { pkg: "respell-package v01", retrieval_code: "rsp211999" } });
+check("2.11.0 respell: a wrong code under the v01 spelling is still refused", r.status === 403);
+const RESPC_TEXT = PKG_TEXT + "\nRespell ceiling package.\n";
+const respcHash = await openPkg("respell-ceiling-package", RESPC_TEXT);
+const envRespc = { ...env, JOB_CREATION_CEILING: "1" };
+r = await call("/jobs", { body: { ...jobBase, pkg: "respell-ceiling-package v01", pkg_content_sha256: respcHash, retrieval_code: "rsp211003", audio_sha256: "a212".repeat(16) }, e: envRespc });
+check("2.11.0 respell ceiling setup: first creation under the v01 spelling succeeds",
+  r.status === 200 && !r.body.duplicate);
+r = await call("/jobs", { body: { ...jobBase, pkg: "respell-ceiling-package v1", pkg_content_sha256: respcHash, retrieval_code: "rsp211004", audio_sha256: "a213".repeat(16) }, e: envRespc });
+check("2.11.0 respell: the daily ceiling bucket is shared across spellings", r.status === 429);
+
+// --- Creation order (a): a ceiling refusal leaves the chain
+// unspent and the ceiling unconsumed; the same transcription
+// retried the next day succeeds.
+const ORD_TEXT = PKG_TEXT + "\nOrder ceiling package.\n";
+const ordHash = await openPkg("order-ceiling-package", ORD_TEXT);
+const envOrd = { ...env, JOB_CREATION_CEILING: "1", POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+const ordBase = { ...jobBase, pkg: "order-ceiling-package v1", pkg_content_sha256: ordHash, transcript: LONG_A, transcript_sha256: LONG_A_SHA };
+const ordChainA = solveChain("0a11".repeat(16), "run-OA", CHUNK_HASHES, CHAIN_BITS, "order-ceiling-package v1", LONG_A_SHA);
+r = await call("/jobs", { body: { ...ordBase, retrieval_code: "ord211001", audio_sha256: "0a11".repeat(16), run_id: "run-OA", pow_chain: ordChainA.chain }, e: envOrd });
+check("2.11.0 order setup: first creation lands and fills the ceiling", r.status === 200 && !r.body.duplicate);
+const ordChainB = solveChain("0b11".repeat(16), "run-OB", CHUNK_HASHES, CHAIN_BITS, "order-ceiling-package v1", LONG_A_SHA);
+const ordBKey = ordChainB.digests[ordChainB.digests.length - 1];
+r = await call("/jobs", { body: { ...ordBase, retrieval_code: "ord211002", audio_sha256: "0b11".repeat(16), run_id: "run-OB", pow_chain: ordChainB.chain }, e: envOrd });
+check("2.11.0 order: the second creation is refused at the ceiling", r.status === 429);
+check("2.11.0 order: the ceiling refusal left the chain unspent",
+  !db._tables.spent_tokens.some((row) => row.token_key === ordBKey));
+check("2.11.0 order: the ceiling refusal consumed nothing and created no job",
+  db._tables.job_creation_counts.find((c) => c.pkg === "order-ceiling-package v1").n === 1 &&
+  !db._tables.jobs.some((j) => j.audio_sha256 === "0b11".repeat(16)));
+// The day rolls over: today's count row is gone (the sweep
+// deletes rows older than 31 days; a new day simply has no row
+// yet). The same transcription, chain and code now succeed.
+db._tables.job_creation_counts = db._tables.job_creation_counts.filter((c) => c.pkg !== "order-ceiling-package v1");
+r = await call("/jobs", { body: { ...ordBase, retrieval_code: "ord211002", audio_sha256: "0b11".repeat(16), run_id: "run-OB", pow_chain: ordChainB.chain }, e: envOrd });
+check("2.11.0 order: retried the next day, the same chain creates the job",
+  r.status === 200 && !r.body.duplicate);
+check("2.11.0 order: the retry spent the chain exactly once and counted once",
+  db._tables.spent_tokens.filter((row) => row.token_key === ordBKey).length === 1 &&
+  db._tables.job_creation_counts.find((c) => c.pkg === "order-ceiling-package v1").n === 1);
+
+// --- Creation order (b): a failed INSERT leaves the chain
+// unspent and the ceiling unconsumed.
+const ORDI_TEXT = PKG_TEXT + "\nOrder insert package.\n";
+const ordiHash = await openPkg("order-insert-package", ORDI_TEXT);
+const envOrdi = { ...env, POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+const ordiChain = solveChain("0c11".repeat(16), "run-OI", CHUNK_HASHES, CHAIN_BITS, "order-insert-package v1", LONG_A_SHA);
+const ordiKey = ordiChain.digests[ordiChain.digests.length - 1];
+const ordiBody = { ...jobBase, pkg: "order-insert-package v1", pkg_content_sha256: ordiHash, retrieval_code: "ord211003", audio_sha256: "0c11".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-OI", pow_chain: ordiChain.chain };
+const origPrepare = db.prepare;
+db.prepare = (sql) => {
+  const stmt = origPrepare(sql);
+  if (/^INSERT INTO jobs \(/.test(sql)) {
+    return { bind: () => ({
+      run: async () => { throw new Error("simulated INSERT failure"); },
+      first: async () => null,
+      all: async () => ({ results: [] }),
+    }) };
+  }
+  return stmt;
+};
+r = await call("/jobs", { body: ordiBody, e: envOrdi });
+db.prepare = origPrepare;
+check("2.11.0 order: a failed INSERT refuses the creation", r.status === 409);
+check("2.11.0 order: the failed INSERT left the chain unspent, the ceiling unconsumed and no job behind",
+  !db._tables.spent_tokens.some((row) => row.token_key === ordiKey) &&
+  !db._tables.job_creation_counts.some((c) => c.pkg === "order-insert-package v1") &&
+  !db._tables.jobs.some((j) => j.audio_sha256 === "0c11".repeat(16)));
+r = await call("/jobs", { body: ordiBody, e: envOrdi });
+check("2.11.0 order: the same submission succeeds once the INSERT works again",
+  r.status === 200 && !r.body.duplicate);
+check("2.11.0 order: the successful retry spent and counted exactly once",
+  db._tables.spent_tokens.filter((row) => row.token_key === ordiKey).length === 1 &&
+  db._tables.job_creation_counts.find((c) => c.pkg === "order-insert-package v1").n === 1);
+
+// --- Creation order: when the spend itself fails after the
+// INSERT (the chain was spent by an earlier creation whose job
+// has since expired), the just-created job is rolled back and
+// nothing is consumed.
+const ORDE_TEXT = PKG_TEXT + "\nOrder expire package.\n";
+const ordeHash = await openPkg("order-expire-package", ORDE_TEXT);
+const envOrde = { ...env, POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+const ordeChain = solveChain("0d11".repeat(16), "run-OE", CHUNK_HASHES, CHAIN_BITS, "order-expire-package v1", LONG_A_SHA);
+const ordeBody = { ...jobBase, pkg: "order-expire-package v1", pkg_content_sha256: ordeHash, audio_sha256: "0d11".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-OE", pow_chain: ordeChain.chain };
+r = await call("/jobs", { body: { ...ordeBody, retrieval_code: "ord211004" }, e: envOrde });
+check("2.11.0 order setup: creation spends its chain", r.status === 200 && !r.body.duplicate);
+const ordeJobRow = db._tables.jobs.find((j) => j.job_id === r.body.job_id);
+ordeJobRow.status = "expired"; ordeJobRow.transcript = null; // as the sweep leaves an expired job
+r = await call("/jobs", { body: { ...ordeBody, retrieval_code: "ord211005" }, e: envOrde });
+check("2.11.0 order: resubmission of an expired job's transcription is refused — its chain stands spent",
+  r.status === 400);
+check("2.11.0 order: the refused resubmission left no new job and consumed no ceiling",
+  !db._tables.jobs.some((j) => j.audio_sha256 === "0d11".repeat(16) && j.status !== "expired") &&
+  db._tables.job_creation_counts.find((c) => c.pkg === "order-expire-package v1").n === 1);
+
+// Two finals for one recording, and the status injection flags.
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290f001", audio_sha256: "e929".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-F1" } });
+const finA = r.body.job_id;
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "m290f002", audio_sha256: "e929".repeat(16), transcript: LONG_B, transcript_sha256: LONG_B_SHA, run_id: "run-F2" } });
+const finB = r.body.job_id;
+check("2.9.0 finals setup: two jobs for one recording created", !!finA && !!finB && finA !== finB);
+for (const [id, code] of [[finA, "m290f001"], [finB, "m290f002"]]) {
+  await call("/grading/claim", { token: GRADING, body: { job_id: id } });
+  const flags = id === finA ? [{ pattern: "award_marks", at_s: 12 }] : [];
+  const rr = await call("/grading/result", {
+    token: GRADING,
+    body: { job_id: id, claimed_at: claimAt(id), completeness: 4, accuracy: 4, critique: "Finals test grade.", injection_flags: flags },
+  });
+  check("2.9.0 finals setup: job graded", rr.status === 200 && rr.body.ok === true);
+  const rf = await call("/jobs/finalize", { body: { pkg: "test-package v1", retrieval_code: code } });
+  check("2.9.0: finalize succeeds for each of two jobs for one recording",
+    rf.status === 200 && rf.body.ok === true);
+}
+r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "m290f001" } });
+check("2.9.0: status carries the grader's injection flags at the top level, not in the bundle",
+  r.status === 200 && Array.isArray(r.body.injection_flags) &&
+  r.body.injection_flags.length === 1 &&
+  r.body.injection_flags[0].pattern === "award_marks" &&
+  !("injection_flags" in r.body.result));
 
 // Unknown route
 r = await call("/nope", { method: "GET" });

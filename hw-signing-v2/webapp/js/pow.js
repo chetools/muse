@@ -93,3 +93,55 @@ export function chainSearchChunk(audioSha256, runId, index, chunkTextSha256, pre
   }
   return { next: start + budget };
 }
+
+// ------------------------------------------------------------
+// The binding link (2.9.5). The chunk links above bind the
+// chain to the transcription run — its audio, its run
+// identifier and its pre-scrub chunk texts — but not to the
+// package the job is submitted under, nor to the transcript
+// actually graded (the as-sent, scrubbed text), so a chain
+// solved for one submission could be first spent on a job under
+// a different package, or with a different graded transcript,
+// provided the audio, run and chunk hashes matched. The binding
+// link closes that gap WITHOUT touching the chunk links: it is
+// one additional link, solved fresh at send time once the
+// as-sent transcript is final, appended to the presented
+// nonces (so the payload's nonces run one longer than the chunk
+// count) and never written into the recording's stored chain —
+// stored chains keep verifying exactly as before.
+//
+// Its seed is the chain-link seed construction with the link
+// index set to the chunk count, the chunk-text hash replaced by
+// the as-sent transcript's SHA-256, the previous digest set to
+// the final chunk link's digest, and the resolved full package
+// label appended as one more field:
+//
+//   "chain:<audio_sha256>:<run_id>:<count>:<transcript_sha256>:<final digest>:<pkg>"
+//
+// and, as for every link, the digest is the SHA-256 over
+// "<seed>:<nonce>", at the chain's own difficulty. The Worker
+// verifies it from the job body's own fields (pkg, the
+// transcript it carries, and the chunk proof) before it spends
+// the chain.
+export function chainBindingSeed(audioSha256, runId, index, transcriptSha256, prevDigestHex, pkg) {
+  return `${chainLinkSeed(audioSha256, runId, index, transcriptSha256, prevDigestHex)}:${pkg}`;
+}
+
+export function chainBindingDigest(audioSha256, runId, index, transcriptSha256, prevDigestHex, pkg, nonce) {
+  return sha256Bytes(
+    `${chainBindingSeed(audioSha256, runId, index, transcriptSha256, prevDigestHex, pkg)}:${nonce}`);
+}
+
+// One bounded slice of the binding link's search, mirroring
+// chainSearchChunk.
+export function chainSearchBinding(audioSha256, runId, index, transcriptSha256, prevDigestHex, pkg, bits, start, budget) {
+  for (let i = 0; i < budget; i++) {
+    const nonce = start + i;
+    const digest = chainBindingDigest(
+      audioSha256, runId, index, transcriptSha256, prevDigestHex, pkg, nonce);
+    if (chainMeets(digest, bits)) {
+      return { nonce: String(nonce), digestHex: digestHex(digest) };
+    }
+  }
+  return { next: start + budget };
+}

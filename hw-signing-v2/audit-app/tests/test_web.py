@@ -515,11 +515,16 @@ def main():
           "package detail returns transcript and verification fields")
 
     # 5. Final grades: one composite score, validation and save.
+    # (v75: the grade is posted under the unit key, as the
+    # pages send it; the pre-v75 form of this fixture posted
+    # the bare user id and read the grade back through the
+    # store lookup's bare-key fallback, which v75 removes.)
     status, _ = call("POST", "/api/final-grade",
-                     {"user_id": "111", "score": 11})
+                     {"user_id": KEY111, "score": 11})
     check(status == 400, "final grade above 10 rejected")
     status, _ = call("POST", "/api/final-grade",
-                     {"user_id": "111", "completeness": 5, "accuracy": 4})
+                     {"user_id": KEY111, "completeness": 5,
+                      "accuracy": 4})
     check(status == 200, "teacher final grade saved (pair read as its sum)")
 
     # 6. Coded export.
@@ -1106,10 +1111,11 @@ def main():
     check(b"runListen" not in main_page
           and b"listening" not in main_page.lower().replace(b"to listen", b"")
           and b"agreement_threshold" not in main_page
-          and b"acoustic_threshold" in main_page
-          and b"acoustic similarity threshold" in main_page,
+          and b"acoustic_threshold" not in main_page
+          and b"acoustic similarity threshold" not in main_page,
           "dashboard carries no listening check at all; the Setup "
-          "threshold field is the acoustic one")
+          "threshold field is gone (v70: the similarity is "
+          "display only and follows no threshold)")
 
     # 8f. Per-package check error isolation + yt-dlp status presence.
     check(not hasattr(web, "ensure_regrade_salt")
@@ -1136,8 +1142,11 @@ def main():
     row111 = [r for r in subs if r["user_id"] == "111"][0]
     check(row111["examined"] is False,
           "students start unexamined (unviewed)")
+    # (v75: examined is posted under the unit key, as the
+    # pages send it; the bare user id form of this fixture
+    # read back only through the removed bare-key fallback.)
     status, out = call("POST", "/api/examined",
-                       {"id": "111", "examined": True, "via": "hover"})
+                       {"id": KEY111, "examined": True, "via": "hover"})
     status, subs = call("GET", "/api/submissions")
     row111 = [r for r in subs if r["user_id"] == "111"][0]
     check(out["examined"] is True and row111["examined"] is True,
@@ -1169,7 +1178,7 @@ def main():
     check(order.index(KEY111) < order.index("demo-01"),
           "wall order: real student before demo when both examined")
     status, out = call("POST", "/api/examined",
-                       {"id": "111", "examined": False})
+                       {"id": KEY111, "examined": False})
     status, walldata = call("GET", "/api/wall")
     order = [s["id"] for s in walldata["students"]]
     w111 = [s for s in walldata["students"] if s["id"] == KEY111][0]
@@ -1205,9 +1214,14 @@ def main():
         download_fn=lambda: [{"user_id": "111"}],
         checks_fn=lambda: ran.update(checks=True),
         video_fn=lambda c, uid, url: vids.append((uid, url)))
-    check(ran["checks"] and "1 new/changed" in out["summary"]
+    check(ran["checks"]
+          and out["summary"] == "Check Canvas: 1 new downloaded, "
+                                "0 changed downloaded, 0 unchanged, "
+                                "0 errors."
           and vids and KEY111 in [v[0] for v in vids],
-          "auto pass: downloads, checks, then downloads the video")
+          "auto pass: downloads, checks, then downloads the video "
+          "(v72: the summary is the one Check Canvas outcome "
+          "sentence)")
     out = web.auto_pipeline({"canvas_token": "", "course_id": 0,
                              "assignment_id": 0})
     check("waiting" in out["summary"],
@@ -1455,13 +1469,17 @@ def main():
         check(attempts["n"] == 1, "an HTTP 403 is not retried")
 
     # 8k. YouTube acoustic cross-check (v12): runs inside the
-    # integrity checks once the video is downloaded; a flag holds
-    # back the suggested grade and shows on the wall.
+    # integrity checks once the video is downloaded. v70: the
+    # similarity is display only - a stored youtube_flag (a
+    # pre-v70 shape) no longer holds back the suggested grade
+    # and the wall has no YouTube mismatch state.
     check(web.suggested_final({
         "internally_consistent": True, "injection_suspected": False,
         "listen": {}, "youtube": {"youtube_flag": True},
-        "estimated_grades": {"completeness": 4, "accuracy": 4}}) is None,
-        "a YouTube acoustic flag holds back the suggested grade")
+        "estimated_grades": {"completeness": 4, "accuracy": 4}})
+        == {"completeness": 4, "accuracy": 4},
+        "v70: a YouTube acoustic flag no longer holds back the "
+        "suggested grade (display only)")
     check(web.suggested_final({
         "internally_consistent": True, "injection_suspected": False,
         "listen": {}, "youtube": {"youtube_flag": False},
@@ -1494,8 +1512,8 @@ def main():
           "but neither a pass nor a flag")
     _orig_yt = audit.youtube_cross_check
     audit.youtube_cross_check = lambda *a, **k: {
-        "available": True, "youtube_flag": True, "passed": False,
-        "threshold": 0.85, "similarity": 0.51, "ber": 0.49,
+        "available": True, "youtube_flag": True, "passed": True,
+        "similarity": 0.51, "ber": 0.49,
         "acoustic_configured": True,
         "canvas_duration_s": 300, "youtube_duration_s": 258}
     try:
@@ -1505,20 +1523,23 @@ def main():
     check(status == 200, "check-all runs with the cross-check stubbed")
     status, subs = call("GET", "/api/submissions")
     row111 = [r for r in subs if r["user_id"] == "111"][0]
-    check(row111["check"]["youtube"]["youtube_flag"] is True
-          and row111["suggested_score"] is None,
-          "flagged cross-check is stored and the grade is held back")
+    check(row111["check"]["youtube"]["similarity"] == 0.51
+          and row111["suggested_score"] == 8,
+          "v70: the cross-check similarity is stored for display "
+          "and the grade pre-fills regardless")
     status, walldata = call("GET", "/api/wall")
     w111 = [s for s in walldata["students"] if s["id"] == KEY111][0]
-    check(w111["integrity"] == "YouTube mismatch",
-          "the wall shows the YouTube mismatch state")
+    check(w111["integrity"] == "clean",
+          "v70: the wall has no YouTube mismatch state - a low "
+          "similarity leaves the integrity line clean")
     status, main_page = call("GET", "/", raw=True)
-    check(b"FLAGGED" in main_page
+    check(b"display only" in main_page
           and b"acoustic cross-check" in main_page
           and b"<th>YouTube match</th>" in main_page,
           "dashboard renders the YouTube cross-check result in "
-          "the row (v64: the YouTube match column; the FLAGGED "
-          "token is built by integCells)")
+          "the row (v64: the YouTube match column; v70: the "
+          "similarity number is display only, built by "
+          "integCells)")
     (data_dir / "videos" / "111.mp4").unlink()
 
     # 8l. v13: no Warnings column (flag badges lived in the
@@ -1588,9 +1609,9 @@ def main():
     status, st = call("GET", "/api/status")
     check("agreement_threshold" not in st
           and "retranscribe_configured" not in st
-          and st["acoustic_threshold"] == 0.85,
-          "status carries the acoustic threshold and no listening "
-          "fields")
+          and "acoustic_threshold" not in st,
+          "status carries no acoustic threshold (v70) and no "
+          "listening fields")
 
     # 8k. v16: automatic multi-course scan (teacher/TA roles only),
     # targets endpoint, nested downloads for a second course, and
@@ -1779,17 +1800,21 @@ def main():
           "blanket cleanup runs with confirmation only "
           "(no appeal-period gate)")
 
-    # 10. v24: HW prompt packages — the Packages page lists and
-    # manages every package version on the grading Worker through
-    # the admin API. The admin token is stored only in the local
-    # config and never returned; the Worker's lifecycle and trial
-    # gate are enforced by the Worker and surfaced plainly.
+    # 10. v24: HW prompt packages — the Packages page lists every
+    # package version on the grading Worker through the admin
+    # API. The admin token is stored only in the local config and
+    # never returned. v70 (2026-11-28): the page is read-only —
+    # list, show and the student link only; creating versions
+    # and every lifecycle step go through pkg_admin.mjs, and the
+    # app carries no create or status path at all.
     status, ppage = call("GET", "/packages", raw=True)
     check(status == 200 and b"All packages" in ppage
           and b"Grading admin token" in ppage
-          and b"New package version" in ppage
-          and b"Student link" in ppage,
-          "packages page serves: token, list, lifecycle and create")
+          and b"New package version" not in ppage
+          and b"Student link" in ppage
+          and b"read-only" in ppage,
+          "packages page serves: token, list, show and link — "
+          "read-only, no create section")
     status, main_page = call("GET", "/", raw=True)
     check(b'href="/packages"' in main_page,
           "dashboard links to the Packages page")
@@ -1827,13 +1852,13 @@ def main():
           and rec["trial"]["completeness"] == 5,
           "show returns one version's full text and trial")
     # A text longer than one slice is assembled from slices and
-    # verified against the content hash.
+    # verified against the content hash. The fixture is seeded
+    # into the stub Worker directly: the app has no create path
+    # (v70), so the test cannot create it through the app.
     long_text = ("# Prompt package (pkg: long-fixture)\n\n"
                  + ("0123456789" * 1300) + "\n")
-    status, lrec = call("POST", "/api/hw-packages/create",
-                        {"text": long_text})
-    check(status == 200 and lrec["pkg"] == "long-fixture v1",
-          "long fixture package created")
+    WorkerStub.admin_pkgs["long-fixture v1"] = _stub_pkg(
+        "long-fixture", 1, long_text, "draft")
     status, lrec = call(
         "GET", "/api/hw-packages/show?pkg=long-fixture%20v1")
     check(status == 200 and lrec["text"] == long_text
@@ -1841,8 +1866,7 @@ def main():
           "show assembles a multi-slice text exactly (13,039 "
           "chars over 2,500-char slices)")
     status, link = call("POST", "/api/hw-packages/link",
-                        {"pkg": "open-fixture v1", "course": "CHE9999",
-                         "asg": "HW9"})
+                        {"pkg": "open-fixture v1"})
     _q = dict(urllib.parse.parse_qsl(
         urllib.parse.urlparse(link["link"]).query))
     check(status == 200
@@ -1850,11 +1874,20 @@ def main():
           and _q["pkg"] == "open-fixture v1"
           and _q["ph"] == rec["content_sha256"]
           and _q["w"] == worker_url
-          and _q["course"] == "CHE9999" and _q["asg"] == "HW9",
-          "student link for an open package is built and verified")
+          and "course" not in _q and _q["asg"] == "open-fixture",
+          "student link is built from the package record alone "
+          "(v70): the assignment label is the package base name "
+          "and no course information is typed")
+    status, link = call("POST", "/api/hw-packages/link",
+                        {"pkg": "open-fixture v1", "course": "CHE9999",
+                         "asg": "HW9"})
+    _q = dict(urllib.parse.parse_qsl(
+        urllib.parse.urlparse(link["link"]).query))
+    check(status == 200 and _q["course"] == "CHE9999"
+          and _q["asg"] == "HW9",
+          "labels supplied with the request are still honoured")
     status, out = call("POST", "/api/hw-packages/link",
-                       {"pkg": "draft-fixture v1", "course": "CHE9999",
-                        "asg": "HW9"})
+                       {"pkg": "draft-fixture v1"})
     check(status == 400 and "not open" in out["error"],
           "no student link for a draft package")
     # v25 regression (the teacher's "Build and verify link does
@@ -1869,59 +1902,18 @@ def main():
           and meta["content_sha256"] == rec["content_sha256"]
           and "text" not in meta and "text_total" not in meta,
           "package meta fetch returns status and hash, no text")
-    new_text = ("# Prompt package (pkg: created-fixture)\n\n"
-                "## Homework description\n\nfixture homework\n")
-    status, rec = call("POST", "/api/hw-packages/create",
-                       {"text": new_text})
-    check(status == 200 and rec["pkg"] == "created-fixture v1"
-          and rec["status"] == "draft"
-          and rec["content_sha256"] == hashlib.sha256(
-              new_text.encode("utf-8")).hexdigest(),
-          "create uploads the text as a new draft version; the "
-          "Worker assigns the version and the content hash")
+    check(not hasattr(web, "hw_package_create")
+          and not hasattr(web, "hw_package_status"),
+          "web module carries no package create or status "
+          "function (v70: lifecycle only via pkg_admin.mjs)")
     status, out = call("POST", "/api/hw-packages/create",
-                       {"text": new_text})
-    check(status == 400 and "already stored" in out["error"],
-          "identical text is refused by the Worker and reported")
-    status, out = call("POST", "/api/hw-packages/create",
-                       {"text": "no header here\n"})
-    check(status == 400 and "no package name" in out["error"],
-          "create without a header or a name is refused")
+                       {"text": "# Prompt package (pkg: x)\n\nx\n"})
+    check(status == 404,
+          "the create route no longer exists (v70)")
     status, out = call("POST", "/api/hw-packages/status",
-                       {"pkg": "created-fixture v1",
-                        "status": "trialled", "completeness": 4,
-                        "accuracy": 5})
-    check(status == 400 and "override" in out["error"],
-          "a trial below 5/5 + 5/5 without an override reason is "
-          "refused by the Worker and reported")
-    status, rec = call("POST", "/api/hw-packages/status",
-                       {"pkg": "created-fixture v1",
-                        "status": "trialled", "completeness": 4,
-                        "accuracy": 5,
-                        "override_reason": "deliberate stretch"})
-    check(status == 200 and rec["status"] == "trialled",
-          "a trial below the gate records with an override reason")
-    status, rec = call(
-        "GET", "/api/hw-packages/show?pkg=created-fixture%20v1")
-    check(rec["override_reason"] == "deliberate stretch"
-          and rec["trial"] == {"completeness": 4, "accuracy": 5},
-          "the override reason and trial are stored on the package")
-    status, out = call("POST", "/api/hw-packages/status",
-                       {"pkg": "created-fixture v1",
-                        "status": "trialled", "completeness": 7,
-                        "accuracy": 5})
-    check(status == 400,
-          "an out-of-range trial score is refused before the Worker")
-    for target in ("open", "closed", "retired"):
-        status, rec = call("POST", "/api/hw-packages/status",
-                           {"pkg": "created-fixture v1",
-                            "status": target})
-        check(status == 200 and rec["status"] == target,
-              f"lifecycle: created-fixture moves to {target}")
-    status, out = call("POST", "/api/hw-packages/status",
-                       {"pkg": "created-fixture v1", "status": "open"})
-    check(status == 400 and "cannot move" in out["error"],
-          "a retired package takes no further lifecycle step")
+                       {"pkg": "open-fixture v1", "status": "closed"})
+    check(status == 404,
+          "the status route no longer exists (v70)")
     # No release route (v59): the binding machinery is gone —
     # /api/release-binding is not a route and answers with the
     # app's normal 404, and web.py has no release wrapper.
@@ -2579,10 +2571,13 @@ def main():
           "v65: one target's history failure is counted in "
           "the closing summary and the run completes the "
           "other targets (v34 behaviour, restored)")
-    check(HIST_CALLS34["n"] == 4,
-          "v65: one history walk per target serves plan and "
-          "run (3 walks + 1 retry of the failed target, not "
-          f"three walks per target; got {HIST_CALLS34['n']})")
+    check(HIST_CALLS34["n"] == 6,
+          "v75: the plan walks once per target from the "
+          "shared cache, and the run walks fresh per target "
+          "(3 + 3, the failed target walked in both) — "
+          "before v75 the run reused the plan's cached walk, "
+          "so a resubmission inside the TTL was downloaded "
+          f"from the older listing; got {HIST_CALLS34['n']}")
 
     # (b) The format student: estimate lists the non-package
     # attempt; the run reports it and the rejected ZIP.
@@ -2632,12 +2627,15 @@ def main():
           "v65: a second run fetches zero bytes for the "
           "rejected attempt")
 
-    # (d) The wall's attempts fetch shares the same cached walk.
+    # (d) The wall's attempts fetch walks fresh (v75): it
+    # downloads the unit's current attempt, which must never
+    # come from the cached listing (before v75 it shared the
+    # plan's cached walk, v34 behaviour).
     n_hist34 = HIST_CALLS34["n"]
     web.fetch_unit_attempts(cfg34, "101_202_444")
-    check(HIST_CALLS34["n"] == n_hist34,
-          "v65: the wall's attempts fetch reuses the cached "
-          "history walk (v34 behaviour, restored)")
+    check(HIST_CALLS34["n"] == n_hist34 + 1,
+          "v75: the wall's attempts fetch makes one fresh "
+          "history walk for the unit's assignment")
 
     # (e) The table's accounting distinguishes the causes from
     # local records only.
@@ -2885,6 +2883,13 @@ def main():
         "check_inputs": web._package_check_inputs(
             cfg35, _att_pkg35, _dl35)}
     res35_path.write_text(json.dumps(saved35))
+    # v73: the seeded attempt video also carries its source
+    # record, so the state below is complete under v73 too —
+    # a downloaded video with no source record is owed a
+    # re-download in its own right, which is not what this
+    # delta measures.
+    web._record_video_source(
+        cfg35, vids35 / f"{KEY888}-attempt-1.mp4", VIDEO_ID)
     p_before35 = web.pending_work(cfg35)
     saved35 = json.loads(res35_path.read_text())
     del saved35[KEY888 + "::a1"]
@@ -3000,16 +3005,16 @@ def main():
         ci999 = e999.get("check_inputs") or {}
         check(e999.get("internally_consistent")
               and ci999.get("video") is not None
-              and ci999.get("threshold") == 0.85
+              and "threshold" not in ci999
               and ci999.get("worker") == cfg36["worker_base_url"]
               and ci999.get("check_schema") == web.CHECK_SCHEMA
               and "app" not in ci999
               and ci999.get("html_sha256") == audit.sha256_file(
                   unit999 / "submission.html"),
               "v36: the first check stores the input fingerprint, "
-              "with the threshold, Worker, check schema (v38; the "
+              "with the Worker, check schema (v38; the "
               "app version before v38), video signature and HTML "
-              "hash it actually used")
+              "hash it actually used (v70: no threshold entry)")
         check(entry36(KEY999 + "::a1").get("internally_consistent")
               and entry36(KEY999 + "::a1").get("check_inputs"),
               "v36: a previous attempt is checked and "
@@ -3042,17 +3047,11 @@ def main():
         base36 = dict(counts36)
         cfg36["acoustic_threshold"] = 0.9
         web.run_checks(cfg36)
-        check(counts36["pkg"] == base36["pkg"]
-              and counts36["yt"] > base36["yt"],
-              "v36: a threshold-only change re-runs the acoustic "
-              "part (for every package — the threshold is global) "
-              "and no package check")
-        cfg36["acoustic_threshold"] = 0.85
-        web.run_checks(cfg36)
-        base36 = dict(counts36)
-        check(counts36["pkg"] == base36["pkg"],
-              "v36: restoring the threshold is likewise "
-              "acoustic-only")
+        check(counts36 == base36,
+              "v70: the acoustic threshold is no longer a check "
+              "input - a config value left under that name changes "
+              "nothing and no package is re-checked")
+        del cfg36["acoustic_threshold"]
         (data_dir / "videos" / f"{KEY999}.mp4").write_bytes(
             b"wren-video-v3")
         web.run_checks(cfg36, only_keys={"101_202_000"})
@@ -3093,22 +3092,27 @@ def main():
         web.run_checks(cfg36)
         check(counts36 == base36,
               "v36: from then on it is skipped like any other")
-        # A changed ZIP watermark alone (the download state's
-        # SHA-256 for this unit) invalidates the stored check.
-        dlp36 = data_dir / "download-state.json"
-        dl36 = json.loads(dlp36.read_text()) \
-            if dlp36.exists() else {}
-        dl36["101:202:999"] = {"zip_sha256": "f" * 64}
-        dlp36.write_text(json.dumps(dl36))
+        # A changed package ZIP alone invalidates the stored
+        # check. (v75: the fingerprint hashes package.zip
+        # itself; before v75 it carried the download state's
+        # recorded zip_sha256, and this step changed that
+        # watermark — a ZIP replaced on disk while the
+        # watermark stood left the fingerprint unchanged.)
+        (unit999 / "package.zip").write_bytes(b"wren-zip-v1")
         web.run_checks(cfg36)
         check(counts36["pkg"] == base36["pkg"] + 1,
-              "v36: a changed ZIP watermark alone earns a "
-              "full check")
+              "v75: a package ZIP appearing on disk earns a "
+              "full check (its own hash enters the fingerprint)")
         base36 = dict(counts36)
         web.run_checks(cfg36)
         check(counts36 == base36,
-              "v36: the new watermark is then the stored "
+              "v75: the ZIP's hash is then the stored "
               "fingerprint and the package is skipped")
+        (unit999 / "package.zip").write_bytes(b"wren-zip-v2")
+        web.run_checks(cfg36)
+        check(counts36["pkg"] == base36["pkg"] + 1,
+              "v75: changed ZIP bytes alone earn a full check")
+        base36 = dict(counts36)
         web.run_checks(cfg36, force=True)
         check(counts36["pkg"] > base36["pkg"],
               "v36: force re-checks unchanged packages")
@@ -3285,22 +3289,29 @@ def main():
               and b"browser opens by itself" in raw37,
               f"v37: {bat37} no longer opens the browser "
               "before the app is ready")
-    web._log_download_record(
-        {"user_name": "Log Probe", "skipped": True,
-         "fetched_bytes": 0})
-    web._log_download_record(
-        {"user_name": "Log Probe", "skipped": True,
-         "fetched_bytes": 123})
-    status, act37 = call("GET", "/api/activity")
-    msgs37 = [e["msg"] for e in act37["entries"]]
-    check(any("checked against the local record, 0 bytes "
-              "downloaded" in m for m in msgs37),
-          "v37: a pre-fetch skip logs that it was decided "
-          "from the local record with 0 bytes downloaded")
+    seq37 = web._ACTIVITY_SEQ[0]
+    agg37 = web._DownloadLogSummary("Probe Course / Probe HW")
+    agg37.record({"user_name": "Log Probe", "skipped": True,
+                  "fetched_bytes": 0})
+    agg37.record({"user_name": "Log Probe", "skipped": True,
+                  "fetched_bytes": 123})
+    agg37.flush()
+    msgs37 = [e["msg"] for e in web.activity_entries(since=seq37)]
     check(any("its hash matched the local record" in m
               and "123 bytes" in m for m in msgs37),
           "v37: a post-fetch skip logs the fetched byte "
           "count and the hash match that decided it")
+    check("[Probe Course / Probe HW] 2 submissions listed, "
+          "1 unchanged — 0 bytes downloaded" in msgs37,
+          "v71: a pre-fetch skip is counted, not logged line "
+          "by line — the target's one summary line states "
+          "how many were listed, how many were unchanged, "
+          "and that the skip was decided from the local "
+          "record at 0 bytes downloaded")
+    check(not any("checked against the local record" in m
+                  for m in msgs37),
+          "v71: no per-submission line is written for an "
+          "unchanged skip")
 
     # ---------------------------------------------------------
     # 17. v38: efficiency, no change to what a check measures.
@@ -3971,14 +3982,13 @@ def main():
     check(status == 200 and saved["appeal_period_passed"] is True,
           "v56: a boolean true saves as true")
     call("POST", "/api/settings", {"appeal_period_passed": False})
-    thr_before = json.loads(
-        web.CONFIG_PATH.read_text())["acoustic_threshold"]
     status, _ = call("POST", "/api/settings",
                      {"acoustic_threshold": "NaN"})
     saved = json.loads(web.CONFIG_PATH.read_text())
-    check(status == 400
-          and saved["acoustic_threshold"] == thr_before,
-          "v56: a NaN acoustic threshold is refused, not persisted")
+    check(status == 200
+          and "acoustic_threshold" not in saved,
+          "v70: the acoustic threshold setting is gone - posting "
+          "it is ignored and it is never persisted")
     status, _ = call("POST", "/api/settings",
                      {"canvas_token": {"x": 1}})
     check(status == 400,
@@ -4040,18 +4050,17 @@ def main():
     _seg59 = _re59.search(r"function integCells.*?\n\}\n",
                           web.PAGE, _re59.S).group(0)
     check("duration" not in _seg59.lower()
-          and "FLAGGED" in _seg59
+          and "FLAGGED" not in _seg59
           and "unavailable" not in _seg59
-          and "no usable media" in _seg59
+          and "no usable media" not in _seg59
           and "old format" not in _seg59
-          and "video fingerprint failed" in _seg59,
-          "v65: the YouTube cell construction carries the "
-          "similarity number or FLAGGED plus the number, the "
-          "per-reason tokens (no usable media / no "
-          "fingerprint / video fingerprint failed / not "
-          "measured), no blanket unavailable token, and no "
-          "duration text — the v64 'old format' token is gone "
-          "because an audio-form package is now measured")
+          and "video fingerprint failed" not in _seg59,
+          "v70: the YouTube cell construction carries the "
+          "similarity number or a dash - display only, no "
+          "FLAGGED token, no per-reason tokens in the cell "
+          "(the reasons ride on the dash as a tooltip and in "
+          "the notice aggregation), no blanket unavailable "
+          "token, and no duration text")
     # Rendered: run the page's own integCells under node (where
     # available) for the pass, flag and pending fixtures; the
     # harness reads the YouTube cell (index 2) of each.
@@ -4120,41 +4129,40 @@ def main():
                            capture_output=True, text=True)
         check(_out59.returncode == 0, "v64: integCells harness runs")
         _cells59 = json.loads(_out59.stdout)
-        check('<span class="badge ok">0.9851</span>'
+        check('<span class="badge">0.9851</span>'
               in _cells59["pass"],
-              "v64: the passed YouTube cell is the similarity "
-              "number alone in the badge-ok chip style")
+              "v70: the measured YouTube cell is the similarity "
+              "number alone in the neutral chip style")
         check("duration" not in _cells59["pass"].lower()
               and "FLAGGED" not in _cells59["pass"],
-              "v64: similarity 0.9851 with a 2.7 s duration "
-              "difference displays as a pass, with no duration "
-              "text in the cell")
-        check('<span class="badge bad">FLAGGED 0.5123</span>'
-              in _cells59["flag"],
-              "v64: the flagged YouTube cell reads \"FLAGGED "
-              "0.5123\" in the badge-bad chip style")
+              "v70: similarity 0.9851 with a 2.7 s duration "
+              "difference displays as the number, with no "
+              "duration text in the cell")
+        check('<span class="badge">0.5123</span>'
+              in _cells59["flag"]
+              and "FLAGGED" not in _cells59["flag"],
+              "v70: a low similarity (with a legacy youtube_flag "
+              "in the stored result) renders as the plain "
+              "number - no FLAGGED token, no bad chip")
         check(_cells59["pendDl"] == '<span class="mut">—</span>'
               and _cells59["pendCfg"]
-              == '<span class="mut">not measured</span>',
-              "v64: the pending YouTube states are short tokens "
-              "(— when the video is not downloaded yet, "
-              "\"not measured\" for a degraded result stored "
-              "before v64, which carries no reason); the long "
-              "per-row sentence no longer appears")
+              == '<span class="mut">—</span>',
+              "v70: the pending YouTube states are a dash "
+              "(video not downloaded yet, or a degraded result "
+              "with no measurement); the per-row reason tokens "
+              "no longer appear in the cell")
         check(_cells59["oldFmt"]
-              == '<span class="mut">no usable media</span>'
+              == '<span class="mut">—</span>'
               and _cells59["noFp"]
-              == '<span class="mut">no fingerprint</span>'
+              == '<span class="mut">—</span>'
               and _cells59["vidFail"]
-              == '<span class="mut">video fingerprint failed</span>'
+              == '<span class="mut">—</span>'
               and _cells59["ytErr"]
               == '<span class="badge bad">error</span>',
-              "v65: each stored YouTube reason renders its own "
-              "token — no usable media (the not-fingerprint-"
-              "format reason, now only for a package holding "
-              "neither media form), no fingerprint, video "
-              "fingerprint failed — and the error case keeps "
-              "its error token")
+              "v70: every not-computed state renders the dash "
+              "(the stored reason is aggregated by the notice "
+              "above the table); the error case keeps its "
+              "error token")
         check(all("unavailable" not in v for v in _cells59.values()
                   if isinstance(v, str)),
               "v64: \"unavailable\" appears in no rendered "
@@ -4182,15 +4190,21 @@ def main():
     # v67: the version is v67.
     # v68: the version is v68.
     # v69: the version is v69.
-    check(web.APP_VERSION == "v69", "v69: APP_VERSION is v69")
+    # v70: the version is v70.
+    # v71: the version is v71.
+    # v72: the version is v72.
+    # v73: the version is v73.
+    # v74: the version is v74.
+    # v75: the version is v75.
+    check(web.APP_VERSION == "v75", "v75: APP_VERSION is v75")
     status, st63 = call("GET", "/api/status")
-    check(status == 200 and st63.get("app_version") == "v69",
-          "v69: /api/status reports app_version v69")
+    check(status == 200 and st63.get("app_version") == "v75",
+          "v75: /api/status reports app_version v75")
     for _path63 in ("/", "/wall", "/cleanup", "/packages"):
         status, _pg63 = call("GET", _path63, raw=True)
-        check(status == 200 and b"v69" in _pg63
+        check(status == 200 and b"v75" in _pg63
               and b"appver" in _pg63,
-              f"v69: {_path63} header shows the app version")
+              f"v75: {_path63} header shows the app version")
     status, dash63 = call("GET", "/", raw=True)
     check(all(b"<th>" + h + b"</th>" in dash63 for h in
               (b"Package integrity", b"Grade signature",
@@ -4247,10 +4261,12 @@ def main():
     # fixtures are the _check_mode inputs directly: identical
     # inputs, differing only in the stored fingerprint's
     # app-check-era entry.
-    check(web.CHECK_SCHEMA == 7,
-          "v67: the check schema rises to 7 (the WAV-repair "
-          "retry and the form-true media selection re-do "
-          "stored results once)")
+    check(web.CHECK_SCHEMA == 8,
+          "v70: the check schema rises to 8 (the cross-check "
+          "result carries no threshold and no verdict, so "
+          "stored checks written under the flag meanings are "
+          "re-done once); v67 rose to 7 for the WAV-repair "
+          "retry and the form-true media selection")
     _inputs64 = {"zip_sha256": "z64", "audio": [1, "a"],
                  "html_sha256": "h64", "zip": [2, "b"],
                  "video": [3, "c"], "threshold": 0.85,
@@ -4387,8 +4403,14 @@ def main():
           "tracks play intent for stall resume, and keeps "
           "ended tiles out of the master average")
     status, st66 = call("GET", "/api/status")
-    check(st66.get("app_version") == "v69",
-          "v69: /api/status reports the app version")
+    check(st66.get("app_version") == "v75",
+          "v75: /api/status reports the app version")
+    check(b"hwgrid" in dash63
+          and b"<strong>Warnings</strong>" in dash63
+          and b"prompt-injection flag on the transcript" in dash63,
+          "v75: the Section 2 How-this-works text sits in the "
+          "wide grid layout and explains the Warnings column "
+          "(injection flag, check error, package mismatch)")
 
     # ---------------------------------------------------------
     # 31. v67: a package record names the package's own media
@@ -4488,13 +4510,15 @@ def main():
     _i_save = _d68.find('id="savecfg"')
     _i_courses = _d68.find('id="coursedetails"')
     _i_meta = _d68.find('id="cfgmeta"')
-    _i_thresh = _d68.find('id="acoustic_threshold"')
+    _i_thresh = _d68.find('id="activitylog"')
     check(0 <= _i_worker < _i_save < _i_thresh
           and _i_worker < _i_courses < _i_thresh
-          and _i_worker < _i_meta < _i_thresh,
-          "v68: the Save settings row, the course details "
+          and _i_worker < _i_meta < _i_thresh
+          and 'id="acoustic_threshold"' not in _d68,
+          "v68/v70: the Save settings row, the course details "
           "and the status line sit inside the settings "
-          "column, before the Activity column begins")
+          "column, before the Activity column begins; the "
+          "acoustic threshold field is gone (v70)")
     status, wall68 = call("GET", "/wall", raw=True)
     _w68 = wall68.decode("utf-8", "replace")
     check("let AUDIOOWNER=null" in _w68
@@ -4689,6 +4713,651 @@ def main():
           and not web.video_proxy_path(_vid69).exists(),
           "v69: Cleanup deletes a wall proxy with its "
           "original")
+
+    # ---------------------------------------------------------
+    # 34. v71: a target's unchanged skips collapse into one
+    # summary line in the download log; everything that
+    # actually happened keeps its own line. Driven through
+    # download_target itself, with the listing stubbed and
+    # download_packages replaced by a record emitter.
+    _orig_fs71 = web.fetch_submissions_for
+    _orig_dl71 = audit.download_packages
+    _emit71 = {"records": []}
+
+    def fake_dl71(cfg, fetch_submissions_fn=None,
+                  fetch_bytes_fn=None, force=False,
+                  progress_fn=None, subdir=None, key_prefix="",
+                  **kw):
+        out = []
+        for rec in _emit71["records"]:
+            out.append(rec)
+            if progress_fn is not None:
+                progress_fn(rec)
+        return out
+
+    audit.download_packages = fake_dl71
+    web.fetch_submissions_for = lambda cfg, cid, aid: [{"id": 1}]
+    tgt71 = {"course_id": 11, "course_name": "Course A",
+             "assignment_id": 22, "assignment_name": "HW1"}
+    try:
+        def run71(records):
+            _emit71["records"] = records
+            seq = web._ACTIVITY_SEQ[0]
+            web.download_target({}, tgt71)
+            return [e["msg"] for e in
+                    web.activity_entries(since=seq)
+                    if e["kind"] == "download"]
+
+        skip71 = {"user_name": "Skip Probe", "skipped": True,
+                  "fetched_bytes": 0}
+        msgs = run71([dict(skip71) for _ in range(4)])
+        check(msgs == ["[Course A / HW1] 4 submissions listed, "
+                       "4 unchanged — 0 bytes downloaded"],
+              "v71: a target whose submissions are all "
+              "unchanged logs exactly one summary line and "
+              "no per-skip lines")
+        msgs = run71([
+            {"user_name": "New Probe"},
+            {"user_name": "Bad Probe", "error": "boom"},
+            dict(skip71), dict(skip71), dict(skip71)])
+        check(len(msgs) == 3
+              and any("submission downloaded — New Probe" in m
+                      for m in msgs)
+              and any("Bad Probe" in m and "boom" in m
+                      for m in msgs)
+              and "[Course A / HW1] 5 submissions listed, "
+                  "3 unchanged — 0 bytes downloaded" in msgs,
+              "v71: a mixed target logs the download and "
+              "the error individually, plus one summary "
+              "for its unchanged skips")
+        msgs = run71([
+            {"user_name": "Fetch Probe", "skipped": True,
+             "fetched_bytes": 55}, dict(skip71)])
+        check(len(msgs) == 2
+              and any("its hash matched the local record" in m
+                      and "55 bytes" in m for m in msgs)
+              and "[Course A / HW1] 2 submissions listed, "
+                  "1 unchanged — 0 bytes downloaded" in msgs,
+              "v71: the fallback skip that fetched the ZIP "
+              "keeps its individual line — bytes were "
+              "fetched, so it is not an unchanged skip")
+        msgs = run71([{"user_name": "New Probe"}])
+        check(len(msgs) == 1
+              and "submissions listed" not in msgs[0],
+              "v71: a target with no unchanged skips emits "
+              "no summary line")
+    finally:
+        web.fetch_submissions_for = _orig_fs71
+        audit.download_packages = _orig_dl71
+
+    # ---------------------------------------------------------
+    # 35. v72: refresh and download are one action — Check
+    # Canvas. The dashboard offers a single button; a pass
+    # (manual or automatic) reports one outcome sentence
+    # with the pass's real totals: new downloads, downloads
+    # of packages already on record (changed), unchanged
+    # skips, and errors.
+    counts72 = web._classify_download_records([
+        {"user_id": "111"},
+        {"user_id": "333"},
+        {"user_id": "444", "skipped": True, "fetched_bytes": 0},
+        {"user_id": "555", "skipped": True, "fetched_bytes": 55},
+        {"user_id": "666", "skipped": True, "rejected": True,
+         "fetched_bytes": 0},
+        {"user_id": "777", "not_in_format": True},
+        {"user_id": "888", "error": "boom"},
+    ], {"11:22:333"}, "11:22")
+    check(counts72 == {"new": 1, "changed": 1, "unchanged": 2,
+                       "errors": 1},
+          "v72: records classify as new (no watermark when the "
+          "pass began), changed (watermark already on record), "
+          "unchanged (pre-fetch and hash-matched skips) and "
+          "errors; rejected and not-in-format records count "
+          "in none of the four")
+    check(web._check_canvas_line(counts72)
+          == "Check Canvas: 1 new downloaded, 1 changed "
+             "downloaded, 2 unchanged, 1 errors.",
+          "v72: the outcome sentence states the four totals "
+          "in the one form")
+
+    # The merged control: one button on the dashboard, and
+    # no teacher-facing control offering refresh-only or
+    # download-only any more.
+    status, dash72 = call("GET", "/", raw=True)
+    check(status == 200 and b'id="checkcanvas"' in dash72
+          and b">Check Canvas</button>" in dash72
+          and b"Refresh list from Canvas" not in dash72
+          and b"Download new / changed submissions" not in dash72
+          and b'id="refresh"' not in dash72
+          and b'id="download"' not in dash72,
+          "v72: the dashboard has one Check Canvas button; "
+          "the Refresh list and Download buttons are gone")
+    check(b"Check Canvas runs automatically" in dash72,
+          "v72: the Setup status line describes the automatic "
+          "work as Check Canvas, not as separate scan and "
+          "download phases")
+
+    # The manual pass over HTTP, on a mixed fixture: one
+    # target whose records are a new download, a download
+    # of a package already in the download state, an
+    # unchanged skip and an error. The response carries
+    # the totals and the outcome sentence, and the
+    # Activity log gains the sentence once.
+    _orig_st72 = web.scan_targets
+    _orig_fs72 = web.fetch_submissions_for
+    _orig_dl72 = audit.download_packages
+    _state72 = audit.data_dir(cfg_live) / "download-state.json"
+    _state72_keep = (_state72.read_bytes()
+                     if _state72.exists() else None)
+    _emit72 = [
+        {"user_id": "111", "user_name": "New Probe",
+         "fetched_bytes": 10},
+        {"user_id": "333", "user_name": "Changed Probe",
+         "fetched_bytes": 10},
+        {"user_id": "444", "user_name": "Skip Probe",
+         "skipped": True, "fetched_bytes": 0},
+        {"user_id": "555", "user_name": "Bad Probe",
+         "error": "boom"},
+    ]
+
+    def fake_dl72(cfg, fetch_submissions_fn=None,
+                  fetch_bytes_fn=None, force=False,
+                  progress_fn=None, subdir=None, key_prefix="",
+                  **kw):
+        for rec in _emit72:
+            if progress_fn is not None:
+                progress_fn(rec)
+        return list(_emit72)
+
+    web.scan_targets = lambda cfg, force=False: [
+        {"course_id": 11, "course_name": "Course A",
+         "assignment_id": 22, "assignment_name": "HW1"}]
+    web.fetch_submissions_for = lambda cfg, cid, aid: [{"id": 1}]
+    audit.download_packages = fake_dl72
+    try:
+        _state72.write_text(json.dumps({"11:22:333": {}}),
+                            encoding="utf-8")
+        seq72 = web._ACTIVITY_SEQ[0]
+        status, out72 = call("POST", "/api/download", {})
+        check(status == 200 and out72.get("new") == 1
+              and out72.get("changed") == 1
+              and out72.get("unchanged") == 1
+              and out72.get("errors") == 1
+              and out72.get("downloaded") == 2
+              and out72.get("outcome")
+              == "Check Canvas: 1 new downloaded, 1 changed "
+                 "downloaded, 1 unchanged, 1 errors.",
+              "v72: the merged control runs the whole pass "
+              "and its response carries the pass totals and "
+              "the one outcome sentence")
+        msgs72 = [e["msg"] for e in
+                  web.activity_entries(since=seq72)]
+        check(sum(1 for m in msgs72
+                  if m == "Check Canvas: 1 new downloaded, "
+                          "1 changed downloaded, 1 unchanged, "
+                          "1 errors.") == 1,
+              "v72: a manual pass logs its outcome sentence "
+              "exactly once")
+    finally:
+        web.scan_targets = _orig_st72
+        web.fetch_submissions_for = _orig_fs72
+        audit.download_packages = _orig_dl72
+        if _state72_keep is None:
+            _state72.unlink(missing_ok=True)
+        else:
+            _state72.write_bytes(_state72_keep)
+
+    # The automatic pass on the same mixed shape (stubbed
+    # download step): its summary is the outcome sentence,
+    # and the Activity log's pass-finished line carries it
+    # — once.
+    seq72 = web._ACTIVITY_SEQ[0]
+    out72 = web.auto_pipeline(
+        cfg_live,
+        download_fn=lambda: [
+            {"user_id": "111"},
+            {"user_id": "444", "skipped": True,
+             "fetched_bytes": 0},
+            {"user_id": "555", "error": "boom"}],
+        checks_fn=lambda: None,
+        video_fn=lambda c, uid, url: None)
+    check(out72.get("summary")
+          == "Check Canvas: 1 new downloaded, 0 changed "
+             "downloaded, 1 unchanged, 1 errors.",
+          "v72: the automatic pass's summary is the one "
+          "Check Canvas outcome sentence")
+    msgs72 = [e["msg"] for e in
+              web.activity_entries(since=seq72)]
+    check(sum(1 for m in msgs72 if "Check Canvas: " in m) == 1
+          and any(m == "pass finished — Check Canvas: 1 new "
+                       "downloaded, 0 changed downloaded, "
+                       "1 unchanged, 1 errors."
+                  for m in msgs72),
+          "v72: an automatic pass logs its outcome sentence "
+          "exactly once, on its pass-finished line")
+
+    # ---------------------------------------------------------
+    # 36. v73: a downloaded video is stale when its source
+    # link has changed. (a) The source registry: a file with
+    # a format record but no source record is stale for any
+    # link; a file recorded from the link's video is kept
+    # for that link and removed for a different one; with
+    # no link given, only the format tag governs (the v39
+    # behaviour). (b) The check inputs carry the package's
+    # video ID, and a move confined to it is an acoustic
+    # re-check, not a full one. (c) End to end on Wren
+    # (cfg36): with Wren's video downloaded and recorded,
+    # changing the link in Wren's package makes the resume
+    # scan owe the video, the automatic pass downloads the
+    # new link's video and records its source, and the next
+    # pass downloads nothing.
+    _src73 = data_dir / "videos" / "src73.mp4"
+    _urlA73 = f"https://www.youtube.com/watch?v={VIDEO_ID}"
+    _urlB73 = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    _src73.write_bytes(b"video")
+    web._record_video_format(cfg36, _src73)
+    check(not web._video_source_current(cfg36, _src73, VIDEO_ID)
+          and web._refresh_stale_video(cfg36, _src73, _urlA73)
+          and not _src73.exists(),
+          "v73: a downloaded video with no source record is "
+          "stale for any link and is removed for re-download")
+    _src73.write_bytes(b"video")
+    web._record_video_format(cfg36, _src73)
+    web._record_video_source(cfg36, _src73, VIDEO_ID)
+    check(web._video_source_current(cfg36, _src73, VIDEO_ID)
+          and not web._refresh_stale_video(cfg36, _src73, _urlA73)
+          and _src73.exists()
+          and not web._refresh_stale_video(cfg36, _src73)
+          and _src73.exists(),
+          "v73: a video recorded from the link's video is "
+          "kept for that link, and with no link given only "
+          "the format tag governs")
+    check(web._refresh_stale_video(cfg36, _src73, _urlB73)
+          and not _src73.exists()
+          and "src73.mp4" not in web._video_source_store(cfg36)
+          and "src73.mp4" not in web._video_format_store(cfg36),
+          "v73: a video recorded from a different video is "
+          "removed for re-download when the link changes, "
+          "and its records go with it")
+    _src73.unlink(missing_ok=True)
+    web._forget_video_format(cfg36, _src73)
+    web._forget_video_source(cfg36, _src73)
+
+    _wren_pkg73 = next(p for p in web.downloaded_packages(cfg36)
+                       if p["key"] == KEY999)
+    _dl36 = web.read_json_file(
+        web._state_file(cfg36, "download-state.json"), {})
+    _inputs73 = web._package_check_inputs(cfg36, _wren_pkg73, _dl36)
+    check(_inputs73.get("video_id") == VIDEO_ID,
+          "v73: the check inputs carry the package's YouTube "
+          "video ID")
+    _stored73 = {"check_inputs": _inputs73,
+                 "youtube": {"available": True,
+                             "acoustic_configured": True,
+                             "similarity": 0.99}}
+    _moved73 = dict(_inputs73, video_id="dQw4w9WgXcQ")
+    check(web._check_mode(_stored73, _moved73, False) == "youtube",
+          "v73: a move confined to the video ID earns the "
+          "acoustic re-check, not a full one")
+    check(web._check_mode(_stored73, _inputs73, False) is None,
+          "v73: unchanged inputs still stand")
+
+    _wren_html73 = Path(_wren_pkg73["html_path"])
+    _wren_orig73 = _wren_html73.read_bytes()
+    _wren_vid73 = data_dir / "videos" / f"{KEY999}.mp4"
+    if not _wren_vid73.exists():
+        _wren_vid73.write_bytes(b"video")
+    web._record_video_format(cfg36, _wren_vid73)
+    web._record_video_source(cfg36, _wren_vid73, VIDEO_ID)
+    _pend73 = web.pending_work(cfg36)["videos"]
+    _wren_html73.write_bytes(
+        _wren_orig73.replace(VIDEO_ID.encode(), b"dQw4w9WgXcQ"))
+    check(web.pending_work(cfg36)["videos"] == _pend73 + 1,
+          "v73: the resume scan owes a re-download when the "
+          "current attempt's link changes")
+    got73 = []
+
+    def fake_video73(c, uid, url):
+        got73.append((uid, url))
+        (data_dir / "videos" / f"{uid}.mp4").write_bytes(b"new-video")
+
+    web.auto_pipeline(
+        cfg36, download_fn=lambda: [], checks_fn=lambda: None,
+        video_fn=fake_video73)
+    check((KEY999, _urlB73) in got73
+          and web._video_source_store(cfg36).get(f"{KEY999}.mp4")
+          == "dQw4w9WgXcQ",
+          "v73: the automatic pass downloads the changed "
+          "link's video and records its source")
+    got73.clear()
+    web.auto_pipeline(
+        cfg36, download_fn=lambda: [], checks_fn=lambda: None,
+        video_fn=fake_video73)
+    check(all(uid != KEY999 for uid, _ in got73),
+          "v73: the replacement video, recorded from the "
+          "current link, is not downloaded again")
+    # ---------------------------------------------------------
+    # 37. v74: the v73 fix takes effect in the pass that
+    # fetches the replacement video. Wren's package carries
+    # a new link; the video on disk is the old link's video
+    # and the stored check is a MEASURED result against it
+    # (similarity 0.5458, available True), fingerprinted as
+    # a pre-v73 entry (no video ID, era v72). One automatic
+    # pass with the REAL check stage (not stubbed, as the
+    # v73 end-to-end step had it) and a slow fake download:
+    # the check stage measures the old video first and pins
+    # its signature, the download then replaces the file,
+    # and the pass's follow-up — judged by _check_mode, not
+    # by available alone — must re-run the acoustic part in
+    # the same pass, so the stored similarity is the new
+    # video's (0.9902) when the pass finishes. A second pass
+    # downloads nothing for Wren and the result stands.
+    _wren_pkg74 = next(p for p in web.downloaded_packages(cfg36)
+                       if p["key"] == KEY999)
+    _wren_html74 = Path(_wren_pkg74["html_path"])
+    # The v73 step above left Wren's package carrying the
+    # changed link; the original (VIDEO_ID) bytes are its
+    # starting state here.
+    _wren_orig74 = _wren_orig73
+    _wren_html74.write_bytes(_wren_orig74)
+    _wren_vid74 = data_dir / "videos" / f"{KEY999}.mp4"
+    _wren_vid74.write_bytes(b"old-video-bytes")
+    web._record_video_format(cfg36, _wren_vid74)
+    web._record_video_source(cfg36, _wren_vid74, VIDEO_ID)
+    _dl74 = web.read_json_file(
+        web._state_file(cfg36, "download-state.json"), {})
+    _seed74 = web._package_check_inputs(cfg36, _wren_pkg74, _dl74)
+    _seed74.pop("video_id", None)
+    _seed74["app_check_era"] = "v72"
+    _store74 = web.results_store(cfg36)
+    _store74[KEY999] = {
+        "internally_consistent": True,
+        "youtube": {"available": True, "youtube_flag": False,
+                    "passed": True, "similarity": 0.5458,
+                    "acoustic_configured": True},
+        "check_inputs": _seed74}
+    web.write_json_atomic(
+        web._state_file(cfg36, "audit-results.json"), _store74)
+    _wren_html74.write_bytes(
+        _wren_orig74.replace(VIDEO_ID.encode(), b"dQw4w9WgXcQ"))
+    _orig_yt74 = audit.youtube_cross_check
+
+    def fake_yt74(audio_path, video_path, parsed, cfg):
+        try:
+            _content74 = Path(video_path).read_bytes()
+        except OSError:
+            _content74 = b""
+        return {"available": True, "youtube_flag": False,
+                "passed": True,
+                "similarity": 0.9902
+                if _content74.startswith(b"new") else 0.5458,
+                "acoustic_configured": True}
+
+    got74 = []
+
+    def fake_video74(c, uid, url):
+        time.sleep(1)
+        got74.append((uid, url))
+        (data_dir / "videos" / f"{uid}.mp4").write_bytes(
+            b"new-video-bytes")
+
+    audit.youtube_cross_check = fake_yt74
+    try:
+        web.auto_pipeline(
+            cfg36, download_fn=lambda: [], video_fn=fake_video74)
+        _e74 = json.loads((data_dir / "audit-results.json")
+                          .read_text())[KEY999]
+        check(_e74["youtube"].get("similarity") == 0.9902,
+              "v74: one automatic pass replaces a measured "
+              "stale-video similarity with the replacement "
+              "video's, in the same pass")
+        got74.clear()
+        web.auto_pipeline(
+            cfg36, download_fn=lambda: [], video_fn=fake_video74)
+        _e74 = json.loads((data_dir / "audit-results.json")
+                          .read_text())[KEY999]
+        check(all(uid != KEY999 for uid, _ in got74)
+              and _e74["youtube"].get("similarity") == 0.9902,
+              "v74: the corrected similarity then stands and "
+              "the replacement video is not downloaded again")
+    finally:
+        audit.youtube_cross_check = _orig_yt74
+        _wren_html74.write_bytes(_wren_orig74)
+    web.selective_cleanup(cfg36, [KEY999])
+
+    # The v73 cleanup step, deferred past the v74 section
+    # (which needs Wren's package on disk): the section's
+    # own cleanup has already removed the package and the
+    # video, so what remains to verify is the source
+    # record's removal.
+    web.selective_cleanup(cfg36, [KEY999])
+    check(f"{KEY999}.mp4" not in web._video_source_store(cfg36),
+          "v73: cleanup removes a deleted video's source "
+          "record with the file")
+
+    # ---------------------------------------------------------
+    # 38. v75: five stale-artefact fixes from the fresh
+    # review of the whole workflow. (a) store_get has no
+    # bare user-id fallback, and a Gradebook built for an
+    # assignment contains only that assignment's finals.
+    # (b) The check fingerprint hashes package.zip itself,
+    # and media bytes replaced on disk earn a full re-check.
+    # (c) The media signature covers every byte. (d) The
+    # wall's attempts fetch downloads the current attempt
+    # from a fresh listing, never the cached one. (e) Cleanup
+    # forgets the unit's attempt-format record and time
+    # marks, and a loose video's proxy goes with the video.
+    _store74b = {"999": {"score": 7}}
+    check(web.store_get(_store74b, "101_202_999", 999) is None
+          and web.store_get(_store74b, "101_203_999", 999) is None
+          and web.store_has(_store74b, "101_202_999", 999) is False,
+          "v75: a bare user-id entry is never read as a "
+          "unit's entry, for any assignment")
+    _store74b["101_202_999"] = {"score": 3}
+    check(web.store_get(_store74b, "101_202_999", 999)
+          == {"score": 3},
+          "v75: a unit-key entry is returned for its own unit")
+    _fin74p = data_dir / "final-grades.json"
+    _fin74orig = _fin74p.read_text() if _fin74p.exists() else None
+    _fin74 = web.read_json_file(_fin74p, {})
+    _fin74["777"] = {"score": 9, "source": "teacher"}
+    _fin74p.write_text(json.dumps(_fin74))
+    _keep74 = (web.fetch_submissions_for, web.fetch_roster_maps,
+               web.fetch_assignment_for)
+    web.fetch_submissions_for = lambda c, cid, aid: [{
+        "id": 9777, "user_id": 777, "workflow_state": "submitted",
+        "attempt": 1, "submitted_at": "2026-11-10T00:00:00Z",
+        "user": {"id": 777, "name": "Sev, Four",
+                 "sortable_name": "Sev, Four"},
+        "attachments": []}] if (cid, aid) == (101, 202) else []
+    web.fetch_roster_maps = lambda c, cid=None: {}
+    web.fetch_assignment_for = lambda c, cid, aid: {
+        "name": "HW1", "points_possible": 10}
+    try:
+        _built74 = web.build_gradebook_rows(cfg36, 101, 202)
+        _row74 = next(r for r in _built74["rows"]
+                      if r["ID"] == "777")
+        check(_row74["score"] == "" and _row74["source"] == "",
+              "v75: a final stored under the bare user id "
+              "alone exports no score for the assignment")
+        _fin74["101_202_777"] = {"score": 9, "source": "teacher"}
+        _fin74p.write_text(json.dumps(_fin74))
+        _built74 = web.build_gradebook_rows(cfg36, 101, 202)
+        _row74 = next(r for r in _built74["rows"]
+                      if r["ID"] == "777")
+        check(_row74["score"] == 9
+              and _row74["source"] == "teacher entry"
+              and '"Sev, Four",777,,,,9'
+              in web.gradebook_csv_text(_built74),
+              "v75: the same final under the unit key is the "
+              "assignment's score, in the rows and the CSV")
+    finally:
+        (web.fetch_submissions_for, web.fetch_roster_maps,
+         web.fetch_assignment_for) = _keep74
+        if _fin74orig is None:
+            _fin74p.unlink(missing_ok=True)
+        else:
+            _fin74p.write_text(_fin74orig)
+
+    unit909 = data_dir / "downloads" / "101" / "202" / "909"
+    seed35(unit909, audit.sha256_file(wav_tmp))
+    (unit909 / "package.zip").write_bytes(b"zip74-v1")
+    _pkg909 = next(p for p in web.downloaded_packages(cfg36)
+                   if p["key"] == "101_202_909")
+    _dl74 = web.read_json_file(
+        web._state_file(cfg36, "download-state.json"), {})
+    _in74a = web._package_check_inputs(cfg36, _pkg909, _dl74)
+    check(_in74a["zip_sha256"] == audit.sha256_file(
+        unit909 / "package.zip"),
+        "v75: the check fingerprint's ZIP hash is the hash "
+        "of package.zip on disk")
+    _dl74["101:202:909"] = {"zip_sha256": "f" * 64}
+    check(web._package_check_inputs(cfg36, _pkg909, _dl74)
+          == _in74a,
+          "v75: the download watermark is not a check input "
+          "— changing it changes nothing")
+    _entry74 = {"check_inputs": _in74a,
+                "youtube": {"available": True,
+                            "acoustic_configured": True,
+                            "similarity": 0.99}}
+    (unit909 / "submission-audio.wav").write_bytes(
+        wav_bytes + b"tail74")
+    _in74b = web._package_check_inputs(cfg36, _pkg909, _dl74)
+    check(_in74b["audio"] != _in74a["audio"]
+          and _in74b["zip_sha256"] == _in74a["zip_sha256"]
+          and _in74b["html_sha256"] == _in74a["html_sha256"],
+          "v75: audio bytes replaced on disk move the audio "
+          "input alone (HTML and ZIP untouched)")
+    check(web._check_mode(_entry74, _in74b, False) == "full"
+          and web._classify_check_diff(_in74a, _in74b)[2]
+          is False,
+          "v75: the replaced audio earns a full re-check, "
+          "and the change is not acoustic-side — the "
+          "youtube-check endpoint cannot restamp the stale "
+          "verdict as current")
+    (unit909 / "package.zip").write_bytes(b"zip74-v2")
+    _in74c = web._package_check_inputs(cfg36, _pkg909, _dl74)
+    check(web._check_mode(_entry74, _in74c, False) == "full",
+          "v75: ZIP bytes replaced on disk earn a full "
+          "re-check")
+    check(web._check_mode(
+        _entry74, dict(_in74a, video=[1, "x74"]), False)
+        == "youtube",
+        "v75: a video-only change still earns only the "
+        "acoustic re-check")
+
+    _big74 = data_dir / "big74.bin"
+    _blob74 = bytearray(b"\x5a" * (3 * 1024 * 1024))
+    _big74.write_bytes(bytes(_blob74))
+    _sig74a = web._media_sig(_big74)
+    _blob74[1536 * 1024] ^= 0xFF
+    _big74.write_bytes(bytes(_blob74))
+    _sig74b = web._media_sig(_big74)
+    check(_sig74a is not None and _sig74b is not None
+          and _sig74b[0] == _sig74a[0]
+          and _sig74b[1] != _sig74a[1],
+          "v75: a same-size change confined to the middle "
+          "of a file over 2 MiB changes the media signature")
+    _big74.unlink()
+
+    _zip74a = make_zip_bytes("<html>attempt-one</html>", wav_bytes)
+    _zip74b = make_zip_bytes("<html>attempt-two</html>", wav_bytes)
+    _sub74old = {"id": 9314, "user_id": 314, "attempt": 1,
+                 "workflow_state": "submitted",
+                 "submitted_at": "2026-11-01T00:00:00Z",
+                 "user": {"id": 314, "name": "Fresh, Fiona"},
+                 "attachments": [{"filename": "pkg.zip",
+                                  "url": "mem://a1cur",
+                                  "size": len(_zip74a)}],
+                 "submission_history": []}
+    _sub74new = {"id": 9315, "user_id": 314, "attempt": 2,
+                 "workflow_state": "submitted",
+                 "submitted_at": "2026-11-02T00:00:00Z",
+                 "user": {"id": 314, "name": "Fresh, Fiona"},
+                 "attachments": [{"filename": "pkg.zip",
+                                  "url": "mem://a2cur",
+                                  "size": len(_zip74b)}],
+                 "submission_history": [
+                     {"attempt": 1, "id": 9314,
+                      "submitted_at": "2026-11-01T00:00:00Z",
+                      "attachments": [{"filename": "pkg.zip",
+                                       "url": "mem://a1cur",
+                                       "size": len(_zip74a)}]}]}
+    _calls74 = {"n": 0}
+    _fetched74 = []
+    _keep74b = (web.fetch_courses, web.fetch_assignments,
+                web.fetch_submissions_for_history,
+                web.fetch_bytes_web)
+    web.fetch_courses = lambda cfg: [
+        {"id": 101, "name": "CHE 1234", "course_code": "CHE1234",
+         "workflow_state": "available",
+         "enrollments": [{"type": "teacher"}]}]
+    web.fetch_assignments = lambda cfg, cid: [
+        {"id": 202, "name": "HW1", "points_possible": 10,
+         "published": True}] if cid == 101 else []
+    web.fetch_submissions_for_history = \
+        lambda cfg, cid, aid: [copy.deepcopy(_sub74old)]
+    web.fetch_bytes_web = lambda cfg, url: (
+        _fetched74.append(url),
+        {"mem://a1cur": _zip74a, "mem://a2cur": _zip74b}[url])[1]
+    web._SCAN["targets"] = []
+    web._SCAN["at"] = 0.0
+    web._SCAN["subs"] = {}
+    web._SCAN["rosters"] = {}
+    web.clear_history_cache()
+    cfg74 = web.load_web_config()
+    web.fetch_history_cached(cfg74, 101, 202)
+
+    def _hist74new(cfg, cid, aid):
+        _calls74["n"] += 1
+        return [copy.deepcopy(_sub74new)]
+
+    web.fetch_submissions_for_history = _hist74new
+    try:
+        web.fetch_unit_attempts(cfg74, "101_202_314")
+    finally:
+        (web.fetch_courses, web.fetch_assignments,
+         web.fetch_submissions_for_history,
+         web.fetch_bytes_web) = _keep74b
+        web._SCAN["targets"] = []
+        web._SCAN["at"] = 0.0
+        web._SCAN["subs"] = {}
+        web._SCAN["rosters"] = {}
+        web.clear_history_cache()
+    _html314 = (data_dir / "downloads" / "101" / "202" / "314"
+                / "submission.html")
+    check(_calls74["n"] == 1 and "mem://a1cur" not in _fetched74
+          and _html314.exists()
+          and _html314.read_text(encoding="utf-8")
+          == "<html>attempt-two</html>",
+          "v75: with the cached listing at attempt 1 and a "
+          "fresh listing at attempt 2, the attempts fetch "
+          "downloads attempt 2's package as the current "
+          "attempt")
+
+    _af74p = web._state_file(cfg36, "attempt-formats.json")
+    _af74 = web.read_json_file(_af74p, {})
+    _af74["101_202_909"] = {"1": "audio + html files, no ZIP"}
+    web.write_json_atomic(_af74p, _af74)
+    _marks74 = web.marks_store(cfg36)
+    _marks74["101_202_909"] = {
+        "name": "Sev, Four", "email": "sev@example.com",
+        "marks": [{"t": 12.0, "note": "here"}]}
+    web.save_marks(cfg36, _marks74)
+    web.selective_cleanup(cfg36, ["101_202_909"])
+    check("101_202_909" not in web.read_json_file(_af74p, {})
+          and "101_202_909" not in web.marks_store(cfg36)
+          and not unit909.exists(),
+          "v75: cleanup removes the unit's attempt-format "
+          "record and its time marks with the unit")
+    _loose74 = data_dir / "videos" / "loose74.mp4"
+    _loose74.write_bytes(b"loose-video")
+    web.video_proxy_path(_loose74).write_bytes(b"loose-proxy")
+    web.selective_cleanup(cfg36, [], loose_videos=["loose74.mp4"])
+    check(not _loose74.exists()
+          and not web.video_proxy_path(_loose74).exists(),
+          "v75: cleanup deletes a loose video's wall proxy "
+          "with the video")
 
     server.shutdown()
     worker.shutdown()

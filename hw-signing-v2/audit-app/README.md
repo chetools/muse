@@ -1,4 +1,125 @@
-# Teacher audit app — HW Signing v2 (audit app v69)
+# Teacher audit app — HW Signing v2 (audit app v75)
+
+**v75 (2026-11-28).** The Section 2 "How this
+works" text is rewritten shorter, set in a responsive
+grid instead of a single narrow column, and now
+explains the Warnings column: a prompt-injection flag
+on the transcript, a failed check's error, or a
+package mismatch. No behaviour changes.
+
+**v75 (2026-11-28), five further fixes** from a fresh
+review of the whole workflow for stale-artefact
+errors. A store lookup no longer falls back to the
+pre-v16 bare user-id key, so one assignment's check,
+final grade and examined mark can no longer be read
+as another assignment's for the same student —
+including in the exported Gradebook CSV. The
+check-input fingerprint hashes the package ZIP
+itself instead of carrying the download watermark's
+recorded hash, and media bytes replaced on disk now
+earn a full re-check rather than standing under the
+stored verdict. Downloads that install the current
+attempt (the wall's attempts fetch and the redownload
+run) work from fresh Canvas listings, so a
+resubmission inside the ten-minute cache TTL is no
+longer downloaded from the older listing over the
+newer package. The media signature is a full-file
+SHA-256 rather than a hash of the first and last
+megabyte. Cleanup forgets a deleted unit's
+attempt-format record and time marks with the rest
+of its records, and deletes a loose video's wall
+proxy with the video.
+
+**v74 (2026-11-28).** The v73 fix now takes effect in
+the pass that fetches the replacement video. In a v73
+pass the check stage and the video stage ran in
+parallel: the check stage measured the cross-check
+against the stale video still on disk and stored its
+similarity again, and the pass's follow-up stage
+re-ran only packages whose stored cross-check was
+"not downloaded" — a measured result, however stale,
+was excluded, so the pass finished with the wrong
+video's similarity (0.5458) still standing. The
+follow-up now re-runs every package whose stored
+check no longer matches its current inputs, so a
+video replaced during a pass earns its acoustic
+re-check in that same pass.
+
+**v73 (2026-11-28).** A downloaded video is stale when
+its source link has changed. Before v73 the app kept
+one downloaded video per student and assignment,
+fetched from the first submission's YouTube link, and
+replaced it only when the file was missing or its
+format had changed — so a corrected resubmission
+carrying a different video was still cross-checked
+(and its wall tile still played) against the first
+video, and the similarity described the wrong pairing.
+Now every download records the video it came from
+(video-source.json, beside the format registry); a
+file whose recorded source is not the link it would
+be checked against — or which has no source record,
+as every pre-v73 download has not — is deleted and
+fetched again, for the current attempt and previous
+attempts alike, and the check inputs now carry the
+package's video ID, so a link change also re-runs the
+acoustic check against the right video. On the first
+v73 pass every stored video is fetched once more and
+recorded; after that, only a changed link triggers a
+re-download.
+
+**v72 (2026-11-28).** Refresh and download are one
+action. The dashboard's two buttons — "Refresh list
+from Canvas" and "Download new / changed submissions"
+— are now a single **Check Canvas** button: a pass
+lists every watched assignment, compares each
+submission against the local download record, and
+downloads only what is new or changed, and the pass
+reports one outcome sentence — "Check Canvas: N new
+downloaded, M changed downloaded, K unchanged,
+E errors." — in the result span beside the button,
+in the Activity log, and as the automatic pass's
+summary (the Setup status line says the same). A
+download counts as changed when the package was
+already in the download state when the pass began,
+and as new otherwise. Listing, the watermark
+comparison and the downloads themselves are
+unchanged; the button still posts to /api/download,
+whose response gains the new/changed/unchanged
+counts and the outcome sentence.
+
+**v71 (2026-11-28).** The download log no longer writes
+a line per unchanged submission. A pass lists every
+submission on every watched assignment and matches each
+against the local download record; before v71 every
+unchanged match logged its own "unchanged — skipped"
+line, so a pass that fetched nothing read as if every
+video had been examined. Now a target's unchanged skips
+collapse into one summary line — "[course / assignment]
+N submissions listed, M unchanged — 0 bytes downloaded"
+— while everything that actually happened (a download,
+a not-in-format attempt, a rejected package, an error,
+and the fallback skip that did fetch the ZIP and matched
+its hash) keeps its own line, exactly as before.
+Scanning, downloading and checking are unchanged.
+
+**v70 (2026-11-28).** The workflow-review decisions.
+(1) The Packages page is read-only: packages are listed
+and shown with their full text, and the student link is
+built from the package record (no course information
+is typed); creating versions and every lifecycle step
+go through `pkg_admin.mjs` only — the app carries no
+create or status route. (2) The YouTube acoustic
+similarity is display only: the 0.85 threshold, its
+Setup setting, the flag and the grade-blanking are
+removed, and final grades pre-fill for every submission
+whose integrity verifies; a similarity that was not
+computed shows as a dash. The check schema rises to 8,
+so stored checks are re-done once. (3) Injection flags
+are the grader's: the app displays the flags carried
+in the submission package (`audit.py` reads them from
+its verification section) and no longer scans
+transcripts itself; `scan_injection` remains as the
+documented pattern list.
 
 **v69 (2026-11-27).** The wall's durability rebuild,
 from the teacher's report that every video plays at
@@ -485,11 +606,11 @@ grade of record.
    - `worker_base_url` — the HW Signing v2 grading Worker address
      (its `/verify-grade` verifies grade receipts).
    - `course_id`, `assignment_id` — the Canvas File Upload assignment.
-   - `acoustic_threshold` — retained in the config (0–1,
-     default 0.85) and still read by the Setup settings
-     validation and the check-input fingerprint, so changing
-     it earns an acoustic re-check; since v62 it decides no
-     verdict (the cross-check follows the per-block rule).
+   - `acoustic_threshold` — removed in v70: the YouTube
+     cross-check is display only and follows no threshold,
+     so the setting, its Setup field and its place in the
+     check-input fingerprint are gone. A value left in an
+     existing config file is ignored.
    - `appeal_period_passed` — retained in the config for
      compatibility; cleanup no longer consults it (it requires only
      `--confirm`).

@@ -18,6 +18,165 @@ The server binds to 127.0.0.1 only. No other machine can reach it.
 Python 3 standard library only; on Windows, `run-web.bat` uses uv to
 provide Python if none is installed.
 
+## v75 (2026-11-28) — Section 2 explanations: shorter, wider, Warnings explained
+
+The "How this works" text under the submissions
+table was set in a single column capped at 80
+characters on a page up to 1760 px wide, ran long,
+and never explained the Warnings column. The text
+is rewritten at about half the length, the entries
+now sit in a responsive grid that uses the page
+width (one column on a phone), and a Warnings entry
+covers what the column shows: a prompt-injection
+flag on the transcript with the time of the first
+flagged passage, a failed check's error, or a
+package mismatch. No behaviour changes.
+
+Five further fixes ship in the same release, from a
+fresh review of the whole workflow for
+stale-artefact errors. (1) A store lookup no longer
+falls back to the pre-v16 bare user-id key: a
+surviving legacy entry was read as every
+assignment's entry for that student, so another
+assignment's check, final grade and examined mark
+could be displayed for a submission, and shipped
+for it in the Gradebook CSV; a miss now returns
+nothing. (2) The check-input fingerprint hashes the
+package ZIP itself instead of carrying the download
+watermark's recorded hash, and a change in the
+audio or ZIP inputs requires a full re-check: media
+bytes replaced on disk (a manual swap, a backup
+restore, a sync tool's reconciliation) were
+classified media-only while the watermark and HTML
+hash matched, so the integrity check never re-ran
+and the manual YouTube check restamped the stale
+verdict as current. A video-only change remains an
+acoustic-side move. (3) A download that installs
+the current attempt — the wall's attempts fetch and
+the redownload run, both scopes — works from a
+fresh Canvas listing; under the shared caches a
+resubmission inside the ten-minute TTL was
+downloaded from the older listing over the newer
+package already on disk. Previous-attempt
+enumeration keeps the cache. (4) The media
+signature is a full-file SHA-256, read in blocks:
+before, it hashed only the first and last megabyte,
+so a same-size change confined to the middle of a
+large file left the signature, and the verdict it
+guards, unchanged. (5) Cleanup forgets the unit's
+attempt-format record and its time marks with the
+rest of its records, and a loose video's wall proxy
+is deleted with the video instead of being left
+behind as an unclaimed loose video.
+
+## v74 (2026-11-28) — A replaced video is re-checked in the same pass
+
+The v73 fix did not take effect in the pass that
+fetched the replacement video. The automatic pass
+runs its integrity-check stage and its video-download
+stage in parallel: the check stage planned its input
+fingerprint at pass start and measured the acoustic
+cross-check against whichever video file was on disk
+at that moment — for a unit whose video was being
+replaced as stale, the old video — storing the old
+similarity (0.5458) again, now pinned beside the new
+link's video ID. The pass's follow-up stage then
+re-ran only packages whose stored cross-check was
+still "not downloaded" (available False); a measured
+result, however stale, was excluded, so the pass
+finished with the wrong video's similarity standing
+and only a later pass would have corrected it. The
+follow-up now owes a re-check to every package whose
+stored check no longer matches its current inputs
+under the same decision the check stage itself uses,
+so a video replaced during a pass earns its acoustic
+re-check in that same pass, whichever way the
+parallel race fell.
+
+## v73 (2026-11-28) — A downloaded video is stale when its source link changes
+
+Before v73 the wall video of a submission unit was
+downloaded once, from the first submission's YouTube
+link, and replaced only when the file was missing or
+its format tag had changed: a later attempt carrying
+a different video was still cross-checked — and
+played — against the first video, so the similarity
+on the submissions table could describe a pairing the
+student never submitted. Now every download records
+the video ID it came from (video-source.json, beside
+video-format.json); a file whose recorded source
+differs from the link it would be checked against —
+or which has no source record, as every pre-v73
+download has not — is deleted and fetched again, in
+the automatic pass and in the resume scan alike, for
+the current attempt and for previous attempts alike.
+The check-input fingerprint gains the package's
+YouTube video ID, and a move confined to the video,
+its ID or the acoustic tooling stays an acoustic-side
+move. On the first v73 pass every stored video is
+fetched once more and recorded; after that, only a
+changed link triggers a re-download.
+
+## v72 (2026-11-28) — Refresh and download are one action: Check Canvas
+
+The dashboard's two buttons — "Refresh list from
+Canvas" and "Download new / changed submissions" —
+are now a single **Check Canvas** button. Listing
+and downloading were never two operations the
+teacher chose between: a pass lists every watched
+assignment, compares each submission against the
+local download record, and downloads only what is
+new or changed, and the teacher always wants all
+three. The pass now reports one outcome sentence —
+"Check Canvas: N new downloaded, M changed
+downloaded, K unchanged, E errors." — in the result
+span beside the button, in the Activity log, and as
+the automatic pass's summary. A download counts as
+changed when the package was already in the
+download state when the pass began, and as new
+otherwise. The phases underneath are untouched, as
+are the routes: the button still posts to
+/api/download, whose response gains the
+new/changed/unchanged counts and the outcome
+sentence itself.
+
+## v71 (2026-11-28) — The download log summarises unchanged skips
+
+The download log no longer writes a line per unchanged
+submission. A pass lists every submission on every
+watched assignment and matches each against the local
+download record; before v71 every unchanged match
+logged its own "unchanged — skipped" line, so a pass
+that fetched nothing read as if every video had been
+examined. Now a target's unchanged skips collapse
+into one summary line — "[course / assignment] N
+submissions listed, M unchanged — 0 bytes downloaded"
+— while everything that actually happened (a download,
+a not-in-format attempt, a rejected package, an error,
+and the fallback skip that did fetch the ZIP and
+matched its hash) keeps its own line, exactly as
+before. Scanning, downloading and checking are
+unchanged.
+
+## v70 (2026-11-28) — Packages read-only, YouTube similarity display only, grader's injection flags
+
+The workflow-review decisions. (1) The Packages page is
+read-only: packages are listed and shown with their full
+text, and the student link is built from the package
+record (no course information is typed); creating
+versions and every lifecycle step go through
+`pkg_admin.mjs` only — the app carries no create or
+status route. (2) The YouTube acoustic similarity is
+display only: the 0.85 threshold, its Setup setting, the
+flag and the grade-blanking are removed, and final
+grades pre-fill for every submission whose integrity
+verifies; a similarity that was not computed shows as a
+dash. The check schema rises to 8, so stored checks are
+re-done once. (3) Injection flags are the grader's: the
+app displays the flags carried in the submission package
+(`audit.py` reads them from its verification section)
+and no longer scans transcripts itself.
+
 ## v69 (2026-11-27) — The wall's durability rebuild: Chrome with a dedicated profile, one desired state and one reconciler, wall proxy files
 
 From the teacher's report that every video plays at
@@ -980,25 +1139,34 @@ is as in v61, below.
   are saved as they complete, and partial video files are kept —
   so the next pass after a restart picks up exactly what was left
   unfinished (the panel's pass line counts it as work to do).
-- **Refresh list from Canvas** — one row per student: Canvas state,
+- **Check Canvas** — the one submissions action (v72; before
+  v72 it was two buttons, "Refresh list from Canvas" and
+  "Download new / changed submissions"). One click runs a
+  whole pass: every watched assignment is listed, each
+  submission is compared against the local download record,
+  and the ZIP of each new or changed submission is downloaded
+  (the current attempt; `submission.html` +
+  `submission-fingerprint.bin` are extracted from it);
+  unchanged submissions are skipped by watermark, as in the
+  command-line app. The result span beside the button, the
+  Activity log and the automatic pass's summary all state the
+  same one outcome sentence — "Check Canvas: N new downloaded,
+  M changed downloaded, K unchanged, E errors."
+  The submissions table — one row per student: Canvas state,
   whether the submission ZIP is downloaded, the integrity
   result in the four check columns (Package integrity,
   Grade signature, YouTube match and Warnings — the flag
   badges stand in Warnings), the
-  student's grade, the final-grade field, and the Examined box.
-  The table refreshes itself whenever an automatic pass finishes
+  student's grade, the final-grade field, and the Examined box —
+  refreshes itself whenever a pass finishes
   (the Activity poll notices the pass-finished entry and reloads
   the list and the Setup counts), so background work shows up
-  without a manual refresh; the button remains for an on-demand
-  reload.
+  on its own; the table also reloads when the Check Canvas
+  pass it started completes.
   The grade is one composite score out of 10
   (completeness 0–5 + accuracy 0–5); the split is not shown in the
   app — it lives in the student's submission HTML and critique. Grades
   show as soon as the submission is downloaded, before any check runs.
-- **Download new / changed submissions** — downloads the ZIP of
-  each student's most recent attempt and extracts
-  `submission.html` + `submission-audio.wav` from it; unchanged
-  submissions are skipped by watermark, as in the command-line app.
 - **Run integrity checks** — for every downloaded submission:
   recomputes the audio fingerprint, the transcript checksum and
   the critique hash, requires format version 2, and verifies the
@@ -1027,13 +1195,13 @@ is as in v61, below.
   similarity (1 minus the fingerprint bit error rate) — about
   0.99 for the same take after transcoding, about 0.5 for a
   different take. The similarity is the whole check: duration
-  is not used. Below the acoustic threshold (0.85 by default;
-  set it in Setup, stored as `acoustic_threshold` in
-  `config.json`) the row shows **YouTube FLAGGED · similarity
-  …** and a "youtube" flag badge under Integrity, the wall
-  shows "YouTube mismatch", and the final grade stays blank
-  until you enter one. A pass reads **YouTube similarity …**
-  with the value to four decimal places.
+  is not used. The row shows **YouTube similarity …** with
+  the value to four decimal places — display only (v70):
+  nothing is flagged by it, the wall has no YouTube
+  mismatch state, and the final grade pre-fills whatever
+  the similarity. (Before v70 a similarity below a
+  threshold set in Setup flagged the row and held the
+  grade back.)
   Until the video has been downloaded the row reads "YouTube:
   video not downloaded yet" — the automatic pass that downloads
   the video runs the cross-check again in the same pass, so no
