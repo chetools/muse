@@ -31,7 +31,7 @@ import {
   chainNextUnsolved, chainComplete, chainProof, chainFinalDigest,
   chainWhenComplete, solveChainOnMainThread, startChainSolver,
 } from '../js/chain.js';
-import { normaliseWords, buildSketch, buildWordCounts, addedWords, ADDED_WORDS_THRESHOLD } from '../js/sketch.js';
+import { normaliseWords, buildSketch, buildWordCounts, addedWords, ADDED_WORDS_THRESHOLD, nearestSketch } from '../js/sketch.js';
 import {
   VERSIONS, FINGERPRINT_FILE_NAME, assemblePackage, parsePackageVerification,
   chunksFromCanonical, formatTranscriptTimestamp,
@@ -49,7 +49,7 @@ import {
   loadJobEntries, saveJobEntries, addJobEntry, removeJobEntry, pruneExpiredEntries,
   submitJob, fetchJobStatus, finalizeJob,
   bundleChromaprintSha, verifyFingerprintContents,
-  collapseSameJobEntries,
+  collapseSameJobEntries, entryForSentSketch,
   generateRetrievalToken, RECOVERY_TOKEN_LENGTH, entryPollable,
 } from '../js/jobs.js';
 import { encodeRawFingerprint, decodeRawFingerprint } from '../js/fingerprint.js';
@@ -504,7 +504,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.3');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.4');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1215,8 +1215,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.3');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.3');
+  assert.equal(VERSION, '2.9.4');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.4');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2264,9 +2264,9 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
-await test('version: webapp is 2.9.3', () => {
-  assert.equal(VERSION, '2.9.3');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.3');
+await test('version: webapp is 2.9.4', () => {
+  assert.equal(VERSION, '2.9.4');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.4');
 });
 
 await test('sha256sync: published vectors and agreement with node crypto', () => {
@@ -2535,6 +2535,56 @@ await test('sketch: added words are gross — removals never offset additions', 
   const rep = await countsOf(base.replace('ten', 'nine nine nine'));
   assert.equal(addedWords(rep, sketch), 3,
     'repeated words count with multiplicity (nine goes from one to four)');
+});
+
+await test('sketch (2.9.4): nearestSketch returns the sketch with the fewest added words', async () => {
+  const idHash = (w) => w;
+  const countsOf = async (t) => buildWordCounts(t, idHash);
+  const far = await buildSketch('alpha bravo charlie delta echo foxtrot', idHash);
+  const near = await buildSketch('one two three four five six seven eight nine ten', idHash);
+  const m = nearestSketch(await countsOf('one two three four five six seven eight nine ten plus'), [far, near]);
+  assert.equal(m.sketch, near, 'the nearer sketch wins, not merely the first under threshold');
+  assert.equal(m.added, 1);
+  assert.equal(nearestSketch(await countsOf('x'), []), null, 'no sketches reads as no match');
+});
+
+await test('jobs (2.9.4): entryForSentSketch finds the matched job entry', () => {
+  const entries = [
+    { pkg: 'hw v1', retrieval_code: 'code-a', job_id: 'job-a', created_at: '2026-11-20T10:00:00Z' },
+    { pkg: 'hw v1', retrieval_code: 'code-b', job_id: 'job-b', created_at: '2026-11-21T10:00:00Z' },
+    { pkg: 'other v1', retrieval_code: 'code-c', job_id: 'job-b', created_at: '2026-11-22T10:00:00Z' },
+  ];
+  assert.equal(entryForSentSketch(entries,
+    { pkg: 'hw v1', retrieval_code: 'code-b', job_id: 'job-a' }), entries[1],
+    'a retrieval-code match wins over a job_id match');
+  assert.equal(entryForSentSketch(entries,
+    { pkg: 'hw v1', retrieval_code: '', job_id: 'job-a' }), entries[0],
+    'a duplicate-response sketch (job_id only) finds its job');
+  assert.equal(entryForSentSketch(entries,
+    { pkg: 'hw v1', retrieval_code: '', job_id: '' }), null,
+    'a pre-2.9.4 sketch with no identity matches nothing');
+  assert.equal(entryForSentSketch(entries,
+    { pkg: 'hw v1', retrieval_code: 'gone', job_id: 'gone' }), null,
+    'an entry no longer in the list matches nothing');
+  assert.equal(entryForSentSketch(entries, null), null);
+});
+
+await test('wiring (2.9.4): refusal names and highlights the matched job', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const cache = readFileSync(new URL('../js/cache.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(main.includes('nearestSketch(counts, sketches)'),
+    'the send path keeps the matched sketch');
+  assert.ok(main.includes('entryForSentSketch(loadJobEntries(), match.sketch)'),
+    'the refusal looks up the matched job entry');
+  assert.ok(main.includes("highlightedJobKey = jobKey(entry.pkg, entry.retrieval_code)"),
+    'the matched job is marked for highlighting');
+  assert.ok(main.includes("' jobmatch'"), 'job rows render the highlight class');
+  assert.ok(main.includes("retrieval_code: res.duplicate ? '' : payload.retrieval_code"),
+    'a duplicate response stores no retrieval code with the sketch');
+  assert.ok(cache.includes("job_id: job_id || '', retrieval_code: retrieval_code || ''"),
+    'the stored sketch carries the job identity');
+  assert.ok(index.includes('tr.jobmatch td'), 'the highlight style is in the page');
 });
 
 await test('picker: appearances counted with the removal matching; selective removal removes only the chosen', () => {

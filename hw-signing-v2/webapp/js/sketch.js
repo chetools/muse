@@ -72,6 +72,23 @@ export function addedWords(newCounts, sketch, cap) {
   return added;
 }
 
+// The stored sketch a new transcript is nearest to: the one it
+// adds the fewest words against, with that additions count.
+// Returns null when there are no sketches. The caller decides
+// what the count means (the send path refuses below
+// ADDED_WORDS_THRESHOLD); keeping the winning sketch, rather
+// than a yes/no over all of them, is what lets a refusal name
+// the earlier version it matched (2.9.4).
+export function nearestSketch(newCounts, sketches) {
+  let best = null;
+  for (const sk of sketches || []) {
+    const added = addedWords(newCounts, sk);
+    if (!best || added < best.added) best = { sketch: sk, added };
+    if (added === 0) break;
+  }
+  return best;
+}
+
 // The new transcript's word-hash counts as a Map, built with the
 // same hashing as buildSketch.
 export async function buildWordCounts(text, hashFn) {

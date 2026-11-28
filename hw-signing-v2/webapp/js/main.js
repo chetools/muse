@@ -34,7 +34,7 @@ import {
   entryAppearances, removalSegments, PICKER_THRESHOLD,
 } from './transcript.js';
 import {
-  buildSketch, buildWordCounts, addedWords, ADDED_WORDS_THRESHOLD,
+  buildSketch, buildWordCounts, addedWords, ADDED_WORDS_THRESHOLD, nearestSketch,
 } from './sketch.js';
 import { POW_CHAIN_FALLBACK_BITS, digestHex } from './pow.js';
 import { sha256Bytes } from './sha256sync.js';
@@ -57,7 +57,7 @@ import { fromCachedChunk } from './cachekey.js';
 import {
   parseYouTubeVideoId, canonicalWatchUrl,
   bundleChromaprintSha, verifyFingerprintContents,
-  validateJobPayload, buildJobPayload, generateRetrievalToken, loadJobEntries, addJobEntry, entryPollable,
+  validateJobPayload, buildJobPayload, generateRetrievalToken, loadJobEntries, addJobEntry, entryPollable, entryForSentSketch,
   removeJobEntry, saveJobEntries,
   collapseSameJobEntries,
   requestYouTubeCheck, submitJob, fetchJobStatus, fetchWorkerInfo,
@@ -152,6 +152,8 @@ const readyExtras = new Map();  // "pkg|code" -> {transcript, chromaprint,
 const jobStates = new Map();    // "pkg|code" -> {status, queue_ahead} last seen
 const statusFailures = new Map(); // "pkg|code" -> consecutive failed status fetches
 const expandedJobs = new Set(); // "pkg|code" with the detail panel open (kept across refreshes)
+let highlightedJobKey = null;   // "pkg|code" of the job a near-duplicate refusal matched (2.9.4):
+                                // its rows render highlighted until the next send attempt
 
 // Errors belong beside the control that was used, in the part
 // of the window on screen — not in one banner at the top of a
@@ -1391,6 +1393,7 @@ function duplicateStatusText(res) {
 
 $('submitJobBtn').addEventListener('click', async () => {
   clearError();
+  highlightedJobKey = null;
   $('submitJobBtn').disabled = true;
   $('jobStatus').textContent = 'Preparing…';
   try {
@@ -1406,15 +1409,46 @@ $('submitJobBtn').addEventListener('click', async () => {
       const sketches = await cacheSentSketches(audioSha, cfg.pkg).catch(() => []);
       if (sketches.length) {
         const counts = await buildWordCounts(transcript);
-        const nearDuplicate = sketches.some(
-          (sk) => addedWords(counts, sk) < ADDED_WORDS_THRESHOLD);
-        if (nearDuplicate) {
-          const msg = 'This version is almost the same as one you ' +
-            'already sent for this homework, so it was not sent. ' +
-            'To send again, change more of the explanation — or ' +
-            'record it again and transcribe the new recording.';
+        const match = nearestSketch(counts, sketches);
+        if (match && match.added < ADDED_WORDS_THRESHOLD) {
+          // Name the version that matched, when its identity is
+          // known (sketches stored since 2.9.4 carry it): the
+          // student is told exactly which earlier send is meant,
+          // that job's row is highlighted in the list below with
+          // its details open — its grades and critique are there,
+          // and its ZIP is the one to submit if that version is
+          // the one they want in Canvas. A sketch stored before
+          // 2.9.4 carries no identity, so the refusal then stays
+          // generic rather than guessing at a row.
+          const entry = entryForSentSketch(loadJobEntries(), match.sketch);
+          let msg;
+          if (entry) {
+            highlightedJobKey = jobKey(entry.pkg, entry.retrieval_code);
+            expandedJobs.add(highlightedJobKey);
+            const when = entry.created_at
+              ? new Date(entry.created_at).toLocaleString() : '';
+            msg = 'This version is almost the same as the version ' +
+              'you sent' + (when ? ' on ' + when : '') + ' for this ' +
+              'homework, so it was not sent. That version is ' +
+              'highlighted in your grading jobs below, with its ' +
+              'grades and critique — if it is the version you want ' +
+              'in Canvas, use its submission ZIP. To send a new ' +
+              'version instead, change more of the explanation — ' +
+              'or record it again and transcribe the new recording.';
+          } else {
+            msg = 'This version is almost the same as one you ' +
+              'already sent for this homework, so it was not sent. ' +
+              'To send again, change more of the explanation — or ' +
+              'record it again and transcribe the new recording.';
+          }
           showError(msg, null, $('submitJobBtn'));
           $('jobStatus').textContent = msg;
+          if (entry) {
+            await renderJobs();
+            const rowEl = document.querySelector(
+              '.jobrow[data-job-key="' + CSS.escape(highlightedJobKey) + '"]');
+            if (rowEl) rowEl.scrollIntoView({ block: 'center' });
+          }
           return;
         }
       }
@@ -1476,6 +1510,13 @@ $('submitJobBtn').addEventListener('click', async () => {
       pkg: cfg.pkg,
       sketch: await buildSketch(transcript).catch(() => null),
       expires_at: res.expires_at,
+      // The job this send stands as (2.9.4), so a later
+      // near-duplicate refusal can name and highlight its row.
+      // A duplicate response created no job for the submitted
+      // code, so that code is not stored with the sketch.
+      job_id: res.job_id || '',
+      retrieval_code: res.duplicate ? '' : payload.retrieval_code,
+      created_at: res.created_at || '',
     }).catch(() => {});
     if (res.duplicate) {
       // This exact submission (same recording, same transcript,
@@ -1756,7 +1797,7 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
   // carry the job key, so a refresh rebuild can put the student's
   // focus back on the control that had it (see renderJobsOnce).
   const row = document.createElement('tr');
-  row.className = 'jobrow';
+  row.className = 'jobrow' + (key === highlightedJobKey ? ' jobmatch' : '');
   row.dataset.jobKey = key;
   const tdJob = document.createElement('td');
   const labelSpan = document.createElement('span');
@@ -1978,7 +2019,7 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
 
   /* ---- the details row: critique ---- */
   const dtr = document.createElement('tr');
-  dtr.className = 'jobdetailrow';
+  dtr.className = 'jobdetailrow' + (key === highlightedJobKey ? ' jobmatch' : '');
   dtr.dataset.jobKey = key;
   dtr.hidden = !expandedJobs.has(key);
   const dtd = document.createElement('td');

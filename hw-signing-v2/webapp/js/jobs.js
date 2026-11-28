@@ -296,6 +296,30 @@ export function pruneExpiredEntries(entries, nowMs) {
   });
 }
 
+/* ---------------- the job a sent sketch belongs to (2.9.4) ----------------
+ * Since 2.9.4 a stored sent sketch carries the identity of the
+ * job its send created (job_id, and the retrieval code when the
+ * send created the job — a duplicate response creates none, so
+ * its sketch carries the job_id only). entryForSentSketch finds
+ * that job's entry in the stored list: a retrieval-code match
+ * first (it is the list's own key), then a job_id match. Returns
+ * null when the sketch predates 2.9.4 (no identity stored) or
+ * the entry is no longer in the list, in which case a refusal
+ * can only speak generically. Pure.
+ */
+export function entryForSentSketch(entries, sketch) {
+  if (!sketch) return null;
+  const samePkg = (entries || []).filter((e) => e && e.pkg === sketch.pkg);
+  if (sketch.retrieval_code) {
+    const byCode = samePkg.find((e) => e.retrieval_code === sketch.retrieval_code);
+    if (byCode) return byCode;
+  }
+  if (sketch.job_id) {
+    return samePkg.find((e) => e.job_id === sketch.job_id) || null;
+  }
+  return null;
+}
+
 /* ---------------- one row per underlying job (2.5.3) ----------------
  * Local entries are keyed by retrieval code, but several codes can
  * retrieve the SAME underlying job: the Worker's duplicate path
