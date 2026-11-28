@@ -3,35 +3,55 @@
 // events.
 //
 // Privacy invariants held here:
-// - the scrub field's contents are read only to scrub, and never enter
-//   any export, storage, or network call;
-// - nothing leaves the machine before the step-5 confirmation: the
+// - the scrub field's contents are read to scrub and — since
+//   2.8.2, at the teacher's direction — are kept in this browser's
+//   local storage so the list is still there on the next visit;
+//   they never enter any export or network call, and the local
+//   copy never leaves this machine;
+// - nothing leaves the machine before the step-4 confirmation: the
 //   job is the first network call carrying submission data, and it
 //   carries the scrubbed transcript, fingerprints and versions — no
 //   audio, no name, and no YouTube link;
 // - browser storage holds only what the design settles: IndexedDB
 //   caches the student's own recordings and corrected transcripts
-//   (pre-scrub) on this machine, and localStorage holds the job
-//   entries (retrieval code, labels, expiry, and the
-//   YouTube link and its title kept locally for ZIP creation). The
+//   (pre-scrub) on this machine — and, since 2.9.0, the
+//   proof-of-work chain's nonces in the same recording record —
+//   and localStorage holds the job
+//   entries (retrieval code, labels, expiry, the
+//   YouTube link and its title kept locally for ZIP creation, and
+//   — since 2.8.0 — the removal selections made at send time,
+//   stored as positions only: an entry index and appearance
+//   ordinals), the removal list itself, and — since 2.8.2 — the
+//   picker selections, keyed by recording and entry and stored as
+//   appearance ordinals only (persist.js). The
 //   transcript and the grades are never written to localStorage.
 
 import { parseConfig, buildConfigLink } from './config.js';
 import { sha256Hex } from './hash.js';
 import {
-  parseScrubWords, scrubChunks, scrubMetadata, canonicalTranscript,
-  findSuspects, formatDuration,
+  parseScrubWords, scrubChunks, scrubChunksSelective, scrubMetadata,
+  canonicalTranscript, formatDuration,
+  entryAppearances, removalSegments, PICKER_THRESHOLD,
 } from './transcript.js';
+import {
+  buildSketch, buildWordCounts, addedWords, ADDED_WORDS_THRESHOLD,
+} from './sketch.js';
+import { POW_CHAIN_FALLBACK_BITS, digestHex } from './pow.js';
+import { sha256Bytes } from './sha256sync.js';
+import {
+  createChainState, chainAddChunk, chainTryAdoptNonce,
+  chainSolvedCount, chainProof, chainWhenComplete, startChainSolver,
+} from './chain.js';
 import {
   VERSIONS, AUDIO_FILE_NAME, FINGERPRINT_FILE_NAME, assemblePackage,
   chunksFromCanonical, formatTranscriptTimestamp,
 } from './package.js';
 import { encodeWavPcm16, pcmFromWavBytes, decodeFileTo16kMono, SAMPLE_RATE } from './media.js';
 import { loadModel, transcribePcm, FILE_WINDOW_S } from './transcribe.js';
-import { buildVocabulary } from './vocab.js';
 import {
   cacheGet, cacheInit, cachePutChunk, cacheWindowDone, cacheComplete,
-  cacheList, cacheDelete,
+  cacheList, cacheDelete, cachePutChainLink,
+  cacheAddSentSketch, cacheSentSketches, cacheExtendSketchExpiry,
 } from './cache.js';
 import { fromCachedChunk } from './cachekey.js';
 import {
@@ -39,13 +59,20 @@ import {
   bundleChromaprintSha, verifyFingerprintContents,
   validateJobPayload, buildJobPayload, generateRetrievalToken, loadJobEntries, addJobEntry, entryPollable,
   removeJobEntry, saveJobEntries,
-  duplicateJobEntry, collapseSameJobEntries,
-  requestYouTubeCheck, submitJob, fetchJobStatus,
+  collapseSameJobEntries,
+  requestYouTubeCheck, submitJob, fetchJobStatus, fetchWorkerInfo,
   finalizeJob,
 } from './jobs.js';
+import {
+  loadScrubList, saveScrubList,
+  loadPickerSelections, savePickerSelections, dropPickerSelections,
+} from './persist.js';
 import { computeFingerprint } from './fingerprint.js';
 import { decodeRawFingerprint } from './fingerprint.js';
 import { buildZipAsync, submissionZipName, ZIP_ENTRY_HTML } from './zip.js';
+import {
+  createYouTubeApiLoader, previewErrorMessage, PREVIEW_LOAD_MESSAGE,
+} from './ytapi.js';
 
 const $ = (id) => document.getElementById(id);
 const cfg = parseConfig(window.location.search);
@@ -59,11 +86,48 @@ let sourceName = '';
 let chunks = [];            // pipeline chunks: {start, end, raw, corrected, ...}
 let windowsDoneBase = 0;    // windows already cached before this run (resume)
 let transcriptionComplete = false;
-let vocabulary = null;
+let transcriptionRunId = null; // the cache record's run identifier (2.8.0)
+// A2 picker state (2.8.0): removal entry text -> the set of
+// appearance ordinals the student has chosen to remove, for the
+// recording currently loaded. An entry absent from the map is at
+// its default: the first offered appearance is chosen. Since
+// 2.8.2 the choices persist in this browser's local storage,
+// keyed by recording and entry, as ordinals only (persist.js);
+// the map below is the loaded recording's working copy.
+const pickerSelections = new Map();
+let pickerSignature = '';
+
+// Adopt the saved picker selections for the recording now
+// loaded (audioSha), replacing the working copy. Called whenever
+// a recording's chunks are adopted; entries with no saved choice
+// stay at the default.
+function adoptPickerSelections() {
+  pickerSelections.clear();
+  pickerSignature = '';
+  if (!audioSha) return;
+  for (const [entry, ords] of loadPickerSelections(undefined, audioSha)) {
+    pickerSelections.set(entry, ords);
+  }
+}
+
+// Persist the working copy for the loaded recording.
+function storePickerSelections() {
+  if (!audioSha) return;
+  savePickerSelections(undefined, audioSha, pickerSelections);
+}
+// Proof-of-work chain state (2.9.0; see pow.js and chain.js):
+// the chain being built for the loaded recording's
+// transcription run, its solver driver, and the per-chunk
+// difficulty (the Worker's served value once its root response
+// is read; the calibrated fallback until then). The chain is
+// built while the transcription runs, so nothing about it is
+// named or explained on the page.
+let chainState = null;
+let chainSolver = null;
+let chainBits = POW_CHAIN_FALLBACK_BITS;
 let chromaprint = null;     // raw Chromaprint as base64 (2.6.0), or null when none computed
 let chromaprintSha = null;  // audioSha the stored fingerprint was computed from
 let chromaprintPending = null; // in-flight computeFingerprint promise, if any
-let ytApiPromise = null;
 // Per-row YouTube link state for the section-7 table: jobKey ->
 // the row's field text as typed (so a list rebuild never loses
 // what the student is typing), and the last ZIP failure for the
@@ -80,9 +144,11 @@ const rowCheckedInfo = new Map(); // jobKey -> {videoId, title, opening} from
 // row — and the canonical watch address is built from the video
 // ID the Worker returned, not from the page's own parse.
 const readyBundles = new Map(); // "pkg|code" -> result bundle from /jobs/status
-const readyExtras = new Map();  // "pkg|code" -> {transcript, chromaprint} from
-// the same status response (Worker 2.7.0): the stored transcript text and the
-// raw fingerprint as base64, kept in memory only, for the fingerprint-form ZIP
+const readyExtras = new Map();  // "pkg|code" -> {transcript, chromaprint,
+// injection_flags} from the same status response (Worker 2.7.0; the
+// flags since Worker 2.9.0): the stored transcript text, the raw
+// fingerprint as base64, and the grader's injection flags, kept in
+// memory only, for the fingerprint-form ZIP
 const jobStates = new Map();    // "pkg|code" -> {status, queue_ahead} last seen
 const statusFailures = new Map(); // "pkg|code" -> consecutive failed status fetches
 const expandedJobs = new Set(); // "pkg|code" with the detail panel open (kept across refreshes)
@@ -129,7 +195,194 @@ function clearError() {
 }
 
 function scrubWords() { return parseScrubWords($('scrubField').value); }
-function scrubbed() { return scrubChunks(chunks, scrubWords()); }
+
+// A2 (2.8.0; threshold 1 since 2.8.1): a removal entry that
+// appears more than PICKER_THRESHOLD times in the corrected
+// transcript is applied selectively — only the appearances the
+// student picked are removed (see renderPicker). Returns
+// entry -> appearances.
+function pickerEntries() {
+  const out = new Map();
+  if (!chunks.length) return out;
+  for (const w of scrubWords()) {
+    const apps = entryAppearances(chunks, w);
+    if (apps.length > PICKER_THRESHOLD) out.set(w, apps);
+  }
+  return out;
+}
+
+// The appearances the picker offers: the first three and the
+// last two.
+function offeredOrdinals(apps) {
+  const ords = apps.map((a) => a.ordinal);
+  return ords.length <= 5 ? ords : [...ords.slice(0, 3), ...ords.slice(-2)];
+}
+
+// The ordinals chosen for removal: the student's stored choice,
+// or the default — the first offered appearance.
+function pickerRemovedOrdinals(entry) {
+  return pickerSelections.get(entry) || new Set([0]);
+}
+
+function scrubbed() {
+  const selective = pickerEntries();
+  const ordinary = scrubWords().filter((w) => !selective.has(w));
+  let stage = chunks;
+  for (const [w] of selective) {
+    stage = scrubChunksSelective(stage, w, pickerRemovedOrdinals(w));
+  }
+  return scrubChunks(stage, ordinary);
+}
+
+// The picker itself, under the removal list: one block per
+// repeated entry, offering the first three and last
+// two appearances with their surrounding words. Rebuilt only
+// when the offered set changes, so toggling a choice never
+// rebuilds the block being clicked.
+function renderPicker() {
+  const box = $('scrubPicker');
+  if (!box) return;
+  const selective = pickerEntries();
+  const sig = [...selective.entries()]
+    .map(([w, apps]) => w + ':' + apps.length).join('|');
+  if (sig === pickerSignature) return;
+  pickerSignature = sig;
+  box.textContent = '';
+  for (const [entry, apps] of selective) {
+    const wrap = document.createElement('div');
+    wrap.className = 'box';
+    const head = document.createElement('p');
+    head.className = 'note';
+    head.textContent = '“' + entry + '” appears ' + apps.length +
+      ' times in the transcript. Choose which appearances to remove — only the chosen ones are removed:';
+    wrap.append(head);
+    const removed = pickerRemovedOrdinals(entry);
+    for (const ord of offeredOrdinals(apps)) {
+      const label = document.createElement('label');
+      label.style.display = 'block';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = removed.has(ord);
+      cb.addEventListener('change', () => {
+        const set = new Set(pickerRemovedOrdinals(entry));
+        if (cb.checked) set.add(ord); else set.delete(ord);
+        pickerSelections.set(entry, set);
+        storePickerSelections();
+        refreshDerived();
+      });
+      // The appearance itself carries the highlight (2.9.1):
+      // the student sees exactly which words this checkbox
+      // would remove, on the same background the transcript
+      // view uses for what will be removed.
+      const app = apps[ord];
+      label.append(cb, document.createTextNode(' …' +
+        app.phrase.slice(0, app.phraseMatchStart)));
+      const hl = document.createElement('span');
+      hl.className = 'rmhl';
+      hl.textContent = app.phrase.slice(app.phraseMatchStart,
+        app.phraseMatchStart + app.phraseMatchLength);
+      label.append(hl, document.createTextNode(
+        app.phrase.slice(app.phraseMatchStart + app.phraseMatchLength) + '…'));
+      wrap.append(label);
+    }
+    box.append(wrap);
+  }
+}
+
+// The removal selections as they stand, for the job entry stored
+// at send time: entry index into the removal list, and the
+// appearance ordinals removed. Positions only — what the job
+// entry holds is never the removal field's contents. (The field's
+// text itself persists separately, in this browser's local
+// storage only, since 2.8.2; see persist.js.)
+function currentRemovalSelections() {
+  const selective = pickerEntries();
+  const out = [];
+  scrubWords().forEach((entry, idx) => {
+    if (selective.has(entry)) {
+      out.push({
+        entry_index: idx,
+        appearances_removed: [...pickerRemovedOrdinals(entry)].sort((a, b) => a - b),
+      });
+    }
+  });
+  return out;
+}
+
+// ------------------------------------------------------------
+// The proof-of-work chain (2.9.0; pow.js, chain.js). The chain
+// is woven through the transcription: as each chunk lands, its
+// corrected (pre-scrub) text is hashed and the solver — on its
+// own core, or in yielded slices of this thread when no worker
+// can be started — finds that chunk's link. Solved nonces are
+// stored in the recording's cache record, so an interrupted
+// transcription resumes its chain and a restored recording
+// carries its completed chain. Removal-list and picker edits
+// never touch the chain (its seeds are the pre-scrub texts), so
+// nothing restarts when the student edits, and Send waits only
+// for any last links still landing. Nothing about the mechanism
+// is named on the page.
+
+// A chunk's text hash: the SHA-256 of its corrected text, the
+// seed material of its chain link. Synchronous — chunk texts
+// are small, and a synchronous hash keeps the feed order exact.
+function chunkTextSha(corrected) {
+  return digestHex(sha256Bytes(String(corrected || '')));
+}
+
+// Stop the current chain's solver, if any.
+function stopChain() {
+  if (chainSolver) { chainSolver.stop(); chainSolver = null; }
+}
+
+// Begin (or rebuild) the chain for the recording now loaded,
+// from its stored partial chain (the record's pow_chain, or
+// null). The stored nonces are adopted into a fresh state
+// first, in order, each through the checked path: adoption
+// stops at the first nonce that no longer verifies (the
+// difficulty was raised, or the chunks changed under it), and
+// that link and everything after it are solved afresh. The
+// solver then stands synced to the adopted prefix, and every
+// chunk not yet solved is fed to it.
+function startChain(storedChain) {
+  stopChain();
+  chainState = null;
+  if (!audioSha || !transcriptionRunId) return;
+  const sha = audioSha;
+  const state = createChainState(sha, transcriptionRunId, chainBits);
+  const stored = storedChain && Array.isArray(storedChain.nonces)
+    ? storedChain.nonces : [];
+  let adopting = true;
+  chunks.forEach((item, i) => {
+    chainAddChunk(state, i, chunkTextSha(item.corrected));
+    if (adopting && stored[i] != null) {
+      adopting = chainTryAdoptNonce(state, i, stored[i]);
+    } else if (stored[i] == null) {
+      adopting = false;
+    }
+  });
+  chainState = state;
+  chainSolver = startChainSolver(state, {
+    onLink: (index, nonce) => {
+      if (chainState !== state) return;
+      cachePutChainLink(sha, index, nonce, state.bits).catch(() => {});
+    },
+  });
+  const solved = chainSolvedCount(state);
+  for (let i = 0; i < solved; i++) {
+    chainSolver.adoptStored(i, state.nonces[i]);
+  }
+  chunks.forEach((item, i) => {
+    if (i >= solved) chainSolver.feed(i, chunkTextSha(item.corrected));
+  });
+}
+
+// Offer the chunk that just landed (its index in the page's
+// chunk order) to the chain's solver.
+function feedChainChunk(index, item) {
+  if (!chainSolver || !chainState) return;
+  chainSolver.feed(index, chunkTextSha(item.corrected));
+}
 function canonical() { return canonicalTranscript(scrubbed()); }
 // There is no Practice/Final choice anywhere in the page, and
 // no job kind is sent (2.7.0): a job is sent with no YouTube
@@ -229,7 +482,28 @@ $('loadBtn').addEventListener('click', startModelLoad);
 // --- Media stage + cache ---
 function updateRunEnabled() { $('runBtn').disabled = !(model && pcm); }
 
+// The recording chooser (2.9.3): the real file input is
+// hidden, because its value is cleared the moment a file is
+// chosen (2.6.15, so the same file can be chosen again after
+// a delete) and a browser will not let the page put a name
+// back into it — it read "No file chosen" for the rest of the
+// session, even with a recording loaded. A page-owned button
+// and label carry the state instead: the label shows the
+// loaded file's name, scrubbed the way the source line below
+// displays it, and the button offers a different file. With
+// nothing loaded they read "Choose file" / "No file chosen".
+function paintFileChooser() {
+  const loaded = !!(audioSha && sourceName);
+  $('mediaChooseBtn').textContent =
+    loaded ? 'Choose a different file' : 'Choose file';
+  $('mediaFileName').textContent = loaded
+    ? scrubMetadata(sourceName, scrubWords())
+    : 'No file chosen';
+}
+$('mediaChooseBtn').addEventListener('click', () => $('mediaFile').click());
+
 function setAudioMeta() {
+  paintFileChooser();
   if (!audioSha) { $('audioMeta').textContent = ''; return; }
   $('audioMeta').textContent =
     (sourceName ? 'Source file: ' + scrubMetadata(sourceName, scrubWords()) + ' · ' : '') +
@@ -267,7 +541,9 @@ async function refreshFingerprint() {
 // from the stored blob, chunks from the store (pre-scrub; scrubbing
 // re-derives the view), no transcription needed.
 async function adoptCacheRecord(record, note) {
+  adoptPickerSelections();
   chunks = (record.chunks || []).map(fromCachedChunk);
+  transcriptionRunId = record.transcription_run_id || null;
   windowsDoneBase = record.windows_done || 0;
   if (record.wavBlob) {
     wavBytes = new Uint8Array(await record.wavBlob.arrayBuffer());
@@ -279,6 +555,7 @@ async function adoptCacheRecord(record, note) {
   }
   durationS = record.duration_s || (wavBytes ? (wavBytes.length - 44) / 2 / SAMPLE_RATE : 0);
   transcriptionComplete = !!record.complete;
+  startChain(record.pow_chain || null);
   $('mediaStatus').textContent = note;
   setAudioMeta();
   refreshDerived();
@@ -293,12 +570,16 @@ $('mediaFile').addEventListener('change', async (ev) => {
   // its file again — the one recovery copy — silently did
   // nothing until a page reload.
   ev.target.value = '';
+  sourceName = '';
+  pickerSelections.clear(); pickerSignature = '';
   pcm = null; wavBytes = null; audioSha = null; durationS = 0;
   chromaprint = null; chromaprintSha = null; chromaprintPending = null;
   chunks = []; windowsDoneBase = 0;
   transcriptionComplete = false;
+  transcriptionRunId = null;
+  stopChain(); chainState = null;
   updateRunEnabled();
-  if (!file) { $('mediaStatus').textContent = 'No file chosen.'; return; }
+  if (!file) { $('mediaStatus').textContent = ''; paintFileChooser(); return; }
   sourceName = file.name;
   $('mediaStatus').textContent = 'Reading the file…';
   try {
@@ -318,19 +599,33 @@ $('mediaFile').addEventListener('change', async (ev) => {
       wavBlob: new Blob([wavBytes], { type: 'audio/wav' }), duration_s: durationS,
       source_name: sourceName,
     }).catch(() => {});
+    // The record after init holds the run identifier (minted on
+    // creation or reset, kept on resume); adopt it for the send.
+    if (!record) {
+      const fresh = await cacheGet(audioSha, VERSIONS.model, VERSIONS.glossary)
+        .catch(() => null);
+      transcriptionRunId = fresh ? (fresh.transcription_run_id || null) : null;
+    } else {
+      transcriptionRunId = record.transcription_run_id || null;
+    }
     renderCacheList();
     if (record && record.complete && record.chunks && record.chunks.length) {
       await adoptCacheRecord({ ...record, wavBlob: new Blob([wavBytes], { type: 'audio/wav' }) },
         'Transcript restored from this computer — no transcription needed.');
     } else if (record && record.chunks && record.chunks.length) {
+      adoptPickerSelections();
       chunks = record.chunks.map(fromCachedChunk);
       windowsDoneBase = record.windows_done || 0;
+      startChain(record.pow_chain || null);
       $('mediaStatus').textContent =
         'Audio extracted on this device. An earlier run of this recording stopped partway; ' +
         'transcription will resume from ' + Math.round(100 * Math.min(1, (windowsDoneBase * FILE_WINDOW_S) / durationS)) + ' %.';
       updateRunEnabled();
       refreshDerived();
     } else {
+      // A fresh recording: the chain stands ready, empty, and
+      // its links land as the transcription produces chunks.
+      startChain(null);
       $('mediaStatus').textContent = 'Audio extracted on this device.';
       updateRunEnabled();
       refreshDerived();
@@ -345,7 +640,7 @@ $('mediaFile').addEventListener('change', async (ev) => {
     setAudioMeta();
     updateRunEnabled();
     refreshDerived();
-    showError('This browser could not decode the chosen file as audio or video.', err, $('mediaFile'));
+    showError('This browser could not decode the chosen file as audio or video.', err, $('mediaChooseBtn'));
   }
 });
 
@@ -424,14 +719,19 @@ function renderCacheRows(list) {
     delBtn.textContent = 'Delete';
     delBtn.addEventListener('click', async () => {
       await cacheDelete(entry.audio_sha256).catch(() => {});
+      dropPickerSelections(undefined, entry.audio_sha256);
       // A delete is a delete (2.6.14): when the deleted recording
       // is the one loaded in the page, it is unloaded too, instead
       // of living on in the page until a reload.
       if (audioSha && entry.audio_sha256 === audioSha) {
+        sourceName = '';
+        pickerSelections.clear(); pickerSignature = '';
         pcm = null; wavBytes = null; audioSha = null; durationS = 0;
         chromaprint = null; chromaprintSha = null; chromaprintPending = null;
         chunks = []; windowsDoneBase = 0;
         transcriptionComplete = false;
+        transcriptionRunId = null;
+        stopChain(); chainState = null;
               $('mediaStatus').textContent = 'Recording deleted from this computer.';
         setAudioMeta();
         updateRunEnabled();
@@ -445,14 +745,16 @@ function renderCacheRows(list) {
 }
 
 // --- Scrub field: re-derive the scrubbed views when it changes ---
-// Per keystroke (2.7.0) only the scrubbed views re-derive: the
-// suspected-identifier scan does NOT run here — it runs at send
-// time and on demand through refreshDerived's other callers —
-// and the recordings list re-renders from the in-memory list,
-// with no IndexedDB re-read.
+// Per keystroke (2.7.0) only the scrubbed views re-derive, and
+// the recordings list re-renders from the in-memory list, with
+// no IndexedDB re-read.
 $('scrubField').addEventListener('input', () => {
+  // The list persists in this browser's local storage (2.8.2),
+  // saved as it is typed; a storage failure leaves the page
+  // working in-memory only, with no error shown.
+  saveScrubList(undefined, $('scrubField').value);
   setAudioMeta();
-  refreshDerived({ keepSuspects: true });
+  refreshDerived();
   renderCacheRows(cacheListMemory);
 });
 
@@ -489,6 +791,7 @@ $('runBtn').addEventListener('click', async () => {
       onChunk: (item, progress) => {
         chunks.push(item);
         if (audioSha) cachePutChunk(audioSha, item).catch(() => {});
+        feedChainChunk(chunks.length - 1, item);
         const s = scrubChunks([item], scrubWords())[0];
         $('liveRaw').textContent = s.raw;
         $('liveCorrected').textContent = s.text;
@@ -521,12 +824,10 @@ $('runBtn').addEventListener('click', async () => {
 });
 
 // --- Derived views: transcript, review list, job gating ---
-function refreshDerived(opts) {
-  const sc = scrubbed();
-  if (sc.length) {
-    $('transcriptBox').textContent = sc
-      .map((c) => '[' + formatTranscriptTimestamp(c.start) + '] ' + c.text)
-      .join('\n');
+function refreshDerived() {
+  renderPicker();
+  if (chunks.length) {
+    renderTranscriptBox();
     const words = scrubWords();
     $('scrubStatus').textContent = words.length
       ? 'Removal list active: ' + words.length + ' entr' + (words.length === 1 ? 'y' : 'ies') + '.'
@@ -534,46 +835,73 @@ function refreshDerived(opts) {
   } else {
     $('transcriptBox').textContent = 'Your transcript will appear here.';
   }
-  if (!opts || !opts.keepSuspects) renderSuspects(sc);
   updateJobEnabled();
 }
 
-function renderSuspects(sc) {
-  const box = $('suspectsBox');
-  if (!sc.length) { box.textContent = 'No transcript yet.'; return; }
-  if (!vocabulary) vocabulary = buildVocabulary();
-  const suspects = findSuspects(sc, vocabulary.vocab, vocabulary.wordlist);
-  if (!suspects.length) {
-    box.textContent = 'No suspected identifiers found.';
-    return;
-  }
-  box.textContent = suspects
-    .map((s) => '“' + s.word + '” ×' + s.count + ' — ' + s.reason)
-    .join('\n');
+// The transcript view (2.9.1): each chunk's corrected text, with
+// the text the current removal list and picker selections will
+// remove shown on the highlight background — the same background
+// as the picker's appearances. The view is a rendering layer
+// only: it is built from removalSegments (transcript.js), which
+// finds its spans with the scrub's own matching, and the
+// scrubbed transcript that is sent is derived by scrubbed()
+// exactly as before. The box keeps its pre-wrap whitespace, and
+// the highlight spans are inline, so line breaks and layout are
+// undisturbed.
+function renderTranscriptBox() {
+  const box = $('transcriptBox');
+  const selective = pickerEntries();
+  const selections = new Map();
+  for (const [w] of selective) selections.set(w, pickerRemovedOrdinals(w));
+  const ordinary = scrubWords().filter((w) => !selective.has(w));
+  const per = removalSegments(chunks, selections, ordinary);
+  box.textContent = '';
+  per.forEach((c, i) => {
+    if (i) box.append(document.createTextNode('\n'));
+    box.append(document.createTextNode(
+      '[' + formatTranscriptTimestamp(c.start) + '] '));
+    for (const seg of c.segments) {
+      if (!seg.removed) {
+        box.append(document.createTextNode(seg.text));
+      } else {
+        const s = document.createElement('span');
+        s.className = 'rmhl';
+        s.textContent = seg.text;
+        box.append(s);
+      }
+    }
+  });
 }
 
 // --- Job section ---
+// The line shown beside Send when the page was opened without a
+// homework link (2.8.2): a disabled button with no reason beside
+// it leaves the student guessing — the teacher's standing rule
+// is that a control's state is explained beside the control.
+const NO_LINK_NOTE = 'This page was opened without a homework link, so there is nowhere to send. ' +
+  'Open the link in your assignment, and your recording and transcript will be there.';
+
 function updateJobEnabled() {
-  const base = !!(cfg.worker && cfg.pkg && cfg.ph && transcriptionComplete);
+  const linked = !!(cfg.worker && cfg.pkg && cfg.ph);
+  const base = linked && transcriptionComplete;
   $('submitJobBtn').disabled = !base;
+  const note = $('noLinkNote');
+  if (note) {
+    // The note belongs to one state only: a recording or a
+    // finished transcript is on the page, but the link named no
+    // homework. An unfinished transcription needs no line here —
+    // the Transcription section already shows its state.
+    const show = !linked && (transcriptionComplete || chunks.length > 0 || !!audioSha);
+    note.hidden = !show;
+    if (show) note.textContent = NO_LINK_NOTE;
+  }
 }
 
-function loadYouTubeApi() {
-  if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
-  if (ytApiPromise) return ytApiPromise;
-  ytApiPromise = new Promise((resolve, reject) => {
-    const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      if (prev) prev();
-      resolve(window.YT);
-    };
-    const tag = document.createElement('script');
-    tag.src = 'https://www.youtube.com/iframe_api';
-    tag.onerror = () => reject(new Error('the YouTube player could not be loaded'));
-    document.head.append(tag);
-  });
-  return ytApiPromise;
-}
+// The IFrame API loader lives in ytapi.js (2.9.2): it times a
+// load out after 10 s and forgets a failed load, so the next
+// hover or commit retries from scratch instead of hanging or
+// failing silently for the rest of the session.
+const loadYouTubeApi = createYouTubeApiLoader();
 
 /* ---------------- the fixed preview player (2.6.16) ----------------
  * One player, in the sticky area directly above the jobs table.
@@ -582,7 +910,11 @@ function loadYouTubeApi() {
  * on hover in any case, since hovering is not a user activation).
  * Hovering a populated row's link cell plays that row's video
  * here; clicking the player area, or the link text under a row's
- * field, opens the video on YouTube in a new tab. A true acoustic
+ * field, opens the video on YouTube in a new tab. When the
+ * player cannot be loaded, or the video itself refuses the
+ * embed, the area says so in a plain line (2.9.2) instead of
+ * sitting blank; a later attempt that succeeds replaces the
+ * line with the player as usual. A true acoustic
  * fingerprint comparison cannot run here, because the browser
  * cannot read the video's audio track (YouTube serves it only
  * inside its own player); sameness of recording is established by
@@ -592,9 +924,39 @@ let previewPlayer = null;   // the YT.Player, once created
 let previewVideoId = null;  // the video loaded in it, if any
 let previewKey = null;      // the job key whose row loaded it
 
+// The preview area's idle line, as index.html carries it. A
+// failure line (2.9.2) takes its place in the same element;
+// restoring the area always brings this text back, so a failure
+// is never left standing in for the idle state.
+const PREVIEW_IDLE_TEXT = 'Hover a YouTube link to play it here';
+
+function previewShowMessage(text) {
+  const hint = $('ytPreviewHint');
+  hint.textContent = text;
+  hint.hidden = false;
+  $('ytPreviewOverlay').hidden = true;
+}
+
+function previewShowIdle() {
+  const hint = $('ytPreviewHint');
+  hint.textContent = PREVIEW_IDLE_TEXT;
+  hint.hidden = false;
+  $('ytPreviewOverlay').hidden = true;
+}
+
 async function previewLoad(videoId, play, key) {
+  let YT;
   try {
-    const YT = await loadYouTubeApi();
+    YT = await loadYouTubeApi();
+  } catch {
+    // The player script could not be loaded (2.9.2): the area
+    // says so and points at the row's link, instead of keeping
+    // the idle line up as if a hover could still work.
+    previewShowMessage(PREVIEW_LOAD_MESSAGE);
+    return;
+  }
+  try {
+    $('ytPreviewHint').textContent = PREVIEW_IDLE_TEXT;
     $('ytPreviewHint').hidden = true;
     $('ytPreviewOverlay').hidden = false;
     previewVideoId = videoId;
@@ -609,10 +971,24 @@ async function previewLoad(videoId, play, key) {
         playerVars: { autoplay: play ? 1 : 0, mute: 1 },
         events: {
           onReady: (ev) => { ev.target.mute(); if (play) ev.target.playVideo(); },
+          onError: (ev) => previewOnPlayerError(ev),
         },
       });
     }
   } catch { /* preview is best-effort */ }
+}
+
+// A player error (2.9.2): the video refused the embed (101 or
+// 150), is not available (100), or the player failed in some
+// other way. The player is cleared out — which also leaves the
+// fresh mount point, so another row's video can still load
+// afterwards — and the matching plain line takes its place.
+function previewOnPlayerError(ev) {
+  try {
+    const message = previewErrorMessage(ev && ev.data);
+    previewClear();
+    previewShowMessage(message);
+  } catch { /* best effort */ }
 }
 
 function previewPause() {
@@ -637,8 +1013,7 @@ function previewClear() {
     mount.id = 'ytPreviewPlayer';
     slot.prepend(mount);
   }
-  $('ytPreviewHint').hidden = false;
-  $('ytPreviewOverlay').hidden = true;
+  previewShowIdle();
 }
 
 // When the row that loaded the player is cleared, or its link is
@@ -681,6 +1056,10 @@ $('ytPreviewOverlay').addEventListener('click', () => {
  * to the job: the click finalises the job (marking it final)
  * and downloads the ZIP carrying the row's link (see
  * generateZipForRow).
+ * Since 2.9.1 a waiting job's row carries the same field, with
+ * the early-entry behaviour described at earlyLinkBits: the
+ * parse runs as the student types, a readable link is kept with
+ * the entry at once, and the ready row above inherits it.
  */
 
 function rowInputEl(key) {
@@ -699,6 +1078,41 @@ function rowInputEl(key) {
 function rowLinkDraft(entry) {
   const key = jobKey(entry.pkg, entry.retrieval_code);
   return rowDrafts.has(key) ? rowDrafts.get(key) : (entry.youtube_link || '');
+}
+
+// The link field's elements, built the same way for a waiting
+// row (2.9.1) and a ready row: the field and its × clear control
+// in a wrap, the open-address line, and the message line. The
+// field starts from the row's draft, else from the link kept
+// with the entry, and a kept link becomes the draft, so a
+// rebuild shows the same text. The two row states attach
+// different behaviour to the same parts.
+function buildLinkField(entry, key) {
+  const wrap = document.createElement('div');
+  wrap.className = 'ytlinkwrap';
+  const input = document.createElement('input');
+  input.type = 'url';
+  input.dataset.act = 'ytlink';
+  input.placeholder = 'https://www.youtube.com/watch?v=…';
+  input.value = rowDrafts.has(key) ? rowDrafts.get(key)
+    : (entry.youtube_link || '');
+  if (input.value && !rowDrafts.has(key)) rowDrafts.set(key, input.value);
+  const clearBtn = document.createElement('button');
+  clearBtn.type = 'button';
+  clearBtn.dataset.act = 'ytclear';
+  clearBtn.className = 'quiet ytclear';
+  clearBtn.textContent = '×';
+  clearBtn.title = 'Clear the YouTube link';
+  clearBtn.setAttribute('aria-label', 'Clear the YouTube link');
+  clearBtn.hidden = !input.value;
+  wrap.append(input, clearBtn);
+  const open = document.createElement('a');
+  open.className = 'ytopen';
+  open.target = '_blank';
+  open.rel = 'noopener';
+  open.hidden = true;
+  const msg = document.createElement('div');
+  return { wrap, input, clearBtn, open, msg };
 }
 
 // What the row's cell says, from its standing state: a ZIP
@@ -740,6 +1154,75 @@ function paintRowCell(key) {
     const msg = r.querySelector('.ytmsg');
     if (!msg) continue;
     const bits = rowCellBits(key);
+    msg.textContent = bits.text;
+    msg.className = 'ytmsg ' + bits.cls;
+    const open = r.querySelector('.ytopen');
+    if (open) {
+      if (bits.openId) {
+        open.hidden = false;
+        open.textContent = canonicalWatchUrl(bits.openId);
+        open.href = canonicalWatchUrl(bits.openId);
+      } else open.hidden = true;
+    }
+    return;
+  }
+}
+
+/* ---------------- early link entry (2.9.1) ----------------
+ * A waiting job's row carries the link field from the moment
+ * the job is sent, not only once the grade is back (the
+ * teacher's direction, 2026-11-28: the student puts the link in
+ * and has it checked while the grading takes place). The check
+ * while typing is the page's own reading of the address — the
+ * same parseYouTubeVideoId the Generate ZIP flow starts from;
+ * the Worker's reachability check still runs at that click, and
+ * neither the finalize call nor the ZIP changes. A readable
+ * link is kept with the job's entry at once (the canonical
+ * watch form, in the same store the jobs table already uses),
+ * so it survives a reload and stands filled in when the grade
+ * arrives; an address that does not read as a YouTube link
+ * keeps nothing and says so in the cell, beside the field.
+ */
+
+// What a waiting row's link cell says, from the field's standing
+// text: the starting line while the field is empty, the kept
+// line once a readable link stands with the job, and the
+// in-place error while what the field holds is not a YouTube
+// address this page can read.
+function earlyLinkBits(entry) {
+  const draft = rowLinkDraft(entry);
+  if (!draft.trim()) {
+    return {
+      text: 'You can add the link now — it is checked as you ' +
+        'type and kept with this job.',
+      cls: 'ytneed', openId: null,
+    };
+  }
+  const id = parseYouTubeVideoId(draft);
+  if (!id) {
+    return {
+      text: 'That does not look like a YouTube address, so ' +
+        'nothing has been kept.',
+      cls: 'ytreason', openId: null,
+    };
+  }
+  return {
+    text: 'Kept with this job — it will be filled in for your ' +
+      'submission when the grade is back.',
+    cls: 'ytok', openId: id,
+  };
+}
+
+// Repaint one waiting row's cell message and link text in place,
+// as paintRowCell does for a ready row.
+function paintEarlyCell(key, entry) {
+  const box = $('jobsBox');
+  if (!box) return;
+  for (const r of box.querySelectorAll('[data-job-key]')) {
+    if (r.dataset.jobKey !== key) continue;
+    const msg = r.querySelector('.ytmsg');
+    if (!msg) continue;
+    const bits = earlyLinkBits(entry);
     msg.textContent = bits.text;
     msg.className = 'ytmsg ' + bits.cls;
     const open = r.querySelector('.ytopen');
@@ -820,9 +1303,9 @@ async function generateZipForRow(entry, bundle, btn) {
     previewOnLinkCommit(key, checkedId);
     if (rowDrafts.get(key) !== canonical) rowDrafts.set(key, canonical);
     paintRowCell(key);
-    // Finalise the job in this browser: finalizeJob treats an
-    // "already final" response for this job as success. On
-    // success the entry's finalised flag is set and kept.
+    // Finalise the job in this browser: the call is idempotent
+    // (a job that already stands final returns the same success).
+    // On success the entry's finalised flag is set and kept.
     let liveBundle = bundle;
     try {
       await finalizeJob(cfg.worker, {
@@ -841,6 +1324,8 @@ async function generateZipForRow(entry, bundle, btn) {
             transcript: typeof st.data.transcript === 'string'
               ? st.data.transcript : null,
             chromaprint: st.data.chromaprint || null,
+            injection_flags: Array.isArray(st.data.injection_flags)
+              ? st.data.injection_flags : null,
           });
         }
       }
@@ -909,11 +1394,31 @@ $('submitJobBtn').addEventListener('click', async () => {
   $('submitJobBtn').disabled = true;
   $('jobStatus').textContent = 'Preparing…';
   try {
-    // The suspected-identifier scan runs at send time (2.7.0),
-    // not per scrub-field keystroke.
-    renderSuspects(scrubbed());
     const transcript = canonical();
     const transcriptSha = await sha256Hex(transcript);
+    // Component A (2.8.0): refuse a send that adds fewer than
+    // ADDED_WORDS_THRESHOLD words to a version already sent for
+    // this package from this recording on this machine. The
+    // comparison is against the stored sketches (sketch.js); the
+    // refusal is plain language, beside the Send button, and
+    // nothing is sent.
+    {
+      const sketches = await cacheSentSketches(audioSha, cfg.pkg).catch(() => []);
+      if (sketches.length) {
+        const counts = await buildWordCounts(transcript);
+        const nearDuplicate = sketches.some(
+          (sk) => addedWords(counts, sk) < ADDED_WORDS_THRESHOLD);
+        if (nearDuplicate) {
+          const msg = 'This version is almost the same as one you ' +
+            'already sent for this homework, so it was not sent. ' +
+            'To send again, change more of the explanation — or ' +
+            'record it again and transcribe the new recording.';
+          showError(msg, null, $('submitJobBtn'));
+          $('jobStatus').textContent = msg;
+          return;
+        }
+      }
+    }
     // The fingerprint is computed in the background after
     // normalisation; wait for it here. Since 2.7.0 a fingerprint
     // failure BLOCKS the send: without a fingerprint no
@@ -927,6 +1432,20 @@ $('submitJobBtn').addEventListener('click', async () => {
         'so it cannot be sent. Choose the recording file again, ' +
         'then send once it has been read.');
     }
+    // The chain (pow.js) was built while the transcription
+    // ran, so it is normally complete before the student has
+    // finished reviewing; if its last links are still landing,
+    // wait for them here. The wait is the plain status line
+    // beside the button; nothing about the mechanism is named,
+    // and there is no deadline — the remaining links are
+    // seconds of work, and a send without the chain is not
+    // substituted after a wait, as the old design allowed.
+    let powChain = chainState ? chainProof(chainState) : null;
+    if (!powChain && chainState && chunks.length) {
+      $('jobStatus').textContent =
+        'Preparing your submission — this takes a short while…';
+      powChain = await chainWhenComplete(chainState, chunks.length);
+    }
     const payload = buildJobPayload({
       pkg: cfg.pkg,
       pkgContentSha256: cfg.ph,
@@ -936,45 +1455,39 @@ $('submitJobBtn').addEventListener('click', async () => {
       chromaprint,
       versions: VERSIONS,
       retrievalCode: generateRetrievalToken(),
+      runId: transcriptionRunId,
+      powChain,
     });
     const check = validateJobPayload(payload);
     if (!check.ok) throw new Error(check.reason);
     $('jobStatus').textContent = 'Sending for grading…';
     const res = await submitJob(cfg.worker, payload);
     const sentText =
-      'Sent — when the grade is back, add the YouTube link in the ' +
-      'job’s row below to make your Canvas submission.';
+      'Sent — the job’s row below takes your YouTube link for ' +
+      'your Canvas submission; you can add it now, while the ' +
+      'grade is on its way.';
+    // The send happened (a job was created, or the Worker
+    // answered that this exact submission already stands):
+    // snapshot the as-sent transcript's sketch for the
+    // near-duplicate check on later sends (Component A). The
+    // sketch is stored in the recording's cache record with the
+    // job's expiry; failures here never block the send's outcome.
+    cacheAddSentSketch(audioSha, {
+      pkg: cfg.pkg,
+      sketch: await buildSketch(transcript).catch(() => null),
+      expires_at: res.expires_at,
+    }).catch(() => {});
     if (res.duplicate) {
-      // The recording already has a live job under this prompt
-      // package version: no new job was created. The entry is filed
-      // under the submitted code (the alias), so the existing job
-      // renders through the normal jobs-list path below — queue
-      // state while queued or claimed, grades and critique when
-      // ready — and finalize and ZIP work from it exactly as from
-      // the original entry. When no alias was created the code does
-      // not retrieve this job, so no entry is stored under it and
-      // the grade or queue state from the response is shown in the
-      // status line instead.
-      const aliasEntry = duplicateJobEntry(res, {
-        worker: cfg.worker,
-        pkg: cfg.pkg,
-        course: cfg.course,
-        asg: cfg.asg,
-        retrieval_code: payload.retrieval_code,
-        finalised: false,
-        youtube_link: '',
-        youtube_title: '',
-        youtube_checked_at: '',
-      });
-      if (aliasEntry) {
-        addJobEntry(aliasEntry);
-        const key = jobKey(cfg.pkg, payload.retrieval_code);
-        jobStates.set(key, { status: res.status, queue_ahead: res.queue_ahead });
-        if (res.result) readyBundles.set(key, res.result);
-        $('jobStatus').textContent = duplicateStatusText(res);
-      } else {
-        $('jobStatus').textContent = duplicateStatusText(res);
-      }
+      // This exact submission (same recording, same transcript,
+      // same transcription run) already stands as a live job: no
+      // new job was created, and the submitted code does not
+      // retrieve the existing job — no entry is stored for it.
+      // The queue state or grades from the response are shown in
+      // the status line beside the button; the existing job's own
+      // row in the list below is where it is followed.
+      $('jobStatus').textContent =
+        'Already sent — this exact version is already in for ' +
+        'grading. ' + duplicateStatusText(res);
       renderJobs();
       return;
     }
@@ -991,6 +1504,9 @@ $('submitJobBtn').addEventListener('click', async () => {
       youtube_checked_at: '',
       created_at: res.created_at,
       expires_at: res.expires_at,
+      // The A2 removal selections made at this send (positions
+      // only; see currentRemovalSelections).
+      removal_selections: currentRemovalSelections(),
     });
     $('jobStatus').textContent = sentText;
     renderJobs();
@@ -1056,12 +1572,17 @@ function keepReenteredLink(entry, bundle, link) {
 // (2.7.0): the fingerprint bytes held locally (decoded from the
 // status response) against the signed chromaprint_sha256. The
 // critique is not re-hashed, and Worker-supplied parts are not
-// re-hashed: the packaged transcript is the graded text the
-// status response returned, parsed back into chunks, or — when
-// the Worker sent none — this recording's own cached chunks
-// scrubbed with the current removal list. There is no audio ZIP
-// form: a job whose bundle carries no signed fingerprint hash
-// cannot be packaged. The YouTube link is not verified against
+// re-hashed: the packaged transcript is the as-sent text the
+// Worker returns with the grade — never a re-scrub of this
+// computer's cached chunks under the current removal list
+// (2.8.0: the removal list may have changed since the send, and
+// a re-scrub would package a transcript that was never graded).
+// The packaged transcript is the graded text the
+// status response returned, parsed back into chunks; when the
+// Worker sent none, packaging fails with the message below —
+// there is no fallback to this computer's cached chunks. There
+// is no audio ZIP form: a job whose bundle carries no signed
+// fingerprint hash cannot be packaged. The YouTube link is not verified against
 // the bundle: no video is bound to the job.
 // Returns the verified parts, or null with the error shown in
 // the row's cell through onError.
@@ -1097,13 +1618,11 @@ async function verifyFingerprintParts(entry, bundle, anchor, onError, pending) {
   }
   const record = await cacheGet(bundle.audio_sha256, VERSIONS.model, VERSIONS.glossary)
     .catch(() => null);
-  let scrubbedChunks = null;
-  if (extras && typeof extras.transcript === 'string') {
-    scrubbedChunks = chunksFromCanonical(extras.transcript);
-  } else if (record && record.chunks && record.chunks.length) {
-    scrubbedChunks = scrubChunks(
-      record.chunks.map(fromCachedChunk), scrubWords());
-  }
+  // The packaged transcript is the as-sent text the Worker
+  // returned (2.8.0): there is no fallback to the cached chunks.
+  const scrubbedChunks = extras && typeof extras.transcript === 'string'
+    ? chunksFromCanonical(extras.transcript)
+    : null;
   if (!scrubbedChunks) {
     fail('The grading record for this job did not include its ' +
       'transcript, so the submission cannot be built. Reload the ' +
@@ -1151,6 +1670,7 @@ async function packageSubmissionZip(entry, liveBundle, anchor, onError, pending)
   if (!parts) return;
   const build = showZipStatus(anchor, 'Building the submission ZIP…');
   try {
+    const zipExtras = readyExtras.get(jobKey(entry.pkg, entry.retrieval_code));
     const html = assemblePackage({
       youtubeLink: canonicalWatchUrl(parts.videoId),
       audioFileName: FINGERPRINT_FILE_NAME,
@@ -1158,6 +1678,11 @@ async function packageSubmissionZip(entry, liveBundle, anchor, onError, pending)
       chunks: parts.scrubbedChunks,
       bundle: liveBundle,
       fingerprintSha256: liveBundle.chromaprint_sha256,
+      // The grader's injection flags, copied from the status
+      // response into the package (2.8.0): the audit app reads
+      // them from the package; it does not scan itself.
+      injectionFlags: zipExtras && Array.isArray(zipExtras.injection_flags)
+        ? zipExtras.injection_flags : undefined,
     });
     const zip = await buildZipAsync([
       { name: ZIP_ENTRY_HTML, data: new TextEncoder().encode(html) },
@@ -1248,40 +1773,97 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
   row.append(tdGrades);
 
   /* ---- the YouTube link cell ---- */
+  // Hover play (2.6.16, shared since 2.9.3): dwelling on a
+  // populated link cell for about 400 ms plays its video,
+  // without sound, in the fixed player area above the table; a
+  // sweep across cells starts nothing, and leaving the cell
+  // pauses the preview. One helper wires it for every row that
+  // carries a link field — ready rows and waiting rows alike:
+  // before 2.9.3 the listeners sat inside the ready branch
+  // only, so a job still being graded could not preview its
+  // video at all.
+  const wireCellPreview = (input) => {
+    let hoverTimer = null;
+    tdYt.addEventListener('mouseenter', () => {
+      const id = parseYouTubeVideoId(input.value);
+      if (!id) return;
+      // The timer re-validates when it fires (2.6.20): a row
+      // rebuilt, cleared or edited within the dwell must not
+      // resurrect the video it no longer holds.
+      hoverTimer = setTimeout(() => {
+        if (!document.contains(input)) return;
+        if (parseYouTubeVideoId(input.value) !== id) return;
+        previewLoad(id, true, key);
+      }, 400);
+    });
+    tdYt.addEventListener('mouseleave', () => {
+      if (hoverTimer) clearTimeout(hoverTimer);
+      hoverTimer = null;
+      previewPause();
+    });
+  };
+
   const tdYt = document.createElement('td');
   tdYt.className = 'ytcell';
-  if (!bundle) {
+  const ytStatus = statusInfo && statusInfo.status;
+  if (!bundle && ytStatus === 'foreign') {
     const note = document.createElement('div');
     note.className = 'ytneed';
-    note.textContent = statusInfo && statusInfo.status === 'foreign'
-      ? 'Sent to a different grading service.'
-      : 'The YouTube link goes here once the grade is back.';
+    note.textContent = 'Sent to a different grading service.';
     tdYt.append(note);
+  } else if (!bundle && ytStatus === 'forbidden') {
+    // The Worker holds no such job, so there is nothing to
+    // attach a link to; the Job cell already says the job was
+    // not found.
+  } else if (!bundle) {
+    // A waiting job (2.9.1): the link field stands in the row
+    // from the moment the job is sent, while the grade is on
+    // its way — the student puts the link in and has it read
+    // as they type, instead of waiting for the grade to return
+    // before the field appears.
+    const { wrap, input, clearBtn, open, msg } = buildLinkField(entry, key);
+    tdYt.append(wrap, open, msg);
+    const bits = earlyLinkBits(entry);
+    msg.textContent = bits.text;
+    msg.className = 'ytmsg ' + bits.cls;
+    if (bits.openId) {
+      open.hidden = false;
+      open.textContent = canonicalWatchUrl(bits.openId);
+      open.href = canonicalWatchUrl(bits.openId);
+    }
+    wireCellPreview(input);
+    input.addEventListener('input', () => {
+      const prevParsed = parseYouTubeVideoId(rowDrafts.get(key) || '');
+      rowDrafts.set(key, input.value);
+      clearBtn.hidden = !input.value;
+      // The field is authoritative while the job waits: a
+      // readable link is kept with the entry at once, in the
+      // canonical watch form the Generate ZIP flow keeps, and
+      // anything else keeps nothing — an address that does not
+      // read as a YouTube link is never stored as the job's link.
+      const id = parseYouTubeVideoId(input.value);
+      persistRowLink(entry, id ? canonicalWatchUrl(id) : '', '', '');
+      // The preview follows the field as on a ready row
+      // (2.9.3): a new readable link plays at once, and an
+      // edit into an unreadable value clears the preview if
+      // this row loaded it. Clearing does the same through
+      // the clear button below.
+      if (id && id !== prevParsed) previewOnLinkCommit(key, id);
+      else if (!id) previewMaybeClear(key, null);
+      paintEarlyCell(key, entry);
+    });
+    clearBtn.addEventListener('click', () => {
+      // × clears the field and the link kept with this job,
+      // as on a ready row — and a preview this link loaded
+      // clears with it (2.9.3).
+      input.value = '';
+      rowDrafts.set(key, '');
+      previewMaybeClear(key, null);
+      persistRowLink(entry, '', '', '');
+      renderJobs();
+    });
   } else {
-    const wrap = document.createElement('div');
-    wrap.className = 'ytlinkwrap';
-    const input = document.createElement('input');
-    input.type = 'url';
-    input.dataset.act = 'ytlink';
-    input.placeholder = 'https://www.youtube.com/watch?v=…';
-    input.value = rowDrafts.has(key) ? rowDrafts.get(key)
-      : (entry.youtube_link || '');
-    if (input.value && !rowDrafts.has(key)) rowDrafts.set(key, input.value);
-    const clearBtn = document.createElement('button');
-    clearBtn.type = 'button';
-    clearBtn.dataset.act = 'ytclear';
-    clearBtn.className = 'quiet ytclear';
-    clearBtn.textContent = '×';
-    clearBtn.title = 'Clear the YouTube link';
-    clearBtn.setAttribute('aria-label', 'Clear the YouTube link');
-    clearBtn.hidden = !input.value;
-    wrap.append(input, clearBtn);
-    const open = document.createElement('a');
-    open.className = 'ytopen';
-    open.target = '_blank';
-    open.rel = 'noopener';
-    open.hidden = true;
-    const msg = document.createElement('div');
+    const { wrap, input, clearBtn, open, msg } = buildLinkField(entry, key);
     tdYt.append(wrap, open, msg);
     // The row is not in the document yet, so paintRowCell cannot
     // reach it: set the cell's message and link text from the
@@ -1341,28 +1923,7 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
       persistRowLink(entry, '', '', '');
       renderJobs();
     });
-    // Hover play (2.6.16): dwelling on a populated link cell for
-    // about 400 ms plays its video, without sound, in the fixed
-    // player area above the table; a sweep across cells starts
-    // nothing, and leaving the cell pauses the preview.
-    let hoverTimer = null;
-    tdYt.addEventListener('mouseenter', () => {
-      const id = parseYouTubeVideoId(input.value);
-      if (!id) return;
-      // The timer re-validates when it fires (2.6.20): a row
-      // rebuilt, cleared or edited within the dwell must not
-      // resurrect the video it no longer holds.
-      hoverTimer = setTimeout(() => {
-        if (!document.contains(input)) return;
-        if (parseYouTubeVideoId(input.value) !== id) return;
-        previewLoad(id, true, key);
-      }, 400);
-    });
-    tdYt.addEventListener('mouseleave', () => {
-      if (hoverTimer) clearTimeout(hoverTimer);
-      hoverTimer = null;
-      previewPause();
-    });
+    wireCellPreview(input);
   }
   row.append(tdYt);
 
@@ -1546,7 +2107,15 @@ async function renderJobsOnce() {
             transcript: typeof res.data.transcript === 'string'
               ? res.data.transcript : null,
             chromaprint: res.data.chromaprint || null,
+            injection_flags: Array.isArray(res.data.injection_flags)
+              ? res.data.injection_flags : null,
           });
+        }
+        // The job stands graded: its sketches' horizon becomes
+        // the graded one (180 days) in the recording's record.
+        if (res.data.result && res.data.result.audio_sha256) {
+          cacheExtendSketchExpiry(res.data.result.audio_sha256,
+            entry.pkg, res.data.expires_at).catch(() => {});
         }
       }
       jobStates.set(key, {
@@ -1691,6 +2260,27 @@ async function refreshJobs() {
   try { await renderJobs(); } catch { /* the next tick retries */ }
 }
 setInterval(refreshJobs, 5000);
+
+// The chain's difficulty (2.9.0): read the Worker's served
+// per-chunk value once at load. A failed read leaves the
+// calibrated fallback, which is the Worker's own constant; a
+// chain already building keeps the difficulty it started at,
+// and a chain built later takes the served value.
+if (cfg.worker) {
+  fetchWorkerInfo(cfg.worker).then((info) => {
+    if (info && info.pow && Number.isInteger(info.pow.chain_difficulty_bits)) {
+      chainBits = info.pow.chain_difficulty_bits;
+    }
+  }).catch(() => {});
+}
+
+// The saved removal list is restored before anything derives
+// from it (2.8.2), so the picker, the transcript view and the
+// scrub status all reflect it exactly as if it had been typed.
+{
+  const savedList = loadScrubList();
+  if (savedList) $('scrubField').value = savedList;
+}
 
 renderConfig();
 refreshDerived();

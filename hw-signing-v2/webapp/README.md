@@ -19,10 +19,12 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
 2. The fingerprint is checked against the IndexedDB recordings cache.
    A complete hit restores the transcript with no transcription; a
    partial hit resumes transcription from the last completed window.
-3. The student scrubs identifying words and reviews the suspected
-   identifiers (the scan runs at send time and on demand, not per
-   scrub-field keystroke). Nothing leaves the machine before the
-   send.
+3. The student scrubs identifying words and reviews the
+   transcript: the view shows the corrected text with what the
+   removal list will remove highlighted (2.9.1) — in the picker,
+   the exact appearance each checkbox would remove carries the
+   same highlight — and the scrubbed transcript is what is sent.
+   Nothing leaves the machine before the send.
 4. The student sends a grading job; the page generates the job's
    retrieval code itself and keeps it in the job's entry. Sending
    takes no YouTube link, sends no job kind, and there is no
@@ -39,7 +41,12 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
    link field: no check runs while the student types or pastes
    (a Studio address is converted to the watch form), and the
    row's Generate ZIP button is present while the field holds a
-   readable link. Generate ZIP is one click (2.7.0): it runs the
+   readable link. A waiting row carries the same field from the
+   moment the job is sent (2.9.1): the address is read as the
+   student types, a readable link is kept with the job's entry
+   at once (an unreadable one is refused in the cell and keeps
+   nothing), and the ready row inherits the kept link, so
+   Generate ZIP proceeds without asking again. Generate ZIP is one click (2.7.0): it runs the
    Worker's reachability check; on a pass the row's link cell
    shows the video's title and the graded transcript's opening
    words, the click finalises the job — `/jobs/finalize` marks
@@ -97,9 +104,8 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
   (Web Audio decode + resample).
 - `js/transcribe.js` — browser adapter around the base pipeline, as
   v1, plus a `startWindow` option used by cache resume.
-- `js/transcript.js` — scrub words, canonical transcript, suspected
-  identifiers, formatting. Unchanged from v1. *(Pure.)*
-- `js/vocab.js` — vocabulary sets for identifier detection. Unchanged.
+- `js/transcript.js` — scrub words, canonical transcript,
+  formatting. Unchanged from v1. *(Pure.)*
 - `js/cachekey.js` — the cache key rules as pure functions: the key is
   (audio fingerprint, model version, glossary version); course,
   assignment and package are not in the key. Also the stored-chunk
@@ -107,7 +113,9 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
 - `js/cache.js` — IndexedDB (`hw-signing-v2`, store `recordings`,
   keyed by audio fingerprint): the WAV blob and the corrected
   **pre-scrub** chunks, cached per chunk as transcription runs, with
-  window progress for resume, and the source file name. The
+  window progress for resume, the source file name, and — since
+  2.9.0 — the proof-of-work chain's per-chunk nonces (`pow_chain`),
+  so a resumed transcription continues its chain. The
   recordings list UI shows the source file name, date, duration,
   size, state and the transcript's opening words per entry (name and
   words scrubbed with the current removal list), with Restore and
@@ -168,6 +176,37 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
   function, Node-tested.)*
 - `js/package.js` — HTML package format v2 assembly and a parse-back
   helper kept consistent with the audit app's parser. *(Pure.)*
+- `js/persist.js` — removal-list persistence (2.8.2): the scrub
+  list's text and the picker selections (keyed by recording and
+  entry, appearance ordinals only) in this browser's local
+  storage, restored on load; every function tolerates a missing
+  or throwing storage, leaving the page in-memory only. *(Pure.)*
+- `js/pow.js` — proof-of-work primitives *(pure)*: since 2.9.0 the
+  per-chunk chain — seed, digest and bounded search for one link
+  of the chain woven through the transcription (one small proof
+  per chunk, chained by the previous link's digest, over the
+  chunk's corrected pre-scrub text). The 2.8.x single-shot token
+  is eliminated on both sides (Worker 2.10.0 treats its fields
+  as no proof), and nothing of it remains here. The chain's
+  total price scales with the recording's length; the per-chunk
+  difficulty is the Worker's to serve.
+- `js/chain.js` — the chain driver (2.9.0): the chain state, the
+  one checked adoption path for solved links (worker results,
+  fallback results and cache-restored nonces all pass through
+  it), the main-thread fallback search in bounded yielded
+  slices, and the solver driver that runs a Web Worker when one
+  can be started. *(Pure apart from the worker it starts.)*
+- `js/chain-worker.js` — the chain solver as a module worker
+  (2.9.0): receives the recording's identity and each chunk's
+  text hash as chunks land, solves links strictly in order on
+  its own core, and posts each solved link back.
+- `js/ytapi.js` — loading the YouTube IFrame API (2.9.2): a
+  10 s timeout and a forgotten failure, so a load that never
+  announces itself (a filter or extension can swallow it) fails
+  instead of hanging, and the next attempt starts from scratch;
+  also the preview area's failure lines and the mapping from
+  the player's error numbers to them. *(Pure over an injected
+  environment.)*
 - `js/main.js` — page wiring and state.
 - `packages/` — legacy copies of the v1-era hosted prompt packages,
   retained in the source tree for reference. The v2 page does not
@@ -203,12 +242,13 @@ packaged.
 
 ## Privacy invariants
 
-- The scrub field is read only to scrub; it never enters any export,
-  storage, or network call. Its one other use is local: the retrieval
-  name is checked against it so a scrub word cannot reappear as a
-  stored identifier.
-- The identifier confirmation gates the job section, as it gated
-  export in v1. The first network call carrying submission data is
+- The scrub field is read to scrub, and since 2.8.2 its text is
+  kept in this browser's local storage so the list survives to the
+  next visit; it never enters any export or network call, and the
+  local copy never leaves this machine. Its one other use is local:
+  the retrieval name is checked against it so a scrub word cannot
+  reappear as a stored identifier.
+- The first network call carrying submission data is
   the job itself: scrubbed transcript, two fingerprints, package ID
   and content hash, component versions. No audio, no name, no
   YouTube link (the link check is a separate Worker call that stores
@@ -216,17 +256,19 @@ packaged.
   finalize call that marks a job final sends no YouTube fields —
   the link enters only the ZIP built on this machine).
 - Browser storage is the settled exception to v1's "stores nothing"
-  rule, and it holds recordings and job entries only — never the
-  scrub list, never the grades.
+  rule: it holds recordings and job entries, and — since 2.8.2 —
+  the removal list and the picker selections (keyed by recording
+  and entry, appearance ordinals only) in local storage on this
+  machine. Never the grades.
 - No duration statistics are sent: the page no longer compares
   the video's length with the recording's and reports nothing
   about either (removed in 2.6.18).
 
 ## Tests
 
-116 checks, all passing (`node tests/run-tests.mjs`): configuration
+139 checks, all passing (`node tests/run-tests.mjs`): configuration
 parse/build round-trip including `ph`; scrub and canonical form;
-checksum against Node; suspected identifiers; WAV; cache-key rules
+checksum against Node; WAV; cache-key rules
 (course/pkg excluded, model/glossary included) and stored-chunk
 round-trip; ZIP byte determinism, fixed timestamp, and an unzip
 round-trip with CRC verification; HTML v2 build/parse round-trip of
@@ -235,10 +277,32 @@ YouTube hash form; YouTube ID parsing for every accepted URL form;
 the retrieval code rule (at least 8 characters at creation);
 job payload build and validation, final-job
 token requirement; job API calls against a mock fetch; localStorage
-entry add/replace/remove/prune; VAPID base64url round-trip; and
+entry add/replace/remove/prune; removal-list and picker-selection
+persistence (2.8.2: save/restore round-trips, per-recording
+isolation, throwing-storage tolerance, and the guard that the
+job-creation payload carries no list text); the proof-of-work
+chain (2.9.0: construction over synthetic chunks verified against
+an independent recomputation, the pre-scrub seed basis, resume
+from a stored partial chain, the worker protocol and the
+worker-unavailable fallback, and the send-flow wait); the removal
+highlight (2.9.1: the picker's phrase locates the appearance
+exactly, and the segment spans agree with the composed scrub on
+fixtures, with the scrubbed output unchanged); the early YouTube
+link (2.9.1: a link kept while a job waits survives a store
+round-trip and is the link the ZIP flow reads, and an unreadable
+address is never storable as one); the YouTube API load
+(2.9.2: a script that never becomes ready times out and a
+script error rejects, each forgotten so the next attempt
+retries from scratch, and the player error numbers map to the
+preview area's plain failure lines); the waiting-row preview
+and the recording chooser (2.9.3: a waiting row wires the
+same hover and commit preview as a ready row, and the
+chooser's page-owned button and label carry the loaded
+file's name through load, restore and delete); VAPID base64url
+round-trip; and
 wiring guards over `main.js`, `index.html`, and `sw.js`, including
 the 2.4.1 guard that the status expiry is stored back into the job
-entry.
+entry and the 2.8.2 guard for the no-link note beside Send.
 
 - **Simplification (2.7.0)**: job kind is eliminated — the send
   payload carries no kind and no YouTube fields, local entries
@@ -343,7 +407,21 @@ sandbox browser cannot reach YouTube).
   the player, opens the video on YouTube. Clearing the link that
   loaded the player, or editing it into a different or unreadable
   link, clears the player back to its placeholder; other rows'
-  edits leave it untouched. The step 6 link field
+  edits leave it untouched. Since 2.9.2 the area does not sit
+  blank on a failure: a player that cannot be loaded, and a
+  video that refuses the embed or is not available, each put a
+  plain line in the area pointing at the row's link, and a
+  later load that succeeds replaces the line with the player.
+  Since 2.9.3 a waiting row previews the same way: its link
+  cell carries the hover wiring, a link entered while the job
+  waits plays at once, and clearing it clears the preview.
+  The recording chooser is page-owned for the same reason:
+  the real file input is hidden (its value is cleared on
+  choice, so the browser's own label would read "No file
+  chosen" permanently), and a button and label beside it
+  show the loaded file's name, or "No file chosen" before
+  anything is loaded.
+  The step 6 link field
   and the conversion panel are removed: sending takes no link.
   There is no Practice/Final
   label. The page has no manual job-retrieval control: a job is
