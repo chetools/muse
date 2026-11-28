@@ -70,6 +70,9 @@ import {
 import { computeFingerprint } from './fingerprint.js';
 import { decodeRawFingerprint } from './fingerprint.js';
 import { buildZipAsync, submissionZipName, ZIP_ENTRY_HTML } from './zip.js';
+import {
+  createYouTubeApiLoader, previewErrorMessage, PREVIEW_LOAD_MESSAGE,
+} from './ytapi.js';
 
 const $ = (id) => document.getElementById(id);
 const cfg = parseConfig(window.location.search);
@@ -125,7 +128,6 @@ let chainBits = POW_CHAIN_FALLBACK_BITS;
 let chromaprint = null;     // raw Chromaprint as base64 (2.6.0), or null when none computed
 let chromaprintSha = null;  // audioSha the stored fingerprint was computed from
 let chromaprintPending = null; // in-flight computeFingerprint promise, if any
-let ytApiPromise = null;
 // Per-row YouTube link state for the section-7 table: jobKey ->
 // the row's field text as typed (so a list rebuild never loses
 // what the student is typing), and the last ZIP failure for the
@@ -872,22 +874,11 @@ function updateJobEnabled() {
   }
 }
 
-function loadYouTubeApi() {
-  if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
-  if (ytApiPromise) return ytApiPromise;
-  ytApiPromise = new Promise((resolve, reject) => {
-    const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      if (prev) prev();
-      resolve(window.YT);
-    };
-    const tag = document.createElement('script');
-    tag.src = 'https://www.youtube.com/iframe_api';
-    tag.onerror = () => reject(new Error('the YouTube player could not be loaded'));
-    document.head.append(tag);
-  });
-  return ytApiPromise;
-}
+// The IFrame API loader lives in ytapi.js (2.9.2): it times a
+// load out after 10 s and forgets a failed load, so the next
+// hover or commit retries from scratch instead of hanging or
+// failing silently for the rest of the session.
+const loadYouTubeApi = createYouTubeApiLoader();
 
 /* ---------------- the fixed preview player (2.6.16) ----------------
  * One player, in the sticky area directly above the jobs table.
@@ -896,7 +887,11 @@ function loadYouTubeApi() {
  * on hover in any case, since hovering is not a user activation).
  * Hovering a populated row's link cell plays that row's video
  * here; clicking the player area, or the link text under a row's
- * field, opens the video on YouTube in a new tab. A true acoustic
+ * field, opens the video on YouTube in a new tab. When the
+ * player cannot be loaded, or the video itself refuses the
+ * embed, the area says so in a plain line (2.9.2) instead of
+ * sitting blank; a later attempt that succeeds replaces the
+ * line with the player as usual. A true acoustic
  * fingerprint comparison cannot run here, because the browser
  * cannot read the video's audio track (YouTube serves it only
  * inside its own player); sameness of recording is established by
@@ -906,9 +901,39 @@ let previewPlayer = null;   // the YT.Player, once created
 let previewVideoId = null;  // the video loaded in it, if any
 let previewKey = null;      // the job key whose row loaded it
 
+// The preview area's idle line, as index.html carries it. A
+// failure line (2.9.2) takes its place in the same element;
+// restoring the area always brings this text back, so a failure
+// is never left standing in for the idle state.
+const PREVIEW_IDLE_TEXT = 'Hover a YouTube link to play it here';
+
+function previewShowMessage(text) {
+  const hint = $('ytPreviewHint');
+  hint.textContent = text;
+  hint.hidden = false;
+  $('ytPreviewOverlay').hidden = true;
+}
+
+function previewShowIdle() {
+  const hint = $('ytPreviewHint');
+  hint.textContent = PREVIEW_IDLE_TEXT;
+  hint.hidden = false;
+  $('ytPreviewOverlay').hidden = true;
+}
+
 async function previewLoad(videoId, play, key) {
+  let YT;
   try {
-    const YT = await loadYouTubeApi();
+    YT = await loadYouTubeApi();
+  } catch {
+    // The player script could not be loaded (2.9.2): the area
+    // says so and points at the row's link, instead of keeping
+    // the idle line up as if a hover could still work.
+    previewShowMessage(PREVIEW_LOAD_MESSAGE);
+    return;
+  }
+  try {
+    $('ytPreviewHint').textContent = PREVIEW_IDLE_TEXT;
     $('ytPreviewHint').hidden = true;
     $('ytPreviewOverlay').hidden = false;
     previewVideoId = videoId;
@@ -923,10 +948,24 @@ async function previewLoad(videoId, play, key) {
         playerVars: { autoplay: play ? 1 : 0, mute: 1 },
         events: {
           onReady: (ev) => { ev.target.mute(); if (play) ev.target.playVideo(); },
+          onError: (ev) => previewOnPlayerError(ev),
         },
       });
     }
   } catch { /* preview is best-effort */ }
+}
+
+// A player error (2.9.2): the video refused the embed (101 or
+// 150), is not available (100), or the player failed in some
+// other way. The player is cleared out — which also leaves the
+// fresh mount point, so another row's video can still load
+// afterwards — and the matching plain line takes its place.
+function previewOnPlayerError(ev) {
+  try {
+    const message = previewErrorMessage(ev && ev.data);
+    previewClear();
+    previewShowMessage(message);
+  } catch { /* best effort */ }
 }
 
 function previewPause() {
@@ -951,8 +990,7 @@ function previewClear() {
     mount.id = 'ytPreviewPlayer';
     slot.prepend(mount);
   }
-  $('ytPreviewHint').hidden = false;
-  $('ytPreviewOverlay').hidden = true;
+  previewShowIdle();
 }
 
 // When the row that loaded the player is cleared, or its link is

@@ -200,6 +200,13 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
   (2.9.0): receives the recording's identity and each chunk's
   text hash as chunks land, solves links strictly in order on
   its own core, and posts each solved link back.
+- `js/ytapi.js` — loading the YouTube IFrame API (2.9.2): a
+  10 s timeout and a forgotten failure, so a load that never
+  announces itself (a filter or extension can swallow it) fails
+  instead of hanging, and the next attempt starts from scratch;
+  also the preview area's failure lines and the mapping from
+  the player's error numbers to them. *(Pure over an injected
+  environment.)*
 - `js/main.js` — page wiring and state.
 - `packages/` — legacy copies of the v1-era hosted prompt packages,
   retained in the source tree for reference. The v2 page does not
@@ -283,7 +290,11 @@ exactly, and the segment spans agree with the composed scrub on
 fixtures, with the scrubbed output unchanged); the early YouTube
 link (2.9.1: a link kept while a job waits survives a store
 round-trip and is the link the ZIP flow reads, and an unreadable
-address is never storable as one); VAPID base64url
+address is never storable as one); the YouTube API load
+(2.9.2: a script that never becomes ready times out and a
+script error rejects, each forgotten so the next attempt
+retries from scratch, and the player error numbers map to the
+preview area's plain failure lines); VAPID base64url
 round-trip; and
 wiring guards over `main.js`, `index.html`, and `sw.js`, including
 the 2.4.1 guard that the status expiry is stored back into the job
@@ -392,7 +403,12 @@ sandbox browser cannot reach YouTube).
   the player, opens the video on YouTube. Clearing the link that
   loaded the player, or editing it into a different or unreadable
   link, clears the player back to its placeholder; other rows'
-  edits leave it untouched. The step 6 link field
+  edits leave it untouched. Since 2.9.2 the area does not sit
+  blank on a failure: a player that cannot be loaded, and a
+  video that refuses the embed or is not available, each put a
+  plain line in the area pointing at the row's link, and a
+  later load that succeeds replaces the line with the player.
+  The step 6 link field
   and the conversion panel are removed: sending takes no link.
   There is no Practice/Final
   label. The page has no manual job-retrieval control: a job is
