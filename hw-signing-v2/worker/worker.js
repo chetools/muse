@@ -54,6 +54,79 @@
 // status only, retrieval is by code_lookup only, a job is created
 // under the version its link hash resolves to (a closed version
 // fails creation), and a grading result must name its claimed_at.
+// 2.9.0: friction-based resubmission control. Dedup is narrowed:
+// a submission is a duplicate only when the package, the audio
+// SHA-256, the transcript SHA-256 AND the per-transcription run
+// identifier all match a live job (the jobs_one_per_recording
+// index is replaced accordingly, and jobs_one_final is dropped —
+// the one-final rule is eliminated: finalize keeps only its
+// legacy bundle re-signing duty and is idempotent, with no
+// cross-job refusal). A transcript of fewer than 10 words
+// (whitespace-separated tokens of the canonical transcript) is
+// refused. Every job creation that is not a duplicate must carry
+// a proof-of-work token (see POW below): the challenge is
+// self-computed from (audio_sha256, transcript_sha256, run_id,
+// 30-minute bucket), nothing is issued, the Worker verifies one
+// hash, accepts the current or previous bucket, and records the
+// token as spent by an atomic uniqueness-constrained insert into
+// spent_tokens. Verification order: dedup first, then the
+// retrieval-code clash, then the token, then a per-package daily
+// creation ceiling (job_creation_counts, one row per package and
+// day, conditionally incremented; creations only — duplicates and
+// refused tokens never consume it). Token enforcement is gated by
+// the POW_REQUIRED environment flag: until it is set, a token is
+// verified and consumed when one is presented but its absence
+// does not refuse creation (the rollout's permissive phase).
+// /grading/pending entries gain transcript_length (SQL LENGTH of
+// the transcript, in characters). /jobs/status returns a ready
+// job's grader injection flags at the top level (the result
+// bundle itself still omits them), so the student page can carry
+// them into the submission package for the teacher audit app.
+// The root response carries server_time and the proof-of-work
+// parameters, so the page's bucket clock and difficulty come
+// from the Worker, not from the page's own clock or constants.
+// 2.10.0: the proof of work is replaced by a chain woven
+// through the transcription (see the constants block): one small
+// proof per transcription chunk, each link's seed built from the
+// audio SHA-256, the run identifier, the chunk index, the
+// chunk's corrected (pre-scrub) text hash and the previous link's
+// digest. Verification recomputes one hash per link, and the
+// chain's final digest is recorded in the same spent_tokens
+// store, so a chain is single-use. The chain has no bucket: the
+// run binding plus the spent record do the bucket's work. The
+// 2.9.0 single-shot token is not accepted in any form: the
+// teacher decided on 2026-11-28 to eliminate the old proof
+// entirely rather than run a dual-acceptance transition, so a
+// creation carrying the old token fields is treated exactly
+// like one carrying no proof — accepted while POW_REQUIRED is
+// off, refused when it is on. Everything else — the
+// verification order, the ceiling, the permissive phase — is as
+// 2.9.0 stated it.
+// 2.11.0: four stale-artefact fixes from the 2026-11-28 fresh
+// review. (1) Creation order: a presented chain is verified
+// first and spent only after the job INSERT succeeds, and the
+// daily ceiling is pre-checked read-only before the INSERT and
+// consumed after it — a ceiling refusal or a failed INSERT
+// leaves the chain unspent and the ceiling unconsumed, so the
+// same transcription retried later succeeds; if the spend or
+// the consume then fails against a race, the just-created job
+// (and any spend) is rolled back. (2) A duplicate resubmission
+// carrying a valid fingerprint the stored job lacks now
+// persists that fingerprint onto the stored job, so grading no
+// longer signs "none" for it. (3) Package identity is
+// canonicalised: after resolution, every job-side key and
+// stored field (dedup, code_lookup, jobs.pkg, the ceiling) uses
+// the resolved canonical label "<name> v<version>", and
+// retrieval canonicalises the same way, so a respelled version
+// ("v01") is the same identity as "v1" end to end. (4) The
+// chain is bound to the package and the graded transcript: the
+// presented nonces carry one extra final element, the binding
+// nonce, for a binding link seeded like a chunk link with index
+// = chunk count, the transcript SHA-256 in the chunk-hash
+// position, the final chunk digest as prev, and the resolved
+// canonical package label appended; the binding link's digest
+// is the spent key. A chain without the binding nonce does not
+// verify. No schema change.
 // 2.7.4: video binding is eliminated. /jobs/finalize no longer
 // verifies a YouTube check token, records a video hash, or
 // re-signs a graded bundle with one: it marks the job final
@@ -83,9 +156,73 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.8.0";
+const SERVICE_VERSION = "2.11.0";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
+// Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
+// a single-shot token: a nonce over a seed of the audio hash,
+// the transcript hash, the run identifier and a 30-minute time
+// bucket, at 23 bits of difficulty. It is gone entirely — the
+// teacher's decision of 2026-11-28, recorded in the changelog
+// above — and nothing of it is verified or served here.
+// Proof of work as a chain (2.10.0): the page finds one small
+// proof per transcription chunk, chained — link i's seed is
+// "chain:<audio_sha256>:<run_id>:<i>:<chunk_text_sha256>:<prev>",
+// where <prev> is link (i-1)'s digest in hex (the genesis value,
+// 64 zeroes, for link 0), and a link is a nonce whose SHA-256
+// over "<seed>:<nonce>" has at least POW_CHAIN_DIFFICULTY_BITS
+// leading zero bits. The chunk text hashes are over the corrected
+// (pre-scrub) chunk texts, so removal-list and picker edits after
+// transcription do not invalidate the chain. There is no time
+// bucket in the chain seeds: the old token needed one because a
+// bare token could be stockpiled and replayed at leisure, but a
+// chain is bound to one transcription run (the run identifier is
+// in every seed) and its final digest is recorded in the
+// spent_tokens store on creation, so a chain is single-use — the
+// run binding plus the spent record do the bucket's work.
+// Calibration: the per-chunk difficulty is constant, so the
+// total price scales with the recording's length, like the
+// transcription itself. The page's synchronous SHA-256 runs at
+// 8.9e4-9.6e4 hashes/s in a worker on this project's sandbox VM
+// over the ~243-byte chain input (measured 2026-11-28); 16 bits
+// is an expected 2^16 hashes per link (~0.7 s at that rate), and
+// a typical 40-minute recording (~96 chunks) totals ~2^22.6
+// hashes — roughly the replaced token's 2^23. As with the token
+// difficulty, the value is served in the root response, so it is
+// changed here only. Verification is one hash per link, so no
+// schema change is needed: the spent store is reused as-is.
+// Binding link (2.11.0): the presented nonces carry one extra
+// final element, the binding nonce, for one more link after the
+// last chunk link. Its seed is the chunk-link seed construction
+// with index = the chunk count, the Worker's transcript SHA-256
+// (recomputed from the payload transcript) in the chunk-hash
+// position, the final chunk digest as prev, and the resolved
+// canonical package label appended after a further colon:
+// "chain:<audio>:<run>:<count>:<transcript sha256>:<prev>:<pkg>".
+// The binding nonce must meet the same per-chunk difficulty,
+// and the binding link's digest — not the final chunk digest —
+// is the spent-store key, so the proof's price is bound to the
+// package and the transcript actually graded.
+// A job creation may carry the chain (pow_chain) or — in the
+// permissive phase — no proof at all; there is no second form.
+const POW_CHAIN_DIFFICULTY_BITS = 16;
+const POW_CHAIN_MAX_LINKS = 10000;
+// The bucket value stored with a spent chain's spent digest:
+// the spent_tokens table's bucket column is a legacy of the
+// store's first (2.9.0 token) use, and a chain has no bucket, so
+// chains store a sentinel far beyond any real bucket number.
+// Spent records are retired by the sweep's age rule, past the
+// longest job horizon.
+const POW_CHAIN_SPENT_BUCKET = 999999999999;
+// Minimum transcript (2.9.0): fewer than this many
+// whitespace-separated tokens in the canonical transcript is not
+// accepted for grading.
+const MIN_TRANSCRIPT_WORDS = 10;
+// Per-package daily creation ceiling (2.9.0): several times a
+// class size, so it never binds honest traffic; it bounds the
+// grading queue. Overridable per deployment with the
+// JOB_CREATION_CEILING environment value.
+const JOB_CREATION_CEILING_DEFAULT = 300;
 // Job lifetime (2.6.0): an ungraded job is kept for up to
 // UNGRADED_TTL_MS after creation, so a submission made while the
 // teacher's Muse is not polling is not lost; once graded, the job
@@ -158,7 +295,8 @@ async function hmacBase64url(secret, text) {
 // fingerprint is ignored, never a reason to reject a job. The
 // fingerprint is used only for the signed bundle's
 // chromaprint_sha256; the similarity dedup layer was removed in
-// 2.8.0 (dedup is exact audio SHA-256 only). Cap: 3 hours of
+// 2.8.0, and dedup is narrowed further in 2.9.0 (see
+// findLiveDuplicate). Cap: 3 hours of
 // audio. Measured rate is about 29,055 items per hour (a 3,600 s
 // file yields 29,055 items), so a full 3-hour recording yields
 // about 87,165 items; 87,200 covers it.
@@ -549,6 +687,31 @@ async function sweep(db, nowIso) {
   )
     .bind("queued", "claimed", nowIso)
     .run();
+  // Spent proof-of-work records: a spent chain's spent digest
+  // (2.10.0; spent rows left from the 2.9.0 token form share the
+  // table and the same rule) is retired by age: rows older than
+  // the graded horizon plus a margin are dead weight, because no
+  // live job can still be standing against them. The statement
+  // is guarded: a database whose 2.9.0 migration has not run yet
+  // has no spent_tokens table, and the sweep must not fail for
+  // that.
+  try {
+    const spentCutoff = new Date(
+      Date.parse(nowIso) - GRADED_TTL_MS - 10 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    await db.prepare("DELETE FROM spent_tokens WHERE created_at <= ?")
+      .bind(spentCutoff)
+      .run();
+  } catch { /* table not present yet (pre-migration database) */ }
+  // Creation-ceiling rows (2.9.0): one row per package and day;
+  // rows older than 31 days are deleted under the same guard.
+  try {
+    const cutoffDay = new Date(Date.parse(nowIso) - 31 * 24 * 60 * 60 * 1000)
+      .toISOString().slice(0, 10);
+    await db.prepare("DELETE FROM job_creation_counts WHERE day < ?")
+      .bind(cutoffDay)
+      .run();
+  } catch { /* table not present yet (pre-migration database) */ }
 }
 
 async function jobCounts(db, pkgFull) {
@@ -586,7 +749,209 @@ async function handleRoot(env) {
     version: SERVICE_VERSION,
     storage: "d1",
     databases: env.DB ? 1 : 0,
+    // The page takes its proof-of-work difficulty from here:
+    // since 2.10.0 the chain's per-chunk difficulty only (the
+    // 2.9.0 token's difficulty and bucket are no longer served).
+    // server_time stays for freshness checks.
+    server_time: new Date().toISOString(),
+    pow: {
+      chain_difficulty_bits: powChainDifficultyBits(env),
+    },
   });
+}
+
+// -------------------------------------------------- proof of work
+// (2.10.0; see the constants block). The 2.9.0 token form's
+// verification is removed with the form itself (the teacher's
+// decision of 2026-11-28): nothing below verifies, spends or
+// serves a single-shot token.
+
+// Leading zero bits of a digest byte array.
+function leadingZeroBits(digest) {
+  let n = 0;
+  for (const byte of digest) {
+    if (byte === 0) { n += 8; continue; }
+    n += Math.clz32(byte) - 24;
+    break;
+  }
+  return n;
+}
+
+// The per-chunk difficulty a deployment enforces: the
+// POW_CHAIN_DIFFICULTY_BITS environment value when it names a
+// sane integer (tests use this to solve quickly), else the
+// calibrated constant.
+function powChainDifficultyBits(env) {
+  const n = Number(env && env.POW_CHAIN_DIFFICULTY_BITS);
+  return Number.isInteger(n) && n >= 0 && n <= 40
+    ? n
+    : POW_CHAIN_DIFFICULTY_BITS;
+}
+
+const CHAIN_GENESIS = "0".repeat(64);
+
+function chainLinkSeed(audioSha256, runId, index, chunkTextSha256, prevDigestHex) {
+  return `chain:${audioSha256}:${runId}:${index}:${chunkTextSha256}:${prevDigestHex}`;
+}
+
+// The binding link's seed (2.11.0): the chunk-link seed
+// construction with the binding index and hash, and the
+// resolved canonical package label appended.
+function chainBindingSeed(audioSha256, runId, count, transcriptSha256, prevDigestHex, pkgFull) {
+  return chainLinkSeed(audioSha256, runId, count, transcriptSha256, prevDigestHex) +
+    ":" + pkgFull;
+}
+
+// Verify one presented chain: recompute every chunk link (one
+// hash per chunk), check each meets the per-chunk difficulty
+// and the chain is unbroken, then recompute the binding link
+// (2.11.0 — see the constants block). Returns { key } — the
+// binding link's digest, its spent-store key — or null when the
+// chain does not verify. The body shape is { count,
+// chunk_hashes, nonces }: the chunk text hashes are the page's
+// hashes of the corrected pre-scrub chunk texts; the Worker
+// cannot recompute them (it never holds the pre-scrub texts),
+// and does not need to — the price is in the links, and each
+// link binds its chunk hash into the chain. The nonces carry
+// count + 1 elements: one per chunk link and the binding nonce
+// last; a chain without the binding nonce does not verify.
+async function verifyPowChain(env, audioSha256, runId, chain, pkgFull, transcriptSha256) {
+  if (!chain || typeof chain !== "object") return null;
+  const count = chain.count;
+  const hashes = chain.chunk_hashes;
+  const nonces = chain.nonces;
+  if (!Number.isInteger(count) || count < 1 ||
+      count > POW_CHAIN_MAX_LINKS) {
+    return null;
+  }
+  if (!Array.isArray(hashes) || hashes.length !== count ||
+      !Array.isArray(nonces) || nonces.length !== count + 1) {
+    return null;
+  }
+  const bits = powChainDifficultyBits(env);
+  const solve = async (seed, rawNonce) => {
+    const nonce = typeof rawNonce === "number"
+      ? String(rawNonce) : rawNonce;
+    if (typeof nonce !== "string" || !/^\d{1,12}$/.test(nonce)) {
+      return null;
+    }
+    const digest = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", enc(`${seed}:${nonce}`)));
+    if (leadingZeroBits(digest) < bits) return null;
+    return bytesToHex(digest);
+  };
+  let prev = CHAIN_GENESIS;
+  for (let i = 0; i < count; i++) {
+    const chunkHash = hashes[i];
+    if (typeof chunkHash !== "string" ||
+        !SHA256_HEX.test(chunkHash.toLowerCase())) {
+      return null;
+    }
+    const seed = chainLinkSeed(
+      audioSha256, runId, i, chunkHash.toLowerCase(), prev);
+    prev = await solve(seed, nonces[i]);
+    if (prev === null) return null;
+  }
+  const bindingSeed = chainBindingSeed(
+    audioSha256, runId, count, transcriptSha256, prev, pkgFull);
+  const bindingDigest = await solve(bindingSeed, nonces[count]);
+  if (bindingDigest === null) return null;
+  return { key: bindingDigest };
+}
+
+// Record a verified chain as spent, under its binding link's
+// digest (2.11.0; before, the final chunk digest). The insert
+// is the atomic step: spent_tokens' primary key is the digest,
+// so a chain presented a second time fails the insert and is
+// refused. The sentinel bucket keeps the record until the
+// sweep's age rule retires it (see POW_CHAIN_SPENT_BUCKET).
+async function spendPowChain(db, key, nowIso) {
+  try {
+    await db.prepare(
+      "INSERT INTO spent_tokens (token_key, bucket, created_at) " +
+        "VALUES (?, ?, ?)",
+    )
+      .bind(key, POW_CHAIN_SPENT_BUCKET, nowIso)
+      .run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Undo a spend (2.11.0): creation spends a verified chain only
+// after the job INSERT has succeeded, and rolls the spend back
+// if the creation then fails at the ceiling, so a failed
+// creation leaves the chain exactly as unspent as it found it.
+async function unspendPowChain(db, key) {
+  try {
+    await db.prepare("DELETE FROM spent_tokens WHERE token_key = ?")
+      .bind(key)
+      .run();
+  } catch { /* store not present yet (pre-migration database) */ }
+}
+
+// The per-package daily creation ceiling: conditionally
+// incremented, one row per (package, day). Returns true when the
+// creation may proceed (and has been counted), false when the
+// package is already at today's ceiling (nothing is counted).
+async function consumeCreationCeiling(db, pkgFull, day, ceiling) {
+  const upd = await db.prepare(
+    "UPDATE job_creation_counts SET n = n + 1 " +
+      "WHERE pkg = ? AND day = ? AND n < ?",
+  )
+    .bind(pkgFull, day, ceiling)
+    .run();
+  if (upd && upd.meta && upd.meta.changes === 1) return true;
+  const row = await db.prepare(
+    "SELECT n FROM job_creation_counts WHERE pkg = ? AND day = ?",
+  )
+    .bind(pkgFull, day)
+    .first();
+  if (row) return false; // the row exists and is at the ceiling
+  try {
+    await db.prepare(
+      "INSERT INTO job_creation_counts (pkg, day, n) VALUES (?, ?, ?)",
+    )
+      .bind(pkgFull, day, 1)
+      .run();
+    return true;
+  } catch {
+    // A concurrent creation inserted the row first; retry the
+    // conditional increment once.
+    const retry = await db.prepare(
+      "UPDATE job_creation_counts SET n = n + 1 " +
+        "WHERE pkg = ? AND day = ? AND n < ?",
+    )
+      .bind(pkgFull, day, ceiling)
+      .run();
+    return !!(retry && retry.meta && retry.meta.changes === 1);
+  }
+}
+
+function creationCeiling(env) {
+  const n = Number(env && env.JOB_CREATION_CEILING);
+  return Number.isInteger(n) && n >= 1 ? n : JOB_CREATION_CEILING_DEFAULT;
+}
+
+// Read-only ceiling check (2.11.0): is the package already at
+// today's ceiling? Creation consults this BEFORE the job INSERT
+// (and before any chain spend), so a ceiling refusal consumes
+// nothing; the conditional consume above still runs after the
+// INSERT, and is the race-safe count of record.
+async function ceilingReached(db, pkgFull, day, ceiling) {
+  try {
+    const row = await db.prepare(
+      "SELECT n FROM job_creation_counts WHERE pkg = ? AND day = ?",
+    )
+      .bind(pkgFull, day)
+      .first();
+    return !!row && row.n >= ceiling;
+  } catch {
+    // Table not present yet (pre-migration database): no count
+    // row can exist, so the package cannot be at its ceiling.
+    return false;
+  }
 }
 
 async function handleYoutubeCheck(request, env) {
@@ -634,29 +999,24 @@ function validVersions(v) {
   );
 }
 
-// The one live (non-expired) final job for a (package, audio
-// fingerprint), or null. The jobs_one_final partial unique index in
-// schema.sql enforces this invariant in the database; this lookup is
-// the friendly pre-check and the post-race arbiter.
-async function findLiveFinal(db, pkgFull, audioSha256) {
-  return db.prepare(
-    "SELECT job_id FROM jobs WHERE pkg = ? AND audio_sha256 = ? " +
-      "AND kind = ? AND status <> ?",
-  )
-    .bind(pkgFull, audioSha256, "final", "expired")
-    .first();
-}
-
-// Dedup (2.8.0): the live job for the same recording under the
-// resolved package version, by exact audio SHA-256 only, or null.
+// Dedup (2.9.0, narrowed): the live job for the same package,
+// audio SHA-256, transcript SHA-256 AND transcription run
+// identifier, or null. A byte-identical resubmission of one
+// transcription is the only duplicate; the same recording
+// re-transcribed (a new run identifier, and in practice a
+// different transcript) is a new job. The run identifier is the
+// empty string for a submission that carries none (an older
+// page), so such submissions dedup on the three hashes alone.
 // The jobs_one_per_recording partial unique index in schema.sql
-// is the backstop. Earliest created_at wins.
-async function findLiveDuplicate(db, pkgFull, audioSha256) {
+// (on the same four values) is the backstop. Earliest created_at
+// wins.
+async function findLiveDuplicate(db, pkgFull, audioSha256, transcriptSha256, runId) {
   const { results } = await db.prepare(
     "SELECT * FROM jobs WHERE pkg = ? AND audio_sha256 = ? " +
+      "AND transcript_sha256 = ? AND run_id = ? " +
       "AND status <> ? ORDER BY created_at",
   )
-    .bind(pkgFull, audioSha256, "expired")
+    .bind(pkgFull, audioSha256, transcriptSha256, runId, "expired")
     .all();
   return (results && results.length) ? results[0] : null;
 }
@@ -667,6 +1027,27 @@ async function findLiveDuplicate(db, pkgFull, audioSha256) {
 // no result bundle, grades, critique or transcript, and no alias
 // is created for the submitted code. Retrieval of the existing
 // job is only with its original code.
+// Duplicate resubmission carrying a fingerprint the stored job
+// lacks (2.11.0): the dedup key excludes the chromaprint, so a
+// resubmission identical in the four key fields but carrying a
+// valid fingerprint the first submission lacked (absent, or
+// failed decoding and stored NULL) would otherwise have that
+// fingerprint silently discarded, and grading would sign
+// chromaprint_sha256 "none" for a recording whose fingerprint
+// the Worker was in fact given. Persist it onto the stored job
+// instead. A job that already holds a fingerprint keeps it
+// untouched — the first valid fingerprint stands. The UPDATE is
+// guarded on the stored value still being NULL, so a concurrent
+// persist of the same job cannot overwrite.
+async function persistChromaprintIfMissing(db, dupRow, storedChromaprint) {
+  if (!storedChromaprint || dupRow.chromaprint) return;
+  await db.prepare(
+    "UPDATE jobs SET chromaprint = ? WHERE job_id = ? AND chromaprint IS NULL",
+  )
+    .bind(storedChromaprint, dupRow.job_id)
+    .run();
+}
+
 async function duplicateResponse(db, dupRow) {
   const out = {
     duplicate: true,
@@ -702,7 +1083,13 @@ async function handleJobCreate(request, env) {
     !isHash(body.transcript_sha256) ||
     !validVersions(body.versions) ||
     typeof body.retrieval_code !== "string" ||
-    !RETRIEVAL_CODE.test(body.retrieval_code)
+    !RETRIEVAL_CODE.test(body.retrieval_code) ||
+    // 2.9.0: the transcription run identifier is optional (an
+    // older page sends none) but, when present, is a short
+    // URL-safe string.
+    (body.run_id !== undefined && body.run_id !== null &&
+      (typeof body.run_id !== "string" ||
+        !/^[A-Za-z0-9_-]{1,64}$/.test(body.run_id)))
   ) {
     // 2.8.0: kind, youtube_* and push_subscription fields are not
     // read at creation; a body carrying them (an older page) is
@@ -727,6 +1114,18 @@ async function handleJobCreate(request, env) {
   if (!timingSafeEqual(transcriptHash, body.transcript_sha256.toLowerCase())) {
     return json({ error: "transcript hash mismatch" }, 400);
   }
+
+  // Minimum transcript (2.9.0): fewer than MIN_TRANSCRIPT_WORDS
+  // whitespace-separated tokens in the canonical transcript is
+  // not accepted for grading at all.
+  const wordCount = body.transcript.split(/\s+/).filter(Boolean).length;
+  if (wordCount < MIN_TRANSCRIPT_WORDS) {
+    return json({
+      error: "Your transcript is too short to be graded. " +
+        "Record a fuller explanation and send again.",
+    }, 400);
+  }
+  const runId = typeof body.run_id === "string" ? body.run_id : "";
 
   const now = new Date();
   const nowIso = now.toISOString();
@@ -760,7 +1159,17 @@ async function handleJobCreate(request, env) {
       409,
     );
   }
-  const resolvedFull = parsed.full;
+  // Canonical package identity (2.11.0): the packages table keys
+  // the version numerically, so a respelled label ("hw1 v01")
+  // resolves to the same row as "hw1 v1" — but every job-side
+  // key is a string, and keying them on the submitted spelling
+  // would make the respelling a second identity (a second dedup
+  // space, a second code_lookup, a second ceiling bucket).
+  // From here on, the resolved canonical label — the package
+  // row's own name and version, in the "<name> v<version>" form
+  // packageMeta builds — is the only package string used: for
+  // dedup, the code lookup, the stored jobs.pkg and the ceiling.
+  const resolvedFull = `${pkgRow.pkg} v${pkgRow.version}`;
 
   // Chromaprint (optional): decode and validate; an invalid,
   // oversize or absent fingerprint is ignored — a bad fingerprint
@@ -768,25 +1177,34 @@ async function handleJobCreate(request, env) {
   // bundle's chromaprint_sha256 only; it plays no part in dedup.
   const fpItems = decodeChromaprint(body.chromaprint);
   const storedChromaprint = fpItems ? body.chromaprint : null;
-  const codeLookup = await codeLookupFor(parsed.full, body.retrieval_code);
+  const codeLookup = await codeLookupFor(resolvedFull, body.retrieval_code);
 
-  // Dedup (2.8.0): exact audio SHA-256 only, after resolution and
-  // before insert. On a match no new job is created; the response
-  // carries status only (see duplicateResponse). This runs before
-  // the code-uniqueness check, so a duplicate submission is
-  // answered as a duplicate even with a code already used by
-  // another job. Same-code resubmission of the same job is also
-  // answered here, as the duplicate.
+  // Dedup (2.9.0, narrowed): package, audio SHA-256, transcript
+  // SHA-256 and run identifier must all match a live job. On a
+  // match no new job is created; the response carries status only
+  // (see duplicateResponse). This runs FIRST in the verification
+  // order: a duplicate costs one indexed lookup and no token work
+  // and no ceiling count, and it is answered as a duplicate even
+  // with a code already used by another job. Same-code
+  // resubmission of the same job is also answered here.
   const dup = await findLiveDuplicate(
     db,
     resolvedFull,
     body.audio_sha256.toLowerCase(),
+    body.transcript_sha256.toLowerCase(),
+    runId,
   );
-  if (dup) return duplicateResponse(db, dup);
+  if (dup) {
+    // 2.11.0: a valid fingerprint the stored job lacks is
+    // persisted onto it before the duplicate is answered (see
+    // persistChromaprintIfMissing).
+    await persistChromaprintIfMissing(db, dup, storedChromaprint);
+    return duplicateResponse(db, dup);
+  }
 
-  // The lookup embeds the requested pkg string while the job row is
-  // stored under the resolved version, so the clash check — like
-  // retrieval — keys on the lookup alone.
+  // The lookup embeds the canonical package label, and the job
+  // row is stored under that same label, so the clash check —
+  // like retrieval — keys on the lookup alone.
   const codeClash = await db.prepare(
     "SELECT job_id FROM jobs WHERE code_lookup = ?",
   )
@@ -796,23 +1214,78 @@ async function handleJobCreate(request, env) {
     return json({ error: "retrieval code already used for this package" }, 409);
   }
 
+  // Proof of work: verified only now, when a new job will
+  // actually be created — and SPENT only after the job exists
+  // (2.11.0, below). The only form is the chain (pow_chain),
+  // which the current page builds during the transcription; the
+  // 2.9.0 token fields (pow_bucket/pow_nonce) are not read — a
+  // creation carrying only them is treated exactly like one
+  // carrying no proof (the teacher's decision of 2026-11-28:
+  // the old proof is eliminated, not dual-accepted). In the
+  // rollout's permissive phase (POW_REQUIRED unset) an absent
+  // proof does not refuse creation, but a presented chain is
+  // still verified and spent, so a replay is refused in every
+  // phase. A chain bound to a different recording, run, package
+  // or transcript does not verify (the binding link, 2.11.0).
+  const powRefusal = () => json({
+    error: "This submission could not be checked. " +
+      "Reload the page and send again.",
+  }, 400);
+  const ceilingRefusal = () => json({
+    error: "This homework has reached today's limit for new " +
+      "submissions. Please try again tomorrow.",
+  }, 429);
+  const hasChain = body.pow_chain !== undefined && body.pow_chain !== null;
+  let powKey = null;
+  if (hasChain) {
+    const verified = await verifyPowChain(
+      env,
+      body.audio_sha256.toLowerCase(),
+      runId,
+      body.pow_chain,
+      resolvedFull,
+      transcriptHash,
+    );
+    if (!verified) return powRefusal();
+    powKey = verified.key;
+  } else if (env.POW_REQUIRED === "1") {
+    return powRefusal();
+  }
+
+  // Per-package daily creation ceiling (2.9.0), pre-checked
+  // read-only (2.11.0): a package already at today's ceiling
+  // refuses here, before the INSERT and before any spend, so
+  // the refusal consumes nothing — the chain stays unspent and
+  // the same transcription retried tomorrow succeeds. The
+  // conditional consume still runs after the INSERT (below) and
+  // is the race-safe count of record; duplicates and refused
+  // proofs above never reach either check.
+  const day = nowIso.slice(0, 10);
+  const ceiling = creationCeiling(env);
+  if (await ceilingReached(db, resolvedFull, day, ceiling)) {
+    return ceilingRefusal();
+  }
+
   const jobId = crypto.randomUUID();
   const expiresIso = new Date(now.getTime() + UNGRADED_TTL_MS).toISOString();
-  // INSERT compatibility (2.8.0): the column list is unchanged from
-  // 2.7.x so the statement runs against live databases, whose
-  // inert columns (retrieval_name, code_salt, code_hash,
-  // youtube_status, youtube_video_sha256, push_json, retrieved_at)
-  // receive constant values ("", NULL or "none"); no salted code
-  // hash, push subscription or video hash is stored. schema.sql
-  // for new databases drops the write-only columns.
+  // INSERT compatibility: the column list carries the inert
+  // columns live databases hold (retrieval_name, code_salt,
+  // code_hash, youtube_status, youtube_video_sha256, push_json,
+  // retrieved_at), which receive constant values ("", NULL or
+  // "none"); no salted code hash, push subscription or video hash
+  // is stored. 2.9.0 adds run_id at the end: this Worker version
+  // requires the 2.9.0 migration (migrate_290.sql, applied to
+  // both semester databases) to have run first — the migration
+  // adds the column, the two new tables and the replacement
+  // dedup index.
   try {
     await db.prepare(
       "INSERT INTO jobs (job_id, pkg, retrieval_name, code_lookup, code_salt, code_hash, " +
         "kind, status, transcript, audio_sha256, transcript_sha256, chromaprint, " +
         "versions_json, youtube_status, youtube_video_sha256, completeness, " +
         "accuracy, critique, result_json, receipt, push_json, claimed_at, " +
-        "claim_expires, created_at, graded_at, retrieved_at, expires_at) " +
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "claim_expires, created_at, graded_at, retrieved_at, expires_at, run_id) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
       .bind(
         jobId,
@@ -846,23 +1319,54 @@ async function handleJobCreate(request, env) {
         null,
         null,
         expiresIso,
+        runId,
       )
       .run();
   } catch {
     // A UNIQUE constraint fired despite the checks above: a concurrent
     // create won the race. Re-check the dedup rule — the
-    // jobs_one_per_recording partial index (one live job per audio
-    // fingerprint per resolved version, all kinds) or the
-    // jobs_code_lookup index (one job per retrieval code per
-    // package). A dedup match is returned as the duplicate, as the
-    // one-final catch did before 2.6.0. (Review fix F2, extended.)
+    // jobs_one_per_recording partial index (one live job per
+    // package, audio fingerprint, transcript hash and run
+    // identifier) or the jobs_code_lookup index (one job per
+    // retrieval code per package). A dedup match is returned as
+    // the duplicate. (Review fix F2, extended.)
     const raced = await findLiveDuplicate(
       db,
       resolvedFull,
       body.audio_sha256.toLowerCase(),
+      body.transcript_sha256.toLowerCase(),
+      runId,
     );
-    if (raced) return duplicateResponse(db, raced);
+    if (raced) {
+      await persistChromaprintIfMissing(db, raced, storedChromaprint);
+      return duplicateResponse(db, raced);
+    }
     return json({ error: "retrieval code already used for this package" }, 409);
+  }
+
+  // The job exists. Only now are the chain spent and the
+  // ceiling consumed (2.11.0): before this point every refusal
+  // — ceiling, proof, INSERT race — left both untouched, so a
+  // failed creation burns neither the run's proof nor a ceiling
+  // slot. If either step now fails against a race (the chain
+  // was already spent by an earlier creation whose job has
+  // since expired, or a concurrent creation took the last
+  // ceiling slot after the pre-check), the just-created job is
+  // deleted again — and the spend rolled back with it — so the
+  // refusal still leaves nothing behind.
+  const undoJob = async () => {
+    await db.prepare("DELETE FROM jobs WHERE job_id = ?")
+      .bind(jobId)
+      .run();
+  };
+  if (powKey !== null && !(await spendPowChain(db, powKey, nowIso))) {
+    await undoJob();
+    return powRefusal();
+  }
+  if (!(await consumeCreationCeiling(db, resolvedFull, day, ceiling))) {
+    if (powKey !== null) await unspendPowChain(db, powKey);
+    await undoJob();
+    return ceilingRefusal();
   }
   return json({
     job_id: jobId,
@@ -888,7 +1392,16 @@ async function jobByRetrieval(db, body) {
   ) {
     return json({ error: "invalid retrieval code" }, 403);
   }
-  const lookup = await codeLookupFor(body.pkg, body.retrieval_code);
+  // Canonical package identity (2.11.0): jobs are stored under
+  // the resolved canonical label, so the lookup is built from
+  // the canonical form of the requested label — a respelled
+  // version ("v01") retrieves the same job as "v1". A label
+  // that does not parse is used as submitted, as before.
+  const parsedReq = parsePkgId(body.pkg);
+  const lookupPkg = parsedReq
+    ? `${parsedReq.name} v${parsedReq.version}`
+    : body.pkg;
+  const lookup = await codeLookupFor(lookupPkg, body.retrieval_code);
   const row = await db.prepare(
     "SELECT * FROM jobs WHERE code_lookup = ?",
   )
@@ -950,6 +1463,14 @@ async function handleJobStatus(request, env) {
   }
   if (row.status === "ready" && row.result_json) {
     const bundle = JSON.parse(row.result_json);
+    // 2.9.0: the grader's injection flags travel at the top level
+    // (the bundle itself still omits them, as before), so the
+    // student page can carry them into the submission package,
+    // where the teacher audit app displays them (the grader is
+    // the only injection scanner).
+    out.injection_flags = Array.isArray(bundle.injection_flags)
+      ? bundle.injection_flags
+      : [];
     delete bundle.injection_flags;
     out.result = bundle;
     // 2.7.0: the code holder also receives the stored transcript
@@ -970,7 +1491,11 @@ async function handleJobStatus(request, env) {
 // held in, or brought to, the no-video form a link-less job is
 // signed in at grading (youtube_video_sha256 "none"; see
 // handleResult, which signs row.youtube_video_sha256 || "none").
-// The one-final-per-recording rule applies as at intake.
+// 2.9.0: the one-final-per-recording rule is eliminated — no
+// other job's state can refuse a finalize; "final" is a per-job
+// state only. Finalize's remaining duties are the idempotent
+// marking below and the legacy re-signing of a video-bound
+// bundle into the no-video form.
 // Re-finalizing a job that is already final (under any version)
 // succeeds idempotently with the job's current receipt: the page
 // calls finalize on every Generate ZIP confirm, including for a
@@ -990,10 +1515,6 @@ async function handleJobFinalize(request, env) {
   if (row.status === "expired") {
     return json({ error: "job expired" }, 410);
   }
-  const priorFinal = await findLiveFinal(db, row.pkg, row.audio_sha256);
-  if (priorFinal && priorFinal.job_id !== row.job_id) {
-    return json({ error: "a final job already exists for this recording" }, 409);
-  }
   let receipt = row.receipt;
   let resultJson = row.result_json;
   if (row.status === "ready" && row.result_json) {
@@ -1010,17 +1531,13 @@ async function handleJobFinalize(request, env) {
       resultJson = JSON.stringify(bundle);
     }
   }
-  try {
-    await db.prepare(
-      "UPDATE jobs SET kind = ?, youtube_status = ?, " +
-        "youtube_video_sha256 = NULL, result_json = ?, receipt = ? " +
-        "WHERE job_id = ?",
-    )
-      .bind("final", "none", resultJson, receipt, row.job_id)
-      .run();
-  } catch {
-    return json({ error: "a final job already exists for this recording" }, 409);
-  }
+  await db.prepare(
+    "UPDATE jobs SET kind = ?, youtube_status = ?, " +
+      "youtube_video_sha256 = NULL, result_json = ?, receipt = ? " +
+      "WHERE job_id = ?",
+  )
+    .bind("final", "none", resultJson, receipt, row.job_id)
+    .run();
   return json({ ok: true, receipt });
 }
 
@@ -1030,25 +1547,53 @@ async function handlePending(request, env) {
   const badDb = requireDb(env);
   if (badDb) return badDb;
   const nowIso = new Date().toISOString();
-  // Current semester database only (2.8.0): sweep and read it.
-  // The sweep has expired every due job, so a job still in status
-  // queued is live. Each entry carries the current binding as
-  // `db` for compatibility with claim/result callers. The kind
-  // field is dropped (2.8.0).
+  // Current semester database only (2.8.0). Each entry carries the
+  // current binding as `db` for compatibility with claim/result
+  // callers. The kind field is dropped (2.8.0).
+  // 2.8.1: this handler no longer runs sweep(). It is the grading
+  // poll target, called every 30 s by every grader, and the sweep's
+  // five full-table UPDATEs made each poll read the whole jobs
+  // table several times over, which exhausted the D1 free-tier
+  // daily rows_read limit on 2026-11-27. The query below expresses
+  // the sweep's pending-relevant effects read-only: a job is
+  // pending when it is queued, or claimed with an expired lease,
+  // and in either case younger than the ungraded cap. Jobs are
+  // still expired in storage by the sweep in the claim, creation,
+  // result and status handlers, which run at human pace.
   const cur = await currentDb(env);
   if (!cur) return json({ error: "database not configured" }, 500);
-  await sweep(cur.db, nowIso);
-  const { results } = await cur.db.prepare(
-    "SELECT job_id, pkg, created_at, transcript FROM jobs " +
-      "WHERE status = ? ORDER BY created_at",
+  const ungradedCutoff = new Date(
+    Date.parse(nowIso) - UNGRADED_TTL_MS,
+  ).toISOString();
+  // Two indexed queries, merged in code: queued jobs, and claimed
+  // jobs whose lease has expired (the sweep would return those to
+  // queued). Each reads only its matching index entries.
+  const queued = await cur.db.prepare(
+    "SELECT job_id, pkg, created_at, transcript, " +
+      "LENGTH(transcript) AS transcript_length FROM jobs " +
+      "WHERE status = ? AND created_at > ? ORDER BY created_at",
   )
-    .bind("queued")
+    .bind("queued", ungradedCutoff)
     .all();
+  const expiredClaims = await cur.db.prepare(
+    "SELECT job_id, pkg, created_at, transcript, " +
+      "LENGTH(transcript) AS transcript_length FROM jobs " +
+      "WHERE status = ? AND claim_expires <= ? AND created_at > ? " +
+      "ORDER BY created_at",
+  )
+    .bind("claimed", nowIso, ungradedCutoff)
+    .all();
+  const results = [...(queued.results || []), ...(expiredClaims.results || [])]
+    .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
   const merged = (results || []).map((r) => ({
     job_id: r.job_id,
     pkg: r.pkg,
     created_at: r.created_at,
     transcript_chars: r.transcript ? r.transcript.length : 0,
+    // 2.9.0: the SQL LENGTH of the transcript (characters, where
+    // transcript_chars above is the JavaScript string length);
+    // the audit cross-check compares lengths in characters.
+    transcript_length: r.transcript_length ?? 0,
     db: cur.binding,
   }));
   return json(merged);

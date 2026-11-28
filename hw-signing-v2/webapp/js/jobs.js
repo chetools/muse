@@ -174,6 +174,12 @@ export function validateJobPayload(body) {
 // no proof presented. (The 2.8.x single-shot token fields are
 // no longer sent, and Worker 2.10.0 no longer accepts them
 // either — the old proof is eliminated on both sides.)
+// 2.9.5: when a chain is presented, its nonces carry one extra
+// element past the chunk count — the binding link's nonce,
+// solved at send time over the final chunk digest, the as-sent
+// transcript's hash and the package label (see pow.js). count
+// and chunk_hashes still describe the chunk links alone; the
+// binding nonce is never part of the stored chain.
 export function buildJobPayload(state) {
   const body = {
     pkg: state.pkg,
@@ -335,23 +341,40 @@ export function entryForSentSketch(entries, sketch) {
  * the Worker's job_id for the entry's job, from the entry itself
  * (entries filed since 2.5.3 carry it) or from its ready result
  * bundle, and may be null when neither is known yet — and returns
- * the items to keep: at most one per distinct jobId. Entries with
+ * the items to keep: at most one per distinct job. Entries with
  * no known jobId are always kept (nothing proves they are the same
  * job). Within a same-job group the survivor is the entry most
  * able to build the ZIP — one carrying a YouTube link first, then
- * a finalised entry, then the earliest created — and the locally kept
- * YouTube fields (link, title, check time) are merged onto it from
- * every group member that has them, so the surviving row is the
- * working one. The survivor's entry gains job_id. Pure: the caller
- * persists the kept entries, so the collapsed state is what the
- * next visit loads.
+ * a finalised entry, then the earliest created — so the surviving
+ * row is the working one. The survivor's entry gains job_id.
+ * Pure: the caller persists the kept entries, so the collapsed
+ * state is what the next visit loads.
+ *
+ * Two refinements in 2.9.5. The group key is (worker, pkg,
+ * jobId), not the jobId alone: the list is browser-wide and
+ * holds entries for other packages and other grading services,
+ * whose job identifiers are not this job's. And the locally
+ * kept YouTube fields (link, title, check time) are never merged
+ * field-by-field: a link, the title returned when it was
+ * checked, and that check's time belong to one check of one
+ * video, so the survivor keeps its own three as a set; when it
+ * carries no link, the three are taken together from the
+ * best-ranked dropped entry that has a link, and the other
+ * entries' fields are discarded with their entries. (Before
+ * 2.9.5 the survivor could end up pairing one entry's link with
+ * another's title and a third's check time, and its ZIP then
+ * carried the surviving link under a different video's check
+ * time.)
  */
 export function collapseSameJobEntries(items) {
-  const groups = new Map(); // jobId -> [indices]
+  const groups = new Map(); // (worker, pkg, jobId) -> [indices]
   (items || []).forEach((item, i) => {
     if (!item || !item.jobId) return;
-    if (!groups.has(item.jobId)) groups.set(item.jobId, []);
-    groups.get(item.jobId).push(i);
+    const e = item.entry || {};
+    const key = (normaliseWorkerBase(e.worker) || '') + '|' +
+      (e.pkg || '') + '|' + item.jobId;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
   });
   const dropped = new Set();
   for (const idxs of groups.values()) {
@@ -371,12 +394,18 @@ export function collapseSameJobEntries(items) {
       return ta - tb || a - b;
     });
     const keep = items[ranked[0]];
-    for (const i of ranked.slice(1)) {
-      const e = items[i].entry;
-      for (const f of ['youtube_link', 'youtube_title', 'youtube_checked_at']) {
-        if (!keep.entry[f] && e[f]) keep.entry[f] = e[f];
+    if (!keep.entry.youtube_link) {
+      for (const i of ranked.slice(1)) {
+        const e = items[i].entry;
+        if (!e.youtube_link) continue;
+        for (const f of ['youtube_link', 'youtube_title', 'youtube_checked_at']) {
+          keep.entry[f] = e[f] || '';
+        }
+        break;
       }
-      if (e.finalised) keep.entry.finalised = true;
+    }
+    for (const i of ranked.slice(1)) {
+      if (items[i].entry.finalised) keep.entry.finalised = true;
       dropped.add(i);
     }
     keep.entry.job_id = keep.jobId;

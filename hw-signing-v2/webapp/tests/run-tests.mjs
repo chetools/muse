@@ -25,11 +25,13 @@ import {
 import {
   chainLinkSeed, chainLinkDigest, chainMeets, digestHex, CHAIN_GENESIS,
   POW_CHAIN_FALLBACK_BITS,
+  chainBindingSeed, chainBindingDigest,
 } from '../js/pow.js';
 import {
   createChainState, chainAddChunk, chainTryAdoptNonce, chainSolvedCount,
   chainNextUnsolved, chainComplete, chainProof, chainFinalDigest,
   chainWhenComplete, solveChainOnMainThread, startChainSolver,
+  solveChainBinding,
 } from '../js/chain.js';
 import { normaliseWords, buildSketch, buildWordCounts, addedWords, ADDED_WORDS_THRESHOLD, nearestSketch } from '../js/sketch.js';
 import {
@@ -41,7 +43,7 @@ import {
   isMp4FamilyFile, tier2BlockReason, webCodecsCodecString,
   decoderSpecificInfo, planesToChannels, demuxMp4Audio, decodeMp4WithWebCodecs,
 } from '../js/media-mp4.js';
-import { cacheKey, cacheHit, resetStaleRecord, toCachedChunk, fromCachedChunk, recordingFirstWords, mintRunId, liveSketches } from '../js/cachekey.js';
+import { cacheKey, cacheHit, resetStaleRecord, toCachedChunk, fromCachedChunk, recordingFirstWords, mintRunId, liveSketches, setCachedChunk, sketchesForWorker, extendSketchExpiryForJob } from '../js/cachekey.js';
 import { crc32, crc32Async, buildZipBytes, buildZipBytesAsync, ZIP_DOS_DATE, ZIP_DOS_TIME, submissionZipName } from '../js/zip.js';
 import {
   RETRIEVAL_CODE_RE, parseYouTubeVideoId, canonicalWatchUrl,
@@ -504,7 +506,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.4');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.5');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1215,8 +1217,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.4');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.4');
+  assert.equal(VERSION, '2.9.5');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.5');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -1342,7 +1344,7 @@ await test('wiring: preview elements present; the check sits at the click, insid
     'no supersede path or text remains in the page flow (2.6.19)');
   assert.ok(main.includes('rowCheckedInfo.set(key, {'),
     'at check pass the row records the video title and opening words (2.7.0)');
-  assert.ok(main.includes("opening ? ' \\u00b7 starts \\u201c' + checked.opening"),
+  assert.ok(main.includes("opening ? ' \\u00b7 starts \\u201c' + opening"),
     'the row cell shows the transcript opening words after a passed check');
   assert.ok(!main.includes(': chunks;'), 'no fallback to the on-page transcript at ZIP time');
   assert.ok(main.includes('verifyFingerprintContents'), 'the fingerprint is verified against the signed hash');
@@ -2264,9 +2266,9 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
-await test('version: webapp is 2.9.4', () => {
-  assert.equal(VERSION, '2.9.4');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.4');
+await test('version: webapp is 2.9.5', () => {
+  assert.equal(VERSION, '2.9.5');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.5');
 });
 
 await test('sha256sync: published vectors and agreement with node crypto', () => {
@@ -2889,8 +2891,8 @@ await test('cachekey: run identifiers mint per reset; sketches prune on expiry',
 await test('wiring (2.9.0): sketch check, the chain, picker, ZIP source', () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(main.includes('cacheSentSketches(audioSha, cfg.pkg)'),
-    'the send path compares against the stored sketches');
+  assert.ok(main.includes('cacheSentSketches(audioSha, cfg.pkg, cfg.worker)'),
+    'the send path compares against the stored sketches for this Worker');
   assert.ok(main.includes('cacheAddSentSketch(audioSha,'),
     'the as-sent sketch is stored after a send');
   // The chain (2.9.0): chunks feed it as they land, the send
@@ -3057,6 +3059,262 @@ await test('wiring (2.8.2): list restore and save, picker persistence, the no-li
     'the note carries no technical terms');
   assert.ok(main.includes("const show = !linked && (transcriptionComplete || chunks.length > 0 || !!audioSha);"),
     'the note shows only when a recording or transcript is present but the link named no homework');
+});
+
+/* ---------------- 2.9.5: stale-artefact review fixes ---------------- */
+
+await test('cache chunks (2.9.5): chunk writes are keyed by index — a second run replaces, never appends', () => {
+  const items = [
+    { start: 0, end: 25, raw: 'raw one', corrected: 'chunk one' },
+    { start: 25, end: 50, raw: 'raw two', corrected: 'chunk two' },
+    { start: 50, end: 75, raw: 'raw three', corrected: 'chunk three' },
+  ];
+  // First run: every chunk written once, in order — the
+  // completed record.
+  let record = [];
+  items.forEach((item, i) => { record = setCachedChunk(record, i, item); });
+  const completed = record.map((c) => ({ ...c }));
+  assert.equal(record.length, 3);
+  assert.deepEqual(record[1], toCachedChunk(items[1]));
+  // Second run over the same recording (the pre-2.9.5 defect:
+  // the handler resumed from a load-time snapshot and every
+  // chunk was appended again): each write lands on its own
+  // index, so the record afterwards is exactly the completed
+  // set — same length, same chunks.
+  items.forEach((item, i) => { record = setCachedChunk(record, i, item); });
+  assert.equal(record.length, 3, 'no chunk is duplicated by the second run');
+  assert.deepEqual(record, completed);
+  // A resumed run continues after the stored prefix, and
+  // re-writing the last stored chunk still replaces it.
+  let resumed = setCachedChunk(completed.slice(0, 1), 1, items[1]);
+  resumed = setCachedChunk(resumed, 1, items[1]);
+  assert.equal(resumed.length, 2);
+  assert.deepEqual(resumed[1], toCachedChunk(items[1]));
+});
+
+await test('sketches (2.9.5): the near-duplicate check sees only sketches recorded for the current Worker', () => {
+  const W1 = 'https://worker-one.example';
+  const W2 = 'https://worker-two.example';
+  const future = '2999-01-01T00:00:00.000Z';
+  const stored = [
+    { pkg: 'hw3 v2', worker: W1, expires_at: future, job_id: 'j1' },
+    { pkg: 'hw3 v2', worker: W2, expires_at: future, job_id: 'j2' },
+    { pkg: 'hw3 v2', expires_at: future, job_id: 'j3' }, // pre-2.9.5: no Worker
+    { pkg: 'hw4 v1', worker: W1, expires_at: future, job_id: 'j4' },
+    { pkg: 'hw3 v2', worker: W1, expires_at: '2000-01-01T00:00:00.000Z', job_id: 'j5' },
+  ];
+  const forW1 = sketchesForWorker(stored, 'hw3 v2', W1);
+  assert.deepEqual(forW1.map((s) => s.job_id), ['j1'],
+    'only the live sketch for this package AND this Worker matches');
+  assert.deepEqual(sketchesForWorker(stored, 'hw3 v2', W2).map((s) => s.job_id), ['j2'],
+    'the other Worker sees its own sketch, not the first Worker’s');
+  assert.deepEqual(sketchesForWorker(stored, 'hw3 v2', ''), [],
+    'with no Worker address in hand, nothing matches');
+  assert.deepEqual(sketchesForWorker(stored, 'hw3 v2', null), []);
+  assert.ok(!forW1.some((s) => s.job_id === 'j3'),
+    'a sketch stored before 2.9.5 (no Worker field) never matches');
+});
+
+await test('sketches (2.9.5): the graded-horizon extension touches only the graded job’s own sketch', () => {
+  const sketches = [
+    { pkg: 'hw3 v2', job_id: 'job-a', expires_at: '2026-12-05T00:00:00.000Z' },
+    { pkg: 'hw3 v2', job_id: 'job-b', expires_at: '2026-12-05T00:00:00.000Z' },
+    { pkg: 'hw3 v2', job_id: '', expires_at: '2026-12-05T00:00:00.000Z' },
+    { pkg: 'hw3 v2', expires_at: '2026-12-05T00:00:00.000Z' }, // pre-2.9.4: no job_id
+  ];
+  const graded = '2027-05-27T00:00:00.000Z'; // the 180-day horizon
+  const { sketches: out, changed } = extendSketchExpiryForJob(sketches, 'job-a', graded);
+  assert.equal(changed, true);
+  assert.equal(out[0].expires_at, graded, 'the graded job’s sketch is extended');
+  assert.equal(out[1].expires_at, '2026-12-05T00:00:00.000Z',
+    'another send of the same recording and package keeps its own horizon');
+  assert.equal(out[2].expires_at, '2026-12-05T00:00:00.000Z',
+    'a sketch with an empty job_id is not extended');
+  assert.equal(out[3].expires_at, '2026-12-05T00:00:00.000Z',
+    'a sketch with no job_id is not extended');
+  assert.equal(sketches[0].expires_at, '2026-12-05T00:00:00.000Z',
+    'the stored array is not mutated');
+  const again = extendSketchExpiryForJob(out, 'job-a', '2026-12-20T00:00:00.000Z');
+  assert.equal(again.changed, false, 'an earlier horizon never shortens a sketch');
+  assert.equal(extendSketchExpiryForJob(sketches, '', graded).changed, false,
+    'no job identity, no extension');
+});
+
+await test('collapse (2.9.5): the same jobId under another Worker or package is a different job', () => {
+  const W1 = 'https://worker-one.example';
+  const W2 = 'https://worker-two.example';
+  const items = [
+    { entry: collapseEntry('codeaaa1', { worker: W1 }), jobId: 'job-1' },
+    { entry: collapseEntry('codebbb2', { worker: W2 }), jobId: 'job-1' },
+    { entry: collapseEntry('codeccc3', { worker: W1, pkg: 'hw4 v1' }), jobId: 'job-1' },
+    { entry: collapseEntry('codeddd4', { worker: W1 }), jobId: 'job-1' },
+  ];
+  const kept = collapseSameJobEntries(items);
+  assert.equal(kept.length, 3,
+    'only the two entries sharing Worker, package and job collapse');
+  assert.deepEqual(kept.map((k) => k.entry.retrieval_code),
+    ['codeaaa1', 'codebbb2', 'codeccc3']);
+});
+
+await test('collapse (2.9.5): the survivor keeps one coherent YouTube set — the loser’s fields never blend in', () => {
+  const L1 = 'https://www.youtube.com/watch?v=aaa111AAA_-';
+  const L2 = 'https://www.youtube.com/watch?v=bbb222BBB_-';
+  // The survivor (finalised, earliest of the linked entries)
+  // carries link L1 with no title or check time of its own; the
+  // dropped entry carries a different link with its title and
+  // check time. Before 2.9.5 the survivor’s row paired L1 with
+  // the loser’s title and check time.
+  const items = [
+    { entry: collapseEntry('codeaaa1', {
+        youtube_link: L1, youtube_title: '', youtube_checked_at: '',
+        created_at: '2026-11-10T01:00:00.000Z' }), jobId: 'job-1' },
+    { entry: collapseEntry('codebbb2', { finalised: false,
+        youtube_link: L2, youtube_title: 'Loser title',
+        youtube_checked_at: '2026-11-10T09:00:00.000Z',
+        created_at: '2026-11-10T02:00:00.000Z' }), jobId: 'job-1' },
+  ];
+  const kept = collapseSameJobEntries(items);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].entry.youtube_link, L1, 'the survivor’s link stands');
+  assert.equal(kept[0].entry.youtube_title, '',
+    'the loser’s title is not blended onto the survivor’s link');
+  assert.equal(kept[0].entry.youtube_checked_at, '',
+    'the loser’s check time is not blended onto the survivor’s link');
+  // And when the survivor is the entry with the full set, the
+  // set stands whole and the other link is the one discarded.
+  const items2 = [
+    { entry: collapseEntry('codeaaa1', { finalised: false,
+        youtube_link: L1, youtube_title: '', youtube_checked_at: '',
+        created_at: '2026-11-10T02:00:00.000Z' }), jobId: 'job-1' },
+    { entry: collapseEntry('codebbb2', {
+        youtube_link: L2, youtube_title: 'Full title',
+        youtube_checked_at: '2026-11-10T09:00:00.000Z',
+        created_at: '2026-11-10T01:00:00.000Z' }), jobId: 'job-1' },
+  ];
+  const kept2 = collapseSameJobEntries(items2);
+  assert.equal(kept2.length, 1);
+  assert.equal(kept2[0].entry.youtube_link, L2);
+  assert.equal(kept2[0].entry.youtube_title, 'Full title');
+  assert.equal(kept2[0].entry.youtube_checked_at, '2026-11-10T09:00:00.000Z');
+});
+
+await test('zip name (2.9.5): the job segment distinguishes jobs sharing grade and minute; the rest is unchanged', () => {
+  const base = {
+    course: 'CHE 4061', asg: 'HW5', completeness: 4, accuracy: 3,
+    youtubeCheckedAt: new Date(2026, 10, 10, 19, 5),
+  };
+  const a = submissionZipName({ ...base, jobId: '5165a226-aaaa-bbbb-cccc-dddddddddddd' });
+  const b = submissionZipName({ ...base, jobId: 'f0360c37-aaaa-bbbb-cccc-dddddddddddd' });
+  assert.notEqual(a, b, 'two jobs, same grade, same minute: different names');
+  assert.equal(a, 'C4061H5-G7-Y1905-261110-J5165a226.zip');
+  assert.equal(b, 'C4061H5-G7-Y1905-261110-Jf0360c37.zip');
+  // Without a job identity the name is byte-identical to the
+  // pre-2.9.5 form.
+  assert.equal(submissionZipName(base), 'C4061H5-G7-Y1905-261110.zip');
+  assert.equal(submissionZipName({ jobId: '5165a226-rest' }), 'J5165a226.zip',
+    'the job segment alone still names the file');
+});
+
+await test('row opening (2.9.5): a name added to the removal list after the check leaves the displayed opening', () => {
+  // The row stores the opening raw and scrubs at render with
+  // the list as it stands then: the same stored opening,
+  // rendered before and after the name is added, differs by
+  // exactly that name.
+  const storedOpening = 'Lee Park opens the talk about steam ejectors';
+  assert.equal(scrubMetadata(storedOpening, parseScrubWords('')),
+    'Lee Park opens the talk about steam ejectors');
+  assert.equal(scrubMetadata(storedOpening, parseScrubWords('Lee Park')),
+    'opens the talk about steam ejectors');
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('scrubMetadata(checked.opening, scrubWords())'),
+    'the row cell scrubs the stored opening at render');
+  assert.ok(!main.includes("opening: opening ? scrubMetadata(opening, scrubWords()) : ''"),
+    'the check no longer stores a scrubbed-once opening');
+  assert.ok(main.includes('for (const key of rowCheckedInfo.keys()) paintRowCell(key);'),
+    'editing the removal list repaints the checked rows in place');
+});
+
+await test('chain binding (2.9.5): the binding link binds the package and the as-sent transcript; the stored chain is untouched', async () => {
+  const hashes = chainChunks(['first chunk text', 'second chunk text', 'third chunk text']);
+  const state = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  const driver = startChainSolver(state, { createWorker: null, onLink: () => {} });
+  hashes.forEach((h, i) => driver.feed(i, h));
+  const proof = await chainWhenComplete(state, hashes.length, 10);
+  driver.stop();
+  const transcriptSha = nodeSha256('[00:00] first chunk text, scrubbed');
+  const pkg = 'hw3 v2';
+  const nonce = await solveChainBinding(state, transcriptSha, pkg);
+  assert.ok(nonce != null, 'the binding link solves over a completed chain');
+  // Reference verification, recomputed from the seed layout
+  // alone (node crypto, not the module under test): the seed is
+  // the chain-link construction at index = chunk count, with
+  // the transcript hash in the chunk-hash place, the final
+  // chunk digest as prev, and the package label appended.
+  const finalDigest = chainFinalDigest(state);
+  const refDigest = (tSha, p) => createHash('sha256')
+    .update('chain:' + SHA_A + ':run-1:3:' + tSha + ':' + finalDigest + ':' + p + ':' + nonce, 'utf8')
+    .digest();
+  assert.ok(leadingZeroBits(refDigest(transcriptSha, pkg)) >= CHAIN_BITS_TEST,
+    'the bound digest meets the chain difficulty under the reference recomputation');
+  assert.equal(digestHex(refDigest(transcriptSha, pkg)),
+    digestHex(chainBindingDigest(SHA_A, 'run-1', 3, transcriptSha, finalDigest, pkg, nonce)),
+    'the module digest and the reference digest agree');
+  assert.equal(chainBindingSeed(SHA_A, 'run-1', 3, transcriptSha, finalDigest, pkg),
+    'chain:' + SHA_A + ':run-1:3:' + transcriptSha + ':' + finalDigest + ':' + pkg);
+  // Changing either bound input changes the digest the nonce
+  // produces, so the same nonce does not verify for another
+  // package or another transcript.
+  assert.notEqual(digestHex(refDigest(transcriptSha, 'hw4 v1')),
+    digestHex(refDigest(transcriptSha, pkg)), 'another package, another digest');
+  assert.notEqual(digestHex(refDigest(nodeSha256('a different transcript'), pkg)),
+    digestHex(refDigest(transcriptSha, pkg)), 'another transcript, another digest');
+  // The presented proof gains exactly one nonce; the stored
+  // chunk chain itself is untouched.
+  const presented = { ...proof, nonces: [...proof.nonces, nonce] };
+  assert.equal(presented.count, 3);
+  assert.equal(presented.nonces.length, presented.count + 1);
+  assert.deepEqual(chainProof(state), proof, 'the chain state still holds only the chunk links');
+  assert.equal(state.nonces.length, 3, 'the binding nonce is never adopted into the chain');
+  // No completed chain, no binding.
+  const empty = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  assert.equal(await solveChainBinding(empty, transcriptSha, pkg), null);
+});
+
+await test('wiring (2.9.5): record-state resume, Worker-scoped sketches, per-job extension, binding at send, job-named ZIP', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const cache = readFileSync(new URL('../js/cache.js', import.meta.url), 'utf8');
+  // Fix 1: the run handler resumes from the record, and chunk
+  // writes carry their index.
+  const runAt = main.indexOf("$('runBtn').addEventListener('click'");
+  const runSlice = main.slice(runAt, runAt + 4000);
+  assert.ok(runSlice.includes('const record = await cacheGet(audioSha, VERSIONS.model, VERSIONS.glossary)'),
+    'the run handler re-reads the record before resuming');
+  assert.ok(runSlice.includes('record.complete'), 'a complete record leaves no window to run');
+  assert.ok(main.includes('cachePutChunk(audioSha, chunks.length - 1, item)'),
+    'each chunk is stored under its own index');
+  assert.ok(cache.includes('record.chunks = setCachedChunk(record.chunks, index, item)'),
+    'the store writes chunks by index');
+  // Fix 2: sketches record and match on the Worker.
+  assert.ok(main.includes('worker: cfg.worker || \'\''),
+    'the sent sketch records the Worker the send went to');
+  assert.ok(cache.includes('worker: worker || \'\''),
+    'the store keeps the Worker address with the sketch');
+  // Fix 4: the graded extension is addressed by job.
+  assert.ok(main.includes("entry.job_id || res.data.result.job_id || ''"),
+    'the extension names the graded job');
+  assert.ok(cache.includes('extendSketchExpiryForJob(record.sent_sketches, jobId, expiresAt)'),
+    'the store extends only that job’s sketch');
+  // Fix 7 (page half): the binding link is solved at send and
+  // appended to the presented nonces.
+  assert.ok(main.includes('solveChainBinding(chainState, transcriptSha, cfg.pkg)'),
+    'the send solves the binding link over the as-sent transcript hash and package');
+  assert.ok(main.includes('nonces: [...powChain.nonces, bindingNonce]'),
+    'the binding nonce rides as one extra presented nonce');
+  assert.ok(!main.includes('cachePutChainLink(sha, index, bindingNonce'),
+    'the binding nonce is never written into the stored chain');
+  // Fix 6: the ZIP name is built with the job identity.
+  assert.ok(main.includes('jobId: entry.job_id || liveBundle.job_id || \'\''),
+    'the ZIP name takes the job id from the entry or the bundle');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');

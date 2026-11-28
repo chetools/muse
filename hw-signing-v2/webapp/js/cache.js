@@ -28,7 +28,7 @@
 // All database access is lazy (inside the functions), so importing
 // this module outside a browser is harmless.
 
-import { cacheHit, resetStaleRecord, toCachedChunk, recordingFirstWords, mintRunId, liveSketches } from './cachekey.js';
+import { cacheHit, resetStaleRecord, recordingFirstWords, mintRunId, liveSketches, sketchesForWorker, extendSketchExpiryForJob, setCachedChunk } from './cachekey.js';
 
 export const CACHE_DB_NAME = 'hw-signing-v2';
 export const CACHE_STORE = 'recordings';
@@ -132,13 +132,17 @@ export async function cacheInit(audioSha256, { model, glossary, wavBlob, duratio
   });
 }
 
-// Append one completed chunk (pipeline item shape: {start, end, raw,
-// corrected}). Chunks are appended in transcription order.
-export async function cachePutChunk(audioSha256, item) {
+// Store one completed chunk (pipeline item shape: {start, end,
+// raw, corrected}) at its chunk index. The write is keyed by
+// index (2.9.5, setCachedChunk in cachekey.js): chunks arrive in
+// transcription order, and re-writing an index — a window run
+// again after an interruption, or a whole run repeated —
+// replaces that chunk instead of appending a second copy.
+export async function cachePutChunk(audioSha256, index, item) {
   await withStore('readwrite', async (store) => {
     const record = await requestToPromise(store.get(audioSha256));
     if (!record) return;
-    record.chunks.push(toCachedChunk(item));
+    record.chunks = setCachedChunk(record.chunks, index, item);
     store.put(record);
   });
 }
@@ -226,10 +230,16 @@ export async function cacheList() {
 // job (a duplicate response creates none) — so a near-duplicate
 // refusal can name and highlight that job's row in the list
 // (entryForSentSketch in jobs.js). Sketches stored before 2.9.4
-// carry none of these and match no entry.
+// carry none of these and match no entry. Since 2.9.5 a sketch
+// also carries the Worker address the send went to, and the
+// near-duplicate check considers only sketches recorded for the
+// Worker in the current link (sketchesForWorker in cachekey.js):
+// a send to one grading service never refused a first send to
+// another. Sketches stored before 2.9.5 carry no Worker address
+// and never match; they expire on their own horizons.
 
 // Store the sketch of a transcript just sent for `pkg`.
-export async function cacheAddSentSketch(audioSha256, { pkg, sketch, expires_at, job_id, retrieval_code, created_at }) {
+export async function cacheAddSentSketch(audioSha256, { pkg, sketch, expires_at, job_id, retrieval_code, created_at, worker }) {
   if (!audioSha256 || !sketch) return;
   await withStore('readwrite', async (store) => {
     const record = await requestToPromise(store.get(audioSha256));
@@ -238,39 +248,42 @@ export async function cacheAddSentSketch(audioSha256, { pkg, sketch, expires_at,
     live.push({
       pkg, count: sketch.count, words: sketch.words, expires_at: expires_at || '',
       job_id: job_id || '', retrieval_code: retrieval_code || '',
-      created_at: created_at || '',
+      created_at: created_at || '', worker: worker || '',
     });
     record.sent_sketches = live;
     store.put(record);
   });
 }
 
-// The live sketches stored for `pkg` on this recording.
-export async function cacheSentSketches(audioSha256, pkg) {
+// The live sketches stored for `pkg` on this recording that were
+// sent to `worker` — the only sketches a send to that Worker is
+// checked against (2.9.5).
+export async function cacheSentSketches(audioSha256, pkg, worker) {
   if (!audioSha256) return [];
   const record = await withStore('readonly', (store) =>
     requestToPromise(store.get(audioSha256)));
   if (!record) return [];
-  return liveSketches(record.sent_sketches).filter((s) => s.pkg === pkg);
+  return sketchesForWorker(record.sent_sketches, pkg, worker);
 }
 
-// Extend the expiry of this recording's sketches for `pkg` to
-// `expiresAt` where that is later than what is stored — called
-// when a job for the recording is seen graded, whose horizon
-// (180 days) replaces the ungraded one (7 days).
-export async function cacheExtendSketchExpiry(audioSha256, pkg, expiresAt) {
+// Extend the expiry of the one sketch belonging to job `jobId`
+// to `expiresAt` where that is later than what is stored —
+// called when that job is seen graded, whose horizon (180 days)
+// replaces the ungraded one (7 days). Before 2.9.5 every sketch
+// for the recording and package was extended; now only the
+// graded job's own sketch is (extendSketchExpiryForJob in
+// cachekey.js).
+export async function cacheExtendSketchExpiry(audioSha256, jobId, expiresAt) {
   if (!audioSha256 || !expiresAt) return;
   await withStore('readwrite', async (store) => {
     const record = await requestToPromise(store.get(audioSha256));
     if (!record || !Array.isArray(record.sent_sketches)) return;
-    let dirty = false;
-    for (const s of record.sent_sketches) {
-      if (s.pkg === pkg && String(expiresAt) > String(s.expires_at || '')) {
-        s.expires_at = expiresAt;
-        dirty = true;
-      }
+    const { sketches, changed } =
+      extendSketchExpiryForJob(record.sent_sketches, jobId, expiresAt);
+    if (changed) {
+      record.sent_sketches = sketches;
+      store.put(record);
     }
-    if (dirty) store.put(record);
   });
 }
 

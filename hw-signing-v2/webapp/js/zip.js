@@ -189,7 +189,7 @@ export const ZIP_ENTRY_AUDIO = 'submission-audio.wav';
 // The name the submission ZIP is downloaded under (2.4.4): distinct
 // per job, so two downloads in one folder cannot be confused when the
 // student picks a file for Canvas. Form:
-//   C<course number>H<homework number>-G<total grade>-Y<HHMM>-<YYMMDD>.zip
+//   C<course number>H<homework number>-G<total grade>-Y<HHMM>-<YYMMDD>[-J<job>].zip
 // e.g. C4061H5-G7-Y1905-261110.zip — course 4061, homework 5, grade
 // 7 of 10 (completeness + accuracy), YouTube link checked at 19:05
 // local time on 2026-11-10. Only the course/homework numbers are
@@ -200,6 +200,13 @@ export const ZIP_ENTRY_AUDIO = 'submission-audio.wav';
 // download file name: the ZIP's bytes and its two entry names are
 // unchanged, and any segment whose data is missing is omitted, with
 // SUBMISSION_ZIP_NAME as the fallback when nothing is known.
+// The J segment (2.9.5) is 'J' plus the first 8 characters of the
+// job's identifier, appended after every segment the name already
+// carried: two different jobs with the same grade total whose ZIPs
+// were generated in the same minute previously downloaded under
+// one identical name, so a same-named earlier ZIP could be
+// uploaded to Canvas in place of the intended one with nothing in
+// the name to reveal the substitution.
 export function submissionZipName(fields) {
   const f = fields || {};
   const digits = (s) => {
@@ -228,5 +235,6 @@ export function submissionZipName(fields) {
       '-' + pad(when.getFullYear() % 100, 2) +
       pad(when.getMonth() + 1, 2) + pad(when.getDate(), 2));
   }
+  if (f.jobId) parts.push('J' + String(f.jobId).slice(0, 8));
   return parts.length ? parts.join('-') + '.zip' : SUBMISSION_ZIP_NAME;
 }
