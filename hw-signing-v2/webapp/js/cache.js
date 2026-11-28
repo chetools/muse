@@ -220,16 +220,26 @@ export async function cacheList() {
 // sketch.js), stored in the recording's record, never in
 // localStorage. The expiry is the sending job's Worker expiry
 // (7 days ungraded, 180 days once graded), extended when the job
-// is later seen graded (cacheExtendSketchExpiry).
+// is later seen graded (cacheExtendSketchExpiry). Since 2.9.4 a
+// sketch also carries the sending job's identity — job_id,
+// created_at, and the retrieval code when the send created the
+// job (a duplicate response creates none) — so a near-duplicate
+// refusal can name and highlight that job's row in the list
+// (entryForSentSketch in jobs.js). Sketches stored before 2.9.4
+// carry none of these and match no entry.
 
 // Store the sketch of a transcript just sent for `pkg`.
-export async function cacheAddSentSketch(audioSha256, { pkg, sketch, expires_at }) {
+export async function cacheAddSentSketch(audioSha256, { pkg, sketch, expires_at, job_id, retrieval_code, created_at }) {
   if (!audioSha256 || !sketch) return;
   await withStore('readwrite', async (store) => {
     const record = await requestToPromise(store.get(audioSha256));
     if (!record) return;
     const live = liveSketches(record.sent_sketches);
-    live.push({ pkg, count: sketch.count, words: sketch.words, expires_at: expires_at || '' });
+    live.push({
+      pkg, count: sketch.count, words: sketch.words, expires_at: expires_at || '',
+      job_id: job_id || '', retrieval_code: retrieval_code || '',
+      created_at: created_at || '',
+    });
     record.sent_sketches = live;
     store.put(record);
   });
