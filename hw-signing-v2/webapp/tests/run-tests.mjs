@@ -12,8 +12,26 @@ import { parseConfig, buildConfigLink, normaliseWorkerBase, VERSION } from '../j
 import { sha256Hex } from '../js/hash.js';
 import {
   parseScrubWords, scrubText, scrubChunks, scrubMetadata,
-  canonicalTranscript, legacyCanonicalTranscript, findSuspects, formatDuration,
+  canonicalTranscript, legacyCanonicalTranscript, formatDuration,
+  entryAppearances, scrubTextSelective, scrubChunksSelective, PICKER_THRESHOLD,
+  removalSegments,
 } from '../js/transcript.js';
+import { sha256Bytes, leadingZeroBits } from '../js/sha256sync.js';
+import {
+  SCRUB_LIST_KEY, PICKER_SELECTIONS_KEY,
+  loadScrubList, saveScrubList,
+  loadPickerSelections, savePickerSelections, dropPickerSelections,
+} from '../js/persist.js';
+import {
+  chainLinkSeed, chainLinkDigest, chainMeets, digestHex, CHAIN_GENESIS,
+  POW_CHAIN_FALLBACK_BITS,
+} from '../js/pow.js';
+import {
+  createChainState, chainAddChunk, chainTryAdoptNonce, chainSolvedCount,
+  chainNextUnsolved, chainComplete, chainProof, chainFinalDigest,
+  chainWhenComplete, solveChainOnMainThread, startChainSolver,
+} from '../js/chain.js';
+import { normaliseWords, buildSketch, buildWordCounts, addedWords, ADDED_WORDS_THRESHOLD } from '../js/sketch.js';
 import {
   VERSIONS, FINGERPRINT_FILE_NAME, assemblePackage, parsePackageVerification,
   chunksFromCanonical, formatTranscriptTimestamp,
@@ -23,20 +41,23 @@ import {
   isMp4FamilyFile, tier2BlockReason, webCodecsCodecString,
   decoderSpecificInfo, planesToChannels, demuxMp4Audio, decodeMp4WithWebCodecs,
 } from '../js/media-mp4.js';
-import { buildVocabulary } from '../js/vocab.js';
-import { PAIRS } from '../chemescribe-base/corrections.js';
-import { cacheKey, cacheHit, resetStaleRecord, toCachedChunk, fromCachedChunk, recordingFirstWords } from '../js/cachekey.js';
+import { cacheKey, cacheHit, resetStaleRecord, toCachedChunk, fromCachedChunk, recordingFirstWords, mintRunId, liveSketches } from '../js/cachekey.js';
 import { crc32, crc32Async, buildZipBytes, buildZipBytesAsync, ZIP_DOS_DATE, ZIP_DOS_TIME, submissionZipName } from '../js/zip.js';
 import {
   RETRIEVAL_CODE_RE, parseYouTubeVideoId, canonicalWatchUrl,
   validateJobPayload, buildJobPayload,
-  loadJobEntries, addJobEntry, removeJobEntry, pruneExpiredEntries,
+  loadJobEntries, saveJobEntries, addJobEntry, removeJobEntry, pruneExpiredEntries,
   submitJob, fetchJobStatus, finalizeJob,
   bundleChromaprintSha, verifyFingerprintContents,
-  duplicateJobEntry, collapseSameJobEntries,
+  collapseSameJobEntries,
   generateRetrievalToken, RECOVERY_TOKEN_LENGTH, entryPollable,
 } from '../js/jobs.js';
 import { encodeRawFingerprint, decodeRawFingerprint } from '../js/fingerprint.js';
+import {
+  createYouTubeApiLoader, previewErrorMessage,
+  YT_API_URL, YT_API_TIMEOUT_MS,
+  PREVIEW_LOAD_MESSAGE, PREVIEW_EMBED_MESSAGE, PREVIEW_UNAVAILABLE_MESSAGE,
+} from '../js/ytapi.js';
 
 let passed = 0, failed = 0, skipped = 0;
 async function test(name, fn) {
@@ -182,31 +203,6 @@ await test('checksum: matches an independent Node recomputation', async () => {
 await test('duration format: seconds, SI symbol, one decimal', () => {
   assert.equal(formatDuration(754.04), '754.0 s');
   assert.equal(formatDuration(58), '58.0 s');
-});
-
-/* ---------------- suspects ---------------- */
-
-await test('suspects: mid-sentence unknown capitalised word and email flagged', () => {
-  const { vocab, wordlist } = buildVocabulary();
-  const sc = [{ start: 0, text: 'The gauge was checked by Zqxjk before the run started' },
-              { start: 25, text: 'Send it to someone at a.b@example.com please' }];
-  const found = findSuspects(sc, vocab, wordlist);
-  const words = found.map((f) => f.word);
-  assert.ok(words.includes('Zqxjk'), JSON.stringify(found));
-  assert.ok(words.some((w) => w.includes('@')));
-});
-
-await test('suspects: sentence-initial capitals and known words not flagged', () => {
-  const { vocab, wordlist } = buildVocabulary();
-  let glossaryWord = null;
-  for (const p of PAIRS) {
-    const w = String(p.term).split(/\s+/).find((x) => /^[A-Z][a-z]{3,}$/.test(x));
-    if (w && vocab.has(w.toLowerCase())) { glossaryWord = w; break; }
-  }
-  assert.ok(glossaryWord, 'fixture needs a capitalised glossary word');
-  const sc = [{ start: 0, text: 'Reflux matters here. The value follows ' + glossaryWord + ' behaviour however it is measured' }];
-  const found = findSuspects(sc, vocab, wordlist);
-  assert.deepEqual(found, [], JSON.stringify(found));
 });
 
 /* ---------------- WAV ---------------- */
@@ -508,7 +504,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.7.0');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.3');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -775,18 +771,14 @@ await test('job calls: finalize sends NO youtube fields; an already-final 409 is
   assert.ok(!('youtube_token' in seen[0].body) &&
     !('youtube_video_id' in seen[0].body) &&
     !('youtube_checked_at' in seen[0].body), 'no youtube fields are sent');
-  // An already-final response for this same job is success: the
-  // caller proceeds to fetch status and package.
-  const mockAlready = async () => ({ ok: false, status: 409, json: async () => ({ error: 'job already final' }) });
-  const again = await finalizeJob('https://g.example.workers.dev',
-    { pkg: 'hw3 v2', retrieval_code: 'code1234' }, mockAlready);
-  assert.equal(again.ok, true);
-  assert.equal(again.already_final, true);
-  // A different 409 — another job already final for the recording
-  // — still throws with the Worker's message.
-  const mock409 = async () => ({ ok: false, status: 409, json: async () => ({ error: 'a final job already exists for this recording' }) });
+  // 2.8.0: finalize is idempotent at the Worker (2.9.0 removed
+  // the one-final rule), so there is no "already final" success
+  // response to recognise: a repeat finalize returns the ordinary
+  // ok (mockOk above covers it), and any error response — a 409
+  // included — throws with the Worker's message.
+  const mock409 = async () => ({ ok: false, status: 409, json: async () => ({ error: 'job already final' }) });
   await assert.rejects(() => finalizeJob('https://g.example.workers.dev', payload, mock409),
-    /a final job already exists/);
+    /job already final/);
 });
 
 /* ---------------- Chromaprint base64 + duplicate responses (2.6.0) ---------------- */
@@ -839,7 +831,7 @@ await test('job calls: submit returns a duplicate response instead of throwing',
   const queued = async () => ({
     ok: true, status: 200, json: async () => ({
       duplicate: true, job_id: 'job-old', created_at: 't0', expires_at: 't1',
-      pkg: 'hw3 v2', status: 'queued', queue_ahead: 2, alias_created: true,
+      pkg: 'hw3 v2', status: 'queued', queue_ahead: 2,
     }),
   });
   const out = await submitJob('https://g.example.workers.dev', buildJobPayload(jobState), queued);
@@ -849,7 +841,7 @@ await test('job calls: submit returns a duplicate response instead of throwing',
   const ready = async () => ({
     ok: true, status: 200, json: async () => ({
       duplicate: true, job_id: 'job-old', created_at: 't0', expires_at: 't1',
-      pkg: 'hw3 v2', status: 'ready', result: readyDupBundle, alias_created: true,
+      pkg: 'hw3 v2', status: 'ready', result: readyDupBundle,
     }),
   });
   const outReady = await submitJob('https://g.example.workers.dev', buildJobPayload(jobState), ready);
@@ -857,79 +849,19 @@ await test('job calls: submit returns a duplicate response instead of throwing',
   assert.deepEqual(outReady.result, readyDupBundle);
 });
 
-await test('duplicate entry: alias stored under the submitted code; finalised flag is the submitted one (2.7.0)', () => {
-  const submitted = {
-    pkg: 'hw3 v2', course: 'CHE3025', asg: 'HW3',
-    retrieval_code: 'newcode99', finalised: false,
-    youtube_link: '', youtube_title: '', youtube_checked_at: '',
-  };
-  const finalisedSubmitted = {
-    ...submitted, finalised: true,
-    youtube_link: 'https://www.youtube.com/watch?v=abc123XYZ_-',
-    youtube_title: 'T', youtube_checked_at: '2026-11-10T09:00:00.000Z',
-  };
-  // A submission from a browser that finalised: the entry carries
-  // finalised true, under the submitted code, with its kept link.
-  const finalEntry = duplicateJobEntry({
-    duplicate: true, job_id: 'job-old', created_at: 't0', expires_at: 't1',
-    pkg: 'hw3 v2', status: 'ready', result: readyDupBundle, alias_created: true,
-  }, finalisedSubmitted);
-  assert.equal(finalEntry.retrieval_code, 'newcode99');
-  assert.equal(finalEntry.finalised, true);
-  assert.ok(!('kind' in finalEntry), 'the entry carries no kind');
-  assert.equal(finalEntry.youtube_link, 'https://www.youtube.com/watch?v=abc123XYZ_-');
-  assert.equal(finalEntry.youtube_title, 'T');
-  assert.equal(finalEntry.created_at, 't0');
-  // A plain submission (the only kind the page now sends): the
-  // entry is not finalised and keeps no link, whatever the
-  // existing job's bundle says — kindFromResultBundle is gone.
-  const plainEntry = duplicateJobEntry({
-    duplicate: true, job_id: 'job-old', created_at: 't0', expires_at: 't1',
-    pkg: 'hw3 v2', status: 'ready', result: readyDupBundle, alias_created: true,
-  }, submitted);
-  assert.equal(plainEntry.finalised, false);
-  assert.equal(plainEntry.youtube_link, '');
-  // Queued job: the submitted flag stands.
-  const queuedEntry = duplicateJobEntry({
-    duplicate: true, job_id: 'job-old', created_at: 't0', expires_at: 't1',
-    pkg: 'hw3 v2', status: 'queued', queue_ahead: 1, alias_created: true,
-  }, submitted);
-  assert.equal(queuedEntry.finalised, false);
-  // Stored under the submitted code in localStorage.
-  const store = fakeStorage();
-  addJobEntry(finalEntry, store);
-  const entries = loadJobEntries(store);
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].retrieval_code, 'newcode99');
-  assert.equal(entries[0].finalised, true);
-});
-
-await test('duplicate entry: alias_created false stores nothing', () => {
-  const submitted = {
-    pkg: 'hw3 v2', course: 'CHE3025', asg: 'HW3',
-    retrieval_code: 'takencode1', finalised: false,
-    youtube_link: '', youtube_title: '', youtube_checked_at: '',
-  };
-  assert.equal(duplicateJobEntry({
-    duplicate: true, job_id: 'job-old', created_at: 't0', expires_at: 't1',
-    pkg: 'hw3 v2', status: 'ready', result: readyDupBundle, alias_created: false,
-  }, submitted), null);
-  assert.equal(duplicateJobEntry(null, submitted), null);
-  assert.equal(duplicateJobEntry({ duplicate: false }, submitted), null);
-});
-
-await test('duplicate entry: the alias entry carries the existing job_id (2.5.3)', () => {
-  const submitted = {
-    pkg: 'hw3 v2', course: 'CHE3025', asg: 'HW3',
-    retrieval_code: 'newcode99', finalised: true,
-    youtube_link: 'https://www.youtube.com/watch?v=abc123XYZ_-',
-    youtube_title: 'T', youtube_checked_at: '2026-11-10T09:00:00.000Z',
-  };
-  const entry = duplicateJobEntry({
-    duplicate: true, job_id: 'job-old', created_at: 't0', expires_at: 't1',
-    pkg: 'hw3 v2', status: 'ready', result: readyDupBundle, alias_created: true,
-  }, submitted);
-  assert.equal(entry.job_id, 'job-old');
+await test('duplicate responses (2.9.0): no entry is built — the Worker creates no alias', () => {
+  // The pre-2.8.0 duplicateJobEntry expected an alias_created
+  // field the Worker has not sent since 2.8.0; webapp 2.8.0
+  // removes it, and the submit path stores nothing for a
+  // duplicate (the status line carries the state instead).
+  const jobs = readFileSync(new URL('../js/jobs.js', import.meta.url), 'utf8');
+  assert.ok(!jobs.includes('export function duplicateJobEntry'),
+    'duplicateJobEntry is removed from jobs.js');
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(!main.includes('duplicateJobEntry'),
+    'main.js no longer references duplicateJobEntry');
+  assert.ok(main.includes('Already sent — this exact version'),
+    'the duplicate branch answers in plain language in the status line');
 });
 
 /* ---------------- one row per underlying job (2.5.3) ---------------- */
@@ -1009,8 +941,7 @@ await test('wiring: fingerprint computed after normalisation; duplicate handled 
   assert.ok(main.includes('refreshFingerprint()'), 'fingerprint computed after normalisation');
   assert.ok(main.includes('chromaprint,'), 'payload carries the fingerprint');
   assert.ok(main.includes('if (res.duplicate)'), 'submit branches on a duplicate response');
-  assert.ok(main.includes('duplicateJobEntry(res,'), 'alias entry built from the duplicate response');
-  assert.ok(main.includes('duplicateStatusText(res)'), 'grade/queue shown when no alias was created');
+  assert.ok(main.includes('duplicateStatusText(res)'), 'grade/queue state shown in the status line for a duplicate');
   assert.ok(!main.includes('kindFromResultBundle'),
     'no bundle-derived kind correction remains (2.7.0)');
   // No 'dedup' text anywhere in the page wiring (the one former
@@ -1108,6 +1039,68 @@ await test('job entries: an old entry with kind final loads as finalised (2.7.0 
   assert.ok(!('kind' in entries[0]), 'the loaded entry carries no kind');
 });
 
+/* ---------------- early YouTube link entry (2.9.1) ----------------
+ * The waiting row's rule, exercised at the storage seam the row
+ * itself uses: the row parses what the student types with
+ * parseYouTubeVideoId (the same parsing the Generate ZIP flow
+ * starts from) and, for a readable address, keeps the canonical
+ * watch form with the entry through the jobs store
+ * (persistRowLink in main.js is a load/modify/save over these
+ * functions); for anything else it keeps nothing.
+ */
+
+await test('early link (2.9.1): a link kept while the job waits survives a reload, and is the link read when the grade arrives', () => {
+  const store = fakeStorage();
+  addJobEntry({
+    worker: 'https://hw.example.workers.dev', pkg: 'hw3 v2',
+    course: 'CHE 3025', asg: 'HW3', retrieval_code: 'code1234',
+    job_id: 'job-1', finalised: false,
+    youtube_link: '', youtube_title: '', youtube_checked_at: '',
+    created_at: '2026-11-28T10:00:00.000Z',
+    expires_at: '2026-12-05T10:00:00.000Z',
+  }, store);
+  // While the job waits, the student pastes a short address: it
+  // parses, and the canonical watch form is kept with the entry.
+  const id = parseYouTubeVideoId('https://youtu.be/abc123XYZ_-');
+  assert.equal(id, 'abc123XYZ_-');
+  const entries = loadJobEntries(store);
+  entries[0].youtube_link = canonicalWatchUrl(id);
+  saveJobEntries(entries, store);
+  // A reload (a fresh load from the same store) keeps the link
+  // standing with the entry.
+  const back = loadJobEntries(store);
+  assert.equal(back.length, 1);
+  assert.equal(back[0].youtube_link,
+    'https://www.youtube.com/watch?v=abc123XYZ_-');
+  // The status now reports ready: the row's standing link — the
+  // draft, else the kept entry link — is this link, and the
+  // Generate ZIP flow parses it to the same video.
+  assert.equal(parseYouTubeVideoId(back[0].youtube_link), 'abc123XYZ_-');
+});
+
+await test('early link (2.9.1): an address that does not read as a YouTube link is not storable as one', () => {
+  // The parse the waiting row applies as the student types: each
+  // of these reads as no video, so the row keeps nothing for it.
+  for (const bad of [
+    'https://example.com/watch?v=abc123XYZ_-',
+    'https://www.youtube.com/watch?v=short',
+    'https://www.youtube.com/',
+    'not a link',
+    '',
+  ]) {
+    assert.equal(parseYouTubeVideoId(bad), null, JSON.stringify(bad));
+  }
+  // Every form the finalise path accepts is accepted early too.
+  for (const good of [
+    'https://www.youtube.com/watch?v=abc123XYZ_-',
+    'https://youtu.be/abc123XYZ_-',
+    'https://www.youtube.com/shorts/abc123XYZ_-',
+    'https://studio.youtube.com/video/abc123XYZ_-/edit',
+  ]) {
+    assert.equal(parseYouTubeVideoId(good), 'abc123XYZ_-', good);
+  }
+});
+
 /* ---------------- push removal + service-worker tombstone (2.7.0) ---------------- */
 
 await test('push: js/push.js is deleted and sw.js is a tombstone', () => {
@@ -1128,7 +1121,8 @@ await test('push: js/push.js is deleted and sw.js is a tombstone', () => {
 
 await test('wiring: identifier confirmation gates the job submit button', () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  assert.ok(main.includes('cfg.ph && transcriptionComplete'),
+  assert.ok(main.includes('const linked = !!(cfg.worker && cfg.pkg && cfg.ph);') &&
+            main.includes('const base = linked && transcriptionComplete;'),
     'submit gating needs the package and a finished transcription');
   assert.ok(main.includes("cacheGet(audioSha, VERSIONS.model, VERSIONS.glossary)"),
     'cache is checked after fingerprinting');
@@ -1157,8 +1151,8 @@ await test('wiring: the section-7 critique keeps its line breaks', () => {
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(index.includes('<title>Graded feedback on practice recordings for Canvas submission</title>'),
     'page title is the current one');
-  assert.ok(index.includes('The recording never leaves this page'),
-    'page description is the current one');
+  assert.ok(!index.includes('The recording never leaves this page'),
+    'the intro paragraph under the title is removed (2.9.0, teacher’s direction)');
 });
 
 await test('wiring: the model loads automatically on page open (2.6.4)', () => {
@@ -1183,11 +1177,15 @@ await test('wiring: no model section; the load is a progress bar, then nothing (
   assert.ok(main.includes("'Model did not load. Check the connection and try again.'"),
     'a failed load states one line beside the retry');
   assert.ok(index.includes('<h2>1. The recording file</h2>')
-    && index.includes('<h2>6. Your grading jobs</h2>'),
-    'the remaining sections are renumbered 1 to 6');
-  assert.ok(index.includes('after your removals in step 2')
-    && index.includes('to the list in step 2'),
-    'cross-references point at the renumbered removal step');
+    && index.includes('<h2>5. Your grading jobs</h2>'),
+    'the remaining sections are renumbered 1 to 5');
+  // The one cross-reference to the removal step ("after your
+  // removals in step 2") stood in the intro paragraph deleted
+  // in 2.9.0; the absence assertion in the chain-era wiring
+  // below covers the paragraph, so no cross-reference remains
+  // to point anywhere.
+  assert.ok(!index.includes('Possible identifiers') && !index.includes('suspectsBox'),
+    'the possible-identifiers section is gone (2.8.1)');
 });
 
 await test('wiring: the page carries no unnecessary explanations (2.6.20)', () => {
@@ -1217,8 +1215,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.7.0');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.7.0');
+  assert.equal(VERSION, '2.9.3');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.3');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -1980,8 +1978,8 @@ await test('wiring: section 7 redesign — table rows, details row, compact revi
     'the older caption wording is gone');
   assert.ok(main.includes("zipBtn.textContent = 'Generate ZIP'"),
     'a readable link produces the Generate ZIP button');
-  assert.ok(rowFn.includes("clearBtn.textContent = '×'"),
-    'a populated field carries the × clear control');
+  assert.ok(main.includes("clearBtn.textContent = '×'"),
+    'a populated field carries the × clear control (built by buildLinkField since 2.9.1)');
 });
 await test('wiring: no recovery-code control anywhere on the page (2.6.11)', () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
@@ -2024,6 +2022,159 @@ await test('wiring: a link added or replaced in a row plays at once (2.6.20)', (
     'the takeover fires on a change of video, not on every keystroke');
 });
 
+/* ---------------- YouTube API load + preview failures (2.9.2) ---------------- */
+
+// A fake loader environment: the test drives the ready
+// callback, the script error and the clock by hand.
+function fakeYtEnv() {
+  const timers = new Map();
+  let nextId = 1;
+  const env = {
+    ytValue: undefined,
+    readyFn: null,
+    scriptCalls: [],
+    lastTimerMs: null,
+    yt() { return env.ytValue; },
+    onReady(fn) { env.readyFn = fn; },
+    addScript(src, onerror) { env.scriptCalls.push({ src, onerror }); },
+    setTimeout(fn, ms) { const id = nextId++; timers.set(id, fn); env.lastTimerMs = ms; return id; },
+    clearTimeout(id) { timers.delete(id); },
+    fireTimers() { const due = [...timers.values()]; timers.clear(); for (const fn of due) fn(); },
+    timerCount() { return timers.size; },
+    becomeReady(yt) { env.ytValue = yt; if (env.readyFn) env.readyFn(); },
+  };
+  return env;
+}
+const FAKE_YT = { Player: function () {} };
+
+await test('ytapi (2.9.2): a script that never becomes ready times out, and the next attempt retries from scratch', async () => {
+  const env = fakeYtEnv();
+  const load = createYouTubeApiLoader(env);
+  const first = load();
+  assert.equal(env.scriptCalls.length, 1, 'the first attempt appends the script');
+  assert.equal(env.scriptCalls[0].src, YT_API_URL);
+  assert.equal(env.lastTimerMs, YT_API_TIMEOUT_MS, 'the load carries the stated timeout');
+  assert.equal(YT_API_TIMEOUT_MS, 10_000, 'the timeout is 10 s');
+  const watched = assert.rejects(first, /could not be loaded/);
+  env.fireTimers();   // the timeout fires; the API never announced itself
+  await watched;
+  const second = load();
+  assert.equal(env.scriptCalls.length, 2,
+    'the failed load is forgotten — the retry appends the script again');
+  env.becomeReady(FAKE_YT);
+  assert.equal(await second, FAKE_YT, 'the retry succeeds once the API arrives');
+});
+
+await test('ytapi (2.9.2): a script error rejects, and the next attempt retries from scratch', async () => {
+  const env = fakeYtEnv();
+  const load = createYouTubeApiLoader(env);
+  const first = load();
+  const watched = assert.rejects(first, /could not be loaded/);
+  env.scriptCalls[0].onerror();
+  await watched;
+  assert.equal(env.timerCount(), 0, 'the timeout is cleared with the failure');
+  const second = load();
+  assert.equal(env.scriptCalls.length, 2,
+    'the errored load is forgotten — the retry appends the script again');
+  env.becomeReady(FAKE_YT);
+  assert.equal(await second, FAKE_YT, 'the retry succeeds once the API arrives');
+});
+
+await test('ytapi (2.9.2): concurrent loads share one script; an already-loaded API resolves at once', async () => {
+  const env = fakeYtEnv();
+  const load = createYouTubeApiLoader(env);
+  const a = load();
+  const b = load();
+  assert.equal(a, b, 'one in-flight load is shared');
+  assert.equal(env.scriptCalls.length, 1, 'the script is appended once');
+  env.becomeReady(FAKE_YT);
+  assert.equal(await a, FAKE_YT);
+  assert.equal(await load(), FAKE_YT, 'a loaded API resolves without a new script');
+  assert.equal(env.scriptCalls.length, 1);
+});
+
+await test('ytapi (2.9.2): player error numbers map to the plain preview lines', () => {
+  assert.equal(previewErrorMessage(101), PREVIEW_EMBED_MESSAGE,
+    '101 is the embed refusal');
+  assert.equal(previewErrorMessage(150), PREVIEW_EMBED_MESSAGE,
+    '150 is the embed refusal');
+  assert.equal(previewErrorMessage(100), PREVIEW_UNAVAILABLE_MESSAGE,
+    '100 is a video not found or private');
+  assert.equal(previewErrorMessage(2), PREVIEW_LOAD_MESSAGE,
+    'any other error falls back to the could-not-be-loaded line');
+  assert.equal(previewErrorMessage(undefined), PREVIEW_LOAD_MESSAGE,
+    'a missing error number falls back to the could-not-be-loaded line');
+  for (const line of [PREVIEW_LOAD_MESSAGE, PREVIEW_EMBED_MESSAGE, PREVIEW_UNAVAILABLE_MESSAGE]) {
+    assert.ok(line.includes('opens the video on YouTube') || line.includes('opens it on YouTube'),
+      'each line points at the link in the table: ' + line);
+  }
+});
+
+await test('wiring (2.9.2): preview failures surface as plain lines in the area', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes("from './ytapi.js'"),
+    'main.js takes the API loader from ytapi.js');
+  assert.ok(main.includes('const loadYouTubeApi = createYouTubeApiLoader();'),
+    'the page loader is the ytapi loader');
+  assert.ok(!main.includes('ytApiPromise'),
+    'the old cached-forever promise is gone');
+  assert.ok(main.includes('previewShowMessage(PREVIEW_LOAD_MESSAGE)'),
+    'an API load failure puts the could-not-be-loaded line in the preview area');
+  assert.ok(main.includes('onError: (ev) => previewOnPlayerError(ev)'),
+    'the player is created with an error handler');
+  assert.ok(main.includes('previewErrorMessage(ev && ev.data)'),
+    'the handler maps the player error number to its line');
+  assert.ok(main.includes('previewClear();') && main.includes('previewShowMessage(message)'),
+    'the handler clears the player before showing the line, so another row can still load');
+  assert.ok(main.includes('previewShowIdle()'),
+    'clearing the area restores the idle line, never a stale failure line');
+});
+
+await test('wiring (2.9.3): a waiting row previews like a ready row', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('const wireCellPreview = (input) => {'),
+    'one helper wires hover play for a link cell');
+  assert.equal(main.split('wireCellPreview(input);').length - 1, 2,
+    'both the waiting branch and the ready branch wire it');
+  assert.equal(main.split("tdYt.addEventListener('mouseenter'").length - 1, 1,
+    'the hover listener exists once, inside the shared helper');
+  const waiting = main.slice(main.indexOf('} else if (!bundle) {'),
+    main.indexOf('  } else {', main.indexOf('} else if (!bundle) {')));
+  assert.ok(waiting.includes('wireCellPreview(input);'),
+    'the waiting branch wires hover play');
+  assert.ok(waiting.includes('previewOnLinkCommit(key, id);'),
+    'a readable link entered while the job waits plays at once');
+  assert.ok(waiting.includes('previewMaybeClear(key, null);'),
+    'an edit into an unreadable value, and the clear button, clear a preview this row loaded');
+});
+
+await test('wiring (2.9.3): the recording chooser is page-owned', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(index.includes('id="mediaFile"') && index.includes('hidden>'),
+    'the real file input is hidden');
+  assert.ok(index.includes('<button id="mediaChooseBtn">Choose file</button>'),
+    'a page-owned button opens the chooser');
+  assert.ok(index.includes('id="mediaFileName">No file chosen</span>'),
+    'a page-owned label starts at No file chosen');
+  assert.ok(!index.includes('id="mediaStatus">No file chosen.'),
+    'the status line no longer carries the misleading label');
+  assert.ok(main.includes("$('mediaChooseBtn').addEventListener('click', () => $('mediaFile').click());"),
+    'the button drives the real input, whose clear-on-change behaviour stays');
+  assert.ok(main.includes('function paintFileChooser()'),
+    'one painter carries the chooser state');
+  assert.ok(main.includes("'Choose a different file'"),
+    'a loaded recording changes the button');
+  assert.ok(main.includes('scrubMetadata(sourceName, scrubWords())'),
+    'the label shows the name scrubbed the way the source line displays it');
+  const meta = main.slice(main.indexOf('function setAudioMeta()'),
+    main.indexOf('function setAudioMeta()') + 200);
+  assert.ok(meta.includes('paintFileChooser();'),
+    'setAudioMeta repaints the chooser, so load, restore and delete all carry the state');
+  assert.ok(main.split("sourceName = '';").length - 1 >= 2,
+    'the change reset and the loaded-recording delete both clear the source name');
+});
+
 await test('wiring: fingerprint-form ZIP path is wired into the review and download steps (2.6.0)', () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
   assert.ok(main.includes('bundleChromaprintSha(bundle)'),
@@ -2062,20 +2213,22 @@ await test('wiring: a fingerprint failure blocks the send, beside the Send contr
     'the error is shown beside the Send control');
 });
 
-await test('wiring: suspects scan runs at send time, not per scrub keystroke; cache list renders from memory (2.7.0)', () => {
+await test('wiring: no identifier scan remains; cache list renders from memory (2.8.1)', () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(!main.includes('renderSuspects') && !main.includes('findSuspects')
+    && !main.includes('keepSuspects'),
+    'the suspected-identifier scan, its rendering and its refresh flag are gone');
+  assert.ok(!index.includes('suspectsBox') && !index.includes('Possible identifiers'),
+    'the possible-identifiers section markup is gone');
   const scrub = main.slice(main.indexOf("$('scrubField').addEventListener"),
     main.indexOf('// --- Transcription'));
-  assert.ok(scrub.includes('refreshDerived({ keepSuspects: true })'),
-    'typing in the scrub field does not re-run the suspects scan');
+  assert.ok(scrub.includes('refreshDerived();'),
+    'typing in the scrub field re-derives the scrubbed views');
   assert.ok(scrub.includes('renderCacheRows(cacheListMemory)'),
     'typing re-renders the recordings list from the in-memory list');
   assert.ok(!scrub.includes('renderCacheList()'),
     'typing does not re-read IndexedDB');
-  const submit = main.slice(main.indexOf("$('submitJobBtn').addEventListener"),
-    main.indexOf('// --- Retrieval: jobs list'));
-  assert.ok(submit.includes('renderSuspects(scrubbed())'),
-    'the suspects scan runs at send time');
 });
 
 await test('wiring: Generate ZIP is one click — check, finalise, re-fetch, package (2.7.0)', () => {
@@ -2107,6 +2260,751 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
     'the fingerprint covers the rendered grades and critique');
   assert.ok(main.includes('if (renderedFp === lastJobsFingerprint)'),
     'matching states skip the table rebuild, so there is no focus churn');
+});
+
+/* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
+
+await test('version: webapp is 2.9.3', () => {
+  assert.equal(VERSION, '2.9.3');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.3');
+});
+
+await test('sha256sync: published vectors and agreement with node crypto', () => {
+  const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, '0')).join('');
+  assert.equal(hex(sha256Bytes('')),
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  assert.equal(hex(sha256Bytes('abc')),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(hex(sha256Bytes('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')),
+    '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1');
+  assert.equal(hex(sha256Bytes('a'.repeat(1000000))),
+    'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0');
+  for (const s of ['café 🔥', 'seed:12345', 'x'.repeat(4097)]) {
+    assert.equal(hex(sha256Bytes(s)), nodeSha256(s));
+  }
+  assert.equal(leadingZeroBits(new Uint8Array([0, 0, 0x0f, 9])), 20);
+  assert.equal(leadingZeroBits(new Uint8Array([0x80])), 0);
+  assert.equal(leadingZeroBits(new Uint8Array([0, 0])), 16);
+});
+
+/* ---------------- the chain (2.9.0) ---------------- */
+// The 2.8.x single-shot token has no tests here: the form is
+// eliminated on both sides (Worker 2.10.0 treats its fields as
+// no proof — covered by the Worker suite), and pow.js carries
+// nothing of it.
+
+// An independent recomputation of a whole chain from its
+// proof, written directly over node:crypto — the same check
+// the Worker's verifier performs, derived from the design
+// rather than from chain.js.
+function verifyChainIndependent(audio, runId, bits, proof) {
+  let prev = CHAIN_GENESIS;
+  for (let i = 0; i < proof.count; i++) {
+    const seed = 'chain:' + audio + ':' + runId + ':' + i + ':' +
+      proof.chunk_hashes[i] + ':' + prev;
+    const hex = createHash('sha256')
+      .update(seed + ':' + proof.nonces[i], 'utf8').digest('hex');
+    const bytes = Buffer.from(hex, 'hex');
+    let zeros = 0;
+    for (const b of bytes) {
+      if (b === 0) { zeros += 8; continue; }
+      zeros += Math.clz32(b) - 24; break;
+    }
+    if (zeros < bits) return false;
+    prev = hex;
+  }
+  return true;
+}
+
+const CHAIN_BITS_TEST = 8;
+const chainChunks = (texts) => texts.map((t) => nodeSha256(t));
+
+await test('chain: seed format and genesis', () => {
+  assert.equal(CHAIN_GENESIS, '0'.repeat(64));
+  assert.equal(
+    chainLinkSeed(SHA_A, 'run-1', 3, SHA_B, CHAIN_GENESIS),
+    'chain:' + SHA_A + ':run-1:3:' + SHA_B + ':' + CHAIN_GENESIS);
+  assert.equal(POW_CHAIN_FALLBACK_BITS, 16,
+    'the page fallback matches the Worker constant (16 bits)');
+});
+
+await test('chain: construction over synthetic chunks, verified independently', async () => {
+  const hashes = chainChunks(['first chunk text', 'second chunk text', 'third chunk text']);
+  const state = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  const solved = [];
+  const driver = startChainSolver(state, {
+    createWorker: null, // force the main-thread fallback
+    onLink: (index, nonce) => solved.push([index, nonce]),
+  });
+  hashes.forEach((h, i) => driver.feed(i, h));
+  const proof = await chainWhenComplete(state, hashes.length, 10);
+  driver.stop();
+  assert.ok(proof, 'the chain completes');
+  assert.equal(proof.count, 3);
+  assert.deepEqual(proof.chunk_hashes, hashes);
+  assert.deepEqual(solved.map(([i]) => i), [0, 1, 2],
+    'links are reported in order');
+  assert.ok(verifyChainIndependent(SHA_A, 'run-1', CHAIN_BITS_TEST, proof),
+    'the proof verifies under an independent recomputation');
+  assert.ok(chainComplete(state));
+  assert.equal(chainFinalDigest(state), state.digests[2]);
+});
+
+await test('chain: a nonce that does not verify is refused, and adoption stops there', async () => {
+  const hashes = chainChunks(['alpha chunk', 'beta chunk']);
+  const state = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  chainAddChunk(state, 0, hashes[0]);
+  chainAddChunk(state, 1, hashes[1]);
+  // Find a nonce for link 0 that does NOT meet the difficulty.
+  let bad = 0;
+  while (chainMeets(chainLinkDigest(SHA_A, 'run-1', 0, hashes[0], CHAIN_GENESIS, bad), CHAIN_BITS_TEST)) bad++;
+  assert.equal(chainTryAdoptNonce(state, 0, String(bad)), false);
+  assert.equal(chainSolvedCount(state), 0);
+  // Out of order is refused too: link 1 cannot stand first.
+  assert.equal(chainTryAdoptNonce(state, 1, '0'), false);
+});
+
+await test('chain: the seed basis is the pre-scrub text — scrub edits change nothing', async () => {
+  // The chain is fed the corrected (pre-scrub) chunk texts, as
+  // main.js feeds it; a removal applied afterwards is a display
+  // and send-text change only. The hashes the chain carries are
+  // computed before any scrubbing and are never recomputed.
+  const chunksIn = [
+    { start: 0, raw: 'Lee opens the talk', corrected: 'Lee opens the talk' },
+    { start: 25, raw: 'Lee closes it', corrected: 'Lee closes it' },
+  ];
+  const hashes = chunksIn.map((c) => nodeSha256(c.corrected));
+  const state = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  const driver = startChainSolver(state, { createWorker: null, onLink: () => {} });
+  hashes.forEach((h, i) => driver.feed(i, h));
+  const proof = await chainWhenComplete(state, 2, 10);
+  driver.stop();
+  const scrubbedOut = scrubChunks(chunksIn, ['Lee']);
+  assert.ok(!scrubbedOut[0].text.includes('Lee'), 'the scrub still applies to the sent text');
+  assert.deepEqual(chainProof(state), proof,
+    'the completed chain is untouched by the scrub');
+  assert.ok(verifyChainIndependent(SHA_A, 'run-1', CHAIN_BITS_TEST, proof));
+});
+
+await test('chain: resume continues a stored partial chain', async () => {
+  const hashes = chainChunks(['chunk one', 'chunk two', 'chunk three', 'chunk four']);
+  // First session: solve the first two links, keep the nonces.
+  const first = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  const d1 = startChainSolver(first, { createWorker: null, onLink: () => {} });
+  hashes.forEach((h, i) => d1.feed(i, h));
+  while (chainSolvedCount(first) < 2) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  d1.stop();
+  const storedNonces = [...first.nonces];
+  assert.equal(storedNonces.length >= 2, true);
+  // Second session: a fresh state adopts the stored prefix and
+  // solves only the rest.
+  const second = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  hashes.forEach((h, i) => chainAddChunk(second, i, h));
+  let adopting = true;
+  for (let i = 0; i < storedNonces.length; i++) {
+    if (adopting && storedNonces[i] != null) {
+      adopting = chainTryAdoptNonce(second, i, storedNonces[i]);
+    }
+  }
+  assert.equal(chainSolvedCount(second), storedNonces.length,
+    'the stored prefix is adopted whole');
+  assert.deepEqual(second.nonces.slice(0, storedNonces.length), storedNonces,
+    'the adopted nonces are the stored ones — the chain continues, not restarts');
+  const d2 = startChainSolver(second, { createWorker: null, onLink: () => {} });
+  hashes.forEach((h, i) => { if (i >= storedNonces.length) d2.feed(i, h); });
+  const proof = await chainWhenComplete(second, hashes.length, 10);
+  d2.stop();
+  assert.ok(verifyChainIndependent(SHA_A, 'run-1', CHAIN_BITS_TEST, proof),
+    'the resumed chain verifies end to end');
+});
+
+await test('chain: a stored nonce under a raised difficulty is not adopted', async () => {
+  const hashes = chainChunks(['only chunk']);
+  const easy = createChainState(SHA_A, 'run-1', 4);
+  chainAddChunk(easy, 0, hashes[0]);
+  await solveChainOnMainThread(easy, () => false);
+  assert.equal(chainSolvedCount(easy), 1);
+  // The same nonce, re-adopted at a much higher difficulty,
+  // verifies only if its digest happens to meet it; search for
+  // an easy nonce that does not meet 20 bits (almost all).
+  let nonce = easy.nonces[0];
+  if (chainMeets(chainLinkDigest(SHA_A, 'run-1', 0, hashes[0], CHAIN_GENESIS, nonce), 20)) {
+    // Astronomically unlikely fallback: solve fresh at 4 bits
+    // until one fails 20 bits.
+    for (let k = 0; k < 50; k++) {
+      const s = createChainState(SHA_A, 'run-1', 4);
+      chainAddChunk(s, 0, hashes[0]);
+      await solveChainOnMainThread(s, () => false);
+      if (!chainMeets(chainLinkDigest(SHA_A, 'run-1', 0, hashes[0], CHAIN_GENESIS, s.nonces[0]), 20)) {
+        nonce = s.nonces[0]; break;
+      }
+    }
+  }
+  const hard = createChainState(SHA_A, 'run-1', 20);
+  chainAddChunk(hard, 0, hashes[0]);
+  assert.equal(chainTryAdoptNonce(hard, 0, nonce), false,
+    'adoption re-checks the difficulty the chain now runs at');
+});
+
+await test('chain: the worker protocol — links arrive in order through a fake worker', async () => {
+  // A fake worker that speaks chain-worker.js's protocol over
+  // the real primitives: init stores the identity, chunk
+  // messages queue, solved messages advance its chain, and it
+  // posts each link as it solves it.
+  const { chainSearchChunk } = await import('../js/pow.js');
+  class FakeWorker {
+    constructor() { this.next = 0; this.prev = CHAIN_GENESIS; this.queue = []; }
+    postMessage(m) {
+      if (m.type === 'init') { Object.assign(this, { a: m.audioSha256, r: m.runId, b: m.bits }); return; }
+      if (m.type === 'solved') {
+        if (m.index === this.next) { this.prev = m.digestHex; this.next++; this.pump(); }
+        return;
+      }
+      if (m.type === 'chunk') { this.queue.push(m); this.queue.sort((x, y) => x.index - y.index); this.pump(); }
+    }
+    pump() {
+      setTimeout(() => {
+        while (this.queue.length && this.queue[0].index === this.next) {
+          const c = this.queue.shift();
+          const r = chainSearchChunk(this.a, this.r, c.index, c.chunkTextSha256, this.prev, this.b, 0, 1 << 22);
+          this.prev = digestHex(chainLinkDigest(this.a, this.r, c.index, c.chunkTextSha256, this.prev, r.nonce));
+          this.next++;
+          this.onmessage({ data: { type: 'link', index: c.index, nonce: r.nonce, digestHex: this.prev } });
+        }
+      }, 0);
+    }
+    terminate() {}
+  }
+  const hashes = chainChunks(['worker chunk one', 'worker chunk two']);
+  const state = createChainState(SHA_B, 'run-9', CHAIN_BITS_TEST);
+  const driver = startChainSolver(state, {
+    createWorker: () => new FakeWorker(), onLink: () => {},
+  });
+  hashes.forEach((h, i) => driver.feed(i, h));
+  const proof = await chainWhenComplete(state, 2, 10);
+  driver.stop();
+  assert.ok(verifyChainIndependent(SHA_B, 'run-9', CHAIN_BITS_TEST, proof),
+    'worker-solved links adopt through the checked path and verify');
+});
+
+await test('chain: send flow — chainWhenComplete resolves only when the last link lands', async () => {
+  const hashes = chainChunks(['send chunk']);
+  const state = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  let resolved = false;
+  const waiting = chainWhenComplete(state, 1, 10).then((p) => { resolved = true; return p; });
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(resolved, false, 'an unsolved chain does not resolve the wait');
+  const driver = startChainSolver(state, { createWorker: null, onLink: () => {} });
+  driver.feed(0, hashes[0]);
+  const proof = await waiting;
+  driver.stop();
+  assert.ok(resolved && proof && proof.count === 1);
+});
+
+await test('sketch: normalisation strips markers and punctuation, keeps counts', async () => {
+  assert.deepEqual(normaliseWords('[00:00] Hello, World! [01:25] hello again.'),
+    ['hello', 'world', 'hello', 'again']);
+  const idHash = async (w) => w; // injectable hash: the word itself
+  const sketch = await buildSketch('the cat sat on the mat', idHash);
+  assert.equal(sketch.count, 6);
+  assert.equal(sketch.words.the, 2);
+  assert.equal(sketch.words.cat, 1);
+});
+
+await test('sketch: added words are gross — removals never offset additions', async () => {
+  const idHash = async (w) => w;
+  const base = 'one two three four five six seven eight nine ten';
+  const sketch = await buildSketch(base, idHash);
+  const countsOf = (t) => buildWordCounts(t, idHash);
+  assert.equal(addedWords(await countsOf(base), sketch), 0,
+    'the identical transcript adds nothing');
+  assert.equal(addedWords(await countsOf(base + ' extra'), sketch), 1);
+  assert.equal(addedWords(await countsOf('one two three'), sketch), 0,
+    'a pure deletion adds nothing');
+  assert.equal(addedWords(await countsOf('one two three brand new words here now today'), sketch), 6,
+    'deletions do not offset the six added words');
+  const seven = await countsOf(base + ' a b c d e f g');
+  assert.equal(addedWords(seven, sketch), 7);
+  assert.ok(addedWords(seven, sketch) < ADDED_WORDS_THRESHOLD,
+    'seven added words is under the refusal threshold');
+  const eight = await countsOf(base + ' a b c d e f g h');
+  assert.ok(addedWords(eight, sketch) >= ADDED_WORDS_THRESHOLD,
+    'eight added words reaches the refusal threshold');
+  const rep = await countsOf(base.replace('ten', 'nine nine nine'));
+  assert.equal(addedWords(rep, sketch), 3,
+    'repeated words count with multiplicity (nine goes from one to four)');
+});
+
+await test('picker: appearances counted with the removal matching; selective removal removes only the chosen', () => {
+  const chunks = [
+    { start: 0, end: 25, raw: 'Lee one Lee two', corrected: 'Lee one Lee two' },
+    { start: 25, end: 50, raw: 'Lee three Lee four Lee five', corrected: 'Lee three Lee four Lee five' },
+    { start: 50, end: 75, raw: 'Lee six Lee seven', corrected: 'Lee six Lee seven' },
+  ];
+  const apps = entryAppearances(chunks, 'Lee');
+  assert.equal(apps.length, 7);
+  assert.ok(apps.length > PICKER_THRESHOLD, 'seven appearances trigger the picker');
+  assert.equal(apps[0].ordinal, 0);
+  assert.equal(apps[6].ordinal, 6);
+  assert.ok(apps[3].phrase.includes('Lee'));
+  // Remove ordinals 0 and 6 only: five remain, in place.
+  const out = scrubChunksSelective(chunks, 'Lee', new Set([0, 6]));
+  const joined = out.map((c) => c.text).join(' ');
+  assert.equal((joined.match(/Lee/g) || []).length, 5);
+  assert.ok(out[0].text.startsWith('one'), 'the first appearance is gone from chunk 1');
+  assert.equal(out[2].text, 'Lee six seven',
+    'in chunk 3 only the chosen appearance (the name before “seven”) is removed; the neighbouring words stay');
+  // The raw side follows the same local positions.
+  assert.equal((out.map((c) => c.raw).join(' ').match(/Lee/g) || []).length, 5);
+  // No selection removes nothing; the ordinary scrub removes all.
+  assert.equal(scrubTextSelective('Lee and Lee', 'Lee', new Set()).removed, 0);
+  assert.equal(scrubChunks(chunks, ['Lee'])[0].text.includes('Lee'), false);
+  // Separator variants count as appearances too.
+  const variant = [{ start: 0, end: 25, raw: 'Ann Marie Lee spoke', corrected: 'Ann Marie Lee spoke' }];
+  assert.equal(entryAppearances(variant, 'Ann-Marie Lee').length, 1);
+});
+
+// The composition main.js scrubbed() performs (2.8.1 regression
+// coverage): entries over the picker threshold go through
+// scrubChunksSelective first — default selection: the first
+// appearance only — and the ordinary entries then go through
+// scrubChunks over the selective pass's output.
+function composeScrub(chunks, words, selections) {
+  const selective = new Map();
+  for (const w of words) {
+    const apps = entryAppearances(chunks, w);
+    if (apps.length > PICKER_THRESHOLD) selective.set(w, apps);
+  }
+  let stage = chunks;
+  for (const [w] of selective) {
+    stage = scrubChunksSelective(stage, w,
+      (selections && selections.get(w)) || new Set([0]));
+  }
+  return scrubChunks(stage, words.filter((w) => !selective.has(w)));
+}
+
+const leeChunks = [
+  { start: 0, raw: 'Lee one Lee two', corrected: 'Lee one Lee two' },
+  { start: 25, raw: 'Lee three Lee four Lee five', corrected: 'Lee three Lee four Lee five' },
+  { start: 50, raw: 'Lee six Lee seven Smith', corrected: 'Lee six Lee seven Smith' },
+];
+
+await test('composition (2.8.1): selective entry plus ordinary entry — both applied, text survives', () => {
+  const out = composeScrub(leeChunks, ['Lee', 'Smith']);
+  assert.ok(out.every((c) => c.text.length > 0),
+    'no chunk renders blank: ' + JSON.stringify(out.map((c) => c.text)));
+  const joined = out.map((c) => c.text).join(' ');
+  assert.equal((joined.match(/Lee/g) || []).length, 6,
+    'only the first of seven appearances of the selective entry is removed by default');
+  assert.ok(!joined.includes('Smith'), 'the ordinary entry is removed in full');
+  assert.equal(out[0].text, 'one Lee two');
+});
+
+await test('composition (2.8.1): selective entry alone — chosen appearances removed, text survives', () => {
+  const out = composeScrub(leeChunks, ['Lee'], new Map([['Lee', new Set([0, 6])]]));
+  assert.ok(out.every((c) => c.text.length > 0),
+    'no chunk renders blank: ' + JSON.stringify(out.map((c) => c.text)));
+  const joined = out.map((c) => c.text).join(' ');
+  assert.equal((joined.match(/Lee/g) || []).length, 5,
+    'the five unchosen appearances remain');
+  assert.equal(out[2].text, 'Lee six seven Smith',
+    'in chunk 3 only the chosen appearance is removed');
+});
+
+await test('composition (2.8.1): the canonical transcript of the composed result carries markers and text', () => {
+  const canon = canonicalTranscript(composeScrub(leeChunks, ['Lee', 'Smith']));
+  assert.equal(canon,
+    '[00:00] one Lee two\n' +
+    '[00:25] Lee three Lee four Lee five\n' +
+    '[00:50] Lee six Lee seven');
+});
+
+await test('picker threshold (2.8.1): one appearance is removed in full; two appearances go through the picker', () => {
+  assert.equal(PICKER_THRESHOLD, 1);
+  const once = [{ start: 0, raw: 'Lee spoke once', corrected: 'Lee spoke once' }];
+  assert.equal(entryAppearances(once, 'Lee').length, 1);
+  const outOnce = composeScrub(once, ['Lee']);
+  assert.ok(!outOnce[0].text.includes('Lee'),
+    'a single appearance is removed in full — there is only the one');
+  const twice = [{ start: 0, raw: 'Lee spoke and Lee left', corrected: 'Lee spoke and Lee left' }];
+  assert.equal(entryAppearances(twice, 'Lee').length, 2);
+  const outTwice = composeScrub(twice, ['Lee']);
+  assert.equal(outTwice[0].text, 'spoke and Lee left',
+    'with two appearances the picker applies and the default removes only the first');
+});
+
+await test('picker (2.9.1): the phrase locates the appearance exactly, for the highlight', () => {
+  const chunks = [
+    { start: 0, raw: 'Hi, my name is Alex Morgan and this is my explanation', corrected: 'Hi, my name is Alex Morgan and this is my explanation' },
+    { start: 25, raw: 'Alex Morgan, signing off now', corrected: 'Alex Morgan, signing off now' },
+  ];
+  const apps = entryAppearances(chunks, 'Alex Morgan');
+  assert.equal(apps.length, 2);
+  for (const a of apps) {
+    assert.equal(
+      a.phrase.slice(a.phraseMatchStart,
+        a.phraseMatchStart + a.phraseMatchLength),
+      'Alex Morgan', 'the located span is the appearance itself');
+  }
+  // An appearance at the very start of a chunk: nothing is
+  // trimmed into it, and the phrase still starts with it.
+  assert.equal(apps[1].phraseMatchStart, 0);
+  assert.ok(apps[1].phrase.startsWith('Alex Morgan'));
+  // A separator variant: the entry "Ann-Marie Lee" matched
+  // against "Ann, Marie Lee" — the located text is the text as
+  // it stands in the transcript.
+  const variant = [{ start: 0, raw: 'Ann, Marie Lee spoke', corrected: 'Ann, Marie Lee spoke' }];
+  const va = entryAppearances(variant, 'Ann-Marie Lee');
+  assert.equal(va.length, 1);
+  assert.equal(
+    va[0].phrase.slice(va[0].phraseMatchStart,
+      va[0].phraseMatchStart + va[0].phraseMatchLength),
+    'Ann, Marie Lee');
+});
+
+await test('highlight (2.9.1): segments mark exactly what the composed scrub removes', () => {
+  const chunks = [
+    { start: 0, raw: 'Hi, my name is Alex Morgan and this is my explanation of the ejector.', corrected: 'Hi, my name is Alex Morgan and this is my explanation of the ejector.' },
+    { start: 25, raw: 'The steam expands in the nozzle. Alex Morgan, signing off.', corrected: 'The steam expands in the nozzle. Alex Morgan, signing off.' },
+  ];
+  const before = JSON.stringify(chunks);
+  const per = removalSegments(chunks,
+    new Map([['Alex Morgan', new Set([0])]]), ['ejector']);
+  assert.equal(JSON.stringify(chunks), before, 'the chunks are not mutated');
+  // The segments concatenate to the corrected text, chunk by
+  // chunk: the highlight is a layer over the text, not a change
+  // to it.
+  assert.equal(
+    per.map((c) => c.segments.map((s) => s.text).join('')).join('\n'),
+    chunks.map((c) => c.corrected).join('\n'));
+  // The removed segments are exactly the substrings the scrub
+  // removes for this state: the chosen first appearance of the
+  // selective entry, and the ordinary entry in full — the second
+  // appearance of the name is not among them.
+  const removed = per.flatMap((c) =>
+    c.segments.filter((s) => s.removed).map((s) => s.text));
+  assert.deepEqual(removed, ['Alex Morgan', 'ejector']);
+  const kept = per.map((c) =>
+    c.segments.filter((s) => !s.removed).map((s) => s.text).join(''));
+  assert.equal(kept[0],
+    'Hi, my name is  and this is my explanation of the .');
+  assert.equal(kept[1],
+    'The steam expands in the nozzle. Alex Morgan, signing off.');
+  // And the scrubbed output for the same state — the canonical
+  // transcript that is sent — is the hand-computed text,
+  // unchanged by the highlight's existence.
+  const canon = canonicalTranscript(composeScrub(chunks,
+    ['Alex Morgan', 'ejector'], new Map([['Alex Morgan', new Set([0])]])));
+  assert.equal(canon,
+    '[00:00] Hi, my name is and this is my explanation of the.\n' +
+    '[00:25] The steam expands in the nozzle. Alex Morgan, signing off.');
+});
+
+await test('highlight (2.9.1): an empty removal state highlights nothing', () => {
+  const chunks = [{ start: 0, raw: 'Alex Morgan spoke.', corrected: 'Alex Morgan spoke.' }];
+  const per = removalSegments(chunks, new Map(), []);
+  assert.equal(per.length, 1);
+  assert.ok(per[0].segments.length > 0);
+  assert.ok(per[0].segments.every((s) => !s.removed));
+  assert.equal(per[0].segments.map((s) => s.text).join(''), 'Alex Morgan spoke.');
+});
+
+await test('highlight (2.9.1): a fully removed entry highlights every appearance; a selective entry only the chosen', () => {
+  const chunks = [{ start: 0, raw: 'Lee met Lee at noon. Lee left.', corrected: 'Lee met Lee at noon. Lee left.' }];
+  const all = removalSegments(chunks, new Map(), ['Lee']);
+  assert.deepEqual(
+    all[0].segments.filter((s) => s.removed).map((s) => s.text),
+    ['Lee', 'Lee', 'Lee']);
+  const chosen = removalSegments(chunks,
+    new Map([['Lee', new Set([0, 2])]]), []);
+  assert.deepEqual(
+    chosen[0].segments.filter((s) => s.removed).map((s) => s.text),
+    ['Lee', 'Lee'], 'the first and third appearances, not the second');
+  assert.equal(
+    chosen[0].segments.filter((s) => !s.removed).map((s) => s.text).join(''),
+    ' met Lee at noon.  left.');
+});
+
+await test('wiring (2.9.1): the highlight is rendered by the picker and the transcript view; the scrubbed send path is untouched', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(index.includes('.rmhl'), 'the highlight style is in the page');
+  assert.ok(main.includes("hl.className = 'rmhl'"),
+    'the picker wraps the appearance in the highlight span');
+  assert.ok(main.includes('app.phraseMatchStart'),
+    'the picker locates the appearance through the phrase match fields');
+  assert.ok(main.includes('removalSegments(chunks, selections, ordinary)'),
+    'the transcript view is built from the removal segments');
+  assert.ok(main.includes("s.className = 'rmhl'"),
+    'the transcript view wraps removed segments in the highlight span');
+  assert.ok(main.includes('function scrubbed()'),
+    'the scrubbed derivation the send uses stands as before');
+  assert.ok(!index.includes('with removals applied'),
+    'the transcript heading no longer claims the removals are applied in the view');
+});
+
+await test('wiring (2.9.1): a waiting row carries the link field; the grade-first placeholder is gone', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(!main.includes('The YouTube link goes here once the grade is back.'),
+    'the waiting-state placeholder text is removed');
+  const rowFn = main.slice(main.indexOf('function renderJobRow'),
+    main.indexOf('// Rendering is serialised'));
+  assert.ok(rowFn.includes('earlyLinkBits(entry)'),
+    'a waiting row paints its link cell from the early-entry state');
+  assert.ok(main.includes('function earlyLinkBits(entry)') &&
+    main.includes('function paintEarlyCell(key, entry)'),
+    'the early-entry cell state and its in-place repaint exist');
+  assert.ok(rowFn.includes(
+    "persistRowLink(entry, id ? canonicalWatchUrl(id) : '', '', '')"),
+    'a readable link typed while waiting is kept with the entry at once; anything else keeps nothing');
+  assert.ok(main.includes('const videoId = parseYouTubeVideoId(rowLinkDraft(entry));'),
+    'the Generate ZIP flow still starts from the row’s standing link — the draft, else the kept entry link');
+  assert.ok(!main.includes('when the grade is back, add the YouTube link'),
+    'the send line no longer tells the student to wait for the grade before adding the link');
+});
+
+await test('payload: run identifier and chain ride only when present (2.9.0)', () => {
+  const plain = buildJobPayload(jobState);
+  assert.ok(!('run_id' in plain) && !('pow_chain' in plain));
+  assert.ok(!('pow_bucket' in plain) && !('pow_nonce' in plain),
+    'the legacy token fields are never sent by this page');
+  const proof = {
+    count: 2, chunk_hashes: [SHA_A, SHA_B], nonces: ['11', '222'],
+  };
+  const full = buildJobPayload({ ...jobState, runId: 'abc123', powChain: proof });
+  assert.equal(full.run_id, 'abc123');
+  assert.deepEqual(full.pow_chain, proof);
+  assert.equal(validateJobPayload(full).ok, true);
+  const ragged = buildJobPayload({
+    ...jobState, powChain: { count: 2, chunk_hashes: 'nope', nonces: [] },
+  });
+  assert.ok(!('pow_chain' in ragged), 'a malformed chain is not attached');
+});
+
+await test('package: injection flags line written when supplied, omitted otherwise', () => {
+  const bundle = {
+    v: 2, job_id: 'j1', audio_sha256: SHA_A, transcript_sha256: SHA_B,
+    pkg: 'hw3 v2', pkg_content_sha256: SHA_C, completeness: 5, accuracy: 5,
+    critique: 'Fine.', critique_sha256: SHA_C, youtube_video_sha256: 'none',
+    t: '2026-11-28T10:00:00.000Z', receipt: 'r1',
+  };
+  const input = {
+    youtubeLink: 'https://www.youtube.com/watch?v=abc123XYZ_-',
+    audioFileName: 'submission-audio.wav', durationS: 30,
+    chunks: [{ start: 0, text: 'hello world' }], bundle,
+  };
+  const withFlags = assemblePackage({
+    ...input, injectionFlags: [{ pattern: 'award_marks', at_s: 12 }],
+  });
+  const parsed = parsePackageVerification(withFlags);
+  assert.deepEqual(JSON.parse(parsed.verification['Injection flags']),
+    [{ pattern: 'award_marks', at_s: 12 }]);
+  const without = assemblePackage(input);
+  assert.ok(!without.includes('Injection flags'),
+    'no line is written for a job graded before Worker 2.9.0');
+});
+
+await test('cachekey: run identifiers mint per reset; sketches prune on expiry', () => {
+  const fixed = (n) => new Uint8Array(n).fill(0xab);
+  assert.equal(mintRunId(fixed), 'ab'.repeat(16));
+  assert.match(mintRunId(), /^[0-9a-f]{32}$/);
+  const stale = {
+    audio_sha256: SHA_A, model: 'old-model', glossary: 'old-glossary',
+    chunks: [{ start_s: 0 }], windows_done: 3, complete: true,
+    sent_sketches: [{ pkg: 'p v1', count: 3, words: {}, expires_at: '' }],
+    transcription_run_id: 'old-run',
+  };
+  const reset = resetStaleRecord({ ...stale, pow_chain: { bits: 16, nonces: ['7'] } }, {
+    model: VERSIONS.model, glossary: VERSIONS.glossary,
+    wavBlob: null, duration_s: 10, source_name: 'x.wav',
+  });
+  assert.ok(reset.transcription_run_id && reset.transcription_run_id !== 'old-run',
+    'a reset record starts a new transcription run');
+  assert.equal(reset.sent_sketches.length, 1, 'sketches survive a reset');
+  assert.equal(reset.pow_chain, null,
+    'the chain restarts with the new run — the stored partial chain is dropped');
+  const now = Date.parse('2026-11-28T00:00:00.000Z');
+  const live = liveSketches([
+    { pkg: 'p', expires_at: '2026-11-20T00:00:00.000Z' },
+    { pkg: 'p', expires_at: '2026-12-20T00:00:00.000Z' },
+    { pkg: 'p', expires_at: '' },
+  ], now);
+  assert.equal(live.length, 2, 'the expired sketch is pruned; the unparseable one is kept');
+});
+
+await test('wiring (2.9.0): sketch check, the chain, picker, ZIP source', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(main.includes('cacheSentSketches(audioSha, cfg.pkg)'),
+    'the send path compares against the stored sketches');
+  assert.ok(main.includes('cacheAddSentSketch(audioSha,'),
+    'the as-sent sketch is stored after a send');
+  // The chain (2.9.0): chunks feed it as they land, the send
+  // waits for its completion, and the single-shot background
+  // preparation is gone.
+  assert.ok(main.includes('feedChainChunk(chunks.length - 1, item)'),
+    'each chunk feeds the chain as it lands');
+  assert.ok(main.includes('chainWhenComplete(chainState, chunks.length)'),
+    'the send waits for the chain to finish');
+  assert.ok(main.includes('cachePutChainLink(sha, index, nonce, state.bits)'),
+    'solved links are stored in the recording record');
+  assert.ok(main.includes('startChain(record.pow_chain || null)'),
+    'an adopted recording resumes its stored chain');
+  assert.ok(!main.includes('kickPow') && !main.includes('awaitPowToken'),
+    'the review-period single-shot solving is removed');
+  assert.ok(main.includes('chain_difficulty_bits'),
+    'the per-chunk difficulty is read from the Worker root response');
+  assert.ok(main.includes('removal_selections: currentRemovalSelections()'),
+    'the job entry stores the removal selections');
+  assert.ok(main.includes('injection_flags'), 'status flags are kept for the package');
+  assert.ok(main.includes('cacheExtendSketchExpiry('),
+    'a graded job extends its sketches to the graded horizon');
+  assert.ok(!main.includes('record.chunks.map(fromCachedChunk), scrubWords()'),
+    'the ZIP transcript is never a re-scrub of cached chunks');
+  assert.ok(index.includes('id="scrubPicker"'), 'the picker has its container in step 2');
+  const cache = readFileSync(new URL('../js/cache.js', import.meta.url), 'utf8');
+  assert.ok(cache.includes('transcription_run_id: mintRunId()'),
+    'a new cache record mints its run identifier');
+  assert.ok(cache.includes('pow_chain: null'),
+    'a new cache record starts with no chain');
+  assert.ok(cache.includes('cachePutChainLink'),
+    'chain links are stored per chunk');
+});
+
+/* ---------------- 2.8.2: removal-list persistence, no-link note ---------------- */
+
+// A Map-backed Storage stand-in and one whose every method throws.
+function fakePersistStorage() {
+  const m = new Map();
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); },
+    _map: m,
+  };
+}
+const throwingStorage = {
+  getItem() { throw new Error('refused'); },
+  setItem() { throw new Error('refused'); },
+  removeItem() { throw new Error('refused'); },
+};
+
+await test('persist (2.8.2): the removal list saves on edit and restores on load', () => {
+  const s = fakePersistStorage();
+  assert.equal(loadScrubList(s), '', 'nothing saved yet reads as an empty list');
+  saveScrubList(s, 'Alex Morgan\nejector');
+  assert.equal(s._map.get(SCRUB_LIST_KEY), 'Alex Morgan\nejector');
+  assert.equal(loadScrubList(s), 'Alex Morgan\nejector',
+    'the saved text comes back exactly, ready to fill the field');
+  saveScrubList(s, '');
+  assert.equal(loadScrubList(s), '', 'emptying the field clears the saved list');
+  assert.ok(!s._map.has(SCRUB_LIST_KEY), 'the key is removed, not left empty');
+});
+
+await test('persist (2.8.2): a missing or throwing storage is tolerated silently', () => {
+  assert.equal(loadScrubList(null), '');
+  assert.equal(loadScrubList(throwingStorage), '');
+  saveScrubList(null, 'x');
+  saveScrubList(throwingStorage, 'x');
+  saveScrubList(undefined, 'x'); // resolves to this process's storage, if any
+  assert.deepEqual([...loadPickerSelections(null, SHA_A).entries()], []);
+  assert.deepEqual([...loadPickerSelections(throwingStorage, SHA_A).entries()], []);
+  savePickerSelections(null, SHA_A, new Map([['Lee', new Set([0])]]));
+  savePickerSelections(throwingStorage, SHA_A, new Map([['Lee', new Set([0])]]));
+  dropPickerSelections(null, SHA_A);
+  dropPickerSelections(throwingStorage, SHA_A);
+});
+
+await test('persist (2.8.2): picker selections persist per recording, as ordinals only', () => {
+  const s = fakePersistStorage();
+  savePickerSelections(s, SHA_A, new Map([
+    ['Lee', new Set([0, 3])],
+    ['steam', new Set([1])],
+  ]));
+  savePickerSelections(s, SHA_B, new Map([['Lee', new Set([2])]]));
+  const a = loadPickerSelections(s, SHA_A);
+  assert.deepEqual([...a.get('Lee')].sort(), [0, 3]);
+  assert.deepEqual([...a.get('steam')], [1]);
+  const b = loadPickerSelections(s, SHA_B);
+  assert.deepEqual([...b.get('Lee')], [2], 'recordings keep separate selections');
+  assert.ok(!b.has('steam'));
+  // The stored form holds positions only: ordinal arrays keyed by
+  // recording and entry — no phrases, no transcript text.
+  const stored = JSON.parse(s._map.get(PICKER_SELECTIONS_KEY));
+  assert.deepEqual(stored[SHA_A], { Lee: [0, 3], steam: [1] });
+  // Re-saving one recording replaces its entry and leaves the other.
+  savePickerSelections(s, SHA_A, new Map([['Lee', new Set([4])]]));
+  assert.deepEqual([...loadPickerSelections(s, SHA_A).get('Lee')], [4]);
+  assert.deepEqual([...loadPickerSelections(s, SHA_B).get('Lee')], [2]);
+  // Dropping a deleted recording's selections leaves the rest.
+  dropPickerSelections(s, SHA_A);
+  assert.deepEqual([...loadPickerSelections(s, SHA_A).entries()], []);
+  assert.deepEqual([...loadPickerSelections(s, SHA_B).get('Lee')], [2]);
+});
+
+await test('persist (2.8.2): a corrupted stored value reads as no selections', () => {
+  const s = fakePersistStorage();
+  s._map.set(PICKER_SELECTIONS_KEY, '{not json');
+  assert.deepEqual([...loadPickerSelections(s, SHA_A).entries()], []);
+  s._map.set(PICKER_SELECTIONS_KEY, JSON.stringify({ [SHA_A]: { Lee: ['x', -1, 2.5] } }));
+  assert.deepEqual([...loadPickerSelections(s, SHA_A).entries()], [],
+    'non-ordinal entries are discarded');
+  s._map.set(PICKER_SELECTIONS_KEY, JSON.stringify({ [SHA_A]: { Lee: [2, 2, 0] } }));
+  assert.deepEqual([...loadPickerSelections(s, SHA_A).get('Lee')], [0, 2],
+    'ordinals are deduplicated and sorted');
+});
+
+await test('payload (2.8.2): the job-creation payload carries no removal-list text', () => {
+  const laden = buildJobPayload({
+    ...jobState,
+    scrubList: 'Alex Morgan\nejector',
+    removalListText: 'Alex Morgan',
+    pickerSelections: { 'Alex Morgan': [0] },
+  });
+  assert.ok(!JSON.stringify(laden).includes('Alex Morgan'),
+    'no field of the payload carries the list or an entry');
+  assert.ok(!('scrub_list' in laden) && !('removal_list' in laden) &&
+    !('picker_selections' in laden));
+  assert.equal(validateJobPayload(laden).ok, true);
+});
+
+await test('wiring (2.8.2): list restore and save, picker persistence, the no-link note', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // The saved list is restored into the field before the first
+  // derived refresh, so every view reflects it as if typed.
+  const restoreAt = main.indexOf('const savedList = loadScrubList();');
+  assert.ok(restoreAt > 0, 'the saved list is restored on load');
+  assert.ok(main.indexOf('refreshDerived();', restoreAt) > restoreAt,
+    'the restore precedes the first derived refresh');
+  assert.ok(main.includes("if (savedList) $('scrubField').value = savedList;"),
+    'the restored text fills the field');
+  assert.ok(main.includes("saveScrubList(undefined, $('scrubField').value)"),
+    'the field saves as the student edits it');
+  // Picker selections: adopted when a recording is adopted, saved
+  // on every picker change, dropped when the recording is deleted.
+  assert.ok(main.includes('adoptPickerSelections();'),
+    'adopting a recording adopts its saved selections');
+  assert.ok(main.includes('storePickerSelections();'),
+    'a picker change is saved');
+  assert.ok(main.includes('dropPickerSelections(undefined, entry.audio_sha256)'),
+    'deleting a recording drops its saved selections');
+  // The no-link note: its element sits in the Send row, and the
+  // gating function shows it only in the missing-link state.
+  assert.ok(index.includes('id="noLinkNote"'), 'the note has its place beside Send');
+  const noteAt = main.indexOf('const NO_LINK_NOTE =');
+  assert.ok(noteAt > 0, 'the note text is defined');
+  const noteText = main.slice(noteAt, main.indexOf(';', noteAt));
+  assert.ok(noteText.includes('This page was opened without a homework link, so there is nowhere to send.'),
+    'the note says, plainly, why there is nowhere to send');
+  assert.ok(noteText.includes('Open the link in your assignment'),
+    'the note says what to do instead');
+  assert.ok(!/package|parameter|URL/i.test(noteText.replace('NO_LINK_NOTE', '')),
+    'the note carries no technical terms');
+  assert.ok(main.includes("const show = !linked && (transcriptionComplete || chunks.length > 0 || !!audioSha);"),
+    'the note shows only when a recording or transcript is present but the link named no homework');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');
