@@ -294,7 +294,11 @@ address is never storable as one); the YouTube API load
 (2.9.2: a script that never becomes ready times out and a
 script error rejects, each forgotten so the next attempt
 retries from scratch, and the player error numbers map to the
-preview area's plain failure lines); VAPID base64url
+preview area's plain failure lines); the waiting-row preview
+and the recording chooser (2.9.3: a waiting row wires the
+same hover and commit preview as a ready row, and the
+chooser's page-owned button and label carry the loaded
+file's name through load, restore and delete); VAPID base64url
 round-trip; and
 wiring guards over `main.js`, `index.html`, and `sw.js`, including
 the 2.4.1 guard that the status expiry is stored back into the job
@@ -408,6 +412,15 @@ sandbox browser cannot reach YouTube).
   video that refuses the embed or is not available, each put a
   plain line in the area pointing at the row's link, and a
   later load that succeeds replaces the line with the player.
+  Since 2.9.3 a waiting row previews the same way: its link
+  cell carries the hover wiring, a link entered while the job
+  waits plays at once, and clearing it clears the preview.
+  The recording chooser is page-owned for the same reason:
+  the real file input is hidden (its value is cleared on
+  choice, so the browser's own label would read "No file
+  chosen" permanently), and a button and label beside it
+  show the loaded file's name, or "No file chosen" before
+  anything is loaded.
   The step 6 link field
   and the conversion panel are removed: sending takes no link.
   There is no Practice/Final

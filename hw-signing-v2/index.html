@@ -123,8 +123,10 @@
 
   <h2>1. The recording file</h2>
   <div class="row">
-    <input type="file" id="mediaFile" accept="audio/*,video/*,.wav,.mp3,.m4a,.webm,.ogg,.mp4,.mov,.mkv">
-    <span class="status" id="mediaStatus">No file chosen.</span>
+    <input type="file" id="mediaFile" accept="audio/*,video/*,.wav,.mp3,.m4a,.webm,.ogg,.mp4,.mov,.mkv" hidden>
+    <button id="mediaChooseBtn">Choose file</button>
+    <span class="status" id="mediaFileName">No file chosen</span>
+    <span class="status" id="mediaStatus"></span>
   </div>
   <p class="note" id="audioMeta"></p>
   <h3>Recordings saved on this computer</h3>

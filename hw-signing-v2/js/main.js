@@ -482,7 +482,28 @@ $('loadBtn').addEventListener('click', startModelLoad);
 // --- Media stage + cache ---
 function updateRunEnabled() { $('runBtn').disabled = !(model && pcm); }
 
+// The recording chooser (2.9.3): the real file input is
+// hidden, because its value is cleared the moment a file is
+// chosen (2.6.15, so the same file can be chosen again after
+// a delete) and a browser will not let the page put a name
+// back into it — it read "No file chosen" for the rest of the
+// session, even with a recording loaded. A page-owned button
+// and label carry the state instead: the label shows the
+// loaded file's name, scrubbed the way the source line below
+// displays it, and the button offers a different file. With
+// nothing loaded they read "Choose file" / "No file chosen".
+function paintFileChooser() {
+  const loaded = !!(audioSha && sourceName);
+  $('mediaChooseBtn').textContent =
+    loaded ? 'Choose a different file' : 'Choose file';
+  $('mediaFileName').textContent = loaded
+    ? scrubMetadata(sourceName, scrubWords())
+    : 'No file chosen';
+}
+$('mediaChooseBtn').addEventListener('click', () => $('mediaFile').click());
+
 function setAudioMeta() {
+  paintFileChooser();
   if (!audioSha) { $('audioMeta').textContent = ''; return; }
   $('audioMeta').textContent =
     (sourceName ? 'Source file: ' + scrubMetadata(sourceName, scrubWords()) + ' · ' : '') +
@@ -549,6 +570,7 @@ $('mediaFile').addEventListener('change', async (ev) => {
   // its file again — the one recovery copy — silently did
   // nothing until a page reload.
   ev.target.value = '';
+  sourceName = '';
   pickerSelections.clear(); pickerSignature = '';
   pcm = null; wavBytes = null; audioSha = null; durationS = 0;
   chromaprint = null; chromaprintSha = null; chromaprintPending = null;
@@ -557,7 +579,7 @@ $('mediaFile').addEventListener('change', async (ev) => {
   transcriptionRunId = null;
   stopChain(); chainState = null;
   updateRunEnabled();
-  if (!file) { $('mediaStatus').textContent = 'No file chosen.'; return; }
+  if (!file) { $('mediaStatus').textContent = ''; paintFileChooser(); return; }
   sourceName = file.name;
   $('mediaStatus').textContent = 'Reading the file…';
   try {
@@ -618,7 +640,7 @@ $('mediaFile').addEventListener('change', async (ev) => {
     setAudioMeta();
     updateRunEnabled();
     refreshDerived();
-    showError('This browser could not decode the chosen file as audio or video.', err, $('mediaFile'));
+    showError('This browser could not decode the chosen file as audio or video.', err, $('mediaChooseBtn'));
   }
 });
 
@@ -702,6 +724,7 @@ function renderCacheRows(list) {
       // is the one loaded in the page, it is unloaded too, instead
       // of living on in the page until a reload.
       if (audioSha && entry.audio_sha256 === audioSha) {
+        sourceName = '';
         pickerSelections.clear(); pickerSignature = '';
         pcm = null; wavBytes = null; audioSha = null; durationS = 0;
         chromaprint = null; chromaprintSha = null; chromaprintPending = null;
@@ -1750,6 +1773,36 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
   row.append(tdGrades);
 
   /* ---- the YouTube link cell ---- */
+  // Hover play (2.6.16, shared since 2.9.3): dwelling on a
+  // populated link cell for about 400 ms plays its video,
+  // without sound, in the fixed player area above the table; a
+  // sweep across cells starts nothing, and leaving the cell
+  // pauses the preview. One helper wires it for every row that
+  // carries a link field — ready rows and waiting rows alike:
+  // before 2.9.3 the listeners sat inside the ready branch
+  // only, so a job still being graded could not preview its
+  // video at all.
+  const wireCellPreview = (input) => {
+    let hoverTimer = null;
+    tdYt.addEventListener('mouseenter', () => {
+      const id = parseYouTubeVideoId(input.value);
+      if (!id) return;
+      // The timer re-validates when it fires (2.6.20): a row
+      // rebuilt, cleared or edited within the dwell must not
+      // resurrect the video it no longer holds.
+      hoverTimer = setTimeout(() => {
+        if (!document.contains(input)) return;
+        if (parseYouTubeVideoId(input.value) !== id) return;
+        previewLoad(id, true, key);
+      }, 400);
+    });
+    tdYt.addEventListener('mouseleave', () => {
+      if (hoverTimer) clearTimeout(hoverTimer);
+      hoverTimer = null;
+      previewPause();
+    });
+  };
+
   const tdYt = document.createElement('td');
   tdYt.className = 'ytcell';
   const ytStatus = statusInfo && statusInfo.status;
@@ -1778,7 +1831,9 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
       open.textContent = canonicalWatchUrl(bits.openId);
       open.href = canonicalWatchUrl(bits.openId);
     }
+    wireCellPreview(input);
     input.addEventListener('input', () => {
+      const prevParsed = parseYouTubeVideoId(rowDrafts.get(key) || '');
       rowDrafts.set(key, input.value);
       clearBtn.hidden = !input.value;
       // The field is authoritative while the job waits: a
@@ -1788,13 +1843,22 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
       // read as a YouTube link is never stored as the job's link.
       const id = parseYouTubeVideoId(input.value);
       persistRowLink(entry, id ? canonicalWatchUrl(id) : '', '', '');
+      // The preview follows the field as on a ready row
+      // (2.9.3): a new readable link plays at once, and an
+      // edit into an unreadable value clears the preview if
+      // this row loaded it. Clearing does the same through
+      // the clear button below.
+      if (id && id !== prevParsed) previewOnLinkCommit(key, id);
+      else if (!id) previewMaybeClear(key, null);
       paintEarlyCell(key, entry);
     });
     clearBtn.addEventListener('click', () => {
       // × clears the field and the link kept with this job,
-      // as on a ready row.
+      // as on a ready row — and a preview this link loaded
+      // clears with it (2.9.3).
       input.value = '';
       rowDrafts.set(key, '');
+      previewMaybeClear(key, null);
       persistRowLink(entry, '', '', '');
       renderJobs();
     });
@@ -1859,28 +1923,7 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
       persistRowLink(entry, '', '', '');
       renderJobs();
     });
-    // Hover play (2.6.16): dwelling on a populated link cell for
-    // about 400 ms plays its video, without sound, in the fixed
-    // player area above the table; a sweep across cells starts
-    // nothing, and leaving the cell pauses the preview.
-    let hoverTimer = null;
-    tdYt.addEventListener('mouseenter', () => {
-      const id = parseYouTubeVideoId(input.value);
-      if (!id) return;
-      // The timer re-validates when it fires (2.6.20): a row
-      // rebuilt, cleared or edited within the dwell must not
-      // resurrect the video it no longer holds.
-      hoverTimer = setTimeout(() => {
-        if (!document.contains(input)) return;
-        if (parseYouTubeVideoId(input.value) !== id) return;
-        previewLoad(id, true, key);
-      }, 400);
-    });
-    tdYt.addEventListener('mouseleave', () => {
-      if (hoverTimer) clearTimeout(hoverTimer);
-      hoverTimer = null;
-      previewPause();
-    });
+    wireCellPreview(input);
   }
   row.append(tdYt);
 
