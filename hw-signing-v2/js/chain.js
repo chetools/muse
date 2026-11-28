@@ -19,7 +19,7 @@
 // reported through onLink so the caller can persist it.
 
 import {
-  chainSearchChunk, chainLinkDigest, chainMeets, digestHex,
+  chainSearchChunk, chainSearchBinding, chainLinkDigest, chainMeets, digestHex,
   CHAIN_GENESIS,
 } from './pow.js';
 
@@ -105,6 +105,33 @@ export function chainProof(state) {
     chunk_hashes: [...state.hashes],
     nonces: [...state.nonces],
   };
+}
+
+// Solve the binding link (2.9.5; see pow.js) over a completed
+// chain state: one additional link, at the chain's difficulty,
+// whose seed carries the as-sent transcript's SHA-256 and the
+// resolved full package label, chained from the final chunk
+// digest. Returns the nonce, or null while the chain is
+// incomplete. The state is NOT modified — the binding nonce
+// belongs to one send attempt, is recomputed fresh at the next,
+// and is never written into the recording's stored chain, so
+// the stored chunk links stand exactly as they were. The
+// search runs on this thread in bounded slices with yields,
+// like the fallback solver: one link is well under a second of
+// expected work at the calibrated difficulty.
+export async function solveChainBinding(state, transcriptSha256, pkg) {
+  if (!chainComplete(state)) return null;
+  const index = state.hashes.length;
+  const prev = chainFinalDigest(state);
+  let from = 0;
+  for (;;) {
+    const r = chainSearchBinding(
+      state.audioSha256, state.runId, index, transcriptSha256,
+      prev, pkg, state.bits, from, 4000);
+    if (r.nonce !== undefined) return r.nonce;
+    from = r.next;
+    await new Promise((res) => setTimeout(res, 0));
+  }
 }
 
 // Resolve with the proof once the chain covers `expectedCount`

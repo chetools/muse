@@ -56,6 +56,45 @@ export function liveSketches(sketches, nowMs) {
   });
 }
 
+// The sketches a send is checked against (2.9.5): the live
+// sketches for the package that were recorded against the SAME
+// Worker address the page is sending to now. A sketch recorded
+// before 2.9.5 carries no Worker address and never matches — a
+// send made to one grading service must not refuse a first send
+// to another — and with no Worker address in hand nothing
+// matches either. The unmatching sketches stay stored and
+// expire on their own recorded horizons. Pure.
+export function sketchesForWorker(sketches, pkg, worker) {
+  if (!worker) return [];
+  return liveSketches(sketches).filter(
+    (s) => s && s.pkg === pkg && s.worker === worker);
+}
+
+// Extend the expiry of ONE sketch — the one whose stored job_id
+// is the job that has just been seen graded (2.9.5) — to the
+// graded horizon, where that is later than what is stored.
+// Before 2.9.5 every sketch for the recording and package was
+// extended when any one job was graded, which silently promoted
+// an ungraded send's sketch to the 180-day horizon after the
+// Worker had stopped treating that send as a live duplicate.
+// Sketches carrying no job_id (stored before 2.9.4) are never
+// extended. Returns { sketches, changed }; the input array and
+// its sketches are not mutated. Pure.
+export function extendSketchExpiryForJob(sketches, jobId, expiresAt) {
+  const list = sketches || [];
+  if (!jobId || !expiresAt) return { sketches: list, changed: false };
+  let changed = false;
+  const out = list.map((s) => {
+    if (s && s.job_id && s.job_id === jobId &&
+        String(expiresAt) > String(s.expires_at || '')) {
+      changed = true;
+      return { ...s, expires_at: expiresAt };
+    }
+    return s;
+  });
+  return { sketches: out, changed };
+}
+
 // The reset for a record made by a different model or glossary
 // version (2.6.15): its chunks can never be served (cacheHit
 // refuses them), and a fresh transcription run must not append to
@@ -101,6 +140,21 @@ export function toCachedChunk(item) {
     raw: item.raw,
     corrected: item.corrected,
   };
+}
+
+// Write one chunk into a record's chunk list at its index
+// (2.9.5): the write is keyed by chunk position, so writing the
+// same index again REPLACES the chunk instead of appending a
+// second copy. Before 2.9.5 the store appended unconditionally,
+// and a second Transcribe press in one session — which resumed
+// from a load-time snapshot rather than the record's current
+// state — appended a duplicate of every chunk to the record, so
+// the next visit restored the explanation twice over. Returns a
+// new array; the input is not mutated. Pure.
+export function setCachedChunk(chunks, index, item) {
+  const out = Array.isArray(chunks) ? [...chunks] : [];
+  out[index] = toCachedChunk(item);
+  return out;
 }
 
 export function fromCachedChunk(cached) {

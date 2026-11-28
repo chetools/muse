@@ -41,6 +41,7 @@ import { sha256Bytes } from './sha256sync.js';
 import {
   createChainState, chainAddChunk, chainTryAdoptNonce,
   chainSolvedCount, chainProof, chainWhenComplete, startChainSolver,
+  solveChainBinding,
 } from './chain.js';
 import {
   VERSIONS, AUDIO_FILE_NAME, FINGERPRINT_FILE_NAME, assemblePackage,
@@ -142,7 +143,12 @@ const rowCheckedInfo = new Map(); // jobKey -> {videoId, title, opening} from
 // shows the video title and the transcript's opening words — the
 // identity the removed ZIP review panel used to show, now in the
 // row — and the canonical watch address is built from the video
-// ID the Worker returned, not from the page's own parse.
+// ID the Worker returned, not from the page's own parse. The
+// opening is stored RAW (pre-scrub) and scrubbed at render with
+// the current removal list (2.9.5), like every other surface:
+// before 2.9.5 it was scrubbed once, at check time, so a name
+// added to the removal list afterwards stayed visible in the
+// row until the link was re-checked or the page reloaded.
 const readyBundles = new Map(); // "pkg|code" -> result bundle from /jobs/status
 const readyExtras = new Map();  // "pkg|code" -> {transcript, chromaprint,
 // injection_flags} from the same status response (Worker 2.7.0; the
@@ -758,13 +764,40 @@ $('scrubField').addEventListener('input', () => {
   setAudioMeta();
   refreshDerived();
   renderCacheRows(cacheListMemory);
+  // A checked job row displays its transcript's opening words,
+  // scrubbed at render with the list as it now stands (2.9.5):
+  // repaint those cells in place, so a name just added to the
+  // list disappears from the rows too, without a list rebuild.
+  for (const key of rowCheckedInfo.keys()) paintRowCell(key);
 });
 
 // --- Transcription (with chunk-level caching and resume) ---
 $('runBtn').addEventListener('click', async () => {
   if (!model || !pcm) return;
   clearError();
-  const resumeFrom = windowsDoneBase;
+  // Resume from the record's current state (2.9.5), not from
+  // the snapshot taken when the recording was loaded: a run
+  // that finished earlier in this same session advanced the
+  // record past that snapshot, and resuming from the snapshot
+  // re-ran finished windows and appended a second copy of
+  // their chunks to the record, so the next visit restored the
+  // explanation twice over. A record that stands complete has
+  // no window left to run, so a second press changes nothing.
+  // (Chunk writes are also keyed by chunk index — cachePutChunk
+  // — so even a window that does run again can only replace its
+  // own chunk, never add another.)
+  let resumeFrom = windowsDoneBase;
+  if (audioSha) {
+    const record = await cacheGet(audioSha, VERSIONS.model, VERSIONS.glossary)
+      .catch(() => null);
+    if (record) {
+      chunks = (record.chunks || []).map(fromCachedChunk);
+      resumeFrom = record.complete
+        ? Math.max(1, Math.ceil((record.duration_s || durationS) / FILE_WINDOW_S))
+        : (record.windows_done || 0);
+      windowsDoneBase = resumeFrom;
+    }
+  }
   if (!resumeFrom) chunks = [];
   transcriptionComplete = false;
   $('runBtn').disabled = true;
@@ -792,7 +825,7 @@ $('runBtn').addEventListener('click', async () => {
       },
       onChunk: (item, progress) => {
         chunks.push(item);
-        if (audioSha) cachePutChunk(audioSha, item).catch(() => {});
+        if (audioSha) cachePutChunk(audioSha, chunks.length - 1, item).catch(() => {});
         feedChainChunk(chunks.length - 1, item);
         const s = scrubChunks([item], scrubWords())[0];
         $('liveRaw').textContent = s.raw;
@@ -1134,8 +1167,12 @@ function rowCellBits(key) {
   if (zipErr) { bits.text = zipErr; bits.cls = 'ytreason'; return bits; }
   if (checked) {
     bits.cls = 'ytok';
+    // The stored opening is raw; the removal list as it stands
+    // NOW is applied here, at render (2.9.5).
+    const opening = checked.opening
+      ? scrubMetadata(checked.opening, scrubWords()) : '';
     bits.text = (checked.title ? '\u201c' + checked.title + '\u201d' : 'Video checked') +
-      (checked.opening ? ' \u00b7 starts \u201c' + checked.opening + '\u2026\u201d' : '');
+      (opening ? ' \u00b7 starts \u201c' + opening + '\u2026\u201d' : '');
     return bits;
   }
   if (!parsed) {
@@ -1347,7 +1384,9 @@ async function generateZipForRow(entry, bundle, btn) {
     rowCheckedInfo.set(key, {
       videoId: checkedId,
       title: res.title || '',
-      opening: opening ? scrubMetadata(opening, scrubWords()) : '',
+      // Stored raw (2.9.5): the row scrubs it at render with
+      // the removal list as it then stands (rowCellBits).
+      opening,
     });
     paintRowCell(key);
     const pending = { videoId: checkedId, title: res.title || '' };
@@ -1401,12 +1440,13 @@ $('submitJobBtn').addEventListener('click', async () => {
     const transcriptSha = await sha256Hex(transcript);
     // Component A (2.8.0): refuse a send that adds fewer than
     // ADDED_WORDS_THRESHOLD words to a version already sent for
-    // this package from this recording on this machine. The
+    // this package from this recording on this machine to this
+    // grading service (the Worker scoping is 2.9.5). The
     // comparison is against the stored sketches (sketch.js); the
     // refusal is plain language, beside the Send button, and
     // nothing is sent.
     {
-      const sketches = await cacheSentSketches(audioSha, cfg.pkg).catch(() => []);
+      const sketches = await cacheSentSketches(audioSha, cfg.pkg, cfg.worker).catch(() => []);
       if (sketches.length) {
         const counts = await buildWordCounts(transcript);
         const match = nearestSketch(counts, sketches);
@@ -1490,6 +1530,22 @@ $('submitJobBtn').addEventListener('click', async () => {
         'Preparing your submission — this takes a short while…';
       powChain = await chainWhenComplete(chainState, chunks.length);
     }
+    // The binding link (2.9.5; see pow.js): one more link over
+    // the completed chain, binding the proof to this package
+    // and to the transcript exactly as sent. It is solved fresh
+    // at every send attempt and appended to the presented
+    // nonces only — the chain state and the recording's stored
+    // chain keep exactly the chunk links, so a restored chain
+    // still verifies as before. When no chain is presented,
+    // nothing is bound and nothing changes.
+    if (powChain && chainState) {
+      $('jobStatus').textContent =
+        'Preparing your submission — this takes a short while…';
+      const bindingNonce = await solveChainBinding(chainState, transcriptSha, cfg.pkg);
+      if (bindingNonce != null) {
+        powChain = { ...powChain, nonces: [...powChain.nonces, bindingNonce] };
+      }
+    }
     const payload = buildJobPayload({
       pkg: cfg.pkg,
       pkgContentSha256: cfg.ph,
@@ -1527,6 +1583,10 @@ $('submitJobBtn').addEventListener('click', async () => {
       job_id: res.job_id || '',
       retrieval_code: res.duplicate ? '' : payload.retrieval_code,
       created_at: res.created_at || '',
+      // The Worker this send went to (2.9.5): later sends are
+      // checked only against sketches recorded for the same
+      // Worker (cacheSentSketches).
+      worker: cfg.worker || '',
     }).catch(() => {});
     if (res.duplicate) {
       // This exact submission (same recording, same transcript,
@@ -1748,6 +1808,11 @@ async function packageSubmissionZip(entry, liveBundle, anchor, onError, pending)
       course: entry.course, asg: entry.asg,
       completeness: liveBundle.completeness, accuracy: liveBundle.accuracy,
       youtubeCheckedAt: entry.youtube_checked_at, gradedAt: liveBundle.t,
+      // The job segment (2.9.5): the entry's stored job_id,
+      // else the graded bundle's — the name distinguishes this
+      // job from any other with the same grade in the same
+      // minute.
+      jobId: entry.job_id || liveBundle.job_id || '',
     });
     downloadBlob(zip, zipName);
     $('zipDone').textContent = 'Done — ' + zipName +
@@ -2162,11 +2227,14 @@ async function renderJobsOnce() {
               ? res.data.injection_flags : null,
           });
         }
-        // The job stands graded: its sketches' horizon becomes
-        // the graded one (180 days) in the recording's record.
+        // The job stands graded: its own sketch's horizon
+        // becomes the graded one (180 days) in the recording's
+        // record — only that job's sketch (2.9.5); another send
+        // of the same recording keeps its own horizon.
         if (res.data.result && res.data.result.audio_sha256) {
           cacheExtendSketchExpiry(res.data.result.audio_sha256,
-            entry.pkg, res.data.expires_at).catch(() => {});
+            entry.job_id || res.data.result.job_id || '',
+            res.data.expires_at).catch(() => {});
         }
       }
       jobStates.set(key, {
