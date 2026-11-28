@@ -1444,9 +1444,19 @@ $('submitJobBtn').addEventListener('click', async () => {
           showError(msg, null, $('submitJobBtn'));
           $('jobStatus').textContent = msg;
           if (entry) {
+            // renderJobs shares one in-flight render: a refresh
+            // already under way may have built its rows before the
+            // highlight was set, so if the row that comes back
+            // carries no highlight, render once more — the second
+            // call starts a fresh render that sees it.
             await renderJobs();
-            const rowEl = document.querySelector(
+            let rowEl = document.querySelector(
               '.jobrow[data-job-key="' + CSS.escape(highlightedJobKey) + '"]');
+            if (rowEl && !rowEl.classList.contains('jobmatch')) {
+              await renderJobs();
+              rowEl = document.querySelector(
+                '.jobrow[data-job-key="' + CSS.escape(highlightedJobKey) + '"]');
+            }
             if (rowEl) rowEl.scrollIntoView({ block: 'center' });
           }
           return;
@@ -2266,7 +2276,12 @@ async function renderJobsOnce() {
 // handler paints those changes in place.
 let lastJobsFingerprint = null;
 function jobsRenderFingerprint(survivors) {
-  return survivors.map((entry) => {
+  // The highlighted job (2.9.4) is part of what the table renders:
+  // without it here, a refusal that changed nothing else would
+  // hit the poll rebuild skip above and the highlight would
+  // never paint.
+  const hl = highlightedJobKey || '';
+  return hl + '§' + survivors.map((entry) => {
     const key = jobKey(entry.pkg, entry.retrieval_code);
     const st = jobStates.get(key);
     const b = readyBundles.get(key);
