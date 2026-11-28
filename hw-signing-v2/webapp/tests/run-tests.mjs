@@ -2580,6 +2580,8 @@ await test('wiring (2.9.4): refusal names and highlights the matched job', () =>
   assert.ok(main.includes("highlightedJobKey = jobKey(entry.pkg, entry.retrieval_code)"),
     'the matched job is marked for highlighting');
   assert.ok(main.includes("' jobmatch'"), 'job rows render the highlight class');
+  assert.ok(main.includes("const hl = highlightedJobKey || '';"),
+    'the render fingerprint includes the highlight, so the poll rebuild skip cannot suppress it');
   assert.ok(main.includes("retrieval_code: res.duplicate ? '' : payload.retrieval_code"),
     'a duplicate response stores no retrieval code with the sketch');
   assert.ok(cache.includes("job_id: job_id || '', retrieval_code: retrieval_code || ''"),
