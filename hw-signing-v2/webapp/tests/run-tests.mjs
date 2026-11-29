@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 
 import { parseConfig, buildConfigLink, normaliseWorkerBase, VERSION } from '../js/config.js';
+import { correctText, PAIRS } from '../chemescribe-base/corrections.js';
 import { sha256Hex } from '../js/hash.js';
 import {
   parseScrubWords, scrubText, scrubChunks, scrubMetadata,
@@ -506,7 +507,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.5');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.6');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1217,8 +1218,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.5');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.5');
+  assert.equal(VERSION, '2.9.6');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.6');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2267,8 +2268,8 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.5');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.5');
+  assert.equal(VERSION, '2.9.6');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.6');
 });
 
 await test('sha256sync: published vectors and agreement with node crypto', () => {
@@ -3315,6 +3316,33 @@ await test('wiring (2.9.5): record-state resume, Worker-scoped sketches, per-job
   // Fix 6: the ZIP name is built with the job identity.
   assert.ok(main.includes('jobId: entry.job_id || liveBundle.job_id || \'\''),
     'the ZIP name takes the job id from the entry or the bundle');
+});
+
+/* ---------------- 2.9.6: ChemEScribe correction-table fix ---------------- */
+
+await test('corrections (2.9.6): pair counts after the fix — 188 total, 130 certain, 58 slash', () => {
+  assert.equal(PAIRS.length, 188);
+  assert.equal(PAIRS.filter((p) => p.cls === 'certain').length, 130);
+  assert.equal(PAIRS.filter((p) => p.cls === 'slash').length, 58);
+});
+
+await test('corrections (2.9.6): no exact no-op pair and no pronunciation gloss as a heard form', () => {
+  assert.ok(!PAIRS.some((p) => p.cls === 'certain' && p.heard === p.term));
+  assert.ok(!PAIRS.some((p) => /as in|\[|…/.test(p.heard) || /^\d/.test(p.heard)));
+  assert.ok(!PAIRS.some((p) => p.heard === 'weir' || p.heard === 'aldehyde'),
+    'the weir and aldehyde self-slashes are removed');
+  const centering = PAIRS.find((p) => p.heard === 'centering');
+  assert.deepEqual(centering.alts, ['sintering']);
+});
+
+await test('corrections (2.9.6): headword cases and destructive phrases', () => {
+  assert.equal(correctText("Fourier's law governs conduction"), "Fourier's law governs conduction");
+  assert.equal(correctText('The Fourier transform is used here'), 'The Fourier transform is used here');
+  assert.equal(correctText('The prantle number is high'), 'The Prandtl number is high');
+  assert.equal(correctText('Not one iota of doubt, 420 microns wide'), 'Not one iota of doubt, 420 microns wide');
+  assert.equal(correctText('The weir height on the tray sets the level'), 'The weir height on the tray sets the level');
+  assert.equal(correctText('The catalyst centering reduces its activity'), 'The catalyst centering/sintering reduces its activity');
+  assert.equal(correctText('The gasb governs the phase behaviour'), 'The fugacity governs the phase behaviour');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');
