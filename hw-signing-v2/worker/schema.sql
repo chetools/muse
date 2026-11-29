@@ -45,7 +45,10 @@ CREATE TABLE IF NOT EXISTS packages (
 -- only for the signed bundle's chromaprint_sha256 (dedup is by
 -- exact audio SHA-256 only). The transcript text is kept at
 -- grading for the graded job's 180 days, alongside
--- transcript_sha256, and is removed only on expiry.
+-- transcript_sha256, and is removed only on expiry. run_id
+-- (2.9.0) is the page's per-transcription run identifier, or the
+-- empty string when the submitting page sent none; it is part
+-- of the dedup key.
 -- Columns dropped for new databases in 2.8.0 (they remain as
 -- inert columns on live databases, and the Worker's INSERT still
 -- lists them with constant values so it runs against live
@@ -73,7 +76,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   claim_expires TEXT,
   created_at TEXT,
   graded_at TEXT,
-  expires_at TEXT
+  expires_at TEXT,
+  run_id TEXT
 );
 
 -- One job per retrieval code per package. NULL code_lookup rows
@@ -81,24 +85,41 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_code_lookup
   ON jobs (pkg, code_lookup);
 
--- One live final per (package, audio fingerprint), enforced by the
--- database rather than only by the create handler's pre-check, so two
--- concurrent final submissions for one recording cannot both land.
--- Expired finals fall outside the index: an expired final does not
--- block a fresh final for the same recording.
-CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_final
-  ON jobs (pkg, audio_sha256)
-  WHERE kind = 'final' AND status <> 'expired';
+-- The one-final-per-(package, recording) rule is eliminated in
+-- 2.9.0: there is no jobs_one_final index. "Final" is a per-job
+-- state only; any number of jobs for one recording may be final.
 
--- One live job per (package, audio fingerprint), all kinds
--- (2.6.0): the dedup backstop for the exact-SHA path. A second job
--- for the same recording under the same resolved package version is
--- answered as a duplicate, not created. Expired jobs fall outside
--- the index: an expired job does not block a fresh job for the same
--- recording.
+-- One live job per (package, audio fingerprint, transcript hash,
+-- transcription run identifier) (2.9.0, replacing the 2.6.0
+-- (package, audio) index): the dedup backstop. A submission is a
+-- duplicate only when all four values match a live job — a
+-- byte-identical resubmission of one transcription. The same
+-- recording re-transcribed is a new job. Expired jobs fall
+-- outside the index: an expired job does not block a fresh job.
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_per_recording
-  ON jobs (pkg, audio_sha256)
+  ON jobs (pkg, audio_sha256, transcript_sha256, run_id)
   WHERE status <> 'expired';
+
+-- Spent proof-of-work tokens (2.9.0): one row per created job's
+-- token, keyed by the proof hash itself, so the insert that
+-- records a token is the atomic replay check. bucket is the
+-- token's 30-minute bucket number; rows are swept once their
+-- bucket is older than the previous bucket.
+CREATE TABLE IF NOT EXISTS spent_tokens (
+  token_key TEXT PRIMARY KEY,
+  bucket INTEGER,
+  created_at TEXT
+);
+
+-- Per-package daily creation ceiling (2.9.0): one row per
+-- package and UTC day, conditionally incremented at creation;
+-- counts creations only.
+CREATE TABLE IF NOT EXISTS job_creation_counts (
+  pkg TEXT,
+  day TEXT,
+  n INTEGER,
+  PRIMARY KEY (pkg, day)
+);
 
 -- Semester databases: one database per semester. This schema is
 -- applied to every semester database. db_meta is read only in the
@@ -113,3 +134,21 @@ CREATE TABLE IF NOT EXISTS db_meta (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- Status indexes (2.8.1). D1 counts rows_read as rows scanned, not
+-- rows returned, and until 2.8.1 the jobs table had no index on
+-- status: every /grading/pending poll ran the sweep's five
+-- full-table UPDATEs plus its own full-table SELECT, so a
+-- 30-second poll by several graders read the whole retained job
+-- history (180 days of graded jobs) many times per minute and
+-- exhausted the free-tier daily limit of 5,000,000 rows read on
+-- 2026-11-27. These indexes cover the pending query and every
+-- sweep filter.
+CREATE INDEX IF NOT EXISTS jobs_status_created
+  ON jobs (status, created_at);
+CREATE INDEX IF NOT EXISTS jobs_status_claim_expires
+  ON jobs (status, claim_expires);
+CREATE INDEX IF NOT EXISTS jobs_status_graded_at
+  ON jobs (status, graded_at);
+CREATE INDEX IF NOT EXISTS jobs_expires_at
+  ON jobs (expires_at);

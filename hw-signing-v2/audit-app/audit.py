@@ -853,6 +853,10 @@ VERIFICATION_LABELS = {
     "audio file": "audio_filename",
     "audio duration": "duration_s",
     "youtube link": "youtube_link",
+    # The grader's injection flags, copied by the student page
+    # from the grading status response into the package (Worker
+    # 2.9.0 / webapp 2.8.0), as JSON. See check_package.
+    "injection flags": "injection_flags",
 }
 
 
@@ -1069,6 +1073,10 @@ def parse_package(html_text):
             "duration_s": (float(ver["duration_s"])
                            if ver.get("duration_s") else None),
             "youtube_link": ver.get("youtube_link"),
+            # The grader's injection flags as raw JSON text, or
+            # None when the package carries no such line (graded
+            # before Worker 2.9.0). check_package parses it.
+            "injection_flags": ver.get("injection_flags"),
         },
     }
 
@@ -1286,7 +1294,16 @@ def check_package(audio_path, html_path, cfg, post_fn=None):
             and shown_in_range:
         grade_receipt_ok = worker_verify_grade(
             cfg, ver, html_grades, post_fn=post_fn)
-    injection_matches = scan_injection(parsed["canonical_transcript"])
+    # Injection scanning is the grader's work (decision,
+    # 2026-11-28): the flags displayed are the grader's, carried
+    # in the package's verification section (the student page
+    # copies them from the grading status response - Worker
+    # 2.9.0). The audit app no longer scans the transcript
+    # itself; scan_injection below remains as documentation of
+    # the pattern names the grader's flags use. A package
+    # without the line (graded before Worker 2.9.0) carries no
+    # flags.
+    grader_flags = parse_injection_flags(ver.get("injection_flags"))
     return {
         "format_ok": format_ok,
         "package_form": form,
@@ -1295,10 +1312,9 @@ def check_package(audio_path, html_path, cfg, post_fn=None):
         "critique_ok": critique_ok,
         "grade_receipt_ok": grade_receipt_ok,
         "signed_grades": signed_grades,
-        "injection_matches": injection_matches,
-        "injection_flags": injection_flag_times(
-            parsed["timed_lines"], injection_matches),
-        "injection_suspected": bool(injection_matches),
+        "injection_matches": [f["pattern"] for f in grader_flags],
+        "injection_flags": grader_flags,
+        "injection_suspected": bool(grader_flags),
         "internally_consistent": bool(
             format_ok and audio_ok and transcript_ok and critique_ok
             and grade_receipt_ok),
@@ -1391,6 +1407,30 @@ INJECTION_PATTERNS = [
 ]
 
 
+def parse_injection_flags(raw):
+    """The grader's injection flags from a package's verification
+    value: a JSON list of {"pattern": name, "at_s": seconds}
+    entries. Anything malformed reads as no flags - the display
+    must never invent a flag the grader did not raise."""
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(data, list):
+        return []
+    out = []
+    for item in data:
+        if isinstance(item, dict) and isinstance(item.get("pattern"), str):
+            entry = {"pattern": item["pattern"]}
+            if isinstance(item.get("at_s"), (int, float)) \
+                    and not isinstance(item.get("at_s"), bool):
+                entry["at_s"] = item["at_s"]
+            out.append(entry)
+    return out
+
+
 def scan_injection(text):
     """Flag instruction-like text inside a student's transcript.
 
@@ -1399,6 +1439,11 @@ def scan_injection(text):
     the names of the patterns matched (each at most once, in pattern
     order) so the teacher can look; it does not judge intent, and
     ordinary explanation text does not match these patterns.
+
+    Kept as the documented pattern list (and for its tests): since
+    the 2026-11-28 decision the audit app does not run this scan
+    for its display - the flags shown are the grader's, read from
+    the package by parse_injection_flags.
     """
     found = []
     for name, pattern in INJECTION_PATTERNS:
@@ -1455,7 +1500,9 @@ def wav_duration_s(path):
 # 1 - BER, so the same recording sits near 1.0 and a different one
 # near 0.5. (v62: the cross-check's verdict is the per-block
 # rule in compare_fingerprints_blockwise; the former global
-# similarity rule against cfg "acoustic_threshold" is removed.) The fingerprints are computed by the
+# similarity rule against cfg "acoustic_threshold" is removed;
+# v70: the blockwise verdict is removed too - the comparison is
+# display only.) The fingerprints are computed by the
 # ffmpeg the app already needs (its chromaprint muxer), read from
 # a pipe - no audio is extracted to disk, no transcription is run,
 # and no re-transcription command is needed, so this check has no
@@ -1775,19 +1822,21 @@ def youtube_cross_check(canvas_audio_path, youtube_media_path, parsed,
 
     The submitted fingerprint is decoded from the package's
     fingerprint file and compared against the video's fingerprint
-    per block (compare_fingerprints_blockwise); the verdict, and
-    the similarity reported in the result, both follow that
-    per-block comparison: "similarity" in the result is the
-    blockwise median block similarity (block_median), the quantity
-    the verdict rule compares against FP_BLOCK_MEDIAN_MIN (the
-    rule also requires the fraction of blocks at or above
-    FP_BLOCK_SIM_MIN to reach FP_BLOCK_PASS_FRACTION; both block
-    quantities are in the result). There is no global
-    compare_fingerprints verdict and no similarity-versus-
-    threshold rule: the configurable acoustic_threshold setting
-    no longer decides anything here. No duration diagnostics are
-    computed or stored: no duration_diff_s, duration_tolerance_s,
-    duration_ok or duration_flag.
+    per block (compare_fingerprints_blockwise); the similarity
+    reported in the result is the blockwise median block
+    similarity (block_median), and the per-block quantities are
+    in the result. The comparison is reported FOR DISPLAY ONLY
+    (v70, decision 2026-11-28): there is no threshold, no flag
+    and no grade consequence - the teacher reads the number and
+    decides. youtube_flag and content_flag are therefore always
+    False, and passed is True when a comparison was measured,
+    else None. (Before v70 the blockwise rule against
+    FP_BLOCK_MEDIAN_MIN / FP_BLOCK_SIM_MIN / FP_BLOCK_PASS_FRACTION
+    set the flag and the pass; those constants now describe only
+    the stored block_passed measurement.) No duration
+    diagnostics are computed or stored: no duration_diff_s,
+    duration_tolerance_s, duration_ok or duration_flag; the
+    durations themselves are recorded for display.
 
     fingerprint_fn(path) -> list of uint32 or None is injectable
     for tests; the production default is chromaprint_fingerprint.
@@ -1835,7 +1884,6 @@ def youtube_cross_check(canvas_audio_path, youtube_media_path, parsed,
     function produced it). A comparison that was made carries
     no reason."""
     out = {"available": False, "youtube_flag": False, "passed": None,
-           "threshold": float(cfg.get("acoustic_threshold", 0.85)),
            "similarity": None, "ber": None,
            "acoustic_configured": False}
     if not youtube_media_path or not Path(youtube_media_path).exists():
@@ -1939,22 +1987,20 @@ def youtube_cross_check(canvas_audio_path, youtube_media_path, parsed,
             out["video_fingerprint_error"] = fp_diag
     configured = bool(fp_canvas and fp_yt)
     out["acoustic_configured"] = configured
-    content_flag = False
     if configured:
         blocks = compare_fingerprints_blockwise(fp_canvas, fp_yt)
         out.update(blocks)
-        # The displayed similarity is the blockwise median: the
-        # quantity the verdict rule compares against
-        # FP_BLOCK_MEDIAN_MIN.
+        # The displayed similarity is the blockwise median.
         out["similarity"] = blocks["block_median"]
         out["ber"] = (round(1 - blocks["block_median"], 4)
                       if blocks["block_median"] is not None else None)
-        content_flag = not blocks["block_passed"]
-    out["content_flag"] = content_flag
-    out["youtube_flag"] = bool(content_flag)
-    # A pass requires that the fingerprint comparison was
-    # actually made: that is the only measurement that counts.
-    out["passed"] = (not content_flag) if configured else None
+    # Display only (v70): the comparison never flags, and
+    # content_flag / youtube_flag stay False whatever the blocks
+    # measured. passed records only that a comparison was
+    # actually made.
+    out["content_flag"] = False
+    out["youtube_flag"] = False
+    out["passed"] = True if configured else None
     return out
 
 
