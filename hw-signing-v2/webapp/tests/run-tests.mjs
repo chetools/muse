@@ -9,13 +9,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 
 import { parseConfig, buildConfigLink, normaliseWorkerBase, VERSION } from '../js/config.js';
-import { correctText, PAIRS } from '../chemescribe-base/corrections.js';
+import { correctText, correctWithLog, resolveDocumentTranscript, PAIRS, RULES } from '../chemescribe-base/corrections.js';
 import { sha256Hex } from '../js/hash.js';
 import {
   parseScrubWords, scrubText, scrubChunks, scrubMetadata,
   canonicalTranscript, legacyCanonicalTranscript, formatDuration,
   entryAppearances, scrubTextSelective, scrubChunksSelective, PICKER_THRESHOLD,
-  removalSegments,
+  removalSegments, resolveDocumentChunks,
 } from '../js/transcript.js';
 import { sha256Bytes, leadingZeroBits } from '../js/sha256sync.js';
 import {
@@ -507,7 +507,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.6');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.7');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1218,8 +1218,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.6');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.6');
+  assert.equal(VERSION, '2.9.7');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.7');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2268,8 +2268,8 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.6');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.6');
+  assert.equal(VERSION, '2.9.7');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.7');
 });
 
 await test('sha256sync: published vectors and agreement with node crypto', () => {
@@ -3318,31 +3318,138 @@ await test('wiring (2.9.5): record-state resume, Worker-scoped sketches, per-job
     'the ZIP name takes the job id from the entry or the bundle');
 });
 
-/* ---------------- 2.9.6: ChemEScribe correction-table fix ---------------- */
+/* ---------------- 2.9.7: scored context rules and the document pass ----------------
+   The 2.9.6 block below was replaced at 2.9.7: the tables were
+   regenerated from the skill bundle (281 certain, 98 slash), every
+   slash pair gained its scored context rule, and the expectations
+   are the reference implementation's (the skill's correct.py +
+   context_choice.py run on the same sentences). One 2.9.6
+   expectation changed on the merits: the old cue-window engine
+   abstained on "The catalyst centering reduces its activity" and
+   showed the slash form; the scored engine chooses sintering
+   (phrase "catalyst sintering" 5 + adjacent "catalyst" 3 + topic
+   "catalyst" 1 = 9, ordinary at -4), as the reference does. */
 
-await test('corrections (2.9.6): pair counts after the fix — 188 total, 130 certain, 58 slash', () => {
-  assert.equal(PAIRS.length, 188);
-  assert.equal(PAIRS.filter((p) => p.cls === 'certain').length, 130);
-  assert.equal(PAIRS.filter((p) => p.cls === 'slash').length, 58);
+await test('corrections (2.9.7): pair and rule counts — 379 total, 281 certain, 98 slash, 98 rules', () => {
+  assert.equal(PAIRS.length, 379);
+  assert.equal(PAIRS.filter((p) => p.cls === 'certain').length, 281);
+  assert.equal(PAIRS.filter((p) => p.cls === 'slash').length, 98);
+  assert.equal(Object.keys(RULES).length, 98);
+  for (const p of PAIRS.filter((x) => x.cls === 'slash')) {
+    assert.ok(RULES[p.heard], 'every slash pair carries its rule: ' + p.heard);
+  }
 });
 
-await test('corrections (2.9.6): no exact no-op pair and no pronunciation gloss as a heard form', () => {
+await test('corrections (2.9.7): no exact no-op pair and no pronunciation gloss as a heard form', () => {
   assert.ok(!PAIRS.some((p) => p.cls === 'certain' && p.heard === p.term));
   assert.ok(!PAIRS.some((p) => /as in|\[|…/.test(p.heard) || /^\d/.test(p.heard)));
   assert.ok(!PAIRS.some((p) => p.heard === 'weir' || p.heard === 'aldehyde'),
-    'the weir and aldehyde self-slashes are removed');
+    'the weir and aldehyde self-slashes stay removed');
   const centering = PAIRS.find((p) => p.heard === 'centering');
   assert.deepEqual(centering.alts, ['sintering']);
 });
 
-await test('corrections (2.9.6): headword cases and destructive phrases', () => {
+await test('corrections (2.9.7): headword cases and destructive phrases', () => {
   assert.equal(correctText("Fourier's law governs conduction"), "Fourier's law governs conduction");
   assert.equal(correctText('The Fourier transform is used here'), 'The Fourier transform is used here');
   assert.equal(correctText('The prantle number is high'), 'The Prandtl number is high');
   assert.equal(correctText('Not one iota of doubt, 420 microns wide'), 'Not one iota of doubt, 420 microns wide');
   assert.equal(correctText('The weir height on the tray sets the level'), 'The weir height on the tray sets the level');
-  assert.equal(correctText('The catalyst centering reduces its activity'), 'The catalyst centering/sintering reduces its activity');
   assert.equal(correctText('The gasb governs the phase behaviour'), 'The fugacity governs the phase behaviour');
+});
+
+await test('corrections (2.9.7): the scored engine chooses inside a chunk on local cues', () => {
+  const r = correctWithLog('The second viral coefficient is temperature dependent');
+  assert.equal(r.text, 'The second virial coefficient is temperature dependent');
+  assert.ok(r.appliedContext.some((a) => a.heard === 'viral' && a.term === 'virial coefficient'),
+    'the choice is logged as context-chosen');
+  assert.equal(correctText('The catalyst centering reduces its activity'),
+    'The catalyst sintering reduces its activity');
+  assert.equal(correctText('The pointing factor accounts for the direction of propagation'),
+    'The Poynting factor accounts for the direction of propagation');
+  // The pointing vector resolves; the attested "gives" trap in the
+  // same sentence abstains and stands as its slash form, exactly
+  // as the reference scores it (Gibbs 0, ordinary 3, below the bar).
+  assert.equal(correctText('The pointing vector gives the electromagnetic energy flux'),
+    'The Poynting vector gives/Gibbs free energy the electromagnetic energy flux');
+});
+
+await test('corrections (2.9.7): the scored engine abstains without cues and keeps ordinary winners', () => {
+  // Reference scores for the first sentence: virial coefficient 3
+  // (right cue "B" only), virial equation -4 (negative cue
+  // "coefficient B") — below the bar, so the slash form stands.
+  assert.equal(correctText('The viral coefficient B corrects the ideal gas estimate'),
+    'The viral/virial equation/virial coefficient coefficient B corrects the ideal gas estimate');
+  // An ordinary candidate that clears the bar keeps the word as
+  // heard: no slash form, no substitution.
+  assert.equal(correctText('The viral infection spread quickly'), 'The viral infection spread quickly');
+  assert.equal(correctText('This equation gives us the result'), 'This equation gives us the result');
+});
+
+await test('corrections (2.9.7): ordinary prose is never silently replaced by a technical term', () => {
+  // dine/urge/tore/weather are slash pairs whose technical
+  // candidates (dyne/erg/torr/Weber number) reach only the
+  // self-pattern 5 in plain narration — below the bar. The heard
+  // words stand in slash form for the reader, exactly as the
+  // reference renders them; none is silently substituted.
+  assert.equal(correctText('The weather made us dine early, and the urge to leave tore at us.'),
+    'The weather/Weber number made us dine/dyne early, and the urge/erg to leave tore/torr at us.');
+});
+
+await test('corrections (2.9.7): the document pass settles a slot on topic evidence from a later chunk', () => {
+  // The chunk pass alone abstains (virial equation 7: adjacent
+  // cues 3 + 3 and the one topic cue its own line holds).
+  assert.equal(correctText('Use the viral equation of state for the mixture.'),
+    'Use the viral/virial equation/virial coefficient equation of state for the mixture.');
+  const assembled = 'Use the viral/virial equation/virial coefficient equation of state for the mixture.\n'
+    + 'For a real gas the compressibility factor departs from one and PVT data show it.';
+  const r = resolveDocumentTranscript(assembled);
+  assert.equal(r.text.split('\n')[0], 'Use the virial equation of state for the mixture.');
+  assert.equal(r.log.length, 1);
+  assert.equal(r.log[0].outcome, 'chose');
+  assert.equal(r.log[0].candidate, 'virial equation');
+  assert.equal(r.log[0].scores['virial equation'], 8);
+  // Through the transcript assembly: scrubChunks resolves before
+  // scrubbing, so the signed text carries the settled form.
+  const chunks = [
+    { start: 0, raw: 'Use the viral equation of state for the mixture.', corrected: 'Use the viral/virial equation/virial coefficient equation of state for the mixture.' },
+    { start: 25, raw: 'For a real gas the compressibility factor departs from one and PVT data show it.', corrected: 'For a real gas the compressibility factor departs from one and PVT data show it.' },
+  ];
+  const scrubbed = scrubChunks(chunks, []);
+  assert.equal(scrubbed[0].text, 'Use the virial equation of state for the mixture.');
+  assert.equal(canonicalTranscript(scrubbed).split('\n')[0],
+    '[00:00] Use the virial equation of state for the mixture.');
+  // And the review renders the same resolved text.
+  const segs = removalSegments(chunks, new Map(), []);
+  assert.equal(segs[0].segments.map((s) => s.text).join(''),
+    'Use the virial equation of state for the mixture.');
+  assert.ok(segs[0].segments.every((s) => !s.removed));
+});
+
+await test('corrections (2.9.7): the document pass leaves an unresolvable slash form byte-identical and never nests', () => {
+  const standing = 'He mentioned viral/virial equation/virial coefficient in passing yesterday.';
+  const r = resolveDocumentTranscript(standing);
+  assert.equal(r.text, standing);
+  assert.equal(r.log.length, 1);
+  assert.equal(r.log[0].outcome, 'abstained');
+  // A mixed document: one form settles on document topic, the
+  // other never does; the settled span carries no slash at all
+  // and the standing form survives untouched.
+  const mixed = 'Use the viral/virial equation/virial coefficient equation of state for the mixture.\n'
+    + standing + '\n'
+    + 'For a real gas the compressibility factor departs from one and PVT data show it.';
+  const m = resolveDocumentTranscript(mixed);
+  const lines = m.text.split('\n');
+  assert.equal(lines[0], 'Use the virial equation of state for the mixture.');
+  assert.equal(lines[1], standing);
+  assert.ok(!m.text.includes('//'), 'no nested or doubled slash');
+  assert.equal((m.text.match(/\//g) || []).length, 2,
+    'only the two slashes of the one standing form remain');
+  // resolveDocumentChunks returns untouched chunks by identity
+  // when nothing stands, and new chunk objects only where a form
+  // settled.
+  const plain = [{ start: 0, raw: 'a', corrected: 'Nothing uncertain here.' }];
+  assert.equal(resolveDocumentChunks(plain), plain);
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');

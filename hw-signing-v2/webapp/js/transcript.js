@@ -2,6 +2,34 @@
 // Pure functions. A chunk is { start: seconds, raw: string, corrected: string }
 // where corrected is the glossary-corrected text before scrubbing.
 
+import { resolveDocumentTranscript } from '../chemescribe-base/corrections.js';
+
+// The document-level second pass over the assembled corrected
+// transcript (2.9.7): the chunk-wise correction scores each
+// uncertain pair against its own chunk only, so a pair it could
+// not settle stands as its slash form. Once the chunks are
+// assembled, this pass re-scores the standing forms with topic
+// evidence from the whole transcript and settles the ones the
+// wider context decides. It runs here — on the corrected texts,
+// before any scrubbing — so the transcript the student reviews
+// (removalSegments below renders these same resolved texts) is
+// the transcript that is signed. The pass is a pure function of
+// the corrected texts: a restored recording re-derives the same
+// result, and a chunk whose corrected text holds no standing
+// slash form comes back unchanged (the same chunk object).
+export function resolveDocumentChunks(chunks) {
+  const list = chunks || [];
+  if (!list.length) return list;
+  const assembled = list.map((c) => String(c.corrected || '')).join('\n');
+  if (!assembled.includes('/')) return list;
+  const { text } = resolveDocumentTranscript(assembled);
+  const lines = text.split('\n');
+  if (lines.length !== list.length) return list;
+  return list.map((c, i) => (lines[i] === String(c.corrected || '')
+    ? c
+    : { ...c, corrected: lines[i] }));
+}
+
 export function parseScrubWords(fieldText) {
   const seen = new Set();
   const words = [];
@@ -179,8 +207,11 @@ export function scrubMetadata(value, words) {
 }
 
 // Apply scrub words to both the raw and corrected text of every chunk.
+// The corrected texts first go through the document-level second
+// pass (resolveDocumentChunks), so the scrubbed text that is
+// signed carries the settled forms.
 export function scrubChunks(chunks, words) {
-  return (chunks || []).map((c) => ({
+  return resolveDocumentChunks(chunks).map((c) => ({
     start: c.start,
     raw: scrubText(c.raw, words).text,
     text: scrubText(c.corrected, words).text,
@@ -322,7 +353,9 @@ function trackFullPass(st, words) {
 
 // The segments of each chunk's corrected text under a removal
 // state: [{ start, segments: [{ text, removed }] }], where the
-// segments concatenate to the chunk's corrected text exactly and
+// segments concatenate to the chunk's corrected text exactly —
+// the document-resolved corrected text (resolveDocumentChunks),
+// so the view shows the transcript as it will be signed — and
 // the removed segments are the substrings the composed scrub
 // (selective passes for the entries in `selective` — a Map of
 // entry -> Set of removed appearance ordinals, in list order —
@@ -330,7 +363,7 @@ function trackFullPass(st, words) {
 // it. Overlapping spans (a later match spanning an earlier
 // removal, joined by the spacing repair) are merged for display.
 export function removalSegments(chunks, selective, ordinary) {
-  const list = chunks || [];
+  const list = resolveDocumentChunks(chunks || []);
   const states = list.map((c) => trackText(c.corrected));
   for (const [word, removedSet] of selective || []) {
     let base = 0;
