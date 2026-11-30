@@ -904,6 +904,29 @@ instead of a single 80-character column on a wide
 page, and now explains the Warnings column (injection
 flag, check error, package mismatch), which no text
 described before.
+v76 (2026-11-30): the wall's two transcript blocks are
+redacted in part instead of hidden whole, superseding
+the v66 treatment of these two blocks (in v66 the wall
+hover panel's transcript, #hptrans, and the zoom view's
+transcript, #ztrans, carried the priv class, so the
+whole transcript was barred while privacy was on).
+Neither container carries the priv class now. Each
+transcript chunk is rendered through transcriptHtml,
+which wraps only specific names in priv spans — one
+regular expression built from the wall roster (the
+STUDENTS data the wall page already holds), cached and
+rebuilt when the roster changes, as the dashboard's
+activityRegex is: for each student the full name, its
+"Last, First" form, each individual name part (first
+name and last name separately), and the student ID
+(the user_id and the unit id, as present in the wall
+payload), longest first and regex-escaped, matched
+case-insensitively with the transcript's original
+casing preserved inside the span. A match flanked by
+more letters (a name) or more digits (an ID) is not a
+match, the same flank guard as activityMsgNode. The
+rest of each transcript stays readable while privacy
+is on. A name the roster does not hold is not caught.
 """
 
 import argparse
@@ -936,7 +959,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-APP_VERSION = "v75"
+APP_VERSION = "v76"
 CONFIG_PATH = Path(os.environ.get("TEACHER_AUDIT_CONFIG",
                                   HERE / "config.json"))
 
@@ -6361,7 +6384,7 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
       </section>
       <section class="panel" data-panel="transcript" data-state="normal">
         <div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
-        <div class="panel-body" id="transcriptbody"><div id="ztrans" class="priv"></div></div>
+        <div class="panel-body" id="transcriptbody"><div id="ztrans"></div></div>
       </section>
     </div>
   </div>
@@ -6394,7 +6417,7 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
     <div id="hpcard"></div>
     <section class="hpanel" data-hpanel="marks"><div class="panel-head"><h3>Time marks</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hpmarks"></div></div></section>
     <section class="hpanel" data-hpanel="critique"><div class="panel-head"><h3>Critique</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><p id="hpcritique" style="font-size:13.5px;line-height:1.5;margin-top:0;white-space:pre-line"></p></div></section>
-    <section class="hpanel" data-hpanel="transcript"><div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hptrans" class="priv"></div></div></section>
+    <section class="hpanel" data-hpanel="transcript"><div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hptrans"></div></div></section>
   </aside>
   </div>
 </div>
@@ -6671,6 +6694,74 @@ function critiqueHtml(text){
     if(num===undefined) return '<span class="priv">'+m+"</span>";
     return pre+'<span class="priv">'+num+(suf||"")+"</span>"; });
 }
+// ---- Transcript name redaction (v76): a transcript is
+// free text that can itself state a student's name or
+// ID. The two transcript blocks (#hptrans on the hover
+// panel, #ztrans in the zoom view) no longer carry the
+// priv class — the v66 whole-bar treatment of these two
+// blocks no longer applies — and each chunk is rendered
+// through transcriptHtml, which wraps only specific
+// names in priv spans, so the rest of the transcript
+// stays readable while privacy is on. One regular
+// expression is built from the wall roster (STUDENTS,
+// the data the wall page already holds), cached and
+// rebuilt when the roster changes, as the dashboard's
+// activityRegex is: for each student the full name, its
+// "Last, First" form, each individual name part (first
+// name and last name separately, length over 1), and
+// the student ID (the user_id and the unit id, as
+// present in the wall payload) — longest first, each
+// alternative regex-escaped. Matching is
+// case-insensitive (a name at a sentence start against
+// the roster's capitalisation, and ASR lower-casing),
+// and the transcript's original casing is preserved
+// inside the span. A match flanked by more letters (a
+// name) or more digits (an ID) is not a match, the
+// same flank guard as activityMsgNode, so longer words
+// and longer numbers are untouched. The helper is
+// called at render time, after the roster has loaded,
+// so a roster that arrives after the page does is
+// covered on the next render. Every piece of the
+// transcript text is escaped as it is copied out, so
+// no transcript text reaches the page as markup. A
+// name the roster does not hold is not caught.
+let TRANSRE=null, TRANSREKEY="";
+function transcriptRegex(){
+  const vals=new Set();
+  STUDENTS.forEach(s=>{ const nm=(s.name||"").trim();
+    if(nm){ vals.add(nm);
+      const parts=nm.split(/\s+/);
+      if(parts.length>1) vals.add(parts[parts.length-1]+", "+parts.slice(0,-1).join(" "));
+      parts.forEach(p=>{ if(p.length>1) vals.add(p); }); }
+    if(s.user_id!=null && String(s.user_id)) vals.add(String(s.user_id));
+    if(s.id!=null && String(s.id)) vals.add(String(s.id)); });
+  const arr=[...vals].filter(v=>v.length>1)
+    .sort((a,b)=>b.length-a.length);
+  const key=arr.join("\n");
+  if(key!==TRANSREKEY){ TRANSREKEY=key;
+    TRANSRE=arr.length? new RegExp(arr.map(v=>
+      v.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|"),"gi") : null; }
+  return TRANSRE;
+}
+function transcriptHtml(text){
+  const src=String(text??"");
+  const re=transcriptRegex();
+  if(!re) return esc(src);
+  let out="", last=0, m; re.lastIndex=0;
+  while((m=re.exec(src))){
+    const before=src[m.index-1]||"", after=src[m.index+m[0].length]||"";
+    const bad=/^\d+$/.test(m[0])
+      ? (/\d/.test(before)||/\d/.test(after))
+      : (/[A-Za-z]/.test(before)||/[A-Za-z]/.test(after));
+    if(bad) continue;
+    out+=esc(src.slice(last,m.index))
+      +'<span class="priv">'+esc(m[0])+"</span>";
+    last=m.index+m[0].length;
+    if(m[0].length===0) re.lastIndex++;
+  }
+  out+=esc(src.slice(last));
+  return out;
+}
 function fmt(s){if(s==null||isNaN(s))return "--:--";s=Math.round(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
 let CAP=6;
 function capacity(){
@@ -6896,7 +6987,7 @@ function renderHoverPanel(){
   $("hpcritique").innerHTML=critiqueHtml(d.critique||"—");
   HOVER.lastAct=-1;
   $("hptrans").innerHTML=(d.transcript&&d.transcript.length)
-    ? d.transcript.map((c,i)=>'<div class="chunk" data-i="'+i+'"><span class="t">'+fmt(c.t)+'</span>'+esc(c.text)+"</div>").join("")
+    ? d.transcript.map((c,i)=>'<div class="chunk" data-i="'+i+'"><span class="t">'+fmt(c.t)+'</span>'+transcriptHtml(c.text)+"</div>").join("")
     : '<p class="mut" style="margin:0">No transcript.</p>';
 }
 function syncHoverTranscript(){
@@ -8009,7 +8100,7 @@ function openZoom(id, opts){
   }
   $("zcritique").innerHTML=critiqueHtml(s.critique||"—");
   $("ztrans").innerHTML=
-    (s.transcript||[]).map((c,i)=>'<div class="chunk" data-i="'+i+'" data-t="'+c.t+'"><span class="t">'+fmt(c.t)+'</span>'+esc(c.text)+"</div>").join("");
+    (s.transcript||[]).map((c,i)=>'<div class="chunk" data-i="'+i+'" data-t="'+c.t+'"><span class="t">'+fmt(c.t)+'</span>'+transcriptHtml(c.text)+"</div>").join("");
   document.querySelectorAll("#ztrans .chunk").forEach(ch=>ch.onclick=()=>{
     $("zv").currentTime=parseFloat(ch.dataset.t); $("zv").play(); });
   renderMarks();
