@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Face Anonymizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script>
+    <style>
+      :root {
+        --bg: #eef0ec;
+        --bg-stage: #22262b;
+        --bg-stage-2: #2b3037;
+        --panel: #ffffff;
+        --panel-2: #f4f5f1;
+        --ink: #191c1f;
+        --ink-2: #4c545c;
+        --ink-3: #7c858e;
+        --line: #d8dbd4;
+        --line-strong: #b9beb4;
+        --accent: #d93a1e;
+        --accent-ink: #ffffff;
+        --accent-soft: #fbe9e4;
+        --ok: #177245;
+        --warn-bg: #fdf3e0;
+        --warn-ink: #7a5410;
+        --warn-line: #e8cf9a;
+        --handle: #ffffff;
+        --shadow: 0 10px 30px rgba(20, 24, 28, 0.10);
+        --radius: 14px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14171a;
+          --bg-stage: #0c0e10;
+          --bg-stage-2: #171a1e;
+          --panel: #1e2227;
+          --panel-2: #262b31;
+          --ink: #f0f1ee;
+          --ink-2: #b7bec5;
+          --ink-3: #8b939c;
+          --line: #333940;
+          --line-strong: #454d55;
+          --accent: #ff5a36;
+          --accent-ink: #ffffff;
+          --accent-soft: #3d231c;
+          --ok: #4cc38a;
+          --warn-bg: #33291a;
+          --warn-ink: #ecc987;
+          --warn-line: #5c4a26;
+          --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: 16px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+      }
+      button, select, input { font: inherit; }
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.75rem; }
+      :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+      .wrap { max-width: 1440px; margin: 0 auto; padding: 20px 18px 40px; }
+
+      .intro { max-width: 760px; margin: 6px 0 18px; }
+      .intro h1 {
+        font-size: clamp(1.7rem, 3.4vw, 2.6rem);
+        line-height: 1.16; letter-spacing: -0.02em; font-weight: 800;
+        margin: 0 0 8px; text-wrap: balance;
+      }
+      .intro h1 .mark {
+        background: var(--ink); color: var(--bg);
+        padding: 0 0.18em; border-radius: 0.14em;
+        box-decoration-break: clone; -webkit-box-decoration-break: clone;
+      }
+      .intro p { margin: 0; color: var(--ink-2); font-size: 1.02rem; max-width: 62ch; }
+      .intro p strong { color: var(--ink); }
+
+      .layout {
+        display: grid; gap: 16px; align-items: start;
+        grid-template-columns: 1fr;
+        grid-template-areas: "stage" "controls";
+      }
+      @media (min-width: 1020px) {
+        .layout { grid-template-columns: 348px minmax(0, 1fr); grid-template-areas: "controls stage"; }
+      }
+      .stage-col { grid-area: stage; min-width: 0; }
+      .controls-col { grid-area: controls; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+      @media (min-width: 1020px) { .controls-col { position: sticky; top: 16px; } }
+
+      /* ---------- Stage ---------- */
+      .stage {
+        background: var(--bg-stage);
+        border-radius: var(--radius);
+        overflow: hidden;
+        box-shadow: var(--shadow);
+      }
+      .stage-bar {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+        padding: 10px 14px; background: var(--bg-stage-2); color: #e8eae6;
+      }
+      .stage-bar .stat { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; color: #aeb6bd; }
+      .stage-bar .stat b { color: #ffffff; font-weight: 600; }
+      .stage-bar .spacer { flex: 1; }
+      .stage-btn {
+        appearance: none; border: 1px solid #4a5158; background: transparent; color: #e8eae6;
+        border-radius: 9px; padding: 0 14px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+        min-height: 2.75rem; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+      }
+      .stage-btn:hover { border-color: #79828b; }
+      .stage-btn:disabled { opacity: 0.4; cursor: default; }
+      .stage-btn:active:not(:disabled) { background: #3a4046; }
+
+      .canvas-wrap {
+        position: relative; display: flex; align-items: center; justify-content: center;
+        min-height: 340px; padding: 18px;
+        background:
+          radial-gradient(circle at 1px 1px, rgba(255,255,255,0.07) 1px, transparent 0);
+        background-size: 22px 22px;
+      }
+      .canvas-wrap.dragging { outline: 3px dashed var(--accent); outline-offset: -10px; }
+      canvas#board {
+        display: none; max-width: 100%; max-height: 72vh; width: auto; height: auto;
+        border-radius: 4px; box-shadow: 0 6px 28px rgba(0,0,0,0.45);
+        touch-action: none; cursor: default;
+      }
+      canvas#board.has-image { display: block; }
+      canvas#board.selecting { cursor: move; }
+
+      .empty {
+        text-align: center; color: #c9ced2; max-width: 460px; padding: 26px 10px 34px;
+      }
+      .empty svg { display: block; margin: 0 auto 14px; }
+      .empty h2 { color: #ffffff; font-size: 1.25rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+      .empty p { margin: 0 0 18px; color: #a7aeb5; font-size: 0.95rem; }
+      .empty .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+      .btn {
+        appearance: none; border: 1px solid var(--line-strong); background: var(--panel);
+        color: var(--ink); border-radius: 10px; padding: 0 16px; cursor: pointer;
+        font-weight: 600; font-size: 0.94rem; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        touch-action: manipulation;
+      }
+      .btn:hover { border-color: var(--ink-3); }
+      .btn:disabled { opacity: 0.45; cursor: default; }
+      .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .btn.primary:hover { filter: brightness(1.07); border-color: var(--accent); }
+      .btn.dark { background: #f2f3ef; border-color: #f2f3ef; color: #191c1f; }
+      .btn.danger-ghost { color: var(--accent); border-color: var(--line-strong); background: var(--panel); }
+      .btn.small { min-height: 2.5rem; padding: 0 12px; font-size: 0.88rem; }
+      .btn.block { width: 100%; }
+
+      .stage-note { padding: 10px 14px 14px; color: #9aa2a9; font-size: 0.85rem; background: var(--bg-stage); }
+      .stage-note:empty { display: none; }
+
+      /* ---------- Control panels ---------- */
+      .panel {
+        background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+        padding: 16px; box-shadow: 0 1px 2px rgba(20,24,28,0.04);
+      }
+      .panel h2 {
+        font-size: 0.82rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+        color: var(--ink-3); margin: 0 0 12px; display: flex; align-items: center; gap: 8px;
+      }
+      .panel h2 .step {
+        font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.78rem; font-weight: 600;
+        background: var(--ink); color: var(--bg); border-radius: 6px; padding: 2px 7px; letter-spacing: 0;
+      }
+      .panel p.hint { margin: 0 0 10px; color: var(--ink-2); font-size: 0.9rem; }
+      .filemeta { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.8rem; color: var(--ink-2); margin-top: 10px; word-break: break-all; }
+      .filemeta:empty { display: none; }
+
+      .status {
+        border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; margin-top: 12px; display: none;
+      }
+      .status.show { display: block; }
+      .status.info { background: var(--panel-2); color: var(--ink-2); border: 1px solid var(--line); }
+      .status.ok { background: var(--accent-soft); color: var(--ink); border: 1px solid var(--line); }
+      .status.ok b { color: var(--accent); }
+      .status.warn { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+      .spinner {
+        display: inline-block; width: 13px; height: 13px; border-radius: 50%;
+        border: 2px solid var(--line-strong); border-top-color: var(--accent);
+        animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 7px;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+      .field { margin: 14px 0 0; }
+      .field:first-of-type { margin-top: 0; }
+      .field label, .field .flabel {
+        display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+        font-weight: 600; font-size: 0.92rem; margin-bottom: 6px;
+      }
+      .field label .val, .field .flabel .val {
+        font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; color: var(--ink-2); font-weight: 500;
+      }
+      input[type="range"] { width: 100%; accent-color: var(--accent); height: 2.75rem; padding: 0; cursor: pointer; }
+      .field .sub { font-size: 0.82rem; color: var(--ink-3); margin-top: 2px; }
+
+      .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px; padding: 5px; }
+      .seg button {
+        appearance: none; border: 0; background: transparent; color: var(--ink-2); border-radius: 8px;
+        font-weight: 600; font-size: 0.92rem; cursor: pointer; padding: 0 6px; min-height: 2.75rem;
+      }
+      .seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 4px rgba(20,24,28,0.16); }
+
+      .swatches { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+      .swatch {
+        width: 38px; height: 38px; min-height: 38px; border-radius: 50%; border: 2px solid var(--line-strong);
+        cursor: pointer; padding: 0; appearance: none;
+      }
+      .swatch[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+      .swatch-custom { display: inline-flex; align-items: center; gap: 8px; font-size: 0.88rem; color: var(--ink-2); font-weight: 600; }
+      input[type="color"] { width: 44px; height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel); padding: 4px; cursor: pointer; }
+
+      .checkrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; cursor: pointer; font-size: 0.94rem; font-weight: 500; min-height: 2.75rem; }
+      .checkrow input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+
+      .btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+      .btnrow .btn { flex: 1 1 auto; }
+
+      .facelist { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 264px; overflow: auto; }
+      .facelist:empty { display: none; }
+      .facelist li {
+        display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px;
+        padding: 4px 6px 4px 12px; background: var(--panel-2); cursor: pointer; min-height: 2.75rem;
+      }
+      .facelist li.selected { border-color: var(--accent); background: var(--accent-soft); }
+      .facelist .fname { font-weight: 600; font-size: 0.9rem; }
+      .facelist .fmeta { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.75rem; color: var(--ink-3); margin-left: auto; }
+      .facelist .fdel {
+        appearance: none; border: 0; background: transparent; color: var(--ink-3); cursor: pointer;
+        width: 40px; height: 40px; min-height: 40px; border-radius: 8px; font-size: 1.15rem; line-height: 1; flex: none;
+      }
+      .facelist .fdel:hover { color: var(--accent); background: var(--panel); }
+      .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; }
+      .dot.manual { background: var(--ink-3); }
+
+      .kbd { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.78rem; background: var(--panel-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; }
+      .tips { font-size: 0.85rem; color: var(--ink-2); margin: 10px 0 0; padding-left: 18px; }
+      .tips li { margin: 3px 0; }
+
+      .export-note { font-size: 0.84rem; color: var(--ink-3); margin: 10px 0 0; }
+      input[type="file"] { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="intro">
+        <h1>Put an ellipse over <span class="mark">every face</span> in the photo.</h1>
+        <p>Drop in a group picture and the app finds each face — <strong>eyes, nose, mouth and the face oval</strong> — then covers it with an ellipse you can tune, move, or add by hand. Detection and editing happen <strong>in your browser</strong>; the photo is never uploaded anywhere.</p>
+      </div>
+
+      <div class="layout">
+        <!-- ================= STAGE ================= -->
+        <section class="stage-col" aria-label="Photo">
+          <div class="stage">
+            <div class="stage-bar">
+              <span class="stat">Faces covered: <b id="statFaces">0</b></span>
+              <span class="stat" id="statSize">No photo loaded</span>
+              <span class="spacer"></span>
+              <button class="stage-btn" id="btnPreview" disabled title="Hold to see the photo without covers">Hold to see original</button>
+              <button class="stage-btn" id="btnFit" disabled>Fit view</button>
+            </div>
+            <div class="canvas-wrap" id="dropZone">
+              <div class="empty" id="emptyState">
+                <svg width="92" height="64" viewBox="0 0 92 64" fill="none" aria-hidden="true">
+                  <circle cx="26" cy="24" r="10" stroke="#79828b" stroke-width="2"/>
+                  <ellipse cx="26" cy="24" rx="15" ry="12" fill="#d93a1e" opacity="0.9"/>
+                  <circle cx="62" cy="20" r="8" stroke="#79828b" stroke-width="2"/>
+                  <ellipse cx="62" cy="20" rx="12" ry="10" fill="#d93a1e" opacity="0.65"/>
+                  <circle cx="46" cy="44" r="7" stroke="#79828b" stroke-width="2"/>
+                  <ellipse cx="46" cy="44" rx="11" ry="9" fill="#d93a1e" opacity="0.45"/>
+                </svg>
+                <h2>Drop a photo here</h2>
+                <p>Group shots, class photos, crowd pictures — JPG, PNG, WebP or HEIC-converted files all work. You can also paste an image from the clipboard.</p>
+                <div class="row">
+                  <button class="btn dark" id="btnBrowseEmpty">Choose a photo</button>
+                </div>
+              </div>
+              <canvas id="board" aria-label="Photo with face covers. Drag a cover to move it; drag its edge handles to resize."></canvas>
+            </div>
+            <div class="stage-note" id="stageNote"></div>
+          </div>
+        </section>
+
+        <!-- ================= CONTROLS ================= -->
+        <div class="controls-col">
+          <section class="panel" aria-label="Photo">
+            <h2><span class="step">1</span> Photo</h2>
+            <button class="btn primary block" id="btnBrowse">Choose a photo…</button>
+            <input type="file" id="fileInput" accept="image/*" />
+            <div class="filemeta" id="fileMeta"></div>
+            <div class="status" id="detectStatus" role="status" aria-live="polite"></div>
+            <div class="field">
+              <label for="confRange">Detection sensitivity <span class="val" id="confVal">50%</span></label>
+              <input type="range" id="confRange" min="25" max="85" step="5" value="50" />
+              <div class="sub">A lower setting catches more turned or distant faces and more false alarms. Detection re-runs when the setting changes.</div>
+            </div>
+            <div class="btnrow" style="margin-top:12px;">
+              <button class="btn" id="btnRedetect" disabled>Re-run detection</button>
+              <button class="btn danger-ghost" id="btnClearFaces" disabled>Remove all covers</button>
+            </div>
+          </section>
+
+          <section class="panel" aria-label="Cover style">
+            <h2><span class="step">2</span> Cover style</h2>
+            <div class="seg" role="group" aria-label="Cover style">
+              <button id="styleSolid" aria-pressed="true">Solid</button>
+              <button id="styleBlur" aria-pressed="false">Blur</button>
+              <button id="stylePixel" aria-pressed="false">Pixelate</button>
+            </div>
+
+            <div class="field" id="colorField">
+              <span class="flabel">Fill color</span>
+              <div class="swatches">
+                <button class="swatch" data-color="#14161a" style="background:#14161a" aria-pressed="true" aria-label="Black"></button>
+                <button class="swatch" data-color="#5c636b" style="background:#5c636b" aria-pressed="false" aria-label="Grey"></button>
+                <button class="swatch" data-color="#e9eae6" style="background:#e9eae6" aria-pressed="false" aria-label="Light grey"></button>
+                <button class="swatch" data-color="#d93a1e" style="background:#d93a1e" aria-pressed="false" aria-label="Red"></button>
+                <label class="swatch-custom"><input type="color" id="colorCustom" value="#14161a" /> Custom</label>
+              </div>
+            </div>
+
+            <div class="field" id="opacityField">
+              <label for="opacityRange">Opacity <span class="val" id="opacityVal">100%</span></label>
+              <input type="range" id="opacityRange" min="40" max="100" step="5" value="100" />
+              <div class="sub">Keep opacity at 100% for full anonymization; a lower value lets features show through.</div>
+            </div>
+
+            <div class="field" id="blurField" hidden>
+              <label for="blurRange">Blur strength <span class="val" id="blurVal">28 px</span></label>
+              <input type="range" id="blurRange" min="6" max="80" step="2" value="28" />
+            </div>
+
+            <div class="field" id="pixelField" hidden>
+              <label for="pixelRange">Pixel block size <span class="val" id="pixelVal">22 px</span></label>
+              <input type="range" id="pixelRange" min="8" max="60" step="2" value="22" />
+            </div>
+
+            <div class="field">
+              <label for="padRange">Ellipse padding <span class="val" id="padVal">+18%</span></label>
+              <input type="range" id="padRange" min="0" max="60" step="2" value="18" />
+              <div class="sub">Padding grows every ellipse beyond the detected face oval, so the hairline, ears and chin are covered too.</div>
+            </div>
+          </section>
+
+          <section class="panel" aria-label="Manual correction of covers">
+            <h2><span class="step">3</span> Manual correction</h2>
+            <p class="hint">Detectors miss turned, tilted or partly hidden faces. Click a cover to select it, drag to move it, drag the white handles to resize.</p>
+            <div class="btnrow">
+              <button class="btn" id="btnAdd" disabled>+ Add an ellipse</button>
+              <button class="btn danger-ghost" id="btnDelete" disabled>Delete selected</button>
+            </div>
+            <label class="checkrow"><input type="checkbox" id="chkLandmarks" /> Show detected eyes · nose · mouth points</label>
+            <label class="checkrow"><input type="checkbox" id="chkOutlines" checked /> Show cover outlines while editing</label>
+            <ul class="facelist" id="faceList" aria-label="Detected faces"></ul>
+            <ul class="tips">
+              <li><span class="kbd">Delete</span> removes the selected cover; arrow keys nudge it.</li>
+              <li><span class="kbd">Shift</span> + arrow keys nudge further.</li>
+            </ul>
+          </section>
+
+          <section class="panel" aria-label="Export">
+            <h2><span class="step">4</span> Export</h2>
+            <div class="btnrow">
+              <button class="btn primary" id="btnPng" disabled>Download PNG</button>
+              <button class="btn" id="btnJpg" disabled>Download JPG</button>
+            </div>
+            <p class="export-note">Exported at the photo's full original resolution, with selection outlines and handles left off.</p>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+      /* ============================================================
+         Face Anonymizer — all processing is local to this page.
+         Detection: MediaPipe Face Detection (CDN) with the browser's
+         native FaceDetector as a fallback, and full manual editing
+         if neither is available.
+         ============================================================ */
+      var $ = function (id) { return document.getElementById(id); };
+
+      var board = $("board");
+      var ctx = board.getContext("2d");
+      var dropZone = $("dropZone");
+      var fileInput = $("fileInput");
+
+      var state = {
+        img: null,          // HTMLImageElement
+        imgW: 0, imgH: 0,
+        fileName: "",
+        faces: [],          // {id,cx,cy,rx,ry,landmarks:[{x,y,kind}],score,manual}
+        selectedId: null,
+        nextId: 1,
+        style: "solid",     // solid | blur | pixel
+        color: "#14161a",
+        opacity: 1,
+        padding: 0.18,
+        blur: 28,
+        pixel: 22,
+        confidence: 0.5,
+        showLandmarks: false,
+        showOutlines: true,
+        previewOriginal: false,
+        detecting: false
+      };
+
+      var blurCanvas = null, pixelCanvas = null; // cached processed layers
+      var rafPending = false;
+
+      /* ---------------- status / stats ---------------- */
+      function setStatus(kind, html) {
+        var el = $("detectStatus");
+        el.className = "status show " + kind;
+        el.innerHTML = html;
+      }
+      function clearStatus() {
+        var el = $("detectStatus");
+        el.className = "status";
+        el.innerHTML = "";
+      }
+      function updateStats() {
+        $("statFaces").textContent = String(state.faces.length);
+        $("statSize").textContent = state.img
+          ? state.imgW + " × " + state.imgH + " px"
+          : "No photo loaded";
+        var has = !!state.img;
+        $("btnRedetect").disabled = !has || state.detecting;
+        $("btnClearFaces").disabled = !has || state.faces.length === 0;
+        $("btnAdd").disabled = !has;
+        $("btnDelete").disabled = !selectedFace();
+        $("btnPng").disabled = !has;
+        $("btnJpg").disabled = !has;
+        $("btnPreview").disabled = !has;
+        $("btnFit").disabled = !has;
+        renderFaceList();
+      }
+      function selectedFace() {
+        for (var i = 0; i < state.faces.length; i++) {
+          if (state.faces[i].id === state.selectedId) return state.faces[i];
+        }
+        return null;
+      }
+
+      /* ---------------- rendering ---------------- */
+      function effectiveRadii(f) {
+        var k = 1 + state.padding;
+        return { rx: f.rx * k, ry: f.ry * k };
+      }
+      function buildBlurLayer() {
+        blurCanvas = document.createElement("canvas");
+        blurCanvas.width = state.imgW; blurCanvas.height = state.imgH;
+        var b = blurCanvas.getContext("2d");
+        var scale = Math.max(1, state.imgW / 1400);
+        var blurPx = Math.round(state.blur * scale);
+        try { b.filter = "blur(" + blurPx + "px)"; } catch (e) {}
+        // draw oversized so blur falloff at the photo's edges stays opaque inside the clip
+        var grow = blurPx * 2;
+        b.drawImage(state.img, -grow, -grow, state.imgW + grow * 2, state.imgH + grow * 2);
+      }
+      function buildPixelLayer() {
+        var block = state.pixel * Math.max(1, state.imgW / 1400);
+        var sw = Math.max(1, Math.round(state.imgW / block));
+        var sh = Math.max(1, Math.round(state.imgH / block));
+        var small = document.createElement("canvas");
+        small.width = sw; small.height = sh;
+        small.getContext("2d").drawImage(state.img, 0, 0, sw, sh);
+        pixelCanvas = document.createElement("canvas");
+        pixelCanvas.width = state.imgW; pixelCanvas.height = state.imgH;
+        var p = pixelCanvas.getContext("2d");
+        p.imageSmoothingEnabled = false;
+        p.drawImage(small, 0, 0, sw, sh, 0, 0, state.imgW, state.imgH);
+      }
+      function invalidateLayers() { blurCanvas = null; pixelCanvas = null; }
+
+      function drawCovers(c, forExport) {
+        if (state.previewOriginal && !forExport) return;
+        if (state.style === "blur" && !blurCanvas) buildBlurLayer();
+        if (state.style === "pixel" && !pixelCanvas) buildPixelLayer();
+        for (var i = 0; i < state.faces.length; i++) {
+          var f = state.faces[i];
+          var r = effectiveRadii(f);
+          c.save();
+          c.beginPath();
+          c.ellipse(f.cx, f.cy, r.rx, r.ry, 0, 0, Math.PI * 2);
+          if (state.style === "solid") {
+            c.globalAlpha = state.opacity;
+            c.fillStyle = state.color;
+            c.fill();
+          } else {
+            c.clip();
+            c.globalAlpha = state.opacity;
+            c.drawImage(state.style === "blur" ? blurCanvas : pixelCanvas, 0, 0);
+          }
+          c.restore();
+
+          if (!forExport) {
+            var isSel = f.id === state.selectedId;
+            if (state.showOutlines || isSel) {
+              c.save();
+              c.beginPath();
+              c.ellipse(f.cx, f.cy, r.rx, r.ry, 0, 0, Math.PI * 2);
+              c.lineWidth = Math.max(2, state.imgW / 700);
+              c.strokeStyle = isSel ? "#ff5a36" : "rgba(255,255,255,0.85)";
+              c.setLineDash(isSel ? [] : [Math.max(6, state.imgW / 220), Math.max(5, state.imgW / 300)]);
+              c.stroke();
+              c.restore();
+            }
+            if (state.showLandmarks && f.landmarks && f.landmarks.length) {
+              c.save();
+              for (var j = 0; j < f.landmarks.length; j++) {
+                var lm = f.landmarks[j];
+                c.beginPath();
+                c.arc(lm.x, lm.y, Math.max(3, state.imgW / 500), 0, Math.PI * 2);
+                c.fillStyle = lm.kind === "nose" ? "#ffd23e" : (lm.kind === "mouth" ? "#4cc38a" : "#ffffff");
+                c.fill();
+                c.lineWidth = Math.max(1.5, state.imgW / 900);
+                c.strokeStyle = "rgba(0,0,0,0.55)";
+                c.stroke();
+              }
+              c.restore();
+            }
+            if (isSel) drawHandles(c, f, r);
+          }
+        }
+      }
+      function handlePoints(f, r) {
+        return [
+          { key: "e", x: f.cx + r.rx, y: f.cy },
+          { key: "s", x: f.cx, y: f.cy + r.ry },
+          { key: "w", x: f.cx - r.rx, y: f.cy },
+          { key: "n", x: f.cx, y: f.cy - r.ry },
+          { key: "se", x: f.cx + r.rx * 0.7071, y: f.cy + r.ry * 0.7071 }
+        ];
+      }
+      function drawHandles(c, f, r) {
+        var pts = handlePoints(f, r);
+        var s = Math.max(9, state.imgW / 160);
+        c.save();
+        for (var i = 0; i < pts.length; i++) {
+          c.beginPath();
+          c.rect(pts[i].x - s / 2, pts[i].y - s / 2, s, s);
+          c.fillStyle = "#ffffff";
+          c.fill();
+          c.lineWidth = Math.max(2, state.imgW / 800);
+          c.strokeStyle = "#d93a1e";
+          c.stroke();
+        }
+        c.restore();
+      }
+      function render() {
+        if (!state.img) return;
+        ctx.clearRect(0, 0, board.width, board.height);
+        ctx.drawImage(state.img, 0, 0, state.imgW, state.imgH);
+        drawCovers(ctx, false);
+        board.classList.toggle("selecting", !!selectedFace());
+      }
+      function scheduleRender() {
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(function () { rafPending = false; render(); });
+      }
+
+      /* ---------------- face list ---------------- */
+      function renderFaceList() {
+        var ul = $("faceList");
+        ul.innerHTML = "";
+        state.faces.forEach(function (f, idx) {
+          var li = document.createElement("li");
+          if (f.id === state.selectedId) li.className = "selected";
+          var dot = document.createElement("span");
+          dot.className = "dot" + (f.manual ? " manual" : "");
+          var name = document.createElement("span");
+          name.className = "fname";
+          name.textContent = "Face " + (idx + 1) + (f.manual ? " (added by hand)" : "");
+          var meta = document.createElement("span");
+          meta.className = "fmeta";
+          meta.textContent = f.score != null ? Math.round(f.score * 100) + "%" : "";
+          var del = document.createElement("button");
+          del.className = "fdel";
+          del.type = "button";
+          del.textContent = "×";
+          del.setAttribute("aria-label", "Remove face " + (idx + 1));
+          del.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            removeFace(f.id);
+          });
+          li.appendChild(dot); li.appendChild(name); li.appendChild(meta); li.appendChild(del);
+          li.addEventListener("click", function () {
+            state.selectedId = f.id;
+            updateStats(); scheduleRender();
+          });
+          ul.appendChild(li);
+        });
+      }
+      function removeFace(id) {
+        state.faces = state.faces.filter(function (f) { return f.id !== id; });
+        if (state.selectedId === id) state.selectedId = null;
+        updateStats(); scheduleRender();
+      }
+
+      /* ---------------- image loading ---------------- */
+      function loadFile(file) {
+        if (!file) return;
+        if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name)) {
+          setStatus("warn", "That file doesn't look like an image. Choose a JPG, PNG or WebP photo.");
+          return;
+        }
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          state.img = img;
+          state.imgW = img.naturalWidth;
+          state.imgH = img.naturalHeight;
+          state.fileName = file.name || "pasted image";
+          state.faces = [];
+          state.selectedId = null;
+          invalidateLayers();
+          board.width = state.imgW;
+          board.height = state.imgH;
+          board.classList.add("has-image");
+          $("emptyState").style.display = "none";
+          $("fileMeta").textContent = state.fileName + " — " + state.imgW + " × " + state.imgH + " px";
+          $("stageNote").textContent = "Tip: click a cover to select it, drag to move, drag the white handles to resize. Covers are drawn at full resolution — what you see is what exports.";
+          updateStats();
+          render();
+          runDetection();
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(url);
+          setStatus("warn", "That image couldn't be opened. If it's an iPhone HEIC photo, export it as JPG first and try again.");
+        };
+        img.src = url;
+      }
+
+      /* ---------------- detection ---------------- */
+      function addDetected(box, landmarks, score) {
+        // box: pixel coords {x,y,w,h}; landmarks: pixel coords
+        var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+        // Face ovals are taller than wide: bias ry up a little from the box.
+        var f = {
+          id: state.nextId++,
+          cx: cx, cy: cy,
+          rx: Math.max(8, box.w / 2),
+          ry: Math.max(8, (box.h / 2) * 1.08),
+          landmarks: landmarks || [],
+          score: score,
+          manual: false
+        };
+        state.faces.push(f);
+        return f;
+      }
+
+      var mpDetector = null, mpPending = null;
+      function getMpDetector() {
+        if (mpDetector) return mpDetector;
+        if (typeof FaceDetection === "undefined") return null;
+        try {
+          mpDetector = new FaceDetection({
+            locateFile: function (file) {
+              return "https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/" + file;
+            }
+          });
+          mpDetector.onResults(function (results) {
+            if (mpPending) { var p = mpPending; mpPending = null; p(results); }
+          });
+        } catch (e) { mpDetector = null; }
+        return mpDetector;
+      }
+      function detectWithMediaPipe() {
+        return new Promise(function (resolve, reject) {
+          var det = getMpDetector();
+          if (!det) { reject(new Error("mediapipe-unavailable")); return; }
+          det.setOptions({ model: "full", minDetectionConfidence: state.confidence });
+          var timer = setTimeout(function () {
+            if (mpPending) { mpPending = null; reject(new Error("mediapipe-timeout")); }
+          }, 45000);
+          mpPending = function (results) {
+            clearTimeout(timer);
+            var out = [];
+            var dets = (results && results.detections) || [];
+            for (var i = 0; i < dets.length; i++) {
+              var d = dets[i];
+              var bb = d.boundingBox;
+              if (!bb) continue;
+              var kinds = ["eye", "eye", "nose", "mouth", "ear", "ear"];
+              var lms = [];
+              if (d.landmarks) {
+                for (var j = 0; j < d.landmarks.length; j++) {
+                  lms.push({
+                    x: d.landmarks[j].x * state.imgW,
+                    y: d.landmarks[j].y * state.imgH,
+                    kind: kinds[j] || "point"
+                  });
+                }
+              }
+              out.push({
+                box: {
+                  x: bb.xMin * state.imgW, y: bb.yMin * state.imgH,
+                  w: bb.width * state.imgW, h: bb.height * state.imgH
+                },
+                landmarks: lms,
+                score: (d.score && d.score[0]) || null
+              });
+            }
+            resolve(out);
+          };
+          det.send({ image: state.img }).catch(function (err) {
+            clearTimeout(timer); mpPending = null; reject(err);
+          });
+        });
+      }
+      function detectWithNative() {
+        return new Promise(function (resolve, reject) {
+          if (typeof FaceDetector === "undefined") { reject(new Error("native-unavailable")); return; }
+          try {
+            var fd = new FaceDetector({ fastMode: false, maxDetectedFaces: 200 });
+            fd.detect(state.img).then(function (faces) {
+              var out = faces.map(function (fc) {
+                var lms = [];
+                if (fc.landmarks) {
+                  fc.landmarks.forEach(function (lm) {
+                    if (lm.locations && lm.locations[0]) {
+                      lms.push({ x: lm.locations[0].x, y: lm.locations[0].y, kind: lm.type || "point" });
+                    }
+                  });
+                }
+                return {
+                  box: { x: fc.boundingBox.x, y: fc.boundingBox.y, w: fc.boundingBox.width, h: fc.boundingBox.height },
+                  landmarks: lms, score: null
+                };
+              });
+              resolve(out);
+            }).catch(reject);
+          } catch (e) { reject(e); }
+        });
+      }
+
+      function runDetection() {
+        if (!state.img || state.detecting) return;
+        state.detecting = true;
+        state.faces = state.faces.filter(function (f) { return f.manual; });
+        updateStats(); scheduleRender();
+        setStatus("info", "<span class='spinner'></span>Looking for faces — checking eyes, nose and mouth landmarks…");
+
+        detectWithMediaPipe()
+          .catch(function () { return detectWithNative(); })
+          .then(function (found) {
+            state.detecting = false;
+            found.forEach(function (r) { addDetected(r.box, r.landmarks, r.score); });
+            state.selectedId = state.faces.length ? state.faces[state.faces.length - 1].id : null;
+            if (found.length) {
+              setStatus("ok", "<b>" + found.length + (found.length === 1 ? " face" : " faces") + " found</b> and covered. Scan the photo for anyone missed — turned or partly hidden faces are the usual misses — and add an ellipse by hand for each one.");
+            } else {
+              setStatus("warn", "No faces were detected in this photo. Lower the detection sensitivity and re-run, or add ellipses by hand with <b>+ Add an ellipse</b>.");
+            }
+            updateStats(); render();
+          })
+          .catch(function () {
+            state.detecting = false;
+            setStatus("warn", "Automatic detection couldn't run here (the detector library didn't load — often a blocked or offline connection). The editor still works: use <b>+ Add an ellipse</b> and drag each cover over a face by hand.");
+            updateStats(); render();
+          });
+      }
+
+      /* ---------------- canvas interaction ---------------- */
+      function toImageCoords(ev) {
+        var rect = board.getBoundingClientRect();
+        var sx = board.width / rect.width, sy = board.height / rect.height;
+        return { x: (ev.clientX - rect.left) * sx, y: (ev.clientY - rect.top) * sy, sx: sx, sy: sy };
+      }
+      function hitHandle(f, p) {
+        var r = effectiveRadii(f);
+        var pts = handlePoints(f, r);
+        var tol = 22 * p.sx; // ~22 display px
+        for (var i = 0; i < pts.length; i++) {
+          if (Math.abs(p.x - pts[i].x) <= tol && Math.abs(p.y - pts[i].y) <= tol) return pts[i].key;
+        }
+        return null;
+      }
+      function hitFace(p) {
+        for (var i = state.faces.length - 1; i >= 0; i--) {
+          var f = state.faces[i];
+          var r = effectiveRadii(f);
+          var dx = (p.x - f.cx) / r.rx, dy = (p.y - f.cy) / r.ry;
+          if (dx * dx + dy * dy <= 1) return f;
+        }
+        return null;
+      }
+
+      var drag = null;
+      board.addEventListener("pointerdown", function (ev) {
+        if (!state.img) return;
+        var p = toImageCoords(ev);
+        var sel = selectedFace();
+        if (sel) {
+          var h = hitHandle(sel, p);
+          if (h) {
+            drag = { mode: "resize", key: h, id: sel.id };
+            board.setPointerCapture(ev.pointerId);
+            ev.preventDefault();
+            return;
+          }
+        }
+        var f = hitFace(p);
+        if (f) {
+          state.selectedId = f.id;
+          drag = { mode: "move", id: f.id, dx: p.x - f.cx, dy: p.y - f.cy };
+          board.setPointerCapture(ev.pointerId);
+          updateStats();
+          ev.preventDefault();
+        } else {
+          state.selectedId = null;
+          updateStats();
+        }
+        scheduleRender();
+      });
+      board.addEventListener("pointermove", function (ev) {
+        if (!drag || !state.img) return;
+        var p = toImageCoords(ev);
+        var f = null;
+        for (var i = 0; i < state.faces.length; i++) if (state.faces[i].id === drag.id) f = state.faces[i];
+        if (!f) return;
+        var k = 1 + state.padding;
+        if (drag.mode === "move") {
+          f.cx = Math.min(state.imgW, Math.max(0, p.x - drag.dx));
+          f.cy = Math.min(state.imgH, Math.max(0, p.y - drag.dy));
+        } else if (drag.mode === "resize") {
+          if (drag.key === "e" || drag.key === "se") f.rx = Math.max(6, Math.abs(p.x - f.cx) / k * (drag.key === "se" ? 1.4142 : 1));
+          if (drag.key === "w") f.rx = Math.max(6, Math.abs(p.x - f.cx) / k);
+          if (drag.key === "s" || drag.key === "se") f.ry = Math.max(6, Math.abs(p.y - f.cy) / k * (drag.key === "se" ? 1.4142 : 1));
+          if (drag.key === "n") f.ry = Math.max(6, Math.abs(p.y - f.cy) / k);
+        }
+        scheduleRender();
+      });
+      function endDrag(ev) {
+        if (drag) { drag = null; scheduleRender(); }
+      }
+      board.addEventListener("pointerup", endDrag);
+      board.addEventListener("pointercancel", endDrag);
+
+      document.addEventListener("keydown", function (ev) {
+        var f = selectedFace();
+        if (!f) return;
+        var tag = (ev.target && ev.target.tagName) || "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        var step = (ev.shiftKey ? 10 : 2) * Math.max(1, state.imgW / 1200);
+        if (ev.key === "Delete" || ev.key === "Backspace") {
+          removeFace(f.id); ev.preventDefault();
+        } else if (ev.key === "ArrowLeft") { f.cx -= step; ev.preventDefault(); scheduleRender(); }
+        else if (ev.key === "ArrowRight") { f.cx += step; ev.preventDefault(); scheduleRender(); }
+        else if (ev.key === "ArrowUp") { f.cy -= step; ev.preventDefault(); scheduleRender(); }
+        else if (ev.key === "ArrowDown") { f.cy += step; ev.preventDefault(); scheduleRender(); }
+      });
+
+      /* ---------------- controls wiring ---------------- */
+      function browse() { fileInput.click(); }
+      $("btnBrowse").addEventListener("click", browse);
+      $("btnBrowseEmpty").addEventListener("click", browse);
+      fileInput.addEventListener("change", function () {
+        if (fileInput.files && fileInput.files[0]) loadFile(fileInput.files[0]);
+        fileInput.value = "";
+      });
+
+      ["dragenter", "dragover"].forEach(function (t) {
+        dropZone.addEventListener(t, function (ev) { ev.preventDefault(); dropZone.classList.add("dragging"); });
+      });
+      ["dragleave", "drop"].forEach(function (t) {
+        dropZone.addEventListener(t, function (ev) { ev.preventDefault(); dropZone.classList.remove("dragging"); });
+      });
+      dropZone.addEventListener("drop", function (ev) {
+        var files = ev.dataTransfer && ev.dataTransfer.files;
+        if (files && files[0]) loadFile(files[0]);
+      });
+      document.addEventListener("paste", function (ev) {
+        var items = ev.clipboardData && ev.clipboardData.items;
+        if (!items) return;
+        for (var i = 0; i < items.length; i++) {
+          if (/^image\//.test(items[i].type)) { loadFile(items[i].getAsFile()); break; }
+        }
+      });
+
+      $("btnRedetect").addEventListener("click", runDetection);
+      $("btnClearFaces").addEventListener("click", function () {
+        state.faces = []; state.selectedId = null;
+        clearStatus(); updateStats(); scheduleRender();
+      });
+      $("confRange").addEventListener("input", function () {
+        state.confidence = Number(this.value) / 100;
+        $("confVal").textContent = this.value + "%";
+      });
+      $("confRange").addEventListener("change", function () {
+        if (state.img) runDetection();
+      });
+
+      function setStyle(s) {
+        state.style = s;
+        $("styleSolid").setAttribute("aria-pressed", s === "solid" ? "true" : "false");
+        $("styleBlur").setAttribute("aria-pressed", s === "blur" ? "true" : "false");
+        $("stylePixel").setAttribute("aria-pressed", s === "pixel" ? "true" : "false");
+        $("colorField").hidden = s !== "solid";
+        $("opacityField").hidden = false;
+        $("blurField").hidden = s !== "blur";
+        $("pixelField").hidden = s !== "pixel";
+        scheduleRender();
+      }
+      $("styleSolid").addEventListener("click", function () { setStyle("solid"); });
+      $("styleBlur").addEventListener("click", function () { setStyle("blur"); });
+      $("stylePixel").addEventListener("click", function () { setStyle("pixel"); });
+
+      var swatches = document.querySelectorAll(".swatch");
+      swatches.forEach(function (sw) {
+        sw.addEventListener("click", function () {
+          state.color = sw.getAttribute("data-color");
+          $("colorCustom").value = state.color;
+          swatches.forEach(function (x) { x.setAttribute("aria-pressed", x === sw ? "true" : "false"); });
+          scheduleRender();
+        });
+      });
+      $("colorCustom").addEventListener("input", function () {
+        state.color = this.value;
+        swatches.forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
+        scheduleRender();
+      });
+
+      $("opacityRange").addEventListener("input", function () {
+        state.opacity = Number(this.value) / 100;
+        $("opacityVal").textContent = this.value + "%";
+        scheduleRender();
+      });
+      $("blurRange").addEventListener("input", function () {
+        state.blur = Number(this.value);
+        $("blurVal").textContent = this.value + " px";
+        invalidateLayers(); scheduleRender();
+      });
+      $("pixelRange").addEventListener("input", function () {
+        state.pixel = Number(this.value);
+        $("pixelVal").textContent = this.value + " px";
+        invalidateLayers(); scheduleRender();
+      });
+      $("padRange").addEventListener("input", function () {
+        state.padding = Number(this.value) / 100;
+        $("padVal").textContent = "+" + this.value + "%";
+        scheduleRender();
+      });
+
+      $("btnAdd").addEventListener("click", function () {
+        if (!state.img) return;
+        var f = {
+          id: state.nextId++,
+          cx: state.imgW / 2, cy: state.imgH / 2,
+          rx: state.imgW * 0.075, ry: state.imgH * 0.10,
+          landmarks: [], score: null, manual: true
+        };
+        // offset successive manual adds so they don't stack exactly
+        var n = state.faces.filter(function (x) { return x.manual; }).length;
+        f.cx += (n % 5) * state.imgW * 0.03;
+        f.cy += (n % 5) * state.imgH * 0.03;
+        state.faces.push(f);
+        state.selectedId = f.id;
+        updateStats(); scheduleRender();
+      });
+      $("btnDelete").addEventListener("click", function () {
+        if (state.selectedId != null) removeFace(state.selectedId);
+      });
+      $("chkLandmarks").addEventListener("change", function () {
+        state.showLandmarks = this.checked; scheduleRender();
+      });
+      $("chkOutlines").addEventListener("change", function () {
+        state.showOutlines = this.checked; scheduleRender();
+      });
+
+      var btnPreview = $("btnPreview");
+      btnPreview.addEventListener("pointerdown", function (ev) {
+        ev.preventDefault();
+        state.previewOriginal = true; scheduleRender();
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(function (t) {
+        btnPreview.addEventListener(t, function () {
+          state.previewOriginal = false; scheduleRender();
+        });
+      });
+      $("btnFit").addEventListener("click", function () {
+        dropZone.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+
+      /* ---------------- export ---------------- */
+      function exportImage(mime, ext) {
+        if (!state.img) return;
+        var out = document.createElement("canvas");
+        out.width = state.imgW; out.height = state.imgH;
+        var c = out.getContext("2d");
+        c.drawImage(state.img, 0, 0);
+        var prevPreview = state.previewOriginal;
+        state.previewOriginal = false;
+        // draw covers directly on export context (reuse logic with temp swap)
+        var mainCtx = ctx;
+        // drawCovers uses passed context; layers are shared and fine.
+        drawCovers(c, true);
+        state.previewOriginal = prevPreview;
+        var base = (state.fileName || "photo").replace(/\.[^.]+$/, "") || "photo";
+        out.toBlob(function (blob) {
+          if (!blob) return;
+          var a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = base + "-anonymized." + ext;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(function () {
+            URL.revokeObjectURL(a.href);
+            a.remove();
+          }, 800);
+        }, mime, mime === "image/jpeg" ? 0.92 : undefined);
+      }
+      $("btnPng").addEventListener("click", function () { exportImage("image/png", "png"); });
+      $("btnJpg").addEventListener("click", function () { exportImage("image/jpeg", "jpg"); });
+
+      updateStats();
+    </script>
+  </body>
+</html>
