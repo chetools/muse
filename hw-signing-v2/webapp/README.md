@@ -1,4 +1,4 @@
-# HW Signing v2 — student webapp
+# Best Take — student webapp
 
 Static page, no build step, plain JavaScript modules. Serve the whole
 `webapp/` folder over HTTP(S) (ES modules and the import map do not work

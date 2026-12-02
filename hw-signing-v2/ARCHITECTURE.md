@@ -1,11 +1,11 @@
-# HW Signing v2 — architecture and workflow
+# Best Take — architecture and workflow
 
-HW Signing v2 collects spoken homework: a student records an explanation of
+Best Take (the system formerly named HW Signing v2) collects spoken homework: a student records an explanation of
 a homework problem, the recording is transcribed and signed in the student's
 own browser, a grader grades the transcript against a frozen prompt package,
 and the teacher audits the submissions against what was submitted to the
 learning management system (Canvas). Versions described are the student web
-app 2.9.7, the Worker 2.11.0, and the teacher audit app v76. The system is
+app 2.9.8, the Worker 2.11.0, and the teacher audit app v77. The system is
 deliberately framework-free: every component is plain JavaScript or Python,
 with no web framework and no build step anywhere.
 

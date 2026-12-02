@@ -1,5 +1,5 @@
 @echo off
-rem Teacher Audit (HW Signing) - web front end.
+rem Teacher Audit (Best Take) - web front end.
 rem Standard library only: no packages to install. If no Python is
 rem present, uv provides one (uv venv downloads a managed Python).
 rem

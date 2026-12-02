@@ -927,6 +927,18 @@ more letters (a name) or more digits (an ID) is not a
 match, the same flank guard as activityMsgNode. The
 rest of each transcript stays readable while privacy
 is on. A name the roster does not hold is not caught.
+v77 (2026-12-02): display rename only. The system is
+named Best Take in every user-visible place — this
+app's page titles and headers, the student page, and
+the README — following the Best Take README. No
+behaviour changes: no face anonymization (the v77/v78
+face builds of 2026-12-01 were rejected and are not
+this version), and every internal identifier is
+unchanged (the Worker name, the database names, the
+repository path, the webapp storage keys and version
+string prefix, and this app's user agent), so jobs,
+packages and graded ZIPs from v76 and earlier verify
+exactly as before.
 """
 
 import argparse
@@ -959,7 +971,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-APP_VERSION = "v76"
+APP_VERSION = "v77"
 CONFIG_PATH = Path(os.environ.get("TEACHER_AUDIT_CONFIG",
                                   HERE / "config.json"))
 
@@ -5199,7 +5211,7 @@ def download_youtube_medium(cfg, user_id, youtube_url):
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teacher Audit — HW Signing</title>
+<title>Teacher Audit — Best Take</title>
 <script>try{if(localStorage.getItem("ta-privacy-v1")==="1")document.documentElement.classList.add("privacy-on")}catch(e){}</script>
 <style>
 body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f4;color:#1c1c1a}
@@ -5262,7 +5274,7 @@ html.privacy-on .priv *{color:transparent!important;background:transparent!impor
 html.privacy-on input.priv{pointer-events:none}
 html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!important}
 </style></head><body>
-<header><h1>Teacher Audit — HW Signing <span class="appver">· @@APP_VERSION@@</span></h1>
+<header><h1>Teacher Audit — Best Take <span class="appver">· @@APP_VERSION@@</span></h1>
 <p>Runs on this computer only (127.0.0.1). Canvas is read-only here; grades go back as a Gradebook CSV you upload.</p>
 <button id="privbtn" aria-pressed="false">Hide names &amp; grades</button></header>
 <main>

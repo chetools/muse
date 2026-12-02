@@ -1,4 +1,4 @@
-# hw-grading — HW Signing v2 grading Worker
+# hw-grading — Best Take grading Worker
 
 The Cloudflare Worker for the HW Signing v2 flow (see
 `../SPEC.md`, Current state, in the canonical tree

@@ -1,4 +1,4 @@
-# Teacher audit app — HW Signing v2 (audit app v75)
+# Teacher audit app — Best Take (audit app v77)
 
 **v75 (2026-11-28).** The Section 2 "How this
 works" text is rewritten shorter, set in a responsive
