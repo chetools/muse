@@ -1,4 +1,4 @@
-# Teacher Audit — web front end (HW Signing)
+# Teacher Audit — web front end (Best Take)
 
 A local web app for the teacher's own computer. It puts a browser page
 in front of the audit functions that until now were command-line only

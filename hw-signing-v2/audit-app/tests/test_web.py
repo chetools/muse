@@ -4197,13 +4197,13 @@ def main():
     # v74: the version is v74.
     # v75: the version is v75.
     # v76: the version is v76.
-    check(web.APP_VERSION == "v76", "v76: APP_VERSION is v76")
+    check(web.APP_VERSION == "v77", "v77: APP_VERSION is v77")
     status, st63 = call("GET", "/api/status")
-    check(status == 200 and st63.get("app_version") == "v76",
-          "v76: /api/status reports app_version v76")
+    check(status == 200 and st63.get("app_version") == "v77",
+          "v77: /api/status reports app_version v77")
     for _path63 in ("/", "/wall", "/cleanup", "/packages"):
         status, _pg63 = call("GET", _path63, raw=True)
-        check(status == 200 and b"v76" in _pg63
+        check(status == 200 and b"v77" in _pg63
               and b"appver" in _pg63,
               f"v76: {_path63} header shows the app version")
     status, dash63 = call("GET", "/", raw=True)
@@ -4406,8 +4406,8 @@ def main():
           "tracks play intent for stall resume, and keeps "
           "ended tiles out of the master average")
     status, st66 = call("GET", "/api/status")
-    check(st66.get("app_version") == "v76",
-          "v76: /api/status reports the app version")
+    check(st66.get("app_version") == "v77",
+          "v66: /api/status reports the app version")
     check(b"hwgrid" in dash63
           and b"<strong>Warnings</strong>" in dash63
           and b"prompt-injection flag on the transcript" in dash63,

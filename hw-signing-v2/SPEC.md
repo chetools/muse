@@ -1,4 +1,4 @@
-# HW Signing v2 — interface specification
+# Best Take — interface specification
 
 Builds the design settled in the 2026-11-09 session. New system, no
 transition: assignments run either wholly under v1 (existing page, signing

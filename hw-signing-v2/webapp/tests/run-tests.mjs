@@ -507,7 +507,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.7');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.8');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1152,7 +1152,7 @@ await test('wiring: the section-7 critique keeps its line breaks', () => {
   assert.ok(main.includes("crit.style.whiteSpace = 'pre-line'"),
     'numbered critique points appear on separate lines in the job list');
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(index.includes('<title>Graded feedback on practice recordings for Canvas submission</title>'),
+  assert.ok(index.includes('<title>Best Take — graded feedback on practice recordings for Canvas submission</title>'),
     'page title is the current one');
   assert.ok(!index.includes('The recording never leaves this page'),
     'the intro paragraph under the title is removed (2.9.0, teacher’s direction)');
@@ -1218,8 +1218,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.7');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.7');
+  assert.equal(VERSION, '2.9.8');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.8');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2268,8 +2268,8 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.7');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.7');
+  assert.equal(VERSION, '2.9.8');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.8');
 });
 
 await test('sha256sync: published vectors and agreement with node crypto', () => {
