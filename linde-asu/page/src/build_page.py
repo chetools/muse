@@ -23,7 +23,7 @@ SRC = pathlib.Path(__file__).parent
 ROOT = SRC.parent
 DIST = ROOT / "dist"
 DIST.mkdir(exist_ok=True)
-VERSION = "v32"
+VERSION = "v33"
 OUT = DIST / f"linde-asu-{VERSION}.html"
 
 # ---------------- Python boot code for the Pyodide worker ----------------
@@ -301,13 +301,13 @@ _SUBDIAGRAMS = [
     ("process-main-air-compression-c-101", "22 164 673 296", 2,
      "Compression sets the pressure at which the whole separation becomes possible, and the aftercooler rejects the heat of compression to cooling water at ambient temperature. The crop shows the single C-101 glyph and E-101: the three intercooled stages of the section text are a stage calculation, not separate machines on the drawing. The crop ends on stream 4 at the purification inlet; purification is Fig. P3, and stream 5 enters the cold box in Fig. P5."),
     ("process-molecular-sieve-purification-v-101", "395 258 300 118", 3,
-     "Purification is a process requirement, not a product specification: water and carbon dioxide are removed to parts-per-million levels because both would freeze in the cold section and block it. The crop begins on stream 3 from the C-101 compressor (Fig. P2) and ends at the cold-box boundary, where stream 5 enters the cold box (Fig. P5). The layered bed and the twin-vessel cycle are drawn in Fig. P4."),
+     "Purification is a process requirement, not a product specification: water and carbon dioxide are removed to parts-per-million levels because both would freeze in the cold section and block it. The crop begins on stream 4 from the aftercooler (Fig. P2) and ends at the cold-box boundary, where stream 5 enters the cold box (Fig. P5). The layered bed and the twin-vessel cycle are drawn in Fig. P4."),
     ("process-main-heat-exchanger-e-102", "695 88 445 368", 5,
-     "The main heat exchanger is where the cold of the products is recovered into the feed; its warm-end approach of a few kelvin sets a direct power penalty, and the expansion turbine beside it produces the refrigeration that balances the cold box. T-102 and E-103 are shown whole at the right; their sections are Figs. P10 and P8. The temperature profiles along the exchanger are drawn in Fig. P6."),
+     "The main heat exchanger is where the cold of the products is recovered into the feed; its warm-end approach of a few kelvin sets a direct power penalty, and the expansion turbine beside it produces the refrigeration that balances the cold box. T-102 and E-103 are shown whole at the right; the low-pressure column section is Fig. P10, and the condenser/reboiler, which has no figure of its own, is treated in its section before the subcoolers. The temperature profiles along the exchanger are drawn in Fig. P6."),
     ("process-pressure-column-t-101", "860 488 265 300", 8,
-     "The pressure column performs the first split, into nitrogen overhead and oxygen-enriched rich liquid, and its overhead nitrogen condenses against boiling oxygen in the shared condenser/reboiler. Stream 7 enters at the left after throttling in VLV-101; the shared condenser/reboiler E-103 sits above the crop (shown in Fig. P5). The equilibrium lens behind the enrichment is drawn in Fig. P9."),
+     "The pressure column performs the first split, into nitrogen overhead and oxygen-enriched rich liquid, and its overhead nitrogen condenses against boiling oxygen in the shared condenser/reboiler. Stream 7, the remaining air, enters at the left directly from the main heat exchanger; the rich liquid leaves the column base for subcooling and throttling in VLV-101; the shared condenser/reboiler E-103 sits above the crop (shown in Fig. P5). The equilibrium lens behind the enrichment is drawn in Fig. P9."),
     ("process-low-pressure-column-t-102", "815 98 523 286", 10,
-     "The low-pressure column finishes the separation at near-atmospheric pressure, where the nitrogen-oxygen volatility ratio is highest; the argon content of its vapour peaks at the belly from which the crude argon draw is taken. At the right edge the crop ends at VLV-102 (labelled), whose outlet passes to the E-105 condenser of Fig. P12. The vapour composition profile along the column is drawn in Fig. P11."),
+     "The low-pressure column finishes the separation at near-atmospheric pressure, where the nitrogen-oxygen volatility ratio is highest; the argon content of its vapour peaks at the belly from which the crude argon draw is taken. At the right edge the crop ends at VLV-102 (labelled), whose outlet, stream 14, enters the low-pressure column at its top as reflux. The vapour composition profile along the column is drawn in Fig. P11."),
     ("process-crude-argon-column-t-103-and-condenser-e-105", "1222 72 433 426", 12,
      "The crop shows the side draw entering T-103, the condenser E-105 cooled by the rich-liquid pass of stream 17, and the condensate dividing into reflux (stream 26) and crude argon product (stream 27). At the left edge are stream 28, the argon draw from the T-102 belly (Fig. P10), and stream 29, the bottoms return to T-102; E-104 is shown whole at the left. The tall packed section and the reflux ratio of the order of 30 belong to the section text; the diagram does not draw them."),
 ]
@@ -349,7 +349,7 @@ _after_heading("process", "process-expansion-turbine-x-101", _new_fig(
     "Three expansions from stream 8 (102 K, 568 kPa) to 138 kPa, computed with an equation of state: the reversible path reaches 84 K, where condensation would begin; the turbine delivers stream 9 at 91 K and recovers work; a valve reaches 94 K and recovers none. Schematic temperature–entropy diagram for air; the dome is drawn for orientation and the entropy scale is not to scale."))
 _after_crop("process-pressure-column-t-101", _new_fig(
     "process-fig-p9", "fig-p9-txy",
-    "The width of the lens is the ease of the separation: one contact across the nitrogen–oxygen lens takes the vapour from 0.40 to 0.71 in nitrogen mole fraction, while the argon–oxygen lens is so narrow that one contact changes the composition by only a few hundredths. Both lenses at 130 kPa, computed for an ideal solution from the anchor data of the Theory section."))
+    "The width of the lens is the ease of the separation: one contact across the nitrogen–oxygen lens takes a liquid of 0.40 to a vapour of 0.71 in nitrogen mole fraction, while the argon–oxygen lens is so narrow that one contact changes the composition by only a few hundredths. Both lenses at 130 kPa, computed for an ideal solution from the anchor data of the Theory section."))
 _after_crop("process-low-pressure-column-t-102", _new_fig(
     "process-fig-p11", "fig-p11-argon-belly",
     "Argon accumulates where the two tendencies balance: carried upward against oxygen and returned downward against nitrogen, its content peaks at the belly, and the draw to the crude argon column is taken at the maximum. Schematic profile; the compositions at the top, at the draw and at the sump, and the four feed entries, are those of the diagram."))
