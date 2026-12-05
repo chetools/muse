@@ -55,7 +55,9 @@ written):
    because the portable app was run before the transfer,
    replace that file). It holds the Canvas token, the grading
    admin token, the Worker addresses, the ticked course list
-   and the acoustic threshold. Nothing else holds a token.
+   Nothing else holds a token. (Before v70 the config also
+   held an acoustic threshold; the setting is removed and any
+   value left in an old config is ignored.)
 2. **The whole `data\` folder** — copy the old folder's entire
    `data` folder into this folder, replacing the empty `data`
    folder shipped here. Do not pick items inside it; the parts
@@ -226,8 +228,9 @@ folder's `web.py` — copy it again into this folder.
   own package, and a bundle claiming "none" is not compared.
   The YouTube check is the Chromaprint fingerprint similarity
   only, shown in the dashboard's integrity cell ("YouTube
-  similarity …" on a pass, "YouTube FLAGGED · similarity …"
-  on a flag); duration is not used in the check. v37: the browser opens only once the app
+  similarity …"); duration is not used in the check.
+  (Superseded in v70: the similarity is display only — no pass,
+  no flag, and no effect on the grade.) v37: the browser opens only once the app
   answers, the download log states when an unchanged
   submission was decided from the local record with no bytes
   downloaded, and an acoustic result that could not measure

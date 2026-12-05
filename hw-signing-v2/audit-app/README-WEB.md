@@ -1,4 +1,4 @@
-# Teacher Audit — web front end (HW Signing)
+# Teacher Audit — web front end (Best Take)
 
 A local web app for the teacher's own computer. It puts a browser page
 in front of the audit functions that until now were command-line only
@@ -572,7 +572,8 @@ is as in v61, below.
   **YouTube similarity 0.9851** (the value to four decimal
   places) on a pass, **YouTube FLAGGED · similarity …** on a
   flag, and the existing pending wording before a measurement
-  exists.
+  exists. (Superseded in v70: the similarity is display only and
+  nothing is flagged by it; see the v70 entry above.)
 - **Check schema 3.** Stored checks are re-done once under
   the new meanings.
 
@@ -687,7 +688,9 @@ is as in v61, below.
   fingerprint in blocks of 242 items (30 s), each block at its own
   best offset over ±16 items, instead of at one global offset for
   the whole file. The check passes when the median block similarity
-  is at least 0.90 and at least 90% of blocks score at least 0.85;
+  is at least 0.90 and at least 90% of blocks score at least 0.85
+  (the pass rule was removed in v70 — the similarity is display
+  only; the measurement and its calibration below are unchanged);
   the result reports the median, the fraction at or above 0.85, the
   block count and the worst block, and keeps the whole-file
   comparison alongside. The rule is set from the twelve past
@@ -1171,11 +1174,10 @@ is as in v61, below.
   recomputes the audio fingerprint, the transcript checksum and
   the critique hash, requires format version 2, and verifies the
   grade receipt with the grading Worker over the grades shown in
-  the HTML (so the shown grades must be the signed grades); also,
-  when the bundle claims a real video hash, compares the YouTube
-  video ID in the submission against that claimed hash (a bundle
-  claiming "none" is not compared), and runs the
-  prompt-injection scan, and runs the YouTube acoustic
+  the HTML (so the shown grades must be the signed grades); also
+  reads the grader's prompt-injection flags from the package's
+  verification section (the app does not scan the transcript
+  itself, v70), and runs the YouTube acoustic
   cross-check (below) for every package whose YouTube video has
   been downloaded. An injection flag carries the time of the
   flagged text (the start of the transcript chunk that contains
@@ -1217,10 +1219,12 @@ is as in v61, below.
   first, here and on the wall — they are the queue; the tick is
   the only mark (there is no "unviewed" badge).
 - **Final grade** — one composite score (0–10), pre-filled from the
-  student's grade when integrity is clean (the audit v2 rule: a
-  clean student's grade stands). A flagged submission stays blank
-  until you type a final grade. Edited values are the grade of
-  record.
+  student's grade when the integrity checks verify and the
+  package carries no grader injection flags. The YouTube
+  similarity never holds a pre-fill back (display only, v70).
+  A submission whose integrity fails, or which carries grader
+  injection flags, stays blank until you type a final grade.
+  Edited values are the grade of record.
 - **Export coded grading sections** — the anonymised exports and the
   code-to-student mapping, exactly as the command-line app makes
   them; the mapping stays in the data folder.

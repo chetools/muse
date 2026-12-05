@@ -3,8 +3,9 @@
 //
 // Drives the REAL components against each other, locally, no network
 // beyond a loopback bridge:
-//   - the real worker.js, loaded in Node, backed by a D1 shim (adapted
-//     from worker/test.mjs), with fetch stubbed only for YouTube oEmbed
+//   - the real worker.js, loaded in Node, backed by a D1 shim (a
+//     verbatim copy of the shim in worker/test.mjs; see below), with
+//     fetch stubbed only for YouTube oEmbed
 //     (fetch stubbed only for YouTube oEmbed);
 //   - the real pkg_admin.mjs and grade_jobs.mjs scripts (copied with
 //     their skill folders to a temp dir so a test config.json can be
@@ -37,10 +38,26 @@ const pkgMod = await import(path.join(ROOT, "webapp", "js", "package.js"));
 const zipMod = await import(path.join(ROOT, "webapp", "js", "zip.js"));
 
 // ------------------------------------------------------------ D1 shim
-// Adapted verbatim from worker/test.mjs (the statement shapes are the
-// ones worker.js uses).
+// Verbatim copy of the createDb D1 shim in worker/test.mjs as of
+// 2026-11-29. The e2e previously carried a drifted copy of this
+// shim (three tables instead of five, no LENGTH() support, stale
+// uniqueness rules), which is what made it fail 5/16 at POST /jobs.
+// worker/test.mjs is the maintained original and cannot be imported
+// here: it is a runnable suite whose top level executes its tests
+// and calls process.exit. When the shim in worker/test.mjs changes,
+// re-copy from there; do not edit this copy independently.
+// Minimal SQL engine covering exactly the statement shapes worker.js
+// uses: INSERT with ?/NULL values; SELECT (*, column list, COUNT(*),
+// MAX(col), LENGTH(col) AS alias) with AND-combined =, <>, <, <=, >,
+// >=, IS [NOT] NULL conditions and ORDER BY; UPDATE ... SET
+// col = ?/NULL/col + n ... WHERE ...; DELETE ... WHERE ... . INSERT
+// also enforces the schema's uniqueness rules: the primary keys,
+// UNIQUE(pkg, code_lookup) on jobs, the jobs_one_per_recording
+// partial unique index (2.9.0: one live job per pkg + audio
+// fingerprint + transcript hash + run identifier), the spent_tokens
+// primary key and the job_creation_counts primary key.
 function createDb() {
-  const tables = { packages: [], jobs: [], db_meta: [] };
+  const tables = { packages: [], jobs: [], db_meta: [], spent_tokens: [], job_creation_counts: [] };
 
   function resolveToken(tok, args, ptr) {
     tok = tok.trim();
@@ -112,7 +129,14 @@ function createDb() {
     const cols = list.split(",").map((s) => s.trim());
     return rows.map((r) => {
       const o = {};
-      for (const c of cols) o[c] = r[c];
+      for (const c of cols) {
+        const lm = /^LENGTH\((\w+)\)\s+AS\s+(\w+)$/i.exec(c);
+        if (lm) {
+          o[lm[2]] = r[lm[1]] == null ? null : Array.from(String(r[lm[1]])).length;
+        } else {
+          o[c] = r[c];
+        }
+      }
       return o;
     });
   }
@@ -135,20 +159,27 @@ function createDb() {
             tables.jobs.some((r) => r.pkg === row.pkg && r.code_lookup === row.code_lookup)) {
           throw new Error("UNIQUE constraint failed: jobs.pkg, jobs.code_lookup");
         }
-        // Partial unique index jobs_one_final (schema.sql): among
-        // non-expired finals, (pkg, audio_sha256) is unique.
-        if (row.kind === "final" && row.status !== "expired" &&
-            tables.jobs.some((r) => r.kind === "final" && r.status !== "expired" &&
-              r.pkg === row.pkg && r.audio_sha256 === row.audio_sha256)) {
-          throw new Error("UNIQUE constraint failed: index 'jobs_one_final'");
-        }
-        // Partial unique index jobs_one_per_recording (2.6.0):
-        // among non-expired jobs of any kind, (pkg, audio_sha256)
-        // is unique.
+        // Partial unique index jobs_one_per_recording (2.9.0):
+        // among non-expired jobs of any kind, (pkg, audio_sha256,
+        // transcript_sha256, run_id) is unique. A missing run_id
+        // reads as the empty string, as the Worker stores it.
         if (row.status !== "expired" &&
             tables.jobs.some((r) => r.status !== "expired" &&
-              r.pkg === row.pkg && r.audio_sha256 === row.audio_sha256)) {
+              r.pkg === row.pkg && r.audio_sha256 === row.audio_sha256 &&
+              r.transcript_sha256 === row.transcript_sha256 &&
+              (r.run_id ?? "") === (row.run_id ?? ""))) {
           throw new Error("UNIQUE constraint failed: index 'jobs_one_per_recording'");
+        }
+      }
+      if (table === "spent_tokens") {
+        if (tables.spent_tokens.some((r) => r.token_key === row.token_key)) {
+          throw new Error("UNIQUE constraint failed: spent_tokens.token_key");
+        }
+      }
+      if (table === "job_creation_counts") {
+        if (tables.job_creation_counts.some(
+          (r) => r.pkg === row.pkg && r.day === row.day)) {
+          throw new Error("UNIQUE constraint failed: job_creation_counts.pkg, job_creation_counts.day");
         }
       }
       if (table === "packages") {
@@ -167,16 +198,25 @@ function createDb() {
     m = /^UPDATE\s+(\w+)\s+SET\s+(.+?)\s+WHERE\s+(.+)$/is.exec(sql);
     if (m) {
       const [, table, setStr, where] = m;
-      const ptr = { i: 0 };
-      const assigns = setStr.split(",").map((s) => {
+      const rawAssigns = setStr.split(",").map((s) => {
         const am = /^(\w+)\s*=\s*(.+)$/.exec(s.trim());
         if (!am) throw new Error("unsupported SET: " + s);
-        return [am[1], resolveToken(am[2], args, ptr)];
+        return [am[1], am[2].trim()];
       });
+      // SET values are resolved per row: a token of the form
+      // "col + n" reads the row's current value (the ceiling's
+      // conditional increment); every other token resolves as
+      // before. Bind arguments are consumed in SET order first,
+      // identically for every row, then by the WHERE conditions.
       let changes = 0;
       for (const row of tables[table]) {
-        const p2 = { i: ptr.i };
-        if (evalConds(row, where, args, p2)) {
+        const ptr = { i: 0 };
+        const assigns = rawAssigns.map(([c, tok]) => {
+          const im = /^(\w+)\s*\+\s*(\d+)$/.exec(tok);
+          if (im) return [c, (row[im[1]] || 0) + Number(im[2])];
+          return [c, resolveToken(tok, args, ptr)];
+        });
+        if (evalConds(row, where, args, ptr)) {
           for (const [c, v] of assigns) row[c] = v;
           changes++;
         }

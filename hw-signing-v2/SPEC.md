@@ -1,9 +1,9 @@
-# HW Signing v2 — interface specification
+# Best Take — interface specification
 
 Builds the design settled in the 2026-11-09 session. New system, no
 transition: assignments run either wholly under v1 (existing page, signing
 Worker, two-file packages, audit v21) or wholly under v2 (this spec).
-Nothing in v1 is modified. All v2 code lives in `~/workspace/hw-signing-v2/`.
+Nothing in v1 is modified. All v2 code lives in the canonical tree named under Current state below.
 
 ## Components
 
@@ -15,6 +15,89 @@ Nothing in v1 is modified. All v2 code lives in `~/workspace/hw-signing-v2/`.
    `~/workspace/anonymous-grading/audit-app/` and modified (v22).
 4. `skills/` — two teacher-side skills, staged here, installed to
    `~/workspace/custom-skills/` at integration.
+
+## Current state (2026-11-28) — governing summary
+
+Shipped versions: Worker 2.11.0, student webapp 2.9.5, teacher
+audit app v75. The canonical source tree is
+`~/workspace/hw-signing-simplify-2026-11-27/repo/hw-signing-v2/`;
+the pre-simplify tree formerly at `~/workspace/hw-signing-v2/` is
+retired and holds only a pointer. Where a version-tagged passage
+below conflicts with this summary, this summary governs; the
+version-tagged passages are the historical record of each change.
+
+- Dedup (2.9.0): a submission is a duplicate only when the
+  package, the audio SHA-256, the transcript SHA-256 and the
+  per-transcription run identifier all match a live job. The same
+  recording re-transcribed, or the same transcript from different
+  audio, is a new job and is graded fresh. Chromaprint has no
+  dedup role; it serves the signed bundle and the audit app's
+  YouTube cross-check only.
+- Resubmission friction (2.9.0–2.11.0): a transcript of fewer
+  than 10 words is refused; creations are capped at 300 new jobs
+  per package per day (duplicates and refusals do not consume the
+  ceiling); package identity is canonicalised to the resolved
+  label, so a respelled version (v01) is the same identity as v1.
+  On the student page, a near-duplicate check against the
+  student's own sent sketches for the same package (fewer than 8
+  added words, counted gross; removals alone do not count) refuses
+  the send beside the Send button and, since 2.9.4, names and
+  highlights the earlier job it matched.
+- Proof of work (2.10.0; bound in 2.11.0): the 2.9.0 single-shot
+  token is eliminated. The only proof is a chain woven through
+  the transcription: one small proof per chunk (16 leading zero
+  bits), each link seeded by the audio hash, the run identifier,
+  the chunk index, the chunk's pre-scrub text hash and the
+  previous link's digest, plus one binding link solved at send
+  time, seeded with the canonical package label and the as-sent
+  transcript hash. The chain is verified after the duplicate
+  check and spent only after the job INSERT succeeds, only when
+  a job will be created. Enforcement (POW_REQUIRED) remains off
+  until the page has been in students' hands for a homework cycle
+  and phone solve times are measured.
+- One-final rule eliminated (2.9.0): finalize is idempotent,
+  performs only its legacy bundle re-signing duty, and refuses
+  nothing across jobs. The ZIP the student submits to Canvas is
+  the submission of record.
+- Grading poll: the hook polls every 30 seconds; a claim lease
+  is 15 minutes; at most 7 jobs are in flight per Muse account.
+  The dropped-claim sweeper was deleted on 2026-11-28: an
+  unfinished claim lapses at 15 minutes and its job returns to
+  the pending list, where it is graded again from scratch. A
+  written-but-unposted result is likewise re-graded from scratch.
+- Audit app (v70–v75): packages are read-only (list, show, and
+  the student submission link); injection scanning is done by
+  the grader only and the app displays the grader's flags; the
+  YouTube similarity and the duration are display only — the
+  value is shown (a dash when it was not computed), with no
+  threshold, no flag, no outlier marking and no effect on the
+  grade; final grades prefill for every submission whose
+  integrity verifies and which carries no grader injection
+  flags, whatever the similarity, and a teacher-entered grade
+  overrides. A downloaded video whose
+  recorded source link no longer matches the submission's link
+  is stale, is re-fetched, and the package is re-checked against
+  the replacement in the same pass (v73–v75).
+- Standing grading rules added in this period, binding packages
+  built from the stated dates: the critique is never empty
+  (2026-11-27); a student's explicit self-correction supersedes
+  the corrected statement (2026-11-28); each critique point is
+  informative, naming the statement to correct, the lecture's
+  account, and the wording to say instead (2026-11-28). Removal
+  picker: an entry with 5 or fewer appearances is removed in
+  full; above 5, the first 3 and last 2 appearances are offered,
+  the first selected by default.
+- Job lifetimes: an ungraded job expires 7 days after creation;
+  a graded job expires 180 days after grading, with the
+  transcript kept for the whole graded lifetime (not nulled at
+  grading, reversing the 2.6.0 rule); on expiry the row's fields
+  are nulled and the row is marked expired, not deleted.
+- Packages: immutable per version; lifecycle draft → trialled →
+  open → closed → retired; the trial gate is completeness 5/5
+  and accuracy 5/5 or a recorded teacher override. All Worker
+  operations route to the current semester's database only. The
+  submission ZIP's download name carries a J segment ('J' plus
+  the first 8 characters of the job identifier, webapp 2.9.5).
 
 ## Settled decisions (do not relitigate)
 
@@ -101,29 +184,27 @@ Nothing in v1 is modified. All v2 code lives in `~/workspace/hw-signing-v2/`.
   and grading that usually takes minutes, a student who keeps the
   page open sees the grade arrive. Web Push was removed from
   the Worker entirely in 2.8.0).
-- Dedup (2.6.0; simplified 2.8.0): one recording yields one grade only
-  under the same prompt package version. The dedup key is (exact
-  SHA-256 of the normalised WAV bytes, resolved prompt package
-  version). Same audio under the same version is a duplicate;
-  same audio under a new prompt version is a new grading and
-  regrading is allowed. The resolved version is the version the
-  link's content hash names: since 2.8.0 there is no upgrade to a
-  newer open version, and a job is created under the named version
-  only when that version is open, else creation fails. Submissions
-  exist only in the current semester's database (2.8.0), and the
-  lookup runs there only. Until 2.8.0 a second, Chromaprint
-  similarity layer also caught the same recording submitted with
-  different bytes; it was removed — the fingerprint now serves
-  the signed bundle and the audit's cross-check, not dedup.
-  Chromaprint identifies one recording instance only, not a
-  speaker and not the words: a re-spoken take with different
-  pacing does not match.
-- One job and one FINAL job per (pkg, audio_sha256): any second job
-  for the same recording under the same resolved version is a
-  duplicate (status-only response, 2.8.0), and a second final for
-  the same recording is refused 409 by the one-final rule at
-  finalize. There is no practice/final distinction at creation
-  (2.8.0): a job becomes final only through /jobs/finalize.
+- Dedup (2.6.0; simplified 2.8.0; narrowed 2.9.0): a submission
+  is a duplicate only when the package, the audio SHA-256, the
+  transcript SHA-256 and the per-transcription run identifier all
+  match a live job (see Current state). The resolved version is
+  the version the link's content hash names: since 2.8.0 there is
+  no upgrade to a newer open version, and a job is created under
+  the named version only when that version is open, else creation
+  fails. Submissions exist only in the current semester's database
+  (2.8.0), and the lookup runs there only. Until 2.8.0 a second,
+  Chromaprint similarity layer also caught the same recording
+  submitted with different bytes; it was removed, and since 2.9.0
+  the fingerprint serves the signed bundle and the audit's
+  cross-check, not dedup. Chromaprint identifies one recording
+  instance only, not a speaker and not the words: a re-spoken
+  take with different pacing does not match.
+- Finalize (2.8.0; one-final rule eliminated 2.9.0): there is no
+  practice/final distinction at creation; a job becomes final
+  only through /jobs/finalize. Until 2.9.0 a second final for the
+  same recording was refused 409 by the one-final rule; that rule
+  is eliminated — finalize is idempotent, performs only its
+  legacy bundle re-signing duty, and refuses nothing across jobs.
 - Job lifetime: an ungraded job expires 7 days after creation;
   a graded job expires 180 days after grading (2.6.0; graded was
   48 h before 2.6.0 — decided 2026-11-11 the 48 h lifetime stayed,
@@ -178,23 +259,30 @@ Nothing in v1 is modified. All v2 code lives in `~/workspace/hw-signing-v2/`.
   audit app verifies the .bin's SHA-256 against the signed
   value, and cross-checks the fingerprint against the YouTube
   video per 30 s block (242 items, per-block offset search ±16
-  items; pass = median block similarity ≥ 0.90 and at least 90% of
-  blocks ≥ 0.85 — measured 2026-11-26 on the Fall 2026 cohort:
-  same-recording blocks all ≥ 0.929, cross-recording blocks 99.9%
-  below 0.842), because a single whole-file offset misjudges real
-  matches whose alignment drifts. The similarity the dashboard
-  shows is the block median the verdict follows (2.8.0/v62: the
-  former whole-file comparison is no longer computed).
+  items), because a single whole-file offset misjudges real
+  matches whose alignment drifts. Until audit v70 the comparison
+  carried a verdict (pass = median block similarity ≥ 0.90 and at
+  least 90% of blocks ≥ 0.85 — measured 2026-11-26 on the Fall
+  2026 cohort: same-recording blocks all ≥ 0.929, cross-recording
+  blocks 99.9% below 0.842); since v70 the similarity is display
+  only, with no verdict, threshold or flag (see Current state).
+  The similarity the dashboard shows is the block median
+  (2.8.0/v62: the former whole-file comparison is no longer
+  computed).
   The file is downloaded under a per-job name (webapp 2.4.4):
-  `C<course number>H<homework number>-G<total grade>-Y<HHMM>-<YYMMDD>.zip`,
+  `C<course number>H<homework number>-G<total grade>-Y<HHMM>-<YYMMDD>[-J<job>].zip`
+  (the J segment, webapp 2.9.5, is 'J' plus the first 8 characters of the job's identifier),
   where the numbers are taken from the course and assignment labels,
   the grade is completeness + accuracy, and Y is the time and date of
   the job's YouTube link check in the student's local time (the
   grading time when no check time was kept). The download name is not
   part of the signed record; the audit app accepts any .zip file name
   and verifies the contents.
-- Grade of record: the signed grade stands for clean packages; a grade
-  the teacher enters in the audit app overrides it (existing v21 rule).
+- Grade of record: the signed grade is prefilled in the audit
+  app for every submission whose integrity verifies and which
+  carries no grader injection flags (v70: the YouTube similarity
+  no longer holds a prefill back; before v70 it could); a grade
+  the teacher enters overrides it.
 - Package-match gate (audit app v51; matching rule v52): the teacher
   may set an expected prompt package per Canvas assignment. A
   submission whose known package (its stored check's, or its own
@@ -256,8 +344,12 @@ Tables (SQL in `worker/schema.sql`):
   claimed_at TEXT, claim_expires TEXT, created_at TEXT,
   graded_at TEXT, expires_at TEXT, youtube_video_sha256 TEXT)` plus a unique
   index `jobs_code_lookup` on (pkg, code_lookup) and a partial unique
-  index `jobs_one_per_recording` on (pkg, audio_sha256) WHERE status <>
-  'expired' (2.6.0: one live job per recording per resolved version).
+  index `jobs_one_per_recording` on (pkg, audio_sha256,
+  transcript_sha256, run_id) WHERE status <> 'expired' (2.9.0,
+  replacing the 2.6.0 (pkg, audio_sha256) index: one live job per
+  package, recording, transcript and transcription run), plus the
+  `spent_tokens` and `job_creation_counts` tables (2.9.0; see
+  `worker/schema.sql` and `worker/migrate_290.sql`).
   This is the column list for NEW databases (2.8.0): the write-only
   columns `retrieval_name`, `code_salt`, `code_hash`,
   `youtube_status`, `push_json` and `retrieved_at`, and the
@@ -308,10 +400,12 @@ Endpoints (JSON; CORS `*`; OPTIONS → bodyless 204, as the v1 fix):
   keyed to the requested pkg string: the code lookup hash is
   computed from it, and jobs are found by that lookup alone.
   Transcript non-empty and ≤ 200,000 chars; hashes are 64-hex;
-  retrieval_code matches `^[A-Za-z0-9]{8,128}$`. Dedup (2.6.0;
-  exact-SHA only since 2.8.0), after resolution and before insert:
-  a live job (status <> 'expired') for the resolved pkg with the
-  same audio_sha256. A graded job is live for 180 days after
+  retrieval_code matches `^[A-Za-z0-9]{8,128}$`. A transcript of
+  fewer than 10 words is refused (2.9.0). Dedup (2.9.0; before it,
+  exact-SHA only), after resolution and before insert: a live job
+  (status <> 'expired') for the resolved pkg with the same
+  audio_sha256, the same transcript_sha256 and the same run
+  identifier. A graded job is live for 180 days after
   grading, so the lookup finds it for that whole period; after
   expiry it finds nothing and a fresh submission is re-graded.
   On a match: no new job is created, and the response is
@@ -329,8 +423,12 @@ Endpoints (JSON; CORS `*`; OPTIONS → bodyless 204, as the v1 fix):
   → `{job_id, created_at, expires_at, pkg}` with status `queued`;
   `expires_at` is creation + 7 days (the ungraded lifetime).
   Race safety: the `jobs_one_per_recording` index is the backstop
-  for the exact-SHA path (an INSERT that loses the race is
-  answered as the duplicate).
+  for the dedup path (an INSERT that loses the race is answered
+  as the duplicate). Creation order (2.11.0): the proof-of-work
+  chain is verified first and spent only after the INSERT
+  succeeds, and the daily creation ceiling (300 per package per
+  day, 2.9.0) is pre-checked before the INSERT and consumed after
+  it; a ceiling refusal or a failed INSERT leaves both untouched.
 - `POST /jobs/status` `{pkg, retrieval_code}` → find the job by
   code lookup hash, in the current semester database only. Return
   `{status}` and `expires_at` (the job's current governing expiry:
@@ -346,9 +444,8 @@ Endpoints (JSON; CORS `*`; OPTIONS → bodyless 204, as the v1 fix):
   Every wrong code returns the same 403 body.
 - `POST /jobs/finalize` `{pkg, retrieval_code}` → find the job as in
   `/jobs/status`; turn the job into the
-  final job: the one-final-per-recording rule applies (per resolved
-  pkg version, `findLiveFinal` unchanged; a different live final job
-  for the same recording is refused, 409). No video is recorded,
+  final job. The one-final-per-recording rule was eliminated in
+  2.9.0: no cross-job refusal is made. No video is recorded,
   signed, or enforced: the bundle's `youtube_video_sha256` is
   `none` (a graded bundle carrying a video hash from an earlier
   version is re-signed in the no-video form, all other signed
@@ -495,7 +592,8 @@ Worker 2.7.4 and Webapp 2.6.19: video binding is eliminated.
 Finalize marks a job final and enforces the one-final rule
 only; the page carries no bound-video comparison and no
 supersede notice, and the review's confirm button reads
-“Download submission ZIP”.
+“Download submission ZIP”. (The one-final rule itself was
+eliminated in Worker 2.9.0; see Current state.)
 Webapp 2.6.20: the page's model section is eliminated (the
 load shows a progress bar only, then nothing; a failed load
 leaves one line and a Retry button), the sections are
@@ -539,7 +637,7 @@ list / status transitions incl. the trial gate and override;
 youtube-check with a stubbed fetch (200 and 404; no token issued);
 job create validation (closed package named in the error, hash
 mismatch, bad name, duplicate name, kind/YouTube fields ignored);
-exact-SHA dedup with a status-only duplicate response; code lookup
+transcript-based dedup (2.9.0) with a status-only duplicate response; code lookup
 and status auth (wrong code = the same 403); claim lease and
 expiry; result signing round trip, including refusal of a result
 naming no claimed_at; tampered grade/critique/fingerprint →
@@ -577,7 +675,8 @@ New/changed behaviour:
   Hit → load chunks, skip transcription, show "transcript restored from
   this computer". Miss → transcribe, caching each completed window;
   an interrupted run resumes from cached chunks on the next load of the
-  same file. The acoustic fingerprint for dedup (2.6.0) is computed
+  same file. The acoustic fingerprint (2.6.0; for the signed bundle
+  and the audit cross-check, not for dedup since 2.9.0) is computed
   from the page's own normalised WAV; this does not change the
   duration-comparison note below — the page still cannot read the
   YouTube video's audio track, so sameness of recording with the video
@@ -731,21 +830,22 @@ New/changed behaviour:
   critique_ok AND grade_receipt_ok. A package with format version ≠ 2
   is not internally consistent (`format_ok: false`).
 - `suggested_final` returns None when the package is not
-  internally consistent, when injection is suspected, or when
-  the acoustic check flags (v62: no second receipt test, and no
-  YouTube-ID gate). Dashboard integrity cell
+  internally consistent or when injection is suspected (v62: no
+  second receipt test, and no YouTube-ID gate). Before v70 the
+  acoustic check could also withhold the suggestion by flagging;
+  since v70 the similarity is display only and the signed grade
+  is prefilled for every submission (see Current state). Dashboard integrity cell
   shows a `grade signature` badge (ok / FAILED) from the check record;
   gradebook warnings include a failed grade signature.
 - YouTube: link still read from the HTML verification section. The
   acoustic cross-check compares the downloaded video's audio
-  fingerprint with the package's fingerprint, and its flag
-  follows the blockwise rule only (v62). A high
-  similarity passes however far the durations differ,
-  and when no fingerprint comparison could be made the result
-  is neither a pass nor a flag. The dashboard's integrity cell
-  shows the result as "YouTube similarity <value>" (a flagged
-  chip reads "YouTube FLAGGED · similarity <value>"), where the
-  value is the block median the verdict follows. The bundle's
+  fingerprint with the package's fingerprint per block (v62).
+  Since v70 the result is display only: the dashboard's integrity
+  cell shows "YouTube similarity <value>", the value is the block
+  median, and no similarity passes, flags or affects the grade,
+  however far the durations differ; when no comparison could be
+  made the cell shows a dash. (Before v70 a flagged chip read
+  "YouTube FLAGGED · similarity <value>".) The bundle's
   claimed YouTube video SHA-256 is ignored (v62: the former
   `youtube_id_ok` comparison is removed; a legacy bundle
   claiming a real hash is treated as claiming none).
@@ -805,7 +905,7 @@ the similarity.
    the hash matches. Delivers the bare link alone.
 2. `local-grading-poll` — SKILL.md plus `scripts/poll.sh.template` and
    `scripts/grade_jobs.mjs` (reads `config.json` holding `worker` and
-   `gradingToken`). A hooks poll (10 s) runs the script in `check`
+   `gradingToken`). A hooks poll (30 s; 10 s before 2026-11-28) runs the script in `check`
    mode: silent when /grading/pending is empty, wake otherwise. The
    wake procedure (and the manual triggers "grade now" / "check for
    jobs"): for each pending job — claim it, spawn ONE clean-context
