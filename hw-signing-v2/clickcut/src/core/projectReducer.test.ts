@@ -5,6 +5,7 @@ import {
   projectStoreReducer,
 } from './projectReducer';
 import { ClickerEnvelope, SerializedProjectSession, StreamInfo } from '../types/project';
+import { computeKeptIntervals } from './timeline';
 
 function mockStream(): StreamInfo {
   return {
@@ -78,10 +79,21 @@ describe('projectStoreReducer', () => {
     expect(store.present.trimApplied).toBe(true);
     expect(store.past.length).toBe(pastLenBefore);
 
-    // Undoable marker addition + segment toggle
+    // Undoable marker addition + segment toggle. The added marker is
+    // manual, hence neutral: it joins the marker list but the
+    // segments — and so the kept intervals — are exactly as the
+    // click-detection scan left them.
+    const segmentsBeforeAdd = store.present.takes[0].segments;
+    const keptBeforeAdd = computeKeptIntervals(
+      store.present.takes[0],
+      store.present.settings,
+    );
     store = projectStoreReducer(store, { type: 'ADD_MARKER', takeId: 'take-2', time: 5.0 });
     expect(store.present.takes[0].markers).toHaveLength(3);
-    expect(store.present.takes[0].segments).toHaveLength(4);
+    expect(store.present.takes[0].segments).toEqual(segmentsBeforeAdd);
+    expect(
+      computeKeptIntervals(store.present.takes[0], store.present.settings),
+    ).toEqual(keptBeforeAdd);
     expect(store.past.length).toBe(pastLenBefore + 1);
 
     const middleSegId = store.present.takes[0].segments[1].id;
@@ -151,6 +163,11 @@ describe('projectStoreReducer', () => {
     expect(store.present.settings.segmentRule).toBe('manual_only');
     expect(store.present.takes[0].sensitivity).toBe(0.7);
     expect(store.present.takes[0].markers).toEqual([{ id: 'm-saved', time: 4.5, source: 'manual' }]);
-    expect(store.present.takes[0].segments.map((s) => s.excluded)).toEqual([false, false]);
+    // The saved session's only marker is manual, which is neutral:
+    // with no saved segments to restore, the rebuilt segments are a
+    // single whole-take kept segment (previously the manual pin
+    // split the take in two).
+    expect(store.present.takes[0].segments).toHaveLength(1);
+    expect(store.present.takes[0].segments.map((s) => s.excluded)).toEqual([false]);
   });
 });

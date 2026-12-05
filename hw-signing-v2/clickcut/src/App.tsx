@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import {
+  ChevronDown,
   Download,
   FolderOpen,
   HelpCircle,
@@ -40,6 +41,7 @@ import {
   partitionIngestFiles,
   type DataTransferLike,
 } from './core/ingestPartition';
+import { shouldDeleteSelectedMarker } from './core/keyboardShortcuts';
 import { generateDemoObsTakes } from './demo/demoGenerator';
 import { PreviewStage, PreviewStageHandle } from './player/PreviewStage';
 import {
@@ -85,6 +87,7 @@ export function App() {
 
   // Modals
   const [exportOpen, setExportOpen] = useState(false);
+  const [addTakesMenuOpen, setAddTakesMenuOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [calibrationState, setCalibrationState] = useState<{
@@ -275,7 +278,7 @@ export function App() {
     [announce, handleSidecarFile],
   );
 
-  // Folder ingest (Open Folder button): every file in the folder goes
+  // Folder ingest (Add Takes → Folder…): every file in the folder goes
   // through the same ingest path as a multi-file selection. A folder
   // holding exactly one .clickcut.json project file (the ClickRec
   // output layout) has that file applied on top — markers & order —
@@ -295,7 +298,7 @@ export function App() {
       }
     } else if (projectJsons.length > 1) {
       announce(
-        `The folder contains ${projectJsons.length} project files; none was imported. Use Load JSON to import one explicitly.`,
+        `The folder contains ${projectJsons.length} project files; none was imported. Use Load Project to import one explicitly.`,
       );
     }
   };
@@ -375,7 +378,7 @@ export function App() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    announce('Exported ClickCut project JSON.');
+    announce('Saved ClickCut project file.');
   };
 
   const handleImportProjectJson = async (file: File): Promise<boolean> => {
@@ -401,6 +404,33 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      const hasOpenDialog = Boolean(document.querySelector('dialog[open]'));
+
+      // Delete / Backspace removes the selected pin — the same pin
+      // the Delete Pin button removes. It is decided before the
+      // general editable-target guard below: that guard keeps Space
+      // and letter keys out of form controls, but Delete must work
+      // from any non-text context (a focused slider included) and
+      // stay inert only in text entry or behind a dialog. See
+      // core/keyboardShortcuts.ts.
+      if (
+        shouldDeleteSelectedMarker({
+          key: e.key,
+          target,
+          dialogOpen: hasOpenDialog,
+          hasActiveTake: Boolean(activeTake),
+          selectedMarkerId: present.selectedMarkerId,
+        })
+      ) {
+        e.preventDefault();
+        dispatch({
+          type: 'DELETE_MARKER',
+          takeId: activeTake!.id,
+          markerId: present.selectedMarkerId!,
+        });
+        return;
+      }
+
       const isEditable =
         target &&
         (target.tagName === 'INPUT' ||
@@ -408,7 +438,6 @@ export function App() {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
-      const hasOpenDialog = Boolean(document.querySelector('dialog[open]'));
       if (isEditable || hasOpenDialog) return;
 
       const mod = e.metaKey || e.ctrlKey;
@@ -451,15 +480,6 @@ export function App() {
       } else if (e.key.toLowerCase() === 't') {
         e.preventDefault();
         dispatch({ type: 'TOGGLE_TRIM_APPLIED' });
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (activeTake && present.selectedMarkerId) {
-          e.preventDefault();
-          dispatch({
-            type: 'DELETE_MARKER',
-            takeId: activeTake.id,
-            markerId: present.selectedMarkerId,
-          });
-        }
       }
     };
 
@@ -548,24 +568,70 @@ export function App() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#343d4b] bg-[#181c23] px-3 text-xs font-medium text-[#eef2f6] hover:border-[#f59e0b]/70"
-          >
-            <FolderOpen className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
-            <span>Open Takes</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => folderInputRef.current?.click()}
-            title="Open a whole folder of takes (for example a ClickRec recordings folder)"
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#343d4b] bg-[#181c23] px-3 text-xs font-medium text-[#eef2f6] hover:border-[#f59e0b]/70"
-          >
-            <FolderOpen className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
-            <span>Open Folder</span>
-          </button>
+          {/* The one loading entry point: the main button opens the
+              file picker; the chevron menu offers Files… / Folder…. */}
+          <div className="relative">
+            <div className="flex items-stretch">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-l-lg border border-[#343d4b] bg-[#181c23] px-3 text-xs font-medium text-[#eef2f6] hover:border-[#f59e0b]/70"
+              >
+                <FolderOpen className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
+                <span>Add Takes</span>
+              </button>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={addTakesMenuOpen}
+                aria-label="More ways to add takes"
+                onClick={() => setAddTakesMenuOpen((open) => !open)}
+                className="inline-flex min-h-8 items-center rounded-r-lg border border-l-0 border-[#343d4b] bg-[#181c23] px-1.5 text-[#eef2f6] hover:border-[#f59e0b]/70"
+              >
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            {addTakesMenuOpen && (
+              <>
+                <button
+                  type="button"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  className="fixed inset-0 z-20 cursor-default"
+                  onClick={() => setAddTakesMenuOpen(false)}
+                />
+                <div
+                  role="menu"
+                  aria-label="Add takes"
+                  className="absolute left-0 top-full z-30 mt-1 min-w-44 rounded-lg border border-[#343d4b] bg-[#181c23] p-1 shadow-xl"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAddTakesMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="flex min-h-8 w-full items-center rounded-md px-2.5 text-left text-xs font-medium text-[#eef2f6] hover:bg-[#222732]"
+                  >
+                    Files…
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    title="Add every take in a folder (for example a ClickRec recordings folder)"
+                    onClick={() => {
+                      setAddTakesMenuOpen(false);
+                      folderInputRef.current?.click();
+                    }}
+                    className="flex min-h-8 w-full items-center rounded-md px-2.5 text-left text-xs font-medium text-[#eef2f6] hover:bg-[#222732]"
+                  >
+                    Folder…
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
 
           <button
             type="button"
@@ -623,21 +689,21 @@ export function App() {
           <button
             type="button"
             onClick={() => jsonInputRef.current?.click()}
-            title="Import .clickcut.json project markers & order"
+            title="Load a saved project (.clickcut.json): markers & order"
             className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#2d3542] bg-[#181c23] px-2.5 text-xs text-[#cbd5e1] hover:text-[#eef2f6]"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">Load JSON</span>
+            <span className="hidden md:inline">Load Project</span>
           </button>
 
           {present.takes.length > 0 && (
             <button
               type="button"
               onClick={handleExportProjectJson}
-              title="Save .clickcut.json project file"
+              title="Save project file (.clickcut.json)"
               className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#2d3542] bg-[#181c23] px-2.5 text-xs text-[#cbd5e1] hover:text-[#eef2f6]"
             >
-              <span className="hidden md:inline">Save JSON</span>
+              <span className="hidden md:inline">Save Project</span>
             </button>
           )}
 
@@ -790,7 +856,6 @@ export function App() {
           onChangeAudioTrack={(takeId, audioTrackIndex) => {
             dispatch({ type: 'START_TAKE_RESCAN', takeId, audioTrackIndex });
           }}
-          onPickFiles={() => fileInputRef.current?.click()}
         />
       </main>
 
