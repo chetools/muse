@@ -1,25 +1,10 @@
 name: local_grading_poll
 title: Poll for HW Signing v2 Grading Jobs and Grade Them
-description: Set up a poll so HW Signing v2 grading jobs are graded without the teacher watching for them, then grade each claimed job with a clean-context sub-agent and post the result back to the worker.
-category: Work and knowledge
+description: "Set up a poll on the teacher's Muse so HW Signing v2 grading jobs are graded without the teacher watching for them: store the grading worker address and grading token in config.json, install a 10-second poll hook that wakes Muse only when a job is waiting, then for each job claim it, spawn one clean-context grading sub-agent instructed with the job's prompt package and the student transcript as data, and post the structured result back to the worker. Also trigger when the teacher says 'grade now' or 'check for jobs' — run the check at once and grade what it finds."
 include_in_prompt: true
 availability:
   confidential_vm: true
   needs_speech: false
 skill_improvement:
   managed: true
-  status: active
-  needs_review: false
-  evidence_handles:
-  - job:bb47b458
-  - job:2fb14a58
-  - message:7500795b
-  - message:09d71efd
-  measurement:
-    proxy_metric_id: objective_success_rate
-    success_criterion: In the 30 days after install, no sweep or normal post treats a validation refusal, including an empty critique, as resolved elsewhere, and every dropped claim with an unpostable result file and a surviving claim file is re-graded once in the same sweep attempt or reported unresolved in the chat. Zero jobs are cleared from the ledger on absence from the pending list alone after a validation refusal.
-    window_days: 30
-  rationale: 'The evidence identifies an open defect left by the 2026-11-27 sweeper work. Job bb47b458 was graded 5/5 and 5/5 but its sub-agent returned an empty critique, and the Worker refuses any result whose critique is not a string of at least one character, so the claim sat until its lease expired and the job had to be re-graded. The same failure recurred for job 2fb14a58 in the run 4 retest. The prompt-package-builder never-empty critique rule, pushed as eb10d44, covers only packages built from 2026-11-27 on, so frozen packages remain exposed. The current local_grading_poll step 1 still instructs that a refused sweep post plus absence from the pending list means resolved elsewhere, and absence also occurs while a claim is live, so a validation refusal on an abandoned result file is misread as resolved elsewhere and the entry is cleared with no grade posted. This update adds a pre-post critique check in steps 1 and 5, classifies refusals by reason before any resolved-elsewhere reading, and routes an unpostable result with a surviving claim file to one re-grade in the same sweep attempt. Consolidation was considered first: the 13 active learned skills were reviewed in the handoff and prior consolidation reviews on 2026-11-06, 2026-11-11 and 2026-11-12 concluded their role separation holds with no confusion evidence, and the eight recovered notes carry no new failure evidence in this window, so no merge or retirement is proposed for them.'
-  review_after: 2026-12-27T17:56:42.297610+00:00
-  reviewed_at: 2026-11-27T17:56:42.297610+00:00
-  run_id: sirun_8775bce90d634946bbce168ccf2f07a7
+  needs_review: true

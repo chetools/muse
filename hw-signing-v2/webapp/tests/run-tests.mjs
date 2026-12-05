@@ -50,7 +50,7 @@ import {
   RETRIEVAL_CODE_RE, parseYouTubeVideoId, canonicalWatchUrl,
   validateJobPayload, buildJobPayload,
   loadJobEntries, saveJobEntries, addJobEntry, removeJobEntry, pruneExpiredEntries,
-  submitJob, fetchJobStatus, finalizeJob,
+  submitJob, fetchJobStatus, finalizeJob, fetchHomework,
   bundleChromaprintSha, verifyFingerprintContents,
   collapseSameJobEntries, entryForSentSketch,
   generateRetrievalToken, RECOVERY_TOKEN_LENGTH, entryPollable,
@@ -507,7 +507,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.8');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.9');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1218,8 +1218,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.8');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.8');
+  assert.equal(VERSION, '2.9.9');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.9');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2268,8 +2268,35 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.8');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.8');
+  assert.equal(VERSION, '2.9.9');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.9');
+});
+
+await test('homework: fetchHomework returns only the homework text and posts pkg + hash', async () => {
+  let seen = null;
+  const fetchFn = async (url, opts) => {
+    seen = { url, body: JSON.parse(opts.body) };
+    return { ok: true, status: 200, json: async () => ({ pkg: 'hw1 v1', homework: 'Explain the thing.' }) };
+  };
+  const hw = await fetchHomework('https://worker.example', 'hw1 v1', 'a'.repeat(64), fetchFn);
+  assert.equal(hw, 'Explain the thing.');
+  assert.equal(seen.url, 'https://worker.example/package/homework');
+  assert.deepEqual(seen.body, { pkg: 'hw1 v1', pkg_content_sha256: 'a'.repeat(64) });
+  const failFn = async () => ({ ok: false, status: 409, json: async () => ({ error: 'package version is closed' }) });
+  await assert.rejects(() => fetchHomework('https://worker.example', 'hw1 v1', 'a'.repeat(64), failFn),
+    /closed/);
+});
+
+await test('homework: page wiring shows the homework section at the top as text only', () => {
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(index.includes('id="homeworkSection"'), 'homework section present');
+  assert.ok(index.indexOf('id="homeworkSection"') < index.indexOf('id="setupSection"'),
+    'homework section sits above the setup and recording sections');
+  assert.ok(main.includes('loadHomework()'), 'page loads the homework on open');
+  assert.ok(main.includes('para.textContent = block'),
+    'homework text is inserted as text, never as markup');
+  assert.ok(!main.includes('homeworkBox.innerHTML'), 'homework box is never filled with HTML');
 });
 
 await test('sha256sync: published vectors and agreement with node crypto', () => {

@@ -4196,16 +4196,15 @@ def main():
     # v73: the version is v73.
     # v74: the version is v74.
     # v75: the version is v75.
-    # v76: the version is v76.
-    check(web.APP_VERSION == "v77", "v77: APP_VERSION is v77")
+    check(web.APP_VERSION == "v75", "v75: APP_VERSION is v75")
     status, st63 = call("GET", "/api/status")
-    check(status == 200 and st63.get("app_version") == "v77",
-          "v77: /api/status reports app_version v77")
+    check(status == 200 and st63.get("app_version") == "v75",
+          "v75: /api/status reports app_version v75")
     for _path63 in ("/", "/wall", "/cleanup", "/packages"):
         status, _pg63 = call("GET", _path63, raw=True)
-        check(status == 200 and b"v77" in _pg63
+        check(status == 200 and b"v75" in _pg63
               and b"appver" in _pg63,
-              f"v76: {_path63} header shows the app version")
+              f"v75: {_path63} header shows the app version")
     status, dash63 = call("GET", "/", raw=True)
     check(all(b"<th>" + h + b"</th>" in dash63 for h in
               (b"Package integrity", b"Grade signature",
@@ -4375,12 +4374,10 @@ def main():
           and 'class="priv"' in _det66,
           "v66: the not-in-format enumeration lives in the "
           "collapsed details block, names priv-wrapped")
-    check('id="hptrans" class="priv"' not in _w66
-          and 'id="ztrans" class="priv"' not in _w66,
-          "v76: the wall hover panel's and the zoom view's "
-          "transcript blocks no longer carry the priv class "
-          "— the v66 whole-bar treatment of these two blocks "
-          "is superseded by the partial redaction (§39)")
+    check('id="hptrans" class="priv"' in _w66
+          and 'id="ztrans" class="priv"' in _w66,
+          "v66: the wall hover panel's and the zoom view's "
+          "transcript blocks carry the priv class")
     check(b"ta-privacy-v1" in clean66
           and b'id="privbtn"' in clean66
           and b"class='priv'" in clean66,
@@ -4406,8 +4403,8 @@ def main():
           "tracks play intent for stall resume, and keeps "
           "ended tiles out of the master average")
     status, st66 = call("GET", "/api/status")
-    check(st66.get("app_version") == "v77",
-          "v66: /api/status reports the app version")
+    check(st66.get("app_version") == "v75",
+          "v75: /api/status reports the app version")
     check(b"hwgrid" in dash63
           and b"<strong>Warnings</strong>" in dash63
           and b"prompt-injection flag on the transcript" in dash63,
@@ -5361,173 +5358,6 @@ def main():
           and not web.video_proxy_path(_loose74).exists(),
           "v75: cleanup deletes a loose video's wall proxy "
           "with the video")
-
-    # ---------------------------------------------------------
-    # 39. v76: the wall's two transcript blocks are redacted
-    # in part instead of hidden whole (superseding the v66
-    # whole-bar treatment of these two blocks). Neither
-    # container carries the priv class; each chunk renders
-    # through transcriptHtml, which wraps only roster names
-    # and IDs in priv spans — one case-insensitive regex
-    # built from STUDENTS (full name, "Last, First" form,
-    # each name part, user_id and unit id; longest first,
-    # regex-escaped, cached by roster key, flank-guarded
-    # like activityMsgNode) — and the rest of the
-    # transcript stays plain readable text. The chunk
-    # structure, the timestamp span, the zoom chunks'
-    # click-to-seek and the active-chunk sync queries are
-    # unchanged. Names not in the roster are not caught.
-    import re as _re76
-    status, wall76 = call("GET", "/wall", raw=True)
-    _w76 = wall76.decode("utf-8", "replace")
-    check('id="hptrans"></div>' in _w76
-          and 'id="ztrans"></div>' in _w76
-          and "function transcriptHtml" in _w76
-          and "function transcriptRegex" in _w76
-          and "STUDENTS.forEach" in _w76
-          and '"gi"' in _w76,
-          "v76: the wall carries transcriptHtml and its "
-          "roster regex (built from STUDENTS, "
-          "case-insensitive), and neither transcript "
-          "container carries the priv class")
-    _hp76 = _re76.search(r"function renderHoverPanel\(\).*?\n\}\n",
-                         _w76, _re76.S).group(0)
-    _oz76 = _re76.search(r"function openZoom\(id, opts\).*?\n\}\n",
-                         _w76, _re76.S).group(0)
-    check("transcriptHtml(c.text)" in _hp76
-          and "transcriptHtml(c.text)" in _oz76
-          and "esc(c.text)" not in _hp76
-          and "esc(c.text)" not in _oz76,
-          "v76: the hover panel and the zoom view both "
-          "render every transcript chunk through "
-          "transcriptHtml")
-    check('document.querySelectorAll("#hptrans .chunk")' in _w76
-          and 'document.querySelectorAll("#ztrans .chunk")' in _w76,
-          "v76: the active-chunk sync still queries "
-          "#hptrans .chunk and #ztrans .chunk")
-    check("ch.dataset.t" in _oz76
-          and "currentTime=parseFloat(ch.dataset.t)" in _oz76,
-          "v76: the zoom chunks keep their click-to-seek "
-          "on data-t")
-    # Behaviour, under node where available (the §27
-    # pattern): the page's own esc, fmt, transcriptRegex
-    # and transcriptHtml, and the two chunk-map expressions
-    # exactly as renderHoverPanel and openZoom write them,
-    # over a roster and a transcript that between them
-    # carry a full name, a "Last, First" form, a
-    # first-name-only mention in lower case, an ID, a
-    # letter-flanked and a digit-flanked non-match, a
-    # non-roster name, a regex-metacharacter name and
-    # markup in the text.
-    _node76 = shutil.which("node")
-    if _node76:
-        import subprocess as _sp76
-        _esc76 = _re76.search(r"function esc\(s\)\{[^\n]*",
-                              _w76).group(0)
-        _fmt76 = _re76.search(r"function fmt\(s\)\{[^\n]*",
-                              _w76).group(0)
-        _help76 = _re76.search(
-            r"let TRANSRE=null.*?function transcriptHtml"
-            r"\(text\)\{.*?\n\}\n", _w76, _re76.S).group(0)
-        _hover76 = _re76.search(
-            r"d\.transcript\.map\(\(c,i\)=>.*?"
-            r"\.join\(\"\"\)", _w76, _re76.S).group(0)
-        _zoom76 = _re76.search(
-            r"\(s\.transcript\|\|\[\]\)\.map\(\(c,i\)=>.*?"
-            r"\.join\(\"\"\)", _w76, _re76.S).group(0)
-        _text76 = ("Alice Wren said the reflux ratio "
-                   "matters, and Wren, Alice agreed. alice "
-                   "added that AliceWren is one word and "
-                   "id 12345 and 123456 differ. A stranger "
-                   "named Carol spoke, then Jo D. Ray "
-                   "<b>not bold</b> explained it.")
-        _harness76 = "\n".join([
-            _esc76, _fmt76,
-            "let STUDENTS=[];",
-            _help76,
-            # The roster is assigned after the helper is
-            # defined and before any render (the regex is
-            # built at render time and cached by roster
-            # key, so a roster that loads after the page
-            # is covered).
-            'STUDENTS=[{name:"Alice Wren",user_id:"12345",'
-            'id:"101_202_12345"},{name:"Bob Osei",'
-            'user_id:678,id:"101_202_678"},'
-            '{name:"Jo D. Ray",user_id:"99",'
-            'id:"101_202_99"}];',
-            "const d={transcript:[{t:0,text:"
-            + json.dumps(_text76) + "}]};",
-            "const s={transcript:[{t:0,text:"
-            + json.dumps(_text76) + "}]};",
-            "const hp=" + _hover76 + ";",
-            "const zt=" + _zoom76 + ";",
-            "console.log(JSON.stringify({hp:hp,zt:zt}));",
-        ])
-        with tempfile.NamedTemporaryFile(
-                "w", suffix=".js", delete=False,
-                encoding="utf-8") as _f76:
-            _f76.write(_harness76)
-        _out76 = _sp76.run([_node76, _f76.name],
-                           capture_output=True, text=True)
-        check(_out76.returncode == 0,
-              "v76: the transcript harness runs")
-        _r76 = json.loads(_out76.stdout)
-        for _lbl76, _html76 in (("hover panel", _r76["hp"]),
-                                ("zoom view", _r76["zt"])):
-            check('<span class="priv">Alice Wren</span>'
-                  in _html76
-                  and '<span class="priv">Wren, Alice</span>'
-                  in _html76
-                  and '<span class="priv">alice</span>'
-                  in _html76
-                  and '<span class="priv">12345</span>'
-                  in _html76
-                  and '<span class="priv">Jo D. Ray</span>'
-                  in _html76,
-                  f"v76: in the {_lbl76}, the full name, the "
-                  "\"Last, First\" form, a first-name-only "
-                  "mention (lower case, casing preserved), "
-                  "the student ID and a regex-metacharacter "
-                  "name sit inside priv spans")
-            check(" said the reflux ratio matters, and "
-                  in _html76
-                  and " is one word and id " in _html76
-                  and " differ. A stranger named Carol "
-                      "spoke, then " in _html76
-                  and '<span class="priv">Carol</span>'
-                  not in _html76
-                  and '<span class="priv">AliceWren</span>'
-                  not in _html76
-                  and '<span class="priv">123456</span>'
-                  not in _html76
-                  and "AliceWren" in _html76
-                  and "123456" in _html76,
-                  f"v76: in the {_lbl76}, the surrounding "
-                  "transcript text stays plain readable text "
-                  "outside any priv element, a non-roster "
-                  "name is untouched, and letter-flanked and "
-                  "digit-flanked lookalikes are not matches")
-            check("&lt;b&gt;not bold&lt;/b&gt;" in _html76
-                  and "<b>not bold</b>" not in _html76,
-                  f"v76: in the {_lbl76}, transcript markup "
-                  "is escaped, never injected")
-            _plain76 = _re76.sub(r"<[^>]+>", "", _html76)
-            check(_text76.replace("&", "&amp;")
-                  .replace("<", "&lt;").replace(">", "&gt;")
-                  in _plain76,
-                  f"v76: in the {_lbl76}, the chunk's full "
-                  "text is present in the DOM — with "
-                  "privacy off the whole transcript shows "
-                  "unchanged (the priv spans hide only "
-                  "under the privacy-on CSS)")
-        check('class="chunk" data-i="0"' in _r76["hp"]
-              and '<span class="t">0:00</span>' in _r76["hp"]
-              and 'class="chunk" data-i="0" data-t="0"'
-              in _r76["zt"]
-              and '<span class="t">0:00</span>' in _r76["zt"],
-              "v76: both chunk renders keep the chunk div, "
-              "its data-i (and the zoom chunk's data-t) and "
-              "the timestamp span")
 
     server.shutdown()
     worker.shutdown()

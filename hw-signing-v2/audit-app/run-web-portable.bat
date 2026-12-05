@@ -1,5 +1,5 @@
 @echo off
-rem Teacher Audit (Best Take) - PORTABLE web front end.
+rem Teacher Audit (HW Signing) - PORTABLE web front end.
 rem Everything runs from this folder: the bundled Python in
 rem runtime\python, ffmpeg / ffprobe / yt-dlp in runtime\bin.
 rem No installation, no venv, no setup downloads. Copy the whole

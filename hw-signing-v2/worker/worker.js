@@ -102,6 +102,19 @@
 // off, refused when it is on. Everything else — the
 // verification order, the ceiling, the permissive phase — is as
 // 2.9.0 stated it.
+// 2.12.0: the student page shows the homework at the top, so a
+// recording made for a different homework is caught before it is
+// sent. POST /package/homework is a student-facing route (no
+// token; the link is a claim, not a credential, as elsewhere):
+// the body carries the package label and the link's content
+// hash, the package is resolved by that hash in the current
+// semester database exactly as at job creation, and only an
+// open package answers. The response carries ONLY the package
+// text's Homework description section — the lecture transcript
+// portions and the grading basis are never returned by this
+// route. A package whose text has no Homework description
+// section, or an empty one, is refused (422): the route fails
+// closed rather than returning any other part of the text.
 // 2.11.0: four stale-artefact fixes from the 2026-11-28 fresh
 // review. (1) Creation order: a presented chain is verified
 // first and spent only after the job INSERT succeeds, and the
@@ -156,7 +169,7 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.11.0";
+const SERVICE_VERSION = "2.12.0";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
 // Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
@@ -1899,6 +1912,65 @@ async function handleVerifyGrade(request, env) {
 
 // --------------------------------------------------------------- admin
 
+// The Homework description section of a package text (2.12.0):
+// the lines after the "## Homework description" heading, up to
+// the next "## " heading or the end of the text, trimmed. Null
+// when the heading is absent or the section is empty — the
+// student-facing route below fails closed on null and returns
+// no other part of the package text.
+function extractHomeworkDescription(text) {
+  if (typeof text !== "string") return null;
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((l) => l.trim() === "## Homework description");
+  if (start < 0) return null;
+  const out = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^##\s/.test(lines[i])) break;
+    out.push(lines[i]);
+  }
+  const section = out.join("\n").trim();
+  return section ? section : null;
+}
+
+// POST /package/homework {pkg, pkg_content_sha256} (2.12.0) —
+// the homework questions for the student page's header. No
+// token: the caller is a student holding the teacher's link,
+// whose content hash binds the request to exactly one package
+// version, as at job creation. Only an open package answers,
+// and the answer carries only the Homework description section
+// (see extractHomeworkDescription).
+async function handlePackageHomework(request, env) {
+  const badDb = requireDb(env);
+  if (badDb) return badDb;
+  const body = await readJson(request);
+  if (!body || typeof body !== "object") {
+    return json({ error: "invalid request body" }, 400);
+  }
+  const parsed = parsePkgId(body.pkg);
+  if (!parsed || !isHash(body.pkg_content_sha256)) {
+    return json({ error: "invalid request body" }, 400);
+  }
+  const resolved = await resolvePackageByHash(
+    env, parsed.name, parsed.version, body.pkg_content_sha256);
+  if (!resolved.match) {
+    return resolved.sawRow
+      ? json({ error: "package content hash mismatch" }, 400)
+      : json({ error: "unknown package" }, 404);
+  }
+  const row = resolved.match.row;
+  if (row.status !== "open") {
+    return json(
+      { error: `package version is closed: ${parsed.full} is not open` },
+      409,
+    );
+  }
+  const homework = extractHomeworkDescription(row.text);
+  if (!homework) {
+    return json({ error: "package has no homework description" }, 422);
+  }
+  return json({ pkg: `${row.pkg} v${row.version}`, homework });
+}
+
 async function handlePackageCreate(request, env) {
   const badAuth = requireToken(request, env, "ADMIN_TOKEN");
   if (badAuth) return badAuth;
@@ -2150,6 +2222,9 @@ export default {
     }
     // 2.8.0: /stats/duration and /admin/duration-stats are removed
     // (404, below).
+    if (request.method === "POST" && path === "/package/homework") {
+      return handlePackageHomework(request, env);
+    }
     if (request.method === "POST" && path === "/jobs") {
       return handleJobCreate(request, env);
     }

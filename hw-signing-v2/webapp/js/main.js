@@ -61,7 +61,7 @@ import {
   validateJobPayload, buildJobPayload, generateRetrievalToken, loadJobEntries, addJobEntry, entryPollable, entryForSentSketch,
   removeJobEntry, saveJobEntries,
   collapseSameJobEntries,
-  requestYouTubeCheck, submitJob, fetchJobStatus, fetchWorkerInfo,
+  requestYouTubeCheck, submitJob, fetchJobStatus, fetchWorkerInfo, fetchHomework,
   finalizeJob,
 } from './jobs.js';
 import {
@@ -2384,6 +2384,39 @@ async function refreshJobs() {
   try { await renderJobs(); } catch { /* the next tick retries */ }
 }
 setInterval(refreshJobs, 5000);
+
+// The homework questions at the top of the page (2.9.9): fetched
+// from the Worker (POST /package/homework, Worker 2.12.0), which
+// returns only the package's Homework description section. The
+// text is inserted as text nodes only — it is teacher-supplied
+// package text, never markup — one paragraph per blank-line-
+// separated block, line breaks preserved. A failed load leaves
+// the section hidden and states the failure in its status line,
+// so a student is never shown the wrong homework in its place.
+async function loadHomework() {
+  if (!cfg.worker || !cfg.pkg || !cfg.ph || cfg.setup) return;
+  $('homeworkStatus').textContent = 'Loading the homework questions…';
+  try {
+    const homework = await fetchHomework(cfg.worker, cfg.pkg, cfg.ph);
+    const box = $('homeworkBox');
+    box.textContent = '';
+    for (const block of homework.split(/\n\s*\n/)) {
+      const para = document.createElement('p');
+      para.style.whiteSpace = 'pre-wrap';
+      para.style.margin = '4px 0';
+      para.textContent = block;
+      box.appendChild(para);
+    }
+    $('homeworkSection').hidden = false;
+    $('homeworkStatus').textContent = '';
+  } catch (err) {
+    $('homeworkSection').hidden = true;
+    $('homeworkStatus').textContent =
+      'The homework questions could not be loaded (' + err.message + '). ' +
+      'Check the course and assignment above before you send.';
+  }
+}
+loadHomework();
 
 // The chain's difficulty (2.9.0): read the Worker's served
 // per-chunk value once at load. A failed read leaves the

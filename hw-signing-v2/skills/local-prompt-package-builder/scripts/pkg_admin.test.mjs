@@ -276,7 +276,7 @@ try {
   // open, then link.
   r = await run(["open", "widget-flow v1"]);
   check("open exits 0", r.status === 0, r.stderr);
-  const pageBase = "https://chetools.github.io/muse/hw-signing-v2/";
+  const pageBase = "https://chetools.github.io/muse/hw-signing/";
   r = await run([
     "link",
     "widget-flow v1",
