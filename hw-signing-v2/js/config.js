@@ -13,12 +13,17 @@
 // v2 difference from v1: the prompt package is never published and
 // the page never fetches it, so v1's pkgurl parameter is gone; ph
 // takes its place as the link's binding to the exact package text.
+// Since webapp 2.9.9 the page does fetch ONE part of the package
+// from the Worker — the Homework description section only, through
+// POST /package/homework (Worker 2.12.0) — so the student can check
+// at the top of the page that this is the homework they recorded.
+// The lecture portions and the grading basis are never returned.
 
-// The one webapp version string (2.9.7). js/package.js derives
+// The one webapp version string (2.9.9). js/package.js derives
 // its package version from this constant; model and glossary
 // version strings live in package.js and are unchanged (they are
 // cache keys).
-export const VERSION = '2.9.7';
+export const VERSION = '2.9.9';
 
 export function parseConfig(search) {
   const q = new URLSearchParams(search || '');

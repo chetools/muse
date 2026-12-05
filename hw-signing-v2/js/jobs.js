@@ -439,6 +439,21 @@ export async function fetchWorkerInfo(workerBase, fetchFn) {
   return res.json();
 }
 
+// POST /package/homework {pkg, pkg_content_sha256} → {pkg, homework}
+// (Worker 2.12.0, webapp 2.9.9). Returns ONLY the package's Homework
+// description section, so the page can show the homework questions
+// at the top. Throws with the Worker's error message on failure
+// (unknown package, hash mismatch, closed package, or a package
+// with no homework section).
+export async function fetchHomework(workerBase, pkg, pkgContentSha256, fetchFn) {
+  const { status, ok, data } = await postJson(workerBase, '/package/homework',
+    { pkg, pkg_content_sha256: pkgContentSha256 }, fetchFn);
+  if (!ok || !data || typeof data.homework !== 'string' || !data.homework) {
+    throw new Error((data && data.error) || ('homework request failed (HTTP ' + status + ')'));
+  }
+  return data.homework;
+}
+
 // POST /youtube-check {url} → {video_id, status, checked_at, token}.
 export async function requestYouTubeCheck(workerBase, url, fetchFn) {
   const { status, ok, data } = await postJson(workerBase, '/youtube-check', { url }, fetchFn);

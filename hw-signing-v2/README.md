@@ -1,4 +1,4 @@
-# HW Signing v2 — student webapp
+# Best Take — student webapp
 
 Static page, no build step, plain JavaScript modules. Serve the whole
 `webapp/` folder over HTTP(S) (ES modules and the import map do not work
@@ -13,7 +13,15 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
 ## Flow
 
 1. The student opens the teacher's configured link (`w`, `pkg`, `ph`,
-   `course`, `asg`), loads the Parakeet model, and chooses a video or
+   `course`, `asg`). At the top of the page the homework questions
+   are shown (2.9.9): the page asks the Worker (POST
+   /package/homework, Worker 2.12.0) for the package's Homework
+   description section only — the lecture portions and the grading
+   basis are never returned — and shows it under “Your homework —
+   check this is the homework you recorded”, so a recording made
+   for a different homework is caught before it is sent. A failed
+   load shows a failure line in place of the section. The student
+   then loads the Parakeet model, and chooses a video or
    audio file. The page normalises it to the 16 kHz mono WAV and
    fingerprints the WAV bytes (SHA-256).
 2. The fingerprint is checked against the IndexedDB recordings cache.
