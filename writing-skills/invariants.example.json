@@ -1,0 +1,45 @@
+{
+  "document_title": "Document title",
+  "document_type": "stem_paper | technical_report | essay | tutorial | business_memo",
+  "document_goal": "Concrete claim, derivation, or action the reader should leave with.",
+  "fact_base": [
+    {
+      "fact": "State verified input, measured/computed result, baseline, and unit.",
+      "status": "given | measured | fitted | estimated | assumed",
+      "scope_limit": "Exact range, condition, or cohort under which this holds."
+    }
+  ],
+  "explicit_exclusions": [
+    "Topic intentionally omitted from this document."
+  ],
+  "baseline_knowledge_contract": {
+    "target_audience": "2nd-year chemical engineering students and engineering faculty",
+    "assumed_floor_do_not_reexplain": [
+      "Calculus, ODEs, mass and energy balances, basic thermodynamics, standard chemical/physical symbols (Rule 4)"
+    ],
+    "working_band_build_sequentially": [
+      "Document-specific model assumptions, derivations, workflow rules, and edge cases"
+    ],
+    "ceiling_omit_or_offload": [
+      "Out-of-scope implementation details or tangents"
+    ]
+  },
+  "personas": [
+    {
+      "id": "cheme_student",
+      "name": "2nd-Year Chemical Engineering Student",
+      "prior_knowledge": "Knows calculus, mass/energy balances, basic thermodynamics, and standard LMS navigation.",
+      "reading_mode": "Reading to follow the derivation or workflow without guessing hidden steps.",
+      "primary_skepticism": "Stalls on undefined course-specific terms, skipped algebraic/logical steps, or ambiguous conditions.",
+      "success_criterion": "Can restate the logical chain, conditions, and required steps accurately."
+    },
+    {
+      "id": "faculty_colleague",
+      "name": "Engineering Professor / Colleague",
+      "prior_knowledge": "Deep domain background; familiar with standard engineering math, thermodynamics, and academic workflows.",
+      "reading_mode": "Auditing logical tightness, assumptions, limits, and practical trade-offs.",
+      "primary_skepticism": "Flags patronizing basics, missing boundary conditions, weak causal links between sections, or unexplained jumps.",
+      "success_criterion": "Finds a coherent, steady-altitude technical argument with no unsupported leaps."
+    }
+  ]
+}
