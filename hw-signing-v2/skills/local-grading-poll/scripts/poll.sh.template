@@ -92,10 +92,29 @@ fi
 ROOM=$((7 - ACTIVE))
 if [ "$ROOM" -lt 0 ]; then ROOM=0; fi
 
+# Wake suppression (2026-11-28): after a wake, stay silent for
+# 90 seconds while the woken coordinator starts and claims. Without
+# this, the next polls see the same still-unclaimed job and launch
+# duplicate coordinators that all but one end in a 409. The window
+# is well under the 15-minute claim lease: if the woken coordinator
+# never claims, a later poll wakes again.
+WAKE_MARK="$STATE_DIR/grading-last-wake"
+LAST_WAKE=0
+if [ -f "$WAKE_MARK" ]; then
+  LAST_WAKE="$(cat "$WAKE_MARK" 2>/dev/null || echo 0)"
+  case "$LAST_WAKE" in *[!0-9]*|'') LAST_WAKE=0 ;; esac
+fi
+
 if [ "$PENDING" -gt 0 ]; then
   if [ "$ROOM" -le 0 ]; then
     silent "grading job waiting; at grading capacity" "{\"pending\": $PENDING, \"active\": $ACTIVE}"
+  elif [ $((NOW - LAST_WAKE)) -lt 90 ]; then
+    silent "grading job waiting; wake already in progress" "{\"pending\": $PENDING, \"suppressed\": true}"
   else
+    if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
+      mkdir -p "$STATE_DIR"
+      printf '%s\n' "$NOW" > "$WAKE_MARK"
+    fi
     wake "grading job waiting" "{\"pending\": $PENDING, \"room\": $ROOM}"
   fi
 else
