@@ -32,7 +32,7 @@ import { PhoneHostSession } from './webrtc/signaling';
 import { buildPhoneConnectUrl, parsePhoneConnectUrl } from './webrtc/qrCodec';
 import { SourceStreamCache, type CachedSourceKind } from './sources/sourceStreams';
 import { RecorderEngine } from './recording/recorderEngine';
-import { formatClipFilename, negotiateRecorderMime } from './recording/mimeNegotiator';
+import { formatClipFilename, negotiateWebmRecorderMime } from './recording/mimeNegotiator';
 import { StorageSinkManager } from './storage/storageSink';
 import { loadDirectoryHandle, saveDirectoryHandle } from './storage/directoryStore';
 import { buildClickCutProjectJson, formatClickCutFilename } from './export/clickcutExport';
@@ -53,6 +53,25 @@ import { RecordingPanel, type ClickCutExportInfo } from './components/RecordingP
 import { AudioWaveform } from './components/AudioWaveform';
 import { ClassroomFeedbackHud } from './components/ClassroomFeedbackHud';
 import { PhoneCameraView } from './components/PhoneCameraView';
+import { CutExportPanel, type CutTakeData } from './cutexport/CutExportPanel';
+import { assessFolderGate } from './combined/folderGate';
+import {
+  checkFormatLock,
+  createProjectManifest,
+  parseManifest,
+  readTextFile,
+  serializeManifest,
+  writeFileAtomic,
+  MANIFEST_FILENAME,
+  type ProjectFormat,
+  type ProjectManifest,
+} from './combined/project';
+import { closedFileFor, intermediateFileFor } from './combined/lifecycle';
+import { closeTakeInStore, recoverOrphansInStore, registerIntermediateTake, type CloseFn } from './combined/closeTake';
+import { closeIntermediateToMp4 } from './combined/transcode';
+import { FsProjectStore } from './combined/fsProjectStore';
+import { buildBundle, openBundle } from './combined/bundle';
+import { newStableId } from './combined/project';
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -165,6 +184,15 @@ function DesktopStudio() {
   const [folderError, setFolderError] = useState<string | null>(null);
   const [folderBlocked, setFolderBlocked] = useState(false);
   const [recordError, setRecordError] = useState<string | null>(null);
+  // ----- Combined Best Take app (Record / Cut & Export) -----
+  const [activePanel, setActivePanel] = useState<'record' | 'cutexport'>('record');
+  const [cutTake, setCutTake] = useState<CutTakeData | null>(null);
+  const [projectNotice, setProjectNotice] = useState<string | null>(null);
+  const [bundleNote, setBundleNote] = useState<string | null>(null);
+  const [recoveredTakes, setRecoveredTakes] = useState<Array<{ id: string; closedFile: string }>>([]);
+  const projectRef = useRef<ProjectManifest | null>(null);
+  const projectFolderNameRef = useRef<string | null>(null);
+  const currentTakeRef = useRef<{ id: string; intermediateFile: string } | null>(null);
 
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [calibModalOpen, setCalibModalOpen] = useState(false);
@@ -572,6 +600,158 @@ function DesktopStudio() {
     setMarkerCount(markersRef.current.length);
   }, [activeElapsedNow]);
 
+  // ----- Combined app: project, recovery, transfer -----
+  const currentProjectFormat = useCallback((): ProjectFormat => {
+    const preset = resolutionRef.current;
+    return {
+      resolution: preset,
+      width: preset === '1080p30' ? 1920 : 1280,
+      height: preset === '1080p30' ? 1080 : 720,
+      fps: 30,
+      layout: String(layoutRef.current.preset),
+    };
+  }, []);
+
+  const projectStore = useCallback((): FsProjectStore | null => {
+    const handle = sinkRef.current?.getDirectoryHandle();
+    return handle ? new FsProjectStore(handle) : null;
+  }, []);
+
+  /** Loads the project manifest from the granted folder, or creates one. */
+  const ensureProject = useCallback(async (): Promise<ProjectManifest | null> => {
+    const store = projectStore();
+    if (!store) return null;
+    if (projectRef.current) return projectRef.current;
+    const existing = await readTextFile(store, MANIFEST_FILENAME);
+    if (existing) {
+      try {
+        projectRef.current = parseManifest(existing);
+        projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
+        return projectRef.current;
+      } catch {
+        // Fall through and start a fresh manifest; the unreadable file
+        // is left in place under its own name.
+      }
+    }
+    const manifest = createProjectManifest('Best Take Project', currentProjectFormat());
+    projectRef.current = manifest;
+    projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
+    await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(manifest));
+    return manifest;
+  }, [projectStore, currentProjectFormat]);
+
+  const mediabunnyClose: CloseFn = useCallback(async (bytes, expectedDurationSec) => {
+    const blob = new Blob([bytes as BlobPart], { type: 'video/webm' });
+    const result = await closeIntermediateToMp4(blob, expectedDurationSec);
+    return {
+      mp4Bytes: new Uint8Array(await result.mp4.arrayBuffer()),
+      durationSec: result.durationSec,
+      verified: result.verified,
+      problems: result.problems,
+    };
+  }, []);
+
+  /** Launch scan: close orphan intermediates automatically (see lifecycle.ts). */
+  const runRecoveryScan = useCallback(async () => {
+    const store = projectStore();
+    if (!store) return;
+    try {
+      const { manifest, recovered, problems } = await recoverOrphansInStore(store, mediabunnyClose);
+      if (manifest) projectRef.current = manifest;
+      if (recovered.length > 0) {
+        setRecoveredTakes(recovered.map((t) => ({ id: t.id, closedFile: t.closedFile })));
+        setProjectNotice(
+          `Recovered ${recovered.length} unfinished recording(s) from an earlier session; each was closed to MP4 automatically. Keep or delete each below.`,
+        );
+      }
+      if (problems.length > 0) {
+        setProjectNotice((prev) => [prev, ...problems].filter(Boolean).join(' '));
+      }
+    } catch {
+      // Recovery is best-effort at launch; the files remain on disk for
+      // the next launch's scan.
+    }
+  }, [projectStore, mediabunnyClose]);
+
+  const handleRecoveredKeep = useCallback((id: string) => {
+    setRecoveredTakes((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const handleRecoveredDelete = useCallback(async (id: string) => {
+    const store = projectStore();
+    if (store) {
+      await store.deleteFile(closedFileFor(id)).catch(() => {});
+      await store.deleteFile(intermediateFileFor(id)).catch(() => {});
+      if (projectRef.current) {
+        projectRef.current = {
+          ...projectRef.current,
+          takes: projectRef.current.takes.filter((t) => t.id !== id),
+        };
+        await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(projectRef.current)).catch(() => {});
+      }
+    }
+    setRecoveredTakes((prev) => prev.filter((t) => t.id !== id));
+  }, [projectStore]);
+
+  const handleSaveBundle = useCallback(async () => {
+    const store = projectStore();
+    if (!store) {
+      setBundleNote('Choose a recordings folder first: the bundle is built from the project folder.');
+      return;
+    }
+    const names = (await store.listFiles()).filter(
+      (n) => !n.endsWith('.tmp') && !n.endsWith('.partial.webm'),
+    );
+    const files = [];
+    for (const name of names) {
+      const bytes = await store.readFile(name);
+      if (bytes) files.push({ name, bytes });
+    }
+    if (files.length === 0) {
+      setBundleNote('The project folder is empty; there is nothing to bundle yet.');
+      return;
+    }
+    const zip = buildBundle(files);
+    const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'best-take-project-bundle.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    setBundleNote(`Bundle saved with ${files.length} file(s); its manifest lists each file's size and checksum for verification on the other laptop.`);
+  }, [projectStore]);
+
+  const handleOpenBundle = useCallback(async (file: File) => {
+    const store = projectStore();
+    if (!store) {
+      setBundleNote('Choose the recordings folder on this laptop first, then open the bundle into it.');
+      return;
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const { files, problems } = openBundle(bytes);
+    if (problems.length > 0) {
+      setBundleNote(
+        `Bundle not restored: ${problems.map((pr) => `${pr.name} — ${pr.reason}`).join('; ')}`,
+      );
+      return;
+    }
+    for (const [name, content] of files) {
+      await writeFileAtomic(store, name, content);
+    }
+    const manifestText = await readTextFile(store, MANIFEST_FILENAME);
+    if (manifestText) {
+      try {
+        projectRef.current = parseManifest(manifestText);
+      } catch {
+        // The manifest bytes are restored regardless; parsing is retried
+        // on the next ensureProject.
+      }
+    }
+    setBundleNote(`Bundle restored: ${files.size} file(s) written to this project folder, every checksum verified.`);
+  }, [projectStore]);
+
   // ----- Recording -----
   const buildRecordingStream = useCallback((): MediaStream => {
     const compositor = compositorRef.current;
@@ -588,8 +768,40 @@ function DesktopStudio() {
   const startRecording = useCallback(async () => {
     if (recordingRef.current) return;
     setRecordError(null);
+    // Combined app folder gate: no granted recordings folder, no
+    // recording — and no silent fallback to browser storage for a
+    // project. The gate also blocks non-Chromium browsers (no File
+    // System Access API), a pending re-grant, and a folder that does
+    // not match the open project.
+    {
+      const sink = sinkRef.current;
+      const gate = assessFolderGate({
+        fsAccessSupported: sink?.isDirectoryPickerSupported() ?? false,
+        folderGranted: Boolean(sink?.getDirectoryHandle()),
+        regrantPending: Boolean(sink?.getPendingDirectoryName()),
+        folderMatchesProject:
+          projectRef.current === null
+            ? null
+            : projectFolderNameRef.current === (sink?.getDirectoryName() ?? null),
+      });
+      if (!gate.canRecord) {
+        setRecordError(gate.message);
+        return;
+      }
+    }
     try {
-      const mime = negotiateRecorderMime();
+      // Format-lock warning for a later sitting (see combined/project.ts):
+      // the setup is compared with the format locked at the first take.
+      if (projectRef.current) {
+        const diffs = checkFormatLock(projectRef.current, currentProjectFormat());
+        if (diffs.length > 0) {
+          setProjectNotice(
+            `This sitting's setup differs from the project's locked format: ${diffs.join('; ')}. Sections of one submission should be recorded with one setup.`,
+          );
+        }
+      }
+      // Crash-safe intermediate: WebM only, never direct MP4.
+      const mime = negotiateWebmRecorderMime();
       clipCounterRef.current += 1;
       const filename = formatClipFilename(clipCounterRef.current, mime.extension);
       // Audio before stream: if the engine was never started (the mic
@@ -613,9 +825,26 @@ function DesktopStudio() {
         markersRef.current = [];
         setMarkerCount(0);
       }
-      await recorderRef.current?.startRecording(stream, filename, sinkRef.current!, {
+      // A continuous (homework) take is recorded under its stable id as
+      // a crash-safe intermediate (`<id>.partial.webm`); it is closed to
+      // MP4 automatically on stop.
+      const isContinuous = modeRef.current === 'continuous';
+      const takeId = isContinuous ? newStableId('take') : null;
+      const recordFilename = takeId ? intermediateFileFor(takeId) : filename;
+      currentTakeRef.current = takeId
+        ? { id: takeId, intermediateFile: recordFilename }
+        : null;
+      await recorderRef.current?.startRecording(stream, recordFilename, sinkRef.current!, {
         resolution: resolutionRef.current,
         mime,
+        onWriteError: (err) => {
+          // A failed write means recording to nowhere: stop at once
+          // with a visible error (see recorderEngine.ts).
+          setRecordError(
+            `Recording stopped: writing to the recordings folder failed (${errorMessage(err, 'unknown error')}). Check the folder, the disk space, and that the drive or folder is still connected, then record the section again.`,
+          );
+          void stopRecordingRef.current();
+        },
       });
       recStartedAtRef.current = Date.now();
       recordingRef.current = true;
@@ -640,7 +869,7 @@ function DesktopStudio() {
       clipCounterRef.current = Math.max(0, clipCounterRef.current - 1);
       setRecordError(`Recording failed to start: ${errorMessage(err, 'unknown error')}`);
     }
-  }, [buildRecordingStream, ensureAudio, micDeviceId]);
+  }, [buildRecordingStream, ensureAudio, micDeviceId, currentProjectFormat]);
 
   const stopRecording = useCallback(async () => {
     if (!recordingRef.current) return;
@@ -676,6 +905,79 @@ function DesktopStudio() {
         ...(wasContinuous ? { markerCount: sessionMarkers.length } : {}),
       };
       setClips((prev) => [...prev, record]);
+
+      // ----- Combined app: hand the take to Cut & Export, close it -----
+      if (wasContinuous && currentTakeRef.current) {
+        const takeId = currentTakeRef.current.id;
+        currentTakeRef.current = null;
+        try {
+          const store = projectStore();
+          const dirHandle = sinkRef.current?.getDirectoryHandle();
+          let videoBlob: Blob | null = null;
+          if (dirHandle) {
+            const fh = await dirHandle.getFileHandle(intermediateFileFor(takeId));
+            videoBlob = await fh.getFile();
+          } else if (result.downloadUrl) {
+            videoBlob = await (await fetch(result.downloadUrl)).blob();
+          }
+          const sidecar = buildSidecar(
+            closedFileFor(takeId),
+            durationMs / 1000,
+            keyframeSamples,
+          );
+          let manifest = await ensureProject();
+          if (store && manifest) {
+            if (keyframeSamples.length > 0) {
+              await writeFileAtomic(
+                store,
+                keyframesFilenameFor(closedFileFor(takeId)),
+                JSON.stringify(sidecar, null, 2),
+              );
+            }
+            manifest = registerIntermediateTake(
+              manifest,
+              takeId,
+              durationMs / 1000,
+              result.sizeBytes,
+              Date.now(),
+              keyframeSamples.length > 0
+                ? keyframesFilenameFor(closedFileFor(takeId))
+                : undefined,
+            );
+            projectRef.current = manifest;
+            await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(manifest));
+            const closed = await closeTakeInStore(store, manifest, takeId, mediabunnyClose);
+            projectRef.current = closed.manifest;
+            if (closed.outcome.closed) {
+              const mp4Bytes = await store.readFile(closedFileFor(takeId));
+              if (mp4Bytes) videoBlob = new Blob([mp4Bytes as BlobPart], { type: 'video/mp4' });
+            } else {
+              setProjectNotice(
+                `The take was recorded but could not be closed to MP4 yet (${closed.outcome.problems.join('; ')}). Its WebM intermediate is safe in the project folder and will be closed automatically at the next launch.`,
+              );
+            }
+          }
+          setCutTake({
+            id: takeId,
+            title: `Take ${clipNumber}`,
+            videoUrl: videoBlob ? URL.createObjectURL(videoBlob) : null,
+            videoBlob,
+            durationSec: durationMs / 1000,
+            markers: sessionMarkers.map((m) => ({
+              id: m.id,
+              timeSec: m.timeSec,
+              source: 'auto' as const,
+            })),
+            sidecar: keyframeSamples.length > 0 ? sidecar : null,
+            closedFileName: closedFileFor(takeId),
+          });
+          setActivePanel('cutexport');
+        } catch (err) {
+          setProjectNotice(
+            `The take was recorded, but preparing it for Cut & Export failed (${errorMessage(err, 'unknown error')}). The recording file is in the project folder.`,
+          );
+        }
+      }
 
       if (keyframesEnabledRef.current && keyframeSamples.length > 0) {
         // Best Take sidecar: the writing-score series for this recording,
@@ -733,13 +1035,15 @@ function DesktopStudio() {
       setRecording(false);
       setRecordError(`Recording failed to stop cleanly: ${errorMessage(err, 'unknown error')}`);
     }
-  }, [activeElapsedNow, cutoffHz, sensitivity]);
+  }, [activeElapsedNow, cutoffHz, sensitivity, projectStore, ensureProject, mediabunnyClose]);
 
   const handleKeyframesEnabledChange = useCallback((enabled: boolean) => {
     setKeyframesEnabled(enabled);
     saveKeyframesEnabled(enabled);
   }, []);
 
+  const runRecoveryScanRef = useRef(runRecoveryScan);
+  runRecoveryScanRef.current = runRecoveryScan;
   const startRecordingRef = useRef(startRecording);
   startRecordingRef.current = startRecording;
   const stopRecordingRef = useRef(stopRecording);
@@ -896,6 +1200,7 @@ function DesktopStudio() {
           setStorageTier(sink.getActiveTier());
           setDirectoryName(sink.getDirectoryName());
           setFolderPermissionPending(false);
+          void runRecoveryScanRef.current();
         } else {
           setDirectoryName(handle.name);
           setFolderPermissionPending(true);
@@ -923,6 +1228,7 @@ function DesktopStudio() {
         setFolderPermissionPending(false);
         setFolderError(null);
         setFolderBlocked(false);
+        void runRecoveryScanRef.current();
         return;
       }
       // Permission denied: fall through to picking a (different) folder.
@@ -953,8 +1259,10 @@ function DesktopStudio() {
     const handle = sink.getDirectoryHandle();
     if (handle) {
       void saveDirectoryHandle(handle).catch(() => {});
+      void runRecoveryScanRef.current();
     }
   }, []);
+
 
   // ----- Calibration -----
   const handleCalibrationCapture = useCallback(async (): Promise<CalibrationResult> => {
@@ -1005,6 +1313,69 @@ function DesktopStudio() {
       data-testid="studio-root"
       className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-5 p-4 sm:p-6"
     >
+      <nav aria-label="Best Take panels" className="flex gap-2">
+        <button
+          type="button"
+          aria-pressed={activePanel === 'record'}
+          onClick={() => setActivePanel('record')}
+          className="rounded border px-4 py-2 text-sm font-medium"
+        >
+          Record
+        </button>
+        <button
+          type="button"
+          aria-pressed={activePanel === 'cutexport'}
+          onClick={() => setActivePanel('cutexport')}
+          className="rounded border px-4 py-2 text-sm font-medium"
+        >
+          Cut &amp; Export
+        </button>
+      </nav>
+
+      {projectNotice ? (
+        <p role="status" className="rounded border px-3 py-2 text-sm">
+          {projectNotice}
+        </p>
+      ) : null}
+
+      {recoveredTakes.length > 0 ? (
+        <div className="rounded border px-3 py-2 text-sm">
+          <p className="font-medium">Recovered recordings</p>
+          <ul className="mt-1 flex flex-col gap-1">
+            {recoveredTakes.map((t) => (
+              <li key={t.id} className="flex items-center gap-2">
+                <span>{t.closedFile}</span>
+                <button type="button" onClick={() => handleRecoveredKeep(t.id)} className="rounded border px-2 py-0.5">
+                  Keep
+                </button>
+                <button type="button" onClick={() => void handleRecoveredDelete(t.id)} className="rounded border px-2 py-0.5">
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {activePanel === 'cutexport' ? (
+        <CutExportPanel
+          take={cutTake}
+          onSaveBundle={() => void handleSaveBundle()}
+          onOpenBundle={(file) => void handleOpenBundle(file)}
+          bundleNote={bundleNote}
+          onTakeEdited={() => {
+            // Marker edits autosave with the project manifest; the
+            // in-session edit state lives in the panel, and the
+            // manifest save below keeps the project file current.
+            const store = projectStore();
+            if (store && projectRef.current) {
+              void writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(projectRef.current)).catch(() => {});
+            }
+          }}
+        />
+      ) : null}
+
+      <div className={activePanel === 'cutexport' ? 'hidden' : undefined}>
       <PreviewStage
         canvasRef={canvasRefCallback}
         layout={layout}
@@ -1083,6 +1454,8 @@ function DesktopStudio() {
             onKeyframesEnabledChange={handleKeyframesEnabledChange}
           />
         </div>
+      </div>
+
       </div>
 
       <ClassroomFeedbackHud

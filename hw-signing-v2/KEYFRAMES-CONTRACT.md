@@ -193,3 +193,27 @@ mechanics differ:
   finished file; ClickRec samples the live compositor canvas at
   2 Hz on the active-time clock. No keyframe pass exists in the
   browser route, and none is needed: the frames are already there.
+
+## Combined app addendum (2026-12-05)
+
+The Best Take forks now also ship as ONE combined webapp — the
+ClickRec fork app, which gained a Cut & Export panel beside its
+Record panel. A continuous take passes from Record to Cut & Export
+in-session (video, click markers, and the live 2 Hz score series),
+so the post-cut pipeline in this contract now runs in two places:
+the standalone ClickCut fork (unchanged) and the combined panel,
+which carries verbatim copies of the same pure keyframes modules
+(`clickrec/src/cutexport/keyframes/`). The copies are ports under
+the one-way sync policy above: a fix to the pipeline is made in
+the standalone fork first and ported by hand, with tests, to the
+combined copy.
+
+Combined-app lifecycle additions: homework takes are recorded to
+a crash-safe WebM intermediate (`<take-id>.partial.webm`), closed
+automatically to a verified MP4 on stop (and at the next launch
+for orphans), and tracked by a versioned project manifest
+(`project.json`, format locked at the first take) in the granted
+recordings folder, which is now REQUIRED for recording in the
+combined app. Transfer between laptops is a single ZIP bundle
+with a per-file size/CRC-32 manifest, verified on open. Full
+record: `clickrec/FORK.md`, entry "combined Best Take app".

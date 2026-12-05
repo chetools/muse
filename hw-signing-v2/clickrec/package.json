@@ -11,8 +11,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.5",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.87.0",
+    "mediabunny": "^1.66.5",
     "peerjs": "^1.5.4",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",

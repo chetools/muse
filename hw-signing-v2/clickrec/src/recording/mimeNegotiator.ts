@@ -67,6 +67,38 @@ const FALLBACK_MIME: NegotiatedMime = {
  * Returns `{ mimeType: '', extension: 'webm', codecLabel: 'Browser Default (WebM)' }`
  * if `MediaRecorder` is unavailable or no candidate is supported.
  */
+/**
+ * WebM-only negotiation for the combined Best Take app: its takes are
+ * recorded to a crash-safe WebM intermediate (Matroska family, playable
+ * up to the last complete cluster after a crash) and closed to MP4 on
+ * stop — never recorded directly to MP4, whose index is written only
+ * at a clean stop. Falls back to the generic WebM default when no
+ * WebM candidate is supported.
+ */
+export function negotiateWebmRecorderMime(
+  isTypeSupported?: (mimeType: string) => boolean,
+): NegotiatedMime {
+  let probe: ((mimeType: string) => boolean) | null = null;
+  if (typeof isTypeSupported === 'function') {
+    probe = isTypeSupported;
+  } else if (
+    typeof MediaRecorder !== 'undefined' &&
+    typeof MediaRecorder.isTypeSupported === 'function'
+  ) {
+    probe = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+  }
+  if (!probe) return { ...FALLBACK_MIME };
+  for (const candidate of MIME_CANDIDATES) {
+    if (candidate.extension !== 'webm') continue;
+    try {
+      if (probe(candidate.mimeType)) return { ...candidate };
+    } catch {
+      // Continue probing, as in negotiateRecorderMime.
+    }
+  }
+  return { ...FALLBACK_MIME };
+}
+
 export function negotiateRecorderMime(
   isTypeSupported?: (mimeType: string) => boolean,
 ): NegotiatedMime {
