@@ -28,6 +28,43 @@ describe('shouldDeleteSelectedMarker', () => {
     expect(shouldDeleteSelectedMarker({ ...base, key: 'Enter' })).toBe(false);
   });
 
+  it('fires for D (either case) under the same guards as Delete', () => {
+    expect(shouldDeleteSelectedMarker({ ...base, key: 'd' })).toBe(true);
+    expect(shouldDeleteSelectedMarker({ ...base, key: 'D' })).toBe(true);
+    expect(
+      shouldDeleteSelectedMarker({ ...base, key: 'd', selectedMarkerId: null }),
+    ).toBe(false);
+    expect(
+      shouldDeleteSelectedMarker({ ...base, key: 'd', hasActiveTake: false }),
+    ).toBe(false);
+    expect(
+      shouldDeleteSelectedMarker({ ...base, key: 'd', dialogOpen: true }),
+    ).toBe(false);
+    expect(
+      shouldDeleteSelectedMarker({
+        ...base,
+        key: 'd',
+        target: { tagName: 'INPUT', type: 'text' },
+      }),
+    ).toBe(false);
+    expect(
+      shouldDeleteSelectedMarker({
+        ...base,
+        key: 'd',
+        target: { tagName: 'INPUT', type: 'range' },
+      }),
+    ).toBe(true);
+  });
+
+  it('does not fire for D with Ctrl/Meta/Alt held', () => {
+    expect(
+      shouldDeleteSelectedMarker({ ...base, key: 'd', hasModifier: true }),
+    ).toBe(false);
+    expect(
+      shouldDeleteSelectedMarker({ ...base, key: 'D', hasModifier: true }),
+    ).toBe(false);
+  });
+
   it('requires a selected marker and an active take', () => {
     expect(shouldDeleteSelectedMarker({ ...base, selectedMarkerId: null })).toBe(false);
     expect(shouldDeleteSelectedMarker({ ...base, hasActiveTake: false })).toBe(false);

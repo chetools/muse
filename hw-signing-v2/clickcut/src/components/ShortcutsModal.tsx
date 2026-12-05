@@ -11,7 +11,7 @@ const SHORTCUTS = [
   ['← / →', 'Step backward / forward 1 video frame'],
   ['M', 'Place manual clicker marker at playhead'],
   ['T', 'Toggle Trimmed Preview (hide/skip excluded segments)'],
-  ['Delete / Backspace', 'Delete currently selected clicker marker'],
+  ['Delete / Backspace / D', 'Delete currently selected clicker marker'],
   ['Cmd / Ctrl + Z', 'Undo last edit'],
   ['Cmd / Ctrl + Shift + Z', 'Redo edit'],
   ['?', 'Open this keyboard shortcuts guide'],

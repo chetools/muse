@@ -168,18 +168,6 @@ export function RecordingPanel({
           >
             {folderPermissionPending ? 'Reconnect Folder' : 'Choose folder…'}
           </button>
-          {/* Path-selection field: the File System Access API exposes
-              only the folder's name, never a full path, so the name is
-              what the field shows. */}
-          <input
-            type="text"
-            readOnly
-            data-testid="recordings-folder-name"
-            aria-label="Recordings folder"
-            value={directoryName ?? ''}
-            placeholder="No folder chosen — recordings save to browser storage"
-            className="min-w-40 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
-          />
           <span data-testid="storage-tier" className="text-sm text-[var(--text-secondary)]">
             Storage: {TIER_LABELS[storageTier]}
           </span>
