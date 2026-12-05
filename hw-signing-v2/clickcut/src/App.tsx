@@ -35,6 +35,11 @@ import {
   checkStreamCompatibility,
   formatTimecode,
 } from './core/timeline';
+import {
+  collectDroppedFiles,
+  partitionIngestFiles,
+  type DataTransferLike,
+} from './core/ingestPartition';
 import { generateDemoObsTakes } from './demo/demoGenerator';
 import { PreviewStage, PreviewStageHandle } from './player/PreviewStage';
 import {
@@ -62,6 +67,7 @@ export function App() {
   const { present } = store;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const playerRef = useRef<PreviewStageHandle | null>(null);
   const scannerWorkerRef = useRef<Worker | null>(null);
@@ -254,30 +260,59 @@ export function App() {
   const ingestFiles = useCallback(
     (fileList: FileList | File[]) => {
       const all = Array.from(fileList);
+      const { videos, sidecars } = partitionIngestFiles(all);
       // Best Take fork: .keyframes.json sidecars are companions to a
       // take, not takes themselves; load them alongside the videos.
-      for (const f of all) {
-        if (f.name.toLowerCase().endsWith('.keyframes.json')) {
-          void handleSidecarFile(f);
-        }
+      for (const f of sidecars) {
+        void handleSidecarFile(f);
       }
-      const files = all.filter((f) => {
-        const lower = f.name.toLowerCase();
-        return (
-          lower.endsWith('.mp4') ||
-          lower.endsWith('.mkv') ||
-          lower.endsWith('.mov') ||
-          f.type.startsWith('video/')
-        );
-      });
-      if (files.length === 0) return;
+      if (videos.length === 0) return;
 
-      const newTakes = files.map((f) => createPendingTake(f, presentRef.current.settings));
+      const newTakes = videos.map((f) => createPendingTake(f, presentRef.current.settings));
       dispatch({ type: 'ADD_TAKES', takes: newTakes });
       announce(`Loaded ${newTakes.length} clip${newTakes.length > 1 ? 's' : ''} for scanning.`);
     },
     [announce, handleSidecarFile],
   );
+
+  // Folder ingest (Open Folder button): every file in the folder goes
+  // through the same ingest path as a multi-file selection. A folder
+  // holding exactly one .clickcut.json project file (the ClickRec
+  // output layout) has that file applied on top — markers & order —
+  // via the existing project import; the session it sets as pending is
+  // matched to the new takes as their scans complete. More than one
+  // project file is ambiguous, so none is applied.
+  const handleFolderFiles = async (fileList: FileList | File[]) => {
+    const all = Array.from(fileList);
+    const { projectJsons } = partitionIngestFiles(all);
+    ingestFiles(all);
+    if (projectJsons.length === 1) {
+      const ok = await handleImportProjectJson(projectJsons[0]);
+      if (ok) {
+        announce(
+          `Also applied project file ${projectJsons[0].name} from the folder (markers & order).`,
+        );
+      }
+    } else if (projectJsons.length > 1) {
+      announce(
+        `The folder contains ${projectJsons.length} project files; none was imported. Use Load JSON to import one explicitly.`,
+      );
+    }
+  };
+
+  // Drop ingest: a dropped folder is walked recursively through the
+  // entries API; when that API is unavailable the plain file list is
+  // used, exactly as before.
+  const handleDrop = async (dataTransfer: DataTransfer) => {
+    const collected = await collectDroppedFiles(
+      dataTransfer as unknown as DataTransferLike,
+    ).catch(() => null);
+    if (collected && collected.length > 0) {
+      ingestFiles(collected);
+    } else if (dataTransfer.files.length > 0) {
+      ingestFiles(dataTransfer.files);
+    }
+  };
   useEffect(() => {
     for (const take of present.takes) {
       if (take.scanStatus === 'scanning' && take.scanProgress === 0 && !scanningIdsRef.current.has(take.id)) {
@@ -343,7 +378,7 @@ export function App() {
     announce('Exported ClickCut project JSON.');
   };
 
-  const handleImportProjectJson = async (file: File) => {
+  const handleImportProjectJson = async (file: File): Promise<boolean> => {
     try {
       const text = await file.text();
       const session = parseProjectJson(text);
@@ -355,8 +390,10 @@ export function App() {
         setSavedBanner(session);
         announce(`Loaded ${file.name}. Drop matching OBS video files to restore cuts.`);
       }
+      return true;
     } catch (err) {
       announce(err instanceof Error ? err.message : 'Failed to parse project file.');
+      return false;
     }
   };
 
@@ -446,9 +483,7 @@ export function App() {
       onDrop={(e) => {
         e.preventDefault();
         setIsDraggingFiles(false);
-        if (e.dataTransfer.files.length > 0) {
-          ingestFiles(e.dataTransfer.files);
-        }
+        void handleDrop(e.dataTransfer);
       }}
       className="flex min-h-dvh flex-col bg-[#0b0d10] text-[#eef2f6]"
     >
@@ -466,6 +501,21 @@ export function App() {
         className="hidden"
         onChange={(e) => {
           if (e.target.files) ingestFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={(el) => {
+          folderInputRef.current = el;
+          // React has no typed prop for directory selection; the
+          // attribute is what switches the picker to folder mode.
+          el?.setAttribute('webkitdirectory', '');
+        }}
+        type="file"
+        className="hidden"
+        aria-label="Open a folder of takes"
+        onChange={(e) => {
+          if (e.target.files) void handleFolderFiles(e.target.files);
           e.target.value = '';
         }}
       />
@@ -505,6 +555,16 @@ export function App() {
           >
             <FolderOpen className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
             <span>Open Takes</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => folderInputRef.current?.click()}
+            title="Open a whole folder of takes (for example a ClickRec recordings folder)"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#343d4b] bg-[#181c23] px-3 text-xs font-medium text-[#eef2f6] hover:border-[#f59e0b]/70"
+          >
+            <FolderOpen className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
+            <span>Open Folder</span>
           </button>
 
           <button

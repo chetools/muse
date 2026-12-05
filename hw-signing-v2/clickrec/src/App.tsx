@@ -14,6 +14,10 @@ import type {
   TriggerMode,
 } from './types/clickrec';
 import { AudioEngine } from './audio/audioEngine';
+import {
+  applyMicSelection,
+  buildStreamAfterAudioInit,
+} from './audio/audioReadiness';
 import { TriggerFsm } from './core/triggerFsm';
 import { calibrateFromPcm } from './dsp/realtimeClicker';
 import { PipCompositor } from './video/compositor';
@@ -496,18 +500,22 @@ function DesktopStudio() {
   const handleMicChange = useCallback(
     async (deviceId: string) => {
       setMicDeviceId(deviceId);
-      if (audioReadyRef.current && deviceId) {
-        try {
-          await getAudio().setMicDevice(deviceId);
-          setAudioError(null);
-        } catch (err) {
+      // From a cold state, choosing a microphone is what starts the
+      // audio engine, so the Recording audio waveform goes live at
+      // once; on a running engine the choice is a live device switch.
+      await applyMicSelection(deviceId, {
+        isAudioReady: () => audioReadyRef.current,
+        setMicDevice: (id) => getAudio().setMicDevice(id),
+        ensureAudio,
+        onSwitchSuccess: () => setAudioError(null),
+        onSwitchError: (err) => {
           setAudioError(
             `Microphone error: ${errorMessage(err, 'unable to switch microphone.')}`,
           );
-        }
-      }
+        },
+      });
     },
-    [getAudio],
+    [getAudio, ensureAudio],
   );
 
   const handleTriggerModeChange = useCallback((nextMode: TriggerMode) => {
@@ -584,7 +592,23 @@ function DesktopStudio() {
       const mime = negotiateRecorderMime();
       clipCounterRef.current += 1;
       const filename = formatClipFilename(clipCounterRef.current, mime.extension);
-      const stream = buildRecordingStream();
+      // Audio before stream: if the engine was never started (the mic
+      // was never armed or chosen), initialise it now with the
+      // selected microphone. When the microphone cannot be opened,
+      // refuse to record rather than silently producing a video-only
+      // clip; ensureAudio has already put the reason in audioError.
+      const stream = await buildStreamAfterAudioInit({
+        ensureAudio,
+        micDeviceId,
+        buildStream: buildRecordingStream,
+      });
+      if (!stream) {
+        clipCounterRef.current = Math.max(0, clipCounterRef.current - 1);
+        setRecordError(
+          'Recording not started: the microphone could not be opened. See the microphone error above.',
+        );
+        return;
+      }
       if (modeRef.current === 'continuous') {
         markersRef.current = [];
         setMarkerCount(0);
@@ -616,7 +640,7 @@ function DesktopStudio() {
       clipCounterRef.current = Math.max(0, clipCounterRef.current - 1);
       setRecordError(`Recording failed to start: ${errorMessage(err, 'unknown error')}`);
     }
-  }, [buildRecordingStream]);
+  }, [buildRecordingStream, ensureAudio, micDeviceId]);
 
   const stopRecording = useCallback(async () => {
     if (!recordingRef.current) return;
@@ -918,7 +942,7 @@ function DesktopStudio() {
       if (name !== 'AbortError') {
         setFolderBlocked(true);
         setFolderError(
-          "Chrome blocks some folders (such as Downloads itself), so no folder was selected. In the folder picker, open that folder, use the picker's New folder button to create a subfolder (e.g. ClickRec), then select the subfolder.",
+          'Chrome blocked that folder because it is a system folder (such as Downloads or Desktop themselves), so no folder was selected. The remedy: in the picker, open Documents, use New folder to create a folder for recordings (for example ClickRec Recordings), and choose that folder instead.',
         );
       }
     }

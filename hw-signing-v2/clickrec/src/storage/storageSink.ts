@@ -469,7 +469,11 @@ export class StorageSinkManager {
     }
 
     try {
-      const handle = await picker({ mode: 'readwrite', startIn: 'downloads' });
+      // Start in Documents, never in a location Chrome blocklists:
+      // startIn: 'downloads' makes the picker try to open Downloads
+      // itself, which Chrome refuses before the user can choose
+      // anything (see the folder hint in RecordingPanel).
+      const handle = await picker({ mode: 'readwrite', startIn: 'documents' });
       this.directoryHandle = handle;
       this.pendingDirectoryHandle = null;
       return handle.name;
