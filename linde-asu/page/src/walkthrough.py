@@ -76,7 +76,7 @@ CELLS = [
     dict(
         title="Compressor and total power",
         md=(
-            "The main air compressor power $P$ (kW), where kW denotes kilowatt, is estimated with the "
+            "The main air compressor power $P_{MAC}$ (kW), where kW denotes kilowatt, is estimated with the "
             "isothermal compression equation: the molar flow rate (kmol/s) multiplied by the universal gas "
             "constant $R$ (kJ/(kmol K), where kJ denotes kilojoule and K denotes kelvin), the suction "
             "temperature (K) and the natural logarithm of the pressure ratio, divided by the isothermal "
@@ -100,11 +100,13 @@ CELLS = [
             "The minimum work of separation follows from the ideal-gas entropy of mixing: the gas constant "
             "multiplied by the suction temperature and by the increase of the mixing sum, the sum over "
             "components of the component flow rate multiplied by the logarithm of its mole fraction, from "
-            "feed to products. The second-law efficiency is the minimum work divided by the total power. "
+            "feed to the product and waste streams. The second-law efficiency is the minimum work divided by the total power. "
             "The saturation temperatures are integrated Clausius-Clapeyron estimates anchored at the normal "
             "boiling points (Theory section): nitrogen at the compressor discharge pressure and oxygen at "
-            "the low-pressure column pressure of 130 kPa. The difference between the two estimates is the "
-            "driving force available to the main condenser/reboiler before mixture effects narrow it."
+            "the low-pressure column pressure of 130 kPa. The two estimates stand at different pressures, "
+            "the discharge pressure for nitrogen and the low-pressure column pressure for oxygen; the "
+            "temperature difference of the main condenser/reboiler itself is evaluated at the two column "
+            "pressures in the Theory section."
         ),
         code=(
             "wmin_kwh_t = res_power['wmin_kwh_per_t']; eta_ii = res_power['eta_ii']\n"
