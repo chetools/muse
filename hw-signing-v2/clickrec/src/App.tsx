@@ -36,13 +36,6 @@ import { formatClipFilename, negotiateWebmRecorderMime } from './recording/mimeN
 import { StorageSinkManager } from './storage/storageSink';
 import { loadDirectoryHandle, saveDirectoryHandle } from './storage/directoryStore';
 import { buildClickCutProjectJson, formatClickCutFilename } from './export/clickcutExport';
-import { KeyframesRecorder } from './keyframes/recorder';
-import {
-  buildSidecar,
-  keyframesFilenameFor,
-  loadKeyframesEnabled,
-  saveKeyframesEnabled,
-} from './keyframes/sidecar';
 import { WakeLockManager } from './utils/wakeLock';
 import { PreviewStage } from './components/PreviewStage';
 import { SourcePanel, type SourceKindUi } from './components/SourcePanel';
@@ -170,14 +163,6 @@ function DesktopStudio() {
   const [markerCount, setMarkerCount] = useState(0);
   const [clickCutExport, setClickCutExport] = useState<ClickCutExportInfo | null>(null);
   const clickCutUrlRef = useRef<string | null>(null);
-  // Best Take fork: board-keyframes sidecar sampling (see src/keyframes/).
-  const keyframesRecorderRef = useRef<KeyframesRecorder | null>(null);
-  if (!keyframesRecorderRef.current) keyframesRecorderRef.current = new KeyframesRecorder();
-  const [keyframesEnabled, setKeyframesEnabled] = useState<boolean>(() =>
-    loadKeyframesEnabled(),
-  );
-  const keyframesEnabledRef = useRef(keyframesEnabled);
-  keyframesEnabledRef.current = keyframesEnabled;
   const [storageTier, setStorageTier] = useState<StorageTier>('blob');
   const [directoryName, setDirectoryName] = useState<string | null>(null);
   const [folderPermissionPending, setFolderPermissionPending] = useState(false);
@@ -852,15 +837,6 @@ function DesktopStudio() {
       setRecPaused(false);
       setRecording(true);
       setElapsedMs(0);
-      if (keyframesEnabledRef.current) {
-        // Sample the compositor canvas (the canvas whose stream is being
-        // recorded) on the RecorderEngine's active-time clock, so the
-        // series and the recording can never drift apart across pauses.
-        keyframesRecorderRef.current?.start(
-          () => canvasElRef.current,
-          () => (recorderRef.current?.getActiveElapsedMs() ?? 0) / 1000,
-        );
-      }
       await wakeLockRef.current?.acquire();
       if (chimeRef.current && audioReadyRef.current) {
         audioRef.current?.playChime('start');
@@ -880,7 +856,6 @@ function DesktopStudio() {
     const sessionMarkers = [...markersRef.current];
     try {
       const result = await recorder.stopRecording();
-      const keyframeSamples = keyframesRecorderRef.current?.stop() ?? [];
       recordingRef.current = false;
       recPausedRef.current = false;
       setRecPaused(false);
@@ -920,29 +895,14 @@ function DesktopStudio() {
           } else if (result.downloadUrl) {
             videoBlob = await (await fetch(result.downloadUrl)).blob();
           }
-          const sidecar = buildSidecar(
-            closedFileFor(takeId),
-            durationMs / 1000,
-            keyframeSamples,
-          );
           let manifest = await ensureProject();
           if (store && manifest) {
-            if (keyframeSamples.length > 0) {
-              await writeFileAtomic(
-                store,
-                keyframesFilenameFor(closedFileFor(takeId)),
-                JSON.stringify(sidecar, null, 2),
-              );
-            }
             manifest = registerIntermediateTake(
               manifest,
               takeId,
               durationMs / 1000,
               result.sizeBytes,
               Date.now(),
-              keyframeSamples.length > 0
-                ? keyframesFilenameFor(closedFileFor(takeId))
-                : undefined,
             );
             projectRef.current = manifest;
             await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(manifest));
@@ -968,7 +928,6 @@ function DesktopStudio() {
               timeSec: m.timeSec,
               source: 'auto' as const,
             })),
-            sidecar: keyframeSamples.length > 0 ? sidecar : null,
             closedFileName: closedFileFor(takeId),
           });
           setActivePanel('cutexport');
@@ -977,28 +936,6 @@ function DesktopStudio() {
             `The take was recorded, but preparing it for Cut & Export failed (${errorMessage(err, 'unknown error')}). The recording file is in the project folder.`,
           );
         }
-      }
-
-      if (keyframesEnabledRef.current && keyframeSamples.length > 0) {
-        // Best Take sidecar: the writing-score series for this recording,
-        // saved alongside it through the same sink as the .clickcut.json
-        // (folder tier writes to disk; otherwise a download is offered).
-        const sidecar = buildSidecar(filename, durationMs / 1000, keyframeSamples);
-        const sidecarFilename = keyframesFilenameFor(filename);
-        const sidecarText = JSON.stringify(sidecar, null, 2);
-        void sinkRef.current
-          ?.writeSmallTextFile(sidecarFilename, sidecarText, 'application/json')
-          .then((res) => {
-            if (!res.savedToDisk && res.downloadUrl) {
-              const a = document.createElement('a');
-              a.href = res.downloadUrl;
-              a.download = sidecarFilename;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-            }
-          })
-          .catch(() => {});
       }
 
       if (wasContinuous) {
@@ -1028,7 +965,6 @@ function DesktopStudio() {
         await wakeLockRef.current?.release();
       }
     } catch (err) {
-      keyframesRecorderRef.current?.stop();
       recordingRef.current = false;
       recPausedRef.current = false;
       setRecPaused(false);
@@ -1036,11 +972,6 @@ function DesktopStudio() {
       setRecordError(`Recording failed to stop cleanly: ${errorMessage(err, 'unknown error')}`);
     }
   }, [activeElapsedNow, cutoffHz, sensitivity, projectStore, ensureProject, mediabunnyClose]);
-
-  const handleKeyframesEnabledChange = useCallback((enabled: boolean) => {
-    setKeyframesEnabled(enabled);
-    saveKeyframesEnabled(enabled);
-  }, []);
 
   const runRecoveryScanRef = useRef(runRecoveryScan);
   runRecoveryScanRef.current = runRecoveryScan;
@@ -1450,8 +1381,6 @@ function DesktopStudio() {
             folderBlocked={folderBlocked}
             onPickFolder={() => void handlePickFolder()}
             recordError={recordError}
-            keyframesEnabled={keyframesEnabled}
-            onKeyframesEnabledChange={handleKeyframesEnabledChange}
           />
         </div>
       </div>

@@ -26,7 +26,6 @@ import {
   recoveredTakeRecord,
   type ClosePlanEntry,
 } from './lifecycle';
-import { keyframesFilenameFor } from '../keyframes/sidecar';
 
 /** Converts an intermediate's bytes to a verified MP4. */
 export type CloseFn = (
@@ -143,8 +142,6 @@ export async function recoverOrphansInStore(
     await writeFileAtomic(store, entry.closedFile, result.mp4Bytes);
     await store.deleteFile(entry.intermediateFile);
     const record = recoveredTakeRecord(entry, result.mp4Bytes.byteLength, result.durationSec, now);
-    const sidecar = keyframesFilenameFor(entry.closedFile);
-    if (fileNames.includes(sidecar)) record.sidecarFile = sidecar;
     recovered.push(record);
     if (manifest) {
       manifest = entry.inManifest
@@ -169,7 +166,6 @@ export function registerIntermediateTake(
   durationSec: number,
   sizeBytes: number,
   createdAt: number,
-  sidecarFile?: string,
 ): ProjectManifest {
   const take: ManifestTake = {
     id: takeId,
@@ -179,7 +175,6 @@ export function registerIntermediateTake(
     sizeBytes,
     status: 'intermediate',
     createdAt,
-    ...(sidecarFile ? { sidecarFile } : {}),
   };
   return addTake(manifest, take);
 }

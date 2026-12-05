@@ -1,45 +1,17 @@
-# Teacher audit app — Best Take (audit app v79)
+# Teacher audit app — Best Take (audit app v80)
 
-**v79 (2026-12-05).** Four changes around the
-keyframes and the Activity panel. The Activity panel
-now keeps its contents: the log lives on the server,
-and the page's first poll loads the backlog it still
-holds, so going to the wall and back no longer shows
-an empty panel. Section 2 gains a bulk "Detect
-keyframes" action for the downloaded videos that lack
-keyframes — it states how many videos will be
-processed, and while it runs it shows the count done,
-the video being processed and a time estimate for the
-remainder, measured from the jobs completed in the
-run (a stated default ratio until the first finishes).
-The wall hover panel no longer offers detection: its
-Keyframes section shows the stills, or "No keyframes
-detected yet." Detection runs on one queue shared by
-the single view and the bulk action: single-view
-detections go before queued bulk videos, in the order
-they were selected, and a running detection is never
-interrupted. No check, grading or download behaviour
-changes.
-
-**v78 (2026-12-05).** Board keyframes on the video
-wall, for takes that carry none. A downloaded video with
-no stored keyframes gains a "Detect keyframes" button —
-in the zoom view's new Keyframes panel and in the wall
-hover panel's Keyframes section — which runs the
-detector in keyframes.py as a background job: the Best
-Take reference score series, sustained-fall peak finding
-and content-novelty filter, in standard-library Python
-over ffmpeg decodes (no new dependencies). Results are
-cached under data/keyframes/, keyed by the video file's
-identity (resolved path, size, modification time), so
-detection runs once per video file; a replaced video is
-offered detection again. When keyframes exist, both
-views show them as a rightmost column of stills:
-clicking a still seeks the video to its moment, the ⤢
-on a still opens it large, and during playback the
-still nearest the current time is highlighted and kept
-in view. No check, grading or download behaviour
-changes.
+**v80 (2026-12-05).** Keyframe detection is
+removed: the on-demand detector added in the v78
+build and extended in the v79 build — its module,
+detection jobs and queue, the bulk action on the
+main page, the wall hover panel's Keyframes section,
+the zoom view's Keyframes panel and the still
+lightbox — is gone. The v79 Activity fix is
+retained: the Activity panel's first poll loads the
+backlog the server still holds, so returning from
+the wall shows the panel's previous contents
+instead of an empty panel. No check, grading or
+download behaviour changes.
 
 **v75 (2026-11-28).** The Section 2 "How this
 works" text is rewritten shorter, set in a responsive

@@ -1,11 +1,10 @@
 /**
  * Cut & Export panel of the combined Best Take app.
  *
- * A take arrives here directly from the Record panel on Stop — video,
- * click markers and the live keyframe score series, with no file
- * picking. The default face is deliberately simple: play the take,
- * see the keyframe strip, Export for YouTube. The full editor
- * (markers and cuts) is behind the Edit button.
+ * A take arrives here directly from the Record panel on Stop — video
+ * and click markers, with no file picking. The default face is
+ * deliberately simple: play the take, Export for YouTube. The full
+ * editor (markers and cuts) is behind the Edit button.
  *
  * Editor rules mirror the standalone ClickCut fork: only detected
  * ('auto') markers cut (a padded window either side); manual markers
@@ -13,11 +12,6 @@
  * marker and M adds a manual marker at the playhead, both guarded
  * against text entry (see keyboardShortcuts.ts, copied from the
  * standalone fork).
- *
- * Keyframes: peaks are derived on the final (edited) timeline from
- * the take's score series, and stills are captured only after the
- * cuts are settled — exactly the standalone fork's pipeline, whose
- * modules are copied under `keyframes/` (see clickrec/FORK.md).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,21 +23,16 @@ import {
   type EditorMarker,
 } from './editor';
 import { shouldDeleteSelectedMarker, isTextEntryTarget } from './keyboardShortcuts';
-import { derivePeaks, buildFinalKeyframesJson, stillFilename } from './keyframes/pipeline';
-import { cutsFromKeptIntervals, type KeyframesSidecar } from './keyframes/series';
-import { captureFrameAt, downloadBlob } from './keyframes/stills';
-import { noveltyFilter, type InkMap } from './keyframes/novelty';
 
 export interface CutTakeData {
   id: string;
   title: string;
   /** Playable object URL for the take's closed MP4 (or its intermediate). */
   videoUrl: string | null;
-  /** The take's video as a Blob/File, for still capture and export. */
+  /** The take's video as a Blob/File, for export. */
   videoBlob: Blob | null;
   durationSec: number;
   markers: EditorMarker[];
-  sidecar: KeyframesSidecar | null;
   closedFileName: string;
 }
 
@@ -56,11 +45,16 @@ export interface CutExportPanelProps {
   bundleNote?: string | null;
 }
 
-interface StillItem {
-  file: string;
-  finalTimeSec: number;
-  url: string;
-  blob: Blob;
+/** Triggers a browser download for a Blob. */
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 function formatTime(sec: number): string {
@@ -72,8 +66,6 @@ export function CutExportPanel({ take, onTakeEdited, onSaveBundle, onOpenBundle,
   const [editing, setEditing] = useState(false);
   const [markers, setMarkers] = useState<EditorMarker[]>([]);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
-  const [stills, setStills] = useState<StillItem[]>([]);
-  const [stillsBusy, setStillsBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const bundleInputRef = useRef<HTMLInputElement | null>(null);
@@ -81,7 +73,6 @@ export function CutExportPanel({ take, onTakeEdited, onSaveBundle, onOpenBundle,
   useEffect(() => {
     setMarkers(take?.markers ?? []);
     setSelectedMarkerId(null);
-    setStills([]);
     setNote(null);
     setEditing(false);
   }, [take?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,15 +83,6 @@ export function CutExportPanel({ take, onTakeEdited, onSaveBundle, onOpenBundle,
     () => computeEditorKeptIntervals(durationSec, markers),
     [durationSec, markers],
   );
-
-  const peaks = useMemo(() => {
-    if (!take?.sidecar) return [];
-    const cutIntervals = cutsFromKeptIntervals(
-      durationSec,
-      kept.map((k) => ({ start: k.startSec, end: k.endSec })),
-    );
-    return derivePeaks(take.sidecar, cutIntervals).peaks;
-  }, [take?.sidecar, durationSec, kept]);
 
   const updateMarkers = useCallback(
     (next: EditorMarker[]) => {
@@ -151,42 +133,6 @@ export function CutExportPanel({ take, onTakeEdited, onSaveBundle, onOpenBundle,
     return () => window.removeEventListener('keydown', onKey);
   }, [editing, markers, selectedMarkerId, take, updateMarkers]);
 
-  const extractStills = useCallback(async () => {
-    if (!take?.sidecar || !take.videoBlob) {
-      setNote('Stills need the take’s video and its keyframe series; one of them is unavailable for this take.');
-      return;
-    }
-    setStillsBusy(true);
-    try {
-      const file = take.videoBlob instanceof File ? take.videoBlob : new File([take.videoBlob], take.closedFileName);
-      const candidates: Array<{ item: (typeof peaks)[number]; ink: InkMap; stillBlob: Blob }> = [];
-      for (const peak of peaks) {
-        const frame = await captureFrameAt(file, peak.sourceT);
-        if (frame) candidates.push({ item: peak, ink: frame.ink, stillBlob: frame.stillBlob });
-      }
-      const decisions = noveltyFilter(candidates.map((c) => ({ item: c, ink: c.ink })));
-      const keptStills: StillItem[] = [];
-      for (const decision of decisions) {
-        if (!decision.kept) continue;
-        const { item } = decision;
-        keptStills.push({
-          file: stillFilename(keptStills.length, item.item.t),
-          finalTimeSec: item.item.t,
-          url: URL.createObjectURL(item.stillBlob),
-          blob: item.stillBlob,
-        });
-      }
-      setStills(keptStills);
-      setNote(
-        keptStills.length > 0
-          ? `${keptStills.length} keyframe still(s) extracted from the edited timeline.`
-          : 'No keyframe stills survived the novelty filter for this take.',
-      );
-    } finally {
-      setStillsBusy(false);
-    }
-  }, [take, peaks]);
-
   const exportForYouTube = useCallback(async () => {
     if (!take?.videoBlob) {
       setNote('This take’s video is not available in this session; reopen the project folder to export it.');
@@ -199,31 +145,14 @@ export function CutExportPanel({ take, onTakeEdited, onSaveBundle, onOpenBundle,
       setNote('Exported the closed MP4 for YouTube upload. It is already at 1080p, constant 30 fps.');
       return;
     }
-    // With cuts, deliver the final keyframes record alongside the video
-    // and state the render position plainly (see FORK.md deviation):
-    // multi-interval rendering is the standalone ClickCut export
-    // pipeline's job, so a divergent second renderer is not built here.
-    if (take.sidecar) {
-      const finalJson = buildFinalKeyframesJson(
-        take.closedFileName,
-        stills.map((s) => ({
-          file: s.file,
-          finalTimeSec: s.finalTimeSec,
-          sourceTimeSec: s.finalTimeSec,
-          score: 0,
-          novelty: 0,
-          dice: 0,
-        })),
-      );
-      downloadBlob(
-        new Blob([JSON.stringify(finalJson, null, 2)], { type: 'application/json' }),
-        'keyframes.json',
-      );
-    }
+    // With cuts, state the render position plainly (see FORK.md
+    // deviation): multi-interval rendering is the standalone ClickCut
+    // export pipeline's job, so a divergent second renderer is not
+    // built here.
     setNote(
-      'This take has cuts. Its kept intervals and final keyframes are settled here; render the cut MP4 with the standalone ClickCut export, which remains the single rendering pipeline (see FORK.md). The uncut closed MP4 stays in the project folder.',
+      'This take has cuts. Its kept intervals are settled here; render the cut MP4 with the standalone ClickCut export, which remains the single rendering pipeline (see FORK.md). The uncut closed MP4 stays in the project folder.',
     );
-  }, [take, cuts, stills]);
+  }, [take, cuts]);
 
   if (!take) {
     return (
@@ -231,7 +160,7 @@ export function CutExportPanel({ take, onTakeEdited, onSaveBundle, onOpenBundle,
         <h2 className="text-base font-semibold">Cut &amp; Export</h2>
         <p className="text-sm opacity-80">
           No take yet. Record a take in the Record panel and it will appear here automatically,
-          with its click markers and keyframes — no file picking.
+          with its click markers — no file picking.
         </p>
         <div className="flex gap-2">
           {onSaveBundle ? (
@@ -270,47 +199,6 @@ export function CutExportPanel({ take, onTakeEdited, onSaveBundle, onOpenBundle,
         <video ref={videoRef} src={take.videoUrl} controls className="w-full rounded" />
       ) : (
         <p className="text-sm opacity-80">Preview unavailable for this take in this session.</p>
-      )}
-
-      {peaks.length > 0 ? (
-        <div>
-          <p className="text-sm font-medium">Keyframes (final timeline)</p>
-          <div className="flex flex-wrap gap-2" role="list" aria-label="Keyframe strip">
-            {stills.length > 0
-              ? stills.map((s) => (
-                  <button
-                    key={s.file}
-                    type="button"
-                    role="listitem"
-                    onClick={() => {
-                      if (videoRef.current) videoRef.current.currentTime = s.finalTimeSec;
-                    }}
-                    className="flex flex-col items-center"
-                  >
-                    <img src={s.url} alt={`Board at ${formatTime(s.finalTimeSec)}`} className="h-16 w-auto rounded" />
-                    <span className="text-xs">{formatTime(s.finalTimeSec)}</span>
-                  </button>
-                ))
-              : peaks.map((p) => (
-                  <button
-                    key={`${p.t}-${p.sourceT}`}
-                    type="button"
-                    role="listitem"
-                    onClick={() => {
-                      if (videoRef.current) videoRef.current.currentTime = p.sourceT;
-                    }}
-                    className="rounded border px-2 py-1 text-xs"
-                  >
-                    {formatTime(p.t)} · score {Math.round(p.score)}
-                  </button>
-                ))}
-          </div>
-          <button type="button" onClick={() => void extractStills()} disabled={stillsBusy} className="mt-2 rounded border px-3 py-1 text-sm">
-            {stillsBusy ? 'Extracting stills…' : 'Extract stills'}
-          </button>
-        </div>
-      ) : (
-        <p className="text-sm opacity-80">No keyframe series for this take.</p>
       )}
 
       <div className="flex flex-wrap gap-2">

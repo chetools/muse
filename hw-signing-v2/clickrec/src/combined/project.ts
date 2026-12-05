@@ -9,7 +9,7 @@
  *   whose setup differs produces a warning, not a silent mix.
  * - Takes are found through the manifest; a file the manifest lists
  *   but the folder no longer holds is reported missing by name.
- * - Every manifest/project/sidecar write goes through
+ * - Every manifest/project write goes through
  *   `writeFileAtomic` (write to `<name>.tmp`, then rename), so a crash
  *   mid-save leaves the old version or the new one, never a truncated
  *   file.
@@ -33,8 +33,6 @@ export interface ManifestTake {
   intermediateFile: string;
   /** Closed MP4 for YouTube, present once the take is closed. */
   closedFile: string;
-  /** Board-keyframes sidecar filename, when keyframes were recorded. */
-  sidecarFile?: string;
   durationSec: number;
   sizeBytes: number;
   status: TakeStatus;

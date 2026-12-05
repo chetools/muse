@@ -56,14 +56,12 @@ describe('recoverOrphansInStore', () => {
     const manifest = createProjectManifest('H', format, 'p1', 0);
     await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(manifest));
     await store.writeFile(intermediateFileFor('take-lost'), enc('crashed webm'));
-    await store.writeFile('take-lost.keyframes.json', enc('{}'));
 
     const { manifest: updated, recovered, problems } = await recoverOrphansInStore(store, okClose, 99);
     expect(problems).toEqual([]);
     expect(recovered).toHaveLength(1);
     expect(recovered[0].id).toBe('take-lost');
     expect(recovered[0].status).toBe('recovered');
-    expect(recovered[0].sidecarFile).toBe('take-lost.keyframes.json');
     expect(updated?.takes.map((t) => t.id)).toContain('take-lost');
     const names = await store.listFiles();
     expect(names).toContain(closedFileFor('take-lost'));

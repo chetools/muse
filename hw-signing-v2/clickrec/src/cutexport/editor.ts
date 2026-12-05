@@ -6,12 +6,13 @@
  *   moves and deletes, but excludes nothing.
  * - Each auto marker cuts a window of `padSec` either side of the
  *   click (click timing and detection latency are not frame-accurate).
- * - Kept intervals are the complement of the cut windows; the
- *   keyframes pipeline consumes cuts as the complement of the kept
- *   intervals, exactly as the standalone fork derives them.
+ * - Kept intervals are the complement of the cut windows.
  */
 
-import type { CutInterval } from './keyframes/series';
+export interface CutInterval {
+  startSec: number;
+  endSec: number;
+}
 
 export interface EditorMarker {
   id: string;

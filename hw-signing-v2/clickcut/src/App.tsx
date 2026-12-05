@@ -50,8 +50,6 @@ import {
   saveSessionToIndexedDb,
   serializeProjectSession,
 } from './storage/sessionStore';
-import { KeyframesPanel } from './components/KeyframesPanel';
-import { loadSeries, type KeyframesSidecar } from './keyframes/series';
 import {
   CalibrationResult,
   SerializedProjectSession,
@@ -74,10 +72,6 @@ export function App() {
   const pendingSessionRef = useRef<SerializedProjectSession | null>(null);
 
   const [currentTime, setCurrentTime] = useState(0);
-  // Best Take fork: board-keyframes sidecars, keyed by the source
-  // recording's filename (sidecar.sourceFile). A take with no matching
-  // sidecar simply has no keyframes feature.
-  const [sidecars, setSidecars] = useState<Map<string, KeyframesSidecar>>(new Map());
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [demoLoading, setDemoLoading] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -241,43 +235,17 @@ export function App() {
     } satisfies ScannerRequest);
   }, []);
 
-  const handleSidecarFile = useCallback(
-    async (file: File) => {
-      try {
-        const sidecar = loadSeries(await file.text());
-        setSidecars((prev) => {
-          const next = new Map(prev);
-          next.set(sidecar.sourceFile, sidecar);
-          return next;
-        });
-        announce(
-          `Loaded board-keyframes series for ${sidecar.sourceFile} (${sidecar.samples.length} samples).`,
-        );
-      } catch (err) {
-        announce(
-          `Ignored ${file.name}: ${err instanceof Error ? err.message : 'invalid keyframes sidecar.'}`,
-        );
-      }
-    },
-    [announce],
-  );
-
   const ingestFiles = useCallback(
     (fileList: FileList | File[]) => {
       const all = Array.from(fileList);
-      const { videos, sidecars } = partitionIngestFiles(all);
-      // Best Take fork: .keyframes.json sidecars are companions to a
-      // take, not takes themselves; load them alongside the videos.
-      for (const f of sidecars) {
-        void handleSidecarFile(f);
-      }
+      const { videos } = partitionIngestFiles(all);
       if (videos.length === 0) return;
 
       const newTakes = videos.map((f) => createPendingTake(f, presentRef.current.settings));
       dispatch({ type: 'ADD_TAKES', takes: newTakes });
       announce(`Loaded ${newTakes.length} clip${newTakes.length > 1 ? 's' : ''} for scanning.`);
     },
-    [announce, handleSidecarFile],
+    [announce],
   );
 
   // Folder ingest: every file collected from a dropped folder goes
@@ -523,7 +491,7 @@ export function App() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".mp4,.mkv,.mov,video/mp4,video/x-matroska,video/webm,.json"
+        accept=".mp4,.mkv,.mov,video/mp4,video/x-matroska,video/webm"
         className="hidden"
         onChange={(e) => {
           if (e.target.files) ingestFiles(e.target.files);
@@ -788,15 +756,6 @@ export function App() {
             }}
           />
 
-          {activeTake && sidecars.get(activeTake.filename) && (
-            <KeyframesPanel
-              key={activeTake.id}
-              take={activeTake}
-              sidecar={sidecars.get(activeTake.filename)!}
-              settings={present.settings}
-              onAnnounce={announce}
-            />
-          )}
         </div>
 
         {/* Right: Draggable Whole-Take Bin */}

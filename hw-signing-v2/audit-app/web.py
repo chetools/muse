@@ -939,62 +939,19 @@ repository path, the webapp storage keys and version
 string prefix, and this app's user agent), so jobs,
 packages and graded ZIPs from v76 and earlier verify
 exactly as before.
-
-v78 (2026-12-05): board keyframes on the video wall, for
-takes that carry none. A downloaded video with no stored
-keyframes gains a "Detect keyframes" button — in the zoom
-view's new Keyframes panel and in the wall hover panel's
-Keyframes section — which runs the detector in
-keyframes.py as a background job (the page polls its
-status): the reference score series, sustained-fall peak
-finding and content-novelty filter of the Best Take
-keyframes contract, in standard-library Python over ffmpeg
-decodes. Results are cached under data/keyframes/, keyed
-by the video file's identity (resolved path, size,
-modification time), so detection runs once per video
-file; a replaced video is a new key and is offered
-detection again. When keyframes exist, both views show
-them as a rightmost column of stills: clicking a still
-seeks the video to its moment, the ⤢ on a still opens it
-large, and during playback the still nearest the current
-time is highlighted and kept in view, following the
-transcript's sync pattern. No submission currently
-carries keyframes into this app (the package format has
-no stills), so "stored keyframes" means this cache; the
-detector is offered for every downloaded video without a
-cache entry. No check, grading or download behaviour
-changes, and the check schema stays where v77 left it.
-
-v79 (2026-12-05): four teacher-directed changes around
-the keyframes and the Activity panel. (1) The Activity
-panel keeps its contents across page loads: the log
-lives server-side (a 400-line store served at
-/api/activity), but since v61 the page's first poll
-answer only set the baseline and the backlog was never
-replayed into the panel, so going to the wall and back
-showed an empty panel. The first answer now loads the
-backlog the server still holds, up to the same 400
-lines, and live lines follow as before. What is logged
-is unchanged. (2) Section 2 gains a bulk "Detect
-keyframes" action for the downloaded videos that lack
-keyframes: it states how many videos will be processed
-before it starts, and while it runs it shows the count
-done of the total, the video being processed and a time
-estimate for the remainder — processing seconds per
-second of video measured over the jobs completed in
-this run, falling back to a stated default ratio of
-0.25 before the first job completes. (3) The wall hover
-panel no longer offers detection: its Keyframes section
-shows the stills, or a plain "No keyframes detected
-yet." note; detection starts from the single (zoom)
-view or the bulk action. (4) Detection runs on one
-server-side queue shared by both entry points, one job
-at a time: single-view jobs are processed before queued
-bulk jobs, in the order they were selected, a job
-already running is never interrupted, and a bulk video
-the teacher opens and detects is promoted ahead of the
-rest of the bulk queue. The single view shows a queued
-job as queued, with the number of jobs ahead of it.
+v80 (2026-12-05): keyframe detection is removed. The
+on-demand detector added in the v78 build and extended
+in the v79 build (keyframes.py, its detection routes
+and jobs, the bulk action on the main page, the wall
+hover panel's Keyframes section, the zoom view's
+Keyframes panel and the still lightbox) is gone, with
+its cache under data/keyframes. The v79 Activity fix
+is retained: the Activity panel's first poll loads the
+backlog the server still holds at /api/activity (its
+last 400 lines) instead of discarding it as a
+baseline, so returning from the wall shows the panel's
+previous contents. No check, grading or download
+behaviour changes.
 """
 
 import argparse
@@ -1025,10 +982,9 @@ from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit  # noqa: E402
-import keyframes as board_kf  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-APP_VERSION = "v79"
+APP_VERSION = "v80"
 CONFIG_PATH = Path(os.environ.get("TEACHER_AUDIT_CONFIG",
                                   HERE / "config.json"))
 
@@ -5263,412 +5219,6 @@ def download_youtube_medium(cfg, user_id, youtube_url):
     raise ValueError("download failed — " + " | ".join(errors))
 
 
-# ------------------------------------------------------- keyframes (v78, queue v79)
-#
-# On-demand board keyframe detection for downloaded videos
-# that carry no keyframes of their own (no submission does:
-# the package format has no stills). The detector lives in
-# keyframes.py; results are cached on disk under
-# data/keyframes/<key>/ — the key is the video file's
-# identity (resolved path, size, modification time), so
-# detection runs once per video file and survives restarts.
-#
-# v79: one server-side queue feeds both entry points — the
-# single (zoom) view's Detect button and section 2's bulk
-# action. A single worker thread runs one job at a time
-# and is never interrupted mid-job. Single-view jobs
-# ("priority") run before queued bulk jobs and, among
-# themselves, strictly in the order the teacher selected
-# them (FIFO); bulk jobs keep their relative order behind
-# all priority jobs. A bulk video the teacher opens and
-# detects is promoted out of the bulk queue into the
-# priority queue. A bulk run's remaining-time estimate is
-# measured over the jobs completed in the run (processing
-# seconds per second of video), with KF_DEFAULT_RATE as
-# the stated basis before the first job completes.
-
-_KF_JOBS = {}              # cache key -> job dict
-_KF_LOCK = threading.RLock()
-_KF_COND = threading.Condition(_KF_LOCK)
-_KF_PRIORITY = deque()     # keys of single-view jobs, FIFO
-_KF_BULKQ = deque()        # keys of bulk jobs, FIFO
-_KF_RUNNING = [None]       # key of the job running now
-_KF_WORKER = [False]
-_KF_BATCH = {"active": False, "total": 0, "done": 0,
-             "failed": 0, "keys": [], "summary": ""}
-_KF_MEAS = {"proc_s": 0.0, "video_s": 0.0, "n": 0}
-_KF_CAND_CACHE = {"at": 0.0, "items": []}
-
-# The bulk estimate's initial basis: processing seconds
-# per second of video, used until the first job of the
-# run completes and a measured rate exists. Deliberately
-# conservative (a full-scan fallback pass runs at only a
-# few times real time; the keyframe pass is far faster).
-KF_DEFAULT_RATE = 0.25
-
-
-def _kf_cache_root(cfg):
-    return audit.data_dir(cfg) / "keyframes"
-
-
-def _kf_resolve_video(cfg, video_url):
-    """The local file behind a wall video_url — /media/local/
-    <name> in the videos folder, /media/demo/<name> in the
-    demo folder — or None. The name is reduced to its final
-    component, as the media routes do."""
-    if not video_url:
-        return None
-    for prefix, folder in (
-            ("/media/local/", audit.data_dir(cfg) / "videos"),
-            ("/media/demo/", demo_dir(cfg))):
-        if video_url.startswith(prefix):
-            name = Path(urllib.parse.unquote(
-                video_url[len(prefix):])).name
-            p = folder / name
-            return p if p.exists() and p.is_file() else None
-    return None
-
-
-def _kf_index(cfg, video_path):
-    """(cache key, stored index or None) for one video file."""
-    key = board_kf.cache_key_for(video_path)
-    f = _kf_cache_root(cfg) / key / "index.json"
-    if f.exists():
-        idx = read_json_file(f, None)
-        if isinstance(idx, dict) and idx.get("key") == key:
-            return key, idx
-    return key, None
-
-
-def _kf_ahead_locked(key):
-    """How many jobs will run before a queued job: the job
-    running now (it is never interrupted), plus — for a
-    priority job — the priority jobs queued ahead of it;
-    for a bulk job, every queued priority job plus the
-    bulk jobs ahead of it. The caller holds _KF_LOCK."""
-    job = _KF_JOBS.get(key)
-    if not job or job.get("state") != "queued":
-        return 0
-    ahead = 1 if _KF_RUNNING[0] else 0
-    if job["origin"] == "priority":
-        return ahead + _KF_PRIORITY.index(key)
-    return ahead + len(_KF_PRIORITY) + _KF_BULKQ.index(key)
-
-
-def kf_status(cfg, video_url):
-    """The keyframes state of one wall video, for the page:
-    novideo / none (Detect is offered) / queued (with the
-    number of jobs ahead of it) / running (with the stage)
-    / error / ready (with the stills)."""
-    path = _kf_resolve_video(cfg, video_url)
-    if path is None:
-        return {"state": "novideo", "peaks": []}
-    key, idx = _kf_index(cfg, path)
-    with _KF_LOCK:
-        job = _KF_JOBS.get(key)
-        jstate = job["state"] if job else None
-        stage = job.get("stage", "scan") if job else "scan"
-        error = job.get("error", "") if job else ""
-        ahead = _kf_ahead_locked(key) if jstate == "queued" else 0
-    if jstate == "running":
-        return {"state": "running", "stage": stage, "peaks": []}
-    if jstate == "queued":
-        return {"state": "queued", "ahead": ahead, "peaks": []}
-    if idx is not None:
-        return {"state": "ready", "peaks": [
-            {"t": p["t"],
-             "still": f"/media/keyframes/{key}/{p['still']}"}
-            for p in idx.get("peaks", [])]}
-    if jstate == "error":
-        return {"state": "error", "error": error, "peaks": []}
-    return {"state": "none", "peaks": []}
-
-
-def _kf_enqueue(cfg, video_url, origin, duration=None):
-    """Put one video on the shared detection queue, or
-    report the state that already stands. origin is
-    "priority" (the single view) or "bulk" (a bulk run). A
-    priority request for a video sitting in the bulk queue
-    promotes it: it leaves the bulk queue and joins the
-    priority queue, in selection order. Returns the
-    kf_status dict."""
-    path = _kf_resolve_video(cfg, video_url)
-    if path is None:
-        raise ValueError("that take has no downloaded video")
-    ffmpeg = audit.find_ffmpeg()
-    if not ffmpeg:
-        raise ValueError("ffmpeg is not available on this machine")
-    key, idx = _kf_index(cfg, path)
-    if idx is not None:
-        return kf_status(cfg, video_url)
-    if duration is None:
-        duration = board_kf.probe_duration(path)
-    with _KF_COND:
-        job = _KF_JOBS.get(key)
-        if job and job["state"] in ("queued", "running"):
-            if origin == "priority" and job["origin"] == "bulk" \
-                    and job["state"] == "queued":
-                _KF_BULKQ.remove(key)
-                _KF_PRIORITY.append(key)
-                job["origin"] = "priority"
-            return kf_status(cfg, video_url)
-        if job is None:
-            job = {"key": key, "video": video_url, "path": path,
-                   "name": path.name, "origin": origin,
-                   "state": "queued", "stage": "scan", "error": "",
-                   "duration": duration,
-                   "cache_dir": _kf_cache_root(cfg) / key,
-                   "ffmpeg": ffmpeg, "batch_settled": True}
-            _KF_JOBS[key] = job
-        else:
-            # A finished or errored job with no stored index
-            # (the cache was cleared, or detection failed):
-            # queue it afresh.
-            job.update({"origin": origin, "state": "queued",
-                        "stage": "scan", "error": "",
-                        "duration": duration,
-                        "cache_dir": _kf_cache_root(cfg) / key,
-                        "ffmpeg": ffmpeg})
-        if _KF_BATCH["active"] and key in _KF_BATCH["keys"]:
-            # This job is one of the active bulk run's slots:
-            # its finish settles that slot (even if it is
-            # later promoted to the priority queue).
-            job["batch_settled"] = False
-        (_KF_PRIORITY if origin == "priority"
-         else _KF_BULKQ).append(key)
-        _kf_ensure_worker()
-        _KF_COND.notify_all()
-    return kf_status(cfg, video_url)
-
-
-def kf_start(cfg, video_url):
-    """The single view's Detect button: a priority job on
-    the shared queue (or the state that already stands)."""
-    return _kf_enqueue(cfg, video_url, "priority")
-
-
-def _kf_ensure_worker():
-    if _KF_WORKER[0]:
-        return
-    _KF_WORKER[0] = True
-    threading.Thread(target=_kf_worker_loop, daemon=True).start()
-
-
-def _kf_worker_loop():
-    """The one detection worker: priority jobs first (FIFO),
-    then bulk jobs (FIFO); a running job is never
-    interrupted — a priority job submitted mid-run goes
-    next, ahead of the remaining bulk queue."""
-    while True:
-        with _KF_COND:
-            while not _KF_PRIORITY and not _KF_BULKQ:
-                _KF_COND.wait()
-            key = _KF_PRIORITY.popleft() if _KF_PRIORITY \
-                else _KF_BULKQ.popleft()
-            job = _KF_JOBS[key]
-            job["state"] = "running"
-            job["stage"] = "scan"
-            _KF_RUNNING[0] = key
-        try:
-            _kf_run_job(job)
-        finally:
-            with _KF_COND:
-                _KF_RUNNING[0] = None
-                _KF_COND.notify_all()
-
-
-def _kf_job_finished_locked(job, ok, proc_s):
-    """Bookkeeping for one finished job; the caller holds
-    _KF_LOCK. While a bulk run is active, every completion
-    (the run's own jobs and any single-view jobs alongside)
-    feeds the run's measured rate, and a job belonging to
-    the run settles its slot in the run's counts."""
-    b = _KF_BATCH
-    if b["active"]:
-        if job.get("duration"):
-            _KF_MEAS["proc_s"] += proc_s
-            _KF_MEAS["video_s"] += job["duration"]
-            _KF_MEAS["n"] += 1
-        if job["key"] in b["keys"] and not job["batch_settled"]:
-            job["batch_settled"] = True
-            if ok:
-                b["done"] += 1
-            else:
-                b["failed"] += 1
-            if b["done"] + b["failed"] >= b["total"]:
-                b["active"] = False
-                b["summary"] = (
-                    f"{b['done']} of {b['total']} videos detected"
-                    + (f", {b['failed']} failed" if b["failed"]
-                       else ""))
-                log_activity("system", "bulk keyframe detection "
-                                       f"finished — {b['summary']}")
-
-
-def _kf_run_job(job):
-    key, path = job["key"], job["path"]
-    cache_dir = job["cache_dir"]
-    log_activity("system", f"keyframe detection started for {path.name}")
-    t0 = time.monotonic()
-    try:
-        def prog(stage, _frac):
-            with _KF_LOCK:
-                if _KF_JOBS.get(key) is job:
-                    job["stage"] = stage
-        result = board_kf.detect(path, cache_dir,
-                                 ffmpeg=job["ffmpeg"], progress=prog)
-        result["key"] = key
-        tmp = cache_dir / "index.json.tmp"
-        tmp.write_text(json.dumps(result, indent=1), encoding="utf-8")
-        tmp.replace(cache_dir / "index.json")
-        with _KF_LOCK:
-            job["state"] = "done"
-            _kf_job_finished_locked(job, True, time.monotonic() - t0)
-        log_activity("system",
-                     f"keyframes detected for {path.name}: "
-                     f"{len(result['peaks'])} stills")
-    except Exception as e:  # noqa: BLE001 - reported to the page
-        with _KF_LOCK:
-            job["state"] = "error"
-            job["error"] = str(e)
-            _kf_job_finished_locked(job, False, time.monotonic() - t0)
-        log_activity("system",
-                     f"keyframe detection failed for {path.name}: {e}")
-    with _KF_LOCK:
-        _KF_CAND_CACHE["at"] = 0.0
-
-
-# ------------------------------------------------------------- bulk runs
-
-
-def kf_eta_s(meas, remaining_video_s):
-    """(seconds remaining, basis) for a bulk run: the
-    measured rate — processing seconds per second of
-    video over the jobs completed in this run — once at
-    least one job has completed, and KF_DEFAULT_RATE
-    before that. (None, "default") when no remaining
-    duration is known at all."""
-    if remaining_video_s is None:
-        return None, "default"
-    if meas["video_s"] > 0 and meas["proc_s"] > 0:
-        return (remaining_video_s * meas["proc_s"] / meas["video_s"],
-                "measured")
-    return remaining_video_s * KF_DEFAULT_RATE, "default"
-
-
-def _kf_remaining_video_s(jobs):
-    """The total video seconds a list of unfinished jobs
-    still represents: each job's probed duration, a job
-    with no known duration counting at the mean of the
-    known ones. None when no duration is known at all."""
-    known = [j["duration"] for j in jobs if j.get("duration")]
-    if not known:
-        return None
-    mean = sum(known) / len(known)
-    return sum(j["duration"] if j.get("duration") else mean
-               for j in jobs)
-
-
-def kf_bulk_candidates(cfg, fresh=False):
-    """The downloaded videos with no stored keyframes, in
-    the app's display order (wall_students' order —
-    unexamined first, the teacher's queue order, which the
-    submissions table shares), each with its cache key and
-    probed duration. The enumeration parses every
-    downloaded package, so it is cached briefly; the bulk
-    status poll rides the cache."""
-    now = time.monotonic()
-    with _KF_LOCK:
-        if not fresh and _KF_CAND_CACHE["items"] \
-                and now - _KF_CAND_CACHE["at"] < 20:
-            return list(_KF_CAND_CACHE["items"])
-    items, seen = [], set()
-    for s in wall_students(cfg, local_only=True):
-        url = s.get("video_url")
-        if not url or not url.startswith("/media/local/"):
-            continue
-        path = _kf_resolve_video(cfg, url)
-        if path is None:
-            continue
-        key, idx = _kf_index(cfg, path)
-        if idx is not None or key in seen:
-            continue
-        seen.add(key)
-        items.append({"key": key, "video": url, "name": path.name,
-                      "duration": board_kf.probe_duration(path)})
-    with _KF_LOCK:
-        _KF_CAND_CACHE.update({"at": now, "items": items})
-    return list(items)
-
-
-def kf_bulk_start(cfg):
-    """Queue every downloaded video that lacks keyframes,
-    in display order, as bulk jobs behind any single-view
-    jobs. A second start while a run is active changes
-    nothing. Returns the bulk status."""
-    items = kf_bulk_candidates(cfg, fresh=True)
-    with _KF_COND:
-        if _KF_BATCH["active"]:
-            keys = None
-        else:
-            keys = []
-            for it in items:
-                job = _KF_JOBS.get(it["key"])
-                if job and job["state"] in ("queued", "running"):
-                    continue
-                keys.append(it["key"])
-            _KF_MEAS.update({"proc_s": 0.0, "video_s": 0.0, "n": 0})
-            _KF_BATCH.update({"active": bool(keys),
-                              "total": len(keys), "done": 0,
-                              "failed": 0, "keys": keys,
-                              "summary": ""})
-    if keys is None:
-        return kf_bulk_status(cfg)
-    todo = {it["key"]: it for it in items}
-    for key in keys:
-        _kf_enqueue(cfg, todo[key]["video"], "bulk",
-                    duration=todo[key]["duration"])
-    if keys:
-        log_activity("system", "bulk keyframe detection started — "
-                               f"{len(keys)} videos queued")
-    return kf_bulk_status(cfg)
-
-
-def kf_bulk_status(cfg):
-    """The bulk panel's state: how many downloaded videos
-    still lack keyframes (and are not already in flight),
-    and, for the active or last run, the progress — done
-    of total, the video being processed (or the single-view
-    job ahead of the queue), and the time estimate."""
-    items = kf_bulk_candidates(cfg)
-    with _KF_LOCK:
-        b = dict(_KF_BATCH)
-        meas = dict(_KF_MEAS)
-        running = _KF_JOBS.get(_KF_RUNNING[0]) \
-            if _KF_RUNNING[0] else None
-        inflight = set(_KF_PRIORITY) | set(_KF_BULKQ)
-        if _KF_RUNNING[0]:
-            inflight.add(_KF_RUNNING[0])
-        unfinished = [_KF_JOBS[k] for k in b["keys"]
-                      if _KF_JOBS.get(k)
-                      and _KF_JOBS[k]["state"] in ("queued", "running")]
-        eta, basis = (kf_eta_s(meas, _kf_remaining_video_s(unfinished))
-                      if b["active"] else (None, "default"))
-        current = priority_current = None
-        if running is not None:
-            if b["active"] and running["key"] in b["keys"]:
-                current = running["name"]
-            else:
-                priority_current = running["name"]
-    return {"candidates": sum(1 for it in items
-                              if it["key"] not in inflight),
-            "active": b["active"], "total": b["total"],
-            "done": b["done"], "failed": b["failed"],
-            "current": current, "priority_current": priority_current,
-            "eta_s": eta, "eta_basis": basis,
-            "summary": b["summary"]}
-
-
 # ---------------------------------------------------------------- page
 
 PAGE = r"""<!doctype html>
@@ -5795,10 +5345,6 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 <p class="mut" id="rddetailsbody" style="margin:4px 0"></p>
 </details>
 <p id="rdprogress" style="margin:4px 0"></p>
-<h3>Board keyframes</h3>
-<p class="mut">Detect the board keyframes shown beside a take on the video wall, for the downloaded videos that have none yet. Detection runs in the background, one video at a time, in the order the takes are listed; a take you detect from its single view on the wall goes ahead of this queue.</p>
-<p><button id="kfbulkbtn">Detect keyframes</button> <span class="mut" id="kfbulkline"></span></p>
-<p id="kfbulkprog" style="margin:4px 0"></p>
 <p class="mut" id="autoline"></p>
 <p class="mut">Grade = completeness (0–5) + accuracy (0–5). Examined is ticked from the video wall, or here. Detail: “How this works”, below the table.</p>
 <p><a href="/wall" style="color:#243b53;font-weight:600">Open the video wall →</a> <span class="mut">watch a screenful of takes at once, scrub all of them together, zoom into one to listen, with grades, critique and transcript.</span></p>
@@ -6613,45 +6159,6 @@ function rdPoll(){
     }catch(e){ /* the next tick retries */ }
   }, 1000);
 }
-// ---- Bulk keyframe detection (v79): starts a bulk run
-// on the server-side queue shared with the wall's
-// single-view detection, and polls its progress — done of
-// total, the video being processed, and the server's
-// time estimate for the remainder.
-let KFBULKT=null;
-async function kfBulkPoll(){
-  let j;
-  try{ const r=await fetch("/api/keyframes/bulk"); j=await r.json(); }
-  catch(e){ return; }
-  const btn=$("kfbulkbtn"), line=$("kfbulkline"), prog=$("kfbulkprog");
-  if(!btn) return;
-  clearTimeout(KFBULKT);
-  if(j.active){
-    btn.disabled=true;
-    line.textContent="Detecting keyframes in the background…";
-    let t="Detected "+j.done+" of "+j.total+" video"+(j.total===1?"":"s");
-    if(j.failed) t+=" ("+j.failed+" failed)";
-    if(j.current) t+=" — now processing: "+j.current;
-    else if(j.priority_current) t+=" — a single-view detection goes first: "+j.priority_current;
-    if(j.eta_s!=null) t+=" — about "+fmtDur(j.eta_s)+" left"
-      +(j.eta_basis==="default"?" (rough estimate, until the first video finishes)":"");
-    prog.textContent=t;
-    KFBULKT=setTimeout(kfBulkPoll,2000);
-  } else {
-    btn.disabled=!j.candidates;
-    line.textContent=j.candidates
-      ? j.candidates+" downloaded video"+(j.candidates===1?" has":"s have")+" no keyframes yet."
-      : "Every downloaded video has keyframes.";
-    prog.textContent=j.summary? "Last bulk run: "+j.summary+"." : "";
-  }
-}
-$("kfbulkbtn").onclick=async ()=>{
-  $("kfbulkbtn").disabled=true;
-  try{ await api("/api/keyframes/bulk",{}); }
-  catch(e){ $("kfbulkprog").textContent=String(e.message||e); }
-  kfBulkPoll();
-};
-kfBulkPoll();
 async function refreshCounts(){
   // Light status refresh after a background pass: updates only the
   // Setup counts line, never the form, so it cannot disturb
@@ -6744,11 +6251,11 @@ async function pollActivity(){
     const r=await fetch("/api/activity?since="+ACTSEQ);
     const j=await r.json();
     if(!ACTBASED){
-      // v79: the first answer loads the backlog the server
+      // v80: the first answer loads the backlog the server
       // still holds (its store keeps the last 400 lines), so
       // the panel shows what was logged before this page
       // session — returning from the wall no longer blanks
-      // it. From v61 to v78 the first answer only set the
+      // it. From v61 to v79 the first answer only set the
       // baseline and the backlog was never replayed into
       // the panel. The client keeps the same 400 lines the
       // server does.
@@ -6866,16 +6373,6 @@ select{background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;
 #hoverpanel .hpanel.collapsed{flex:0 0 auto}
 #hoverpanel .hpanel.collapsed .panel-body{display:none}
 #hpcard{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:10px 14px;flex:none}
-.kflist{display:flex;flex-direction:column;gap:8px}
-.kfstill{position:relative;cursor:pointer;border:2px solid transparent;border-radius:5px;overflow:hidden;background:#000;flex:none}
-.kfstill img{width:100%;display:block}
-.kfstill .kft{position:absolute;left:0;bottom:0;background:rgba(0,0,0,.65);color:#fff;font-size:11.5px;padding:1px 6px;border-radius:0 4px 0 0}
-.kfstill.active{border-color:#9fc3e8}
-.kfstill .kfexp{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.65);color:#fff;border:0;border-radius:4px;padding:1px 7px;font-size:13px;cursor:pointer;line-height:1.4}
-#kfzoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:50;flex-direction:column;gap:10px}
-#kfzoom.open{display:flex}
-#kfzoom img{max-width:92vw;max-height:82vh;border-radius:6px}
-#kfzoom .row{display:flex;gap:10px;align-items:center;color:#fff;font-size:14px}
 #znovideo{aspect-ratio:16/9;background:#0c0f12;border-radius:5px;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;color:#9fb0bd;font-size:13px;text-align:center;padding:10px}
 #selbar{background:#243b53;color:#fff;border-radius:8px;padding:9px 14px;margin:0 0 10px}
 #selbar button{margin-left:10px}
@@ -6922,10 +6419,6 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
         <div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
         <div class="panel-body" id="transcriptbody"><div id="ztrans"></div></div>
       </section>
-      <section class="panel" data-panel="keyframes" data-state="normal">
-        <div class="panel-head"><h3>Keyframes</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
-        <div class="panel-body"><div id="zkf"></div></div>
-      </section>
     </div>
   </div>
 </div>
@@ -6958,7 +6451,6 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
     <section class="hpanel" data-hpanel="marks"><div class="panel-head"><h3>Time marks</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hpmarks"></div></div></section>
     <section class="hpanel" data-hpanel="critique"><div class="panel-head"><h3>Critique</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><p id="hpcritique" style="font-size:13.5px;line-height:1.5;margin-top:0;white-space:pre-line"></p></div></section>
     <section class="hpanel" data-hpanel="transcript"><div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hptrans"></div></div></section>
-    <section class="hpanel" data-hpanel="keyframes"><div class="panel-head"><h3>Keyframes</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hpkf"></div></div></section>
   </aside>
   </div>
 </div>
@@ -6973,10 +6465,6 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
     <span class="mut" id="syncinfo"></span>
   </div>
   <input type="range" id="scrub" min="0" max="1000" value="0">
-</div>
-<div id="kfzoom" role="dialog" aria-label="Keyframe still, enlarged">
-  <img id="kfzoomimg" alt="Board keyframe still, enlarged">
-  <div class="row"><span id="kfzoomcap"></span><button id="kfzoomgo">Go to this moment</button><button class="secondary" id="kfzoomclose">Close</button></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -7506,7 +6994,7 @@ function renderHoverPanel(){
   if(!s){
     $("hpcard").innerHTML='<p class="mut" style="margin:2px 0">No takes in the current view.</p>';
     $("hpmarks").innerHTML=""; $("hpcritique").textContent="—";
-    $("hptrans").innerHTML=""; $("hpkf").innerHTML=""; return;
+    $("hptrans").innerHTML=""; return;
   }
   if(!HOVER.cache[s.id]) HOVER.cache[s.id]=s;
   const d=HOVER.cache[s.id];
@@ -7534,7 +7022,6 @@ function renderHoverPanel(){
   $("hptrans").innerHTML=(d.transcript&&d.transcript.length)
     ? d.transcript.map((c,i)=>'<div class="chunk" data-i="'+i+'"><span class="t">'+fmt(c.t)+'</span>'+transcriptHtml(c.text)+"</div>").join("")
     : '<p class="mut" style="margin:0">No transcript.</p>';
-  kfFill($("hpkf"), d, ()=>tileVideo(d.id));
 }
 function syncHoverTranscript(){
   // The wall panel's transcript follows the selected tile
@@ -7565,135 +7052,6 @@ function syncHoverTranscript(){
     body.scrollTop=Math.max(0,
       body.scrollTop+(er.top-br.top)-body.clientHeight/2);
 }
-// ---- Keyframes (v78; queue and wall changes v79): the
-// stills of the moments a board held the most writing,
-// detected on demand from the downloaded video
-// (keyframes.py, cached server-side; one shared queue —
-// single-view jobs ahead of bulk jobs). One renderer
-// serves both columns — the wall hover panel's Keyframes
-// section and the zoom view's Keyframes panel — but only
-// the zoom view offers the Detect button; the hover
-// panel shows the stills or a plain note:
-// KF maps a video_url to its last known state, KFRENDER
-// lists the columns currently on display so a poll result
-// repaints whichever is showing, and the rAF loop's
-// kfSync() highlights the still nearest the playing
-// video's current time, as the transcript sync does.
-const KF={};
-let KFRENDER=[];
-let KFZOOM={t:0, video:null};
-function kfRegister(el, s, getVideo){
-  KFRENDER=KFRENDER.filter(r=>r.el!==el && r.el.isConnected);
-  KFRENDER.push({el, s, getVideo});
-}
-function kfRefill(){ KFRENDER.slice().forEach(r=>kfFill(r.el, r.s, r.getVideo)); }
-function kfPoll(url){
-  const st=KF[url]; if(!st || st._poll) return; st._poll=true;
-  setTimeout(()=>{ st._poll=false; kfLoad(url); }, 1500);
-}
-function kfLoad(url){
-  fetch("/api/keyframes?video="+encodeURIComponent(url))
-    .then(r=>r.json())
-    .then(j=>{ KF[url]=j; kfRefill();
-      if(j.state==="running"||j.state==="queued") kfPoll(url); })
-    .catch(()=>{});
-}
-async function kfDetect(url, el, s, getVideo){
-  try{
-    const r=await fetch("/api/keyframes/detect",{method:"POST",
-      headers:{"content-type":"application/json"},
-      body:JSON.stringify({video:url})});
-    const j=await r.json(); if(!r.ok) throw new Error(j.error);
-    KF[url]=j;
-  }catch(err){
-    KF[url]={state:"error", error:String(err.message||err), peaks:[]};
-  }
-  kfFill(el, s, getVideo);
-  if(KF[url].state==="running"||KF[url].state==="queued") kfPoll(url);
-}
-function kfShowZoom(still, t, video){
-  KFZOOM={t, video};
-  $("kfzoomimg").src=still;
-  $("kfzoomcap").textContent="Board at "+fmt(t);
-  $("kfzoom").classList.add("open");
-}
-function kfFill(el, s, getVideo){
-  if(!el) return;
-  kfRegister(el, s, getVideo);
-  if(!s.video_url){
-    el.innerHTML='<p class="mut" style="margin:0">No downloaded video.</p>';
-    delete el.dataset.kfurl; return;
-  }
-  const url=s.video_url;
-  const st=KF[url];
-  if(!st){
-    el.innerHTML='<p class="mut" style="margin:0">Loading…</p>';
-    kfLoad(url); return;
-  }
-  if(st.state==="ready"){
-    el.dataset.kfurl=url;
-    if(!st.peaks.length){
-      el.innerHTML='<p class="mut" style="margin:0">No keyframes found in this take.</p>';
-      return;
-    }
-    el.innerHTML='<div class="kflist">'+st.peaks.map((p,i)=>
-      '<div class="kfstill" data-kfi="'+i+'"><img loading="lazy" src="'+esc(p.still)+'" alt="board at '+fmt(p.t)+'">'
-      +'<span class="kft">'+fmt(p.t)+'</span>'
-      +'<button class="kfexp" title="view this still large">⤢</button></div>').join("")+"</div>";
-    el.querySelectorAll(".kfstill").forEach(d=>{
-      const p=st.peaks[+d.dataset.kfi];
-      d.addEventListener("click",()=>{ const v=getVideo(); if(v) v.currentTime=p.t; });
-      d.querySelector(".kfexp").addEventListener("click",e=>{
-        e.stopPropagation(); kfShowZoom(p.still, p.t, getVideo()); });
-    });
-  } else if(st.state==="running"){
-    el.innerHTML='<p class="mut" style="margin:0">Detecting keyframes… ('+esc(st.stage||"scan")+")</p>";
-  } else if(st.state==="queued"){
-    el.innerHTML='<p class="mut" style="margin:0">Queued for keyframe detection'
-      +(st.ahead? " — "+st.ahead+" job"+(st.ahead===1?"":"s")+" ahead of it":"")+".</p>";
-  } else if(st.state==="novideo"){
-    el.innerHTML='<p class="mut" style="margin:0">No downloaded video.</p>';
-  } else if(el.id==="hpkf"){
-    // v79: the wall hover panel never offers detection —
-    // the wall is for viewing; detection starts from the
-    // single view or the main page's bulk action.
-    el.innerHTML='<p class="mut" style="margin:0">No keyframes detected yet.</p>';
-  } else {
-    el.innerHTML=(st.state==="error"
-        ? '<p class="err" style="margin:0 0 6px">'+esc(st.error||"detection failed")+"</p>" : "")
-      +'<p style="margin:0"><button class="kfdetect">Detect keyframes</button></p>'
-      +'<p class="mut" style="margin:6px 0 0">Finds the moments the board held the most writing, from the downloaded video. Runs once per video.</p>';
-    const b=el.querySelector(".kfdetect");
-    if(b) b.addEventListener("click",()=>kfDetect(url, el, s, getVideo));
-  }
-  if(el.id==="zkf") requestAnimationFrame(layoutPanels);
-}
-function kfSyncInto(el, video){
-  if(!el || !video || !el.dataset.kfurl) return;
-  const st=KF[el.dataset.kfurl];
-  if(!st || st.state!=="ready" || !st.peaks.length) return;
-  const t=video.currentTime; let act=-1;
-  st.peaks.forEach((p,i)=>{ if(p.t<=t) act=i; });
-  const items=el.querySelectorAll(".kfstill");
-  items.forEach((d,i)=>d.classList.toggle("active", i===act));
-  if(act<0) return;
-  const body=el.closest(".panel-body");
-  const d=items[act];
-  if(!d || !body || body.clientHeight===0) return;
-  const br=body.getBoundingClientRect(), er=d.getBoundingClientRect();
-  if(er.top<br.top || er.bottom>br.bottom)
-    body.scrollTop=Math.max(0, body.scrollTop+(er.top-br.top)-body.clientHeight/2);
-}
-function kfSync(){
-  if(zoomId) kfSyncInto($("zkf"), $("zv"));
-  else if(HOVER.id) kfSyncInto($("hpkf"), tileVideo(HOVER.id));
-}
-$("kfzoomclose").addEventListener("click",()=>$("kfzoom").classList.remove("open"));
-$("kfzoom").addEventListener("click",e=>{
-  if(e.target===$("kfzoom")) $("kfzoom").classList.remove("open"); });
-$("kfzoomgo").addEventListener("click",()=>{
-  if(KFZOOM.video) KFZOOM.video.currentTime=KFZOOM.t;
-  $("kfzoom").classList.remove("open"); });
 function syncHoverSelection(){
   const tiles=currentTiles();
   if(!tiles.length){ HOVER.id=null; renderHoverPanel(); return; }
@@ -8361,7 +7719,7 @@ setInterval(()=>{
     if(zv && zv.getAttribute("src")) reconcileWall([zv]); }
   else reconcileWall();
 }, 1000);
-function loop(){ updateMaster(); if(zoomId){ syncZoomTranscript(); syncZBar(); } else { syncHoverTranscript(); } kfSync(); raf=requestAnimationFrame(loop); }
+function loop(){ updateMaster(); if(zoomId){ syncZoomTranscript(); syncZBar(); } else { syncHoverTranscript(); } raf=requestAnimationFrame(loop); }
 function syncZBar(){
   // The zoom position bar lives in the page layout under the video
   // (not as a video overlay), so it never fades or disappears.
@@ -8779,7 +8137,6 @@ function openZoom(id, opts){
   document.querySelectorAll("#ztrans .chunk").forEach(ch=>ch.onclick=()=>{
     $("zv").currentTime=parseFloat(ch.dataset.t); $("zv").play(); });
   renderMarks();
-  kfFill($("zkf"), s, ()=>$("zv"));
   requestAnimationFrame(layoutPanels);
 }
 async function saveZoomGrade(silent){
@@ -9538,11 +8895,9 @@ class Handler(BaseHTTPRequestHandler):
                 ConnectionAbortedError):
             pass  # the browser went away mid-reply; nothing to fix
 
-    def _serve_file(self, path, ctype="video/mp4"):
+    def _serve_file(self, path):
         """Serve a media file with HTTP Range support — video seeking
-        (the wall's scrubbing) does not work without it. v78: the
-        content type is a parameter so the keyframe stills (JPEG)
-        are served through the same path."""
+        (the wall's scrubbing) does not work without it."""
         if not path.exists() or not path.is_file():
             self._send(404, {"error": "file not found"})
             return
@@ -9566,7 +8921,7 @@ class Handler(BaseHTTPRequestHandler):
         # before them lets the caller's error reply stand.
         stream = open(path, "rb")
         self.send_response(status)
-        self.send_header("content-type", ctype)
+        self.send_header("content-type", "video/mp4")
         self.send_header("accept-ranges", "bytes")
         self.send_header("content-length", str(length))
         if status == 206:
@@ -9701,22 +9056,6 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/wall/attempts":
             self._send(200, {"attempts": wall_attempts(
                 cfg, (q.get("key") or [""])[0])})
-        elif u.path == "/api/keyframes":
-            self._send(200, kf_status(cfg, (q.get("video") or [""])[0]))
-        elif u.path == "/api/keyframes/bulk":
-            # v79: the main page's bulk keyframe panel —
-            # candidate count and the run's progress/estimate.
-            self._send(200, kf_bulk_status(cfg))
-        elif u.path.startswith("/media/keyframes/"):
-            parts = u.path.split("/")
-            key = parts[3] if len(parts) > 3 else ""
-            name = Path(urllib.parse.unquote(parts[4])).name \
-                if len(parts) > 4 else ""
-            if not re.fullmatch(r"[0-9a-f]{64}", key) or not name:
-                self._send(404, {"error": "not found"})
-            else:
-                self._serve_file(_kf_cache_root(cfg) / key / name,
-                                 "image/jpeg")
         elif u.path == "/api/redownload/status":
             self._send(200, redownload_status())
         elif u.path == "/api/marks":
@@ -9862,16 +9201,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         body = self._body()
         cfg = self._cfg()
-        if u.path == "/api/keyframes/detect":
-            # v78: start (or report) background keyframe
-            # detection for one downloaded video. v79: a
-            # priority job on the shared queue.
-            self._send(200, kf_start(cfg, body.get("video")))
-        elif u.path == "/api/keyframes/bulk":
-            # v79: start a bulk detection run over the
-            # downloaded videos that lack keyframes.
-            self._send(200, kf_bulk_start(cfg))
-        elif u.path == "/api/browser-note":
+        if u.path == "/api/browser-note":
             # v69: the wall page reports the browser it is
             # running in, once per load, so the Activity log
             # names the browser behind any wall report — the

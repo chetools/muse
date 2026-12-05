@@ -33,9 +33,6 @@ export interface RecordingPanelProps {
   folderBlocked?: boolean;
   onPickFolder: () => void;
   recordError: string | null;
-  /** Best Take fork: emit a .keyframes.json writing-score sidecar per recording. */
-  keyframesEnabled?: boolean;
-  onKeyframesEnabledChange?: (enabled: boolean) => void;
 }
 
 const TIER_LABELS: Record<StorageTier, string> = {
@@ -72,8 +69,6 @@ export function RecordingPanel({
   folderBlocked,
   onPickFolder,
   recordError,
-  keyframesEnabled,
-  onKeyframesEnabledChange,
 }: RecordingPanelProps) {
   return (
     <section aria-label="Recording" className="flex flex-col gap-3">
@@ -143,19 +138,6 @@ export function RecordingPanel({
           720p30
         </button>
       </div>
-
-      {onKeyframesEnabledChange && (
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input
-            type="checkbox"
-            data-testid="keyframes-toggle"
-            checked={keyframesEnabled ?? true}
-            onChange={(e) => onKeyframesEnabledChange(e.target.checked)}
-            className="h-4 w-4"
-          />
-          Board keyframes sidecar (Best Take)
-        </label>
-      )}
 
       <div className="flex flex-col gap-1">
         <span className="text-sm font-medium">Save recordings to folder</span>

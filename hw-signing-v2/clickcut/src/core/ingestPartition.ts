@@ -2,14 +2,14 @@
  * File classification for the ingest paths (file picker, folder picker,
  * drag-and-drop). One partition feeds every path so a folder of ClickRec
  * output behaves exactly like selecting all of its files by hand:
- * videos become takes, `.keyframes.json` sidecars attach to their take,
- * and `.clickcut.json` project files are reported separately so the
- * caller can apply at most one of them (markers & order).
+ * videos become takes, and `.clickcut.json` project files are reported
+ * separately so the caller can apply at most one of them (markers &
+ * order). Any other file is reported under `others` and skipped by
+ * ingest.
  */
 
 export interface IngestPartition {
   videos: File[];
-  sidecars: File[];
   projectJsons: File[];
   others: File[];
 }
@@ -24,10 +24,6 @@ export function isVideoFile(file: File): boolean {
   );
 }
 
-export function isSidecarFile(file: File): boolean {
-  return file.name.toLowerCase().endsWith('.keyframes.json');
-}
-
 export function isProjectJsonFile(file: File): boolean {
   return file.name.toLowerCase().endsWith('.clickcut.json');
 }
@@ -37,13 +33,11 @@ export function partitionIngestFiles(
 ): IngestPartition {
   const partition: IngestPartition = {
     videos: [],
-    sidecars: [],
     projectJsons: [],
     others: [],
   };
   for (const file of files) {
-    if (isSidecarFile(file)) partition.sidecars.push(file);
-    else if (isVideoFile(file)) partition.videos.push(file);
+    if (isVideoFile(file)) partition.videos.push(file);
     else if (isProjectJsonFile(file)) partition.projectJsons.push(file);
     else partition.others.push(file);
   }

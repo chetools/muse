@@ -31,7 +31,6 @@ describe('project manifest', () => {
         id: 'take-a',
         intermediateFile: intermediateFileFor('take-a'),
         closedFile: closedFileFor('take-a'),
-        sidecarFile: 'take-a.keyframes.json',
         durationSec: 95,
         sizeBytes: 12345,
         status: 'closed',

@@ -5,20 +5,9 @@ This is the Best Take fork of ClickRec, copied 2026-12-05 from
 general clicker-based recording tool; this fork is the version
 students use to record Best Take homework explanations.
 
-The fork's one feature addition is in `src/keyframes/`: while a
-recording runs, the compositor canvas is sampled at 2 Hz on the
-recorder's active-time clock, each sample is scored for how much
-writing it shows, and on stop the series is saved beside the
-recording as `<recording>.keyframes.json` (toggle "Board keyframes
-sidecar (Best Take)", default ON). The contract, and how the
-ClickCut fork consumes the sidecar, are in
-[`../KEYFRAMES-CONTRACT.md`](../KEYFRAMES-CONTRACT.md).
-
 Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
-port recorded here. Everything outside `src/keyframes/` and its
-wiring in `src/App.tsx` / `src/components/RecordingPanel.tsx` is
-unmodified upstream code.
+port recorded here.
 
 Fork changes after the initial copy:
 
@@ -36,7 +25,7 @@ Fork changes after the initial copy:
   the blocklisted location itself, which made Chrome refuse the
   picker before the user could choose anything), and the
   blocked-folder error message states the cause and remedy plainly.
-  No recording, storage-write, or keyframes behaviour changed.
+  No recording or storage-write behaviour changed.
 
 - 2026-12-05, create-the-folder-first instruction
   (`src/components/RecordingPanel.tsx`, `src/App.tsx`): on the
@@ -95,9 +84,8 @@ Fork changes after the initial copy:
   switch at the top of the page. Architecture: the editor was NOT
   re-implemented and the standalone ClickCut app is unchanged. The
   combined panel (`src/cutexport/`) reuses the standalone fork's
-  pure modules by verbatim copy — `keyframes/series.ts`, `peaks.ts`,
-  `pipeline.ts`, `novelty.ts`, `stills.ts` (with their tests) and
-  `core/keyboardShortcuts.ts` — the same one-way, by-hand port the
+  pure modules by verbatim copy — `core/keyboardShortcuts.ts` —
+  the same one-way, by-hand port the
   sync policy already prescribes for upstream fixes; the editor
   model (`src/cutexport/editor.ts`) mirrors the standalone rules
   (only detected markers cut, padded either side; manual markers
@@ -131,16 +119,16 @@ Fork changes after the initial copy:
     lists takes by stable id, with the format (resolution, 30 fps,
     layout) locked at the first take; a later sitting whose setup
     differs produces a warning at Record. The manifest is
-    autosaved after every take and edit. All manifest/project/
-    sidecar writes are write-to-temporary-then-rename. Takes are
+    autosaved after every take and edit. All manifest/project
+    writes are write-to-temporary-then-rename. Takes are
     found via the manifest; missing files are reported by name
     (`findMissingTakes`). A chunk-write failure during recording
     now stops the recording immediately with a visible error via
     RecorderEngine's new `onWriteError` option — recording never
     continues to nowhere.
   - Transfer (`bundle.ts`, `zip.ts`): "Save bundle for transfer"
-    downloads one ZIP of the project folder (closed MP4s, keyframe
-    sidecars, project file) whose `bundle-manifest.json` lists
+    downloads one ZIP of the project folder (closed MP4s, project
+    file) whose `bundle-manifest.json` lists
     each file's size and CRC-32 checksum; "Open bundle" verifies
     every checksum before restoring and reports any missing or
     mismatched file by name. The ZIP writer is copied from the
@@ -159,8 +147,7 @@ Fork changes after the initial copy:
     are disjoint) is not re-implemented in the combined panel:
     building a second renderer would create the divergent editor
     this design exists to avoid. The panel settles the cuts,
-    derives final-timeline keyframes and stills, exports the
-    zero-cut MP4 directly (already at preset), and directs the
+    exports the zero-cut MP4 directly (already at preset), and directs the
     cut render to the standalone ClickCut export pipeline.
   - In-browser closing (WebCodecs/mediabunny) is covered by the
     production build, not by unit tests; the decision logic

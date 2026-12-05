@@ -2096,14 +2096,14 @@ def main():
     check(status == 200
           and all(b'id="' + i + b'"' in wall32 for i in
                   (b"hoverpanel", b"hpcard", b"hpmarks", b"hpcritique",
-                   b"hptrans", b"hpkf", b"attbtn", b"attstatus"))
+                   b"hptrans", b"attbtn", b"attstatus"))
           and b"function selectTile" in wall32
           and b"function renderHoverPanel" in wall32
           and b"syncHoverSelection" in wall32
-          and wall32.count(b'class="hpanel"') == 4,
+          and wall32.count(b'class="hpanel"') == 3,
           "wall carries the hover side panel (card, marks, "
-          "critique, transcript, keyframes since v78), the "
-          "attempts toggle and the selection logic (v32)")
+          "critique, transcript), the attempts toggle and the "
+          "selection logic (v32)")
     status, dash32 = call("GET", "/", raw=True)
     check(status == 200
           and all(b'id="' + i + b'"' in dash32 for i in
@@ -3710,7 +3710,7 @@ def main():
     # the zoom video gets the tiles' stall recovery; browser
     # Back closes the zoom view through a pushed history
     # entry, on the same path as the Back to wall button.
-    # v79 supersedes the starts-blank behaviour: the first
+    # v80 supersedes the starts-blank behaviour: the first
     # activity answer now loads the server's backlog into
     # the panel, so returning from the wall shows the
     # earlier lines again. The check reads the first-poll
@@ -3721,26 +3721,11 @@ def main():
     check(b"if(!ACTBASED){" in main_page
           and b"ACTENTRIES.push(e)" in _act_seg
           and b"renderActivity()" in _act_seg,
-          "v79: the dashboard's first activity answer loads "
+          "v80: the dashboard's first activity answer loads "
           "the backlog the server still holds into the "
           "panel — returning from the wall shows its "
           "previous contents in full (supersedes the v61 "
           "starts-blank behaviour)")
-    check(b"No keyframes detected yet." in wall40
-          and b'el.id==="hpkf"' in wall40
-          and b"kfdetect" in wall40
-          and b"Queued for keyframe detection" in wall40,
-          "v79: the wall hover panel's Keyframes section "
-          "shows the stills or a plain note and never the "
-          "Detect button (the gate on the panel's id), the "
-          "zoom view keeps its Detect button, and a queued "
-          "job is shown as queued")
-    check(b'id="kfbulkbtn"' in main_page
-          and b"/api/keyframes/bulk" in main_page
-          and b'id="kfbulkprog"' in main_page,
-          "v79: section 2 carries the bulk Detect keyframes "
-          "action and its progress line, fed by "
-          "/api/keyframes/bulk")
     check(b"reconcileWall([zv])" in wall40
           and b"playAfterSeek(zv)" in wall40
           and b"wasPlaying=!v.paused || !!v._autoplay" in wall40,
@@ -4225,15 +4210,14 @@ def main():
     # v75: the version is v75.
     # v76: the version is v76.
     # v77: the version is v77.
-    # v78: the version is v78.
-    # v79: the version is v79.
-    check(web.APP_VERSION == "v79", "v79: APP_VERSION is v79")
+    # v80: the version is v80.
+    check(web.APP_VERSION == "v80", "v80: APP_VERSION is v80")
     status, st63 = call("GET", "/api/status")
-    check(status == 200 and st63.get("app_version") == "v79",
-          "v79: /api/status reports app_version v79")
+    check(status == 200 and st63.get("app_version") == "v80",
+          "v80: /api/status reports app_version v80")
     for _path63 in ("/", "/wall", "/cleanup", "/packages"):
         status, _pg63 = call("GET", _path63, raw=True)
-        check(status == 200 and b"v79" in _pg63
+        check(status == 200 and b"v80" in _pg63
               and b"appver" in _pg63,
               f"v76: {_path63} header shows the app version")
     status, dash63 = call("GET", "/", raw=True)
@@ -4436,7 +4420,7 @@ def main():
           "tracks play intent for stall resume, and keeps "
           "ended tiles out of the master average")
     status, st66 = call("GET", "/api/status")
-    check(st66.get("app_version") == "v79",
+    check(st66.get("app_version") == "v80",
           "v66: /api/status reports the app version")
     check(b"hwgrid" in dash63
           and b"<strong>Warnings</strong>" in dash63

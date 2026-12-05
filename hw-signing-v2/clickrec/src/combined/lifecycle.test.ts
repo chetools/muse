@@ -24,7 +24,6 @@ describe('orphan intermediate recovery', () => {
       closedFileFor('take-a'), // closed: not an orphan
       intermediateFileFor('take-b'), // orphan
       'project.json',
-      'take-c.keyframes.json',
     ];
     expect(findOrphanIntermediates(files)).toEqual([intermediateFileFor('take-b')]);
   });
