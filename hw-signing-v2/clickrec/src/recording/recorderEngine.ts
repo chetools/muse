@@ -11,6 +11,15 @@ export interface RecorderStartOptions {
   resolution?: ResolutionPreset;
   mime?: NegotiatedMime;
   timesliceMs?: number;
+  /**
+   * Called once, the moment a chunk write to the storage sink fails.
+   * The combined Best Take app uses it to stop recording immediately
+   * with a visible error: a recording whose writes are failing is
+   * recording to nowhere, and must never continue silently. When the
+   * callback is absent the previous behaviour is unchanged (the error
+   * surfaces at stop).
+   */
+  onWriteError?: (error: Error) => void;
 }
 
 const BITRATE_1080P_BPS = 6_000_000;
@@ -271,6 +280,11 @@ export class RecorderEngine {
           const error = err instanceof Error ? err : new Error(String(err));
           if (!this.writeError) {
             this.writeError = error;
+            try {
+              options.onWriteError?.(error);
+            } catch {
+              // A failing error callback must not mask the write error.
+            }
           }
         });
         this.pendingWrites.push(writePromise);
