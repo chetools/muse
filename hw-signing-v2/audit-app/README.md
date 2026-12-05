@@ -1,4 +1,25 @@
-# Teacher audit app — Best Take (audit app v78)
+# Teacher audit app — Best Take (audit app v79)
+
+**v79 (2026-12-05).** Four changes around the
+keyframes and the Activity panel. The Activity panel
+now keeps its contents: the log lives on the server,
+and the page's first poll loads the backlog it still
+holds, so going to the wall and back no longer shows
+an empty panel. Section 2 gains a bulk "Detect
+keyframes" action for the downloaded videos that lack
+keyframes — it states how many videos will be
+processed, and while it runs it shows the count done,
+the video being processed and a time estimate for the
+remainder, measured from the jobs completed in the
+run (a stated default ratio until the first finishes).
+The wall hover panel no longer offers detection: its
+Keyframes section shows the stills, or "No keyframes
+detected yet." Detection runs on one queue shared by
+the single view and the bulk action: single-view
+detections go before queued bulk videos, in the order
+they were selected, and a running detection is never
+interrupted. No check, grading or download behaviour
+changes.
 
 **v78 (2026-12-05).** Board keyframes on the video
 wall, for takes that carry none. A downloaded video with

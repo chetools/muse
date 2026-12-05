@@ -18,6 +18,33 @@ The server binds to 127.0.0.1 only. No other machine can reach it.
 Python 3 standard library only; on Windows, `run-web.bat` uses uv to
 provide Python if none is installed.
 
+## v79 (2026-12-05) — Activity kept, bulk keyframe detection, one queue
+
+The Activity panel keeps its contents across page
+loads: the log lives on the server (its last 400
+lines, served at /api/activity), and the page's first
+poll now loads that backlog instead of only setting a
+baseline, so returning from the wall shows the panel
+as it was. Section 2 gains a bulk "Detect keyframes"
+action for the downloaded videos that lack keyframes:
+before it starts it states how many videos will be
+processed, and while it runs it shows the count done
+of the total, the video being processed, and a time
+estimate for the remainder — processing seconds per
+second of video measured over the jobs completed in
+this run, with a stated default ratio of 0.25 before
+the first job completes. The wall hover panel no
+longer offers detection (its Keyframes section shows
+the stills, or "No keyframes detected yet."); the
+single (zoom) view keeps its Detect button. All
+detection runs on one server-side queue, one job at a
+time: single-view jobs before queued bulk jobs, in
+the order selected, a running job never interrupted,
+and a bulk video detected from its single view is
+promoted ahead of the rest of the bulk queue. The
+single view shows a waiting job as queued, with the
+number of jobs ahead of it.
+
 ## v78 (2026-12-05) — Board keyframes on the video wall
 
 A downloaded video with no stored keyframes gains a
