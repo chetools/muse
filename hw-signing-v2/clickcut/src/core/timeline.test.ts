@@ -113,6 +113,42 @@ describe('normalizeMarkers & buildSegmentsFromMarkers', () => {
     expect(seg3.map((s) => s.role)).toEqual(['bookend-start', 'middle', 'middle', 'bookend-end']);
   });
 
+  it('ignores manual markers: segments come from detected (auto) markers only', () => {
+    // A take whose only markers are manual is one whole kept segment,
+    // whatever the rule: a manual pin excludes nothing.
+    const onlyManual = buildSegmentsFromMarkers(
+      12,
+      [
+        { id: 'm1', time: 2, source: 'manual' },
+        { id: 'm2', time: 6, source: 'manual' },
+      ],
+      'bookends',
+    );
+    expect(onlyManual).toHaveLength(1);
+    expect(onlyManual[0]).toMatchObject({ start: 0, end: 12, excluded: false });
+
+    // Mixing manual pins between detected clicks changes nothing.
+    const autoOnly = buildSegmentsFromMarkers(
+      12,
+      [
+        { id: 'a1', time: 2, source: 'auto' },
+        { id: 'a2', time: 8, source: 'auto' },
+      ],
+      'bookends',
+    );
+    const mixed = buildSegmentsFromMarkers(
+      12,
+      [
+        { id: 'a1', time: 2, source: 'auto' },
+        { id: 'm1', time: 5, source: 'manual' },
+        { id: 'a2', time: 8, source: 'auto' },
+        { id: 'm2', time: 11, source: 'manual' },
+      ],
+      'bookends',
+    );
+    expect(mixed).toEqual(autoOnly);
+  });
+
   it('supports alternating and manual_only segment rules and preserves user overrides', () => {
     const markers: Marker[] = [
       { id: 'm1', time: 2, source: 'auto' },

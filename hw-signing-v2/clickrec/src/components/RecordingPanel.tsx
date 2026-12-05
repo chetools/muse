@@ -190,9 +190,9 @@ export function RecordingPanel({
           </span>
         )}
         <p data-testid="folder-hint" className="text-sm text-[var(--text-secondary)]">
-          In the picker, open Documents, use New folder to create a folder for
-          recordings (for example ClickRec Recordings), and choose that folder.
-          Chrome will not open system folders such as Downloads or Desktop
+          First create a folder for recordings in Explorer or Finder — for
+          example ClickRec Recordings inside Documents — then choose that
+          folder here. Chrome blocks Documents, Downloads and Desktop
           themselves.
         </p>
         {folderError && (

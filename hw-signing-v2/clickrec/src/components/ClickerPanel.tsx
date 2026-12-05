@@ -17,6 +17,9 @@ export interface ClickerPanelProps {
   onPhoneMixChange: (enabled: boolean) => void;
   onCalibrate: () => void;
   audioError: string | null;
+  /** True when the live recording mix has carried essentially no
+   * signal for ~3 s (see audio/noSignal.ts). */
+  noSignalWarning?: boolean;
   fsmNote: string | null;
 }
 
@@ -69,6 +72,7 @@ export function ClickerPanel({
   onPhoneMixChange,
   onCalibrate,
   audioError,
+  noSignalWarning,
   fsmNote,
 }: ClickerPanelProps) {
   const peak = telemetry ? Math.min(1, Math.max(0, telemetry.peak)) : 0;
@@ -109,6 +113,17 @@ export function ClickerPanel({
             </option>
           ))}
         </select>
+        {noSignalWarning && (
+          <p
+            role="alert"
+            data-testid="no-signal-warning"
+            className="text-sm text-[#f59e0b]"
+          >
+            No signal from this microphone. If another entry in this list
+            names the same device (for example “Communications - …”), try
+            that one — Windows routes some devices' microphones there.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-1">

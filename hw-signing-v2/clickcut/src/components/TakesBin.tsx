@@ -19,7 +19,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   GripVertical,
-  Plus,
   Trash2,
 } from 'lucide-react';
 import { computeKeptIntervals, formatTimecode } from '../core/timeline';
@@ -196,7 +195,6 @@ interface TakesBinProps {
   onChangeSortMode: (mode: SortMode) => void;
   onRemoveTake: (id: string) => void;
   onChangeAudioTrack: (takeId: string, trackIndex: number) => void;
-  onPickFiles: () => void;
 }
 
 export function TakesBin({
@@ -210,7 +208,6 @@ export function TakesBin({
   onChangeSortMode,
   onRemoveTake,
   onChangeAudioTrack,
-  onPickFiles,
 }: TakesBinProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -238,14 +235,6 @@ export function TakesBin({
             Drag handle to reorder whole takes
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onPickFiles}
-          className="inline-flex min-h-8 items-center gap-1 rounded-md border border-[#343d4b] bg-[#1c212b] px-2.5 text-xs font-medium text-[#eef2f6] hover:border-[#f59e0b]/70"
-        >
-          <Plus className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
-          <span>Add Files</span>
-        </button>
       </div>
 
       {/* Sort mode segmented buttons */}

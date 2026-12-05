@@ -111,7 +111,17 @@ export function buildSegmentsFromMarkers(
   preserveOverrides = true,
 ): Segment[] {
   if (duration <= 0) return [];
-  const sorted = normalizeMarkers(markers, duration);
+  // Segments — and therefore the kept intervals and the export — are
+  // derived ONLY from click-detection ('auto') markers. Manual
+  // markers are neutral annotations: they are displayed and can be
+  // moved or deleted, but they never create, move, or remove a
+  // segment boundary or an exclusion. (A detected pin the user drags
+  // becomes 'manual' and likewise stops governing a boundary; see
+  // MOVE_MARKER in projectReducer.ts.)
+  const sorted = normalizeMarkers(
+    markers.filter((m) => m.source === 'auto'),
+    duration,
+  );
 
   const raw: Array<Omit<Segment, 'id'>> = [];
 

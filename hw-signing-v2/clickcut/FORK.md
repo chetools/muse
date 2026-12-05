@@ -22,6 +22,59 @@ and its wiring in `src/App.tsx` is unmodified upstream code.
 
 Fork changes after the initial copy:
 
+- 2026-12-05, streamlined loading controls (`src/App.tsx`,
+  `src/components/TakesBin.tsx`): the three loading entry points —
+  header "Open Takes", header "Open Folder", and the TAKES panel's
+  "+ Add Files" — are consolidated into one header split control,
+  "Add Takes": the main button opens the file picker and its
+  chevron menu offers "Files…" and "Folder…", landing in exactly
+  the ingest paths the old buttons used (folder ingest keeps the
+  single-`.clickcut.json` auto-import). The TAKES panel keeps its
+  title and count and loses its add button. The header's "Load
+  JSON" / "Save JSON" buttons are renamed "Load Project" / "Save
+  Project" (same handlers, same `.clickcut.json` format).
+
+- 2026-12-05, manual markers are neutral; exclusions come from
+  click detection only (`src/core/timeline.ts`):
+  `buildSegmentsFromMarkers` now derives segments — and therefore
+  kept intervals and the export — solely from 'auto' (detected)
+  markers. A manually added marker is an annotation: it renders,
+  can be moved and deleted, and survives re-detection, but it never
+  creates, moves, or removes a segment boundary or exclusion
+  (previously, adding a pin re-segmented the take and shaded an
+  excluded band). A detected pin the user drags becomes 'manual'
+  (user-owned, preserved across re-detection, as before) and
+  likewise stops governing a boundary. Segment toggling by clicking
+  a segment (userOverride) is unchanged, as is the click-padding
+  applied around detected clicks. Scanner audit, same date: no
+  change needed — the scanner already detects on the click's
+  high-frequency character exactly as ClickRec's clicker does. Both
+  run the audio through a 4th-order Butterworth high-pass filter
+  (default cutoff 5 kHz; ClickCut's is `ButterworthHighPass4th` in
+  `src/dsp/clickerDetector.ts`, ClickRec's the same class in its
+  realtime clicker) and threshold on the filtered signal — ClickCut
+  builds 5 ms envelope bins of the filtered audio (`hpPeak` /
+  `hpEnergy`) and `detectClicksFromEnvelope` accepts a bin only
+  when its peak clears a noise floor derived from the filtered
+  baseline AND its crest factor (peak over local RMS of the
+  filtered energy, ±50 ms context) clears the sensitivity-scaled
+  threshold (11.5 at sensitivity 0 down to 4.3 at sensitivity 1),
+  with a 225 ms refractory merge for double snaps. No broadband
+  energy path exists in the scanner.
+
+- 2026-12-05, Delete/Backspace deletes the selected pin, decided
+  by a separable helper (`src/core/keyboardShortcuts.ts`, wiring in
+  `src/App.tsx`): the shortcut deletes the same pin the Delete Pin
+  button removes. The decision is unit-tested: it fires for Delete
+  and Backspace whenever a pin is selected on the active take,
+  except in a text-entry context (text-like input, textarea,
+  select, contentEditable) or behind an open dialog. It is now
+  evaluated before the general editable-target guard in the keydown
+  handler, so Delete also works when focus sits on a non-text
+  control such as a slider — under the previous guard (any INPUT
+  blocked every shortcut) it silently did nothing there. The
+  binding was already listed in the shortcuts help and remains so.
+
 - 2026-12-05, folder ingest (`src/core/ingestPartition.ts` and its
   wiring in `src/App.tsx`): an "Open Folder" header button selects a
   whole folder (for example a ClickRec recordings folder) through a

@@ -18,6 +18,10 @@ import {
   applyMicSelection,
   buildStreamAfterAudioInit,
 } from './audio/audioReadiness';
+import {
+  NoSignalTracker,
+  peakDeviationFromTimeDomain,
+} from './audio/noSignal';
 import { TriggerFsm } from './core/triggerFsm';
 import { calibrateFromPcm } from './dsp/realtimeClicker';
 import { PipCompositor } from './video/compositor';
@@ -131,6 +135,9 @@ function DesktopStudio() {
   const chimeRef = useRef(false);
   const [phoneMixEnabled, setPhoneMixEnabled] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [noSignalWarning, setNoSignalWarning] = useState(false);
+  const noSignalTrackerRef = useRef<NoSignalTracker | null>(null);
+  const noSignalBufferRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const [fsmNote, setFsmNote] = useState<string | null>(null);
   const [cutoffHz, setCutoffHz] = useState(5000);
   const [sensitivity, setSensitivity] = useState(0.5);
@@ -284,6 +291,47 @@ function DesktopStudio() {
     },
     [getAudio],
   );
+
+  // ----- No-signal microphone warning -----
+  // While the engine is live, sample the recording-mix analyser four
+  // times a second; ~3 s of continuous near-zero signal raises the
+  // warning shown beside the microphone selector (some Windows device
+  // entries acquire but stay silent — see audio/noSignal.ts).
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const analyser = audioReadyRef.current
+        ? (audioRef.current?.getRecordingAnalyser() ?? null)
+        : null;
+      if (!analyser) {
+        noSignalTrackerRef.current?.reset();
+        setNoSignalWarning((prev) => (prev ? false : prev));
+        return;
+      }
+      if (!noSignalTrackerRef.current) {
+        noSignalTrackerRef.current = new NoSignalTracker();
+      }
+      const buffer =
+        noSignalBufferRef.current &&
+        noSignalBufferRef.current.length === analyser.fftSize
+          ? noSignalBufferRef.current
+          : (noSignalBufferRef.current = new Uint8Array(
+              new ArrayBuffer(analyser.fftSize),
+            ));
+      analyser.getByteTimeDomainData(buffer);
+      const warned = noSignalTrackerRef.current.update(
+        peakDeviationFromTimeDomain(buffer),
+        performance.now(),
+      );
+      setNoSignalWarning((prev) => (prev === warned ? prev : warned));
+    }, 250);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // A device change restarts the silence measurement from zero.
+  useEffect(() => {
+    noSignalTrackerRef.current?.reset();
+    setNoSignalWarning(false);
+  }, [micDeviceId]);
 
   // ----- Studio bootstrap -----
   useEffect(() => {
@@ -934,15 +982,16 @@ function DesktopStudio() {
     } catch (err) {
       // AbortError (user cancelled) is handled inside the sink and never
       // reaches here. Anything else — notably Chrome's SecurityError for
-      // blocklisted folders such as Downloads itself — gets a specific hint.
-      // Chrome rejects the pick before returning any handle, so the page
-      // cannot create a subfolder inside a blocked folder itself; the user
-      // creates it with the picker's own New folder button instead.
+      // blocklisted folders such as Documents or Downloads themselves —
+      // gets a specific hint. Chrome rejects the pick before returning
+      // any handle, and on some systems even the picker's own New folder
+      // route is refused for those folders, so the instruction is to
+      // create the folder first, in Explorer/Finder.
       const name = (err as { name?: unknown } | null)?.name;
       if (name !== 'AbortError') {
         setFolderBlocked(true);
         setFolderError(
-          'Chrome blocked that folder because it is a system folder (such as Downloads or Desktop themselves), so no folder was selected. The remedy: in the picker, open Documents, use New folder to create a folder for recordings (for example ClickRec Recordings), and choose that folder instead.',
+          'Chrome blocked that folder because it is a system folder. First create a folder for recordings in Explorer or Finder — for example ClickRec Recordings inside Documents — then choose that folder here. Chrome blocks Documents, Downloads and Desktop themselves.',
         );
       }
     }
@@ -1046,6 +1095,7 @@ function DesktopStudio() {
             onPhoneMixChange={handlePhoneMixChange}
             onCalibrate={() => setCalibModalOpen(true)}
             audioError={audioError}
+            noSignalWarning={noSignalWarning}
             fsmNote={fsmNote}
           />
         </div>

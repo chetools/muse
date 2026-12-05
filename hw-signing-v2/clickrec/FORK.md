@@ -38,6 +38,30 @@ Fork changes after the initial copy:
   blocked-folder error message states the cause and remedy plainly.
   No recording, storage-write, or keyframes behaviour changed.
 
+- 2026-12-05, create-the-folder-first instruction
+  (`src/components/RecordingPanel.tsx`, `src/App.tsx`): on the
+  user's Windows machine Chrome's picker refuses Documents itself
+  as a system folder, so creating the folder from inside the picker
+  is not a reliable route through. The hint under the folder
+  control and the blocked-folder error message now both give one
+  concise instruction: create the folder first in Explorer/Finder
+  (for example ClickRec Recordings inside Documents), then choose
+  it here; Chrome blocks Documents, Downloads and Desktop
+  themselves. The picker still starts in Documents.
+
+- 2026-12-05, no-signal microphone warning (`src/App.tsx`,
+  `src/components/ClickerPanel.tsx`, logic in the unit-tested
+  `src/audio/noSignal.ts`): Windows lists the same hardware several
+  times (physical endpoint plus "Default -" and "Communications -"
+  aliases), and on the user's machine only the "Communications -"
+  entry for their speakerphone delivers audio — the plain entry
+  acquires but is silent. While the audio engine is live, the
+  recording-mix analyser is sampled four times a second; ~3 s of
+  continuous near-zero signal shows a warning beside the microphone
+  selector advising the user to try the other entry naming the same
+  device. The warning clears as soon as signal appears or the
+  device changes. Device acquisition is unchanged.
+
 - 2026-12-05, audio initialisation fixes (`src/App.tsx`, logic in
   the unit-tested `src/audio/audioReadiness.ts`): the audio engine
   previously started only when the clicker was armed, so choosing a
