@@ -12,10 +12,10 @@ function fakeFile(name: string, type = ''): File {
 }
 
 describe('partitionIngestFiles', () => {
-  it('partitions a ClickRec folder listing into videos, sidecars, project files and others', () => {
+  it('partitions a ClickRec folder listing into videos, project files and others', () => {
     const files = [
       fakeFile('clip-001.webm', 'video/webm'),
-      fakeFile('clip-001.keyframes.json'),
+      fakeFile('clip-001.json'),
       fakeFile('clip-002.mp4'),
       fakeFile('session.clickcut.json'),
       fakeFile('notes.txt'),
@@ -25,35 +25,34 @@ describe('partitionIngestFiles', () => {
       'clip-001.webm',
       'clip-002.mp4',
     ]);
-    expect(partition.sidecars.map((f) => f.name)).toEqual([
-      'clip-001.keyframes.json',
-    ]);
     expect(partition.projectJsons.map((f) => f.name)).toEqual([
       'session.clickcut.json',
     ]);
-    expect(partition.others.map((f) => f.name)).toEqual(['notes.txt']);
+    expect(partition.others.map((f) => f.name)).toEqual([
+      'clip-001.json',
+      'notes.txt',
+    ]);
   });
 
   it('matches extensions case-insensitively and recognises videos by MIME type', () => {
     const partition = partitionIngestFiles([
       fakeFile('TAKE.MKV'),
       fakeFile('recording', 'video/mp4'),
-      fakeFile('TAKE.KEYFRAMES.JSON'),
+      fakeFile('TAKE.JSON'),
       fakeFile('PROJECT.CLICKCUT.JSON'),
     ]);
     expect(partition.videos).toHaveLength(2);
-    expect(partition.sidecars).toHaveLength(1);
     expect(partition.projectJsons).toHaveLength(1);
-    expect(partition.others).toHaveLength(0);
+    expect(partition.others).toHaveLength(1);
   });
 
-  it('does not treat a keyframes sidecar as a project file or a video', () => {
+  it('does not treat a plain .json file as a project file or a video', () => {
     const partition = partitionIngestFiles([
-      fakeFile('clip.keyframes.json', 'application/json'),
+      fakeFile('clip.json', 'application/json'),
     ]);
-    expect(partition.sidecars).toHaveLength(1);
     expect(partition.projectJsons).toHaveLength(0);
     expect(partition.videos).toHaveLength(0);
+    expect(partition.others).toHaveLength(1);
   });
 });
 
@@ -91,7 +90,7 @@ function fakeDirectoryEntry(
 describe('collectDroppedFiles', () => {
   it('recurses into dropped directories and collects every file', async () => {
     const a = fakeFile('a.mp4');
-    const b = fakeFile('b.keyframes.json');
+    const b = fakeFile('b.txt');
     const c = fakeFile('c.mp4');
     const inner = fakeDirectoryEntry('inner', [fakeFileEntry(c)]);
     const root = fakeDirectoryEntry('recordings', [
@@ -104,7 +103,7 @@ describe('collectDroppedFiles', () => {
     });
     expect(files?.map((f) => f.name)).toEqual([
       'a.mp4',
-      'b.keyframes.json',
+      'b.txt',
       'c.mp4',
     ]);
   });

@@ -8,7 +8,7 @@ function sampleFiles(): BundleFileInput[] {
   return [
     { name: 'project.json', bytes: enc('{"version":1}') },
     { name: 'take-a.mp4', bytes: enc('fake mp4 bytes for take a') },
-    { name: 'take-a.keyframes.json', bytes: enc('{"samples":[]}') },
+    { name: 'take-a-extra.json', bytes: enc('{"samples":[]}') },
   ];
 }
 
@@ -61,13 +61,13 @@ describe('transfer bundle', () => {
     expect(manifestEntry).toBeDefined();
     const rezipped = createUncompressedZip([
       ...sampleFiles()
-        .filter((f) => f.name !== 'take-a.keyframes.json')
+        .filter((f) => f.name !== 'take-a-extra.json')
         .map((f) => ({ name: f.name, content: f.bytes })),
       { name: 'bundle-manifest.json', content: manifestEntry?.bytes as Uint8Array },
     ]);
     const { files, problems } = openBundle(rezipped);
     expect(problems).toHaveLength(1);
-    expect(problems[0].name).toBe('take-a.keyframes.json');
+    expect(problems[0].name).toBe('take-a-extra.json');
     expect(problems[0].reason).toContain('missing');
     expect(files.size).toBe(2);
   });

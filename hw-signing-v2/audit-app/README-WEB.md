@@ -18,54 +18,22 @@ The server binds to 127.0.0.1 only. No other machine can reach it.
 Python 3 standard library only; on Windows, `run-web.bat` uses uv to
 provide Python if none is installed.
 
-## v79 (2026-12-05) — Activity kept, bulk keyframe detection, one queue
+## v80 (2026-12-05) — Keyframe detection removed; Activity backlog kept
 
-The Activity panel keeps its contents across page
-loads: the log lives on the server (its last 400
-lines, served at /api/activity), and the page's first
-poll now loads that backlog instead of only setting a
-baseline, so returning from the wall shows the panel
-as it was. Section 2 gains a bulk "Detect keyframes"
-action for the downloaded videos that lack keyframes:
-before it starts it states how many videos will be
-processed, and while it runs it shows the count done
-of the total, the video being processed, and a time
-estimate for the remainder — processing seconds per
-second of video measured over the jobs completed in
-this run, with a stated default ratio of 0.25 before
-the first job completes. The wall hover panel no
-longer offers detection (its Keyframes section shows
-the stills, or "No keyframes detected yet."); the
-single (zoom) view keeps its Detect button. All
-detection runs on one server-side queue, one job at a
-time: single-view jobs before queued bulk jobs, in
-the order selected, a running job never interrupted,
-and a bulk video detected from its single view is
-promoted ahead of the rest of the bulk queue. The
-single view shows a waiting job as queued, with the
-number of jobs ahead of it.
-
-## v78 (2026-12-05) — Board keyframes on the video wall
-
-A downloaded video with no stored keyframes gains a
-"Detect keyframes" button — in the zoom view's new
-Keyframes panel and in the wall hover panel's Keyframes
-section. Detection runs as a background job (the page
-polls its status) and finds the moments the board held
-the most writing, by the Best Take reference method
-(score series, sustained-fall peaks, content-novelty
-filter), implemented in keyframes.py with the Python
-standard library over ffmpeg decodes. Results are
-cached under data/keyframes/, keyed by the video file's
-identity (resolved path, size, modification time), so
-detection runs once per video file. When keyframes
-exist, both views show them as a rightmost column of
-stills: clicking a still seeks the video to its moment,
-the ⤢ on a still opens it large, and during playback
-the still nearest the current time is highlighted and
-kept in view. The stills are a navigation guide, not
-evidence. No check, grading or download behaviour
-changes.
+Keyframe detection is removed. The on-demand
+detector added in the v78 build and extended in the
+v79 build (its module, the detection routes and
+jobs, the bulk action on the main page, the wall
+hover panel's Keyframes section, the zoom view's
+Keyframes panel and the still lightbox, and the
+cache under data/keyframes/) no longer exists. The
+v79 Activity fix is retained: the Activity panel
+keeps its contents across page loads — the log
+lives on the server (its last 400 lines, served at
+/api/activity), and the page's first poll loads
+that backlog instead of only setting a baseline, so
+returning from the wall shows the panel as it was.
+No check, grading or download behaviour changes.
 
 ## v75 (2026-11-28) — Section 2 explanations: shorter, wider, Warnings explained
 

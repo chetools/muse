@@ -1,7 +1,7 @@
 /**
  * Transfer bundles for the combined Best Take app: one ZIP carrying a
- * whole project — closed takes, keyframe sidecars and stills, the
- * project file and the manifest — so a student can move a multi-sitting
+ * whole project — closed takes, the project file and the manifest —
+ * so a student can move a multi-sitting
  * submission to a different laptop.
  *
  * The ZIP contains a `bundle-manifest.json` listing every other file

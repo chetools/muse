@@ -6,7 +6,7 @@
  * the ClickCut fork's `src/export/scriptGenerator.ts`, where it is
  * covered by that app's tests; it is duplicated here — rather than
  * imported across apps — because each fork app is a self-contained
- * package (see KEYFRAMES-CONTRACT.md, provenance). The reader is new:
+ * package. The reader is new:
  * it parses only STORE entries, which is all the writer produces.
  */
 
