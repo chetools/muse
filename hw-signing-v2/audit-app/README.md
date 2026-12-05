@@ -1,4 +1,24 @@
-# Teacher audit app — Best Take (audit app v77)
+# Teacher audit app — Best Take (audit app v78)
+
+**v78 (2026-12-05).** Board keyframes on the video
+wall, for takes that carry none. A downloaded video with
+no stored keyframes gains a "Detect keyframes" button —
+in the zoom view's new Keyframes panel and in the wall
+hover panel's Keyframes section — which runs the
+detector in keyframes.py as a background job: the Best
+Take reference score series, sustained-fall peak finding
+and content-novelty filter, in standard-library Python
+over ffmpeg decodes (no new dependencies). Results are
+cached under data/keyframes/, keyed by the video file's
+identity (resolved path, size, modification time), so
+detection runs once per video file; a replaced video is
+offered detection again. When keyframes exist, both
+views show them as a rightmost column of stills:
+clicking a still seeks the video to its moment, the ⤢
+on a still opens it large, and during playback the
+still nearest the current time is highlighted and kept
+in view. No check, grading or download behaviour
+changes.
 
 **v75 (2026-11-28).** The Section 2 "How this
 works" text is rewritten shorter, set in a responsive

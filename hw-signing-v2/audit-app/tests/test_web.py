@@ -2096,14 +2096,14 @@ def main():
     check(status == 200
           and all(b'id="' + i + b'"' in wall32 for i in
                   (b"hoverpanel", b"hpcard", b"hpmarks", b"hpcritique",
-                   b"hptrans", b"attbtn", b"attstatus"))
+                   b"hptrans", b"hpkf", b"attbtn", b"attstatus"))
           and b"function selectTile" in wall32
           and b"function renderHoverPanel" in wall32
           and b"syncHoverSelection" in wall32
-          and wall32.count(b'class="hpanel"') == 3,
+          and wall32.count(b'class="hpanel"') == 4,
           "wall carries the hover side panel (card, marks, "
-          "critique, transcript), the attempts toggle and the "
-          "selection logic (v32)")
+          "critique, transcript, keyframes since v78), the "
+          "attempts toggle and the selection logic (v32)")
     status, dash32 = call("GET", "/", raw=True)
     check(status == 200
           and all(b'id="' + i + b'"' in dash32 for i in
@@ -4197,13 +4197,15 @@ def main():
     # v74: the version is v74.
     # v75: the version is v75.
     # v76: the version is v76.
-    check(web.APP_VERSION == "v77", "v77: APP_VERSION is v77")
+    # v77: the version is v77.
+    # v78: the version is v78.
+    check(web.APP_VERSION == "v78", "v78: APP_VERSION is v78")
     status, st63 = call("GET", "/api/status")
-    check(status == 200 and st63.get("app_version") == "v77",
-          "v77: /api/status reports app_version v77")
+    check(status == 200 and st63.get("app_version") == "v78",
+          "v78: /api/status reports app_version v78")
     for _path63 in ("/", "/wall", "/cleanup", "/packages"):
         status, _pg63 = call("GET", _path63, raw=True)
-        check(status == 200 and b"v77" in _pg63
+        check(status == 200 and b"v78" in _pg63
               and b"appver" in _pg63,
               f"v76: {_path63} header shows the app version")
     status, dash63 = call("GET", "/", raw=True)
@@ -4406,7 +4408,7 @@ def main():
           "tracks play intent for stall resume, and keeps "
           "ended tiles out of the master average")
     status, st66 = call("GET", "/api/status")
-    check(st66.get("app_version") == "v77",
+    check(st66.get("app_version") == "v78",
           "v66: /api/status reports the app version")
     check(b"hwgrid" in dash63
           and b"<strong>Warnings</strong>" in dash63

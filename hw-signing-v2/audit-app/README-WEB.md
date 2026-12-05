@@ -18,6 +18,28 @@ The server binds to 127.0.0.1 only. No other machine can reach it.
 Python 3 standard library only; on Windows, `run-web.bat` uses uv to
 provide Python if none is installed.
 
+## v78 (2026-12-05) — Board keyframes on the video wall
+
+A downloaded video with no stored keyframes gains a
+"Detect keyframes" button — in the zoom view's new
+Keyframes panel and in the wall hover panel's Keyframes
+section. Detection runs as a background job (the page
+polls its status) and finds the moments the board held
+the most writing, by the Best Take reference method
+(score series, sustained-fall peaks, content-novelty
+filter), implemented in keyframes.py with the Python
+standard library over ffmpeg decodes. Results are
+cached under data/keyframes/, keyed by the video file's
+identity (resolved path, size, modification time), so
+detection runs once per video file. When keyframes
+exist, both views show them as a rightmost column of
+stills: clicking a still seeks the video to its moment,
+the ⤢ on a still opens it large, and during playback
+the still nearest the current time is highlighted and
+kept in view. The stills are a navigation guide, not
+evidence. No check, grading or download behaviour
+changes.
+
 ## v75 (2026-11-28) — Section 2 explanations: shorter, wider, Warnings explained
 
 The "How this works" text under the submissions

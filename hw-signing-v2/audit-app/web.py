@@ -939,6 +939,31 @@ repository path, the webapp storage keys and version
 string prefix, and this app's user agent), so jobs,
 packages and graded ZIPs from v76 and earlier verify
 exactly as before.
+
+v78 (2026-12-05): board keyframes on the video wall, for
+takes that carry none. A downloaded video with no stored
+keyframes gains a "Detect keyframes" button — in the zoom
+view's new Keyframes panel and in the wall hover panel's
+Keyframes section — which runs the detector in
+keyframes.py as a background job (the page polls its
+status): the reference score series, sustained-fall peak
+finding and content-novelty filter of the Best Take
+keyframes contract, in standard-library Python over ffmpeg
+decodes. Results are cached under data/keyframes/, keyed
+by the video file's identity (resolved path, size,
+modification time), so detection runs once per video
+file; a replaced video is a new key and is offered
+detection again. When keyframes exist, both views show
+them as a rightmost column of stills: clicking a still
+seeks the video to its moment, the ⤢ on a still opens it
+large, and during playback the still nearest the current
+time is highlighted and kept in view, following the
+transcript's sync pattern. No submission currently
+carries keyframes into this app (the package format has
+no stills), so "stored keyframes" means this cache; the
+detector is offered for every downloaded video without a
+cache entry. No check, grading or download behaviour
+changes, and the check schema stays where v77 left it.
 """
 
 import argparse
@@ -969,9 +994,10 @@ from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit  # noqa: E402
+import keyframes as board_kf  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-APP_VERSION = "v77"
+APP_VERSION = "v78"
 CONFIG_PATH = Path(os.environ.get("TEACHER_AUDIT_CONFIG",
                                   HERE / "config.json"))
 
@@ -5206,6 +5232,127 @@ def download_youtube_medium(cfg, user_id, youtube_url):
     raise ValueError("download failed — " + " | ".join(errors))
 
 
+# ------------------------------------------------------- keyframes (v78)
+#
+# On-demand board keyframe detection for downloaded videos
+# that carry no keyframes of their own (no submission does:
+# the package format has no stills). The detector lives in
+# keyframes.py; here it is a background job per video, in
+# the redownload job's pattern (a locked state dict the page
+# polls), with results cached on disk under
+# data/keyframes/<key>/ — the key is the video file's
+# identity (resolved path, size, modification time), so
+# detection runs once per video file and survives restarts.
+
+_KF_JOBS = {}
+_KF_LOCK = threading.Lock()
+
+
+def _kf_cache_root(cfg):
+    return audit.data_dir(cfg) / "keyframes"
+
+
+def _kf_resolve_video(cfg, video_url):
+    """The local file behind a wall video_url — /media/local/
+    <name> in the videos folder, /media/demo/<name> in the
+    demo folder — or None. The name is reduced to its final
+    component, as the media routes do."""
+    if not video_url:
+        return None
+    for prefix, folder in (
+            ("/media/local/", audit.data_dir(cfg) / "videos"),
+            ("/media/demo/", demo_dir(cfg))):
+        if video_url.startswith(prefix):
+            name = Path(urllib.parse.unquote(
+                video_url[len(prefix):])).name
+            p = folder / name
+            return p if p.exists() and p.is_file() else None
+    return None
+
+
+def _kf_index(cfg, video_path):
+    """(cache key, stored index or None) for one video file."""
+    key = board_kf.cache_key_for(video_path)
+    f = _kf_cache_root(cfg) / key / "index.json"
+    if f.exists():
+        idx = read_json_file(f, None)
+        if isinstance(idx, dict) and idx.get("key") == key:
+            return key, idx
+    return key, None
+
+
+def kf_status(cfg, video_url):
+    """The keyframes state of one wall video, for the page:
+    novideo / none (Detect is offered) / running (with the
+    stage) / error / ready (with the stills)."""
+    path = _kf_resolve_video(cfg, video_url)
+    if path is None:
+        return {"state": "novideo", "peaks": []}
+    key, idx = _kf_index(cfg, path)
+    with _KF_LOCK:
+        job = dict(_KF_JOBS.get(key) or {})
+    if job.get("state") == "running":
+        return {"state": "running", "stage": job.get("stage", "scan"),
+                "peaks": []}
+    if idx is not None:
+        return {"state": "ready", "peaks": [
+            {"t": p["t"],
+             "still": f"/media/keyframes/{key}/{p['still']}"}
+            for p in idx.get("peaks", [])]}
+    if job.get("state") == "error":
+        return {"state": "error", "error": job.get("error", ""),
+                "peaks": []}
+    return {"state": "none", "peaks": []}
+
+
+def kf_start(cfg, video_url):
+    """Start detection for one video in a background thread
+    (or report the state that already stands)."""
+    path = _kf_resolve_video(cfg, video_url)
+    if path is None:
+        raise ValueError("that take has no downloaded video")
+    ffmpeg = audit.find_ffmpeg()
+    if not ffmpeg:
+        raise ValueError("ffmpeg is not available on this machine")
+    key, idx = _kf_index(cfg, path)
+    if idx is not None:
+        return kf_status(cfg, video_url)
+    with _KF_LOCK:
+        job = _KF_JOBS.get(key)
+        if job and job.get("state") == "running":
+            return kf_status(cfg, video_url)
+        _KF_JOBS[key] = {"state": "running", "stage": "scan"}
+    cache_dir = _kf_cache_root(cfg) / key
+    log_activity("system", f"keyframe detection started for {path.name}")
+
+    def run():
+        try:
+            def prog(stage, _frac):
+                with _KF_LOCK:
+                    if key in _KF_JOBS:
+                        _KF_JOBS[key]["stage"] = stage
+            result = board_kf.detect(path, cache_dir, ffmpeg=ffmpeg,
+                                     progress=prog)
+            result["key"] = key
+            tmp = cache_dir / "index.json.tmp"
+            tmp.write_text(json.dumps(result, indent=1),
+                           encoding="utf-8")
+            tmp.replace(cache_dir / "index.json")
+            with _KF_LOCK:
+                _KF_JOBS[key] = {"state": "done"}
+            log_activity("system",
+                         f"keyframes detected for {path.name}: "
+                         f"{len(result['peaks'])} stills")
+        except Exception as e:  # noqa: BLE001 - reported to the page
+            with _KF_LOCK:
+                _KF_JOBS[key] = {"state": "error", "error": str(e)}
+            log_activity("system",
+                         f"keyframe detection failed for {path.name}: {e}")
+
+    threading.Thread(target=run, daemon=True).start()
+    return kf_status(cfg, video_url)
+
+
 # ---------------------------------------------------------------- page
 
 PAGE = r"""<!doctype html>
@@ -6352,6 +6499,16 @@ select{background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;
 #hoverpanel .hpanel.collapsed{flex:0 0 auto}
 #hoverpanel .hpanel.collapsed .panel-body{display:none}
 #hpcard{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:10px 14px;flex:none}
+.kflist{display:flex;flex-direction:column;gap:8px}
+.kfstill{position:relative;cursor:pointer;border:2px solid transparent;border-radius:5px;overflow:hidden;background:#000;flex:none}
+.kfstill img{width:100%;display:block}
+.kfstill .kft{position:absolute;left:0;bottom:0;background:rgba(0,0,0,.65);color:#fff;font-size:11.5px;padding:1px 6px;border-radius:0 4px 0 0}
+.kfstill.active{border-color:#9fc3e8}
+.kfstill .kfexp{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.65);color:#fff;border:0;border-radius:4px;padding:1px 7px;font-size:13px;cursor:pointer;line-height:1.4}
+#kfzoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:50;flex-direction:column;gap:10px}
+#kfzoom.open{display:flex}
+#kfzoom img{max-width:92vw;max-height:82vh;border-radius:6px}
+#kfzoom .row{display:flex;gap:10px;align-items:center;color:#fff;font-size:14px}
 #znovideo{aspect-ratio:16/9;background:#0c0f12;border-radius:5px;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;color:#9fb0bd;font-size:13px;text-align:center;padding:10px}
 #selbar{background:#243b53;color:#fff;border-radius:8px;padding:9px 14px;margin:0 0 10px}
 #selbar button{margin-left:10px}
@@ -6398,6 +6555,10 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
         <div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
         <div class="panel-body" id="transcriptbody"><div id="ztrans"></div></div>
       </section>
+      <section class="panel" data-panel="keyframes" data-state="normal">
+        <div class="panel-head"><h3>Keyframes</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
+        <div class="panel-body"><div id="zkf"></div></div>
+      </section>
     </div>
   </div>
 </div>
@@ -6430,6 +6591,7 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
     <section class="hpanel" data-hpanel="marks"><div class="panel-head"><h3>Time marks</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hpmarks"></div></div></section>
     <section class="hpanel" data-hpanel="critique"><div class="panel-head"><h3>Critique</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><p id="hpcritique" style="font-size:13.5px;line-height:1.5;margin-top:0;white-space:pre-line"></p></div></section>
     <section class="hpanel" data-hpanel="transcript"><div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hptrans"></div></div></section>
+    <section class="hpanel" data-hpanel="keyframes"><div class="panel-head"><h3>Keyframes</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hpkf"></div></div></section>
   </aside>
   </div>
 </div>
@@ -6444,6 +6606,10 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
     <span class="mut" id="syncinfo"></span>
   </div>
   <input type="range" id="scrub" min="0" max="1000" value="0">
+</div>
+<div id="kfzoom" role="dialog" aria-label="Keyframe still, enlarged">
+  <img id="kfzoomimg" alt="Board keyframe still, enlarged">
+  <div class="row"><span id="kfzoomcap"></span><button id="kfzoomgo">Go to this moment</button><button class="secondary" id="kfzoomclose">Close</button></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -6973,7 +7139,7 @@ function renderHoverPanel(){
   if(!s){
     $("hpcard").innerHTML='<p class="mut" style="margin:2px 0">No takes in the current view.</p>';
     $("hpmarks").innerHTML=""; $("hpcritique").textContent="—";
-    $("hptrans").innerHTML=""; return;
+    $("hptrans").innerHTML=""; $("hpkf").innerHTML=""; return;
   }
   if(!HOVER.cache[s.id]) HOVER.cache[s.id]=s;
   const d=HOVER.cache[s.id];
@@ -7001,6 +7167,7 @@ function renderHoverPanel(){
   $("hptrans").innerHTML=(d.transcript&&d.transcript.length)
     ? d.transcript.map((c,i)=>'<div class="chunk" data-i="'+i+'"><span class="t">'+fmt(c.t)+'</span>'+transcriptHtml(c.text)+"</div>").join("")
     : '<p class="mut" style="margin:0">No transcript.</p>';
+  kfFill($("hpkf"), d, ()=>tileVideo(d.id));
 }
 function syncHoverTranscript(){
   // The wall panel's transcript follows the selected tile
@@ -7031,6 +7198,122 @@ function syncHoverTranscript(){
     body.scrollTop=Math.max(0,
       body.scrollTop+(er.top-br.top)-body.clientHeight/2);
 }
+// ---- Keyframes (v78): the stills of the moments a board
+// held the most writing, detected on demand from the
+// downloaded video (keyframes.py, cached server-side). One
+// renderer serves both columns — the wall hover panel's
+// Keyframes section and the zoom view's Keyframes panel:
+// KF maps a video_url to its last known state, KFRENDER
+// lists the columns currently on display so a poll result
+// repaints whichever is showing, and the rAF loop's
+// kfSync() highlights the still nearest the playing
+// video's current time, as the transcript sync does.
+const KF={};
+let KFRENDER=[];
+let KFZOOM={t:0, video:null};
+function kfRegister(el, s, getVideo){
+  KFRENDER=KFRENDER.filter(r=>r.el!==el && r.el.isConnected);
+  KFRENDER.push({el, s, getVideo});
+}
+function kfRefill(){ KFRENDER.slice().forEach(r=>kfFill(r.el, r.s, r.getVideo)); }
+function kfPoll(url){
+  const st=KF[url]; if(!st || st._poll) return; st._poll=true;
+  setTimeout(()=>{ st._poll=false; kfLoad(url); }, 1500);
+}
+function kfLoad(url){
+  fetch("/api/keyframes?video="+encodeURIComponent(url))
+    .then(r=>r.json())
+    .then(j=>{ KF[url]=j; kfRefill(); if(j.state==="running") kfPoll(url); })
+    .catch(()=>{});
+}
+async function kfDetect(url, el, s, getVideo){
+  try{
+    const r=await fetch("/api/keyframes/detect",{method:"POST",
+      headers:{"content-type":"application/json"},
+      body:JSON.stringify({video:url})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.error);
+    KF[url]=j;
+  }catch(err){
+    KF[url]={state:"error", error:String(err.message||err), peaks:[]};
+  }
+  kfFill(el, s, getVideo);
+  if(KF[url].state==="running") kfPoll(url);
+}
+function kfShowZoom(still, t, video){
+  KFZOOM={t, video};
+  $("kfzoomimg").src=still;
+  $("kfzoomcap").textContent="Board at "+fmt(t);
+  $("kfzoom").classList.add("open");
+}
+function kfFill(el, s, getVideo){
+  if(!el) return;
+  kfRegister(el, s, getVideo);
+  if(!s.video_url){
+    el.innerHTML='<p class="mut" style="margin:0">No downloaded video.</p>';
+    delete el.dataset.kfurl; return;
+  }
+  const url=s.video_url;
+  const st=KF[url];
+  if(!st){
+    el.innerHTML='<p class="mut" style="margin:0">Loading…</p>';
+    kfLoad(url); return;
+  }
+  if(st.state==="ready"){
+    el.dataset.kfurl=url;
+    if(!st.peaks.length){
+      el.innerHTML='<p class="mut" style="margin:0">No keyframes found in this take.</p>';
+      return;
+    }
+    el.innerHTML='<div class="kflist">'+st.peaks.map((p,i)=>
+      '<div class="kfstill" data-kfi="'+i+'"><img loading="lazy" src="'+esc(p.still)+'" alt="board at '+fmt(p.t)+'">'
+      +'<span class="kft">'+fmt(p.t)+'</span>'
+      +'<button class="kfexp" title="view this still large">⤢</button></div>').join("")+"</div>";
+    el.querySelectorAll(".kfstill").forEach(d=>{
+      const p=st.peaks[+d.dataset.kfi];
+      d.addEventListener("click",()=>{ const v=getVideo(); if(v) v.currentTime=p.t; });
+      d.querySelector(".kfexp").addEventListener("click",e=>{
+        e.stopPropagation(); kfShowZoom(p.still, p.t, getVideo()); });
+    });
+  } else if(st.state==="running"){
+    el.innerHTML='<p class="mut" style="margin:0">Detecting keyframes… ('+esc(st.stage||"scan")+")</p>";
+  } else if(st.state==="novideo"){
+    el.innerHTML='<p class="mut" style="margin:0">No downloaded video.</p>';
+  } else {
+    el.innerHTML=(st.state==="error"
+        ? '<p class="err" style="margin:0 0 6px">'+esc(st.error||"detection failed")+"</p>" : "")
+      +'<p style="margin:0"><button class="kfdetect">Detect keyframes</button></p>'
+      +'<p class="mut" style="margin:6px 0 0">Finds the moments the board held the most writing, from the downloaded video. Runs once per video.</p>';
+    const b=el.querySelector(".kfdetect");
+    if(b) b.addEventListener("click",()=>kfDetect(url, el, s, getVideo));
+  }
+  if(el.id==="zkf") requestAnimationFrame(layoutPanels);
+}
+function kfSyncInto(el, video){
+  if(!el || !video || !el.dataset.kfurl) return;
+  const st=KF[el.dataset.kfurl];
+  if(!st || st.state!=="ready" || !st.peaks.length) return;
+  const t=video.currentTime; let act=-1;
+  st.peaks.forEach((p,i)=>{ if(p.t<=t) act=i; });
+  const items=el.querySelectorAll(".kfstill");
+  items.forEach((d,i)=>d.classList.toggle("active", i===act));
+  if(act<0) return;
+  const body=el.closest(".panel-body");
+  const d=items[act];
+  if(!d || !body || body.clientHeight===0) return;
+  const br=body.getBoundingClientRect(), er=d.getBoundingClientRect();
+  if(er.top<br.top || er.bottom>br.bottom)
+    body.scrollTop=Math.max(0, body.scrollTop+(er.top-br.top)-body.clientHeight/2);
+}
+function kfSync(){
+  if(zoomId) kfSyncInto($("zkf"), $("zv"));
+  else if(HOVER.id) kfSyncInto($("hpkf"), tileVideo(HOVER.id));
+}
+$("kfzoomclose").addEventListener("click",()=>$("kfzoom").classList.remove("open"));
+$("kfzoom").addEventListener("click",e=>{
+  if(e.target===$("kfzoom")) $("kfzoom").classList.remove("open"); });
+$("kfzoomgo").addEventListener("click",()=>{
+  if(KFZOOM.video) KFZOOM.video.currentTime=KFZOOM.t;
+  $("kfzoom").classList.remove("open"); });
 function syncHoverSelection(){
   const tiles=currentTiles();
   if(!tiles.length){ HOVER.id=null; renderHoverPanel(); return; }
@@ -7698,7 +7981,7 @@ setInterval(()=>{
     if(zv && zv.getAttribute("src")) reconcileWall([zv]); }
   else reconcileWall();
 }, 1000);
-function loop(){ updateMaster(); if(zoomId){ syncZoomTranscript(); syncZBar(); } else { syncHoverTranscript(); } raf=requestAnimationFrame(loop); }
+function loop(){ updateMaster(); if(zoomId){ syncZoomTranscript(); syncZBar(); } else { syncHoverTranscript(); } kfSync(); raf=requestAnimationFrame(loop); }
 function syncZBar(){
   // The zoom position bar lives in the page layout under the video
   // (not as a video overlay), so it never fades or disappears.
@@ -8116,6 +8399,7 @@ function openZoom(id, opts){
   document.querySelectorAll("#ztrans .chunk").forEach(ch=>ch.onclick=()=>{
     $("zv").currentTime=parseFloat(ch.dataset.t); $("zv").play(); });
   renderMarks();
+  kfFill($("zkf"), s, ()=>$("zv"));
   requestAnimationFrame(layoutPanels);
 }
 async function saveZoomGrade(silent){
@@ -8874,9 +9158,11 @@ class Handler(BaseHTTPRequestHandler):
                 ConnectionAbortedError):
             pass  # the browser went away mid-reply; nothing to fix
 
-    def _serve_file(self, path):
+    def _serve_file(self, path, ctype="video/mp4"):
         """Serve a media file with HTTP Range support — video seeking
-        (the wall's scrubbing) does not work without it."""
+        (the wall's scrubbing) does not work without it. v78: the
+        content type is a parameter so the keyframe stills (JPEG)
+        are served through the same path."""
         if not path.exists() or not path.is_file():
             self._send(404, {"error": "file not found"})
             return
@@ -8900,7 +9186,7 @@ class Handler(BaseHTTPRequestHandler):
         # before them lets the caller's error reply stand.
         stream = open(path, "rb")
         self.send_response(status)
-        self.send_header("content-type", "video/mp4")
+        self.send_header("content-type", ctype)
         self.send_header("accept-ranges", "bytes")
         self.send_header("content-length", str(length))
         if status == 206:
@@ -9035,6 +9321,18 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path == "/api/wall/attempts":
             self._send(200, {"attempts": wall_attempts(
                 cfg, (q.get("key") or [""])[0])})
+        elif u.path == "/api/keyframes":
+            self._send(200, kf_status(cfg, (q.get("video") or [""])[0]))
+        elif u.path.startswith("/media/keyframes/"):
+            parts = u.path.split("/")
+            key = parts[3] if len(parts) > 3 else ""
+            name = Path(urllib.parse.unquote(parts[4])).name \
+                if len(parts) > 4 else ""
+            if not re.fullmatch(r"[0-9a-f]{64}", key) or not name:
+                self._send(404, {"error": "not found"})
+            else:
+                self._serve_file(_kf_cache_root(cfg) / key / name,
+                                 "image/jpeg")
         elif u.path == "/api/redownload/status":
             self._send(200, redownload_status())
         elif u.path == "/api/marks":
@@ -9180,7 +9478,11 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         body = self._body()
         cfg = self._cfg()
-        if u.path == "/api/browser-note":
+        if u.path == "/api/keyframes/detect":
+            # v78: start (or report) background keyframe
+            # detection for one downloaded video.
+            self._send(200, kf_start(cfg, body.get("video")))
+        elif u.path == "/api/browser-note":
             # v69: the wall page reports the browser it is
             # running in, once per load, so the Activity log
             # names the browser behind any wall report — the
