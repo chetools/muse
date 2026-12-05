@@ -87,5 +87,3 @@
 [43] Popa, V., Șerban, A. and Popa, C. Some aspects concerning argon production by cryogenic air separation. Progress of Cryogenics and Isotopes Separation, 17(2), 2014 (Fig. 3: concentration profile in the low-pressure column; argon concentration reaching a maximum, the argon belly, at an intermediate height). https://www.energ-en.ro/assets/pdfsc/63e72f894c4a17b2b83c616ffc3fdab6.pdf
 
 [44] European Patent EP 0612554 B1. Gas purification method (BOC Group; layered adsorbent bed in which a first layer preferentially adsorbs water vapour and a second layer preferentially adsorbs carbon dioxide, with twin beds alternating between purification and regeneration), 1998. https://patents.google.com/patent/EP0612554B1/en
-
-The sequence closes here. Each entry above is the source of a claim made in the Theory, Process, Economics or Safety panel, cited at the point of use; any panel can be reopened by its tab or its fragment, and the App panel recomputes the design basis and every variation of it from the model listed in the Code panel.

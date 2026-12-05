@@ -99,15 +99,6 @@
   <p class="subtitle">Cryogenic separation of air into oxygen, nitrogen and crude argon: process description, process flow diagram, balance and cost model, production scale and economics, and safety assessment.</p>
   <p class="status" id="boot-status">Python runtime: loading in the background. The precomputed default run is displayed.</p>
   <progress id="boot-progress" max="100" value="15"></progress>
-  <section id="landing">
-    <h2 id="landing-introduction">Introduction</h2>
-    <p>An air separation unit separates air into oxygen, nitrogen and crude argon by cryogenic distillation, cooling the air to below −170 degrees Celsius for distillation in coupled columns. No chemical reaction takes place. The engineering problem the plant solves is delivering that separation at industrial scale and at product purities of 99 mol percent and above for oxygen and nitrogen, and 90 mol percent for crude argon, continuously.</p>
-    <p>Air separation is the standard route to oxygen and nitrogen at large scale and high purity, and the plant repays study because its design is decided by a small number of quantities that a balance model can compute. The products are gases that are expensive to transport relative to their value, so a plant is sized to its market. Electricity is the largest single operating cost, because the air must be compressed and refrigerated by machinery the plant itself drives. Capital cost rises more slowly than capacity, so the capital cost per tonne of product falls as the plant grows. The Economics panel gives both quantities in full; the outline here is the motivation for the calculation that follows.</p>
-    <p>One hazard governs the design before any other. Oxygen enrichment makes materials that burn slowly, or not at all, in ordinary air burn readily, and a leak or a product stream can create an oxygen-rich atmosphere around equipment that was never intended for it. That single fact decides the materials of construction, the cleaning standard for every part that touches oxygen, and much of the layout. The Safety panel treats the hazard in full, with the codes that govern it; it is stated here because a reader who knows it reads the equipment choices of the Process panel differently.</p>
-    <p>The whole process has five steps. Air is compressed and cooled back toward ordinary temperature against cooling water. Water and carbon dioxide are removed, because both would freeze solid in the cold section. The purified air is cooled far below ordinary temperature in one large heat exchanger, against the cold products leaving the plant, and a part of it is expanded in a turbine to manufacture the refrigeration the process needs. The cold air is distilled in two coupled columns, with a third, smaller column recovering crude argon. The gaseous products leave through the same large heat exchanger, giving up their cold to the incoming air on the way out; the liquid products leave cold, without passing through the main heat exchanger.</p>
-    <p>A first look at the calculation needs nothing beyond this introduction. On the design basis of this page, a feed flow rate of 1000 kmol/h, where kmol/h denotes kilomoles per hour, the model of the App panel gives a contained oxygen production rate (the rate of the oxygen component alone within the oxygen product) of 151.8 t/d, where t/d denotes tonnes per day, a total power of 1582 kW, where kW denotes kilowatts, a specific power of 250.2 kWh/t, where kWh/t denotes kilowatt-hours per tonne of contained oxygen, and a unit cost of 61.8 USD/t in 2018 United States dollars. Open the App panel and change one input: the oxygen recovery, the fraction of the feed oxygen that leaves in the oxygen product, from 0.943 to 0.97. The contained oxygen rate rises to 156.1 t/d and the specific power falls to 243.3 kWh/t, because the same compressor power is divided by a larger product rate. <a href="#app" data-tab-link="app">Open the App panel</a>.</p>
-    <p>The Theory panel follows. The landing has stated what the plant is, why it matters, what it costs in outline and what its governing hazard is; the Theory panel states the five results the page demonstrates and derives each one from the balances and relations the model computes, so that the App panel, when it is reached in depth, is read as a calculation the reader can already interpret.</p>
-  </section>
 </div>
 <div class="wrap">
   <nav class="tabs" id="tabnav">
@@ -152,7 +143,6 @@
       </div>
       <div class="main">
         <h2 id="app-task">Task</h2>
-        <p>The guided first look of the Introduction used only the design basis and one input, the oxygen recovery. This panel is the second pass over the same model, in depth: every input range, the capacity sweep, and the feasibility interpretation are here, and the Theory panel has supplied the balances and relations that the results are read with.</p>
         <p>Size and cost a cryogenic air separation unit for a stated oxygen duty. Set the feed flow rate, the recoveries and purities of the three products, the compressor discharge pressure and efficiency, and the electricity price; the model returns the product rates, the power, the specific power against the reported commercial range of 200 to 260 kWh per tonne of oxygen, the minimum work and second-law efficiency for the product slate, and the unit cost in 2018 United States dollars with all cost allocated to the oxygen product. Two questions organise the exploration: how far the actual specific power stands above the minimum work of separation, and how the unit cost falls with capacity while the specific power does not.</p>
         <h2 id="app-results">Results of the displayed run</h2>
         <p class="note" id="run-label">Precomputed run, computed when this page was built (default inputs).</p>
@@ -163,9 +153,8 @@
         <p class="note">Read the chart as the balance of the Theory section: each product bar is fixed by a recovery and a purity, and the waste bar is what remains. A negative waste component, flagged above the results, means the specified recoveries and purities are jointly infeasible.</p>
         <div class="chart" id="chart-balance"></div>
         <h3 id="app-sweep-chart">Unit cost against capacity</h3>
-        <p class="note">Read the chart as the capital scaling of the Theory section: the specific power is constant along the curve, and the decline of the unit cost is the dilution of the scaled capital cost. Below a contained oxygen capacity of approximately 500 t/d, pressure swing adsorption (a cyclic adsorption separation, treated in the Economics panel) is the competing technology.</p>
+        <p class="note">Read the chart as the capital scaling of the Theory section: the specific power is constant along the curve, and the decline of the unit cost is the dilution of the scaled capital cost. Below a contained oxygen capacity of approximately 500 t/d, pressure swing adsorption is the competing technology (Economics section).</p>
         <div class="chart" id="chart-sweep"></div>
-        <p>The Process panel follows. The App has shown what the balances, power and cost become when the inputs move; the Process panel shows how the plant that produces those numbers is arranged, unit by unit in the order of the diagram, and where each stream changes phase.</p>
       </div>
     </div>
   </section>
@@ -200,7 +189,6 @@
         <p>The MoLab notebook is editable; run all cells once after opening. The pre-run read-only walkthrough is the panel in this tab.</p>
         <p>MoLab link: <a href="@@MOLAB_URL@@">Open the editable notebook on MoLab</a></p>
         <p>Notebook file: <a href="walkthrough_molab.py">walkthrough_molab.py</a> (download; served with this page).</p>
-        <p>The References panel follows. The Code panel has shown how every number on the page is computed; the References panel lists the published source behind each cited fact, relation and datum, so that any claim of the earlier panels can be checked at its source.</p>
       </div>
     </div>
   </section>

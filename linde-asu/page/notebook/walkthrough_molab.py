@@ -135,7 +135,7 @@ def run_model(u):
 
     Returns a dictionary of scalar results and the component table.
     A negative waste component means the specified recoveries and
-    purities are jointly infeasible; the result then has
+    purities are jointly infeasible; the result then carries
     feasible = False and the waste values are reported unclamped.
     """
     f = product_flows(u)
@@ -160,7 +160,7 @@ def run_model(u):
     spec_kwh_t = p_total / (o2_in_products_tpd / 24.0) if o2_in_products_tpd > 0 else float("nan")
     # Minimum work of separation (kW) from the ideal-gas entropy of
     # mixing at the suction temperature: R_GAS times temperature times
-    # the increase, products minus feed, of the mixing sum
+    # the decrease, feed minus products, of the mixing sum
     # sum_i n_i ln(x_i) over all streams (n_i in kmol/h, x_i the mole
     # fraction within its stream). The second-law efficiency is the
     # minimum work divided by the total power.
@@ -178,7 +178,7 @@ def run_model(u):
     # Saturation-temperature estimates (K) from the integrated
     # Clausius-Clapeyron equation anchored at the normal boiling
     # point (N2: 77.4 K, latent heat 5.57 kJ/mol; O2: 90.2 K,
-    # 6.82 kJ/mol [40]), at the compressor discharge pressure for
+    # 6.82 kJ/mol [39]), at the compressor discharge pressure for
     # nitrogen and at the low-pressure column pressure for oxygen.
     def _tsat_cc(t1, p1, p2, dh_kj_mol):
         # 1/T2 = 1/T1 - (R/dH) ln(p2/p1), with R = 8.314e-3 kJ/(mol K)
@@ -330,7 +330,7 @@ def _(mo):
     mo.md(r"""
     ## Step 4: Compressor and total power
 
-    The main air compressor power $P_{MAC}$ (kW), where kW denotes kilowatt, is estimated with the isothermal compression equation: the molar flow rate (kmol/s) multiplied by the universal gas constant $R$ (kJ/(kmol K), where kJ denotes kilojoule and K denotes kelvin), the suction temperature (K) and the natural logarithm of the pressure ratio, divided by the isothermal efficiency. The total plant power adds an auxiliary fraction (cooling water circulation, purification regeneration and product handling) and subtracts the expansion turbine work credit. The specific power is the total power divided by the contained oxygen production rate (t/h), where t denotes tonne.
+    The main air compressor power $P$ (kW), where kW denotes kilowatt, is estimated with the isothermal compression equation: the molar flow rate (kmol/s) multiplied by the universal gas constant $R$ (kJ/(kmol K), where kJ denotes kilojoule and K denotes kelvin), the suction temperature (K) and the natural logarithm of the pressure ratio, divided by the isothermal efficiency. The total plant power adds an auxiliary fraction (cooling water circulation, purification regeneration and product handling) and subtracts the expansion turbine work credit. The specific power is the total power divided by the contained oxygen production rate (t/h), where t denotes tonne.
     """)
     return
 
@@ -352,7 +352,7 @@ def _(mo):
     mo.md(r"""
     ## Step 5: Minimum work, second-law efficiency and saturation temperatures
 
-    The minimum work of separation follows from the ideal-gas entropy of mixing: the gas constant multiplied by the suction temperature and by the increase of the mixing sum, the sum over components of the component flow rate multiplied by the logarithm of its mole fraction, from feed to the product and waste streams. The second-law efficiency is the minimum work divided by the total power. The saturation temperatures are integrated Clausius-Clapeyron estimates anchored at the normal boiling points (Theory section): nitrogen at the compressor discharge pressure and oxygen at the low-pressure column pressure of 130 kPa. The two estimates stand at different pressures, the discharge pressure for nitrogen and the low-pressure column pressure for oxygen; the temperature difference of the main condenser/reboiler itself is evaluated at the two column pressures in the Theory section.
+    The minimum work of separation follows from the ideal-gas entropy of mixing: the gas constant multiplied by the suction temperature and by the increase of the mixing sum, the sum over components of the component flow rate multiplied by the logarithm of its mole fraction, from feed to products. The second-law efficiency is the minimum work divided by the total power. The saturation temperatures are integrated Clausius-Clapeyron estimates anchored at the normal boiling points (Theory section): nitrogen at the compressor discharge pressure and oxygen at the low-pressure column pressure of 130 kPa. The difference between the two estimates is the driving force available to the main condenser/reboiler before mixture effects narrow it.
     """)
     return
 
