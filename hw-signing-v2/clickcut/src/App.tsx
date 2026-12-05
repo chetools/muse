@@ -7,7 +7,6 @@ import {
   useState,
 } from 'react';
 import {
-  ChevronDown,
   Download,
   FolderOpen,
   HelpCircle,
@@ -69,7 +68,6 @@ export function App() {
   const { present } = store;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const playerRef = useRef<PreviewStageHandle | null>(null);
   const scannerWorkerRef = useRef<Worker | null>(null);
@@ -85,9 +83,13 @@ export function App() {
   const [announcement, setAnnouncement] = useState('');
   const [savedBanner, setSavedBanner] = useState<SerializedProjectSession | null>(null);
 
+  // Add Takes button drop-target highlight (drag counter avoids
+  // flicker when the pointer crosses the button's child elements).
+  const [addTakesDropActive, setAddTakesDropActive] = useState(false);
+  const addTakesDragDepthRef = useRef(0);
+
   // Modals
   const [exportOpen, setExportOpen] = useState(false);
-  const [addTakesMenuOpen, setAddTakesMenuOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [calibrationState, setCalibrationState] = useState<{
@@ -278,7 +280,7 @@ export function App() {
     [announce, handleSidecarFile],
   );
 
-  // Folder ingest (Add Takes → Folder…): every file in the folder goes
+  // Folder ingest: every file collected from a dropped folder goes
   // through the same ingest path as a multi-file selection. A folder
   // holding exactly one .clickcut.json project file (the ClickRec
   // output layout) has that file applied on top — markers & order —
@@ -303,15 +305,18 @@ export function App() {
     }
   };
 
-  // Drop ingest: a dropped folder is walked recursively through the
-  // entries API; when that API is unavailable the plain file list is
-  // used, exactly as before.
+  // Drop ingest: the drop adapts to what it carries — dropped files
+  // load as files, and a dropped folder is walked recursively through
+  // the entries API and routed through the folder ingest above, so
+  // its single .clickcut.json project file is applied exactly as the
+  // removed Folder… picker route applied it. When the entries API is
+  // unavailable the plain file list is used, exactly as before.
   const handleDrop = async (dataTransfer: DataTransfer) => {
     const collected = await collectDroppedFiles(
       dataTransfer as unknown as DataTransferLike,
     ).catch(() => null);
     if (collected && collected.length > 0) {
-      ingestFiles(collected);
+      await handleFolderFiles(collected);
     } else if (dataTransfer.files.length > 0) {
       ingestFiles(dataTransfer.files);
     }
@@ -406,8 +411,8 @@ export function App() {
       const target = e.target as HTMLElement | null;
       const hasOpenDialog = Boolean(document.querySelector('dialog[open]'));
 
-      // Delete / Backspace removes the selected pin — the same pin
-      // the Delete Pin button removes. It is decided before the
+      // Delete / Backspace / D removes the selected pin — the same
+      // pin the Delete Pin button removes. It is decided before the
       // general editable-target guard below: that guard keeps Space
       // and letter keys out of form controls, but Delete must work
       // from any non-text context (a focused slider included) and
@@ -416,6 +421,7 @@ export function App() {
       if (
         shouldDeleteSelectedMarker({
           key: e.key,
+          hasModifier: e.ctrlKey || e.metaKey || e.altKey,
           target,
           dialogOpen: hasOpenDialog,
           hasActiveTake: Boolean(activeTake),
@@ -525,21 +531,6 @@ export function App() {
         }}
       />
       <input
-        ref={(el) => {
-          folderInputRef.current = el;
-          // React has no typed prop for directory selection; the
-          // attribute is what switches the picker to folder mode.
-          el?.setAttribute('webkitdirectory', '');
-        }}
-        type="file"
-        className="hidden"
-        aria-label="Open a folder of takes"
-        onChange={(e) => {
-          if (e.target.files) void handleFolderFiles(e.target.files);
-          e.target.value = '';
-        }}
-      />
-      <input
         ref={jsonInputRef}
         type="file"
         accept=".json,.clickcut.json,application/json"
@@ -568,70 +559,47 @@ export function App() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* The one loading entry point: the main button opens the
-              file picker; the chevron menu offers Files… / Folder…. */}
-          <div className="relative">
-            <div className="flex items-stretch">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-l-lg border border-[#343d4b] bg-[#181c23] px-3 text-xs font-medium text-[#eef2f6] hover:border-[#f59e0b]/70"
-              >
-                <FolderOpen className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
-                <span>Add Takes</span>
-              </button>
-              <button
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={addTakesMenuOpen}
-                aria-label="More ways to add takes"
-                onClick={() => setAddTakesMenuOpen((open) => !open)}
-                className="inline-flex min-h-8 items-center rounded-r-lg border border-l-0 border-[#343d4b] bg-[#181c23] px-1.5 text-[#eef2f6] hover:border-[#f59e0b]/70"
-              >
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-            {addTakesMenuOpen && (
-              <>
-                <button
-                  type="button"
-                  aria-hidden="true"
-                  tabIndex={-1}
-                  className="fixed inset-0 z-20 cursor-default"
-                  onClick={() => setAddTakesMenuOpen(false)}
-                />
-                <div
-                  role="menu"
-                  aria-label="Add takes"
-                  className="absolute left-0 top-full z-30 mt-1 min-w-44 rounded-lg border border-[#343d4b] bg-[#181c23] p-1 shadow-xl"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAddTakesMenuOpen(false);
-                      fileInputRef.current?.click();
-                    }}
-                    className="flex min-h-8 w-full items-center rounded-md px-2.5 text-left text-xs font-medium text-[#eef2f6] hover:bg-[#222732]"
-                  >
-                    Files…
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    title="Add every take in a folder (for example a ClickRec recordings folder)"
-                    onClick={() => {
-                      setAddTakesMenuOpen(false);
-                      folderInputRef.current?.click();
-                    }}
-                    className="flex min-h-8 w-full items-center rounded-md px-2.5 text-left text-xs font-medium text-[#eef2f6] hover:bg-[#222732]"
-                  >
-                    Folder…
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+          {/* The one loading entry point, and it adapts by itself:
+              clicking opens the multi-file picker, and the button is
+              a drop target — dropped files load as files, a dropped
+              folder is walked recursively (see handleDrop). */}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            onDragEnter={(e) => {
+              e.preventDefault();
+              addTakesDragDepthRef.current += 1;
+              setAddTakesDropActive(true);
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            }}
+            onDragLeave={() => {
+              addTakesDragDepthRef.current -= 1;
+              if (addTakesDragDepthRef.current <= 0) {
+                addTakesDragDepthRef.current = 0;
+                setAddTakesDropActive(false);
+              }
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              addTakesDragDepthRef.current = 0;
+              setAddTakesDropActive(false);
+              setIsDraggingFiles(false);
+              void handleDrop(e.dataTransfer);
+            }}
+            title="Add Takes — select files, or drop files or a folder"
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border bg-[#181c23] px-3 text-xs font-medium text-[#eef2f6] ${
+              addTakesDropActive
+                ? 'border-dashed border-[#f59e0b]'
+                : 'border-[#343d4b] hover:border-[#f59e0b]/70'
+            }`}
+          >
+            <FolderOpen className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
+            <span>Add Takes</span>
+          </button>
 
           <button
             type="button"

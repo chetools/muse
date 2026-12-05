@@ -291,7 +291,7 @@ export function TakesBin({
       <div className="studio-scroll min-h-0 flex-1 overflow-y-auto p-3">
         {takes.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[#2d3542] px-4 py-8 text-center text-xs text-[#9aa7b8]">
-            No OBS clips loaded yet.
+            Add Takes — select files, or drop files or a folder.
           </div>
         ) : (
           <DndContext

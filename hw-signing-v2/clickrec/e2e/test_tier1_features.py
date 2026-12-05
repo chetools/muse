@@ -354,10 +354,9 @@ class TestTier1Features(ClickRecTestCase):
         self.open_studio()
         S.first_visible(self.page, S.STORAGE_FOLDER_BUTTON, description="Choose storage folder button")
         S.first_visible(self.page, S.STORAGE_TIER_INDICATOR, description="Active storage tier indicator")
-        folder_name = S.first_visible(
-            self.page, S.RECORDINGS_FOLDER_NAME, description="Recordings folder setting"
-        )
-        self.assertIn("No folder chosen", folder_name.inner_text())
+        # The folder-name display field was eliminated (Best Take fork):
+        # only the button, the storage-tier line, and the hint remain.
+        self.assertEqual(self.page.get_by_test_id("recordings-folder-name").count(), 0)
         self.assertNoUncaughtPageErrors()
 
     def test_t1_c6_live_audio_waveform(self) -> None:

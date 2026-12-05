@@ -142,14 +142,6 @@ AUDIO_WAVEFORM: list[tuple[str, CandidateFactory]] = [
     ("role=img(/waveform/i)", lambda p: p.get_by_role("img", name=re.compile(r"waveform", re.I))),
 ]
 
-RECORDINGS_FOLDER_NAME: list[tuple[str, CandidateFactory]] = [
-    ("testid=recordings-folder-name", lambda p: p.get_by_test_id("recordings-folder-name")),
-    ("text(/no folder chosen|folder:/i)", lambda p: p.get_by_text(re.compile(r"no folder chosen|folder:", re.I))),
-]
-
-
-
-
 
 # ---------------------------------------------------------------------------
 # A6–A7: PiP Presets & Freeform Layout

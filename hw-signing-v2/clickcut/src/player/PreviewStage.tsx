@@ -484,7 +484,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
           {!activeTake ? (
             <div className="px-6 py-10 text-center">
               <p className="text-sm font-medium text-[#9aa7b8]">
-                Drop local OBS recordings (.mp4 / .mkv) or load the synthetic demo takes to begin.
+                Add Takes — select files, or drop files or a folder. (Or load the synthetic demo takes to begin.)
               </p>
             </div>
           ) : usingWebCodecsFallback ? (

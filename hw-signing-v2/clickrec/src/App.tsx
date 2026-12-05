@@ -18,10 +18,6 @@ import {
   applyMicSelection,
   buildStreamAfterAudioInit,
 } from './audio/audioReadiness';
-import {
-  NoSignalTracker,
-  peakDeviationFromTimeDomain,
-} from './audio/noSignal';
 import { TriggerFsm } from './core/triggerFsm';
 import { calibrateFromPcm } from './dsp/realtimeClicker';
 import { PipCompositor } from './video/compositor';
@@ -135,9 +131,6 @@ function DesktopStudio() {
   const chimeRef = useRef(false);
   const [phoneMixEnabled, setPhoneMixEnabled] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
-  const [noSignalWarning, setNoSignalWarning] = useState(false);
-  const noSignalTrackerRef = useRef<NoSignalTracker | null>(null);
-  const noSignalBufferRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const [fsmNote, setFsmNote] = useState<string | null>(null);
   const [cutoffHz, setCutoffHz] = useState(5000);
   const [sensitivity, setSensitivity] = useState(0.5);
@@ -291,47 +284,6 @@ function DesktopStudio() {
     },
     [getAudio],
   );
-
-  // ----- No-signal microphone warning -----
-  // While the engine is live, sample the recording-mix analyser four
-  // times a second; ~3 s of continuous near-zero signal raises the
-  // warning shown beside the microphone selector (some Windows device
-  // entries acquire but stay silent — see audio/noSignal.ts).
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const analyser = audioReadyRef.current
-        ? (audioRef.current?.getRecordingAnalyser() ?? null)
-        : null;
-      if (!analyser) {
-        noSignalTrackerRef.current?.reset();
-        setNoSignalWarning((prev) => (prev ? false : prev));
-        return;
-      }
-      if (!noSignalTrackerRef.current) {
-        noSignalTrackerRef.current = new NoSignalTracker();
-      }
-      const buffer =
-        noSignalBufferRef.current &&
-        noSignalBufferRef.current.length === analyser.fftSize
-          ? noSignalBufferRef.current
-          : (noSignalBufferRef.current = new Uint8Array(
-              new ArrayBuffer(analyser.fftSize),
-            ));
-      analyser.getByteTimeDomainData(buffer);
-      const warned = noSignalTrackerRef.current.update(
-        peakDeviationFromTimeDomain(buffer),
-        performance.now(),
-      );
-      setNoSignalWarning((prev) => (prev === warned ? prev : warned));
-    }, 250);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // A device change restarts the silence measurement from zero.
-  useEffect(() => {
-    noSignalTrackerRef.current?.reset();
-    setNoSignalWarning(false);
-  }, [micDeviceId]);
 
   // ----- Studio bootstrap -----
   useEffect(() => {
@@ -1095,7 +1047,6 @@ function DesktopStudio() {
             onPhoneMixChange={handlePhoneMixChange}
             onCalibrate={() => setCalibModalOpen(true)}
             audioError={audioError}
-            noSignalWarning={noSignalWarning}
             fsmNote={fsmNote}
           />
         </div>

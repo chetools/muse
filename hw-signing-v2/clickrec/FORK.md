@@ -72,3 +72,20 @@ Fork changes after the initial copy:
   Start Recording initialises audio with the selected microphone
   before building the recording stream, refusing to start — with
   the reason shown — when the microphone cannot be opened.
+
+- 2026-12-05, no-signal microphone warning removed (the warning
+  described earlier in this file): the user found it unnecessary. The warning UI in
+  `src/components/ClickerPanel.tsx`, the analyser-sampling interval
+  and tracker wiring in `src/App.tsx`, and `src/audio/noSignal.ts`
+  with its tests are deleted outright; no dead code remains. The
+  audio initialisation fixes are unchanged.
+
+- 2026-12-05, folder-name display field eliminated
+  (`src/components/RecordingPanel.tsx`): at the user's direction
+  the read-only field beside the "Choose folder…" button — the
+  field that showed the chosen folder's name, added in the
+  path-selection entry above — is removed. The button (including
+  its Reconnect state), the "Storage: …" line, and the
+  create-the-folder-first hint remain; the `directoryName` state
+  still drives the reconnect prompt. The e2e storage test now
+  asserts the field's absence instead of its empty-state text.

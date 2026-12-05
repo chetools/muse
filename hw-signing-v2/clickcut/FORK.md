@@ -88,3 +88,32 @@ Fork changes after the initial copy:
   list when that API is unavailable. File classification for all
   ingest paths lives in the shared, unit-tested
   `partitionIngestFiles` helper.
+
+- 2026-12-05, Add Takes adapts automatically (`src/App.tsx`,
+  `src/components/TakesBin.tsx`, `src/player/PreviewStage.tsx`):
+  the split control from the streamlined-loading entry above is
+  gone — the Files…/Folder… menu and the `webkitdirectory` folder
+  input are removed, and with them the native folder-dialog route:
+  a folder is now loaded by dropping it. One "Add Takes" button
+  remains: clicking opens the multi-file picker, and the button is
+  itself a drop target with the app's dashed-amber drag highlight
+  (the window-wide drop keeps working as before). Entries-walk drop
+  results now route through the folder ingest, so a dropped
+  folder's single `.clickcut.json` project file is applied (markers
+  & order) exactly as the removed Folder… route applied it. The
+  empty-state wording in the TAKES panel and the preview stage now
+  reads plainly: "Add Takes — select files, or drop files or a
+  folder."
+
+- 2026-12-05, D deletes the selected pin
+  (`src/core/keyboardShortcuts.ts`, wiring in `src/App.tsx`, help
+  in `src/components/ShortcutsModal.tsx`): D joins Delete/Backspace
+  in the same unit-tested decision helper — same target (the pin
+  the Delete Pin button removes) and same guards (inert in
+  text-entry contexts and behind an open dialog) — with one extra
+  guard: D does not fire while Ctrl/Meta/Alt is held, so browser
+  chords keep their native meaning. D was verified unassigned
+  elsewhere first (the letter bindings in use are J/K/L shuttle,
+  M marker, T trim toggle, and Cmd/Ctrl+Z). M still places a
+  marker, unchanged, and the shortcuts help now lists both
+  "Delete / Backspace / D" and M.
