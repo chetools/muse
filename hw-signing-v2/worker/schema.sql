@@ -42,9 +42,8 @@ CREATE TABLE IF NOT EXISTS packages (
 -- critique, result_json and push_json are nulled. chromaprint is
 -- the base64 of the raw fingerprint bytes (little-endian uint32
 -- per item), or NULL when the page did not send one; it is used
--- only for the signed bundle's chromaprint_sha256 (dedup, since
--- 2.9.0, is by package, audio SHA-256, transcript SHA-256 and
--- run_id together; see the jobs_one_per_recording index below). The transcript text is kept at
+-- only for the signed bundle's chromaprint_sha256 (dedup is by
+-- exact audio SHA-256 only). The transcript text is kept at
 -- grading for the graded job's 180 days, alongside
 -- transcript_sha256, and is removed only on expiry. run_id
 -- (2.9.0) is the page's per-transcription run identifier, or the
@@ -101,14 +100,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_per_recording
   ON jobs (pkg, audio_sha256, transcript_sha256, run_id)
   WHERE status <> 'expired';
 
--- Spent proof-of-work records (created 2.9.0 for the single-shot
--- token; since 2.10.0 the only proof is the per-chunk chain):
--- one row per created job, keyed by the chain's binding-link
--- digest, so the insert that records a spend is the atomic
--- replay check and a chain is single-use. A chain has no bucket:
--- the bucket column is a legacy of the 2.9.0 token, chains store
--- a sentinel value in it, and spent rows are retired by the
--- sweep's age rule.
+-- Spent proof-of-work tokens (2.9.0): one row per created job's
+-- token, keyed by the proof hash itself, so the insert that
+-- records a token is the atomic replay check. bucket is the
+-- token's 30-minute bucket number; rows are swept once their
+-- bucket is older than the previous bucket.
 CREATE TABLE IF NOT EXISTS spent_tokens (
   token_key TEXT PRIMARY KEY,
   bucket INTEGER,

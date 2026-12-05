@@ -478,6 +478,24 @@ check("trial 5/5 moves to trialled", r.status === 200 && r.body.status === "tria
 r = await call(pkgPath, { body: { status: "open" }, token: ADMIN });
 check("trialled moves to open", r.status === 200 && r.body.status === "open");
 
+// Homework description route (2.12.0): student-facing, no token;
+// the link's content hash binds the request. Only the Homework
+// description section is returned — never the lecture portions
+// or the grading basis.
+r = await call("/package/homework", { body: { pkg: "test-package v1", pkg_content_sha256: pkgHash1 } });
+check("homework: open package returns only its homework description",
+  r.status === 200 && r.body.pkg === "test-package v1" &&
+  r.body.homework === "Explain the thing, part 1 only." &&
+  !("text" in r.body) &&
+  !JSON.stringify(r.body).includes("Lecture words") &&
+  !JSON.stringify(r.body).includes("Grading basis"));
+r = await call("/package/homework", { body: { pkg: "test-package v1", pkg_content_sha256: pkgHash2 } });
+check("homework: hash mismatch refused", r.status === 400);
+r = await call("/package/homework", { body: { pkg: "no-such v1", pkg_content_sha256: pkgHash1 } });
+check("homework: unknown package refused", r.status === 404);
+r = await call("/package/homework", { body: { pkg: "test-package v1" } });
+check("homework: missing hash refused", r.status === 400);
+
 // Override path and closing (on v2)
 const pkg2Path = "/admin/packages/" + encodeURIComponent("test-package v2") + "/status";
 r = await call(pkg2Path, { body: { status: "trialled", trial: { completeness: 4, accuracy: 5 }, override_reason: "HW requires a derivation beyond the lecture" }, token: ADMIN });
@@ -491,11 +509,27 @@ check("open cannot jump to retired", r.status === 409);
 r = await call(pkg2Path, { body: { status: "closed" }, token: ADMIN });
 check("open moves to closed", r.status === 200 && r.body.status === "closed");
 
+r = await call("/package/homework", { body: { pkg: "test-package v2", pkg_content_sha256: pkgHash2 } });
+check("homework: closed package refused", r.status === 409);
+
 // draft -> retired directly (throwaway package)
 r = await call("/admin/packages", { body: { pkg_name: "throwaway", text: "draft text" }, token: ADMIN });
 check("throwaway draft created", r.status === 200);
 r = await call("/admin/packages/" + encodeURIComponent("throwaway v1") + "/status", { body: { status: "retired" }, token: ADMIN });
 check("draft moves directly to retired", r.status === 200 && r.body.status === "retired");
+
+// A package with no Homework description section fails closed.
+r = await call("/admin/packages", { body: { pkg_name: "no-homework-section", text: "plain text, no sections" }, token: ADMIN });
+check("no-section package created", r.status === 200);
+const nhHash = r.body.content_sha256;
+const nhPath = "/admin/packages/" + encodeURIComponent("no-homework-section v1") + "/status";
+r = await call(nhPath, { body: { status: "trialled", trial: { completeness: 5, accuracy: 5 } }, token: ADMIN });
+check("no-section package trialled", r.status === 200);
+r = await call(nhPath, { body: { status: "open" }, token: ADMIN });
+check("no-section package opened", r.status === 200);
+r = await call("/package/homework", { body: { pkg: "no-homework-section v1", pkg_content_sha256: nhHash } });
+check("homework: package with no homework section refused, nothing returned",
+  r.status === 422 && !("homework" in r.body) && !("text" in r.body));
 
 // ------------------------------------------------------- youtube check
 const ytOk = await call("/youtube-check", { body: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } });
@@ -1142,7 +1176,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.11.0", r.status === 200 && r.body.version === "2.11.0");
+check("health: version is 2.12.0", r.status === 200 && r.body.version === "2.12.0");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&

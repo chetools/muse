@@ -1,4 +1,4 @@
-# Teacher audit app — Best Take (audit app v77)
+# Teacher audit app — HW Signing v2 (audit app v75)
 
 **v75 (2026-11-28).** The Section 2 "How this
 works" text is rewritten shorter, set in a responsive
@@ -408,9 +408,7 @@ displays, both follow the per-block comparison
 (`compare_fingerprints_blockwise`): the displayed
 similarity is the median block similarity, the quantity
 the verdict rule compares against its 0.90 minimum (the
-rule also requires 90% of blocks at or above 0.85).
-(Superseded in v70: the verdict rule is removed and the
-similarity is display only; see the v70 entry above.) The
+rule also requires 90% of blocks at or above 0.85). The
 global `compare_fingerprints` comparison no longer takes
 part in the cross-check (the function remains for other
 callers). (4) There is no audio ZIP form:
@@ -498,9 +496,7 @@ pass nor a flag. The dashboard's integrity cell shows the
 similarity: “YouTube similarity 0.9851” on a pass, “YouTube
 FLAGGED · similarity …” on a flag. The check schema rises to
 3, so stored checks are re-done under the new meanings.
-Everything else is as in v58, below. (Superseded in v70: no
-similarity passes or flags, and the cell shows the value only;
-see the v70 entry above.)
+Everything else is as in v58, below.
 
 **v58 (2026-11-26).** The audit app is developed only as a
 standalone portable install on the teacher's computer; no
@@ -586,9 +582,7 @@ Canvas: it downloads submissions and never writes to Canvas.
 
 **Audit v2 (2026-11-08, revised the same day).** The audit is
 integrity-first for every submission: signing-receipt verification,
-audio and transcript fingerprints, the grader's prompt-injection
-flags (the app's own transcript scan was removed in v70; the app
-displays the grader's flags) and
+audio and transcript fingerprints, the prompt-injection scan and
 the acoustic YouTube cross-check — no numbers are re-derived.
 When integrity is clean, the student's grade stands — grading is holistic
 (no key points, no connections, no checklist, no weights; see
@@ -599,8 +593,7 @@ second sample of the same grading process, not an independent
 standard, so the design does not use one — no grade bands, no
 re-grade sample. Any case the teacher wants to decide — an injection
 flag, a YouTube flag, an appeal, or a case they simply choose to
-look at — is decided by the teacher (a YouTube similarity is
-never such a case by itself: it is display only since v70): watch the video and read the
+look at — is decided by the teacher: watch the video and read the
 transcript on the video wall (web app) and enter the grade there or
 in the dashboard's Final grade column. An entered grade is the
 grade of record.
@@ -679,9 +672,9 @@ python3 audit.py --config config.json cleanup --confirm
   portfolio video is the same recording as the submitted one.
   It compares the package's submitted Chromaprint fingerprint
   against the video's per 30-second block, each block at its
-  own best offset, and reports the median block similarity.
-  The similarity is display only (v70): no value passes or
-  flags, and it has no effect on the grade.
+  own best offset; it passes when the median block similarity
+  is at least 0.90 and at least 90% of blocks reach 0.85, and
+  the similarity it reports is that median block similarity.
   No duration diagnostics are recorded. A byte hash cannot do
   this — YouTube transcodes every upload — but the fingerprint
   is built from the spectrogram and survives transcoding. No
@@ -691,13 +684,12 @@ python3 audit.py --config config.json cleanup --confirm
   or flagging. In the web app it runs inside Run integrity
   checks once the video has been downloaded, and the integrity
   cell shows the similarity.
-  Separately, `check_package` reports the grader's injection
-  flags, carried in the package's verification section, as
-  `injection_matches` / `injection_suspected`; the app does not
-  scan the transcript itself (its former `scan_injection` was
-  removed from the check path in v70 and remains only as
-  documentation of the pattern names the grader's flags use);
-  a flagged case is likewise the teacher's to decide.
+  Separately, `check_package` scans the submitted transcript for
+  instruction-like text (demands to ignore instructions, demands for
+  full marks, an embedded fake result block, and similar;
+  `scan_injection`), and reports `injection_matches` /
+  `injection_suspected`; a flagged case is likewise the teacher's
+  to decide.
 - `cleanup` — deletes downloads (the whole package folder,
   `package.zip` included), coded exports, segments, reference
   transcripts, the mapping, and the watermark. Requires
@@ -747,16 +739,15 @@ are rejected; a v1 two-file attempt does not qualify; coded
 exports contain no YouTube link and no verification data, with
 unique codes not in submission order; download watermarking keyed
 by the ZIP SHA-256; the absence of the removed listening check;
-the YouTube acoustic cross-check (the reported similarity is
-the median block similarity: a same-recording fingerprint
-measures near 1, a different recording measures low, no
-fingerprint comparison and a missing video each measure
-nothing — the value is display only since v70 and no result
-passes or flags — an
+the YouTube acoustic cross-check (same fingerprint passes
+under the per-block rule with the reported similarity equal
+to the median block similarity, a different fingerprint
+flags, no fingerprint comparison is neither a pass nor a
+flag, a missing video is neither a pass nor a flag, an
 audio-form package is reported as not in the current
 format, no duration diagnostics are stored, and — through
-the real ffmpeg — an AAC-transcoded copy of a take measures
-near 1 while a different take measures low); the absence of any binding
+the real ffmpeg — an AAC-transcoded copy of a take passes
+while a different take flags); the absence of any binding
 check (a legacy bound bundle verifies with its video hash
 ignored and no binding request is made), of `youtube_id_ok`
 and `grades_match`, of the WAV-repair retry and of the

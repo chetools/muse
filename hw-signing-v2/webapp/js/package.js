@@ -148,7 +148,7 @@ export function assemblePackage(input) {
 
   return '<!DOCTYPE html>\n' +
     '<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
-    '<title>Best Take — submission package</title>\n</head>\n<body>\n' +
+    '<title>Submission package</title>\n</head>\n<body>\n' +
     '<section id="summary">\n<h1>Summary</h1>\n' +
     '<p>YouTube: ' + linkHtml + '</p>\n' +
     '<p>Grades: ' + grades + '</p>\n</section>\n' +
