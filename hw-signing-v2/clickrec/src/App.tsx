@@ -46,24 +46,25 @@ import { RecordingPanel, type ClickCutExportInfo } from './components/RecordingP
 import { AudioWaveform } from './components/AudioWaveform';
 import { ClassroomFeedbackHud } from './components/ClassroomFeedbackHud';
 import { PhoneCameraView } from './components/PhoneCameraView';
-import { CutExportPanel, type CutTakeData } from './cutexport/CutExportPanel';
+import { CutExportPanel } from './cutexport/CutExportPanel';
+import type { PanelTake } from './cutexport/panelModel';
 import { assessFolderGate } from './combined/folderGate';
 import {
   checkFormatLock,
   createProjectManifest,
-  parseManifest,
-  readTextFile,
-  serializeManifest,
+  loadProject,
+  rebuildProjectFromScan,
+  saveProject,
   writeFileAtomic,
-  MANIFEST_FILENAME,
   type ProjectFormat,
   type ProjectManifest,
 } from './combined/project';
+import { countCuts, deleteTakeImpact, removeTakeSegments } from './combined/editState';
+import { fingerprint, matchFilesToTakes } from './combined/identity';
 import { closedFileFor, intermediateFileFor } from './combined/lifecycle';
 import { closeTakeInStore, recoverOrphansInStore, registerIntermediateTake, type CloseFn } from './combined/closeTake';
-import { closeIntermediateToMp4 } from './combined/transcode';
+import { closeIntermediateToMp4, probeDurationSec, readEmbeddedTakeId } from './combined/transcode';
 import { FsProjectStore } from './combined/fsProjectStore';
-import { buildBundle, openBundle } from './combined/bundle';
 import { newStableId } from './combined/project';
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -171,9 +172,17 @@ function DesktopStudio() {
   const [recordError, setRecordError] = useState<string | null>(null);
   // ----- Combined Best Take app (Record / Cut & Export) -----
   const [activePanel, setActivePanel] = useState<'record' | 'cutexport'>('record');
-  const [cutTake, setCutTake] = useState<CutTakeData | null>(null);
+  const [panelTakes, setPanelTakes] = useState<PanelTake[]>([]);
   const [projectNotice, setProjectNotice] = useState<string | null>(null);
-  const [bundleNote, setBundleNote] = useState<string | null>(null);
+  const [projectSummary, setProjectSummary] = useState<{
+    folderName: string;
+    lastSaved: number;
+    takeCount: number;
+    cutCount: number;
+  } | null>(null);
+  const [existingExportNames, setExistingExportNames] = useState<string[]>([]);
+  const [projectKey, setProjectKey] = useState<string>('none');
+  const panelUrlsRef = useRef<string[]>([]);
   const [recoveredTakes, setRecoveredTakes] = useState<Array<{ id: string; closedFile: string }>>([]);
   const projectRef = useRef<ProjectManifest | null>(null);
   const projectFolderNameRef = useRef<string | null>(null);
@@ -607,27 +616,22 @@ function DesktopStudio() {
     const store = projectStore();
     if (!store) return null;
     if (projectRef.current) return projectRef.current;
-    const existing = await readTextFile(store, MANIFEST_FILENAME);
-    if (existing) {
-      try {
-        projectRef.current = parseManifest(existing);
-        projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
-        return projectRef.current;
-      } catch {
-        // Fall through and start a fresh manifest; the unreadable file
-        // is left in place under its own name.
-      }
+    const loaded = await loadProject(store);
+    if (loaded) {
+      projectRef.current = loaded.manifest;
+      projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
+      return projectRef.current;
     }
     const manifest = createProjectManifest('Best Take Project', currentProjectFormat());
     projectRef.current = manifest;
     projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
-    await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(manifest));
-    return manifest;
+    projectRef.current = await saveProject(store, manifest);
+    return projectRef.current;
   }, [projectStore, currentProjectFormat]);
 
-  const mediabunnyClose: CloseFn = useCallback(async (bytes, expectedDurationSec) => {
+  const mediabunnyClose: CloseFn = useCallback(async (bytes, expectedDurationSec, takeId) => {
     const blob = new Blob([bytes as BlobPart], { type: 'video/webm' });
-    const result = await closeIntermediateToMp4(blob, expectedDurationSec);
+    const result = await closeIntermediateToMp4(blob, expectedDurationSec, takeId);
     return {
       mp4Bytes: new Uint8Array(await result.mp4.arrayBuffer()),
       durationSec: result.durationSec,
@@ -652,6 +656,7 @@ function DesktopStudio() {
       if (problems.length > 0) {
         setProjectNotice((prev) => [prev, ...problems].filter(Boolean).join(' '));
       }
+      await syncProjectFromFolder();
     } catch {
       // Recovery is best-effort at launch; the files remain on disk for
       // the next launch's scan.
@@ -672,70 +677,342 @@ function DesktopStudio() {
           ...projectRef.current,
           takes: projectRef.current.takes.filter((t) => t.id !== id),
         };
-        await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(projectRef.current)).catch(() => {});
+        await saveProject(store, projectRef.current).catch(() => {});
       }
     }
     setRecoveredTakes((prev) => prev.filter((t) => t.id !== id));
   }, [projectStore]);
 
-  const handleSaveBundle = useCallback(async () => {
-    const store = projectStore();
-    if (!store) {
-      setBundleNote('Choose a recordings folder first: the bundle is built from the project folder.');
-      return;
-    }
-    const names = (await store.listFiles()).filter(
-      (n) => !n.endsWith('.tmp') && !n.endsWith('.partial.webm'),
-    );
-    const files = [];
-    for (const name of names) {
-      const bytes = await store.readFile(name);
-      if (bytes) files.push({ name, bytes });
-    }
-    if (files.length === 0) {
-      setBundleNote('The project folder is empty; there is nothing to bundle yet.');
-      return;
-    }
-    const zip = buildBundle(files);
-    const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'best-take-project-bundle.zip';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setBundleNote(`Bundle saved with ${files.length} file(s); its manifest lists each file's size and checksum for verification on the other laptop.`);
-  }, [projectStore]);
+  // ----- Folder sync: load, reconcile, summarise -----
 
-  const handleOpenBundle = useCallback(async (file: File) => {
+  const buildPanelTakes = useCallback(
+    async (manifest: ProjectManifest, store: FsProjectStore): Promise<PanelTake[]> => {
+      for (const url of panelUrlsRef.current) URL.revokeObjectURL(url);
+      panelUrlsRef.current = [];
+      const present = new Set(await store.listFiles());
+      const takes: PanelTake[] = [];
+      manifest.takes.forEach((take, i) => {
+        takes.push({
+          id: take.id,
+          title: `Take ${i + 1}`,
+          videoUrl: null,
+          videoBlob: null,
+          durationSec: take.durationSec,
+          markers: (take.markers ?? []).map((m) => ({ id: m.id, timeSec: m.timeSec, source: m.source })),
+          missing: take.status !== 'intermediate' && !present.has(take.closedFile),
+          closedFileName: take.closedFile,
+        });
+      });
+      for (const pt of takes) {
+        if (pt.missing) continue;
+        const bytes = await store.readFile(pt.closedFileName);
+        if (bytes) {
+          const blob = new Blob([bytes as BlobPart], { type: 'video/mp4' });
+          pt.videoBlob = blob;
+          pt.videoUrl = URL.createObjectURL(blob);
+          panelUrlsRef.current.push(pt.videoUrl);
+        } else {
+          pt.missing = true;
+        }
+      }
+      return takes;
+    },
+    [],
+  );
+
+  const exportsStore = useCallback(async (): Promise<FsProjectStore | null> => {
+    const root = sinkRef.current?.getDirectoryHandle();
+    if (!root) return null;
+    const dir = await root.getDirectoryHandle('Exports', { create: true });
+    return new FsProjectStore(dir);
+  }, []);
+
+  const refreshExportNames = useCallback(async () => {
+    const st = await exportsStore().catch(() => null);
+    if (st) setExistingExportNames(await st.listFiles());
+  }, [exportsStore]);
+
+  const handleExportToFolder = useCallback(
+    async (blob: Blob, filename: string): Promise<string> => {
+      const st = await exportsStore();
+      if (!st) throw new Error('No homework folder is open, so the finished video could not be saved.');
+      await writeFileAtomic(st, filename, new Uint8Array(await blob.arrayBuffer()));
+      await refreshExportNames();
+      return `the Exports folder inside \u201C${sinkRef.current?.getDirectoryName() ?? 'your homework folder'}\u201D`;
+    },
+    [exportsStore, refreshExportNames],
+  );
+
+  /**
+   * Loads the project from the granted folder: backup fallback when the
+   * project file is unreadable, a rebuild from the folder's recordings
+   * when both copies are unusable, identity reconciliation for files
+   * renamed outside the app, and the open summary (folder, last saved,
+   * takes, cuts) that is the student's completeness check after a copy.
+   */
+  const syncProjectFromFolder = useCallback(async () => {
     const store = projectStore();
-    if (!store) {
-      setBundleNote('Choose the recordings folder on this laptop first, then open the bundle into it.');
-      return;
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const { files, problems } = openBundle(bytes);
-    if (problems.length > 0) {
-      setBundleNote(
-        `Bundle not restored: ${problems.map((pr) => `${pr.name} — ${pr.reason}`).join('; ')}`,
-      );
-      return;
-    }
-    for (const [name, content] of files) {
-      await writeFileAtomic(store, name, content);
-    }
-    const manifestText = await readTextFile(store, MANIFEST_FILENAME);
-    if (manifestText) {
-      try {
-        projectRef.current = parseManifest(manifestText);
-      } catch {
-        // The manifest bytes are restored regardless; parsing is retried
-        // on the next ensureProject.
+    if (!store) return;
+    const notices: string[] = [];
+    let manifest: ProjectManifest;
+    const loaded = await loadProject(store);
+    if (loaded) {
+      manifest = loaded.manifest;
+      if (loaded.recoveredFrom === 'backup') {
+        notices.push('The project file could not be read, so its backup copy was used. No recordings were lost.');
+      }
+    } else {
+      const names = await store.listFiles();
+      const mp4s = names.filter((n) => n.toLowerCase().endsWith('.mp4'));
+      if (mp4s.length > 0) {
+        manifest = rebuildProjectFromScan(
+          sinkRef.current?.getDirectoryName() ?? 'Best Take Project',
+          currentProjectFormat(),
+          mp4s.map((name) => ({ name })),
+        );
+        manifest = await saveProject(store, manifest);
+        notices.push(
+          'The project file and its backup could not be read. A new project file was built from the recordings in this folder: every recording was recovered, but cuts and markers could not be recovered.',
+        );
+      } else {
+        manifest = await saveProject(
+          store,
+          createProjectManifest('Best Take Project', currentProjectFormat()),
+        );
       }
     }
-    setBundleNote(`Bundle restored: ${files.size} file(s) written to this project folder, every checksum verified.`);
-  }, [projectStore]);
+
+    // Last copy wins, but switching projects is the student's decision.
+    const current = projectRef.current;
+    if (current && current.projectId !== manifest.projectId) {
+      const describe = (m: ProjectManifest) =>
+        `\u201C${m.name}\u201D, last saved ${new Date(m.updatedAt).toLocaleString()}, ${m.takes.length} recording(s), ${countCuts(m)} place(s) cut out`;
+      const ok = window.confirm(
+        `Open this homework instead of the one that is open now?\n\nThe homework you chose: ${describe(manifest)}\nThe homework open now: ${describe(current)}\n\nNothing is deleted: the homework that is open now stays saved in its own folder.`,
+      );
+      if (!ok) {
+        setProjectNotice('Stayed with the project that was already open.');
+        return;
+      }
+    }
+
+    // Identity reconciliation: a file renamed outside the app is found
+    // by the identity inside the video file, then by fingerprint.
+    const fileNames = await store.listFiles();
+    const scanned = [];
+    for (const name of fileNames) {
+      if (!name.toLowerCase().endsWith('.mp4')) continue;
+      const bytes = await store.readFile(name);
+      if (!bytes) continue;
+      const blob = new Blob([bytes as BlobPart], { type: 'video/mp4' });
+      const embeddedId = await readEmbeddedTakeId(blob);
+      const durationSec = (await probeDurationSec(blob)) ?? 0;
+      scanned.push({
+        name,
+        sizeBytes: bytes.byteLength,
+        durationSec,
+        ...(embeddedId ? { embeddedId } : {}),
+        fingerprint: fingerprint(bytes, durationSec, bytes.byteLength),
+      });
+    }
+    const matches = matchFilesToTakes(manifest.takes, scanned);
+    let changed = false;
+    const missingNames: string[] = [];
+    for (const match of matches) {
+      const take = manifest.takes.find((t) => t.id === match.takeId);
+      if (!take) continue;
+      if (match.status === 'found' && match.fileName) {
+        if (match.renamed) {
+          const takeNo = manifest.takes.findIndex((t) => t.id === take.id) + 1;
+          notices.push(
+            `Take ${takeNo}: \u201C${take.closedFile}\u201D is now named \u201C${match.fileName}\u201D. It is the same recording; nothing in it has changed. The app will keep calling it Take ${takeNo}.`,
+          );
+          take.closedFile = match.fileName;
+          changed = true;
+        }
+        if (!take.fingerprint) {
+          const sc = scanned.find((f) => f.name === match.fileName);
+          if (sc) {
+            take.fingerprint = sc.fingerprint;
+            changed = true;
+          }
+        }
+      } else if (match.status === 'missing' && take.status !== 'intermediate') {
+        const takeNo = manifest.takes.findIndex((t) => t.id === take.id) + 1;
+        missingNames.push(`Take ${takeNo} (${take.closedFile})`);
+      }
+    }
+    // A video file in the folder that carries a take identity the
+    // project does not know — for example a recording that was removed
+    // and later found and copied back — is added back as a take. It is
+    // not placed in the finished video; the student adds it explicitly.
+    const claimedNames = new Set(
+      matches.filter((mm) => mm.status === 'found').map((mm) => mm.fileName),
+    );
+    for (const sc of scanned) {
+      if (claimedNames.has(sc.name)) continue;
+      if (!sc.embeddedId) continue;
+      if (manifest.takes.some((t) => t.id === sc.embeddedId)) continue;
+      manifest = {
+        ...manifest,
+        takes: [
+          ...manifest.takes,
+          {
+            id: sc.embeddedId,
+            intermediateFile: `${sc.embeddedId}.partial.webm`,
+            closedFile: sc.name,
+            durationSec: sc.durationSec,
+            sizeBytes: sc.sizeBytes,
+            status: 'closed' as const,
+            createdAt: Date.now(),
+            fingerprint: sc.fingerprint,
+          },
+        ],
+      };
+      changed = true;
+      notices.push(
+        `Found \u201C${sc.name}\u201D in this folder and added it back as a recording. It is not in your finished video yet; add it in \u201CEdit these recordings\u201D if it belongs there.`,
+      );
+    }
+    if (missingNames.length === 1) {
+      notices.push(
+        `This recording is missing from this folder: ${missingNames[0]}. Its place in your finished video is being kept. Choose the folder that has it, or remove the recording, before exporting.`,
+      );
+    } else if (missingNames.length > 1) {
+      notices.push(
+        `These recordings are missing from this folder: ${missingNames.join(', ')}. Their places in your finished video are being kept. Choose the folder that has them, or remove the recordings, before exporting.`,
+      );
+    }
+    if (changed) manifest = await saveProject(store, manifest);
+
+    projectRef.current = manifest;
+    projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
+    const cuts = countCuts(manifest);
+    setProjectSummary({
+      folderName: sinkRef.current?.getDirectoryName() ?? manifest.name,
+      lastSaved: manifest.updatedAt,
+      takeCount: manifest.takes.length,
+      cutCount: cuts,
+    });
+    setPanelTakes(await buildPanelTakes(manifest, store));
+    setProjectKey(`${manifest.projectId}-${Date.now()}`);
+    await refreshExportNames();
+    notices.unshift(
+      `Opened \u201C${sinkRef.current?.getDirectoryName() ?? manifest.name}\u201D: last saved ${new Date(manifest.updatedAt).toLocaleString()}, ${manifest.takes.length} recording(s), ${cuts} place(s) cut out. Check that the recordings listed below are the ones you expect \u2014 the app can see the folder's name, but not where the folder is on this computer.`,
+    );
+    setProjectNotice(notices.join(' '));
+  }, [projectStore, currentProjectFormat, buildPanelTakes, refreshExportNames]);
+
+  const persistProject = useCallback(
+    async (manifest: ProjectManifest) => {
+      const store = projectStore();
+      if (!store) return;
+      projectRef.current = await saveProject(store, manifest);
+      const saved = projectRef.current;
+      setProjectSummary((prev) =>
+        prev
+          ? { ...prev, lastSaved: saved.updatedAt, takeCount: saved.takes.length, cutCount: countCuts(saved) }
+          : prev,
+      );
+    },
+    [projectStore],
+  );
+
+  const handlePanelTakesEdited = useCallback(
+    (takes: PanelTake[]) => {
+      const manifest = projectRef.current;
+      if (!manifest) return;
+      const next: ProjectManifest = {
+        ...manifest,
+        takes: manifest.takes.map((t) => {
+          const pt = takes.find((x) => x.id === t.id);
+          return pt ? { ...t, markers: pt.markers.map((m) => ({ id: m.id, timeSec: m.timeSec, source: m.source })) } : t;
+        }),
+      };
+      projectRef.current = next;
+      void persistProject(next);
+    },
+    [persistProject],
+  );
+
+  const handlePlanChanged = useCallback(
+    (plan: Array<{ takeId: string; startSec: number; endSec: number }>) => {
+      const manifest = projectRef.current;
+      if (!manifest) return;
+      const timeline = plan.map((seg, i) => ({
+        id: `segment-${seg.takeId}-${i}`,
+        takeId: seg.takeId,
+        startSec: seg.startSec,
+        endSec: seg.endSec,
+        included: true,
+      }));
+      if (JSON.stringify(timeline) === JSON.stringify(manifest.timeline)) return;
+      const next = { ...manifest, timeline };
+      projectRef.current = next;
+      void persistProject(next);
+    },
+    [persistProject],
+  );
+
+  const handleDeleteProjectTake = useCallback(
+    async (takeId: string) => {
+      const manifest = projectRef.current;
+      const store = projectStore();
+      if (!manifest || !store) return;
+      const take = manifest.takes.find((t) => t.id === takeId);
+      if (!take) return;
+      const impact = deleteTakeImpact(manifest.timeline, takeId);
+      const takeTitle = `Take ${manifest.takes.findIndex((t) => t.id === takeId) + 1}`;
+      if (impact.length > 0) {
+        const mmss = (sec: number) =>
+          `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+        const parts = impact
+          .map((seg) => {
+            const pos = manifest.timeline.findIndex((x) => x.id === seg.id) + 1;
+            return `part ${pos} of your finished video (${mmss(seg.startSec)}\u2013${mmss(seg.endSec)} inside this recording)`;
+          })
+          .join('; ');
+        const ok = window.confirm(
+          `${takeTitle} is used in your finished video: ${parts}. Deleting it will delete the file and remove those parts. Delete it anyway?`,
+        );
+        if (!ok) return;
+      } else {
+        const ok = window.confirm(
+          `Delete ${takeTitle}? It is not in your finished video. Its file will be deleted from the folder, and this cannot be undone.`,
+        );
+        if (!ok) return;
+      }
+      await store.deleteFile(take.closedFile).catch(() => {});
+      await store.deleteFile(take.intermediateFile).catch(() => {});
+      const next: ProjectManifest = {
+        ...manifest,
+        takes: manifest.takes.filter((t) => t.id !== takeId),
+        timeline: removeTakeSegments(manifest.timeline, takeId),
+      };
+      projectRef.current = next;
+      await persistProject(next);
+      setPanelTakes(await buildPanelTakes(next, store));
+    },
+    [projectStore, persistProject, buildPanelTakes],
+  );
+
+  const handleRemoveMissingTake = useCallback(
+    async (takeId: string) => {
+      const manifest = projectRef.current;
+      const store = projectStore();
+      if (!manifest || !store) return;
+      const next: ProjectManifest = {
+        ...manifest,
+        takes: manifest.takes.filter((t) => t.id !== takeId),
+        timeline: removeTakeSegments(manifest.timeline, takeId),
+      };
+      projectRef.current = next;
+      await persistProject(next);
+      setPanelTakes(await buildPanelTakes(next, store));
+      setProjectNotice('The missing recording was removed from the project. Its parts are no longer in your finished video.');
+    },
+    [projectStore, persistProject, buildPanelTakes],
+  );
 
   // ----- Recording -----
   const buildRecordingStream = useCallback((): MediaStream => {
@@ -887,14 +1164,6 @@ function DesktopStudio() {
         currentTakeRef.current = null;
         try {
           const store = projectStore();
-          const dirHandle = sinkRef.current?.getDirectoryHandle();
-          let videoBlob: Blob | null = null;
-          if (dirHandle) {
-            const fh = await dirHandle.getFileHandle(intermediateFileFor(takeId));
-            videoBlob = await fh.getFile();
-          } else if (result.downloadUrl) {
-            videoBlob = await (await fetch(result.downloadUrl)).blob();
-          }
           let manifest = await ensureProject();
           if (store && manifest) {
             manifest = registerIntermediateTake(
@@ -905,35 +1174,50 @@ function DesktopStudio() {
               Date.now(),
             );
             projectRef.current = manifest;
-            await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(manifest));
+            await saveProject(store, manifest);
             const closed = await closeTakeInStore(store, manifest, takeId, mediabunnyClose);
             projectRef.current = closed.manifest;
             if (closed.outcome.closed) {
-              const mp4Bytes = await store.readFile(closedFileFor(takeId));
-              if (mp4Bytes) videoBlob = new Blob([mp4Bytes as BlobPart], { type: 'video/mp4' });
+              // Markers made while recording are part of the project
+              // file, so they are already in the editor when the
+              // student switches panels, today or next week.
+              const withMarkers: ProjectManifest = {
+                ...closed.manifest,
+                takes: closed.manifest.takes.map((t) =>
+                  t.id === takeId
+                    ? {
+                        ...t,
+                        markers: sessionMarkers.map((m) => ({
+                          id: m.id,
+                          timeSec: m.timeSec,
+                          source: (m as { source?: string }).source === 'manual' ? ('manual' as const) : ('auto' as const),
+                        })),
+                      }
+                    : t,
+                ),
+              };
+              projectRef.current = withMarkers;
+              await saveProject(store, withMarkers);
+              setPanelTakes(await buildPanelTakes(withMarkers, store));
+              setProjectSummary((prev) =>
+                prev
+                  ? { ...prev, takeCount: withMarkers.takes.length, cutCount: countCuts(withMarkers) }
+                  : prev,
+              );
+              setProjectNotice(
+                withMarkers.timeline.length > 0
+                  ? 'Recording saved to your homework folder. This new recording is not in your finished video yet: in \u201CEdit these recordings\u201D below, add it where it belongs, then export again. Nothing has been submitted yet \u2014 you submit the exported video yourself.'
+                  : 'Recording saved to your homework folder. When you are ready, use \u201CEdit these recordings\u201D below to cut it and export your finished video. Nothing has been submitted yet \u2014 you submit the exported video yourself.',
+              );
             } else {
               setProjectNotice(
                 `The take was recorded but could not be closed to MP4 yet (${closed.outcome.problems.join('; ')}). Its WebM intermediate is safe in the project folder and will be closed automatically at the next launch.`,
               );
             }
           }
-          setCutTake({
-            id: takeId,
-            title: `Take ${clipNumber}`,
-            videoUrl: videoBlob ? URL.createObjectURL(videoBlob) : null,
-            videoBlob,
-            durationSec: durationMs / 1000,
-            markers: sessionMarkers.map((m) => ({
-              id: m.id,
-              timeSec: m.timeSec,
-              source: 'auto' as const,
-            })),
-            closedFileName: closedFileFor(takeId),
-          });
-          setActivePanel('cutexport');
         } catch (err) {
           setProjectNotice(
-            `The take was recorded, but preparing it for Cut & Export failed (${errorMessage(err, 'unknown error')}). The recording file is in the project folder.`,
+            `The take was recorded, but preparing it for editing failed (${errorMessage(err, 'unknown error')}). The recording file is in the project folder.`,
           );
         }
       }
@@ -1239,6 +1523,26 @@ function DesktopStudio() {
     pointerEvents: 'none',
   } as const;
 
+  // Chrome only, stated before anything else: only Chrome gives a web
+  // page continuing access to a folder on the computer, and the whole
+  // project — recordings and edits — lives in that folder.
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isChrome = /Chrome\//.test(ua) && !/Edg\/|OPR\/|SamsungBrowser|YaBrowser/.test(ua);
+  if (!isChrome) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 p-6">
+        <h1 className="text-xl font-semibold">Best Take</h1>
+        <p className="text-base">
+          This app works only in Google Chrome, because only Chrome gives a web page continuing
+          access to a folder on your computer, and your recordings and edits are kept in that
+          folder. Open this page in Google Chrome instead. If Chrome is not on this computer,
+          use a computer that has it. This browser cannot record or save your work here, and
+          seeing this message has not changed anything in your homework folder.
+        </p>
+      </main>
+    );
+  }
+
   return (
     <main
       data-testid="studio-root"
@@ -1259,7 +1563,7 @@ function DesktopStudio() {
           onClick={() => setActivePanel('cutexport')}
           className="rounded border px-4 py-2 text-sm font-medium"
         >
-          Cut &amp; Export
+          Edit &amp; Export
         </button>
       </nav>
 
@@ -1290,19 +1594,22 @@ function DesktopStudio() {
 
       {activePanel === 'cutexport' ? (
         <CutExportPanel
-          take={cutTake}
-          onSaveBundle={() => void handleSaveBundle()}
-          onOpenBundle={(file) => void handleOpenBundle(file)}
-          bundleNote={bundleNote}
-          onTakeEdited={() => {
-            // Marker edits autosave with the project manifest; the
-            // in-session edit state lives in the panel, and the
-            // manifest save below keeps the project file current.
-            const store = projectStore();
-            if (store && projectRef.current) {
-              void writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(projectRef.current)).catch(() => {});
-            }
-          }}
+          takes={panelTakes}
+          onTakesEdited={handlePanelTakesEdited}
+          onRecordMore={() => setActivePanel('record')}
+          onOpenDifferentFolder={() => void handlePickFolder()}
+          existingExportNames={existingExportNames}
+          projectKey={projectKey}
+          initialSegments={
+            projectRef.current && projectRef.current.timeline.length > 0
+              ? projectRef.current.timeline
+                  .filter((seg) => seg.included)
+                  .map((seg) => ({ takeId: seg.takeId, startSec: seg.startSec, endSec: seg.endSec }))
+              : null
+          }
+          onPlanChanged={handlePlanChanged}
+          exportBaseName={projectSummary ? `${projectSummary.folderName} — Finished video` : undefined}
+          onExportToFolder={handleExportToFolder}
         />
       ) : null}
 
@@ -1386,6 +1693,102 @@ function DesktopStudio() {
       </div>
 
       </div>
+
+      {activePanel === 'record' ? (
+        <section aria-label="Your recordings for this homework" className="flex flex-col gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4">
+          <h2 className="text-base font-semibold">Your recordings for this homework</h2>
+          {projectSummary ? (
+            <p className="text-sm">
+              Folder: {projectSummary.folderName} · Last saved{' '}
+              {new Date(projectSummary.lastSaved).toLocaleString()} · {projectSummary.takeCount}{' '}
+              recording(s) · {projectSummary.cutCount} place(s) cut out
+            </p>
+          ) : (
+            <p className="text-sm">
+              No homework folder is open yet. Choose a folder above to start.
+            </p>
+          )}
+          <p className="text-sm opacity-80">
+            Make one folder for each homework — for example, a folder named \u201CCHE 234 \u2014
+            Homework 2\u201D — and keep every recording for that homework in it. Your cuts, the
+            order of your recordings, and your markers are saved in that folder automatically as
+            you work. (The two files named project.json and project.backup.json hold your
+            cuts, markers and the order of your recordings \u2014 do not delete or rename them.)
+            To move to another computer: when you are not recording, copy the whole
+            folder — every file in it, including project.json and project.backup.json — onto
+            your USB stick, then copy it from the stick onto the other computer and work on that
+            copy, not on the stick. When you finish there, copy the whole folder back the same
+            way before you leave, so the copy you keep has everything. Only the finished video
+            you export goes to your teacher; keep the folder afterwards, so you can add a
+            recording or make changes later. The copy to keep is the complete one \u2014 the
+            one you copied back, with your last recording and your newest finished video in
+            it.
+          </p>
+          <p className="text-sm opacity-80">
+            While you record, the app listens for the clicker and places a marker at each
+            click.
+            In the editor, each of those markers cuts out 1 second either side of the click, so
+            the click does not appear in your finished video; deleting a marker in the editor
+            puts that part back.
+          </p>
+          {panelTakes.length > 0 ? (
+            <ul className="flex flex-col gap-1">
+              {panelTakes.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-medium">{t.title}</span>
+                  <span>{t.closedFileName}</span>
+                  <span>{Math.round(t.durationSec)}s</span>
+                  {t.missing ? (
+                    <>
+                      <span className="font-medium">
+                        This recording is missing from the folder. Its place in your finished
+                        video is being kept.
+                      </span>
+                      <button type="button" onClick={() => void handlePickFolder()} className="rounded border px-2 py-0.5">
+                        Choose the folder that has it
+                      </button>
+                      <button type="button" onClick={() => void handleRemoveMissingTake(t.id)} className="rounded border px-2 py-0.5">
+                        Remove it from your homework
+                      </button>
+                      <span className="opacity-80">
+                        (If the missing recording is in another copy of this homework folder,
+                        choose that copy instead \u2014 it will open with everything in it.
+                        Removing does not delete any file \u2014 the file is already missing. It
+                        only takes this recording out of your finished video. If you find the
+                        file and copy it back into this folder without removing the recording
+                        here first, it returns to its place in your finished video on its own.)
+                      </span>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => void handleDeleteProjectTake(t.id)} className="rounded border px-2 py-0.5">
+                      Delete
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {projectSummary && projectSummary.cutCount > 0 ? (
+            <p role="status" className="rounded border px-3 py-2 text-sm">
+              Your homework has places cut out. The finished video is made in the Edit &amp;
+              Export panel, where those cuts are applied.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={panelTakes.length === 0}
+              onClick={() => setActivePanel('cutexport')}
+              className="rounded border px-4 py-2 text-sm font-medium disabled:opacity-40"
+            >
+              Edit these recordings
+            </button>
+            <button type="button" onClick={() => void handlePickFolder()} className="rounded border px-4 py-2 text-sm">
+              Open a different folder
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <ClassroomFeedbackHud
         recording={recording}

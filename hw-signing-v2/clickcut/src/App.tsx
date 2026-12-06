@@ -40,6 +40,7 @@ import {
   partitionIngestFiles,
   type DataTransferLike,
 } from './core/ingestPartition';
+import { convertBestTakeProjectJson } from './core/bestTakeProject';
 import { shouldDeleteSelectedMarker } from './core/keyboardShortcuts';
 import { generateDemoObsTakes } from './demo/demoGenerator';
 import { PreviewStage, PreviewStageHandle } from './player/PreviewStage';
@@ -250,25 +251,34 @@ export function App() {
 
   // Folder ingest: every file collected from a dropped folder goes
   // through the same ingest path as a multi-file selection. A folder
-  // holding exactly one .clickcut.json project file (the ClickRec
-  // output layout) has that file applied on top — markers & order —
-  // via the existing project import; the session it sets as pending is
+  // holding exactly one project file — a .clickcut.json, or a Best
+  // Take folder's project.json manifest — has that file applied on
+  // top (markers & order, and timeline cuts for a Best Take manifest)
+  // via the project imports below; the session it sets as pending is
   // matched to the new takes as their scans complete. More than one
   // project file is ambiguous, so none is applied.
   const handleFolderFiles = async (fileList: FileList | File[]) => {
     const all = Array.from(fileList);
-    const { projectJsons } = partitionIngestFiles(all);
+    const { projectJsons, bestTakeJsons } = partitionIngestFiles(all);
     ingestFiles(all);
-    if (projectJsons.length === 1) {
+    const projectFileCount = projectJsons.length + bestTakeJsons.length;
+    if (projectFileCount === 1 && projectJsons.length === 1) {
       const ok = await handleImportProjectJson(projectJsons[0]);
       if (ok) {
         announce(
           `Also applied project file ${projectJsons[0].name} from the folder (markers & order).`,
         );
       }
-    } else if (projectJsons.length > 1) {
+    } else if (projectFileCount === 1 && bestTakeJsons.length === 1) {
+      const ok = await handleImportBestTakeProject(bestTakeJsons[0], all);
+      if (ok) {
+        announce(
+          `Also applied Best Take project ${bestTakeJsons[0].name} from the folder (markers, order & cuts).`,
+        );
+      }
+    } else if (projectFileCount > 1) {
       announce(
-        `The folder contains ${projectJsons.length} project files; none was imported. Use Load Project to import one explicitly.`,
+        `The folder contains ${projectFileCount} project files; none was imported. Use Load Project to import one explicitly.`,
       );
     }
   };
@@ -354,9 +364,66 @@ export function App() {
     announce('Saved ClickCut project file.');
   };
 
+  // Best Take import: a combined-app project.json manifest is
+  // converted to a session (core/bestTakeProject.ts) and then follows
+  // the same pending-session / restore path as a .clickcut.json.
+  // `presentFiles` is the dropped file set the manifest was found in,
+  // or null when the manifest was loaded on its own (every listed
+  // take is then assumed present under its closed file name).
+  const handleImportBestTakeProject = async (
+    file: File,
+    presentFiles: File[] | null,
+  ): Promise<boolean> => {
+    try {
+      const text = await file.text();
+      const conversion = convertBestTakeProjectJson(text, presentFiles);
+      const { session } = conversion;
+      const missingNote =
+        conversion.missingCount > 0
+          ? ` ${conversion.missingCount} listed take${conversion.missingCount > 1 ? 's were' : ' was'} not in the folder and skipped (${conversion.missingFilenames.join(', ')}).`
+          : '';
+      if (session.takes.length === 0) {
+        announce(
+          `Best Take project ${file.name} lists no takes present in the folder.${missingNote}`,
+        );
+        return false;
+      }
+      pendingSessionRef.current = session;
+      if (present.takes.length > 0) {
+        dispatch({ type: 'RESTORE_SESSION_METADATA', session });
+        announce(`Applied Best Take project ${file.name} (markers, order & cuts).${missingNote}`);
+      } else {
+        setSavedBanner(session);
+        announce(
+          `Loaded Best Take project ${file.name}. Its takes restore markers, order, and cuts as their scans complete.${missingNote}`,
+        );
+      }
+      return true;
+    } catch (err) {
+      announce(err instanceof Error ? err.message : 'Failed to parse Best Take project file.');
+      return false;
+    }
+  };
+
   const handleImportProjectJson = async (file: File): Promise<boolean> => {
     try {
       const text = await file.text();
+      // A project.json whose kind is 'besttake-project' is a Best
+      // Take manifest, not a .clickcut.json session; route it to the
+      // converter, matched against the takes already loaded (or
+      // assumed present when none are loaded yet).
+      try {
+        const peek = JSON.parse(text) as { kind?: unknown } | null;
+        if (peek && peek.kind === 'besttake-project') {
+          const loadedFiles = presentRef.current.takes.map((t) => t.file);
+          return handleImportBestTakeProject(
+            file,
+            loadedFiles.length > 0 ? loadedFiles : null,
+          );
+        }
+      } catch {
+        // Not JSON at all: fall through to the .clickcut.json error.
+      }
       const session = parseProjectJson(text);
       pendingSessionRef.current = session;
       if (present.takes.length > 0) {

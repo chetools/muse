@@ -27,6 +27,34 @@ export interface ProjectFormat {
 
 export type TakeStatus = 'intermediate' | 'closed' | 'recovered';
 
+export type MarkerSource = 'auto' | 'manual';
+
+/** A point of interest inside one take, addressed by take id + time. */
+export interface TakeMarker {
+  id: string;
+  /** Seconds from the start of the take this marker belongs to. */
+  timeSec: number;
+  source: MarkerSource;
+}
+
+/**
+ * One span of the compiled (edited) video. Segments are the timeline:
+ * their array order in `ProjectManifest.timeline` is the playback
+ * order. A segment references its take by id and by in/out times
+ * inside that take — never by filename, so a renamed file does not
+ * break the edit.
+ */
+export interface TimelineSegment {
+  id: string;
+  takeId: string;
+  /** In-point, seconds inside the take. */
+  startSec: number;
+  /** Out-point, seconds inside the take (exclusive). */
+  endSec: number;
+  /** Excluded segments stay in the project but are left out of exports. */
+  included: boolean;
+}
+
 export interface ManifestTake {
   id: string;
   /** Crash-safe WebM intermediate, present until the take is closed. */
@@ -37,6 +65,30 @@ export interface ManifestTake {
   sizeBytes: number;
   status: TakeStatus;
   createdAt: number;
+  /**
+   * Markers inside this take. Optional in the type so take records
+   * built by older code still type-check; `parseManifest` and
+   * `addTake` always populate it (default: no markers).
+   */
+  markers?: TakeMarker[];
+  /**
+   * The take id embedded in the closed MP4's metadata (see
+   * `identity.ts`). Optional for the same reason as `markers`;
+   * populated by `parseManifest`/`addTake` with the take's own id
+   * when absent. Read it through `takeIdentity`.
+   */
+  identity?: string;
+  /**
+   * Content fingerprint of the closed file (see `identity.ts`),
+   * recorded so a file whose embedded id cannot be read can still be
+   * matched after a rename. Absent until computed.
+   */
+  fingerprint?: string;
+}
+
+/** The identity embedded in a take's MP4: its recorded identity, else its id. */
+export function takeIdentity(take: ManifestTake): string {
+  return take.identity ?? take.id;
 }
 
 export interface ProjectManifest {
@@ -47,9 +99,16 @@ export interface ProjectManifest {
   createdAt: number;
   format: ProjectFormat;
   takes: ManifestTake[];
+  /** Save counter: 0 at creation, +1 on every `saveProject`. */
+  revision: number;
+  /** Timestamp (ms) of the last save; equals `createdAt` until then. */
+  updatedAt: number;
+  /** The compiled video: ordered timeline segments (see above). */
+  timeline: TimelineSegment[];
 }
 
 export const MANIFEST_FILENAME = 'project.json';
+export const BACKUP_FILENAME = 'project.backup.json';
 
 let fallbackCounter = 0;
 
@@ -81,13 +140,41 @@ export function createProjectManifest(
     createdAt,
     format: { ...format },
     takes: [],
+    revision: 0,
+    updatedAt: createdAt,
+    timeline: [],
   };
+}
+
+/** Fills the optional-with-default edit-state fields of one take. */
+function normalizeTake(take: ManifestTake): ManifestTake {
+  return {
+    ...take,
+    markers: Array.isArray(take.markers) ? take.markers : [],
+    identity: typeof take.identity === 'string' && take.identity ? take.identity : take.id,
+  };
+}
+
+/**
+ * Returns a copy of `manifest` stamped as the next save: `revision`
+ * incremented by one and `updatedAt` set to `now` (ms).
+ */
+export function touchRevision(manifest: ProjectManifest, now: number = Date.now()): ProjectManifest {
+  return { ...manifest, revision: (manifest.revision ?? 0) + 1, updatedAt: now };
 }
 
 export function serializeManifest(manifest: ProjectManifest): string {
   return JSON.stringify(manifest, null, 2);
 }
 
+/**
+ * Parses a manifest. The format stays at version 1: the edit-state
+ * fields (`revision`, `updatedAt`, `timeline`, per-take `markers` and
+ * `identity`) were added as optional-with-defaults, so a manifest
+ * written before they existed parses with revision 0, `updatedAt`
+ * equal to `createdAt`, an empty timeline, no markers, and each
+ * take's identity defaulting to its own id.
+ */
 export function parseManifest(text: string): ProjectManifest {
   const parsed = JSON.parse(text) as Partial<ProjectManifest>;
   if (
@@ -100,7 +187,15 @@ export function parseManifest(text: string): ProjectManifest {
   ) {
     throw new Error('Not a Best Take project manifest (version 1).');
   }
-  return parsed as ProjectManifest;
+  const createdAt = typeof parsed.createdAt === 'number' ? parsed.createdAt : 0;
+  return {
+    ...(parsed as ProjectManifest),
+    createdAt,
+    revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
+    updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : createdAt,
+    timeline: Array.isArray(parsed.timeline) ? parsed.timeline : [],
+    takes: parsed.takes.map((take) => normalizeTake(take)),
+  };
 }
 
 /**
@@ -139,7 +234,7 @@ export function addTake(
   manifest: ProjectManifest,
   take: ManifestTake,
 ): ProjectManifest {
-  return { ...manifest, takes: [...manifest.takes, take] };
+  return { ...manifest, takes: [...manifest.takes, normalizeTake(take)] };
 }
 
 export function updateTake(
@@ -199,6 +294,114 @@ export async function readTextFile(
 ): Promise<string | null> {
   const bytes = await store.readFile(name);
   return bytes ? new TextDecoder().decode(bytes) : null;
+}
+
+/**
+ * Saves a manifest as the project file, crash- and corruption-safe:
+ * when the store already holds a valid main manifest, its existing
+ * bytes are first written (atomically) to `BACKUP_FILENAME`; then the
+ * new manifest — stamped by `touchRevision`, so the returned copy is
+ * the one now on disk — is written atomically to `MANIFEST_FILENAME`.
+ * A corrupt existing main is not copied over a good backup.
+ */
+export async function saveProject(
+  store: ProjectStore,
+  manifest: ProjectManifest,
+  now: number = Date.now(),
+): Promise<ProjectManifest> {
+  const existing = await readTextFile(store, MANIFEST_FILENAME);
+  if (existing !== null) {
+    try {
+      parseManifest(existing);
+      await writeFileAtomic(store, BACKUP_FILENAME, existing);
+    } catch {
+      // Existing main does not parse: keep any older backup untouched.
+    }
+  }
+  const saved = touchRevision(manifest, now);
+  await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(saved));
+  return saved;
+}
+
+export interface LoadProjectResult {
+  manifest: ProjectManifest;
+  /** Which file the manifest was read from. */
+  recoveredFrom: 'main' | 'backup';
+}
+
+/**
+ * Loads the project: parses the main manifest, and on any failure
+ * (absent or corrupt) falls back to the backup written by
+ * `saveProject`. Returns null when neither file yields a manifest —
+ * the caller may then offer `rebuildProjectFromScan`.
+ */
+export async function loadProject(store: ProjectStore): Promise<LoadProjectResult | null> {
+  const main = await readTextFile(store, MANIFEST_FILENAME);
+  if (main !== null) {
+    try {
+      return { manifest: parseManifest(main), recoveredFrom: 'main' };
+    } catch {
+      // Fall through to the backup.
+    }
+  }
+  const backup = await readTextFile(store, BACKUP_FILENAME);
+  if (backup !== null) {
+    try {
+      return { manifest: parseManifest(backup), recoveredFrom: 'backup' };
+    } catch {
+      // Both files unusable.
+    }
+  }
+  return null;
+}
+
+export interface ScannedFile {
+  name: string;
+  createdAt?: number;
+}
+
+/**
+ * Rebuilds a manifest from a folder scan, for when both the main
+ * manifest and its backup are lost: every video file in the folder
+ * becomes a closed take. Only `.mp4` files count; entries inside an
+ * `Exports` subfolder and temporary/partial names (`.tmp`,
+ * `.partial`) are skipped. Takes are ordered by `createdAt`, then by
+ * name. Durations and sizes are unknown from a scan alone and are
+ * recorded as 0. The rebuilt project starts at revision 0 with an
+ * empty timeline.
+ */
+export function rebuildProjectFromScan(
+  name: string,
+  format: ProjectFormat,
+  files: readonly ScannedFile[],
+): ProjectManifest {
+  const included = files
+    .filter((file) => {
+      const lower = file.name.toLowerCase();
+      if (!lower.endsWith('.mp4')) return false;
+      if (lower.includes('.tmp') || lower.includes('.partial')) return false;
+      const parts = lower.split(/[\\/]/);
+      if (parts.slice(0, -1).includes('exports')) return false;
+      return true;
+    })
+    .slice()
+    .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.name.localeCompare(b.name));
+  const createdAt = included.length > 0 ? (included[0].createdAt ?? 0) : 0;
+  let manifest = createProjectManifest(name, format, newStableId('project'), createdAt);
+  for (const file of included) {
+    const base = file.name.split(/[\\/]/).pop() as string;
+    const takeId = base.slice(0, -'.mp4'.length);
+    manifest = addTake(manifest, {
+      id: takeId,
+      intermediateFile: `${takeId}.partial.webm`,
+      closedFile: file.name,
+      durationSec: 0,
+      sizeBytes: 0,
+      status: 'closed',
+      createdAt: file.createdAt ?? 0,
+    });
+  }
+  return manifest;
 }
 
 /** In-memory ProjectStore for tests and bundle verification. */

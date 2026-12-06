@@ -126,13 +126,36 @@ Fork changes after the initial copy:
     now stops the recording immediately with a visible error via
     RecorderEngine's new `onWriteError` option — recording never
     continues to nowhere.
-  - Transfer (`bundle.ts`, `zip.ts`): "Save bundle for transfer"
-    downloads one ZIP of the project folder (closed MP4s, project
-    file) whose `bundle-manifest.json` lists
-    each file's size and CRC-32 checksum; "Open bundle" verifies
-    every checksum before restoring and reports any missing or
-    mismatched file by name. The ZIP writer is copied from the
-    standalone fork's `export/scriptGenerator.ts`.
+  - Transfer: there is no bundle. The folder is the project, and
+    copying the whole folder to another computer is the transfer
+    method (user direction, 2026-12-06; the earlier ZIP bundle and
+    its checksum manifest were removed). The project file carries a
+    revision count and last-saved time, and the open screen states
+    folder name, last saved, number of takes and number of cuts —
+    the student's completeness check after a copy.
+  - Edit state in the project file (2026-12-06): `project.json`
+    also holds per-take markers and the finished video's timeline
+    (ordered parts referencing take ids and times, never file
+    names). Every save keeps the previous good copy as
+    `project.backup.json`; an unreadable project file falls back
+    to the backup, and if both are unusable the project is rebuilt
+    by scanning the folder's video files (takes recovered, cuts
+    and markers lost) with the student told plainly. Each closed
+    MP4 carries its take identity in its own metadata tags
+    (mediabunny `comment` tag), so a file renamed outside the app
+    is recognised on the next open, its record updated, and its
+    cuts unchanged; a fingerprint (size, duration, sampled bytes)
+    is the fallback matcher. A missing take is held as a named
+    placeholder and blocks export until the student finds the file
+    or removes the take from the project. Exports are written to
+    an `Exports` subfolder inside the homework folder, numbered on
+    repeat, never overwritten.
+  - Panel rendering (2026-12-06): the Cut & Export panel renders
+    the full multi-interval edit itself (`cutexport/render.ts`:
+    each part is converted at the export preset, then the parts
+    are joined at packet level with shifted timestamps). The
+    Record panel warns when the project has cuts that the final
+    export is made from the Cut & Export panel.
   Deviations, stated plainly:
   - The project lives in the granted recordings folder itself,
     not in a per-project subfolder inside it: the recorder's
@@ -143,13 +166,10 @@ Fork changes after the initial copy:
   - Folder identity for the mismatch check is the folder NAME —
     the File System Access API never exposes a path — so two
     different folders with the same name are indistinguishable.
-  - Multi-interval cut rendering (an export whose kept intervals
-    are disjoint) is not re-implemented in the combined panel:
-    building a second renderer would create the divergent editor
-    this design exists to avoid. The panel settles the cuts,
-    exports the zero-cut MP4 directly (already at preset), and directs the
-    cut render to the standalone ClickCut export pipeline.
+  - The standalone ClickCut opens the same folder format: its
+    ingest converts `project.json` (order, markers, timeline) into
+    its own session model (`clickcut/src/core/bestTakeProject.ts`).
   - In-browser closing (WebCodecs/mediabunny) is covered by the
     production build, not by unit tests; the decision logic
-    around it (gate, manifest, recovery, bundle, verification)
+    around it (gate, manifest, recovery, identity, verification)
     is unit-tested with the conversion injected.

@@ -4,13 +4,17 @@
  * output behaves exactly like selecting all of its files by hand:
  * videos become takes, and `.clickcut.json` project files are reported
  * separately so the caller can apply at most one of them (markers &
- * order). Any other file is reported under `others` and skipped by
- * ingest.
+ * order). A `project.json` file — the combined Best Take app's
+ * manifest name — is likewise reported separately (`bestTakeJsons`);
+ * whether it really is a Best Take manifest is decided when the
+ * caller parses it (see core/bestTakeProject.ts). Any other file is
+ * reported under `others` and skipped by ingest.
  */
 
 export interface IngestPartition {
   videos: File[];
   projectJsons: File[];
+  bestTakeJsons: File[];
   others: File[];
 }
 
@@ -20,6 +24,9 @@ export function isVideoFile(file: File): boolean {
     lower.endsWith('.mp4') ||
     lower.endsWith('.mkv') ||
     lower.endsWith('.mov') ||
+    // Best Take intermediates are WebM; a dropped folder's files may
+    // carry no MIME type, so the extension must suffice on its own.
+    lower.endsWith('.webm') ||
     file.type.startsWith('video/')
   );
 }
@@ -28,17 +35,23 @@ export function isProjectJsonFile(file: File): boolean {
   return file.name.toLowerCase().endsWith('.clickcut.json');
 }
 
+export function isBestTakeManifestFile(file: File): boolean {
+  return file.name.toLowerCase() === 'project.json';
+}
+
 export function partitionIngestFiles(
   files: Iterable<File>,
 ): IngestPartition {
   const partition: IngestPartition = {
     videos: [],
     projectJsons: [],
+    bestTakeJsons: [],
     others: [],
   };
   for (const file of files) {
     if (isVideoFile(file)) partition.videos.push(file);
     else if (isProjectJsonFile(file)) partition.projectJsons.push(file);
+    else if (isBestTakeManifestFile(file)) partition.bestTakeJsons.push(file);
     else partition.others.push(file);
   }
   return partition;
