@@ -9,6 +9,33 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, the Choose folder button always opens the picker
+  (user direction, after a report from real Chrome). The in-session
+  selection rule above had one shortcut too many: clicking the
+  folder button with a restored, already-granted folder silently
+  "confirmed" that folder — no picker appeared, yet Start
+  Recording activated. A button named Choose must choose, visibly.
+  Now every Choose/Open-folder button ("Choose folder…", "Choose a
+  different folder", "Open a different folder", "Choose the folder
+  that has it") always opens Chrome's folder picker, which opens at
+  the currently granted folder (the handle passed as `startIn`);
+  only a successful pick — the picker returning a folder — sets the
+  in-session selection and opens its project, and cancelling the
+  picker changes nothing. The one non-picker path that still
+  selects is the explicitly labelled "Reconnect Folder" button: its
+  re-grant of the restored folder is itself the student's act of
+  choosing that folder (a denied re-grant falls through to the
+  picker). The sink's `pickDirectory` now returns the picked name or
+  null on cancel, and the App keys the selection on that result, not
+  on whatever handle the sink happens to hold. Unit tests 343/343
+  (341 before, +2 in `storageSink.test.ts`: picker opened at the
+  granted folder via `startIn`; a cancelled pick returns null and
+  keeps the previously granted folder). Verification limit: the
+  native picker and Chrome's permission states cannot be exercised
+  in the sandbox's headless Chromium — this is verified by the code
+  path and mocked-picker tests; the dialog itself is checkable only
+  in a real Chrome.
+
 - 2026-12-06, recording requires a folder selected in this session
   (user direction, after a lost-work report). The defect: the start
   gate tested only the recorder sink's directory handle, and at page
