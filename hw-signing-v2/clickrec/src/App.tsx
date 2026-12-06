@@ -48,6 +48,7 @@ import { ClassroomFeedbackHud } from './components/ClassroomFeedbackHud';
 import { PhoneCameraView } from './components/PhoneCameraView';
 import { CutExportPanel } from './cutexport/CutExportPanel';
 import SavedClipsFooter from './components/SavedClipsFooter';
+import HomeworkGuidance from './components/HomeworkGuidance';
 import type { PanelTake } from './cutexport/panelModel';
 import { assessFolderGate } from './combined/folderGate';
 import {
@@ -1690,29 +1691,7 @@ function DesktopStudio() {
               No homework folder is open yet. Choose a folder above to start.
             </p>
           )}
-          <p className="text-sm opacity-80">
-            Make one folder for each homework — for example, a folder named \u201CCHE 234 \u2014
-            Homework 2\u201D — and keep every recording for that homework in it. Your cuts, the
-            order of your recordings, and your markers are saved in that folder automatically as
-            you work. (The two files named project.json and project.backup.json hold your
-            cuts, markers and the order of your recordings \u2014 do not delete or rename them.)
-            To move to another computer: when you are not recording, copy the whole
-            folder — every file in it, including project.json and project.backup.json — onto
-            your USB stick, then copy it from the stick onto the other computer and work on that
-            copy, not on the stick. When you finish there, copy the whole folder back the same
-            way before you leave, so the copy you keep has everything. Only the finished video
-            you export goes to your teacher; keep the folder afterwards, so you can add a
-            recording or make changes later. The copy to keep is the complete one \u2014 the
-            one you copied back, with your last recording and your newest finished video in
-            it.
-          </p>
-          <p className="text-sm opacity-80">
-            While you record, the app listens for the clicker and places a marker at each
-            click.
-            In the editor, each of those markers cuts out 1 second either side of the click, so
-            the click does not appear in your finished video; deleting a marker in the editor
-            puts that part back.
-          </p>
+          <HomeworkGuidance />
           {panelTakes.length > 0 ? (
             <div className="max-h-[50vh] overflow-y-auto pr-1">
             <ul className="flex flex-col gap-1">
@@ -1725,7 +1704,8 @@ function DesktopStudio() {
                     <>
                       <span className="font-medium">
                         This recording is missing from the folder. Its place in your finished
-                        video is being kept.
+                        video is being kept. Your finished video cannot be exported until
+                        this is sorted out.
                       </span>
                       <button type="button" onClick={() => void handlePickFolder()} className="rounded border px-2 py-0.5">
                         Choose the folder that has it
@@ -1734,12 +1714,20 @@ function DesktopStudio() {
                         Remove it from your homework
                       </button>
                       <span className="opacity-80">
-                        (If the missing recording is in another copy of this homework folder,
-                        choose that copy instead \u2014 it will open with everything in it.
-                        Removing does not delete any file \u2014 the file is already missing. It
+                        (This button lets you choose a folder. Choosing a folder does not
+                        change or delete anything in this
+                        folder. If the folder you choose is another copy of this homework,
+                        the app opens that copy, and that is the copy you then work in. If
+                        the missing recording is in another copy of this homework
+                        folder,
+                        choose that copy instead — it will open with everything in it.
+                        Removing does not delete any file — the file is already missing. It
                         only takes this recording out of your finished video. If you find the
                         file and copy it back into this folder without removing the recording
-                        here first, it returns to its place in your finished video on its own.)
+                        here first, it returns to its place in your finished video on its own.
+                        If you removed it here first and find the file later, copy it into
+                        this folder and it comes back as a recording; you can then add it to
+                        your finished video again in the editor.)
                       </span>
                     </>
                   ) : (
