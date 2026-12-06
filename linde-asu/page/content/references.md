@@ -88,4 +88,6 @@
 
 [44] European Patent EP 0612554 B1. Gas purification method (BOC Group; layered adsorbent bed in which a first layer preferentially adsorbs water vapour and a second layer preferentially adsorbs carbon dioxide, with twin beds alternating between purification and regeneration), 1998. https://patents.google.com/patent/EP0612554B1/en
 
+[45] United States Patent US 5,019,144. Cryogenic air separation system with hybrid argon column (Victor, R. A., Lockett, M. J. and Dray, J. R.; Union Carbide Industrial Gases Technology Corp.), granted 28 May 1991 (the argon column operated without a reboiler, its vapour feed supplying the rising vapour; the crude argon condenser cooled by rich liquid, with a minimum temperature approach of approximately 0.7 kelvin). https://pubchem.ncbi.nlm.nih.gov/patent/US-5019144-A
+
 The sequence closes here. Each entry above is the source of a claim made in the Theory, Process, Economics or Safety panel, cited at the point of use; any panel can be reopened by its tab or its fragment, and the App panel recomputes the design basis and every variation of it from the model listed in the Code panel.

@@ -23,7 +23,7 @@ SRC = pathlib.Path(__file__).parent
 ROOT = SRC.parent
 DIST = ROOT / "dist"
 DIST.mkdir(exist_ok=True)
-VERSION = "v33"
+VERSION = "v34"
 OUT = DIST / f"linde-asu-{VERSION}.html"
 
 # ---------------- Python boot code for the Pyodide worker ----------------
@@ -251,7 +251,7 @@ for _gid, _gtitle, _gkeys, _gtext in FIELD_GROUPS:
 input_fields = "\n".join(_group_html + _guide_html)
 
 # ---------------- PFD ----------------
-pfd_svg_text = (ROOT.parent / "pfd" / "linde-asu-pfd-v10.svg").read_text()
+pfd_svg_text = (ROOT.parent / "pfd" / "linde-asu-pfd-v11.svg").read_text()
 inner = pfd_svg_text[pfd_svg_text.index(">") + 1: pfd_svg_text.rindex("</svg>")]
 pfd_svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1190" width="100%" role="img">{inner}</svg>'
 
@@ -260,7 +260,7 @@ pfd_svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1190" widt
 # sheet on the page (Fig. T0, Fig. P0 and the Process crops, which are
 # viewBox windows on this same SVG) carries them. The data come from
 # the sheet builder's export, never retyped here.
-_hover = json.loads((ROOT.parent / "pfd" / "streams_hover.json").read_text())
+_hover = json.loads((ROOT.parent / "pfd" / "streams_hover-v11.json").read_text())
 _PHASE_LABEL = {"Vapour": "All vapour", "Liquid": "All liquid",
                 "Two-phase": "Vapour and liquid (two-phase)"}
 _VAP_FRAC = {"14": "0.13", "17": "0.14"}
@@ -276,7 +276,7 @@ for _n in sorted(_hover, key=lambda k: int(k)):
     if _n in _VAP_FRAC:
         _entry["vapfrac"] = _VAP_FRAC[_n]
     _stream_data[_n] = _entry
-assert len(_stream_data) == 31, len(_stream_data)
+assert len(_stream_data) == 32, len(_stream_data)
 _overlay = '<g class="streamhits">' + "".join(_hits) + "</g>"
 _i = pfd_svg.rindex("</svg>")
 pfd_svg = pfd_svg[:_i] + _overlay + pfd_svg[_i:]
@@ -343,7 +343,7 @@ _after_crop("process-molecular-sieve-purification-v-101", _new_fig(
     "One vessel adsorbs while the other regenerates: air rises through the activated alumina layer, which takes the water vapour, and then through the zeolite 13X layer, which takes the carbon dioxide, while heated waste nitrogen flows downward through the twin vessel and carries the desorbed contaminants to vent. Schematic cross-section and cycle strip; the layer order and the alternating cycle are those of the section text."))
 _after_crop("process-main-heat-exchanger-e-102", _new_fig(
     "process-fig-p6", "fig-p6-mhe-profiles",
-    "The warm end sets the loss: the products leave only about 3 K below the entering air, and every kelvin of that approach is refrigeration the turbine must produce again. Schematic profiles from the stream states of the diagram; the cold line is the flow-weighted composite of streams 18 to 20 entering and streams 21 to 23 leaving."))
+    "The warm end sets the loss: the products leave 5 K below the entering air, and every kelvin of that approach is refrigeration the turbine must produce again. Schematic profiles from the stream states of the diagram; the cold line is the flow-weighted composite of streams 18 to 20 entering and streams 21 to 23 leaving."))
 _after_heading("process", "process-expansion-turbine-x-101", _new_fig(
     "process-fig-p7", "fig-p7-ts",
     "Three expansions from stream 8 (102 K, 568 kPa) to 138 kPa, computed with an equation of state: the reversible path reaches 84 K, where condensation would begin; the turbine delivers stream 9 at 91 K and recovers work; a valve reaches 94 K and recovers none. Schematic temperature–entropy diagram for air; the dome is drawn for orientation and the entropy scale is not to scale."))
@@ -368,7 +368,7 @@ rendered["theory"] = rendered["theory"].replace(_m.group(1), _T1 + _m.group(1), 
 # curves keep their Fig. T1 number and fragment.
 _T0 = (f'<figure class="subdiagram sheetwide" id="theory-fig-t0"><div class="sheetbox">{pfd_svg}</div>'
        f'<figcaption>Fig. T0 | The whole plant on one diagram: compression, purification and cooling prepare the air, the coupled columns separate it, and the returning products give up their cold in the main heat exchanger. '
-       f'The same sheet is the working diagram of the Process panel (Fig. P0), where each unit is taken in turn. The phase of every numbered stream is stated in the stream table on the sheet and in the legend below its equipment summary: all vapour, all liquid, or, for streams 14 and 17 only, vapour and liquid together.</figcaption></figure>')
+       f'The same sheet is the working diagram of the Process panel (Fig. P0), where each unit is taken in turn. Rich liquid, as the sheet labels it, is the oxygen-enriched bottom liquid of the pressure column, at approximately 40 mol percent oxygen. The phase of every numbered stream is stated in the stream table on the sheet and in the legend below its equipment summary: all vapour, all liquid, or, for streams 14 and 17 only, vapour and liquid together.</figcaption></figure>')
 _m = re.search(r'(<h2 id="theory-key-points">)', rendered["theory"])
 assert _m, "Theory key points heading not found for Fig. T0 insertion"
 rendered["theory"] = rendered["theory"].replace(_m.group(1), _T0 + _m.group(1), 1)
