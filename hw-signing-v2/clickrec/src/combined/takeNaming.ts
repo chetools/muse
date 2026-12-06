@@ -59,6 +59,16 @@ export function closedNameForBase(baseName: string): string {
   return `${baseName}${CLOSED_SUFFIX}`;
 }
 
+/** The kept-WebM file name for a recording base name (conversion failed). */
+export function keptWebmNameForBase(baseName: string): string {
+  return `${baseName}.webm`;
+}
+
+/** The ClickCut companion file name for a recording base name. */
+export function companionNameForBase(baseName: string): string {
+  return `${baseName}.clickcut.json`;
+}
+
 /**
  * The counter a recording file name ends with ("…-12.mp4" or
  * "…-12.partial.webm"), or null when the name carries no counter.
