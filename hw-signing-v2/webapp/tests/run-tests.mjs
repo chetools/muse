@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 
-import { parseConfig, buildConfigLink, normaliseWorkerBase, VERSION } from '../js/config.js';
+import { parseConfig, buildConfigLink, normaliseWorkerBase, VERSION, isGoogleChrome } from '../js/config.js';
 import { correctText, correctWithLog, resolveDocumentTranscript, PAIRS, RULES } from '../chemescribe-base/corrections.js';
 import { sha256Hex } from '../js/hash.js';
 import {
@@ -127,6 +127,35 @@ await test('config: worker address must be a plain https address (2.6.12)', () =
   assert.equal(normaliseWorkerBase('https://x.dev/#frag'), null);
   assert.equal(normaliseWorkerBase('not a url'), null);
   assert.equal(normaliseWorkerBase('https://x.dev/base///'), 'https://x.dev/base');
+});
+
+await test('config: Chrome gate admits Google Chrome only, as in ClickRec/ClickCut (2.9.10)', () => {
+  const chromeWin = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  assert.equal(isGoogleChrome(chromeWin), true, 'desktop Chrome admitted');
+  assert.equal(isGoogleChrome('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'), true, 'macOS Chrome admitted');
+  assert.equal(isGoogleChrome(chromeWin + ' Edg/131.0.0.0'), false, 'Edge excluded by its own token');
+  assert.equal(isGoogleChrome(chromeWin + ' OPR/116.0.0.0'), false, 'Opera excluded by its own token');
+  assert.equal(isGoogleChrome('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36'), false, 'Samsung Internet excluded by its own token');
+  assert.equal(isGoogleChrome(chromeWin + ' YaBrowser/24.12.0.0'), false, 'Yandex Browser excluded by its own token');
+  assert.equal(isGoogleChrome('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0'), false, 'Firefox excluded');
+  assert.equal(isGoogleChrome('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15'), false, 'Safari excluded');
+  assert.equal(isGoogleChrome('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1'), false, 'Chrome on iOS (CriOS) excluded');
+  assert.equal(isGoogleChrome(''), false, 'empty user agent excluded');
+  assert.equal(isGoogleChrome(undefined), false, 'missing user agent excluded');
+});
+
+await test('wiring: the Chrome gate is the first screen and start-up is gated (2.9.10)', () => {
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(index.includes('id="chromeGate"'), 'gate section present in the page');
+  assert.ok(index.includes('This app works only in Google Chrome'), 'gate states the Chrome requirement');
+  assert.ok(index.indexOf('id="chromeGate"') < index.indexOf('id="homeworkSection"'),
+    'gate section stands before the app sections');
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('isGoogleChrome(navigator.userAgent)'), 'main.js applies the gate to the browser user agent');
+  assert.ok(main.includes('if (chromeOk) setInterval(refreshJobs, 5000)'), 'jobs poll runs only in Chrome');
+  assert.ok(main.includes('if (chromeOk) loadHomework()'), 'homework fetch runs only in Chrome');
+  assert.ok(main.includes('if (chromeOk && cfg.worker)'), 'Worker-info fetch runs only in Chrome');
+  assert.ok(main.includes('if (chromeOk) {\n  renderConfig();'), 'boot renders and the model load run only in Chrome');
 });
 
 await test('job entries: polled only against their creating Worker (2.6.12)', () => {
@@ -507,7 +536,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.9');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.10');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1218,8 +1247,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.9');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.9');
+  assert.equal(VERSION, '2.9.10');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.10');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2268,8 +2297,8 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.9');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.9');
+  assert.equal(VERSION, '2.9.10');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.10');
 });
 
 await test('homework: fetchHomework returns only the homework text and posts pkg + hash', async () => {
