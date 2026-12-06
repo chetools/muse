@@ -5,6 +5,12 @@
  * rendered text can be tested directly (see homeworkGuidance.test.ts).
  * Every character here is written as the character itself: an escape
  * sequence typed into JSX text is shown to the student literally.
+ *
+ * Scope (locked 2026-12-06, Part B): this guidance states only the app's
+ * novel facts — folder = project, the two project files, copy the whole
+ * folder, Chrome only, what the app itself does. It assumes ordinary
+ * computer literacy (copying files, USB sticks, cloud drives, OS
+ * prompts) and does not teach those step by step.
  */
 export default function HomeworkGuidance() {
   return (
@@ -16,19 +22,12 @@ export default function HomeworkGuidance() {
         you work. (The two files named project.json and project.backup.json hold your
         cuts, markers and the order of your recordings — do not delete or rename them; you
         never need to open them.)
-        To move to another computer: when you are not recording, copy the whole
-        folder — every file in it, including project.json and project.backup.json — onto
-        your USB stick, then copy it from the stick onto the other computer and work on that
-        copy, not on the stick. On that computer, open this app in Chrome and choose the
-        copied folder; it opens with your recordings and your edits in it. When you finish
-        there, copy the whole folder back the same way — onto the stick, then from the stick
-        onto the first computer, over the older copy there — before you leave, so the copy
-        you keep has everything. If the computer asks whether to replace the files that are
-        already there, choose Replace. Only the finished video
+        To move to another computer, copy the whole homework folder to the other
+        computer in whatever way you normally move files (a USB stick, OneDrive,
+        Google Drive), then open this app in Chrome there and choose the copied
+        folder; it opens with your recordings and your edits in it. Only the finished video
         you export goes to your teacher; keep the folder afterwards, so you can add a
-        recording or make changes later. The copy to keep is the complete one — the
-        one you copied back, with your last recording and your newest finished video in
-        it. When you come back another day, choose the same folder again and everything
+        recording or make changes later. When you come back another day, choose the same folder again and everything
         opens as you left it. If you export again, the new finished video gets the next
         number; the earlier finished video is kept.
       </p>
