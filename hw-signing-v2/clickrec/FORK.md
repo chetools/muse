@@ -9,6 +9,39 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, clip-per-click clips unified with homework takes
+  (user direction). A clip is no longer saved directly as a final
+  `clip-NNN.webm`: it allocates from the same project counter
+  (`nextTakeNumber` in `project.json`) the takes use — one counter
+  for every recording in the folder, so numbers may skip across
+  kinds — and is recorded to the same crash-safe intermediate
+  under the same folder-and-counter base name
+  (`CHE234Homework2-2.partial.webm`). On Stop it is closed to MP4
+  with the same injected mediabunny conversion the takes use
+  (`src/combined/closeClip.ts`, reusing the `CloseFn` seam, not
+  the manifest-bound take closing), the MP4 written atomically
+  and verified before the intermediate is removed. A clip
+  advances only the counter: it is never registered in the
+  manifest's takes, timeline or recordings list. If a clip's
+  conversion fails, the WebM is kept as the clip's file under
+  the plain `.webm` name (`CHE234Homework2-2.webm`, never left
+  as a `.partial.webm` a recovery scan would adopt as a take)
+  with a plain notice — a recording is never lost to a
+  conversion failure. The `.clickcut.json` companion now carries
+  the recording's own base name
+  (`CHE234Homework2-2.clickcut.json`) for takes and clips alike,
+  replacing the clip-NNN naming; its contents and format are
+  unchanged, and a clip's companion carries no markers (a clip's
+  clicks are its start/stop triggers). The Saved Clips list
+  shows the real file names. Existing recordings keep their
+  names; nothing is renamed on load. One consequence of the
+  shared naming, stated plainly: an intermediate left behind by
+  a crash during a clip is indistinguishable from a take's, so
+  the launch recovery closes it and surfaces it as a recovered
+  take with Keep/Delete — in the normal record-and-stop flow a
+  clip never enters the manifest. Unit tests 335/335 (329
+  before, +6 for `closeClip.ts` and the shared counter).
+
 - 2026-12-06, three user-directed changes to this fork. (1) The
   opened-folder banner ("Opened …: last saved …, check that the
   recordings listed below are the ones you expect — the app can see

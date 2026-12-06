@@ -66,9 +66,11 @@ import {
 } from './combined/project';
 import {
   closedNameForBase,
+  companionNameForBase,
   intermediateNameForBase,
   recordingBaseName,
 } from './combined/takeNaming';
+import { closeClipInStore } from './combined/closeClip';
 import { DELETED_FOLDER_NAME, moveFileToDeleted } from './combined/moveToDeleted';
 import { countCuts, deleteTakeImpact, removeTakeSegments } from './combined/editState';
 import { fingerprint, matchFilesToTakes } from './combined/identity';
@@ -201,7 +203,13 @@ function DesktopStudio() {
     id: string;
     intermediateFile: string;
     fileNames?: { intermediateFile: string; closedFile: string };
+    /** Folder-and-counter base name the take's files were recorded under. */
+    base?: string;
   } | null>(null);
+  // A clip-per-click clip in progress, recorded under its
+  // folder-and-counter base name (see startRecording). Clips advance
+  // the project counter but are never registered as takes.
+  const currentClipRef = useRef<{ base: string; intermediateFile: string } | null>(null);
 
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [calibModalOpen, setCalibModalOpen] = useState(false);
@@ -1202,34 +1210,52 @@ function DesktopStudio() {
       const takeId = isContinuous ? newStableId('take') : null;
       let recordFilename = takeId ? intermediateFileFor(takeId) : filename;
       let takeFileNames: { intermediateFile: string; closedFile: string } | null = null;
-      if (isContinuous && takeId) {
-        // The recording's file name comes from the folder and the
-        // project's own counter: "<FolderName>-<counter>", the words
-        // of the folder name joined in camel case (see takeNaming.ts).
-        // The counter is allocated from the project file and the
-        // advanced counter is saved before recording starts, so the
-        // number is never reused — not after a deletion, and not after
-        // a crash. The take id (the recording's identity) is unchanged.
+      let recordingBase: string | null = null;
+      {
+        // Every recording made into the folder — a continuous
+        // (homework) take or a clip-per-click clip — takes its file
+        // name from the folder and the project's own counter:
+        // "<FolderName>-<counter>", the words of the folder name
+        // joined in camel case (see takeNaming.ts). One counter
+        // serves both kinds, so a number identifies exactly one
+        // recording in the folder whichever kind it is, and numbers
+        // may skip across kinds. The counter is allocated from the
+        // project file and the advanced counter is saved before
+        // recording starts, so the number is never reused — not
+        // after a deletion, and not after a crash. A clip advances
+        // only the counter: it is never registered as a take. The
+        // take id (a take's identity) is unchanged.
         const store = projectStore();
         const manifest = await ensureProject();
         if (store && manifest) {
           const allocated = allocateTakeNumber(manifest);
           projectRef.current = allocated.manifest;
           await saveProject(store, allocated.manifest);
-          const base = recordingBaseName(
+          recordingBase = recordingBaseName(
             sinkRef.current?.getDirectoryName() ?? manifest.name,
             allocated.number,
           );
-          takeFileNames = {
-            intermediateFile: intermediateNameForBase(base),
-            closedFile: closedNameForBase(base),
-          };
-          recordFilename = takeFileNames.intermediateFile;
+          recordFilename = intermediateNameForBase(recordingBase);
+          if (isContinuous && takeId) {
+            takeFileNames = {
+              intermediateFile: recordFilename,
+              closedFile: closedNameForBase(recordingBase),
+            };
+          }
         }
       }
       currentTakeRef.current = takeId
-        ? { id: takeId, intermediateFile: recordFilename, ...(takeFileNames ? { fileNames: takeFileNames } : {}) }
+        ? {
+            id: takeId,
+            intermediateFile: recordFilename,
+            ...(takeFileNames ? { fileNames: takeFileNames } : {}),
+            ...(recordingBase ? { base: recordingBase } : {}),
+          }
         : null;
+      currentClipRef.current =
+        !isContinuous && recordingBase
+          ? { base: recordingBase, intermediateFile: recordFilename }
+          : null;
       await recorderRef.current?.startRecording(stream, recordFilename, sinkRef.current!, {
         resolution: resolutionRef.current,
         mime,
@@ -1273,29 +1299,56 @@ function DesktopStudio() {
       setRecording(false);
       const durationMs =
         result.durationMs > 0 ? result.durationMs : activeElapsedNow();
-      const filename = formatClipFilename(
+      const tier = sinkRef.current?.getActiveTier() ?? 'blob';
+      // The recording's final file name, shown in the Saved Clips
+      // list and carried by its ClickCut companion. The closings
+      // below replace these legacy values with the recording's real
+      // file name; they survive only for a recording made without a
+      // project folder, which keeps its clip-NNN name as before.
+      let finalFilename = formatClipFilename(
         clipNumber,
         result.mimeType.includes('mp4') ? 'mp4' : 'webm',
       );
-      const tier = sinkRef.current?.getActiveTier() ?? 'blob';
-      const record: SavedClipRecord = {
-        id: `clip-${clipNumber}-${Date.now()}`,
-        filename,
-        mimeType: result.mimeType,
-        sizeBytes: result.sizeBytes,
-        durationMs,
-        tier,
-        createdAt: Date.now(),
-        ...(result.downloadUrl ? { downloadUrl: result.downloadUrl } : {}),
-        ...(result.opfsPath ? { opfsPath: result.opfsPath } : {}),
-        ...(wasContinuous ? { markerCount: sessionMarkers.length } : {}),
-      };
-      setClips((prev) => [...prev, record]);
+      let finalMimeType = result.mimeType;
+      let finalSizeBytes = result.sizeBytes;
+      let recordingBase: string | null = null;
+
+      // ----- Unified clip closing: close the clip's intermediate ---
+      // A clip-per-click clip was recorded to the same crash-safe
+      // intermediate under the same folder-and-counter base name as
+      // a take; close it with the same conversion. A clip is never
+      // registered as a take, and a failed conversion keeps the WebM
+      // as the clip's file (see closeClip.ts).
+      if (!wasContinuous && currentClipRef.current) {
+        const clip = currentClipRef.current;
+        currentClipRef.current = null;
+        recordingBase = clip.base;
+        const store = projectStore();
+        if (store) {
+          const outcome = await closeClipInStore(
+            store,
+            clip.base,
+            durationMs / 1000,
+            mediabunnyClose,
+          );
+          finalFilename = outcome.fileName;
+          finalMimeType = outcome.closed ? 'video/mp4' : 'video/webm';
+          if (outcome.sizeBytes > 0) finalSizeBytes = outcome.sizeBytes;
+          if (!outcome.closed) {
+            setProjectNotice(
+              `The clip ${outcome.fileName} could not be converted to MP4 (${outcome.problems.join('; ')}), so it was kept as WebM. The recording itself is safe in your homework folder.`,
+            );
+          }
+        } else {
+          finalFilename = clip.intermediateFile;
+        }
+      }
 
       // ----- Combined app: hand the take to Cut & Export, close it -----
       if (wasContinuous && currentTakeRef.current) {
         const takeId = currentTakeRef.current.id;
         const takeFileNames = currentTakeRef.current.fileNames;
+        recordingBase = currentTakeRef.current.base ?? recordingBase;
         currentTakeRef.current = null;
         try {
           const store = projectStore();
@@ -1314,6 +1367,12 @@ function DesktopStudio() {
             const closed = await closeTakeInStore(store, manifest, takeId, mediabunnyClose);
             projectRef.current = closed.manifest;
             if (closed.outcome.closed) {
+              if (takeFileNames) {
+                finalFilename = takeFileNames.closedFile;
+                finalMimeType = 'video/mp4';
+                const closedTake = closed.manifest.takes.find((t) => t.id === takeId);
+                if (closedTake) finalSizeBytes = closedTake.sizeBytes;
+              }
               // Markers made while recording are part of the project
               // file, so they are already in the editor when the
               // student switches panels, today or next week.
@@ -1346,6 +1405,9 @@ function DesktopStudio() {
                   : 'Recording saved to your homework folder. When you are ready, use \u201CEdit and export these recordings\u201D below to cut it and export your finished video. Nothing has been submitted yet \u2014 you submit the exported video yourself.',
               );
             } else {
+              if (takeFileNames) {
+                finalFilename = takeFileNames.intermediateFile;
+              }
               setProjectNotice(
                 `The take was recorded but could not be closed to MP4 yet (${closed.outcome.problems.join('; ')}). Its WebM intermediate is safe in the project folder and will be closed automatically at the next launch.`,
               );
@@ -1358,17 +1420,38 @@ function DesktopStudio() {
         }
       }
 
-      if (wasContinuous) {
+      const record: SavedClipRecord = {
+        id: `clip-${clipNumber}-${Date.now()}`,
+        filename: finalFilename,
+        mimeType: finalMimeType,
+        sizeBytes: finalSizeBytes,
+        durationMs,
+        tier,
+        createdAt: Date.now(),
+        ...(result.downloadUrl ? { downloadUrl: result.downloadUrl } : {}),
+        ...(result.opfsPath ? { opfsPath: result.opfsPath } : {}),
+        ...(wasContinuous ? { markerCount: sessionMarkers.length } : {}),
+      };
+      setClips((prev) => [...prev, record]);
+
+      // The ClickCut companion carries the recording's own base
+      // name — "<FolderName>-<counter>.clickcut.json" — for takes
+      // and clips alike, replacing the clip-NNN naming. Its contents
+      // are unchanged; a clip's clicks are its start/stop triggers,
+      // not markers, so a clip's companion carries no markers.
+      if (wasContinuous || recordingBase) {
         const session = buildClickCutProjectJson({
-          filename,
-          fileSize: result.sizeBytes,
+          filename: finalFilename,
+          fileSize: finalSizeBytes,
           durationSec: durationMs / 1000,
-          markers: sessionMarkers,
+          markers: wasContinuous ? sessionMarkers : [],
           hpfCutoffHz: cutoffHz,
           sensitivity,
         });
         const jsonText = JSON.stringify(session, null, 2);
-        const jsonFilename = formatClickCutFilename(filename);
+        const jsonFilename = recordingBase
+          ? companionNameForBase(recordingBase)
+          : formatClickCutFilename(finalFilename);
         if (clickCutUrlRef.current) URL.revokeObjectURL(clickCutUrlRef.current);
         const url = URL.createObjectURL(new Blob([jsonText], { type: 'application/json' }));
         clickCutUrlRef.current = url;
