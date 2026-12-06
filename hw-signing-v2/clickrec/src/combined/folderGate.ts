@@ -37,7 +37,7 @@ export function assessFolderGate(input: FolderGateInput): FolderGateResult {
       canRecord: false,
       code: 'unsupported-browser',
       message:
-        'This browser cannot save recordings to a folder, so a Best Take project cannot be recorded here. Use Chrome or Edge on a laptop or desktop computer. Safari and Firefox cannot grant an app access to a folder.',
+        'This app works only in Google Chrome, because only Chrome gives a web page continuing access to a folder on your computer. Open this page in Chrome on a laptop or desktop computer to record.',
     };
   }
   if (input.regrantPending && !input.folderGranted) {
@@ -53,7 +53,7 @@ export function assessFolderGate(input: FolderGateInput): FolderGateResult {
       canRecord: false,
       code: 'no-folder',
       message:
-        'Choose a recordings folder before recording. First create a folder for recordings in Explorer or Finder — for example ClickRec Recordings inside Documents — then choose that folder here. Chrome blocks Documents, Downloads and Desktop themselves. Recordings are never saved only in the browser for a project: browser storage can be cleared or evicted, and it cannot move to another laptop.',
+        'Choose the folder for this homework before recording. First make one folder for this homework — for example a folder named "CHE 234 \u2014 Homework 2" inside Documents (your file app: Explorer on Windows, Finder on a Mac) — then choose that folder here. The Documents folder itself cannot be chosen, but a folder inside it can. Everything for this homework \u2014 recordings and edits \u2014 is saved in that folder, not inside the browser, so the folder can be copied to another computer.',
     };
   }
   if (input.folderMatchesProject === false) {

@@ -11,7 +11,7 @@ import {
   addTake,
   parseManifest,
   readTextFile,
-  serializeManifest,
+  saveProject,
   updateTake,
   writeFileAtomic,
   MANIFEST_FILENAME,
@@ -31,6 +31,7 @@ import {
 export type CloseFn = (
   intermediateBytes: Uint8Array,
   expectedDurationSec: number,
+  takeId?: string,
 ) => Promise<{ mp4Bytes: Uint8Array; durationSec: number; verified: boolean; problems: string[] }>;
 
 export interface CloseTakeOutcome {
@@ -65,7 +66,7 @@ export async function closeTakeInStore(
   }
   let result: Awaited<ReturnType<CloseFn>>;
   try {
-    result = await closeFn(intermediate, take.durationSec);
+    result = await closeFn(intermediate, take.durationSec, takeId);
   } catch (err) {
     return {
       manifest,
@@ -84,7 +85,7 @@ export async function closeTakeInStore(
     sizeBytes: result.mp4Bytes.byteLength,
     durationSec: result.durationSec || take.durationSec,
   });
-  await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(updated));
+  await saveProject(store, updated);
   await store.deleteFile(take.intermediateFile);
   void now;
   return { manifest: updated, outcome: { closed: true, problems: [] } };
@@ -126,7 +127,7 @@ export async function recoverOrphansInStore(
     if (!bytes) continue;
     let result: Awaited<ReturnType<CloseFn>>;
     try {
-      result = await closeFn(bytes, 0);
+      result = await closeFn(bytes, 0, entry.takeId);
     } catch (err) {
       problems.push(
         `recovering ${entry.intermediateFile} failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -154,7 +155,7 @@ export async function recoverOrphansInStore(
     }
   }
   if (manifest && recovered.length > 0) {
-    await writeFileAtomic(store, MANIFEST_FILENAME, serializeManifest(manifest));
+    await saveProject(store, manifest);
   }
   return { manifest, recovered, problems };
 }

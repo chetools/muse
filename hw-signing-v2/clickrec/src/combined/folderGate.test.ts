@@ -17,14 +17,14 @@ describe('assessFolderGate', () => {
     const result = assessFolderGate({ ...granted, fsAccessSupported: false });
     expect(result.canRecord).toBe(false);
     expect(result.code).toBe('unsupported-browser');
-    expect(result.message).toContain('Chrome or Edge');
+    expect(result.message).toContain('only in Google Chrome');
   });
 
   it('blocks recording with no folder granted, with no browser-storage fallback', () => {
     const result = assessFolderGate({ ...granted, folderGranted: false, folderMatchesProject: null });
     expect(result.canRecord).toBe(false);
     expect(result.code).toBe('no-folder');
-    expect(result.message).toContain('never saved only in the browser');
+    expect(result.message).toContain('one folder for this homework');
   });
 
   it('blocks recording while a stored folder awaits re-grant via a user gesture', () => {

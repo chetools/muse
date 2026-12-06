@@ -24,6 +24,18 @@ import {
   Output,
 } from 'mediabunny';
 import { EXPORT_PRESET, verifyClosedFile } from './lifecycle';
+import { decodeTakeIdTag, encodeTakeIdTag } from './identity';
+
+/** Reads the take identity embedded in a closed MP4's metadata tags. */
+export async function readEmbeddedTakeId(blob: Blob): Promise<string | null> {
+  try {
+    const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+    const tags = await input.getMetadataTags();
+    return decodeTakeIdTag(tags);
+  } catch {
+    return null;
+  }
+}
 
 export interface CloseResult {
   mp4: Blob;
@@ -52,6 +64,7 @@ export async function probeDurationSec(blob: Blob): Promise<number | null> {
 export async function closeIntermediateToMp4(
   intermediate: Blob,
   expectedDurationSec: number,
+  takeId?: string,
 ): Promise<CloseResult> {
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat(), target });
@@ -59,6 +72,9 @@ export async function closeIntermediateToMp4(
   const conversion = await Conversion.init({
     input,
     output,
+    // The take's identity is written into the MP4's own metadata, so a
+    // file renamed outside the app is still recognised as this take.
+    ...(takeId ? { tags: { comment: encodeTakeIdTag(takeId) } } : {}),
     video: {
       width: EXPORT_PRESET.width,
       height: EXPORT_PRESET.height,

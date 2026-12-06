@@ -46,6 +46,25 @@ describe('partitionIngestFiles', () => {
     expect(partition.others).toHaveLength(1);
   });
 
+  it('partitions a Best Take project.json manifest out separately', () => {
+    const partition = partitionIngestFiles([
+      fakeFile('take-1.mp4'),
+      fakeFile('take-2.webm'),
+      fakeFile('project.json'),
+      fakeFile('PROJECT.JSON'),
+    ]);
+    expect(partition.videos.map((f) => f.name)).toEqual([
+      'take-1.mp4',
+      'take-2.webm',
+    ]);
+    expect(partition.bestTakeJsons.map((f) => f.name)).toEqual([
+      'project.json',
+      'PROJECT.JSON',
+    ]);
+    expect(partition.projectJsons).toHaveLength(0);
+    expect(partition.others).toHaveLength(0);
+  });
+
   it('does not treat a plain .json file as a project file or a video', () => {
     const partition = partitionIngestFiles([
       fakeFile('clip.json', 'application/json'),
