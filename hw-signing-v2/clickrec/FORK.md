@@ -9,6 +9,37 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, upstream secondary-source options ported by hand
+  (upstream `chetools/antigravity` 6083a8b and the toggle renaming
+  from 6e0e93c; the user directed that these were intended for this
+  student app all along): two further secondary sources join WebRTC
+  and Webcam 2. VDONinja: `src/sources/vdoNinja.ts` (new, with its
+  tests) generates a per-session VDO.Ninja director room (never
+  shown or typed); the panel offers "Open VDO.Ninja in a new tab"
+  and then "Capture the VDO.Ninja tab" through the existing
+  `openDisplayTabCapture` engine, and the captured stream is cached
+  per source like the other kinds (`sourceStreams.ts` cache kinds
+  extended with `vdo` and `iriun`). Iriun: no separate transport —
+  a camera whose label contains "Iriun" is recognised, labelled
+  "(Iriun phone camera)" in the camera lists, opened automatically
+  when it appears (device-change / "Check again" re-enumeration, no
+  reload), and a three-step instruction (install on phone and
+  computer, USB cable preferred, then it appears on its own) shows
+  while none is found. The four secondary-source toggles are named
+  exactly WebRTC, VDONinja, Iriun, Webcam 2, with no On/Off suffix;
+  the on state is the amber semibold styling plus `aria-checked`,
+  and the Webcam 2 camera selector and its duplicate warning use
+  the same name. The upstream audio initialisation fix was NOT
+  re-ported: this fork already carries it (see the 2026-12-05
+  audio initialisation entry; `src/audio/audioReadiness.ts` is
+  present and wired into microphone selection and Start Recording).
+  One clean-context student review cycle was run on the fork's
+  source-selection states; its in-scope findings (the "WebRTC
+  toggle" wording, where no control is labelled a toggle, and the
+  "2nd Camera" name) were fixed in this port. Unit tests 302/302
+  (294 before, +8 for `vdoNinja.ts`); the e2e failure set in the
+  sandbox is identical before and after the port.
+
 Fork changes after the initial copy:
 
 - 2026-12-05, recordings-folder control

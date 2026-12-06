@@ -24,10 +24,12 @@ import { PipCompositor } from './video/compositor';
 import { loadPipLayout, savePipLayout } from './layout/pipLayout';
 import {
   listMediaDevices,
+  openDisplayTabCapture,
   openMainCamera,
   openSecondCamera,
   stopStream,
 } from './sources/cameraSources';
+import { findIriunCamera } from './sources/vdoNinja';
 import { PhoneHostSession } from './webrtc/signaling';
 import { buildPhoneConnectUrl, parsePhoneConnectUrl } from './webrtc/qrCodec';
 import { SourceStreamCache, type CachedSourceKind } from './sources/sourceStreams';
@@ -136,6 +138,7 @@ function DesktopStudio() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [sourceKind, setSourceKind] = useState<SourceKindUi | 'none'>('none');
   const [sourceNote, setSourceNote] = useState<string | null>(null);
+  const [vdoCaptured, setVdoCaptured] = useState(false);
 
   const [telemetry, setTelemetry] = useState<ClickerTelemetry | null>(null);
   const [triggerMode, setTriggerMode] = useState<TriggerMode>('single');
@@ -448,6 +451,72 @@ function DesktopStudio() {
     [attachSubStream],
   );
 
+  /**
+   * Opens the Iriun phone camera (an ordinary system camera whose label
+   * contains "Iriun") as the secondary source. Iriun has no separate
+   * transport: the phone app + desktop driver present it as a local
+   * camera, so this is the same open path as Webcam 2, cached under its
+   * own kind so switching away preserves it.
+   */
+  const openIriunCamera = useCallback(
+    async (deviceId: string) => {
+      if (!deviceId || deviceId === mainDeviceIdRef.current) return;
+      try {
+        const stream = await openSecondCamera(deviceId);
+        attachSubStream(stream, 'iriun', true);
+        setSourceNote(null);
+      } catch (err) {
+        setSourceNote(`Iriun camera error: ${errorMessage(err, 'unable to open.')}`);
+      }
+    },
+    [attachSubStream],
+  );
+
+  /**
+   * Captures the VDO.Ninja browser tab into the secondary preview. The
+   * captured stream is cached under its own kind; when the student stops
+   * sharing the tab, the source clears itself and says so in plain words.
+   */
+  const handleCaptureVdoTab = useCallback(async () => {
+    try {
+      const stream = await openDisplayTabCapture(() => {
+        attachSubStream(null, 'vdo', true);
+        setVdoCaptured(false);
+        setSourceNote(
+          'Tab sharing stopped, so the VDO.Ninja picture is off. Capture the tab again to bring it back.',
+        );
+      });
+      attachSubStream(stream, 'vdo', true);
+      setVdoCaptured(true);
+      setSourceNote(null);
+    } catch (err) {
+      setVdoCaptured(false);
+      setSourceNote(
+        `Tab capture did not start: ${errorMessage(err, 'unable to capture the tab.')}`,
+      );
+    }
+  }, [attachSubStream]);
+
+  /**
+   * Re-enumerates devices (the Iriun "Check again" button); no reload.
+   * When the Iriun source is on and still nothing is found, say so —
+   * a re-check that changes nothing on screen reads as a dead end.
+   */
+  const handleRecheckDevices = useCallback(() => {
+    void refreshDevices()
+      .then((lists) => {
+        if (
+          sourceKindRef.current === 'iriun' &&
+          findIriunCamera(lists.cameras) < 0
+        ) {
+          setSourceNote(
+            'Checked again just now — still no Iriun phone camera found. Check that Iriun is open on both the phone and this computer, and that the phone is plugged in by USB cable or on the same Wi-Fi network. If it still does not appear, click WebRTC at the top of this panel instead.',
+          );
+        }
+      })
+      .catch(() => {});
+  }, [refreshDevices]);
+
   const handleSecondDeviceChange = useCallback(
     (deviceId: string) => {
       setSecondDeviceId(deviceId);
@@ -486,6 +555,14 @@ function DesktopStudio() {
       }
       if (kind === 'phone') {
         setPhoneModalOpen(true);
+      } else if (kind === 'iriun' && !cached) {
+        const idx = findIriunCamera(cameras);
+        if (idx >= 0) {
+          void openIriunCamera(cameras[idx].deviceId);
+        }
+        // When no Iriun camera is present yet, the panel shows the
+        // 3-step instruction; the device-appear effect below opens it
+        // automatically as soon as it shows up.
       } else if (kind === 'local' && !cached) {
         const target =
           secondDeviceId && secondDeviceId !== mainDeviceIdRef.current
@@ -497,8 +574,19 @@ function DesktopStudio() {
         }
       }
     },
-    [cameras, openLocalSecondCamera, secondDeviceId, showSubStream],
+    [cameras, openIriunCamera, openLocalSecondCamera, secondDeviceId, showSubStream],
   );
+
+  // The Iriun phone camera appearing while the Iriun source is on (the
+  // student plugged in the USB cable, or pressed "Check again") opens it
+  // automatically — no page reload, no extra click.
+  const iriunCameraIndex = findIriunCamera(cameras);
+  const iriunCamera = iriunCameraIndex >= 0 ? cameras[iriunCameraIndex] : null;
+  useEffect(() => {
+    if (sourceKind !== 'iriun' || !iriunCamera) return;
+    if (subStreamsRef.current?.has('iriun')) return;
+    void openIriunCamera(iriunCamera.deviceId);
+  }, [sourceKind, iriunCamera, openIriunCamera]);
 
   // ----- Phone host handlers -----
   const handleStartPeerJs = useCallback(() => {
@@ -1621,6 +1709,10 @@ function DesktopStudio() {
             cameraError={cameraError}
             sourceNote={sourceNote}
             duplicateWarning={duplicateWarning}
+            vdoCaptured={vdoCaptured}
+            onCaptureVdoTab={() => void handleCaptureVdoTab()}
+            iriunCamera={iriunCamera}
+            onRecheckDevices={handleRecheckDevices}
           />
           <ClickerPanel
             microphones={microphones}
