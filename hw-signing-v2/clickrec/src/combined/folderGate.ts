@@ -4,6 +4,10 @@
  * grant one. There is no silent fallback to browser storage for a
  * project — the OPFS/blob tiers of the standalone app remain available
  * to that app only.
+ *
+ * The folder the student grants is the project: whichever folder is
+ * granted becomes the current project (its project file is loaded, or
+ * a new one started there). There is no folder/project mismatch state.
  */
 
 export interface FolderGateInput {
@@ -13,16 +17,13 @@ export interface FolderGateInput {
   folderGranted: boolean;
   /** A stored folder handle exists but its permission has not been re-granted via a user gesture yet. */
   regrantPending: boolean;
-  /** Whether the granted folder is the one the open project lives in; null when no project is open. */
-  folderMatchesProject: boolean | null;
 }
 
 export type FolderGateCode =
   | 'ok'
   | 'unsupported-browser'
   | 'no-folder'
-  | 'regrant-required'
-  | 'folder-mismatch';
+  | 'regrant-required';
 
 export interface FolderGateResult {
   canRecord: boolean;
@@ -53,15 +54,7 @@ export function assessFolderGate(input: FolderGateInput): FolderGateResult {
       canRecord: false,
       code: 'no-folder',
       message:
-        'Choose the folder for this homework before recording. First make one folder for this homework — for example a folder named “CHE 234 \u2014 Homework 2” (any name you will recognise works) inside Documents — then choose that folder here. The Documents folder itself cannot be chosen, but a folder inside it can. Everything for this homework \u2014 recordings and edits \u2014 is saved in that folder, not inside the browser, so the folder can be copied to another computer.',
-    };
-  }
-  if (input.folderMatchesProject === false) {
-    return {
-      canRecord: false,
-      code: 'folder-mismatch',
-      message:
-        'The folder you granted is not the folder this project lives in. Reconnect the project’s own folder before recording, so sections of one submission are never split across two folders.',
+        'Choose the folder for this homework before recording. First make one folder for this homework — for example a folder named “CHE 234 — Homework 2” (any name you will recognise works) inside Documents — then choose that folder here. The Documents folder itself cannot be chosen, but a folder inside it can. Everything for this homework — recordings and edits — is saved in that folder, not inside the browser, so the folder can be copied to another computer.',
     };
   }
   return { canRecord: true, code: 'ok', message: '' };

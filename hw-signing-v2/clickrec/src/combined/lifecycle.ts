@@ -47,15 +47,17 @@ export function takeIdFromIntermediate(name: string): string | null {
 
 /**
  * Intermediates on disk whose closed MP4 is absent — the recovery set.
- * Detection is by filename pairing alone, so it also finds
- * intermediates the manifest never recorded (crash before autosave).
+ * Detection is by filename pairing alone (an intermediate and its
+ * closed MP4 share one base name; closing changes only the
+ * extension), so it also finds intermediates the manifest never
+ * recorded (crash before autosave).
  */
 export function findOrphanIntermediates(fileNames: readonly string[]): string[] {
   const present = new Set(fileNames);
   return fileNames.filter((name) => {
-    const takeId = takeIdFromIntermediate(name);
-    if (!takeId) return false;
-    return !present.has(closedFileFor(takeId));
+    const base = takeIdFromIntermediate(name);
+    if (!base) return false;
+    return !present.has(closedFileFor(base));
   });
 }
 
@@ -67,19 +69,37 @@ export interface ClosePlanEntry {
   inManifest: boolean;
 }
 
-/** The automatic close plan for a folder scan at launch. */
+/**
+ * The automatic close plan for a folder scan at launch. A take the
+ * manifest knows is matched by its recorded intermediate file name,
+ * so a take keeps its own id and its recorded closed file name even
+ * though its files are now named from the folder and a counter, not
+ * from the id. An intermediate the manifest does not know keeps the
+ * historical behaviour: its base name becomes the new take's id.
+ */
 export function planRecovery(
   fileNames: readonly string[],
   manifest: ProjectManifest | null,
 ): ClosePlanEntry[] {
-  const known = new Set((manifest?.takes ?? []).map((t) => t.id));
+  const takes = manifest?.takes ?? [];
+  const byIntermediate = new Map(takes.map((t) => [t.intermediateFile, t]));
+  const byId = new Map(takes.map((t) => [t.id, t]));
   return findOrphanIntermediates(fileNames).map((intermediateFile) => {
-    const takeId = takeIdFromIntermediate(intermediateFile) as string;
+    const base = takeIdFromIntermediate(intermediateFile) as string;
+    const known = byIntermediate.get(intermediateFile) ?? byId.get(base);
+    if (known) {
+      return {
+        takeId: known.id,
+        intermediateFile,
+        closedFile: known.closedFile,
+        inManifest: true,
+      };
+    }
     return {
-      takeId,
+      takeId: base,
       intermediateFile,
-      closedFile: closedFileFor(takeId),
-      inManifest: known.has(takeId),
+      closedFile: closedFileFor(base),
+      inManifest: false,
     };
   });
 }

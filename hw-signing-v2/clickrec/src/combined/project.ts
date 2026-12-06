@@ -15,6 +15,8 @@
  *   file.
  */
 
+import { counterFromRecordingFileName } from './takeNaming';
+
 export interface ProjectFormat {
   resolution: '1080p30' | '720p30';
   width: number;
@@ -105,6 +107,17 @@ export interface ProjectManifest {
   updatedAt: number;
   /** The compiled video: ordered timeline segments (see above). */
   timeline: TimelineSegment[];
+  /**
+   * The sequence number the next recording made in this project will
+   * carry in its file name. It only ever increases: deleting a
+   * recording never frees its number, and because it lives in the
+   * project file it survives closing and reopening the project,
+   * including on another computer. Optional-with-default, as the other
+   * later fields: a manifest written before it existed is initialised
+   * by `parseManifest` above the numbers its existing recordings
+   * already use (see `initialNextTakeNumber`).
+   */
+  nextTakeNumber?: number;
 }
 
 export const MANIFEST_FILENAME = 'project.json';
@@ -143,7 +156,45 @@ export function createProjectManifest(
     revision: 0,
     updatedAt: createdAt,
     timeline: [],
+    nextTakeNumber: 1,
   };
+}
+
+/**
+ * The first free recording number for a project whose manifest does
+ * not record one (a project created before the counter existed): one
+ * above the highest counter its existing recordings' file names
+ * carry, where a name carries one; otherwise the take count + 1, so
+ * the number cannot collide with the count of recordings already
+ * made. Existing recordings are never renamed — this only sets where
+ * new recordings start numbering.
+ */
+export function initialNextTakeNumber(takes: readonly ManifestTake[]): number {
+  let highest = 0;
+  for (const take of takes) {
+    for (const name of [take.closedFile, take.intermediateFile]) {
+      const counter = counterFromRecordingFileName(name);
+      if (counter !== null && counter > highest) highest = counter;
+    }
+  }
+  return Math.max(highest + 1, takes.length + 1);
+}
+
+/**
+ * Allocates the sequence number for the next recording: returns the
+ * number to use and a copy of the manifest with the counter advanced.
+ * The caller saves the advanced manifest before recording starts, so
+ * a crash cannot hand the same number to a later recording.
+ */
+export function allocateTakeNumber(manifest: ProjectManifest): {
+  manifest: ProjectManifest;
+  number: number;
+} {
+  const number =
+    typeof manifest.nextTakeNumber === 'number' && manifest.nextTakeNumber > 0
+      ? Math.floor(manifest.nextTakeNumber)
+      : initialNextTakeNumber(manifest.takes);
+  return { manifest: { ...manifest, nextTakeNumber: number + 1 }, number };
 }
 
 /** Fills the optional-with-default edit-state fields of one take. */
@@ -188,13 +239,18 @@ export function parseManifest(text: string): ProjectManifest {
     throw new Error('Not a Best Take project manifest (version 1).');
   }
   const createdAt = typeof parsed.createdAt === 'number' ? parsed.createdAt : 0;
+  const takes = parsed.takes.map((take) => normalizeTake(take));
   return {
     ...(parsed as ProjectManifest),
     createdAt,
     revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
     updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : createdAt,
     timeline: Array.isArray(parsed.timeline) ? parsed.timeline : [],
-    takes: parsed.takes.map((take) => normalizeTake(take)),
+    takes,
+    nextTakeNumber:
+      typeof parsed.nextTakeNumber === 'number' && parsed.nextTakeNumber > 0
+        ? Math.floor(parsed.nextTakeNumber)
+        : initialNextTakeNumber(takes),
   };
 }
 
@@ -364,10 +420,10 @@ export interface ScannedFile {
  * Rebuilds a manifest from a folder scan, for when both the main
  * manifest and its backup are lost: every video file in the folder
  * becomes a closed take. Only `.mp4` files count; entries inside an
- * `Exports` subfolder and temporary/partial names (`.tmp`,
- * `.partial`) are skipped. Takes are ordered by `createdAt`, then by
- * name. Durations and sizes are unknown from a scan alone and are
- * recorded as 0. The rebuilt project starts at revision 0 with an
+ * `Exports` or `Deleted` subfolder and temporary/partial names
+ * (`.tmp`, `.partial`) are skipped. Takes are ordered by `createdAt`,
+ * then by name. Durations and sizes are unknown from a scan alone and
+ * are recorded as 0. The rebuilt project starts at revision 0 with an
  * empty timeline.
  */
 export function rebuildProjectFromScan(
@@ -382,6 +438,7 @@ export function rebuildProjectFromScan(
       if (lower.includes('.tmp') || lower.includes('.partial')) return false;
       const parts = lower.split(/[\\/]/);
       if (parts.slice(0, -1).includes('exports')) return false;
+      if (parts.slice(0, -1).includes('deleted')) return false;
       return true;
     })
     .slice()
@@ -401,6 +458,7 @@ export function rebuildProjectFromScan(
       createdAt: file.createdAt ?? 0,
     });
   }
+  manifest = { ...manifest, nextTakeNumber: initialNextTakeNumber(manifest.takes) };
   return manifest;
 }
 

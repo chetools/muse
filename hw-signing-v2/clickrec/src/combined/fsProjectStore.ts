@@ -60,6 +60,12 @@ export class FsProjectStore implements ProjectStore {
     await this.directory.removeEntry(name).catch(() => {});
   }
 
+  /** Opens (creating if needed) a subfolder of this store's folder as its own store. */
+  async openSubfolder(name: string): Promise<FsProjectStore> {
+    const dir = await this.directory.getDirectoryHandle(name, { create: true });
+    return new FsProjectStore(dir);
+  }
+
   async renameFile(from: string, to: string): Promise<void> {
     const handle = (await this.fileHandle(from)) as MovableFileHandle;
     if (typeof handle.move === 'function') {

@@ -54,6 +54,7 @@ import HomeworkGuidance from './components/HomeworkGuidance';
 import type { PanelTake } from './cutexport/panelModel';
 import { assessFolderGate } from './combined/folderGate';
 import {
+  allocateTakeNumber,
   checkFormatLock,
   createProjectManifest,
   loadProject,
@@ -63,6 +64,12 @@ import {
   type ProjectFormat,
   type ProjectManifest,
 } from './combined/project';
+import {
+  closedNameForBase,
+  intermediateNameForBase,
+  recordingBaseName,
+} from './combined/takeNaming';
+import { DELETED_FOLDER_NAME, moveFileToDeleted } from './combined/moveToDeleted';
 import { countCuts, deleteTakeImpact, removeTakeSegments } from './combined/editState';
 import { fingerprint, matchFilesToTakes } from './combined/identity';
 import { closedFileFor, intermediateFileFor } from './combined/lifecycle';
@@ -190,8 +197,11 @@ function DesktopStudio() {
   const panelUrlsRef = useRef<string[]>([]);
   const [recoveredTakes, setRecoveredTakes] = useState<Array<{ id: string; closedFile: string }>>([]);
   const projectRef = useRef<ProjectManifest | null>(null);
-  const projectFolderNameRef = useRef<string | null>(null);
-  const currentTakeRef = useRef<{ id: string; intermediateFile: string } | null>(null);
+  const currentTakeRef = useRef<{
+    id: string;
+    intermediateFile: string;
+    fileNames?: { intermediateFile: string; closedFile: string };
+  } | null>(null);
 
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [calibModalOpen, setCalibModalOpen] = useState(false);
@@ -709,12 +719,10 @@ function DesktopStudio() {
     const loaded = await loadProject(store);
     if (loaded) {
       projectRef.current = loaded.manifest;
-      projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
       return projectRef.current;
     }
     const manifest = createProjectManifest('Best Take Project', currentProjectFormat());
     projectRef.current = manifest;
-    projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
     projectRef.current = await saveProject(store, manifest);
     return projectRef.current;
   }, [projectStore, currentProjectFormat]);
@@ -760,8 +768,16 @@ function DesktopStudio() {
   const handleRecoveredDelete = useCallback(async (id: string) => {
     const store = projectStore();
     if (store) {
-      await store.deleteFile(closedFileFor(id)).catch(() => {});
-      await store.deleteFile(intermediateFileFor(id)).catch(() => {});
+      // Delete the files under the names the project recorded for this
+      // take (folder-and-counter names for new recordings); the
+      // take-id-derived names remain as a fallback for takes recorded
+      // before names were recorded.
+      const recorded = projectRef.current?.takes.find((t) => t.id === id);
+      const recoveredEntry = recoveredTakes.find((t) => t.id === id);
+      const closedName = recorded?.closedFile ?? recoveredEntry?.closedFile ?? closedFileFor(id);
+      const intermediateName = recorded?.intermediateFile ?? intermediateFileFor(id);
+      await store.deleteFile(closedName).catch(() => {});
+      await store.deleteFile(intermediateName).catch(() => {});
       if (projectRef.current) {
         projectRef.current = {
           ...projectRef.current,
@@ -771,7 +787,7 @@ function DesktopStudio() {
       }
     }
     setRecoveredTakes((prev) => prev.filter((t) => t.id !== id));
-  }, [projectStore]);
+  }, [projectStore, recoveredTakes]);
 
   // ----- Folder sync: load, reconcile, summarise -----
 
@@ -836,9 +852,9 @@ function DesktopStudio() {
   /**
    * Loads the project from the granted folder: backup fallback when the
    * project file is unreadable, a rebuild from the folder's recordings
-   * when both copies are unusable, identity reconciliation for files
-   * renamed outside the app, and the open summary (folder, last saved,
-   * takes, cuts) that is the student's completeness check after a copy.
+   * when both copies are unusable, and identity reconciliation for
+   * files renamed outside the app. The granted folder's project
+   * becomes the current project.
    */
   const syncProjectFromFolder = useCallback(async () => {
     const store = projectStore();
@@ -872,19 +888,13 @@ function DesktopStudio() {
       }
     }
 
-    // Last copy wins, but switching projects is the student's decision.
-    const current = projectRef.current;
-    if (current && current.projectId !== manifest.projectId) {
-      const describe = (m: ProjectManifest) =>
-        `\u201C${m.name}\u201D, last saved ${new Date(m.updatedAt).toLocaleString()}, ${m.takes.length} recording(s), ${countCuts(m)} place(s) cut out`;
-      const ok = window.confirm(
-        `Open this homework instead of the one that is open now?\n\nThe homework you chose: ${describe(manifest)}\nThe homework open now: ${describe(current)}\n\nNothing is deleted: the homework that is open now stays saved in its own folder.`,
-      );
-      if (!ok) {
-        setProjectNotice('Stayed with the project that was already open.');
-        return;
-      }
-    }
+    // The folder the student chose is the project: the chosen folder's
+    // project simply becomes the current one, with no confirmation and
+    // no mismatch state. Nothing is lost by switching — every change
+    // to the previously open project was saved into its own folder at
+    // the moment it was made (takes, markers, cuts and deletions all
+    // persist immediately), so that project stands complete in its
+    // folder and reopens exactly as left.
 
     // Identity reconciliation: a file renamed outside the app is found
     // by the identity inside the video file, then by fingerprint.
@@ -976,7 +986,6 @@ function DesktopStudio() {
     if (changed) manifest = await saveProject(store, manifest);
 
     projectRef.current = manifest;
-    projectFolderNameRef.current = sinkRef.current?.getDirectoryName() ?? null;
     const cuts = countCuts(manifest);
     setProjectSummary({
       folderName: sinkRef.current?.getDirectoryName() ?? manifest.name,
@@ -987,9 +996,6 @@ function DesktopStudio() {
     setPanelTakes(await buildPanelTakes(manifest, store));
     setProjectKey(`${manifest.projectId}-${Date.now()}`);
     await refreshExportNames();
-    notices.unshift(
-      `Opened \u201C${sinkRef.current?.getDirectoryName() ?? manifest.name}\u201D: last saved ${new Date(manifest.updatedAt).toLocaleString()}, ${manifest.takes.length} recording(s), ${cuts} place(s) cut out. Check that the recordings listed below are the ones you expect \u2014 the app can see the folder's name, but not where the folder is on this computer.`,
-    );
     setProjectNotice(notices.join(' '));
   }, [projectStore, currentProjectFormat, buildPanelTakes, refreshExportNames]);
 
@@ -1063,17 +1069,33 @@ function DesktopStudio() {
           })
           .join('; ');
         const ok = window.confirm(
-          `${takeTitle} is used in your finished video: ${parts}. Deleting it will delete the file and remove those parts. Delete it anyway?`,
+          `${takeTitle} is used in your finished video: ${parts}. Deleting it will move its file to a folder named \u201C${DELETED_FOLDER_NAME}\u201D inside this homework folder and remove those parts. Delete it anyway?`,
         );
         if (!ok) return;
       } else {
         const ok = window.confirm(
-          `Delete ${takeTitle}? It is not in your finished video. Its file will be deleted from the folder, and this cannot be undone.`,
+          `Delete ${takeTitle}? It is not in your finished video. Its file will be moved to a folder named \u201C${DELETED_FOLDER_NAME}\u201D inside this homework folder, where you can get it back in your file app.`,
         );
         if (!ok) return;
       }
-      await store.deleteFile(take.closedFile).catch(() => {});
-      await store.deleteFile(take.intermediateFile).catch(() => {});
+      // Move, never hard-delete: the file goes to the Deleted folder
+      // inside this homework folder (a web page cannot use the
+      // computer's Recycle Bin or Trash). The move copies and verifies
+      // before removing the original; if it fails, the take stays in
+      // the project and the student is told.
+      try {
+        const deletedStore = await store.openSubfolder(DELETED_FOLDER_NAME);
+        await moveFileToDeleted(store, deletedStore, take.closedFile);
+        const present = new Set(await store.listFiles());
+        if (present.has(take.intermediateFile)) {
+          await moveFileToDeleted(store, deletedStore, take.intermediateFile);
+        }
+      } catch (err) {
+        setProjectNotice(
+          `${takeTitle} was not deleted: its file could not be moved to the ${DELETED_FOLDER_NAME} folder (${errorMessage(err, 'unknown error')}). The recording is still in your homework.`,
+        );
+        return;
+      }
       const next: ProjectManifest = {
         ...manifest,
         takes: manifest.takes.filter((t) => t.id !== takeId),
@@ -1123,18 +1145,14 @@ function DesktopStudio() {
     // Combined app folder gate: no granted recordings folder, no
     // recording — and no silent fallback to browser storage for a
     // project. The gate also blocks non-Chromium browsers (no File
-    // System Access API), a pending re-grant, and a folder that does
-    // not match the open project.
+    // System Access API) and a pending re-grant. The granted folder is
+    // the project, so no folder can mismatch it.
     {
       const sink = sinkRef.current;
       const gate = assessFolderGate({
         fsAccessSupported: sink?.isDirectoryPickerSupported() ?? false,
         folderGranted: Boolean(sink?.getDirectoryHandle()),
         regrantPending: Boolean(sink?.getPendingDirectoryName()),
-        folderMatchesProject:
-          projectRef.current === null
-            ? null
-            : projectFolderNameRef.current === (sink?.getDirectoryName() ?? null),
       });
       if (!gate.canRecord) {
         setRecordError(gate.message);
@@ -1182,9 +1200,35 @@ function DesktopStudio() {
       // MP4 automatically on stop.
       const isContinuous = modeRef.current === 'continuous';
       const takeId = isContinuous ? newStableId('take') : null;
-      const recordFilename = takeId ? intermediateFileFor(takeId) : filename;
+      let recordFilename = takeId ? intermediateFileFor(takeId) : filename;
+      let takeFileNames: { intermediateFile: string; closedFile: string } | null = null;
+      if (isContinuous && takeId) {
+        // The recording's file name comes from the folder and the
+        // project's own counter: "<FolderName>-<counter>", the words
+        // of the folder name joined in camel case (see takeNaming.ts).
+        // The counter is allocated from the project file and the
+        // advanced counter is saved before recording starts, so the
+        // number is never reused — not after a deletion, and not after
+        // a crash. The take id (the recording's identity) is unchanged.
+        const store = projectStore();
+        const manifest = await ensureProject();
+        if (store && manifest) {
+          const allocated = allocateTakeNumber(manifest);
+          projectRef.current = allocated.manifest;
+          await saveProject(store, allocated.manifest);
+          const base = recordingBaseName(
+            sinkRef.current?.getDirectoryName() ?? manifest.name,
+            allocated.number,
+          );
+          takeFileNames = {
+            intermediateFile: intermediateNameForBase(base),
+            closedFile: closedNameForBase(base),
+          };
+          recordFilename = takeFileNames.intermediateFile;
+        }
+      }
       currentTakeRef.current = takeId
-        ? { id: takeId, intermediateFile: recordFilename }
+        ? { id: takeId, intermediateFile: recordFilename, ...(takeFileNames ? { fileNames: takeFileNames } : {}) }
         : null;
       await recorderRef.current?.startRecording(stream, recordFilename, sinkRef.current!, {
         resolution: resolutionRef.current,
@@ -1251,6 +1295,7 @@ function DesktopStudio() {
       // ----- Combined app: hand the take to Cut & Export, close it -----
       if (wasContinuous && currentTakeRef.current) {
         const takeId = currentTakeRef.current.id;
+        const takeFileNames = currentTakeRef.current.fileNames;
         currentTakeRef.current = null;
         try {
           const store = projectStore();
@@ -1262,6 +1307,7 @@ function DesktopStudio() {
               durationMs / 1000,
               result.sizeBytes,
               Date.now(),
+              takeFileNames,
             );
             projectRef.current = manifest;
             await saveProject(store, manifest);
@@ -1823,8 +1869,31 @@ function DesktopStudio() {
                       </span>
                     </>
                   ) : (
-                    <button type="button" onClick={() => void handleDeleteProjectTake(t.id)} className="rounded border px-2 py-0.5">
-                      Delete
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteProjectTake(t.id)}
+                      aria-label={`Delete ${t.title}`}
+                      title={`Delete ${t.title}`}
+                      className="rounded border px-2 py-0.5"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        width="16"
+                        height="16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="inline-block align-[-2px]"
+                      >
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
+                      </svg>
                     </button>
                   )}
                 </li>
