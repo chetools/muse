@@ -37,6 +37,7 @@ import { RecorderEngine } from './recording/recorderEngine';
 import { formatClipFilename, negotiateWebmRecorderMime } from './recording/mimeNegotiator';
 import { StorageSinkManager } from './storage/storageSink';
 import { loadDirectoryHandle, saveDirectoryHandle } from './storage/directoryStore';
+import { loadRecordingMode, saveRecordingMode } from './storage/recordingModeStore';
 import { buildClickCutProjectJson, formatClickCutFilename } from './export/clickcutExport';
 import { WakeLockManager } from './utils/wakeLock';
 import { PreviewStage } from './components/PreviewStage';
@@ -60,6 +61,7 @@ import {
   loadProject,
   rebuildProjectFromScan,
   saveProject,
+  takeIdentity,
   writeFileAtomic,
   type ProjectFormat,
   type ProjectManifest,
@@ -163,9 +165,19 @@ function DesktopStudio() {
   const [sensitivity, setSensitivity] = useState(0.5);
   const audioReadyRef = useRef(false);
 
-  const [mode, setMode] = useState<RecordingMode>('clip-per-click');
+  // The mode is restored from the previous session (see
+  // recordingModeStore.ts): re-initialising it to clip-per-click on
+  // every load silently turned the first recording of a later
+  // sitting into a clip instead of a homework take, and the clip —
+  // never registered in project.json and carrying no take identity —
+  // was lost to the project.
+  const [mode, setMode] = useState<RecordingMode>(() => loadRecordingMode());
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const handleModeChange = useCallback((nextMode: RecordingMode) => {
+    setMode(nextMode);
+    saveRecordingMode(nextMode);
+  }, []);
   const [recording, setRecording] = useState(false);
   const recordingRef = useRef(false);
   const [recPaused, setRecPaused] = useState(false);
@@ -975,7 +987,10 @@ function DesktopStudio() {
     for (const sc of scanned) {
       if (claimedNames.has(sc.name)) continue;
       if (!sc.embeddedId) continue;
-      if (manifest.takes.some((t) => t.id === sc.embeddedId)) continue;
+      // Known means the identity is one of this project's takes —
+      // compared against each take's recorded identity (which is
+      // what the file's tag carries), not only its id.
+      if (manifest.takes.some((t) => takeIdentity(t) === sc.embeddedId)) continue;
       manifest = {
         ...manifest,
         takes: [
@@ -1935,7 +1950,7 @@ function DesktopStudio() {
           <AudioWaveform getAnalyser={() => audioRef.current?.getRecordingAnalyser() ?? null} />
           <RecordingPanel
             mode={mode}
-            onModeChange={setMode}
+            onModeChange={handleModeChange}
             resolution={resolution}
             onResolutionChange={handleResolutionChange}
             recording={recording}
