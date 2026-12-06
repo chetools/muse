@@ -47,6 +47,7 @@ import { AudioWaveform } from './components/AudioWaveform';
 import { ClassroomFeedbackHud } from './components/ClassroomFeedbackHud';
 import { PhoneCameraView } from './components/PhoneCameraView';
 import { CutExportPanel } from './cutexport/CutExportPanel';
+import SavedClipsFooter from './components/SavedClipsFooter';
 import type { PanelTake } from './cutexport/panelModel';
 import { assessFolderGate } from './combined/folderGate';
 import {
@@ -871,7 +872,7 @@ function DesktopStudio() {
       };
       changed = true;
       notices.push(
-        `Found \u201C${sc.name}\u201D in this folder and added it back as a recording. It is not in your finished video yet; add it in \u201CEdit these recordings\u201D if it belongs there.`,
+        `Found \u201C${sc.name}\u201D in this folder and added it back as a recording. It is not in your finished video yet; add it in \u201CEdit and export these recordings\u201D if it belongs there.`,
       );
     }
     if (missingNames.length === 1) {
@@ -1206,8 +1207,8 @@ function DesktopStudio() {
               );
               setProjectNotice(
                 withMarkers.timeline.length > 0
-                  ? 'Recording saved to your homework folder. This new recording is not in your finished video yet: in \u201CEdit these recordings\u201D below, add it where it belongs, then export again. Nothing has been submitted yet \u2014 you submit the exported video yourself.'
-                  : 'Recording saved to your homework folder. When you are ready, use \u201CEdit these recordings\u201D below to cut it and export your finished video. Nothing has been submitted yet \u2014 you submit the exported video yourself.',
+                  ? 'Recording saved to your homework folder. This new recording is not in your finished video yet: in \u201CEdit and export these recordings\u201D below, add it where it belongs, then export again. Nothing has been submitted yet \u2014 you submit the exported video yourself.'
+                  : 'Recording saved to your homework folder. When you are ready, use \u201CEdit and export these recordings\u201D below to cut it and export your finished video. Nothing has been submitted yet \u2014 you submit the exported video yourself.',
               );
             } else {
               setProjectNotice(
@@ -1548,25 +1549,6 @@ function DesktopStudio() {
       data-testid="studio-root"
       className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-5 p-4 sm:p-6"
     >
-      <nav aria-label="Best Take panels" className="flex gap-2">
-        <button
-          type="button"
-          aria-pressed={activePanel === 'record'}
-          onClick={() => setActivePanel('record')}
-          className="rounded border px-4 py-2 text-sm font-medium"
-        >
-          Record
-        </button>
-        <button
-          type="button"
-          aria-pressed={activePanel === 'cutexport'}
-          onClick={() => setActivePanel('cutexport')}
-          className="rounded border px-4 py-2 text-sm font-medium"
-        >
-          Edit &amp; Export
-        </button>
-      </nav>
-
       {projectNotice ? (
         <p role="status" className="rounded border px-3 py-2 text-sm">
           {projectNotice}
@@ -1732,6 +1714,7 @@ function DesktopStudio() {
             puts that part back.
           </p>
           {panelTakes.length > 0 ? (
+            <div className="max-h-[50vh] overflow-y-auto pr-1">
             <ul className="flex flex-col gap-1">
               {panelTakes.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-center gap-2 text-sm">
@@ -1767,6 +1750,7 @@ function DesktopStudio() {
                 </li>
               ))}
             </ul>
+            </div>
           ) : null}
           {projectSummary && projectSummary.cutCount > 0 ? (
             <p role="status" className="rounded border px-3 py-2 text-sm">
@@ -1774,19 +1758,11 @@ function DesktopStudio() {
               Export panel, where those cuts are applied.
             </p>
           ) : null}
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={panelTakes.length === 0}
-              onClick={() => setActivePanel('cutexport')}
-              className="rounded border px-4 py-2 text-sm font-medium disabled:opacity-40"
-            >
-              Edit these recordings
-            </button>
-            <button type="button" onClick={() => void handlePickFolder()} className="rounded border px-4 py-2 text-sm">
-              Open a different folder
-            </button>
-          </div>
+          <SavedClipsFooter
+            takeCount={panelTakes.length}
+            onEdit={() => setActivePanel('cutexport')}
+            onOpenDifferentFolder={() => void handlePickFolder()}
+          />
         </section>
       ) : null}
 
