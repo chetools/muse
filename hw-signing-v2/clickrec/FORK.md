@@ -9,6 +9,38 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, the S9 defect is fixed: the recording mode now
+  persists across sessions (`src/storage/recordingModeStore.ts`,
+  localStorage, restored before first render; a first-ever visit
+  keeps the clip-per-click default). Root cause, established with a
+  manifest-timeline probe of the failing flow: the mode was plain
+  component state, re-initialised to 'clip-per-click' on every page
+  load, so the first recording of a later sitting — made by a
+  student who had chosen Continuous at the previous sitting — was
+  processed as a clip-per-click clip. It received the
+  folder-and-counter name and advanced the shared counter (the
+  allocation save was the only `project.json` write of the whole
+  recording), was closed to MP4 by `closeClipInStore`, and appeared
+  in Saved Clips — but a clip is by design never registered as a
+  take, and `closeClipInStore` passes no take id to the conversion,
+  so the MP4 carries no embedded take identity and the folder
+  scan's added-back reconciliation could never adopt it. Orphaned
+  permanently, in the same observable shape as the user's "videos
+  appear to have been lost" report. With the mode restored, the
+  sitting's recording is a take: registered in `project.json` and
+  saved before closing begins, and marked closed in a second save
+  before the app reports it saved (both writes observed in the
+  probe timeline after the fix). The scan's added-back check now
+  also compares a file's embedded identity against each take's
+  recorded identity (`takeIdentity`), not only its id. Clips
+  orphaned in existing folders by the old behaviour carry no
+  identity and cannot be told apart from intended clips; they
+  remain visible in Saved Clips, and no new ones are created.
+  Unit tests 348/348 (343 before, +5 for the mode store). Browser
+  battery 9/10: S9 passes, S1–S7 and S10 unchanged, S8 parity
+  still fails as the separate editor-parity build's acceptance
+  test (`e2e-browser/output/2026-12-06T231002/report.md`).
+
 - 2026-12-06, a browser-level scenario battery (`e2e-browser/`)
   now drives the assembled production build through complete
   student workflows in Chromium — folder picking via a real
