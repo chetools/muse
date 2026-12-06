@@ -5,12 +5,17 @@ const granted = {
   fsAccessSupported: true,
   folderGranted: true,
   regrantPending: false,
-  folderMatchesProject: true,
 };
 
 describe('assessFolderGate', () => {
-  it('allows recording when a matching folder is granted', () => {
+  it('allows recording when a folder is granted', () => {
     expect(assessFolderGate(granted).canRecord).toBe(true);
+  });
+
+  it('allows recording for any granted folder — the granted folder is the project, so no folder can mismatch', () => {
+    const result = assessFolderGate(granted);
+    expect(result.canRecord).toBe(true);
+    expect(result.code).toBe('ok');
   });
 
   it('blocks a browser without the File System Access API (non-Chromium)', () => {
@@ -21,7 +26,7 @@ describe('assessFolderGate', () => {
   });
 
   it('blocks recording with no folder granted, with no browser-storage fallback', () => {
-    const result = assessFolderGate({ ...granted, folderGranted: false, folderMatchesProject: null });
+    const result = assessFolderGate({ ...granted, folderGranted: false });
     expect(result.canRecord).toBe(false);
     expect(result.code).toBe('no-folder');
     expect(result.message).toContain('one folder for this homework');
@@ -31,11 +36,5 @@ describe('assessFolderGate', () => {
     const result = assessFolderGate({ ...granted, folderGranted: false, regrantPending: true });
     expect(result.canRecord).toBe(false);
     expect(result.code).toBe('regrant-required');
-  });
-
-  it('blocks recording when the granted folder is not the project folder', () => {
-    const result = assessFolderGate({ ...granted, folderMatchesProject: false });
-    expect(result.canRecord).toBe(false);
-    expect(result.code).toBe('folder-mismatch');
   });
 });

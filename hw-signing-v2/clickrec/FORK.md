@@ -9,6 +9,36 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, three user-directed changes to this fork. (1) The
+  opened-folder banner ("Opened …: last saved …, check that the
+  recordings listed below are the ones you expect — the app can see
+  the folder's name, but not where the folder is on this computer.")
+  is removed; the shared project-notice channel and its other
+  notices (recovery, renamed, found-back and missing recordings) are
+  unchanged. (2) The folder the student selects sets the project:
+  the folder-mismatch gate (`folderGate.ts` 'folder-mismatch' code,
+  its message and the `folderMatchesProject` input) is deleted, and
+  the project-switch confirmation in the folder sync is removed —
+  the chosen folder's project simply becomes the current one. The
+  previously open project loses nothing: every change to it was
+  saved into its own folder when it was made. (3) Deleting a
+  recording from the recordings list is now a trash-bin icon button
+  that moves the file into a `Deleted` subfolder of the homework
+  folder (copy, verify, then remove the original; a numbered suffix
+  on a name collision; the take leaves the project only after the
+  move succeeds) — a web page cannot use the computer's Recycle Bin
+  or Trash, and `Deleted` is the recoverable equivalent. The loader
+  never ingests the `Deleted` subfolder as recordings. Recording
+  files are now named from the folder and a counter stored in
+  `project.json` (`nextTakeNumber`, never reused, initialised for
+  pre-existing projects above the numbers their file names already
+  carry, or at take count + 1): the folder name's words joined in
+  camel case, one dash, then the counter (`CHE234Homework2-1.mp4`);
+  the WebM intermediate and the closed MP4 share the base name, a
+  take's id and embedded identity are unchanged, and existing
+  recordings are not renamed. Unit tests 329/329 (302 before).
+
+
 - 2026-12-06, upstream secondary-source options ported by hand
   (upstream `chetools/antigravity` 6083a8b and the toggle renaming
   from 6e0e93c; the user directed that these were intended for this

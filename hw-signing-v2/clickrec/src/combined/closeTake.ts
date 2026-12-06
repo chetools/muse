@@ -160,18 +160,25 @@ export async function recoverOrphansInStore(
   return { manifest, recovered, problems };
 }
 
-/** Registers a freshly stopped take as an intermediate in the manifest. */
+/**
+ * Registers a freshly stopped take as an intermediate in the manifest.
+ * The file names default to the historical take-id names; the app
+ * passes the folder-and-counter names (see `takeNaming.ts`) for new
+ * recordings, and those recorded names are what every later lookup
+ * uses — the take id itself never changes.
+ */
 export function registerIntermediateTake(
   manifest: ProjectManifest,
   takeId: string,
   durationSec: number,
   sizeBytes: number,
   createdAt: number,
+  fileNames?: { intermediateFile: string; closedFile: string },
 ): ProjectManifest {
   const take: ManifestTake = {
     id: takeId,
-    intermediateFile: intermediateFileFor(takeId),
-    closedFile: closedFileFor(takeId),
+    intermediateFile: fileNames?.intermediateFile ?? intermediateFileFor(takeId),
+    closedFile: fileNames?.closedFile ?? closedFileFor(takeId),
     durationSec,
     sizeBytes,
     status: 'intermediate',
