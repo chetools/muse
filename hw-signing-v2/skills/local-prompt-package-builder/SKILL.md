@@ -139,7 +139,7 @@ The link is a claim, not a credential: a student who alters it points their page
 
 ## Standing note — Worker version changes
 
-Whenever the grading Worker's version changes, diff this skill's statements about Worker behaviour (package resolution at job creation, lifecycle transitions, response fields) against the new worker.js before relying on them, and correct any statement the diff shows to be stale. The same rule stands in the grading-poll skill.
+Whenever the grading Worker's version changes, diff this skill's statements about Worker behaviour (endpoints, response fields, claim and expiry rules, duplicate handling, package resolution at job creation, lifecycle transitions) against the new worker.js before relying on them, and correct any statement the diff shows to be stale. This note is the single home of that rule: the grading-poll skill points to it rather than restating it, and the rule applies to both skills' statements about Worker behaviour.
 
 ## Available connectors
 
