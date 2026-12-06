@@ -52,7 +52,7 @@ import { CutExportPanel } from './cutexport/CutExportPanel';
 import SavedClipsFooter from './components/SavedClipsFooter';
 import HomeworkGuidance from './components/HomeworkGuidance';
 import type { PanelTake } from './cutexport/panelModel';
-import { assessFolderGate } from './combined/folderGate';
+import { assessFolderGate, startRecordingBlockReason } from './combined/folderGate';
 import {
   allocateTakeNumber,
   checkFormatLock,
@@ -183,6 +183,18 @@ function DesktopStudio() {
   const [folderPermissionPending, setFolderPermissionPending] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
   const [folderBlocked, setFolderBlocked] = useState(false);
+  // Whether the student has selected the homework folder in this
+  // session — by picking it, by reconnecting/re-granting it, or by
+  // confirming the folder restored from a previous visit. The sink
+  // restoring a handle silently at page load does NOT set this: the
+  // folder gate requires an in-session selection, so a recording can
+  // never start into a folder the student did not choose this visit.
+  const [folderSelected, setFolderSelected] = useState(false);
+  const folderSelectedRef = useRef(false);
+  const markFolderSelected = useCallback(() => {
+    folderSelectedRef.current = true;
+    setFolderSelected(true);
+  }, []);
   const [recordError, setRecordError] = useState<string | null>(null);
   // ----- Combined Best Take app (Record / Cut & Export) -----
   const [activePanel, setActivePanel] = useState<'record' | 'cutexport'>('record');
@@ -1150,17 +1162,24 @@ function DesktopStudio() {
   const startRecording = useCallback(async () => {
     if (recordingRef.current) return;
     setRecordError(null);
-    // Combined app folder gate: no granted recordings folder, no
-    // recording — and no silent fallback to browser storage for a
-    // project. The gate also blocks non-Chromium browsers (no File
-    // System Access API) and a pending re-grant. The granted folder is
-    // the project, so no folder can mismatch it.
+    // Combined app folder gate: no folder selected in this session
+    // with its project open, no recording — and no silent fallback to
+    // browser storage. The gate also blocks non-Chromium browsers (no
+    // File System Access API) and a pending re-grant. The granted
+    // folder is the project, so no folder can mismatch it. A handle
+    // the sink merely holds — restored silently from a previous visit
+    // — does not pass: the folder must have been selected this visit
+    // (see markFolderSelected) and the project must be open, in both
+    // modes, on this single path every recording start goes through.
     {
       const sink = sinkRef.current;
       const gate = assessFolderGate({
         fsAccessSupported: sink?.isDirectoryPickerSupported() ?? false,
         folderGranted: Boolean(sink?.getDirectoryHandle()),
         regrantPending: Boolean(sink?.getPendingDirectoryName()),
+        directToDisk: sink?.getActiveTier() === 'fs-access',
+        folderSelectedThisSession: folderSelectedRef.current,
+        projectOpen: projectRef.current !== null,
       });
       if (!gate.canRecord) {
         setRecordError(gate.message);
@@ -1649,11 +1668,23 @@ function DesktopStudio() {
     };
   }, []);
 
-  const handlePickFolder = useCallback(async () => {
+  /**
+   * Folder selection, the one in-session act that makes recording
+   * possible (see the folder gate). Two intents:
+   * - 'select' (the Recording panel's folder button): a folder already
+   *   granted — restored from a previous visit with its permission
+   *   intact — is confirmed as this session's folder and its project
+   *   opened, with no picker; with no folder granted, the picker runs.
+   * - 'pick' ("Open a different folder", "Choose the folder that has
+   *   it"): the picker always runs, so a different folder can be
+   *   chosen.
+   * A restored folder awaiting permission is re-granted first, from
+   * this click (requestPermission requires a user gesture); that
+   * re-grant is itself an in-session selection of that folder.
+   */
+  const handlePickFolder = useCallback(async (intent: 'select' | 'pick' = 'select') => {
     const sink = sinkRef.current;
     if (!sink) return;
-    // A restored folder awaiting permission is re-granted from this click
-    // (requestPermission requires a user gesture) instead of re-picking.
     if (sink.getPendingDirectoryName()) {
       const granted = await sink.requestPendingDirectoryPermission();
       if (granted) {
@@ -1662,10 +1693,24 @@ function DesktopStudio() {
         setFolderPermissionPending(false);
         setFolderError(null);
         setFolderBlocked(false);
+        markFolderSelected();
         void runRecoveryScanRef.current();
         return;
       }
       // Permission denied: fall through to picking a (different) folder.
+    }
+    if (intent === 'select' && sink.getDirectoryHandle()) {
+      // Already granted (restored, or picked earlier this session):
+      // this click selects that folder for this session and opens its
+      // project. Nothing is re-picked and nothing is written.
+      setStorageTier(sink.getActiveTier());
+      setDirectoryName(sink.getDirectoryName());
+      setFolderPermissionPending(false);
+      setFolderError(null);
+      setFolderBlocked(false);
+      markFolderSelected();
+      await syncProjectFromFolder();
+      return;
     }
     try {
       await sink.pickDirectory();
@@ -1693,9 +1738,10 @@ function DesktopStudio() {
     const handle = sink.getDirectoryHandle();
     if (handle) {
       void saveDirectoryHandle(handle).catch(() => {});
+      markFolderSelected();
       void runRecoveryScanRef.current();
     }
-  }, []);
+  }, [markFolderSelected, syncProjectFromFolder]);
 
 
   // ----- Calibration -----
@@ -1741,6 +1787,21 @@ function DesktopStudio() {
     position: 'absolute',
     pointerEvents: 'none',
   } as const;
+
+  // The Start Recording block state, from the same folder gate that
+  // startRecording enforces: when recording is blocked, the button is
+  // disabled and this reason stands beside it (the Edit-and-export
+  // footer's convention), visible without clicking anything. The
+  // states mirror the sink and project state the gate reads at start.
+  const startGate = assessFolderGate({
+    fsAccessSupported: sinkRef.current?.isDirectoryPickerSupported() ?? false,
+    folderGranted: Boolean(sinkRef.current?.getDirectoryHandle()),
+    regrantPending: folderPermissionPending,
+    directToDisk: storageTier === 'fs-access',
+    folderSelectedThisSession: folderSelected,
+    projectOpen: projectSummary !== null,
+  });
+  const recordBlockReason = recording ? null : startRecordingBlockReason(startGate);
 
   // Chrome only, stated before anything else: only Chrome gives a web
   // page continuing access to a folder on the computer, and the whole
@@ -1797,7 +1858,7 @@ function DesktopStudio() {
           takes={panelTakes}
           onTakesEdited={handlePanelTakesEdited}
           onRecordMore={() => setActivePanel('record')}
-          onOpenDifferentFolder={() => void handlePickFolder()}
+          onOpenDifferentFolder={() => void handlePickFolder('pick')}
           existingExportNames={existingExportNames}
           projectKey={projectKey}
           initialSegments={
@@ -1892,6 +1953,7 @@ function DesktopStudio() {
             folderBlocked={folderBlocked}
             onPickFolder={() => void handlePickFolder()}
             recordError={recordError}
+            recordBlockReason={recordBlockReason}
           />
         </div>
       </div>
@@ -1928,7 +1990,7 @@ function DesktopStudio() {
                         video is being kept. Your finished video cannot be exported until
                         this is sorted out.
                       </span>
-                      <button type="button" onClick={() => void handlePickFolder()} className="rounded border px-2 py-0.5">
+                      <button type="button" onClick={() => void handlePickFolder('pick')} className="rounded border px-2 py-0.5">
                         Choose the folder that has it
                       </button>
                       <button type="button" onClick={() => void handleRemoveMissingTake(t.id)} className="rounded border px-2 py-0.5">
@@ -1993,7 +2055,7 @@ function DesktopStudio() {
           <SavedClipsFooter
             takeCount={panelTakes.length}
             onEdit={() => setActivePanel('cutexport')}
-            onOpenDifferentFolder={() => void handlePickFolder()}
+            onOpenDifferentFolder={() => void handlePickFolder('pick')}
           />
         </section>
       ) : null}

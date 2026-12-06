@@ -9,6 +9,32 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, recording requires a folder selected in this session
+  (user direction, after a lost-work report). The defect: the start
+  gate tested only the recorder sink's directory handle, and at page
+  load the sink silently adopts the previous visit's handle from
+  IndexedDB — when Chrome reports its permission already granted,
+  the handle is active with no selection this visit, so recording
+  started and wrote direct-to-disk into that restored folder while
+  the student had set no folder; in Clip-per-Click mode the
+  recordings were clips, which never appear in the homework project,
+  so the project showed nothing recorded. The gate
+  (`src/combined/folderGate.ts`) now also requires the sink's active
+  tier to be the granted folder itself (never OPFS/blob), the folder
+  to have been selected in this session, and its project to be open.
+  Selection is the folder button's act: picking a folder, re-granting
+  a restored folder, or — when a restored folder's permission is
+  already granted — clicking the folder button to confirm it and
+  open its project ("Open a different folder" still always opens the
+  picker). Start Recording follows the Edit-and-export footer
+  convention: while blocked it is disabled, with the reason beside
+  it — "Choose the folder for this homework before recording —
+  recordings are saved only into the folder you choose.", or
+  "Reconnect your folder before recording" while a re-grant is
+  pending. The gate is assessed on the one path both modes share, so
+  the refusal covers Clip-per-Click and Continuous alike. Unit tests
+  341/341 (335 before, +6 in `folderGate.test.ts`).
+
 - 2026-12-06, clip-per-click clips unified with homework takes
   (user direction). A clip is no longer saved directly as a final
   `clip-NNN.webm`: it allocates from the same project counter
