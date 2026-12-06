@@ -33,19 +33,28 @@ describe('HomeworkGuidance — rendered guidance text', () => {
   });
 
   it('still states the whole-folder copy instruction', () => {
-    expect(text).toContain('copy the whole folder');
+    expect(text).toContain('copy the whole homework folder');
     expect(text).toContain('project.json and project.backup.json');
     expect(text).toContain('Only the finished video you export goes to your teacher');
   });
 
-  it('states the round trip, the return visit, and the marker cut length (student round, 2026-12-06)', () => {
-    expect(text).toContain('open this app in Chrome and choose the copied folder');
-    expect(text).toContain('onto the stick, then from the stick onto the first computer');
+  it('states the transfer principle, the return visit, and the marker cut length (Part B scope, 2026-12-06)', () => {
+    expect(text).toContain('open this app in Chrome there and choose the copied folder');
+    expect(text).toContain('in whatever way you normally move files (a USB stick, OneDrive, Google Drive)');
     expect(text).toContain('choose the same folder again and everything opens as you left it');
     expect(text).toContain('the new finished video gets the next number');
     expect(text).toContain('1 second before the click and 1 second after it, 2 seconds in total');
     expect(text).toContain('you never need to open them');
-    expect(text).toContain('choose Replace');
+  });
+
+  it('does not teach ordinary computing step by step (Part B locked scope)', () => {
+    // No step-by-step USB route, no copy-back route, no OS-prompt instruction.
+    expect(text).not.toContain('onto your USB stick');
+    expect(text).not.toContain('from the stick onto');
+    expect(text).not.toContain('copy the whole folder back');
+    expect(text).not.toContain('choose Replace');
+    expect(text).not.toContain('not on the stick');
+    expect(text).not.toContain('over the older copy');
   });
 });
 
