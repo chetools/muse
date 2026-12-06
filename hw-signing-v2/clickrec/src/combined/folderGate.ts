@@ -53,7 +53,7 @@ export function assessFolderGate(input: FolderGateInput): FolderGateResult {
       canRecord: false,
       code: 'no-folder',
       message:
-        'Choose the folder for this homework before recording. First make one folder for this homework — for example a folder named “CHE 234 \u2014 Homework 2” (any name you will recognise works) inside Documents (your file app: Explorer on Windows, Finder on a Mac) — then choose that folder here. The Documents folder itself cannot be chosen, but a folder inside it can. Everything for this homework \u2014 recordings and edits \u2014 is saved in that folder, not inside the browser, so the folder can be copied to another computer.',
+        'Choose the folder for this homework before recording. First make one folder for this homework — for example a folder named “CHE 234 \u2014 Homework 2” (any name you will recognise works) inside Documents — then choose that folder here. The Documents folder itself cannot be chosen, but a folder inside it can. Everything for this homework \u2014 recordings and edits \u2014 is saved in that folder, not inside the browser, so the folder can be copied to another computer.',
     };
   }
   if (input.folderMatchesProject === false) {
