@@ -33,6 +33,13 @@ export interface RecordingPanelProps {
   folderBlocked?: boolean;
   onPickFolder: () => void;
   recordError: string | null;
+  /**
+   * Why recording cannot start right now (from the folder gate), or
+   * null when it can. When set, Start Recording is disabled and this
+   * reason stands beside it — visible without clicking anything, the
+   * same convention as the Edit-and-export footer's reason.
+   */
+  recordBlockReason?: string | null;
 }
 
 const TIER_LABELS: Record<StorageTier, string> = {
@@ -69,6 +76,7 @@ export function RecordingPanel({
   folderBlocked,
   onPickFolder,
   recordError,
+  recordBlockReason,
 }: RecordingPanelProps) {
   return (
     <section aria-label="Recording" className="flex flex-col gap-3">
@@ -192,14 +200,22 @@ export function RecordingPanel({
             Stop Recording
           </button>
         ) : (
-          <button
-            type="button"
-            data-testid="start-recording-btn"
-            onClick={onStart}
-            className="rounded-lg bg-[var(--rec-red)] px-4 py-2 text-sm font-bold text-white"
-          >
-            Start Recording
-          </button>
+          <>
+            <button
+              type="button"
+              data-testid="start-recording-btn"
+              onClick={onStart}
+              disabled={recordBlockReason != null}
+              className="rounded-lg bg-[var(--rec-red)] px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Start Recording
+            </button>
+            {recordBlockReason != null && (
+              <span data-testid="start-block-reason" className="text-sm">
+                {recordBlockReason}
+              </span>
+            )}
+          </>
         )}
         {recording && (
           <button
