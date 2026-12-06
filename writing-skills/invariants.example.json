@@ -6,7 +6,8 @@
     {
       "fact": "State verified input, measured/computed result, baseline, and unit.",
       "status": "given | measured | fitted | estimated | assumed",
-      "scope_limit": "Exact range, condition, or cohort under which this holds."
+      "scope_limit": "Exact range, condition, or cohort under which this holds.",
+      "source": "Publisher, standard, agency, or calculation the fact was verified against, with its identifier. A fact corrected under the iterative loop's Fact-Check Escalation carries its settling source here; the hold's verdict is recorded in decision_log.json, not here."
     }
   ],
   "explicit_exclusions": [
@@ -40,6 +41,14 @@
       "reading_mode": "Auditing logical tightness, assumptions, limits, and practical trade-offs.",
       "primary_skepticism": "Flags patronizing basics, missing boundary conditions, weak causal links between sections, or unexplained jumps.",
       "success_criterion": "Finds a coherent, steady-altitude technical argument with no unsupported leaps."
+    },
+    {
+      "id": "domain_peer",
+      "name": "Skeptical Domain Peer",
+      "prior_knowledge": "Deep domain background in the document's field; no knowledge of the author's intent, sources, or drafting history.",
+      "reading_mode": "Auditing rigor only: testing every claim against its stated conditions, without filling gaps from prior knowledge.",
+      "primary_skepticism": "Flags hand-waving, unstated boundary conditions, simplifications that become technically misleading, missing validity limits, and factual gaps.",
+      "success_criterion": "Finds every claim held at its stated scope, with its limits stated where the claim is made."
     }
   ]
 }
