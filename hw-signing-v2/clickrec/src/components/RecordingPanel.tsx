@@ -160,9 +160,8 @@ export function RecordingPanel({
           </span>
         )}
         <p data-testid="folder-hint" className="text-sm text-[var(--text-secondary)]">
-          First create a folder for recordings in Explorer or Finder — for
-          example ClickRec Recordings inside Documents — then choose that
-          folder here. Chrome blocks Documents, Downloads and Desktop
+          First create a folder for recordings — for example ClickRec
+          Recordings inside Documents — then choose that folder here. Chrome blocks Documents, Downloads and Desktop
           themselves.
         </p>
         {folderError && (
