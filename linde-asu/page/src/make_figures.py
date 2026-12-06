@@ -221,16 +221,16 @@ def fig_txy():
 def fig_mhe_profiles():
     x = np.linspace(0, 1, 200)          # 0 = cold end, 1 = warm end
     hot = 102 + 191 * x ** 1.5          # feed air, stream 5 -> 6
-    cold = 84 + 206 * x ** 1.8          # products composite, 18-20 -> 21-23
+    cold = 84 + 204 * x ** 1.8          # products composite, 18-20 -> 21-23 (out at 288 K)
     fig, ax = plt.subplots(figsize=(8.6, 4.9))
     ax.plot(x, hot, color=C_O2, ls="--")
     ax.plot(x, cold, color=C_N2, ls="-")
     ax.text(0.52, 198, "feed air, stream 5 → stream 6", fontsize=10, color=C_O2)
     ax.text(0.33, 96, "cold products, streams 18–20 → 21–23", fontsize=10, color=C_N2)
-    ax.text(0.03, 282, "warm-end approach $\\approx$ 3 K:\n293 K against 290 K", fontsize=9.5)
+    ax.text(0.03, 282, "warm-end approach $\\approx$ 5 K:\n293 K against 288 K", fontsize=9.5)
     ax.annotate("air in (stream 5): 293 K", xy=(1, 293),
                 textcoords="offset points", xytext=(-132, 12), fontsize=9.5)
-    ax.annotate("products out (streams 21–23): 290 K", xy=(1, 290),
+    ax.annotate("products out (streams 21–23): 288 K", xy=(1, 288),
                 textcoords="offset points", xytext=(-200, -20), fontsize=9.5)
     ax.annotate("air out (stream 6): 102 K, then divides:\n800 kmol/h (stream 7) to T-101,\n200 kmol/h (stream 8) to turbine X-101",
                 xy=(0, 102), textcoords="offset points", xytext=(8, 14), fontsize=9.5)
