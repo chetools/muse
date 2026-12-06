@@ -110,6 +110,50 @@ describe('StorageSinkManager', () => {
       expect(sink.getActiveTier()).toBe('blob');
     });
 
+    it('opens the picker at the currently granted folder when it is passed as startIn', async () => {
+      const noFile = () => {
+        throw new Error('no file access in this test');
+      };
+      const dirA = createMockDirectoryHandle('LecturesA', noFile);
+      const dirB = createMockDirectoryHandle('LecturesB', noFile);
+      const showDirectoryPicker = vi.fn().mockResolvedValue(dirB);
+      vi.stubGlobal('window', { showDirectoryPicker });
+      vi.stubGlobal('navigator', {});
+
+      const sink = new StorageSinkManager();
+      const picked = await sink.pickDirectory(dirA);
+      expect(showDirectoryPicker).toHaveBeenCalledWith({
+        mode: 'readwrite',
+        startIn: dirA,
+      });
+      expect(picked).toBe('LecturesB');
+      expect(sink.getDirectoryName()).toBe('LecturesB');
+    });
+
+    it('a cancelled pick after a folder was granted keeps that folder and reports no pick', async () => {
+      // The App selects a folder for the session only when pickDirectory
+      // returns a name; a cancel must therefore return null while the
+      // previously granted folder stays active and unchanged, so the
+      // caller can tell "nothing was chosen" apart from a pick.
+      const dirA = createMockDirectoryHandle('LecturesA', () => {
+        throw new Error('no file access in this test');
+      });
+      const showDirectoryPicker = vi
+        .fn()
+        .mockResolvedValueOnce(dirA)
+        .mockRejectedValueOnce(
+          Object.assign(new Error('User cancelled'), { name: 'AbortError' }),
+        );
+      vi.stubGlobal('window', { showDirectoryPicker });
+      vi.stubGlobal('navigator', {});
+
+      const sink = new StorageSinkManager();
+      await expect(sink.pickDirectory()).resolves.toBe('LecturesA');
+      await expect(sink.pickDirectory(dirA)).resolves.toBeNull();
+      expect(sink.getDirectoryHandle()).toBe(dirA);
+      expect(sink.getDirectoryName()).toBe('LecturesA');
+    });
+
     it('returns null cleanly when showDirectoryPicker is unsupported and rethrows non-AbortError failures', async () => {
       vi.stubGlobal('window', {});
       const unsupportedSink = new StorageSinkManager();

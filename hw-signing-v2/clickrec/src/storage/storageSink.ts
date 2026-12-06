@@ -462,18 +462,29 @@ export class StorageSinkManager {
     return state === 'granted';
   }
 
-  async pickDirectory(): Promise<string | null> {
+  /**
+   * Opens Chrome's folder picker and adopts the folder the user picks.
+   * Returns the picked folder's name, or null when the user cancelled
+   * (in which case any previously granted folder is kept, unchanged).
+   * When `startIn` is the currently granted folder, the picker opens
+   * at that folder; otherwise it opens in Documents, never in a
+   * location Chrome blocklists: startIn: 'downloads' makes the picker
+   * try to open Downloads itself, which Chrome refuses before the user
+   * can choose anything (see the folder hint in RecordingPanel).
+   */
+  async pickDirectory(
+    startIn?: FileSystemDirectoryHandle | null,
+  ): Promise<string | null> {
     const picker = this.getDirectoryPickerFn();
     if (!picker) {
       return null;
     }
 
     try {
-      // Start in Documents, never in a location Chrome blocklists:
-      // startIn: 'downloads' makes the picker try to open Downloads
-      // itself, which Chrome refuses before the user can choose
-      // anything (see the folder hint in RecordingPanel).
-      const handle = await picker({ mode: 'readwrite', startIn: 'documents' });
+      const handle = await picker({
+        mode: 'readwrite',
+        startIn: startIn ?? 'documents',
+      });
       this.directoryHandle = handle;
       this.pendingDirectoryHandle = null;
       return handle.name;
