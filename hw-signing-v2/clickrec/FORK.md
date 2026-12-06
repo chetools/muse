@@ -9,6 +9,25 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, a browser-level scenario battery (`e2e-browser/`)
+  now drives the assembled production build through complete
+  student workflows in Chromium — folder picking via a real
+  OPFS-backed handle stub, recording, folder contents and
+  `project.json` asserted after each workflow, media tracks checked
+  with ffprobe — because the December 2026 defects (audio, folder
+  gate, picker shortcut) all lived between the unit-tested functions
+  and the running app. First run: 8/10 scenarios pass
+  (`e2e-browser/output/2026-12-06T223948/report.md`). The two
+  failures are recorded, not fixed: (1) S8's control-parity
+  checklist against the standalone ClickCut finds 0 of 28 controls
+  present in the combined Edit panel (3 partial, 25 missing) — that
+  checklist is the acceptance test for the editor-parity work;
+  (2) S9 found a real defect: the first recording made after a page
+  reload is written to the folder and shown in Saved Clips but is
+  never registered as a take in `project.json`, in that session or
+  after a further reload — the file is orphaned from the project.
+  No app code changed in this entry; the battery is test-only.
+
 - 2026-12-06, the Choose folder button always opens the picker
   (user direction, after a report from real Chrome). The in-session
   selection rule above had one shortcut too many: clicking the
