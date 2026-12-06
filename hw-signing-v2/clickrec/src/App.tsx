@@ -1461,12 +1461,12 @@ function DesktopStudio() {
       // gets a specific hint. Chrome rejects the pick before returning
       // any handle, and on some systems even the picker's own New folder
       // route is refused for those folders, so the instruction is to
-      // create the folder first, in Explorer/Finder.
+      // create the folder first.
       const name = (err as { name?: unknown } | null)?.name;
       if (name !== 'AbortError') {
         setFolderBlocked(true);
         setFolderError(
-          'Chrome blocked that folder because it is a system folder. First create a folder for recordings in Explorer or Finder — for example ClickRec Recordings inside Documents — then choose that folder here. Chrome blocks Documents, Downloads and Desktop themselves.',
+          'Chrome blocked that folder because it is a system folder. First create a folder for recordings — for example ClickRec Recordings inside Documents — then choose that folder here. Chrome blocks Documents, Downloads and Desktop themselves.',
         );
       }
     }
