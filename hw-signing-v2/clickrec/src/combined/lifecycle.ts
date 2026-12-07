@@ -27,6 +27,23 @@ export const EXPORT_PRESET = {
 export const INTERMEDIATE_SUFFIX = '.partial.webm';
 export const CLOSED_SUFFIX = '.mp4';
 
+/**
+ * The next export file name for `base` (with or without a trailing
+ * ".mp4") that does not overwrite an existing export. Every export
+ * is numbered, starting at 1, so "the highest number is the newest"
+ * holds for the first export too: "Homework 1.mp4", "Homework
+ * 2.mp4", and so on. (Moved here from the retired cutexport panel
+ * model; the rule is unchanged.)
+ */
+export function nextExportName(existingNames: readonly string[], base: string): string {
+  const stem = (base.trim() || 'Homework').replace(/\.mp4$/i, '');
+  const taken = new Set(existingNames.map((n) => n.toLowerCase()));
+  for (let n = 1; ; n += 1) {
+    const candidate = `${stem} ${n}.mp4`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
 export function intermediateFileFor(takeId: string): string {
   return `${takeId}${INTERMEDIATE_SUFFIX}`;
 }

@@ -61,7 +61,8 @@ export interface PhoneStatusPacket {
   type: 'status';
   recording: boolean;
   armed: boolean;
-  mode: RecordingMode;
+  /** The one recording workflow: monitoring (see combined/monitoring.ts). */
+  mode: 'monitoring';
   elapsedMs: number;
   clipNumber: number;
   markerCount: number;

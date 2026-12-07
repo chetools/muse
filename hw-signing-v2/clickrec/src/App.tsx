@@ -2,23 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   CalibrationResult,
   ClickerTelemetry,
-  ContinuousMarker,
   NormalizedRect,
   PhoneStatusPacket,
   PipLayoutState,
   PipPreset,
-  RecordingMode,
   ResolutionPreset,
-  SavedClipRecord,
   StorageTier,
-  TriggerMode,
 } from './types/clickrec';
 import { AudioEngine } from './audio/audioEngine';
 import {
   applyMicSelection,
   buildStreamAfterAudioInit,
 } from './audio/audioReadiness';
-import { TriggerFsm } from './core/triggerFsm';
 import { calibrateFromPcm } from './dsp/realtimeClicker';
 import { PipCompositor } from './video/compositor';
 import { loadPipLayout, savePipLayout } from './layout/pipLayout';
@@ -34,26 +29,27 @@ import { PhoneHostSession } from './webrtc/signaling';
 import { buildPhoneConnectUrl, parsePhoneConnectUrl } from './webrtc/qrCodec';
 import { SourceStreamCache, type CachedSourceKind } from './sources/sourceStreams';
 import { RecorderEngine } from './recording/recorderEngine';
-import { formatClipFilename, negotiateWebmRecorderMime } from './recording/mimeNegotiator';
+import { negotiateWebmRecorderMime } from './recording/mimeNegotiator';
 import { StorageSinkManager } from './storage/storageSink';
 import { loadDirectoryHandle, saveDirectoryHandle } from './storage/directoryStore';
-import { loadRecordingMode, saveRecordingMode } from './storage/recordingModeStore';
-import { buildClickCutProjectJson, formatClickCutFilename } from './export/clickcutExport';
+import { buildClickCutProjectJson } from './export/clickcutExport';
 import { WakeLockManager } from './utils/wakeLock';
 import { PreviewStage } from './components/PreviewStage';
 import { SourcePanel, type SourceKindUi } from './components/SourcePanel';
 import { PhoneConnectModal } from './components/PhoneConnectModal';
 import { ClickerPanel } from './components/ClickerPanel';
 import { CalibrationModal } from './components/CalibrationModal';
-import { RecordingPanel, type ClickCutExportInfo } from './components/RecordingPanel';
+import { RecordingPanel } from './components/RecordingPanel';
 import { AudioWaveform } from './components/AudioWaveform';
 import { ClassroomFeedbackHud } from './components/ClassroomFeedbackHud';
 import { PhoneCameraView } from './components/PhoneCameraView';
-import { CutExportPanel } from './cutexport/CutExportPanel';
+import { ClickCutPanel, type PanelTakeInput } from './clickcut/PanelApp';
+import { applyEditorSessionToManifest } from './clickcut/editorBridge';
+import type { SerializedProjectSession } from './clickcut/types/project';
 import SavedClipsFooter from './components/SavedClipsFooter';
 import HomeworkGuidance from './components/HomeworkGuidance';
-import type { PanelTake } from './cutexport/panelModel';
 import { assessFolderGate, startRecordingBlockReason } from './combined/folderGate';
+import { MonitorSession, type MonitorPhase } from './combined/monitoring';
 import {
   allocateTakeNumber,
   checkFormatLock,
@@ -62,6 +58,7 @@ import {
   rebuildProjectFromScan,
   saveProject,
   takeIdentity,
+  updateTake,
   writeFileAtomic,
   type ProjectFormat,
   type ProjectManifest,
@@ -72,13 +69,24 @@ import {
   intermediateNameForBase,
   recordingBaseName,
 } from './combined/takeNaming';
-import { closeClipInStore } from './combined/closeClip';
 import { DELETED_FOLDER_NAME, moveFileToDeleted } from './combined/moveToDeleted';
 import { countCuts, deleteTakeImpact, removeTakeSegments } from './combined/editState';
 import { fingerprint, matchFilesToTakes } from './combined/identity';
-import { closedFileFor, intermediateFileFor } from './combined/lifecycle';
-import { closeTakeInStore, recoverOrphansInStore, registerIntermediateTake, type CloseFn } from './combined/closeTake';
-import { closeIntermediateToMp4, probeDurationSec, readEmbeddedTakeId } from './combined/transcode';
+import { closedFileFor, intermediateFileFor, nextExportName } from './combined/lifecycle';
+import {
+  closeTakeInStore,
+  closeTakeWithRangesInStore,
+  recoverOrphansInStore,
+  registerIntermediateTake,
+  type CloseFn,
+  type RangesCloseFn,
+} from './combined/closeTake';
+import {
+  closeIntermediateRangesToMp4,
+  closeIntermediateToMp4,
+  probeDurationSec,
+  readEmbeddedTakeId,
+} from './combined/transcode';
 import { FsProjectStore } from './combined/fsProjectStore';
 import { newStableId } from './combined/project';
 
@@ -100,20 +108,11 @@ function DesktopStudio() {
   // ----- Engine instances (created once) -----
   const compositorRef = useRef<PipCompositor | null>(null);
   const audioRef = useRef<AudioEngine | null>(null);
-  const fsmRef = useRef<TriggerFsm | null>(null);
   const recorderRef = useRef<RecorderEngine | null>(null);
   const sinkRef = useRef<StorageSinkManager | null>(null);
   const hostRef = useRef<PhoneHostSession | null>(null);
   const wakeLockRef = useRef<WakeLockManager | null>(null);
 
-  if (!fsmRef.current) {
-    fsmRef.current = new TriggerFsm({
-      mode: 'single',
-      cooldownMs: 1750,
-      doubleClickWindowMs: 900,
-      armed: false,
-    });
-  }
   if (!recorderRef.current) recorderRef.current = new RecorderEngine();
   if (!sinkRef.current) sinkRef.current = new StorageSinkManager();
   if (!wakeLockRef.current) wakeLockRef.current = new WakeLockManager();
@@ -152,10 +151,8 @@ function DesktopStudio() {
   const [vdoCaptured, setVdoCaptured] = useState(false);
 
   const [telemetry, setTelemetry] = useState<ClickerTelemetry | null>(null);
-  const [triggerMode, setTriggerMode] = useState<TriggerMode>('single');
   const [cooldownMs, setCooldownMs] = useState(1750);
-  const [armed, setArmed] = useState(false);
-  const armedRef = useRef(false);
+  const cooldownMsRef = useRef(1750);
   const [chimeEnabled, setChimeEnabled] = useState(false);
   const chimeRef = useRef(false);
   const [phoneMixEnabled, setPhoneMixEnabled] = useState(false);
@@ -164,32 +161,35 @@ function DesktopStudio() {
   const [cutoffHz, setCutoffHz] = useState(5000);
   const [sensitivity, setSensitivity] = useState(0.5);
   const audioReadyRef = useRef(false);
+  // Microphones calibrated this session (device id, '' for the
+  // default). Monitoring requires the selected microphone to be in
+  // this set: the student calibrates with their own clicker in their
+  // own room before the first Start Monitoring, and can re-run the
+  // calibration at any time.
+  const calibratedMicsRef = useRef<Set<string>>(new Set());
+  const [calibratedMicIds, setCalibratedMicIds] = useState<string[]>([]);
 
-  // The mode is restored from the previous session (see
-  // recordingModeStore.ts): re-initialising it to clip-per-click on
-  // every load silently turned the first recording of a later
-  // sitting into a clip instead of a homework take, and the clip —
-  // never registered in project.json and carrying no take identity —
-  // was lost to the project.
-  const [mode, setMode] = useState<RecordingMode>(() => loadRecordingMode());
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
-  const handleModeChange = useCallback((nextMode: RecordingMode) => {
-    setMode(nextMode);
-    saveRecordingMode(nextMode);
-  }, []);
-  const [recording, setRecording] = useState(false);
-  const recordingRef = useRef(false);
-  const [recPaused, setRecPaused] = useState(false);
-  const recPausedRef = useRef(false);
+  // ----- Monitoring (the one recording workflow) -----
+  // Start Monitoring (at the laptop) starts the click detector
+  // listening; each click then toggles recording <-> paused, and
+  // only the recorded spans are kept, joined into one take at Stop
+  // Monitoring. The MonitorSession (combined/monitoring.ts) owns the
+  // phase, the cooldown gate and the span list; the refs below hold
+  // the session and the take it is recording into.
+  const monitorRef = useRef<MonitorSession | null>(null);
+  const [monitorPhase, setMonitorPhase] = useState<MonitorPhase>('idle');
+  const monitorPhaseRef = useRef<MonitorPhase>('idle');
   const [elapsedMs, setElapsedMs] = useState(0);
-  const recStartedAtRef = useRef(0);
-  const [clips, setClips] = useState<SavedClipRecord[]>([]);
-  const clipCounterRef = useRef(0);
-  const markersRef = useRef<ContinuousMarker[]>([]);
-  const [markerCount, setMarkerCount] = useState(0);
-  const [clickCutExport, setClickCutExport] = useState<ClickCutExportInfo | null>(null);
-  const clickCutUrlRef = useRef<string | null>(null);
+  const monitorTakeRef = useRef<{
+    id: string;
+    base: string;
+    intermediateFile: string;
+    closedFile: string;
+    /** True once the take stands registered in project.json. */
+    registered: boolean;
+  } | null>(null);
+  /** The counter number of the most recent take (phone status). */
+  const lastTakeNumberRef = useRef(1);
   const [storageTier, setStorageTier] = useState<StorageTier>('blob');
   const [directoryName, setDirectoryName] = useState<string | null>(null);
   const [folderPermissionPending, setFolderPermissionPending] = useState(false);
@@ -211,9 +211,18 @@ function DesktopStudio() {
     setFolderSelected(true);
   }, []);
   const [recordError, setRecordError] = useState<string | null>(null);
-  // ----- Combined Best Take app (Record / Cut & Export) -----
+  // ----- Combined Best Take app (Record / Edit & Export) -----
   const [activePanel, setActivePanel] = useState<'record' | 'cutexport'>('record');
-  const [panelTakes, setPanelTakes] = useState<PanelTake[]>([]);
+  const activePanelRef = useRef(activePanel);
+  activePanelRef.current = activePanel;
+  const [panelTakes, setPanelTakes] = useState<PanelTakeInput[]>([]);
+  /**
+   * Record-panel rows for every manifest take (including ones whose
+   * file is missing), parallel to panelTakes' editing inputs.
+   */
+  const [recordTakes, setRecordTakes] = useState<
+    Array<{ id: string; title: string; closedFileName: string; durationSec: number; missing: boolean }>
+  >([]);
   const [projectNotice, setProjectNotice] = useState<string | null>(null);
   const [projectSummary, setProjectSummary] = useState<{
     folderName: string;
@@ -223,20 +232,14 @@ function DesktopStudio() {
   } | null>(null);
   const [existingExportNames, setExistingExportNames] = useState<string[]>([]);
   const [projectKey, setProjectKey] = useState<string>('none');
-  const panelUrlsRef = useRef<string[]>([]);
   const [recoveredTakes, setRecoveredTakes] = useState<Array<{ id: string; closedFile: string }>>([]);
   const projectRef = useRef<ProjectManifest | null>(null);
-  const currentTakeRef = useRef<{
-    id: string;
-    intermediateFile: string;
-    fileNames?: { intermediateFile: string; closedFile: string };
-    /** Folder-and-counter base name the take's files were recorded under. */
-    base?: string;
-  } | null>(null);
-  // A clip-per-click clip in progress, recorded under its
-  // folder-and-counter base name (see startRecording). Clips advance
-  // the project counter but are never registered as takes.
-  const currentClipRef = useRef<{ base: string; intermediateFile: string } | null>(null);
+  /**
+   * The take ids the editor panel has been seeded with for the
+   * current project — the set the editor-session bridge treats as
+   * authoritative (see clickcut/editorBridge.ts).
+   */
+  const editorSeededIdsRef = useRef<Set<string>>(new Set());
 
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [calibModalOpen, setCalibModalOpen] = useState(false);
@@ -411,7 +414,6 @@ function DesktopStudio() {
       hostRef.current?.dispose();
       void audioRef.current?.dispose();
       void wakeLockRef.current?.release();
-      if (clickCutUrlRef.current) URL.revokeObjectURL(clickCutUrlRef.current);
     };
     // Bootstrap runs once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -454,7 +456,7 @@ function DesktopStudio() {
   );
 
   const handleResolutionChange = useCallback((preset: ResolutionPreset) => {
-    if (recordingRef.current) return;
+    if (monitorRef.current) return;
     setResolution(preset);
     resolutionRef.current = preset;
     compositorRef.current?.setResolution(preset);
@@ -675,14 +677,9 @@ function DesktopStudio() {
     [getAudio, ensureAudio],
   );
 
-  const handleTriggerModeChange = useCallback((nextMode: TriggerMode) => {
-    setTriggerMode(nextMode);
-    fsmRef.current?.setConfig({ mode: nextMode });
-  }, []);
-
   const handleCooldownChange = useCallback((ms: number) => {
     setCooldownMs(ms);
-    fsmRef.current?.setConfig({ cooldownMs: ms });
+    cooldownMsRef.current = ms;
   }, []);
 
   const handleChimeChange = useCallback((enabled: boolean) => {
@@ -698,36 +695,12 @@ function DesktopStudio() {
     [getAudio],
   );
 
-  // The one active-time clock for the whole studio: the RecorderEngine
-  // excludes paused intervals, so the REC timer, HUD, markers and phone
-  // status can never drift apart.
+  // The one active-time clock for the whole studio: the
+  // RecorderEngine excludes paused intervals, so the REC timer, the
+  // HUD and the phone status can never drift apart.
   const activeElapsedNow = useCallback((): number => {
-    const fromEngine = recorderRef.current?.getActiveElapsedMs();
-    if (typeof fromEngine === 'number' && fromEngine > 0) return fromEngine;
-    if (recordingRef.current && recStartedAtRef.current > 0) {
-      return Math.max(0, Date.now() - recStartedAtRef.current);
-    }
-    return fromEngine ?? 0;
+    return recorderRef.current?.getActiveElapsedMs() ?? 0;
   }, []);
-
-  const addMarker = useCallback((source: 'auto' | 'manual', peak?: number, crest?: number) => {
-    if (!recordingRef.current || modeRef.current !== 'continuous') return;
-    // Markers taken while paused would land at wrong timestamps (the file
-    // contains no media for the paused interval), so they are ignored.
-    if (recPausedRef.current) return;
-    const timeSec = Math.max(0, activeElapsedNow() / 1000);
-    markersRef.current = [
-      ...markersRef.current,
-      {
-        id: `marker-${markersRef.current.length + 1}-${Date.now()}`,
-        timeSec,
-        source,
-        ...(peak !== undefined ? { peak } : {}),
-        ...(crest !== undefined ? { crestFactor: crest } : {}),
-      },
-    ];
-    setMarkerCount(markersRef.current.length);
-  }, [activeElapsedNow]);
 
   // ----- Combined app: project, recovery, transfer -----
   const currentProjectFormat = useCallback((): ProjectFormat => {
@@ -765,6 +738,17 @@ function DesktopStudio() {
   const mediabunnyClose: CloseFn = useCallback(async (bytes, expectedDurationSec, takeId) => {
     const blob = new Blob([bytes as BlobPart], { type: 'video/webm' });
     const result = await closeIntermediateToMp4(blob, expectedDurationSec, takeId);
+    return {
+      mp4Bytes: new Uint8Array(await result.mp4.arrayBuffer()),
+      durationSec: result.durationSec,
+      verified: result.verified,
+      problems: result.problems,
+    };
+  }, []);
+
+  const mediabunnyRangesClose: RangesCloseFn = useCallback(async (bytes, ranges, takeId) => {
+    const blob = new Blob([bytes as BlobPart], { type: 'video/webm' });
+    const result = await closeIntermediateRangesToMp4(blob, ranges, takeId);
     return {
       mp4Bytes: new Uint8Array(await result.mp4.arrayBuffer()),
       durationSec: result.durationSec,
@@ -826,37 +810,59 @@ function DesktopStudio() {
 
   // ----- Folder sync: load, reconcile, summarise -----
 
+  /**
+   * Builds the panel inputs from the manifest: the editor's takes
+   * (closed takes whose files are in the folder, with their blobs)
+   * and the Record panel's rows (every take, missing ones flagged).
+   */
   const buildPanelTakes = useCallback(
-    async (manifest: ProjectManifest, store: FsProjectStore): Promise<PanelTake[]> => {
-      for (const url of panelUrlsRef.current) URL.revokeObjectURL(url);
-      panelUrlsRef.current = [];
+    async (
+      manifest: ProjectManifest,
+      store: FsProjectStore,
+    ): Promise<{
+      inputs: PanelTakeInput[];
+      rows: Array<{ id: string; title: string; closedFileName: string; durationSec: number; missing: boolean }>;
+    }> => {
       const present = new Set(await store.listFiles());
-      const takes: PanelTake[] = [];
-      manifest.takes.forEach((take, i) => {
-        takes.push({
+      const inputs: PanelTakeInput[] = [];
+      const rows: Array<{ id: string; title: string; closedFileName: string; durationSec: number; missing: boolean }> = [];
+      for (const [i, take] of manifest.takes.entries()) {
+        const missing =
+          take.status !== 'intermediate' && !present.has(take.closedFile);
+        rows.push({
           id: take.id,
           title: `Take ${i + 1}`,
-          videoUrl: null,
-          videoBlob: null,
-          durationSec: take.durationSec,
-          markers: (take.markers ?? []).map((m) => ({ id: m.id, timeSec: m.timeSec, source: m.source })),
-          missing: take.status !== 'intermediate' && !present.has(take.closedFile),
           closedFileName: take.closedFile,
+          durationSec: take.durationSec,
+          missing,
         });
-      });
-      for (const pt of takes) {
-        if (pt.missing) continue;
-        const bytes = await store.readFile(pt.closedFileName);
-        if (bytes) {
-          const blob = new Blob([bytes as BlobPart], { type: 'video/mp4' });
-          pt.videoBlob = blob;
-          pt.videoUrl = URL.createObjectURL(blob);
-          panelUrlsRef.current.push(pt.videoUrl);
-        } else {
-          pt.missing = true;
+        if (missing || take.status === 'intermediate') continue;
+        const bytes = await store.readFile(take.closedFile);
+        if (!bytes) {
+          rows[rows.length - 1].missing = true;
+          continue;
         }
+        inputs.push({
+          id: take.id,
+          closedFileName: take.closedFile,
+          videoBlob: new Blob([bytes as BlobPart], { type: 'video/mp4' }),
+          durationSec: take.durationSec,
+        });
       }
-      return takes;
+      return { inputs, rows };
+    },
+    [],
+  );
+
+  /** Applies a freshly built panel-take set to state + the seeded set. */
+  const applyPanelTakes = useCallback(
+    (built: {
+      inputs: PanelTakeInput[];
+      rows: Array<{ id: string; title: string; closedFileName: string; durationSec: number; missing: boolean }>;
+    }) => {
+      setPanelTakes(built.inputs);
+      setRecordTakes(built.rows);
+      for (const input of built.inputs) editorSeededIdsRef.current.add(input.id);
     },
     [],
   );
@@ -873,13 +879,156 @@ function DesktopStudio() {
     if (st) setExistingExportNames(await st.listFiles());
   }, [exportsStore]);
 
-  const handleExportToFolder = useCallback(
-    async (blob: Blob, filename: string): Promise<string> => {
+  // ----- Edit & Export panel host channels -----
+  /**
+   * The panel's autosave: the serialized editor session is stored
+   * in project.json, and the manifest's timeline and per-take
+   * markers are derived from it on the same save (editorBridge).
+   */
+  const handleEditorSessionChange = useCallback(
+    (session: SerializedProjectSession) => {
+      const manifest = projectRef.current;
+      if (!manifest) return;
+      const next = applyEditorSessionToManifest(
+        manifest,
+        session,
+        editorSeededIdsRef.current,
+      );
+      projectRef.current = next;
+      void persistProject(next);
+    },
+    // persistProject is defined below; the callback runs after mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  /** Registers one folder MP4 as a closed take; returns its panel input. */
+  const adoptFolderFile = useCallback(
+    async (
+      manifest: ProjectManifest,
+      store: FsProjectStore,
+      name: string,
+    ): Promise<{ manifest: ProjectManifest; input: PanelTakeInput | null }> => {
+      const bytes = await store.readFile(name);
+      if (!bytes) return { manifest, input: null };
+      const blob = new Blob([bytes as BlobPart], { type: 'video/mp4' });
+      const embeddedId = await readEmbeddedTakeId(blob);
+      const durationSec = (await probeDurationSec(blob)) ?? 0;
+      const id =
+        embeddedId && !manifest.takes.some((t) => t.id === embeddedId)
+          ? embeddedId
+          : newStableId('take');
+      const take = {
+        id,
+        intermediateFile: intermediateFileFor(id),
+        closedFile: name,
+        durationSec,
+        sizeBytes: bytes.byteLength,
+        status: 'closed' as const,
+        createdAt: Date.now(),
+        fingerprint: fingerprint(bytes, durationSec, bytes.byteLength),
+      };
+      const next: ProjectManifest = { ...manifest, takes: [...manifest.takes, take] };
+      return {
+        manifest: next,
+        input: { id, closedFileName: name, videoBlob: blob, durationSec },
+      };
+    },
+    [],
+  );
+
+  /**
+   * Panel "Add Takes": video files in the folder that the project
+   * does not know (copied in by hand, or left by another tool) are
+   * registered as takes. Intermediates are recovery's business and
+   * are never adopted.
+   */
+  const handleAdoptFolderFiles = useCallback(async (): Promise<PanelTakeInput[]> => {
+    const store = projectStore();
+    let manifest = await ensureProject();
+    if (!store || !manifest) return [];
+    const names = await store.listFiles();
+    const claimed = new Set(
+      manifest.takes.flatMap((t) => [t.closedFile, t.intermediateFile]),
+    );
+    const added: PanelTakeInput[] = [];
+    for (const name of names) {
+      if (!name.toLowerCase().endsWith('.mp4')) continue;
+      if (claimed.has(name)) continue;
+      const result = await adoptFolderFile(manifest, store, name);
+      manifest = result.manifest;
+      if (result.input) {
+        added.push(result.input);
+        editorSeededIdsRef.current.add(result.input.id);
+      }
+    }
+    if (added.length > 0) {
+      projectRef.current = manifest;
+      await persistProject(manifest);
+      applyPanelTakes(await buildPanelTakes(manifest, store));
+    }
+    return added;
+    // persistProject (declared below) is used through the closure;
+    // it is initialised before any panel callback can run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectStore, ensureProject, adoptFolderFile, buildPanelTakes, applyPanelTakes]);
+
+  /**
+   * Panel import: files from elsewhere are copied into the folder
+   * first (a name clash gets a numbered suffix), then registered.
+   */
+  const handleImportFiles = useCallback(
+    async (files: File[]): Promise<PanelTakeInput[]> => {
+      const store = projectStore();
+      let manifest = await ensureProject();
+      if (!store || !manifest) return [];
+      const added: PanelTakeInput[] = [];
+      for (const file of files) {
+        const existing = new Set(await store.listFiles());
+        let name = file.name;
+        if (existing.has(name)) {
+          const dot = name.lastIndexOf('.');
+          const stem = dot > 0 ? name.slice(0, dot) : name;
+          const ext = dot > 0 ? name.slice(dot) : '';
+          let n = 2;
+          while (existing.has(`${stem} (${n})${ext}`)) n += 1;
+          name = `${stem} (${n})${ext}`;
+        }
+        await writeFileAtomic(store, name, new Uint8Array(await file.arrayBuffer()));
+        const result = await adoptFolderFile(manifest, store, name);
+        manifest = result.manifest;
+        if (result.input) {
+          added.push(result.input);
+          editorSeededIdsRef.current.add(result.input.id);
+        }
+      }
+      if (added.length > 0) {
+        projectRef.current = manifest;
+        await persistProject(manifest);
+        applyPanelTakes(await buildPanelTakes(manifest, store));
+      }
+      return added;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projectStore, ensureProject, adoptFolderFile, buildPanelTakes, applyPanelTakes],
+  );
+
+  /**
+   * Panel export delivery: the finished video's file is created in
+   * the folder's Exports subfolder under the next Exports number,
+   * and the export worker streams into it.
+   */
+  const handlePrepareExportFile = useCallback(
+    async (filename: string): Promise<{ handle: FileSystemFileHandle; filename: string }> => {
       const st = await exportsStore();
-      if (!st) throw new Error('No homework folder is open, so the finished video could not be saved.');
-      await writeFileAtomic(st, filename, new Uint8Array(await blob.arrayBuffer()));
+      if (!st) {
+        throw new Error('No homework folder is open, so the finished video could not be saved.');
+      }
+      const existing = await st.listFiles();
+      const finalName = nextExportName(existing, filename);
+      const handle = await st.createFileHandle(finalName);
       await refreshExportNames();
-      return `the Exports folder inside \u201C${sinkRef.current?.getDirectoryName() ?? 'your homework folder'}\u201D`;
+      return { handle, filename: finalName };
     },
     [exportsStore, refreshExportNames],
   );
@@ -1031,11 +1180,11 @@ function DesktopStudio() {
       takeCount: manifest.takes.length,
       cutCount: cuts,
     });
-    setPanelTakes(await buildPanelTakes(manifest, store));
+    applyPanelTakes(await buildPanelTakes(manifest, store));
     setProjectKey(`${manifest.projectId}-${Date.now()}`);
     await refreshExportNames();
     setProjectNotice(notices.join(' '));
-  }, [projectStore, currentProjectFormat, buildPanelTakes, refreshExportNames]);
+  }, [projectStore, currentProjectFormat, buildPanelTakes, applyPanelTakes, refreshExportNames]);
 
   const persistProject = useCallback(
     async (manifest: ProjectManifest) => {
@@ -1050,42 +1199,6 @@ function DesktopStudio() {
       );
     },
     [projectStore],
-  );
-
-  const handlePanelTakesEdited = useCallback(
-    (takes: PanelTake[]) => {
-      const manifest = projectRef.current;
-      if (!manifest) return;
-      const next: ProjectManifest = {
-        ...manifest,
-        takes: manifest.takes.map((t) => {
-          const pt = takes.find((x) => x.id === t.id);
-          return pt ? { ...t, markers: pt.markers.map((m) => ({ id: m.id, timeSec: m.timeSec, source: m.source })) } : t;
-        }),
-      };
-      projectRef.current = next;
-      void persistProject(next);
-    },
-    [persistProject],
-  );
-
-  const handlePlanChanged = useCallback(
-    (plan: Array<{ takeId: string; startSec: number; endSec: number }>) => {
-      const manifest = projectRef.current;
-      if (!manifest) return;
-      const timeline = plan.map((seg, i) => ({
-        id: `segment-${seg.takeId}-${i}`,
-        takeId: seg.takeId,
-        startSec: seg.startSec,
-        endSec: seg.endSec,
-        included: true,
-      }));
-      if (JSON.stringify(timeline) === JSON.stringify(manifest.timeline)) return;
-      const next = { ...manifest, timeline };
-      projectRef.current = next;
-      void persistProject(next);
-    },
-    [persistProject],
   );
 
   const handleDeleteProjectTake = useCallback(
@@ -1141,9 +1254,9 @@ function DesktopStudio() {
       };
       projectRef.current = next;
       await persistProject(next);
-      setPanelTakes(await buildPanelTakes(next, store));
+      applyPanelTakes(await buildPanelTakes(next, store));
     },
-    [projectStore, persistProject, buildPanelTakes],
+    [projectStore, persistProject, buildPanelTakes, applyPanelTakes],
   );
 
   const handleRemoveMissingTake = useCallback(
@@ -1158,10 +1271,10 @@ function DesktopStudio() {
       };
       projectRef.current = next;
       await persistProject(next);
-      setPanelTakes(await buildPanelTakes(next, store));
+      applyPanelTakes(await buildPanelTakes(next, store));
       setProjectNotice('The missing recording was removed from the project. Its parts are no longer in your finished video.');
     },
-    [projectStore, persistProject, buildPanelTakes],
+    [projectStore, persistProject, buildPanelTakes, applyPanelTakes],
   );
 
   // ----- Recording -----
@@ -1177,36 +1290,88 @@ function DesktopStudio() {
     return new MediaStream(tracks);
   }, []);
 
-  const startRecording = useCallback(async () => {
-    if (recordingRef.current) return;
-    setRecordError(null);
-    // Combined app folder gate: no folder selected in this session
-    // with its project open, no recording — and no silent fallback to
-    // browser storage. The gate also blocks non-Chromium browsers (no
-    // File System Access API) and a pending re-grant. The granted
-    // folder is the project, so no folder can mismatch it. A handle
-    // the sink merely holds — restored silently from a previous visit
-    // — does not pass: the folder must have been selected this visit
-    // (see markFolderSelected) and the project must be open, in both
-    // modes, on this single path every recording start goes through.
-    {
-      const sink = sinkRef.current;
-      const gate = assessFolderGate({
-        fsAccessSupported: sink?.isDirectoryPickerSupported() ?? false,
-        folderGranted: Boolean(sink?.getDirectoryHandle()),
-        regrantPending: Boolean(sink?.getPendingDirectoryName()),
-        directToDisk: sink?.getActiveTier() === 'fs-access',
-        folderSelectedThisSession: folderSelectedRef.current,
-        projectOpen: projectRef.current !== null,
+  const setMonitorPhaseBoth = useCallback((phase: MonitorPhase) => {
+    monitorPhaseRef.current = phase;
+    setMonitorPhase(phase);
+  }, []);
+
+  /**
+   * Starts the recorder for a monitored take: the stream is built
+   * after the audio engine is running (a video-only recording is
+   * refused, as before), the recorder writes the take's crash-safe
+   * intermediate, and the take is registered in project.json at
+   * once — a take the app knows about from its first second can
+   * never be orphaned (the S9 guarantee).
+   */
+  const beginMonitoredRecording = useCallback(async (): Promise<boolean> => {
+    const take = monitorTakeRef.current;
+    if (!take) return false;
+    const mime = negotiateWebmRecorderMime();
+    const stream = await buildStreamAfterAudioInit({
+      ensureAudio,
+      micDeviceId,
+      buildStream: buildRecordingStream,
+    });
+    if (!stream) {
+      setRecordError(
+        'Recording could not start: the microphone could not be opened. See the microphone error above.',
+      );
+      return false;
+    }
+    await recorderRef.current?.startRecording(stream, take.intermediateFile, sinkRef.current!, {
+      resolution: resolutionRef.current,
+      mime,
+      onWriteError: (err) => {
+        setRecordError(
+          `Recording stopped: writing to the recordings folder failed (${errorMessage(err, 'unknown error')}). Check the folder, the disk space, and that the drive or folder is still connected, then record the section again.`,
+        );
+        void stopMonitoringRef.current();
+      },
+    });
+    const store = projectStore();
+    let manifest = await ensureProject();
+    if (store && manifest) {
+      manifest = registerIntermediateTake(manifest, take.id, 0, 0, Date.now(), {
+        intermediateFile: take.intermediateFile,
+        closedFile: take.closedFile,
       });
-      if (!gate.canRecord) {
-        setRecordError(gate.message);
-        return;
-      }
+      projectRef.current = manifest;
+      await saveProject(store, manifest);
+      take.registered = true;
+    }
+    return true;
+  }, [buildRecordingStream, ensureAudio, micDeviceId, ensureProject, projectStore]);
+
+  /**
+   * Start Monitoring, pressed at the laptop: the folder gate and a
+   * microphone the student has calibrated (with their own clicker,
+   * in their own room) are required. The take's counter number is
+   * allocated and saved before listening starts, so the number is
+   * never reused — not after a deletion, and not after a crash.
+   */
+  const startMonitoring = useCallback(async () => {
+    if (monitorRef.current) return;
+    setRecordError(null);
+    const sink = sinkRef.current;
+    const gate = assessFolderGate({
+      fsAccessSupported: sink?.isDirectoryPickerSupported() ?? false,
+      folderGranted: Boolean(sink?.getDirectoryHandle()),
+      regrantPending: Boolean(sink?.getPendingDirectoryName()),
+      directToDisk: sink?.getActiveTier() === 'fs-access',
+      folderSelectedThisSession: folderSelectedRef.current,
+      projectOpen: projectRef.current !== null,
+    });
+    if (!gate.canRecord) {
+      setRecordError(gate.message);
+      return;
+    }
+    if (!calibratedMicsRef.current.has(micDeviceId)) {
+      setRecordError(
+        'Calibrate your clicker first: in the Audio Clicker panel, press \u201CCalibrate clicker (3s)\u201D and click your clicker a few times while it listens. The detector has to learn your clicker in your room \u2014 every room echoes differently.',
+      );
+      return;
     }
     try {
-      // Format-lock warning for a later sitting (see combined/project.ts):
-      // the setup is compared with the format locked at the first take.
       if (projectRef.current) {
         const diffs = checkFormatLock(projectRef.current, currentProjectFormat());
         if (diffs.length > 0) {
@@ -1215,332 +1380,231 @@ function DesktopStudio() {
           );
         }
       }
-      // Crash-safe intermediate: WebM only, never direct MP4.
-      const mime = negotiateWebmRecorderMime();
-      clipCounterRef.current += 1;
-      const filename = formatClipFilename(clipCounterRef.current, mime.extension);
-      // Audio before stream: if the engine was never started (the mic
-      // was never armed or chosen), initialise it now with the
-      // selected microphone. When the microphone cannot be opened,
-      // refuse to record rather than silently producing a video-only
-      // clip; ensureAudio has already put the reason in audioError.
-      const stream = await buildStreamAfterAudioInit({
-        ensureAudio,
-        micDeviceId,
-        buildStream: buildRecordingStream,
-      });
-      if (!stream) {
-        clipCounterRef.current = Math.max(0, clipCounterRef.current - 1);
+      const ok = await ensureAudio(micDeviceId || undefined);
+      if (!ok) {
         setRecordError(
-          'Recording not started: the microphone could not be opened. See the microphone error above.',
+          'Monitoring not started: the microphone could not be opened. See the microphone error above.',
         );
         return;
       }
-      if (modeRef.current === 'continuous') {
-        markersRef.current = [];
-        setMarkerCount(0);
+      const store = projectStore();
+      const manifest0 = await ensureProject();
+      if (!store || !manifest0) {
+        setRecordError('Monitoring not started: no homework folder is open.');
+        return;
       }
-      // A continuous (homework) take is recorded under its stable id as
-      // a crash-safe intermediate (`<id>.partial.webm`); it is closed to
-      // MP4 automatically on stop.
-      const isContinuous = modeRef.current === 'continuous';
-      const takeId = isContinuous ? newStableId('take') : null;
-      let recordFilename = takeId ? intermediateFileFor(takeId) : filename;
-      let takeFileNames: { intermediateFile: string; closedFile: string } | null = null;
-      let recordingBase: string | null = null;
-      {
-        // Every recording made into the folder — a continuous
-        // (homework) take or a clip-per-click clip — takes its file
-        // name from the folder and the project's own counter:
-        // "<FolderName>-<counter>", the words of the folder name
-        // joined in camel case (see takeNaming.ts). One counter
-        // serves both kinds, so a number identifies exactly one
-        // recording in the folder whichever kind it is, and numbers
-        // may skip across kinds. The counter is allocated from the
-        // project file and the advanced counter is saved before
-        // recording starts, so the number is never reused — not
-        // after a deletion, and not after a crash. A clip advances
-        // only the counter: it is never registered as a take. The
-        // take id (a take's identity) is unchanged.
-        const store = projectStore();
-        const manifest = await ensureProject();
-        if (store && manifest) {
-          const allocated = allocateTakeNumber(manifest);
-          projectRef.current = allocated.manifest;
-          await saveProject(store, allocated.manifest);
-          recordingBase = recordingBaseName(
-            sinkRef.current?.getDirectoryName() ?? manifest.name,
-            allocated.number,
-          );
-          recordFilename = intermediateNameForBase(recordingBase);
-          if (isContinuous && takeId) {
-            takeFileNames = {
-              intermediateFile: recordFilename,
-              closedFile: closedNameForBase(recordingBase),
-            };
-          }
-        }
-      }
-      currentTakeRef.current = takeId
-        ? {
-            id: takeId,
-            intermediateFile: recordFilename,
-            ...(takeFileNames ? { fileNames: takeFileNames } : {}),
-            ...(recordingBase ? { base: recordingBase } : {}),
-          }
-        : null;
-      currentClipRef.current =
-        !isContinuous && recordingBase
-          ? { base: recordingBase, intermediateFile: recordFilename }
-          : null;
-      await recorderRef.current?.startRecording(stream, recordFilename, sinkRef.current!, {
-        resolution: resolutionRef.current,
-        mime,
-        onWriteError: (err) => {
-          // A failed write means recording to nowhere: stop at once
-          // with a visible error (see recorderEngine.ts).
-          setRecordError(
-            `Recording stopped: writing to the recordings folder failed (${errorMessage(err, 'unknown error')}). Check the folder, the disk space, and that the drive or folder is still connected, then record the section again.`,
-          );
-          void stopRecordingRef.current();
-        },
-      });
-      recStartedAtRef.current = Date.now();
-      recordingRef.current = true;
-      recPausedRef.current = false;
-      setRecPaused(false);
-      setRecording(true);
-      setElapsedMs(0);
-      await wakeLockRef.current?.acquire();
-      if (chimeRef.current && audioReadyRef.current) {
-        audioRef.current?.playChime('start');
-      }
-    } catch (err) {
-      clipCounterRef.current = Math.max(0, clipCounterRef.current - 1);
-      setRecordError(`Recording failed to start: ${errorMessage(err, 'unknown error')}`);
-    }
-  }, [buildRecordingStream, ensureAudio, micDeviceId, currentProjectFormat]);
-
-  const stopRecording = useCallback(async () => {
-    if (!recordingRef.current) return;
-    const recorder = recorderRef.current;
-    if (!recorder) return;
-    const clipNumber = clipCounterRef.current;
-    const wasContinuous = modeRef.current === 'continuous';
-    const sessionMarkers = [...markersRef.current];
-    try {
-      const result = await recorder.stopRecording();
-      recordingRef.current = false;
-      recPausedRef.current = false;
-      setRecPaused(false);
-      setRecording(false);
-      const durationMs =
-        result.durationMs > 0 ? result.durationMs : activeElapsedNow();
-      const tier = sinkRef.current?.getActiveTier() ?? 'blob';
-      // The recording's final file name, shown in the Saved Clips
-      // list and carried by its ClickCut companion. The closings
-      // below replace these legacy values with the recording's real
-      // file name; they survive only for a recording made without a
-      // project folder, which keeps its clip-NNN name as before.
-      let finalFilename = formatClipFilename(
-        clipNumber,
-        result.mimeType.includes('mp4') ? 'mp4' : 'webm',
+      const allocated = allocateTakeNumber(manifest0);
+      projectRef.current = allocated.manifest;
+      await saveProject(store, allocated.manifest);
+      const base = recordingBaseName(
+        sinkRef.current?.getDirectoryName() ?? allocated.manifest.name,
+        allocated.number,
       );
-      let finalMimeType = result.mimeType;
-      let finalSizeBytes = result.sizeBytes;
-      let recordingBase: string | null = null;
+      lastTakeNumberRef.current = allocated.number;
+      monitorTakeRef.current = {
+        id: newStableId('take'),
+        base,
+        intermediateFile: intermediateNameForBase(base),
+        closedFile: closedNameForBase(base),
+        registered: false,
+      };
+      const session = new MonitorSession(cooldownMsRef.current);
+      session.start();
+      monitorRef.current = session;
+      setElapsedMs(0);
+      setMonitorPhaseBoth('listening');
+      setFsmNote('Monitoring: click your clicker to start recording.');
+      await wakeLockRef.current?.acquire();
+    } catch (err) {
+      setRecordError(`Monitoring failed to start: ${errorMessage(err, 'unknown error')}`);
+    }
+  }, [ensureAudio, micDeviceId, currentProjectFormat, ensureProject, projectStore, setMonitorPhaseBoth]);
 
-      // ----- Unified clip closing: close the clip's intermediate ---
-      // A clip-per-click clip was recorded to the same crash-safe
-      // intermediate under the same folder-and-counter base name as
-      // a take; close it with the same conversion. A clip is never
-      // registered as a take, and a failed conversion keeps the WebM
-      // as the clip's file (see closeClip.ts).
-      if (!wasContinuous && currentClipRef.current) {
-        const clip = currentClipRef.current;
-        currentClipRef.current = null;
-        recordingBase = clip.base;
-        const store = projectStore();
-        if (store) {
-          const outcome = await closeClipInStore(
-            store,
-            clip.base,
-            durationMs / 1000,
-            mediabunnyClose,
-          );
-          finalFilename = outcome.fileName;
-          finalMimeType = outcome.closed ? 'video/mp4' : 'video/webm';
-          if (outcome.sizeBytes > 0) finalSizeBytes = outcome.sizeBytes;
-          if (!outcome.closed) {
-            setProjectNotice(
-              `The clip ${outcome.fileName} could not be converted to MP4 (${outcome.problems.join('; ')}), so it was kept as WebM. The recording itself is safe in your homework folder.`,
-            );
-          }
-        } else {
-          finalFilename = clip.intermediateFile;
-        }
+  /**
+   * One toggle act — a detected click, the on-screen mirror button,
+   * or the space bar. The MonitorSession decides (cooldown included)
+   * and this applies the recorder side effect: start on the first
+   * click, pause/resume after that. The chime is the state change
+   * made audible: the rising tone on starting, the falling tone on
+   * pausing. It sounds on every accepted toggle during monitoring,
+   * whether the Chime switch is on or not — a student who cannot
+   * see the screen must still hear the state change.
+   */
+  const monitorChainRef = useRef<Promise<void>>(Promise.resolve());
+  const handleMonitorToggle = useCallback(
+    (onsetAgeMs: number) => {
+      const session = monitorRef.current;
+      if (!session || session.getPhase() === 'idle') return;
+      const recorder = recorderRef.current;
+      const activeNowMs = recorder?.isRecording() ? activeElapsedNow() : 0;
+      const outcome = session.toggle(Date.now(), activeNowMs, onsetAgeMs);
+      if (!outcome.accepted) {
+        if (outcome.reason === 'cooldown') setFsmNote('Click ignored (cooldown).');
+        return;
       }
-
-      // ----- Combined app: hand the take to Cut & Export, close it -----
-      if (wasContinuous && currentTakeRef.current) {
-        const takeId = currentTakeRef.current.id;
-        const takeFileNames = currentTakeRef.current.fileNames;
-        recordingBase = currentTakeRef.current.base ?? recordingBase;
-        currentTakeRef.current = null;
+      const phase = outcome.phase;
+      setMonitorPhaseBoth(phase);
+      if (audioReadyRef.current) {
+        audioRef.current?.playChime(phase === 'recording' ? 'start' : 'stop');
+      }
+      monitorChainRef.current = monitorChainRef.current.then(async () => {
+        const rec = recorderRef.current;
+        if (!rec) return;
         try {
-          const store = projectStore();
-          let manifest = await ensureProject();
-          if (store && manifest) {
-            manifest = registerIntermediateTake(
-              manifest,
-              takeId,
-              durationMs / 1000,
-              result.sizeBytes,
-              Date.now(),
-              takeFileNames,
-            );
-            projectRef.current = manifest;
-            await saveProject(store, manifest);
-            const closed = await closeTakeInStore(store, manifest, takeId, mediabunnyClose);
-            projectRef.current = closed.manifest;
-            if (closed.outcome.closed) {
-              if (takeFileNames) {
-                finalFilename = takeFileNames.closedFile;
-                finalMimeType = 'video/mp4';
-                const closedTake = closed.manifest.takes.find((t) => t.id === takeId);
-                if (closedTake) finalSizeBytes = closedTake.sizeBytes;
-              }
-              // Markers made while recording are part of the project
-              // file, so they are already in the editor when the
-              // student switches panels, today or next week.
-              const withMarkers: ProjectManifest = {
-                ...closed.manifest,
-                takes: closed.manifest.takes.map((t) =>
-                  t.id === takeId
-                    ? {
-                        ...t,
-                        markers: sessionMarkers.map((m) => ({
-                          id: m.id,
-                          timeSec: m.timeSec,
-                          source: (m as { source?: string }).source === 'manual' ? ('manual' as const) : ('auto' as const),
-                        })),
-                      }
-                    : t,
-                ),
-              };
-              projectRef.current = withMarkers;
-              await saveProject(store, withMarkers);
-              setPanelTakes(await buildPanelTakes(withMarkers, store));
-              setProjectSummary((prev) =>
-                prev
-                  ? { ...prev, takeCount: withMarkers.takes.length, cutCount: countCuts(withMarkers) }
-                  : prev,
-              );
-              setProjectNotice(
-                withMarkers.timeline.length > 0
-                  ? 'Recording saved to your homework folder. This new recording is not in your finished video yet: in \u201CEdit and export these recordings\u201D below, add it where it belongs, then export again. Nothing has been submitted yet \u2014 you submit the exported video yourself.'
-                  : 'Recording saved to your homework folder. When you are ready, use \u201CEdit and export these recordings\u201D below to cut it and export your finished video. Nothing has been submitted yet \u2014 you submit the exported video yourself.',
-              );
-            } else {
-              if (takeFileNames) {
-                finalFilename = takeFileNames.intermediateFile;
-              }
-              setProjectNotice(
-                `The take was recorded but could not be closed to MP4 yet (${closed.outcome.problems.join('; ')}). Its WebM intermediate is safe in the project folder and will be closed automatically at the next launch.`,
-              );
+          if (phase === 'recording' && !rec.isRecording()) {
+            const started = await beginMonitoredRecording();
+            if (!started) {
+              // No recorder could be started: end the session
+              // rather than pretend to record.
+              monitorRef.current = null;
+              monitorTakeRef.current = null;
+              session.reset();
+              setMonitorPhaseBoth('idle');
             }
+          } else if (phase === 'paused' && rec.isRecording() && !rec.isPaused()) {
+            rec.pauseRecording();
+            setElapsedMs(rec.getActiveElapsedMs());
+          } else if (phase === 'recording' && rec.isRecording() && rec.isPaused()) {
+            rec.resumeRecording();
           }
         } catch (err) {
-          setProjectNotice(
-            `The take was recorded, but preparing it for editing failed (${errorMessage(err, 'unknown error')}). The recording file is in the project folder.`,
-          );
+          setRecordError(`The clicker toggle failed: ${errorMessage(err, 'unknown error')}`);
         }
+      });
+    },
+    [activeElapsedNow, beginMonitoredRecording, setMonitorPhaseBoth],
+  );
+  const handleMonitorToggleRef = useRef(handleMonitorToggle);
+  handleMonitorToggleRef.current = handleMonitorToggle;
+
+  /**
+   * Stop Monitoring, pressed at the laptop: the session ends and
+   * its kept spans are closed to ONE MP4 take — the whole-file close
+   * when nothing was ever paused out, the ranges close otherwise.
+   * A session in which no click was ever heard saves nothing and
+   * says so.
+   */
+  const stopMonitoring = useCallback(async () => {
+    const session = monitorRef.current;
+    if (!session) return;
+    const take = monitorTakeRef.current;
+    session.finish(activeElapsedNow());
+    const keepRanges = session.keepRanges();
+    const hadMedia = session.hasMedia();
+    monitorRef.current = null;
+    monitorTakeRef.current = null;
+    setMonitorPhaseBoth('idle');
+    setElapsedMs(0);
+    setFsmNote(null);
+    await wakeLockRef.current?.release();
+    if (!hadMedia || !take) {
+      setProjectNotice(
+        'Monitoring stopped. No click was heard, so nothing was recorded. Next time, click your clicker once to start recording and again to pause.',
+      );
+      return;
+    }
+    try {
+      const recorder = recorderRef.current;
+      const result =
+        recorder?.isRecording() ? await recorder.stopRecording() : null;
+      const durationMs =
+        result && result.durationMs > 0 ? result.durationMs : activeElapsedNow();
+      const store = projectStore();
+      let manifest = await ensureProject();
+      if (!store || !manifest || !take.registered) {
+        setProjectNotice(
+          'The recording was made, but it could not be registered in the homework project. Its WebM intermediate is safe in the recordings folder and will be closed automatically at the next launch.',
+        );
+        return;
       }
-
-      const record: SavedClipRecord = {
-        id: `clip-${clipNumber}-${Date.now()}`,
-        filename: finalFilename,
-        mimeType: finalMimeType,
-        sizeBytes: finalSizeBytes,
-        durationMs,
-        tier,
-        createdAt: Date.now(),
-        ...(result.downloadUrl ? { downloadUrl: result.downloadUrl } : {}),
-        ...(result.opfsPath ? { opfsPath: result.opfsPath } : {}),
-        ...(wasContinuous ? { markerCount: sessionMarkers.length } : {}),
-      };
-      setClips((prev) => [...prev, record]);
-
-      // The ClickCut companion carries the recording's own base
-      // name — "<FolderName>-<counter>.clickcut.json" — for takes
-      // and clips alike, replacing the clip-NNN naming. Its contents
-      // are unchanged; a clip's clicks are its start/stop triggers,
-      // not markers, so a clip's companion carries no markers.
-      if (wasContinuous || recordingBase) {
-        const session = buildClickCutProjectJson({
-          filename: finalFilename,
-          fileSize: finalSizeBytes,
-          durationSec: durationMs / 1000,
-          markers: wasContinuous ? sessionMarkers : [],
+      manifest = updateTake(manifest, take.id, {
+        durationSec: durationMs / 1000,
+        sizeBytes: result?.sizeBytes ?? 0,
+      });
+      projectRef.current = manifest;
+      await saveProject(store, manifest);
+      const durationSec = durationMs / 1000;
+      const wholeFile =
+        keepRanges.length === 1 &&
+        keepRanges[0].startSec <= 0.001 &&
+        keepRanges[0].endSec >= durationSec - 0.05;
+      const closed = wholeFile
+        ? await closeTakeInStore(store, manifest, take.id, mediabunnyClose)
+        : await closeTakeWithRangesInStore(
+            store,
+            manifest,
+            take.id,
+            keepRanges,
+            mediabunnyRangesClose,
+          );
+      projectRef.current = closed.manifest;
+      if (closed.outcome.closed) {
+        const closedTake = closed.manifest.takes.find((t) => t.id === take.id);
+        const companion = buildClickCutProjectJson({
+          filename: take.closedFile,
+          fileSize: closedTake?.sizeBytes ?? 0,
+          durationSec: closedTake?.durationSec ?? durationSec,
+          markers: [],
           hpfCutoffHz: cutoffHz,
           sensitivity,
         });
-        const jsonText = JSON.stringify(session, null, 2);
-        const jsonFilename = recordingBase
-          ? companionNameForBase(recordingBase)
-          : formatClickCutFilename(finalFilename);
-        if (clickCutUrlRef.current) URL.revokeObjectURL(clickCutUrlRef.current);
-        const url = URL.createObjectURL(new Blob([jsonText], { type: 'application/json' }));
-        clickCutUrlRef.current = url;
-        setClickCutExport({ url, filename: jsonFilename });
         void sinkRef.current
-          ?.writeSmallTextFile(jsonFilename, jsonText, 'application/json')
+          ?.writeSmallTextFile(
+            companionNameForBase(take.base),
+            JSON.stringify(companion, null, 2),
+            'application/json',
+          )
           .catch(() => {});
-      }
-
-      if (chimeRef.current && audioReadyRef.current) {
-        audioRef.current?.playChime('stop');
-      }
-      if (!armedRef.current) {
-        await wakeLockRef.current?.release();
+        applyPanelTakes(await buildPanelTakes(closed.manifest, store));
+        setProjectSummary((prev) =>
+          prev
+            ? {
+                ...prev,
+                takeCount: closed.manifest.takes.length,
+                cutCount: countCuts(closed.manifest),
+              }
+            : prev,
+        );
+        setProjectNotice(
+          closed.manifest.timeline.length > 0
+            ? 'Recording saved to your homework folder. This new recording is not in your finished video yet: in \u201CEdit and export these recordings\u201D below, add it where it belongs, then export again. Nothing has been submitted yet \u2014 you submit the exported video yourself.'
+            : 'Recording saved to your homework folder. When you are ready, use \u201CEdit and export these recordings\u201D below to cut it and export your finished video. Nothing has been submitted yet \u2014 you submit the exported video yourself.',
+        );
+      } else {
+        setProjectNotice(
+          `The recording was made but could not be closed to MP4 yet (${closed.outcome.problems.join('; ')}). Its WebM intermediate is safe in the project folder and will be closed automatically at the next launch.`,
+        );
       }
     } catch (err) {
-      recordingRef.current = false;
-      recPausedRef.current = false;
-      setRecPaused(false);
-      setRecording(false);
-      setRecordError(`Recording failed to stop cleanly: ${errorMessage(err, 'unknown error')}`);
+      setProjectNotice(
+        `The recording was made, but saving it failed (${errorMessage(err, 'unknown error')}). The recording file is in the project folder.`,
+      );
     }
-  }, [activeElapsedNow, cutoffHz, sensitivity, projectStore, ensureProject, mediabunnyClose]);
+  }, [
+    activeElapsedNow,
+    cutoffHz,
+    sensitivity,
+    projectStore,
+    ensureProject,
+    mediabunnyClose,
+    mediabunnyRangesClose,
+    buildPanelTakes,
+    applyPanelTakes,
+    setMonitorPhaseBoth,
+  ]);
+  const stopMonitoringRef = useRef(stopMonitoring);
+  stopMonitoringRef.current = stopMonitoring;
 
   const runRecoveryScanRef = useRef(runRecoveryScan);
   runRecoveryScanRef.current = runRecoveryScan;
-  const startRecordingRef = useRef(startRecording);
-  startRecordingRef.current = startRecording;
-  const stopRecordingRef = useRef(stopRecording);
-  stopRecordingRef.current = stopRecording;
 
-  // ----- Pause / resume -----
-  const handlePauseToggle = useCallback(() => {
-    const recorder = recorderRef.current;
-    if (!recorder || !recordingRef.current) return;
-    if (recPausedRef.current) {
-      if (recorder.resumeRecording()) {
-        recPausedRef.current = false;
-        setRecPaused(false);
-      }
-    } else if (recorder.pauseRecording()) {
-      recPausedRef.current = true;
-      setRecPaused(true);
-      setElapsedMs(recorder.getActiveElapsedMs());
-    }
-  }, []);
-  const handlePauseToggleRef = useRef(handlePauseToggle);
-  handlePauseToggleRef.current = handlePauseToggle;
-
-  // Space bar toggles pause/resume while recording. Guards: never hijack
-  // Space from form fields (typing a space) or from a focused button
-  // (Space would click it, causing a double action); never start/stop.
+  // Space bar is the clicker's mirror: while monitoring it toggles
+  // recording <-> paused through the same state machine as a click.
+  // Guards: never hijack Space from form fields (typing a space) or
+  // from a focused button (Space would click it, causing a double
+  // action); never active outside a monitoring session, and never
+  // while the Edit & Export panel is open (Space is the editor's
+  // play/pause there).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
@@ -1558,100 +1622,71 @@ function DesktopStudio() {
         }
         if (tag === 'BUTTON' || target.closest?.('button')) return;
       }
-      if (!recordingRef.current) return;
+      if (!monitorRef.current || monitorRef.current.getPhase() === 'idle') return;
+      if (activePanelRef.current !== 'record') return;
       event.preventDefault();
-      handlePauseToggleRef.current();
+      handleMonitorToggleRef.current(0);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const handleArmedChange = useCallback(
-    async (next: boolean) => {
-      setArmed(next);
-      armedRef.current = next;
-      fsmRef.current?.setConfig({ armed: next });
-      if (next) {
-        await ensureAudio(micDeviceId || undefined);
-        await wakeLockRef.current?.acquire();
-      } else if (!recordingRef.current) {
-        await wakeLockRef.current?.release();
-      }
-    },
-    [ensureAudio, micDeviceId],
-  );
-
-  // ----- Clicker wiring: telemetry + trigger FSM -----
+  // ----- Clicker wiring: telemetry + the monitoring toggle -----
   useEffect(() => {
     const audio = getAudio();
     const offTelemetry = audio.onTelemetry((t) => setTelemetry(t));
     const offClick = audio.onClick((detection) => {
-      const fsm = fsmRef.current;
-      if (!fsm) return;
-      const result = fsm.onClick(Date.now());
-      if (!result.triggered) {
-        if (result.reason === 'awaiting-second') {
-          setFsmNote('First click heard — waiting for the second click.');
-        } else if (result.reason === 'cooldown') {
-          setFsmNote('Click ignored (cooldown).');
-        }
-        return;
-      }
-      // While paused the recorder is mid-clip: a clicker trigger must not
-      // stop/start a clip or drop a marker, so it is ignored entirely.
-      if (recPausedRef.current) {
-        setFsmNote('Click ignored while recording is paused.');
-        return;
-      }
-      setFsmNote('Clicker trigger fired.');
-      if (modeRef.current === 'continuous') {
-        if (recordingRef.current) {
-          addMarker('auto', detection.peak, detection.crestFactor);
-          if (chimeRef.current) audio.playChime('marker');
-        }
-      } else if (recordingRef.current) {
-        void stopRecordingRef.current();
-      } else {
-        void startRecordingRef.current();
-      }
+      const session = monitorRef.current;
+      if (!session || session.getPhase() === 'idle') return;
+      // The detection's age: how long before delivery its onset
+      // occurred, both on the audio context's clock. The span the
+      // click ends is cut at the onset, so the click itself is
+      // never in the kept recording.
+      const ctxNow = audio.getContextTimeSec();
+      const ageMs =
+        ctxNow !== null
+          ? Math.min(500, Math.max(0, (ctxNow - detection.timeSec) * 1000))
+          : 0;
+      handleMonitorToggleRef.current(ageMs);
     });
     return () => {
       offTelemetry();
       offClick();
     };
-  }, [addMarker, getAudio]);
+  }, [getAudio]);
 
-  // ----- Recording elapsed timer -----
+  // ----- Recorded-time clock (pauses excluded by the engine) -----
   useEffect(() => {
-    if (!recording) return;
+    if (monitorPhase !== 'recording') return;
     const interval = window.setInterval(() => {
       setElapsedMs(activeElapsedNow());
     }, 200);
     return () => window.clearInterval(interval);
-  }, [recording, activeElapsedNow]);
+  }, [monitorPhase, activeElapsedNow]);
 
-  // ----- Phone status sync (on change + 1 Hz heartbeat while recording) -----
+  // ----- Phone status sync (on change + 1 Hz heartbeat while monitoring) -----
   useEffect(() => {
     const send = () => {
       const host = hostRef.current;
       if (!host) return;
+      const phase = monitorPhaseRef.current;
       const packet: PhoneStatusPacket = {
         type: 'status',
-        recording: recordingRef.current,
-        armed: armedRef.current,
-        mode: modeRef.current,
-        elapsedMs: recordingRef.current ? activeElapsedNow() : 0,
-        clipNumber: Math.max(1, clipCounterRef.current),
-        markerCount: markersRef.current.length,
+        recording: phase === 'recording' || phase === 'paused',
+        armed: phase !== 'idle',
+        mode: 'monitoring',
+        elapsedMs: phase === 'idle' ? 0 : activeElapsedNow(),
+        clipNumber: Math.max(1, lastTakeNumberRef.current),
+        markerCount: 0,
         timestamp: Date.now(),
       };
       host.sendStatus(packet);
     };
     send();
-    if (!recording) return;
+    if (monitorPhase === 'idle') return;
     const interval = window.setInterval(send, 1000);
     return () => window.clearInterval(interval);
-  }, [recording, armed, mode, markerCount, clips, activeElapsedNow]);
+  }, [monitorPhase, activeElapsedNow]);
 
   // ----- Storage -----
   // Restore the recordings folder chosen in a previous session (persisted in
@@ -1782,8 +1817,12 @@ function DesktopStudio() {
         sensitivity: result.recommendedSensitivity,
         baselineRms: result.baselineRms,
       });
+      // Applying a calibration is what makes the selected microphone
+      // calibrated for this session (the monitoring gate).
+      calibratedMicsRef.current.add(micDeviceId);
+      setCalibratedMicIds([...calibratedMicsRef.current]);
     },
-    [getAudio],
+    [getAudio, micDeviceId],
   );
 
   const duplicateWarning =
@@ -1822,7 +1861,20 @@ function DesktopStudio() {
     folderSelectedThisSession: folderSelected,
     projectOpen: projectSummary !== null,
   });
-  const recordBlockReason = recording ? null : startRecordingBlockReason(startGate);
+  // Start Monitoring's block state: the folder gate first, then the
+  // calibration requirement — the same two checks startMonitoring
+  // enforces, shown beside the disabled button without clicking.
+  const monitorBlockReason =
+    monitorPhase !== 'idle'
+      ? null
+      : (startRecordingBlockReason(startGate) ??
+        (!calibratedMicIds.includes(micDeviceId)
+          ? 'Calibrate your clicker before monitoring: press \u201CCalibrate clicker (3s)\u201D in the Audio Clicker panel and click your clicker while it listens.'
+          : null));
+  const defaultExportName = nextExportName(
+    existingExportNames,
+    projectSummary ? `${projectSummary.folderName} \u2014 Finished video` : 'Finished video',
+  );
 
   // Chrome only, stated before anything else: only Chrome gives a web
   // page continuing access to a folder on the computer, and the whole
@@ -1875,23 +1927,22 @@ function DesktopStudio() {
       ) : null}
 
       {activePanel === 'cutexport' ? (
-        <CutExportPanel
+        <ClickCutPanel
+          key={projectKey}
+          projectKey={projectKey}
           takes={panelTakes}
-          onTakesEdited={handlePanelTakesEdited}
+          editorSession={
+            (projectRef.current?.editor as SerializedProjectSession | null | undefined) ??
+            null
+          }
+          manifestJson={projectRef.current ? JSON.stringify(projectRef.current) : null}
+          onEditorSessionChange={handleEditorSessionChange}
+          onAdoptFolderFiles={handleAdoptFolderFiles}
+          onImportFiles={handleImportFiles}
+          onPrepareExportFile={handlePrepareExportFile}
+          defaultExportName={defaultExportName}
           onRecordMore={() => setActivePanel('record')}
           onOpenDifferentFolder={() => void handlePickFolder()}
-          existingExportNames={existingExportNames}
-          projectKey={projectKey}
-          initialSegments={
-            projectRef.current && projectRef.current.timeline.length > 0
-              ? projectRef.current.timeline
-                  .filter((seg) => seg.included)
-                  .map((seg) => ({ takeId: seg.takeId, startSec: seg.startSec, endSec: seg.endSec }))
-              : null
-          }
-          onPlanChanged={handlePlanChanged}
-          exportBaseName={projectSummary ? `${projectSummary.folderName} — Finished video` : undefined}
-          onExportToFolder={handleExportToFolder}
         />
       ) : null}
 
@@ -1930,17 +1981,14 @@ function DesktopStudio() {
             micDeviceId={micDeviceId}
             onMicDeviceChange={(id) => void handleMicChange(id)}
             telemetry={telemetry}
-            triggerMode={triggerMode}
-            onTriggerModeChange={handleTriggerModeChange}
             cooldownMs={cooldownMs}
             onCooldownChange={handleCooldownChange}
-            armed={armed}
-            onArmedChange={(next) => void handleArmedChange(next)}
             chimeEnabled={chimeEnabled}
             onChimeChange={handleChimeChange}
             phoneMixEnabled={phoneMixEnabled}
             onPhoneMixChange={handlePhoneMixChange}
             onCalibrate={() => setCalibModalOpen(true)}
+            calibrated={calibratedMicIds.includes(micDeviceId)}
             audioError={audioError}
             fsmNote={fsmNote}
           />
@@ -1949,24 +1997,13 @@ function DesktopStudio() {
         <div className="flex flex-col gap-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4">
           <AudioWaveform getAnalyser={() => audioRef.current?.getRecordingAnalyser() ?? null} />
           <RecordingPanel
-            mode={mode}
-            onModeChange={handleModeChange}
             resolution={resolution}
             onResolutionChange={handleResolutionChange}
-            recording={recording}
-            paused={recPaused}
-            pauseSupported={
-              typeof MediaRecorder !== 'undefined' &&
-              typeof MediaRecorder.prototype.pause === 'function' &&
-              typeof MediaRecorder.prototype.resume === 'function'
-            }
-            onPauseToggle={handlePauseToggle}
-            onStart={() => void startRecording()}
-            onStop={() => void stopRecording()}
-            onAddMarker={() => addMarker('manual')}
-            markerCount={markerCount}
-            clips={clips}
-            clickCutExport={clickCutExport}
+            monitorPhase={monitorPhase}
+            onStartMonitoring={() => void startMonitoring()}
+            onStopMonitoring={() => void stopMonitoring()}
+            onMirrorToggle={() => handleMonitorToggleRef.current(0)}
+            elapsedMs={elapsedMs}
             storageTier={storageTier}
             directoryName={directoryName}
             folderPermissionPending={folderPermissionPending}
@@ -1976,7 +2013,7 @@ function DesktopStudio() {
               void handlePickFolder(folderPermissionPending ? 'reconnect' : 'choose')
             }
             recordError={recordError}
-            recordBlockReason={recordBlockReason}
+            monitorBlockReason={monitorBlockReason}
           />
         </div>
       </div>
@@ -1998,10 +2035,10 @@ function DesktopStudio() {
             </p>
           )}
           <HomeworkGuidance />
-          {panelTakes.length > 0 ? (
+          {recordTakes.length > 0 ? (
             <div className="max-h-[50vh] overflow-y-auto pr-1">
             <ul className="flex flex-col gap-1">
-              {panelTakes.map((t) => (
+              {recordTakes.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{t.title}</span>
                   <span>{t.closedFileName}</span>
@@ -2076,21 +2113,14 @@ function DesktopStudio() {
             </p>
           ) : null}
           <SavedClipsFooter
-            takeCount={panelTakes.length}
+            takeCount={recordTakes.length}
             onEdit={() => setActivePanel('cutexport')}
             onOpenDifferentFolder={() => void handlePickFolder()}
           />
         </section>
       ) : null}
 
-      <ClassroomFeedbackHud
-        recording={recording}
-        paused={recPaused}
-        elapsedMs={elapsedMs}
-        clipNumber={clipCounterRef.current}
-        markerCount={markerCount}
-        mode={mode}
-      />
+      <ClassroomFeedbackHud phase={monitorPhase} elapsedMs={elapsedMs} />
 
       <PhoneConnectModal
         open={phoneModalOpen}

@@ -276,6 +276,29 @@ progress.studio-progress::-moz-progress-bar {
   border: 4px solid rgba(245, 158, 11, 0.55);
 }
 
+.rec-screen-border-listening {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  border: 10px solid var(--accent-teal);
+  box-shadow: inset 0 0 32px rgba(45, 212, 191, 0.35);
+}
+
+.rec-hud-pill-listening {
+  border-color: var(--accent-teal);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65), 0 0 24px rgba(45, 212, 191, 0.35);
+}
+
+.rec-hud-paused-word {
+  font-size: clamp(4rem, 17vw, 15rem);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--accent-amber);
+  text-shadow: 0 6px 44px rgba(0, 0, 0, 0.85);
+}
+
 .rec-hud-pill {
   background: rgba(11, 13, 16, 0.9);
   border: 2px solid var(--rec-red);
