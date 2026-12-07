@@ -404,6 +404,10 @@
           <button id="btnMiss" type="button">+ I clicked — it missed</button>
         </div>
 
+        <h3 style="margin-top:14px">Session profile — the headline rule (Round D2)</h3>
+        <p class="small">The count and lamp above follow <b>SESSION_PROFILE_2026_12_07</b>, measured from a real 49 s session (talking, pauses, and clicks during talking, eMeet M0). An <b>event</b> is a high-band (3–9 kHz) onset at ≥ 6× the trailing 1 s median of that band with frame peak ≥ 0.08. Events grouped with gaps &lt; 260 ms (span ≤ 600 ms) form one <b>press</b>; a press counts when the maximum <b>R</b> — mean 3–9 kHz magnitude over mean 0–1.5 kHz magnitude — across its events is ≥ 2.0. A second sound with low R never vetoes its press, and a press with no partner still counts; a lone loud transient whose events all stay below R 2.0 (a speech burst measured peak 0.40, R 0.7) is rejected. Everything below this panel — combined score, threshold slider, templates, pairing — is the previous <b>calibration model</b>, kept for comparison only; it no longer drives the headline count.</p>
+        <div class="pair-state" id="spStats">Session profile: no presses recorded yet.</div>
+
         <h3 style="margin-top:14px">Measures from the Wasm core</h3>
         <div id="measures"></div>
 
@@ -1516,6 +1520,239 @@ PairFSM.prototype.tick = function(nowMs, sig){
 };
 /* ENGINE-PURE-END */
 
+/* SESSION-PROFILE-PURE-START — Round D2: the headline detection rule,
+   measured from the user's real session of 2026-12-07 (49.1 s, 9,215
+   frames, eMeet M0 speakerphone), replacing the calibration-model
+   decision for monitoring. Recount of that session: an adaptive onset
+   scan finds 38 transient events grouping into 21 presses — 17 pairs
+   with spacings 120–210 ms (mean ~168 ms) and 4 singles; three singles
+   (R = 9.0, 5.3, 6.2) are genuine presses with weak/masked partners,
+   one single (peak 0.40, R = 0.7) is a speech burst. Best estimate:
+   20 presses. Universal feature: every genuine transient event —
+   including low-band-heavy second sounds whose own R can be 0.5 —
+   has high-band level at least ~7× its local median (observed range
+   6.9–36). R is therefore a PRESS-LEVEL confirmation (max R across
+   the press's events), never a per-event gate.
+   Pure helpers between these markers are exercised outside the page
+   against the fixture battery and the real session file. */
+var SESSION_PROFILE_2026_12_07 = {
+  id: 'SESSION_PROFILE_2026_12_07',
+  source: 'User session 2026-12-07: 49.1 s, 9215 frames, eMeet M0. Recount: 38 transient events, 21 press groups (17 pairs, spacings 120-210 ms, mean ~168 ms; 4 singles), best estimate 20 presses. Voice-active frames: R median 0.04, p99 0.12, max 0.65. First sounds: R 2.9-14.2, peaks 0.16-0.41 (weakest genuine event peak 0.09).',
+  bandLowBins: [0, 31], bandHighBins: [64, 191], /* on the 256-bin core spectrum: 0-1.5 kHz and 3-9 kHz */
+  eventHighMultiple: 6, eventPeakMin: 0.08, medianWindowMs: 1000,
+  pairGapMs: 260, pressMaxSpanMs: 600, pressRMin: 2.0, nearRMin: 1.0
+};
+function sessionBandMeans(spec){
+  var lo = 0, hi = 0, i;
+  for (i = 0; i <= 31; i++) lo += spec[i] || 0;
+  lo /= 32;
+  for (i = 64; i <= 191; i++) hi += spec[i] || 0;
+  hi /= 128;
+  return { low: lo, high: hi, R: hi / Math.max(lo, 1e-9) };
+}
+function sessionMedian(a){
+  if (!a.length) return 0;
+  var s = a.slice().sort(function(x, y){ return x - y; });
+  var m = s.length >> 1;
+  return (s.length % 2) ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+function sessionRound2(x){ return Math.round((x || 0) * 100) / 100; }
+function sessionRound3(x){ return Math.round((x || 0) * 1000) / 1000; }
+function sessionPressVerdict(events){
+  var peakMax = 0, rMax = 0, i;
+  for (i = 0; i < events.length; i++){ if (events[i].peak > peakMax) peakMax = events[i].peak; if (events[i].R > rMax) rMax = events[i].R; }
+  var counted = rMax >= SESSION_PROFILE_2026_12_07.pressRMin;
+  return { peakMax: peakMax, rMax: rMax, counted: counted,
+    reason: counted
+      ? 'counted — R max ' + sessionRound2(rMax) + ' >= ' + SESSION_PROFILE_2026_12_07.pressRMin + ' (press-level band-ratio confirmation)'
+      : 'rejected — R max ' + sessionRound2(rMax) + ' < ' + SESSION_PROFILE_2026_12_07.pressRMin + ': no event in the press reached the click band ratio (speech-burst pattern)' };
+}
+function createPressAssembler(){
+  var P = SESSION_PROFILE_2026_12_07, cur = null;
+  function finish(){
+    if (!cur) return null;
+    var v = sessionPressVerdict(cur.events);
+    var p = { startMs: cur.startMs, events: cur.events, spacings: [], peakMax: v.peakMax, rMax: v.rMax, counted: v.counted, reason: v.reason };
+    for (var i = 1; i < cur.events.length; i++) p.spacings.push(Math.round(cur.events[i].tMs - cur.events[i - 1].tMs));
+    cur = null;
+    return p;
+  }
+  return {
+    feed: function(e){
+      if (!cur){ cur = { startMs: e.tMs, events: [e] }; return null; }
+      var gap = e.tMs - cur.events[cur.events.length - 1].tMs;
+      var span = e.tMs - cur.startMs;
+      if (gap < P.pairGapMs && span <= P.pressMaxSpanMs){ cur.events.push(e); return null; }
+      var closed = finish();
+      cur = { startMs: e.tMs, events: [e] };
+      return closed;
+    },
+    tick: function(nowMs){
+      if (cur && nowMs - cur.events[cur.events.length - 1].tMs >= P.pairGapMs) return finish();
+      return null;
+    },
+    flush: function(){ return finish(); },
+    open: function(){ return cur; }
+  };
+}
+function sessionAssemblePresses(events){
+  var asm = createPressAssembler(), out = [], sorted = (events || []).slice().sort(function(a, b){ return a.tMs - b.tMs; }), i, p;
+  for (i = 0; i < sorted.length; i++){ p = asm.feed(sorted[i]); if (p) out.push(p); }
+  p = asm.flush(); if (p) out.push(p);
+  return out;
+}
+function sessionExtractEvents(frames){
+  /* Offline/replay extraction: centred ±500 ms median of the high
+     band. frames: [{tMs, peak, high, R}] in time order. An event is a
+     contiguous run of frames at or above 6x that median; the event
+     takes the run's highest-high frame, the run's maximum peak, and
+     that frame's R. Runs failing the peak gate are not events. */
+  var P = SESSION_PROFILE_2026_12_07, events = [], i, lo = 0, hi = 0;
+  var above = new Array(frames.length);
+  for (i = 0; i < frames.length; i++){
+    while (hi < frames.length && frames[hi].tMs - frames[i].tMs <= P.medianWindowMs / 2) hi++;
+    while (frames[lo].tMs < frames[i].tMs - P.medianWindowMs / 2) lo++;
+    var win = [];
+    for (var j = lo; j < hi; j++) win.push(frames[j].high);
+    var med = sessionMedian(win);
+    above[i] = frames[i].high > 0 && frames[i].high >= P.eventHighMultiple * Math.max(med, 1e-12);
+  }
+  var s = -1;
+  function emit(a, b){
+    var bi = a, pk = 0, k;
+    for (k = a; k <= b; k++){ if (frames[k].high > frames[bi].high) bi = k; if (frames[k].peak > pk) pk = frames[k].peak; }
+    if (pk >= P.eventPeakMin) events.push({ tMs: frames[bi].tMs, peak: pk, R: frames[bi].R, high: frames[bi].high });
+  }
+  for (i = 0; i < frames.length; i++){
+    if (above[i] && s < 0) s = i;
+    if (!above[i] && s >= 0){ emit(s, i - 1); s = -1; }
+  }
+  if (s >= 0) emit(s, frames.length - 1);
+  return events;
+}
+function createSessionEventStream(){
+  /* Streaming extraction (live path): trailing 1 s median of the
+     high band, threshold frozen while a region is open. A region is
+     a contiguous run at or above 6x the trailing median; it emits
+     one event when it closes (level falls below the frozen
+     threshold, or the run exceeds the maximum press span). */
+  var P = SESSION_PROFILE_2026_12_07;
+  var highs = [], inRegion = false, thr = 0, regBest = null, regPeak = 0, regStartT = 0;
+  function regionEvent(){
+    if (!regBest || regPeak < P.eventPeakMin) return null;
+    return { tMs: regBest.tMs, peak: regPeak, R: regBest.R, high: regBest.high };
+  }
+  return {
+    feed: function(fr){
+      var med = sessionMedian(highs.slice(-188));
+      highs.push(fr.high); if (highs.length > 400) highs.shift();
+      var ev = null;
+      if (!inRegion){
+        if (highs.length < 30) return null; /* warm-up: no median yet */
+        thr = P.eventHighMultiple * Math.max(med, 1e-12);
+        if (fr.high > 0 && fr.high >= thr){
+          inRegion = true; regStartT = fr.tMs; regPeak = fr.peak;
+          regBest = { tMs: fr.tMs, peak: fr.peak, R: fr.R, high: fr.high };
+        }
+        return null;
+      }
+      if (fr.peak > regPeak) regPeak = fr.peak;
+      if (fr.high > regBest.high) regBest = { tMs: fr.tMs, peak: fr.peak, R: fr.R, high: fr.high };
+      if (fr.high < thr || (fr.tMs - regStartT) > P.pressMaxSpanMs){
+        ev = regionEvent();
+        inRegion = false; regBest = null; regPeak = 0;
+      }
+      return ev;
+    },
+    flush: function(){
+      if (!inRegion) return null;
+      var ev = regionEvent();
+      inRegion = false; regBest = null; regPeak = 0;
+      return ev;
+    }
+  };
+}
+function sessionFixtureTests(){
+  var out = {};
+  /* (a) the recount fixture: 17 pairs at 120-210 ms, 3 high-R
+     singles, 1 loud low-R single = 38 events, 21 presses. Second
+     sounds carry low R (0.8, and 0.5 in fixture (c)): the press
+     counts on its FIRST sound's R. Groups are 2 s apart, as presses
+     in practice are separated by >600 ms. */
+  var evs = [], t = 1000;
+  var spacings = [120, 135, 150, 160, 168, 175, 185, 195, 205, 210, 125, 140, 155, 165, 180, 190, 200];
+  spacings.forEach(function(sp){ evs.push({ tMs: t, peak: 0.25, R: 5.0, high: 1 }); evs.push({ tMs: t + sp, peak: 0.20, R: 0.8, high: 0.6 }); t += 2000; });
+  [9.0, 5.3, 6.2].forEach(function(r){ evs.push({ tMs: t, peak: 0.20, R: r, high: 1 }); t += 2000; });
+  evs.push({ tMs: t, peak: 0.40, R: 0.7, high: 1 });
+  var pa = sessionAssemblePresses(evs);
+  out.a = { events: evs.length, presses: pa.length, counted: pa.filter(function(p){ return p.counted; }).length, rejected: pa.filter(function(p){ return !p.counted; }).length };
+  /* (b) voice stretches: R <= 0.65, high band steady (no flux events) */
+  var frames = [], Rs = [0.04, 0.12, 0.30, 0.65, 0.20, 0.08], i;
+  for (i = 0; i < 600; i++) frames.push({ tMs: i * 5.3333, peak: 0.30, high: 0.001 * (1 + 0.2 * Math.sin(i / 7)), R: Rs[i % Rs.length] });
+  var ve = sessionExtractEvents(frames), vp = sessionAssemblePresses(ve);
+  out.b = { events: ve.length, presses: vp.length, counted: vp.filter(function(p){ return p.counted; }).length };
+  /* (c) a pair whose second sound has R = 0.5 still counts */
+  var pc = sessionAssemblePresses([{ tMs: 0, peak: 0.30, R: 5.0, high: 1 }, { tMs: 160, peak: 0.20, R: 0.5, high: 0.6 }]);
+  out.c = { presses: pc.length, counted: pc.filter(function(p){ return p.counted; }).length, rMax: pc.length ? sessionRound2(pc[0].rMax) : null, spacings: pc.length ? pc[0].spacings : null };
+  /* (d) a lone loud low-R transient is rejected */
+  var pd = sessionAssemblePresses([{ tMs: 0, peak: 0.40, R: 0.7, high: 1 }]);
+  out.d = { presses: pd.length, counted: pd.filter(function(p){ return p.counted; }).length, rejected: pd.filter(function(p){ return !p.counted; }).length, reason: pd.length ? pd[0].reason : null };
+  out.pass = out.a.events === 38 && out.a.presses === 21 && out.a.counted === 20 && out.a.rejected === 1
+    && out.b.events === 0 && out.b.counted === 0
+    && out.c.presses === 1 && out.c.counted === 1
+    && out.d.presses === 1 && out.d.counted === 0 && out.d.rejected === 1;
+  return out;
+}
+/* SESSION-PROFILE-PURE-END */
+
+/* ---------- Round D2: session-profile headline detection (live) ----------
+   The headline count, lamp and log follow the session profile. The
+   previous combined-score + strict-pair pipeline (the "calibration
+   model") still evaluates every candidate and logs it in
+   Troubleshooting for comparison, and the session export keeps
+   recording its score per frame — but it no longer gates, fires or
+   counts the headline detection. A loaded calibration's data is
+   still shown; it does not gate this rule. */
+var spStream = createSessionEventStream(), spAssembler = createPressAssembler();
+var spPressLog = [];
+var spCounted = 0, spRejected = 0, spPaired = 0, spSingle = 0, calModelFires = 0;
+var spLastFrame = null;
+function spUpdateStatsUI(){
+  var el = $('spStats'); if (!el) return;
+  var last = spPressLog.length ? spPressLog[spPressLog.length - 1] : null;
+  el.textContent = 'Session profile SESSION_PROFILE_2026_12_07 — counted presses: ' + spCounted + ' (paired ' + spPaired + ' · single ' + spSingle + ') · rejected presses: ' + spRejected + ' · calibration-model fires (comparison only): ' + calModelFires +
+    (last ? '\nlast press: ' + last.eventCount + ' event(s)' + (last.spacings.length ? ' · spacing ' + last.spacings.join(', ') + ' ms' : '') + ' · peak max ' + sessionRound3(last.peakMax) + ' · R max ' + sessionRound2(last.rMax) + ' · ' + (last.counted ? 'COUNTED' : 'REJECTED — ' + last.reason) : '\nno presses recorded yet') +
+    (spLastFrame ? '\nlive frame: peak ' + sessionRound3(spLastFrame.peak) + ' · R ' + sessionRound2(spLastFrame.R) + ' (R = mean 3-9 kHz / mean 0-1.5 kHz magnitude)' : '');
+}
+function spOnPress(p){
+  var rec = { at: new Date().toISOString(), startMs: Math.round(p.startMs), eventCount: p.events.length, spacings: p.spacings.slice(), peakMax: sessionRound3(p.peakMax), rMax: sessionRound2(p.rMax), counted: p.counted, reason: p.reason, paired: p.events.length >= 2 };
+  spPressLog.push(rec);
+  if (spPressLog.length > 50) spPressLog.shift();
+  if (p.counted){
+    spCounted++;
+    if (rec.paired){ spPaired++; pairEvents.push({ no: frameNo, dtFrames: Math.round((p.spacings[0] || 0) / HOPMS) }); if (pairEvents.length > 40) pairEvents.shift(); }
+    else spSingle++;
+    clicks++; $('cClicks').textContent = clicks;
+    $('lamp').classList.add('hit'); $('lamp').innerHTML = 'CLICK!';
+    clearTimeout(lampTimer);
+    lampTimer = setTimeout(function(){ $('lamp').classList.remove('hit'); $('lamp').innerHTML = 'NO<br/>CLICK'; }, 420);
+    $('lastDur').textContent = 'last detection (session profile): ' + (rec.paired ? 'paired press · spacing ' + p.spacings.join(', ') + ' ms' : 'single press') + ' · peak ' + sessionRound3(p.peakMax) + ' · R max ' + sessionRound2(p.rMax);
+    logEvent('click', 'CLICK (session profile) — ' + (rec.paired ? 'paired' : 'single') + ' press · ' + p.events.length + ' event(s)' + (p.spacings.length ? ' · spacing ' + p.spacings.join(', ') + ' ms' : '') + ' · peak ' + sessionRound3(p.peakMax) + ' · R max ' + sessionRound2(p.rMax));
+  } else {
+    spRejected++;
+    logEvent('info', 'Session profile: press not counted — ' + p.reason + ' · peak ' + sessionRound3(p.peakMax) + ' · ' + p.events.length + ' event(s)');
+  }
+  spUpdateStatsUI();
+}
+window.__sessionProfile = {
+  profile: SESSION_PROFILE_2026_12_07,
+  bandMeans: sessionBandMeans, extractEvents: sessionExtractEvents, assemblePresses: sessionAssemblePresses,
+  createEventStream: createSessionEventStream, createPressAssembler: createPressAssembler,
+  fixtures: sessionFixtureTests,
+  state: function(){ return { counted: spCounted, rejected: spRejected, paired: spPaired, single: spSingle, calModelFires: calModelFires, presses: spPressLog.slice() }; }
+};
+try{ window.__sessionProfile.fixtureResults = sessionFixtureTests(); }catch(e){ window.__sessionProfile.fixtureResults = { error: String(e) }; }
+
 var fsm = new PairFSM();
 function pairModeEff(){ var v = $('pairMode').value; return v==='auto' ? pairAutoMode : v; }
 function avgPatch(cands){
@@ -1542,18 +1779,20 @@ function drawBgSpec(){
   line(lastSpec, 'rgba(45,212,191,0.95)');
 }
 function fireUI(c, how, first, dt){
-  clicks++; $('cClicks').textContent = clicks;
-  if (how === 'pair'){ pairsCount++; $('cPairs').textContent = pairsCount; pairEvents.push({ no: frameNo, dtFrames: Math.round(dt/HOPMS) }); if (pairEvents.length > 40) pairEvents.shift(); }
-  $('lamp').classList.add('hit'); $('lamp').innerHTML = 'CLICK!';
-  clearTimeout(lampTimer);
-  lampTimer = setTimeout(function(){ $('lamp').classList.remove('hit'); $('lamp').innerHTML = 'NO<br/>CLICK'; }, 420);
-  $('lastDur').textContent = 'last detection: ' + how + (how==='pair' ? ' · Δt ' + fmt(dt,0) + ' ms' : '') + ' · combined ' + fmt(c.combined,2);
+  /* Round D2: this is the CALIBRATION MODEL firing — comparison
+     only. It no longer increments the headline count or drives the
+     headline lamp/log: those belong to the session profile
+     (spOnPress). Its own statistics (pairsCount, the pair panel) are
+     kept so the two rules can be compared on the same sound. */
+  calModelFires++;
+  if (how === 'pair'){ pairsCount++; $('cPairs').textContent = pairsCount; }
+  $('lastDur').textContent = 'last calibration-model fire (comparison only): ' + how + (how==='pair' ? ' · Δt ' + fmt(dt,0) + ' ms' : '') + ' · combined ' + fmt(c.combined,2);
   /* Round W check: this refractory (~28 frames ≈ 149 ms) is set only
      when a detection FIRES — never on arming — and 149 ms is shorter
      than the true pair interval (~180 ms ≈ 34 frames), so it cannot
      block a pair partner arriving ~180 ms after the first sound. */
   refractoryUntilNo = frameNo + 28;
-  logEvent('click', (how==='pair' ? 'PAIRED CLICK' : 'CLICK') + '  combined ' + fmt(c.combined,2) + ' · centroid ' + Math.round(c.centroid) + ' Hz' + (how==='pair' ? ' · Δt ' + fmt(dt,0) + ' ms' : ''));
+  logEvent('info', 'Calibration model (comparison only — not counted): ' + (how==='pair' ? 'PAIRED CLICK' : 'CLICK') + '  combined ' + fmt(c.combined,2) + ' · centroid ' + Math.round(c.centroid) + ' Hz' + (how==='pair' ? ' · Δt ' + fmt(dt,0) + ' ms' : ''));
 }
 function logCand(c, verdict, cls){
   try{ if (window.__diagRetain) window.__diagRetain(c, verdict, cls); }catch(e){}
@@ -1598,7 +1837,7 @@ function logCand(c, verdict, cls){
   while (ul.children.length > 24) ul.removeChild(ul.lastChild);
 }
 function handleFsmEvent(e){
-  if (e.type === 'fire'){ logCand(e.c, e.how==='pair' ? '✓ PAIRED DETECTION' : '✓ DETECTION — ' + e.how, 'acc'); fireUI(e.c, e.how, e.first, e.dt); }
+  if (e.type === 'fire'){ logCand(e.c, e.how==='pair' ? '✓ PAIRED DETECTION (calibration model — comparison only)' : '✓ DETECTION (calibration model — comparison only) — ' + e.how, 'acc'); fireUI(e.c, e.how, e.first, e.dt); }
   else if (e.type === 'arm'){ $('cArmed').textContent = 'ARMED'; logCand(e.c, '◐ ARMED — first sound matched; awaiting the second inside ' + fmt(pairSig.winLo,0) + '–' + fmt(pairSig.winHi,0) + ' ms', 'arm'); }
   else if (e.type === 'unpaired'){ unpaired++; $('cUnpaired').textContent = unpaired; if (!fsm.armed) $('cArmed').textContent = '—'; logCand(e.c, '✗ UNPAIRED — ' + e.why, 'rej'); }
   else if (e.type === 'note'){ logCand(e.c, '· noted — ' + e.why, 'rej'); }
@@ -1710,6 +1949,20 @@ function engineFrame(f){
   if (!lastSpec) return;
   if (window.__capFeed){ try{ window.__capFeed(f); }catch(e){} }
   if (window.__sessFeed){ try{ window.__sessFeed(f); }catch(e){} }
+  /* Round D2: session-profile headline detection — runs on every
+     frame, independent of the calibration model below. Frame peak is
+     the raw per-hop peak (the same quantity the session export
+     records and the profile was measured against). */
+  try{
+    var spBm = sessionBandMeans(lastSpec);
+    var spPeak = (typeof rawPeakInst === 'number' && rawPeakInst > 0) ? rawPeakInst : (f.crest * f.rms);
+    spLastFrame = { peak: spPeak, R: spBm.R, high: spBm.high };
+    var spEv = spStream.feed({ tMs: frameNo * HOPMS, peak: spPeak, high: spBm.high, R: spBm.R });
+    if (spEv){ var spClosed1 = spAssembler.feed(spEv); if (spClosed1) spOnPress(spClosed1); }
+    var spClosed2 = spAssembler.tick(frameNo * HOPMS);
+    if (spClosed2) spOnPress(spClosed2);
+    if ((frameNo % 30) === 0) spUpdateStatsUI();
+  }catch(e){}
   hist.push({ no: frameNo, f: f, spec: lastSpec, bgS: lastBgS });
   if (hist.length > 400) hist.shift();
   driftEma = driftEma ? driftEma*0.998 + f.rms*0.002 : f.rms;
@@ -4406,6 +4659,27 @@ function diagBuildReport(){
   lines.push('Highest candidate-stage score seen during monitoring: '+fmt(diagMonitor.maxScore,3));
   lines.push('Monitoring diagnostics started at: '+(diagMonitor.startedAt||'(no candidate yet)'));
   lines.push('');
+  lines.push('Session profile (Round D2) — HEADLINE detection rule');
+  lines.push('Profile: SESSION_PROFILE_2026_12_07 — measured from the user session of 2026-12-07 (49.1 s, 9215 frames, eMeet M0): recount found 38 transient events grouping into 21 presses (17 pairs, spacings 120–210 ms, mean ~168 ms; 4 singles), best estimate 20 presses. Voice-active frames: R median 0.04, p99 0.12, max 0.65. First sounds: R 2.9–14.2, peaks 0.16–0.41.');
+  lines.push('Rule constants: event = high-band (3–9 kHz, core bins 64–191) onset at >= 6x the trailing 1 s median of that band AND frame peak >= 0.08. Press = events grouped with gaps < 260 ms, span <= 600 ms. A press is COUNTED when max R across its events >= 2.0, where R = (mean magnitude 3–9 kHz) / (mean magnitude 0–1.5 kHz, core bins 0–31). R is a press-level confirmation only — a low-R second sound (own R can be 0.5) never vetoes its press, and a partner is never required. A press failing the R test is REJECTED with its reason (model rejection from the session: a single loud speech burst, peak 0.40, R max 0.7).');
+  lines.push('The headline detection count, lamp and log follow this profile. The previous combined-score + pairing pipeline (calibration model) is retained above/below for comparison only and no longer gates the headline detection; a loaded calibration is shown but does not gate this rule.');
+  (function(){
+    var st = (typeof window !== 'undefined' && window.__sessionProfile && window.__sessionProfile.state) ? window.__sessionProfile.state() : null;
+    var presses = st ? st.presses : [];
+    lines.push('Presses recorded by the session profile since page load: counted ' + (st ? st.counted : 0) + ' (paired ' + (st ? st.paired : 0) + ' · single ' + (st ? st.single : 0) + ') · rejected ' + (st ? st.rejected : 0) + ' · calibration-model fires (comparison only): ' + (st ? st.calModelFires : 0));
+    if (!presses.length){
+      lines.push('No presses recorded yet by the session profile.');
+    } else {
+      lines.push('Per press (most recent ' + presses.length + ' retained):');
+      presses.forEach(function(p){
+        lines.push('  - ' + p.at + ' | events ' + p.eventCount + ' | spacings [' + (p.spacings.length ? p.spacings.join(', ') : '—') + '] ms | peak max ' + fmt(p.peakMax,3) + ' | R max ' + fmt(p.rMax,2) + ' | ' + (p.counted ? 'COUNTED (' + (p.paired ? 'paired' : 'single') + ')' : 'REJECTED') + ' — ' + p.reason);
+      });
+      var nm = presses.filter(function(p){ return !p.counted && p.rMax >= 1.0; });
+      lines.push('Near misses (rejected presses with R max between 1.0 and 2.0 — margins re-measurable from these numbers): ' + nm.length);
+      nm.forEach(function(p){ lines.push('  - near miss at ' + p.at + ': peak max ' + fmt(p.peakMax,3) + ' · R max ' + fmt(p.rMax,2) + ' (needed R >= 2.0 at peak >= 0.08)'); });
+    }
+  })();
+  lines.push('');
   lines.push('Recent candidates (most recent up to 20, oldest first in this table)');
   if(!diagCandidates.length){
     lines.push('NO CANDIDATES AT ALL were recorded during monitoring.');
@@ -4534,6 +4808,7 @@ $('btnDiagSaveJson').addEventListener('click', function(){
     microphone: diagMicInfo(),
     micPolling: { active: (typeof micPollIsActive === 'function' ? micPollIsActive() : null), intervalMs: (typeof MIC_POLL_INTERVAL_MS !== 'undefined' ? MIC_POLL_INTERVAL_MS : 2000), lastAt: (typeof micPollLastAt !== 'undefined' && micPollLastAt) ? micPollLastAt.toISOString() : null, lastResults: (typeof micPollLastResults !== 'undefined' ? micPollLastResults : null) },
     threshold: threshold, pairSig: pairSig, pairMode: pairAutoMode, pairEffectiveMode: (typeof pairModeEff==='function'? pairModeEff():null), pairCalibrated: pairCalibrated, pairSearchRangeMs: [40, 800], pairRounds: (diagCalSummary && diagCalSummary.pairRounds) || (activeCal && activeCal.diagSummary && activeCal.diagSummary.pairRounds) || null, pairModeResult: (diagCalSummary && diagCalSummary.pairModeResult) || null,
+    sessionProfile: (typeof window !== 'undefined' && window.__sessionProfile) ? { constants: window.__sessionProfile.profile, state: window.__sessionProfile.state(), fixtureResults: window.__sessionProfile.fixtureResults || null } : null,
     calibrationSummary: diagCalSummary || (activeCal? activeCal.diagSummary||null:null),
     calibrationDate: activeCal? activeCal.date||null:null,
     conditions: (activeCal && activeCal.conditions) || (diagCalSummary && diagCalSummary.conditions) || 'silence',
