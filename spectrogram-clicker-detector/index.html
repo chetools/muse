@@ -186,6 +186,19 @@
   #wizLive .meter{max-width:420px;margin:14px auto 0}
   #wizProgressWrap .meter{max-width:420px;margin:14px auto 0}
   #wizard .ctl-row{justify-content:center}
+  /* ===== Round V: three-situation capture ===== */
+  .capture-sec{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+  .capture-sec h2{font-size:15px;margin:0 0 10px;font-weight:600}
+  .cap-btns{display:flex;flex-wrap:wrap;gap:8px}
+  .cap-btns button{flex:1 1 120px}
+  .cap-status{font-size:14px;color:var(--ink2);margin-top:8px;min-height:20px}
+  .cap-results{display:grid;grid-template-columns:1fr;gap:12px;margin-top:10px}
+  .cap-card{border:1px solid var(--line);border-radius:12px;padding:10px}
+  .cap-card .cap-title{font-weight:600;font-size:14px;margin-bottom:6px}
+  .cap-card canvas{display:block;width:min(420px,100%);height:auto;background:#04060a;border-radius:6px;cursor:zoom-in}
+  .cap-card.expanded canvas{width:100%;cursor:zoom-out}
+  .cap-card .cap-ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .cap-card .cap-ctl button{font-size:13px;padding:6px 10px;min-height:32px}
 </style>
 </head>
 <body>
@@ -216,6 +229,18 @@
       <button id="btnSaveCal" type="button">Save calibration as a file</button>
       <button id="btnLoadCal" type="button">Load calibration from a file</button>
       <input type="file" id="calFileInput" accept=".json,application/json" hidden />
+    </div>
+
+    <div class="capture-sec" aria-label="Capture">
+      <h2>Capture</h2>
+      <div class="cap-btns">
+        <button id="capSilence" type="button">Silence — 5 s</button>
+        <button id="capPhrase" type="button">Phrase — 5 s</button>
+        <button id="capClick" type="button">Click — 3 s</button>
+        <button id="capExportAll" type="button" disabled>Export all</button>
+      </div>
+      <div class="cap-status" id="capStatus" role="status"></div>
+      <div class="cap-results" id="capResults"></div>
     </div>
 
   </section>
@@ -944,21 +969,31 @@ function refreshMicDevices(){
       sel.appendChild(o);
     });
     if (prev && inputs.some(function(d){ return d.deviceId === prev; })) sel.value = prev;
-    else if (micStream){ var t = micStream.getAudioTracks()[0]; var s = (t && t.getSettings) ? t.getSettings() : {}; if (s.deviceId && inputs.some(function(d){ return d.deviceId === s.deviceId; })) sel.value = s.deviceId; }
+    /* Round V: the live track is NOT a selection writer. This function
+       only rebuilds the option list (annotations: which devices show a
+       signal / "no signal") and re-asserts the existing selection
+       (prev, written only by the initial pick or the user). It never
+       derives a new selection from the active track. */
     if (inputs.length && !anyLabel) logEvent('info','Microphone names are hidden until access is allowed — press “Use microphone” once, then the list shows real device names.');
     return inputs;
   }).catch(function(e){ logEvent('error','Could not list microphones (' + e.name + ').'); return []; });
 }
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener){
-  navigator.mediaDevices.addEventListener('devicechange', function(){ refreshMicDevices(); logEvent('info','Audio devices changed — microphone list refreshed.'); if (typeof micPollNow === 'function') micPollNow('devicechange'); });
+  navigator.mediaDevices.addEventListener('devicechange', function(){ refreshMicDevices(); logEvent('info','Audio devices changed — microphone list refreshed.'); /* Round V: devicechange updates dropdown annotations ONLY — it never rescans levels and never changes the selection. */ });
 }
 function startMic(requestedId){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     logEvent('error','getUserMedia is not available in this browser/context. Demo mode still works.');
     return;
   }
-  var chosenId = (requestedId !== undefined && requestedId !== null) ? requestedId : (($('micSelect') && $('micSelect').value) || micSelectedId || '');
-  micSelectedId = chosenId;
+  /* Round V: CAPTURE ONLY. startMic opens capture on the device it is
+     given and NEVER writes the selection state (micSelectedId /
+     micLockedId / selector values). Selection is written in exactly two
+     places, both in the Round S script: the one-time initial pick and
+     the user's own selector change (micUserPick). Callers that need
+     capture restarted pass the existing selection, so a restart always
+     lands on the SAME device. */
+  var chosenId = (requestedId !== undefined && requestedId !== null) ? requestedId : (micSelectedId || '');
   stopMic();
   showMicWarn('');
   // Permission is requested first (this call), so enumerateDevices() below
@@ -972,7 +1007,8 @@ function startMic(requestedId){
       // Read back the ACTUAL track first, then refresh the device list now
       // that permission is granted (labels are populated at this point).
       var gst = trk ? updateMicTrackInfo(trk) : {};
-      if (gst && gst.deviceId) micSelectedId = gst.deviceId;
+      /* Round V: the track's actual deviceId is read for display only —
+         it is NOT written back into the selection state. */
       refreshMicDevices();
       if (trk){
         trk.onmute = function(){ updateMicTrackInfo(trk); logEvent('error','Microphone track muted — no sound is arriving from the selected device.'); };
@@ -1026,8 +1062,10 @@ function stopMic(){
   micNode = null; micGainNode = null;
 }
 if ($('micSelect')) $('micSelect').addEventListener('change', function(){
-  micSelectedId = this.value;
-  if (this.value && typeof micUserPick === 'function') micUserPick(this.value);
+  /* Round V — USER WRITER (one of exactly two selection writers):
+     delegate the state write to micUserPick, the single user-pick
+     writer, then restart capture on that same device. */
+  if (typeof micUserPick === 'function') micUserPick(this.value);
   var label = this.options[this.selectedIndex] ? this.options[this.selectedIndex].textContent : this.value;
   if (!this.value){ logEvent('info','Microphone set to the browser default. Press “Use microphone” to (re)start capture on it.'); if (mode==='mic') startMic(''); return; }
   logEvent('info','Microphone selected: ' + label + ' — restarting capture on that exact device…');
@@ -1067,7 +1105,7 @@ function loop(){ demoTick(); micTick(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 
 /* ---------- controls ---------- */
-$('btnMic').addEventListener('click', function(){ startMic(($('micSelect') && $('micSelect').value) || micSelectedId || ''); });
+$('btnMic').addEventListener('click', function(){ startMic(micSelectedId || ''); }); /* Round V: capture restarts on the existing selection only */
 $('btnDemo').addEventListener('click', function(){ stopMic(); showMicWarn(''); $('micTrackInfo').textContent = 'Active microphone: none — demo signal is playing. Pick a microphone above and press “Use microphone” to capture from it.'; setMode('demo'); logEvent('info','Switched to demo signal.'); });
 $('btnStop').addEventListener('click', function(){ stopMic(); showMicWarn(''); $('micTrackInfo').textContent = 'Active microphone: none — stopped. Pick a microphone above and press “Use microphone” to capture from it.'; setMode('off'); });
 $('btnClick').addEventListener('click', function(){ if (mode==='off') setMode('demo'); injectClick(); });
@@ -1492,6 +1530,7 @@ var onsetTracker = createOnsetTracker();
 var activeTracks = [];
 function engineFrame(f){
   if (!lastSpec) return;
+  if (window.__capFeed){ try{ window.__capFeed(f); }catch(e){} }
   hist.push({ no: frameNo, f: f, spec: lastSpec, bgS: lastBgS });
   if (hist.length > 240) hist.shift();
   driftEma = driftEma ? driftEma*0.998 + f.rms*0.002 : f.rms;
@@ -1683,14 +1722,61 @@ function micEvaluateSelection(input){
 function micApplyUserPick(state, id){
   return { mode: 'user', lockedId: id, selectedId: id, challengerId: null, challengerStreak: 0, warning: false };
 }
+/* Round V — WRITER 2 of 2 (the user's own selector change).
+   This function is the ONLY place a user pick writes the selection
+   state: micSelMode, micLockedId, micSelectedId and both selector
+   values. It does not persist to storage: on the next page load the
+   one-time initial pick (Writer 1) runs again from the first scan. */
+var micInitialPickDone = false;
 function micUserPick(id){
-  if (!id) return;
-  var r = micApplyUserPick(null, id);
-  micSelMode = r.mode; micLockedId = r.lockedId; micSelectedId = id;
+  micInitialPickDone = true; // a user pick supersedes / completes the initial pick
+  var r = micApplyUserPick(null, id || '');
+  micSelMode = r.mode; micLockedId = r.lockedId; micSelectedId = id || '';
   micChallengerId = null; micChallengerStreak = 0; micNoSignalWarning = false; micSelectionWarning = '';
-  try{ localStorage.setItem(MIC_KEY, id); }catch(e){}
+  var a = $('micSelect'); if (a && id && a.value !== id){ for (var i=0;i<a.options.length;i++) if (a.options[i].value === id){ a.value = id; break; } }
+  var b = $('micSelectMain'); if (b && id && b.value !== id){ for (var j=0;j<b.options.length;j++) if (b.options[j].value === id){ b.value = id; break; } }
   if (typeof updateMicSelectionWarningUI === 'function') updateMicSelectionWarningUI();
 }
+/* Round V — WRITER 1 of 2 (the one-time initial pick).
+   Called exactly once per page load, from the first completed scan,
+   with that scan's loudest non-zero device. Sets the same state as a
+   user pick and locks it. Guarded by micInitialPickDone: every later
+   call is a no-op, so no later scan, poll or event can re-pick. */
+function micInitialPick(id){
+  if (micInitialPickDone || !id) return false;
+  micInitialPickDone = true;
+  micSelMode = 'user'; micLockedId = id; micSelectedId = id;
+  micChallengerId = null; micChallengerStreak = 0;
+  var a = $('micSelect'); if (a){ for (var i=0;i<a.options.length;i++) if (a.options[i].value === id){ a.value = id; break; } }
+  var b = $('micSelectMain'); if (b){ for (var j=0;j<b.options.length;j++) if (b.options[j].value === id){ b.value = id; break; } }
+  return true;
+}
+/* Round V acceptance hook: the audit list of selection writers, and a
+   simulation that runs every non-writer path (annotation refresh,
+   poll-shaped refresh, devicechange-shaped refresh, a later scan)
+   and reports whether the selection moved. In a real browser the
+   "louder device / selected device absent" cases are the same code
+   paths: mode-B scans and refreshes never re-measure and never write,
+   whatever enumerateDevices returns. */
+window.__roundVSelection = {
+  writers: ['micInitialPick (one-time initial pick, first completed scan, loudest non-zero)', 'micUserPick (user selector change event)'],
+  get: function(){ return { selectedId: micSelectedId, lockedId: micLockedId, mode: micSelMode, initialPickDone: micInitialPickDone }; },
+  simulate: function(){
+    var before = micSelectedId;
+    var steps = [];
+    function step(name, fn){
+      return Promise.resolve().then(fn).then(function(){
+        steps.push({ step: name, selectedId: micSelectedId, changed: micSelectedId !== before });
+      });
+    }
+    return step('annotation refresh (refreshMicDevices)', function(){ return refreshMicDevices(); })
+      .then(function(){ return step('poll-shaped refresh (micPollTick)', function(){ micPollTick(); }); })
+      .then(function(){ return step('devicechange-shaped refresh (micPollNow)', function(){ micPollNow('devicechange'); }); })
+      .then(function(){ return step('later scan (scanMicrophones, mode B)', function(){ return scanMicrophones(true); }); })
+      .then(function(){ return step('ensureMicrophoneAuto (wizard/listen path)', function(){ return ensureMicrophoneAuto(); }); })
+      .then(function(){ return { before: before, after: micSelectedId, changes: steps.filter(function(x){ return x.changed; }).length, steps: steps }; });
+  }
+};
 function micSelectionModeLabel(){
   return 'first selection locked; automatic switching: none';
 }
@@ -1765,9 +1851,13 @@ function syncMainMicOptions(){
     dst.innerHTML = '';
     for (var i=0;i<src.options.length;i++){ var o=document.createElement('option'); o.value=src.options[i].value; o.textContent=src.options[i].textContent; o.disabled=!!src.options[i].disabled; dst.appendChild(o); }
   }
-  var want = currentMicId();
-  if (want && dst.value !== want){
-    for (var j=0;j<dst.options.length;j++) if (dst.options[j].value === want){ dst.value = want; break; }
+  /* Round V: this sync copies the OPTION LIST (annotations) only. It
+     re-asserts the canonical selection (micSelectedId — written only
+     by Writer 1 / Writer 2) if the rebuilt list lost it; it NEVER
+     derives a value from the live track (currentMicId), which was a
+     hidden selection writer while scans cycled devices. */
+  if (micSelectedId && dst.value !== micSelectedId){
+    for (var j=0;j<dst.options.length;j++) if (dst.options[j].value === micSelectedId){ dst.value = micSelectedId; break; }
   }
 }
 function checkMicMismatch(){
@@ -1782,9 +1872,8 @@ function checkMicMismatch(){
 setInterval(function(){
   syncMainMicOptions();
   if (!micSelectorBusy() && micSelInteract.pendingRefresh){ micSelInteract.pendingRefresh = false; if (typeof refreshMicDevices === 'function') refreshMicDevices(); }
-  // NOTE: the active device is NOT saved here. Only an explicit user pick
-  // (micUserPick) writes MIC_KEY — saving an automatic choice would turn
-  // it into a locked user choice on the next visit.
+  // Round V: nothing is saved or selected here — this interval only
+  // mirrors option annotations, the mismatch warning and the count.
   checkMicMismatch();
   // main detection indicator mirrors the engine counters
   if (clicks !== lastClickCountSeen){
@@ -1794,58 +1883,37 @@ setInterval(function(){
     setTimeout(function(){ lamp.classList.remove('hit'); lamp.innerHTML = 'NO<br/>CLICK'; }, 500);
   }
 }, 400);
-// restore the remembered microphone choice (never the first enumerated device)
-// A restored choice counts as a USER selection: it is locked (Rule 1).
-(function(){
-  var saved = null; try{ saved = localStorage.getItem(MIC_KEY); }catch(e){}
-  if (saved){
-    micSelMode = 'user'; micLockedId = saved;
-    var tries = 0;
-    var iv = setInterval(function(){
-      tries++;
-      var sel = $('micSelect');
-      if (sel && sel.options.length > 1){
-        for (var i=0;i<sel.options.length;i++) if (sel.options[i].value === saved){ micSelectedId = saved; sel.value = saved; var m=$('micSelectMain'); if (m) m.value = saved; break; }
-        clearInterval(iv);
-      }
-      if (tries > 25) clearInterval(iv);
-    }, 300);
-  }
-})();
+/* Round V: there is NO restore writer. A saved choice from a previous
+   visit is not re-applied here — that interval was a third selection
+   writer. Each page load makes exactly one initial pick (Writer 1)
+   from its first completed scan; after that only the user (Writer 2)
+   changes the selection. */
 $('micSelectMain').addEventListener('change', function(){
-  // The user's own pick engages the lock immediately (Rule 1).
+  // Round V — USER WRITER: micUserPick is the single state write.
   micUserPick(this.value);
-  micSelectedId = this.value;
-  var inner = $('micSelect'); if (inner) inner.value = this.value;
   if (mode === 'mic' || this.value) startMic(this.value);
   var noteEl = $('micScanNote'); if (noteEl) noteEl.textContent = '';
   checkMicMismatch();
 });
 
-/* ---------- automatic microphone scan (no manual "find" step) ----------
-   The scan cycles through ALL audio inputs, ~0.1 s each, measuring raw
-   peak + RMS, and updates availability/level annotations. SELECTION is
-   governed by Rules 1 & 2 (see micEvaluateSelection): a user pick is
-   locked absolutely (never switched, even if dead — a warning is shown
-   instead); automatic selection is sticky with 6 dB / 3-poll / 30 s
-   hysteresis, except that a dead automatic incumbent is replaced at
-   once. The scan never runs while a wizard round, monitoring, or a
-   recording take is in progress. */
+/* ---------- Round V: microphone scan, written exactly once ----------
+   The scan runs ONCE per page load, before any selection exists: it
+   cycles through ALL audio inputs, ~0.1 s each, measuring raw peak +
+   RMS (capture only — probing writes no selection state), then the
+   loudest non-zero device is written ONCE by micInitialPick
+   (Writer 1) and locked. Every later call is annotation-only (see
+   scanMicrophones mode B). There is no hysteresis, no challenger and
+   no dead-device replacement: if the selected microphone dies, the
+   warning shows and the selection stays. */
 var micScanning = false;
-/* ---------- background microphone polling (idle only, every 2 s) ----------
-   Cost, measured by construction: the level measurement is ~100 ms per
-   device (~4,800 samples at 48 kHz — trivial). The real cost is opening
-   and closing one stream per device, one at a time (never more than one
-   stream held by the scan): typically a few tens of ms of getUserMedia
-   overhead per device in Chrome. For a typical 3-microphone system a
-   full poll is roughly 0.4–0.6 s of light work every 2 s, and only
-   while idle (see micPollTick) — it never runs during calibration,
-   listening/monitoring, or a recording take. */
-var MIC_POLL_INTERVAL_MS = 2000;
+/* Round V: the background-polling state below is retained ONLY so the
+   diagnostic report can show the one-time initial scan's per-device
+   results. MIC_POLL_INTERVAL_MS is a vestige: no timer uses it. */
+var MIC_POLL_INTERVAL_MS = 0;
 var micPollTimer = null;
-var micPollLastAt = null;        // Date of the most recent completed poll
-var micPollLastResults = null;   // per-device results of that poll
-var micPollLastSignature = null; // coarse signature — unchanged polls touch no DOM
+var micPollLastAt = null;        // Date of the initial scan
+var micPollLastResults = null;   // per-device results of the initial scan
+var micPollLastSignature = null; // signature of the initial scan's results
 function micPollSignature(results){
   if (!results) return null;
   return results.map(function(r){
@@ -1889,46 +1957,62 @@ function scanBusy(){
   return !!((typeof wiz !== 'undefined' && wiz) || (typeof listening !== 'undefined' && listening) || (typeof take !== 'undefined' && take && take.recording));
 }
 function scanMicrophones(quiet, pollOpts){
-  var isPoll = !!(pollOpts && pollOpts.poll);
+  /* Round V: this function has two modes, and only one of them may
+     ever lead to a selection write.
+     (A) No selection yet (micInitialPickDone === false): run the
+         ONE-TIME initial scan — probe each device (~100 ms, capture
+         only; probing never writes selection), choose the loudest
+         non-zero device, and write it ONCE via micInitialPick
+         (Writer 1). If every device is silent, the first device is
+         picked and locked with the no-signal warning, so the app
+         still never switches later.
+     (B) A selection already exists: ANNOTATION ONLY. No probing, no
+         level re-measurement, no capture restart on another device.
+         The existing micScanResults annotations are kept, the device
+         list is refreshed (a newly present device appears as an
+         available, selectable choice with no level annotation yet),
+         and the EXISTING selection is returned untouched — even if
+         it is momentarily absent from the enumerated devices, and
+         even if another device would now measure louder. If capture
+         is not live, it is restarted on the SAME device. */
+  if (micInitialPickDone){
+    return refreshMicDevices().then(function(){
+      var id = micSelectedId || micLockedId || '';
+      if (id && mode !== 'mic'){
+        return startMicAndWait(id).then(function(){ return { id: id, label: currentMicLabel() }; });
+      }
+      return id ? { id: id, label: currentMicLabel() } : null;
+    });
+  }
   if (micScanning) return Promise.resolve(null);
-  if (micSelectorBusy()){ micSelInteract.pendingRefresh = true; return Promise.resolve(null); } // DEFECT A: polling paused while selector is in use / cooling down
+  if (micSelectorBusy()){ micSelInteract.pendingRefresh = true; return Promise.resolve(null); }
   var scanGenAtStart = micSelInteract.gen;
-  if (scanBusy()) return Promise.resolve(null); // never interrupt wizard / monitoring / recording
-  if (isPoll && typeof document !== 'undefined' && document.hidden) return Promise.resolve(null);
+  if (scanBusy()) return Promise.resolve(null);
   var note = $('micScanNote');
-  function say(msg){ if (isPoll) return; if (quiet){ if (note) note.textContent = msg; } else setMainStatus(msg); }
+  function say(msg){ if (quiet){ if (note) note.textContent = msg; } else setMainStatus(msg); }
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices || !navigator.mediaDevices.getUserMedia){
     say('No microphone.');
     return Promise.resolve(null);
   }
   micScanning = true;
-  if (!isPoll){
-    say('Checking microphones…');
-    if (note) note.textContent = 'Checking microphones…';
-  }
-  var incumbentAtStart = micSelectedId || '';
-  // If a stored choice exists and no mode was set yet, it is a user lock.
-  if (micSelMode !== 'user'){ try{ var storedId = localStorage.getItem(MIC_KEY); if (storedId){ micSelMode = 'user'; micLockedId = storedId; incumbentAtStart = storedId; } }catch(e){} }
+  say('Checking microphones…');
+  if (note) note.textContent = 'Checking microphones…';
   return navigator.mediaDevices.enumerateDevices().then(function(devs){
     var inputs = devs.filter(function(d){ return d.kind === 'audioinput'; });
     if (!inputs.length){
       micScanning = false;
-      if (micSelMode === 'user'){ micNoSignalWarning = true; micSelectionWarning = 'Your microphone has no signal. It has not been switched.'; checkMicMismatch(); if (note) note.textContent = micSelectionWarning; }
-      else say('No microphone found.');
+      say('No microphone found.');
       return null;
     }
     var results = [];
     var chain = Promise.resolve();
     inputs.forEach(function(d, ix){
       chain = chain.then(function(){
-        if (micScanDiscarded(scanGenAtStart)) return; // user interacted with the selector: this scan loses
-        if (scanBusy()) return; // a wizard/take started meanwhile: stop scanning
+        if (micScanDiscarded(scanGenAtStart)) return;
+        if (scanBusy()) return;
         say('Checking microphones… (' + (ix+1) + ' of ' + inputs.length + ')');
         return startMicAndWait(d.deviceId).then(function(live){
           if (!live){ results.push({ id: d.deviceId, label: d.label || ('Microphone ' + (ix+1)), peak: 0, rms: 0, dead: true }); return; }
-          // ~100 ms per device: ~4,800 samples at 48 kHz. A working
-          // microphone always shows a non-zero noise floor, even in a
-          // silent room; a dead input reads complete zero throughout.
           return measureDeviceLevel(100).then(function(m){
             var dead = (m.peak === 0 && m.rms === 0);
             results.push({ id: d.deviceId, label: d.label || ('Microphone ' + (ix+1)), peak: m.peak, rms: m.rms, dead: dead });
@@ -1939,69 +2023,39 @@ function scanMicrophones(quiet, pollOpts){
     return chain.then(function(){
       micScanning = false;
       if (micScanDiscarded(scanGenAtStart)){
-        // DEFECT A: a scan in flight when the user interacted with the
-        // selector is discarded for selection purposes — it must not
-        // change the selection, rebuild the selector, or restart capture.
+        // The user touched the selector during the initial scan: the
+        // scan loses entirely (the user's own pick, Writer 2, stands).
         micSelInteract.pendingRefresh = true;
         return null;
       }
-      var prevResults = micScanResults;
-      var prevSelectedId = incumbentAtStart;
-      var prevById = {};
-      if (prevResults) prevResults.forEach(function(r){ prevById[r.id] = r; });
-      var newlyAlive = results.filter(function(r){ return !r.dead && prevById[r.id] && prevById[r.id].dead; });
-      var sig = micPollSignature(results);
-      var unchanged = isPoll && micPollLastSignature !== null && sig === micPollLastSignature && !!prevResults;
-      if (isPoll){
-        micPollLastAt = new Date();
-        micPollLastResults = results;
-        micPollLastSignature = sig;
-      }
       micScanResults = results;
+      micPollLastAt = new Date();
+      micPollLastResults = results;
+      micPollLastSignature = micPollSignature(results);
       var working = results.filter(function(r){ return !r.dead; });
-      micWorkingList = working.slice().sort(function(a,b){ return ((micSmoothed[b.id] || b.peak) - (micSmoothed[a.id] || a.peak)); });
-      if (!unchanged) refreshMicDevices();
-      // ---- Rules 1 & 2 decision (pure logic, see micEvaluateSelection) ----
-      var decision = micEvaluateSelection({ mode: micSelMode, lockedId: micLockedId, incumbentId: prevSelectedId, smoothed: micSmoothed, challengerId: micChallengerId, challengerStreak: micChallengerStreak, lastAutoSwitchAt: micLastAutoSwitchAt, results: results, now: Date.now() });
-      micSmoothed = decision.smoothed; micChallengerId = decision.challengerId; micChallengerStreak = decision.challengerStreak; micLastAutoSwitchAt = decision.lastAutoSwitchAt;
-      // Round U: the first selection becomes the locked selection, exactly
-      // as if the user had picked it, and is remembered as such.
-      if (decision.becomesLocked && decision.chosenId){ micSelMode = 'user'; micLockedId = decision.chosenId; try{ localStorage.setItem(MIC_KEY, decision.chosenId); }catch(e){} }
-      micNoSignalWarning = !!decision.warning; micSelectionWarning = decision.warningText || '';
-      if (!working.length){
-        if (micSelMode === 'user'){
-          micSelectedId = micLockedId || prevSelectedId;
-          checkMicMismatch();
-          if (note) note.textContent = micSelectionWarning;
-          if (!isPoll) setMainStatus(micSelectionWarning);
-          return null;
-        }
-        say('No microphone has a signal.');
-        if (note && !unchanged) note.textContent = '';
-        micSelectedId = prevSelectedId;
-        return null;
-      }
-      var chosen = results.filter(function(r){ return r.id === decision.chosenId; })[0] || null;
+      micWorkingList = working.slice();
+      // Loudest non-zero device (smoothed levels are all first-sample
+      // values on this one-time scan, so this is the measured loudest).
+      var decision = micEvaluateSelection({ mode: 'auto', lockedId: '', incumbentId: '', smoothed: micSmoothed, challengerId: null, challengerStreak: 0, lastAutoSwitchAt: null, results: results, now: Date.now() });
+      micSmoothed = decision.smoothed;
+      var chosen = null;
+      if (decision.chosenId) chosen = results.filter(function(r){ return r.id === decision.chosenId; })[0] || null;
       if (!chosen){
-        // Locked device has disappeared: keep the lock, warn, switch to nothing.
-        micSelectedId = decision.chosenId || prevSelectedId;
-        checkMicMismatch();
-        if (note) note.textContent = micSelectionWarning;
-        if (!isPoll) setMainStatus(micSelectionWarning);
-        return null;
+        // No non-zero device: lock the FIRST device (never switch later).
+        chosen = results[0];
+        micNoSignalWarning = true;
+        micSelectionWarning = 'Your microphone has no signal. It has not been switched.';
+      } else {
+        micNoSignalWarning = !!decision.warning;
+        micSelectionWarning = decision.warningText || '';
       }
-      var switched = !!decision.switched;
-      micSelectedId = chosen.id;
+      refreshMicDevices();
+      // WRITER 1: the one and only automatic selection write.
+      micInitialPick(chosen.id);
       return startMicAndWait(chosen.id).then(function(){
-        if (micScanDiscarded(scanGenAtStart)){ micSelInteract.pendingSync = true; return chosen; }
-        if (!unchanged) syncMainMicOptions();
+        syncMainMicOptions();
         checkMicMismatch();
-        if (micNoSignalWarning){
-          if (note) note.textContent = micSelectionWarning;
-        } else if (isPoll){
-          // Poll: availability was refreshed above; the first (locked)
-          // selection is never changed by a poll.
-        } else if (note) note.textContent = '';
+        if (note) note.textContent = micNoSignalWarning ? micSelectionWarning : '';
         return chosen;
       });
     });
@@ -2011,57 +2065,42 @@ function scanMicrophones(quiet, pollOpts){
     return null;
   });
 }
-/* ---------- background polling loop ----------
-   One simple timer, every MIC_POLL_INTERVAL_MS (2 s). A tick does
-   nothing when the page is hidden, a scan is already running, or the
-   app is busy (scanBusy: wizard, listening/monitoring, recording) —
-   it simply tries again on the next tick. The timer is cleared when
-   the page is hidden and resumed when it becomes visible again.
-   A devicechange event triggers an immediate poll, regardless of
-   where the timer is in its cycle (still subject to the busy guard). */
+/* ---------- Round V: NO background polling ----------
+   The 2-second polling timer is REMOVED, not retuned. There is no
+   timer, no hysteresis and no dead-device replacement anywhere in
+   this page. The only later updates to the dropdown are annotation
+   refreshes (refreshMicDevices on devicechange / visibility return),
+   which cannot change the selection. The micPoll* names below are
+   kept inert so the diagnostic report's references still resolve:
+   micPollTick / micPollNow now mean "refresh annotations only". */
 function micPollTick(){
   if (typeof document !== 'undefined' && document.hidden) return;
-  if (micScanning) return;
-  if (micSelectorBusy()) return; // DEFECT A: polling paused while the selector is in use, resuming 5 s after it ends
-  if (scanBusy()) return; // busy: skip this tick, try again on the next
-  scanMicrophones(true, { poll: true });
+  refreshMicDevices();
 }
 function micPollNow(reason){
-  if (typeof document !== 'undefined' && document.hidden) return;
-  if (micScanning) return;
-  if (micSelectorBusy()){ micSelInteract.pendingRefresh = true; return; }
-  if (scanBusy()) return; // never interrupt a wizard / monitoring / take
-  scanMicrophones(true, { poll: true });
+  refreshMicDevices();
 }
-function startMicPolling(){
-  if (micPollTimer) return;
-  micPollTimer = setInterval(micPollTick, MIC_POLL_INTERVAL_MS);
-}
-function stopMicPolling(){
-  if (micPollTimer){ clearInterval(micPollTimer); micPollTimer = null; }
-}
+function startMicPolling(){ /* Round V: no polling timer exists. */ }
+function stopMicPolling(){ if (micPollTimer){ clearInterval(micPollTimer); micPollTimer = null; } }
 if (typeof document !== 'undefined' && document.addEventListener){
   document.addEventListener('visibilitychange', function(){
-    if (document.hidden) stopMicPolling();
-    else { startMicPolling(); micPollTick(); }
+    if (!document.hidden) refreshMicDevices();
   });
 }
-startMicPolling();
 window.__micPollState = function(){
   return { active: micPollIsActive(), intervalMs: MIC_POLL_INTERVAL_MS, lastAt: micPollLastAt ? micPollLastAt.toISOString() : null, lastResults: micPollLastResults, signature: micPollLastSignature, scanning: micScanning, busy: scanBusy(), selectorGuard: window.__micSelectorGuard ? window.__micSelectorGuard.state() : null, selectionMode: micSelMode, lockedId: micLockedId, selectedId: micSelectedId, smoothed: micSmoothed, challengerId: micChallengerId, challengerStreak: micChallengerStreak, lastAutoSwitchAt: micLastAutoSwitchAt, noSignalWarning: micNoSignalWarning, selectionWarning: micSelectionWarning };
 };
 function ensureMicrophoneAuto(){
-  // Returns a Promise for the chosen working device, or null.
-  // If capture is already live on a working device and a scan has
-  // already run this session, reuse it without rescanning.
-  if (scanBusy() && mode === 'mic' && micStream) return Promise.resolve({ id: currentMicId(), label: currentMicLabel() });
-  if (mode === 'mic' && micStream && micWorkingList){
-    var cur = micWorkingList.filter(function(r){ return r.id === currentMicId(); })[0];
-    if (cur) return Promise.resolve(cur);
+  // Returns a Promise for the selected device, or null.
+  // Round V: once the initial pick exists, this NEVER rescans for a
+  // selection — it returns the existing selection, restarting capture
+  // on that SAME device if capture is not live (scanMicrophones
+  // mode B). Before the initial pick, it runs the one-time scan.
+  if (micInitialPickDone){
+    if (mode === 'mic' && micStream) return Promise.resolve({ id: micSelectedId || micLockedId, label: currentMicLabel() });
+    return scanMicrophones(true);
   }
-  // Locked (user) selection: reuse it if live; never substitute another.
-  if (micSelMode === 'user' && mode === 'mic' && micStream && currentMicId() === micLockedId) return Promise.resolve({ id: micLockedId, label: currentMicLabel() });
-  if (micSelMode !== 'user' && micWorkingList && mode === 'mic' && micStream) return Promise.resolve({ id: currentMicId(), label: currentMicLabel() });
+  if (scanBusy() && mode === 'mic' && micStream) return Promise.resolve({ id: micSelectedId || micLockedId, label: currentMicLabel() });
   return scanMicrophones();
 }
 /* Scan as soon as the page loads, as soon as microphone access is
@@ -2198,6 +2237,196 @@ $('btnListen').addEventListener('click', function(){
     setMainStatus('Stopped.');
   }
 });
+
+/* ================================================================
+   ROUND V — THREE-SITUATION CAPTURE (main screen)
+   Buttons: Silence — 5 s · Phrase — 5 s · Click — 3 s (fixed windows;
+   the click capture is NOT the wizard's gated step). Pressing one
+   records exactly that many seconds through the same spectrogram
+   pipeline (engineFrame -> window.__capFeed), then shows the
+   resulting spectrogram picture with Copy picture / Save picture /
+   Export data controls, plus one Export all.
+   Behaviour while listening: a capture is REFUSED with one status
+   line ("Stop listening before capturing.") — listening state is
+   never disturbed. Captures need no calibration.
+   ================================================================ */
+var capCaptures = {};       // kind -> capture object
+var capActive = null;       // in-progress capture, or null
+var capStatusTimer = null;
+function capSetStatus(t){ var el = $('capStatus'); if (el) el.textContent = t; }
+function capMicLabel(){
+  if (mode === 'demo') return 'Demo signal (synthetic — no microphone)';
+  var lbl = '';
+  try{ lbl = currentMicLabel(); }catch(e){}
+  if (!lbl && micStream){ var t = micStream.getAudioTracks()[0]; if (t && t.label) lbl = t.label; }
+  return lbl || '(unnamed microphone)';
+}
+function capBuildExport(c){
+  return {
+    kind: 'clicker-capture', version: 1,
+    situation: c.kind, label: c.label,
+    durationSeconds: c.seconds,
+    actualDurationSeconds: +(c.frames.length * HOP / SR).toFixed(4),
+    sampleRate: SR, hopSamples: HOP, fftSize: N,
+    frameCount: c.frames.length,
+    startedAt: c.startedAt, endedAt: c.endedAt,
+    timestamp: c.endedAt,
+    microphoneLabel: c.micLabel, microphoneDeviceId: c.deviceId, sourceMode: c.sourceMode,
+    spectrogramBins: 256, spectrogramFreqMaxHz: 12000,
+    spectrogram: c.frames.map(function(fr){ return fr.spectrum; }),
+    frames: c.frames.map(function(fr){ return { t: fr.t, frame: fr.frame, rms: fr.rms, rawPeak: fr.rawPeak, score: fr.score, flux: fr.flux, hf: fr.hf, flat: fr.flat, centroid: fr.centroid, crest: fr.crest, excess: fr.excess }; })
+  };
+}
+function capDrawSpectrogram(c){
+  var W = c.frames.length, H = 256;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  var x = cv.getContext('2d');
+  var img = x.createImageData(W, H);
+  var pal = [];
+  for (var pi = 0; pi < 256; pi++){ var col = palColor(pi / 255); var m = /rgb\((\d+),(\d+),(\d+)\)/.exec(col); pal.push([+m[1], +m[2], +m[3]]); }
+  for (var fx = 0; fx < W; fx++){
+    var spec = c.frames[fx].spectrum;
+    for (var b = 0; b < H; b++){
+      var mag = spec[b] || 0;
+      var db = 20 * Math.log10(mag + 1e-5);
+      var t = clamp((db + 75) / 60, 0, 1);
+      var rgb = pal[Math.round(t * 255)];
+      var y = H - 1 - b, o = (y * W + fx) * 4;
+      img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2]; img.data[o + 3] = 255;
+    }
+  }
+  x.putImageData(img, 0, 0);
+  return cv;
+}
+function capComposePicture(c){
+  var W = 980, H = 360, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  var x = cv.getContext('2d'); x.fillStyle = '#04060a'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.font = '700 20px sans-serif';
+  x.fillText(c.label + ' — ' + c.seconds + ' s', 18, 30);
+  x.fillStyle = 'rgba(255,255,255,0.7)'; x.font = '13px "IBM Plex Mono", monospace';
+  x.fillText(c.endedAt + '  |  mic: ' + c.micLabel + '  |  ' + c.frames.length + ' frames · ' + SR + ' Hz · FFT ' + N + ' · hop ' + HOP, 18, 54);
+  x.drawImage(c.canvas, 18, 68, W - 36, 250);
+  x.fillStyle = 'rgba(255,255,255,0.75)'; x.font = '12px sans-serif';
+  x.fillText('Time →  (' + c.seconds + ' s, older left, now right)   ·   Frequency: bottom 0 → top 12 kHz', 18, H - 16);
+  return cv;
+}
+function capDownload(name, blob){
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+}
+function capCopyPicture(c){
+  var cv = capComposePicture(c);
+  cv.toBlob(function(blob){
+    if (!blob){ capSetStatus('Could not make the picture.'); return; }
+    function fallback(){ capDownload('clicker-capture-' + c.kind + '.png', blob); capSetStatus(c.label + ' picture downloaded (clipboard copy was refused).'); }
+    try{
+      if (navigator.clipboard && window.ClipboardItem){
+        var item = {}; item['image/png'] = blob;
+        navigator.clipboard.write([new ClipboardItem(item)]).then(function(){ capSetStatus(c.label + ' picture copied — paste it into the chat.'); }).catch(fallback);
+      } else fallback();
+    }catch(e){ fallback(); }
+  }, 'image/png');
+}
+function capRenderCard(c){
+  var wrap = $('capResults'); if (!wrap) return;
+  var old = document.getElementById('capCard-' + c.kind); if (old) old.remove();
+  var card = document.createElement('div'); card.className = 'cap-card'; card.id = 'capCard-' + c.kind;
+  var title = document.createElement('div'); title.className = 'cap-title';
+  title.textContent = c.label + ' — ' + c.seconds + ' s · ' + c.frames.length + ' frames · ' + c.micLabel;
+  card.appendChild(title);
+  card.appendChild(c.canvas);
+  c.canvas.title = 'Click to expand / shrink';
+  c.canvas.addEventListener('click', function(){ card.classList.toggle('expanded'); });
+  var ctl = document.createElement('div'); ctl.className = 'cap-ctl';
+  function mkBtn(txt, fn){ var b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.addEventListener('click', fn); return b; }
+  ctl.appendChild(mkBtn('Copy picture', function(){ capCopyPicture(c); }));
+  ctl.appendChild(mkBtn('Save picture', function(){ capComposePicture(c).toBlob(function(b){ if (b) capDownload('clicker-capture-' + c.kind + '.png', b); }); }));
+  ctl.appendChild(mkBtn('Export data', function(){
+    var obj = capBuildExport(c);
+    var txt = JSON.stringify(obj);
+    try{ JSON.parse(txt); }catch(e){ capSetStatus('Export failed: ' + e.message); return; }
+    capDownload('clicker-capture-' + c.kind + '.json', new Blob([txt], { type: 'application/json' }));
+    capSetStatus(c.label + ' data exported (' + c.frames.length + ' frames).');
+  }));
+  card.appendChild(ctl);
+  wrap.appendChild(card);
+  var all = $('capExportAll'); if (all) all.disabled = !Object.keys(capCaptures).length;
+}
+function capFinish(){
+  var c = capActive; if (!c) return;
+  capActive = null;
+  window.__capFeed = null;
+  if (capStatusTimer){ clearInterval(capStatusTimer); capStatusTimer = null; }
+  c.endedAt = new Date().toISOString();
+  c.canvas = capDrawSpectrogram(c);
+  capCaptures[c.kind] = c;
+  ['capSilence', 'capPhrase', 'capClick'].forEach(function(id){ var b = $(id); if (b) b.disabled = false; });
+  capRenderCard(c);
+  capSetStatus(c.label + ' captured — ' + c.frames.length + ' frames.');
+}
+function capBegin(kind, label, seconds){
+  var targetFrames = Math.round(seconds * SR / HOP);
+  var c = { kind: kind, label: label, seconds: seconds, targetFrames: targetFrames, frames: [],
+            startedAt: new Date().toISOString(), endedAt: null,
+            micLabel: capMicLabel(), deviceId: (mode === 'mic' ? (currentMicId() || '') : ''), sourceMode: mode, canvas: null };
+  capActive = c;
+  window.__capFeed = function(f){
+    if (!capActive) return;
+    capActive.frames.push({
+      frame: frameNo, t: +(capActive.frames.length * HOP / SR).toFixed(4),
+      spectrum: lastSpec ? Array.from(lastSpec, function(v){ return +v.toFixed(6); }) : [],
+      rms: f.rms, rawPeak: (typeof rawPeakInst === 'number' ? rawPeakInst : null),
+      score: f.score, flux: f.flux, hf: f.hf, flat: f.flat, centroid: f.centroid, crest: f.crest, excess: f.excess
+    });
+    if (capActive.frames.length >= capActive.targetFrames) capFinish();
+  };
+  ['capSilence', 'capPhrase', 'capClick'].forEach(function(id){ var b = $(id); if (b) b.disabled = true; });
+  capSetStatus('Capturing ' + label + ' — ' + seconds + ' s…');
+  if (capStatusTimer) clearInterval(capStatusTimer);
+  capStatusTimer = setInterval(function(){
+    if (!capActive){ clearInterval(capStatusTimer); capStatusTimer = null; return; }
+    var left = Math.max(0, capActive.seconds - capActive.frames.length * HOP / SR);
+    capSetStatus('Capturing ' + capActive.label + ' — ' + left.toFixed(1) + ' s left…');
+  }, 200);
+  // Demo source: put the named situation into the window.
+  if (mode === 'demo'){
+    if (kind === 'phrase'){ injectVoice(); setTimeout(function(){ if (capActive === c) injectVoice(); }, 2600); }
+    if (kind === 'click'){ setTimeout(function(){ if (capActive === c) injectClick(); }, 1200); }
+  }
+}
+function startCapture(kind, label, seconds){
+  if (capActive){ capSetStatus('A capture is already running.'); return Promise.resolve(false); }
+  if (typeof wiz !== 'undefined' && wiz){ capSetStatus('Calibration in progress — capture unavailable.'); return Promise.resolve(false); }
+  if (typeof take !== 'undefined' && take && take.recording){ capSetStatus('A recording take is in progress — capture unavailable.'); return Promise.resolve(false); }
+  if (typeof listening !== 'undefined' && listening){ capSetStatus('Stop listening before capturing.'); return Promise.resolve(false); }
+  if (mode === 'mic' || mode === 'demo'){ capBegin(kind, label, seconds); return Promise.resolve(true); }
+  capSetStatus('Starting the microphone…');
+  return ensureMicrophoneAuto().then(function(chosen){
+    if (chosen && mode === 'mic'){ capBegin(kind, label, seconds); return true; }
+    capSetStatus('No microphone.');
+    return false;
+  });
+}
+$('capSilence').addEventListener('click', function(){ startCapture('silence', 'Silence', 5); });
+$('capPhrase').addEventListener('click', function(){ startCapture('phrase', 'Phrase', 5); });
+$('capClick').addEventListener('click', function(){ startCapture('click', 'Click', 3); });
+$('capExportAll').addEventListener('click', function(){
+  var list = Object.keys(capCaptures).map(function(k){ return capBuildExport(capCaptures[k]); });
+  if (!list.length) return;
+  var bundle = { kind: 'clicker-captures', version: 1, exportedAt: new Date().toISOString(), captures: list };
+  var txt = JSON.stringify(bundle);
+  try{ JSON.parse(txt); }catch(e){ capSetStatus('Export failed: ' + e.message); return; }
+  capDownload('clicker-captures-all.json', new Blob([txt], { type: 'application/json' }));
+  capSetStatus('Exported ' + list.length + ' capture(s).');
+});
+window.__captures = {
+  start: startCapture,
+  busy: function(){ return !!capActive; },
+  list: function(){ return Object.keys(capCaptures).map(function(k){ var c = capCaptures[k]; return { kind: c.kind, label: c.label, seconds: c.seconds, frameCount: c.frames.length, targetFrames: c.targetFrames, micLabel: c.micLabel, startedAt: c.startedAt, endedAt: c.endedAt, hasPicture: !!c.canvas }; }); },
+  getExport: function(kind){ return capCaptures[kind] ? capBuildExport(capCaptures[kind]) : null; },
+  getPicture: function(kind){ return capCaptures[kind] ? capComposePicture(capCaptures[kind]) : null; }
+};
 
 /* ---------- the learning diagram (wizard's own spectrogram) ---------- */
 function drawLearnDiagram(){
@@ -2982,16 +3211,16 @@ function diagBuildReport(){
   lines.push('Locked deviceId (user mode): '+((typeof micLockedId!=='undefined' && micLockedId) ? micLockedId : '(none)'));
   lines.push('No-signal warning for selected microphone: '+((typeof micNoSignalWarning!=='undefined' && micNoSignalWarning) ? 'YES — '+micSelectionWarning : 'no'));
   lines.push('Smoothed levels (EMA, linear): '+((typeof micSmoothed!=='undefined') ? Object.keys(micSmoothed).map(function(kk){return kk.slice(0,8)+'…='+fmt(micSmoothed[kk],4);}).join(', ') || '(none yet)' : '(unavailable)'));
-    lines.push('Automatic switching: none — the first selected microphone stays selected; background polling only updates availability (newly live devices become selectable, dead devices are marked).');
+    lines.push('Automatic switching: none — selection is written exactly twice in the code: the one-time initial pick (loudest non-zero device on the first scan) and the user\'s own selector change. No timer, hysteresis or dead-device replacement exists.');
   lines.push('');
-  lines.push('Background microphone polling');
+  lines.push('Microphone scan (one-time, Round V)');
   var pollResults = (typeof micPollLastResults !== 'undefined' && micPollLastResults) ? micPollLastResults : ((typeof micScanResults !== 'undefined' && micScanResults) ? micScanResults : null);
-  lines.push('Background polling active: '+((typeof micPollIsActive === 'function' && micPollIsActive()) ? 'yes' : 'no (page hidden, or timer not running)')+' · poll interval: '+((typeof MIC_POLL_INTERVAL_MS !== 'undefined' ? MIC_POLL_INTERVAL_MS : 2000)/1000)+' s · most recent poll: '+((typeof micPollLastAt !== 'undefined' && micPollLastAt) ? micPollLastAt.toString()+' ('+micPollLastAt.toISOString()+')' : 'none yet in this session (results below, if any, are from the most recent scan)'));
+  lines.push('Background polling: NONE (removed in Round V — no timer runs). Initial scan: '+((typeof micPollLastAt !== 'undefined' && micPollLastAt) ? micPollLastAt.toString()+' ('+micPollLastAt.toISOString()+')' : 'none yet in this session')+'. Later device changes only refresh dropdown annotations (signal / no signal); they never change the selection.');
   if(pollResults && pollResults.length){
-    lines.push('Per-device result at most recent poll/scan:');
+    lines.push('Per-device result at the initial scan:');
     pollResults.forEach(function(r){ lines.push('  - '+r.label+' | peak '+fmt(r.peak,3)+' | RMS '+fmt(r.rms,3)+' | '+(r.dead ? 'DEAD — no signal' : 'alive')); });
   } else {
-    lines.push('Per-device result at most recent poll/scan: none recorded yet.');
+    lines.push('Per-device result at the initial scan: none recorded yet.');
   }
   lines.push('');
   lines.push('Calibration summary');
