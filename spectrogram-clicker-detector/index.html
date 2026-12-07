@@ -154,8 +154,11 @@
   #wizGateMarker::after{content:''}
   #wizGateText{font-size:13.5px;color:var(--ink2);margin-top:16px}
   #wizProgressWrap{margin:10px 0 4px}
-  #wizProgressWrap .meter{height:10px}
+  #wizProgressWrap .meter{height:10px;position:relative}
   #wizProgressWrap .meter i{background:var(--teal)}
+  /* ===== Round Z: red click zone on the progress bar ===== */
+  #wizRedZone{position:absolute;top:0;bottom:0;left:25%;width:37.5%;background:color-mix(in srgb,var(--red) 62%,transparent);border-left:2px solid var(--red);border-right:2px solid var(--red);box-sizing:border-box;z-index:2;pointer-events:none}
+  #wizRedHint{font-size:14px;color:var(--ink2);margin-top:8px;text-align:center}
   /* ===== Round D: diagnostics ===== */
   .diag{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
   .diag h2{font-size:17px;margin:0 0 4px}
@@ -253,7 +256,7 @@
     <div id="wizInstr">Listening…</div>
     <div id="wizPhrase" hidden></div>
     <div id="wizNote"></div>
-    <div id="wizProgressWrap" hidden><div class="meter"><i id="wizProgressFill"></i></div><div id="wizProgressText" hidden></div></div>
+    <div id="wizProgressWrap" hidden><div class="meter"><i id="wizProgressFill"></i><span id="wizRedZone" hidden aria-hidden="true"></span></div><div id="wizRedHint" hidden>Keep talking. Click when the bar is in the red.</div><div id="wizProgressText" hidden></div></div>
     <div id="wizLive"><div class="meter"><i id="wizLiveFill"></i><span id="wizGateMarker" aria-hidden="true"></span></div><div id="wizGateText" hidden></div><span id="wizLiveText" hidden></span></div>
     <div id="wizSep"></div>
     <canvas id="wizSpec" width="900" height="220"></canvas>
@@ -2730,7 +2733,30 @@ function wizProgressSet(fracRemaining, label){
   // the bar starts full and drains. No caption, no numbers.
   var f = $('wizProgressFill'); if (f) f.style.width = (clamp(fracRemaining, 0, 1) * 100) + '%';
 }
-function wizProgressHide(){ wizBarStop(); var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = true; }
+function wizProgressHide(){ wizBarStop(); wizRedHide(); var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = true; }
+/* Round Z: the red zone is part of the progress bar's track in click
+   rounds, visible from the round's first moment. The bar drains
+   (fill width = fraction REMAINING), so an elapsed window of
+   CLICK_ZONE_START_MS–CLICK_ZONE_END_MS in a TALK_ROUND_MS round maps
+   to fill-edge positions 1-END/D .. 1-START/D: for 3–6 s of 8 s that
+   is left 25%, width 37.5% of the track. The hint carries the one
+   instruction line; it may stand on click rounds in small text. */
+function wizRedZoneShow(){
+  var z = $('wizRedZone');
+  if (z){
+    var g = redZoneGeometry();
+    z.style.left = g.leftPct + '%'; z.style.width = g.widthPct + '%';
+    z.hidden = false; z.style.display = 'block';
+  }
+  var h = $('wizRedHint'); if (h) h.hidden = false;
+}
+function wizRedHintShow(){
+  var h = $('wizRedHint'); if (h) h.hidden = false;
+}
+function wizRedHide(){
+  var z = $('wizRedZone'); if (z){ z.hidden = true; z.style.display = 'none'; }
+  var h = $('wizRedHint'); if (h) h.hidden = true;
+}
 /* Draining progress bar, driven by requestAnimationFrame against a
    wall-clock start timestamp — never by audio frame counts — so it
    drains in real time even if audio processing hiccups. The drain is
@@ -2886,7 +2912,12 @@ function finishWizard(run){
   calTalkingBgSpec = wiz.talkingBgSpec ? wiz.talkingBgSpec.slice() : null;
   try{ diagClickBufferedPatch = wiz.clickBufferedPatch ? Array.from(wiz.clickBufferedPatch) : diagClickBufferedPatch; }catch(e){}
   diagCalSummary = { rounds: wiz.rounds, completed: true,
-    stopReason: _excellent ? ('stopped after ' + wiz.rounds + ' round(s) because separation was excellent (weakest click above the non-click p95 by more than 0.15 and above 0.50)') : ('ran ' + wiz.rounds + ' round(s) — maximum rounds or the secondary separation rule ended calibration'),
+    stopReason: wiz.calReady ? ('stopped after ' + wiz.rounds + ' round(s): two in-talk clicks captured in the red zone with consistent pair intervals [' + obsIntervals.map(function(v){ return (v === null || v === undefined) ? 'none' : fmt(v, 1); }).join(', ') + '] ms (Round Z two-click rule)') : (wiz.shortfall ? ('completed with a shortfall after ' + (wiz.clickAttempts || 0) + ' click attempt(s): ' + wiz.shortfall) : ('ran ' + wiz.rounds + ' round(s)')),
+    requiredClicks: REQUIRED_TALK_CLICKS,
+    clickAttempts: wiz.clickAttempts || 0,
+    clickIntervalsMs: obsIntervals.slice(),
+    shortfall: wiz.shortfall || null,
+    redZone: { startMs: CLICK_ZONE_START_MS, endMs: CLICK_ZONE_END_MS, roundMs: TALK_ROUND_MS },
     bgP95: p95of(wiz.bgScores), speechP95: p95of(wiz.speechScores), nonP95: nonP95, clickP10: clickP10,
     bgPeakLevel: wiz.bgPeakLevel || 0, voicePeakLevel: wiz.voicePeakLevel || 0,
     clickGate: wiz.clickGate ? { gateLinear: wiz.clickGate.gateLinear, gateDb: wiz.clickGate.gateDb, bgLevel: wiz.clickGate.bgLevel, bgDb: wiz.clickGate.bgDb, voiceLevel: wiz.clickGate.voiceLevel, voiceDb: wiz.clickGate.voiceDb } : null,
@@ -2931,7 +2962,7 @@ function finishWizard(run){
    threshold. (2) TALKING ROUNDS: the user reads an engineered
    phrase and keeps repeating it. Every round is time-boxed: a
    draining progress bar runs over the round's set duration
-   (TALK_ROUND_MS, 10 s) and the round ends when it empties.
+   (TALK_ROUND_MS, 8 s) and the round ends when it empties.
    Talk-only rounds collect the NEGATIVE distribution under talking
    (and may end early on ~6 s of detected speech). Talk+click rounds
    show "Click the clicker." at a set point 3 s into the round,
@@ -2941,9 +2972,10 @@ function finishWizard(run){
    templates, pair interval (Round W 40–800 ms measurement) and
    spectra come from that in-talk capture. A round that captures no
    click simply proceeds. Rounds alternate talk-only / talk+click,
-   round 1 talk-only, until at least 3 in-talk clicks with a
+   round 1 talk-only, until TWO in-talk clicks in the red zone
    consistent pair interval meet the separation rule — hard maximum
-   6 talk+click rounds. The threshold is the existing automatic rule
+   with agreeing pair intervals (Round Z; max 4 click attempts).
+   The threshold is the existing automatic rule
    applied to the TALKING negatives and the in-talk clicks.
    ================================================================ */
 /* Set durations — named constants, easy to adjust.
@@ -2957,13 +2989,17 @@ function finishWizard(run){
    a talk-only round MAY end early once this much detected speech has
    been collected — 10 s is a cap, not a sentence. */
 var AMBIENT_MS = 4000,
-    TALK_ROUND_MS = 10000,
+    TALK_ROUND_MS = 8000,
+    CLICK_ZONE_START_MS = 3000,
+    CLICK_ZONE_END_MS = 6000,
     TALK_CLICK_PROMPT_MS = 3000,
     TALK_CLICK_TAIL_MS = 2000,
     TALK_ONLY_SPEECH_MS = 6000,
     TALK_POST_CLICK_SPEECH_MS = 2000,
     TALK_CLICK_ONSET_SCORE = 0.50,
-    MAX_TALK_CLICK_ROUNDS = 6,
+    REQUIRED_TALK_CLICKS = 2,
+    MAX_CLICK_ATTEMPTS = 4,
+    MAX_TALK_CLICK_ROUNDS = 4,
     SPEECH_MARGIN_DB = 6;
 /* Speech detection — RELATIVE to the ambient floor measured in this
    wizard's own first step, never an absolute level. (The previous
@@ -3048,23 +3084,91 @@ function simulateTalkRound(opts){
     prevBar = bar;
     var sp = !!speechAt(t);
     if (sp){ if (phase === 'post') postSpeechMs += 55; else speechMs += 55; }
-    if (phase === 'prompt' && !captured && clickAt !== null && promptAtMs !== null && clickAt >= promptAtMs && t >= clickAt + 900){ captured = true; capturedAtMs = t; }
+    /* Round Z: a click counts only inside the red zone (3–6 s). A
+       click at 1 s (before the zone) or after 6 s never captures,
+       however clear it is; an in-zone click captures once its pair
+       assembly (~900 ms) completes, even past the zone's end. */
+    if (phase === 'prompt' && !captured && clickAt !== null && promptAtMs !== null && clickInZone(clickAt) && t >= clickAt + 900){ captured = true; capturedAtMs = t; }
     var dec = talkRoundDecision({ phase: phase, elapsed: t, speechMs: speechMs, postSpeechMs: postSpeechMs, postStartElapsed: postStartElapsed, captured: captured });
     if (dec.prompt && phase === 'pre'){ phase = 'prompt'; promptAtMs = t; continue; }
     if (dec.phase === 'post' && phase === 'prompt'){ phase = 'post'; postStartElapsed = t; continue; }
     if (dec.done){ endedBy = dec.endedBy; endedAtMs = t; break; }
   }
-  return { wantClick: wantClick, promptShown: promptAtMs !== null, promptAtMs: promptAtMs, captured: captured, capturedAtMs: capturedAtMs, clicksCaptured: captured ? 1 : 0, speechMs: Math.round(speechMs), endedBy: endedBy, endedAtMs: endedAtMs, barMonotonic: barMonotonic, barEndsAtMs: TALK_ROUND_MS };
+  return { wantClick: wantClick, promptShown: promptAtMs !== null, promptAtMs: promptAtMs, captured: captured, capturedAtMs: capturedAtMs, clicksCaptured: captured ? 1 : 0, clickAtMs: clickAt, clickInZone: (clickAt === null ? null : clickInZone(clickAt)), zoneStartMs: CLICK_ZONE_START_MS, zoneEndMs: CLICK_ZONE_END_MS, speechMs: Math.round(speechMs), endedBy: endedBy, endedAtMs: endedAtMs, barMonotonic: barMonotonic, barEndsAtMs: TALK_ROUND_MS };
+}
+/* Round Z sequence simulation: run one simulated talk+click round
+   per attempt entry ({clickAtMs, intervalMs} or null for an empty
+   zone), applying the two-click stop rule after each capture, up to
+   MAX_CLICK_ATTEMPTS attempts. */
+function simulateClickSequence(attempts){
+  var list = attempts || [], intervals = [], capturedCount = 0, rounds = [], ready = false, used = 0;
+  for (var i = 0; i < list.length && used < MAX_CLICK_ATTEMPTS; i++){
+    used++;
+    var a = list[i];
+    var r = simulateTalkRound({ wantClick: true, clickAtMs: (a && typeof a.clickAtMs === 'number') ? a.clickAtMs : null });
+    if (r.captured){ capturedCount++; intervals.push(a && typeof a.intervalMs === 'number' ? a.intervalMs : null); }
+    rounds.push(r);
+    var chk = calibrationReady(capturedCount, intervals);
+    if (chk.ready){ ready = true; break; }
+  }
+  var chk2 = calibrationReady(capturedCount, intervals);
+  return { attempts: used, clicksCaptured: capturedCount, intervals: intervals, ready: ready, needThird: chk2.needThird, shortfall: ready ? null : (capturedCount < REQUIRED_TALK_CLICKS ? ('only ' + capturedCount + ' of ' + REQUIRED_TALK_CLICKS + ' required clicks captured') : 'pair intervals disagree'), rounds: rounds };
 }
 function thresholdFromDistributions(talkingScores, clickPeaks){
   var talkingP95 = p95of(talkingScores || []);
   var clickP10 = p10of((clickPeaks && clickPeaks.length) ? clickPeaks : [0.9]);
   return { talkingP95: talkingP95, nonP95: talkingP95, clickP10: clickP10, threshold: clamp((talkingP95 + clickP10) / 2, 0.30, 0.90) };
 }
+/* Round Z: red-zone geometry + the two-click stop rule.
+   The bar drains (fill = fraction remaining), so the elapsed red
+   window CLICK_ZONE_START_MS–CLICK_ZONE_END_MS of a TALK_ROUND_MS
+   round maps to track positions left = (1 - END/D), width =
+   (END-START)/D — 25% and 37.5% for 3–6 s of 8 s. A click counts
+   for its round only when its onset falls inside the zone. */
+function redZoneGeometry(){
+  return { startMs: CLICK_ZONE_START_MS, endMs: CLICK_ZONE_END_MS, roundMs: TALK_ROUND_MS,
+           leftPct: (1 - CLICK_ZONE_END_MS / TALK_ROUND_MS) * 100,
+           widthPct: ((CLICK_ZONE_END_MS - CLICK_ZONE_START_MS) / TALK_ROUND_MS) * 100,
+           remainingLo: 1 - CLICK_ZONE_END_MS / TALK_ROUND_MS,
+           remainingHi: 1 - CLICK_ZONE_START_MS / TALK_ROUND_MS };
+}
+function clickInZone(elapsedMs){
+  return typeof elapsedMs === 'number' && isFinite(elapsedMs) && elapsedMs >= CLICK_ZONE_START_MS && elapsedMs <= CLICK_ZONE_END_MS;
+}
+/* Do the measured pair intervals agree well enough to trust the
+   measurement? Two intervals agree when they differ by no more than
+   max(40 ms, 30% of their mean) — a wild disagreement (e.g. 60 ms
+   vs 300 ms) fails and a third click round is taken. All-null
+   intervals agree (a consistently single-sound clicker); a mix of
+   paired and single-sound observations does not. With three or
+   more, the spread (sd) must sit within max(25 ms, 20% of mean). */
+function talkIntervalsAgree(intervals){
+  var list = intervals || [];
+  if (list.length < 2) return false;
+  var nums = list.filter(function(v){ return typeof v === 'number' && isFinite(v) && v > 0; });
+  if (!nums.length) return true;
+  if (nums.length < list.length) return false;
+  if (nums.length === 2){
+    var mean2 = (nums[0] + nums[1]) / 2;
+    return Math.abs(nums[0] - nums[1]) <= Math.max(40, 0.30 * mean2);
+  }
+  var s = statMS(nums);
+  return s.sd <= Math.max(25, 0.20 * s.mean);
+}
 function pairConsistent(intervals){
-  var d = pairDecisionFromIntervals(intervals || []);
-  if (d.singleSound || d.count < 3) return false;
-  return d.sd <= Math.max(12, 0.12 * d.mean);
+  return talkIntervalsAgree(intervals || []);
+}
+/* Round Z stop rule: calibration is ready once REQUIRED_TALK_CLICKS
+   (two) in-talk clicks are captured AND their pair intervals agree.
+   Two captures with wildly disagreeing intervals need a third;
+   attempts are capped at MAX_CLICK_ATTEMPTS, after which the
+   calibration completes with what it has (shortfall recorded). */
+function calibrationReady(clickCount, intervals){
+  var enough = clickCount >= REQUIRED_TALK_CLICKS;
+  var agree = enough ? talkIntervalsAgree(intervals || []) : false;
+  return { ready: enough && agree, enoughClicks: enough, intervalsAgree: agree,
+           needMoreClicks: !enough, needThird: enough && !agree,
+           required: REQUIRED_TALK_CLICKS, maxAttempts: MAX_CLICK_ATTEMPTS };
 }
 function findTalkClickOnset(entries){
   if (!entries || !entries.length) return -1;
@@ -3105,11 +3209,16 @@ window.__roundYLogic = {
   speechMarginsDb: speechMarginsDb,
   talkRoundDecision: talkRoundDecision,
   simulateTalkRound: simulateTalkRound,
-  constants: { ambientMs: AMBIENT_MS, talkRoundMs: TALK_ROUND_MS, clickPromptMs: TALK_CLICK_PROMPT_MS, clickTailMs: TALK_CLICK_TAIL_MS, talkOnlySpeechMs: TALK_ONLY_SPEECH_MS, postClickSpeechMs: TALK_POST_CLICK_SPEECH_MS, onsetScore: TALK_CLICK_ONSET_SCORE, maxTalkClickRounds: MAX_TALK_CLICK_ROUNDS, speechMarginDb: SPEECH_MARGIN_DB }
+  clickInZone: clickInZone,
+  redZoneGeometry: redZoneGeometry,
+  talkIntervalsAgree: talkIntervalsAgree,
+  calibrationReady: calibrationReady,
+  simulateClickSequence: simulateClickSequence,
+  constants: { ambientMs: AMBIENT_MS, talkRoundMs: TALK_ROUND_MS, clickPromptMs: TALK_CLICK_PROMPT_MS, clickTailMs: TALK_CLICK_TAIL_MS, talkOnlySpeechMs: TALK_ONLY_SPEECH_MS, postClickSpeechMs: TALK_POST_CLICK_SPEECH_MS, onsetScore: TALK_CLICK_ONSET_SCORE, maxTalkClickRounds: MAX_TALK_CLICK_ROUNDS, speechMarginDb: SPEECH_MARGIN_DB, clickZoneStartMs: CLICK_ZONE_START_MS, clickZoneEndMs: CLICK_ZONE_END_MS, requiredTalkClicks: REQUIRED_TALK_CLICKS, maxClickAttempts: MAX_CLICK_ATTEMPTS }
 };
 function wizTalkRound(run, roundType, roundNo, phrase){
   /* One reading round, time-boxed by its draining bar
-     (TALK_ROUND_MS = 10 s). The phrase stays on screen the whole
+     (TALK_ROUND_MS = 8 s). The phrase stays on screen the whole
      round; the round ends when the bar empties, whether or not the
      user finished the phrase — nothing suggests they must finish.
      Talk-only: everything heard during detected speech is a negative
@@ -3134,11 +3243,17 @@ function wizTalkRound(run, roundType, roundNo, phrase){
     wizUI(2, 'Say:', '', phrase);
     wizGateHide();
     wizBarStart(TALK_ROUND_MS, run);
+    /* Round Z: in a click round the red zone (and the one instruction
+       line) is on the bar from the round's first moment — the user
+       watches the bar approach it while talking, instead of reacting
+       to text that appears at 3 s. Talk-only rounds show neither. */
+    if (wantClick) wizRedZoneShow(); else wizRedHide();
     var t0 = performance.now();
     var speechMs = 0, postSpeechMs = 0, phase = wantClick ? 'pre' : 'only';
     var promptFrameNo = null, promptElapsed = null, searchFromNo = null;
     var onsetNo = null, assembleAtFrame = null, assembled = false;
     var captured = false, postStartElapsed = null;
+    var capturedInZone = null, capturedElapsed = null, outOfZoneElapsed = null;
     var speechTimes = [], maxPeak = 0, lastVoiceInjectAt = 0, demoClickScheduled = false;
     var negBefore = wiz.speechScores.length;
     try{ rawPeakHold = 0; }catch(e){}
@@ -3190,7 +3305,10 @@ function wizTalkRound(run, roundType, roundNo, phrase){
       if (phase === 'prompt'){
         var entries = [];
         for (var hi = 0; hi < hist.length; hi++) if (hist[hi].no >= (searchFromNo || 0)) entries.push(hist[hi]);
-        if (onsetNo === null){
+        if (onsetNo === null && elapsed <= CLICK_ZONE_END_MS + 950){
+          /* New onsets are only sought while an in-zone onset could
+             still be assembling (zone end + the ~900 ms assembly lag);
+             the zone test itself is applied at assembly, above. */
           var oi = findTalkClickOnset(entries);
           if (oi >= 0){ onsetNo = entries[oi].no; assembleAtFrame = onsetNo + Math.ceil(900 / HOPMS); }
         }
@@ -3200,23 +3318,36 @@ function wizTalkRound(run, roundType, roundNo, phrase){
           var caps = got.caps, analysis = got.analysis || null;
           var interval = (analysis && analysis.secondIdx !== null && analysis.secondIdx !== undefined) ? analysis.intervalMs : null;
           var peakScore = (caps && caps.length) ? Math.max.apply(null, caps.map(function(c){ return c.score; })) : 0;
-          if (caps && caps.length && (interval !== null || peakScore >= 0.55)){
+          /* Round Z: the press counts only if its onset fell inside
+             the red zone (3–6 s into the round). The assembly itself
+             runs ~900 ms after the onset, so an in-zone click near
+             6 s is still captured past the zone's end (and the round's
+             tail covers a ring running past the round) — but an onset
+             before 3 s or after 6 s never counts for this round. */
+          var onsetElapsed0 = (promptElapsed || 0) + Math.max(0, onsetNo - (promptFrameNo || onsetNo)) * HOPMS;
+          var inZone0 = clickInZone(onsetElapsed0);
+          if (caps && caps.length && inZone0 && (interval !== null || peakScore >= 0.55)){
             caps.forEach(function(c){ wiz.clickCands.push(c); });
             wiz.clickPeaks.push(peakScore);
             wiz.clickPatch = caps[0].patchRaw;
             if (got.buffered){ wiz.clickBufferedPatch = got.buffered.patchRaw; wiz.clickBufferedInfo = { frames: got.buffered.frames, preMs: got.buffered.preMs, postMs: got.buffered.postMs }; }
-            var onsetElapsed = (promptElapsed || 0) + Math.max(0, onsetNo - (promptFrameNo || onsetNo)) * HOPMS;
+            var onsetElapsed = onsetElapsed0;
+            capturedInZone = true; capturedElapsed = Math.round(onsetElapsed);
             var speechAround = speechTimes.some(function(t){ return Math.abs(t - onsetElapsed) <= 1000; });
-            var rec = { round: roundNo, type: 'talk+click', intervalMs: interval, speechAround: speechAround, firstFrame: analysis ? analysis.firstIdx : null, secondFrame: analysis ? (analysis.secondIdx !== undefined ? analysis.secondIdx : null) : null, c1: analysis ? (analysis.c1 || null) : null, c2: analysis ? (analysis.c2 || null) : null };
+            var rec = { round: roundNo, type: 'talk+click', intervalMs: interval, speechAround: speechAround, clickElapsedMs: Math.round(onsetElapsed), clickInRedZone: true, zoneStartMs: CLICK_ZONE_START_MS, zoneEndMs: CLICK_ZONE_END_MS, firstFrame: analysis ? analysis.firstIdx : null, secondFrame: analysis ? (analysis.secondIdx !== undefined ? analysis.secondIdx : null) : null, c1: analysis ? (analysis.c1 || null) : null, c2: analysis ? (analysis.c2 || null) : null };
             wiz.clickRecords.push(rec);
-            wiz.pairObservations.push({ round: roundNo, type: 'talk+click', intervalMs: interval, firstFrame: rec.firstFrame, secondFrame: rec.secondFrame, secondTimeInPatchMs: (analysis && analysis.secondIdx !== null && analysis.secondIdx !== undefined) ? analysis.secondIdx * HOPMS : null, firstTimeInPatchMs: analysis ? analysis.firstIdx * HOPMS : null, c1: rec.c1, c2: rec.c2, searchMinMs: PAIR_SEARCH_MIN_MS, searchMaxMs: PAIR_SEARCH_MAX_MS, speechAround: speechAround });
+            wiz.pairObservations.push({ round: roundNo, type: 'talk+click', intervalMs: interval, firstFrame: rec.firstFrame, secondFrame: rec.secondFrame, secondTimeInPatchMs: (analysis && analysis.secondIdx !== null && analysis.secondIdx !== undefined) ? analysis.secondIdx * HOPMS : null, firstTimeInPatchMs: analysis ? analysis.firstIdx * HOPMS : null, c1: rec.c1, c2: rec.c2, searchMinMs: PAIR_SEARCH_MIN_MS, searchMaxMs: PAIR_SEARCH_MAX_MS, speechAround: speechAround, clickElapsedMs: Math.round(onsetElapsed), clickInRedZone: true });
             captured = true; phase = 'post'; postSpeechMs = 0; postStartElapsed = elapsed;
             wizUI(2, 'Say:', '', phrase);
             drawLearnDiagram();
           } else {
-            /* A click-like onset that did not assemble into a press
-               (e.g. a plosive in the phrase): move the search start
-               past it and keep listening until the round's deadline. */
+            /* Not counted for this round: either a click-like onset
+               that did not assemble into a press (e.g. a plosive in
+               the phrase), or a real press whose onset fell OUTSIDE
+               the red zone (Round Z — remembered for the round log).
+               Move the search start past it and keep listening until
+               the round's deadline. */
+            if (caps && caps.length && !inZone0 && outOfZoneElapsed === null) outOfZoneElapsed = Math.round(onsetElapsed0);
             searchFromNo = onsetNo + 5; onsetNo = null; assembled = false;
           }
         }
@@ -3224,7 +3355,7 @@ function wizTalkRound(run, roundType, roundNo, phrase){
           var decP = talkRoundDecision({ phase: 'prompt', elapsed: elapsed, speechMs: speechMs, postSpeechMs: postSpeechMs, postStartElapsed: postStartElapsed, captured: captured });
           if (decP.done){
             refreshOperatingBg();
-            finishRound({ type: 'talk+click', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 0, endedBy: decP.endedBy, durationMs: Math.round(elapsed) });
+            finishRound({ type: 'talk+click', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 0, intervalMs: null, clickInRedZone: (outOfZoneElapsed !== null ? false : null), clickElapsedMs: outOfZoneElapsed, zoneStartMs: CLICK_ZONE_START_MS, zoneEndMs: CLICK_ZONE_END_MS, endedBy: decP.endedBy, durationMs: Math.round(elapsed) });
             return;
           }
         }
@@ -3234,7 +3365,7 @@ function wizTalkRound(run, roundType, roundNo, phrase){
         if (dec2.done){
           refreshOperatingBg();
           var lastRec = wiz.clickRecords.length ? wiz.clickRecords[wiz.clickRecords.length - 1] : null;
-          finishRound({ type: 'talk+click', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs + postSpeechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 1, intervalMs: lastRec ? lastRec.intervalMs : null, speechAround: lastRec ? !!lastRec.speechAround : false, endedBy: dec2.endedBy, durationMs: Math.round(elapsed) });
+          finishRound({ type: 'talk+click', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs + postSpeechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 1, intervalMs: lastRec ? lastRec.intervalMs : null, clickInRedZone: capturedInZone, clickElapsedMs: capturedElapsed, zoneStartMs: CLICK_ZONE_START_MS, zoneEndMs: CLICK_ZONE_END_MS, speechAround: lastRec ? !!lastRec.speechAround : false, endedBy: dec2.endedBy, durationMs: Math.round(elapsed) });
           return;
         }
       }
@@ -3253,6 +3384,10 @@ async function runWizard(run){
   }
   if (wiz.isDemo && mode === 'off') setMode('demo');
   wizUI(1, 'Listening…', '', null);
+  /* Round Z: the one instruction line is shown once here, at the
+     start of the calibration; it also stands on click rounds in
+     small text (wizRedZoneShow). No other instruction is added. */
+  wizRedHintShow();
   $('wizSep').textContent = '';
   // Step 1 — AMBIENT (Round Y): ~4 s of the room as it is. Its only
   // products are the per-bin noise floor (whitening floor + ratio
@@ -3275,13 +3410,19 @@ async function runWizard(run){
   try{ if (wiz.floorSpec) diagBgSpec = wiz.floorSpec.slice(0,256); var _bgp = buildPatchFromHist(); if (_bgp) diagBgPatch = Array.from(_bgp); }catch(e){}
   wiz.roundLog.push({ type: 'ambient', round: 0, speechMs: 0, negativeSamples: 0, clicksCaptured: 0, note: 'noise floor only — not used for threshold' });
   drawLearnDiagram();
-  // Step 2 — TALKING ROUNDS (Round Y): round 1 talk-only, then
-  // alternating talk+click / talk-only. Stop when at least 3 in-talk
-  // clicks have a consistent pair interval AND the separation rule
-  // (against the talking negatives) is met; hard maximum 6
-  // talk+click rounds.
+  // Step 2 — TALKING ROUNDS (Round Y, stop rule Round Z): round 1
+  // talk-only, then alternating talk+click / talk-only. Stop when
+  // TWO in-talk clicks have been captured in the red zone and their
+  // pair intervals agree (calibrationReady) — do it twice, to verify
+  // the measurement is robust. Two captures whose intervals disagree
+  // wildly take a third click round. A click round whose red zone
+  // passes empty is followed by another attempt, up to
+  // MAX_CLICK_ATTEMPTS (4) click rounds in total; after that the
+  // calibration completes with what it has and the shortfall is
+  // recorded in the diagnostics (wiz.shortfall).
   var phraseIx = 0, talkClickRounds = 0, talkRoundNo = 0;
-  while (talkClickRounds < MAX_TALK_CLICK_ROUNDS){
+  wiz.clickAttempts = 0; wiz.calReady = false; wiz.shortfall = null;
+  while (talkClickRounds < MAX_CLICK_ATTEMPTS){
     if (run !== wizRun || !wiz) return;
     if (!wizSourceOK()){ setMainStatus('Calibration stopped.'); return; }
     talkRoundNo++; wiz.rounds = talkRoundNo;
@@ -3289,7 +3430,7 @@ async function runWizard(run){
     var okOnly = await wizTalkRound(run, 'talk-only', talkRoundNo, phraseOnly);
     if (run !== wizRun || !wiz) return;
     if (!okOnly){ setMainStatus('Calibration stopped.'); return; }
-    talkClickRounds++; talkRoundNo++; wiz.rounds = talkRoundNo;
+    talkClickRounds++; wiz.clickAttempts = talkClickRounds; talkRoundNo++; wiz.rounds = talkRoundNo;
     if (!wizSourceOK()){ setMainStatus('Calibration stopped.'); return; }
     var phraseClick = PHRASES[phraseIx % PHRASES.length]; phraseIx++;
     var okClick = await wizTalkRound(run, 'talk+click', talkRoundNo, phraseClick);
@@ -3297,7 +3438,14 @@ async function runWizard(run){
     if (!okClick){ setMainStatus('Calibration stopped.'); return; }
     drawLearnDiagram();
     $('wizSep').textContent = '';
-    if (wiz.clickPeaks.length >= 3 && pairConsistent(wiz.pairObservations.map(function(o){ return o.intervalMs; })) && separationExcellent()) break;
+    var chkNow = calibrationReady(wiz.clickPeaks.length, wiz.pairObservations.map(function(o){ return o.intervalMs; }));
+    if (chkNow.ready){ wiz.calReady = true; break; }
+  }
+  if (wiz && !wiz.calReady){
+    var intsNow = wiz.pairObservations.map(function(o){ return o.intervalMs; });
+    wiz.shortfall = wiz.clickPeaks.length < REQUIRED_TALK_CLICKS
+      ? ('only ' + wiz.clickPeaks.length + ' of ' + REQUIRED_TALK_CLICKS + ' required in-talk clicks captured in ' + talkClickRounds + ' click attempt(s)')
+      : ('pair intervals disagree after ' + talkClickRounds + ' click attempt(s): [' + intsNow.map(function(v){ return (v === null || v === undefined) ? 'none' : fmt(v, 1); }).join(', ') + '] ms');
   }
   finishWizard(run);
 }
@@ -3904,6 +4052,8 @@ function diagBuildReport(){
     lines.push('Calibration conditions (Round Y): ' + ((s && s.conditions) ? s.conditions : ((activeCal && activeCal.conditions) ? activeCal.conditions : 'silence (legacy v1 — no conditions field; silence-based)')));
     if (s && s.roundLog && s.roundLog.length){ lines.push('Per-round types (Round Y):'); s.roundLog.forEach(function(r){ lines.push('  - ' + (r.type === 'ambient' ? 'ambient' : ('round ' + r.round)) + ': ' + r.type + (r.type !== 'ambient' ? ' · speech ' + (Math.round((r.speechMs || 0) / 100) / 10) + ' s · negative samples ' + (r.negativeSamples || 0) + ' · clicks captured ' + (r.clicksCaptured || 0) + (r.endedBy ? ' · ended: ' + r.endedBy : '') + (r.durationMs ? ' · round ' + (Math.round(r.durationMs / 100) / 10) + ' s' : '') : ' · noise floor only — not used for threshold')); }); }
     if (s && s.clickRecords && s.clickRecords.length){ lines.push('In-talk clicks (Round Y):'); s.clickRecords.forEach(function(cr, ix){ lines.push('  - Click ' + (ix + 1) + ' (round ' + cr.round + '): pair interval ' + ((cr.intervalMs === null || cr.intervalMs === undefined) ? 'none — single-sound observation' : fmt(cr.intervalMs, 1) + ' ms') + ' · speech present within ±1 s: ' + (cr.speechAround ? 'YES' : 'no')); }); }
+    if (s && s.roundLog && s.roundLog.length){ var czRounds = s.roundLog.filter(function(r){ return r.type === 'talk+click'; }); if (czRounds.length){ lines.push('Red-zone click rounds (Round Z — red zone ' + (((s.redZone && s.redZone.startMs) || 3000) / 1000) + '–' + (((s.redZone && s.redZone.endMs) || 6000) / 1000) + ' s of each ' + (((s.redZone && s.redZone.roundMs) || 8000) / 1000) + ' s round):'); czRounds.forEach(function(r){ lines.push('  - Round ' + r.round + ': ' + ((r.clicksCaptured || 0) > 0 ? ('click captured IN the red zone at ' + (r.clickElapsedMs !== null && r.clickElapsedMs !== undefined ? fmt(r.clickElapsedMs / 1000, 2) + ' s' : '—') + ' · pair interval ' + ((r.intervalMs === null || r.intervalMs === undefined) ? 'none — single-sound observation' : fmt(r.intervalMs, 1) + ' ms')) : (r.clickInRedZone === false ? ('a click was heard OUTSIDE the red zone at ' + (r.clickElapsedMs !== null && r.clickElapsedMs !== undefined ? fmt(r.clickElapsedMs / 1000, 2) + ' s' : '—') + ' — not counted') : 'red zone passed with no click captured'))); }); } }
+    if (s && (s.requiredClicks || s.clickIntervalsMs)){ lines.push('Two-click verification (Round Z): required clicks ' + (s.requiredClicks || 2) + ' · click attempts ' + (s.clickAttempts || 0) + ' of 4 · measured pair intervals [' + ((s.clickIntervalsMs || []).map(function(v){ return (v === null || v === undefined) ? 'none' : fmt(v, 1); }).join(', ') || 'none') + '] ms' + (s.shortfall ? ' · SHORTFALL: ' + s.shortfall : ' · two consistent clicks captured')); }
     lines.push('Threshold distributions (Round Y): talking non-click p95 ' + (s ? fmt((s.talkingNonP95 !== undefined && s.talkingNonP95 !== null) ? s.talkingNonP95 : s.nonP95, 3) : '—') + ' (USED for the threshold) · ambient p95 ' + (s ? fmt(s.ambientP95 || 0, 3) : '—') + ' (noise floor only, NOT used) · click p10 ' + (s ? fmt(s.clickP10, 3) : '—'));
     lines.push('Monitoring whitening background (Round Y): ' + (((s && s.conditions === 'talking') || (activeCal && activeCal.conditions === 'talking')) ? 'TALKING spectrum — per-bin whitening denominators are max(talking level, ambient floor), so no bin is whitened against near-zero.' : 'Wasm slow background (this calibration predates the Round Y talking calibration).'));
     lines.push('Pair interval: mean '+(pairSig? fmt(pairSig.dtMean,1):'—')+' ms, standard deviation '+(pairSig? fmt(pairSig.dtSd,1):'—')+' ms, window '+ (pairSig? fmt(pairSig.winLo,1)+'–'+fmt(pairSig.winHi,1):'—')+' ms');
