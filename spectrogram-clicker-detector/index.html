@@ -236,6 +236,7 @@
         <div class="small">clicks detected</div>
       </div>
     </div>
+    <p class="small" style="margin-top:12px">Counting follows PROFILE v2: a press counts only as a pair of click sounds 110–230 ms apart whose first sound carries the click's high-band signature and whose surroundings are quiet. This profile counts presses in quiet surroundings. Presses during continuous speech are not counted — in the reference session, speech transients matched every per-sound feature of the click, and only the quiet surroundings separated them.</p>
     <div class="file-row">
       <button id="btnSaveCal" type="button">Save calibration as a file</button>
       <button id="btnLoadCal" type="button">Load calibration from a file</button>
@@ -288,7 +289,7 @@
     <!-- ===== Round D: Diagnostics — feedback for Muse ===== -->
     <div class="diag" aria-label="Diagnostics">
       <h2>Diagnostics — send feedback to Muse</h2>
-      <p>If clicks are visible on the spectrogram but the count stays at zero, use these buttons. Copy a picture and paste it straight into the chat, or copy the report — it contains the numbers behind each non-detection, including near misses that almost fired.</p>
+      <p>If clicks are visible on the spectrogram but the count stays at zero, use these buttons. Copy a picture and paste it straight into the chat, or copy the report — it contains the numbers behind each non-detection, including near misses that almost fired. The headline rule is PROFILE v2: this profile counts presses in quiet surroundings. Presses during continuous speech are not counted — in the reference session, speech transients matched every per-sound feature of the click, and only the quiet surroundings separated them.</p>
       <div class="diag-group">
         <div class="glabel">Calibration stage pictures</div>
         <div class="diag-btns">
@@ -404,9 +405,9 @@
           <button id="btnMiss" type="button">+ I clicked — it missed</button>
         </div>
 
-        <h3 style="margin-top:14px">Session profile — the headline rule (Round D2)</h3>
-        <p class="small">The count and lamp above follow <b>SESSION_PROFILE_2026_12_07</b>, measured from a real 49 s session (talking, pauses, and clicks during talking, eMeet M0). An <b>event</b> is a high-band (3–9 kHz) onset at ≥ 6× the trailing 1 s median of that band with frame peak ≥ 0.08. Events grouped with gaps &lt; 260 ms (span ≤ 600 ms) form one <b>press</b>; a press counts when the maximum <b>R</b> — mean 3–9 kHz magnitude over mean 0–1.5 kHz magnitude — across its events is ≥ 2.0. A second sound with low R never vetoes its press, and a press with no partner still counts; a lone loud transient whose events all stay below R 2.0 (a speech burst measured peak 0.40, R 0.7) is rejected. Everything below this panel — combined score, threshold slider, templates, pairing — is the previous <b>calibration model</b>, kept for comparison only; it no longer drives the headline count.</p>
-        <div class="pair-state" id="spStats">Session profile: no presses recorded yet.</div>
+        <h3 style="margin-top:14px">PROFILE v2 — the headline rule</h3>
+        <p class="small">The count and lamp above follow <b>SESSION_PROFILE_V2</b>, built on the ground truth for the 49 s session of 2026-12-07: exactly four presses, all in quiet surroundings (8.6, 33.0, 34.5 and 35.8 s) — everything the previous profile counted beyond those was speech. An <b>event</b> is a high-band (3–9 kHz) onset at ≥ 6× the trailing 1 s median of that band with frame peak ≥ 0.08. A <b>press</b> requires a <b>pair</b>: two events 110–230 ms apart — singles never count. The pair counts only if the <b>first sound's R</b> (mean 3–9 kHz magnitude over mean 0–1.5 kHz magnitude) is ≥ 6.0 <b>and</b> the <b>quiet-context gate</b> passes: the mean low-band magnitude over the pair's surroundings (−950…−350 ms before the first sound's end, +350…+950 ms after the second sound) is ≤ 0.0015, against a session noise floor of 0.0002. A pair failing the ratio is rejected <b>RATIO</b>; a pair in loud surroundings is rejected <b>CONTEXT</b>; both are listed below and in the diagnostic report with their numbers. Because the gate needs the surroundings after the second sound, a counted press is reported about a second after it happens. <b>This profile counts presses in quiet surroundings. Presses during continuous speech are not counted — in the reference session, speech transients matched every per-sound feature of the click, and only the quiet surroundings separated them.</b> Everything below this panel — combined score, threshold slider, templates, pairing — is the previous <b>calibration model</b>, kept for comparison only; it no longer drives the headline count.</p>
+        <div class="pair-state" id="spStats">PROFILE v2: no verdicts recorded yet.</div>
 
         <h3 style="margin-top:14px">Measures from the Wasm core</h3>
         <div id="measures"></div>
@@ -770,6 +771,149 @@ function drawFrame(f){
   prevStrip = { score:f.score, hf:f.hf, flux:f.flux };
 }
 
+/* WAVE-PURE-START — rolling raw-waveform capture and the snippet
+   manager behind session export version 2. The spectrogram export
+   keeps only quantised spectra; the sub-frame shape of the two
+   click sounds lives in the waveform, so the capture path now also
+   keeps a rolling ring of the raw samples feeding the core (last
+   2 s at 48 kHz) and cuts snippets around candidate events: every
+   PROFILE v2 event, every counted or rejected press, and every
+   Mark tap. Pure (no DOM): exercised outside the page by driving a
+   synthetic stream through createWaveCapture + createSnippetManager
+   and checking the onset offset lands on the synthetic peak. */
+var WAVE_RING_SECONDS = 2;
+var SNIPPET_EVENT_PRE_MS = 50, SNIPPET_EVENT_POST_MS = 450;
+var SNIPPET_MARK_PRE_MS = 600, SNIPPET_MARK_POST_MS = 200;
+var SNIPPET_MAX = 300;
+function createWaveCapture(sampleRate){
+  var cap = sampleRate * WAVE_RING_SECONDS;
+  var ring = new Float32Array(cap);
+  var head = 0;
+  var blockPeakOff = new Int32Array(1024);
+  var blockPeakBlk = new Int32Array(1024);
+  for (var z = 0; z < 1024; z++) blockPeakBlk[z] = -1;
+  return {
+    sampleRate: sampleRate, capacity: cap,
+    push: function(samples){
+      /* Called once per hop block (256 samples) from the frame pump,
+         so block bookkeeping stays aligned: the block starting at the
+         pre-push head is block floor(head/256), and its loudest
+         sample offset is remembered for snippet onset placement. */
+      var base = head, i, av, best = -1, bestOff = 0;
+      for (i = 0; i < samples.length; i++){
+        var v = samples[i] || 0;
+        ring[head % cap] = v;
+        head++;
+        av = v < 0 ? -v : v;
+        if (av > best){ best = av; bestOff = i; }
+      }
+      var blk = Math.floor(base / 256), slot = ((blk % 1024) + 1024) % 1024;
+      blockPeakOff[slot] = bestOff;
+      blockPeakBlk[slot] = blk;
+      return head;
+    },
+    head: function(){ return head; },
+    blockPeakOffset: function(blk){
+      var slot = ((blk % 1024) + 1024) % 1024;
+      return blockPeakBlk[slot] === blk ? blockPeakOff[slot] : 0;
+    },
+    read: function(startAbs, len){
+      if (startAbs < 0 || startAbs < head - cap || startAbs >= head) return null;
+      var avail = Math.min(len, head - startAbs);
+      var out = new Float32Array(len);
+      for (var i = 0; i < avail; i++) out[i] = ring[(startAbs + i) % cap];
+      return { samples: out, available: avail, truncated: avail < len };
+    }
+  };
+}
+function waveQuantiseB64(samples){
+  /* float [-1,1] -> int16 little-endian -> base64. Rule (also stated
+     in the export): q = round(x * 32767) for x >= 0, round(x * 32768)
+     for x < 0, clamped to [-32768, 32767]. */
+  var n = samples.length, bytes = new Uint8Array(n * 2), i, v, q, u;
+  for (i = 0; i < n; i++){
+    v = samples[i];
+    if (v > 1) v = 1; else if (v < -1) v = -1;
+    q = v < 0 ? Math.round(v * 32768) : Math.round(v * 32767);
+    if (q < -32768) q = -32768; else if (q > 32767) q = 32767;
+    u = q & 0xffff;
+    bytes[2 * i] = u & 0xff;
+    bytes[2 * i + 1] = (u >> 8) & 0xff;
+  }
+  var out = '', CH = 0x8000;
+  for (i = 0; i < bytes.length; i += CH) out += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CH, bytes.length)));
+  return btoa(out);
+}
+function createSnippetManager(sampleRate){
+  var pending = [], done = [], capHit = false;
+  function msSamples(ms){ return Math.round(ms * sampleRate / 1000); }
+  function findOverlap(startAbs, endAbs){
+    var all = done.concat(pending), i;
+    for (i = 0; i < all.length; i++){
+      if (startAbs < all[i].endAbs && all[i].startAbs < endAbs) return all[i];
+    }
+    return null;
+  }
+  function finalise(sn, wave, force){
+    var r = wave.read(sn.startAbs, sn.sampleCount);
+    if (r){
+      sn.samplesBase64 = waveQuantiseB64(r.samples);
+      sn.truncated = force ? true : r.truncated;
+      if (r.available < sn.sampleCount) sn.truncated = true;
+    } else {
+      sn.samplesBase64 = '';
+      sn.truncated = true;
+      sn.lost = true;
+    }
+    done.push(sn);
+  }
+  var mgr = {
+    capHit: function(){ return capHit; },
+    count: function(){ return done.length; },
+    pendingCount: function(){ return pending.length; },
+    trigger: function(type, onsetAbs, onsetFrame, onsetElapsedMs){
+      var pre = msSamples(type === 'mark' ? SNIPPET_MARK_PRE_MS : SNIPPET_EVENT_PRE_MS);
+      var post = msSamples(type === 'mark' ? SNIPPET_MARK_POST_MS : SNIPPET_EVENT_POST_MS);
+      var startAbs = onsetAbs - pre, endAbs = onsetAbs + post;
+      if (type === 'press' && findOverlap(startAbs, endAbs)) return null; /* already covered by an event snippet in the same window */
+      if (done.length + pending.length >= SNIPPET_MAX){ capHit = true; return null; }
+      var sn = { trigger: type, onsetFrame: onsetFrame, onsetElapsedMs: Math.round(onsetElapsedMs),
+        sampleRate: sampleRate, onsetSampleOffset: pre, sampleCount: pre + post,
+        startAbs: startAbs, endAbs: endAbs, onsetAbs: onsetAbs, samplesBase64: null, truncated: false, lost: false };
+      pending.push(sn);
+      return sn;
+    },
+    collect: function(wave){
+      var still = [], i;
+      for (i = 0; i < pending.length; i++){
+        if (wave.head() >= pending[i].endAbs) finalise(pending[i], wave, false);
+        else still.push(pending[i]);
+      }
+      pending = still;
+      return done.length;
+    },
+    finish: function(wave){
+      var rest = pending;
+      pending = [];
+      for (var i = 0; i < rest.length; i++) finalise(rest[i], wave, true);
+      return mgr.entries();
+    },
+    entries: function(){
+      return done.map(function(sn){
+        var e = { trigger: sn.trigger, onsetFrame: sn.onsetFrame, onsetElapsedMs: sn.onsetElapsedMs,
+          sampleRate: sn.sampleRate, onsetSampleOffset: sn.onsetSampleOffset, sampleCount: sn.sampleCount,
+          samplesBase64: sn.samplesBase64 };
+        if (sn.truncated) e.truncated = true;
+        if (sn.lost) e.lost = true;
+        return e;
+      });
+    }
+  };
+  return mgr;
+}
+/* WAVE-PURE-END */
+var waveCapture = createWaveCapture(SR);
+
 /* ---------- core frame pump ---------- */
 var pending = []; // queued PCM samples (numbers)
 /* Live input check — statistics of the RAW PCM, taken before the samples
@@ -812,6 +956,11 @@ function pump(){
     var pk = 0, sq = 0, j;
     for (j=0;j<HOP;j++){ var av = Math.abs(pending[j]||0); if (av > pk) pk = av; sq += (pending[j]||0)*(pending[j]||0); }
     noteRawBlock(pk, Math.sqrt(sq/HOP));
+    // rolling raw-waveform ring (session export v2 snippets are cut from it)
+    try{
+      waveCapture.push(pending.slice(0, HOP));
+      if (typeof sess !== 'undefined' && sess && sess.snipMgr) sess.snipMgr.collect(waveCapture);
+    }catch(e){}
     refreshMem();
     var i;
     for (i=0;i<HOP;i++) memF[(stagePtr/4)+i] = pending[i];
@@ -1520,27 +1669,41 @@ PairFSM.prototype.tick = function(nowMs, sig){
 };
 /* ENGINE-PURE-END */
 
-/* SESSION-PROFILE-PURE-START — Round D2: the headline detection rule,
-   measured from the user's real session of 2026-12-07 (49.1 s, 9,215
-   frames, eMeet M0 speakerphone), replacing the calibration-model
-   decision for monitoring. Recount of that session: an adaptive onset
-   scan finds 38 transient events grouping into 21 presses — 17 pairs
-   with spacings 120–210 ms (mean ~168 ms) and 4 singles; three singles
-   (R = 9.0, 5.3, 6.2) are genuine presses with weak/masked partners,
-   one single (peak 0.40, R = 0.7) is a speech burst. Best estimate:
-   20 presses. Universal feature: every genuine transient event —
-   including low-band-heavy second sounds whose own R can be 0.5 —
-   has high-band level at least ~7× its local median (observed range
-   6.9–36). R is therefore a PRESS-LEVEL confirmation (max R across
-   the press's events), never a per-event gate.
+/* PROFILE-V2-PURE-START — PROFILE v2: the headline detection rule,
+   rebuilt on the ground truth the user supplied for the session of
+   2026-12-07 (49.1 s, 9,215 frames, eMeet M0): that session contains
+   exactly FOUR presses, all in quiet surroundings — 8.59/8.79 s,
+   33.01/33.17 s, 34.45/34.62 s, 35.79/35.94 s. Everything the v1
+   profile counted beyond those four was a false activation from
+   speech. Measured root cause: speech transients (plosives and
+   fricatives) match real click sounds on every per-event feature in
+   the export — band ratio (speech reaches R 10–11, vs 9.3–14.2 for
+   the true first sounds), template correlation (0.96–0.98 vs
+   0.97–0.99), pair spacing (syllables pair at 120–210 ms), width,
+   valley depth and crest factor. The ONLY rule that separates this
+   session exactly is pair + first-sound ratio + QUIET CONTEXT:
+   a press counts only when its two sounds form a pair, the first
+   sound carries the click band ratio, and the low band around the
+   pair sits at the room's noise floor.
    Pure helpers between these markers are exercised outside the page
-   against the fixture battery and the real session file. */
-var SESSION_PROFILE_2026_12_07 = {
-  id: 'SESSION_PROFILE_2026_12_07',
-  source: 'User session 2026-12-07: 49.1 s, 9215 frames, eMeet M0. Recount: 38 transient events, 21 press groups (17 pairs, spacings 120-210 ms, mean ~168 ms; 4 singles), best estimate 20 presses. Voice-active frames: R median 0.04, p99 0.12, max 0.65. First sounds: R 2.9-14.2, peaks 0.16-0.41 (weakest genuine event peak 0.09).',
+   against the fixture battery and the real session file: replaying
+   that file through sessionReplayProfileV2 counts exactly 4 presses
+   (8.6, 33.0, 34.5, 35.8 s) and rejects every other pair — the pairs
+   at 23.9 s (R1 10.4) and 40.0 s (R1 11.4) by CONTEXT, the pair at
+   27.7 s (R1 7.6) likewise by CONTEXT, the rest by RATIO or for
+   having no pair (singles never count). */
+var SESSION_PROFILE_V2 = {
+  id: 'SESSION_PROFILE_V2',
+  source: 'User ground truth for the session of 2026-12-07 (49.1 s, 9215 frames, eMeet M0): exactly 4 presses, all in quiet surroundings, at 8.59/8.79 s, 33.01/33.17 s, 34.45/34.62 s, 35.79/35.94 s. Speech transients in the same session reach R 10-11, template correlation 0.96-0.98 and pair spacings of 120-210 ms, matching every per-sound feature of the click; only pair + first-sound ratio + quiet context separates the session exactly.',
+  honesty: 'This profile counts presses in quiet surroundings. Presses during continuous speech are not counted — in the reference session, speech transients matched every per-sound feature of the click, and only the quiet surroundings separated them.',
   bandLowBins: [0, 31], bandHighBins: [64, 191], /* on the 256-bin core spectrum: 0-1.5 kHz and 3-9 kHz */
   eventHighMultiple: 6, eventPeakMin: 0.08, medianWindowMs: 1000,
-  pairGapMs: 260, pressMaxSpanMs: 600, pressRMin: 2.0, nearRMin: 1.0
+  pairSpacingMinMs: 110, pairSpacingMaxMs: 230,
+  firstRMin: 6.0,
+  contextMaxLow: 0.0015,
+  contextBeforeFromMs: 950, contextBeforeToMs: 350,
+  contextAfterFromMs: 350, contextAfterToMs: 950,
+  contextRule: 'context = pooled mean low-band (0-1.5 kHz) magnitude over two windows: from 950 ms to 350 ms before the END of the first event region (the streaming detector emits an event when its region closes, so the end is the first moment the event is known), and from 350 ms to 950 ms after the peak of the second event. Session noise floor 0.0002; the counted presses measure 0.0002-0.0013, the rejected speech pairs 0.0016-0.0032.'
 };
 function sessionBandMeans(spec){
   var lo = 0, hi = 0, i;
@@ -1558,200 +1721,242 @@ function sessionMedian(a){
 }
 function sessionRound2(x){ return Math.round((x || 0) * 100) / 100; }
 function sessionRound3(x){ return Math.round((x || 0) * 1000) / 1000; }
-function sessionPressVerdict(events){
-  var peakMax = 0, rMax = 0, i;
-  for (i = 0; i < events.length; i++){ if (events[i].peak > peakMax) peakMax = events[i].peak; if (events[i].R > rMax) rMax = events[i].R; }
-  var counted = rMax >= SESSION_PROFILE_2026_12_07.pressRMin;
-  return { peakMax: peakMax, rMax: rMax, counted: counted,
-    reason: counted
-      ? 'counted — R max ' + sessionRound2(rMax) + ' >= ' + SESSION_PROFILE_2026_12_07.pressRMin + ' (press-level band-ratio confirmation)'
-      : 'rejected — R max ' + sessionRound2(rMax) + ' < ' + SESSION_PROFILE_2026_12_07.pressRMin + ': no event in the press reached the click band ratio (speech-burst pattern)' };
-}
-function createPressAssembler(){
-  var P = SESSION_PROFILE_2026_12_07, cur = null;
-  function finish(){
-    if (!cur) return null;
-    var v = sessionPressVerdict(cur.events);
-    var p = { startMs: cur.startMs, events: cur.events, spacings: [], peakMax: v.peakMax, rMax: v.rMax, counted: v.counted, reason: v.reason };
-    for (var i = 1; i < cur.events.length; i++) p.spacings.push(Math.round(cur.events[i].tMs - cur.events[i - 1].tMs));
-    cur = null;
-    return p;
-  }
-  return {
-    feed: function(e){
-      if (!cur){ cur = { startMs: e.tMs, events: [e] }; return null; }
-      var gap = e.tMs - cur.events[cur.events.length - 1].tMs;
-      var span = e.tMs - cur.startMs;
-      if (gap < P.pairGapMs && span <= P.pressMaxSpanMs){ cur.events.push(e); return null; }
-      var closed = finish();
-      cur = { startMs: e.tMs, events: [e] };
-      return closed;
-    },
-    tick: function(nowMs){
-      if (cur && nowMs - cur.events[cur.events.length - 1].tMs >= P.pairGapMs) return finish();
-      return null;
-    },
-    flush: function(){ return finish(); },
-    open: function(){ return cur; }
-  };
-}
-function sessionAssemblePresses(events){
-  var asm = createPressAssembler(), out = [], sorted = (events || []).slice().sort(function(a, b){ return a.tMs - b.tMs; }), i, p;
-  for (i = 0; i < sorted.length; i++){ p = asm.feed(sorted[i]); if (p) out.push(p); }
-  p = asm.flush(); if (p) out.push(p);
-  return out;
-}
-function sessionExtractEvents(frames){
-  /* Offline/replay extraction: centred ±500 ms median of the high
-     band. frames: [{tMs, peak, high, R}] in time order. An event is a
-     contiguous run of frames at or above 6x that median; the event
-     takes the run's highest-high frame, the run's maximum peak, and
-     that frame's R. Runs failing the peak gate are not events. */
-  var P = SESSION_PROFILE_2026_12_07, events = [], i, lo = 0, hi = 0;
-  var above = new Array(frames.length);
-  for (i = 0; i < frames.length; i++){
-    while (hi < frames.length && frames[hi].tMs - frames[i].tMs <= P.medianWindowMs / 2) hi++;
-    while (frames[lo].tMs < frames[i].tMs - P.medianWindowMs / 2) lo++;
-    var win = [];
-    for (var j = lo; j < hi; j++) win.push(frames[j].high);
-    var med = sessionMedian(win);
-    above[i] = frames[i].high > 0 && frames[i].high >= P.eventHighMultiple * Math.max(med, 1e-12);
-  }
-  var s = -1;
-  function emit(a, b){
-    var bi = a, pk = 0, k;
-    for (k = a; k <= b; k++){ if (frames[k].high > frames[bi].high) bi = k; if (frames[k].peak > pk) pk = frames[k].peak; }
-    if (pk >= P.eventPeakMin) events.push({ tMs: frames[bi].tMs, peak: pk, R: frames[bi].R, high: frames[bi].high });
-  }
-  for (i = 0; i < frames.length; i++){
-    if (above[i] && s < 0) s = i;
-    if (!above[i] && s >= 0){ emit(s, i - 1); s = -1; }
-  }
-  if (s >= 0) emit(s, frames.length - 1);
-  return events;
-}
-function createSessionEventStream(){
-  /* Streaming extraction (live path): trailing 1 s median of the
-     high band, threshold frozen while a region is open. A region is
-     a contiguous run at or above 6x the trailing median; it emits
-     one event when it closes (level falls below the frozen
-     threshold, or the run exceeds the maximum press span). */
-  var P = SESSION_PROFILE_2026_12_07;
-  var highs = [], inRegion = false, thr = 0, regBest = null, regPeak = 0, regStartT = 0;
-  function regionEvent(){
+function sessionRound4(x){ return Math.round((x || 0) * 10000) / 10000; }
+function createProfileV2Detector(){
+  /* Streaming detector — the same code path runs live (fed one frame
+     per hop from the Wasm spectrum) and in the offline replay of a
+     session export. Frames: {tMs, peak, high, low, R} in time order.
+     An EVENT is a contiguous run of the high band at or above 6x the
+     trailing 1 s median of that band (threshold frozen while the run
+     is open), with run peak >= 0.08; the event carries its peak-high
+     frame time (tMs), its region start (startMs) and the frame that
+     closed the region (endMs). A PAIR is two events whose peak times
+     are 110-230 ms apart. A pair's verdict is settled once the frame
+     stream passes 950 ms after the second event, when its full
+     context is known. */
+  var P = SESSION_PROFILE_V2;
+  var highs = [], inRegion = false, thr = 0, regBest = null, regPeak = 0, regStartT = 0, lastT = 0;
+  var lowHist = [];
+  var pendingFirst = null, pendingPairs = [];
+  var allEvents = [];
+  function regionEvent(endMs){
     if (!regBest || regPeak < P.eventPeakMin) return null;
-    return { tMs: regBest.tMs, peak: regPeak, R: regBest.R, high: regBest.high };
+    return { tMs: regBest.tMs, startMs: regStartT, endMs: endMs, peak: regPeak, R: regBest.R, high: regBest.high };
+  }
+  function contextValue(e1, e2){
+    var b0 = e1.endMs - P.contextBeforeFromMs, b1 = e1.endMs - P.contextBeforeToMs;
+    var a0 = e2.tMs + P.contextAfterFromMs, a1 = e2.tMs + P.contextAfterToMs;
+    var sum = 0, nB = 0, nA = 0, i, t;
+    for (i = 0; i < lowHist.length; i++){
+      t = lowHist[i].tMs;
+      if (t >= b0 && t <= b1){ sum += lowHist[i].low; nB++; }
+      else if (t >= a0 && t <= a1){ sum += lowHist[i].low; nA++; }
+    }
+    var n = nB + nA;
+    return { value: n ? sum / n : 0, nBefore: nB, nAfter: nA };
+  }
+  function pairVerdict(pair){
+    var e1 = pair.e1, e2 = pair.e2, ctx = contextValue(e1, e2);
+    var sp = Math.round(e2.tMs - e1.tMs);
+    var v = { kind: 'press', startMs: e1.tMs, events: [e1, e2], spacingMs: sp,
+      r1: e1.R, r2: e2.R, context: ctx.value, contextN: [ctx.nBefore, ctx.nAfter],
+      peakMax: Math.max(e1.peak, e2.peak), counted: false, reasonCode: '', reason: '' };
+    if (e1.R < P.firstRMin){
+      v.reasonCode = 'RATIO';
+      v.reason = 'rejected RATIO — first-sound R ' + sessionRound2(e1.R) + ' < ' + P.firstRMin + ' (pair spacing ' + sp + ' ms, context ' + sessionRound4(ctx.value) + ')';
+    } else if (ctx.value > P.contextMaxLow){
+      v.reasonCode = 'CONTEXT';
+      v.reason = 'rejected CONTEXT — context low-band mean ' + sessionRound4(ctx.value) + ' > ' + P.contextMaxLow + ': surroundings not quiet (first-sound R ' + sessionRound2(e1.R) + ', pair spacing ' + sp + ' ms)';
+    } else {
+      v.counted = true;
+      v.reasonCode = 'COUNTED';
+      v.reason = 'counted — pair spacing ' + sp + ' ms · first-sound R ' + sessionRound2(e1.R) + ' >= ' + P.firstRMin + ' · context ' + sessionRound4(ctx.value) + ' <= ' + P.contextMaxLow + ' (quiet surroundings)';
+    }
+    return v;
+  }
+  function singleVerdict(e){
+    return { kind: 'single', startMs: e.tMs, events: [e], spacingMs: null, r1: e.R, r2: null,
+      context: null, contextN: null, peakMax: e.peak, counted: false, reasonCode: 'NOPAIR',
+      reason: 'not counted — single event, no partner 110–230 ms away (singles never count; its R was ' + sessionRound2(e.R) + ')' };
+  }
+  function onEvent(e, out){
+    allEvents.push(e);
+    if (!pendingFirst){ pendingFirst = e; return; }
+    var sp = e.tMs - pendingFirst.tMs;
+    if (sp >= P.pairSpacingMinMs && sp <= P.pairSpacingMaxMs){
+      pendingPairs.push({ e1: pendingFirst, e2: e });
+      pendingFirst = null;
+    } else {
+      out.push(singleVerdict(pendingFirst));
+      pendingFirst = e;
+    }
+  }
+  function settlePairs(nowMs, out, all){
+    var i = 0;
+    while (i < pendingPairs.length){
+      if (all || nowMs >= pendingPairs[i].e2.tMs + P.contextAfterToMs){
+        out.push(pairVerdict(pendingPairs[i]));
+        pendingPairs.splice(i, 1);
+      } else i++;
+    }
   }
   return {
     feed: function(fr){
+      var out = [], evts = [], ev = null;
+      lastT = fr.tMs;
+      lowHist.push({ tMs: fr.tMs, low: fr.low });
+      while (lowHist.length && lowHist[0].tMs < fr.tMs - 4500) lowHist.shift();
       var med = sessionMedian(highs.slice(-188));
       highs.push(fr.high); if (highs.length > 400) highs.shift();
-      var ev = null;
       if (!inRegion){
-        if (highs.length < 30) return null; /* warm-up: no median yet */
-        thr = P.eventHighMultiple * Math.max(med, 1e-12);
-        if (fr.high > 0 && fr.high >= thr){
-          inRegion = true; regStartT = fr.tMs; regPeak = fr.peak;
-          regBest = { tMs: fr.tMs, peak: fr.peak, R: fr.R, high: fr.high };
+        if (highs.length >= 30){
+          thr = P.eventHighMultiple * Math.max(med, 1e-12);
+          if (fr.high > 0 && fr.high >= thr){
+            inRegion = true; regStartT = fr.tMs; regPeak = fr.peak;
+            regBest = { tMs: fr.tMs, R: fr.R, high: fr.high };
+          }
         }
-        return null;
+      } else {
+        if (fr.peak > regPeak) regPeak = fr.peak;
+        if (fr.high > regBest.high) regBest = { tMs: fr.tMs, R: fr.R, high: fr.high };
+        if (fr.high < thr || (fr.tMs - regStartT) > 600){
+          ev = regionEvent(fr.tMs);
+          inRegion = false; regBest = null; regPeak = 0;
+        }
       }
-      if (fr.peak > regPeak) regPeak = fr.peak;
-      if (fr.high > regBest.high) regBest = { tMs: fr.tMs, peak: fr.peak, R: fr.R, high: fr.high };
-      if (fr.high < thr || (fr.tMs - regStartT) > P.pressMaxSpanMs){
-        ev = regionEvent();
-        inRegion = false; regBest = null; regPeak = 0;
-      }
-      return ev;
+      if (ev){ evts.push(ev); onEvent(ev, out); }
+      settlePairs(fr.tMs, out, false);
+      return { events: evts, verdicts: out };
     },
     flush: function(){
-      if (!inRegion) return null;
-      var ev = regionEvent();
-      inRegion = false; regBest = null; regPeak = 0;
-      return ev;
-    }
+      var out = [], evts = [], ev = null;
+      if (inRegion){
+        ev = regionEvent(lastT);
+        inRegion = false; regBest = null; regPeak = 0;
+        if (ev){ evts.push(ev); onEvent(ev, out); }
+      }
+      if (pendingFirst){ out.push(singleVerdict(pendingFirst)); pendingFirst = null; }
+      settlePairs(Infinity, out, true);
+      out.sort(function(a, b){ return a.startMs - b.startMs; });
+      return { events: evts, verdicts: out };
+    },
+    events: function(){ return allEvents.slice(); }
   };
 }
-function sessionFixtureTests(){
+function sessionReplayProfileV2(frames){
+  var det = createProfileV2Detector(), verdicts = [], evts = [], i, r;
+  for (i = 0; i < frames.length; i++){
+    r = det.feed(frames[i]);
+    evts = evts.concat(r.events);
+    verdicts = verdicts.concat(r.verdicts);
+  }
+  r = det.flush();
+  evts = evts.concat(r.events);
+  verdicts = verdicts.concat(r.verdicts);
+  verdicts.sort(function(a, b){ return a.startMs - b.startMs; });
+  return { events: evts, verdicts: verdicts,
+    counted: verdicts.filter(function(v){ return v.counted; }).length,
+    table: verdicts.map(function(v){
+      return { timeSec: sessionRound3(v.startMs / 1000), kind: v.kind, spacingMs: v.spacingMs,
+        r1: sessionRound2(v.r1), context: (v.context == null ? null : sessionRound4(v.context)),
+        verdict: v.counted ? 'COUNTED' : v.reasonCode };
+    }) };
+}
+function sessionFixtureTestsV2(){
+  /* Fixtures run the full shipped detector on synthetic frame
+     streams (hop 5.3333 ms): 1.6 s of background, the burst(s), then
+     2 s of background so every context window is fully observed. A
+     burst is 8 frames of high band at 0.004 (20x the background
+     0.0002, so it clears the 6x-median event gate) with frame peak
+     0.25; its low band is set by the required R. */
+  var HOPF = 1000 * 256 / 48000;
+  function build(ctxLow, bursts){
+    var frames = [], t = 0, end = 5600, k;
+    while (t < end){
+      var fr = { tMs: t, peak: 0.01, high: 0.0002, low: ctxLow, R: 0.0002 / ctxLow };
+      for (k = 0; k < bursts.length; k++){
+        if (t >= bursts[k].at && t < bursts[k].at + 8 * HOPF){
+          fr = { tMs: t, peak: 0.25, high: 0.004, low: 0.004 / bursts[k].R, R: bursts[k].R };
+        }
+      }
+      frames.push(fr);
+      t += HOPF;
+    }
+    return frames;
+  }
+  function run(ctxLow, bursts){
+    var rep = sessionReplayProfileV2(build(ctxLow, bursts));
+    return { counted: rep.counted, verdicts: rep.verdicts.map(function(v){ return v.counted ? 'COUNTED' : v.reasonCode; }),
+      pairs: rep.verdicts.filter(function(v){ return v.kind === 'press'; }).map(function(v){ return { spacingMs: v.spacingMs, r1: sessionRound2(v.r1), context: sessionRound4(v.context), verdict: v.counted ? 'COUNTED' : v.reasonCode }; }) };
+  }
   var out = {};
-  /* (a) the recount fixture: 17 pairs at 120-210 ms, 3 high-R
-     singles, 1 loud low-R single = 38 events, 21 presses. Second
-     sounds carry low R (0.8, and 0.5 in fixture (c)): the press
-     counts on its FIRST sound's R. Groups are 2 s apart, as presses
-     in practice are separated by >600 ms. */
-  var evs = [], t = 1000;
-  var spacings = [120, 135, 150, 160, 168, 175, 185, 195, 205, 210, 125, 140, 155, 165, 180, 190, 200];
-  spacings.forEach(function(sp){ evs.push({ tMs: t, peak: 0.25, R: 5.0, high: 1 }); evs.push({ tMs: t + sp, peak: 0.20, R: 0.8, high: 0.6 }); t += 2000; });
-  [9.0, 5.3, 6.2].forEach(function(r){ evs.push({ tMs: t, peak: 0.20, R: r, high: 1 }); t += 2000; });
-  evs.push({ tMs: t, peak: 0.40, R: 0.7, high: 1 });
-  var pa = sessionAssemblePresses(evs);
-  out.a = { events: evs.length, presses: pa.length, counted: pa.filter(function(p){ return p.counted; }).length, rejected: pa.filter(function(p){ return !p.counted; }).length };
-  /* (b) voice stretches: R <= 0.65, high band steady (no flux events) */
-  var frames = [], Rs = [0.04, 0.12, 0.30, 0.65, 0.20, 0.08], i;
-  for (i = 0; i < 600; i++) frames.push({ tMs: i * 5.3333, peak: 0.30, high: 0.001 * (1 + 0.2 * Math.sin(i / 7)), R: Rs[i % Rs.length] });
-  var ve = sessionExtractEvents(frames), vp = sessionAssemblePresses(ve);
-  out.b = { events: ve.length, presses: vp.length, counted: vp.filter(function(p){ return p.counted; }).length };
-  /* (c) a pair whose second sound has R = 0.5 still counts */
-  var pc = sessionAssemblePresses([{ tMs: 0, peak: 0.30, R: 5.0, high: 1 }, { tMs: 160, peak: 0.20, R: 0.5, high: 0.6 }]);
-  out.c = { presses: pc.length, counted: pc.filter(function(p){ return p.counted; }).length, rMax: pc.length ? sessionRound2(pc[0].rMax) : null, spacings: pc.length ? pc[0].spacings : null };
-  /* (d) a lone loud low-R transient is rejected */
-  var pd = sessionAssemblePresses([{ tMs: 0, peak: 0.40, R: 0.7, high: 1 }]);
-  out.d = { presses: pd.length, counted: pd.filter(function(p){ return p.counted; }).length, rejected: pd.filter(function(p){ return !p.counted; }).length, reason: pd.length ? pd[0].reason : null };
-  out.pass = out.a.events === 38 && out.a.presses === 21 && out.a.counted === 20 && out.a.rejected === 1
-    && out.b.events === 0 && out.b.counted === 0
-    && out.c.presses === 1 && out.c.counted === 1
-    && out.d.presses === 1 && out.d.counted === 0 && out.d.rejected === 1;
+  /* (a) quiet pair, R1 = 9 (second sound R = 1.0 — a low-R second sound never vetoes) -> counted */
+  out.a = run(0.0002, [{ at: 1700, R: 9 }, { at: 1860, R: 1.0 }]);
+  /* (b) the same pair inside loud low-band surroundings -> rejected CONTEXT */
+  out.b = run(0.003, [{ at: 1700, R: 9 }, { at: 1860, R: 1.0 }]);
+  /* (c) quiet pair with R1 = 3 -> rejected RATIO */
+  out.c = run(0.0002, [{ at: 1700, R: 3 }, { at: 1860, R: 1.0 }]);
+  /* (d) quiet single with R = 12 -> not counted (no pair) */
+  out.d = run(0.0002, [{ at: 1700, R: 12 }]);
+  out.pass = out.a.counted === 1 && out.a.pairs.length === 1 && out.a.pairs[0].verdict === 'COUNTED'
+    && out.b.counted === 0 && out.b.pairs.length === 1 && out.b.pairs[0].verdict === 'CONTEXT'
+    && out.c.counted === 0 && out.c.pairs.length === 1 && out.c.pairs[0].verdict === 'RATIO'
+    && out.d.counted === 0 && out.d.pairs.length === 0;
   return out;
 }
-/* SESSION-PROFILE-PURE-END */
+/* PROFILE-V2-PURE-END */
 
-/* ---------- Round D2: session-profile headline detection (live) ----------
-   The headline count, lamp and log follow the session profile. The
+/* ---------- PROFILE v2: headline detection (live) ----------
+   The headline count, lamp and log follow SESSION_PROFILE_V2. The
    previous combined-score + strict-pair pipeline (the "calibration
    model") still evaluates every candidate and logs it in
    Troubleshooting for comparison, and the session export keeps
    recording its score per frame — but it no longer gates, fires or
    counts the headline detection. A loaded calibration's data is
-   still shown; it does not gate this rule. */
-var spStream = createSessionEventStream(), spAssembler = createPressAssembler();
+   still shown; it does not gate this rule. Because the quiet-context
+   gate needs 950 ms of surroundings after the second sound, a
+   counted press is reported about a second after it happens. */
+var spDetector = createProfileV2Detector();
 var spPressLog = [];
-var spCounted = 0, spRejected = 0, spPaired = 0, spSingle = 0, calModelFires = 0;
+var spCounted = 0, spRejected = 0, spRejContext = 0, spRejRatio = 0, spRejNoPair = 0, calModelFires = 0;
 var spLastFrame = null;
 function spUpdateStatsUI(){
   var el = $('spStats'); if (!el) return;
   var last = spPressLog.length ? spPressLog[spPressLog.length - 1] : null;
-  el.textContent = 'Session profile SESSION_PROFILE_2026_12_07 — counted presses: ' + spCounted + ' (paired ' + spPaired + ' · single ' + spSingle + ') · rejected presses: ' + spRejected + ' · calibration-model fires (comparison only): ' + calModelFires +
-    (last ? '\nlast press: ' + last.eventCount + ' event(s)' + (last.spacings.length ? ' · spacing ' + last.spacings.join(', ') + ' ms' : '') + ' · peak max ' + sessionRound3(last.peakMax) + ' · R max ' + sessionRound2(last.rMax) + ' · ' + (last.counted ? 'COUNTED' : 'REJECTED — ' + last.reason) : '\nno presses recorded yet') +
+  el.textContent = 'PROFILE v2 (SESSION_PROFILE_V2) — counted presses: ' + spCounted + ' · rejected: ' + spRejected + ' (CONTEXT ' + spRejContext + ' · RATIO ' + spRejRatio + ' · no pair ' + spRejNoPair + ') · calibration-model fires (comparison only): ' + calModelFires +
+    (last ? '\nlast verdict: ' + (last.kind === 'press' ? 'pair at ' + sessionRound3(last.startMs / 1000) + ' s · spacing ' + last.spacingMs + ' ms · R1 ' + sessionRound2(last.r1) + ' · context ' + sessionRound4(last.context) : 'single at ' + sessionRound3(last.startMs / 1000) + ' s · R ' + sessionRound2(last.r1)) + ' · ' + (last.counted ? 'COUNTED' : last.reasonCode) + ' — ' + last.reason : '\nno verdicts recorded yet') +
     (spLastFrame ? '\nlive frame: peak ' + sessionRound3(spLastFrame.peak) + ' · R ' + sessionRound2(spLastFrame.R) + ' (R = mean 3-9 kHz / mean 0-1.5 kHz magnitude)' : '');
 }
-function spOnPress(p){
-  var rec = { at: new Date().toISOString(), startMs: Math.round(p.startMs), eventCount: p.events.length, spacings: p.spacings.slice(), peakMax: sessionRound3(p.peakMax), rMax: sessionRound2(p.rMax), counted: p.counted, reason: p.reason, paired: p.events.length >= 2 };
+function spOnVerdict(v){
+  var rec = { at: new Date().toISOString(), startMs: Math.round(v.startMs), kind: v.kind, spacingMs: v.spacingMs, r1: sessionRound2(v.r1), r2: (v.r2 == null ? null : sessionRound2(v.r2)), context: (v.context == null ? null : sessionRound4(v.context)), counted: v.counted, reasonCode: v.reasonCode, reason: v.reason, peakMax: sessionRound3(v.peakMax) };
   spPressLog.push(rec);
   if (spPressLog.length > 50) spPressLog.shift();
-  if (p.counted){
+  if (v.counted){
     spCounted++;
-    if (rec.paired){ spPaired++; pairEvents.push({ no: frameNo, dtFrames: Math.round((p.spacings[0] || 0) / HOPMS) }); if (pairEvents.length > 40) pairEvents.shift(); }
-    else spSingle++;
     clicks++; $('cClicks').textContent = clicks;
+    pairEvents.push({ no: frameNo, dtFrames: Math.round((v.spacingMs || 0) / HOPMS) }); if (pairEvents.length > 40) pairEvents.shift();
     $('lamp').classList.add('hit'); $('lamp').innerHTML = 'CLICK!';
     clearTimeout(lampTimer);
     lampTimer = setTimeout(function(){ $('lamp').classList.remove('hit'); $('lamp').innerHTML = 'NO<br/>CLICK'; }, 420);
-    $('lastDur').textContent = 'last detection (session profile): ' + (rec.paired ? 'paired press · spacing ' + p.spacings.join(', ') + ' ms' : 'single press') + ' · peak ' + sessionRound3(p.peakMax) + ' · R max ' + sessionRound2(p.rMax);
-    logEvent('click', 'CLICK (session profile) — ' + (rec.paired ? 'paired' : 'single') + ' press · ' + p.events.length + ' event(s)' + (p.spacings.length ? ' · spacing ' + p.spacings.join(', ') + ' ms' : '') + ' · peak ' + sessionRound3(p.peakMax) + ' · R max ' + sessionRound2(p.rMax));
+    $('lastDur').textContent = 'last detection (PROFILE v2): paired press · spacing ' + v.spacingMs + ' ms · R1 ' + sessionRound2(v.r1) + ' · context ' + sessionRound4(v.context);
+    logEvent('click', 'CLICK (PROFILE v2) — paired press · spacing ' + v.spacingMs + ' ms · R1 ' + sessionRound2(v.r1) + ' · context ' + sessionRound4(v.context) + ' · peak ' + sessionRound3(v.peakMax));
   } else {
     spRejected++;
-    logEvent('info', 'Session profile: press not counted — ' + p.reason + ' · peak ' + sessionRound3(p.peakMax) + ' · ' + p.events.length + ' event(s)');
+    if (v.reasonCode === 'CONTEXT') spRejContext++;
+    else if (v.reasonCode === 'RATIO') spRejRatio++;
+    else spRejNoPair++;
+    logEvent('info', 'PROFILE v2: not counted — ' + v.reason + ' · peak ' + sessionRound3(v.peakMax));
   }
+  if (window.__sessPressHook){ try{ window.__sessPressHook(v); }catch(e){} }
   spUpdateStatsUI();
 }
 window.__sessionProfile = {
-  profile: SESSION_PROFILE_2026_12_07,
-  bandMeans: sessionBandMeans, extractEvents: sessionExtractEvents, assemblePresses: sessionAssemblePresses,
-  createEventStream: createSessionEventStream, createPressAssembler: createPressAssembler,
-  fixtures: sessionFixtureTests,
-  state: function(){ return { counted: spCounted, rejected: spRejected, paired: spPaired, single: spSingle, calModelFires: calModelFires, presses: spPressLog.slice() }; }
+  profile: SESSION_PROFILE_V2,
+  bandMeans: sessionBandMeans, createDetector: createProfileV2Detector, replay: sessionReplayProfileV2,
+  fixtures: sessionFixtureTestsV2,
+  state: function(){ return { counted: spCounted, rejected: spRejected, rejContext: spRejContext, rejRatio: spRejRatio, rejNoPair: spRejNoPair, calModelFires: calModelFires, presses: spPressLog.slice() }; }
 };
-try{ window.__sessionProfile.fixtureResults = sessionFixtureTests(); }catch(e){ window.__sessionProfile.fixtureResults = { error: String(e) }; }
+try{ window.__sessionProfile.fixtureResults = sessionFixtureTestsV2(); }catch(e){ window.__sessionProfile.fixtureResults = { error: String(e) }; }
 
 var fsm = new PairFSM();
 function pairModeEff(){ var v = $('pairMode').value; return v==='auto' ? pairAutoMode : v; }
@@ -1782,7 +1987,7 @@ function fireUI(c, how, first, dt){
   /* Round D2: this is the CALIBRATION MODEL firing — comparison
      only. It no longer increments the headline count or drives the
      headline lamp/log: those belong to the session profile
-     (spOnPress). Its own statistics (pairsCount, the pair panel) are
+     (spOnVerdict). Its own statistics (pairsCount, the pair panel) are
      kept so the two rules can be compared on the same sound. */
   calModelFires++;
   if (how === 'pair'){ pairsCount++; $('cPairs').textContent = pairsCount; }
@@ -1949,18 +2154,18 @@ function engineFrame(f){
   if (!lastSpec) return;
   if (window.__capFeed){ try{ window.__capFeed(f); }catch(e){} }
   if (window.__sessFeed){ try{ window.__sessFeed(f); }catch(e){} }
-  /* Round D2: session-profile headline detection — runs on every
-     frame, independent of the calibration model below. Frame peak is
-     the raw per-hop peak (the same quantity the session export
-     records and the profile was measured against). */
+  /* PROFILE v2: headline detection — runs on every frame,
+     independent of the calibration model below. Frame peak is the
+     raw per-hop peak (the same quantity the session export records
+     and the profile was measured against). Events found here are
+     also the session recorder's waveform-snippet triggers. */
   try{
     var spBm = sessionBandMeans(lastSpec);
     var spPeak = (typeof rawPeakInst === 'number' && rawPeakInst > 0) ? rawPeakInst : (f.crest * f.rms);
-    spLastFrame = { peak: spPeak, R: spBm.R, high: spBm.high };
-    var spEv = spStream.feed({ tMs: frameNo * HOPMS, peak: spPeak, high: spBm.high, R: spBm.R });
-    if (spEv){ var spClosed1 = spAssembler.feed(spEv); if (spClosed1) spOnPress(spClosed1); }
-    var spClosed2 = spAssembler.tick(frameNo * HOPMS);
-    if (spClosed2) spOnPress(spClosed2);
+    spLastFrame = { peak: spPeak, R: spBm.R, high: spBm.high, low: spBm.low };
+    var spRes = spDetector.feed({ tMs: frameNo * HOPMS, peak: spPeak, high: spBm.high, low: spBm.low, R: spBm.R });
+    for (var spEi = 0; spEi < spRes.events.length; spEi++){ if (window.__sessEventHook){ try{ window.__sessEventHook(spRes.events[spEi]); }catch(e){} } }
+    for (var spVi = 0; spVi < spRes.verdicts.length; spVi++) spOnVerdict(spRes.verdicts[spVi]);
     if ((frameNo % 30) === 0) spUpdateStatsUI();
   }catch(e){}
   hist.push({ no: frameNo, f: f, spec: lastSpec, bgS: lastBgS });
@@ -2897,7 +3102,12 @@ window.__captures = {
    range (−75 dB to −15 dB, the same mapping the live spectrogram
    and the captures draw with); the raw peak level; the RMS level;
    and the detector's combined score on frames where a calibration
-   exists (0 on frames where none does). Recording runs off the
+   exists (0 on frames where none does). Export version 2 adds
+   WAVEFORM SNIPPETS cut from the rolling raw-sample ring buffer
+   (see WAVE-PURE): one snippet per PROFILE v2 event, per counted
+   or rejected press (deduplicated against the event snippets) and
+   per Mark tap, each 0.5 s of Int16 PCM around its onset (0.8 s
+   for marks), capped at 300 per session. Recording runs off the
    engine's per-frame hook (window.__sessFeed, called from
    engineFrame next to the captures' hook): it needs no calibration
    and does not need listening/detection to be switched on. If the
@@ -2920,8 +3130,8 @@ function sessFmtElapsed(frames){
 }
 function sessUpdateElapsed(){
   var el = $('sessElapsed'); if (!el) return;
-  if (sess) el.textContent = sessFmtElapsed(sess.count) + ' · ' + sess.count + ' frames · ' + sess.markers.length + (sess.markers.length === 1 ? ' marker' : ' markers');
-  else if (sessDone) el.textContent = sessFmtElapsed(sessDone.count) + ' · ' + sessDone.count + ' frames · ' + sessDone.markers.length + (sessDone.markers.length === 1 ? ' marker' : ' markers');
+  if (sess) el.textContent = sessFmtElapsed(sess.count) + ' · ' + sess.count + ' frames · ' + sess.markers.length + (sess.markers.length === 1 ? ' marker' : ' markers') + (sess.snipMgr ? ' · ' + sess.snipMgr.count() + ' waveform snippets' : '');
+  else if (sessDone) el.textContent = sessFmtElapsed(sessDone.count) + ' · ' + sessDone.count + ' frames · ' + sessDone.markers.length + (sessDone.markers.length === 1 ? ' marker' : ' markers') + ' · ' + (sessDone.snippets ? sessDone.snippets.length : 0) + ' waveform snippets';
   if (sess && sess.count >= SESS_MAX_FRAMES) stopSession(true);
 }
 function sessFeedFn(f){
@@ -2956,9 +3166,16 @@ function startSession(){
       deviceId: (mode === 'mic' ? (currentMicId() || '') : ''),
       sourceMode: mode,
       hasCalibration: (typeof activeCal !== 'undefined' && !!activeCal),
-      canvas: null
+      canvas: null,
+      waveBaseAbs: waveCapture.head(),
+      engineFrameBase: (typeof frameNo === 'number' ? frameNo + 1 : 0),
+      snipMgr: createSnippetManager(SR),
+      snippets: [],
+      snippetCapHit: false
     };
     window.__sessFeed = sessFeedFn;
+    window.__sessEventHook = sessNoteEvent;
+    window.__sessPressHook = sessNotePress;
     $('sessStart').disabled = true; $('sessStop').disabled = false; $('sessMark').disabled = false;
     sessSetStatus('Recording…');
     if (sessTimer) clearInterval(sessTimer);
@@ -2978,9 +3195,43 @@ function markSessionClick(){
   if (!sess) return null;
   var m = { frame: sess.count, elapsedMs: Math.round(sess.count * HOP / SR * 1000), at: new Date().toISOString(), engineFrame: (typeof frameNo === 'number' ? frameNo : null) };
   sess.markers.push(m);
+  if (sess.snipMgr){
+    // mark snippet: 600 ms before the tap to 200 ms after it, so the
+    // click the user reacted to is inside despite reaction lag
+    sess.snipMgr.trigger('mark', sess.waveBaseAbs + m.frame * HOP, m.frame, m.elapsedMs);
+    sess.snipMgr.collect(waveCapture);
+  }
   sessUpdateElapsed();
   sessSetStatus('Marker ' + sess.markers.length + ' at ' + sessFmtElapsed(sess.count) + '.');
   return m;
+}
+/* Waveform-snippet triggers from the PROFILE v2 detector (installed
+   as window.__sessEventHook / __sessPressHook while a session runs).
+   The onset sample is the loudest sample of the onset frame's hop
+   block, read from the wave capture's per-block bookkeeping, so the
+   stated onsetSampleOffset lands on the sound's actual peak. */
+function sessEventOnsetAbs(ev){
+  var fIdx = Math.round(ev.tMs / HOPMS) - sess.engineFrameBase;
+  if (fIdx < 0) return null;
+  var blk = Math.floor(sess.waveBaseAbs / HOP) + fIdx;
+  var off = waveCapture.blockPeakOffset(blk);
+  return { fIdx: fIdx, onsetAbs: sess.waveBaseAbs + fIdx * HOP + off };
+}
+function sessNoteEvent(ev){
+  if (!sess || !sess.snipMgr) return;
+  var r = sessEventOnsetAbs(ev);
+  if (!r) return;
+  sess.snipMgr.trigger('event', r.onsetAbs, r.fIdx, r.fIdx * HOPMS);
+  sess.snipMgr.collect(waveCapture);
+}
+function sessNotePress(v){
+  if (!sess || !sess.snipMgr) return;
+  var probe = { tMs: v.startMs };
+  var r = sessEventOnsetAbs(probe);
+  if (!r) return;
+  // deduplicated inside the manager against the pair's event snippets
+  sess.snipMgr.trigger('press', r.onsetAbs, r.fIdx, r.fIdx * HOPMS);
+  sess.snipMgr.collect(waveCapture);
 }
 function sessDrawSpectrogram(s){
   // One display column per frame up to 8192 columns; beyond that,
@@ -3063,8 +3314,9 @@ function sessBuildExport(s){
   var bytes = s.data.slice(0, s.count * SESS_BINS);
   var centres = [];
   for (var j = 0; j < SESS_BINS; j++) centres.push(+(((j + 0.5) * (12000 / SESS_BINS)).toFixed(2)));
+  if (s.snipMgr){ s.snipMgr.collect(waveCapture); s.snippets = s.snipMgr.entries(); s.snippetCapHit = s.snipMgr.capHit(); }
   return {
-    kind: 'clicker-session', version: 1,
+    kind: 'clicker-session', version: 2,
     startedAt: s.startedAt, endedAt: s.endedAt,
     durationSeconds: +(s.count * HOP / SR).toFixed(4),
     frameCount: s.count,
@@ -3093,7 +3345,15 @@ function sessBuildExport(s){
     hasCalibration: !!s.hasCalibration,
     scoreNote: 'score is the detector combined score on frames recorded while a calibration was present, and 0 on frames recorded with no calibration.',
     markers: s.markers.map(function(mk){ return { frame: mk.frame, elapsedMs: mk.elapsedMs, at: mk.at }; }),
-    microphoneLabel: s.micLabel, microphoneDeviceId: s.deviceId, sourceMode: s.sourceMode
+    microphoneLabel: s.micLabel, microphoneDeviceId: s.deviceId, sourceMode: s.sourceMode,
+    waveformSnippets: {
+      sampleRate: SR,
+      extentRule: 'event and press snippets run from 50 ms before the trigger onset to 450 ms after it (0.5 s = 24000 samples at 48000 Hz; onsetSampleOffset 2400), so a full press pair (spacing up to ~230 ms) plus its decay tail sits inside one snippet. mark snippets run from 600 ms before the tap to 200 ms after it (0.8 s = 38400 samples; onsetSampleOffset 28800, the tap itself), reaching back to cover the click the user was reacting to despite reaction lag.',
+      quantisation: 'each float sample x in [-1, 1] is quantised to int16 as round(x * 32767) for x >= 0 and round(x * 32768) for x < 0, clamped to [-32768, 32767], and stored little-endian; samplesBase64 is the base64 encoding of those bytes.',
+      source: 'snippets are cut from a rolling ring buffer of the raw samples feeding the detector core (the last 2 s at 48000 Hz). The onset of an event or press snippet is the loudest sample of the onset frame\'s 256-sample hop block; a snippet flagged truncated was finalised at Stop before its whole window had been captured (zero-padded past the available samples), and one flagged lost had aged out of the ring before it could be cut.',
+      cap: SNIPPET_MAX, capHit: !!s.snippetCapHit, count: (s.snippets || []).length
+    },
+    snippets: (s.snippets || [])
   };
 }
 function sessRender(s){
@@ -3102,7 +3362,7 @@ function sessRender(s){
   s.canvas = sessDrawSpectrogram(s);
   var card = document.createElement('div'); card.className = 'cap-card';
   var title = document.createElement('div'); title.className = 'cap-title';
-  title.textContent = 'Session — ' + sessFmtElapsed(s.count) + ' · ' + s.count + ' frames · ' + s.micLabel + ' · ' + s.markers.length + ' marker' + (s.markers.length === 1 ? '' : 's');
+  title.textContent = 'Session — ' + sessFmtElapsed(s.count) + ' · ' + s.count + ' frames · ' + s.micLabel + ' · ' + s.markers.length + ' marker' + (s.markers.length === 1 ? '' : 's') + ' · ' + (s.snippets ? s.snippets.length : 0) + ' waveform snippets';
   card.appendChild(title);
   var scroll = document.createElement('div'); scroll.className = 'sess-scroll';
   scroll.appendChild(s.canvas);
@@ -3128,6 +3388,12 @@ function stopSession(auto){
   if (!sess) return null;
   var s = sess; sess = null;
   window.__sessFeed = null;
+  window.__sessEventHook = null;
+  window.__sessPressHook = null;
+  if (s.snipMgr){
+    s.snippets = s.snipMgr.finish(waveCapture);
+    s.snippetCapHit = s.snipMgr.capHit();
+  }
   if (sessTimer){ clearInterval(sessTimer); sessTimer = null; }
   s.endedAt = new Date().toISOString();
   s.data = s.data.subarray(0, s.count * SESS_BINS);
@@ -3142,7 +3408,7 @@ function stopSession(auto){
     try{ stopMic(); setMode('off'); }catch(e){}
   }
   sessRender(s);
-  sessSetStatus((auto ? 'Session stopped at the 5-minute limit — ' : 'Session stopped — ') + s.count + ' frames (' + sessFmtElapsed(s.count) + '), ' + s.markers.length + ' marker' + (s.markers.length === 1 ? '' : 's') + '.');
+  sessSetStatus((auto ? 'Session stopped at the 5-minute limit — ' : 'Session stopped — ') + s.count + ' frames (' + sessFmtElapsed(s.count) + '), ' + s.markers.length + ' marker' + (s.markers.length === 1 ? '' : 's') + ', ' + (s.snippets ? s.snippets.length : 0) + ' waveform snippets' + (s.snippetCapHit ? ' (snippet cap of ' + SNIPPET_MAX + ' was hit)' : '') + '.');
   return s;
 }
 $('sessStart').addEventListener('click', function(){ startSession(); });
@@ -3155,7 +3421,7 @@ window.__session = {
   recording: function(){ return !!sess; },
   info: function(){
     var s = sess || sessDone; if (!s) return null;
-    return { recording: !!sess, frameCount: s.count, markers: s.markers.map(function(mk){ return { frame: mk.frame, elapsedMs: mk.elapsedMs, at: mk.at }; }), startedAt: s.startedAt, endedAt: s.endedAt || null, sourceMode: s.sourceMode, micLabel: s.micLabel, deviceId: s.deviceId, hasCalibration: !!s.hasCalibration, maxFrames: SESS_MAX_FRAMES, maxSeconds: SESS_MAX_SECONDS };
+    return { recording: !!sess, frameCount: s.count, markers: s.markers.map(function(mk){ return { frame: mk.frame, elapsedMs: mk.elapsedMs, at: mk.at }; }), startedAt: s.startedAt, endedAt: s.endedAt || null, sourceMode: s.sourceMode, micLabel: s.micLabel, deviceId: s.deviceId, hasCalibration: !!s.hasCalibration, maxFrames: SESS_MAX_FRAMES, maxSeconds: SESS_MAX_SECONDS, snippetCount: (s.snippets ? s.snippets.length : (s.snipMgr ? s.snipMgr.count() : 0)), snippetCapHit: !!s.snippetCapHit };
   },
   buildExport: function(){ var s = sessDone || sess; return s ? sessBuildExport(s) : null; },
   decode: sessFromB64,
@@ -4659,24 +4925,25 @@ function diagBuildReport(){
   lines.push('Highest candidate-stage score seen during monitoring: '+fmt(diagMonitor.maxScore,3));
   lines.push('Monitoring diagnostics started at: '+(diagMonitor.startedAt||'(no candidate yet)'));
   lines.push('');
-  lines.push('Session profile (Round D2) — HEADLINE detection rule');
-  lines.push('Profile: SESSION_PROFILE_2026_12_07 — measured from the user session of 2026-12-07 (49.1 s, 9215 frames, eMeet M0): recount found 38 transient events grouping into 21 presses (17 pairs, spacings 120–210 ms, mean ~168 ms; 4 singles), best estimate 20 presses. Voice-active frames: R median 0.04, p99 0.12, max 0.65. First sounds: R 2.9–14.2, peaks 0.16–0.41.');
-  lines.push('Rule constants: event = high-band (3–9 kHz, core bins 64–191) onset at >= 6x the trailing 1 s median of that band AND frame peak >= 0.08. Press = events grouped with gaps < 260 ms, span <= 600 ms. A press is COUNTED when max R across its events >= 2.0, where R = (mean magnitude 3–9 kHz) / (mean magnitude 0–1.5 kHz, core bins 0–31). R is a press-level confirmation only — a low-R second sound (own R can be 0.5) never vetoes its press, and a partner is never required. A press failing the R test is REJECTED with its reason (model rejection from the session: a single loud speech burst, peak 0.40, R max 0.7).');
+  lines.push('PROFILE v2 — HEADLINE detection rule');
+  lines.push('Profile: SESSION_PROFILE_V2 — ground truth supplied by the user for the session of 2026-12-07 (49.1 s, 9215 frames, eMeet M0): exactly FOUR presses, all in quiet surroundings, at 8.59/8.79 s, 33.01/33.17 s, 34.45/34.62 s, 35.79/35.94 s. Root cause of the v1 false activations: speech transients match clicks on every per-event feature (band ratio to R 10-11, template correlation 0.96-0.98, pair spacings 120-210 ms, width, valley depth, crest factor); only pair + first-sound ratio + quiet context separates that session exactly (replay through the shipped v2 code counts exactly those 4).');
+  lines.push('This profile counts presses in quiet surroundings. Presses during continuous speech are not counted — in the reference session, speech transients matched every per-sound feature of the click, and only the quiet surroundings separated them.');
+  lines.push('Rule constants: event = high-band (3-9 kHz, core bins 64-191) onset at >= 6x the trailing 1 s median of that band AND frame peak >= 0.08. Press = a PAIR of events with peak spacing 110-230 ms (singles never count). Counted only when the FIRST sound\'s R >= 6.0 (R = mean magnitude 3-9 kHz / mean magnitude 0-1.5 kHz, core bins 0-31) AND the quiet-context gate passes: pooled mean low-band magnitude over [-950..-350 ms before the first event\'s region end] and [+350..+950 ms after the second event\'s peak] <= 0.0015 (session noise floor 0.0002). A pair failing the ratio is rejected RATIO; a pair in loud surroundings is rejected CONTEXT; both are near misses and are listed below with their numbers.');
   lines.push('The headline detection count, lamp and log follow this profile. The previous combined-score + pairing pipeline (calibration model) is retained above/below for comparison only and no longer gates the headline detection; a loaded calibration is shown but does not gate this rule.');
   (function(){
     var st = (typeof window !== 'undefined' && window.__sessionProfile && window.__sessionProfile.state) ? window.__sessionProfile.state() : null;
     var presses = st ? st.presses : [];
-    lines.push('Presses recorded by the session profile since page load: counted ' + (st ? st.counted : 0) + ' (paired ' + (st ? st.paired : 0) + ' · single ' + (st ? st.single : 0) + ') · rejected ' + (st ? st.rejected : 0) + ' · calibration-model fires (comparison only): ' + (st ? st.calModelFires : 0));
+    lines.push('Verdicts recorded by PROFILE v2 since page load: counted ' + (st ? st.counted : 0) + ' · rejected ' + (st ? st.rejected : 0) + ' (CONTEXT ' + (st ? st.rejContext : 0) + ' · RATIO ' + (st ? st.rejRatio : 0) + ' · no pair ' + (st ? st.rejNoPair : 0) + ') · calibration-model fires (comparison only): ' + (st ? st.calModelFires : 0));
     if (!presses.length){
-      lines.push('No presses recorded yet by the session profile.');
+      lines.push('No verdicts recorded yet by PROFILE v2.');
     } else {
-      lines.push('Per press (most recent ' + presses.length + ' retained):');
+      lines.push('Per verdict (most recent ' + presses.length + ' retained) — time is the first sound\'s position in the frame stream:');
       presses.forEach(function(p){
-        lines.push('  - ' + p.at + ' | events ' + p.eventCount + ' | spacings [' + (p.spacings.length ? p.spacings.join(', ') : '—') + '] ms | peak max ' + fmt(p.peakMax,3) + ' | R max ' + fmt(p.rMax,2) + ' | ' + (p.counted ? 'COUNTED (' + (p.paired ? 'paired' : 'single') + ')' : 'REJECTED') + ' — ' + p.reason);
+        lines.push('  - ' + p.at + ' | ' + p.kind + ' | start ' + fmt(p.startMs, 0) + ' ms | spacing ' + (p.spacingMs == null ? '—' : p.spacingMs + ' ms') + ' | R1 ' + fmt(p.r1, 2) + ' | context ' + (p.context == null ? '—' : fmt(p.context, 4)) + ' | peak max ' + fmt(p.peakMax, 3) + ' | ' + (p.counted ? 'COUNTED' : p.reasonCode) + ' — ' + p.reason);
       });
-      var nm = presses.filter(function(p){ return !p.counted && p.rMax >= 1.0; });
-      lines.push('Near misses (rejected presses with R max between 1.0 and 2.0 — margins re-measurable from these numbers): ' + nm.length);
-      nm.forEach(function(p){ lines.push('  - near miss at ' + p.at + ': peak max ' + fmt(p.peakMax,3) + ' · R max ' + fmt(p.rMax,2) + ' (needed R >= 2.0 at peak >= 0.08)'); });
+      var nm = presses.filter(function(p){ return !p.counted && p.kind === 'press'; });
+      lines.push('Near misses (rejected PAIRS, with the numbers behind each rejection): ' + nm.length);
+      nm.forEach(function(p){ lines.push('  - near miss at ' + fmt(p.startMs, 0) + ' ms: spacing ' + p.spacingMs + ' ms · R1 ' + fmt(p.r1, 2) + ' (needed >= 6.0) · context ' + fmt(p.context, 4) + ' (needed <= 0.0015) · rejected ' + p.reasonCode); });
     }
   })();
   lines.push('');
