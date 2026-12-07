@@ -202,6 +202,14 @@
   .cap-card.expanded canvas{width:100%;cursor:zoom-out}
   .cap-card .cap-ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .cap-card .cap-ctl button{font-size:13px;padding:6px 10px;min-height:32px}
+  /* ===== Round S2: session recorder ===== */
+  .session-sec{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+  .session-sec h2{font-size:15px;margin:0 0 10px;font-weight:600}
+  .sess-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .sess-elapsed{font-family:var(--mono);font-size:13.5px;color:var(--ink2)}
+  .sess-status{font-size:14px;color:var(--ink2);margin-top:8px;min-height:20px}
+  .sess-scroll{overflow-x:auto;background:#04060a;border-radius:6px}
+  .sess-scroll canvas{display:block;height:256px;max-width:none}
 </style>
 </head>
 <body>
@@ -244,6 +252,18 @@
       </div>
       <div class="cap-status" id="capStatus" role="status"></div>
       <div class="cap-results" id="capResults"></div>
+    </div>
+
+    <div class="session-sec" aria-label="Session">
+      <h2>Session</h2>
+      <div class="sess-btns">
+        <button id="sessStart" type="button" class="primary">Start session</button>
+        <button id="sessStop" type="button" disabled>Stop</button>
+        <button id="sessMark" type="button" disabled>Mark click</button>
+        <span class="sess-elapsed" id="sessElapsed"></span>
+      </div>
+      <div class="sess-status" id="sessStatus" role="status"></div>
+      <div id="sessResult"></div>
     </div>
 
   </section>
@@ -1689,6 +1709,7 @@ var activeTracks = [];
 function engineFrame(f){
   if (!lastSpec) return;
   if (window.__capFeed){ try{ window.__capFeed(f); }catch(e){} }
+  if (window.__sessFeed){ try{ window.__sessFeed(f); }catch(e){} }
   hist.push({ no: frameNo, f: f, spec: lastSpec, bgS: lastBgS });
   if (hist.length > 400) hist.shift();
   driftEma = driftEma ? driftEma*0.998 + f.rms*0.002 : f.rms;
@@ -2606,6 +2627,287 @@ window.__captures = {
   list: function(){ return Object.keys(capCaptures).map(function(k){ var c = capCaptures[k]; return { kind: c.kind, label: c.label, seconds: c.seconds, frameCount: c.frames.length, targetFrames: c.targetFrames, micLabel: c.micLabel, startedAt: c.startedAt, endedAt: c.endedAt, hasPicture: !!c.canvas }; }); },
   getExport: function(kind){ return capCaptures[kind] ? capBuildExport(capCaptures[kind]) : null; },
   getPicture: function(kind){ return capCaptures[kind] ? capComposePicture(capCaptures[kind]) : null; }
+};
+
+/* ================================================================
+   ROUND S2 — SESSION RECORDER (main screen)
+   One continuous recording of the spectrogram as a function of
+   time: the user talks, pauses, talks and clicks, several times,
+   in a single take of up to 5 minutes, tapping "Mark click" right
+   after each real press. The export is self-describing JSON for
+   offline analysis; detection design is meant to be derived from
+   this evidence rather than from a timed calibration.
+
+   Per frame the session retains: the spectrum reduced to 128 bins
+   (pair-averaged from the core's 256 bins, so the full 0–12 kHz
+   range is kept), quantised to one byte over the displayed dynamic
+   range (−75 dB to −15 dB, the same mapping the live spectrogram
+   and the captures draw with); the raw peak level; the RMS level;
+   and the detector's combined score on frames where a calibration
+   exists (0 on frames where none does). Recording runs off the
+   engine's per-frame hook (window.__sessFeed, called from
+   engineFrame next to the captures' hook): it needs no calibration
+   and does not need listening/detection to be switched on. If the
+   engine is not running at all (mode 'off'), Start opens the
+   currently selected microphone for the session and Stop closes
+   it again; if the engine was already running (demo or mic), the
+   session records from it and leaves it running.
+   ================================================================ */
+var SESS_BINS = 128, SESS_SRC_BINS = 256;
+var SESS_MAX_SECONDS = 300, SESS_MAX_FRAMES = Math.round(SESS_MAX_SECONDS * SR / HOP); // 56250
+var SESS_DB_MIN = -75, SESS_DB_RANGE = 60, SESS_EPS = 1e-5;
+var sess = null;            // recording state, or null
+var sessDone = null;        // last finished session, or null
+var sessTimer = null;
+var sessStartedMic = false;
+function sessSetStatus(t){ var el = $('sessStatus'); if (el) el.textContent = t; }
+function sessFmtElapsed(frames){
+  var s = frames * HOP / SR, m = Math.floor(s / 60), ss = Math.floor(s % 60);
+  return m + ':' + (ss < 10 ? '0' : '') + ss;
+}
+function sessUpdateElapsed(){
+  var el = $('sessElapsed'); if (!el) return;
+  if (sess) el.textContent = sessFmtElapsed(sess.count) + ' · ' + sess.count + ' frames · ' + sess.markers.length + (sess.markers.length === 1 ? ' marker' : ' markers');
+  else if (sessDone) el.textContent = sessFmtElapsed(sessDone.count) + ' · ' + sessDone.count + ' frames · ' + sessDone.markers.length + (sessDone.markers.length === 1 ? ' marker' : ' markers');
+  if (sess && sess.count >= SESS_MAX_FRAMES) stopSession(true);
+}
+function sessFeedFn(f){
+  if (!sess) return;
+  if (sess.count >= SESS_MAX_FRAMES) return; // the elapsed timer performs the auto-stop
+  var spec = lastSpec; if (!spec) return;
+  var off = sess.count * SESS_BINS, j, mag, db, t;
+  for (j = 0; j < SESS_BINS; j++){
+    mag = ((spec[2 * j] || 0) + (spec[2 * j + 1] || 0)) / 2;
+    db = 20 * Math.log10(mag + SESS_EPS);
+    t = (db - SESS_DB_MIN) / SESS_DB_RANGE;
+    sess.data[off + j] = Math.round(clamp(t, 0, 1) * 255);
+  }
+  sess.peaks[sess.count] = (typeof rawPeakInst === 'number') ? rawPeakInst : 0;
+  sess.rms[sess.count] = f.rms || 0;
+  sess.scores[sess.count] = (typeof activeCal !== 'undefined' && activeCal) ? (f.score || 0) : 0;
+  sess.count++;
+}
+function startSession(){
+  if (sess){ sessSetStatus('A session is already recording.'); return Promise.resolve(false); }
+  if (typeof wiz !== 'undefined' && wiz){ sessSetStatus('Calibration in progress — session unavailable.'); return Promise.resolve(false); }
+  if (sessDone){ sessDone = null; var r0 = $('sessResult'); if (r0) r0.innerHTML = ''; sessSetStatus('Previous session discarded.'); }
+  function begin(){
+    sess = {
+      data: new Uint8Array(SESS_MAX_FRAMES * SESS_BINS),
+      peaks: new Float32Array(SESS_MAX_FRAMES),
+      rms: new Float32Array(SESS_MAX_FRAMES),
+      scores: new Float32Array(SESS_MAX_FRAMES),
+      count: 0, markers: [],
+      startedAt: new Date().toISOString(), endedAt: null,
+      micLabel: capMicLabel(),
+      deviceId: (mode === 'mic' ? (currentMicId() || '') : ''),
+      sourceMode: mode,
+      hasCalibration: (typeof activeCal !== 'undefined' && !!activeCal),
+      canvas: null
+    };
+    window.__sessFeed = sessFeedFn;
+    $('sessStart').disabled = true; $('sessStop').disabled = false; $('sessMark').disabled = false;
+    sessSetStatus('Recording…');
+    if (sessTimer) clearInterval(sessTimer);
+    sessTimer = setInterval(sessUpdateElapsed, 250);
+    sessUpdateElapsed();
+    return true;
+  }
+  if (mode === 'mic' || mode === 'demo') return Promise.resolve(begin());
+  sessSetStatus('Starting the microphone…');
+  return ensureMicrophoneAuto().then(function(chosen){
+    if (chosen && mode === 'mic'){ sessStartedMic = true; return begin(); }
+    sessSetStatus('No microphone.');
+    return false;
+  });
+}
+function markSessionClick(){
+  if (!sess) return null;
+  var m = { frame: sess.count, elapsedMs: Math.round(sess.count * HOP / SR * 1000), at: new Date().toISOString(), engineFrame: (typeof frameNo === 'number' ? frameNo : null) };
+  sess.markers.push(m);
+  sessUpdateElapsed();
+  sessSetStatus('Marker ' + sess.markers.length + ' at ' + sessFmtElapsed(sess.count) + '.');
+  return m;
+}
+function sessDrawSpectrogram(s){
+  // One display column per frame up to 8192 columns; beyond that,
+  // columns aggregate groups of frames by per-bin maximum so click
+  // spikes survive the squeeze. Markers are drawn as vertical lines.
+  var W = Math.max(1, Math.min(s.count, 8192)), H = 256;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  var x = cv.getContext('2d');
+  var img = x.createImageData(W, H);
+  var pal = [];
+  for (var pi = 0; pi < 256; pi++){ var col = palColor(pi / 255); var mm = /rgb\((\d+),(\d+),(\d+)\)/.exec(col); pal.push([+mm[1], +mm[2], +mm[3]]); }
+  var group = s.count / W, cx, b, fr;
+  for (cx = 0; cx < W; cx++){
+    var f0 = Math.floor(cx * group), f1 = Math.max(f0 + 1, Math.floor((cx + 1) * group));
+    for (b = 0; b < SESS_BINS; b++){
+      var mx = 0;
+      for (fr = f0; fr < f1 && fr < s.count; fr++){ var v = s.data[fr * SESS_BINS + b]; if (v > mx) mx = v; }
+      var rgb = pal[mx];
+      var yA = H - 1 - b * 2, yB = yA - 1, oA = (yA * W + cx) * 4, oB = (yB * W + cx) * 4;
+      img.data[oA] = rgb[0]; img.data[oA + 1] = rgb[1]; img.data[oA + 2] = rgb[2]; img.data[oA + 3] = 255;
+      img.data[oB] = rgb[0]; img.data[oB + 1] = rgb[1]; img.data[oB + 2] = rgb[2]; img.data[oB + 3] = 255;
+    }
+  }
+  x.putImageData(img, 0, 0);
+  x.strokeStyle = '#2dd4bf'; x.fillStyle = '#2dd4bf'; x.lineWidth = 1.5;
+  x.font = '700 13px sans-serif'; x.textAlign = 'center';
+  s.markers.forEach(function(mk, ix){
+    var mx2 = s.count > 1 ? (mk.frame / s.count) * (W - 1) : 0;
+    x.beginPath(); x.moveTo(mx2, 0); x.lineTo(mx2, H); x.stroke();
+    x.beginPath(); x.moveTo(mx2 - 5, 0); x.lineTo(mx2 + 5, 0); x.lineTo(mx2, 9); x.closePath(); x.fill();
+    x.fillText(String(ix + 1), mx2, 24);
+  });
+  x.lineWidth = 1;
+  return cv;
+}
+function sessComposePicture(s){
+  var specCv = s.canvas || sessDrawSpectrogram(s);
+  var W = specCv.width + 36, H = 68 + 256 + 38;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  var x = cv.getContext('2d'); x.fillStyle = '#04060a'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.font = '700 20px sans-serif'; x.textAlign = 'left';
+  x.fillText('Session — ' + sessFmtElapsed(s.count) + ' · ' + s.count + ' frames · ' + s.markers.length + ' marker' + (s.markers.length === 1 ? '' : 's'), 18, 30);
+  x.fillStyle = 'rgba(255,255,255,0.7)'; x.font = '13px "IBM Plex Mono", monospace';
+  x.fillText(s.startedAt + '  |  mic: ' + s.micLabel + '  |  ' + SR + ' Hz · FFT ' + N + ' · hop ' + HOP + ' · 128 bins, 0–12 kHz', 18, 54);
+  x.drawImage(specCv, 18, 68);
+  x.fillStyle = 'rgba(255,255,255,0.75)'; x.font = '12px sans-serif';
+  var marks = s.markers.map(function(mk, ix){ return (ix + 1) + ' @ ' + sessFmtElapsed(mk.frame); }).join('   ');
+  x.fillText('Time →  (whole session, older left, now right)   ·   Frequency: bottom 0 → top 12 kHz' + (marks ? '   ·   Markers: ' + marks : ''), 18, H - 14);
+  return cv;
+}
+function sessCopyPicture(s){
+  var cv = sessComposePicture(s);
+  cv.toBlob(function(blob){
+    if (!blob){ sessSetStatus('Could not make the picture.'); return; }
+    function fallback(){ capDownload('clicker-session.png', blob); sessSetStatus('Session picture downloaded (clipboard copy was refused).'); }
+    try{
+      if (navigator.clipboard && window.ClipboardItem){
+        var item = {}; item['image/png'] = blob;
+        navigator.clipboard.write([new ClipboardItem(item)]).then(function(){ sessSetStatus('Session picture copied — paste it into the chat.'); }).catch(fallback);
+      } else fallback();
+    }catch(e){ fallback(); }
+  }, 'image/png');
+}
+function sessB64(u8){
+  var out = '', CH = 0x8000, i;
+  for (i = 0; i < u8.length; i += CH) out += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + CH, u8.length)));
+  return btoa(out);
+}
+function sessFromB64(str){
+  var bin = atob(str), u = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+function sessRoundArr(a, n, dp){
+  var out = new Array(n);
+  for (var i = 0; i < n; i++) out[i] = +((a[i] || 0).toFixed(dp));
+  return out;
+}
+function sessBuildExport(s){
+  var bytes = s.data.slice(0, s.count * SESS_BINS);
+  var centres = [];
+  for (var j = 0; j < SESS_BINS; j++) centres.push(+(((j + 0.5) * (12000 / SESS_BINS)).toFixed(2)));
+  return {
+    kind: 'clicker-session', version: 1,
+    startedAt: s.startedAt, endedAt: s.endedAt,
+    durationSeconds: +(s.count * HOP / SR).toFixed(4),
+    frameCount: s.count,
+    sampleRate: SR, hopSamples: HOP, hopMs: +(HOP / SR * 1000).toFixed(4), fftSize: N,
+    timeAxis: 'frame f covers elapsed f*hopMs to (f+1)*hopMs milliseconds from startedAt; elapsedMs(f) = f * ' + (HOP / SR * 1000).toFixed(4),
+    binCount: SESS_BINS, sourceBinCount: SESS_SRC_BINS,
+    frequencyMapping: {
+      rangeHz: [0, 12000], binWidthHz: 12000 / SESS_BINS, sourceBinWidthHz: SR / N,
+      binCentreHz: centres,
+      rule: 'session bin j is the mean magnitude of core spectrum bins 2j and 2j+1; its centre frequency is (j + 0.5) * 93.75 Hz and it covers j * 93.75 Hz to (j + 1) * 93.75 Hz. Bin 0 is the lowest frequency.'
+    },
+    quantisation: {
+      encoding: 'uint8, one byte per bin per frame',
+      dbMin: SESS_DB_MIN, dbMax: SESS_DB_MIN + SESS_DB_RANGE, dynamicRangeDb: SESS_DB_RANGE, epsilon: SESS_EPS,
+      forward: 'db = 20*log10(magnitude + 0.00001); byte = round(clamp((db - (-75)) / 60, 0, 1) * 255), where magnitude is the pair-averaged linear magnitude',
+      byteToDb: 'db = -75 + (byte / 255) * 60',
+      dbToMagnitude: 'magnitude = 10^(db / 20) - 0.00001',
+      note: 'This is the same -75 dB to -15 dB display range the live spectrogram and the captures draw with, so byte values read back as the displayed log-magnitude scale.'
+    },
+    spectrumLayout: 'row-major: the byte for frame f, bin j is at index f*128 + j of the decoded spectrumBase64; frames are in time order, bin 0 is the lowest frequency.',
+    spectrumBase64: sessB64(bytes),
+    spectrumByteLength: bytes.length,
+    peak: sessRoundArr(s.peaks, s.count, 5),
+    rms: sessRoundArr(s.rms, s.count, 5),
+    score: sessRoundArr(s.scores, s.count, 4),
+    hasCalibration: !!s.hasCalibration,
+    scoreNote: 'score is the detector combined score on frames recorded while a calibration was present, and 0 on frames recorded with no calibration.',
+    markers: s.markers.map(function(mk){ return { frame: mk.frame, elapsedMs: mk.elapsedMs, at: mk.at }; }),
+    microphoneLabel: s.micLabel, microphoneDeviceId: s.deviceId, sourceMode: s.sourceMode
+  };
+}
+function sessRender(s){
+  var wrap = $('sessResult'); if (!wrap) return;
+  wrap.innerHTML = '';
+  s.canvas = sessDrawSpectrogram(s);
+  var card = document.createElement('div'); card.className = 'cap-card';
+  var title = document.createElement('div'); title.className = 'cap-title';
+  title.textContent = 'Session — ' + sessFmtElapsed(s.count) + ' · ' + s.count + ' frames · ' + s.micLabel + ' · ' + s.markers.length + ' marker' + (s.markers.length === 1 ? '' : 's');
+  card.appendChild(title);
+  var scroll = document.createElement('div'); scroll.className = 'sess-scroll';
+  scroll.appendChild(s.canvas);
+  card.appendChild(scroll);
+  var ctl = document.createElement('div'); ctl.className = 'cap-ctl';
+  function mkBtn(txt, fn){ var b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.addEventListener('click', fn); return b; }
+  ctl.appendChild(mkBtn('Copy picture', function(){ sessCopyPicture(s); }));
+  ctl.appendChild(mkBtn('Save picture', function(){ sessComposePicture(s).toBlob(function(b){ if (b) capDownload('clicker-session.png', b); }); }));
+  ctl.appendChild(mkBtn('Export data', function(){
+    var obj = sessBuildExport(s);
+    var txt = JSON.stringify(obj);
+    try{
+      var chk = JSON.parse(txt);
+      if (sessFromB64(chk.spectrumBase64).length !== chk.frameCount * SESS_BINS) throw new Error('spectrum length mismatch');
+    }catch(e){ sessSetStatus('Export failed: ' + e.message); return; }
+    capDownload('clicker-session.json', new Blob([txt], { type: 'application/json' }));
+    sessSetStatus('Session data exported (' + s.count + ' frames, ' + (txt.length / 1048576).toFixed(1) + ' MB).');
+  }));
+  card.appendChild(ctl);
+  wrap.appendChild(card);
+}
+function stopSession(auto){
+  if (!sess) return null;
+  var s = sess; sess = null;
+  window.__sessFeed = null;
+  if (sessTimer){ clearInterval(sessTimer); sessTimer = null; }
+  s.endedAt = new Date().toISOString();
+  s.data = s.data.subarray(0, s.count * SESS_BINS);
+  s.peaks = s.peaks.subarray(0, s.count);
+  s.rms = s.rms.subarray(0, s.count);
+  s.scores = s.scores.subarray(0, s.count);
+  sessDone = s;
+  $('sessStart').disabled = false; $('sessStop').disabled = true; $('sessMark').disabled = true;
+  sessUpdateElapsed();
+  if (sessStartedMic){
+    sessStartedMic = false;
+    try{ stopMic(); setMode('off'); }catch(e){}
+  }
+  sessRender(s);
+  sessSetStatus((auto ? 'Session stopped at the 5-minute limit — ' : 'Session stopped — ') + s.count + ' frames (' + sessFmtElapsed(s.count) + '), ' + s.markers.length + ' marker' + (s.markers.length === 1 ? '' : 's') + '.');
+  return s;
+}
+$('sessStart').addEventListener('click', function(){ startSession(); });
+$('sessStop').addEventListener('click', function(){ stopSession(false); });
+$('sessMark').addEventListener('click', function(){ markSessionClick(); });
+window.__session = {
+  start: startSession,
+  stop: function(){ return stopSession(false); },
+  mark: markSessionClick,
+  recording: function(){ return !!sess; },
+  info: function(){
+    var s = sess || sessDone; if (!s) return null;
+    return { recording: !!sess, frameCount: s.count, markers: s.markers.map(function(mk){ return { frame: mk.frame, elapsedMs: mk.elapsedMs, at: mk.at }; }), startedAt: s.startedAt, endedAt: s.endedAt || null, sourceMode: s.sourceMode, micLabel: s.micLabel, deviceId: s.deviceId, hasCalibration: !!s.hasCalibration, maxFrames: SESS_MAX_FRAMES, maxSeconds: SESS_MAX_SECONDS };
+  },
+  buildExport: function(){ var s = sessDone || sess; return s ? sessBuildExport(s) : null; },
+  decode: sessFromB64,
+  getPicture: function(){ return sessDone ? sessComposePicture(sessDone) : null; },
+  constants: { bins: SESS_BINS, sourceBins: SESS_SRC_BINS, dbMin: SESS_DB_MIN, dbRange: SESS_DB_RANGE, epsilon: SESS_EPS, hopSamples: HOP, sampleRate: SR, maxFrames: SESS_MAX_FRAMES }
 };
 
 /* ---------- the learning diagram (wizard's own spectrogram) ---------- */
