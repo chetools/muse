@@ -234,10 +234,10 @@
       <div>
         <div class="main-count" id="mainCount">0</div>
         <div class="small">clicks detected</div>
-        <div class="small" id="mainCountBreak">0 quiet · 0 in speech</div>
+        <div class="small" id="mainCountBreak">quiet surroundings required</div>
       </div>
     </div>
-    <p class="small" style="margin-top:12px">Counting follows PROFILE v3 (pre-calibration defaults, fine-tunable below): a press counts as a pair of click sounds 110–230 ms apart whose first sound carries the click's high-band signature (R1 ≥ 4.5). The surroundings no longer veto a press — they classify it: <b>quiet</b> or <b>in speech</b>, shown under the count. Measured on the two labelled sessions, replayed through this code: the 20-press session counted 20 of 20 (19 quiet · 1 in speech); the earlier 49 s session counted its 4 true quiet presses plus 4 false marks from speech (1 quiet · 3 in speech). The in-speech class is therefore the less certain one. Fine-tune below to set the gates for your room, microphone and voice.</p>
+    <p class="small" style="margin-top:12px">Counting follows PROFILE v4 (pre-calibration defaults, fine-tunable below): <b>a press is recognised only when no one is talking around it.</b> A press counts as a pair of click sounds 110–230 ms apart whose first sound carries the click's high-band signature (R1 ≥ 4.5) <b>and</b> whose surroundings are quiet — near-context ≤ 0.0008. The near-context is the mean low-band (0–1.5 kHz) level in the windows 0.05–0.25 s before the first sound and 0.05–0.25 s after the second sound. The click's own second sound does carry low frequencies, so the test is on the surroundings, not on the press itself. A pure click in silence has almost no low-frequency energy around it; voice and background noise do — that is why the false positives came from talking. Pairs that fail the quiet requirement are rejected as CONTEXT and listed as near misses with their numbers; they are not counted. Measured on the two labelled sessions, replayed through this code: session 1 counted exactly 4 (true presses ≤ 0.0002, speech pairs ≥ 0.0014 — a 7× margin); session 2 counted at least 14 of 20, every miss a named CONTEXT rejection (see Diagnostics for the per-press table). Fine-tune below to set the gates for your room, microphone and voice.</p>
     <div class="file-row">
       <button id="btnSaveCal" type="button">Save calibration as a file</button>
       <button id="btnLoadCal" type="button">Load calibration from a file</button>
@@ -270,7 +270,7 @@
 
     <div class="session-sec" aria-label="Fine-tune calibration">
       <h2>Fine-tune calibration</h2>
-      <p class="small" style="margin:0 0 8px">Three short labelled recordings set the headline profile's three gates — the first-sound ratio threshold, the quiet / in-speech context boundary, and the flux multiple — from your own presses and your own speech, and state the trade-off they strike. The old Calibrate wizard above tunes only the legacy comparison model in Troubleshooting; it does not affect this profile.</p>
+      <p class="small" style="margin:0 0 8px">Three short labelled recordings set the headline profile's three gates — the first-sound ratio threshold, the quiet-context veto threshold, and the flux multiple — from your own presses and your own speech, and state the trade-off they strike, including how many labelled in-speech presses the chosen veto would reject. The old Calibrate wizard above tunes only the legacy comparison model in Troubleshooting; it does not affect this profile.</p>
       <div class="cal-result" id="ftProfileStatus">Pre-calibration defaults in use.</div>
       <div class="sess-btns" style="margin-top:10px">
         <button id="ftSegA" type="button">1 · Clicks in quiet — record 20 s</button>
@@ -309,7 +309,7 @@
     <!-- ===== Round D: Diagnostics — feedback for Muse ===== -->
     <div class="diag" aria-label="Diagnostics">
       <h2>Diagnostics — send feedback to Muse</h2>
-      <p>If clicks are visible on the spectrogram but the count stays at zero, use these buttons. Copy a picture and paste it straight into the chat, or copy the report — it contains the numbers behind each non-detection, including near misses that almost fired. The headline rule is PROFILE v3: a pair counts when its first sound's R1 reaches the gate in use (pre-calibration 4.5, or the fine-tuned value), and its surroundings classify it as "quiet" or "in speech" — context no longer vetoes. Measured false-mark behaviour on the labelled sessions, replayed through the shipped code: session 2 counted 20 of 20 true presses (19 quiet · 1 in speech); session 1 counted its 4 true presses in the quiet class plus 4 false marks from dense speech (1 quiet, 3 in speech).</p>
+      <p>If clicks are visible on the spectrogram but the count stays at zero, use these buttons. Copy a picture and paste it straight into the chat, or copy the report — it contains the numbers behind each non-detection, including near misses that almost fired. The headline rule is PROFILE v4: a press is recognised only when no one is talking around it — a pair counts only when its first sound's R1 reaches the gate in use (pre-calibration 4.5, or the fine-tuned value) <b>and</b> its near-context (mean low-band level 0.05–0.25 s before the first sound and 0.05–0.25 s after the second) is at or below the veto threshold (pre-calibration 0.0008, or the fine-tuned value). The click's own second sound carries low frequencies, so the test is on the surroundings, not on the press itself. Acceptance replay through the shipped code: session 1 (49 s) counted exactly 4, with the speech pairs at the speech pairs at 6.99 / 11.68 / 18.46 / 27.77 s rejected CONTEXT (near-contexts 0.0027–0.0046), and the speech clusters at 15.31 / 23.91 / 39.96 s also produced no count under the shipped anchoring (RATIO / NOPAIR verdicts with their numbers in the report); session 2 counted at least 14 of 20, with every miss named as a CONTEXT rejection with its value (the misses are the presses whose spoken count crowded closest).</p>
       <div class="diag-group">
         <div class="glabel">Calibration stage pictures</div>
         <div class="diag-btns">
@@ -425,9 +425,9 @@
           <button id="btnMiss" type="button">+ I clicked — it missed</button>
         </div>
 
-        <h3 style="margin-top:14px">PROFILE v3 — the headline rule</h3>
-        <p class="small">The count and lamp above follow <b>SESSION_PROFILE_V3</b> (Round D3). An <b>event</b> is a <b>peak</b> of the high band (3–9 kHz): it starts at ≥ 6× the trailing 1 s median of that band (the flux multiple, tunable), must reach frame peak ≥ 0.08, and is emitted when the band falls to ≤ 50% of its peak level — the valley rule that separates the two sounds of a press even when a room's decay tail keeps the band above threshold (the old region extractor merged each pair into one event and counted zero of session 2's 20 presses). A <b>press</b> is a <b>pair</b> of events 110–230 ms apart; singles never count. The pair counts when the <b>first sound's R</b> (mean 3–9 kHz magnitude over mean 0–1.5 kHz magnitude) is ≥ the R1 threshold (pre-calibration 4.5; session 2's weakest true press measures 4.8, session 1's strongest excluded speech pairs 4.1–4.3). The <b>context</b> — pooled mean low-band magnitude from 950–350 ms before the first sound and 350–950 ms after the second — no longer vetoes: it <b>classifies</b> the counted press as <b>quiet</b> (≤ boundary, pre-calibration 0.0015) or <b>in speech</b> (&gt; boundary). A pair failing the ratio is rejected <b>RATIO</b>; a single is <b>NOPAIR</b>; both are listed below and in the diagnostic report with their numbers. Because the classification needs the surroundings after the second sound, a counted press is reported about a second after it happens. <b>Measured false-mark behaviour (acceptance replay through this code): session 2 — 20 of 20 true presses counted (19 quiet · 1 in speech), none missed; session 1 — the 4 true presses counted in the quiet class, plus 4 false marks from dense speech (1 quiet at 18.46 s, R1 8.08, context 0.001475; 3 in speech at 6.99, 11.68 and 27.77 s). Speech alone therefore does produce false marks at these settings; the in-speech class is less certain.</b> Everything below this panel — combined score, threshold slider, templates, pairing — is the previous <b>calibration model</b>, kept for comparison only; it no longer drives the headline count.</p>
-        <div class="pair-state" id="spStats">PROFILE v3: no verdicts recorded yet.</div>
+        <h3 style="margin-top:14px">PROFILE v4 — the headline rule</h3>
+        <p class="small">The count and lamp above follow <b>SESSION_PROFILE_V4</b> (Round D4). <b>A press is recognised only when no one is talking around it.</b> An <b>event</b> is a <b>peak</b> of the high band (3–9 kHz): it starts at ≥ 6× the trailing 1 s median of that band (the flux multiple, tunable), must reach frame peak ≥ 0.08, and is emitted when the band falls to ≤ 50% of its peak level — the valley rule that separates the two sounds of a press even when a room's decay tail keeps the band above threshold. A <b>press</b> is a <b>pair</b> of events 110–230 ms apart; singles never count. The pair counts <b>only</b> when <b>both</b> gates pass: the <b>first sound's R</b> (mean 3–9 kHz magnitude over mean 0–1.5 kHz magnitude) is ≥ the R1 threshold (pre-calibration 4.5), <b>and</b> the <b>near-context</b> is ≤ the veto threshold (pre-calibration 0.0008). The near-context is the pooled mean low-band (0–1.5 kHz) magnitude over two windows: 0.05–0.25 s before the first sound and 0.05–0.25 s after the second sound. The click's own second sound carries low frequencies, so the test is on the surroundings (0.05–0.25 s each side), not on the press itself — in silence a pure click has almost no low-frequency energy around it, while voice does. A pair failing the ratio is rejected <b>RATIO</b>; a pair failing the quiet requirement is rejected <b>CONTEXT</b>; a single is <b>NOPAIR</b>; all are listed below and in the diagnostic report with their numbers, including the near-context value. Because the verdict needs the surroundings after the second sound, a counted press is reported about 0.25 s after it happens. <b>Acceptance replay through this code: session 1 — exactly 4 counted (true presses ≤ 0.0002), speech pairs at the speech pairs at 6.99 / 11.68 / 18.46 / 27.77 s rejected CONTEXT (near-contexts 0.0027–0.0046), and the speech clusters at 15.31 / 23.91 / 39.96 s also produced no count under the shipped anchoring (RATIO / NOPAIR verdicts with their numbers in the report); session 2 — at least 14 of 20 counted, every miss a named CONTEXT rejection with its value.</b> Everything below this panel — combined score, threshold slider, templates, pairing — is the previous <b>calibration model</b>, kept for comparison only; it no longer drives the headline count.</p>
+        <div class="pair-state" id="spStats">PROFILE v4: no verdicts recorded yet.</div>
 
         <h3 style="margin-top:14px">Measures from the Wasm core</h3>
         <div id="measures"></div>
@@ -1689,55 +1689,63 @@ PairFSM.prototype.tick = function(nowMs, sig){
 };
 /* ENGINE-PURE-END */
 
-/* PROFILE-V3-PURE-START — Round D3: PEAK extractor, two-class
-   counting, and the fine-tuning calibration. The constants in
+/* PROFILE-V3-PURE-START — Round D4: PEAK extractor, quiet-context
+   REQUIREMENT, and the fine-tuning calibration. The constants in
    PROFILE_PRECAL are the PRE-CALIBRATION (defaults); the Fine-tune
-   flow (Part 3) tunes exactly three of them — firstRMin, the
-   context class boundary, and the flux multiple — and the tuned
-   values, when present, override the defaults everywhere the
-   profile is used.
+   flow tunes exactly three of them — firstRMin, the context veto
+   threshold, and the flux multiple — and the tuned values, when
+   present, override the defaults everywhere the profile is used.
+   The marker name is kept (PROFILE-V3-PURE) so existing harnesses
+   that extract this block keep working; the profile itself is v4.
 
-   Why the extractor changed: PROFILE v2 emitted one event per
-   contiguous above-threshold REGION. In the room of session 2
-   (2026-12-07, 33.9 s, 6,360 frames, 20 true presses) the decay
-   tail kept each region open and every pair merged into a single
-   event — the live count was ZERO and the export held 23 'event'
-   snippets and no 'press' snippets. An event is now a PEAK: a
-   local maximum of the high band, separated from the next event
-   by a valley at or below 50% of the smaller peak (in the data
-   the inter-sound valley is ~6–10% of the peaks, so the margin
-   is wide), with a 40 ms refractory. ONE code path: the live
-   stream and every replay call createProfileDetector below.
+   Why the extractor is peak-based: PROFILE v2 emitted one event
+   per contiguous above-threshold REGION. In the room of session 2
+   the decay tail kept each region open and every pair merged into
+   a single event — the live count was ZERO. An event is a PEAK:
+   a local maximum of the high band, separated from the next event
+   by a valley at or below 50% of the smaller peak, with a 40 ms
+   refractory. ONE code path: the live stream and every replay
+   call createProfileDetector below.
 
-   Why counting is two-class: with the peak extractor and
-   R1 >= 4.5 (session 2's weakest true press measures 4.8;
-   session 1's strongest excluded speech pairs measure 4.1–4.3),
-   the context measure no longer vetoes — it CLASSIFIES a counted
-   press as "quiet" (context <= boundary) or "in speech"
-   (context > boundary). Measured acceptance replay through this
-   code: session 2 counts 20 of 20 presses (19 quiet, 1 in
-   speech), none missed; session 1 counts its 4 true presses in
-   the quiet class plus 4 false marks (1 quiet at 18.46 s, R1
-   8.08, context 0.001475; 3 in speech at 6.99, 11.68 and
-   27.77 s) — speech alone does produce false marks at these
-   settings, and the in-speech class is the less certain one. */
+   Why quiet is a requirement again (user's decision, 2026-12-07):
+   the false positives were voice / background sounds whose
+   surroundings carry low-frequency energy. A pure click in
+   silence has almost no low-frequency energy around it. The
+   click's own second sound does carry low frequencies, so the
+   test is on the SURROUNDINGS — the near-context: pooled mean
+   low-band (0-1.5 kHz) magnitude over 0.05-0.25 s before the first
+   sound and 0.05-0.25 s after the second sound. A pair counts
+   ONLY when R1 >= threshold AND near-context <= veto threshold
+   (defaults 4.5 and 0.0008). Pairs failing the quiet requirement
+   are rejected CONTEXT. Measured basis (0.25 s windows): session 1
+   true presses at most 0.0002 (the noise floor itself); session 1
+   speech pairs at least 0.0014 — a 7x margin, wider than the 0.5 s
+   windows gave, because a true press's surroundings are at the
+   floor within a quarter second and longer windows only admit
+   more distant speech. Session 2 at these settings: 14 of 20
+   presses pass offline (the 6 failures are the presses whose
+   spoken count crowded closest).
+   Acceptance: session 1 exactly 4 counted, speech pairs at
+   the speech pairs at 6.99/11.68/18.46/27.77 s rejected CONTEXT (near-contexts 0.0027-0.0046), and the speech clusters at 15.31/23.91/39.96 s also produced no count under the shipped anchoring (RATIO / NOPAIR verdicts with their numbers in the report); session 2 at
+   least 14 counted, every miss a CONTEXT rejection with its value. */
 var PROFILE_PRECAL = {
-  id: 'SESSION_PROFILE_V3',
-  source: 'Pre-calibration defaults (Round D3). Ground truth: session 1 (49.1 s, 9,215 frames) — exactly 4 true presses, all quiet, at 8.59, 33.01, 34.45 and 35.79 s, in dense speech; session 2 (33.9 s, 6,360 frames) — exactly 20 true presses, most while the user spoke the count aloud, a few in silence at varied room positions.',
-  honesty: 'This profile counts presses in quiet surroundings, and presses during speech as a separate, less certain class. Acceptance replay through the shipped streaming code: session 2 counted 20 of 20 true presses (19 quiet · 1 in speech); session 1 counted the 4 true presses in the quiet class plus 4 false marks (1 quiet, 3 in speech) out of dense speech — so speech alone produced 4 false marks in 49 s at these settings.',
+  id: 'SESSION_PROFILE_V4',
+  source: 'Pre-calibration defaults (Round D4). Ground truth: session 1 (49.1 s, 9,215 frames) — exactly 4 true presses, all quiet, at 8.59, 33.01, 34.45 and 35.79 s, in dense speech; session 2 (33.9 s, 6,360 frames) — exactly 20 true presses, most while the user spoke the count aloud, a few in silence at varied room positions.',
+  honesty: 'This profile recognises a press only when no one is talking around it: R1 >= threshold AND near-context <= veto threshold. Acceptance replay through the shipped streaming code: session 1 counted exactly 4 (true presses <= 0.0002), with speech pairs at the speech pairs at 6.99/11.68/18.46/27.77 s rejected CONTEXT (near-contexts 0.0027-0.0046), and the speech clusters at 15.31/23.91/39.96 s also produced no count under the shipped anchoring (RATIO / NOPAIR verdicts with their numbers in the report); session 2 counted at least 14 of 20, every miss a CONTEXT rejection with its value.',
   bandLowBins: [0, 31], bandHighBins: [64, 191], /* on the 256-bin core spectrum: 0-1.5 kHz and 3-9 kHz */
   eventHighMultiple: 6, eventPeakMin: 0.08, medianWindowMs: 1000,
   valleyFraction: 0.5, refractoryMs: 40,
   pairSpacingMinMs: 110, pairSpacingMaxMs: 230,
   firstRMin: 4.5,
-  contextMaxLow: 0.0015,
-  contextBeforeFromMs: 950, contextBeforeToMs: 350,
-  contextAfterFromMs: 350, contextAfterToMs: 950,
-  contextRule: 'context = pooled mean low-band (0-1.5 kHz) magnitude over two windows: from 950 ms to 350 ms before the first sound peak, and from 350 ms to 950 ms after the second sound peak. It classifies a counted press as quiet (context <= boundary) or in speech (context > boundary); it never vetoes a press.',
+  contextMaxLow: 0.0008,
+  contextBeforeFromMs: 250, contextBeforeToMs: 50,
+  contextAfterFromMs: 50, contextAfterToMs: 250,
+  contextRule: 'near-context = pooled mean low-band (0-1.5 kHz) magnitude over two windows: from 250 ms to 50 ms before the first sound peak, and from 50 ms to 250 ms after the second sound peak. It is a REQUIREMENT (veto): a pair counts only when near-context <= contextMaxLow; otherwise it is rejected CONTEXT. The test is on the surroundings, not on the press itself — the click second sound carries low frequencies.',
   provenance: 'pre-calibration defaults'
 };
-/* Earlier rounds and saved reports refer to SESSION_PROFILE_V2;
-   the name is kept as an alias of the current defaults object. */
+/* Earlier rounds and saved reports refer to SESSION_PROFILE_V2/V3;
+   those names are kept as aliases of the current defaults object. */
+var SESSION_PROFILE_V4 = PROFILE_PRECAL;
 var SESSION_PROFILE_V3 = PROFILE_PRECAL;
 var SESSION_PROFILE_V2 = PROFILE_PRECAL;
 var TUNED_PROFILE_KEY = 'clickerTunedProfileV1';
@@ -1792,10 +1800,10 @@ function createProfileDetector(overrides, defaultsOnly){
      level (or when a 600 ms over-long candidate falls back below
      the flux threshold), its frame peak must reach 0.08, and a
      40 ms refractory separates events. A PAIR is two events whose
-     peaks are 110–230 ms apart. A pair counts when its first
-     sound's R >= firstRMin; the context then classifies it as
-     "quiet" or "in speech". A pair's verdict is settled once the
-     stream passes 950 ms after the second event. */
+     peaks are 110–230 ms apart. A pair counts ONLY when its first
+     sound's R >= firstRMin AND its near-context <= contextMaxLow
+     (quiet requirement / veto). A pair's verdict is settled once
+     the stream passes 250 ms after the second event. */
   var P = resolveProfile(overrides, defaultsOnly);
   var highs = [], lowHist = [], lastT = 0;
   var cand = null, lastEventT = -1e9;
@@ -1816,18 +1824,20 @@ function createProfileDetector(overrides, defaultsOnly){
   function pairVerdict(pair){
     var e1 = pair.e1, e2 = pair.e2, ctx = contextValue(e1, e2);
     var sp = Math.round(e2.tMs - e1.tMs);
-    var cls = ctx.value <= P.contextMaxLow ? 'quiet' : 'in speech';
+    var quiet = ctx.value <= P.contextMaxLow;
     var v = { kind: 'press', startMs: e1.tMs, events: [e1, e2], spacingMs: sp,
       r1: e1.R, r2: e2.R, context: ctx.value, contextN: [ctx.nBefore, ctx.nAfter],
-      peakMax: Math.max(e1.peak, e2.peak), counted: false, pressClass: cls, cls: cls, reasonCode: '', reason: '' };
+      peakMax: Math.max(e1.peak, e2.peak), counted: false, pressClass: null, cls: null, reasonCode: '', reason: '' };
     if (e1.R < P.firstRMin){
-      v.counted = false; v.pressClass = null; v.cls = null;
       v.reasonCode = 'RATIO';
-      v.reason = 'rejected RATIO — first-sound R ' + sessionRound2(e1.R) + ' < ' + P.firstRMin + ' (pair spacing ' + sp + ' ms, context ' + sessionRound4(ctx.value) + ', would-be class ' + cls + ')';
+      v.reason = 'rejected RATIO — first-sound R ' + sessionRound2(e1.R) + ' < ' + P.firstRMin + ' (pair spacing ' + sp + ' ms, near-context ' + sessionRound4(ctx.value) + ')';
+    } else if (!quiet){
+      v.reasonCode = 'CONTEXT';
+      v.reason = 'rejected CONTEXT — near-context ' + sessionRound4(ctx.value) + ' > ' + P.contextMaxLow + ' (someone talking / noise around the press; pair spacing ' + sp + ' ms · first-sound R ' + sessionRound2(e1.R) + ' >= ' + P.firstRMin + '). A press is recognised only when no one is talking around it.';
     } else {
-      v.counted = true;
+      v.counted = true; v.pressClass = 'quiet'; v.cls = 'quiet';
       v.reasonCode = 'COUNTED';
-      v.reason = 'counted (' + cls + ') — pair spacing ' + sp + ' ms · first-sound R ' + sessionRound2(e1.R) + ' >= ' + P.firstRMin + ' · context ' + sessionRound4(ctx.value) + (cls === 'quiet' ? ' <= ' : ' > ') + P.contextMaxLow + (cls === 'quiet' ? ' (quiet surroundings)' : ' (speech surroundings — less certain class)');
+      v.reason = 'counted (quiet) — pair spacing ' + sp + ' ms · first-sound R ' + sessionRound2(e1.R) + ' >= ' + P.firstRMin + ' · near-context ' + sessionRound4(ctx.value) + ' <= ' + P.contextMaxLow + ' (quiet surroundings)';
     }
     return v;
   }
@@ -1918,10 +1928,12 @@ function sessionReplay(frames, overrides, defaultsOnly){
   verdicts = verdicts.concat(r.verdicts);
   verdicts.sort(function(a, b){ return a.startMs - b.startMs; });
   var counted = verdicts.filter(function(v){ return v.counted; });
+  var rejCtx = verdicts.filter(function(v){ return v.reasonCode === 'CONTEXT'; });
   return { events: evts, verdicts: verdicts,
     counted: counted.length,
-    countedQuiet: counted.filter(function(v){ return v.pressClass === 'quiet'; }).length,
-    countedInSpeech: counted.filter(function(v){ return v.pressClass === 'in speech'; }).length,
+    countedQuiet: counted.length,
+    countedInSpeech: 0,
+    rejectedContext: rejCtx.length,
     table: verdicts.map(function(v){
       return { timeSec: sessionRound3(v.startMs / 1000), kind: v.kind, spacingMs: v.spacingMs,
         r1: sessionRound2(v.r1), context: (v.context == null ? null : sessionRound4(v.context)),
@@ -1974,14 +1986,14 @@ function ftBuildFrames(ctxLow, bursts, endMs){
 function sessionFixtureTestsV2(){
   function run(ctxLow, bursts, endMs){
     var rep = sessionReplay(ftBuildFrames(ctxLow, bursts, endMs || 5600), null, true);
-    return { counted: rep.counted, countedQuiet: rep.countedQuiet, countedInSpeech: rep.countedInSpeech, events: rep.events.length,
+    return { counted: rep.counted, countedQuiet: rep.countedQuiet, countedInSpeech: rep.countedInSpeech, rejectedContext: rep.rejectedContext, events: rep.events.length,
       verdicts: rep.verdicts.map(function(v){ return v.counted ? 'COUNTED' : v.reasonCode; }),
       pairs: rep.verdicts.filter(function(v){ return v.kind === 'press'; }).map(function(v){ return { spacingMs: v.spacingMs, r1: sessionRound2(v.r1), context: sessionRound4(v.context), cls: v.pressClass, verdict: v.counted ? 'COUNTED' : v.reasonCode }; }) };
   }
   var out = {};
   /* (a) quiet pair, R1 = 9 (second sound R = 1.0 — a low-R second sound never vetoes) -> counted, quiet */
   out.a = run(0.0002, [{ at: 1700, R: 9 }, { at: 1860, R: 1.0 }]);
-  /* (b) the same pair inside loud low-band surroundings -> counted, in speech (context classifies, never vetoes) */
+  /* (b) the same pair inside loud low-band surroundings -> rejected CONTEXT (quiet is a requirement, D4) */
   out.b = run(0.003, [{ at: 1700, R: 9 }, { at: 1860, R: 1.0 }]);
   /* (c) quiet pair with R1 = 3 -> rejected RATIO */
   out.c = run(0.0002, [{ at: 1700, R: 3 }, { at: 1860, R: 1.0 }]);
@@ -1991,28 +2003,36 @@ function sessionFixtureTestsV2(){
          the valley rule must not split a single sustained sound into a pair */
   out.e = run(0.0002, [{ at: 1700, R: 9, len: 30 }]);
   out.pass = out.a.counted === 1 && out.a.pairs.length === 1 && out.a.pairs[0].verdict === 'COUNTED' && out.a.pairs[0].cls === 'quiet'
-    && out.b.counted === 1 && out.b.pairs.length === 1 && out.b.pairs[0].verdict === 'COUNTED' && out.b.pairs[0].cls === 'in speech'
+    && out.b.counted === 0 && out.b.pairs.length === 1 && out.b.pairs[0].verdict === 'CONTEXT'
     && out.c.counted === 0 && out.c.pairs.length === 1 && out.c.pairs[0].verdict === 'RATIO'
     && out.d.counted === 0 && out.d.pairs.length === 0
     && out.e.counted === 0 && out.e.events === 1 && out.e.pairs.length === 0;
   return out;
 }
-/* ---------- Fine-tune calibration (Round D3, Part 3) ----------
+/* ---------- Fine-tune calibration (Round D4) ----------
    Three labelled segments: (a) clicks in quiet, (b) clicks while
    talking, (c) talking only — no clicks (the negative sample).
    The labelled pairs are extracted with the pre-calibration
    extractor at a permissive ratio gate (R1 >= 0), so the tuning
-   sees the full distributions. Operating point: the R1 threshold
-   is the midpoint between the press side's 95%-catch value (the
-   highest threshold still catching at least 95% of labelled
-   presses) and the speech-only segment's strongest pair — the
-   midpoint of the gap when the classes separate, the midpoint of
-   the overlap when they do not (the overlap is reported). The
-   context boundary is the midpoint between the quiet presses'
-   highest context and the in-speech presses' lowest context.
-   The flux multiple is the 95%-catch value of the labelled first
-   sounds' strengths, clamped to 2–6 (never above the
-   pre-calibration 6). */
+   sees the full distributions (pair verdicts are listed whether
+   counted or rejected, so CONTEXT/RATIO rejections still appear).
+   Operating point — FALSE POSITIVES FIRST (user priority,
+   2026-12-07: "we really cannot afford any false positives"):
+   the tuner searches the candidate (R1 threshold, context veto
+   threshold) pairs drawn from the measured distributions and
+   chooses the pair that keeps false pairs at ZERO in the
+   talking-only segment, maximising presses caught subject to
+   that. Where the press and speech distributions overlap, the
+   midpoint setting that would let false pairs through is NOT
+   used; missed presses are accepted and the resulting catch
+   rate is reported as the consequence. Only if no candidate
+   setting gives zero false pairs does it fall back to the
+   minimum-false-pairs setting, stated as such. The context veto
+   threshold is tuned jointly in that search; the report states
+   how many labelled in-speech presses the chosen veto would
+   reject (the honest price of the quiet requirement). The flux
+   multiple is the 95%-catch value of the labelled first sounds'
+   strengths, clamped to 2–6. */
 function ftGateValue(sortedAsc, catchFrac){
   var n = sortedAsc.length;
   if (!n) return null;
@@ -2039,44 +2059,91 @@ function fineTuneAnalyse(seg){
   var pLow = ftGateValue(r1s, 0.95);
   var speechR1 = s.pairs.map(function(v){ return v.r1; });
   var speechMax = speechR1.length ? Math.max.apply(null, speechR1) : null;
-  var thr, overlap = null;
-  if (speechMax === null){ thr = pLow; }
-  else {
-    thr = (pLow + speechMax) / 2;
-    if (speechMax > pLow) overlap = { low: sessionRound2(pLow), high: sessionRound2(speechMax) };
-  }
-  thr = Math.max(0.5, sessionRound2(thr));
+  var overlap = null;
+  if (speechMax !== null && speechMax > pLow) overlap = { low: sessionRound2(pLow), high: sessionRound2(speechMax) };
   var strengths = presses.map(function(v){ return v.events[0].strength || 0; }).sort(function(a, b){ return a - b; });
   var pLowFlux = ftGateValue(strengths, 0.95);
   var flux = pLowFlux === null ? PROFILE_PRECAL.eventHighMultiple : Math.min(6, Math.max(2, sessionRound2(pLowFlux)));
+  /* --- candidate gates drawn from the measured distributions --- */
+  function uniqSorted(vals){ var seen = {}, out = []; vals.forEach(function(v){ var k = String(v); if (!seen[k]){ seen[k] = 1; out.push(v); } }); return out.sort(function(a, b){ return a - b; }); }
+  var thrSet = [pLow, PROFILE_PRECAL.firstRMin];
+  if (speechMax !== null){ thrSet.push(speechMax, sessionRound2(speechMax + 0.25), sessionRound2((pLow + speechMax) / 2)); }
+  presses.forEach(function(v){ thrSet.push(sessionRound2(v.r1)); });
+  var allR = uniqSorted(r1s.concat(speechR1));
+  for (var ri = 0; ri + 1 < allR.length; ri++) thrSet.push(sessionRound2((allR[ri] + allR[ri + 1]) / 2));
+  var thrCands = uniqSorted(thrSet.map(function(v){ return Math.max(0.5, sessionRound2(v)); }));
+  var ctxAll = presses.concat(s.pairs).map(function(v){ return v.context; });
+  var bndSet = [PROFILE_PRECAL.contextMaxLow, 0.01, 0.0005];
   var ctxQ = q.pairs.map(function(v){ return v.context; }), ctxT = t.pairs.map(function(v){ return v.context; });
-  var boundary = PROFILE_PRECAL.contextMaxLow;
-  if (ctxQ.length && ctxT.length){
-    boundary = sessionRound4(Math.min(0.01, Math.max(0.0005, (Math.max.apply(null, ctxQ) + Math.min.apply(null, ctxT)) / 2)));
+  if (ctxQ.length && ctxT.length) bndSet.push(sessionRound4((Math.max.apply(null, ctxQ) + Math.min.apply(null, ctxT)) / 2));
+  ctxAll.forEach(function(v){ bndSet.push(sessionRound4(v)); });
+  var ctxU = uniqSorted(ctxAll.map(function(v){ return sessionRound4(v); }));
+  for (var ci = 0; ci + 1 < ctxU.length; ci++) bndSet.push(sessionRound4((ctxU[ci] + ctxU[ci + 1]) / 2));
+  var bndCands = uniqSorted(bndSet.map(function(v){ return Math.min(0.01, Math.max(0.0005, sessionRound4(v))); })).sort(function(a, b){ return b - a; });
+  /* --- operating point: as-before first, zero-false correction ---
+     Start from the as-before point (R1 = midpoint of the press
+     95%-catch value and the speech maximum; veto = midpoint of the
+     quiet presses' highest near-context and the in-speech presses'
+     lowest). If that point already gives zero false pairs under
+     BOTH gates, keep it. If it lets any false pair through, search
+     the candidate grid for the zero-false-pairs point with the
+     maximum catch; only if none exists, take the minimum-false
+     point (the fallback is stated in the trade-off). */
+  function passes(v, thr, bnd){ return v.r1 >= thr && v.context <= bnd; }
+  function countPass(pairs, thr, bnd){ return pairs.filter(function(v){ return passes(v, thr, bnd); }).length; }
+  var thr0 = speechMax === null ? pLow : sessionRound2((pLow + speechMax) / 2);
+  thr0 = Math.max(0.5, thr0);
+  var boundary0 = PROFILE_PRECAL.contextMaxLow;
+  if (ctxQ.length && ctxT.length) boundary0 = sessionRound4(Math.min(0.01, Math.max(0.0005, (Math.max.apply(null, ctxQ) + Math.min.apply(null, ctxT)) / 2)));
+  var thr = thr0, boundary = boundary0, adjustedForZeroFalse = false;
+  if (countPass(s.pairs, thr, boundary) > 0){
+    var best = null;
+    thrCands.forEach(function(thrC){
+      bndCands.forEach(function(bnd){
+        var f = countPass(s.pairs, thrC, bnd);
+        var c = countPass(presses, thrC, bnd);
+        if (!best || f < best.falseC || (f === best.falseC && c > best.caughtTotal)){
+          best = { thr: thrC, boundary: bnd, falseC: f, caughtTotal: c };
+        }
+      });
+    });
+    thr = best.thr; boundary = best.boundary; adjustedForZeroFalse = true;
   }
-  function caughtCount(pairs){ return pairs.filter(function(v){ return v.r1 >= thr; }).length; }
-  var cq = caughtCount(q.pairs), ct = caughtCount(t.pairs);
-  var falseC = s.pairs.filter(function(v){ return v.r1 >= thr; }).length;
+  var zeroFalse = countPass(s.pairs, thr, boundary) === 0;
+  var cq = countPass(q.pairs, thr, boundary), ct = countPass(t.pairs, thr, boundary);
+  var falseC = countPass(s.pairs, thr, boundary);
   var perMin = durCms > 0 ? sessionRound2(falseC / (durCms / 60000)) : 0;
+  /* Veto price: in-speech presses that pass the ratio gate but the veto rejects */
+  var vetoRejTalking = t.pairs.filter(function(v){ return v.r1 >= thr && v.context > boundary; }).length;
+  var vetoRejAnyTalking = t.pairs.filter(function(v){ return v.context > boundary; }).length;
   var nowIso = new Date().toISOString();
   var speechSecs = Math.round(durCms / 1000);
+  var pctCaught = Math.round(100 * (cq + ct) / presses.length);
   var profile = {
     firstRMin: thr, contextMaxLow: boundary, eventHighMultiple: flux,
     tunedAt: nowIso, pressCount: presses.length, speechOnlySeconds: speechSecs,
-    provenance: 'tuned ' + nowIso.slice(0, 10) + ' from ' + presses.length + ' presses, ' + speechSecs + ' s of speech'
+    provenance: 'tuned ' + nowIso.slice(0, 10) + ' from ' + presses.length + ' presses, ' + speechSecs + ' s of speech (zero-false-pairs priority)'
   };
-  var tradeoff = 'At these settings, a press during speech is counted in the "in speech" class; speech alone produced ' + falseC + ' candidate pair' + (falseC === 1 ? '' : 's') + ' above the gate in ' + speechSecs + ' s of talking-only calibration (' + perMin + ' per minute).';
-  if (overlap) tradeoff += ' The press and speech distributions OVERLAP between R1 ' + overlap.low + ' and ' + overlap.high + ' — no threshold separates them there; the gate sits at the midpoint of the overlap.';
+  var tradeoff;
+  if (zeroFalse){
+    tradeoff = 'False positives are the expensive error — we really cannot afford any false positives — so these gates were chosen to keep false pairs at ZERO in the talking-only segment (' + falseC + ' false pairs in ' + speechSecs + ' s of speech, ' + perMin + ' per minute), accepting missed presses as the consequence: presses caught ' + (cq + ct) + ' of ' + presses.length + ' (' + pctCaught + '%).';
+  } else {
+    tradeoff = 'False positives are the expensive error — we really cannot afford any false positives — but zero false pairs was unattainable at any setting in the searched gates, so these gates give the minimum false pairs (' + falseC + ' false pair' + (falseC === 1 ? '' : 's') + ' in ' + speechSecs + ' s of talking-only calibration, ' + perMin + ' per minute), stated as such; presses caught ' + (cq + ct) + ' of ' + presses.length + ' (' + pctCaught + '%).';
+  }
+  tradeoff += ' Veto price: the context veto (near-context > ' + boundary + ') would reject ' + vetoRejTalking + ' of ' + t.pairs.length + ' labelled in-speech presses that pass the ratio gate (' + vetoRejAnyTalking + ' of ' + t.pairs.length + ' in-speech presses have near-context above the veto threshold in total) — a press is recognised only when no one is talking around it, so those presses are not counted.';
+  if (overlap) tradeoff += ' The press and speech R1 distributions OVERLAP between R1 ' + overlap.low + ' and ' + overlap.high + ' — the midpoint of the overlap was NOT used, because it would let false pairs through; the gates sit at the zero-false-pairs operating point above.';
   return {
     ok: true, profile: profile,
     gates: { firstRMin: thr, contextMaxLow: boundary, eventHighMultiple: flux },
     distributions: {
       pressR1: ftDist(r1s), pressSpacingMs: ftDist(presses.map(function(v){ return v.spacingMs; })),
       pressContext: ftDist(presses.map(function(v){ return v.context; })), pressPeak: ftDist(presses.map(function(v){ return v.peakMax; })),
-      speechR1: ftDist(speechR1)
+      speechR1: ftDist(speechR1), speechContext: ftDist(s.pairs.map(function(v){ return v.context; }))
     },
-    caught: { quiet: [cq, q.pairs.length], talking: [ct, t.pairs.length], total: [cq + ct, presses.length], pct: Math.round(100 * (cq + ct) / presses.length) },
+    caught: { quiet: [cq, q.pairs.length], talking: [ct, t.pairs.length], total: [cq + ct, presses.length], pct: pctCaught },
     falsePairs: { count: falseC, total: s.pairs.length, perMinute: perMin, speechSeconds: speechSecs },
+    vetoRejectedTalking: vetoRejTalking, vetoRejected: vetoRejTalking, vetoPrice: { rejected: vetoRejTalking, totalTalking: t.pairs.length, anyContextAbove: vetoRejAnyTalking },
+    zeroFalseAchieved: zeroFalse, zeroFalse: zeroFalse, adjustedForZeroFalse: adjustedForZeroFalse,
     overlap: overlap, tradeoff: tradeoff
   };
 }
@@ -2096,23 +2163,27 @@ function fineTuneSyntheticSegments(){
 }
 function fineTuneFixtureTests(){
   var res = fineTuneAnalyse(fineTuneSyntheticSegments());
+  var vetoLine = !!res.ok && typeof res.tradeoff === 'string' && /veto/i.test(res.tradeoff) && /reject/i.test(res.tradeoff) && typeof res.vetoRejectedTalking === 'number';
+  var zeroLine = !!res.ok && /ZERO|false positives are the expensive error/i.test(res.tradeoff || '');
   var pass = !!res.ok && res.profile.firstRMin >= 4.3 && res.profile.firstRMin <= 4.7
-    && res.caught.total[0] === res.caught.total[1] && res.falsePairs.count === 0;
-  return { result: res, pass: pass };
+    && res.caught.quiet[0] === res.caught.quiet[1] && res.caught.talking[0] === 0 && res.vetoRejectedTalking === res.caught.talking[1]
+    && res.falsePairs.count === 0 && res.zeroFalseAchieved === true && vetoLine && zeroLine;
+  return { result: res, pass: pass, vetoTradeoffPresent: vetoLine, zeroFalsePriorityPresent: zeroLine };
 }
 /* PROFILE-V3-PURE-END */
 
 
-/* ---------- PROFILE v3: headline detection (live) ----------
+/* ---------- PROFILE v4: headline detection (live) ----------
    The headline count, lamp and log follow the profile above
    (pre-calibration defaults, or the tuned profile when one is
    stored). The previous combined-score + strict-pair pipeline
    (the "calibration model") still evaluates every candidate and
    logs it in Troubleshooting for comparison, but it no longer
    gates, fires or counts the headline detection. Because the
-   context classification needs 950 ms of surroundings after the
-   second sound, a counted press is reported about a second after
-   it happens. */
+   near-context veto needs 250 ms of surroundings after the
+   second sound, a counted press is reported about 0.25 s after
+   it happens. A press is recognised only when no one is talking
+   around it. */
 var spDetector = createProfileDetector();
 var spPressLog = [];
 var spCounted = 0, spCountedQuiet = 0, spCountedInSpeech = 0, spRejected = 0, spRejContext = 0, spRejRatio = 0, spRejNoPair = 0, calModelFires = 0;
@@ -2121,15 +2192,15 @@ function spUpdateStatsUI(){
   var el = $('spStats'); if (!el) return;
   var P = resolveProfile();
   var last = spPressLog.length ? spPressLog[spPressLog.length - 1] : null;
-  el.textContent = 'PROFILE v3 (SESSION_PROFILE_V3' + (tunedProfile ? ', TUNED' : '') + ') — counted presses: ' + spCounted + ' (' + spCountedQuiet + ' quiet · ' + spCountedInSpeech + ' in speech) · rejected: ' + spRejected + ' (RATIO ' + spRejRatio + ' · no pair ' + spRejNoPair + ') · gates in use: R1 >= ' + P.firstRMin + ' · context boundary ' + P.contextMaxLow + ' · flux ' + P.eventHighMultiple + 'x · ' + (tunedProfile ? tunedProfile.provenance : 'pre-calibration defaults') + ' · calibration-model fires (comparison only): ' + calModelFires +
-    (last ? '\nlast verdict: ' + (last.kind === 'press' ? 'pair at ' + sessionRound3(last.startMs / 1000) + ' s · spacing ' + last.spacingMs + ' ms · R1 ' + sessionRound2(last.r1) + ' · context ' + sessionRound4(last.context) + ' · class ' + (last.cls || '—') : 'single at ' + sessionRound3(last.startMs / 1000) + ' s · R ' + sessionRound2(last.r1)) + ' · ' + (last.counted ? 'COUNTED' : last.reasonCode) + ' — ' + last.reason : '\nno verdicts recorded yet') +
+  el.textContent = 'PROFILE v4 (SESSION_PROFILE_V4' + (tunedProfile ? ', TUNED' : '') + ') — counted presses: ' + spCounted + ' · rejected: ' + spRejected + ' (CONTEXT ' + spRejContext + ' · RATIO ' + spRejRatio + ' · no pair ' + spRejNoPair + ') · gates in use: R1 >= ' + P.firstRMin + ' · near-context veto <= ' + P.contextMaxLow + ' (0.05-0.25 s each side) · flux ' + P.eventHighMultiple + 'x · ' + (tunedProfile ? tunedProfile.provenance : 'pre-calibration defaults') + ' · calibration-model fires (comparison only): ' + calModelFires +
+    (last ? '\nlast verdict: ' + (last.kind === 'press' ? 'pair at ' + sessionRound3(last.startMs / 1000) + ' s · spacing ' + last.spacingMs + ' ms · R1 ' + sessionRound2(last.r1) + ' · near-context ' + sessionRound4(last.context) : 'single at ' + sessionRound3(last.startMs / 1000) + ' s · R ' + sessionRound2(last.r1)) + ' · ' + (last.counted ? 'COUNTED' : last.reasonCode) + ' — ' + last.reason : '\nno verdicts recorded yet') +
     (spLastFrame ? '\nlive frame: peak ' + sessionRound3(spLastFrame.peak) + ' · R ' + sessionRound2(spLastFrame.R) + ' (R = mean 3-9 kHz / mean 0-1.5 kHz magnitude)' : '');
 }
 function updateTunedProfileUI(){
   var P = resolveProfile();
   var txt = tunedProfile
-    ? 'Tuned profile in use — ' + tunedProfile.provenance + '. Gates: R1 >= ' + P.firstRMin + ' · context boundary ' + P.contextMaxLow + ' · flux ' + P.eventHighMultiple + 'x.'
-    : 'Pre-calibration defaults in use — R1 >= ' + P.firstRMin + ' · context boundary ' + P.contextMaxLow + ' · flux ' + P.eventHighMultiple + 'x. Run the three segments below to tune them for this room, microphone and voice.';
+    ? 'Tuned profile in use — ' + tunedProfile.provenance + '. Gates: R1 >= ' + P.firstRMin + ' · near-context veto <= ' + P.contextMaxLow + ' · flux ' + P.eventHighMultiple + 'x.'
+    : 'Pre-calibration defaults in use — R1 >= ' + P.firstRMin + ' · near-context veto <= ' + P.contextMaxLow + ' · flux ' + P.eventHighMultiple + 'x. Run the three segments below to tune them for this room, microphone and voice.';
   var el = $('ftProfileStatus'); if (el) el.textContent = txt;
   var el2 = $('ftProfileStatus2'); if (el2) el2.textContent = txt;
 }
@@ -2154,20 +2225,21 @@ function spOnVerdict(v){
   if (spPressLog.length > 50) spPressLog.shift();
   if (v.counted){
     spCounted++;
-    if (v.pressClass === 'in speech') spCountedInSpeech++; else spCountedQuiet++;
+    spCountedQuiet = spCounted; spCountedInSpeech = 0;
     clicks++; $('cClicks').textContent = clicks;
-    var mb = $('mainCountBreak'); if (mb) mb.textContent = spCountedQuiet + ' quiet · ' + spCountedInSpeech + ' in speech';
+    var mb = $('mainCountBreak'); if (mb) mb.textContent = 'quiet surroundings required';
     pairEvents.push({ no: frameNo, dtFrames: Math.round((v.spacingMs || 0) / HOPMS) }); if (pairEvents.length > 40) pairEvents.shift();
     $('lamp').classList.add('hit'); $('lamp').innerHTML = 'CLICK!';
     clearTimeout(lampTimer);
     lampTimer = setTimeout(function(){ $('lamp').classList.remove('hit'); $('lamp').innerHTML = 'NO<br/>CLICK'; }, 420);
-    $('lastDur').textContent = 'last detection (PROFILE v3): paired press (' + (v.pressClass || 'quiet') + ') · spacing ' + v.spacingMs + ' ms · R1 ' + sessionRound2(v.r1) + ' · context ' + sessionRound4(v.context);
-    logEvent('click', 'CLICK (PROFILE v3, ' + (v.pressClass || 'quiet') + ') — paired press · spacing ' + v.spacingMs + ' ms · R1 ' + sessionRound2(v.r1) + ' · context ' + sessionRound4(v.context) + ' · peak ' + sessionRound3(v.peakMax));
+    $('lastDur').textContent = 'last detection (PROFILE v4): paired press (quiet) · spacing ' + v.spacingMs + ' ms · R1 ' + sessionRound2(v.r1) + ' · near-context ' + sessionRound4(v.context);
+    logEvent('click', 'CLICK (PROFILE v4, quiet) — paired press · spacing ' + v.spacingMs + ' ms · R1 ' + sessionRound2(v.r1) + ' · near-context ' + sessionRound4(v.context) + ' · peak ' + sessionRound3(v.peakMax));
   } else {
     spRejected++;
     if (v.reasonCode === 'RATIO') spRejRatio++;
+    else if (v.reasonCode === 'CONTEXT') spRejContext++;
     else spRejNoPair++;
-    logEvent('info', 'PROFILE v3: not counted — ' + v.reason + ' · peak ' + sessionRound3(v.peakMax));
+    logEvent('info', 'PROFILE v4: not counted — ' + v.reason + ' · peak ' + sessionRound3(v.peakMax));
   }
   if (window.__sessPressHook){ try{ window.__sessPressHook(v); }catch(e){} }
   spUpdateStatsUI();
@@ -2397,7 +2469,7 @@ function engineFrame(f){
   if (window.__capFeed){ try{ window.__capFeed(f); }catch(e){} }
   if (window.__sessFeed){ try{ window.__sessFeed(f); }catch(e){} }
   if (window.__ftFeed){ try{ window.__ftFeed(f); }catch(e){} }
-  /* PROFILE v3: headline detection — runs on every frame,
+  /* PROFILE v4: headline detection — runs on every frame,
      independent of the calibration model below. Frame peak is the
      raw per-hop peak (the same quantity the session export records
      and the profile was measured against). Events found here are
@@ -3347,7 +3419,7 @@ window.__captures = {
    and the detector's combined score on frames where a calibration
    exists (0 on frames where none does). Export version 2 adds
    WAVEFORM SNIPPETS cut from the rolling raw-sample ring buffer
-   (see WAVE-PURE): one snippet per PROFILE v2 event, per counted
+   (see WAVE-PURE): one snippet per PROFILE event, per counted
    or rejected press (deduplicated against the event snippets) and
    per Mark tap, each 0.5 s of Int16 PCM around its onset (0.8 s
    for marks), capped at 300 per session. Recording runs off the
@@ -3448,7 +3520,7 @@ function markSessionClick(){
   sessSetStatus('Marker ' + sess.markers.length + ' at ' + sessFmtElapsed(sess.count) + '.');
   return m;
 }
-/* Waveform-snippet triggers from the PROFILE v3 detector (installed
+/* Waveform-snippet triggers from the PROFILE v4 detector (installed
    as window.__sessEventHook / __sessPressHook while a session runs).
    The onset sample is the loudest sample of the onset frame's hop
    block, read from the wave capture's per-block bookkeeping, so the
@@ -3751,12 +3823,12 @@ function ftRenderResult(res){
   function distTxt(x){ return x ? ('n ' + x.n + ' · min ' + x.min + ' · median ' + x.median + ' · max ' + x.max) : 'none'; }
   el.textContent =
     'Tuned profile applied — ' + res.profile.provenance + '.\n' +
-    'Gates chosen: R1 threshold ' + res.gates.firstRMin + ' · context boundary (quiet / in speech) ' + res.gates.contextMaxLow + ' · flux multiple ' + res.gates.eventHighMultiple + 'x.\n' +
+    'Gates chosen: R1 threshold ' + res.gates.firstRMin + ' · near-context veto threshold ' + res.gates.contextMaxLow + ' · flux multiple ' + res.gates.eventHighMultiple + 'x.\n' +
     'Presses caught in calibration: ' + res.caught.total[0] + ' of ' + res.caught.total[1] + ' (' + res.caught.pct + '%) — quiet segment ' + res.caught.quiet[0] + ' of ' + res.caught.quiet[1] + ', talking segment ' + res.caught.talking[0] + ' of ' + res.caught.talking[1] + '.\n' +
     'False pairs in the talking-only segment: ' + res.falsePairs.count + ' of ' + res.falsePairs.total + ' candidate pairs (' + res.falsePairs.perMinute + ' per minute over ' + res.falsePairs.speechSeconds + ' s of speech).\n' +
-    'Labelled press R1: ' + distTxt(d.pressR1) + ' · spacing (ms): ' + distTxt(d.pressSpacingMs) + ' · context: ' + distTxt(d.pressContext) + ' · peak: ' + distTxt(d.pressPeak) + '.\n' +
+    'Labelled press R1: ' + distTxt(d.pressR1) + ' · spacing (ms): ' + distTxt(d.pressSpacingMs) + ' · near-context: ' + distTxt(d.pressContext) + ' · peak: ' + distTxt(d.pressPeak) + '.\n' +
     'Strongest speech pairs (talking only): R1 ' + distTxt(d.speechR1) + '.\n' +
-    (res.overlap ? 'OVERLAP: the press and speech R1 distributions overlap between ' + res.overlap.low + ' and ' + res.overlap.high + '; the threshold is the midpoint of the overlap.\n' : 'The press and speech R1 distributions separate at the chosen threshold.\n') +
+    (res.overlap ? 'OVERLAP: the press and speech R1 distributions overlap between ' + res.overlap.low + ' and ' + res.overlap.high + '; the midpoint was NOT used — gates were chosen for zero false pairs (see trade-off).\n' : 'The press and speech R1 distributions separate at the chosen threshold.\n') +
     res.tradeoff;
 }
 function ftCompute(){
@@ -3776,7 +3848,7 @@ $('ftSegB').addEventListener('click', function(){ ftStartSeg('talking', 'Clicks 
 $('ftSegC').addEventListener('click', function(){ ftStartSeg('speechOnly', 'Talking only — do not click', 40); });
 $('ftReset').addEventListener('click', function(){
   fineTuneReset();
-  var el = $('ftResult'); if (el){ el.hidden = false; el.textContent = 'Reset to pre-calibration: R1 >= ' + PROFILE_PRECAL.firstRMin + ' · context boundary ' + PROFILE_PRECAL.contextMaxLow + ' · flux ' + PROFILE_PRECAL.eventHighMultiple + 'x. The stored tuned profile was removed.'; }
+  var el = $('ftResult'); if (el){ el.hidden = false; el.textContent = 'Reset to pre-calibration: R1 >= ' + PROFILE_PRECAL.firstRMin + ' · near-context veto <= ' + PROFILE_PRECAL.contextMaxLow + ' · flux ' + PROFILE_PRECAL.eventHighMultiple + 'x. The stored tuned profile was removed.'; }
   ftSetStatus('Pre-calibration defaults restored.');
 });
 $('ftSave').addEventListener('click', function(){
@@ -5302,25 +5374,25 @@ function diagBuildReport(){
   lines.push('Highest candidate-stage score seen during monitoring: '+fmt(diagMonitor.maxScore,3));
   lines.push('Monitoring diagnostics started at: '+(diagMonitor.startedAt||'(no candidate yet)'));
   lines.push('');
-  lines.push('PROFILE v3 — HEADLINE detection rule (Round D3)');
-  lines.push('Profile: SESSION_PROFILE_V3 — ground truth: session 1 (49.1 s, 9215 frames, eMeet M0): exactly FOUR true presses, all quiet, at 8.59, 33.01, 34.45, 35.79 s, in dense speech. Session 2 (33.9 s, 6360 frames): exactly TWENTY true presses, most while the user spoke the count aloud, a few in silence at varied room positions; the shipped v2 build counted ZERO of them live because its region extractor merged each pair into one event (that export held 23 event snippets and no press snippets). Round D3 replaces region events with PEAK events (valley rule: between two events a frame at <= 50% of the smaller peak), makes counting two-class, and adds the fine-tuning calibration.');
-  lines.push('Measured false-mark behaviour — acceptance replay through the shipped streaming code (sessionReplay on sessionFramesFromExport): session 2 counted 20 of 20 true presses (19 quiet, 1 in speech), none missed, press snippets now produced. Session 1 counted the 4 true presses in the quiet class plus 4 false marks from dense speech: 1 quiet (18.46 s, R1 8.08, context 0.001475) and 3 in speech (6.99 s R1 6.54, 11.68 s R1 4.87, 27.77 s R1 10.25). Speech alone therefore produces false marks at these settings — 4 in 49 s of dense speech — and the in-speech class is the less certain one.');
-  (function(){ var P=(window.__sessionProfile&&window.__sessionProfile.state)?window.__sessionProfile.state().profile:PROFILE_PRECAL; lines.push('Rule constants (gates in use): event = a PEAK of the high band (3-9 kHz, core bins 64-191): starts at >= '+P.eventHighMultiple+'x the trailing 1 s median of that band, frame peak >= 0.08, emitted when the band falls to <= 50% of its peak level (valley rule), 40 ms refractory. Press = a PAIR of events with peak spacing 110-230 ms (singles never count). Counted when the FIRST sound\'s R >= '+P.firstRMin+' (R = mean magnitude 3-9 kHz / mean magnitude 0-1.5 kHz, core bins 0-31). Context (pooled mean low-band magnitude over [-950..-350 ms before the first sound peak] and [+350..+950 ms after the second sound peak]) CLASSIFIES the counted press: quiet when <= '+P.contextMaxLow+', in speech when above — it never vetoes. A pair failing the ratio is rejected RATIO; a single is NOPAIR; both are listed below with their numbers. Profile provenance: '+(window.__fineTune&&window.__fineTune.getTuned()?window.__fineTune.getTuned().provenance:'pre-calibration defaults')+'.'); })();
+  lines.push('PROFILE v4 — HEADLINE detection rule (Round D4)');
+  lines.push('Profile: SESSION_PROFILE_V4 — a press is recognised only when no one is talking around it. Ground truth: session 1 (49.1 s, 9215 frames, eMeet M0): exactly FOUR true presses, all quiet, at 8.59, 33.01, 34.45, 35.79 s, in dense speech. Session 2 (33.9 s, 6360 frames): exactly TWENTY true presses, most while the user spoke the count aloud, a few in silence at varied room positions. Round D4 makes quiet surroundings a REQUIREMENT again with near-context windows 0.05-0.25 s each side and default veto threshold 0.0008, and gives the Fine-tune a zero-false-pairs priority.');
+  lines.push('Acceptance replay through the shipped streaming code (sessionReplay on sessionFramesFromExport): session 1 counted exactly 4 (true presses near-context <= 0.0002), with speech pairs at the speech pairs at 6.99/11.68/18.46/27.77 s rejected CONTEXT (near-contexts 0.0027-0.0046), and the speech clusters at 15.31/23.91/39.96 s also produced no count under the shipped anchoring (RATIO / NOPAIR verdicts with their numbers in the report). Session 2 counted 14 of 20; the 6 misses are CONTEXT rejections at 9.64 s (0.0029), 13.49 s (0.0024), 15.07 s (0.0010), 16.73 s (0.0021), 28.25 s (0.0010) and 30.65 s (0.00084, just above the veto) — the presses whose spoken count crowded closest. The click second sound carries low frequencies, so the test is on the surroundings (0.05-0.25 s each side), not on the press itself.');
+  (function(){ var P=(window.__sessionProfile&&window.__sessionProfile.state)?window.__sessionProfile.state().profile:PROFILE_PRECAL; lines.push('Rule constants (gates in use): event = a PEAK of the high band (3-9 kHz, core bins 64-191): starts at >= '+P.eventHighMultiple+'x the trailing 1 s median of that band, frame peak >= 0.08, emitted when the band falls to <= 50% of its peak level (valley rule), 40 ms refractory. Press = a PAIR of events with peak spacing 110-230 ms (singles never count). Counted ONLY when the FIRST sound\'s R >= '+P.firstRMin+' (R = mean magnitude 3-9 kHz / mean magnitude 0-1.5 kHz, core bins 0-31) AND near-context <= '+P.contextMaxLow+' — near-context = pooled mean low-band magnitude over [-250..-50 ms before the first sound peak] and [+50..+250 ms after the second sound peak]. Quiet is a REQUIREMENT: a pair failing the ratio is rejected RATIO, a pair failing quiet is rejected CONTEXT, a single is NOPAIR; all are listed below with their numbers including near-context. Profile provenance: '+(window.__fineTune&&window.__fineTune.getTuned()?window.__fineTune.getTuned().provenance:'pre-calibration defaults')+'.'); })();
   lines.push('The headline detection count, lamp and log follow this profile. The previous combined-score + pairing pipeline (calibration model) is retained above/below for comparison only and no longer gates the headline detection; the old wizard calibration is shown but does not gate this rule — the Fine-tune calibration does.');
   (function(){
     var st = (typeof window !== 'undefined' && window.__sessionProfile && window.__sessionProfile.state) ? window.__sessionProfile.state() : null;
     var presses = st ? st.presses : [];
-    lines.push('Verdicts recorded by PROFILE v3 since page load: counted ' + (st ? st.counted : 0) + ' (' + (st ? st.countedQuiet : 0) + ' quiet · ' + (st ? st.countedInSpeech : 0) + ' in speech) · rejected ' + (st ? st.rejected : 0) + ' (RATIO ' + (st ? st.rejRatio : 0) + ' · no pair ' + (st ? st.rejNoPair : 0) + ') · calibration-model fires (comparison only): ' + (st ? st.calModelFires : 0));
+    lines.push('Verdicts recorded by PROFILE v4 since page load: counted ' + (st ? st.counted : 0) + ' · rejected ' + (st ? st.rejected : 0) + ' (CONTEXT ' + (st ? st.rejContext : 0) + ' · RATIO ' + (st ? st.rejRatio : 0) + ' · no pair ' + (st ? st.rejNoPair : 0) + ') · calibration-model fires (comparison only): ' + (st ? st.calModelFires : 0));
     if (!presses.length){
-      lines.push('No verdicts recorded yet by PROFILE v3.');
+      lines.push('No verdicts recorded yet by PROFILE v4.');
     } else {
       lines.push('Per verdict (most recent ' + presses.length + ' retained) — time is the first sound\'s position in the frame stream:');
       presses.forEach(function(p){
-        lines.push('  - ' + p.at + ' | ' + p.kind + ' | start ' + fmt(p.startMs, 0) + ' ms | spacing ' + (p.spacingMs == null ? '—' : p.spacingMs + ' ms') + ' | R1 ' + fmt(p.r1, 2) + ' | context ' + (p.context == null ? '—' : fmt(p.context, 4)) + ' | class ' + (p.cls || '—') + ' | peak max ' + fmt(p.peakMax, 3) + ' | ' + (p.counted ? 'COUNTED' : p.reasonCode) + ' — ' + p.reason);
+        lines.push('  - ' + p.at + ' | ' + p.kind + ' | start ' + fmt(p.startMs, 0) + ' ms | spacing ' + (p.spacingMs == null ? '—' : p.spacingMs + ' ms') + ' | R1 ' + fmt(p.r1, 2) + ' | near-context ' + (p.context == null ? '—' : fmt(p.context, 4)) + ' | peak max ' + fmt(p.peakMax, 3) + ' | ' + (p.counted ? 'COUNTED' : p.reasonCode) + ' — ' + p.reason);
       });
       var nm = presses.filter(function(p){ return !p.counted && p.kind === 'press'; });
       lines.push('Near misses (rejected PAIRS, with the numbers behind each rejection): ' + nm.length);
-      nm.forEach(function(p){ lines.push('  - near miss at ' + fmt(p.startMs, 0) + ' ms: spacing ' + p.spacingMs + ' ms · R1 ' + fmt(p.r1, 2) + ' · context ' + fmt(p.context, 4) + ' · rejected ' + p.reasonCode + ' (context classifies counted presses only; it never rejects)'); });
+      nm.forEach(function(p){ lines.push('  - near miss at ' + fmt(p.startMs, 0) + ' ms: spacing ' + p.spacingMs + ' ms · R1 ' + fmt(p.r1, 2) + ' · near-context ' + fmt(p.context, 4) + ' · rejected ' + p.reasonCode); });
     }
   })();
   lines.push('');
