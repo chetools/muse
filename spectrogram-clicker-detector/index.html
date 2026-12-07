@@ -146,6 +146,13 @@
   #wizSep{font-size:17px;font-weight:600;margin:12px 0 6px}
   canvas#wizSpec{display:block;width:100%;height:220px;background:#04060a;border-radius:6px}
   .wiz-labels{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--ink2);margin-top:4px}
+  /* ===== Round H: wizard live level + background progress ===== */
+  #wizLive{margin:10px 0 4px}
+  #wizLive .meter{height:14px}
+  #wizLive .meter i{background:var(--amber-bright)}
+  #wizProgressWrap{margin:10px 0 4px}
+  #wizProgressWrap .meter{height:10px}
+  #wizProgressWrap .meter i{background:var(--teal);transition:width .2s linear}
   /* ===== Round D: diagnostics ===== */
   .diag{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
   .diag h2{font-size:17px;margin:0 0 4px}
@@ -173,7 +180,7 @@
       <select id="micSelectMain" aria-label="Select microphone">
         <option value="">Browser default</option>
       </select>
-      <span class="small" id="micScanNote">Microphones are checked automatically when needed — silent inputs are never listed.</span>
+      <span class="small" id="micScanNote">Microphones are checked automatically, and re-checked every 2 seconds while this page is idle — a microphone you enable in Windows will appear here by itself. Dead inputs are marked “no signal”.</span>
     </div>
     <button class="primary big-cal" id="btnCalibrate" type="button">Calibrate</button>
     <div class="main-status" id="mainStatus">Not calibrated yet. Press Calibrate and follow the instructions — it takes under a minute and needs no other buttons.</div>
@@ -199,8 +206,8 @@
       <div class="diag-group">
         <div class="glabel">Calibration stage pictures</div>
         <div class="diag-btns">
-          <button type="button" data-diag-pic="background">Background (silence) — Copy picture</button>
-          <button type="button" data-diag-save="background">Background — Save picture</button>
+          <button type="button" data-diag-pic="background">Background (room sound) — Copy picture</button>
+          <button type="button" data-diag-save="background">Background (room sound) — Save picture</button>
           <button type="button" data-diag-pic="voice">Voice (phrases) — Copy picture</button>
           <button type="button" data-diag-save="voice">Voice — Save picture</button>
           <button type="button" data-diag-pic="click">Click (paired press) — Copy picture</button>
@@ -235,13 +242,15 @@
     <div id="wizStep">Step 1 of 3</div>
     <div id="wizDots" aria-hidden="true">●○○</div>
     <div id="wizMic" style="font-family:var(--mono);font-size:13px;color:var(--ink2);margin:2px 0">Listening on: —</div>
-    <div id="wizInstr">Please be quiet for a few seconds.</div>
+    <div id="wizInstr">Recording the sound of the room as it is — no need to be quiet.</div>
     <div id="wizPhrase" hidden></div>
     <div id="wizNote">Listening…</div>
+    <div id="wizProgressWrap" hidden><div class="small mono" id="wizProgressText">Recording the room…</div><div class="meter"><i id="wizProgressFill"></i></div></div>
+    <div id="wizLive"><div class="small mono">Live input — the bar moves with the sound the microphone hears · highest peak since this prompt appeared: <span id="wizLiveText">—</span></div><div class="meter"><i id="wizLiveFill"></i></div></div>
     <div id="wizSep">Learning…</div>
     <canvas id="wizSpec" width="900" height="220"></canvas>
-    <div class="wiz-labels"><span>BACKGROUND — the quiet room</span><span>YOUR VOICE — the phrases</span><span>CLICK — both spikes and their decay</span></div>
-    <div class="ctl-row" style="margin-top:12px"><button id="wizRetry" type="button" hidden>Retry — listen again</button><button id="wizCancel" type="button">Cancel calibration</button></div>
+    <div class="wiz-labels"><span>BACKGROUND — the room as it is</span><span>YOUR VOICE — the phrases</span><span>CLICK — both spikes and their decay</span></div>
+    <div class="ctl-row" style="margin-top:12px"><button id="wizCancel" type="button">Cancel calibration</button></div>
   </section>
 
   <details id="trouble">
@@ -412,7 +421,7 @@
         <h2>Calibrate in this room</h2>
         <p class="small">Robustness comes from measuring <i>your</i> room, mic and click distance. Capture each condition; the page pools the Wasm feature stream into click vs. not-click score distributions and recommends the threshold that separates them.</p>
         <div class="ctl-row">
-          <button id="calBg" type="button">1 · Room tone (4 s)</button>
+          <button id="calBg" type="button">1 · Room sound, as it is (8 s)</button>
           <button id="calVoice" type="button">2 · Talking (6 s)</button>
           <button id="calClick" type="button">3 · Clicks (10 s)</button>
           <button id="calPair" type="button">3b · Paired clicks (20 s)</button>
@@ -900,7 +909,7 @@ function refreshMicDevices(){
   }).catch(function(e){ logEvent('error','Could not list microphones (' + e.name + ').'); return []; });
 }
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener){
-  navigator.mediaDevices.addEventListener('devicechange', function(){ refreshMicDevices(); logEvent('info','Audio devices changed — microphone list refreshed.'); });
+  navigator.mediaDevices.addEventListener('devicechange', function(){ refreshMicDevices(); logEvent('info','Audio devices changed — microphone list refreshed.'); if (typeof micPollNow === 'function') micPollNow('devicechange'); });
 }
 function startMic(requestedId){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
@@ -1137,7 +1146,7 @@ function finishCalibration(){
     logEvent('info','Confusers recorded (' + type + ', n=' + arr.length + '). Closest confuser so far: ' + closest + '.');
   }
 }
-$('calBg').addEventListener('click', function(){ startCalibration('bg', 4, 'Stay quiet — capturing room tone'); });
+$('calBg').addEventListener('click', function(){ startCalibration('bg', 8, 'Recording the sound of the room as it is — no need to be quiet'); });
 $('calVoice').addEventListener('click', function(){ startCalibration('voice', 6, 'Talk normally at normal distance — do not click'); });
 $('calClick').addEventListener('click', function(){ startCalibration('clicks', 10, 'Click the clicker 5 times, at the FARTHEST distance you must detect'); });
 $('calPair').addEventListener('click', function(){ startCalibration('pair', 20, 'Press the clicker 15–20 times at normal speed, at the FARTHEST distance you must detect — capturing both sounds of each press'); });
@@ -1607,6 +1616,30 @@ $('micSelectMain').addEventListener('change', function(){
    loudest working device takes over. The scan never runs while a
    wizard round, monitoring, or a recording take is in progress. */
 var micScanning = false;
+/* ---------- background microphone polling (idle only, every 2 s) ----------
+   Cost, measured by construction: the level measurement is ~100 ms per
+   device (~4,800 samples at 48 kHz — trivial). The real cost is opening
+   and closing one stream per device, one at a time (never more than one
+   stream held by the scan): typically a few tens of ms of getUserMedia
+   overhead per device in Chrome. For a typical 3-microphone system a
+   full poll is roughly 0.4–0.6 s of light work every 2 s, and only
+   while idle (see micPollTick) — it never runs during calibration,
+   listening/monitoring, or a recording take. */
+var MIC_POLL_INTERVAL_MS = 2000;
+var micPollTimer = null;
+var micPollLastAt = null;        // Date of the most recent completed poll
+var micPollLastResults = null;   // per-device results of that poll
+var micPollLastSignature = null; // coarse signature — unchanged polls touch no DOM
+function micPollSignature(results){
+  if (!results) return null;
+  return results.map(function(r){
+    var bucket = r.dead ? 'dead' : (r.peak <= 0 ? 'zero' : (r.peak < 0.01 ? 'tiny' : (r.peak < 0.05 ? 'low' : (r.peak < 0.2 ? 'mid' : 'loud'))));
+    return r.id + ':' + bucket;
+  }).join(';');
+}
+function micPollIsActive(){
+  return !!micPollTimer && !(typeof document !== 'undefined' && document.hidden);
+}
 function startMicAndWait(id){
   return new Promise(function(res){
     startMic(id);
@@ -1639,18 +1672,22 @@ function measureDeviceLevel(ms){
 function scanBusy(){
   return !!((typeof wiz !== 'undefined' && wiz) || (typeof listening !== 'undefined' && listening) || (typeof take !== 'undefined' && take && take.recording));
 }
-function scanMicrophones(quiet){
+function scanMicrophones(quiet, pollOpts){
+  var isPoll = !!(pollOpts && pollOpts.poll);
   if (micScanning) return Promise.resolve(null);
   if (scanBusy()) return Promise.resolve(null); // never interrupt wizard / monitoring / recording
+  if (isPoll && typeof document !== 'undefined' && document.hidden) return Promise.resolve(null);
   var note = $('micScanNote');
-  function say(msg){ if (quiet){ if (note) note.textContent = msg; } else setMainStatus(msg); }
+  function say(msg){ if (isPoll) return; if (quiet){ if (note) note.textContent = msg; } else setMainStatus(msg); }
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices || !navigator.mediaDevices.getUserMedia){
     say('No microphone could be opened — this browser does not provide microphone access here. Check the browser permission for this page, then try again.');
     return Promise.resolve(null);
   }
   micScanning = true;
-  say('Checking microphones…');
-  if (note) note.textContent = 'Checking microphones…';
+  if (!isPoll){
+    say('Checking microphones…');
+    if (note) note.textContent = 'Checking microphones…';
+  }
   return navigator.mediaDevices.enumerateDevices().then(function(devs){
     var inputs = devs.filter(function(d){ return d.kind === 'audioinput'; });
     if (!inputs.length){ micScanning = false; say('No microphone could be opened — no audio input device was found. Connect or enable a microphone, then try again.'); return null; }
@@ -1675,24 +1712,57 @@ function scanMicrophones(quiet){
     });
     return chain.then(function(){
       micScanning = false;
+      var prevResults = micScanResults;
+      var prevSelectedId = micSelectedId;
+      var prevById = {};
+      if (prevResults) prevResults.forEach(function(r){ prevById[r.id] = r; });
+      var newlyAlive = results.filter(function(r){ return !r.dead && prevById[r.id] && prevById[r.id].dead; });
+      var sig = micPollSignature(results);
+      var unchanged = isPoll && micPollLastSignature !== null && sig === micPollLastSignature && !!prevResults;
+      if (isPoll){
+        micPollLastAt = new Date();
+        micPollLastResults = results;
+        micPollLastSignature = sig;
+      }
       micScanResults = results;
       var working = results.filter(function(r){ return !r.dead; });
       working.sort(function(a,b){ return (b.peak - a.peak) || (b.rms - a.rms); });
       micWorkingList = working;
-      refreshMicDevices();
+      // Cost discipline: an unchanged poll updates nothing in the DOM —
+      // no selector rebuild, no flicker every 2 s.
+      if (!unchanged) refreshMicDevices();
       if (!working.length){
         say('No working microphone was found — every input read completely zero during the check (they are marked “no signal” in the list). The device may be muted in the system settings, in use by another app, or faulty. Fix that, then press Calibrate or Start listening to check again.');
-        if (note) note.textContent = 'No working microphone found — every input read zero (“no signal”).';
+        if (note && !unchanged) note.textContent = 'No working microphone found — every input read zero (“no signal”). Background check repeats every 2 seconds while this page is idle.';
         return null;
       }
       var chosen = null;
-      if (saved) chosen = working.filter(function(r){ return r.id === saved; })[0] || null;
-      if (!chosen) chosen = working[0]; // loudest non-zero device — never a dead one
+      if (isPoll){
+        // Polling updates availability and levels only. A working manual
+        // (or current) selection is NEVER overridden just because another
+        // device is louder; the selection changes only when the current
+        // one is dead or gone.
+        if (prevSelectedId) chosen = working.filter(function(r){ return r.id === prevSelectedId; })[0] || null;
+        if (!chosen && saved) chosen = working.filter(function(r){ return r.id === saved; })[0] || null;
+        if (!chosen) chosen = working[0]; // loudest working — current selection was dead/absent
+      } else {
+        if (saved) chosen = working.filter(function(r){ return r.id === saved; })[0] || null;
+        if (!chosen) chosen = working[0]; // loudest non-zero device — never a dead one
+      }
+      var switched = !!(chosen && prevSelectedId && chosen.id !== prevSelectedId);
       micSelectedId = chosen.id;
       return startMicAndWait(chosen.id).then(function(){
-        syncMainMicOptions();
+        if (!unchanged) syncMainMicOptions();
         checkMicMismatch();
-        if (note) note.textContent = 'Microphone selected automatically: ' + chosen.label + ' (peak ' + fmt(chosen.peak,3) + ' · RMS ' + fmt(chosen.rms,3) + '). Dead inputs are marked “no signal” in the list and cannot be selected.';
+        if (isPoll && switched){
+          var switchMsg = 'Microphone changed: ' + chosen.label + ' is now available and selected — the previous microphone gave no signal or is no longer present. (Peak ' + fmt(chosen.peak,3) + ' · RMS ' + fmt(chosen.rms,3) + '.)';
+          if (note) note.textContent = switchMsg;
+          setMainStatus(switchMsg);
+        } else if (isPoll && newlyAlive.length && !unchanged){
+          if (note) note.textContent = 'Microphone now available: ' + newlyAlive.map(function(r){ return r.label; }).join(', ') + ' — now in the list and selectable. Your current microphone was kept: ' + chosen.label + '.';
+        } else if (isPoll){
+          // Unchanged (or quiet) poll: leave the note and selector alone.
+        } else if (note) note.textContent = 'Microphone selected automatically: ' + chosen.label + ' (peak ' + fmt(chosen.peak,3) + ' · RMS ' + fmt(chosen.rms,3) + '). Dead inputs are marked “no signal” in the list and cannot be selected.';
         return chosen;
       });
     });
@@ -1702,6 +1772,43 @@ function scanMicrophones(quiet){
     return null;
   });
 }
+/* ---------- background polling loop ----------
+   One simple timer, every MIC_POLL_INTERVAL_MS (2 s). A tick does
+   nothing when the page is hidden, a scan is already running, or the
+   app is busy (scanBusy: wizard, listening/monitoring, recording) —
+   it simply tries again on the next tick. The timer is cleared when
+   the page is hidden and resumed when it becomes visible again.
+   A devicechange event triggers an immediate poll, regardless of
+   where the timer is in its cycle (still subject to the busy guard). */
+function micPollTick(){
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (micScanning) return;
+  if (scanBusy()) return; // busy: skip this tick, try again on the next
+  scanMicrophones(true, { poll: true });
+}
+function micPollNow(reason){
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (micScanning) return;
+  if (scanBusy()) return; // never interrupt a wizard / monitoring / take
+  scanMicrophones(true, { poll: true });
+}
+function startMicPolling(){
+  if (micPollTimer) return;
+  micPollTimer = setInterval(micPollTick, MIC_POLL_INTERVAL_MS);
+}
+function stopMicPolling(){
+  if (micPollTimer){ clearInterval(micPollTimer); micPollTimer = null; }
+}
+if (typeof document !== 'undefined' && document.addEventListener){
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden) stopMicPolling();
+    else { startMicPolling(); micPollTick(); }
+  });
+}
+startMicPolling();
+window.__micPollState = function(){
+  return { active: micPollIsActive(), intervalMs: MIC_POLL_INTERVAL_MS, lastAt: micPollLastAt ? micPollLastAt.toISOString() : null, lastResults: micPollLastResults, signature: micPollLastSignature, scanning: micScanning, busy: scanBusy() };
+};
 function ensureMicrophoneAuto(){
   // Returns a Promise for the chosen working device, or null.
   // If capture is already live on a working device and a scan has
@@ -1943,32 +2050,49 @@ function wizSourceOK(){
   if (wiz.isDemo) return mode === 'demo';
   return mode === 'mic' && !!micStream;
 }
-function wizWaitRetryOrCancel(run, heardText){
-  // Show what was heard and wait for an explicit Retry / Cancel choice.
-  // Never resolves to "proceed" on its own.
-  return new Promise(function(res){
-    var retryBtn = $('wizRetry'), cancelBtn = $('wizCancel');
-    if (retryBtn) retryBtn.hidden = false;
-    $('wizNote').textContent = heardText + ' Press “Retry — listen again” to try this step again, or Cancel to stop calibration. Nothing proceeds until you choose.';
-    function cleanup(){ if (retryBtn) retryBtn.hidden = true; if (retryBtn) retryBtn.removeEventListener('click', onRetry); if (cancelBtn) cancelBtn.removeEventListener('click', onCancel); }
-    function onRetry(){ cleanup(); res('retry'); }
-    function onCancel(){ cleanup(); res('cancel'); }
-    if (retryBtn) retryBtn.addEventListener('click', onRetry);
-    if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
-    var iv = setInterval(function(){ if (run !== wizRun || !wiz){ clearInterval(iv); cleanup(); res('cancel'); } }, 200);
-    // resolve also cleans the poller via wrapper below
-    var origRes = res;
-    res = function(v){ clearInterval(iv); origRes(v); };
-  });
+/* ----- Round H: wizard live level + background sampling -----
+   updateWizLive drives the wizard's own input meter: the live bar
+   follows the raw input right now, and the text shows the highest
+   peak heard since the current prompt appeared. */
+function updateWizLive(peakNow, peakMax){
+  var fill = $('wizLiveFill'), txt = $('wizLiveText');
+  if (fill) fill.style.width = (clamp(peakNow || 0, 0, 1) * 100) + '%';
+  if (txt && typeof peakMax === 'number') txt.textContent = fmt(peakMax, 3) + ' (' + fmt(20 * Math.log10(Math.max(peakMax, 1e-6)), 1) + ' dBFS)';
 }
-function sampleScores(ms, sink, run){
+function wizProgressShow(label){
+  var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = false;
+  var t = $('wizProgressText'); if (t && label) t.textContent = label;
+  var f = $('wizProgressFill'); if (f) f.style.width = '0%';
+}
+function wizProgressSet(frac, label){
+  var f = $('wizProgressFill'); if (f) f.style.width = (clamp(frac, 0, 1) * 100) + '%';
+  var t = $('wizProgressText'); if (t && label) t.textContent = label;
+}
+function wizProgressHide(){ var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = true; }
+/* Background sampling, Round H: the room is sampled AS IT IS for the
+   full fixed period and the step then advances WHATEVER was heard —
+   level and content are never judged, gated, trimmed or retried. A
+   noisy room is a valid background; that is what calibration models.
+   The only failure is no signal at all (every sample exactly zero —
+   a dead microphone), reported via hasSignal=false. */
+function sampleBackground(ms, run){
   return new Promise(function(res){
-    var t0 = performance.now();
+    var t0 = performance.now(), maxPeak = 0, maxRms = 0;
+    try{ rawPeakHold = 0; }catch(e){}
+    wizProgressShow('Recording the room… 0 s of ' + Math.round(ms / 1000) + ' s');
     var iv = setInterval(function(){
-      if (run !== wizRun){ clearInterval(iv); res(false); return; }
-      if (!wizSourceOK()){ clearInterval(iv); res(false); return; }
-      if (lastFeatures) sink.push(lastFeatures.score);
-      if (performance.now() - t0 > ms){ clearInterval(iv); res(true); }
+      if (run !== wizRun || !wiz){ clearInterval(iv); wizProgressHide(); res({ ok: false, hasSignal: false }); return; }
+      if (!wizSourceOK()){ clearInterval(iv); wizProgressHide(); res({ ok: false, hasSignal: false }); return; }
+      if (lastFeatures){
+        wiz.bgScores.push(lastFeatures.score);
+        if (typeof lastFeatures.rms === 'number') maxRms = Math.max(maxRms, lastFeatures.rms);
+      }
+      if (typeof rawPeakInst === 'number') maxPeak = Math.max(maxPeak, rawPeakInst);
+      if (typeof rawPeakHold === 'number') maxPeak = Math.max(maxPeak, rawPeakHold);
+      updateWizLive(typeof rawPeakInst === 'number' ? rawPeakInst : 0, maxPeak);
+      var el = performance.now() - t0;
+      wizProgressSet(el / ms, 'Recording the room… ' + (el / 1000).toFixed(1) + ' s of ' + Math.round(ms / 1000) + ' s — whatever the room sounds like is being learned as the background.');
+      if (el >= ms){ clearInterval(iv); wizProgressHide(); res({ ok: true, hasSignal: (maxPeak > 0 || maxRms > 0), maxPeak: maxPeak, maxRms: maxRms }); }
     }, 55);
   });
 }
@@ -2049,18 +2173,23 @@ async function runWizard(run){
     return;
   }
   if (wiz.isDemo && mode === 'off') setMode('demo');
-  wizUI(1, 'Please be quiet for a few seconds.', 'Listening to the room…', null);
-  $('wizSep').textContent = 'Learning the room…';
-  // Step 1 — background (repeat automatically if it was not quiet).
-  // Advances only on sound from the wizard's own source (wizSourceOK is
-  // enforced inside sampleScores).
-  for (var attempt = 0; attempt < 3; attempt++){
-    wiz.bgScores = [];
-    var okBg = await sampleScores(4000, wiz.bgScores, run);
-    if (!okBg || run !== wizRun) return;
-    var loud = wiz.bgScores.filter(function(s){ return s > 0.35; }).length;
-    if (loud <= wiz.bgScores.length * 0.15) break;
-    wizUI(1, 'Please be quiet for a few seconds.', 'I heard talking or loud sound — I need a quiet room, so let us try that part again.', null);
+  wizUI(1, 'Recording the sound of the room as it is — no need to be quiet.', 'For about 8 seconds the app just listens to the room, exactly as it is. Talking, traffic, a fan, other people — all of that is normal background here, and learning it is the point of this step.', null);
+  $('wizSep').textContent = 'Learning the room as it is…';
+  // Step 1 — background, Round H: sample the room AS IT IS for a fixed
+  // ~8 s period and advance whatever was heard. There is no loudness
+  // judgement and no retry: a fairly noisy room is a valid, expected
+  // background. The only failure is no signal at all (dead microphone).
+  wiz.bgScores = [];
+  var bgRes = await sampleBackground(8000, run);
+  if (!bgRes.ok || run !== wizRun || !wiz) return;
+  if (!bgRes.hasSignal){
+    wizUI(1, 'No signal at all from the microphone.', 'Every sample in that period was exactly zero — the device is not delivering any sound at all (a working microphone always delivers something, even in a still room). Check that the microphone shown at the top of this box is plugged in, enabled in the system sound settings, and not muted, then press Calibrate again. Nothing was saved; your previous calibration (if any) is unchanged.', null);
+    $('wizSep').textContent = 'No signal — calibration stopped.';
+    logEvent('error', 'Calibration stopped at the background step: the microphone produced no signal at all (all-zero input) during the full sampling period.');
+    var prevBg = wiz.prevCal; wiz = null;
+    if (prevBg){ activeCal = prevBg; persistCalibration(); $('btnCalibrate').textContent = 'Recalibrate'; }
+    setTimeout(function(){ if (run === wizRun){ $('wizard').classList.remove('open'); } }, 8000);
+    return;
   }
   try{ if (lastBgS) diagBgSpec = Array.from(lastBgS.slice(0,256)); var _bgp = buildPatchFromHist(); if (_bgp) diagBgPatch = Array.from(_bgp); }catch(e){}
   drawLearnDiagram();
@@ -2075,23 +2204,23 @@ async function runWizard(run){
     wizUI(2, 'Please read this aloud:', 'Round ' + round + ' — speak the phrase, then pause.', phrase);
     if (wiz.isDemo) injectVoice();
     var heard = await waitSpeech(run);
-    if (run !== wizRun) return;
+    if (run !== wizRun || !wiz) return;
     if (!heard){
-      // Truthful retry: the wording promises the phrase once more, so the
-      // speech wait genuinely runs again on the same phrase.
-      wizUI(2, 'Please read this aloud:', 'I did not hear the phrase — here it is once more.', phrase);
-      if (wiz.isDemo) injectVoice();
-      heard = await waitSpeech(run);
-      if (run !== wizRun) return;
+      // waitSpeech only returns false when the wizard was cancelled or
+      // its sound source was lost — it never gives up on a timer.
+      setMainStatus('Calibration stopped — the sound source was lost. Your previous calibration (if any) is unchanged.');
+      return;
     }
     if (heard){ wiz.voicePatch = buildPatchFromHist(); try{ if (wiz.voicePatch) diagVoicePatch = Array.from(wiz.voicePatch); }catch(e){} drawLearnDiagram(); }
-    // (b) silence beat
-    wizUI(2, 'Thank you — a moment of quiet…', '', null);
-    await sleep(900); if (run !== wizRun) return;
-    // (c) click — the prompt HOLDS until a click is captured from the
-    // wizard's source, or the user cancels. wizClickStep itself offers
-    // Retry on timeout; it never reports success without a capture, so
-    // a round cannot complete click-less.
+    // (b) a short pause in the flow — the app's pause, while the user
+    // gets the clicker ready; it asks nothing of the user.
+    wizUI(2, 'Thank you — get your clicker ready…', 'The click comes next, whenever you are ready.', null);
+    await sleep(1200); if (run !== wizRun) return;
+    // (c) click — EVENT-DRIVEN (Round H): the prompt HOLDS indefinitely
+    // until a click is captured from the wizard's source, or the user
+    // cancels. There is no timeout, no retry prompt and no reaction
+    // window: a click pressed after a long delay — finding the clicker,
+    // picking it up, getting comfortable — is this round's click.
     var clicksBeforeRound = wiz.clickPeaks.length;
     var gotClick = await wizClickStep(run, round);
     if (run !== wizRun || !wiz) return;
@@ -2105,20 +2234,33 @@ async function runWizard(run){
   finishWizard(run);
 }
 function waitSpeech(run){
+  // EVENT-DRIVEN (Round H): waits until speech and the pause after it
+  // are actually heard, however long the user takes. No timer fails,
+  // rushes or advances this step; the only exits are hearing the phrase
+  // (resolve true) or cancellation / loss of the sound source (false).
+  // After 60 s a gentle "still listening" note appears — it is purely
+  // informational and changes nothing about the wait.
   return new Promise(function(res){
-    var t0 = performance.now(), sawSpeech = false, quietSince = 0;
+    var t0 = performance.now(), sawSpeech = false, pauseSince = 0, notedStill = false, maxPeak = 0;
+    try{ rawPeakHold = 0; }catch(e){}
     var iv = setInterval(function(){
-      if (run !== wizRun){ clearInterval(iv); res(false); return; }
+      if (run !== wizRun || !wiz){ clearInterval(iv); res(false); return; }
       if (!wizSourceOK()){ clearInterval(iv); res(false); return; }
       var f = lastFeatures;
       if (f){
         wiz.speechScores.push(f.score);
         if (f.rms > 0.03 && f.hf < 0.6) sawSpeech = true;
-        if (sawSpeech && f.rms < 0.015){ if (!quietSince) quietSince = performance.now(); }
-        else quietSince = 0;
+        if (sawSpeech && f.rms < 0.015){ if (!pauseSince) pauseSince = performance.now(); }
+        else pauseSince = 0;
       }
-      if (sawSpeech && quietSince && performance.now() - quietSince > 800){ clearInterval(iv); res(true); return; }
-      if (performance.now() - t0 > (wiz && wiz.isDemo ? 5000 : 20000)){ clearInterval(iv); res(sawSpeech); }
+      if (typeof rawPeakInst === 'number') maxPeak = Math.max(maxPeak, rawPeakInst);
+      if (typeof rawPeakHold === 'number') maxPeak = Math.max(maxPeak, rawPeakHold);
+      updateWizLive(typeof rawPeakInst === 'number' ? rawPeakInst : 0, maxPeak);
+      if (sawSpeech && pauseSince && performance.now() - pauseSince > 800){ clearInterval(iv); res(true); return; }
+      if (!notedStill && performance.now() - t0 > 60000){
+        notedStill = true;
+        $('wizNote').textContent = 'Still listening — take your time. Read the phrase aloud when you are ready; this step waits until it hears you, and nothing here is timed.';
+      }
     }, 55);
   });
 }
@@ -2162,51 +2304,67 @@ function captureRawPress(){
   return out;
 }
 function wizClickAttempt(run, round){
+  // EVENT-DRIVEN (Round H): this promise resolves ONLY when a click is
+  // captured at the raw calibration gate, or the wizard is cancelled /
+  // its source is lost. There is deliberately NO timeout of any kind:
+  // no deadline, no retry prompt, no reaction window. A human may take
+  // many seconds — find the clicker, pick it up, position it — and a
+  // click pressed at any moment while this prompt is up, even minutes
+  // later, is this round's click. While waiting, the wizard's live
+  // meter moves with the input and the note shows the highest peak
+  // heard since the prompt appeared, so the user can see the app is
+  // listening. After 60 s a gentle "still listening" note appears;
+  // it advances and fails nothing.
   return new Promise(function(res){
-    wizUI(2, 'Click your clicker once now', 'Round ' + round + ' — one press; the app captures both spikes by itself. This prompt stays here until your click is heard.', null);
-    var peakScore = 0, rawPeak = 0, t0 = performance.now(), triggeredAt = 0;
+    wizUI(2, 'Click your clicker once now', 'Round ' + round + ' — one press, whenever you are ready. Take your time: find the clicker, pick it up, get comfortable. This prompt stays here until your click is heard — there is no time limit.', null);
+    var peakScore = 0, rawPeak = 0, t0 = performance.now(), triggeredAt = 0, notedStill = false, lastUiMs = 0;
+    try{ rawPeakHold = 0; }catch(e){}
     if (wiz && wiz.isDemo) setTimeout(function(){ if (run === wizRun) injectClick(); }, 900);
     var iv = setInterval(function(){
       if (run !== wizRun || !wiz){ clearInterval(iv); res('cancelled'); return; }
       if (!wizSourceOK()){ clearInterval(iv); res('cancelled'); return; }
       if (lastFeatures) peakScore = Math.max(peakScore, lastFeatures.score);
+      if (typeof rawPeakInst === 'number') rawPeak = Math.max(rawPeak, rawPeakInst);
       if (typeof rawPeakHold === 'number') rawPeak = Math.max(rawPeak, rawPeakHold);
-      if (!triggeredAt && lastFeatures && lastFeatures.score >= CAL_RAW_GATE) triggeredAt = performance.now();
-      if (triggeredAt && performance.now() - triggeredAt > 400){
-        clearInterval(iv);
+      var nowMs = performance.now();
+      if (nowMs - lastUiMs > 150){
+        lastUiMs = nowMs;
+        updateWizLive(typeof rawPeakInst === 'number' ? rawPeakInst : 0, rawPeak);
+        if (!notedStill){
+          $('wizNote').textContent = 'Round ' + round + ' — listening for your click. Highest peak heard so far: ' + fmt(rawPeak, 3) + '. The live bar above moves with the sound — try a practice click anywhere and watch it jump.';
+        }
+      }
+      if (!notedStill && nowMs - t0 > 60000){
+        notedStill = true;
+        $('wizNote').textContent = 'Still listening — no hurry at all. Click whenever you are ready; this step waits for the click itself, not for a clock.';
+      }
+      if (!triggeredAt && lastFeatures && lastFeatures.score >= CAL_RAW_GATE) triggeredAt = nowMs;
+      if (triggeredAt && nowMs - triggeredAt > 400){
         var caps = captureRawPress();
         if (caps && caps.length){
+          clearInterval(iv);
           caps.forEach(function(c){ wiz.clickCands.push(c); });
           wiz.clickPeaks.push(Math.max.apply(null, caps.map(function(c){ return c.score; })));
           wiz.clickPatch = caps[0].patchRaw;
-          res('captured');
-        } else {
           wiz.lastHeard = { peakScore: peakScore, rawPeak: rawPeak };
-          res('timeout');
+          res('captured');
+          return;
         }
-        return;
-      }
-      if (performance.now() - t0 > (wiz.isDemo ? 7000 : 20000)){
-        clearInterval(iv);
-        wiz.lastHeard = { peakScore: peakScore, rawPeak: rawPeak };
-        res('timeout');
+        // The gate was crossed but no press could be assembled from the
+        // history yet (e.g. the history was still filling). That is not
+        // a failure and not a timeout: disarm and keep listening.
+        triggeredAt = 0;
       }
     }, 55);
   });
 }
 async function wizClickStep(run, round){
-  while (run === wizRun && wiz){
-    var outcome = await wizClickAttempt(run, round);
-    if (run !== wizRun || !wiz) return false;
-    if (outcome === 'captured') return true;
-    if (outcome !== 'timeout') return false;
-    var heard = wiz.lastHeard || { peakScore: 0, rawPeak: 0 };
-    var heardText = 'I did not hear a click in that time. What I did hear: highest raw peak ' + fmt(heard.rawPeak,3) + ', highest frame score ' + fmt(heard.peakScore,2) + ' (a press needs a raw peak clearly above the room, captured at a low gate — it does not need to pass the finished detector). Check the microphone shown at the top of this box is the one near your clicker, and that the clicker is not muted by distance.';
-    var choice = await wizWaitRetryOrCancel(run, heardText);
-    if (run !== wizRun || !wiz) return false;
-    if (choice !== 'retry') return false;
-  }
-  return false;
+  // One event-driven wait per round. The only outcomes are a captured
+  // click (true) or cancellation / source loss (false) — a round can
+  // never complete click-less, and never ends because time ran out.
+  var outcome = await wizClickAttempt(run, round);
+  if (run !== wizRun || !wiz) return false;
+  return outcome === 'captured';
 }
 $('btnCalibrate').addEventListener('click', function(){
   if (!core){ setMainStatus('The detector is still loading — try again in a moment.'); return; }
@@ -2353,6 +2511,16 @@ function diagBuildReport(){
   lines.push('DSP readback (actual track settings): echoCancellation='+(mic.dsp.echoCancellation?'ON':'off')+', noiseSuppression='+(mic.dsp.noiseSuppression?'ON':'off')+', autoGainControl='+(mic.dsp.autoGainControl?'ON':'off'));
   lines.push('Source mode at report time: '+mic.mode);
   lines.push('');
+  lines.push('Background microphone polling');
+  var pollResults = (typeof micPollLastResults !== 'undefined' && micPollLastResults) ? micPollLastResults : ((typeof micScanResults !== 'undefined' && micScanResults) ? micScanResults : null);
+  lines.push('Background polling active: '+((typeof micPollIsActive === 'function' && micPollIsActive()) ? 'yes' : 'no (page hidden, or timer not running)')+' · poll interval: '+((typeof MIC_POLL_INTERVAL_MS !== 'undefined' ? MIC_POLL_INTERVAL_MS : 2000)/1000)+' s · most recent poll: '+((typeof micPollLastAt !== 'undefined' && micPollLastAt) ? micPollLastAt.toString()+' ('+micPollLastAt.toISOString()+')' : 'none yet in this session (results below, if any, are from the most recent scan)'));
+  if(pollResults && pollResults.length){
+    lines.push('Per-device result at most recent poll/scan:');
+    pollResults.forEach(function(r){ lines.push('  - '+r.label+' | peak '+fmt(r.peak,3)+' | RMS '+fmt(r.rms,3)+' | '+(r.dead ? 'DEAD — no signal' : 'alive')); });
+  } else {
+    lines.push('Per-device result at most recent poll/scan: none recorded yet.');
+  }
+  lines.push('');
   lines.push('Calibration summary');
   if(activeCal || s){
     lines.push('Calibration present: yes'+(activeCal && activeCal.date ? ' (made '+activeCal.date+')':''));
@@ -2427,7 +2595,7 @@ function diagDrawPatchHeat(x, ox, oy, w, h, patch){
 function diagExportCanvas(kind){
   var W=900,H=380, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
   var x=cv.getContext('2d'); x.fillStyle='#04060a'; x.fillRect(0,0,W,H);
-  var titles={background:'Calibration stage — BACKGROUND (silence)', voice:'Calibration stage — VOICE (phrases)', click:'Calibration stage — CLICK (paired press)', learning:'Calibration — learning spectrogram (all stages)', snapshot:'Live monitoring spectrogram — snapshot'};
+  var titles={background:'Calibration stage — BACKGROUND (room sound, as it is)', voice:'Calibration stage — VOICE (phrases)', click:'Calibration stage — CLICK (paired press)', learning:'Calibration — learning spectrogram (all stages)', snapshot:'Live monitoring spectrogram — snapshot'};
   x.fillStyle='#fff'; x.font='700 20px sans-serif'; x.fillText(titles[kind]||kind, 18, 30);
   x.fillStyle='rgba(255,255,255,0.7)'; x.font='13px "IBM Plex Mono", monospace';
   x.fillText(new Date().toString()+'  |  threshold '+fmt(threshold,2)+'  |  pair window '+(pairSig? fmt(pairSig.winLo,0)+'–'+fmt(pairSig.winHi,0)+' ms':'—')+'  |  mic: '+(diagMicInfo().label||''), 18, 52);
@@ -2439,7 +2607,7 @@ function diagExportCanvas(kind){
     if(diagBgPatch){
       diagDrawPatchHeat(x, plotX, plotY, plotW, plotH, diagBgPatch);
       x.fillStyle='rgba(255,255,255,0.75)';
-      x.fillText('Background spectrogram patch (quiet room, whitened). X: time → 6 frames (each 5.3 ms hop, ~32 ms total). Y: frequency, bottom 0 to top ~6 kHz (128 bins x 46.9 Hz). Colour: log(1 + spectrum / background).', plotX, plotY+plotH+22);
+      x.fillText('Background spectrogram patch (the room as it was during calibration, whitened). X: time → 6 frames (each 5.3 ms hop, ~32 ms total). Y: frequency, bottom 0 to top ~6 kHz (128 bins x 46.9 Hz). Colour: log(1 + spectrum / background).', plotX, plotY+plotH+22);
       x.fillText('Time →', plotX, H-18); x.save(); x.translate(16, plotY+plotH/2); x.rotate(-Math.PI/2); x.fillText('Frequency →', -40, 0); x.restore();
     } else if(diagBgSpec){
       x.beginPath();
@@ -2519,6 +2687,7 @@ $('btnDiagSaveJson').addEventListener('click', function(){
   var bundle={ kind:'clicker-diagnostic-data', version:1, app:'Spectrogram Clicker Detector', build:'Round D diagnostics', date:new Date().toISOString(),
     reportText: diagBuildReport(),
     microphone: diagMicInfo(),
+    micPolling: { active: (typeof micPollIsActive === 'function' ? micPollIsActive() : null), intervalMs: (typeof MIC_POLL_INTERVAL_MS !== 'undefined' ? MIC_POLL_INTERVAL_MS : 2000), lastAt: (typeof micPollLastAt !== 'undefined' && micPollLastAt) ? micPollLastAt.toISOString() : null, lastResults: (typeof micPollLastResults !== 'undefined' ? micPollLastResults : null) },
     threshold: threshold, pairSig: pairSig, pairMode: pairAutoMode, pairEffectiveMode: (typeof pairModeEff==='function'? pairModeEff():null), pairCalibrated: pairCalibrated,
     calibrationSummary: diagCalSummary || (activeCal? activeCal.diagSummary||null:null),
     calibrationDate: activeCal? activeCal.date||null:null,
