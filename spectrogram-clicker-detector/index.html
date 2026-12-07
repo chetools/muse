@@ -151,7 +151,7 @@
   #wizLive .meter{height:14px;position:relative}
   #wizLive .meter i{background:var(--amber-bright)}
   #wizGateMarker{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--red);border-radius:2px;display:none;z-index:2}
-  #wizGateMarker::after{content:'required level';position:absolute;top:-15px;left:-24px;font-family:var(--mono);font-size:10px;color:var(--red);white-space:nowrap}
+  #wizGateMarker::after{content:''}
   #wizGateText{font-size:13.5px;color:var(--ink2);margin-top:16px}
   #wizProgressWrap{margin:10px 0 4px}
   #wizProgressWrap .meter{height:10px}
@@ -169,6 +169,23 @@
   .diag-thumbs figure{margin:0;width:200px}
   .diag-thumbs img{width:200px;height:auto;border:1px solid var(--line);border-radius:4px;background:#04060a;display:block}
   .diag-thumbs figcaption{font-size:12px;color:var(--ink2);margin-top:3px}
+  /* ===== Round U: minimal iOS-style main screen + wizard ===== */
+  .main-card{border-radius:16px;padding:30px 26px}
+  .main-card h1{font-size:34px;letter-spacing:-.01em}
+  .big-cal{border-radius:12px}
+  button{border-radius:10px}
+  .main-status{background:none;padding:2px 0;font-size:15px;color:var(--ink2)}
+  #micScanNote{display:none}
+  #wizard{border:1px solid var(--line);border-radius:18px;padding:38px 26px;text-align:center}
+  #wizStep{display:none}
+  #wizMic,#wizSep,canvas#wizSpec,.wiz-labels,#wizProgressText,#wizGateText{display:none!important}
+  #wizGateMarker{display:none!important}
+  #wizInstr{font-size:32px;font-weight:600;text-align:center}
+  #wizPhrase{font-size:28px;font-style:normal;background:none;padding:10px;text-align:center}
+  #wizNote{min-height:0}
+  #wizLive .meter{max-width:420px;margin:14px auto 0}
+  #wizProgressWrap .meter{max-width:420px;margin:14px auto 0}
+  #wizard .ctl-row{justify-content:center}
 </style>
 </head>
 <body>
@@ -177,16 +194,15 @@
   <!-- ===== Round S: simple main screen ===== -->
   <section class="main-card" aria-label="Clicker detector">
     <h1>Clicker Detector</h1>
-    <p class="purpose">This app listens for your clicker — the double click it makes on one press — and ignores your voice and the ordinary sounds of the room. Calibrate it once, in the room and with the microphone you will use, and it is ready.</p>
     <div class="main-mic">
       <label for="micSelectMain">Microphone</label>
       <select id="micSelectMain" aria-label="Select microphone">
         <option value="">Browser default</option>
       </select>
-      <span class="small" id="micScanNote">Microphones are checked automatically, and re-checked every 2 seconds while this page is idle — a microphone you enable in Windows will appear here by itself. Dead inputs are marked “no signal”. While you are using this selector, checking pauses completely and nothing about the list changes; it resumes 5 seconds after you choose or close it, so you always have time to pick. If you pick a microphone yourself, that choice is locked and never switched automatically. Otherwise automatic selection is sticky: another microphone must be at least 6 dB louder (twice the level), sustained over 3 checks, after a 30-second cooldown, before it can take over.</span>
+      <span class="small" id="micScanNote"></span>
     </div>
     <button class="primary big-cal" id="btnCalibrate" type="button">Calibrate</button>
-    <div class="main-status" id="mainStatus">Not calibrated yet. Press Calibrate and follow the instructions — it takes under a minute and needs no other buttons.</div>
+    <div class="main-status" id="mainStatus">Not calibrated yet.</div>
     <div class="main-warn" id="micMismatch" role="alert"></div>
     <div class="listen-row">
       <button class="primary" id="btnListen" type="button" style="font-size:17px;padding:12px 22px">Start listening</button>
@@ -202,6 +218,25 @@
       <input type="file" id="calFileInput" accept=".json,application/json" hidden />
     </div>
 
+  </section>
+
+  <!-- ===== Round S: calibration wizard ===== -->
+  <section id="wizard" aria-label="Calibration">
+    <div id="wizStep">Step 1 of 3</div>
+    <div id="wizDots" aria-hidden="true">●○○</div>
+    <div id="wizMic" style="font-family:var(--mono);font-size:13px;color:var(--ink2);margin:2px 0">Listening on: —</div>
+    <div id="wizInstr">Listening…</div>
+    <div id="wizPhrase" hidden></div>
+    <div id="wizNote"></div>
+    <div id="wizProgressWrap" hidden><div class="meter"><i id="wizProgressFill"></i></div><div id="wizProgressText" hidden></div></div>
+    <div id="wizLive"><div class="meter"><i id="wizLiveFill"></i><span id="wizGateMarker" aria-hidden="true"></span></div><div id="wizGateText" hidden></div><span id="wizLiveText" hidden></span></div>
+    <div id="wizSep"></div>
+    <canvas id="wizSpec" width="900" height="220"></canvas>
+    <div class="ctl-row" style="margin-top:12px"><button id="wizCancel" type="button">Cancel calibration</button></div>
+  </section>
+
+  <details id="trouble">
+  <summary>Troubleshooting — detector detail, live spectrogram, recording and code (not needed for normal use)</summary>
     <!-- ===== Round D: Diagnostics — feedback for Muse ===== -->
     <div class="diag" aria-label="Diagnostics">
       <h2>Diagnostics — send feedback to Muse</h2>
@@ -238,26 +273,7 @@
       </div>
       <div class="diag-status" id="diagStatus">Diagnostics ready. Pictures and the report are made from the calibration and monitoring data this page has actually captured. Near misses (score at least half the threshold, or any sound that armed the pair detector) are kept — most recent 20 — and marked ★ NEAR MISS in the Troubleshooting candidate log.</div>
     </div>
-  </section>
 
-  <!-- ===== Round S: calibration wizard ===== -->
-  <section id="wizard" aria-label="Calibration">
-    <div id="wizStep">Step 1 of 3</div>
-    <div id="wizDots" aria-hidden="true">●○○</div>
-    <div id="wizMic" style="font-family:var(--mono);font-size:13px;color:var(--ink2);margin:2px 0">Listening on: —</div>
-    <div id="wizInstr">Recording the sound of the room as it is — no need to be quiet.</div>
-    <div id="wizPhrase" hidden></div>
-    <div id="wizNote">Listening…</div>
-    <div id="wizProgressWrap" hidden><div class="small mono" id="wizProgressText">Recording the room…</div><div class="meter"><i id="wizProgressFill"></i></div></div>
-    <div id="wizLive"><div class="small mono">Live input — the bar moves with the sound the microphone hears · highest peak since this prompt appeared: <span id="wizLiveText">—</span></div><div class="meter"><i id="wizLiveFill"></i><span id="wizGateMarker" aria-hidden="true"></span></div><div id="wizGateText" hidden></div></div>
-    <div id="wizSep">Learning…</div>
-    <canvas id="wizSpec" width="900" height="220"></canvas>
-    <div class="wiz-labels"><span>BACKGROUND — the room as it is</span><span>YOUR VOICE — the phrases</span><span>CLICK — both spikes and their decay</span></div>
-    <div class="ctl-row" style="margin-top:12px"><button id="wizCancel" type="button">Cancel calibration</button></div>
-  </section>
-
-  <details id="trouble">
-  <summary>Troubleshooting — detector detail, live spectrogram, recording and code (not needed for normal use)</summary>
 
   <!-- ===== live status: the Rust/Wasm backend, verifiable ===== -->
   <div class="status" role="status">
@@ -348,7 +364,7 @@
           <div class="meas"><div class="row"><span>Template correlation (paired templates)</span><span class="v" id="rv-temp">—</span></div><div class="bar"><i id="rb-temp"></i></div></div>
           <div class="meas"><div class="row"><span>Combined-distribution score (Mahalanobis)</span><span class="v" id="rv-maha">—</span></div><div class="bar"><i id="rb-maha"></i></div></div>
           <div class="meas"><div class="row"><span>Envelope: energy first 10 ms / next 40 ms</span><span class="v" id="rv-env">—</span></div><div class="bar"><i id="rb-env"></i></div></div>
-          <div class="meas"><div class="row"><span>Harmonicity (veto above 0.62)</span><span class="v" id="rv-harm">—</span></div><div class="bar amber"><i id="rb-harm"></i></div></div>
+          <div class="meas"><div class="row"><span>Harmonicity (veto above 0.62, unless template correlation ≥ 0.45)</span><span class="v" id="rv-harm">—</span></div><div class="bar amber"><i id="rb-harm"></i></div></div>
           <div class="meas"><div class="row"><span>Fast / slow background ratio (2–10 kHz)</span><span class="v" id="rv-bgr">—</span></div><div class="bar"><i id="rb-bgr"></i></div></div>
         </div>
         <p class="small">Two-level decision: a candidate at or above the high threshold (slider + 0.18) fires on its onset; a candidate between the low threshold (slider − 0.10) and the high one is held for its full ~50 ms envelope and judged on the complete shape — template, envelope, harmonicity and distribution scores together.</p>
@@ -497,7 +513,7 @@
       <p><b>Six measures, one score.</b> No single measure separates clicks from speech; the core combines spectral flux (sudden onset), high-frequency energy ratio (click ≫ voice), spectral flatness in 2–10 kHz (broadband vs. harmonic), background excess, and gates the decision with crest factor (peakiness in time) and transient duration. Calibration turns the two score distributions into a threshold with a stated error trade-off — that curve of miss rate vs. false-alarm rate is the ROC idea.</p>
       <p><b>Dual backgrounds.</b> The core now keeps two per-bin backgrounds: a slow estimate (τ = 10 s) that defines the whitened spectrum each bin is judged against, and a fast estimate (τ = 1 s); their ratio shows whether a sound is new to the room or merely new in the last second. Both are frozen for ~100 ms after any onset and are never updated on a frame classified as a click, and the fast estimate's rise is capped per frame, so a loud passage cannot quickly raise the floor and swallow later clicks. A short warm-up (first ~2 s) lets the slow estimate converge before detections are allowed.</p>
       <p><b>Paired signature.</b> Because one press makes two sounds, the first sound only arms the detector. The pair's interval, the two centroids, their ratio and the second sound's relative level are all measured in calibration step 3b — as two separate templates, never averaged. If the interval's spread is tight, pairing is a requirement; if it wanders, pairing becomes a strong score bonus instead, so a masked second sound costs less sensitivity.</p>
-      <p><b>Template, envelope, harmonicity, distribution.</b> A candidate is correlated with the calibrated whitened time–frequency templates, measured for rise time, 20 ms decay and the ratio of energy in its first 10 ms to the next 40 ms (direct sound vs. reverberation), tested for harmonic structure in the 30 ms after onset (a strongly harmonic candidate is vetoed outright — that is what rejects plosives), and scored against the calibration clicks' joint distribution of measures with a Mahalanobis distance, which accounts for correlations between measures instead of applying independent cut-offs.</p>
+      <p><b>Template, envelope, harmonicity, distribution.</b> A candidate is correlated with the calibrated whitened time–frequency templates, measured for rise time, 20 ms decay and the ratio of energy in its first 10 ms to the next 40 ms (direct sound vs. reverberation), tested for harmonic structure in the 30 ms after onset (a strongly harmonic candidate is vetoed — unless its template correlation is at least 0.45, because this clicker’s decay is tonal — that is what rejects plosives), and scored against the calibration clicks' joint distribution of measures with a Mahalanobis distance, which accounts for correlations between measures instead of applying independent cut-offs.</p>
       <p><b>Guards.</b> Candidates in clipped passages are marked unreliable rather than judged on a distorted spectrum; microphone level drift is tracked in the status bar; a ~150 ms refractory period follows every detection; and every candidate is logged with its patch, so a false alarm in a real lecture can be examined and added to the confuser set.</p>
       <div class="note small">Measured on this machine, in the status bar above: one full STFT + detection frame costs tens of microseconds against a 5333 µs hop budget — roughly 1% of real time. That headroom is why the heavy path belongs in compiled code, not in per-sample JavaScript.</div>
     </section>
@@ -1371,12 +1387,30 @@ function handleFsmEvent(e){
   else if (e.type === 'unpaired'){ unpaired++; $('cUnpaired').textContent = unpaired; if (!fsm.armed) $('cArmed').textContent = '—'; logCand(e.c, '✗ UNPAIRED — ' + e.why, 'rej'); }
   else if (e.type === 'note'){ logCand(e.c, '· noted — ' + e.why, 'rej'); }
 }
+/* Round U — harmonicity veto floor. This clicker's decay is tonal, so the
+   harmonicity veto may not reject a candidate whose template correlation
+   is strong: when max(corr1, corr2, corr0) >= HARM_CORR_FLOOR (0.45) the
+   veto does not apply. Voice-like candidates in the 2026-12-07 report
+   had correlations ~0.0-0.08 at harmonicity 0.62-0.65, so they are
+   still vetoed. */
+var HARM_VETO_THRESHOLD = 0.62, HARM_CORR_FLOOR = 0.45;
+function harmBestCorr(c){
+  return Math.max((c.corr1===null||c.corr1===undefined)?-1:c.corr1, (c.corr2===null||c.corr2===undefined)?-1:c.corr2, (c.corr0===null||c.corr0===undefined)?-1:c.corr0);
+}
+function harmVetoApplies(harm, corr1, corr2, corr0){
+  var bc = Math.max((corr1===null||corr1===undefined)?-1:corr1, (corr2===null||corr2===undefined)?-1:corr2, (corr0===null||corr0===undefined)?-1:corr0);
+  return harm > HARM_VETO_THRESHOLD && bc < HARM_CORR_FLOOR;
+}
+window.__harmVeto = { applies: harmVetoApplies, threshold: HARM_VETO_THRESHOLD, corrFloor: HARM_CORR_FLOOR };
 function evaluateCandidate(ct){
   var i0 = -1, i;
   for (i=hist.length-1; i>=0; i--){ if (hist[i].no === ct.startNo){ i0 = i; break; } }
   if (i0 < 0 || i0+10 >= hist.length) return;
   var frames = hist.slice(i0, i0+11), pk = frames[0].f, pkIx = 0;
-  for (i=0;i<frames.length;i++) if (frames[i].f.score > pk.score){ pk = frames[i].f; pkIx = i; }
+  // Round U: the peak frame (for the whitened centroid) is taken from the
+  // first 3 frames only, so a pair partner arriving ~16 ms later inside
+  // this candidate's window cannot steal its identity.
+  for (i=0;i<frames.length && i<3;i++) if (frames[i].f.score > pk.score){ pk = frames[i].f; pkIx = i; }
   var e = frames.map(function(h){ return h.f.rms*h.f.rms; });
   var E10 = e[0]+e[1], E40 = 0; for (i=2;i<10;i++) E40 += e[i];
   var envRatio = E10/(E40+1e-9);
@@ -1413,18 +1447,49 @@ function evaluateCandidate(ct){
   $('rb-maha').style.width = (c.mahaD===null ? 0 : clamp(1/(1+c.mahaD/4),0,1)*100) + '%';
   $('rv-env').textContent = fmt(envRatio,1) + ' · rise ' + pkIx + ' fr · decay to ' + fmt(tail/Math.max(0.01,ct.peak),2) + ' of peak by 50 ms';
   $('rb-env').style.width = clamp(envRatio/4,0,1)*100 + '%';
-  $('rv-harm').textContent = fmt(harm,2) + (harm > 0.62 ? ' — VETO' : '');
+  $('rv-harm').textContent = fmt(harm,2) + (harm > HARM_VETO_THRESHOLD ? (harmVetoApplies(c.harm, c.corr1, c.corr2, c.corr0) ? ' — VETO' : ' — veto bypassed (template correlation ' + fmt(harmBestCorr(c),2) + ' ≥ 0.45)') : '');
   $('rb-harm').style.width = clamp(harm,0,1)*100 + '%';
   $('rv-bgr').textContent = fmt(pk.bgRatio,2);
   $('rb-bgr').style.width = clamp(pk.bgRatio/3,0,1)*100 + '%';
   if (calSink) calSink.push(c);
   if (c.clip){ logCand(c, '✗ UNRELIABLE — clipped passage: not judged on a distorted spectrum', 'rej'); return; }
-  if (c.harm > 0.62){ logCand(c, '✗ VETOED — harmonicity ' + fmt(c.harm,2) + ': the 30 ms after onset fits a harmonic comb (voice / plosive), rejected however click-like the onset was', 'rej'); return; }
+  if (harmVetoApplies(c.harm, c.corr1, c.corr2, c.corr0)){ logCand(c, '✗ VETOED — harmonicity ' + fmt(c.harm,2) + ' with template correlation ' + fmt(harmBestCorr(c),2) + ' below the 0.45 floor: the 30 ms after onset fits a harmonic comb (voice / plosive), rejected however click-like the onset was', 'rej'); return; }
   if (c.sustained && c.envRatio < 1.2){ logCand(c, '✗ REJECTED — energy sustained past 40 ms; not a click-shaped envelope', 'rej'); return; }
   if (c.combined < threshold){ logCand(c, '✗ REJECTED — combined score ' + fmt(c.combined,2) + ' below threshold ' + fmt(threshold,2) + (ct.peak >= threshold + 0.18 ? '' : ' (held for the full 50 ms envelope, then judged on shape)'), 'rej'); return; }
   var evs = fsm.onCandidate(c, pairModeEff(), pairSig, threshold);
   for (i=0;i<evs.length;i++) handleFsmEvent(evs[i]);
 }
+/* Round U — onset detection continues while a candidate is held.
+   Previously one candTrack held for 10 frames (~53 ms) and no new
+   candidate could start inside that hold, so a pair partner ~16 ms
+   after the first sound was absorbed and the pair was declared
+   unpaired. Now every sharp onset starts its own track: the first by
+   crossing the threshold, a following one by a dip of at least 0.08
+   below the running peak followed by a rise (or by crossing the
+   threshold again after dipping below it). Tracks overlap freely;
+   each is evaluated 10 frames after its own onset, so two onsets
+   16 ms apart become two candidates and the pair FSM can complete. */
+function createOnsetTracker(){
+  var st = { lastStart: -1000, peak: 0, dipped: false, prev: null };
+  st.feed = function(frameNo, score, crest, thr, refractoryUntil, activeCount){
+    var prev = st.prev;
+    if (prev === null){ st.prev = score; st.peak = score; return false; }
+    if (score > st.peak) st.peak = score;
+    if (st.lastStart > -500 && score <= st.peak - 0.08) st.dipped = true;
+    var crossing = prev < thr && score >= thr;
+    var dipRise = st.dipped && score >= thr && score > prev + 0.03;
+    var legacy = activeCount === 0 && score >= thr;
+    var start = frameNo > 40 && score >= thr && crest >= 2.5 && frameNo > refractoryUntil && (frameNo - st.lastStart) >= 2 && (crossing || dipRise || legacy);
+    if (start){ st.lastStart = frameNo; st.peak = score; st.dipped = false; }
+    st.prev = score;
+    return start;
+  };
+  st.reset = function(){ st.lastStart = -1000; st.peak = 0; st.dipped = false; st.prev = null; };
+  return st;
+}
+window.__onsetLogic = { createTracker: createOnsetTracker };
+var onsetTracker = createOnsetTracker();
+var activeTracks = [];
 function engineFrame(f){
   if (!lastSpec) return;
   hist.push({ no: frameNo, f: f, spec: lastSpec, bgS: lastBgS });
@@ -1434,14 +1499,17 @@ function engineFrame(f){
   if (driftBase && (frameNo % 30) === 0) $('stDrift').textContent = ((driftEma/Math.max(1e-6,driftBase) - 1)*100).toFixed(0) + '%';
   $('stClip').textContent = f.clip > 0.5 ? 'CLIPPING ⚠' : '';
   $('stClip').style.color = 'var(--red)';
-  if (!candTrack && frameNo > 40 && frameNo - lastCandStart >= 5 && f.score >= threshold && f.crest >= 2.5 && frameNo > refractoryUntilNo){
-    candTrack = { startNo: frameNo, peak: f.score, clip: f.clip > 0.5 };
+  var isOnset = onsetTracker.feed(frameNo, f.score, f.crest, threshold, refractoryUntilNo, activeTracks.length);
+  if (isOnset){
+    activeTracks.push({ startNo: frameNo, peak: f.score, clip: f.clip > 0.5 });
     lastCandStart = frameNo;
-  } else if (candTrack){
-    if (f.score > candTrack.peak) candTrack.peak = f.score;
-    if (f.clip > 0.5) candTrack.clip = true;
   }
-  if (candTrack && frameNo >= candTrack.startNo + 10){ pendingEvals.push(candTrack); candTrack = null; }
+  for (var ati = activeTracks.length - 1; ati >= 0; ati--){
+    var atr = activeTracks[ati];
+    if (frameNo > atr.startNo){ if (f.score > atr.peak) atr.peak = f.score; if (f.clip > 0.5) atr.clip = true; }
+    if (frameNo >= atr.startNo + 10){ pendingEvals.push(atr); activeTracks.splice(ati, 1); }
+  }
+  candTrack = activeTracks.length ? activeTracks[0] : null;
   while (pendingEvals.length) evaluateCandidate(pendingEvals.shift());
   var evs = fsm.tick(frameNo*HOPMS, pairSig);
   for (var i=0;i<evs.length;i++) handleFsmEvent(evs[i]);
@@ -1558,28 +1626,27 @@ var wiz = null;                 // wizard state while running
 var wizRun = 0;                 // cancellation token
 var lastClickCountSeen = 0;
 
-/* ---------- microphone selection stability (Rules 1 & 2) ----------
-   RULE 1: a user's own pick is LOCKED absolutely. No poll, rescan or
-   devicechange ever switches away from it — not even if it reads zero
-   or disappears (then a no-signal warning is shown instead).
-   A choice restored from localStorage counts as a user pick.
-   RULE 2: automatic selection (only when the user has never picked) is
-   sticky with hysteresis, decided by micEvaluateSelection below — a
-   pure function (no DOM, no globals) so it can be extracted and driven
-   in simulation. A challenger takes over ONLY when its EMA-smoothed
-   level is >= 6 dB (2x amplitude) above the incumbent's, sustained for
-   >= 3 consecutive polls, and >= 30 s since the last automatic switch.
-   Sole exception: a dead (zero / absent) AUTOMATIC incumbent is
-   replaced at once. Ties / near-ties always keep the incumbent. */
-var MIC_HYSTERESIS_DB = 6, MIC_MIN_STREAK = 3, MIC_COOLDOWN_MS = 30000, MIC_EMA_ALPHA = 0.35;
-var micSelMode = 'auto';        // 'auto' | 'user' (locked)
-var micLockedId = '';           // deviceId when micSelMode==='user'
-var micSmoothed = {};           // deviceId -> EMA-smoothed level (linear)
-var micChallengerId = null, micChallengerStreak = 0;
-var micLastAutoSwitchAt = null; // ms timestamp of last automatic switch, or null
+/* ---------- Round U: first selection is final ----------
+   The moment a microphone is first selected — by the initial
+   automatic scan OR by the user — it is treated as a user-selected
+   (locked) one. From then on NO automatic process ever switches the
+   microphone: the challenger / hysteresis machinery of the previous
+   round is removed entirely. Background polling continues only to
+   update availability: a device that newly produces a non-zero
+   signal becomes available/selectable in the list, and a device that
+   dies is marked — that is all. If the locked microphone itself
+   dies or disappears, a plain no-signal warning is shown and the
+   selection is still not switched. Smoothed levels are kept for
+   display and diagnostics only; they never move the selection. */
+var MIC_EMA_ALPHA = 0.35;
+var micSelMode = 'auto';        // 'auto' only until the first selection exists; then 'user' (locked)
+var micLockedId = '';           // deviceId of the first (locked) selection
+var micSmoothed = {};           // deviceId -> EMA-smoothed level (display/diagnostics only)
+var micChallengerId = null, micChallengerStreak = 0;   // retained for diagnostics shape; never used to switch
+var micLastAutoSwitchAt = null; // always null under Round U: automatic switching is none
 var micNoSignalWarning = false, micSelectionWarning = '';
 function micEvaluateSelection(input){
-  var HYST_DB = 6, MIN_STREAK = 3, COOLDOWN_MS = 30000, ALPHA = 0.35;
+  var ALPHA = 0.35;
   var results = input.results || [];
   var smoothed = {};
   var k; for (k in (input.smoothed || {})) smoothed[k] = input.smoothed[k];
@@ -1596,43 +1663,21 @@ function micEvaluateSelection(input){
     list.forEach(function(r){ if (!best || (smoothed[r.id] || 0) > (smoothed[best.id] || 0)) best = r; });
     return best;
   }
-  var out = { chosenId: input.incumbentId || '', switched: false, reason: 'keep-incumbent', warning: false, warningText: '', smoothed: smoothed, challengerId: input.challengerId || null, challengerStreak: input.challengerStreak || 0, lastAutoSwitchAt: (input.lastAutoSwitchAt === undefined ? null : input.lastAutoSwitchAt) };
-  if (input.mode === 'user'){
-    out.chosenId = input.lockedId || input.incumbentId || '';
-    var locked = out.chosenId ? byId(out.chosenId) : null;
-    if (!out.chosenId || isDead(locked)){
+  var out = { chosenId: '', switched: false, reason: 'first-selection-locked', warning: false, warningText: '', smoothed: smoothed, challengerId: null, challengerStreak: 0, lastAutoSwitchAt: null, becomesLocked: false };
+  var existingId = input.lockedId || input.incumbentId || '';
+  if (input.mode === 'user' && input.lockedId) existingId = input.lockedId;
+  if (existingId){
+    out.chosenId = existingId;
+    var cur = byId(existingId);
+    if (!cur || isDead(cur)){
       out.warning = true;
-      out.warningText = 'Your selected microphone ' + (locked && locked.label ? '“' + locked.label + '” ' : '') + (locked ? 'has no signal (it read complete zero).' : 'is no longer present.') + ' It has NOT been switched — your selection is locked. Pick a different microphone yourself, or fix this one in the system settings.';
+      out.warningText = 'Your microphone has no signal. It has not been switched.';
     }
-    out.challengerId = null; out.challengerStreak = 0;
     return out;
   }
-  // automatic mode
-  if (!working.length){ out.warning = true; out.warningText = 'No working microphone was found — every input read completely zero.'; out.challengerId = null; out.challengerStreak = 0; return out; }
-  var incumbent = input.incumbentId ? byId(input.incumbentId) : null;
-  if (!incumbent){
-    var first = loudest(working); out.chosenId = first.id;
-    if (input.incumbentId){ out.switched = first.id !== input.incumbentId; out.reason = 'incumbent-dead'; out.lastAutoSwitchAt = input.now; }
-    else { out.switched = false; out.reason = 'initial-selection'; }
-    return out;
-  }
-  if (isDead(incumbent)){
-    var repl = loudest(working); out.chosenId = repl.id; out.switched = repl.id !== incumbent.id; out.reason = 'incumbent-dead'; out.lastAutoSwitchAt = input.now; out.challengerId = null; out.challengerStreak = 0; return out;
-  }
-  out.chosenId = incumbent.id;
-  var challengers = working.filter(function(r){ return r.id !== incumbent.id; });
-  var bestCh = loudest(challengers);
-  if (!bestCh) { out.challengerId = null; out.challengerStreak = 0; return out; }
-  var incS = smoothed[incumbent.id] || 0, chS = smoothed[bestCh.id] || 0;
-  var db = (incS > 0 && chS > 0) ? 20 * Math.log(chS / incS) / Math.LN10 : (chS > 0 ? 999 : -999);
-  if (db < HYST_DB){ out.challengerId = null; out.challengerStreak = 0; return out; }
-  if (out.challengerId === bestCh.id) out.challengerStreak = (input.challengerStreak || 0) + 1; else { out.challengerId = bestCh.id; out.challengerStreak = 1; }
-  var cooled = (out.lastAutoSwitchAt === null || out.lastAutoSwitchAt === undefined) || ((input.now - out.lastAutoSwitchAt) >= COOLDOWN_MS);
-  if (out.challengerStreak >= MIN_STREAK && cooled){
-    out.chosenId = bestCh.id; out.switched = true; out.reason = 'hysteresis'; out.lastAutoSwitchAt = input.now; out.challengerId = null; out.challengerStreak = 0;
-  } else {
-    out.reason = (out.challengerStreak >= MIN_STREAK && !cooled) ? 'cooldown-blocked' : 'streak-building';
-  }
+  if (!working.length){ out.warning = true; out.warningText = 'No microphone has a signal.'; out.reason = 'no-working-microphone'; return out; }
+  var first = loudest(working);
+  out.chosenId = first.id; out.reason = 'initial-selection'; out.becomesLocked = true;
   return out;
 }
 function micApplyUserPick(state, id){
@@ -1647,7 +1692,7 @@ function micUserPick(id){
   if (typeof updateMicSelectionWarningUI === 'function') updateMicSelectionWarningUI();
 }
 function micSelectionModeLabel(){
-  return micSelMode === 'user' ? 'user-selected (locked)' : 'automatic (sticky — 6 dB / 3 polls / 30 s cooldown)';
+  return 'first selection locked; automatic switching: none';
 }
 function updateMicSelectionWarningUI(){
   var w = $('micMismatch'); if (!w) return;
@@ -1658,7 +1703,7 @@ function updateMicSelectionWarningUI(){
     // do not clear an unrelated DSP/track warning blindly; checkMicMismatch handles the main box
   }
 }
-window.__micSelectionLogic = { evaluate: micEvaluateSelection, userPick: micApplyUserPick, constants: { hysteresisDb: MIC_HYSTERESIS_DB, minStreak: MIC_MIN_STREAK, cooldownMs: MIC_COOLDOWN_MS, emaAlpha: MIC_EMA_ALPHA } };
+window.__micSelectionLogic = { evaluate: micEvaluateSelection, userPick: micApplyUserPick, constants: { automaticSwitching: 'none', emaAlpha: MIC_EMA_ALPHA } };
 
 function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 function p95of(a){ if(!a.length) return 0; var s=a.slice().sort(function(x,y){return x-y;}); return s[Math.min(s.length-1, Math.floor(0.95*s.length))]; }
@@ -1730,7 +1775,7 @@ function checkMicMismatch(){
   if (micNoSignalWarning && micSelectionWarning){ w.textContent = micSelectionWarning; w.classList.add('show'); return; }
   var cid = currentMicId();
   if (activeCal && activeCal.micId && cid && activeCal.micId !== cid){
-    w.textContent = 'This calibration was made with a different microphone (' + (activeCal.micLabel || 'another device') + '). A calibration does not transfer between microphones — please recalibrate with the microphone now selected.';
+    w.textContent = 'Different microphone — recalibrate.';
     w.classList.add('show');
   } else { w.textContent=''; w.classList.remove('show'); }
 }
@@ -1773,7 +1818,7 @@ $('micSelectMain').addEventListener('change', function(){
   micSelectedId = this.value;
   var inner = $('micSelect'); if (inner) inner.value = this.value;
   if (mode === 'mic' || this.value) startMic(this.value);
-  var noteEl = $('micScanNote'); if (noteEl && this.value) noteEl.textContent = 'Microphone: ' + (this.options[this.selectedIndex] ? this.options[this.selectedIndex].textContent : this.value) + ' — user-selected (locked). It will not be switched automatically, even if another microphone is louder.';
+  var noteEl = $('micScanNote'); if (noteEl) noteEl.textContent = '';
   checkMicMismatch();
 });
 
@@ -1853,7 +1898,7 @@ function scanMicrophones(quiet, pollOpts){
   var note = $('micScanNote');
   function say(msg){ if (isPoll) return; if (quiet){ if (note) note.textContent = msg; } else setMainStatus(msg); }
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices || !navigator.mediaDevices.getUserMedia){
-    say('No microphone could be opened — this browser does not provide microphone access here. Check the browser permission for this page, then try again.');
+    say('No microphone.');
     return Promise.resolve(null);
   }
   micScanning = true;
@@ -1868,8 +1913,8 @@ function scanMicrophones(quiet, pollOpts){
     var inputs = devs.filter(function(d){ return d.kind === 'audioinput'; });
     if (!inputs.length){
       micScanning = false;
-      if (micSelMode === 'user'){ micNoSignalWarning = true; micSelectionWarning = 'Your selected microphone is no longer present. It has NOT been switched — your selection is locked. Pick a different microphone yourself, or reconnect this one.'; checkMicMismatch(); if (note) note.textContent = micSelectionWarning; }
-      else say('No microphone could be opened — no audio input device was found. Connect or enable a microphone, then try again.');
+      if (micSelMode === 'user'){ micNoSignalWarning = true; micSelectionWarning = 'Your microphone has no signal. It has not been switched.'; checkMicMismatch(); if (note) note.textContent = micSelectionWarning; }
+      else say('No microphone found.');
       return null;
     }
     var results = [];
@@ -1919,6 +1964,9 @@ function scanMicrophones(quiet, pollOpts){
       // ---- Rules 1 & 2 decision (pure logic, see micEvaluateSelection) ----
       var decision = micEvaluateSelection({ mode: micSelMode, lockedId: micLockedId, incumbentId: prevSelectedId, smoothed: micSmoothed, challengerId: micChallengerId, challengerStreak: micChallengerStreak, lastAutoSwitchAt: micLastAutoSwitchAt, results: results, now: Date.now() });
       micSmoothed = decision.smoothed; micChallengerId = decision.challengerId; micChallengerStreak = decision.challengerStreak; micLastAutoSwitchAt = decision.lastAutoSwitchAt;
+      // Round U: the first selection becomes the locked selection, exactly
+      // as if the user had picked it, and is remembered as such.
+      if (decision.becomesLocked && decision.chosenId){ micSelMode = 'user'; micLockedId = decision.chosenId; try{ localStorage.setItem(MIC_KEY, decision.chosenId); }catch(e){} }
       micNoSignalWarning = !!decision.warning; micSelectionWarning = decision.warningText || '';
       if (!working.length){
         if (micSelMode === 'user'){
@@ -1928,8 +1976,8 @@ function scanMicrophones(quiet, pollOpts){
           if (!isPoll) setMainStatus(micSelectionWarning);
           return null;
         }
-        say('No working microphone was found — every input read completely zero during the check (they are marked “no signal” in the list). The device may be muted in the system settings, in use by another app, or faulty. Fix that, then press Calibrate or Start listening to check again.');
-        if (note && !unchanged) note.textContent = 'No working microphone found — every input read zero (“no signal”). Background check repeats every 2 seconds while this page is idle.';
+        say('No microphone has a signal.');
+        if (note && !unchanged) note.textContent = '';
         micSelectedId = prevSelectedId;
         return null;
       }
@@ -1950,25 +1998,16 @@ function scanMicrophones(quiet, pollOpts){
         checkMicMismatch();
         if (micNoSignalWarning){
           if (note) note.textContent = micSelectionWarning;
-        } else if (switched){
-          var switchMsg = decision.reason === 'incumbent-dead'
-            ? 'Microphone changed (automatic): ' + chosen.label + ' is now selected — the previous automatic microphone gave no signal. (Smoothed level ' + fmt(micSmoothed[chosen.id] || chosen.peak,3) + '.)'
-            : 'Microphone changed (automatic): ' + chosen.label + ' took over — it was at least 6 dB louder than the previous microphone, sustained over 3 checks, after the cooldown. (Smoothed level ' + fmt(micSmoothed[chosen.id] || chosen.peak,3) + '.)';
-          if (note) note.textContent = switchMsg;
-          if (isPoll) setMainStatus(switchMsg);
-        } else if (isPoll && newlyAlive.length && !unchanged){
-          if (note) note.textContent = 'Microphone now available: ' + newlyAlive.map(function(r){ return r.label; }).join(', ') + ' — now in the list and selectable. Your current microphone was kept: ' + chosen.label + ' (' + micSelectionModeLabel() + ').';
         } else if (isPoll){
-          // Unchanged poll: levels/availability were refreshed above; selection untouched.
-        } else if (note) note.textContent = micSelMode === 'user'
-          ? 'Microphone: ' + chosen.label + ' — user-selected (locked). It will not be switched automatically.'
-          : 'Microphone selected automatically: ' + chosen.label + ' (smoothed level ' + fmt(micSmoothed[chosen.id] || chosen.peak,3) + '). Automatic selection is sticky — a comparable microphone will not take over. Dead inputs are marked “no signal”.';
+          // Poll: availability was refreshed above; the first (locked)
+          // selection is never changed by a poll.
+        } else if (note) note.textContent = '';
         return chosen;
       });
     });
   }).catch(function(e){
     micScanning = false;
-    say('No microphone could be opened (' + (e && e.name ? e.name : 'error') + '). Check the browser permission for this page, then try again.');
+    say('No microphone.');
     return null;
   });
 }
@@ -2099,19 +2138,19 @@ function persistCalibration(){
   if (raw){
     try{
       applyCalibration(JSON.parse(raw));
-      setMainStatus((activeCal.isDemo ? 'DEMO calibration (synthetic) — saved in this browser' : 'Calibrated — saved in this browser') + (activeCal.micLabel ? ', made with: ' + activeCal.micLabel : '') + '.\nPress Start listening when you are ready, or Recalibrate if the room or microphone has changed.');
+      setMainStatus('Calibrated.');
     }catch(e){ /* leave uncalibrated */ }
   }
 })();
 $('btnSaveCal').addEventListener('click', function(){
-  if (!activeCal){ setMainStatus('There is no calibration to save yet — press Calibrate first.'); return; }
+  if (!activeCal){ setMainStatus('Not calibrated yet.'); return; }
   var blob = new Blob([JSON.stringify(activeCal, null, 2)], { type: 'application/json' });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'clicker-calibration.json';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
-  setMainStatus('Calibration saved as a file (clicker-calibration.json). It is also kept in this browser.');
+  setMainStatus('Saved.');
 });
 $('btnLoadCal').addEventListener('click', function(){ $('calFileInput').click(); });
 $('calFileInput').addEventListener('change', function(){
@@ -2121,8 +2160,8 @@ $('calFileInput').addEventListener('change', function(){
     try{
       applyCalibration(JSON.parse(rd.result));
       persistCalibration();
-      setMainStatus('Calibration loaded from file and saved in this browser' + (activeCal.micLabel ? '. It was made with: ' + activeCal.micLabel : '.') + '\nIf that is not the microphone now selected, recalibrate.');
-    }catch(e){ setMainStatus('That file could not be read as a calibration. Nothing was changed.'); }
+      setMainStatus('Calibrated.');
+    }catch(e){ setMainStatus('Could not read that file.'); }
   };
   rd.readAsText(f);
   this.value = '';
@@ -2140,23 +2179,23 @@ $('btnListen').addEventListener('click', function(){
       ensureMicrophoneAuto().then(function(chosen){
         btn.disabled = false;
         if (!chosen || mode !== 'mic' || !micStream){
-          if (!/No microphone|No working microphone/.test($('mainStatus').textContent)) setMainStatus('No microphone could be opened, so listening did not start. Allow microphone access for this page, check the device is not muted or in use by another app, then press Start listening again.');
+          setMainStatus('No microphone.');
           return;
         }
         listening = true;
         btn.textContent = 'Stop';
-        setMainStatus((activeCal ? 'Listening on: ' + currentMicLabel() + '. Click your clicker — the indicator flashes and the count rises on each detected press.' : 'Listening on: ' + currentMicLabel() + ' (not calibrated yet — detections use the starting settings). Press Calibrate for a calibration matched to your room, voice and clicker.'));
+        setMainStatus('Listening.');
       });
       return;
     }
     listening = true;
     this.textContent = 'Stop';
-    setMainStatus(activeCal ? 'Listening. Click your clicker — the indicator flashes and the count rises on each detected press.' : 'Listening (not calibrated yet — detections use the starting settings). Press Calibrate for a calibration matched to your room, voice and clicker.');
+    setMainStatus('Listening.');
   } else {
     stopMic(); setMode('off');
     listening = false;
     this.textContent = 'Start listening';
-    setMainStatus(activeCal ? 'Stopped. Calibration is saved in this browser.' : 'Stopped. Not calibrated yet.');
+    setMainStatus('Stopped.');
   }
 });
 
@@ -2237,7 +2276,7 @@ function wizMicText(){
   return 'Listening on: ' + (lbl || 'microphone (unnamed device)');
 }
 function wizUI(step, instr, note, phrase){
-  $('wizStep').textContent = 'Step ' + step + ' of 3' + (wiz && wiz.isDemo ? ' — DEMO CALIBRATION (synthetic)' : '');
+  $('wizStep').textContent = '';
   $('wizDots').textContent = step===1 ? '●○○' : (step===2 ? '○●○' : '○○●');
   $('wizInstr').textContent = instr;
   $('wizNote').textContent = note || '';
@@ -2268,25 +2307,20 @@ function updateWizLive(peakNow, peakMax){
   }
 }
 function wizGateShow(gateInfo){
-  wizGateLinear = gateInfo ? gateInfo.gateLinear : null;
+  // Round U: the gate still governs the click step, but it is not
+  // narrated — no marker label, no required-level text. The wizard
+  // shows only a bare level bar during this step.
+  wizGateLinear = null;
   var el = $('wizGateText');
-  if (el){
-    if (gateInfo){
-      el.hidden = false;
-      el.textContent = 'A click must be clearly louder than the room: it must reach the red mark on the bar above — level ' + fmt(gateInfo.gateLinear, 3) + ' (' + fmt(gateInfo.gateDb, 1) + ' dB), halfway in loudness (decibels) between the room (' + fmt(gateInfo.bgLevel, 3) + ', ' + fmt(gateInfo.bgDb, 1) + ' dB) and your voice (' + fmt(gateInfo.voiceLevel, 3) + ', ' + fmt(gateInfo.voiceDb, 1) + ' dB). Quieter sounds, however long they last, do not count as the click.';
-    } else { el.hidden = true; el.textContent = ''; }
-  }
-  updateWizLive(typeof rawPeakInst === 'number' ? rawPeakInst : 0, typeof rawPeakInst === 'number' ? rawPeakInst : 0);
+  if (el){ el.hidden = true; el.textContent = ''; }
 }
 function wizGateHide(){ wizGateLinear = null; var el = $('wizGateText'); if (el){ el.hidden = true; el.textContent = ''; } var gm = $('wizGateMarker'); if (gm) gm.style.display = 'none'; }
 function wizProgressShow(label){
   var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = false;
-  var t = $('wizProgressText'); if (t && label) t.textContent = label;
   var f = $('wizProgressFill'); if (f) f.style.width = '0%';
 }
 function wizProgressSet(frac, label){
   var f = $('wizProgressFill'); if (f) f.style.width = (clamp(frac, 0, 1) * 100) + '%';
-  var t = $('wizProgressText'); if (t && label) t.textContent = label;
 }
 function wizProgressHide(){ var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = true; }
 /* Background sampling, Round H: the room is sampled AS IT IS for the
@@ -2300,7 +2334,7 @@ function sampleBackground(ms, run){
     var t0 = performance.now(), maxPeak = 0, maxRms = 0, peakSamples = [], rmsSamples = [];
     try{ rawPeakHold = 0; }catch(e){}
     wizGateHide();
-    wizProgressShow('Recording the room… 0 s of ' + Math.round(ms / 1000) + ' s');
+    wizProgressShow();
     var iv = setInterval(function(){
       if (run !== wizRun || !wiz){ clearInterval(iv); wizProgressHide(); res({ ok: false, hasSignal: false }); return; }
       if (!wizSourceOK()){ clearInterval(iv); wizProgressHide(); res({ ok: false, hasSignal: false }); return; }
@@ -2312,7 +2346,7 @@ function sampleBackground(ms, run){
       if (typeof rawPeakHold === 'number') maxPeak = Math.max(maxPeak, rawPeakHold);
       updateWizLive(typeof rawPeakInst === 'number' ? rawPeakInst : 0, maxPeak);
       var el = performance.now() - t0;
-      wizProgressSet(el / ms, 'Recording the room… ' + (el / 1000).toFixed(1) + ' s of ' + Math.round(ms / 1000) + ' s — whatever the room sounds like is being learned as the background.');
+      wizProgressSet(el / ms);
       if (el >= ms){
         clearInterval(iv); wizProgressHide();
         // Background level for the click gate: the 95th percentile of the
@@ -2336,7 +2370,7 @@ function finishWizard(run){
   if (run !== wizRun || !wiz) return;
   // Never report completion without at least one genuinely captured click.
   if (!wiz.clickPeaks.length || !wiz.clickCands.length){
-    wizUI(3, 'Calibration not completed.', 'No click was captured in this calibration, so nothing was saved. Your previous calibration (if any) is unchanged. Press Calibrate to try again.', null);
+    wizUI(3, 'Calibration not completed.', '', null);
     logEvent('error', 'Calibration not completed: no click was captured, so no calibration was saved.');
     var prev = wiz.prevCal; wiz = null;
     if (prev){ activeCal = prev; persistCalibration(); $('btnCalibrate').textContent = 'Recalibrate'; }
@@ -2387,12 +2421,10 @@ function finishWizard(run){
   $('btnCalibrate').textContent = 'Recalibrate';
   var excellent = separationExcellent();
   var demoTag = activeCal.isDemo ? 'DEMO calibration complete (synthetic — not your clicker). ' : '';
-  wizUI(3, demoTag + 'Calibration complete.', excellent
-    ? 'Your clicks are clearly different from your voice and the room. The app set its own balance point from what it measured — there is nothing to adjust.'
-    : 'Calibration complete. The separation was less clear than ideal — moving the microphone closer to where you click, then recalibrating, usually fixes that.', null);
-  $('wizSep').textContent = excellent ? 'Separation is clear ✓' : 'Separation measured — calibration saved';
+  wizUI(3, 'Calibration complete.', '', null);
+  $('wizSep').textContent = '';
   drawLearnDiagram();
-  setMainStatus((activeCal.isDemo ? 'DEMO calibration (synthetic) — saved in this browser' : 'Calibrated — saved in this browser') + (activeCal.micLabel ? ', with microphone: ' + activeCal.micLabel : '') + '.\nPress Start listening when you are ready.');
+  setMainStatus('Calibrated.');
   logEvent('info', (activeCal.isDemo ? 'Demo calibration' : 'Simple calibration') + ' complete: ' + wiz.rounds + ' rounds, threshold set automatically to ' + fmt(thr,2) + ', pairs found: ' + pairs.length + '.');
   var w = wiz; wiz = null;
   setTimeout(function(){ if (run === wizRun){ $('wizard').classList.remove('open'); } }, 6000);
@@ -2403,13 +2435,13 @@ async function runWizard(run){
   // plays no part here. Only the separate Demo calibration entry point
   // (Troubleshooting) runs this wizard on the demo signal.
   if (!wiz.isDemo && !wizSourceOK()){
-    setMainStatus('Calibration did not start — no live microphone. Allow microphone access for this page, then press Calibrate again.');
+    setMainStatus('No microphone.');
     wiz = null; $('wizard').classList.remove('open');
     return;
   }
   if (wiz.isDemo && mode === 'off') setMode('demo');
-  wizUI(1, 'Recording the sound of the room as it is — no need to be quiet.', 'For about 8 seconds the app just listens to the room, exactly as it is. Talking, traffic, a fan, other people — all of that is normal background here, and learning it is the point of this step.', null);
-  $('wizSep').textContent = 'Learning the room as it is…';
+  wizUI(1, 'Listening…', '', null);
+  $('wizSep').textContent = '';
   // Step 1 — background, Round H: sample the room AS IT IS for a fixed
   // ~8 s period and advance whatever was heard. There is no loudness
   // judgement and no retry: a fairly noisy room is a valid, expected
@@ -2418,8 +2450,8 @@ async function runWizard(run){
   var bgRes = await sampleBackground(8000, run);
   if (!bgRes.ok || run !== wizRun || !wiz) return;
   if (!bgRes.hasSignal){
-    wizUI(1, 'No signal at all from the microphone.', 'Every sample in that period was exactly zero — the device is not delivering any sound at all (a working microphone always delivers something, even in a still room). Check that the microphone shown at the top of this box is plugged in, enabled in the system sound settings, and not muted, then press Calibrate again. Nothing was saved; your previous calibration (if any) is unchanged.', null);
-    $('wizSep').textContent = 'No signal — calibration stopped.';
+    wizUI(1, 'No signal', '', null);
+    $('wizSep').textContent = '';
     logEvent('error', 'Calibration stopped at the background step: the microphone produced no signal at all (all-zero input) during the full sampling period.');
     var prevBg = wiz.prevCal; wiz = null;
     if (prevBg){ activeCal = prevBg; persistCalibration(); $('btnCalibrate').textContent = 'Recalibrate'; }
@@ -2432,24 +2464,24 @@ async function runWizard(run){
   var phraseIx = 0;
   for (var round = 1; round <= 6; round++){
     if (run !== wizRun || !wiz) return;
-    if (!wizSourceOK()){ setMainStatus('Calibration stopped — the sound source was lost. Your previous calibration (if any) is unchanged.'); return; }
+    if (!wizSourceOK()){ setMainStatus('Calibration stopped.'); return; }
     wiz.rounds = round;
     var phrase = PHRASES[phraseIx % PHRASES.length]; phraseIx++;
     // (a) phrase — synthetic voice is injected ONLY for a demo calibration.
-    wizUI(2, 'Please read this aloud:', 'Round ' + round + ' — speak the phrase, then pause.', phrase);
+    wizUI(2, 'Say:', '', phrase);
     if (wiz.isDemo) injectVoice();
     var heard = await waitSpeech(run);
     if (run !== wizRun || !wiz) return;
     if (!heard){
       // waitSpeech only returns false when the wizard was cancelled or
       // its sound source was lost — it never gives up on a timer.
-      setMainStatus('Calibration stopped — the sound source was lost. Your previous calibration (if any) is unchanged.');
+      setMainStatus('Calibration stopped.');
       return;
     }
     if (heard){ wiz.voicePatch = buildPatchFromHist(); try{ if (wiz.voicePatch) diagVoicePatch = Array.from(wiz.voicePatch); }catch(e){} drawLearnDiagram(); }
     // (b) a short pause in the flow — the app's pause, while the user
     // gets the clicker ready; it asks nothing of the user.
-    wizUI(2, 'Thank you — get your clicker ready…', 'The click comes next, whenever you are ready.', null);
+    wizUI(2, '', '', null);
     await sleep(1200); if (run !== wizRun) return;
     // (c) click — EVENT-DRIVEN (Round H): the prompt HOLDS indefinitely
     // until a click is captured from the wizard's source, or the user
@@ -2461,7 +2493,7 @@ async function runWizard(run){
     if (run !== wizRun || !wiz) return;
     if (!gotClick || wiz.clickPeaks.length <= clicksBeforeRound) return; // cancelled — do not finish
     drawLearnDiagram();
-    $('wizSep').textContent = separationExcellent() ? 'Clicks and voice are separating ✓' : 'Learning… clicks and voice are still close — another round will help.';
+    $('wizSep').textContent = '';
     // Step 3 — stopping rule
     if (round >= 2 && separationExcellent()) break;
     if (round >= 2 && wiz.clickPeaks.length >= 2 && Math.min.apply(null, wiz.clickPeaks) > 0.85 && p95of(wiz.speechScores) < 0.3) break;
@@ -2506,7 +2538,7 @@ function waitSpeech(run){
       }
       if (!notedStill && performance.now() - t0 > 60000){
         notedStill = true;
-        $('wizNote').textContent = 'Still listening — take your time. Read the phrase aloud when you are ready; this step waits until it hears you, and nothing here is timed.';
+        $('wizNote').textContent = '';
       }
     }, 55);
   });
@@ -2723,7 +2755,7 @@ function wizClickAttempt(run, round){
     var gateInfo = computeClickGate(bgLevel, voiceLevel);
     if (wiz){ wiz.clickGate = gateInfo; wiz.clickGateInfo = gateInfo; }
     wizGateShow(gateInfo);
-    wizUI(2, 'Get ready…', 'Round ' + round + ' — the click comes next. A short settle first, so the end of the phrase and any movement die away: nothing you do in these first couple of seconds counts. Then click once, whenever you are ready — there is no time limit after that.', null);
+    wizUI(2, 'Click the clicker.', '', null);
     var tracker = createClickTracker({ gateInfo: gateInfo });
     var peakScore = 0, rawPeak = 0, t0 = performance.now(), notedStill = false, lastUiMs = 0, armedShown = false, pendingCaps = null, pendingBuffered = null, sustainedNotedAt = 0;
     try{ rawPeakHold = 0; }catch(e){}
@@ -2753,7 +2785,7 @@ function wizClickAttempt(run, round){
           // fresh tracker rather than completing click-less.
           tracker = createClickTracker({ gateInfo: gateInfo }); pendingCaps = null; pendingBuffered = null;
         } else {
-          wizUI(2, 'Got it ✓', 'Round ' + round + ' — that click was captured, with quiet before it and its decay after it. Holding a moment so this step does not rush past…', null);
+          wizUI(2, 'Click the clicker.', '', null);
         }
       }
       if (tracker.captured && pendingCaps && elapsed >= CLICK_MIN_TOTAL_MS){
@@ -2771,25 +2803,25 @@ function wizClickAttempt(run, round){
         updateWizLive(levelNow, rawPeak);
         if (!armedShown && elapsed >= CLICK_SETTLE_MS && !tracker.captured){
           armedShown = true;
-          wizUI(2, 'Click your clicker once now', 'Round ' + round + ' — one press, whenever you are ready. Take your time: find the clicker, pick it up, get comfortable. This step stays here for at least ' + Math.round(CLICK_MIN_TOTAL_MS/1000) + ' seconds in total, and then until your click is heard — there is no time limit.', null);
+          wizUI(2, 'Click the clicker.', '', null);
         } else if (!tracker.captured && elapsed >= CLICK_SETTLE_MS){
           if (tracker.mode === 'inEvent' || tracker.mode === 'post'){
-            $('wizNote').textContent = 'Round ' + round + ' — a loud sound was heard; waiting for it to fall quiet so its decay is captured in full…';
-            if (tracker.mode === 'inEvent' && elapsed - (tracker.eventStartAt || elapsed) > 1500 && nowMs - sustainedNotedAt > 2000){ sustainedNotedAt = nowMs; $('wizNote').textContent = 'Round ' + round + ' — still listening for a single short click: that sound is staying up, so it is not being counted as the click.'; }
+            $('wizNote').textContent = '';
+            $('wizNote').textContent = '';
           } else if (tracker.mode === 'sustained'){
-            $('wizNote').textContent = 'Round ' + round + ' — still listening for a single short click: that sound stayed up too long, so it was not counted as the click.';
+            $('wizNote').textContent = '';
           } else if (tracker.mode === 'ignored'){
-            $('wizNote').textContent = 'Round ' + round + ' — that sound began without quiet before it, so it was not counted. Still listening for a single short click with quiet before and after it.';
+            $('wizNote').textContent = '';
           } else if (!notedStill){
-            $('wizNote').textContent = 'Round ' + round + ' — listening for your click. It must reach the red mark on the bar (level ' + fmt(gateInfo.gateLinear, 3) + '). Highest peak heard so far: ' + fmt(rawPeak, 3) + '.';
+            $('wizNote').textContent = '';
           }
         } else if (!tracker.captured && elapsed < CLICK_SETTLE_MS){
-          $('wizNote').textContent = 'Round ' + round + ' — get ready… nothing counts during this short settle.';
+          $('wizNote').textContent = '';
         }
       }
       if (!notedStill && elapsed > 60000){
         notedStill = true;
-        $('wizNote').textContent = 'Still listening — no hurry at all. Click whenever you are ready; this step waits for a click that reaches the marked level, with quiet before and after it.';
+        $('wizNote').textContent = '';
       }
     }, 55);
   });
@@ -2803,7 +2835,7 @@ async function wizClickStep(run, round){
   return outcome === 'captured';
 }
 $('btnCalibrate').addEventListener('click', function(){
-  if (!core){ setMainStatus('The detector is still loading — try again in a moment.'); return; }
+  if (!core){ setMainStatus('Loading…'); return; }
   if (wiz) return;
   var btn = this;
   btn.disabled = true;
@@ -2817,9 +2849,7 @@ $('btnCalibrate').addEventListener('click', function(){
     var live = false, label = '';
     if (micStream){ var t = micStream.getAudioTracks()[0]; live = !!(t && t.readyState === 'live'); if (t && t.label) label = t.label; }
     if (!chosen || !live || mode !== 'mic'){
-      if (!/No microphone|No working microphone/.test($('mainStatus').textContent)){
-        setMainStatus('Calibration did not start — no microphone could be opened. Allow microphone access for this page, check the device is not muted or used by another app, then press Calibrate again. (Calibration never runs on the demo signal; a separate Demo calibration lives under Troubleshooting.)');
-      }
+      setMainStatus('No microphone.');
       logEvent('error', 'Calibration not started: no live microphone track could be opened. The wizard was not opened and the demo signal was not used.');
       return;
     }
@@ -2831,7 +2861,7 @@ $('btnCalibrate').addEventListener('click', function(){
     $('wizard').classList.add('open');
     $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     var wm = $('wizMic'); if (wm) wm.textContent = 'Listening on: ' + (label || currentMicLabel() || 'microphone');
-    setMainStatus('Calibrating on: ' + (label || 'your microphone') + ' — follow the instructions in the box above. It advances by itself — no buttons to press.');
+    setMainStatus('Calibrating…');
     runWizard(run);
   });
 });
@@ -2843,7 +2873,7 @@ $('wizCancel').addEventListener('click', function(){
   $('wizard').classList.remove('open');
   // Restore the preserved calibration if anything replaced it mid-wizard.
   if (prev){ activeCal = prev; persistCalibration(); }
-  setMainStatus('Calibration cancelled. ' + (activeCal ? 'The previous calibration is still saved in this browser.' : 'Not calibrated yet.'));
+  setMainStatus('Calibration cancelled.');
   $('btnCalibrate').textContent = activeCal ? 'Recalibrate' : 'Calibrate';
 });
 var demoCalBtn = $('btnDemoCal');
@@ -2857,7 +2887,7 @@ if (demoCalBtn) demoCalBtn.addEventListener('click', function(){
   $('wizard').classList.add('open');
   $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
   var wm2 = $('wizMic'); if (wm2) wm2.textContent = 'Listening on: DEMO SIGNAL (synthetic — Demo calibration, not your microphone or clicker)';
-  setMainStatus('Demo calibration running on the synthetic signal. Its result will be labelled a demo calibration wherever it is shown or saved.');
+  setMainStatus('Calibrating…');
   runWizard(run);
 });
 
@@ -2948,11 +2978,11 @@ function diagBuildReport(){
   lines.push('Sample rate: '+mic.sampleRate+' Hz');
   lines.push('DSP readback (actual track settings): echoCancellation='+(mic.dsp.echoCancellation?'ON':'off')+', noiseSuppression='+(mic.dsp.noiseSuppression?'ON':'off')+', autoGainControl='+(mic.dsp.autoGainControl?'ON':'off'));
   lines.push('Source mode at report time: '+mic.mode);
-  lines.push('Selection mode: '+((typeof micSelMode!=='undefined' && micSelMode==='user') ? 'user-selected (locked) — no automatic process may switch away from this microphone' : 'automatic (sticky — challenger needs >= 6 dB smoothed advantage, sustained 3 polls, and 30 s cooldown)'));
+    lines.push('Selection mode: first selection locked; automatic switching: none');
   lines.push('Locked deviceId (user mode): '+((typeof micLockedId!=='undefined' && micLockedId) ? micLockedId : '(none)'));
   lines.push('No-signal warning for selected microphone: '+((typeof micNoSignalWarning!=='undefined' && micNoSignalWarning) ? 'YES — '+micSelectionWarning : 'no'));
   lines.push('Smoothed levels (EMA, linear): '+((typeof micSmoothed!=='undefined') ? Object.keys(micSmoothed).map(function(kk){return kk.slice(0,8)+'…='+fmt(micSmoothed[kk],4);}).join(', ') || '(none yet)' : '(unavailable)'));
-  lines.push('Challenger streak: '+((typeof micChallengerId!=='undefined' && micChallengerId) ? micChallengerId.slice(0,8)+'… × '+micChallengerStreak+' poll(s)' : 'none')+' · last automatic switch: '+((typeof micLastAutoSwitchAt!=='undefined' && micLastAutoSwitchAt) ? new Date(micLastAutoSwitchAt).toISOString() : 'none'));
+    lines.push('Automatic switching: none — the first selected microphone stays selected; background polling only updates availability (newly live devices become selectable, dead devices are marked).');
   lines.push('');
   lines.push('Background microphone polling');
   var pollResults = (typeof micPollLastResults !== 'undefined' && micPollLastResults) ? micPollLastResults : ((typeof micScanResults !== 'undefined' && micScanResults) ? micScanResults : null);
