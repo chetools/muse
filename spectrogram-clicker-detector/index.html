@@ -146,6 +146,19 @@
   #wizSep{font-size:17px;font-weight:600;margin:12px 0 6px}
   canvas#wizSpec{display:block;width:100%;height:220px;background:#04060a;border-radius:6px}
   .wiz-labels{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--ink2);margin-top:4px}
+  /* ===== Round D: diagnostics ===== */
+  .diag{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+  .diag h2{font-size:17px;margin:0 0 4px}
+  .diag p{font-size:13.5px;color:var(--ink2);margin:0 0 10px;max-width:68ch}
+  .diag-group{margin:10px 0}
+  .diag-group .glabel{font-weight:700;font-size:13px;margin-bottom:5px}
+  .diag-btns{display:flex;flex-wrap:wrap;gap:6px}
+  .diag-btns button{font-size:13px;padding:7px 10px}
+  .diag-status{font-family:var(--mono);font-size:12.5px;background:var(--panel2);border-radius:6px;padding:9px 10px;margin-top:10px;white-space:pre-wrap;word-break:break-word}
+  .diag-thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+  .diag-thumbs figure{margin:0;width:200px}
+  .diag-thumbs img{width:200px;height:auto;border:1px solid var(--line);border-radius:4px;background:#04060a;display:block}
+  .diag-thumbs figcaption{font-size:12px;color:var(--ink2);margin-top:3px}
 </style>
 </head>
 <body>
@@ -177,6 +190,43 @@
       <button id="btnSaveCal" type="button">Save calibration as a file</button>
       <button id="btnLoadCal" type="button">Load calibration from a file</button>
       <input type="file" id="calFileInput" accept=".json,application/json" hidden />
+    </div>
+
+    <!-- ===== Round D: Diagnostics — feedback for Muse ===== -->
+    <div class="diag" aria-label="Diagnostics">
+      <h2>Diagnostics — send feedback to Muse</h2>
+      <p>If clicks are visible on the spectrogram but the count stays at zero, use these buttons. Copy a picture and paste it straight into the chat, or copy the report — it contains the numbers behind each non-detection, including near misses that almost fired.</p>
+      <div class="diag-group">
+        <div class="glabel">Calibration stage pictures</div>
+        <div class="diag-btns">
+          <button type="button" data-diag-pic="background">Background (silence) — Copy picture</button>
+          <button type="button" data-diag-save="background">Background — Save picture</button>
+          <button type="button" data-diag-pic="voice">Voice (phrases) — Copy picture</button>
+          <button type="button" data-diag-save="voice">Voice — Save picture</button>
+          <button type="button" data-diag-pic="click">Click (paired press) — Copy picture</button>
+          <button type="button" data-diag-save="click">Click — Save picture</button>
+          <button type="button" data-diag-pic="learning">Calibration spectrogram (all stages) — Copy picture</button>
+          <button type="button" data-diag-save="learning">Calibration spectrogram — Save picture</button>
+        </div>
+      </div>
+      <div class="diag-group">
+        <div class="glabel">Live monitoring spectrogram</div>
+        <div class="diag-btns">
+          <button type="button" id="btnDiagSnapshot">Snapshot now — capture live spectrogram</button>
+          <button type="button" id="btnDiagSnapCopy" hidden>Snapshot — Copy picture</button>
+          <button type="button" id="btnDiagSnapSave" hidden>Snapshot — Save picture</button>
+        </div>
+        <div class="diag-thumbs" id="diagThumbs"></div>
+      </div>
+      <div class="diag-group">
+        <div class="glabel">Report &amp; data</div>
+        <div class="diag-btns">
+          <button type="button" id="btnDiagCopyReport" class="primary">Copy report for Muse</button>
+          <button type="button" id="btnDiagSaveReport">Save report</button>
+          <button type="button" id="btnDiagSaveJson">Save diagnostic data (JSON)</button>
+        </div>
+      </div>
+      <div class="diag-status" id="diagStatus">Diagnostics ready. Pictures and the report are made from the calibration and monitoring data this page has actually captured. Near misses (score at least half the threshold, or any sound that armed the pair detector) are kept — most recent 20 — and marked ★ NEAR MISS in the Troubleshooting candidate log.</div>
     </div>
   </section>
 
@@ -1219,9 +1269,14 @@ function fireUI(c, how, first, dt){
   logEvent('click', (how==='pair' ? 'PAIRED CLICK' : 'CLICK') + '  combined ' + fmt(c.combined,2) + ' · centroid ' + Math.round(c.centroid) + ' Hz' + (how==='pair' ? ' · Δt ' + fmt(dt,0) + ' ms' : ''));
 }
 function logCand(c, verdict, cls){
+  try{ if (window.__diagRetain) window.__diagRetain(c, verdict, cls); }catch(e){}
+  var isNearMiss = false;
+  try{ isNearMiss = (c && typeof c.combined==='number' && c.combined >= threshold*0.5) || /ARMED|DETECTION/.test(verdict||''); }catch(e){}
+  if (isNearMiss) verdict = '★ NEAR MISS (retained for diagnostics) — ' + verdict;
   var ul = $('candLog');
   if (ul.firstChild && ul.firstChild.textContent.indexOf('Every sound') === 0) ul.innerHTML = '';
   var li = document.createElement('li');
+  if (isNearMiss) li.style.background = 'color-mix(in srgb, var(--amber-bright) 12%, transparent)';
   var head = document.createElement('div');
   head.innerHTML = '<span class="' + cls + '"></span> <span class="t"></span>';
   head.firstChild.textContent = verdict;
@@ -1432,6 +1487,17 @@ var PHRASES = [
   'A quick cup, a crisp packet, two taps and a click.'
 ];
 var activeCal = null;           // the one calibration object, or null
+/* Round D: retained calibration patches + summary (persisted in the calibration) */
+var diagBgSpec = null;          // Array(256) slow-background magnitudes at calibration
+var diagBgPatch = null;         // Array(768) whitened log spectrogram patch, background stage
+var diagVoicePatch = null;      // Array(768) whitened log patch, voice stage
+var diagClickPatch = null;      // Array(768) whitened log patch, click stage
+var diagCalSummary = null;      // {rounds, completed, stopReason, bgP95, speechP95, nonP95, clickP10, clickPeaks, speechCount, bgCount}
+var diagCandidates = [];        // most recent 20 candidates in monitoring (all)
+var diagNearMisses = [];        // most recent 20 near misses (patch + measures retained)
+var diagCandSeq = 0;
+var diagMonitor = { candidatesTotal: 0, maxRawPeak: 0, maxScore: 0, startedAt: null };
+var diagSnapshotCanvas = null;
 var wiz = null;                 // wizard state while running
 var wizRun = 0;                 // cancellation token
 var lastClickCountSeen = 0;
@@ -1575,6 +1641,8 @@ function collectCalibration(thresholdValue){
   return {
     kind: 'clicker-calibration', version: 1, date: new Date().toISOString(),
     threshold: thresholdValue,
+    diagPatches: { bgSpec: diagBgSpec, bgPatch: diagBgPatch, voicePatch: diagVoicePatch, clickPatch: diagClickPatch },
+    diagSummary: diagCalSummary,
     pairSig: pairSig, pairAutoMode: pairAutoMode, pairCalibrated: pairCalibrated,
     T1: T1 ? Array.from(T1) : null, T2: T2 ? Array.from(T2) : null, T0: T0 ? Array.from(T0) : null,
     maha: maha ? { mean: maha.mean, inv: maha.inv } : null,
@@ -1596,6 +1664,8 @@ function applyCalibration(c){
   T0 = c.T0 ? Float32Array.from(c.T0) : null;
   maha = c.maha || null;
   confusers = c.confusers || {};
+  if (c.diagPatches){ diagBgSpec = c.diagPatches.bgSpec || null; diagBgPatch = c.diagPatches.bgPatch || null; diagVoicePatch = c.diagPatches.voicePatch || null; diagClickPatch = c.diagPatches.clickPatch || null; }
+  if (c.diagSummary) diagCalSummary = c.diagSummary;
   activeCal = c;
   $('btnCalibrate').textContent = 'Recalibrate';
   $('pairStats').textContent = 'Loaded from calibration' + (c.date ? ' made ' + c.date.slice(0,10) : '') + (c.micLabel ? ' with microphone: ' + c.micLabel : '') + '\ninterval window ' + fmt(pairSig.winLo,1) + '–' + fmt(pairSig.winHi,1) + ' ms · pairing: ' + pairAutoMode + ' · threshold ' + fmt(threshold,2);
@@ -1692,17 +1762,25 @@ function drawLearnDiagram(){
   heat(wiz.voicePatch, pw, 'YOUR VOICE');
   heat(wiz.clickPatch, 2*pw, 'CLICK');
   if (wiz.clickPatch){
-    // mark the two spikes of the pair on the click patch
-    var dtF = pairSig && pairSig.dtMean ? clamp(Math.round(pairSig.dtMean / (1000*256/48000)), 1, 5) : 2;
+    // mark the spikes of the pair on the click patch — spike 2 only at its
+    // true frame; the patch spans 6 frames (~32 ms), so a longer pair
+    // interval falls outside it and is annotated, never clamped into it
+    var dtFraw = pairSig && pairSig.dtMean ? pairSig.dtMean / (1000*256/48000) : 2;
     x.strokeStyle = '#2dd4bf'; x.lineWidth = 2;
     x.beginPath(); x.moveTo(2*pw+5, 9); x.lineTo(2*pw+5, 9+(H-41)); x.stroke();
-    x.strokeStyle = '#f5a623';
-    var x2 = 2*pw+5 + dtF*(pw-10)/6;
-    x.beginPath(); x.moveTo(x2, 9); x.lineTo(x2, 9+(H-41)); x.stroke();
-    x.beginPath(); x.moveTo(2*pw+5, 16); x.lineTo(x2, 16); x.stroke();
     x.lineWidth = 1;
     x.fillStyle = '#2dd4bf'; x.font = '600 11px sans-serif'; x.fillText('spike 1', 2*pw+8, 30);
-    x.fillStyle = '#f5a623'; x.fillText('spike 2', x2+3, 30);
+    if (dtFraw <= 5){
+      var dtF = Math.max(1, Math.round(dtFraw));
+      x.strokeStyle = '#f5a623'; x.lineWidth = 2;
+      var x2 = 2*pw+5 + dtF*(pw-10)/6;
+      x.beginPath(); x.moveTo(x2, 9); x.lineTo(x2, 9+(H-41)); x.stroke();
+      x.beginPath(); x.moveTo(2*pw+5, 16); x.lineTo(x2, 16); x.stroke();
+      x.lineWidth = 1;
+      x.fillStyle = '#f5a623'; x.fillText('spike 2', x2+3, 30);
+    } else {
+      x.fillStyle = '#f5a623'; x.fillText('spike 2 at ~' + Math.round(pairSig.dtMean) + ' ms — outside this ~32 ms patch', 2*pw+8, 46);
+    }
   }
 }
 function buildPatchFromHist(){
@@ -1767,8 +1845,15 @@ function finishWizard(run){
   threshold = thr;
   $('thr').value = thr; $('thrVal').textContent = fmt(thr,2); $('thrEcho').textContent = fmt(thr,2);
   if (core) core.set_threshold(thr);
-  activeCal = collectCalibration(thr);
-  activeCal.bgP95 = nonP95;
+  // Round D: retain stage patches + summary so Diagnostics works later / after reload
+  try{ diagBgSpec = lastBgS ? Array.from(lastBgS.slice(0,256)) : diagBgSpec; }catch(e){}
+  try{ diagVoicePatch = wiz.voicePatch ? Array.from(wiz.voicePatch) : diagVoicePatch; }catch(e){}
+  try{ diagClickPatch = wiz.clickPatch ? Array.from(wiz.clickPatch) : (wiz.clickCands.length && wiz.clickCands[wiz.clickCands.length-1].patchRaw ? Array.from(wiz.clickCands[wiz.clickCands.length-1].patchRaw) : diagClickPatch); }catch(e){}
+  var _excellent = separationExcellent();
+  diagCalSummary = { rounds: wiz.rounds, completed: true,
+    stopReason: _excellent ? ('stopped after ' + wiz.rounds + ' round(s) because separation was excellent (weakest click above the non-click p95 by more than 0.15 and above 0.50)') : ('ran ' + wiz.rounds + ' round(s) — maximum rounds or the secondary separation rule ended calibration'),
+    bgP95: p95of(wiz.bgScores), speechP95: p95of(wiz.speechScores), nonP95: nonP95, clickP10: clickP10,
+    clickPeaks: wiz.clickPeaks.slice(), bgCount: wiz.bgScores.length, speechCount: wiz.speechScores.length, clickCount: wiz.clickPeaks.length };
   activeCal = collectCalibration(thr); activeCal.bgP95 = nonP95;
   persistCalibration();
   $('btnCalibrate').textContent = 'Recalibrate';
@@ -1796,6 +1881,7 @@ async function runWizard(run){
     if (loud <= wiz.bgScores.length * 0.15) break;
     wizUI(1, 'Please be quiet for a few seconds.', 'I heard talking or loud sound — I need a quiet room, so let us try that part again.', null);
   }
+  try{ if (lastBgS) diagBgSpec = Array.from(lastBgS.slice(0,256)); var _bgp = buildPatchFromHist(); if (_bgp) diagBgPatch = Array.from(_bgp); }catch(e){}
   drawLearnDiagram();
   // Step 2 — interleaved rounds
   var phraseIx = 0;
@@ -1809,7 +1895,7 @@ async function runWizard(run){
     var heard = await waitSpeech(run);
     if (run !== wizRun) return;
     if (!heard) wizUI(2, 'Please read this aloud:', 'I did not hear the phrase — here it is once more.', phrase);
-    if (heard){ wiz.voicePatch = buildPatchFromHist(); drawLearnDiagram(); }
+    if (heard){ wiz.voicePatch = buildPatchFromHist(); try{ if (wiz.voicePatch) diagVoicePatch = Array.from(wiz.voicePatch); }catch(e){} drawLearnDiagram(); }
     // (b) silence beat
     wizUI(2, 'Thank you — a moment of quiet…', '', null);
     await sleep(900); if (run !== wizRun) return;
@@ -1884,6 +1970,279 @@ $('wizCancel').addEventListener('click', function(){
   setMainStatus('Calibration cancelled. ' + (activeCal ? 'The previous calibration is still saved in this browser.' : 'Not calibrated yet.'));
   if (activeCal) $('btnCalibrate').textContent = 'Recalibrate';
 });
+
+/* ================================================================
+   ROUND D — DIAGNOSTICS implementation
+   ================================================================ */
+var diagStatusHoldUntil = 0;
+function diagSetStatus(t, soft){ var el=$('diagStatus'); if(!el) return; if(soft && Date.now() < diagStatusHoldUntil) return; if(!soft) diagStatusHoldUntil = Date.now() + 10000; el.textContent=t; }
+function diagPairState(verdict){
+  var v=verdict||'';
+  if(/PAIRED DETECTION|✓ DETECTION/.test(v)) return 'fired';
+  if(/ARMED/.test(v)) return 'armed';
+  if(/UNPAIRED/.test(v)) return 'unpaired';
+  if(/refractory/i.test(v)) return 'refractory';
+  return 'none';
+}
+window.__diagRetain = function(c, verdict, cls){
+  if(!c || typeof c.combined!=='number') return;
+  // Only monitoring counts: skip candidates captured into a calibration sink / wizard
+  var inWizard = !!wiz;
+  if(inWizard) return;
+  if(!diagMonitor.startedAt) diagMonitor.startedAt = new Date().toISOString();
+  // de-duplicate same candidate object recorded via multiple FSM log calls: key by time+combined
+  var key = Math.round(c.t||0)+':'+c.combined.toFixed(4)+':'+(c.centroid||0);
+  var state = diagPairState(verdict);
+  var existing = null;
+  for(var i=0;i<diagCandidates.length;i++) if(diagCandidates[i]._key===key) existing=diagCandidates[i];
+  var entry = existing || { _key:key, id: ++diagCandSeq, time: new Date().toISOString(), tMs: c.t||0,
+    combined: c.combined, threshold: threshold, corr1: (c.corr1===undefined?null:c.corr1), corr2: (c.corr2===undefined?null:c.corr2), corr0: (c.corr0===undefined?null:c.corr0),
+    pairState: state, reason: verdict,
+    measures:{ score:c.score, flux:c.flux, hf:c.hf, flat:c.flat, excess:c.excess, centroid:c.centroid, wcent:c.wcent, crest:c.crest, rms:c.rms, harm:c.harm, envRatio:c.envRatio, sustained:!!c.sustained, clip:!!c.clip, mahaD:(c.mahaD===undefined?null:c.mahaD) },
+    patchRaw: c.patchRaw ? Array.from(c.patchRaw) : null };
+  if(existing){ if(state!=='none') existing.pairState=state; existing.reason = verdict + (existing.reason && existing.reason!==verdict ? ' | earlier: '+existing.reason : ''); }
+  else { diagCandidates.push(entry); diagMonitor.candidatesTotal++; }
+  while(diagCandidates.length>20) diagCandidates.shift();
+  var isNear = entry.combined >= entry.threshold*0.5 || entry.pairState==='armed' || entry.pairState==='fired';
+  entry.isNearMiss = isNear;
+  if(isNear){
+    var found=false; for(var j=0;j<diagNearMisses.length;j++) if(diagNearMisses[j]._key===key){ diagNearMisses[j]=entry; found=true; }
+    if(!found) diagNearMisses.push(entry);
+    while(diagNearMisses.length>20) diagNearMisses.shift();
+  }
+  diagSetStatus('Diagnostics: '+diagCandidates.length+' recent candidate(s) retained, '+diagNearMisses.length+' near miss(es). Latest: combined '+fmt(entry.combined,2)+' vs threshold '+fmt(entry.threshold,2)+' — '+entry.reason, true);
+};
+// track highest raw peak / score during monitoring
+setInterval(function(){
+  try{
+    if(typeof rawPeakHold==='number') diagMonitor.maxRawPeak=Math.max(diagMonitor.maxRawPeak, rawPeakHold||0);
+    if(typeof lastPeakLevel==='number') diagMonitor.maxRawPeak=Math.max(diagMonitor.maxRawPeak, lastPeakLevel||0);
+    if(lastFeatures && typeof lastFeatures.score==='number') diagMonitor.maxScore=Math.max(diagMonitor.maxScore, lastFeatures.score||0);
+    // keep click patch fresh if a candidate patch arrives outside wizard via near misses handled above; also snapshot bg continuously for background picture before calibration finishes
+    if(!diagBgSpec && lastBgS) diagBgSpec=Array.from(lastBgS.slice(0,256));
+  }catch(e){}
+},250);
+function diagDominantBand(patch){
+  if(!patch || !patch.length) return null;
+  var nb=128, best=-1, bi=0;
+  for(var b=0;b<nb;b++){ var s=0,n=0; for(var fr=0;fr<6;fr++){ var v=patch[fr*nb+b]; if(typeof v==='number'){s+=v;n++;} } var m=n?s/n:0; if(m>best){best=m;bi=b;} }
+  return { bin: bi, freqHz: Math.round(bi*46875/100)/10, meanValue: best };
+  // 46.875 Hz per bin *100 scaling avoided: freq = bin*46.875
+}
+function diagMicInfo(){
+  var label='(demo signal — no microphone)', did='', sr=SR, dsp={echoCancellation:false,noiseSuppression:false,autoGainControl:false}, hasMic=false;
+  try{
+    if(micStream){ var trk=micStream.getAudioTracks()[0]; if(trk){ hasMic=true; label=trk.label||label; var gst=trk.getSettings?trk.getSettings():{}; did=gst.deviceId||currentMicId()||''; if(gst.sampleRate) sr=gst.sampleRate; dsp={echoCancellation:!!gst.echoCancellation, noiseSuppression:!!gst.noiseSuppression, autoGainControl:!!gst.autoGainControl}; } }
+    else if(mode==='mic'){ label=currentMicLabel()||label; did=currentMicId()||''; }
+  }catch(e){}
+  return { label:label, deviceId:did, sampleRate:sr, dsp:dsp, hasMic:hasMic, mode:mode };
+}
+function diagBuildReport(){
+  var mic=diagMicInfo();
+  var s=diagCalSummary || (activeCal && activeCal.diagSummary) || null;
+  var lines=[];
+  lines.push('CLICKER DETECTOR — DIAGNOSTIC REPORT FOR CLAUDE');
+  lines.push('==============================================');
+  lines.push('');
+  lines.push('App / build');
+  lines.push('App: Spectrogram Clicker Detector (static web app, Wasm core clicker_core.wasm)');
+  lines.push('Build identifier: Round D diagnostics (Round S simple interface + Round D feedback) — index.html in spectrogram-clicker-detector');
+  lines.push('Page title: Spectrogram Clicker Detector');
+  lines.push('');
+  lines.push('Date / time');
+  lines.push(new Date().toString()+'  ('+new Date().toISOString()+')');
+  lines.push('');
+  lines.push('Microphone');
+  lines.push('Label: '+mic.label);
+  lines.push('deviceId: '+(mic.deviceId||'(none / browser default)'));
+  lines.push('Sample rate: '+mic.sampleRate+' Hz');
+  lines.push('DSP readback (actual track settings): echoCancellation='+(mic.dsp.echoCancellation?'ON':'off')+', noiseSuppression='+(mic.dsp.noiseSuppression?'ON':'off')+', autoGainControl='+(mic.dsp.autoGainControl?'ON':'off'));
+  lines.push('Source mode at report time: '+mic.mode);
+  lines.push('');
+  lines.push('Calibration summary');
+  if(activeCal || s){
+    lines.push('Calibration present: yes'+(activeCal && activeCal.date ? ' (made '+activeCal.date+')':''));
+    lines.push('Rounds run: '+(s? s.rounds : 'unknown (restored calibration without Round D summary)'));
+    lines.push('Completed: '+(s? (s.completed?'yes':'no') : 'unknown'));
+    lines.push('Why it stopped: '+(s? s.stopReason : 'unknown'));
+    lines.push('Pair interval: mean '+(pairSig? fmt(pairSig.dtMean,1):'—')+' ms, standard deviation '+(pairSig? fmt(pairSig.dtSd,1):'—')+' ms, window '+ (pairSig? fmt(pairSig.winLo,1)+'–'+fmt(pairSig.winHi,1):'—')+' ms');
+    lines.push('Pair mode: '+pairAutoMode+(pairAutoMode==='strict'?' (pair REQUIRED)':' (pair is a BONUS, not a gate)')+' — effective mode in Troubleshooting selector: '+(typeof pairModeEff==='function'? pairModeEff():'—'));
+    lines.push('Sound 1 whitened centroid: '+(pairSig && pairSig.c1? Math.round(pairSig.c1)+' Hz':'—'));
+    lines.push('Sound 2 whitened centroid: '+(pairSig && pairSig.c2? Math.round(pairSig.c2)+' Hz':'—'));
+    var db1=diagDominantBand(diagClickPatch);
+    lines.push('Click patch dominant band (from retained click patch, peak mean bin): '+(db1? ('bin '+db1.bin+', approx '+Math.round(db1.bin*46.875)+' Hz'):'no click patch retained'));
+    lines.push('Frequency ratio f1/f2: '+(pairSig && pairSig.c1 && pairSig.c2? fmt(pairSig.c1/Math.max(1,pairSig.c2),2):'—'));
+    lines.push('Detection threshold: '+fmt(threshold,2));
+    lines.push('How threshold was set: automatic rule — midpoint between the 95th percentile of non-click (background+voice) scores and the 10th percentile of click peak scores, clamped to 0.30–0.90: threshold = (nonClickP95 + clickP10) / 2.');
+    if(s){
+      lines.push('Score distributions / separation: background p95 '+fmt(s.bgP95,3)+', voice/speech p95 '+fmt(s.speechP95,3)+', combined non-click p95 '+fmt(s.nonP95,3)+', click p10 '+fmt(s.clickP10,3)+', click peaks ['+(s.clickPeaks||[]).map(function(v){return fmt(v,2);}).join(', ')+'], counts: background samples '+(s.bgCount||0)+', speech samples '+(s.speechCount||0)+', clicks '+(s.clickCount||0));
+      lines.push('Separation margin: clickP10 - nonClickP95 = '+fmt((s.clickP10||0)-(s.nonP95||0),3)+( ((s.clickP10||0)>(s.nonP95||0)) ? ' (positive — distributions separated at p95/p10)' : ' (not positive — distributions overlapped at p95/p10)'));
+    } else {
+      lines.push('Score distributions / separation: not stored in this (pre-Round-D) calibration — bgP95 in calibration: '+(activeCal && activeCal.bgP95!=null? fmt(activeCal.bgP95,3):'—'));
+    }
+    lines.push('Calibration microphone: '+((activeCal && activeCal.micLabel)||mic.label)+' / deviceId '+((activeCal && activeCal.micId)||'—'));
+    lines.push('Stage patches retained: background spectrogram patch '+(diagBgPatch? diagBgPatch.length+' values (6 frames x 128 bins)':'NO')+', background spectrum '+(diagBgSpec? diagBgSpec.length+' bins':'NO')+', voice patch '+(diagVoicePatch? diagVoicePatch.length+' values (6 frames x 128 bins)':'NO')+', click patch '+(diagClickPatch? diagClickPatch.length+' values (6 frames x 128 bins)':'NO'));
+    lines.push('Note on the click patch: it spans 6 frames (~32 ms). If the pair interval above is longer than that, the second spike falls OUTSIDE this patch — the patch then shows spike 1 and its decay only, and the export picture says so rather than placing spike 2 inside the patch.');
+  } else {
+    lines.push('Calibration present: NO — no calibration has been completed or loaded in this browser session.');
+    lines.push('Detection threshold currently in use: '+fmt(threshold,2)+' (starting/default settings)');
+  }
+  lines.push('');
+  lines.push('Monitoring summary');
+  lines.push('Detections count (paired + single detections since page load): '+clicks);
+  lines.push('Paired detections: '+(typeof pairsCount!=='undefined'? pairsCount:0));
+  lines.push('Candidates count (candidates evaluated in monitoring, total recorded by diagnostics): '+diagMonitor.candidatesTotal);
+  lines.push('Candidates retained in table below: '+diagCandidates.length);
+  lines.push('Near misses retained: '+diagNearMisses.length);
+  lines.push('Unpaired count: '+(typeof unpaired!=='undefined'? unpaired:0));
+  lines.push('Highest raw peak level seen during monitoring: '+fmt(diagMonitor.maxRawPeak,3)+' ('+fmt(20*Math.log10(Math.max(diagMonitor.maxRawPeak,1e-6)),1)+' dBFS)');
+  lines.push('Highest candidate-stage score seen during monitoring: '+fmt(diagMonitor.maxScore,3));
+  lines.push('Monitoring diagnostics started at: '+(diagMonitor.startedAt||'(no candidate yet)'));
+  lines.push('');
+  lines.push('Recent candidates (most recent up to 20, oldest first in this table)');
+  if(!diagCandidates.length){
+    lines.push('NO CANDIDATES AT ALL were recorded during monitoring.');
+    lines.push('This means nothing ever became a candidate — distinguish this from rejected candidates.');
+    lines.push('Highest raw peak level seen during monitoring: '+fmt(diagMonitor.maxRawPeak,3));
+    lines.push('Highest candidate-stage score seen during monitoring: '+fmt(diagMonitor.maxScore,3));
+    lines.push('Note: a candidate is only created when the frame score reaches the threshold, crest factor is at least 2.5, and the detector is outside its refractory period and warm-up. A visible click with no candidate therefore points to score/crest/warm-up/refractory gating, not to template or pairing rejection.');
+  } else {
+    lines.push('time | combined | threshold | corr sound1 (T1) | corr sound2 (T2) | pair state | rejection / outcome reason');
+    diagCandidates.forEach(function(e){
+      lines.push(e.time+' | '+fmt(e.combined,3)+' | '+fmt(e.threshold,2)+' | '+(e.corr1==null?'—':fmt(e.corr1,3))+' | '+(e.corr2==null?'—':fmt(e.corr2,3))+' | '+e.pairState+' | '+e.reason);
+    });
+  }
+  lines.push('');
+  lines.push('What to check first (app notes)');
+  lines.push('If candidates exist but pair state is unpaired: the first sound matched but the second did not arrive/match inside the pair window above.');
+  lines.push('If candidates were vetoed for harmonicity or sustained envelope, that wording appears verbatim in the reason column.');
+  lines.push('If there are no candidates, compare the highest raw peak and highest score above against the threshold.');
+  return lines.join('\n');
+}
+function diagDownload(name, blob){
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+}
+function diagDrawPatchHeat(x, ox, oy, w, h, patch){
+  if(!patch){ x.fillStyle='rgba(255,255,255,0.45)'; x.font='14px sans-serif'; x.fillText('No patch captured yet — run calibration first.', ox+10, oy+h/2); return; }
+  for(var fr=0; fr<6; fr++) for(var b=0;b<128;b++){
+    var v=clamp(((patch[fr*128+b]||0)-1.2)/3.2,0,1);
+    x.fillStyle=palColor(v);
+    x.fillRect(ox+fr*w/6, oy+h-(b/128)*h, w/6+1, Math.max(1.5,h/128));
+  }
+}
+function diagExportCanvas(kind){
+  var W=900,H=380, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  var x=cv.getContext('2d'); x.fillStyle='#04060a'; x.fillRect(0,0,W,H);
+  var titles={background:'Calibration stage — BACKGROUND (silence)', voice:'Calibration stage — VOICE (phrases)', click:'Calibration stage — CLICK (paired press)', learning:'Calibration — learning spectrogram (all stages)', snapshot:'Live monitoring spectrogram — snapshot'};
+  x.fillStyle='#fff'; x.font='700 20px sans-serif'; x.fillText(titles[kind]||kind, 18, 30);
+  x.fillStyle='rgba(255,255,255,0.7)'; x.font='13px "IBM Plex Mono", monospace';
+  x.fillText(new Date().toString()+'  |  threshold '+fmt(threshold,2)+'  |  pair window '+(pairSig? fmt(pairSig.winLo,0)+'–'+fmt(pairSig.winHi,0)+' ms':'—')+'  |  mic: '+(diagMicInfo().label||''), 18, 52);
+  var plotY=68, plotH=250, plotX=58, plotW=W-76;
+  // axes
+  x.strokeStyle='rgba(255,255,255,0.5)'; x.strokeRect(plotX, plotY, plotW, plotH);
+  x.fillStyle='rgba(255,255,255,0.75)'; x.font='12px sans-serif';
+  if(kind==='background'){
+    if(diagBgPatch){
+      diagDrawPatchHeat(x, plotX, plotY, plotW, plotH, diagBgPatch);
+      x.fillStyle='rgba(255,255,255,0.75)';
+      x.fillText('Background spectrogram patch (quiet room, whitened). X: time → 6 frames (each 5.3 ms hop, ~32 ms total). Y: frequency, bottom 0 to top ~6 kHz (128 bins x 46.9 Hz). Colour: log(1 + spectrum / background).', plotX, plotY+plotH+22);
+      x.fillText('Time →', plotX, H-18); x.save(); x.translate(16, plotY+plotH/2); x.rotate(-Math.PI/2); x.fillText('Frequency →', -40, 0); x.restore();
+    } else if(diagBgSpec){
+      x.beginPath();
+      for(var k=0;k<256;k++){ var db=20*Math.log10((diagBgSpec[k]||0)+1e-6); var px=plotX+k/255*plotW; var py=plotY+plotH-clamp((db+95)/75,0,1)*plotH; if(k===0)x.moveTo(px,py); else x.lineTo(px,py); }
+      x.strokeStyle='#f5a623'; x.lineWidth=2; x.stroke(); x.lineWidth=1;
+      x.fillText('NOTE: no background spectrogram patch was captured, so this picture is a SPECTRUM PROFILE, not a spectrogram: the slow background magnitude spectrum (amber line). X: frequency 0–12 kHz. Y: magnitude dB (approx -95 to -20).', plotX, plotY+plotH+22);
+      x.fillText('Frequency → 0 kHz (left) to 12 kHz (right)', plotX, H-18);
+    } else x.fillText('No background patch or spectrum retained yet — run calibration first.', plotX, plotY+40);
+  } else if(kind==='voice' || kind==='click'){
+    var patch = kind==='voice'? diagVoicePatch : diagClickPatch;
+    diagDrawPatchHeat(x, plotX, plotY, plotW, plotH, patch);
+    var spike2Note = '';
+    if(kind==='click' && patch && pairSig){
+      var dtFraw=(pairSig.dtMean||48)/5.333;
+      x.strokeStyle='#2dd4bf'; x.lineWidth=2; x.beginPath(); x.moveTo(plotX,plotY); x.lineTo(plotX,plotY+plotH); x.stroke();
+      x.fillStyle='#2dd4bf'; x.fillText('spike 1', plotX+4, plotY+16);
+      if(dtFraw <= 5){
+        x.strokeStyle='#f5a623'; var x2=plotX+Math.round(dtFraw)*plotW/6; x.beginPath(); x.moveTo(x2,plotY); x.lineTo(x2,plotY+plotH); x.stroke();
+        x.fillStyle='#f5a623'; x.fillText('spike 2 (pair interval '+fmt(pairSig.dtMean,0)+' ms)', x2+4, plotY+16);
+      } else {
+        spike2Note = ' Spike 2 is at ~'+fmt(pairSig.dtMean,0)+' ms — OUTSIDE this 6-frame (~32 ms) patch, so it is not drawn inside it; the patch shows spike 1 and its decay.';
+      }
+      x.lineWidth=1;
+    }
+    x.fillStyle='rgba(255,255,255,0.75)'; x.fillText('Whitened spectrogram patch. X: time → 6 frames (each 5.3 ms hop, ~32 ms total, plus window). Y: frequency, bottom 0 to top ~6 kHz (128 bins x 46.9 Hz). Colour: log(1 + spectrum / background).'+spike2Note, plotX, plotY+plotH+22);
+    x.fillText('Time →', plotX, H-18); x.save(); x.translate(16, plotY+plotH/2); x.rotate(-Math.PI/2); x.fillText('Frequency →', -40, 0); x.restore();
+  } else if(kind==='learning'){
+    var pw=plotW/3;
+    // bg panel: the actual background spectrogram patch when captured; otherwise the spectrum profile, labelled as such
+    if(diagBgPatch){ diagDrawPatchHeat(x, plotX, plotY, pw-8, plotH, diagBgPatch); }
+    else if(diagBgSpec){ x.strokeStyle='rgba(255,255,255,0.4)'; x.strokeRect(plotX,plotY,pw-8,plotH); x.beginPath(); for(var k2=0;k2<128;k2++){ var db2=20*Math.log10((diagBgSpec[k2]||0)+1e-6); var px2=plotX+k2/127*(pw-10); var py2=plotY+plotH-clamp((db2+95)/75,0,1)*plotH; if(k2===0)x.moveTo(px2,py2); else x.lineTo(px2,py2);} x.strokeStyle='#f5a623'; x.stroke(); x.fillStyle='rgba(255,255,255,0.6)'; x.font='10px sans-serif'; x.fillText('(spectrum profile — no patch)', plotX+4, plotY+14); x.font='12px sans-serif'; }
+    x.fillStyle='#fff'; x.fillText('BACKGROUND', plotX+4, plotY+plotH+20);
+    diagDrawPatchHeat(x, plotX+pw, plotY, pw-8, plotH, diagVoicePatch); x.fillStyle='#fff'; x.fillText('YOUR VOICE', plotX+pw+4, plotY+plotH+20);
+    diagDrawPatchHeat(x, plotX+2*pw, plotY, pw-8, plotH, diagClickPatch); x.fillStyle='#fff'; x.fillText('CLICK — both spikes + decay', plotX+2*pw+4, plotY+plotH+20);
+    x.fillStyle='rgba(255,255,255,0.75)'; x.fillText('Each patch: X time (6 frames), Y frequency 0–~6 kHz. Background panel: slow background spectrum profile.', plotX, H-18);
+  } else if(kind==='snapshot'){
+    var src=$('spec');
+    if(src){ x.drawImage(src, plotX, plotY, plotW, plotH); } else x.fillText('Live spectrogram canvas not found.', plotX, plotY+40);
+    x.fillStyle='rgba(255,255,255,0.75)'; x.fillText('Live spectrogram at snapshot time. X: time, last ~5 s (older left, now right). Y: frequency 0 (bottom) to 12 kHz (top).', plotX, plotY+plotH+22);
+    x.fillText('Detections so far: '+clicks+'  |  Candidates retained: '+diagCandidates.length+'  |  Near misses: '+diagNearMisses.length, plotX, H-18);
+  }
+  return cv;
+}
+function diagCopyCanvas(cv, label){
+  return new Promise(function(res){
+    if(!cv){ diagSetStatus('Nothing to copy for '+label+' yet.'); res(false); return; }
+    cv.toBlob(function(blob){
+      if(!blob){ diagSetStatus('Could not make a PNG for '+label+'.'); res(false); return; }
+      var done=false;
+      function fallback(){ if(done) return; done=true; diagDownload('clicker-'+label+'.png', blob); diagSetStatus('Clipboard image copy was refused by the browser, so the '+label+' picture was downloaded instead (clicker-'+label+'.png). You can attach that file in the chat.'); res(false); }
+      try{
+        if(navigator.clipboard && window.ClipboardItem){
+          var item={}; item['image/png']=blob;
+          navigator.clipboard.write([new ClipboardItem(item)]).then(function(){ if(!done){done=true; diagSetStatus(label+' picture copied — paste it straight into the chat (Ctrl/Cmd+V).'); res(true);} }).catch(fallback);
+        } else fallback();
+      }catch(e){ fallback(); }
+    }, 'image/png');
+  });
+}
+function diagSaveCanvas(cv, label){ if(!cv){ diagSetStatus('Nothing to save for '+label+' yet — run calibration first.'); return; } cv.toBlob(function(b){ if(b){ diagDownload('clicker-'+label+'.png', b); diagSetStatus(label+' picture saved as clicker-'+label+'.png'); } }, 'image/png'); }
+function diagAddThumb(cv, caption){
+  var wrap=$('diagThumbs'); if(!wrap||!cv) return;
+  var fig=document.createElement('figure'); var img=document.createElement('img'); img.src=cv.toDataURL('image/png'); img.alt=caption; var cap=document.createElement('figcaption'); cap.textContent=caption; fig.appendChild(img); fig.appendChild(cap); wrap.insertBefore(fig, wrap.firstChild); while(wrap.children.length>4) wrap.removeChild(wrap.lastChild);
+}
+document.querySelectorAll('[data-diag-pic]').forEach(function(btn){ btn.addEventListener('click', function(){ var kind=btn.getAttribute('data-diag-pic'); var cv=diagExportCanvas(kind); diagAddThumb(cv, kind); diagCopyCanvas(cv, kind); }); });
+document.querySelectorAll('[data-diag-save]').forEach(function(btn){ btn.addEventListener('click', function(){ var kind=btn.getAttribute('data-diag-save'); var cv=diagExportCanvas(kind); diagAddThumb(cv, kind); diagSaveCanvas(cv, kind); }); });
+$('btnDiagSnapshot').addEventListener('click', function(){ diagSnapshotCanvas=diagExportCanvas('snapshot'); diagAddThumb(diagSnapshotCanvas,'snapshot — live spectrogram'); $('btnDiagSnapCopy').hidden=false; $('btnDiagSnapSave').hidden=false; diagSetStatus('Snapshot captured — use “Snapshot — Copy picture” to paste it into the chat, or “Snapshot — Save picture” to download it.'); });
+$('btnDiagSnapCopy').addEventListener('click', function(){ diagCopyCanvas(diagSnapshotCanvas,'snapshot'); });
+$('btnDiagSnapSave').addEventListener('click', function(){ diagSaveCanvas(diagSnapshotCanvas,'snapshot'); });
+$('btnDiagCopyReport').addEventListener('click', function(){
+  var txt=diagBuildReport();
+  function fallback(){ diagDownload('clicker-diagnostic-report.txt', new Blob([txt],{type:'text/plain'})); diagSetStatus('Clipboard text copy was refused, so the report was downloaded instead (clicker-diagnostic-report.txt). Report preview:\n'+txt.slice(0,600)+'…'); }
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(function(){ diagSetStatus('Report copied — paste it into the chat. It has '+diagCandidates.length+' candidate row(s) and '+diagNearMisses.length+' near miss(es). Full report begins:\n'+txt.slice(0,500)+'…'); }).catch(fallback); } else fallback();
+});
+$('btnDiagSaveReport').addEventListener('click', function(){ var txt=diagBuildReport(); diagDownload('clicker-diagnostic-report.txt', new Blob([txt],{type:'text/plain'})); diagSetStatus('Report saved as clicker-diagnostic-report.txt ('+txt.length+' characters, '+diagCandidates.length+' candidate rows).'); });
+$('btnDiagSaveJson').addEventListener('click', function(){
+  var bundle={ kind:'clicker-diagnostic-data', version:1, app:'Spectrogram Clicker Detector', build:'Round D diagnostics', date:new Date().toISOString(),
+    reportText: diagBuildReport(),
+    microphone: diagMicInfo(),
+    threshold: threshold, pairSig: pairSig, pairMode: pairAutoMode, pairEffectiveMode: (typeof pairModeEff==='function'? pairModeEff():null), pairCalibrated: pairCalibrated,
+    calibrationSummary: diagCalSummary || (activeCal? activeCal.diagSummary||null:null),
+    calibrationDate: activeCal? activeCal.date||null:null,
+    templates:{ T1: T1? Array.from(T1):null, T2: T2? Array.from(T2):null, T0: T0? Array.from(T0):null },
+    maha: maha? {mean:maha.mean, inv:maha.inv}:null, confusers: confusers,
+    calibrationPatches:{ backgroundPatch_6x128_whitenedLog: diagBgPatch, backgroundSpectrum_BgSpec_256bins: diagBgSpec, voicePatch_6x128_whitenedLog: diagVoicePatch, clickPatch_6x128_whitenedLog: diagClickPatch },
+    monitoring:{ detections:clicks, pairedDetections:(typeof pairsCount!=='undefined'?pairsCount:null), unpaired:(typeof unpaired!=='undefined'?unpaired:null), candidatesTotal: diagMonitor.candidatesTotal, maxRawPeak: diagMonitor.maxRawPeak, maxScore: diagMonitor.maxScore, startedAt: diagMonitor.startedAt },
+    candidates: diagCandidates,
+    nearMisses: diagNearMisses.map(function(e){ return { time:e.time, tMs:e.tMs, combined:e.combined, threshold:e.threshold, corr1:e.corr1, corr2:e.corr2, pairState:e.pairState, reason:e.reason, measures:e.measures, patchRaw_6x128_whitenedLog: e.patchRaw }; })
+  };
+  var txt=JSON.stringify(bundle,null,2);
+  try{ JSON.parse(txt); }catch(e){ diagSetStatus('JSON generation failed validation: '+e.message); return; }
+  diagDownload('clicker-diagnostic-data.json', new Blob([txt],{type:'application/json'}));
+  diagSetStatus('Diagnostic JSON saved (clicker-diagnostic-data.json, '+txt.length+' characters). It contains the report text, calibration patch spectra arrays ('+(diagClickPatch? diagClickPatch.length:0)+' click values), templates, and '+diagNearMisses.length+' near-miss patch(es).');
+});
+window.__diagBuildReport = diagBuildReport;
+window.__diagExportCanvas = diagExportCanvas;
+window.__diagState = function(){ return { candidates: diagCandidates, nearMisses: diagNearMisses, monitor: diagMonitor, bgSpec: diagBgSpec, bgPatch: diagBgPatch, voicePatch: diagVoicePatch, clickPatch: diagClickPatch, summary: diagCalSummary }; };
 </script>
 </body>
 </html>
