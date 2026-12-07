@@ -19,15 +19,27 @@
  *   recorded, paused intervals excluded — RecorderEngine's
  *   getActiveElapsedMs), in which span boundaries are recorded.
  *
- * Click boundaries sit at the click's onset, not at the moment the
- * detection was delivered: a pause click's sound is captured by the
- * recorder for exactly the detection's age (delivery time minus
- * onset time, both on the audio context's clock), so the span's
- * keep-range ends that many milliseconds before the pause took
- * effect. Nothing before the onset is touched, so no speech is
- * clipped; the click itself is never in the kept media. A resume
- * click happens while the recorder is paused — nothing of it is
- * captured — so span starts need no trim.
+ * Click boundaries are GUARDED INTERVALS around the click's
+ * onset, not points. Onset placement alone left the click audible
+ * in the kept recording: the recorder's pause does not take effect
+ * at a sample-exact instant, and a resume click's reverberant tail
+ * decays into the following span while the room rings. So a kept
+ * span ends before the onset (by the detection's age, which the
+ * recorder did capture, plus a small pre-guard), and the next kept
+ * span begins only once onset + decay has passed, where the decay
+ * is the ring time measured by calibration in the student's own
+ * room. The click and its echo fall entirely in the discarded
+ * interval; speech outside the guards is untouched.
+ *
+ * The model is the editor's asymmetric click padding (clickcut
+ * timeline: an exclusion of preClickPaddingSec before and
+ * postClickPaddingSec after an auto marker), with two changes of
+ * content, not of form: the post side is the measured decay rather
+ * than the editor's fixed default, and the pre side is a small
+ * fixed guard against recorder/clock slop rather than the editor's
+ * speech-protecting quarter second — a monitoring student clicks
+ * instead of speaking, so there is no speech running up to the
+ * click to protect.
  */
 
 import { TriggerFsm } from '../core/triggerFsm';
@@ -36,6 +48,36 @@ export type MonitorPhase = 'idle' | 'listening' | 'recording' | 'paused';
 
 /** A recorded span shorter than this is not kept as its own segment. */
 export const MIN_SPAN_MS = 1000;
+
+/**
+ * The pre-guard before a click onset (ms): kept media ends this
+ * far ahead of the onset, on top of the detection age the recorder
+ * captured. Covers the pause's non-sample-exact effect and the
+ * small clock offset between the detector's stream and the
+ * recorded mix.
+ */
+export const CLICK_PRE_GUARD_MS = 50;
+
+/**
+ * The decay used when no measured decay is available (ms). In
+ * practice unreachable for detector clicks — monitoring is gated
+ * on a version-2 calibration, which always measures the decay —
+ * and kept conservative (long) so a defensive path errs toward
+ * discarding more sound around a click, never less.
+ */
+export const FALLBACK_CLICK_DECAY_MS = 600;
+
+export interface ClickGuardConfig {
+  /** Discarded before each click onset (beyond the detection age). */
+  preGuardMs: number;
+  /** Discarded after each click onset (the measured ring time). */
+  decayMs: number;
+}
+
+export const DEFAULT_CLICK_GUARD: ClickGuardConfig = {
+  preGuardMs: CLICK_PRE_GUARD_MS,
+  decayMs: FALLBACK_CLICK_DECAY_MS,
+};
 
 export interface MonitorSpan {
   /** Start, in recorder active time (ms). */
@@ -46,9 +88,11 @@ export interface MonitorSpan {
 
 interface RawSpan {
   startMs: number;
+  /** Guard discarded at the span's start (a starting click's ring). */
+  startGuardMs: number;
   /** When the pause took effect (active ms), or null while open. */
   endEffectMs: number | null;
-  /** Captured-click tail to cut from the end (the detection's age). */
+  /** To cut from the end: detection age + pre-guard for a click. */
   endTrimMs: number;
 }
 
@@ -61,17 +105,22 @@ export interface ToggleOutcome {
 
 export class MonitorSession {
   private readonly fsm: TriggerFsm;
+  private readonly guard: ClickGuardConfig;
   private phase: MonitorPhase = 'idle';
   private spans: RawSpan[] = [];
   private acceptedToggles = 0;
 
-  constructor(cooldownMs = 1750) {
+  constructor(cooldownMs = 1750, guard: ClickGuardConfig = DEFAULT_CLICK_GUARD) {
     this.fsm = new TriggerFsm({
       mode: 'single',
       cooldownMs,
       doubleClickWindowMs: 900,
       armed: false,
     });
+    this.guard = {
+      preGuardMs: Math.max(0, Number.isFinite(guard.preGuardMs) ? guard.preGuardMs : CLICK_PRE_GUARD_MS),
+      decayMs: Math.max(0, Number.isFinite(guard.decayMs) ? guard.decayMs : FALLBACK_CLICK_DECAY_MS),
+    };
   }
 
   getPhase(): MonitorPhase {
@@ -98,11 +147,14 @@ export class MonitorSession {
    * One toggle act — a detected click, the on-screen toggle button,
    * or the spacebar; all three are the same act to this machine.
    * `activeNowMs` is the recorder's active clock at delivery (0 and
-   * frozen while the recorder has not started / is paused);
-   * `onsetAgeMs` is how long before delivery the click's onset
-   * occurred (0 for the mirror controls, which capture no click).
+   * frozen while the recorder has not started / is paused).
+   * `clickAgeMs` distinguishes the acts: for a detected click it is
+   * how long before delivery the click's onset occurred, and the
+   * guarded interval is applied around that onset; for the mirror
+   * controls (button, spacebar) it is null — they make no sound,
+   * so there is nothing to guard against and no media is cut.
    */
-  toggle(wallNowMs: number, activeNowMs: number, onsetAgeMs: number): ToggleOutcome {
+  toggle(wallNowMs: number, activeNowMs: number, clickAgeMs: number | null): ToggleOutcome {
     if (this.phase === 'idle') {
       return { accepted: false, reason: 'not-monitoring', phase: this.phase };
     }
@@ -111,23 +163,42 @@ export class MonitorSession {
       return { accepted: false, reason: 'cooldown', phase: this.phase };
     }
     this.acceptedToggles += 1;
-    const age = Number.isFinite(onsetAgeMs) ? Math.max(0, onsetAgeMs) : 0;
+    const age =
+      clickAgeMs !== null && Number.isFinite(clickAgeMs)
+        ? Math.max(0, clickAgeMs)
+        : null;
+    // A starting click's ring occupies the first (decay − age) ms
+    // of the span's media: the recorder starts (or resumes) at
+    // delivery, and the tail keeps sounding until onset + decay.
+    const startGuardMs =
+      age === null ? 0 : Math.max(0, this.guard.decayMs - age);
     switch (this.phase) {
       case 'listening':
-        this.spans.push({ startMs: Math.max(0, activeNowMs), endEffectMs: null, endTrimMs: 0 });
+        this.spans.push({
+          startMs: Math.max(0, activeNowMs),
+          startGuardMs,
+          endEffectMs: null,
+          endTrimMs: 0,
+        });
         this.phase = 'recording';
         break;
       case 'recording': {
         const open = this.spans[this.spans.length - 1];
         if (open && open.endEffectMs === null) {
           open.endEffectMs = Math.max(open.startMs, activeNowMs);
-          open.endTrimMs = age;
+          open.endTrimMs =
+            age === null ? 0 : age + this.guard.preGuardMs;
         }
         this.phase = 'paused';
         break;
       }
       case 'paused':
-        this.spans.push({ startMs: Math.max(0, activeNowMs), endEffectMs: null, endTrimMs: 0 });
+        this.spans.push({
+          startMs: Math.max(0, activeNowMs),
+          startGuardMs,
+          endEffectMs: null,
+          endTrimMs: 0,
+        });
         this.phase = 'recording';
         break;
     }
@@ -159,21 +230,33 @@ export class MonitorSession {
   }
 
   /**
-   * The session's segments, as the student made them: raw spans with
-   * their ends placed at the click onsets. A span shorter than
-   * MIN_SPAN_MS is merged into its neighbour rather than kept as a
-   * fragment — the previous segment simply extends over it (or, for
-   * a short first span, the following segment reaches back to its
-   * start). Merging changes only the segment list; the kept media
-   * (keepRanges) is the same either way, so no speech is lost.
+   * Closed spans with the guarded intervals applied: each span's
+   * media starts after its starting click's ring and ends before
+   * its ending click's onset. A span the guards consume entirely
+   * (a click followed almost immediately by another) drops out.
    */
-  segments(): MonitorSpan[] {
-    const raw: MonitorSpan[] = [];
+  private effectiveSpans(): MonitorSpan[] {
+    const out: MonitorSpan[] = [];
     for (const span of this.spans) {
       if (span.endEffectMs === null) continue;
+      const startMs = span.startMs + span.startGuardMs;
       const endMs = Math.max(span.startMs, span.endEffectMs - span.endTrimMs);
-      raw.push({ startMs: span.startMs, endMs });
+      if (endMs > startMs) out.push({ startMs, endMs });
     }
+    return out;
+  }
+
+  /**
+   * The session's segments, as the student made them: the guarded
+   * spans. A span shorter than MIN_SPAN_MS is merged into its
+   * neighbour rather than kept as a fragment — the previous
+   * segment simply extends over it (or, for a short first span,
+   * the following segment reaches back to its start). Merging
+   * changes only the segment list; the kept media (keepRanges) is
+   * the same either way, so no speech is lost.
+   */
+  segments(): MonitorSpan[] {
+    const raw = this.effectiveSpans();
     const merged: MonitorSpan[] = [];
     for (const span of raw) {
       const prev = merged[merged.length - 1];
@@ -191,20 +274,19 @@ export class MonitorSession {
   }
 
   /**
-   * The ranges of the intermediate file that make the take: every
-   * raw span, with the captured click tail cut from each pause-ended
-   * span's end. Built from the raw spans, not the merged segment
-   * list — merging a short span into its neighbours joins their
-   * media, but the click tails at the boundaries between them are
-   * still cut. Ranges are in seconds, in order, non-overlapping;
-   * the gaps between them are exactly the click tails.
+   * The ranges of the intermediate file that make the take: the
+   * guarded spans, in seconds, in order, non-overlapping. Built
+   * from the effective spans, not the merged segment list —
+   * merging a short span into its neighbours joins their media in
+   * the segment list, but the guarded intervals at the boundaries
+   * between them are still discarded here. The gaps between the
+   * ranges are exactly the clicks and their echoes.
    */
   keepRanges(): Array<{ startSec: number; endSec: number }> {
     const ranges: Array<{ startSec: number; endSec: number }> = [];
-    for (const span of this.spans) {
-      if (span.endEffectMs === null) continue;
+    for (const span of this.effectiveSpans()) {
       const startSec = Math.round(span.startMs) / 1000;
-      const endSec = Math.round(Math.max(span.startMs, span.endEffectMs - span.endTrimMs)) / 1000;
+      const endSec = Math.round(span.endMs) / 1000;
       if (endSec > startSec) ranges.push({ startSec, endSec });
     }
     return ranges;

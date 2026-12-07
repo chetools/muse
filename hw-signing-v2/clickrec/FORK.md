@@ -9,6 +9,78 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, three fixes on the template-detection build: the
+  click is guarded out of the kept recording, calibration becomes
+  prompted one click at a time and measures the click's decay
+  (room echo), captured sounds are validated for consistency
+  before they may enter the template, and the PAUSED overlay can
+  no longer cover the monitoring controls. (1) Decay guards
+  (`src/combined/monitoring.ts`): calibration now measures, per
+  click, how long the click's energy takes to fall back to the
+  room noise floor — 5 ms RMS bins; the decay ends at the first
+  run of 3 consecutive bins below max(2 × noise floor, 1% of the
+  peak bin), capped at 1.5 s (`measureClickDecay` in
+  `src/dsp/clickTemplate.ts`). The template (now version 2)
+  stores the maximum measured decay across the calibration
+  clicks and a guard of min(1500, ceil(measured × 1.25) + 25)
+  ms. A kept span ends 50 ms before the click onset (the
+  pre-guard reuses the editor's asymmetric click padding —
+  `preClickPaddingSec`/`postClickPaddingSec` in the ClickCut
+  timeline — modelled as a guard pair) and the next kept span
+  begins only after onset + decay, so the click and its echo
+  fall entirely in the discarded interval; the same guards
+  apply at the session edges, and sub-second merging is
+  computed on the guarded spans. Templates stored by the
+  previous build carry no decay figure: monitoring refuses
+  them with a recalibration message, and the session
+  constructor's 600 ms fallback exists only as a defensive
+  default, never reached from the UI. (2) Prompted calibration
+  (`src/components/CalibrationModal.tsx`): step 1 asks for one
+  click at a time ("Click N of 5 — click your clicker once,
+  now"), captures 2.5 s per click in isolation, and re-prompts
+  (up to 3 attempts) when the capture fails a shape test
+  (crest, duration ≤ 0.12 s, and a sustain ratio — RMS 40–90 ms
+  after the peak against RMS at the peak — of at most 0.8), so
+  a rustle during a prompt is never stored as a click. The
+  captured clicks are then clustered on level, high-band
+  fraction, centroid, duration and decay against their medians
+  (with one refinement pass); sounds outside the dominant
+  cluster are excluded and disclosed in the result ("N
+  sound(s) were not used — they did not match your other
+  clicks."), and too few consistent clicks is a plain-language
+  refusal. The template also gains a sustain ceiling
+  (max click sustain ratio × 1.35 + 0.08, clamped to
+  [0.4, 0.85]) that the matcher enforces. Step 2 shows a full
+  reading passage (`CALIBRATION_READING_PASSAGE`, ~52 words of
+  ordinary prose) on screen for the whole 18 s speech capture.
+  During monitoring the detector now re-arms only after ~30 ms
+  below half the template's peak floor, so a sustained sound
+  yields at most its onset as a candidate, and that onset then
+  fails the sustain axis; the feature window moved to 110 ms
+  so the sustain measurement exists before the decision.
+  (3) PAUSED overlay (`src/components/ClassroomFeedbackHud.tsx`,
+  `src/components/RecordingPanel.tsx`): the PAUSED word moved
+  from a viewport-centred layer to the top band, every HUD
+  layer is pointer-events-none, and while monitoring the
+  controls row sits on an opaque elevated layer (z-70) above
+  the HUD — Stop Monitoring stays visible and clickable in
+  every state, PAUSED still rendered at up to 15 rem. Unit
+  411/411; battery 19/19 (report:
+  `e2e-browser/output/2026-12-07T041701/report.md`), including
+  new M8 (guarded joins: click-like energy bins present in both
+  discarded tail zones, zero inside the kept spans of the
+  capture-side WebM; kept spans shortened by the guards), M9
+  (Stop Monitoring clicked while PAUSED is displayed), M10
+  (prompted flow and the passage), and M11 (the independent
+  tester's passage: a rustle inside a prompt window is
+  re-prompted, calibration accepts from the genuine clicks, and
+  sustained bright noise in monitoring never toggles). The
+  battery's synthetic WAVs are now generated at 44,100 Hz, this
+  sandbox Chromium's AudioContext rate: at 48 kHz the fake
+  device resamples and narrow transients arrive attenuated
+  phase-dependently, which had made the monitoring scenarios
+  flaky. Sandbox limits unchanged (video-only MP4s here; the
+  M8 energy analysis runs on the capture-side WebM partial).
 - 2026-12-06, click detection becomes a recorded-template match
   (`src/dsp/clickTemplate.ts`), replacing the level/crest-only
   trigger for monitoring toggles. The old criterion — a 5 ms bin of

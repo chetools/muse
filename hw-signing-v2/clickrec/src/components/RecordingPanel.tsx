@@ -140,7 +140,20 @@ export function RecordingPanel({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* While monitoring, this row stacks ABOVE the full-window
+          HUD layers (border z-60, PAUSED word z-61, pill z-62, all
+          pointer-events-none): Stop Monitoring and the mirror toggle
+          stay visible and clickable in every phase, PAUSED included.
+          The solid background keeps the row readable where the
+          PAUSED word's band overlaps the panel's position. */}
+      <div
+        className={`flex flex-wrap items-center gap-2 ${
+          monitoring
+            ? 'relative z-[70] rounded-xl bg-[var(--bg-elevated)] p-2 shadow-lg'
+            : ''
+        }`}
+        data-testid="monitor-controls"
+      >
         {monitoring ? (
           <>
             <button

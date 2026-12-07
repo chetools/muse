@@ -28,6 +28,14 @@ import type { ClickFeatures, ClickTemplate } from '../types/clickrec';
  * speech sample would trip the same rule (see buildClickTemplate):
  * the separation check runs the exact match rule over the speech
  * capture's events and requires zero matches plus a spectral margin.
+ *
+ * Calibration also measures how long the click *rings* in the
+ * student's room (see measureClickDecay): each prompted click is
+ * recorded in isolation and its energy followed until it falls
+ * back to the room's noise floor. The template carries that decay
+ * so the monitoring session can discard a guarded interval around
+ * every toggle — [onset − pre-guard, onset + decay] — and neither
+ * the click nor its echo reaches the kept recording.
  */
 
 /** Spectral split for the high-band energy fraction. */
@@ -41,6 +49,124 @@ export const FEATURE_PRE_PEAK_SAMPLES = 128;
 const FFT_SIZE = 1024;
 const MIN_EVENT_SEPARATION_SEC = 0.15;
 const SPEECH_GUARD_SEC = 0.3; // ignore the speech capture's first 300 ms
+
+// ---------------------------------------------------------------------------
+// Click decay (room ring) measurement
+// ---------------------------------------------------------------------------
+
+/** Longest decay the measurement will report (seconds). */
+export const DECAY_MEASURE_MAX_SEC = 1.5;
+/** Safety margin applied to the measured decay for the guard. */
+export const DECAY_MARGIN_FACTOR = 1.25;
+/** Fixed addition to the guarded decay (milliseconds). */
+export const DECAY_MARGIN_MS = 25;
+/** Cap on the guarded decay stored in a template (milliseconds). */
+export const DECAY_GUARD_CAP_MS = 1500;
+
+export interface ClickDecayMeasurement {
+  /** Seconds from the click's peak until its energy settles. */
+  decaySec: number;
+  /** The room's noise floor (RMS of a 5 ms bin) in this capture. */
+  noiseFloorRms: number;
+  /** RMS of the loudest 5 ms bin at the click. */
+  peakBinRms: number;
+}
+
+/**
+ * How long a click rings in this room: the time from the click's
+ * peak until the signal's 5 ms-bin RMS falls to the room's noise
+ * floor — below max(2 × noise floor, 1% of the click's peak bin)
+ * and stays there for 3 consecutive bins (15 ms). The noise floor
+ * is the median bin RMS of the same capture, excluding the click's
+ * own neighbourhood, so a quiet room and a noisy room are each
+ * measured against themselves. `stopIdx` (a following click's
+ * onset) bounds the walk: one click's decay is never credited with
+ * another click's energy. If the energy has not settled by the
+ * bound (or by DECAY_MEASURE_MAX_SEC), the bound is reported —
+ * the conservative answer.
+ */
+export function measureClickDecay(
+  pcm: Float32Array,
+  sampleRate: number,
+  peakIdx: number,
+  options?: { maxSec?: number; stopIdx?: number },
+): ClickDecayMeasurement {
+  const safeRate = Math.max(8000, Number.isFinite(sampleRate) ? sampleRate : 48000);
+  const maxSec = Math.min(
+    DECAY_MEASURE_MAX_SEC,
+    Math.max(0.05, options?.maxSec ?? DECAY_MEASURE_MAX_SEC),
+  );
+  const binSamples = Math.max(1, Math.round(safeRate * 0.005));
+  const binCount = Math.floor(pcm.length / binSamples);
+  const binRms = new Float64Array(binCount);
+  for (let b = 0; b < binCount; b++) {
+    let sumSq = 0;
+    const base = b * binSamples;
+    for (let i = 0; i < binSamples; i++) {
+      const v = pcm[base + i];
+      if (Number.isFinite(v)) sumSq += v * v;
+    }
+    binRms[b] = Math.sqrt(sumSq / binSamples);
+  }
+  const peakBin = Math.min(binCount - 1, Math.max(0, Math.floor(peakIdx / binSamples)));
+  let peakBinRms = 0;
+  for (let b = Math.max(0, peakBin - 1); b <= Math.min(binCount - 1, peakBin + 2); b++) {
+    if (binRms[b] > peakBinRms) peakBinRms = binRms[b];
+  }
+  // Noise floor: median bin RMS outside the click's neighbourhood
+  // [peak − 150 ms, peak + maxSec]. Fall back to the whole capture
+  // when too little is left outside.
+  const loBin = Math.max(0, Math.floor((peakIdx - 0.15 * safeRate) / binSamples));
+  const hiBin = Math.min(
+    binCount,
+    Math.ceil((peakIdx + maxSec * safeRate) / binSamples),
+  );
+  const outside: number[] = [];
+  for (let b = 0; b < binCount; b++) {
+    if (b < loBin || b >= hiBin) outside.push(binRms[b]);
+  }
+  const noiseFloorRms =
+    outside.length >= 10
+      ? median(outside)
+      : median([...binRms]);
+
+  const threshold = Math.max(noiseFloorRms * 2, peakBinRms * 0.01);
+  const stopSample = Math.min(
+    pcm.length,
+    peakIdx + Math.round(maxSec * safeRate),
+    options?.stopIdx !== undefined && options.stopIdx > peakIdx
+      ? options.stopIdx
+      : Infinity,
+  );
+  const stopBin = Math.min(binCount, Math.ceil(stopSample / binSamples));
+  let settleBin = stopBin;
+  let belowRun = 0;
+  for (let b = peakBin; b < stopBin; b++) {
+    if (binRms[b] < threshold) {
+      belowRun += 1;
+      if (belowRun >= 3) {
+        settleBin = b - 2;
+        break;
+      }
+    } else {
+      belowRun = 0;
+    }
+  }
+  const decaySec = Math.max(0, (settleBin * binSamples - peakIdx) / safeRate);
+  return { decaySec, noiseFloorRms, peakBinRms };
+}
+
+/** True when a template carries a measured decay (version 2+). */
+export function templateHasDecay(
+  template: ClickTemplate | null | undefined,
+): boolean {
+  return (
+    !!template &&
+    template.version >= 2 &&
+    Number.isFinite(template.decayMs) &&
+    template.decayMs > 0
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Small numeric helpers
@@ -199,7 +325,50 @@ export function computeFeatures(
   const highBandFraction = total > 1e-12 ? high / total : 0;
   const centroidHz = total > 1e-12 ? weighted / total : 0;
 
-  return { peak, rms, crestFactor, durationSec, highBandFraction, centroidHz };
+  // The feature window is far too short to judge sustain (it ends
+  // ~20 ms after the peak); callers with a longer buffer fill this
+  // in via computeSustainRatio. 0 = "not measurable here".
+  return {
+    peak,
+    rms,
+    crestFactor,
+    durationSec,
+    highBandFraction,
+    centroidHz,
+    sustainRatio: 0,
+  };
+}
+
+/**
+ * Sustain ratio at a peak in a longer buffer: RMS 40–90 ms after
+ * the peak over RMS around the peak (−5 ms to +20 ms). A click —
+ * even one ringing in an echoing room — has decayed well below its
+ * body by 40–90 ms; speech, rustle and noise are still sounding.
+ * Returns 0 when the buffer does not extend 90 ms past the peak
+ * (sustain cannot be shown either way).
+ */
+export function computeSustainRatio(
+  pcm: Float32Array,
+  sampleRate: number,
+  peakIdx: number,
+): number {
+  const safeRate = Math.max(8000, Number.isFinite(sampleRate) ? sampleRate : 48000);
+  const bodyStart = Math.max(0, peakIdx - Math.round(0.005 * safeRate));
+  const bodyEnd = Math.min(pcm.length, peakIdx + Math.round(0.02 * safeRate));
+  const lateStart = peakIdx + Math.round(0.04 * safeRate);
+  const lateEnd = peakIdx + Math.round(0.09 * safeRate);
+  if (lateEnd > pcm.length || bodyEnd <= bodyStart) return 0;
+  const rmsOf = (from: number, to: number): number => {
+    let sumSq = 0;
+    for (let i = from; i < to; i++) {
+      const v = pcm[i];
+      if (Number.isFinite(v)) sumSq += v * v;
+    }
+    return Math.sqrt(sumSq / Math.max(1, to - from));
+  };
+  const body = rmsOf(bodyStart, bodyEnd);
+  if (body < 1e-6) return 0;
+  return Math.min(1.5, rmsOf(lateStart, lateEnd) / body);
 }
 
 /**
@@ -218,7 +387,9 @@ export function extractFeaturesAt(
     const idx = start + i;
     window[i] = idx >= 0 && idx < pcm.length ? pcm[idx] : 0;
   }
-  return computeFeatures(window, peakIdx - start, sampleRate);
+  const features = computeFeatures(window, peakIdx - start, sampleRate);
+  features.sustainRatio = computeSustainRatio(pcm, sampleRate, peakIdx);
+  return features;
 }
 
 // ---------------------------------------------------------------------------
@@ -388,6 +559,25 @@ export function matchClickTemplate(
       `duration ${(features.durationSec * 1000).toFixed(0)} ms above template ceiling ${(durationMax * 1000).toFixed(0)} ms (sustained, not a click)`,
     );
   }
+  // Sustain: a candidate that is still sounding 40–90 ms after its
+  // peak is not a click, whatever its spectrum. This is the axis a
+  // sustained sound's onset candidate (the only one it can produce
+  // — the detector re-arms only after quiet) fails on.
+  if (
+    Number.isFinite(features.sustainRatio) &&
+    features.sustainRatio > 0 &&
+    Number.isFinite(template.sustainMaxRatio)
+  ) {
+    const sustainMax = Math.min(
+      0.95,
+      template.sustainMaxRatio * Math.sqrt(scale),
+    );
+    if (features.sustainRatio > sustainMax) {
+      reasons.push(
+        `sustain ratio ${features.sustainRatio.toFixed(2)} above template ceiling ${sustainMax.toFixed(2)} (still sounding after the peak: sustained, not a click)`,
+      );
+    }
+  }
   return { match: reasons.length === 0, reasons };
 }
 
@@ -398,6 +588,14 @@ export function matchClickTemplate(
 export interface TemplateBuildResult {
   template: ClickTemplate | null;
   clickFeatures: ClickFeatures[];
+  /** Per-click measured decay (seconds), parallel to clickFeatures. */
+  clickDecaysSec: number[];
+  /**
+   * Sounds that were recorded but NOT used: captures whose sound
+   * failed the click shape gate, and heard clicks excluded by the
+   * consistency cluster. Disclosed to the student in the verdict.
+   */
+  excludedCount: number;
   speechFeatures: ClickFeatures[];
   /** True only when a template exists AND the speech sample cannot trip it. */
   separationOk: boolean;
@@ -410,24 +608,146 @@ export interface TemplateBuildResult {
 
 const MIN_CLICKS = 4;
 
+/** One prompted click's capture: the PCM of a single-click window. */
+export interface ClickCapturePcm {
+  pcm: Float32Array;
+  sampleRate: number;
+}
+
+/**
+ * The capture-time shape gate: the highest sustain ratio a
+ * prompted capture may have and still count as a click. A
+ * sustained sound — a rustle, a cough, speech — is still sounding
+ * 40–90 ms after its peak and fails here, at capture time, so the
+ * calibration re-prompts instead of storing it as a click.
+ */
+export const CAPTURE_SUSTAIN_MAX = 0.8;
+
+export interface PromptClickAnalysis {
+  /** A click-like sound was heard: an event that passes the shape gate. */
+  heard: boolean;
+  /** Any transient event was found (used for exclusion disclosure). */
+  hadEvent: boolean;
+  features: ClickFeatures | null;
+  decaySec: number;
+}
+
+/**
+ * Analyses one prompted click's capture: its first transient event
+ * is the candidate click. (The event finder merges a physical
+ * double snap within 150 ms.) The decay walk is bounded by the
+ * next FULL-STRENGTH event, if any — the finder also reports the
+ * click's own echo tail as weak later events, and those are the
+ * ring being measured, not a bound on it. The candidate counts as
+ * a click only if it is transient-shaped: crest, duration, level —
+ * and NOT sustained (the sustain gate above).
+ */
+export function analysePromptCapture(
+  capture: ClickCapturePcm,
+): PromptClickAnalysis {
+  const rate = Math.max(
+    8000,
+    Number.isFinite(capture.sampleRate) ? capture.sampleRate : 48000,
+  );
+  const events = findTransientEvents(capture.pcm, rate);
+  if (events.length === 0) {
+    return { heard: false, hadEvent: false, features: null, decaySec: 0 };
+  }
+  const peakIdx = events[0];
+  const features = extractFeaturesAt(capture.pcm, rate, peakIdx);
+  let stopIdx: number | undefined;
+  for (const idx of events.slice(1)) {
+    const later = extractFeaturesAt(capture.pcm, rate, idx);
+    if (later.peak >= features.peak * 0.5) {
+      stopIdx = idx;
+      break;
+    }
+  }
+  const decaySec = measureClickDecay(capture.pcm, rate, peakIdx, {
+    stopIdx,
+  }).decaySec;
+  const heard =
+    features.crestFactor >= 3 &&
+    features.durationSec <= 0.12 &&
+    features.peak >= 0.02 &&
+    features.sustainRatio <= CAPTURE_SUSTAIN_MAX;
+  return { heard, hadEvent: true, features, decaySec };
+}
+
+interface ClickPair {
+  features: ClickFeatures;
+  decaySec: number;
+}
+
+function pairMedians(pairs: ClickPair[]): {
+  peak: number;
+  highBandFraction: number;
+  centroidHz: number;
+  durationSec: number;
+  decaySec: number;
+} {
+  return {
+    peak: median(pairs.map((p) => p.features.peak)),
+    highBandFraction: median(pairs.map((p) => p.features.highBandFraction)),
+    centroidHz: median(pairs.map((p) => p.features.centroidHz)),
+    durationSec: median(pairs.map((p) => p.features.durationSec)),
+    decaySec: median(pairs.map((p) => p.decaySec)),
+  };
+}
+
+/**
+ * The consistency cluster: the clicks admitted to the template
+ * must be mutually consistent as ONE clicker's clicks — level,
+ * spectrum, duration and decay all near the group's medians. A
+ * sound that is not the clicker (a rustle that slipped the shape
+ * gate, a tap, a much softer click) sits outside the dominant
+ * cluster on at least one axis and is excluded. One refinement
+ * pass: medians are recomputed from the survivors and the full set
+ * is re-tested against them.
+ */
+function dominantClickCluster(pairs: ClickPair[]): ClickPair[] {
+  if (pairs.length === 0) return [];
+  const consistentWith = (
+    p: ClickPair,
+    med: ReturnType<typeof pairMedians>,
+  ): boolean =>
+    p.features.peak >= med.peak * 0.45 &&
+    p.features.peak <= med.peak * 2.2 &&
+    p.features.highBandFraction >= med.highBandFraction - 0.18 &&
+    p.features.centroidHz >= med.centroidHz * 0.55 &&
+    p.features.centroidHz <= med.centroidHz * 1.8 &&
+    p.features.durationSec <=
+      Math.max(med.durationSec * 3, med.durationSec + 0.03) &&
+    p.decaySec <= Math.max(med.decaySec * 2, med.decaySec + 0.25) &&
+    p.decaySec >= med.decaySec * 0.25;
+  let cluster = pairs.filter((p) => consistentWith(p, pairMedians(pairs)));
+  if (cluster.length > 0 && cluster.length < pairs.length) {
+    const refined = pairs.filter((p) => consistentWith(p, pairMedians(cluster)));
+    if (refined.length >= cluster.length) cluster = refined;
+  }
+  return cluster;
+}
+
 export function buildClickTemplate(
-  clickPcm: Float32Array,
-  sampleRate: number,
+  clickCaptures: ClickCapturePcm[],
   speechPcm: Float32Array | null,
 ): TemplateBuildResult {
-  const safeRate = Math.max(8000, Number.isFinite(sampleRate) ? sampleRate : 48000);
+  const safeRate = Math.max(
+    8000,
+    Number.isFinite(clickCaptures[0]?.sampleRate)
+      ? (clickCaptures[0]?.sampleRate as number)
+      : 48000,
+  );
 
-  const clickEvents = findTransientEvents(clickPcm, safeRate);
-  const clickFeatures = clickEvents.map((idx) =>
-    extractFeaturesAt(clickPcm, safeRate, idx),
-  );
-  // A physical clicker click is sometimes a double snap; the finder
-  // already merges within 150 ms. Keep events that are transient-like
-  // enough to be clicks at all, so a stray cough in the click capture
-  // cannot poison the template.
-  const usable = clickFeatures.filter(
-    (f) => f.crestFactor >= 3 && f.durationSec <= 0.12 && f.peak >= 0.02,
-  );
+  const analyses = clickCaptures.map(analysePromptCapture);
+  const soundedCaptures = analyses.filter((a) => a.hadEvent).length;
+  const heardPairs: ClickPair[] = analyses
+    .filter((a) => a.heard && a.features)
+    .map((a) => ({ features: a.features as ClickFeatures, decaySec: a.decaySec }));
+  const usablePairs = dominantClickCluster(heardPairs);
+  const usable = usablePairs.map((p) => p.features);
+  const usableDecays = usablePairs.map((p) => p.decaySec);
+  const excludedCount = Math.max(0, soundedCaptures - usable.length);
 
   const speechEvents =
     speechPcm && speechPcm.length > 0
@@ -449,6 +769,8 @@ export function buildClickTemplate(
   const base: TemplateBuildResult = {
     template: null,
     clickFeatures: usable,
+    clickDecaysSec: usableDecays,
+    excludedCount,
     speechFeatures,
     separationOk: false,
     separationMessage: '',
@@ -459,8 +781,13 @@ export function buildClickTemplate(
 
   if (usable.length < MIN_CLICKS) {
     base.separationMessage =
-      `Only ${usable.length} clear click(s) were heard; ${MIN_CLICKS} are needed. ` +
-      'Hold the clicker at its normal distance and click firmly, once per second, while the capture listens.';
+      excludedCount > 0
+        ? `Only ${usable.length} of the sounds recorded were consistent clicks of one clicker; ` +
+          `${MIN_CLICKS} are needed. ${excludedCount} sound(s) were not used — they did not match ` +
+          'your other clicks. Click firmly with the same clicker, once, each time ClickRec asks, ' +
+          'and keep other sounds — rustling, tapping, speech — out of the click step.'
+        : `Only ${usable.length} clear click(s) were heard; ${MIN_CLICKS} are needed. ` +
+          'Hold the clicker at its normal distance and click firmly, once, each time ClickRec asks.';
     return base;
   }
 
@@ -477,8 +804,25 @@ export function buildClickTemplate(
   const crestMedian = median(crests);
   const durationMedian = median(durations);
 
+  // Decay: the guard must cover the LONGEST ring heard in this
+  // room (a robust high statistic over the calibration clicks —
+  // the maximum), plus a safety margin, capped.
+  const decayMeasuredMs = Math.round(
+    Math.max(0, ...usableDecays) * 1000,
+  );
+  const decayMs = Math.min(
+    DECAY_GUARD_CAP_MS,
+    Math.ceil(decayMeasuredMs * DECAY_MARGIN_FACTOR) + DECAY_MARGIN_MS,
+  );
+  // Sustain ceiling: the clicks' own worst sustain ratio, widened.
+  const sustainMaxRatio = clamp(
+    Math.max(0, ...usable.map((f) => f.sustainRatio)) * 1.35 + 0.08,
+    0.4,
+    0.85,
+  );
+
   const template: ClickTemplate = {
-    version: 1,
+    version: 2,
     clickCount: usable.length,
     peakMedian,
     peakFloor: Math.max(0.02, peakMedian * 0.45),
@@ -495,6 +839,9 @@ export function buildClickTemplate(
     crestMin: Math.max(3.5, crestMedian * 0.45),
     durationMedianSec: durationMedian,
     durationMaxSec: clamp(Math.max(0.03, durationMedian * 3), 0.03, 0.09),
+    decayMeasuredMs,
+    decayMs,
+    sustainMaxRatio,
   };
   base.template = template;
 
@@ -558,6 +905,11 @@ export function buildClickTemplate(
   base.separationOk = true;
   base.separationMessage =
     `Calibration accepted: ${usable.length} clicks recorded; your speech sample ` +
-    `(${speechFeatures.length} loud sound(s), peak ${speechPeakMax.toFixed(2)}) cannot match the click template.`;
+    `(${speechFeatures.length} loud sound(s), peak ${speechPeakMax.toFixed(2)}) cannot match the click template. ` +
+    `Your click rings for about ${decayMeasuredMs} ms in this room; while monitoring, that much ` +
+    `sound after every click is discarded, so the click and its echo never reach your recording.` +
+    (excludedCount > 0
+      ? ` ${excludedCount} sound(s) were not used — they did not match your other clicks.`
+      : '');
   return base;
 }

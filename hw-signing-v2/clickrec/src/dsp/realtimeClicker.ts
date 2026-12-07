@@ -6,7 +6,11 @@ import type {
   RealtimeClickerConfig,
 } from '../types/clickrec';
 import { ButterworthHighPass4th } from './butterworth';
-import { computeFeatures, matchClickTemplate } from './clickTemplate';
+import {
+  computeFeatures,
+  computeSustainRatio,
+  matchClickTemplate,
+} from './clickTemplate';
 
 export const ENVELOPE_BIN_DURATION_SEC = 0.005;
 export const DOUBLE_SNAP_REFRACTORY_SEC = 0.225;
@@ -21,14 +25,25 @@ const EPS = 1e-6;
 const REFRACTORY_EPS_SEC = 1e-9;
 
 // Template-match path (active once calibration has supplied a
-// template): candidates are generated loosely and decided 20 ms
+// template): candidates are generated loosely and decided ~110 ms
 // later, once enough of the transient has been captured to extract
-// its features, by matchClickTemplate. The raw ring holds ~170 ms at
-// 48 kHz — comfortably more than a click plus its forward window.
+// its features — including the sustain axis, which needs the
+// 40–90 ms post-peak window — by matchClickTemplate. The raw ring
+// holds ~170 ms at 48 kHz — comfortably more than a click plus its
+// forward window. Span boundaries are computed from the click's
+// onset time and the session's guard intervals, so the decision
+// latency does not move any boundary.
+// Candidate generation is ONSET-GATED: it re-arms only after the
+// signal has sat below half the template's click floor for
+// REARM_QUIET_BINS consecutive bins (~30 ms of quiet). A sustained
+// sound can therefore produce at most ONE candidate — its onset —
+// and that candidate then fails the sustain axis; the middle of a
+// long noise burst can never generate fresh candidates.
 const RAW_RING_SIZE = 8192;
 const CANDIDATE_REFRACTORY_SEC = 0.09;
 const CANDIDATE_MIN_CREST = 3;
-const FEATURE_DELAY_SEC = 0.02;
+const FEATURE_DELAY_SEC = 0.11;
+const REARM_QUIET_BINS = 6;
 const FEATURE_WINDOW_BACK_SAMPLES = 1200;
 const FEATURE_WINDOW_LENGTH = 1536;
 
@@ -113,6 +128,12 @@ export class RealtimeClickerDetector {
   private templateTolerance: number;
   private readonly rawRing = new Float32Array(RAW_RING_SIZE);
   private pendingCandidate: PendingCandidate | null = null;
+  // Onset gating for the template path: candidates may only be
+  // generated while armed, and the detector arms only after
+  // REARM_QUIET_BINS consecutive quiet bins. Generating a candidate
+  // disarms until the signal falls quiet again.
+  private candidateArmed = false;
+  private quietBinCount = 0;
   private lastCandidateTimeSec = -Infinity;
 
   private lastTelemetry: ClickerTelemetry;
@@ -232,6 +253,12 @@ export class RealtimeClickerDetector {
       }
     }
     const features = computeFeatures(window, peakOffset, this.sampleRate);
+    // Sustain axis: the feature window ends ~20 ms after the peak,
+    // too early to judge sustain, so measure it from the raw ring
+    // over the longer span around the candidate's peak sample.
+    features.sustainRatio = this.sustainRatioAtPeak(
+      startSample + peakOffset,
+    );
     const verdict = matchClickTemplate(
       features,
       this.template,
@@ -246,6 +273,31 @@ export class RealtimeClickerDetector {
         localRms: pending.localRms,
       });
     }
+  }
+
+  /**
+   * Sustain ratio around an absolute peak sample index, read from
+   * the raw ring: assembles the span [peak − 30 ms, peak + 115 ms]
+   * and defers to computeSustainRatio. The candidate deadline
+   * (FEATURE_DELAY_SEC past the onset) guarantees the forward part
+   * is already in the ring.
+   */
+  private sustainRatioAtPeak(peakSampleIdx: number): number {
+    const back = Math.round(0.03 * this.sampleRate);
+    const length = Math.round(0.145 * this.sampleRate);
+    const startSample = peakSampleIdx - back;
+    const snapshot = new Float32Array(length);
+    for (let i = 0; i < length; i++) {
+      const sampleIdx = startSample + i;
+      if (
+        sampleIdx >= 0 &&
+        sampleIdx < this.totalSamples &&
+        sampleIdx >= this.totalSamples - RAW_RING_SIZE
+      ) {
+        snapshot[i] = this.rawRing[sampleIdx % RAW_RING_SIZE];
+      }
+    }
+    return computeSustainRatio(snapshot, this.sampleRate, back);
   }
 
   muteForSec(durationSec: number): void {
@@ -294,6 +346,8 @@ export class RealtimeClickerDetector {
     this.muteUntilSec = -Infinity;
     this.rawRing.fill(0);
     this.pendingCandidate = null;
+    this.candidateArmed = false;
+    this.quietBinCount = 0;
     this.lastCandidateTimeSec = -Infinity;
     this.lastTelemetry = {
       peak: 0,
@@ -412,11 +466,24 @@ export class RealtimeClickerDetector {
         this.lastTelemetry.muted = isMuted;
 
         if (this.template) {
+          // Onset gating (re-arm): the detector arms only after
+          // ~30 ms of quiet below half the click floor. Inside a
+          // sustained sound there is no such quiet, so the sound
+          // yields at most its onset as a candidate.
+          if (binPeak < this.template.peakFloor * 0.5) {
+            this.quietBinCount++;
+            if (this.quietBinCount >= REARM_QUIET_BINS) {
+              this.candidateArmed = true;
+            }
+          } else {
+            this.quietBinCount = 0;
+          }
           // Template path: loose candidate generation (the template
-          // match, applied ~20 ms later in evaluatePendingCandidate,
+          // match, applied ~110 ms later in evaluatePendingCandidate,
           // is the criterion — not this crest/level pre-filter).
           if (
             !isMuted &&
+            this.candidateArmed &&
             this.ringCount >= MIN_WARMUP_BINS &&
             !this.pendingCandidate &&
             binPeak > this.template.peakFloor * 0.8 &&
@@ -424,6 +491,8 @@ export class RealtimeClickerDetector {
             binTimeSec - this.lastCandidateTimeSec >
               CANDIDATE_REFRACTORY_SEC + REFRACTORY_EPS_SEC
           ) {
+            this.candidateArmed = false;
+            this.quietBinCount = 0;
             this.lastCandidateTimeSec = binTimeSec;
             this.pendingCandidate = {
               timeSec: binTimeSec,

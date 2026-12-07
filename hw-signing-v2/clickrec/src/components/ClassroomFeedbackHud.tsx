@@ -22,6 +22,12 @@ export function formatElapsedMmSs(elapsedMs: number): string {
  * distinct teal LISTENING state before the first click — nothing is
  * being recorded yet, and it must not be confusable with PAUSED.
  * The clock shows recorded time only; pauses do not advance it.
+ *
+ * Layering contract: every layer here is pointer-events-none and
+ * purely visual. The PAUSED word sits in the window's upper band,
+ * not over the page's middle where the panels live, and the
+ * monitoring controls (RecordingPanel) stack ABOVE these layers —
+ * Stop Monitoring stays visible and clickable in every phase.
  */
 export function ClassroomFeedbackHud({ phase, elapsedMs }: ClassroomFeedbackHudProps) {
   if (phase === 'idle') return null;
@@ -42,7 +48,7 @@ export function ClassroomFeedbackHud({ phase, elapsedMs }: ClassroomFeedbackHudP
       />
       {paused && (
         <div
-          className="pointer-events-none fixed inset-0 z-[61] flex items-center justify-center"
+          className="pointer-events-none fixed inset-x-0 top-0 z-[61] flex items-start justify-center pt-[8vh]"
           aria-hidden="true"
         >
           <span className="rec-hud-paused-word" data-testid="hud-paused-word">

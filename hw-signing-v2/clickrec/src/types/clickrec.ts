@@ -72,6 +72,14 @@ export interface ClickFeatures {
   highBandFraction: number;
   /** Spectral centroid, Hz. */
   centroidHz: number;
+  /**
+   * Sustain ratio: RMS 40–90 ms after the peak divided by RMS
+   * around the peak. A click (even an echoing one) has largely
+   * decayed by then (≈ 0–0.5); a sustained sound — speech, rustle,
+   * noise — is still going (≈ 1). Computed over a longer look than
+   * the feature window; 0 when the buffer cannot show it.
+   */
+  sustainRatio: number;
 }
 
 /**
@@ -81,7 +89,7 @@ export interface ClickFeatures {
  * + shape, not the old level/crest-only trigger.
  */
 export interface ClickTemplate {
-  version: 1;
+  version: 2;
   clickCount: number;
   peakMedian: number;
   peakFloor: number;
@@ -94,6 +102,30 @@ export interface ClickTemplate {
   crestMin: number;
   durationMedianSec: number;
   durationMaxSec: number;
+  /**
+   * The click's measured ring time in the calibration room: how
+   * long after onset the loudest calibration click's energy took
+   * to fall back to the room's noise floor (milliseconds).
+   * Version-1 templates (built before decay was measured) have no
+   * such figure; they are not accepted for monitoring — the
+   * student recalibrates so the decay can be measured.
+   */
+  decayMeasuredMs: number;
+  /**
+   * The guard applied after every click onset in a monitored
+   * session: kept spans resume only once onset + decayMs has
+   * passed, so the click and its echo sit entirely in discarded
+   * media. decayMeasuredMs with a safety margin, capped.
+   */
+  decayMs: number;
+  /**
+   * The highest sustain ratio a candidate may have and still
+   * match: built from the calibration clicks' own sustain ratios
+   * (their max, widened, floored and capped). A sustained sound's
+   * onset — the only candidate a sustained sound can produce, as
+   * the detector re-arms only after quiet — fails this axis.
+   */
+  sustainMaxRatio: number;
 }
 
 /** What the two-step (clicks + speech) calibration produces. */

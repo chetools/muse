@@ -141,7 +141,7 @@ class ClickerProcessor extends AudioWorkletProcessor {
         break;
       case 'start-calibration': {
         const rawMs = Number.isFinite(msg.durationMs) ? msg.durationMs : 3000;
-        const clampedMs = Math.max(250, Math.min(15000, rawMs));
+        const clampedMs = Math.max(250, Math.min(20000, rawMs));
         const totalSamples = Math.max(
           128,
           Math.round((clampedMs / 1000) * sampleRate),

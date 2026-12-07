@@ -389,7 +389,7 @@ export class AudioEngine {
     this.cancelPendingCalibration('Calibration superseded by a new request');
 
     const safeDurationMs = Number.isFinite(durationMs)
-      ? Math.max(250, Math.min(15000, Math.round(durationMs)))
+      ? Math.max(250, Math.min(20000, Math.round(durationMs)))
       : 3000;
     const requestId = ++this.calibrationRequestSeq;
 
