@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice-command detector test</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="state-overlay" aria-live="polite">PAUSED</div>
+
+<main class="controls">
+  <h1>Voice-command detector test</h1>
+  <p class="lead">Say “start recording” or “stop recording”. The page listens,
+  locates the phrase in a short in-memory audio buffer, and logs where a
+  recorder would cut so the phrase itself is left out. Nothing is recorded
+  to a file.</p>
+
+  <p id="engine-status">Recognition engine: checking…</p>
+  <p class="disclosure">In Chrome the Web Speech recognition engine sends
+  audio to Google's speech service. It is used here as a test trigger only.
+  The audio buffer, onset location and cut calculation on this page are
+  local and do not depend on that engine.</p>
+
+  <section class="row">
+    <button id="start-devices" type="button">Start microphone and camera</button>
+    <button id="stop-devices" type="button">Stop microphone and camera</button>
+    <button id="start-listening" type="button">Start listening</button>
+    <button id="stop-listening" type="button">Stop listening</button>
+  </section>
+
+  <video id="preview" autoplay muted playsinline></video>
+  <p id="media-status">Microphone and camera are off.</p>
+  <p id="frame-status">Video frames: no frames yet. Frame rate: —</p>
+
+  <section>
+    <h2>Trials</h2>
+    <p id="trial-status">Trials not started. Free listening works before and after trials.</p>
+    <p id="trial-prompt"></p>
+    <p id="trial-counts">Detections: 0 · Misses: 0 · False alarms: 0</p>
+    <div class="row">
+      <button id="start-trials" type="button">Start trials</button>
+      <button id="trial-advance" type="button">Mark missed / passage done</button>
+    </div>
+    <p>Trials prompt, in order: five times “start recording”, five times
+    “stop recording”, then a passage to read aloud:</p>
+    <blockquote id="false-alarm-passage">In this lecture we start the recording
+    of the overhead as an example, and later we stop the recording of the
+    overhead as well. As the instructions put it, “start recording” is the
+    phrase a student might quote when describing the system, even though no
+    one here is giving that instruction now.</blockquote>
+  </section>
+
+  <section>
+    <h2>Feed a transcript by hand</h2>
+    <div class="row">
+      <input id="simulate-input" type="text" size="32" placeholder="start recording">
+      <button id="simulate-btn" type="button">Feed transcript</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Results log</h2>
+    <div class="row">
+      <button id="download-log" type="button">Download results log (JSON)</button>
+      <button id="clear-log" type="button">Clear log</button>
+    </div>
+    <ol id="log"></ol>
+  </section>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
