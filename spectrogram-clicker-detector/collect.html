@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Clicker Detector — Record samples for analysis</title>
+<style>
+  :root{
+    --bg:#f2f1ec; --panel:#ffffff; --panel2:#e9e7e0; --ink:#17191d; --ink2:#565b63;
+    --line:#d8d5cc; --amber:#b45309; --amber-bright:#f59e0b; --teal:#0f766e;
+    --red:#b91c1c; --green:#15803d;
+    --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0b0d10; --panel:#14171c; --panel2:#1b1f26; --ink:#e9ebee; --ink2:#9aa1ab;
+      --line:#262b33; --amber:#f5a623; --amber-bright:#fbbf24; --teal:#2dd4bf; --red:#f87171; --green:#4ade80; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45}
+  button{font-family:var(--sans);font-size:14px;font-weight:600;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;padding:8px 14px;cursor:pointer;min-height:36px}
+  button:hover{border-color:var(--ink2)}
+  button.primary{background:var(--amber);border-color:var(--amber);color:#fff}
+  @media (prefers-color-scheme: dark){ button.primary{color:#161006} }
+  button.rec{background:var(--red);border-color:var(--red);color:#fff}
+  button:disabled{opacity:.45;cursor:default}
+  .wrap{max-width:920px;margin:0 auto;padding:14px 14px 40px}
+  h1{font-size:26px;margin:4px 0 6px;line-height:1.2}
+  .intro{color:var(--ink2);margin:0 0 14px;max-width:72ch}
+  .status{font-family:var(--mono);font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 14px;margin-bottom:12px;white-space:pre-wrap;word-break:break-word}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--red);display:inline-block;margin-right:6px;vertical-align:1px;flex:none}
+  .dot.on{background:var(--green)}
+  .dot.recording{background:var(--red);animation:pulse 1s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  @media (max-width:700px){ .grid{grid-template-columns:minmax(0,1fr)} }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+  .card h2{font-size:16px;margin:0 0 6px}
+  .card .script{color:var(--ink2);margin:0 0 12px}
+  .ctl-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .elapsed{font-family:var(--mono);font-size:14px;color:var(--ink2);min-width:52px}
+  .rec-note{font-size:13px;font-weight:700;color:var(--red);display:none}
+  .rec-note.show{display:inline}
+  .mic-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .takes{margin-top:16px}
+  .takes h2{font-size:17px;margin:0 0 8px}
+  .take{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--panel)}
+  .take .meta{font-family:var(--mono);font-size:12.5px;color:var(--ink2);margin-bottom:4px;word-break:break-word}
+  .take .name{font-weight:600;font-size:14.5px}
+  .take audio{width:100%;margin:8px 0 4px;display:block}
+  .take .ctl-row{margin-top:6px}
+  .take .ctl-row button{font-size:13px;padding:6px 10px;min-height:32px}
+  .empty{color:var(--ink2);font-size:14px}
+  .local-note{font-size:13px;color:var(--ink2);margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Record clicker samples for analysis</h1>
+  <p class="intro">Record the four kinds of sample below, download the takes, and send the files back. Each take is analysed offline against the detector, to find why talking is being mistaken for clicks.</p>
+
+  <div class="mic-row">
+    <button id="micBtn" type="button" class="primary">Enable microphone</button>
+    <span id="micHint" class="elapsed">Microphone is off. No recording is possible until it is enabled.</span>
+  </div>
+  <div class="status"><span><span class="dot" id="micDot"></span><span id="micState">Microphone off</span></span><span id="micInfo">Sample rate and processing settings will appear here once the microphone is on.</span></div>
+
+  <div class="grid" id="cards"></div>
+
+  <div class="takes">
+    <h2>Takes</h2>
+    <p class="empty" id="noTakes">No takes yet. Record one above and it will appear here.</p>
+    <div id="takeList"></div>
+    <div class="ctl-row" style="margin-top:12px">
+      <button id="dlAllBtn" type="button" disabled>Download all takes</button>
+    </div>
+  </div>
+
+  <p class="local-note">Recording happens locally in your browser only. Nothing is uploaded anywhere by this page — a take leaves your machine only when you download it and send the file yourself.</p>
+</div>
+
+<script>
+'use strict';
+function $(id){ return document.getElementById(id); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function downloadBlob(name, blob){ var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400); }
+
+/* ---------- WAV encoding (same encoder as the detector page) ---------- */
+function encodeWav(samples, fs){
+  var n=samples.length, buf=new ArrayBuffer(44+n*2), dv=new DataView(buf);
+  function ws(off,s){ for(var i=0;i<s.length;i++) dv.setUint8(off+i, s.charCodeAt(i)); }
+  ws(0,'RIFF'); dv.setUint32(4, 36+n*2, true); ws(8,'WAVE'); ws(12,'fmt ');
+  dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,fs,true); dv.setUint32(28,fs*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+  ws(36,'data'); dv.setUint32(40,n*2,true);
+  for(var i=0;i<n;i++){ var v=clamp(samples[i],-1,1); dv.setInt16(44+i*2, v<0?Math.round(v*32768):Math.round(v*32767), true); }
+  return new Blob([buf], {type:'audio/wav'});
+}
+
+/* ---------- categories ---------- */
+var CATEGORIES = [
+  { slug:'voice-only',    label:'Voice only',
+    script:'Talk continuously for about 10 seconds — count aloud and speak normally. Do not use the clicker.' },
+  { slug:'clicker-only',  label:'Clicker only',
+    script:'In a quiet room, press the clicker 5 times, about one press per second.' },
+  { slug:'voice-clicker', label:'Voice and clicker',
+    script:'Talk continuously for about 10 seconds, and press the clicker 5 times while you are talking.' },
+  { slug:'other-sounds',  label:'Other sounds',
+    script:'Make any other sounds that have fooled the detector — pen clicks, claps, keys, desk knocks — for about 10 seconds.' }
+];
+
+/* ---------- state ---------- */
+var mic = { stream:null, ctx:null, fs:0, ready:false };
+var rec = { active:false, cat:null, chunks:[], count:0, startedAt:0, timer:null };
+var takes = [];            /* { id, slug, label, n, durationSec, fs, blob, url, filename } */
+var counters = {};         /* per-category take counter */
+var takeSeq = 0;
+
+/* ---------- build category cards ---------- */
+var cardsEl = $('cards');
+CATEGORIES.forEach(function(cat){
+  counters[cat.slug] = 0;
+  var card = document.createElement('section');
+  card.className = 'card';
+  var h = document.createElement('h2'); h.textContent = cat.label; card.appendChild(h);
+  var p = document.createElement('p'); p.className = 'script'; p.textContent = cat.script; card.appendChild(p);
+  var row = document.createElement('div'); row.className = 'ctl-row';
+  var recBtn = document.createElement('button'); recBtn.type = 'button'; recBtn.className = 'rec';
+  recBtn.textContent = 'Record'; recBtn.disabled = true;
+  recBtn.setAttribute('data-rec', cat.slug);
+  var stopBtn = document.createElement('button'); stopBtn.type = 'button';
+  stopBtn.textContent = 'Stop'; stopBtn.disabled = true;
+  stopBtn.setAttribute('data-stop', cat.slug);
+  var el = document.createElement('span'); el.className = 'elapsed'; el.textContent = '0.0 s';
+  el.setAttribute('data-elapsed', cat.slug);
+  var note = document.createElement('span'); note.className = 'rec-note'; note.textContent = '● Recording';
+  note.setAttribute('data-note', cat.slug);
+  row.appendChild(recBtn); row.appendChild(stopBtn); row.appendChild(el); row.appendChild(note);
+  card.appendChild(row);
+  cardsEl.appendChild(card);
+  recBtn.addEventListener('click', function(){ startRecording(cat); });
+  stopBtn.addEventListener('click', function(){ stopRecording(); });
+});
+
+function setRecButtons(){
+  var nodes = document.querySelectorAll('[data-rec]');
+  nodes.forEach(function(b){ b.disabled = !mic.ready || rec.active; });
+}
+
+/* ---------- microphone ---------- */
+$('micBtn').addEventListener('click', function(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    $('micInfo').textContent = 'getUserMedia is not available in this browser/context.';
+    return;
+  }
+  var audioConstraints = { echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:1, sampleRate:{ ideal:48000 } };
+  navigator.mediaDevices.getUserMedia({ audio: audioConstraints }).then(function(stream){
+    mic.stream = stream;
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    mic.ctx = ctx;
+    if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    mic.fs = ctx.sampleRate;
+    var trk = stream.getAudioTracks()[0];
+    var label = trk && trk.label ? trk.label : 'microphone';
+    var info = 'Sample rate ' + mic.fs + ' Hz';
+    if (trk && trk.getSettings){
+      var s = trk.getSettings();
+      info += ' · track sample rate ' + (s.sampleRate || '—') + ' Hz'
+        + ' · echoCancellation ' + fmtSetting(s.echoCancellation)
+        + ' · noiseSuppression ' + fmtSetting(s.noiseSuppression)
+        + ' · autoGainControl ' + fmtSetting(s.autoGainControl);
+    }
+    $('micInfo').textContent = info;
+    $('micState').textContent = 'Microphone on — ' + label;
+    $('micDot').className = 'dot on';
+    $('micHint').textContent = 'Microphone is on. Record buttons are ready.';
+    $('micBtn').disabled = true;
+    startCaptureGraph(stream, ctx);
+    mic.ready = true;
+    setRecButtons();
+  }).catch(function(err){
+    $('micInfo').textContent = 'Microphone access failed: ' + (err && err.name ? err.name : err);
+  });
+});
+function fmtSetting(v){ return v === undefined ? '—' : (v ? 'on' : 'off'); }
+
+function feedBlock(block){
+  if (rec.active){ rec.chunks.push(block.slice(0)); rec.count += block.length; }
+}
+
+function startCaptureGraph(stream, ctx){
+  var source = ctx.createMediaStreamSource(stream);
+  function useScriptProcessor(){
+    var node = ctx.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = function(e){ feedBlock(e.inputBuffer.getChannelData(0)); };
+    source.connect(node); node.connect(ctx.destination);
+  }
+  if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined'){
+    var src = 'class CollectCaptureProcessor extends AudioWorkletProcessor {'
+      + ' process(inputs){ var ch = inputs[0] && inputs[0][0]; if (ch) this.port.postMessage(ch.slice(0)); return true; }'
+      + ' } registerProcessor("collect-capture", CollectCaptureProcessor);';
+    var url = URL.createObjectURL(new Blob([src], { type:'application/javascript' }));
+    ctx.audioWorklet.addModule(url).then(function(){
+      var node = new AudioWorkletNode(ctx, 'collect-capture');
+      node.port.onmessage = function(e){ feedBlock(e.data); };
+      source.connect(node);
+    }).catch(function(){ useScriptProcessor(); });
+  } else {
+    useScriptProcessor();
+  }
+}
+
+/* ---------- recording ---------- */
+function startRecording(cat){
+  if (!mic.ready || rec.active) return;
+  rec.active = true; rec.cat = cat; rec.chunks = []; rec.count = 0;
+  rec.startedAt = performance.now();
+  var el = document.querySelector('[data-elapsed="' + cat.slug + '"]');
+  var note = document.querySelector('[data-note="' + cat.slug + '"]');
+  var stopBtn = document.querySelector('[data-stop="' + cat.slug + '"]');
+  if (note) note.className = 'rec-note show';
+  if (stopBtn) stopBtn.disabled = false;
+  setRecButtons();
+  var tick = function(){
+    if (el) el.textContent = ((performance.now() - rec.startedAt) / 1000).toFixed(1) + ' s';
+  };
+  tick();
+  rec.timer = setInterval(tick, 100);
+}
+
+function stopRecording(){
+  if (!rec.active) return;
+  var cat = rec.cat;
+  clearInterval(rec.timer); rec.timer = null;
+  rec.active = false;
+  var note = document.querySelector('[data-note="' + cat.slug + '"]');
+  var stopBtn = document.querySelector('[data-stop="' + cat.slug + '"]');
+  if (note) note.className = 'rec-note';
+  if (stopBtn) stopBtn.disabled = true;
+  var all = new Float32Array(rec.count), off = 0;
+  rec.chunks.forEach(function(ch){ all.set(ch, off); off += ch.length; });
+  rec.chunks = []; rec.count = 0;
+  var fs = mic.fs;
+  var blob = encodeWav(all, fs);
+  counters[cat.slug] += 1;
+  var n = counters[cat.slug];
+  var take = {
+    id: ++takeSeq, slug: cat.slug, label: cat.label, n: n,
+    durationSec: all.length / fs, fs: fs, blob: blob,
+    url: URL.createObjectURL(blob),
+    filename: 'clicker-sample-' + cat.slug + '-' + n + '.wav'
+  };
+  takes.push(take);
+  renderTakes();
+  setRecButtons();
+}
+
+/* ---------- takes list ---------- */
+function renderTakes(){
+  var list = $('takeList');
+  list.innerHTML = '';
+  $('noTakes').style.display = takes.length ? 'none' : '';
+  $('dlAllBtn').disabled = !takes.length;
+  takes.forEach(function(take){
+    var div = document.createElement('div'); div.className = 'take';
+    var name = document.createElement('div'); name.className = 'name';
+    name.textContent = take.label + ' — take ' + take.n;
+    var meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = take.filename + ' · ' + take.durationSec.toFixed(1) + ' s · ' + take.fs + ' Hz';
+    var audio = document.createElement('audio');
+    audio.controls = true; audio.src = take.url;
+    var row = document.createElement('div'); row.className = 'ctl-row';
+    var dl = document.createElement('button'); dl.type = 'button'; dl.textContent = 'Download WAV';
+    dl.addEventListener('click', function(){ downloadBlob(take.filename, take.blob); });
+    var del = document.createElement('button'); del.type = 'button'; del.textContent = 'Delete';
+    del.addEventListener('click', function(){
+      URL.revokeObjectURL(take.url);
+      takes = takes.filter(function(t){ return t.id !== take.id; });
+      renderTakes();
+    });
+    row.appendChild(dl); row.appendChild(del);
+    div.appendChild(name); div.appendChild(meta); div.appendChild(audio); div.appendChild(row);
+    list.appendChild(div);
+  });
+}
+
+$('dlAllBtn').addEventListener('click', function(){
+  takes.forEach(function(take, i){
+    setTimeout(function(){ downloadBlob(take.filename, take.blob); }, i * 400);
+  });
+});
+</script>
+</body>
+</html>
