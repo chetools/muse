@@ -23,10 +23,16 @@ detection path with Chromium's file-backed fake audio capture.
 
 Determinism note: Chromium's built-in fake microphone emits click-like
 bursts that the (calibrated) detector correctly toggles on — useless
-for scripted scenarios. The main browser therefore runs with
---use-file-for-fake-audio-capture pointing at a SILENT wav (no
-detections; mirror toggles only), S4 uses a steady-tone wav (live
-waveform, no transients), and M2 uses the click wav.
+for scripted scenarios. Every scenario therefore runs in a FRESH
+browser whose --use-file-for-fake-audio-capture file is written for
+it: the main scenarios use a calibration wav (broadband clicks for
+the calibration's click capture, speech-like audio for its speech
+capture, then silence — monitoring is mirror-driven), S4 uses a
+clicks/speech/tone wav, M2 a click wav, and M7 a wav interleaving
+loud speech and real clicks to prove speech never toggles the
+template detector. Detection is a recorded-template match (level +
+spectrum + shape); calibration is only accepted when the speech
+sample cannot match the click template.
 
 Run:
     cd hw-signing-v2/clickrec
@@ -338,12 +344,19 @@ class Ctx:
         return loc.first.inner_text()
 
     def calibrate(self):
-        """Runs the student's calibration with the (fake) microphone:
-        Calibrate -> capture 3 s -> Apply. Afterwards Start Monitoring
-        must be enabled (given the folder gate already passes)."""
+        """Runs the student's two-step template calibration with the
+        (fake) microphone: Calibrate -> record clicks (6 s) -> record
+        voice (4 s) -> the separation verdict -> Apply. The audio
+        files are built so the click capture hears clicks and the
+        speech capture hears speech (see _write_calib_wav). Apply is
+        only offered when the separation check passes. Afterwards
+        Start Monitoring must be enabled (given the folder gate
+        already passes)."""
         self.page.get_by_test_id("calibrate-btn").click()
         self.page.get_by_test_id("calibration-start-btn").click()
-        self.page.get_by_test_id("calibration-apply-btn").wait_for(state="visible", timeout=20000)
+        self.page.get_by_test_id("calibration-speech-btn").wait_for(state="visible", timeout=25000)
+        self.page.get_by_test_id("calibration-speech-btn").click()
+        self.page.get_by_test_id("calibration-apply-btn").wait_for(state="visible", timeout=25000)
         self.wait_until(
             lambda: not self.page.get_by_test_id("calibration-apply-btn").is_disabled(),
             20, "calibration Apply to become available")
@@ -633,8 +646,9 @@ def m01_gate(c: Ctx):
 
 def m02_real_detection(pw, base_url, out_dir):
     """M2: the real detection path, attempted with Chromium's
-    file-backed fake audio capture playing a prepared WAV whose
-    clicks (8 ms, 6 kHz bursts) fall every 2 s. If the mechanism
+    file-backed fake audio capture playing a prepared WAV: clicks
+    and speech for the template calibration first, then a click
+    every 2 s through the monitoring passage. If the mechanism
     works in this sandbox, the monitoring state must toggle at those
     clicks and the saved take's duration must approximate the
     recorded spans only. If it does not work, the scenario reports
@@ -700,11 +714,87 @@ def _write_silent_wav(path: Path):
         w.writeframes(b"\x00\x00" * 48000 * 3)
 
 
-def _write_tone_wav(path: Path):
-    rate = 48000
+# --- Synthetic audio for the template calibration ---------------------
+# The detector now matches a recorded template (level + spectrum +
+# shape), so the fake microphone must present, in order: real clicks
+# for the click capture, speech-like audio for the speech capture,
+# and then whatever the scenario itself needs. The file-backed fake
+# capture starts playing when the app opens the microphone, which in
+# these flows happens inside the calibration's first capture (or at
+# microphone selection in S4) — the timelines below carry wide
+# margins around that.
+
+def _float_samples(seconds: float, rate: int = 48000):
+    return [0.0] * int(seconds * rate), rate
+
+
+def _synth_clicks(samples, rate, times, amp=0.85, seed=99):
+    """Broadband noise-burst clicks with a fast decay (recorded-style)."""
+    import random
+    rng = random.Random(seed)
+    tau = 0.0025 * rate
+    length = int(0.04 * rate)
+    for t in times:
+        start = int(t * rate)
+        for k in range(length):
+            if 0 <= start + k < len(samples):
+                samples[start + k] += amp * math.exp(-k / tau) * (rng.random() * 2 - 1)
+
+
+def _synth_voiced(samples, rate, start_s, dur_s, peak):
+    """Speech-like voiced audio: 120 Hz harmonic stack with a
+    syllabic envelope — low-frequency dominant, sustained, low crest."""
+    start = int(start_s * rate)
+    length = int(dur_s * rate)
+    raw = []
+    raw_peak = 0.0
+    for k in range(length):
+        t = k / rate
+        env = 0.55 + 0.45 * math.sin(2 * math.pi * 3.5 * t)
+        v = 0.0
+        for h in range(1, 41):
+            v += (1.0 / h) * math.sin(2 * math.pi * 120 * h * t)
+        raw.append(v * env)
+        raw_peak = max(raw_peak, abs(v * env))
+    scale = peak / raw_peak if raw_peak > 1e-9 else 0.0
+    for k in range(length):
+        if 0 <= start + k < len(samples):
+            samples[start + k] += raw[k] * scale
+
+
+def _synth_plosive(samples, rate, at_s, peak, seed=7):
+    """A loud plosive: low-passed noise burst (~400 Hz) + a vowel."""
+    import random
+    rng = random.Random(seed)
+    start = int(at_s * rate)
+    length = int(0.09 * rate)
+    alpha = 1 - math.exp(-1 / (0.0004 * rate))
+    lp = 0.0
+    raw = []
+    raw_peak = 0.0
+    for k in range(length):
+        lp += alpha * ((rng.random() * 2 - 1) - lp)
+        attack = min(1.0, k / (0.004 * rate))
+        v = lp * attack * math.exp(-k / (0.03 * rate))
+        raw.append(v)
+        raw_peak = max(raw_peak, abs(v))
+    scale = peak / raw_peak if raw_peak > 1e-9 else 0.0
+    for k in range(length):
+        if 0 <= start + k < len(samples):
+            samples[start + k] += raw[k] * scale
+    _synth_voiced(samples, rate, at_s + 0.09, 0.35, peak * 0.7)
+
+
+def _synth_speech(samples, rate, start_s, dur_s, peak=0.7):
+    """A speech passage: voiced phrases with plosives mixed in."""
+    _synth_voiced(samples, rate, start_s, dur_s, peak)
+    _synth_plosive(samples, rate, start_s + dur_s * 0.3, peak * 1.05, seed=13)
+    _synth_plosive(samples, rate, start_s + dur_s * 0.65, peak * 0.95, seed=29)
+
+
+def _write_float_wav(path: Path, samples, rate):
     frames = b"".join(
-        struct.pack("<h", int(0.3 * 32767 * math.sin(2 * math.pi * 440 * i / rate)))
-        for i in range(rate * 12)
+        struct.pack("<h", int(max(-1.0, min(1.0, v)) * 32767)) for v in samples
     )
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
@@ -713,26 +803,139 @@ def _write_tone_wav(path: Path):
         w.writeframes(frames)
 
 
+def _write_calib_wav(path: Path):
+    """Main-battery microphone: clicks for the calibration's click
+    capture (any 6 s window starting within ~1.5 s of file start
+    holds >= 5 clicks), speech for its speech capture, then silence
+    — monitoring in the main scenarios is mirror-driven and must not
+    be disturbed by the file."""
+    samples, rate = _float_samples(240)
+    # Last click at 5.7 s: the speech capture can begin ~0.3 s after
+    # the 6 s click capture ends, and a click inside the speech
+    # sample is (correctly) an instant separation failure.
+    _synth_clicks(samples, rate, [0.9, 2.1, 3.3, 4.5, 5.7])
+    _synth_speech(samples, rate, 9.8, 5.7, peak=0.7)
+    _write_float_wav(path, samples, rate)
+
+
+def _write_tone_wav(path: Path):
+    """S4's microphone: the engine starts at microphone *selection*,
+    so the file is already playing when calibration begins — clicks
+    span a wide window, then speech, then the steady 440 Hz tone the
+    scenario's recording assertion needs."""
+    samples, rate = _float_samples(120)
+    # Last click at 7.5 s, well clear of the earliest speech-capture
+    # start (~7.9 s): a click inside the speech sample is (correctly)
+    # an instant separation failure.
+    _synth_clicks(samples, rate, [1.5, 2.7, 3.9, 5.1, 6.3, 7.5])
+    _synth_speech(samples, rate, 11.0, 5.0, peak=0.7)
+    start = int(17.0 * rate)
+    for i in range(start, len(samples)):
+        samples[i] += 0.3 * math.sin(2 * math.pi * 440 * (i - start) / rate)
+    _write_float_wav(path, samples, rate)
+
+
 def _write_click_wav(path: Path):
-    rate = 48000
-    seconds = 12
-    frames = bytearray()
-    burst = [int(0.9 * 32767 * math.sin(2 * math.pi * 6000 * i / rate)) for i in range(int(0.008 * rate))]
-    burst_bytes = struct.pack(f"<{len(burst)}h", *burst)
-    silence = b"\x00\x00"
-    pos = 0
-    click_times = [1 + 2 * k for k in range(6)]
-    samples = [silence] * (rate * seconds)
-    for t in click_times:
-        start = int(t * rate)
-        for i in range(len(burst)):
-            if start + i < len(samples):
-                samples[start + i] = burst_bytes[2 * i:2 * i + 2]
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(b"".join(samples))
+    """M2's microphone: calibration material first (clicks for the
+    click capture, speech for the speech capture — the two-step
+    template calibration runs before monitoring), then a click
+    every 2 s through the monitoring passage."""
+    samples, rate = _float_samples(45)
+    _synth_clicks(samples, rate, [0.9, 2.1, 3.3, 4.5, 5.7], seed=61)
+    _synth_speech(samples, rate, 9.8, 5.7, peak=0.7)
+    _synth_clicks(
+        samples, rate, [18 + 2 * k for k in range(12)], seed=67)
+    _write_float_wav(path, samples, rate)
+
+
+def _write_speech_clicks_wav(path: Path):
+    """M7's microphone: calibration material first (clicks, then
+    speech), then a monitoring passage that interleaves loud speech
+    and real clicks. Speech must never toggle; each click must."""
+    samples, rate = _float_samples(75)
+    _synth_clicks(samples, rate, [0.9, 2.1, 3.3, 4.5, 5.7], seed=41)
+    _synth_speech(samples, rate, 9.8, 5.7, peak=0.7)
+    # Monitoring passage (file time): speech only, then clicks
+    # separating speech plateaus.
+    _synth_speech(samples, rate, 17.0, 5.0, peak=0.75)
+    _synth_clicks(samples, rate, [22.5], seed=43)
+    _synth_speech(samples, rate, 23.0, 5.0, peak=0.75)
+    _synth_clicks(samples, rate, [28.5], seed=44)
+    _synth_speech(samples, rate, 29.0, 4.0, peak=0.75)
+    _synth_clicks(samples, rate, [33.5], seed=45)
+    _synth_speech(samples, rate, 34.0, 3.0, peak=0.75)
+    _write_float_wav(path, samples, rate)
+
+
+def m07_template_detection(pw, base_url, out_dir):
+    """M7: template detection against interleaved speech and clicks.
+    After a real template calibration driven through the UI, the
+    monitoring passage of the WAV plays loud speech and real clicks:
+    toggles must occur at the clicks and never during speech. As in
+    M2, if the file-backed mechanism produces no toggles at all in
+    this sandbox the scenario reports that limit and passes on the
+    DSP unit tests; but a toggle at the wrong time (during speech)
+    is a product failure and fails the scenario."""
+    wav_path = out_dir / "speech_clicks.wav"
+    _write_speech_clicks_wav(wav_path)
+    browser = pw.chromium.launch(
+        headless=True,
+        args=FAKE_MEDIA_ARGS + [f"--use-file-for-fake-audio-capture={wav_path}"],
+    )
+    c = Ctx(browser, base_url)
+    try:
+        c.goto()
+        c.prepare(FOLDER)
+        c.page.get_by_test_id("start-monitoring-btn").click()
+        t0 = time.time()
+        transitions = []  # (wall seconds since monitoring start, phase)
+        last = None
+        while time.time() - t0 < 32:
+            status = c.monitor_status()
+            phase = ("listening" if "Listening" in status else
+                     "recording" if status.startswith("Recording") else
+                     "paused" if "Paused" in status else "other")
+            if phase != last:
+                transitions.append((round(time.time() - t0, 2), phase))
+                last = phase
+            if len([p for _, p in transitions if p == "recording"]) >= 2 and \
+               len([p for _, p in transitions if p == "paused"]) >= 1:
+                break
+            time.sleep(0.2)
+        try:
+            c.page.get_by_test_id("stop-monitoring-btn").click()
+        except Exception:
+            pass
+        details = {"transitions": transitions}
+        phases = [p for _, p in transitions if p in ("recording", "paused")]
+        if not phases:
+            details["detectionPath"] = (
+                "NOT EXERCISED in this sandbox: the file-backed fake audio produced "
+                "no toggles during the monitoring passage. Speech rejection rests on "
+                "the DSP unit tests (synthetic clicks accepted; voiced harmonics, "
+                "plosives and loud speech at click level rejected); on real hardware "
+                "this is exercised by the user's own clicker and voice.")
+            check(not c.errors, f"Page errors during M7: {c.errors[:2]}")
+            return details
+        # Violations are failures, not limits: speech toggling shows up
+        # as a transition too early (the passage opens with >= 5 s of
+        # speech) or transitions closer together than the click
+        # spacing (>= 5 s of speech separates every pair of clicks).
+        times = [t for t, p in transitions if p in ("recording", "paused")]
+        check(times[0] >= 5.0,
+              f"First toggle after {times[0]}s — inside the opening speech passage: speech toggled the detector")
+        for a, b in zip(times, times[1:]):
+            check(b - a >= 4.0,
+                  f"Toggles {b - a:.1f}s apart — closer than the click spacing: speech toggled the detector")
+        check(phases == ["recording", "paused", "recording"][:len(phases)],
+              f"Unexpected toggle sequence: {phases}")
+        details["detectionPath"] = (
+            "WORKED in this sandbox: toggles at the clicks only, none during speech")
+        check(not c.errors, f"Page errors during M7: {c.errors[:2]}")
+        return details
+    finally:
+        c.close()
+        browser.close()
 
 
 def m03_mirror_session(c: Ctx):
@@ -1087,6 +1290,7 @@ SCENARIOS = [
     ("M4", "No-click session saves nothing and says so", m04_no_click_session),
     ("M5", "Edit & Export: standalone ClickCut control parity + Smart Cut export", None),  # special
     ("M6", "Ported-panel edits (split at manual marker, exclude, reorder) persist and survive reload", m06_panel_round_trip),
+    ("M7", "Template detection: interleaved speech and clicks — toggles at clicks only", None),  # special
 ]
 
 
@@ -1121,20 +1325,30 @@ def main():
 
     silent_wav = out_dir / "silent.wav"
     tone_wav = out_dir / "tone.wav"
+    calib_wav = out_dir / "calib.wav"
     _write_silent_wav(silent_wav)
     _write_tone_wav(tone_wav)
+    _write_calib_wav(calib_wav)
 
     only = set(s.strip() for s in args.only.split(",")) if args.only else None
     results = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(
-            headless=True,
-            args=FAKE_MEDIA_ARGS + [f"--use-file-for-fake-audio-capture={silent_wav}"],
-        )
         for sid, title, fn in SCENARIOS:
             if only and sid not in only:
                 continue
-            c = Ctx(browser, base_url)
+            # A fresh browser per scenario: the file-backed fake
+            # microphone starts its file when the app first opens the
+            # microphone, and the calibration timelines are written
+            # against that start — a shared browser would leave later
+            # scenarios listening to the silence at the file's tail.
+            browser = None
+            c = None
+            if sid not in ("M2", "S4", "M7"):
+                browser = pw.chromium.launch(
+                    headless=True,
+                    args=FAKE_MEDIA_ARGS + [f"--use-file-for-fake-audio-capture={calib_wav}"],
+                )
+                c = Ctx(browser, base_url)
             t0 = time.time()
             entry = {"id": sid, "title": title, "status": "pass", "seconds": 0, "details": {}}
             try:
@@ -1142,6 +1356,8 @@ def main():
                     entry["details"] = m02_real_detection(pw, base_url, out_dir)
                 elif sid == "S4":
                     entry["details"] = s04_audio_without_arming_tone(pw, base_url)
+                elif sid == "M7":
+                    entry["details"] = m07_template_detection(pw, base_url, out_dir)
                 else:
                     c.goto()
                     if sid == "M5":
@@ -1159,19 +1375,22 @@ def main():
                 entry["status"] = "fail"
                 entry["error"] = f"{type(exc).__name__}: {exc}"
                 entry["traceback"] = traceback.format_exc()[-2500:]
-                try:
-                    shot = out_dir / f"{sid}-failure.png"
-                    c.page.screenshot(path=str(shot), full_page=True)
-                    entry["screenshot"] = str(shot)
-                except Exception:
-                    pass
+                if c is not None:
+                    try:
+                        shot = out_dir / f"{sid}-failure.png"
+                        c.page.screenshot(path=str(shot), full_page=True)
+                        entry["screenshot"] = str(shot)
+                    except Exception:
+                        pass
             entry["seconds"] = round(time.time() - t0, 1)
             results.append(entry)
             print(f"{sid} {entry['status'].upper()} ({entry['seconds']}s) {title}", flush=True)
             if entry["status"] == "fail":
                 print(f"    -> {entry['error']}", flush=True)
-            c.close()
-        browser.close()
+            if c is not None:
+                c.close()
+            if browser is not None:
+                browser.close()
     srv.shutdown()
 
     (out_dir / "results.json").write_text(json.dumps(results, indent=2))

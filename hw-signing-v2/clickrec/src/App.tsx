@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  CalibrationResult,
+  CalibrationOutcome,
+  CalibrationPcmCapture,
   ClickerTelemetry,
   NormalizedRect,
   PhoneStatusPacket,
@@ -15,6 +16,7 @@ import {
   buildStreamAfterAudioInit,
 } from './audio/audioReadiness';
 import { calibrateFromPcm } from './dsp/realtimeClicker';
+import { buildClickTemplate } from './dsp/clickTemplate';
 import { PipCompositor } from './video/compositor';
 import { loadPipLayout, savePipLayout } from './layout/pipLayout';
 import {
@@ -1367,7 +1369,7 @@ function DesktopStudio() {
     }
     if (!calibratedMicsRef.current.has(micDeviceId)) {
       setRecordError(
-        'Calibrate your clicker first: in the Audio Clicker panel, press \u201CCalibrate clicker (3s)\u201D and click your clicker a few times while it listens. The detector has to learn your clicker in your room \u2014 every room echoes differently.',
+        'Calibrate your clicker first: in the Audio Clicker panel, press \u201CCalibrate clicker\u201D \u2014 first click your clicker five times, then speak a sentence. The detector learns your clicker\u2019s level, spectrum and shape in your room, and checks that your voice cannot imitate it.',
       );
       return;
     }
@@ -1801,24 +1803,58 @@ function DesktopStudio() {
 
 
   // ----- Calibration -----
-  const handleCalibrationCapture = useCallback(async (): Promise<CalibrationResult> => {
-    const ok = await ensureAudio(micDeviceId || undefined);
-    if (!ok) throw new Error('Microphone is not available for calibration.');
-    const capture = await getAudio().captureCalibrationPcm(3000);
-    return calibrateFromPcm(capture.pcm, capture.sampleRate);
-  }, [ensureAudio, getAudio, micDeviceId]);
+  // Two-step template calibration: the student's own clicks (6 s,
+  // five clicks) and the student's own speech (4 s, one sentence).
+  // The template — level window, spectrum, transient shape — is what
+  // the detector matches while monitoring, and the calibration is
+  // accepted only when the speech sample provably cannot match it.
+  const handleCalibrationCaptureClicks =
+    useCallback(async (): Promise<CalibrationPcmCapture> => {
+      const ok = await ensureAudio(micDeviceId || undefined);
+      if (!ok) throw new Error('Microphone is not available for calibration.');
+      return getAudio().captureCalibrationPcm(6000);
+    }, [ensureAudio, getAudio, micDeviceId]);
+
+  const handleCalibrationCaptureSpeech =
+    useCallback(async (): Promise<CalibrationPcmCapture> => {
+      const ok = await ensureAudio(micDeviceId || undefined);
+      if (!ok) throw new Error('Microphone is not available for calibration.');
+      return getAudio().captureCalibrationPcm(4000);
+    }, [ensureAudio, getAudio, micDeviceId]);
+
+  const handleCalibrationAnalyze = useCallback(
+    (
+      clicks: CalibrationPcmCapture,
+      speech: CalibrationPcmCapture,
+    ): CalibrationOutcome => {
+      const result = calibrateFromPcm(clicks.pcm, clicks.sampleRate);
+      const built = buildClickTemplate(clicks.pcm, clicks.sampleRate, speech.pcm);
+      return {
+        result,
+        template: built.template,
+        separationOk: built.separationOk,
+        separationMessage: built.separationMessage,
+        clickCount: built.template?.clickCount ?? built.clickFeatures.length,
+      };
+    },
+    [],
+  );
 
   const handleCalibrationApply = useCallback(
-    (result: CalibrationResult) => {
+    (outcome: CalibrationOutcome) => {
+      const result = outcome.result;
       setCutoffHz(result.recommendedCutoffHz);
       setSensitivity(result.recommendedSensitivity);
       getAudio().updateDetectorConfig({
         cutoffHz: result.recommendedCutoffHz,
         sensitivity: result.recommendedSensitivity,
         baselineRms: result.baselineRms,
+        template: outcome.template,
       });
-      // Applying a calibration is what makes the selected microphone
-      // calibrated for this session (the monitoring gate).
+      // Applying an accepted calibration is what makes the selected
+      // microphone calibrated for this session (the monitoring gate).
+      // The modal only offers Apply when the separation check passed,
+      // so a template speech can trip is never stored.
       calibratedMicsRef.current.add(micDeviceId);
       setCalibratedMicIds([...calibratedMicsRef.current]);
     },
@@ -1869,7 +1905,7 @@ function DesktopStudio() {
       ? null
       : (startRecordingBlockReason(startGate) ??
         (!calibratedMicIds.includes(micDeviceId)
-          ? 'Calibrate your clicker before monitoring: press \u201CCalibrate clicker (3s)\u201D in the Audio Clicker panel and click your clicker while it listens.'
+          ? 'Calibrate your clicker before monitoring: press \u201CCalibrate clicker\u201D in the Audio Clicker panel \u2014 click five times, then speak a sentence, so the detector can tell your clicker from your voice.'
           : null));
   const defaultExportName = nextExportName(
     existingExportNames,
@@ -2133,7 +2169,9 @@ function DesktopStudio() {
       <CalibrationModal
         open={calibModalOpen}
         onClose={() => setCalibModalOpen(false)}
-        onCapture={handleCalibrationCapture}
+        onCaptureClicks={handleCalibrationCaptureClicks}
+        onCaptureSpeech={handleCalibrationCaptureSpeech}
+        onAnalyze={handleCalibrationAnalyze}
         onApply={handleCalibrationApply}
       />
 
