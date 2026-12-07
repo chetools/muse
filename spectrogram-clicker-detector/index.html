@@ -155,7 +155,7 @@
   #wizGateText{font-size:13.5px;color:var(--ink2);margin-top:16px}
   #wizProgressWrap{margin:10px 0 4px}
   #wizProgressWrap .meter{height:10px}
-  #wizProgressWrap .meter i{background:var(--teal);transition:width .2s linear}
+  #wizProgressWrap .meter i{background:var(--teal)}
   /* ===== Round D: diagnostics ===== */
   .diag{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
   .diag h2{font-size:17px;margin:0 0 4px}
@@ -2723,12 +2723,36 @@ function wizGateShow(gateInfo){
 function wizGateHide(){ wizGateLinear = null; var el = $('wizGateText'); if (el){ el.hidden = true; el.textContent = ''; } var gm = $('wizGateMarker'); if (gm) gm.style.display = 'none'; }
 function wizProgressShow(label){
   var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = false;
-  var f = $('wizProgressFill'); if (f) f.style.width = '0%';
+  var f = $('wizProgressFill'); if (f) f.style.width = '100%';
 }
-function wizProgressSet(frac, label){
-  var f = $('wizProgressFill'); if (f) f.style.width = (clamp(frac, 0, 1) * 100) + '%';
+function wizProgressSet(fracRemaining, label){
+  // fracRemaining is the fraction of the step's set duration REMAINING:
+  // the bar starts full and drains. No caption, no numbers.
+  var f = $('wizProgressFill'); if (f) f.style.width = (clamp(fracRemaining, 0, 1) * 100) + '%';
 }
-function wizProgressHide(){ var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = true; }
+function wizProgressHide(){ wizBarStop(); var wrap = $('wizProgressWrap'); if (wrap) wrap.hidden = true; }
+/* Draining progress bar, driven by requestAnimationFrame against a
+   wall-clock start timestamp — never by audio frame counts — so it
+   drains in real time even if audio processing hiccups. The drain is
+   monotonic: the shown fraction never increases. */
+var wizBarRaf = 0, wizBarT0 = 0, wizBarDur = 0, wizBarLast = 1, wizBarRun = -1;
+function wizBarStart(durationMs, run){
+  wizBarStop();
+  wizProgressShow();
+  wizBarT0 = performance.now(); wizBarDur = Math.max(1, durationMs || 0); wizBarLast = 1; wizBarRun = (typeof run === 'number') ? run : -1;
+  wizProgressSet(1);
+  var step = function(){
+    if (!wizBarT0) return;
+    if (wizBarRun >= 0 && wizBarRun !== wizRun){ wizBarStop(); return; }
+    var frac = clamp(1 - (performance.now() - wizBarT0) / wizBarDur, 0, 1);
+    if (frac > wizBarLast) frac = wizBarLast;
+    wizBarLast = frac;
+    wizProgressSet(frac);
+    if (frac > 0) wizBarRaf = requestAnimationFrame(step);
+  };
+  wizBarRaf = requestAnimationFrame(step);
+}
+function wizBarStop(){ if (wizBarRaf) cancelAnimationFrame(wizBarRaf); wizBarRaf = 0; wizBarT0 = 0; }
 /* Background sampling, Round H: the room is sampled AS IT IS for the
    full fixed period and the step then advances WHATEVER was heard —
    level and content are never judged, gated, trimmed or retried. A
@@ -2740,7 +2764,7 @@ function sampleBackground(ms, run){
     var t0 = performance.now(), maxPeak = 0, maxRms = 0, peakSamples = [], rmsSamples = [];
     try{ rawPeakHold = 0; }catch(e){}
     wizGateHide();
-    wizProgressShow();
+    wizBarStart(ms, run);
     var iv = setInterval(function(){
       if (run !== wizRun || !wiz){ clearInterval(iv); wizProgressHide(); res({ ok: false, hasSignal: false }); return; }
       if (!wizSourceOK()){ clearInterval(iv); wizProgressHide(); res({ ok: false, hasSignal: false }); return; }
@@ -2764,7 +2788,6 @@ function sampleBackground(ms, run){
       if (typeof rawPeakHold === 'number') maxPeak = Math.max(maxPeak, rawPeakHold);
       updateWizLive(typeof rawPeakInst === 'number' ? rawPeakInst : 0, maxPeak);
       var el = performance.now() - t0;
-      wizProgressSet(el / ms);
       if (el >= ms){
         clearInterval(iv); wizProgressHide();
         // Background level for the click gate: the 95th percentile of the
@@ -2906,22 +2929,132 @@ function finishWizard(run){
    (as the floor beneath the talking background) and by ratio
    denominators later; it never feeds score distributions or the
    threshold. (2) TALKING ROUNDS: the user reads an engineered
-   phrase and keeps repeating it. Talk-only rounds collect the
-   NEGATIVE distribution under talking. Talk+click rounds show
-   "Click the clicker." after ~2.5 s of detected speech, WHILE the
-   phrase stays on screen; the click pair is searched from the
-   prompt onward (event-driven, no timeout) with the existing
-   onset/pair machinery, and its templates, pair interval (Round W
-   40–800 ms measurement) and spectra come from that in-talk
-   capture. Rounds alternate talk-only / talk+click, round 1
-   talk-only, until at least 3 in-talk clicks with a consistent
-   pair interval meet the separation rule — hard maximum 6
-   talk+click rounds. The threshold is the existing automatic rule
+   phrase and keeps repeating it. Every round is time-boxed: a
+   draining progress bar runs over the round's set duration
+   (TALK_ROUND_MS, 10 s) and the round ends when it empties.
+   Talk-only rounds collect the NEGATIVE distribution under talking
+   (and may end early on ~6 s of detected speech). Talk+click rounds
+   show "Click the clicker." at a set point 3 s into the round,
+   WHILE the phrase stays on screen and the bar keeps draining; the
+   click pair is searched from the prompt to the end of the round
+   plus a 2 s tail with the existing onset/pair machinery, and its
+   templates, pair interval (Round W 40–800 ms measurement) and
+   spectra come from that in-talk capture. A round that captures no
+   click simply proceeds. Rounds alternate talk-only / talk+click,
+   round 1 talk-only, until at least 3 in-talk clicks with a
+   consistent pair interval meet the separation rule — hard maximum
+   6 talk+click rounds. The threshold is the existing automatic rule
    applied to the TALKING negatives and the in-talk clicks.
    ================================================================ */
-var AMBIENT_MS = 4000, TALK_ONLY_SPEECH_MS = 6000, TALK_CLICK_PROMPT_SPEECH_MS = 2500, TALK_POST_CLICK_SPEECH_MS = 2000, TALK_CLICK_ONSET_SCORE = 0.50, MAX_TALK_CLICK_ROUNDS = 6;
-function isSpeechFrame(f){
-  return !!f && typeof f.rms === 'number' && f.rms > 0.03 && typeof f.hf === 'number' && f.hf < 0.6;
+/* Set durations — named constants, easy to adjust.
+   AMBIENT_MS: the listening step. TALK_ROUND_MS: every reading round
+   lasts this long at most; its progress bar drains over exactly this
+   and the round ends when the bar empties. TALK_CLICK_PROMPT_MS: in a
+   talk+click round the click prompt appears this far in (~30% of the
+   bar drained), leaving ~7 s for the reaction, the pair (~180 ms),
+   the ring and the buffers. TALK_CLICK_TAIL_MS: the pair search runs
+   to the end of the round and this long past it. TALK_ONLY_SPEECH_MS:
+   a talk-only round MAY end early once this much detected speech has
+   been collected — 10 s is a cap, not a sentence. */
+var AMBIENT_MS = 4000,
+    TALK_ROUND_MS = 10000,
+    TALK_CLICK_PROMPT_MS = 3000,
+    TALK_CLICK_TAIL_MS = 2000,
+    TALK_ONLY_SPEECH_MS = 6000,
+    TALK_POST_CLICK_SPEECH_MS = 2000,
+    TALK_CLICK_ONSET_SCORE = 0.50,
+    MAX_TALK_CLICK_ROUNDS = 6,
+    SPEECH_MARGIN_DB = 6;
+/* Speech detection — RELATIVE to the ambient floor measured in this
+   wizard's own first step, never an absolute level. (The previous
+   rule, rms > 0.03, was tuned to the loud demo signal: through the
+   user's eMeet M0 speakerphone — background peak 0.037, voice peak
+   0.217 — real speech frames sat at or below it, so the talking
+   rounds' speech counter barely moved and, rounds being gated on
+   detected speech, the wizard never reached a click round.)
+   A frame is speech when its level is at least SPEECH_MARGIN_DB
+   (6 dB) above that floor by either measure — overall RMS against
+   the floor's RMS (wiz.bgRmsLevel, the ambient p95), or voice-band
+   energy (bins 6–72, ~300 Hz–3.4 kHz) against the floor spectrum
+   (wiz.floorSpec) — and its high-frequency ratio is voice-like
+   (hf < 0.6, which keeps clicks and broadband transients out).
+   With no floor measured, no frame is called speech: there is no
+   absolute fallback. Speech detection now does only its proper
+   jobs — collecting negative samples while the user is talking and
+   noting speech presence around a click. Round advancement and the
+   click prompt are governed by elapsed time (the bar), not speech. */
+function speechMarginsDb(f, ctx){
+  ctx = ctx || {};
+  var bgRms = (typeof ctx.bgRms === 'number') ? ctx.bgRms : ((typeof wiz !== 'undefined' && wiz) ? (wiz.bgRmsLevel || 0) : 0);
+  var floorSpec = ctx.floorSpec || ((typeof wiz !== 'undefined' && wiz) ? (wiz.floorSpec || null) : null);
+  var spec = ctx.spec || ((typeof lastSpec !== 'undefined') ? lastSpec : null);
+  var rmsDb = null, vbDb = null;
+  if (f && typeof f.rms === 'number' && bgRms > 0) rmsDb = 20 * Math.log10(Math.max(f.rms, 1e-9) / bgRms);
+  if (spec && floorSpec){
+    var cur = 0, fl = 0;
+    for (var b = 6; b <= 72 && b < spec.length && b < floorSpec.length; b++){ cur += spec[b] || 0; fl += floorSpec[b] || 0; }
+    if (fl > 0 && cur > 0) vbDb = 20 * Math.log10(cur / fl);
+  }
+  return { rmsDb: rmsDb, voiceBandDb: vbDb, bgRms: bgRms };
+}
+function isSpeechFrame(f, ctx){
+  if (!f || typeof f.rms !== 'number' || typeof f.hf !== 'number') return false;
+  if (f.hf >= 0.6) return false;
+  var m = speechMarginsDb(f, ctx);
+  if (m.rmsDb === null && m.voiceBandDb === null) return false;
+  return (m.rmsDb !== null && m.rmsDb >= SPEECH_MARGIN_DB) || (m.voiceBandDb !== null && m.voiceBandDb >= SPEECH_MARGIN_DB);
+}
+/* Pure round-timing decision, shared by wizTalkRound and by the
+   simulation in __roundYLogic — the rounds are time-boxed by the
+   bar, so no round can stall: talk-only ends on ~6 s of detected
+   speech OR at TALK_ROUND_MS; the click prompt appears at
+   TALK_CLICK_PROMPT_MS regardless of detected speech; the prompt
+   phase ends on capture, or at TALK_ROUND_MS + TALK_CLICK_TAIL_MS
+   with no click (the round simply proceeds — no retry, no failure);
+   the post-capture phase ends once ~2 s more speech is collected or
+   TALK_CLICK_TAIL_MS has passed since the capture. */
+function talkRoundDecision(st){
+  if (st.phase === 'only'){
+    if (st.speechMs >= TALK_ONLY_SPEECH_MS) return { phase: 'only', done: true, endedBy: 'speech' };
+    if (st.elapsed >= TALK_ROUND_MS) return { phase: 'only', done: true, endedBy: 'time' };
+    return { phase: 'only', done: false };
+  }
+  if (st.phase === 'pre'){
+    if (st.elapsed >= TALK_CLICK_PROMPT_MS) return { phase: 'prompt', done: false, prompt: true };
+    return { phase: 'pre', done: false };
+  }
+  if (st.phase === 'prompt'){
+    if (st.captured) return { phase: 'post', done: false };
+    if (st.elapsed >= TALK_ROUND_MS + TALK_CLICK_TAIL_MS) return { phase: 'prompt', done: true, endedBy: 'time-no-click' };
+    return { phase: 'prompt', done: false };
+  }
+  if (st.phase === 'post'){
+    if (st.postSpeechMs >= TALK_POST_CLICK_SPEECH_MS || (st.postStartElapsed !== null && st.postStartElapsed !== undefined && st.elapsed - st.postStartElapsed >= TALK_CLICK_TAIL_MS)) return { phase: 'post', done: true, endedBy: 'captured' };
+    return { phase: 'post', done: false };
+  }
+  return { phase: st.phase, done: false };
+}
+function simulateTalkRound(opts){
+  opts = opts || {};
+  var wantClick = !!opts.wantClick;
+  var speechAt = opts.speechAt || function(){ return false; };
+  var clickAt = (typeof opts.clickAtMs === 'number') ? opts.clickAtMs : null;
+  var phase = wantClick ? 'pre' : 'only', speechMs = 0, postSpeechMs = 0;
+  var promptAtMs = null, captured = false, capturedAtMs = null, postStartElapsed = null;
+  var barMonotonic = true, prevBar = 1, endedBy = null, endedAtMs = null;
+  for (var t = 0; t <= TALK_ROUND_MS + TALK_CLICK_TAIL_MS + 5000; t += 55){
+    var bar = clamp(1 - t / TALK_ROUND_MS, 0, 1);
+    if (bar > prevBar + 1e-9) barMonotonic = false;
+    prevBar = bar;
+    var sp = !!speechAt(t);
+    if (sp){ if (phase === 'post') postSpeechMs += 55; else speechMs += 55; }
+    if (phase === 'prompt' && !captured && clickAt !== null && promptAtMs !== null && clickAt >= promptAtMs && t >= clickAt + 900){ captured = true; capturedAtMs = t; }
+    var dec = talkRoundDecision({ phase: phase, elapsed: t, speechMs: speechMs, postSpeechMs: postSpeechMs, postStartElapsed: postStartElapsed, captured: captured });
+    if (dec.prompt && phase === 'pre'){ phase = 'prompt'; promptAtMs = t; continue; }
+    if (dec.phase === 'post' && phase === 'prompt'){ phase = 'post'; postStartElapsed = t; continue; }
+    if (dec.done){ endedBy = dec.endedBy; endedAtMs = t; break; }
+  }
+  return { wantClick: wantClick, promptShown: promptAtMs !== null, promptAtMs: promptAtMs, captured: captured, capturedAtMs: capturedAtMs, clicksCaptured: captured ? 1 : 0, speechMs: Math.round(speechMs), endedBy: endedBy, endedAtMs: endedAtMs, barMonotonic: barMonotonic, barEndsAtMs: TALK_ROUND_MS };
 }
 function thresholdFromDistributions(talkingScores, clickPeaks){
   var talkingP95 = p95of(talkingScores || []);
@@ -2969,37 +3102,54 @@ window.__roundYLogic = {
     var t = thresholdFromDistributions(talkingScores, clickPeaks);
     return { ambientP95: p95of(ambientScores || []), talkingP95: t.talkingP95, usedP95: t.nonP95, usedSource: 'talking', clickP10: t.clickP10, threshold: t.threshold };
   },
-  constants: { ambientMs: AMBIENT_MS, talkOnlySpeechMs: TALK_ONLY_SPEECH_MS, promptSpeechMs: TALK_CLICK_PROMPT_SPEECH_MS, postClickSpeechMs: TALK_POST_CLICK_SPEECH_MS, onsetScore: TALK_CLICK_ONSET_SCORE, maxTalkClickRounds: MAX_TALK_CLICK_ROUNDS }
+  speechMarginsDb: speechMarginsDb,
+  talkRoundDecision: talkRoundDecision,
+  simulateTalkRound: simulateTalkRound,
+  constants: { ambientMs: AMBIENT_MS, talkRoundMs: TALK_ROUND_MS, clickPromptMs: TALK_CLICK_PROMPT_MS, clickTailMs: TALK_CLICK_TAIL_MS, talkOnlySpeechMs: TALK_ONLY_SPEECH_MS, postClickSpeechMs: TALK_POST_CLICK_SPEECH_MS, onsetScore: TALK_CLICK_ONSET_SCORE, maxTalkClickRounds: MAX_TALK_CLICK_ROUNDS, speechMarginDb: SPEECH_MARGIN_DB }
 };
 function wizTalkRound(run, roundType, roundNo, phrase){
-  /* One talking round. Talk-only: ends after ~6 s of detected
-     speech; everything heard is a negative sample. Talk+click:
-     after ~2.5 s of detected speech the click prompt appears while
-     the phrase remains; the pair is then searched from the prompt
-     onward with no timeout, assembled with the Round W buffered
-     machinery, and the round ends once the pair is captured and
-     ~2 s more speech has been collected (or, if speech has stopped
-     entirely, 8 s after the capture — the click still counts).
-     Speech-frame scores feed wiz.speechScores (the negative
-     distribution) in every phase; click frames are not speech
-     frames (hf), so a captured click never pollutes the negatives.
-     Speech spectra feed the talking background. Resolves true on
-     completion, false only on cancellation / source loss. */
+  /* One reading round, time-boxed by its draining bar
+     (TALK_ROUND_MS = 10 s). The phrase stays on screen the whole
+     round; the round ends when the bar empties, whether or not the
+     user finished the phrase — nothing suggests they must finish.
+     Talk-only: everything heard during detected speech is a negative
+     sample; the round MAY end early once ~6 s of speech has been
+     collected. Talk+click: at TALK_CLICK_PROMPT_MS (3 s in) "Click
+     the clicker." appears while the phrase remains and the bar keeps
+     draining — at its set point, regardless of detected speech. The
+     pair search runs from the prompt to the end of the round plus a
+     TALK_CLICK_TAIL_MS tail; a captured pair ends the round early
+     once its capture and buffers complete (plus up to the tail of
+     post-capture speech); no capture by the deadline simply proceeds
+     to the next round — no stall, no retry prompt, no failure
+     message. All transitions go through talkRoundDecision, the same
+     pure function the simulation exercises. Speech-frame scores feed
+     wiz.speechScores (the negative distribution) in every phase;
+     click frames are not speech frames (hf), so a captured click
+     never pollutes the negatives. Resolves true on completion
+     (including a click round that captured nothing), false only on
+     cancellation / source loss. */
   return new Promise(function(res){
     var wantClick = roundType === 'talk+click';
     wizUI(2, 'Say:', '', phrase);
     wizGateHide();
+    wizBarStart(TALK_ROUND_MS, run);
     var t0 = performance.now();
     var speechMs = 0, postSpeechMs = 0, phase = wantClick ? 'pre' : 'only';
     var promptFrameNo = null, promptElapsed = null, searchFromNo = null;
     var onsetNo = null, assembleAtFrame = null, assembled = false;
-    var postStartElapsed = null;
+    var captured = false, postStartElapsed = null;
     var speechTimes = [], maxPeak = 0, lastVoiceInjectAt = 0, demoClickScheduled = false;
     var negBefore = wiz.speechScores.length;
     try{ rawPeakHold = 0; }catch(e){}
+    function finishRound(entry){
+      clearInterval(iv); wizProgressHide();
+      if (entry) wiz.roundLog.push(entry);
+      res(true);
+    }
     var iv = setInterval(function(){
-      if (run !== wizRun || !wiz){ clearInterval(iv); res(false); return; }
-      if (!wizSourceOK()){ clearInterval(iv); res(false); return; }
+      if (run !== wizRun || !wiz){ clearInterval(iv); wizProgressHide(); res(false); return; }
+      if (!wizSourceOK()){ clearInterval(iv); wizProgressHide(); res(false); return; }
       var now = performance.now(), elapsed = now - t0;
       var f = lastFeatures;
       var speech = isSpeechFrame(f);
@@ -3018,16 +3168,16 @@ function wizTalkRound(run, roundType, roundNo, phrase){
       if (typeof rawPeakHold === 'number') maxPeak = Math.max(maxPeak, rawPeakHold);
       updateWizLive(typeof rawPeakInst === 'number' ? rawPeakInst : 0, maxPeak);
       if (wiz.isDemo && now - lastVoiceInjectAt > 1500){ lastVoiceInjectAt = now; injectVoice(); }
-      if (phase === 'only' && speechMs >= TALK_ONLY_SPEECH_MS){
-        clearInterval(iv);
+      var dec = talkRoundDecision({ phase: phase, elapsed: elapsed, speechMs: speechMs, postSpeechMs: postSpeechMs, postStartElapsed: postStartElapsed, captured: captured });
+      if (phase === 'only' && dec.done){
         wiz.voicePatch = buildPatchFromHist();
         if (wiz.voicePatch){ try{ diagVoicePatch = Array.from(wiz.voicePatch); }catch(e){} }
         refreshOperatingBg();
-        wiz.roundLog.push({ type: 'talk-only', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 0 });
         drawLearnDiagram();
-        res(true); return;
+        finishRound({ type: 'talk-only', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 0, endedBy: dec.endedBy, durationMs: Math.round(elapsed) });
+        return;
       }
-      if (phase === 'pre' && speechMs >= TALK_CLICK_PROMPT_SPEECH_MS){
+      if (phase === 'pre' && dec.prompt){
         phase = 'prompt';
         promptFrameNo = frameNo; searchFromNo = frameNo; promptElapsed = elapsed;
         wizUI(2, 'Click the clicker.', '', phrase);
@@ -3060,24 +3210,32 @@ function wizTalkRound(run, roundType, roundNo, phrase){
             var rec = { round: roundNo, type: 'talk+click', intervalMs: interval, speechAround: speechAround, firstFrame: analysis ? analysis.firstIdx : null, secondFrame: analysis ? (analysis.secondIdx !== undefined ? analysis.secondIdx : null) : null, c1: analysis ? (analysis.c1 || null) : null, c2: analysis ? (analysis.c2 || null) : null };
             wiz.clickRecords.push(rec);
             wiz.pairObservations.push({ round: roundNo, type: 'talk+click', intervalMs: interval, firstFrame: rec.firstFrame, secondFrame: rec.secondFrame, secondTimeInPatchMs: (analysis && analysis.secondIdx !== null && analysis.secondIdx !== undefined) ? analysis.secondIdx * HOPMS : null, firstTimeInPatchMs: analysis ? analysis.firstIdx * HOPMS : null, c1: rec.c1, c2: rec.c2, searchMinMs: PAIR_SEARCH_MIN_MS, searchMaxMs: PAIR_SEARCH_MAX_MS, speechAround: speechAround });
-            phase = 'post'; postSpeechMs = 0; postStartElapsed = elapsed;
+            captured = true; phase = 'post'; postSpeechMs = 0; postStartElapsed = elapsed;
             wizUI(2, 'Say:', '', phrase);
             drawLearnDiagram();
           } else {
             /* A click-like onset that did not assemble into a press
                (e.g. a plosive in the phrase): move the search start
-               past it and keep listening — no timeout, no retry. */
+               past it and keep listening until the round's deadline. */
             searchFromNo = onsetNo + 5; onsetNo = null; assembled = false;
+          }
+        }
+        if (phase === 'prompt'){
+          var decP = talkRoundDecision({ phase: 'prompt', elapsed: elapsed, speechMs: speechMs, postSpeechMs: postSpeechMs, postStartElapsed: postStartElapsed, captured: captured });
+          if (decP.done){
+            refreshOperatingBg();
+            finishRound({ type: 'talk+click', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 0, endedBy: decP.endedBy, durationMs: Math.round(elapsed) });
+            return;
           }
         }
       }
       if (phase === 'post'){
-        if (postSpeechMs >= TALK_POST_CLICK_SPEECH_MS || (postStartElapsed !== null && elapsed - postStartElapsed >= 8000)){
-          clearInterval(iv);
+        var dec2 = talkRoundDecision({ phase: 'post', elapsed: elapsed, speechMs: speechMs, postSpeechMs: postSpeechMs, postStartElapsed: postStartElapsed, captured: true });
+        if (dec2.done){
           refreshOperatingBg();
           var lastRec = wiz.clickRecords.length ? wiz.clickRecords[wiz.clickRecords.length - 1] : null;
-          wiz.roundLog.push({ type: 'talk+click', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs + postSpeechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 1, intervalMs: lastRec ? lastRec.intervalMs : null, speechAround: lastRec ? !!lastRec.speechAround : false });
-          res(true); return;
+          finishRound({ type: 'talk+click', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs + postSpeechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 1, intervalMs: lastRec ? lastRec.intervalMs : null, speechAround: lastRec ? !!lastRec.speechAround : false, endedBy: dec2.endedBy, durationMs: Math.round(elapsed) });
+          return;
         }
       }
     }, 55);
@@ -3160,9 +3318,9 @@ function waitSpeech(run){
       var f = lastFeatures;
       if (f){
         wiz.speechScores.push(f.score);
-        if (f.rms > 0.03 && f.hf < 0.6) sawSpeech = true;
+        if (isSpeechFrame(f)) sawSpeech = true;
         if (sawSpeech && typeof rawPeakInst === 'number'){ voicePeak = Math.max(voicePeak, rawPeakInst); voiceSamples.push(rawPeakInst); }
-        if (sawSpeech && f.rms < 0.015){ if (!pauseSince) pauseSince = performance.now(); }
+        if (sawSpeech && !isSpeechFrame(f)){ if (!pauseSince) pauseSince = performance.now(); }
         else pauseSince = 0;
       }
       if (typeof rawPeakInst === 'number') maxPeak = Math.max(maxPeak, rawPeakInst);
@@ -3610,6 +3768,7 @@ $('btnCalibrate').addEventListener('click', function(){
 $('wizCancel').addEventListener('click', function(){
   var prev = wiz ? wiz.prevCal : undefined;
   wizRun++; wiz = null; calSink = null;
+  if (typeof wizProgressHide === 'function') wizProgressHide();
   if (typeof wizGateHide === 'function') wizGateHide();
   var rb = $('wizRetry'); if (rb) rb.hidden = true;
   $('wizard').classList.remove('open');
@@ -3743,7 +3902,7 @@ function diagBuildReport(){
     lines.push('Completed: '+(s? (s.completed?'yes':'no') : 'unknown'));
     lines.push('Why it stopped: '+(s? s.stopReason : 'unknown'));
     lines.push('Calibration conditions (Round Y): ' + ((s && s.conditions) ? s.conditions : ((activeCal && activeCal.conditions) ? activeCal.conditions : 'silence (legacy v1 — no conditions field; silence-based)')));
-    if (s && s.roundLog && s.roundLog.length){ lines.push('Per-round types (Round Y):'); s.roundLog.forEach(function(r){ lines.push('  - ' + (r.type === 'ambient' ? 'ambient' : ('round ' + r.round)) + ': ' + r.type + (r.type !== 'ambient' ? ' · speech ' + (Math.round((r.speechMs || 0) / 100) / 10) + ' s · negative samples ' + (r.negativeSamples || 0) + ' · clicks captured ' + (r.clicksCaptured || 0) : ' · noise floor only — not used for threshold')); }); }
+    if (s && s.roundLog && s.roundLog.length){ lines.push('Per-round types (Round Y):'); s.roundLog.forEach(function(r){ lines.push('  - ' + (r.type === 'ambient' ? 'ambient' : ('round ' + r.round)) + ': ' + r.type + (r.type !== 'ambient' ? ' · speech ' + (Math.round((r.speechMs || 0) / 100) / 10) + ' s · negative samples ' + (r.negativeSamples || 0) + ' · clicks captured ' + (r.clicksCaptured || 0) + (r.endedBy ? ' · ended: ' + r.endedBy : '') + (r.durationMs ? ' · round ' + (Math.round(r.durationMs / 100) / 10) + ' s' : '') : ' · noise floor only — not used for threshold')); }); }
     if (s && s.clickRecords && s.clickRecords.length){ lines.push('In-talk clicks (Round Y):'); s.clickRecords.forEach(function(cr, ix){ lines.push('  - Click ' + (ix + 1) + ' (round ' + cr.round + '): pair interval ' + ((cr.intervalMs === null || cr.intervalMs === undefined) ? 'none — single-sound observation' : fmt(cr.intervalMs, 1) + ' ms') + ' · speech present within ±1 s: ' + (cr.speechAround ? 'YES' : 'no')); }); }
     lines.push('Threshold distributions (Round Y): talking non-click p95 ' + (s ? fmt((s.talkingNonP95 !== undefined && s.talkingNonP95 !== null) ? s.talkingNonP95 : s.nonP95, 3) : '—') + ' (USED for the threshold) · ambient p95 ' + (s ? fmt(s.ambientP95 || 0, 3) : '—') + ' (noise floor only, NOT used) · click p10 ' + (s ? fmt(s.clickP10, 3) : '—'));
     lines.push('Monitoring whitening background (Round Y): ' + (((s && s.conditions === 'talking') || (activeCal && activeCal.conditions === 'talking')) ? 'TALKING spectrum — per-bin whitening denominators are max(talking level, ambient floor), so no bin is whitened against near-zero.' : 'Wasm slow background (this calibration predates the Round Y talking calibration).'));
