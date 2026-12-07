@@ -9,6 +9,78 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, the monitoring workflow replaces the Continuous /
+  Clip-per-Click duality, and the standalone ClickCut editor is
+  ported into the Edit & Export panel.
+  Recording: one workflow. Start Monitoring (folder gate plus a
+  calibrated microphone) starts the click-detection engine in a
+  LISTENING state; each detected click toggles recording <-> paused
+  through one state machine (`src/combined/monitoring.ts`, built on
+  the shared TriggerFsm, so the existing 1,750 ms single-click
+  cooldown governs toggles); only recorded spans are kept, with span
+  boundaries at the click onset (the detection's age in the audio
+  buffer is subtracted, so the click is not heard and no speech is
+  clipped by detection delay). Recorded spans under 1 s are merged
+  into their neighbours in the segment list; their media is still
+  kept. The on-screen Record/Pause button and the spacebar drive
+  the same machine. Indicators: teal LISTENING border, red border
+  while recording, a large PAUSED word while paused; the clock
+  shows recorded time only; the existing start/stop chimes sound on
+  every accepted toggle. Stop Monitoring joins the kept spans into
+  ONE take: whole-file close when one range covers the recording,
+  otherwise a ranges close
+  (`transcode.closeIntermediateRangesToMp4`: per-range conversion,
+  packet-level join, take identity stamped), named by the
+  folder-prefix + shared counter scheme and registered in
+  project.json before the app reports it saved. A session with no
+  click saves nothing and says so. Calibration: required once per
+  microphone per session before the first Start Monitoring, run by
+  the student with their own clicker in their own room (the
+  existing 3-second capture), re-runnable at any time; detection
+  settings stay behind defaults. The mode selector, the Saved
+  Clips destination, `src/cutexport/`, `combined/closeClip.ts` and
+  `storage/recordingModeStore.ts` are removed — with no modes there
+  is no mode state to persist, which subsumes the S9 fix's store;
+  the S9 guarantee (registration before "saved") is kept by
+  registering the take when recording starts. The phone status
+  packet's mode is now 'monitoring'.
+  Editor: the standalone ClickCut tree is ported verbatim into
+  `src/clickcut/` and mounted as the panel (`PanelApp`); the
+  folder's recordings are its only inputs and its edit state
+  autosaves into project.json (`manifest.editor` +
+  `src/clickcut/editorBridge.ts`, which also derives the manifest
+  timeline/markers the rest of the app reads). Deviations from the
+  standalone, all deliberate: (1) manual markers behave as in a
+  typical non-linear editor — a manual marker splits the segment
+  it falls in (both halves keep their state; deleting the marker
+  removes the split, not content), where the standalone treats
+  manual markers as neutral; click padding is shaved only at
+  boundaries where an auto (click) marker sits, so a manual split
+  rejoins losslessly. (2) Export: Smart Cut (Mode A) is the
+  governing frame-accurate smart render — GOPs with no cut point
+  are stream-copied untouched, only GOPs spanning a cut are
+  re-encoded; Compatibility (Mode B) re-encodes the whole timeline
+  and is kept as an option for sources Smart Cut rejects; Native
+  Scripts (Mode C) emits local smartcut/FFmpeg scripts and is
+  approximate. Export delivery defaults to the folder's Exports/
+  subfolder under the existing numbering ("Direct to Disk
+  (Homework Folder)"); Browser Download remains. (3) Add Takes
+  re-adds the folder's recordings and adopts unknown MP4s in the
+  folder instead of opening a file picker; files from elsewhere
+  enter through Import Files… (copied into the folder first) or
+  drag-and-drop; Load/Save Project remain for .clickcut.json
+  interchange. Demo takes stay in-memory only.
+  Verification: unit tests 377/377 (including 10 new monitoring
+  state-machine tests); browser battery 14/14
+  (`e2e-browser/output/2026-12-07T001003/report.md`) — S5 retired
+  (the clip mode it documented no longer exists), M1–M6 added:
+  M5's parity checklist (the old S8) is 28 present / 0 partial /
+  0 missing, and its Smart Cut export matched the kept timeline at
+  frame precision (152 frames for 5.08 s at 30 fps); M2's
+  file-backed fake-audio detection path worked in the sandbox
+  (clicks at 2 s spacing toggled listening -> recording -> paused
+  -> recording).
+
 - 2026-12-06, the S9 defect is fixed: the recording mode now
   persists across sessions (`src/storage/recordingModeStore.ts`,
   localStorage, restored before first render; a first-ever visit

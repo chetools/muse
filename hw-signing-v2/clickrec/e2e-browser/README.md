@@ -70,13 +70,17 @@ Media devices are Chromium's fake camera/microphone
 
 | ID | Scenario |
 |---|---|
-| S1 | No folder: Start disabled with the choose-folder reason, both modes |
-| S2 | Restored-folder trap: restored handle does not enable recording; Choose folder invokes the picker; cancel keeps it blocked |
-| S3 | Happy path, Continuous: folder-named MP4, no intermediate left, project.json lists the take, audio/video tracks |
+| S1 | No folder: Start Monitoring disabled with the choose-folder reason; no mode selector exists |
+| S2 | Restored-folder trap: restored handle does not enable monitoring; picker cancel keeps it blocked; a pick swaps the block to the calibration reason; calibrating enables Start |
+| S3 | Monitored take (mirror toggles): folder-named MP4, no intermediate left, project.json lists the take, audio/video tracks |
 | S4 | Audio without arming the clicker: microphone selection starts the engine (live waveform; recording carries audio) |
-| S5 | Clip mode: unified naming and shared counter; documents the current clip/homework-panel separation |
+| S5 | RETIRED — the old clip-mode scenario; the mode it documented no longer exists (superseded by M1–M4) |
 | S6 | Folder switching: the picked folder becomes the project; the previous folder stays intact |
 | S7 | Delete: recording moves to `Deleted/`, leaves the list and project.json, stays gone after reload |
-| S8 | Edit & Export (exports land in `Exports/`) + control-parity checklist against the standalone ClickCut — parity is the acceptance test for the editor-parity work and fails until the panel reaches it |
-| S9 | Reload persistence: takes listed after reconnect; the counter continues |
-| S10 | Round trip: an edit made in the Edit panel is saved to project.json, is present after reopening the folder, and can be changed again |
+| S9 | Reload persistence: takes listed after reconnect; the counter continues; the post-reload recording registers in the same session |
+| M1 | Monitoring gate: no folder blocks Start Monitoring with the reason (same assertions as S1, kept as the monitoring-specific gate) |
+| M2 | Real detection path: file-backed fake audio capture playing a prepared click WAV — attempted and reported; if the mechanism does not reach the detector in this sandbox, coverage rests on M3 + the DSP/monitoring unit tests and the limit is stated in the report |
+| M3 | Mirror-driven session: LISTENING → record → pause (large PAUSED word; paused span excluded from the file) → record → stop; saved take has the counter name, is registered, and is listed in the same session and after reload |
+| M4 | No-click session: saves nothing and says so plainly |
+| M5 | Edit & Export: the ported ClickCut panel — control-parity checklist against the standalone (the acceptance test for the editor port) + a Smart Cut export into `Exports/` with a frame-count check at frame precision where the sandbox's encoders permit |
+| M6 | Ported-panel round trip: split take 1 at a manual marker, exclude a kept piece, reorder the takes — each edit persists to project.json (editor session + derived timeline) and survives reload |

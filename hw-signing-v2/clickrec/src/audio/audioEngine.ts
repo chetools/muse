@@ -430,6 +430,17 @@ export class AudioEngine {
    * routing into recDest and the chime's exclusion from recDest are
    * unchanged. Null until the engine is initialized.
    */
+  /**
+   * The audio context's current time (seconds) — the same clock the
+   * detector's detection times are expressed in, used to age a
+   * delivered detection back to its click's onset. Null when the
+   * engine is not running.
+   */
+  getContextTimeSec(): number | null {
+    if (!this.ctx || this.ctx.state === 'closed') return null;
+    return this.ctx.currentTime;
+  }
+
   getRecordingAnalyser(): AnalyserNode | null {
     return this.recAnalyser;
   }

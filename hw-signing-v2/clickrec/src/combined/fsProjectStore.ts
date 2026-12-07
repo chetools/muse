@@ -22,6 +22,15 @@ export class FsProjectStore implements ProjectStore {
     return this.directory.getFileHandle(name, { create });
   }
 
+  /**
+   * Creates (or opens) a file in this directory and returns its raw
+   * handle — for the editor's export worker, which streams the
+   * finished video straight to disk through a writable.
+   */
+  async createFileHandle(name: string): Promise<FileSystemFileHandle> {
+    return this.fileHandle(name, true);
+  }
+
   async writeFile(name: string, data: Uint8Array): Promise<void> {
     const handle = await this.fileHandle(name, true);
     const writable = await handle.createWritable();

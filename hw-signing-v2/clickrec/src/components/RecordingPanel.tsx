@@ -1,31 +1,17 @@
-import type {
-  RecordingMode,
-  ResolutionPreset,
-  SavedClipRecord,
-  StorageTier,
-} from '../types/clickrec';
+import type { MonitorPhase } from '../combined/monitoring';
+import type { ResolutionPreset, StorageTier } from '../types/clickrec';
 import { formatElapsedMmSs } from './ClassroomFeedbackHud';
 
-export interface ClickCutExportInfo {
-  url: string;
-  filename: string;
-}
-
 export interface RecordingPanelProps {
-  mode: RecordingMode;
-  onModeChange: (mode: RecordingMode) => void;
   resolution: ResolutionPreset;
   onResolutionChange: (preset: ResolutionPreset) => void;
-  recording: boolean;
-  paused: boolean;
-  pauseSupported: boolean;
-  onPauseToggle: () => void;
-  onStart: () => void;
-  onStop: () => void;
-  onAddMarker: () => void;
-  markerCount: number;
-  clips: SavedClipRecord[];
-  clickCutExport: ClickCutExportInfo | null;
+  /** The monitoring phase; 'idle' means no session is running. */
+  monitorPhase: MonitorPhase;
+  onStartMonitoring: () => void;
+  onStopMonitoring: () => void;
+  /** The on-screen mirror of a clicker click (same state machine). */
+  onMirrorToggle: () => void;
+  elapsedMs: number;
   storageTier: StorageTier;
   directoryName: string | null;
   folderPermissionPending: boolean;
@@ -34,12 +20,12 @@ export interface RecordingPanelProps {
   onPickFolder: () => void;
   recordError: string | null;
   /**
-   * Why recording cannot start right now (from the folder gate), or
-   * null when it can. When set, Start Recording is disabled and this
-   * reason stands beside it — visible without clicking anything, the
-   * same convention as the Edit-and-export footer's reason.
+   * Why monitoring cannot start right now (folder gate or
+   * calibration), or null when it can. When set, Start Monitoring is
+   * disabled and this reason stands beside it — visible without
+   * clicking anything.
    */
-  recordBlockReason?: string | null;
+  monitorBlockReason?: string | null;
 }
 
 const TIER_LABELS: Record<StorageTier, string> = {
@@ -48,27 +34,20 @@ const TIER_LABELS: Record<StorageTier, string> = {
   blob: 'Blob Download storage',
 };
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+const PHASE_LABEL: Record<Exclude<MonitorPhase, 'idle'>, string> = {
+  listening: 'Listening — nothing is being recorded yet. Click your clicker to start recording.',
+  recording: 'Recording',
+  paused: 'Paused — click your clicker to resume.',
+};
 
 export function RecordingPanel({
-  mode,
-  onModeChange,
   resolution,
   onResolutionChange,
-  recording,
-  paused,
-  pauseSupported,
-  onPauseToggle,
-  onStart,
-  onStop,
-  onAddMarker,
-  markerCount,
-  clips,
-  clickCutExport,
+  monitorPhase,
+  onStartMonitoring,
+  onStopMonitoring,
+  onMirrorToggle,
+  elapsedMs,
   storageTier,
   directoryName,
   folderPermissionPending,
@@ -76,8 +55,9 @@ export function RecordingPanel({
   folderBlocked,
   onPickFolder,
   recordError,
-  recordBlockReason,
+  monitorBlockReason,
 }: RecordingPanelProps) {
+  const monitoring = monitorPhase !== 'idle';
   return (
     <section aria-label="Recording" className="flex flex-col gap-3">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
@@ -86,42 +66,13 @@ export function RecordingPanel({
 
       {recordError && <p className="text-sm text-[var(--rec-red)]">{recordError}</p>}
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          data-testid="mode-clip-per-click"
-          aria-pressed={mode === 'clip-per-click'}
-          onClick={() => onModeChange('clip-per-click')}
-          className={`rounded-lg px-3 py-2 text-sm font-medium ${
-            mode === 'clip-per-click'
-              ? 'bg-[var(--accent-amber)] text-black'
-              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-          }`}
-        >
-          Clip-per-Click
-        </button>
-        <button
-          type="button"
-          data-testid="mode-continuous"
-          aria-pressed={mode === 'continuous'}
-          onClick={() => onModeChange('continuous')}
-          className={`rounded-lg px-3 py-2 text-sm font-medium ${
-            mode === 'continuous'
-              ? 'bg-[var(--accent-amber)] text-black'
-              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-          }`}
-        >
-          Continuous
-        </button>
-      </div>
-
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">Resolution:</span>
         <button
           type="button"
           data-testid="res-1080p"
           aria-pressed={resolution === '1080p30'}
-          disabled={recording}
+          disabled={monitoring}
           onClick={() => onResolutionChange('1080p30')}
           className={`rounded-lg px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
             resolution === '1080p30'
@@ -135,7 +86,7 @@ export function RecordingPanel({
           type="button"
           data-testid="res-720p"
           aria-pressed={resolution === '720p30'}
-          disabled={recording}
+          disabled={monitoring}
           onClick={() => onResolutionChange('720p30')}
           className={`rounded-lg px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
             resolution === '720p30'
@@ -190,108 +141,60 @@ export function RecordingPanel({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {recording ? (
-          <button
-            type="button"
-            data-testid="stop-recording-btn"
-            onClick={onStop}
-            className="rounded-lg bg-[var(--rec-red-strong)] px-4 py-2 text-sm font-bold text-white"
-          >
-            Stop Recording
-          </button>
+        {monitoring ? (
+          <>
+            <button
+              type="button"
+              data-testid="stop-monitoring-btn"
+              onClick={onStopMonitoring}
+              className="rounded-lg bg-[var(--rec-red-strong)] px-4 py-2 text-sm font-bold text-white"
+            >
+              Stop Monitoring
+            </button>
+            <button
+              type="button"
+              data-testid="monitor-toggle-btn"
+              onClick={onMirrorToggle}
+              className="rounded-lg bg-[var(--accent-amber)] px-4 py-2 text-sm font-bold text-black"
+              title="Exactly what a clicker click does — use this if the clicker fails (the space bar works too)"
+            >
+              {monitorPhase === 'recording' ? 'Pause (like a click)' : 'Record (like a click)'}
+            </button>
+            <span data-testid="monitor-status" className="text-sm font-semibold">
+              {PHASE_LABEL[monitorPhase as Exclude<MonitorPhase, 'idle'>]}
+            </span>
+            <span data-testid="monitor-elapsed" className="mono-num text-sm text-[var(--text-secondary)]">
+              {formatElapsedMmSs(elapsedMs)} recorded
+            </span>
+          </>
         ) : (
           <>
             <button
               type="button"
-              data-testid="start-recording-btn"
-              onClick={onStart}
-              disabled={recordBlockReason != null}
+              data-testid="start-monitoring-btn"
+              onClick={onStartMonitoring}
+              disabled={monitorBlockReason != null}
               className="rounded-lg bg-[var(--rec-red)] px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Start Recording
+              Start Monitoring
             </button>
-            {recordBlockReason != null && (
+            {monitorBlockReason != null && (
               <span data-testid="start-block-reason" className="text-sm">
-                {recordBlockReason}
+                {monitorBlockReason}
               </span>
             )}
           </>
         )}
-        {recording && (
-          <button
-            type="button"
-            data-testid="pause-recording-btn"
-            onClick={onPauseToggle}
-            disabled={!pauseSupported}
-            title={
-              pauseSupported
-                ? 'Pause or resume recording (Space bar while recording)'
-                : 'Pause is not supported by this browser\u2019s MediaRecorder'
-            }
-            className="rounded-lg bg-[var(--accent-amber)] px-4 py-2 text-sm font-bold text-black disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {paused ? 'Resume' : 'Pause'}
-          </button>
-        )}
-        {recording && paused && (
-          <span data-testid="paused-label" className="text-sm font-semibold text-[var(--accent-amber)]">
-            Paused
-          </span>
-        )}
-        {mode === 'continuous' && (
-          <button
-            type="button"
-            data-testid="add-marker-btn"
-            onClick={onAddMarker}
-            className="rounded-lg bg-[var(--bg-elevated)] px-3 py-2 text-sm font-medium"
-          >
-            Add Marker
-          </button>
-        )}
-        {mode === 'continuous' && recording && (
-          <span className="text-sm text-[var(--text-secondary)]">{markerCount} marked</span>
-        )}
       </div>
 
-      <div>
-        <h3 className="mb-1 text-sm font-semibold">Saved Clips</h3>
-        {clips.length === 0 && (
-          <p className="text-sm text-[var(--text-muted)]">No clips recorded yet.</p>
-        )}
-        <ul className="flex flex-col gap-1">
-          {clips.map((clip) => (
-            <li
-              key={clip.id}
-              className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--bg-surface)] px-3 py-2 text-sm"
-            >
-              <span className="font-medium">{clip.filename}</span>
-              <span className="text-[var(--text-muted)]">
-                {formatElapsedMmSs(clip.durationMs)} · {formatBytes(clip.sizeBytes)} ·{' '}
-                {TIER_LABELS[clip.tier]}
-              </span>
-              {clip.downloadUrl && (
-                <a
-                  href={clip.downloadUrl}
-                  download={clip.filename}
-                  className="text-[var(--accent-teal)] underline"
-                >
-                  Download
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
-        {clickCutExport && (
-          <a
-            href={clickCutExport.url}
-            download={clickCutExport.filename}
-            data-testid="export-clickcut-btn"
-            className="mt-2 inline-block rounded-lg bg-[var(--accent-teal)] px-3 py-2 text-sm font-semibold text-black"
-          >
-            Export .clickcut.json
-          </a>
-        )}
-      </div>
+      {!monitoring && (
+        <p className="text-sm text-[var(--text-secondary)]">
+          Press Start Monitoring here at the laptop, then use your clicker as a remote
+          control: one click starts recording, the next click pauses, and so on. Only the
+          recorded parts are kept, joined into one recording when you press Stop
+          Monitoring.
+        </p>
+      )}
     </section>
   );
 }

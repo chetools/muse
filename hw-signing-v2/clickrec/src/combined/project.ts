@@ -118,6 +118,19 @@ export interface ProjectManifest {
    * already use (see `initialNextTakeNumber`).
    */
   nextTakeNumber?: number;
+  /**
+   * The Edit & Export panel's full editor session (markers, segments,
+   * per-take settings, take order, project settings), stored
+   * opaquely: the type lives with the ported ClickCut code
+   * (src/clickcut/types/project.ts, SerializedProjectSession). The
+   * panel restores from it on open and autosaves every edit here;
+   * the manifest's own `timeline` and per-take `markers` are derived
+   * from it on the same save (see src/clickcut/editorBridge.ts), so
+   * the compiled-video view and the recovery export keep working for
+   * projects the panel has never opened. Absent until the panel's
+   * first autosave.
+   */
+  editor?: unknown;
 }
 
 export const MANIFEST_FILENAME = 'project.json';

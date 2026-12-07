@@ -1,21 +1,19 @@
-import type { ClickerTelemetry, TriggerMode } from '../types/clickrec';
+import type { ClickerTelemetry } from '../types/clickrec';
 
 export interface ClickerPanelProps {
   microphones: MediaDeviceInfo[];
   micDeviceId: string;
   onMicDeviceChange: (deviceId: string) => void;
   telemetry: ClickerTelemetry | null;
-  triggerMode: TriggerMode;
-  onTriggerModeChange: (mode: TriggerMode) => void;
   cooldownMs: number;
   onCooldownChange: (ms: number) => void;
-  armed: boolean;
-  onArmedChange: (armed: boolean) => void;
   chimeEnabled: boolean;
   onChimeChange: (enabled: boolean) => void;
   phoneMixEnabled: boolean;
   onPhoneMixChange: (enabled: boolean) => void;
   onCalibrate: () => void;
+  /** Whether the selected microphone has been calibrated this session. */
+  calibrated: boolean;
   audioError: string | null;
   fsmNote: string | null;
 }
@@ -57,17 +55,14 @@ export function ClickerPanel({
   micDeviceId,
   onMicDeviceChange,
   telemetry,
-  triggerMode,
-  onTriggerModeChange,
   cooldownMs,
   onCooldownChange,
-  armed,
-  onArmedChange,
   chimeEnabled,
   onChimeChange,
   phoneMixEnabled,
   onPhoneMixChange,
   onCalibrate,
+  calibrated,
   audioError,
   fsmNote,
 }: ClickerPanelProps) {
@@ -117,7 +112,7 @@ export function ClickerPanel({
           <span className="text-xs text-[var(--text-muted)]">
             {telemetry
               ? `Crest factor ${telemetry.crestFactor.toFixed(1)} · threshold ${thresholdPct}%`
-              : 'Arm the clicker to start the live meter'}
+              : 'Start monitoring to start the live meter'}
           </span>
         </div>
         <meter
@@ -135,64 +130,30 @@ export function ClickerPanel({
         <p className="text-xs text-[var(--text-muted)]">
           HPF level meter with threshold tick at {thresholdPct}%.
           {telemetry?.muted ? ' Detector muted (chime gate).' : ''}
-          {armed ? ' Clicker armed.' : ' Clicker disarmed.'}
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label htmlFor="cooldown-slider" className="text-sm font-medium">
+          Single-click cooldown: {cooldownMs} ms
+        </label>
+        <input
+          id="cooldown-slider"
+          type="range"
+          min={1500}
+          max={2000}
+          step={50}
+          value={cooldownMs}
+          onChange={(event) => onCooldownChange(Number(event.target.value))}
+          className="studio-range"
+        />
+        <p className="text-xs text-[var(--text-muted)]">
+          A second click inside the cooldown is ignored, so one physical click can never
+          toggle twice.
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          data-testid="trigger-single"
-          aria-pressed={triggerMode === 'single'}
-          onClick={() => onTriggerModeChange('single')}
-          className={`rounded-lg px-3 py-2 text-sm font-medium ${
-            triggerMode === 'single'
-              ? 'bg-[var(--accent-amber)] text-black'
-              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-          }`}
-        >
-          Single-Click
-        </button>
-        <button
-          type="button"
-          data-testid="trigger-double"
-          aria-pressed={triggerMode === 'double'}
-          onClick={() => onTriggerModeChange('double')}
-          className={`rounded-lg px-3 py-2 text-sm font-medium ${
-            triggerMode === 'double'
-              ? 'bg-[var(--accent-amber)] text-black'
-              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-          }`}
-        >
-          Double-Click
-        </button>
-      </div>
-
-      {triggerMode === 'single' && (
-        <div className="flex flex-col gap-1">
-          <label htmlFor="cooldown-slider" className="text-sm font-medium">
-            Single-click cooldown: {cooldownMs} ms
-          </label>
-          <input
-            id="cooldown-slider"
-            type="range"
-            min={1500}
-            max={2000}
-            step={50}
-            value={cooldownMs}
-            onChange={(event) => onCooldownChange(Number(event.target.value))}
-            className="studio-range"
-          />
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        <ToggleSwitch
-          label="Arm Clicker"
-          checked={armed}
-          onChange={onArmedChange}
-          testId="arm-clicker-toggle"
-        />
         <ToggleSwitch
           label="Chime"
           checked={chimeEnabled}
@@ -207,15 +168,22 @@ export function ClickerPanel({
         />
       </div>
 
-      <div>
-        <button
-          type="button"
-          data-testid="calibrate-btn"
-          onClick={onCalibrate}
-          className="rounded-lg bg-[var(--bg-elevated)] px-3 py-2 text-sm font-semibold"
-        >
-          Calibrate (3s)
-        </button>
+      <div className="flex flex-col gap-1">
+        <div>
+          <button
+            type="button"
+            data-testid="calibrate-btn"
+            onClick={onCalibrate}
+            className="rounded-lg bg-[var(--bg-elevated)] px-3 py-2 text-sm font-semibold"
+          >
+            Calibrate clicker (3s)
+          </button>
+        </div>
+        <p className="text-xs text-[var(--text-muted)]" data-testid="calibration-state">
+          {calibrated
+            ? 'Clicker calibrated for this microphone. Calibrate again any time — each room echoes differently.'
+            : 'Calibrate with your own clicker in this room before monitoring: press Calibrate and click the clicker a few times while it listens. Required once per microphone.'}
+        </p>
       </div>
 
       {fsmNote && <p className="text-xs text-[var(--text-muted)]">{fsmNote}</p>}
