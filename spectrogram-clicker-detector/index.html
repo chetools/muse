@@ -537,7 +537,7 @@
       <p><b>Background adaptation (CFAR-style).</b> Each frequency bin carries a running background estimate (slow exponential average, frozen while a transient is in progress). A click is measured as <i>excess over that background</i>, not over an absolute level — so a louder room does not by itself cause false alarms.</p>
       <p><b>Six measures, one score.</b> No single measure separates clicks from speech; the core combines spectral flux (sudden onset), high-frequency energy ratio (click ≫ voice), spectral flatness in 2–10 kHz (broadband vs. harmonic), background excess, and gates the decision with crest factor (peakiness in time) and transient duration. Calibration turns the two score distributions into a threshold with a stated error trade-off — that curve of miss rate vs. false-alarm rate is the ROC idea.</p>
       <p><b>Dual backgrounds.</b> The core now keeps two per-bin backgrounds: a slow estimate (τ = 10 s) that defines the whitened spectrum each bin is judged against, and a fast estimate (τ = 1 s); their ratio shows whether a sound is new to the room or merely new in the last second. Both are frozen for ~100 ms after any onset and are never updated on a frame classified as a click, and the fast estimate's rise is capped per frame, so a loud passage cannot quickly raise the floor and swallow later clicks. A short warm-up (first ~2 s) lets the slow estimate converge before detections are allowed.</p>
-      <p><b>Paired signature.</b> Because one press makes two sounds, the first sound only arms the detector. The pair's interval, the two centroids, their ratio and the second sound's relative level are all measured in calibration step 3b — as two separate templates, never averaged. If the interval's spread is tight, pairing is a requirement; if it wanders, pairing becomes a strong score bonus instead, so a masked second sound costs less sensitivity.</p>
+      <p><b>Paired signature.</b> Because one press makes two sounds, the first sound only arms the detector. The pair's interval is measured over the full buffered click capture — a search 40–800 ms after the first onset for a second onset preceded by a deep valley and rising sharply from it — never inside the 32 ms template patch (which once mistook a decay shoulder at +16 ms for the second sound of a clicker whose true spacing is ~180 ms). The window is the mean ± max(3 sd, 20% of the mean). The two centroids, their ratio and the second sound's relative level are measured at the two true onsets — as two separate templates, never averaged. If no qualifying second onset is found in any round, the clicker is declared single-sound and pairing is switched off rather than invented. If the interval's spread is tight, pairing is a requirement; if it wanders, pairing becomes a strong score bonus instead, so a masked second sound costs less sensitivity.</p>
       <p><b>Template, envelope, harmonicity, distribution.</b> A candidate is correlated with the calibrated whitened time–frequency templates, measured for rise time, 20 ms decay and the ratio of energy in its first 10 ms to the next 40 ms (direct sound vs. reverberation), tested for harmonic structure in the 30 ms after onset (a strongly harmonic candidate is vetoed — unless its template correlation is at least 0.45, because this clicker’s decay is tonal — that is what rejects plosives), and scored against the calibration clicks' joint distribution of measures with a Mahalanobis distance, which accounts for correlations between measures instead of applying independent cut-offs.</p>
       <p><b>Guards.</b> Candidates in clipped passages are marked unreliable rather than judged on a distorted spectrum; microphone level drift is tracked in the status bar; a ~150 ms refractory period follows every detection; and every candidate is logged with its patch, so a false alarm in a real lecture can be examined and added to the confuser set.</p>
       <div class="note small">Measured on this machine, in the status bar above: one full STFT + detection frame costs tens of microseconds against a 5333 µs hop budget — roughly 1% of real time. That headroom is why the heavy path belongs in compiled code, not in per-sample JavaScript.</div>
@@ -1176,7 +1176,9 @@ function finishCalibration(){
     var pairs = [];
     for (var pi=0; pi+1<cands.length; pi++){
       var dt = cands[pi+1].t - cands[pi].t;
-      if (dt>=15 && dt<=300){ pairs.push({a:cands[pi], b:cands[pi+1], dt:dt}); pi++; }
+      /* Round W: pair search range is 40–800 ms — the old 15 ms floor
+         admitted a decay shoulder at +16 ms as the "second sound". */
+      if (dt>=40 && dt<=800){ pairs.push({a:cands[pi], b:cands[pi+1], dt:dt}); pi++; }
     }
     if (pairs.length >= 3){
       var sDt = statMS(pairs.map(function(q){return q.dt;}));
@@ -1184,14 +1186,15 @@ function finishCalibration(){
       var sC2 = statMS(pairs.map(function(q){return q.b.wcent;}));
       var sRt = statMS(pairs.map(function(q){return q.a.wcent/Math.max(1,q.b.wcent);}));
       var sLv = statMS(pairs.map(function(q){return q.b.rms/Math.max(1e-6,q.a.rms);}));
-      pairSig = { dtMean:sDt.mean, dtSd:sDt.sd, winLo:Math.max(8, sDt.mean-3*sDt.sd), winHi:sDt.mean+3*sDt.sd, c1:sC1.mean, c2:sC2.mean };
+      var _pw = pairWindowFromStats(sDt.mean, sDt.sd);
+      pairSig = { dtMean:sDt.mean, dtSd:sDt.sd, winLo:_pw.winLo, winHi:_pw.winHi, c1:sC1.mean, c2:sC2.mean };
       pairAutoMode = sDt.sd <= 8 ? 'strict' : 'bonus';
       pairCalibrated = true;
       T1 = avgPatch(pairs.map(function(q){return q.a;}));
       T2 = avgPatch(pairs.map(function(q){return q.b;}));
       $('pairStats').textContent =
         'pairs found: ' + pairs.length + ' (from ' + cands.length + ' candidates)\n' +
-        'interval Δt:  mean ' + fmt(sDt.mean,1) + ' ms · sd ' + fmt(sDt.sd,1) + ' ms → window ' + fmt(pairSig.winLo,1) + '–' + fmt(pairSig.winHi,1) + ' ms (mean ± 3 sd)\n' +
+        'interval Δt:  mean ' + fmt(sDt.mean,1) + ' ms · sd ' + fmt(sDt.sd,1) + ' ms → window ' + fmt(pairSig.winLo,1) + '–' + fmt(pairSig.winHi,1) + ' ms (mean ± max(3 sd, 20% of mean); search range 40–800 ms)\n' +
         'sound 1 whitened centroid: mean ' + Math.round(sC1.mean) + ' Hz · sd ' + Math.round(sC1.sd) + ' Hz\n' +
         'sound 2 whitened centroid: mean ' + Math.round(sC2.mean) + ' Hz · sd ' + Math.round(sC2.sd) + ' Hz\n' +
         'frequency ratio f1/f2: mean ' + fmt(sRt.mean,2) + ' · sd ' + fmt(sRt.sd,2) + '\n' +
@@ -1199,6 +1202,14 @@ function finishCalibration(){
         'consistency verdict: Δt sd ' + fmt(sDt.sd,1) + ' ms is ' + (pairAutoMode==='strict' ? 'TIGHT → pair is a REQUIREMENT (strict)' : 'VARIABLE → pair is a strong score BONUS, not a gate') + '. Two separate templates stored (never averaged).';
       $('calStatus').textContent = 'Pair calibration complete: ' + pairs.length + ' pairs measured.';
       logEvent('info','Pair calibration: ' + pairs.length + ' pairs, Δt ' + fmt(sDt.mean,1) + ' ± ' + fmt(sDt.sd,1) + ' ms → ' + pairAutoMode.toUpperCase() + ' pairing. Templates for both sounds stored separately.');
+    } else if (pairs.length === 0) {
+      /* Round W: no qualifying second onset in 40–800 ms anywhere —
+         declare a single-sound clicker (pair mode OFF) rather than
+         inventing a pair from a decay shoulder. */
+      pairAutoMode = 'off'; pairCalibrated = false;
+      $('pairStats').textContent = 'No second onset found in the 40–800 ms search range from ' + cands.length + ' candidates — this is a SINGLE-SOUND clicker. Pair mode is OFF: single detections fire. No pair was invented from a decay shoulder.';
+      $('calStatus').textContent = 'Pair calibration complete: single-sound clicker (pair mode off).';
+      logEvent('info','Pair calibration: no qualifying second onset in 40–800 ms — single-sound clicker declared, pair mode OFF.');
     } else {
       $('pairStats').textContent = 'Only ' + pairs.length + ' usable pairs found from ' + cands.length + ' candidates — not enough to trust the signature. Press 15–20 times at a steady speed, at the farthest distance, and run step 3b again.';
       $('calStatus').textContent = 'Pair calibration incomplete — see the paired-click panel.';
@@ -1298,13 +1309,120 @@ function harmonicity(spec){
   }
   return best;
 }
+/* PAIR-INTERVAL-PURE-START — Round W: TRUE pair spacing.
+   The pair interval is measured over the FULL buffered click capture
+   (search range 40–800 ms after the first onset), never inside the
+   6-frame (~32 ms) template patch. The old calibration measured frame
+   17 of that patch — a shoulder inside the first sound's own decay —
+   and reported 16 ms for a clicker whose two sounds are ~180 ms
+   apart, so the strict 8–25 ms window could never match a real press.
+   A second onset qualifies only when it is a local energy maximum,
+   preceded by a valley at or below 50% of the smaller of the two
+   peaks' energies, and rises at least doubling from that valley
+   within 2 frames (~11 ms). Decay shoulders inside the first 40 ms
+   are excluded by the range floor. The strongest qualifying onset
+   wins. If none qualifies, the press is a single-sound observation. */
+var PAIR_SEARCH_MIN_MS = 40, PAIR_SEARCH_MAX_MS = 800;
+function pairWindowFromStats(mean, sd){
+  var delta = Math.max(3*(sd||0), 0.20*Math.abs(mean||0));
+  return { winLo: Math.max(0, (mean||0)-delta), winHi: (mean||0)+delta, delta: delta };
+}
+function findSecondOnset(energies, firstIdx, hopMs){
+  if (!energies || !energies.length || firstIdx === null || firstIdx === undefined || firstIdx < 0 || firstIdx >= energies.length) return null;
+  hopMs = hopMs || HOPMS;
+  var firstE = energies[firstIdx];
+  if (!(firstE > 0)) return null;
+  var minOff = Math.max(1, Math.ceil(PAIR_SEARCH_MIN_MS/hopMs));
+  var maxOff = Math.floor(PAIR_SEARCH_MAX_MS/hopMs);
+  var best = null;
+  for (var j = firstIdx+minOff; j <= Math.min(energies.length-1, firstIdx+maxOff); j++){
+    var ej = energies[j];
+    if (!(ej > 0)) continue;
+    /* The second onset must be a substantial sound in its own right —
+       at least 20% of the first peak's (min-subtracted) energy. With
+       no such floor, a noise bump a few percent of the first peak,
+       sitting after a deep valley, qualified as a "second onset" and
+       a single-sound press invented a pair. The real second sound
+       measures ~90% of the first, so the floor costs nothing. */
+    if (ej < 0.20 * firstE) continue;
+    var prevE = energies[j-1], nextE = (j+1 < energies.length ? energies[j+1] : ej);
+    if (ej < prevE || ej < nextE) continue;
+    var vIdx = firstIdx+1, vE = Infinity, k;
+    for (k = firstIdx+1; k < j; k++){ if (energies[k] < vE){ vE = energies[k]; vIdx = k; } }
+    if (!isFinite(vE)) continue;
+    if (vE > 0.5*Math.min(firstE, ej)) continue;
+    if (vE > 0 && ej < 2*vE) continue;
+    var riseOk = (j - vIdx <= 3) || (j >= 2 && energies[j-2] <= ej/2) || (energies[j-1] <= ej/2);
+    if (!riseOk) continue;
+    if (!best || ej > best.secondEnergy) best = { secondIdx: j, intervalMs: (j-firstIdx)*hopMs, valleyIdx: vIdx, valleyEnergy: vE, firstEnergy: firstE, secondEnergy: ej, riseRatio: vE > 0 ? ej/vE : Infinity };
+  }
+  return best;
+}
+function firstPeakIndex(energies){
+  if (!energies || !energies.length) return -1;
+  var mx = -Infinity, ai = -1, i;
+  for (i = 0; i < energies.length; i++){ if (energies[i] > mx){ mx = energies[i]; ai = i; } }
+  if (!(mx > 0)) return -1;
+  for (i = 0; i < energies.length; i++){
+    var prevE = i > 0 ? energies[i-1] : -Infinity, nextE = i+1 < energies.length ? energies[i+1] : -Infinity;
+    if (energies[i] >= 0.6*mx && energies[i] >= prevE && energies[i] >= nextE) return i;
+  }
+  return ai;
+}
+function measurePairFromEnergies(energies, hopMs){
+  var fi = firstPeakIndex(energies);
+  if (fi < 0) return null;
+  var sec = findSecondOnset(energies, fi, hopMs);
+  if (!sec) return { firstIdx: fi, secondIdx: null, intervalMs: null, firstEnergy: energies[fi], secondEnergy: null, valleyIdx: null, valleyEnergy: null };
+  return { firstIdx: fi, secondIdx: sec.secondIdx, intervalMs: sec.intervalMs, firstEnergy: sec.firstEnergy, secondEnergy: sec.secondEnergy, valleyIdx: sec.valleyIdx, valleyEnergy: sec.valleyEnergy };
+}
+function patchFrameEnergies(patchRaw, nFrames, bins){
+  bins = bins || 128;
+  if (!patchRaw || !nFrames) return [];
+  var raw = [], mn = Infinity, f, b, s;
+  for (f = 0; f < nFrames; f++){ s = 0; for (b = 0; b < bins; b++) s += patchRaw[f*bins+b] || 0; raw.push(s); if (s < mn) mn = s; }
+  if (!isFinite(mn)) mn = 0;
+  return raw.map(function(v){ return v - mn; });
+}
+function patchFrameCentroid(patchRaw, frameIdx, bins){
+  bins = bins || 128;
+  if (!patchRaw || frameIdx === null || frameIdx === undefined || frameIdx < 0) return 0;
+  var num = 0, den = 0, b, v;
+  for (b = 1; b < bins; b++){ v = patchRaw[frameIdx*bins+b] || 0; if (v > 0){ num += b*46.875*v; den += v; } }
+  return den ? num/den : 0;
+}
+function analyzePairPatch(patchRaw, nFrames, hopMs){
+  var en = patchFrameEnergies(patchRaw, nFrames, 128);
+  var m = measurePairFromEnergies(en, hopMs);
+  if (!m) return null;
+  m.energies = en;
+  m.c1 = patchFrameCentroid(patchRaw, m.firstIdx, 128);
+  m.c2 = (m.secondIdx !== null && m.secondIdx !== undefined) ? patchFrameCentroid(patchRaw, m.secondIdx, 128) : null;
+  return m;
+}
+function pairDecisionFromIntervals(intervals){
+  var found = (intervals || []).filter(function(v){ return typeof v === 'number' && isFinite(v) && v > 0; });
+  if (!found.length) return { mode: 'off', singleSound: true, count: 0, mean: 0, sd: 0, winLo: 0, winHi: 0 };
+  var s = statMS(found), w = pairWindowFromStats(s.mean, s.sd);
+  return { mode: s.sd <= 8 ? 'strict' : 'bonus', singleSound: false, count: found.length, mean: s.mean, sd: s.sd, winLo: w.winLo, winHi: w.winHi, delta: w.delta };
+}
+function pairSecondAccepts(c, sig){
+  if (!c) return false;
+  if (c.cls === 'S2') return true;
+  if (sig && sig.singleSound) return false;
+  if (c.corr1 !== null && c.corr1 !== undefined && c.corr2 !== null && c.corr2 !== undefined && Math.max(c.corr1, c.corr2) >= 0.30 && Math.abs(c.corr1 - c.corr2) <= 0.12) return true;
+  if (sig && sig.c1 && sig.c2 && Math.abs(sig.c1 - sig.c2) <= 0.20*Math.max(1, (sig.c1 + sig.c2)/2)) return true;
+  return false;
+}
+window.__pairIntervalLogic = { searchMinMs: PAIR_SEARCH_MIN_MS, searchMaxMs: PAIR_SEARCH_MAX_MS, pairWindowFromStats: pairWindowFromStats, findSecondOnset: findSecondOnset, firstPeakIndex: firstPeakIndex, measurePairFromEnergies: measurePairFromEnergies, patchFrameEnergies: patchFrameEnergies, patchFrameCentroid: patchFrameCentroid, analyzePairPatch: analyzePairPatch, pairDecisionFromIntervals: pairDecisionFromIntervals, pairSecondAccepts: pairSecondAccepts };
+/* PAIR-INTERVAL-PURE-END */
 function PairFSM(){ this.armed = null; }
 PairFSM.prototype.onCandidate = function(c, mode, sig, thr){
   var evs = [];
   if (mode === 'off'){ evs.push({type:'fire', c:c, how:'single (pairing off)'}); return evs; }
   if (this.armed){
     var dt = c.t - this.armed.t;
-    if (c.cls === 'S2' && dt >= sig.winLo && dt <= sig.winHi){
+    if (dt >= sig.winLo && dt <= sig.winHi && pairSecondAccepts(c, sig)){
       var first = this.armed; this.armed = null;
       evs.push({type:'fire', c:c, first:first, how:'pair', dt:dt});
       return evs;
@@ -1334,7 +1452,11 @@ PairFSM.prototype.onCandidate = function(c, mode, sig, thr){
   return evs;
 };
 PairFSM.prototype.tick = function(nowMs, sig){
-  if (this.armed && nowMs - this.armed.t > sig.winHi + 60){
+  /* Round W: the arm must live for the whole window PLUS the ~53 ms
+     candidate-evaluation delay of a partner arriving at the window's
+     edge, so expiry is winHi + 150 ms (was +60, which could expire a
+     ~180 ms pair before its second candidate was even evaluated). */
+  if (this.armed && nowMs - this.armed.t > sig.winHi + 150){
     var c = this.armed; this.armed = null;
     return [{type:'unpaired', c:c, why:'no second sound inside the window (' + Math.round(sig.winLo) + '–' + Math.round(sig.winHi) + ' ms)'}];
   }
@@ -1374,6 +1496,10 @@ function fireUI(c, how, first, dt){
   clearTimeout(lampTimer);
   lampTimer = setTimeout(function(){ $('lamp').classList.remove('hit'); $('lamp').innerHTML = 'NO<br/>CLICK'; }, 420);
   $('lastDur').textContent = 'last detection: ' + how + (how==='pair' ? ' · Δt ' + fmt(dt,0) + ' ms' : '') + ' · combined ' + fmt(c.combined,2);
+  /* Round W check: this refractory (~28 frames ≈ 149 ms) is set only
+     when a detection FIRES — never on arming — and 149 ms is shorter
+     than the true pair interval (~180 ms ≈ 34 frames), so it cannot
+     block a pair partner arriving ~180 ms after the first sound. */
   refractoryUntilNo = frameNo + 28;
   logEvent('click', (how==='pair' ? 'PAIRED CLICK' : 'CLICK') + '  combined ' + fmt(c.combined,2) + ' · centroid ' + Math.round(c.centroid) + ' Hz' + (how==='pair' ? ' · Δt ' + fmt(dt,0) + ' ms' : ''));
 }
@@ -1532,7 +1658,7 @@ function engineFrame(f){
   if (!lastSpec) return;
   if (window.__capFeed){ try{ window.__capFeed(f); }catch(e){} }
   hist.push({ no: frameNo, f: f, spec: lastSpec, bgS: lastBgS });
-  if (hist.length > 240) hist.shift();
+  if (hist.length > 400) hist.shift();
   driftEma = driftEma ? driftEma*0.998 + f.rms*0.002 : f.rms;
   if (frameNo === 1200 && driftEma) driftBase = driftEma;
   if (driftBase && (frameNo % 30) === 0) $('stDrift').textContent = ((driftEma/Math.max(1e-6,driftBase) - 1)*100).toFixed(0) + '%';
@@ -2608,20 +2734,45 @@ function finishWizard(run){
   }
   var non = wiz.bgScores.concat(wiz.speechScores);
   var nonP95 = p95of(non), clickP10 = p10of(wiz.clickPeaks.length ? wiz.clickPeaks : [0.9]);
-  // pair statistics from the candidates captured during the click steps
+  /* Round W — pair statistics from the FULL buffered capture of each
+     round (wiz.pairObservations, measured over the 40–800 ms search
+     range), NOT from candidate spacing inside a 32 ms patch. The
+     candidate list is now built at the two true onsets, so candidate
+     pairs (dt in 40–800 ms) are a consistent fallback if an
+     observation is missing. Window = mean ± max(3 sd, 20% of mean). */
+  var pairObs = (wiz.pairObservations || []).slice();
   var cands = wiz.clickCands.slice().sort(function(a,b){ return a.t-b.t; });
   var pairs = [];
   for (var i=0; i+1<cands.length; i++){
     var dt = cands[i+1].t - cands[i].t;
-    if (dt >= 15 && dt <= 300){ pairs.push({ a: cands[i], b: cands[i+1], dt: dt }); i++; }
+    if (dt >= PAIR_SEARCH_MIN_MS && dt <= PAIR_SEARCH_MAX_MS){ pairs.push({ a: cands[i], b: cands[i+1], dt: dt }); i++; }
   }
-  if (pairs.length >= 1){
-    var sDt = statMS(pairs.map(function(q){ return q.dt; }));
-    pairSig = { dtMean: sDt.mean, dtSd: sDt.sd, winLo: Math.max(8, sDt.mean - 3*Math.max(sDt.sd,3)), winHi: sDt.mean + 3*Math.max(sDt.sd,3),
-                c1: statMS(pairs.map(function(q){ return q.a.wcent; })).mean, c2: statMS(pairs.map(function(q){ return q.b.wcent; })).mean };
-    pairAutoMode = sDt.sd <= 8 ? 'strict' : 'bonus';
+  var obsIntervals = pairObs.map(function(o){ return o.intervalMs; });
+  var pairDec = pairDecisionFromIntervals(obsIntervals.length ? obsIntervals : pairs.map(function(q){ return q.dt; }));
+  var pairModeResult = 'paired';
+  if (pairDec.singleSound){
+    /* No round found a qualifying second onset: single-sound clicker.
+       Pair mode OFF (single detections), T1/T2 cleared — no pair is
+       invented from a decay shoulder. T0 (built below from all click
+       candidates) remains the single-sound template. */
+    pairModeResult = 'single-sound (pair mode off)';
+    pairAutoMode = 'off';
+    pairCalibrated = false;
+    T1 = null; T2 = null;
+    var _cObs = pairObs.length ? pairObs.filter(function(o){ return o.c1; }) : [];
+    var _cSingle = _cObs.length ? statMS(_cObs.map(function(o){ return o.c1; })).mean : (cands.length ? statMS(cands.map(function(q){ return q.wcent; })).mean : 0);
+    pairSig = { dtMean: 0, dtSd: 0, winLo: 0, winHi: 0, c1: _cSingle, c2: _cSingle, singleSound: true };
+    try{ $('pairStats').textContent = 'Single-sound clicker — no second onset found in the 40–800 ms search range in any of the ' + Math.max(pairObs.length, wiz.rounds) + ' round(s). Pair mode is OFF: detections fire on a single sound. Per-round pair measurements are in the diagnostic report.'; }catch(e){}
+  } else {
+    pairModeResult = 'paired (' + pairDec.mode + ')';
+    var _useObsC = pairObs.filter(function(o){ return o.intervalMs !== null && o.intervalMs !== undefined && o.c1; });
+    pairSig = { dtMean: pairDec.mean, dtSd: pairDec.sd, winLo: pairDec.winLo, winHi: pairDec.winHi,
+                c1: _useObsC.length ? statMS(_useObsC.map(function(o){ return o.c1; })).mean : statMS(pairs.map(function(q){ return q.a.wcent; })).mean,
+                c2: _useObsC.length ? statMS(_useObsC.map(function(o){ return o.c2 || o.c1; })).mean : statMS(pairs.map(function(q){ return q.b.wcent; })).mean };
+    pairAutoMode = pairDec.mode;
     pairCalibrated = true;
-    if (pairs.length >= 2){ T1 = avgPatch(pairs.map(function(q){ return q.a; })); T2 = avgPatch(pairs.map(function(q){ return q.b; })); }
+    if (pairs.length >= 1){ T1 = avgPatch(pairs.map(function(q){ return q.a; })); T2 = avgPatch(pairs.map(function(q){ return q.b; })); }
+    try{ $('pairStats').textContent = 'Paired clicker — interval mean ' + fmt(pairDec.mean,1) + ' ms · sd ' + fmt(pairDec.sd,1) + ' ms → window ' + fmt(pairDec.winLo,1) + '–' + fmt(pairDec.winHi,1) + ' ms (mean ± max(3 sd, 20% of mean); search range 40–800 ms) · pairing: ' + pairDec.mode + ' · sound 1 centroid ≈ ' + Math.round(pairSig.c1) + ' Hz · sound 2 centroid ≈ ' + Math.round(pairSig.c2) + ' Hz. Template 2 was extracted at the true second onset. Per-round measurements are in the diagnostic report.'; }catch(e){}
   }
   if (wiz.clickCands.length >= 5){ try{ maha = buildMaha(wiz.clickCands.map(featVec)); T0 = avgPatch(wiz.clickCands); }catch(e){} }
   // operating point set automatically at the optimum of the two distributions
@@ -2642,6 +2793,12 @@ function finishWizard(run){
     clickGate: wiz.clickGate ? { gateLinear: wiz.clickGate.gateLinear, gateDb: wiz.clickGate.gateDb, bgLevel: wiz.clickGate.bgLevel, bgDb: wiz.clickGate.bgDb, voiceLevel: wiz.clickGate.voiceLevel, voiceDb: wiz.clickGate.voiceDb } : null,
     clickStepTiming: { settleMs: CLICK_SETTLE_MS, minTotalMs: CLICK_MIN_TOTAL_MS, bufferMs: CLICK_BUFFER_MS },
     clickBufferedInfo: wiz.clickBufferedInfo || null,
+    pairSearchRangeMs: [PAIR_SEARCH_MIN_MS, PAIR_SEARCH_MAX_MS],
+    pairRounds: pairObs,
+    pairIntervalsMs: pairObs.map(function(o){ return o.intervalMs; }),
+    pairWindow: { winLo: pairSig.winLo, winHi: pairSig.winHi, dtMean: pairSig.dtMean, dtSd: pairSig.dtSd },
+    pairModeResult: pairModeResult,
+    pairSingleSound: !!pairDec.singleSound,
     clickPeaks: wiz.clickPeaks.slice(), bgCount: wiz.bgScores.length, speechCount: wiz.speechScores.length, clickCount: wiz.clickPeaks.length };
   activeCal = collectCalibration(thr); activeCal.bgP95 = nonP95;
   // Successful completion is the ONLY point where the previous
@@ -2800,14 +2957,23 @@ function rawCandidateAt(histIx){
            patchRaw: patchRaw, patch: normalizeVec(patchRaw), corr1: null, corr2: null, corr0: null, mahaD: null, combined: f.score };
 }
 function captureRawPress(){
-  // Find the strongest recent peak, then a second spike after it.
+  /* Round W: find the FIRST strong peak in the recent capture, then
+     search the FULL range 40–800 ms after it for a qualifying second
+     onset (valley ≤ 50% of the smaller peak, sharp doubling rise) —
+     never the first above-gate frame, which was a decay shoulder at
+     +16 ms. If no second onset qualifies, this press contributes a
+     single candidate only. */
   if (hist.length < 8) return null;
-  var i1 = -1, s1 = 0, i;
-  for (i=Math.max(0, hist.length-70); i<hist.length; i++){ if (hist[i].f.score > s1){ s1 = hist[i].f.score; i1 = i; } }
-  if (i1 < 0 || s1 < CAL_RAW_GATE) return null;
+  var lo = Math.max(0, hist.length-220), scores = [], i;
+  for (i=lo; i<hist.length; i++) scores.push(hist[i].f.score);
+  var m = measurePairFromEnergies(scores, HOPMS);
+  if (!m) return null;
+  var i1 = lo + m.firstIdx;
+  if (hist[i1].f.score < CAL_RAW_GATE) return null;
   var out = [rawCandidateAt(i1)];
-  for (i=i1+3; i<Math.min(hist.length, i1+57); i++){
-    if (hist[i].f.score >= CAL_RAW_GATE && hist[i].f.score >= 0.4*s1){ out.push(rawCandidateAt(i)); break; }
+  if (m.secondIdx !== null && m.secondIdx !== undefined){
+    var c2 = rawCandidateAt(lo + m.secondIdx);
+    if (c2) out.push(c2);
   }
   return out;
 }
@@ -2823,7 +2989,13 @@ function captureRawPress(){
    the background + 6 dB (twice the amplitude). The old fixed raw gate
    CAL_RAW_GATE is NOT the completion criterion here; it may only notice
    a possible event inside captureRawPress. */
-var CLICK_SETTLE_MS = 2000, CLICK_MIN_TOTAL_MS = 8000, CLICK_BUFFER_MS = 250, CLICK_MAX_EVENT_MS = 1000;
+/* CLICK_MAX_EVENT_MS must exceed the longest legitimate press: a pair's
+   second sound can arrive up to PAIR_SEARCH_MAX_MS (800 ms) after the
+   first, and its own ring plus the 250 ms post buffer follow that. At
+   1000 ms a ringing pair (this clicker stays above the gate ~1.3 s)
+   was disqualified as "sustained" and the pair measurement never ran.
+   2000 ms still rejects genuinely sustained sounds. */
+var CLICK_SETTLE_MS = 2000, CLICK_MIN_TOTAL_MS = 8000, CLICK_BUFFER_MS = 250, CLICK_MAX_EVENT_MS = 2000;
 function computeClickGate(bgLevel, voiceLevel){
   var bg = (typeof bgLevel === 'number' && bgLevel > 0) ? bgLevel : 0;
   var voice = (typeof voiceLevel === 'number' && voiceLevel > 0) ? voiceLevel : 0;
@@ -2927,13 +3099,18 @@ function evaluateClickSequence(samples, opts){
   return { captured: tr.captured, capturedAt: tr.capturedAt, complete: tr.complete, advanceAt: advanceAt, earliestAdvanceAt: tr.advanceAt(), peakLevel: tr.peakLevel, peakAt: tr.peakAt, gate: tr.gate, gateInfo: tr.gateInfo, mode: tr.mode, patchStartAt: tr.patchStartAt, patchEndAt: tr.patchEndAt, ignoredExcursions: tr.ignoredExcursions };
 }
 window.__clickGateLogic = { computeGate: computeClickGate, createTracker: createClickTracker, evaluate: evaluateClickSequence, constants: { settleMs: CLICK_SETTLE_MS, minTotalMs: CLICK_MIN_TOTAL_MS, bufferMs: CLICK_BUFFER_MS, maxEventMs: CLICK_MAX_EVENT_MS } };
+var CLICK_POST_CAPTURE_MS = 850;
 function buildBufferedPatch(peakHistIx){
-  // A patch that INCLUDES the required buffers: ~250 ms before the peak
-  // frame through ~250 ms after it (at 5.33 ms per frame, 47 frames each
-  // side), built from the frame history. Returned alongside — not instead
-  // of — the 6-frame template patch, whose shape the templates require.
+  /* A patch that INCLUDES the required buffers: ~250 ms before the
+     peak frame and ~850 ms AFTER it (Round W: at least 800 ms after
+     the first onset must be available, so the full 40–800 ms pair
+     search range lies inside this patch), built from the frame
+     history. Returned alongside — not instead of — the 6-frame
+     template patch, whose shape the templates require. The wizard
+     click step waits until that post-onset span has actually been
+     recorded before this is assembled (see wizClickAttempt). */
   if (!hist.length || peakHistIx === null || peakHistIx === undefined || peakHistIx < 0) return null;
-  var preF = Math.round(CLICK_BUFFER_MS / HOPMS), postF = Math.round(CLICK_BUFFER_MS / HOPMS);
+  var preF = Math.round(CLICK_BUFFER_MS / HOPMS), postF = Math.round(CLICK_POST_CAPTURE_MS / HOPMS);
   var i0 = Math.max(0, peakHistIx - preF), i1 = Math.min(hist.length - 1, peakHistIx + postF);
   var nF = i1 - i0 + 1;
   var p = new Float32Array(nF * 128);
@@ -2944,7 +3121,7 @@ function buildBufferedPatch(peakHistIx){
       p[i * 128 + b] = Math.log(1 + Math.max(0, w));
     }
   }
-  return { patchRaw: p, frames: nF, peakOffsetFrames: peakHistIx - i0, preMs: (peakHistIx - i0) * HOPMS, postMs: (i1 - peakHistIx) * HOPMS };
+  return { patchRaw: p, frames: nF, peakOffsetFrames: peakHistIx - i0, startHistIx: i0, preMs: (peakHistIx - i0) * HOPMS, postMs: (i1 - peakHistIx) * HOPMS };
 }
 function captureBufferedPress(){
   // Assemble candidates at capture time (post-buffer just completed):
@@ -2953,15 +3130,57 @@ function captureBufferedPress(){
   // plus the buffered patch covering pre- and post-buffers.
   var caps = null;
   try{ caps = captureRawPress(); }catch(e){}
-  var iPeak = -1, sPeak = -1;
-  for (var i = Math.max(0, hist.length - 110); i < hist.length; i++){ if (hist[i].f.score > sPeak){ sPeak = hist[i].f.score; iPeak = i; } }
+  /* Round W: anchor the buffered patch on the FIRST strong peak in
+     the recent capture (not the strongest, which may be the second
+     sound), so its 850 ms post window covers the whole pair search. */
+  var iPeak = -1;
+  var lo2 = Math.max(0, hist.length - 220), sc2 = [], ii2;
+  for (ii2 = lo2; ii2 < hist.length; ii2++) sc2.push(hist[ii2].f.score);
+  var fp2 = firstPeakIndex(sc2);
+  if (fp2 >= 0) iPeak = lo2 + fp2;
+  if (iPeak < 0){ var sPeak = -1; for (var i = Math.max(0, hist.length - 110); i < hist.length; i++){ if (hist[i].f.score > sPeak){ sPeak = hist[i].f.score; iPeak = i; } } }
   if ((!caps || !caps.length) && iPeak >= 0){
     var single = rawCandidateAt(iPeak);
     if (single) caps = [single];
   }
   var buffered = iPeak >= 0 ? buildBufferedPatch(iPeak) : null;
+  /* Round W: analyse the buffered patch for the TRUE second onset and
+     rebuild the candidates at the two true onsets — template 2 sits
+     on the second sound's own patch, never on a shoulder of sound 1. */
+  var analysis = null;
+  if (buffered){
+    try{ analysis = analyzePairPatch(buffered.patchRaw, buffered.frames, HOPMS); }catch(e){}
+    /* The score-based anchor above can land on a background frame
+       hundreds of ms before the true onset (background scores reach
+       ~0.37 against a ~0.52 click peak, above the 60%-of-max rule).
+       The patch is then centred on the wrong frame and its 850 ms
+       post window no longer covers the full 40–800 ms search range
+       after the TRUE first onset. So: when the spectral analysis
+       locates the first peak at a different frame than the anchor,
+       rebuild the patch centred on that true first peak and analyse
+       again — the rebuilt patch carries the full post-onset range. */
+    if (analysis && buffered.startHistIx !== undefined && analysis.firstIdx !== buffered.peakOffsetFrames){
+      var truePeakIx = buffered.startHistIx + analysis.firstIdx;
+      var rebuilt = buildBufferedPatch(truePeakIx);
+      if (rebuilt){
+        var reAnalysis = null;
+        try{ reAnalysis = analyzePairPatch(rebuilt.patchRaw, rebuilt.frames, HOPMS); }catch(e){}
+        if (reAnalysis){ buffered = rebuilt; analysis = reAnalysis; }
+      }
+    }
+    if (analysis && buffered.startHistIx !== undefined){
+      var cc = [];
+      var c1 = rawCandidateAt(buffered.startHistIx + analysis.firstIdx);
+      if (c1) cc.push(c1);
+      if (analysis.secondIdx !== null && analysis.secondIdx !== undefined){
+        var c2b = rawCandidateAt(buffered.startHistIx + analysis.secondIdx);
+        if (c2b) cc.push(c2b);
+      }
+      if (cc.length) caps = cc;
+    }
+  }
   if (caps && caps.length && buffered){ caps.forEach(function(c){ c.patchBuffered = buffered.patchRaw; c.bufferedFrames = buffered.frames; }); }
-  return { caps: caps, buffered: buffered, peakHistIx: iPeak };
+  return { caps: caps, buffered: buffered, peakHistIx: iPeak, analysis: analysis };
 }
 function wizClickAttempt(run, round){
   // DEFECT B: guaranteed minimum period + dB-midpoint gate + buffers.
@@ -2986,7 +3205,8 @@ function wizClickAttempt(run, round){
     wizGateShow(gateInfo);
     wizUI(2, 'Click the clicker.', '', null);
     var tracker = createClickTracker({ gateInfo: gateInfo });
-    var peakScore = 0, rawPeak = 0, t0 = performance.now(), notedStill = false, lastUiMs = 0, armedShown = false, pendingCaps = null, pendingBuffered = null, sustainedNotedAt = 0;
+    var peakScore = 0, rawPeak = 0, t0 = performance.now(), notedStill = false, lastUiMs = 0, armedShown = false, pendingCaps = null, pendingBuffered = null, pendingAnalysis = null, pendingAssembled = false, sustainedNotedAt = 0;
+    var attemptEventStart = null; // latched tracker eventStartAt of the press being measured (assembly is anchored to this, not to capture)
     try{ rawPeakHold = 0; }catch(e){}
     // Demo injection is timed to land AFTER the settle, in the armed
     // period with a proper below-gate buffer before it.
@@ -3002,19 +3222,55 @@ function wizClickAttempt(run, round){
       var elapsed = nowMs - t0;
       var wasCaptured = tracker.captured;
       tracker.feed(elapsed, levelNow);
-      if (!wasCaptured && tracker.captured){
-        // The isolated event is complete (peak + both buffers). Assemble
-        // its candidates and buffered patch NOW, while the peak is still
-        // in the frame history — then hold for the minimum period.
-        var got = captureBufferedPress();
-        pendingCaps = got.caps; pendingBuffered = got.buffered;
-        if (!pendingCaps || !pendingCaps.length){
-          // Level gate passed but no candidate could be assembled from
-          // the history (history still filling): keep listening with a
-          // fresh tracker rather than completing click-less.
-          tracker = createClickTracker({ gateInfo: gateInfo }); pendingCaps = null; pendingBuffered = null;
-        } else {
-          wizUI(2, 'Click the clicker.', '', null);
+      /* Round W (wizard wiring fix): assembly is anchored to the
+         ONSET, not to the tracker capturing. The old condition —
+         assemble only once tracker.captured — meant the pair search
+         ran only after the press had fallen below the gate for the
+         full 250 ms post buffer; a ringing pair that stays above the
+         gate past the sustained limit was disqualified first, so the
+         search never ran at all, and a merely late capture could
+         push assembly past the ~1173 ms history lookback and lose
+         the first onset. Now the first gated onset is latched, and
+         assembly runs at onset + 870 ms: at least 800 ms of
+         post-onset history is then guaranteed present, the onset is
+         still inside the lookback, and the search runs whether or
+         not the tracker has finished judging the event. Completion
+         below still requires tracker.captured, so a sustained sound
+         is measured but never completes the round. */
+      if (attemptEventStart === null && tracker.eventStartAt !== null && tracker.eventStartAt !== undefined) attemptEventStart = tracker.eventStartAt;
+      if (tracker.captured && pendingAssembled && attemptEventStart !== null && tracker.eventStartAt !== null && tracker.eventStartAt !== undefined && tracker.eventStartAt !== attemptEventStart){
+        // The tracker captured a different (later) press than the one
+        // assembled — discard the stale assembly and its pair
+        // observation, and re-measure this one.
+        pendingCaps = null; pendingBuffered = null; pendingAnalysis = null; pendingAssembled = false; attemptEventStart = tracker.eventStartAt;
+        if (wiz && wiz.pairObservations) wiz.pairObservations = wiz.pairObservations.filter(function(o){ return o.round !== round; });
+      }
+      if (!pendingAssembled && attemptEventStart !== null){
+        var needUntil = attemptEventStart + PAIR_SEARCH_MAX_MS + 70;
+        if (elapsed >= needUntil){
+          pendingAssembled = true;
+          var got = captureBufferedPress();
+          pendingCaps = got.caps; pendingBuffered = got.buffered; pendingAnalysis = got.analysis || null;
+          if (!pendingCaps || !pendingCaps.length){
+            // A gated onset was heard but no candidate could be
+            // assembled from the history (history still filling):
+            // keep listening with a fresh tracker rather than
+            // completing click-less.
+            tracker = createClickTracker({ gateInfo: gateInfo }); pendingCaps = null; pendingBuffered = null; pendingAnalysis = null; pendingAssembled = false; attemptEventStart = null;
+          } else {
+            if (wiz){
+              if (!wiz.pairObservations) wiz.pairObservations = [];
+              if (pendingAnalysis){
+                wiz.pairObservations.push({ round: round, intervalMs: (pendingAnalysis.secondIdx !== null && pendingAnalysis.secondIdx !== undefined) ? pendingAnalysis.intervalMs : null,
+                  firstFrame: pendingAnalysis.firstIdx, secondFrame: (pendingAnalysis.secondIdx !== undefined ? pendingAnalysis.secondIdx : null),
+                  secondTimeInPatchMs: (pendingAnalysis.secondIdx !== null && pendingAnalysis.secondIdx !== undefined) ? pendingAnalysis.secondIdx * HOPMS : null,
+                  firstTimeInPatchMs: pendingAnalysis.firstIdx * HOPMS, c1: pendingAnalysis.c1 || null, c2: pendingAnalysis.c2 || null, searchMinMs: PAIR_SEARCH_MIN_MS, searchMaxMs: PAIR_SEARCH_MAX_MS });
+              } else {
+                wiz.pairObservations.push({ round: round, intervalMs: null, firstFrame: null, secondFrame: null, secondTimeInPatchMs: null, firstTimeInPatchMs: null, c1: null, c2: null, searchMinMs: PAIR_SEARCH_MIN_MS, searchMaxMs: PAIR_SEARCH_MAX_MS });
+              }
+            }
+            wizUI(2, 'Click the clicker.', '', null);
+          }
         }
       }
       if (tracker.captured && pendingCaps && elapsed >= CLICK_MIN_TOTAL_MS){
@@ -3086,7 +3342,7 @@ $('btnCalibrate').addEventListener('click', function(){
     var run = wizRun;
     // The existing calibration is PRESERVED: it is replaced only when the
     // new wizard completes successfully (see finishWizard).
-    wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks, isDemo: false, prevCal: activeCal, lastHeard: null, bgPeakLevel: 0, bgLevel: 0, bgRmsLevel: 0, voicePeakLevel: 0, voiceLevel: 0, lastVoicePeakLevel: 0, clickGate: null, clickBufferedPatch: null, clickBufferedInfo: null };
+    wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks, isDemo: false, prevCal: activeCal, lastHeard: null, bgPeakLevel: 0, bgLevel: 0, bgRmsLevel: 0, voicePeakLevel: 0, voiceLevel: 0, lastVoicePeakLevel: 0, clickGate: null, clickBufferedPatch: null, clickBufferedInfo: null, pairObservations: [] };
     $('wizard').classList.add('open');
     $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     var wm = $('wizMic'); if (wm) wm.textContent = 'Listening on: ' + (label || currentMicLabel() || 'microphone');
@@ -3112,7 +3368,7 @@ if (demoCalBtn) demoCalBtn.addEventListener('click', function(){
   stopMic(); setMode('demo');
   wizRun++;
   var run = wizRun;
-  wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks, isDemo: true, prevCal: activeCal, lastHeard: null, bgPeakLevel: 0, bgLevel: 0, bgRmsLevel: 0, voicePeakLevel: 0, voiceLevel: 0, lastVoicePeakLevel: 0, clickGate: null, clickBufferedPatch: null, clickBufferedInfo: null };
+  wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks, isDemo: true, prevCal: activeCal, lastHeard: null, bgPeakLevel: 0, bgLevel: 0, bgRmsLevel: 0, voicePeakLevel: 0, voiceLevel: 0, lastVoicePeakLevel: 0, clickGate: null, clickBufferedPatch: null, clickBufferedInfo: null, pairObservations: [] };
   $('wizard').classList.add('open');
   $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
   var wm2 = $('wizMic'); if (wm2) wm2.textContent = 'Listening on: DEMO SIGNAL (synthetic — Demo calibration, not your microphone or clicker)';
@@ -3230,7 +3486,19 @@ function diagBuildReport(){
     lines.push('Completed: '+(s? (s.completed?'yes':'no') : 'unknown'));
     lines.push('Why it stopped: '+(s? s.stopReason : 'unknown'));
     lines.push('Pair interval: mean '+(pairSig? fmt(pairSig.dtMean,1):'—')+' ms, standard deviation '+(pairSig? fmt(pairSig.dtSd,1):'—')+' ms, window '+ (pairSig? fmt(pairSig.winLo,1)+'–'+fmt(pairSig.winHi,1):'—')+' ms');
-    lines.push('Pair mode: '+pairAutoMode+(pairAutoMode==='strict'?' (pair REQUIRED)':' (pair is a BONUS, not a gate)')+' — effective mode in Troubleshooting selector: '+(typeof pairModeEff==='function'? pairModeEff():'—'));
+    lines.push('Pair search range (Round W): '+((s && s.pairSearchRangeMs)? (s.pairSearchRangeMs[0]+'–'+s.pairSearchRangeMs[1]+' ms') : '40–800 ms')+' after the first onset, over the FULL buffered click capture (not the 32 ms template patch). Window rule: mean ± max(3 sd, 20% of mean).');
+    lines.push('Pair result mode: '+((s && s.pairModeResult)? s.pairModeResult : (pairSig && pairSig.singleSound ? 'single-sound (pair mode off)' : pairAutoMode))+' — '+(pairSig && pairSig.singleSound ? 'no qualifying second onset was found in any round; this calibration declares a SINGLE-SOUND clicker and pair mode is off (single detections).' : 'a qualifying second onset was found; template 2 was extracted at its true onset.'));
+    if(s && s.pairRounds && s.pairRounds.length){
+      lines.push('Per-round pair measurements (Round W):');
+      s.pairRounds.forEach(function(o){
+        if(o.intervalMs===null || o.intervalMs===undefined){ lines.push('  - Round '+o.round+': no second onset found in 40–800 ms — single-sound observation'); }
+        else { lines.push('  - Round '+o.round+': pair interval '+fmt(o.intervalMs,1)+' ms — second onset at frame '+(o.secondFrame===null||o.secondFrame===undefined?'—':o.secondFrame)+' of the buffered patch ('+fmt(o.secondTimeInPatchMs,1)+' ms into the patch, '+fmt(o.intervalMs,1)+' ms after the first onset at frame '+(o.firstFrame===null||o.firstFrame===undefined?'—':o.firstFrame)+')'); }
+      });
+      lines.push('Resulting pair window: '+fmt(pairSig.winLo,1)+'–'+fmt(pairSig.winHi,1)+' ms');
+    } else {
+      lines.push('Per-round pair measurements (Round W): not stored in this calibration (it predates Round W, or no rounds were recorded) — recalibrate to record them.');
+    }
+    lines.push('Pair mode: '+pairAutoMode+(pairAutoMode==='strict'?' (pair REQUIRED)':(pairAutoMode==='off'?' (OFF — single-sound clicker, single detections)':' (pair is a BONUS, not a gate)'))+' — effective mode in Troubleshooting selector: '+(typeof pairModeEff==='function'? pairModeEff():'—'));
     lines.push('Sound 1 whitened centroid: '+(pairSig && pairSig.c1? Math.round(pairSig.c1)+' Hz':'—'));
     lines.push('Sound 2 whitened centroid: '+(pairSig && pairSig.c2? Math.round(pairSig.c2)+' Hz':'—'));
     var db1=diagDominantBand(diagClickPatch);
@@ -3392,7 +3660,7 @@ $('btnDiagSaveJson').addEventListener('click', function(){
     reportText: diagBuildReport(),
     microphone: diagMicInfo(),
     micPolling: { active: (typeof micPollIsActive === 'function' ? micPollIsActive() : null), intervalMs: (typeof MIC_POLL_INTERVAL_MS !== 'undefined' ? MIC_POLL_INTERVAL_MS : 2000), lastAt: (typeof micPollLastAt !== 'undefined' && micPollLastAt) ? micPollLastAt.toISOString() : null, lastResults: (typeof micPollLastResults !== 'undefined' ? micPollLastResults : null) },
-    threshold: threshold, pairSig: pairSig, pairMode: pairAutoMode, pairEffectiveMode: (typeof pairModeEff==='function'? pairModeEff():null), pairCalibrated: pairCalibrated,
+    threshold: threshold, pairSig: pairSig, pairMode: pairAutoMode, pairEffectiveMode: (typeof pairModeEff==='function'? pairModeEff():null), pairCalibrated: pairCalibrated, pairSearchRangeMs: [40, 800], pairRounds: (diagCalSummary && diagCalSummary.pairRounds) || (activeCal && activeCal.diagSummary && activeCal.diagSummary.pairRounds) || null, pairModeResult: (diagCalSummary && diagCalSummary.pairModeResult) || null,
     calibrationSummary: diagCalSummary || (activeCal? activeCal.diagSummary||null:null),
     calibrationDate: activeCal? activeCal.date||null:null,
     templates:{ T1: T1? Array.from(T1):null, T2: T2? Array.from(T2):null, T0: T0? Array.from(T0):null },
