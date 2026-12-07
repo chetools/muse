@@ -9,6 +9,63 @@ Sync policy: this fork diverges deliberately and is not pushed back
 upstream. Upstream fixes are ported by hand, tests re-run, and the
 port recorded here.
 
+- 2026-12-06, click detection becomes a recorded-template match
+  (`src/dsp/clickTemplate.ts`), replacing the level/crest-only
+  trigger for monitoring toggles. The old criterion — a 5 ms bin of
+  the 5 kHz high-passed signal whose peak cleared a noise floor and
+  whose crest factor against the local RMS cleared a
+  sensitivity-derived threshold — fired on spoken sounds: plosives
+  and loud syllables are loud and spiky too. Calibration is now
+  two steps, both run by the student with their own clicker in
+  their own room: (1) a 6-second capture of 5 clicks, from which a
+  template is built — per click: peak, RMS, crest factor, transient
+  duration, high-band (≥ 3 kHz) energy fraction and spectral
+  centroid (1024-point FFT over a ~21 ms window at the peak);
+  the template stores the medians and the derived floors/ceilings;
+  (2) a 4-second capture of the student speaking a sentence at
+  normal recording volume, analysed with the same features.
+  Separation check: the calibration is accepted only if no event in
+  the speech sample matches the template rule, loud speech stays
+  spectrally clear of the template's high-band floor, the clicks
+  are not too quiet in absolute terms, and the speech sample was
+  loud enough to prove anything; otherwise the modal says plainly
+  what to change (clicker closer to the microphone, voice at its
+  normal distance, speak up during the speech step) and Apply is
+  not offered — a template speech can trip is never stored.
+  Detection: the existing DSP plumbing (HPF, 1,750 ms cooldown,
+  TriggerFsm/monitoring state machine) is unchanged; the trigger
+  criterion is now the match. Candidates are generated loosely
+  (peak above 80% of the template floor, crest above 3) and decided
+  ~20 ms later, once the transient's forward window exists in the
+  detector's raw-sample ring, by `matchClickTemplate`: peak inside
+  the calibrated level window, high-band fraction and centroid at
+  or above the template floors, crest and duration inside the
+  template's transient envelope. The sensitivity value now only
+  widens/narrows the match tolerances (scale band 0.7–1.4); it
+  cannot disable an axis, and narrowing never lowers the level
+  ceiling below the clicks' own level (regression-tested: a strong
+  clean calibration recommends sensitivity 0.15, which once scaled
+  the ceiling down and rejected every real click). Without a
+  template the detector keeps the legacy trigger, but monitoring
+  stays gated on a template calibration, and the old 3-second
+  quick calibration no longer exists anywhere. The ClickCut
+  panel's offline file scanner is a different instrument (it
+  analyses finished recordings) and is unchanged. Verified by the
+  builder: unit 391/391 (new `clickTemplate.test.ts`: template
+  construction, separation refusals — quiet clicks, muffled
+  speech-like clicks, too few clicks, missing/quiet speech — and
+  detector tests feeding synthetic clicks, voiced harmonics, loud
+  plosives and loud speech at the click's own peak level) and the
+  browser battery 15/15
+  (`e2e-browser/output/2026-12-07T013038/report.md`), including
+  the new M7: after a template calibration driven through the UI,
+  a WAV interleaving loud speech and real clicks toggles only at
+  the clicks (transitions at the click spacing, none during
+  speech). Sandbox limits, stated: the fake-audio files are
+  synthetic speech (harmonic stacks and low-passed-noise plosives),
+  not a human voice, and this Chromium runs the audio graph at
+  44.1 kHz and cannot encode AAC (known battery limit).
+
 - 2026-12-06, the monitoring workflow replaces the Continuous /
   Clip-per-Click duality, and the standalone ClickCut editor is
   ported into the Edit & Export panel.

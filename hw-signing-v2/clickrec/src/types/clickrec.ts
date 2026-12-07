@@ -57,6 +57,54 @@ export interface CalibrationResult {
   sampleCount: number;
 }
 
+/** Features extracted from one transient, shared by calibration
+ *  analysis and the real-time template match (dsp/clickTemplate.ts). */
+export interface ClickFeatures {
+  /** Peak absolute amplitude (raw PCM, 0..1). */
+  peak: number;
+  /** RMS over the feature window. */
+  rms: number;
+  /** peak / rms over the feature window. */
+  crestFactor: number;
+  /** Audible body of the transient, in seconds (block envelope above 20% of peak). */
+  durationSec: number;
+  /** Fraction of spectral energy at/above 3 kHz. */
+  highBandFraction: number;
+  /** Spectral centroid, Hz. */
+  centroidHz: number;
+}
+
+/**
+ * The recorded click template built by calibration: medians of the
+ * student's own clicks, with the floors/ceilings the match rule
+ * enforces. Detection with a template is a match on level + spectrum
+ * + shape, not the old level/crest-only trigger.
+ */
+export interface ClickTemplate {
+  version: 1;
+  clickCount: number;
+  peakMedian: number;
+  peakFloor: number;
+  peakCeiling: number;
+  highBandFractionMedian: number;
+  highBandFractionMin: number;
+  centroidMedianHz: number;
+  centroidMinHz: number;
+  crestMedian: number;
+  crestMin: number;
+  durationMedianSec: number;
+  durationMaxSec: number;
+}
+
+/** What the two-step (clicks + speech) calibration produces. */
+export interface CalibrationOutcome {
+  result: CalibrationResult;
+  template: ClickTemplate | null;
+  separationOk: boolean;
+  separationMessage: string;
+  clickCount: number;
+}
+
 export interface PhoneStatusPacket {
   type: 'status';
   recording: boolean;
@@ -158,6 +206,14 @@ export interface RealtimeClickerConfig {
   cutoffHz?: number;
   sensitivity?: number;
   baselineRms?: number;
+  /**
+   * Recorded click template. When set, a candidate transient is
+   * emitted only if it matches the template (level + spectrum +
+   * shape); when null, the legacy level/crest trigger applies (used
+   * before any calibration exists — monitoring itself is gated on a
+   * template calibration).
+   */
+  template?: ClickTemplate | null;
 }
 
 export interface TriggerFsmConfig {

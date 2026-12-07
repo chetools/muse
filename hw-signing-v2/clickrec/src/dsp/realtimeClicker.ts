@@ -2,9 +2,11 @@ import type {
   CalibrationResult,
   ClickerDetection,
   ClickerTelemetry,
+  ClickTemplate,
   RealtimeClickerConfig,
 } from '../types/clickrec';
 import { ButterworthHighPass4th } from './butterworth';
+import { computeFeatures, matchClickTemplate } from './clickTemplate';
 
 export const ENVELOPE_BIN_DURATION_SEC = 0.005;
 export const DOUBLE_SNAP_REFRACTORY_SEC = 0.225;
@@ -17,6 +19,35 @@ const EXCLUDED_NEWEST_BINS = 2;
 const MIN_WARMUP_BINS = 4;
 const EPS = 1e-6;
 const REFRACTORY_EPS_SEC = 1e-9;
+
+// Template-match path (active once calibration has supplied a
+// template): candidates are generated loosely and decided 20 ms
+// later, once enough of the transient has been captured to extract
+// its features, by matchClickTemplate. The raw ring holds ~170 ms at
+// 48 kHz — comfortably more than a click plus its forward window.
+const RAW_RING_SIZE = 8192;
+const CANDIDATE_REFRACTORY_SEC = 0.09;
+const CANDIDATE_MIN_CREST = 3;
+const FEATURE_DELAY_SEC = 0.02;
+const FEATURE_WINDOW_BACK_SAMPLES = 1200;
+const FEATURE_WINDOW_LENGTH = 1536;
+
+interface PendingCandidate {
+  timeSec: number;
+  sampleIdx: number;
+  deadlineSample: number;
+  localRms: number;
+}
+
+/** Sensitivity widens/narrows the template tolerances; it never
+ *  disables an axis of the match. 0.55 (default) → scale 1. The
+ *  band is deliberately modest (0.7–1.4): the sensitivity a
+ *  calibration recommends describes the old level/crest trigger's
+ *  operating point, and a strong clean click recommends a low
+ *  sensitivity — that must not make the template match brittle. */
+function toleranceScaleForSensitivity(sensitivity: number): number {
+  return Math.min(1.4, Math.max(0.7, 1 + (sensitivity - 0.55) * 0.8));
+}
 
 function clampSensitivity(sensitivity: number): number {
   if (!Number.isFinite(sensitivity)) return DEFAULT_CLICKER_SENSITIVITY;
@@ -74,6 +105,16 @@ export class RealtimeClickerDetector {
   private lastTriggerTimeSec = -Infinity;
   private muteUntilSec = -Infinity;
 
+  // Template-match state: the recorded template (null = legacy
+  // level/crest trigger), the raw-sample ring used for feature
+  // extraction, and at most one pending candidate awaiting its
+  // forward window.
+  private template: ClickTemplate | null;
+  private templateTolerance: number;
+  private readonly rawRing = new Float32Array(RAW_RING_SIZE);
+  private pendingCandidate: PendingCandidate | null = null;
+  private lastCandidateTimeSec = -Infinity;
+
   private lastTelemetry: ClickerTelemetry;
 
   constructor(config: RealtimeClickerConfig) {
@@ -94,6 +135,8 @@ export class RealtimeClickerDetector {
         : 0;
     this.crestThreshold = computeCrestThreshold(this.sensitivity);
     this.noiseFloor = computeNoiseFloor(this.baselineRms, this.sensitivity);
+    this.template = config.template ?? null;
+    this.templateTolerance = toleranceScaleForSensitivity(this.sensitivity);
 
     this.hpf = new ButterworthHighPass4th(this.sampleRate, this.cutoffHz);
     this.envSamplesPerBin = Math.max(
@@ -135,11 +178,74 @@ export class RealtimeClickerDetector {
         ? Math.max(0, partial.baselineRms)
         : 0;
     }
+    if (partial.template !== undefined) {
+      this.template = partial.template ?? null;
+      // A new template invalidates any candidate gathered under the old one.
+      this.pendingCandidate = null;
+    }
 
     this.crestThreshold = computeCrestThreshold(this.sensitivity);
     this.noiseFloor = computeNoiseFloor(this.baselineRms, this.sensitivity);
+    this.templateTolerance = toleranceScaleForSensitivity(this.sensitivity);
     this.lastTelemetry.threshold = this.crestThreshold;
     this.lastTelemetry.noiseFloor = this.noiseFloor;
+  }
+
+  /** Whether a recorded template currently gates detections. */
+  hasTemplate(): boolean {
+    return this.template !== null;
+  }
+
+  /**
+   * Decides a pending candidate whose forward window has been
+   * captured: extract the transient's features from the raw ring and
+   * apply the template match. Emits into `detections` on a match.
+   */
+  private evaluatePendingCandidate(detections: ClickerDetection[]): void {
+    const pending = this.pendingCandidate;
+    if (!pending || !this.template) {
+      this.pendingCandidate = null;
+      return;
+    }
+    if (this.totalSamples < pending.deadlineSample) return;
+    this.pendingCandidate = null;
+
+    const startSample = pending.sampleIdx - FEATURE_WINDOW_BACK_SAMPLES;
+    const window = new Float32Array(FEATURE_WINDOW_LENGTH);
+    let peakOffset = 0;
+    let peakVal = 0;
+    for (let i = 0; i < FEATURE_WINDOW_LENGTH; i++) {
+      const sampleIdx = startSample + i;
+      let v = 0;
+      if (
+        sampleIdx >= 0 &&
+        sampleIdx < this.totalSamples &&
+        sampleIdx >= this.totalSamples - RAW_RING_SIZE
+      ) {
+        v = this.rawRing[sampleIdx % RAW_RING_SIZE];
+      }
+      window[i] = v;
+      const a = Math.abs(v);
+      if (a > peakVal) {
+        peakVal = a;
+        peakOffset = i;
+      }
+    }
+    const features = computeFeatures(window, peakOffset, this.sampleRate);
+    const verdict = matchClickTemplate(
+      features,
+      this.template,
+      this.templateTolerance,
+    );
+    if (verdict.match) {
+      this.lastTriggerTimeSec = pending.timeSec;
+      detections.push({
+        timeSec: pending.timeSec,
+        peak: features.peak,
+        crestFactor: features.crestFactor,
+        localRms: pending.localRms,
+      });
+    }
   }
 
   muteForSec(durationSec: number): void {
@@ -186,6 +292,9 @@ export class RealtimeClickerDetector {
     this.pendingMuteSec = 0;
     this.lastTriggerTimeSec = -Infinity;
     this.muteUntilSec = -Infinity;
+    this.rawRing.fill(0);
+    this.pendingCandidate = null;
+    this.lastCandidateTimeSec = -Infinity;
     this.lastTelemetry = {
       peak: 0,
       crestFactor: 0,
@@ -247,6 +356,7 @@ export class RealtimeClickerDetector {
     }
 
     for (let i = 0; i < len; i++) {
+      this.rawRing[this.totalSamples % RAW_RING_SIZE] = mono[i];
       const y = this.hpf.processSample(mono[i]);
       const absY = y < 0 ? -y : y;
       if (absY > this.envPeak) {
@@ -301,7 +411,31 @@ export class RealtimeClickerDetector {
         this.lastTelemetry.noiseFloor = this.noiseFloor;
         this.lastTelemetry.muted = isMuted;
 
-        if (
+        if (this.template) {
+          // Template path: loose candidate generation (the template
+          // match, applied ~20 ms later in evaluatePendingCandidate,
+          // is the criterion — not this crest/level pre-filter).
+          if (
+            !isMuted &&
+            this.ringCount >= MIN_WARMUP_BINS &&
+            !this.pendingCandidate &&
+            binPeak > this.template.peakFloor * 0.8 &&
+            crestFactor > CANDIDATE_MIN_CREST &&
+            binTimeSec - this.lastCandidateTimeSec >
+              CANDIDATE_REFRACTORY_SEC + REFRACTORY_EPS_SEC
+          ) {
+            this.lastCandidateTimeSec = binTimeSec;
+            this.pendingCandidate = {
+              timeSec: binTimeSec,
+              sampleIdx: this.totalSamples,
+              deadlineSample:
+                this.totalSamples +
+                Math.round(FEATURE_DELAY_SEC * this.sampleRate),
+              localRms,
+            };
+          }
+          this.evaluatePendingCandidate(detections);
+        } else if (
           !isMuted &&
           this.ringCount >= MIN_WARMUP_BINS &&
           binPeak > this.noiseFloor &&
@@ -321,6 +455,12 @@ export class RealtimeClickerDetector {
           }
         }
       }
+    }
+
+    // A candidate whose forward window completes between bins (or at
+    // the end of a large chunk) is still decided in this call.
+    if (this.template) {
+      this.evaluatePendingCandidate(detections);
     }
 
     this.currentTimeSec =

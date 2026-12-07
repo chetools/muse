@@ -176,13 +176,13 @@ export function ClickerPanel({
             onClick={onCalibrate}
             className="rounded-lg bg-[var(--bg-elevated)] px-3 py-2 text-sm font-semibold"
           >
-            Calibrate clicker (3s)
+            Calibrate clicker
           </button>
         </div>
         <p className="text-xs text-[var(--text-muted)]" data-testid="calibration-state">
           {calibrated
-            ? 'Clicker calibrated for this microphone. Calibrate again any time — each room echoes differently.'
-            : 'Calibrate with your own clicker in this room before monitoring: press Calibrate and click the clicker a few times while it listens. Required once per microphone.'}
+            ? 'Clicker calibrated for this microphone: your clicks are matched against a recording of your clicker, and your voice sample cannot trip it. Calibrate again any time — each room echoes differently.'
+            : 'Calibrate with your own clicker in this room before monitoring: you will click five times, then speak a sentence, so the detector learns your clicker and learns to ignore your voice. Required once per microphone.'}
         </p>
       </div>
 
