@@ -414,7 +414,7 @@ function createStage1(fs, opts) {
       if (n - t1 > doubletMax) { state = ST_IDLE; }
       else if (n - t1 >= refractorySamples && eh < Math.max(C.VALLEY_FLOOR_MULT * mFloor, C.VALLEY_PEAK_FRAC * a1)) { state = ST_SECOND; }
     } else if (state === ST_SECOND) {
-      if (n - t1 > doubletMax) { state = ST_IDLE; }
+      if (n - t1 > doubletMax + decaySamples) { state = ST_IDLE; }
     } else if (state === ST_COOLDOWN) {
       if (n >= cooldownEnd) { state = ST_IDLE; }
     }
