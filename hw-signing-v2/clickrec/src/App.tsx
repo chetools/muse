@@ -3,6 +3,7 @@ import type {
   CalibrationOutcome,
   CalibrationPcmCapture,
   ClickerTelemetry,
+  ClickTemplate,
   NormalizedRect,
   PhoneStatusPacket,
   PipLayoutState,
@@ -16,7 +17,11 @@ import {
   buildStreamAfterAudioInit,
 } from './audio/audioReadiness';
 import { calibrateFromPcm } from './dsp/realtimeClicker';
-import { buildClickTemplate } from './dsp/clickTemplate';
+import {
+  analysePromptCapture,
+  buildClickTemplate,
+  templateHasDecay,
+} from './dsp/clickTemplate';
 import { PipCompositor } from './video/compositor';
 import { loadPipLayout, savePipLayout } from './layout/pipLayout';
 import {
@@ -51,7 +56,12 @@ import type { SerializedProjectSession } from './clickcut/types/project';
 import SavedClipsFooter from './components/SavedClipsFooter';
 import HomeworkGuidance from './components/HomeworkGuidance';
 import { assessFolderGate, startRecordingBlockReason } from './combined/folderGate';
-import { MonitorSession, type MonitorPhase } from './combined/monitoring';
+import {
+  CLICK_PRE_GUARD_MS,
+  FALLBACK_CLICK_DECAY_MS,
+  MonitorSession,
+  type MonitorPhase,
+} from './combined/monitoring';
 import {
   allocateTakeNumber,
   checkFormatLock,
@@ -170,6 +180,12 @@ function DesktopStudio() {
   // calibration at any time.
   const calibratedMicsRef = useRef<Set<string>>(new Set());
   const [calibratedMicIds, setCalibratedMicIds] = useState<string[]>([]);
+  // The applied calibration's template, and whether it carries the
+  // measured click decay. Monitoring's guarded span boundaries need
+  // the decay; a template without one (built before decay was
+  // measured) does not satisfy the gate — the student recalibrates.
+  const appliedTemplateRef = useRef<ClickTemplate | null>(null);
+  const [templateDecayOk, setTemplateDecayOk] = useState(false);
 
   // ----- Monitoring (the one recording workflow) -----
   // Start Monitoring (at the laptop) starts the click detector
@@ -1369,7 +1385,13 @@ function DesktopStudio() {
     }
     if (!calibratedMicsRef.current.has(micDeviceId)) {
       setRecordError(
-        'Calibrate your clicker first: in the Audio Clicker panel, press \u201CCalibrate clicker\u201D \u2014 first click your clicker five times, then speak a sentence. The detector learns your clicker\u2019s level, spectrum and shape in your room, and checks that your voice cannot imitate it.',
+        'Calibrate your clicker first: in the Audio Clicker panel, press \u201CCalibrate clicker\u201D \u2014 click once each time ClickRec asks, then read the passage on the screen aloud. The detector learns your clicker\u2019s level, spectrum and shape in your room, measures how long the click rings, and checks that your voice cannot imitate it.',
+      );
+      return;
+    }
+    if (!templateHasDecay(appliedTemplateRef.current)) {
+      setRecordError(
+        'This calibration predates echo measurement, so ClickRec does not know how long your click rings in this room. Calibrate again \u2014 click once each time ClickRec asks \u2014 so the click and its echo can be kept out of your recording.',
       );
       return;
     }
@@ -1410,7 +1432,10 @@ function DesktopStudio() {
         closedFile: closedNameForBase(base),
         registered: false,
       };
-      const session = new MonitorSession(cooldownMsRef.current);
+      const session = new MonitorSession(cooldownMsRef.current, {
+        preGuardMs: CLICK_PRE_GUARD_MS,
+        decayMs: appliedTemplateRef.current?.decayMs ?? FALLBACK_CLICK_DECAY_MS,
+      });
       session.start();
       monitorRef.current = session;
       setElapsedMs(0);
@@ -1434,12 +1459,12 @@ function DesktopStudio() {
    */
   const monitorChainRef = useRef<Promise<void>>(Promise.resolve());
   const handleMonitorToggle = useCallback(
-    (onsetAgeMs: number) => {
+    (clickAgeMs: number | null) => {
       const session = monitorRef.current;
       if (!session || session.getPhase() === 'idle') return;
       const recorder = recorderRef.current;
       const activeNowMs = recorder?.isRecording() ? activeElapsedNow() : 0;
-      const outcome = session.toggle(Date.now(), activeNowMs, onsetAgeMs);
+      const outcome = session.toggle(Date.now(), activeNowMs, clickAgeMs);
       if (!outcome.accepted) {
         if (outcome.reason === 'cooldown') setFsmNote('Click ignored (cooldown).');
         return;
@@ -1627,7 +1652,7 @@ function DesktopStudio() {
       if (!monitorRef.current || monitorRef.current.getPhase() === 'idle') return;
       if (activePanelRef.current !== 'record') return;
       event.preventDefault();
-      handleMonitorToggleRef.current(0);
+      handleMonitorToggleRef.current(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -1641,9 +1666,10 @@ function DesktopStudio() {
       const session = monitorRef.current;
       if (!session || session.getPhase() === 'idle') return;
       // The detection's age: how long before delivery its onset
-      // occurred, both on the audio context's clock. The span the
-      // click ends is cut at the onset, so the click itself is
-      // never in the kept recording.
+      // occurred, both on the audio context's clock. The session
+      // discards a guarded interval around the onset (the age, a
+      // pre-guard, and the calibrated decay after it), so neither
+      // the click nor its echo is in the kept recording.
       const ctxNow = audio.getContextTimeSec();
       const ageMs =
         ctxNow !== null
@@ -1803,32 +1829,61 @@ function DesktopStudio() {
 
 
   // ----- Calibration -----
-  // Two-step template calibration: the student's own clicks (6 s,
-  // five clicks) and the student's own speech (4 s, one sentence).
-  // The template — level window, spectrum, transient shape — is what
-  // the detector matches while monitoring, and the calibration is
-  // accepted only when the speech sample provably cannot match it.
-  const handleCalibrationCaptureClicks =
+  // Two-step template calibration. Step 1 is prompted: ClickRec
+  // asks for one click at a time and records each in isolation,
+  // following its energy until the room settles, so the template
+  // carries both the click's features (level window, spectrum,
+  // transient shape) and its measured decay in this room. Step 2
+  // records the student's speech reading a passage aloud. The
+  // calibration is accepted only when the speech sample provably
+  // cannot match the template.
+  const handleCalibrationCaptureClick =
     useCallback(async (): Promise<CalibrationPcmCapture> => {
       const ok = await ensureAudio(micDeviceId || undefined);
       if (!ok) throw new Error('Microphone is not available for calibration.');
-      return getAudio().captureCalibrationPcm(6000);
+      return getAudio().captureCalibrationPcm(2500);
     }, [ensureAudio, getAudio, micDeviceId]);
+
+  /** Did this capture hear a click? (Prompt feedback in the modal.) */
+  // Prompt probe: did that capture contain a CLICK? The shape gate
+  // is the calibration's own (analysePromptCapture): a sustained
+  // sound — a rustle, a cough, speech — is not a click, so the
+  // modal re-prompts instead of storing it as the prompted click.
+  // (The full template analysis, with the consistency cluster,
+  // runs later over all five stored captures.)
+  const handleCalibrationProbeClick = useCallback(
+    (capture: CalibrationPcmCapture): boolean =>
+      analysePromptCapture(capture).heard,
+    [],
+  );
 
   const handleCalibrationCaptureSpeech =
     useCallback(async (): Promise<CalibrationPcmCapture> => {
       const ok = await ensureAudio(micDeviceId || undefined);
       if (!ok) throw new Error('Microphone is not available for calibration.');
-      return getAudio().captureCalibrationPcm(4000);
+      return getAudio().captureCalibrationPcm(18000);
     }, [ensureAudio, getAudio, micDeviceId]);
 
   const handleCalibrationAnalyze = useCallback(
     (
-      clicks: CalibrationPcmCapture,
+      clicks: CalibrationPcmCapture[],
       speech: CalibrationPcmCapture,
     ): CalibrationOutcome => {
-      const result = calibrateFromPcm(clicks.pcm, clicks.sampleRate);
-      const built = buildClickTemplate(clicks.pcm, clicks.sampleRate, speech.pcm);
+      // The cutoff/sensitivity recommendation runs over all the
+      // click captures joined (its sweep only needs click energy
+      // against room background).
+      const total = clicks.reduce((n, c) => n + c.pcm.length, 0);
+      const joined = new Float32Array(total);
+      let offset = 0;
+      for (const c of clicks) {
+        joined.set(c.pcm, offset);
+        offset += c.pcm.length;
+      }
+      const result = calibrateFromPcm(
+        joined,
+        clicks[0]?.sampleRate ?? speech.sampleRate,
+      );
+      const built = buildClickTemplate(clicks, speech.pcm);
       return {
         result,
         template: built.template,
@@ -1851,6 +1906,8 @@ function DesktopStudio() {
         baselineRms: result.baselineRms,
         template: outcome.template,
       });
+      appliedTemplateRef.current = outcome.template;
+      setTemplateDecayOk(templateHasDecay(outcome.template));
       // Applying an accepted calibration is what makes the selected
       // microphone calibrated for this session (the monitoring gate).
       // The modal only offers Apply when the separation check passed,
@@ -1898,15 +1955,17 @@ function DesktopStudio() {
     projectOpen: projectSummary !== null,
   });
   // Start Monitoring's block state: the folder gate first, then the
-  // calibration requirement — the same two checks startMonitoring
+  // calibration requirement — the same checks startMonitoring
   // enforces, shown beside the disabled button without clicking.
   const monitorBlockReason =
     monitorPhase !== 'idle'
       ? null
       : (startRecordingBlockReason(startGate) ??
         (!calibratedMicIds.includes(micDeviceId)
-          ? 'Calibrate your clicker before monitoring: press \u201CCalibrate clicker\u201D in the Audio Clicker panel \u2014 click five times, then speak a sentence, so the detector can tell your clicker from your voice.'
-          : null));
+          ? 'Calibrate your clicker before monitoring: press \u201CCalibrate clicker\u201D in the Audio Clicker panel \u2014 click once each time ClickRec asks, then read the passage on the screen aloud, so the detector can tell your clicker from your voice and measure how long the click rings.'
+          : !templateDecayOk
+            ? 'Calibrate your clicker before monitoring: this calibration predates echo measurement. Calibrate again so ClickRec can measure how long your click rings in this room.'
+            : null));
   const defaultExportName = nextExportName(
     existingExportNames,
     projectSummary ? `${projectSummary.folderName} \u2014 Finished video` : 'Finished video',
@@ -2038,7 +2097,7 @@ function DesktopStudio() {
             monitorPhase={monitorPhase}
             onStartMonitoring={() => void startMonitoring()}
             onStopMonitoring={() => void stopMonitoring()}
-            onMirrorToggle={() => handleMonitorToggleRef.current(0)}
+            onMirrorToggle={() => handleMonitorToggleRef.current(null)}
             elapsedMs={elapsedMs}
             storageTier={storageTier}
             directoryName={directoryName}
@@ -2169,7 +2228,8 @@ function DesktopStudio() {
       <CalibrationModal
         open={calibModalOpen}
         onClose={() => setCalibModalOpen(false)}
-        onCaptureClicks={handleCalibrationCaptureClicks}
+        onCaptureClick={handleCalibrationCaptureClick}
+        onProbeClick={handleCalibrationProbeClick}
         onCaptureSpeech={handleCalibrationCaptureSpeech}
         onAnalyze={handleCalibrationAnalyze}
         onApply={handleCalibrationApply}

@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_SPAN_MS, MonitorSession } from './monitoring';
 
-/** Drives a session through toggles at the given wall/active times. */
+/**
+ * Drives a session through toggles at the given wall/active times.
+ * An act with `age` is a detected click (its onset was that many ms
+ * before delivery); an act without is a mirror toggle (button /
+ * spacebar), which makes no sound and is passed null.
+ */
 function drive(
   session: MonitorSession,
   acts: Array<{ wall: number; active: number; age?: number }>,
 ) {
-  return acts.map((a) => session.toggle(a.wall, a.active, a.age ?? 0));
+  return acts.map((a) => session.toggle(a.wall, a.active, a.age ?? null));
 }
 
 describe('MonitorSession phases', () => {
@@ -63,40 +68,85 @@ describe('MonitorSession cooldown', () => {
   });
 });
 
-describe('MonitorSession onset boundaries', () => {
-  it('ends a paused span at the click onset: pause-effect time minus the detection age', () => {
-    const s = new MonitorSession();
+describe('MonitorSession guarded click boundaries', () => {
+  const GUARD = { preGuardMs: 50, decayMs: 400 };
+
+  it('a click-started span starts after the ring; a click-ended span ends before the onset', () => {
+    const s = new MonitorSession(1750, GUARD);
     s.start();
-    // Click 1 starts recording at active 0. Click 2's onset was at
-    // active 4,000 ms; the detection was delivered (and the pause
-    // took effect) at active 4,060 ms.
+    // Click 1 (age 50) starts recording at active 0: its ring
+    // occupies the first 400 − 50 = 350 ms of media. Click 2's
+    // onset was at active 5,000 ms; delivery (and the pause) at
+    // 5,050 ms: the span ends at onset − pre-guard = 4,950 ms.
     drive(s, [
-      { wall: 1000, active: 0, age: 40 },
-      { wall: 6000, active: 4060, age: 60 },
+      { wall: 1000, active: 0, age: 50 },
+      { wall: 6000, active: 5050, age: 50 },
     ]);
-    s.finish(4060);
-    expect(s.segments()).toEqual([{ startMs: 0, endMs: 4000 }]);
-    expect(s.keepRanges()).toEqual([{ startSec: 0, endSec: 4 }]);
+    s.finish(5050);
+    expect(s.segments()).toEqual([{ startMs: 350, endMs: 4950 }]);
+    expect(s.keepRanges()).toEqual([{ startSec: 0.35, endSec: 4.95 }]);
   });
 
-  it('resume spans start at the frozen active clock with no trim', () => {
-    const s = new MonitorSession();
+  it('the click and its echo fall entirely in the discarded interval around a pause/resume pair', () => {
+    const s = new MonitorSession(1750, GUARD);
+    s.start();
+    drive(s, [
+      { wall: 1000, active: 0, age: 50 },
+      { wall: 6000, active: 5050, age: 50 }, // pause click, onset at active 5,000
+      { wall: 9000, active: 5050, age: 50 }, // resume click, same frozen clock
+      { wall: 15000, active: 9050, age: 50 }, // pause click, onset at active 9,000
+    ]);
+    s.finish(9050);
+    const ranges = s.keepRanges();
+    expect(ranges).toEqual([
+      { startSec: 0.35, endSec: 4.95 },
+      { startSec: 5.4, endSec: 8.95 },
+    ]);
+    // The discarded interval around the 5,000 ms onset covers
+    // [onset − pre-guard, onset + decay] = [4.95, 5.40] exactly.
+    expect(ranges[0].endSec).toBeLessThanOrEqual(5.0 - 0.05);
+    expect(ranges[1].startSec).toBeGreaterThanOrEqual(5.0 + 0.4);
+  });
+
+  it('speech adjacent to a boundary is not clipped beyond the guards', () => {
+    const s = new MonitorSession(1750, GUARD);
+    s.start();
+    // One click starts the span; Stop Monitoring (a manual act, no
+    // click) ends it: everything from the start guard onward is
+    // kept whole — the guards cut nothing from the interior.
+    drive(s, [{ wall: 1000, active: 0, age: 50 }]);
+    s.finish(10000);
+    expect(s.keepRanges()).toEqual([{ startSec: 0.35, endSec: 10 }]);
+    expect(s.keptDurationSec()).toBeCloseTo(9.65, 5);
+  });
+
+  it('a span consumed by its guards drops out of the ranges', () => {
+    const s = new MonitorSession(1750, GUARD);
+    s.start();
+    drive(s, [
+      { wall: 1000, active: 0, age: 50 }, // kept start would be 350
+      { wall: 3000, active: 300, age: 50 }, // kept end would be 200
+    ]);
+    s.finish(300);
+    expect(s.keepRanges()).toEqual([]);
+    expect(s.segments()).toEqual([]);
+  });
+
+  it('mirror toggles apply no guards: spans start and end exactly at the toggle', () => {
+    const s = new MonitorSession(1750, GUARD);
     s.start();
     drive(s, [
       { wall: 1000, active: 0 },
-      { wall: 5000, active: 3000, age: 50 },
+      { wall: 5000, active: 3000 },
       { wall: 9000, active: 3000 },
-      { wall: 14000, active: 7000, age: 50 },
+      { wall: 14000, active: 7000 },
     ]);
     s.finish(7000);
-    // The active clock froze at 3,000 ms when the pause took effect,
-    // so span 2 starts at 3,000 ms of media; the 50 ms click tail
-    // [2,950, 3,000] is the gap between the two ranges.
     expect(s.keepRanges()).toEqual([
-      { startSec: 0, endSec: 2.95 },
-      { startSec: 3, endSec: 6.95 },
+      { startSec: 0, endSec: 3 },
+      { startSec: 3, endSec: 7 },
     ]);
-    expect(s.keptDurationSec()).toBeCloseTo(6.9, 5);
+    expect(s.keptDurationSec()).toBeCloseTo(7, 5);
   });
 
   it('finish while recording closes the open span with no trim', () => {
@@ -112,7 +162,7 @@ describe('MonitorSession onset boundaries', () => {
     s.start();
     drive(s, [
       { wall: 1000, active: 0 },
-      { wall: 5000, active: 2000, age: 0 },
+      { wall: 5000, active: 2000 },
     ]);
     s.finish(2000);
     expect(s.keepRanges()).toEqual([{ startSec: 0, endSec: 2 }]);
@@ -120,31 +170,50 @@ describe('MonitorSession onset boundaries', () => {
 });
 
 describe('MonitorSession sub-second spans', () => {
-  it('merges a sub-second span into the previous segment; its media is still kept, click tails still cut', () => {
+  it('merges a sub-second span into the previous segment; its media is still kept', () => {
     const s = new MonitorSession();
     s.start();
     drive(s, [
       { wall: 1000, active: 0 },
-      { wall: 6000, active: 4060, age: 60 }, // span 1 kept: [0, 4000]
+      { wall: 6000, active: 4060 }, // span 1: [0, 4060]
       { wall: 8000, active: 4060 },
-      { wall: 9900, active: 4660, age: 50 }, // span 2 kept: [4060, 4610] — 550 ms
+      { wall: 9900, active: 4660 }, // span 2: [4060, 4660] — 600 ms
       { wall: 12000, active: 4660 },
-      { wall: 17000, active: 9000, age: 0 }, // span 3 kept: [4660, 9000]
+      { wall: 17000, active: 9000 }, // span 3: [4660, 9000]
     ]);
     s.finish(9000);
     const segs = s.segments();
     expect(segs).toEqual([
-      { startMs: 0, endMs: 4610 },
+      { startMs: 0, endMs: 4660 },
       { startMs: 4660, endMs: 9000 },
     ]);
-    // Media: span 2 is not lost; the click tails at 4,000 and 4,610
-    // are still cut out of the ranges.
+    // Media: span 2 is not lost — merging is a segment-list act
+    // only; the ranges keep all three spans.
     expect(s.keepRanges()).toEqual([
-      { startSec: 0, endSec: 4 },
-      { startSec: 4.06, endSec: 4.61 },
+      { startSec: 0, endSec: 4.06 },
+      { startSec: 4.06, endSec: 4.66 },
       { startSec: 4.66, endSec: 9 },
     ]);
     expect(MIN_SPAN_MS).toBe(1000);
+  });
+
+  it('merging is computed on the guarded spans, and the ranges keep the guards', () => {
+    const s = new MonitorSession(1750, { preGuardMs: 50, decayMs: 400 });
+    s.start();
+    drive(s, [
+      { wall: 1000, active: 0, age: 50 }, // span 1 guarded: [350, 950]
+      { wall: 4000, active: 1050, age: 50 },
+      { wall: 7000, active: 1050, age: 50 }, // span 2 guarded: [1400, 5950]
+      { wall: 11000, active: 6050, age: 50 },
+    ]);
+    s.finish(6050);
+    // Span 1's guarded length is 600 ms: it merges into span 2 in
+    // the segment list, but the ranges keep both guarded spans.
+    expect(s.segments()).toEqual([{ startMs: 350, endMs: 5950 }]);
+    expect(s.keepRanges()).toEqual([
+      { startSec: 0.35, endSec: 0.95 },
+      { startSec: 1.4, endSec: 5.95 },
+    ]);
   });
 
   it('a lone sub-second span still forms the recording', () => {

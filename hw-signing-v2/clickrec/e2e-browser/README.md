@@ -84,3 +84,8 @@ Media devices are Chromium's fake camera/microphone
 | M4 | No-click session: saves nothing and says so plainly |
 | M5 | Edit & Export: the ported ClickCut panel — control-parity checklist against the standalone (the acceptance test for the editor port) + a Smart Cut export into `Exports/` with a frame-count check at frame precision where the sandbox's encoders permit |
 | M6 | Ported-panel round trip: split take 1 at a manual marker, exclude a kept piece, reorder the takes — each edit persists to project.json (editor session + derived timeline) and survives reload |
+| M7 | Template detection: interleaved speech and clicks — toggles at the clicks only |
+| M8 | Guarded joins: a real-detection two-span session; the intermediate WebM's audio is analysed — click-like energy in the discarded guard zones, none inside the kept zones; saved duration = spans minus guards |
+| M9 | Stop Monitoring while PAUSED: the PAUSED word is visible but neither covers nor intercepts the controls; clicking Stop ends the session and saves the take |
+| M10 | Prompted calibration: the screen asks for one click at a time; the reading passage is shown in full and stays up for the whole speech capture |
+| M11 | Contaminated calibration + sustained noise: a rustle in a prompt window is re-prompted, never stored; loud speech and sustained bright-noise bursts never toggle; genuine clicks do |
