@@ -116,10 +116,85 @@
   .verdict-good{color:var(--green);font-weight:600}.verdict-bad{color:var(--red);font-weight:600}
   .note{border-left:3px solid var(--amber);padding:2px 0 2px 10px;margin:10px 0}
   kbd{font-family:var(--mono);font-size:12px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  /* ===== Round S: simple main screen + wizard ===== */
+  .main-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px;margin-bottom:12px}
+  .main-card h1{font-size:26px;margin:0 0 6px;line-height:1.2}
+  .purpose{font-size:16px;color:var(--ink2);margin:0 0 18px;max-width:60ch}
+  .main-mic{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+  .main-mic label{font-weight:600}
+  .main-mic select{flex:1 1 220px;min-width:0}
+  .big-cal{font-size:19px;padding:14px 30px;border-radius:8px;width:100%;margin:6px 0 10px}
+  .main-status{font-size:16px;background:var(--panel2);border-radius:6px;padding:11px 13px;margin:10px 0;white-space:pre-wrap}
+  .main-warn{display:none;background:#fef2f2;border:1px solid var(--red);color:var(--red);border-radius:6px;padding:10px 12px;margin:10px 0;font-weight:600}
+  @media (prefers-color-scheme: dark){ .main-warn{background:#2a1215} }
+  .main-warn.show{display:block}
+  .listen-row{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:14px}
+  .main-lamp{width:110px;height:110px;border-radius:50%;background:var(--panel2);border:3px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:var(--ink2);text-align:center;flex:none;transition:background .08s}
+  .main-lamp.hit{background:var(--amber-bright);border-color:var(--amber);color:#1a1002;box-shadow:0 0 34px color-mix(in srgb,var(--amber-bright) 65%,transparent)}
+  .main-count{font-family:var(--mono);font-size:40px;font-weight:600;line-height:1}
+  .file-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  details#trouble{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+  details#trouble>summary{font-size:16px;font-weight:700;cursor:pointer;padding:8px 0;min-height:36px}
+  /* wizard */
+  #wizard{display:none;background:var(--panel);border:2px solid var(--amber);border-radius:10px;padding:22px;margin-bottom:12px}
+  #wizard.open{display:block}
+  #wizStep{font-family:var(--mono);font-size:13px;color:var(--ink2);letter-spacing:.05em}
+  #wizDots{font-size:18px;letter-spacing:6px;color:var(--amber);margin:2px 0 8px}
+  #wizInstr{font-size:26px;font-weight:600;line-height:1.3;margin:6px 0}
+  #wizPhrase{font-size:24px;font-style:italic;background:var(--panel2);border-radius:8px;padding:16px;margin:10px 0;line-height:1.4}
+  #wizNote{font-size:15px;color:var(--ink2);min-height:22px;margin:6px 0}
+  #wizSep{font-size:17px;font-weight:600;margin:12px 0 6px}
+  canvas#wizSpec{display:block;width:100%;height:220px;background:#04060a;border-radius:6px}
+  .wiz-labels{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--ink2);margin-top:4px}
 </style>
 </head>
 <body>
 <div class="wrap">
+
+  <!-- ===== Round S: simple main screen ===== -->
+  <section class="main-card" aria-label="Clicker detector">
+    <h1>Clicker Detector</h1>
+    <p class="purpose">This app listens for your clicker — the double click it makes on one press — and ignores your voice and the ordinary sounds of the room. Calibrate it once, in the room and with the microphone you will use, and it is ready.</p>
+    <div class="main-mic">
+      <label for="micSelectMain">Microphone</label>
+      <select id="micSelectMain" aria-label="Select microphone">
+        <option value="">Browser default</option>
+      </select>
+      <button id="btnFindMic" type="button">Find the microphone that hears the clicker</button>
+    </div>
+    <button class="primary big-cal" id="btnCalibrate" type="button">Calibrate</button>
+    <div class="main-status" id="mainStatus">Not calibrated yet. Press Calibrate and follow the instructions — it takes under a minute and needs no other buttons.</div>
+    <div class="main-warn" id="micMismatch" role="alert"></div>
+    <div class="listen-row">
+      <button class="primary" id="btnListen" type="button" style="font-size:17px;padding:12px 22px">Start listening</button>
+      <div class="main-lamp" id="mainLamp">NO<br/>CLICK</div>
+      <div>
+        <div class="main-count" id="mainCount">0</div>
+        <div class="small">clicks detected</div>
+      </div>
+    </div>
+    <div class="file-row">
+      <button id="btnSaveCal" type="button">Save calibration as a file</button>
+      <button id="btnLoadCal" type="button">Load calibration from a file</button>
+      <input type="file" id="calFileInput" accept=".json,application/json" hidden />
+    </div>
+  </section>
+
+  <!-- ===== Round S: calibration wizard ===== -->
+  <section id="wizard" aria-label="Calibration">
+    <div id="wizStep">Step 1 of 3</div>
+    <div id="wizDots" aria-hidden="true">●○○</div>
+    <div id="wizInstr">Please be quiet for a few seconds.</div>
+    <div id="wizPhrase" hidden></div>
+    <div id="wizNote">Listening…</div>
+    <div id="wizSep">Learning…</div>
+    <canvas id="wizSpec" width="900" height="220"></canvas>
+    <div class="wiz-labels"><span>BACKGROUND — the quiet room</span><span>YOUR VOICE — the phrases</span><span>CLICK — both spikes and their decay</span></div>
+    <div class="ctl-row" style="margin-top:12px"><button id="wizCancel" type="button">Cancel calibration</button></div>
+  </section>
+
+  <details id="trouble">
+  <summary>Troubleshooting — detector detail, live spectrogram, recording and code (not needed for normal use)</summary>
 
   <!-- ===== live status: the Rust/Wasm backend, verifiable ===== -->
   <div class="status" role="status">
@@ -386,6 +461,7 @@ cargo build --release --target wasm32-unknown-unknown
       <pre class="code" id="rustCode">Loading Rust source…</pre>
     </section>
   </div>
+  </details>
 </div>
 <script>
 'use strict';
@@ -1336,6 +1412,478 @@ $('nsStrength').addEventListener('input', function(){
 
 /* ---------- go ---------- */
 loadCore();
+</script>
+<script>
+'use strict';
+/* ================================================================
+   ROUND S — simple interface: main screen, auto-advancing
+   calibration wizard, one calibration saved two ways.
+   Drives the existing Wasm core + robustness engine above;
+   no detector mathematics lives here beyond reading the
+   measures that engine already produces.
+   ================================================================ */
+var CAL_KEY = 'clickerCalibrationV1', MIC_KEY = 'clickerMicIdV1';
+var PHRASES = [
+  'Peter Piper picked a peck of pickled peppers.',
+  'Two tiny taps, a cup, a cap, and a crisp click.',
+  'Kate took the ticket, packed it up, and tapped it twice.',
+  'Pat put the cup down, picked up the paper, and cut it.',
+  'Tick, tock, pick it up, pack it, tap the top.',
+  'A quick cup, a crisp packet, two taps and a click.'
+];
+var activeCal = null;           // the one calibration object, or null
+var wiz = null;                 // wizard state while running
+var wizRun = 0;                 // cancellation token
+var lastClickCountSeen = 0;
+
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function p95of(a){ if(!a.length) return 0; var s=a.slice().sort(function(x,y){return x-y;}); return s[Math.min(s.length-1, Math.floor(0.95*s.length))]; }
+function p10of(a){ if(!a.length) return 0; var s=a.slice().sort(function(x,y){return x-y;}); return s[Math.floor(0.10*s.length)]; }
+function setMainStatus(t){ $('mainStatus').textContent = t; }
+
+/* ---------- microphone: default, persistence, mismatch ---------- */
+function currentMicId(){
+  if (micStream){ var t = micStream.getAudioTracks()[0]; var s = (t && t.getSettings) ? t.getSettings() : {}; if (s.deviceId) return s.deviceId; }
+  return micSelectedId || '';
+}
+function currentMicLabel(){
+  if (micStream){ var t = micStream.getAudioTracks()[0]; if (t && t.label) return t.label; }
+  var sel = $('micSelectMain'); if (sel && sel.selectedIndex >= 0) return sel.options[sel.selectedIndex].textContent;
+  return '';
+}
+function syncMainMicOptions(){
+  var src = $('micSelect'), dst = $('micSelectMain');
+  if (!src || !dst) return;
+  if (src.options.length !== dst.options.length){
+    dst.innerHTML = '';
+    for (var i=0;i<src.options.length;i++){ var o=document.createElement('option'); o.value=src.options[i].value; o.textContent=src.options[i].textContent; dst.appendChild(o); }
+  }
+  var want = currentMicId();
+  if (want && dst.value !== want){
+    for (var j=0;j<dst.options.length;j++) if (dst.options[j].value === want){ dst.value = want; break; }
+  }
+}
+function checkMicMismatch(){
+  var w = $('micMismatch'); if (!w) return;
+  var cid = currentMicId();
+  if (activeCal && activeCal.micId && cid && activeCal.micId !== cid){
+    w.textContent = 'This calibration was made with a different microphone (' + (activeCal.micLabel || 'another device') + '). A calibration does not transfer between microphones — please recalibrate with the microphone now selected.';
+    w.classList.add('show');
+  } else { w.textContent=''; w.classList.remove('show'); }
+}
+setInterval(function(){
+  syncMainMicOptions();
+  var cid = currentMicId();
+  if (cid){ try{ localStorage.setItem(MIC_KEY, cid); }catch(e){} }
+  checkMicMismatch();
+  // main detection indicator mirrors the engine counters
+  if (clicks !== lastClickCountSeen){
+    lastClickCountSeen = clicks;
+    $('mainCount').textContent = clicks;
+    var lamp = $('mainLamp'); lamp.classList.add('hit'); lamp.innerHTML = 'CLICK!';
+    setTimeout(function(){ lamp.classList.remove('hit'); lamp.innerHTML = 'NO<br/>CLICK'; }, 500);
+  }
+}, 400);
+// restore the remembered microphone choice (never the first enumerated device)
+(function(){
+  var saved = null; try{ saved = localStorage.getItem(MIC_KEY); }catch(e){}
+  if (saved){
+    var tries = 0;
+    var iv = setInterval(function(){
+      tries++;
+      var sel = $('micSelect');
+      if (sel && sel.options.length > 1){
+        for (var i=0;i<sel.options.length;i++) if (sel.options[i].value === saved){ micSelectedId = saved; sel.value = saved; var m=$('micSelectMain'); if (m) m.value = saved; break; }
+        clearInterval(iv);
+      }
+      if (tries > 25) clearInterval(iv);
+    }, 300);
+  }
+})();
+$('micSelectMain').addEventListener('change', function(){
+  micSelectedId = this.value;
+  var inner = $('micSelect'); if (inner) inner.value = this.value;
+  try{ localStorage.setItem(MIC_KEY, this.value); }catch(e){}
+  if (mode === 'mic' || this.value) startMic(this.value);
+  checkMicMismatch();
+});
+
+/* ---------- find the microphone that hears the clicker ---------- */
+var findingMic = false;
+$('btnFindMic').addEventListener('click', function(){
+  if (findingMic) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices){ setMainStatus('This browser cannot list microphones.'); return; }
+  findingMic = true;
+  navigator.mediaDevices.enumerateDevices().then(function(devs){
+    var inputs = devs.filter(function(d){ return d.kind === 'audioinput'; });
+    if (!inputs.length){ setMainStatus('No microphones were found. Allow microphone access, then try again.'); findingMic = false; return Promise.reject('none'); }
+    var results = [];
+    var chain = Promise.resolve();
+    inputs.forEach(function(d, ix){
+      chain = chain.then(function(){
+        setMainStatus('Testing microphone ' + (ix+1) + ' of ' + inputs.length + ': ' + (d.label || 'unnamed') + '\nStay quiet for a moment, then click your clicker once when asked…');
+        return startMicAndWait(d.deviceId).then(function(){
+          return measureBgRms(900);
+        }).then(function(bg){
+          setMainStatus('Microphone ' + (ix+1) + ' of ' + inputs.length + ': ' + (d.label || 'unnamed') + '\nClick your clicker once now…');
+          return waitPeakAbove(bg, 4200).then(function(peak){
+            results.push({ id: d.deviceId, label: d.label || ('Microphone ' + (ix+1)), bg: bg, peak: peak, ratio: peak / Math.max(1e-4, bg) });
+          });
+        });
+      });
+    });
+    return chain.then(function(){
+      results.sort(function(a,b){ return b.ratio - a.ratio; });
+      var best = results[0];
+      micSelectedId = best.id;
+      try{ localStorage.setItem(MIC_KEY, best.id); }catch(e){}
+      startMic(best.id);
+      setMainStatus('The microphone that hears the clicker best is: ' + best.label + ' — it is now selected.\n(Click peak ' + fmt(best.peak,3) + ' against its own background RMS ' + fmt(best.bg,3) + ', a ratio of ' + fmt(best.ratio,1) + '×. The next best was ' + (results[1] ? fmt(results[1].ratio,1) + '×.' : '— no other device produced a click peak.') + ')' + (activeCal ? '\nPress Calibrate to calibrate with this microphone.' : ''));
+      checkMicMismatch();
+      findingMic = false;
+    });
+  }).catch(function(){ findingMic = false; });
+});
+function startMicAndWait(id){
+  return new Promise(function(res){
+    startMic(id);
+    var n = 0;
+    var iv = setInterval(function(){ n++; if ((mode === 'mic' && micStream) || n > 30){ clearInterval(iv); res(); } }, 150);
+  });
+}
+function measureBgRms(ms){
+  return new Promise(function(res){
+    var vals = [], t0 = performance.now();
+    var iv = setInterval(function(){
+      if (lastFeatures) vals.push(lastFeatures.rms);
+      if (performance.now() - t0 > ms){ clearInterval(iv); res(vals.length ? vals.reduce(function(a,b){return a+b;},0)/vals.length : 0.01); }
+    }, 60);
+  });
+}
+function waitPeakAbove(bg, ms){
+  return new Promise(function(res){
+    var best = 0, t0 = performance.now();
+    var iv = setInterval(function(){
+      if (rawPeakHold > best) best = rawPeakHold;
+      if (performance.now() - t0 > ms){ clearInterval(iv); res(best); }
+    }, 60);
+  });
+}
+
+/* ---------- calibration: serialise / apply / persist ---------- */
+function collectCalibration(thresholdValue){
+  return {
+    kind: 'clicker-calibration', version: 1, date: new Date().toISOString(),
+    threshold: thresholdValue,
+    pairSig: pairSig, pairAutoMode: pairAutoMode, pairCalibrated: pairCalibrated,
+    T1: T1 ? Array.from(T1) : null, T2: T2 ? Array.from(T2) : null, T0: T0 ? Array.from(T0) : null,
+    maha: maha ? { mean: maha.mean, inv: maha.inv } : null,
+    confusers: confusers,
+    bgP95: activeCal ? activeCal.bgP95 : null,
+    micId: currentMicId(), micLabel: currentMicLabel()
+  };
+}
+function applyCalibration(c){
+  if (!c || c.kind !== 'clicker-calibration') throw new Error('not a calibration file');
+  threshold = clamp(c.threshold || 0.55, 0.30, 0.90);
+  $('thr').value = threshold; $('thrVal').textContent = fmt(threshold,2); $('thrEcho').textContent = fmt(threshold,2);
+  if (core) core.set_threshold(threshold);
+  if (c.pairSig) pairSig = c.pairSig;
+  pairAutoMode = c.pairAutoMode || 'strict';
+  pairCalibrated = !!c.pairCalibrated;
+  T1 = c.T1 ? Float32Array.from(c.T1) : null;
+  T2 = c.T2 ? Float32Array.from(c.T2) : null;
+  T0 = c.T0 ? Float32Array.from(c.T0) : null;
+  maha = c.maha || null;
+  confusers = c.confusers || {};
+  activeCal = c;
+  $('btnCalibrate').textContent = 'Recalibrate';
+  $('pairStats').textContent = 'Loaded from calibration' + (c.date ? ' made ' + c.date.slice(0,10) : '') + (c.micLabel ? ' with microphone: ' + c.micLabel : '') + '\ninterval window ' + fmt(pairSig.winLo,1) + '–' + fmt(pairSig.winHi,1) + ' ms · pairing: ' + pairAutoMode + ' · threshold ' + fmt(threshold,2);
+  checkMicMismatch();
+}
+function persistCalibration(){
+  try{ localStorage.setItem(CAL_KEY, JSON.stringify(activeCal)); }catch(e){}
+}
+(function restoreCalibration(){
+  var raw = null; try{ raw = localStorage.getItem(CAL_KEY); }catch(e){}
+  if (raw){
+    try{
+      applyCalibration(JSON.parse(raw));
+      setMainStatus('Calibrated — saved in this browser' + (activeCal.micLabel ? ', made with: ' + activeCal.micLabel : '') + '.\nPress Start listening when you are ready, or Recalibrate if the room or microphone has changed.');
+    }catch(e){ /* leave uncalibrated */ }
+  }
+})();
+$('btnSaveCal').addEventListener('click', function(){
+  if (!activeCal){ setMainStatus('There is no calibration to save yet — press Calibrate first.'); return; }
+  var blob = new Blob([JSON.stringify(activeCal, null, 2)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'clicker-calibration.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+  setMainStatus('Calibration saved as a file (clicker-calibration.json). It is also kept in this browser.');
+});
+$('btnLoadCal').addEventListener('click', function(){ $('calFileInput').click(); });
+$('calFileInput').addEventListener('change', function(){
+  var f = this.files && this.files[0]; if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function(){
+    try{
+      applyCalibration(JSON.parse(rd.result));
+      persistCalibration();
+      setMainStatus('Calibration loaded from file and saved in this browser' + (activeCal.micLabel ? '. It was made with: ' + activeCal.micLabel : '.') + '\nIf that is not the microphone now selected, recalibrate.');
+    }catch(e){ setMainStatus('That file could not be read as a calibration. Nothing was changed.'); }
+  };
+  rd.readAsText(f);
+  this.value = '';
+});
+
+/* ---------- start / stop listening ---------- */
+var listening = false;
+$('btnListen').addEventListener('click', function(){
+  if (!listening){
+    if (mode !== 'mic'){
+      var id = ($('micSelectMain').value) || micSelectedId || '';
+      startMic(id);
+    }
+    listening = true;
+    this.textContent = 'Stop';
+    setMainStatus(activeCal ? 'Listening. Click your clicker — the indicator flashes and the count rises on each detected press.' : 'Listening (not calibrated yet — detections use the starting settings). Press Calibrate for a calibration matched to your room, voice and clicker.');
+  } else {
+    stopMic(); setMode('off');
+    listening = false;
+    this.textContent = 'Start listening';
+    setMainStatus(activeCal ? 'Stopped. Calibration is saved in this browser.' : 'Stopped. Not calibrated yet.');
+  }
+});
+
+/* ---------- the learning diagram (wizard's own spectrogram) ---------- */
+function drawLearnDiagram(){
+  var cv = $('wizSpec'); if (!cv || !wiz) return;
+  var x = cv.getContext('2d'), W = cv.width, H = cv.height;
+  x.fillStyle = '#04060a'; x.fillRect(0,0,W,H);
+  var pw = W/3;
+  function heat(patch, ox, label){
+    x.strokeStyle = 'rgba(255,255,255,0.25)'; x.strokeRect(ox+4.5, 8.5, pw-9, H-40);
+    if (patch){
+      for (var fr=0; fr<6; fr++) for (var b=0; b<128; b++){
+        var v = clamp((patch[fr*128+b]-1.2)/3.2, 0, 1);
+        x.fillStyle = palColor(v);
+        x.fillRect(ox+5+fr*(pw-10)/6, 9+(H-41) - (b/128)*(H-41), (pw-10)/6, Math.max(1.4,(H-41)/128));
+      }
+    } else {
+      x.fillStyle = 'rgba(255,255,255,0.4)'; x.font = '13px sans-serif'; x.fillText('not captured yet', ox+14, H/2);
+    }
+    x.fillStyle = 'rgba(255,255,255,0.75)'; x.font = '600 12px sans-serif'; x.fillText(label, ox+8, H-14);
+  }
+  // background panel: slow background spectrum as a filled profile
+  x.strokeStyle = 'rgba(255,255,255,0.25)'; x.strokeRect(4.5, 8.5, pw-9, H-40);
+  if (lastBgS){
+    x.beginPath(); x.moveTo(6, 9+(H-41));
+    for (var k=0;k<128;k++){
+      var db = 20*Math.log10((lastBgS[k]||0)+1e-6);
+      var py = 9 + (H-41) - clamp((db+95)/75,0,1)*(H-41);
+      x.lineTo(6 + k/127*(pw-12), py);
+    }
+    x.lineTo(6+(pw-12), 9+(H-41)); x.closePath();
+    x.fillStyle = 'rgba(245,166,35,0.5)'; x.fill();
+  } else { x.fillStyle = 'rgba(255,255,255,0.4)'; x.font='13px sans-serif'; x.fillText('not captured yet', 14, H/2); }
+  x.fillStyle = 'rgba(255,255,255,0.75)'; x.font = '600 12px sans-serif'; x.fillText('BACKGROUND', 8, H-14);
+  heat(wiz.voicePatch, pw, 'YOUR VOICE');
+  heat(wiz.clickPatch, 2*pw, 'CLICK');
+  if (wiz.clickPatch){
+    // mark the two spikes of the pair on the click patch
+    var dtF = pairSig && pairSig.dtMean ? clamp(Math.round(pairSig.dtMean / (1000*256/48000)), 1, 5) : 2;
+    x.strokeStyle = '#2dd4bf'; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(2*pw+5, 9); x.lineTo(2*pw+5, 9+(H-41)); x.stroke();
+    x.strokeStyle = '#f5a623';
+    var x2 = 2*pw+5 + dtF*(pw-10)/6;
+    x.beginPath(); x.moveTo(x2, 9); x.lineTo(x2, 9+(H-41)); x.stroke();
+    x.beginPath(); x.moveTo(2*pw+5, 16); x.lineTo(x2, 16); x.stroke();
+    x.lineWidth = 1;
+    x.fillStyle = '#2dd4bf'; x.font = '600 11px sans-serif'; x.fillText('spike 1', 2*pw+8, 30);
+    x.fillStyle = '#f5a623'; x.fillText('spike 2', x2+3, 30);
+  }
+}
+function buildPatchFromHist(){
+  if (!hist.length) return null;
+  var frames = hist.slice(-6);
+  while (frames.length < 6) frames.unshift(frames[0]);
+  var p = new Float32Array(6*128);
+  for (var i=0;i<6;i++) for (var b=0;b<128;b++){
+    var w = frames[i].spec[b] / ((frames[i].bgS[b]||0) + 1e-6);
+    p[i*128+b] = Math.log(1 + Math.max(0, w));
+  }
+  return p;
+}
+
+/* ---------- the wizard ---------- */
+function wizUI(step, instr, note, phrase){
+  $('wizStep').textContent = 'Step ' + step + ' of 3';
+  $('wizDots').textContent = step===1 ? '●○○' : (step===2 ? '○●○' : '○○●');
+  $('wizInstr').textContent = instr;
+  $('wizNote').textContent = note || '';
+  var ph = $('wizPhrase');
+  if (phrase){ ph.hidden = false; ph.textContent = '“' + phrase + '”'; } else ph.hidden = true;
+}
+function sampleScores(ms, sink, run){
+  return new Promise(function(res){
+    var t0 = performance.now();
+    var iv = setInterval(function(){
+      if (run !== wizRun){ clearInterval(iv); res(false); return; }
+      if (lastFeatures) sink.push(lastFeatures.score);
+      if (performance.now() - t0 > ms){ clearInterval(iv); res(true); }
+    }, 55);
+  });
+}
+function separationExcellent(){
+  if (!wiz || wiz.clickPeaks.length < 2) return false;
+  var nonMax = Math.max(p95of(wiz.speechScores), p95of(wiz.bgScores));
+  var minClick = Math.min.apply(null, wiz.clickPeaks);
+  return minClick > nonMax + 0.15 && minClick > 0.5;
+}
+function finishWizard(run){
+  if (run !== wizRun || !wiz) return;
+  var non = wiz.bgScores.concat(wiz.speechScores);
+  var nonP95 = p95of(non), clickP10 = p10of(wiz.clickPeaks.length ? wiz.clickPeaks : [0.9]);
+  // pair statistics from the candidates captured during the click steps
+  var cands = wiz.clickCands.slice().sort(function(a,b){ return a.t-b.t; });
+  var pairs = [];
+  for (var i=0; i+1<cands.length; i++){
+    var dt = cands[i+1].t - cands[i].t;
+    if (dt >= 15 && dt <= 300){ pairs.push({ a: cands[i], b: cands[i+1], dt: dt }); i++; }
+  }
+  if (pairs.length >= 1){
+    var sDt = statMS(pairs.map(function(q){ return q.dt; }));
+    pairSig = { dtMean: sDt.mean, dtSd: sDt.sd, winLo: Math.max(8, sDt.mean - 3*Math.max(sDt.sd,3)), winHi: sDt.mean + 3*Math.max(sDt.sd,3),
+                c1: statMS(pairs.map(function(q){ return q.a.wcent; })).mean, c2: statMS(pairs.map(function(q){ return q.b.wcent; })).mean };
+    pairAutoMode = sDt.sd <= 8 ? 'strict' : 'bonus';
+    pairCalibrated = true;
+    if (pairs.length >= 2){ T1 = avgPatch(pairs.map(function(q){ return q.a; })); T2 = avgPatch(pairs.map(function(q){ return q.b; })); }
+  }
+  if (wiz.clickCands.length >= 5){ try{ maha = buildMaha(wiz.clickCands.map(featVec)); T0 = avgPatch(wiz.clickCands); }catch(e){} }
+  // operating point set automatically at the optimum of the two distributions
+  var thr = clamp((nonP95 + clickP10)/2, 0.30, 0.90);
+  threshold = thr;
+  $('thr').value = thr; $('thrVal').textContent = fmt(thr,2); $('thrEcho').textContent = fmt(thr,2);
+  if (core) core.set_threshold(thr);
+  activeCal = collectCalibration(thr);
+  activeCal.bgP95 = nonP95;
+  activeCal = collectCalibration(thr); activeCal.bgP95 = nonP95;
+  persistCalibration();
+  $('btnCalibrate').textContent = 'Recalibrate';
+  var excellent = separationExcellent();
+  wizUI(3, 'Calibration complete.', excellent
+    ? 'Your clicks are clearly different from your voice and the room. The app set its own balance point from what it measured — there is nothing to adjust.'
+    : 'Calibration complete. The separation was less clear than ideal — moving the microphone closer to where you click, then recalibrating, usually fixes that.', null);
+  $('wizSep').textContent = excellent ? 'Separation is clear ✓' : 'Separation measured — calibration saved';
+  drawLearnDiagram();
+  setMainStatus('Calibrated — saved in this browser' + (activeCal.micLabel ? ', with microphone: ' + activeCal.micLabel : '') + '.\nPress Start listening when you are ready.');
+  logEvent('info', 'Simple calibration complete: ' + wiz.rounds + ' rounds, threshold set automatically to ' + fmt(thr,2) + ', pairs found: ' + pairs.length + '.');
+  var w = wiz; wiz = null;
+  setTimeout(function(){ if (run === wizRun){ $('wizard').classList.remove('open'); } }, 6000);
+}
+async function runWizard(run){
+  if (mode === 'off') setMode('demo');
+  wizUI(1, 'Please be quiet for a few seconds.', 'Listening to the room…', null);
+  $('wizSep').textContent = 'Learning the room…';
+  // Step 1 — background (repeat automatically if it was not quiet)
+  for (var attempt = 0; attempt < 3; attempt++){
+    wiz.bgScores = [];
+    var okBg = await sampleScores(4000, wiz.bgScores, run);
+    if (!okBg || run !== wizRun) return;
+    var loud = wiz.bgScores.filter(function(s){ return s > 0.35; }).length;
+    if (loud <= wiz.bgScores.length * 0.15) break;
+    wizUI(1, 'Please be quiet for a few seconds.', 'I heard talking or loud sound — I need a quiet room, so let us try that part again.', null);
+  }
+  drawLearnDiagram();
+  // Step 2 — interleaved rounds
+  var phraseIx = 0;
+  for (var round = 1; round <= 6; round++){
+    if (run !== wizRun || !wiz) return;
+    wiz.rounds = round;
+    var phrase = PHRASES[phraseIx % PHRASES.length]; phraseIx++;
+    // (a) phrase
+    wizUI(2, 'Please read this aloud:', 'Round ' + round + ' — speak the phrase, then pause.', phrase);
+    if (mode === 'demo') injectVoice();
+    var heard = await waitSpeech(run);
+    if (run !== wizRun) return;
+    if (!heard) wizUI(2, 'Please read this aloud:', 'I did not hear the phrase — here it is once more.', phrase);
+    if (heard){ wiz.voicePatch = buildPatchFromHist(); drawLearnDiagram(); }
+    // (b) silence beat
+    wizUI(2, 'Thank you — a moment of quiet…', '', null);
+    await sleep(900); if (run !== wizRun) return;
+    // (c) click
+    var gotClick = await wizClickStep(run, round);
+    if (run !== wizRun) return;
+    if (!gotClick){
+      wizUI(2, 'Click your clicker once now', 'I did not hear a click — one more try.', null);
+      await wizClickStep(run, round);
+      if (run !== wizRun) return;
+    }
+    drawLearnDiagram();
+    $('wizSep').textContent = separationExcellent() ? 'Clicks and voice are separating ✓' : 'Learning… clicks and voice are still close — another round will help.';
+    // Step 3 — stopping rule
+    if (round >= 2 && separationExcellent()) break;
+    if (round >= 2 && wiz.clickPeaks.length >= 2 && Math.min.apply(null, wiz.clickPeaks) > 0.85 && p95of(wiz.speechScores) < 0.3) break;
+  }
+  finishWizard(run);
+}
+function waitSpeech(run){
+  return new Promise(function(res){
+    var t0 = performance.now(), sawSpeech = false, quietSince = 0;
+    var iv = setInterval(function(){
+      if (run !== wizRun){ clearInterval(iv); res(false); return; }
+      var f = lastFeatures;
+      if (f){
+        wiz.speechScores.push(f.score);
+        if (f.rms > 0.03 && f.hf < 0.6) sawSpeech = true;
+        if (sawSpeech && f.rms < 0.015){ if (!quietSince) quietSince = performance.now(); }
+        else quietSince = 0;
+      }
+      if (sawSpeech && quietSince && performance.now() - quietSince > 800){ clearInterval(iv); res(true); return; }
+      if (performance.now() - t0 > (mode === 'demo' ? 5000 : 20000)){ clearInterval(iv); res(sawSpeech); }
+    }, 55);
+  });
+}
+function wizClickStep(run, round){
+  return new Promise(function(res){
+    wizUI(2, 'Click your clicker once now', 'Round ' + round + ' — one press; the app captures both spikes by itself.', null);
+    var before = wiz.clickCands.length, clicksBefore = clicks, peak = 0, t0 = performance.now();
+    calSink = wiz.clickCands;
+    if (mode === 'demo') setTimeout(function(){ if (run === wizRun) injectClick(); }, 900);
+    var iv = setInterval(function(){
+      if (run !== wizRun){ clearInterval(iv); calSink = null; res(false); return; }
+      if (lastFeatures) peak = Math.max(peak, lastFeatures.score);
+      var done = wiz.clickCands.length > before || clicks > clicksBefore;
+      if (done || performance.now() - t0 > (mode === 'demo' ? 7000 : 20000)){
+        clearInterval(iv); calSink = null;
+        if (peak > 0.3) wiz.clickPeaks.push(peak);
+        var last = wiz.clickCands[wiz.clickCands.length - 1];
+        if (last && last.patchRaw) wiz.clickPatch = last.patchRaw;
+        res(done || peak > 0.5);
+      }
+    }, 55);
+  });
+}
+$('btnCalibrate').addEventListener('click', function(){
+  if (!core){ setMainStatus('The detector is still loading — try again in a moment.'); return; }
+  wizRun++;
+  var run = wizRun;
+  wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks };
+  activeCal = null;
+  try{ localStorage.removeItem(CAL_KEY); }catch(e){}
+  $('wizard').classList.add('open');
+  $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setMainStatus('Calibrating… follow the instructions in the box above. It advances by itself — no buttons to press.');
+  runWizard(run);
+});
+$('wizCancel').addEventListener('click', function(){
+  wizRun++; wiz = null; calSink = null;
+  $('wizard').classList.remove('open');
+  setMainStatus('Calibration cancelled. ' + (activeCal ? 'The previous calibration is still saved in this browser.' : 'Not calibrated yet.'));
+  if (activeCal) $('btnCalibrate').textContent = 'Recalibrate';
+});
 </script>
 </body>
 </html>
