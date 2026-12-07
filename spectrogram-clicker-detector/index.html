@@ -583,6 +583,35 @@ var lastSpec = null, lastBgS = null, lastBgF = null;
 var running = false, mode = 'demo'; // 'demo' | 'mic' | 'off'
 var frameNo = 0, usAvg = 0, clicks = 0, falseAlarms = 0, misses = 0;
 var threshold = 0.55, lastFeatures = null, lampTimer = 0;
+/* ---------- Round Y: talking-calibration whitening ----------
+   A talking calibration stores two per-bin spectra: the AMBIENT
+   noise floor (short sample, room as it is) and the TALKING
+   background (mean spectrum while speech was present). The
+   operating background for whitening during monitoring is, per
+   bin, max(talking level, floor) — so no bin is ever whitened
+   against near-zero. operatingBgSpec holds that array (256 bins)
+   once a talking calibration exists or is loaded; while it is
+   null (no calibration, or a legacy v1 silence-based one), the
+   JS patch builders fall back to the Wasm core's live slow
+   background exactly as before. */
+var operatingBgSpec = null;
+function computeOperatingBg(talking, floor){
+  var n = Math.max(talking ? talking.length : 0, floor ? floor.length : 0);
+  var out = new Array(n);
+  for (var i = 0; i < n; i++){ out[i] = Math.max((talking && talking[i]) || 0, (floor && floor[i]) || 0); }
+  return out;
+}
+function whitenSpectrum(spec, talking, floor){
+  var den = computeOperatingBg(talking, floor);
+  var out = new Array(spec.length);
+  for (var i = 0; i < spec.length; i++){ out[i] = (spec[i] || 0) / Math.max(den[i] || 0, 1e-6); }
+  return out;
+}
+function denomFor(h, b){
+  if (operatingBgSpec && operatingBgSpec.length > b) return Math.max(operatingBgSpec[b] || 0, 1e-6);
+  return ((h && h.bgS && h.bgS[b]) || 0) + 1e-6;
+}
+window.__roundYWhitening = { computeOperatingBg: computeOperatingBg, whitenSpectrum: whitenSpectrum, denominators: function(talking, floor){ return computeOperatingBg(talking, floor); }, denomFor: denomFor, getOperating: function(){ return operatingBgSpec; }, setOperating: function(a){ operatingBgSpec = a ? Array.from(a) : null; return operatingBgSpec; } };
 
 function $(id){ return document.getElementById(id); }
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
@@ -1585,12 +1614,12 @@ function evaluateCandidate(ct){
   var harm = harmonicity(post);
   var patchRaw = new Float32Array(6*128);
   for (i=0;i<6;i++) for (b=0;b<128;b++){
-    var w = frames[i].spec[b] / ((frames[i].bgS[b]||0) + 1e-6);
+    var w = frames[i].spec[b] / denomFor(frames[i], b);
     patchRaw[i*128+b] = Math.log(1 + Math.max(0, w));
   }
   var patch = normalizeVec(patchRaw);
   var wNum = 0, wDen = 0;
-  for (b=1;b<256;b++){ var wv = frames[pkIx].spec[b] / ((frames[pkIx].bgS[b]||0) + 1e-6); wNum += b*46.875*wv; wDen += wv; }
+  for (b=1;b<256;b++){ var wv = frames[pkIx].spec[b] / denomFor(frames[pkIx], b); wNum += b*46.875*wv; wDen += wv; }
   var c = { t: ct.startNo*HOPMS, score: ct.peak, flux: pk.flux, hf: pk.hf, flat: pk.flat, excess: pk.excess, wcent: wDen ? wNum/wDen : pk.centroid,
             crest: pk.crest, centroid: pk.centroid, rms: pk.rms, harm: harm, envRatio: envRatio, sustained: sustained,
             clip: ct.clip, patch: patch, patchRaw: patchRaw,
@@ -1775,6 +1804,11 @@ var PHRASES = [
   'A quick cup, a crisp packet, two taps and a click.'
 ];
 var activeCal = null;           // the one calibration object, or null
+/* Round Y: calibration conditions + per-bin spectra. calConditions is
+   'talking' for a Round Y calibration, 'silence' for a legacy v1 file
+   (which carries no conditions field). operatingBgSpec itself lives
+   in the first script (the whitening globals). */
+var calConditions = null, calFloorSpec = null, calTalkingBgSpec = null;
 /* Round D: retained calibration patches + summary (persisted in the calibration) */
 var diagBgSpec = null;          // Array(256) slow-background magnitudes at calibration
 var diagBgPatch = null;         // Array(768) whitened log spectrogram patch, background stage
@@ -2262,7 +2296,7 @@ if (navigator.permissions && navigator.permissions.query){
 /* ---------- calibration: serialise / apply / persist ---------- */
 function collectCalibration(thresholdValue){
   return {
-    kind: 'clicker-calibration', version: 1, date: new Date().toISOString(),
+    kind: 'clicker-calibration', version: 2, date: new Date().toISOString(),
     threshold: thresholdValue,
     diagPatches: { bgSpec: diagBgSpec, bgPatch: diagBgPatch, voicePatch: diagVoicePatch, clickPatch: diagClickPatch, clickBufferedPatch: diagClickBufferedPatch },
     diagSummary: diagCalSummary,
@@ -2272,7 +2306,16 @@ function collectCalibration(thresholdValue){
     confusers: confusers,
     bgP95: activeCal ? activeCal.bgP95 : null,
     isDemo: !!(typeof wiz !== 'undefined' && wiz && wiz.isDemo),
-    micId: currentMicId(), micLabel: (typeof wiz !== 'undefined' && wiz && wiz.isDemo) ? 'DEMO calibration — synthetic demo signal (not a microphone)' : currentMicLabel()
+    micId: currentMicId(), micLabel: (typeof wiz !== 'undefined' && wiz && wiz.isDemo) ? 'DEMO calibration — synthetic demo signal (not a microphone)' : currentMicLabel(),
+    /* Round Y: conditions + per-bin spectra. A v1 file has none of
+       these fields and loads as conditions 'silence' (see
+       applyCalibration) — old files keep working unchanged. */
+    conditions: (typeof calConditions !== 'undefined' && calConditions) ? calConditions : 'talking',
+    floorSpec: (typeof calFloorSpec !== 'undefined' ? calFloorSpec : null),
+    talkingBgSpec: (typeof calTalkingBgSpec !== 'undefined' ? calTalkingBgSpec : null),
+    operatingBgSpec: (typeof operatingBgSpec !== 'undefined' && operatingBgSpec) ? Array.from(operatingBgSpec) : null,
+    roundLog: diagCalSummary && diagCalSummary.roundLog ? diagCalSummary.roundLog : null,
+    clickRecords: diagCalSummary && diagCalSummary.clickRecords ? diagCalSummary.clickRecords : null
   };
 }
 function applyCalibration(c){
@@ -2290,9 +2333,17 @@ function applyCalibration(c){
   confusers = c.confusers || {};
   if (c.diagPatches){ diagBgSpec = c.diagPatches.bgSpec || null; diagBgPatch = c.diagPatches.bgPatch || null; diagVoicePatch = c.diagPatches.voicePatch || null; diagClickPatch = c.diagPatches.clickPatch || null; diagClickBufferedPatch = c.diagPatches.clickBufferedPatch || null; }
   if (c.diagSummary) diagCalSummary = c.diagSummary;
+  /* Round Y: restore conditions + whitening background. A v1
+     (silence-based) file has no conditions / spectra fields: it
+     loads as conditions 'silence' and operatingBgSpec stays null,
+     so whitening keeps using the Wasm live background. */
+  calConditions = c.conditions || 'silence';
+  calFloorSpec = c.floorSpec || null;
+  calTalkingBgSpec = c.talkingBgSpec || null;
+  operatingBgSpec = c.operatingBgSpec ? Array.from(c.operatingBgSpec) : null;
   activeCal = c;
   $('btnCalibrate').textContent = 'Recalibrate';
-  $('pairStats').textContent = (c.isDemo ? 'DEMO calibration (synthetic — not your clicker). ' : '') + 'Loaded from calibration' + (c.date ? ' made ' + c.date.slice(0,10) : '') + (c.micLabel ? ' with microphone: ' + c.micLabel : '') + '\ninterval window ' + fmt(pairSig.winLo,1) + '–' + fmt(pairSig.winHi,1) + ' ms · pairing: ' + pairAutoMode + ' · threshold ' + fmt(threshold,2);
+  $('pairStats').textContent = (c.isDemo ? 'DEMO calibration (synthetic — not your clicker). ' : '') + 'Loaded from calibration' + (c.date ? ' made ' + c.date.slice(0,10) : '') + (c.micLabel ? ' with microphone: ' + c.micLabel : '') + '\ninterval window ' + fmt(pairSig.winLo,1) + '–' + fmt(pairSig.winHi,1) + ' ms · pairing: ' + pairAutoMode + ' · threshold ' + fmt(threshold,2) + ' · conditions: ' + (c.conditions ? c.conditions : 'silence (legacy v1)');
   checkMicMismatch();
 }
 function persistCalibration(){
@@ -2616,7 +2667,7 @@ function buildPatchFromHist(){
   while (frames.length < 6) frames.unshift(frames[0]);
   var p = new Float32Array(6*128);
   for (var i=0;i<6;i++) for (var b=0;b<128;b++){
-    var w = frames[i].spec[b] / ((frames[i].bgS[b]||0) + 1e-6);
+    var w = frames[i].spec[b] / denomFor(frames[i], b);
     p[i*128+b] = Math.log(1 + Math.max(0, w));
   }
   return p;
@@ -2694,7 +2745,19 @@ function sampleBackground(ms, run){
       if (run !== wizRun || !wiz){ clearInterval(iv); wizProgressHide(); res({ ok: false, hasSignal: false }); return; }
       if (!wizSourceOK()){ clearInterval(iv); wizProgressHide(); res({ ok: false, hasSignal: false }); return; }
       if (lastFeatures){
+        /* Round Y: ambient scores are the noise-floor record ONLY.
+           They are kept in wiz.ambientScores (and mirrored into
+           wiz.bgScores for the older diagnostic fields) and are
+           NEVER used for score distributions or threshold-setting —
+           those come from talking. The per-bin mean spectrum over
+           this sample is the noise floor (wiz.floorSpec). */
         wiz.bgScores.push(lastFeatures.score);
+        if (wiz.ambientScores) wiz.ambientScores.push(lastFeatures.score);
+        if (lastSpec){
+          if (!wiz.floorSpecSum) wiz.floorSpecSum = new Array(256).fill(0);
+          for (var fb = 0; fb < 256; fb++) wiz.floorSpecSum[fb] += lastSpec[fb] || 0;
+          wiz.floorFrames = (wiz.floorFrames || 0) + 1;
+        }
         if (typeof lastFeatures.rms === 'number'){ maxRms = Math.max(maxRms, lastFeatures.rms); rmsSamples.push(lastFeatures.rms); }
       }
       if (typeof rawPeakInst === 'number'){ maxPeak = Math.max(maxPeak, rawPeakInst); peakSamples.push(rawPeakInst); }
@@ -2716,8 +2779,10 @@ function sampleBackground(ms, run){
   });
 }
 function separationExcellent(){
+  /* Round Y: separation is judged against the TALKING negatives
+     only (wiz.speechScores). Ambient scores never enter this rule. */
   if (!wiz || wiz.clickPeaks.length < 2) return false;
-  var nonMax = Math.max(p95of(wiz.speechScores), p95of(wiz.bgScores));
+  var nonMax = p95of(wiz.speechScores);
   var minClick = Math.min.apply(null, wiz.clickPeaks);
   return minClick > nonMax + 0.15 && minClick > 0.5;
 }
@@ -2732,8 +2797,12 @@ function finishWizard(run){
     setTimeout(function(){ if (run === wizRun){ $('wizard').classList.remove('open'); } }, 6000);
     return;
   }
-  var non = wiz.bgScores.concat(wiz.speechScores);
-  var nonP95 = p95of(non), clickP10 = p10of(wiz.clickPeaks.length ? wiz.clickPeaks : [0.9]);
+  /* Round Y: the non-click distribution is TALKING only
+     (wiz.speechScores — talk-only rounds plus the speech stretches
+     of talk+click rounds outside captured clicks). Ambient scores
+     are the noise floor and never enter the threshold. */
+  var thrInfo = thresholdFromDistributions(wiz.speechScores, wiz.clickPeaks);
+  var nonP95 = thrInfo.nonP95, clickP10 = thrInfo.clickP10;
   /* Round W — pair statistics from the FULL buffered capture of each
      round (wiz.pairObservations, measured over the 40–800 ms search
      range), NOT from candidate spacing inside a 32 ms patch. The
@@ -2776,15 +2845,22 @@ function finishWizard(run){
   }
   if (wiz.clickCands.length >= 5){ try{ maha = buildMaha(wiz.clickCands.map(featVec)); T0 = avgPatch(wiz.clickCands); }catch(e){} }
   // operating point set automatically at the optimum of the two distributions
-  var thr = clamp((nonP95 + clickP10)/2, 0.30, 0.90);
+  var thr = thrInfo.threshold;
   threshold = thr;
   $('thr').value = thr; $('thrVal').textContent = fmt(thr,2); $('thrEcho').textContent = fmt(thr,2);
   if (core) core.set_threshold(thr);
   // Round D: retain stage patches + summary so Diagnostics works later / after reload
-  try{ diagBgSpec = lastBgS ? Array.from(lastBgS.slice(0,256)) : diagBgSpec; }catch(e){}
+  try{ diagBgSpec = wiz.floorSpec ? wiz.floorSpec.slice(0,256) : (lastBgS ? Array.from(lastBgS.slice(0,256)) : diagBgSpec); }catch(e){}
   try{ diagVoicePatch = wiz.voicePatch ? Array.from(wiz.voicePatch) : diagVoicePatch; }catch(e){}
   try{ diagClickPatch = wiz.clickPatch ? Array.from(wiz.clickPatch) : (wiz.clickCands.length && wiz.clickCands[wiz.clickCands.length-1].patchRaw ? Array.from(wiz.clickCands[wiz.clickCands.length-1].patchRaw) : diagClickPatch); }catch(e){}
   var _excellent = separationExcellent();
+  /* Round Y: finalise the operating whitening background —
+     per bin max(talking level, ambient floor) — and the conditions
+     record that collectCalibration persists. */
+  refreshOperatingBg();
+  calConditions = 'talking';
+  calFloorSpec = wiz.floorSpec ? wiz.floorSpec.slice() : null;
+  calTalkingBgSpec = wiz.talkingBgSpec ? wiz.talkingBgSpec.slice() : null;
   try{ diagClickBufferedPatch = wiz.clickBufferedPatch ? Array.from(wiz.clickBufferedPatch) : diagClickBufferedPatch; }catch(e){}
   diagCalSummary = { rounds: wiz.rounds, completed: true,
     stopReason: _excellent ? ('stopped after ' + wiz.rounds + ' round(s) because separation was excellent (weakest click above the non-click p95 by more than 0.15 and above 0.50)') : ('ran ' + wiz.rounds + ' round(s) — maximum rounds or the secondary separation rule ended calibration'),
@@ -2799,7 +2875,15 @@ function finishWizard(run){
     pairWindow: { winLo: pairSig.winLo, winHi: pairSig.winHi, dtMean: pairSig.dtMean, dtSd: pairSig.dtSd },
     pairModeResult: pairModeResult,
     pairSingleSound: !!pairDec.singleSound,
-    clickPeaks: wiz.clickPeaks.slice(), bgCount: wiz.bgScores.length, speechCount: wiz.speechScores.length, clickCount: wiz.clickPeaks.length };
+    clickPeaks: wiz.clickPeaks.slice(), bgCount: wiz.bgScores.length, speechCount: wiz.speechScores.length, clickCount: wiz.clickPeaks.length,
+    conditions: 'talking',
+    roundLog: (wiz.roundLog || []).slice(),
+    clickRecords: (wiz.clickRecords || []).slice(),
+    talkingNonP95: nonP95,
+    ambientP95: p95of((wiz.ambientScores && wiz.ambientScores.length) ? wiz.ambientScores : wiz.bgScores),
+    thresholdSource: 'talking',
+    whiteningBackground: 'talking — per-bin denominators are max(talking level, ambient floor)',
+    floorFrames: wiz.floorFrames || 0, talkingFrames: wiz.talkingFrames || 0 };
   activeCal = collectCalibration(thr); activeCal.bgP95 = nonP95;
   // Successful completion is the ONLY point where the previous
   // calibration is replaced.
@@ -2815,6 +2899,190 @@ function finishWizard(run){
   var w = wiz; wiz = null;
   setTimeout(function(){ if (run === wizRun){ $('wizard').classList.remove('open'); } }, 6000);
 }
+/* ================================================================
+   ROUND Y — calibration rebuilt around TALKING.
+   Structure: (1) a short AMBIENT sample (~4 s, "Listening…") whose
+   only products are the per-bin noise floor — used by whitening
+   (as the floor beneath the talking background) and by ratio
+   denominators later; it never feeds score distributions or the
+   threshold. (2) TALKING ROUNDS: the user reads an engineered
+   phrase and keeps repeating it. Talk-only rounds collect the
+   NEGATIVE distribution under talking. Talk+click rounds show
+   "Click the clicker." after ~2.5 s of detected speech, WHILE the
+   phrase stays on screen; the click pair is searched from the
+   prompt onward (event-driven, no timeout) with the existing
+   onset/pair machinery, and its templates, pair interval (Round W
+   40–800 ms measurement) and spectra come from that in-talk
+   capture. Rounds alternate talk-only / talk+click, round 1
+   talk-only, until at least 3 in-talk clicks with a consistent
+   pair interval meet the separation rule — hard maximum 6
+   talk+click rounds. The threshold is the existing automatic rule
+   applied to the TALKING negatives and the in-talk clicks.
+   ================================================================ */
+var AMBIENT_MS = 4000, TALK_ONLY_SPEECH_MS = 6000, TALK_CLICK_PROMPT_SPEECH_MS = 2500, TALK_POST_CLICK_SPEECH_MS = 2000, TALK_CLICK_ONSET_SCORE = 0.50, MAX_TALK_CLICK_ROUNDS = 6;
+function isSpeechFrame(f){
+  return !!f && typeof f.rms === 'number' && f.rms > 0.03 && typeof f.hf === 'number' && f.hf < 0.6;
+}
+function thresholdFromDistributions(talkingScores, clickPeaks){
+  var talkingP95 = p95of(talkingScores || []);
+  var clickP10 = p10of((clickPeaks && clickPeaks.length) ? clickPeaks : [0.9]);
+  return { talkingP95: talkingP95, nonP95: talkingP95, clickP10: clickP10, threshold: clamp((talkingP95 + clickP10) / 2, 0.30, 0.90) };
+}
+function pairConsistent(intervals){
+  var d = pairDecisionFromIntervals(intervals || []);
+  if (d.singleSound || d.count < 3) return false;
+  return d.sd <= Math.max(12, 0.12 * d.mean);
+}
+function findTalkClickOnset(entries){
+  if (!entries || !entries.length) return -1;
+  for (var i = 0; i < entries.length; i++){
+    var f = entries[i].f || entries[i];
+    if (f && typeof f.score === 'number' && f.score >= TALK_CLICK_ONSET_SCORE && typeof f.hf === 'number' && f.hf >= 0.5) return i;
+  }
+  return -1;
+}
+function refreshOperatingBg(){
+  if (!wiz) return operatingBgSpec;
+  if (wiz.floorSpecSum && wiz.floorFrames > 0){
+    var fl = wiz.floorSpecSum, nf = wiz.floorFrames;
+    wiz.floorSpec = fl.map(function(v){ return v / nf; });
+  }
+  if (wiz.talkingSpecSum && wiz.talkingFrames > 0){
+    var ts = wiz.talkingSpecSum, nt = wiz.talkingFrames;
+    wiz.talkingBgSpec = ts.map(function(v){ return v / nt; });
+  }
+  if (wiz.talkingBgSpec || wiz.floorSpec){
+    operatingBgSpec = computeOperatingBg(wiz.talkingBgSpec || [], wiz.floorSpec || []);
+  }
+  return operatingBgSpec;
+}
+window.__roundYLogic = {
+  isSpeechFrame: isSpeechFrame,
+  thresholdFromDistributions: thresholdFromDistributions,
+  pairConsistent: pairConsistent,
+  findTalkClickOnset: findTalkClickOnset,
+  computeOperatingBg: computeOperatingBg,
+  whitenSpectrum: whitenSpectrum,
+  refreshOperatingBg: refreshOperatingBg,
+  planSequence: function(n){ var s = []; for (var i = 0; i < (n || MAX_TALK_CLICK_ROUNDS); i++){ s.push('talk-only'); s.push('talk+click'); } return s; },
+  simulateThreshold: function(ambientScores, talkingScores, clickPeaks){
+    var t = thresholdFromDistributions(talkingScores, clickPeaks);
+    return { ambientP95: p95of(ambientScores || []), talkingP95: t.talkingP95, usedP95: t.nonP95, usedSource: 'talking', clickP10: t.clickP10, threshold: t.threshold };
+  },
+  constants: { ambientMs: AMBIENT_MS, talkOnlySpeechMs: TALK_ONLY_SPEECH_MS, promptSpeechMs: TALK_CLICK_PROMPT_SPEECH_MS, postClickSpeechMs: TALK_POST_CLICK_SPEECH_MS, onsetScore: TALK_CLICK_ONSET_SCORE, maxTalkClickRounds: MAX_TALK_CLICK_ROUNDS }
+};
+function wizTalkRound(run, roundType, roundNo, phrase){
+  /* One talking round. Talk-only: ends after ~6 s of detected
+     speech; everything heard is a negative sample. Talk+click:
+     after ~2.5 s of detected speech the click prompt appears while
+     the phrase remains; the pair is then searched from the prompt
+     onward with no timeout, assembled with the Round W buffered
+     machinery, and the round ends once the pair is captured and
+     ~2 s more speech has been collected (or, if speech has stopped
+     entirely, 8 s after the capture — the click still counts).
+     Speech-frame scores feed wiz.speechScores (the negative
+     distribution) in every phase; click frames are not speech
+     frames (hf), so a captured click never pollutes the negatives.
+     Speech spectra feed the talking background. Resolves true on
+     completion, false only on cancellation / source loss. */
+  return new Promise(function(res){
+    var wantClick = roundType === 'talk+click';
+    wizUI(2, 'Say:', '', phrase);
+    wizGateHide();
+    var t0 = performance.now();
+    var speechMs = 0, postSpeechMs = 0, phase = wantClick ? 'pre' : 'only';
+    var promptFrameNo = null, promptElapsed = null, searchFromNo = null;
+    var onsetNo = null, assembleAtFrame = null, assembled = false;
+    var postStartElapsed = null;
+    var speechTimes = [], maxPeak = 0, lastVoiceInjectAt = 0, demoClickScheduled = false;
+    var negBefore = wiz.speechScores.length;
+    try{ rawPeakHold = 0; }catch(e){}
+    var iv = setInterval(function(){
+      if (run !== wizRun || !wiz){ clearInterval(iv); res(false); return; }
+      if (!wizSourceOK()){ clearInterval(iv); res(false); return; }
+      var now = performance.now(), elapsed = now - t0;
+      var f = lastFeatures;
+      var speech = isSpeechFrame(f);
+      if (f && speech){
+        speechTimes.push(elapsed);
+        if (phase === 'post') postSpeechMs += 55; else speechMs += 55;
+        wiz.speechScores.push(f.score);
+        if (lastSpec){
+          if (!wiz.talkingSpecSum) wiz.talkingSpecSum = new Array(256).fill(0);
+          for (var b = 0; b < 256; b++) wiz.talkingSpecSum[b] += lastSpec[b] || 0;
+          wiz.talkingFrames = (wiz.talkingFrames || 0) + 1;
+        }
+        if (typeof rawPeakInst === 'number' && rawPeakInst > (wiz.voicePeakLevel || 0)){ wiz.voicePeakLevel = rawPeakInst; wiz.voiceLevel = rawPeakInst; wiz.lastVoicePeakLevel = rawPeakInst; }
+      }
+      if (typeof rawPeakInst === 'number') maxPeak = Math.max(maxPeak, rawPeakInst);
+      if (typeof rawPeakHold === 'number') maxPeak = Math.max(maxPeak, rawPeakHold);
+      updateWizLive(typeof rawPeakInst === 'number' ? rawPeakInst : 0, maxPeak);
+      if (wiz.isDemo && now - lastVoiceInjectAt > 1500){ lastVoiceInjectAt = now; injectVoice(); }
+      if (phase === 'only' && speechMs >= TALK_ONLY_SPEECH_MS){
+        clearInterval(iv);
+        wiz.voicePatch = buildPatchFromHist();
+        if (wiz.voicePatch){ try{ diagVoicePatch = Array.from(wiz.voicePatch); }catch(e){} }
+        refreshOperatingBg();
+        wiz.roundLog.push({ type: 'talk-only', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 0 });
+        drawLearnDiagram();
+        res(true); return;
+      }
+      if (phase === 'pre' && speechMs >= TALK_CLICK_PROMPT_SPEECH_MS){
+        phase = 'prompt';
+        promptFrameNo = frameNo; searchFromNo = frameNo; promptElapsed = elapsed;
+        wizUI(2, 'Click the clicker.', '', phrase);
+        refreshOperatingBg();
+        if (wiz.isDemo && !demoClickScheduled){
+          demoClickScheduled = true;
+          setTimeout(function(){ if (run === wizRun) injectClick(); }, 700);
+        }
+      }
+      if (phase === 'prompt'){
+        var entries = [];
+        for (var hi = 0; hi < hist.length; hi++) if (hist[hi].no >= (searchFromNo || 0)) entries.push(hist[hi]);
+        if (onsetNo === null){
+          var oi = findTalkClickOnset(entries);
+          if (oi >= 0){ onsetNo = entries[oi].no; assembleAtFrame = onsetNo + Math.ceil(900 / HOPMS); }
+        }
+        if (onsetNo !== null && !assembled && frameNo >= assembleAtFrame){
+          assembled = true;
+          var got = captureBufferedPress();
+          var caps = got.caps, analysis = got.analysis || null;
+          var interval = (analysis && analysis.secondIdx !== null && analysis.secondIdx !== undefined) ? analysis.intervalMs : null;
+          var peakScore = (caps && caps.length) ? Math.max.apply(null, caps.map(function(c){ return c.score; })) : 0;
+          if (caps && caps.length && (interval !== null || peakScore >= 0.55)){
+            caps.forEach(function(c){ wiz.clickCands.push(c); });
+            wiz.clickPeaks.push(peakScore);
+            wiz.clickPatch = caps[0].patchRaw;
+            if (got.buffered){ wiz.clickBufferedPatch = got.buffered.patchRaw; wiz.clickBufferedInfo = { frames: got.buffered.frames, preMs: got.buffered.preMs, postMs: got.buffered.postMs }; }
+            var onsetElapsed = (promptElapsed || 0) + Math.max(0, onsetNo - (promptFrameNo || onsetNo)) * HOPMS;
+            var speechAround = speechTimes.some(function(t){ return Math.abs(t - onsetElapsed) <= 1000; });
+            var rec = { round: roundNo, type: 'talk+click', intervalMs: interval, speechAround: speechAround, firstFrame: analysis ? analysis.firstIdx : null, secondFrame: analysis ? (analysis.secondIdx !== undefined ? analysis.secondIdx : null) : null, c1: analysis ? (analysis.c1 || null) : null, c2: analysis ? (analysis.c2 || null) : null };
+            wiz.clickRecords.push(rec);
+            wiz.pairObservations.push({ round: roundNo, type: 'talk+click', intervalMs: interval, firstFrame: rec.firstFrame, secondFrame: rec.secondFrame, secondTimeInPatchMs: (analysis && analysis.secondIdx !== null && analysis.secondIdx !== undefined) ? analysis.secondIdx * HOPMS : null, firstTimeInPatchMs: analysis ? analysis.firstIdx * HOPMS : null, c1: rec.c1, c2: rec.c2, searchMinMs: PAIR_SEARCH_MIN_MS, searchMaxMs: PAIR_SEARCH_MAX_MS, speechAround: speechAround });
+            phase = 'post'; postSpeechMs = 0; postStartElapsed = elapsed;
+            wizUI(2, 'Say:', '', phrase);
+            drawLearnDiagram();
+          } else {
+            /* A click-like onset that did not assemble into a press
+               (e.g. a plosive in the phrase): move the search start
+               past it and keep listening — no timeout, no retry. */
+            searchFromNo = onsetNo + 5; onsetNo = null; assembled = false;
+          }
+        }
+      }
+      if (phase === 'post'){
+        if (postSpeechMs >= TALK_POST_CLICK_SPEECH_MS || (postStartElapsed !== null && elapsed - postStartElapsed >= 8000)){
+          clearInterval(iv);
+          refreshOperatingBg();
+          var lastRec = wiz.clickRecords.length ? wiz.clickRecords[wiz.clickRecords.length - 1] : null;
+          wiz.roundLog.push({ type: 'talk+click', round: roundNo, phrase: phrase, speechMs: Math.round(speechMs + postSpeechMs), negativeSamples: wiz.speechScores.length - negBefore, clicksCaptured: 1, intervalMs: lastRec ? lastRec.intervalMs : null, speechAround: lastRec ? !!lastRec.speechAround : false });
+          res(true); return;
+        }
+      }
+    }, 55);
+  });
+}
 async function runWizard(run){
   // Source rule: a microphone wizard runs ONLY on the microphone (the
   // Calibrate handler opens it before the wizard opens). Demo injection
@@ -2828,61 +3096,50 @@ async function runWizard(run){
   if (wiz.isDemo && mode === 'off') setMode('demo');
   wizUI(1, 'Listening…', '', null);
   $('wizSep').textContent = '';
-  // Step 1 — background, Round H: sample the room AS IT IS for a fixed
-  // ~8 s period and advance whatever was heard. There is no loudness
-  // judgement and no retry: a fairly noisy room is a valid, expected
-  // background. The only failure is no signal at all (dead microphone).
+  // Step 1 — AMBIENT (Round Y): ~4 s of the room as it is. Its only
+  // products are the per-bin noise floor (whitening floor + ratio
+  // denominators) — never score distributions, never the threshold.
+  // Ungated, as before; the only failure is no signal at all.
+  wiz.ambientScores = [];
   wiz.bgScores = [];
-  var bgRes = await sampleBackground(8000, run);
+  var bgRes = await sampleBackground(AMBIENT_MS, run);
   if (!bgRes.ok || run !== wizRun || !wiz) return;
   if (!bgRes.hasSignal){
     wizUI(1, 'No signal', '', null);
     $('wizSep').textContent = '';
-    logEvent('error', 'Calibration stopped at the background step: the microphone produced no signal at all (all-zero input) during the full sampling period.');
+    logEvent('error', 'Calibration stopped at the ambient step: the microphone produced no signal at all (all-zero input) during the full sampling period.');
     var prevBg = wiz.prevCal; wiz = null;
     if (prevBg){ activeCal = prevBg; persistCalibration(); $('btnCalibrate').textContent = 'Recalibrate'; }
     setTimeout(function(){ if (run === wizRun){ $('wizard').classList.remove('open'); } }, 8000);
     return;
   }
-  try{ if (lastBgS) diagBgSpec = Array.from(lastBgS.slice(0,256)); var _bgp = buildPatchFromHist(); if (_bgp) diagBgPatch = Array.from(_bgp); }catch(e){}
+  refreshOperatingBg();
+  try{ if (wiz.floorSpec) diagBgSpec = wiz.floorSpec.slice(0,256); var _bgp = buildPatchFromHist(); if (_bgp) diagBgPatch = Array.from(_bgp); }catch(e){}
+  wiz.roundLog.push({ type: 'ambient', round: 0, speechMs: 0, negativeSamples: 0, clicksCaptured: 0, note: 'noise floor only — not used for threshold' });
   drawLearnDiagram();
-  // Step 2 — interleaved rounds
-  var phraseIx = 0;
-  for (var round = 1; round <= 6; round++){
+  // Step 2 — TALKING ROUNDS (Round Y): round 1 talk-only, then
+  // alternating talk+click / talk-only. Stop when at least 3 in-talk
+  // clicks have a consistent pair interval AND the separation rule
+  // (against the talking negatives) is met; hard maximum 6
+  // talk+click rounds.
+  var phraseIx = 0, talkClickRounds = 0, talkRoundNo = 0;
+  while (talkClickRounds < MAX_TALK_CLICK_ROUNDS){
     if (run !== wizRun || !wiz) return;
     if (!wizSourceOK()){ setMainStatus('Calibration stopped.'); return; }
-    wiz.rounds = round;
-    var phrase = PHRASES[phraseIx % PHRASES.length]; phraseIx++;
-    // (a) phrase — synthetic voice is injected ONLY for a demo calibration.
-    wizUI(2, 'Say:', '', phrase);
-    if (wiz.isDemo) injectVoice();
-    var heard = await waitSpeech(run);
+    talkRoundNo++; wiz.rounds = talkRoundNo;
+    var phraseOnly = PHRASES[phraseIx % PHRASES.length]; phraseIx++;
+    var okOnly = await wizTalkRound(run, 'talk-only', talkRoundNo, phraseOnly);
     if (run !== wizRun || !wiz) return;
-    if (!heard){
-      // waitSpeech only returns false when the wizard was cancelled or
-      // its sound source was lost — it never gives up on a timer.
-      setMainStatus('Calibration stopped.');
-      return;
-    }
-    if (heard){ wiz.voicePatch = buildPatchFromHist(); try{ if (wiz.voicePatch) diagVoicePatch = Array.from(wiz.voicePatch); }catch(e){} drawLearnDiagram(); }
-    // (b) a short pause in the flow — the app's pause, while the user
-    // gets the clicker ready; it asks nothing of the user.
-    wizUI(2, '', '', null);
-    await sleep(1200); if (run !== wizRun) return;
-    // (c) click — EVENT-DRIVEN (Round H): the prompt HOLDS indefinitely
-    // until a click is captured from the wizard's source, or the user
-    // cancels. There is no timeout, no retry prompt and no reaction
-    // window: a click pressed after a long delay — finding the clicker,
-    // picking it up, getting comfortable — is this round's click.
-    var clicksBeforeRound = wiz.clickPeaks.length;
-    var gotClick = await wizClickStep(run, round);
+    if (!okOnly){ setMainStatus('Calibration stopped.'); return; }
+    talkClickRounds++; talkRoundNo++; wiz.rounds = talkRoundNo;
+    if (!wizSourceOK()){ setMainStatus('Calibration stopped.'); return; }
+    var phraseClick = PHRASES[phraseIx % PHRASES.length]; phraseIx++;
+    var okClick = await wizTalkRound(run, 'talk+click', talkRoundNo, phraseClick);
     if (run !== wizRun || !wiz) return;
-    if (!gotClick || wiz.clickPeaks.length <= clicksBeforeRound) return; // cancelled — do not finish
+    if (!okClick){ setMainStatus('Calibration stopped.'); return; }
     drawLearnDiagram();
     $('wizSep').textContent = '';
-    // Step 3 — stopping rule
-    if (round >= 2 && separationExcellent()) break;
-    if (round >= 2 && wiz.clickPeaks.length >= 2 && Math.min.apply(null, wiz.clickPeaks) > 0.85 && p95of(wiz.speechScores) < 0.3) break;
+    if (wiz.clickPeaks.length >= 3 && pairConsistent(wiz.pairObservations.map(function(o){ return o.intervalMs; })) && separationExcellent()) break;
   }
   finishWizard(run);
 }
@@ -2944,12 +3201,12 @@ function rawCandidateAt(histIx){
   for (var i=0;i<6;i++){
     var h = hist[Math.min(hist.length-1, histIx+i)] || h0;
     for (var b=0;b<128;b++){
-      var w = h.spec[b] / ((h.bgS[b]||0) + 1e-6);
+      var w = h.spec[b] / denomFor(h, b);
       patchRaw[i*128+b] = Math.log(1 + Math.max(0, w));
     }
   }
   var wNum = 0, wDen = 0;
-  for (var k=1;k<256;k++){ var wv = h0.spec[k] / ((h0.bgS[k]||0) + 1e-6); wNum += k*46.875*wv; wDen += wv; }
+  for (var k=1;k<256;k++){ var wv = h0.spec[k] / denomFor(h0, k); wNum += k*46.875*wv; wDen += wv; }
   var f = h0.f;
   return { t: h0.no*HOPMS, score: f.score, flux: f.flux, hf: f.hf, flat: f.flat, excess: f.excess,
            centroid: f.centroid, wcent: wDen ? wNum/wDen : f.centroid, crest: f.crest, rms: f.rms,
@@ -3117,7 +3374,7 @@ function buildBufferedPatch(peakHistIx){
   for (var i = 0; i < nF; i++){
     var h = hist[i0 + i]; if (!h) continue;
     for (var b = 0; b < 128; b++){
-      var w = h.spec[b] / ((h.bgS[b] || 0) + 1e-6);
+      var w = h.spec[b] / denomFor(h, b);
       p[i * 128 + b] = Math.log(1 + Math.max(0, w));
     }
   }
@@ -3342,7 +3599,7 @@ $('btnCalibrate').addEventListener('click', function(){
     var run = wizRun;
     // The existing calibration is PRESERVED: it is replaced only when the
     // new wizard completes successfully (see finishWizard).
-    wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks, isDemo: false, prevCal: activeCal, lastHeard: null, bgPeakLevel: 0, bgLevel: 0, bgRmsLevel: 0, voicePeakLevel: 0, voiceLevel: 0, lastVoicePeakLevel: 0, clickGate: null, clickBufferedPatch: null, clickBufferedInfo: null, pairObservations: [] };
+    wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks, isDemo: false, prevCal: activeCal, lastHeard: null, bgPeakLevel: 0, bgLevel: 0, bgRmsLevel: 0, voicePeakLevel: 0, voiceLevel: 0, lastVoicePeakLevel: 0, clickGate: null, clickBufferedPatch: null, clickBufferedInfo: null, pairObservations: [], conditions: 'talking', ambientScores: [], floorSpecSum: null, floorFrames: 0, floorSpec: null, talkingSpecSum: null, talkingFrames: 0, talkingBgSpec: null, roundLog: [], clickRecords: [] };
     $('wizard').classList.add('open');
     $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     var wm = $('wizMic'); if (wm) wm.textContent = 'Listening on: ' + (label || currentMicLabel() || 'microphone');
@@ -3368,7 +3625,7 @@ if (demoCalBtn) demoCalBtn.addEventListener('click', function(){
   stopMic(); setMode('demo');
   wizRun++;
   var run = wizRun;
-  wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks, isDemo: true, prevCal: activeCal, lastHeard: null, bgPeakLevel: 0, bgLevel: 0, bgRmsLevel: 0, voicePeakLevel: 0, voiceLevel: 0, lastVoicePeakLevel: 0, clickGate: null, clickBufferedPatch: null, clickBufferedInfo: null, pairObservations: [] };
+  wiz = { bgScores: [], speechScores: [], clickPeaks: [], clickCands: [], clickPatch: null, voicePatch: null, rounds: 0, clickCountAtStart: clicks, isDemo: true, prevCal: activeCal, lastHeard: null, bgPeakLevel: 0, bgLevel: 0, bgRmsLevel: 0, voicePeakLevel: 0, voiceLevel: 0, lastVoicePeakLevel: 0, clickGate: null, clickBufferedPatch: null, clickBufferedInfo: null, pairObservations: [], conditions: 'talking', ambientScores: [], floorSpecSum: null, floorFrames: 0, floorSpec: null, talkingSpecSum: null, talkingFrames: 0, talkingBgSpec: null, roundLog: [], clickRecords: [] };
   $('wizard').classList.add('open');
   $('wizard').scrollIntoView({ behavior: 'smooth', block: 'start' });
   var wm2 = $('wizMic'); if (wm2) wm2.textContent = 'Listening on: DEMO SIGNAL (synthetic — Demo calibration, not your microphone or clicker)';
@@ -3485,6 +3742,11 @@ function diagBuildReport(){
     lines.push('Rounds run: '+(s? s.rounds : 'unknown (restored calibration without Round D summary)'));
     lines.push('Completed: '+(s? (s.completed?'yes':'no') : 'unknown'));
     lines.push('Why it stopped: '+(s? s.stopReason : 'unknown'));
+    lines.push('Calibration conditions (Round Y): ' + ((s && s.conditions) ? s.conditions : ((activeCal && activeCal.conditions) ? activeCal.conditions : 'silence (legacy v1 — no conditions field; silence-based)')));
+    if (s && s.roundLog && s.roundLog.length){ lines.push('Per-round types (Round Y):'); s.roundLog.forEach(function(r){ lines.push('  - ' + (r.type === 'ambient' ? 'ambient' : ('round ' + r.round)) + ': ' + r.type + (r.type !== 'ambient' ? ' · speech ' + (Math.round((r.speechMs || 0) / 100) / 10) + ' s · negative samples ' + (r.negativeSamples || 0) + ' · clicks captured ' + (r.clicksCaptured || 0) : ' · noise floor only — not used for threshold')); }); }
+    if (s && s.clickRecords && s.clickRecords.length){ lines.push('In-talk clicks (Round Y):'); s.clickRecords.forEach(function(cr, ix){ lines.push('  - Click ' + (ix + 1) + ' (round ' + cr.round + '): pair interval ' + ((cr.intervalMs === null || cr.intervalMs === undefined) ? 'none — single-sound observation' : fmt(cr.intervalMs, 1) + ' ms') + ' · speech present within ±1 s: ' + (cr.speechAround ? 'YES' : 'no')); }); }
+    lines.push('Threshold distributions (Round Y): talking non-click p95 ' + (s ? fmt((s.talkingNonP95 !== undefined && s.talkingNonP95 !== null) ? s.talkingNonP95 : s.nonP95, 3) : '—') + ' (USED for the threshold) · ambient p95 ' + (s ? fmt(s.ambientP95 || 0, 3) : '—') + ' (noise floor only, NOT used) · click p10 ' + (s ? fmt(s.clickP10, 3) : '—'));
+    lines.push('Monitoring whitening background (Round Y): ' + (((s && s.conditions === 'talking') || (activeCal && activeCal.conditions === 'talking')) ? 'TALKING spectrum — per-bin whitening denominators are max(talking level, ambient floor), so no bin is whitened against near-zero.' : 'Wasm slow background (this calibration predates the Round Y talking calibration).'));
     lines.push('Pair interval: mean '+(pairSig? fmt(pairSig.dtMean,1):'—')+' ms, standard deviation '+(pairSig? fmt(pairSig.dtSd,1):'—')+' ms, window '+ (pairSig? fmt(pairSig.winLo,1)+'–'+fmt(pairSig.winHi,1):'—')+' ms');
     lines.push('Pair search range (Round W): '+((s && s.pairSearchRangeMs)? (s.pairSearchRangeMs[0]+'–'+s.pairSearchRangeMs[1]+' ms') : '40–800 ms')+' after the first onset, over the FULL buffered click capture (not the 32 ms template patch). Window rule: mean ± max(3 sd, 20% of mean).');
     lines.push('Pair result mode: '+((s && s.pairModeResult)? s.pairModeResult : (pairSig && pairSig.singleSound ? 'single-sound (pair mode off)' : pairAutoMode))+' — '+(pairSig && pairSig.singleSound ? 'no qualifying second onset was found in any round; this calibration declares a SINGLE-SOUND clicker and pair mode is off (single detections).' : 'a qualifying second onset was found; template 2 was extracted at its true onset.'));
@@ -3507,7 +3769,7 @@ function diagBuildReport(){
     if(s && s.clickGate){ lines.push('Click-step loudness gate (Defect B): background peak level '+fmt(s.bgPeakLevel,3)+', voice peak level '+fmt(s.voicePeakLevel,3)+', gate '+fmt(s.clickGate.gateLinear,3)+' ('+fmt(s.clickGate.gateDb,1)+' dB) = dB midpoint between background '+fmt(s.clickGate.bgDb,1)+' dB and voice '+fmt(s.clickGate.voiceDb,1)+' dB. A wizard click counted only above this gate, with >=250 ms below-gate before and after it, after a 2 s settle, and the step never advanced before 8 s in total.'); }
     if(s && s.clickBufferedInfo){ lines.push('Click buffered patch: '+s.clickBufferedInfo.frames+' frames, ~'+Math.round(s.clickBufferedInfo.preMs)+' ms before the peak frame and ~'+Math.round(s.clickBufferedInfo.postMs)+' ms after it (buffers included).'); }
     lines.push('Detection threshold: '+fmt(threshold,2));
-    lines.push('How threshold was set: automatic rule — midpoint between the 95th percentile of non-click (background+voice) scores and the 10th percentile of click peak scores, clamped to 0.30–0.90: threshold = (nonClickP95 + clickP10) / 2.');
+    lines.push('How threshold was set: automatic rule — midpoint between the 95th percentile of non-click scores and the 10th percentile of click peak scores, clamped to 0.30–0.90: threshold = (nonClickP95 + clickP10) / 2.' + (((s && s.conditions === 'talking') || (activeCal && activeCal.conditions === 'talking')) ? ' Round Y: the non-click distribution is TALKING only; the ambient sample contributed only the noise floor.' : ' This calibration predates Round Y: its non-click distribution combined background and voice scores.'));
     if(s){
       lines.push('Score distributions / separation: background p95 '+fmt(s.bgP95,3)+', voice/speech p95 '+fmt(s.speechP95,3)+', combined non-click p95 '+fmt(s.nonP95,3)+', click p10 '+fmt(s.clickP10,3)+', click peaks ['+(s.clickPeaks||[]).map(function(v){return fmt(v,2);}).join(', ')+'], counts: background samples '+(s.bgCount||0)+', speech samples '+(s.speechCount||0)+', clicks '+(s.clickCount||0));
       lines.push('Separation margin: clickP10 - nonClickP95 = '+fmt((s.clickP10||0)-(s.nonP95||0),3)+( ((s.clickP10||0)>(s.nonP95||0)) ? ' (positive — distributions separated at p95/p10)' : ' (not positive — distributions overlapped at p95/p10)'));
@@ -3663,6 +3925,12 @@ $('btnDiagSaveJson').addEventListener('click', function(){
     threshold: threshold, pairSig: pairSig, pairMode: pairAutoMode, pairEffectiveMode: (typeof pairModeEff==='function'? pairModeEff():null), pairCalibrated: pairCalibrated, pairSearchRangeMs: [40, 800], pairRounds: (diagCalSummary && diagCalSummary.pairRounds) || (activeCal && activeCal.diagSummary && activeCal.diagSummary.pairRounds) || null, pairModeResult: (diagCalSummary && diagCalSummary.pairModeResult) || null,
     calibrationSummary: diagCalSummary || (activeCal? activeCal.diagSummary||null:null),
     calibrationDate: activeCal? activeCal.date||null:null,
+    conditions: (activeCal && activeCal.conditions) || (diagCalSummary && diagCalSummary.conditions) || 'silence',
+    roundLog: (diagCalSummary && diagCalSummary.roundLog) || (activeCal && activeCal.roundLog) || null,
+    clickRecords: (diagCalSummary && diagCalSummary.clickRecords) || (activeCal && activeCal.clickRecords) || null,
+    floorSpec: (activeCal && activeCal.floorSpec) || null,
+    talkingBgSpec: (activeCal && activeCal.talkingBgSpec) || null,
+    operatingBgSpec: (activeCal && activeCal.operatingBgSpec) || null,
     templates:{ T1: T1? Array.from(T1):null, T2: T2? Array.from(T2):null, T0: T0? Array.from(T0):null },
     maha: maha? {mean:maha.mean, inv:maha.inv}:null, confusers: confusers,
     calibrationPatches:{ backgroundPatch_6x128_whitenedLog: diagBgPatch, backgroundSpectrum_BgSpec_256bins: diagBgSpec, voicePatch_6x128_whitenedLog: diagVoicePatch, clickPatch_6x128_whitenedLog: diagClickPatch, clickBufferedPatch_withPrePostBuffers_whitenedLog: diagClickBufferedPatch },
