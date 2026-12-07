@@ -182,9 +182,11 @@
   several pages before it is explained. A step assumes something that was never
   established. A number is stated with complete confidence and does not survive the
   first check made against a source. None of these faults is hidden. Each is plain
-  to a reader who comes to the text without having written it; they are faults of a
-  kind that fluency conceals, because the reading that would catch them is the
-  reading that has not yet happened.</p>
+  to a reader who comes to the text without having written it, where the fault is
+  one that reading alone can reach — a term used before its explanation, a step
+  that was never established; a wrong number is plain to no reader, and no reading
+  alone settles it. They are faults of a kind that fluency conceals, because the
+  reading that would catch them is the reading that has not yet happened.</p>
   <p>The natural remedy is to ask the tool to check its own answer, and anyone who
   has tried it knows how that goes. The tool rereads what it produced and largely
   agrees with it. A date may be corrected, a sentence polished, but the term used
@@ -193,7 +195,7 @@
   wrote it, with the same gaps in what it supplied and the same readiness to find
   its own work satisfactory. The check is real, but it is not independent, and
   independence is what these faults require.</p>
-  <p>A reader who comes to a draft fresh meets such faults at once, and that is not
+  <p>A reader who comes to a draft fresh meets faults of this kind at once, and that is not
   a new observation. It is why, long before these tools existed, work that others
   were to rely on was read by someone other than its author before it was published,
   assigned or sent. The author knows what each passage was meant to say, and
@@ -287,7 +289,7 @@
     <div class="stage reader-stage">
       <h3><span class="stage-no" aria-hidden="true">2</span>Whole-work review — fresh readers, in order</h3>
       <ul>
-        <li>Three blind readers — readers given the draft alone, without the base or the discussion behind it — read the whole work in order, without skipping: a reader at the floor of the audience (the least prior knowledge the work allows for), one at the working level, and one expert judging whether the work teaches and can be assigned.</li>
+        <li>Three blind readers — readers given the draft alone, without the base or the discussion behind it — read the whole work in order, without skipping: a reader at the floor of the audience (the least prior knowledge the work allows for), one at the working level — the level of the audience the work is addressed to — and one expert judging whether the work teaches and can be assigned.</li>
         <li>A fourth reader enters at each part separately, as a reader arriving from a search result would, and reports what that part assumes without having established.</li>
         <li>Readers report seven kinds of defect: a missing prerequisite; a term used before it is introduced; a reference forward to something not yet explained; a jump in difficulty; repetition that adds nothing; numbers or terms that change meaning between parts; a missing transition between parts.</li>
       </ul>
@@ -332,15 +334,17 @@
         record) or by a calculation made at the conditions the claim describes. The result
         is reported before any correction is applied. Every occurrence of the claim, in
         text, tables, figures and conclusions drawn from it, is then corrected, and the
-        loop resumes. A claim that cannot be settled and is kept in the work is marked as
-        unresolved in the work itself, at the point where the claim is made.</p>
+        loop resumes. A claim that
+        the work's conclusions depend on is held back until it is settled; a claim that
+        carries no conclusion may be kept only if it is marked as unresolved in the work
+        itself, at the point where the claim is made.</p>
       </div>
     </div>
 
     <div class="arrow" aria-hidden="true"><span class="shaft"></span><span class="head"></span></div>
     <div class="gate-wrap">
       <div class="gate" aria-hidden="true"><span class="diamond"></span><span class="gate-text">Gate:<br>fresh readers raise nothing material?</span></div>
-      <p class="gate-note"><strong>No</strong> — return to the start of Stage 3 for the affected parts. <strong>Yes</strong> — one further pass runs, last and separately: a voice and economy pass (a late reading for synthetic prose habits and wasted words only), which judges wording only after the content has settled. A final check pass then runs the full check list of the writing standard, followed by the automatic checkers and a final regression reading, before the work proceeds to Stage 4.</p>
+      <p class="gate-note"><strong>No</strong> — return to the start of Stage 3 for the affected parts. At most three such returns are made; a part still failing after the third return is held back, with the remaining defect named in the handover. <strong>Yes</strong> — one further pass runs, last and separately: a voice and economy pass (a late reading for synthetic prose habits and wasted words only), which judges wording only after the content has settled. A final check pass then runs the full check list of the writing standard, followed by the automatic checkers and a final regression reading, before the work proceeds to Stage 4.</p>
       <div class="loopback"><span class="lb-title">Loop back &mdash; Stage 3:</span> revise, re-check automatically, and verify by regression reading.</div>
     </div>
 
@@ -392,8 +396,9 @@
   fixed set of rules for scientific, engineering and instructional writing. This is the
   standard that Stage 3 of the chart enforces.</p>
   <p>The standard was not assembled from advice about writing. Its rules were coded from
-  measured corpora — highly cited Nature and Science papers, instructional writing from
-  the AI laboratories, consulting documents, and engineering textbooks — by counting the
+  measured corpora — 37 highly cited Nature and Science papers, 22 items of instructional
+  writing from the AI laboratories, and 22 consulting documents, with engineering
+  textbooks as a contrast study — by counting the
   constructions those documents actually use: how openings and abstracts are ordered,
   where limits are stated, how often connectives appear. A later counting pass set the
   model's own unassisted drafts against the same corpora, and the list of machine patterns
@@ -446,6 +451,14 @@
   on every revision — the deterministic gate in Stage 3 of the chart — so that a revision
   cannot quietly reintroduce a pattern an earlier pass removed, and a human-scale check
   does not have to be repeated by hand on text that has already passed it.</p>
+  <p>The standard is applied from the reader's side. A passage is judged by what a person
+  meeting it in practice would make of it: whether the problem it opens with is the one
+  that person recognises, whether its order is the order in which a person would think
+  about the matter, and whether a person is plainly addressing them. Prose that reads as
+  a system describing itself fails this part of the standard however correct it is,
+  because its readers are people and the work succeeds only as a person receives it.
+  Plain connectives and the author's ordinary presence in the text are not faults under
+  the standard; a text with no one in it is.</p>
   <p>The next section follows one defect through the loop, from a reader's finding to a
   verified fix.</p>
 </section>
@@ -567,7 +580,11 @@
   process also spends readers on defects that a short, low-stakes text may not need to
   have found. It is not the method for a quick question, a private note, or a draft whose
   reader is its author alone. For those, the smallest version in the next section is the
-  proportionate form.</p>
+  proportionate form. The readers are also a limit in themselves: they are AI stand-ins
+  for the audience, not the audience. Their agreement is evidence about the draft — that
+  it can be followed without the author's help — and it is weaker evidence than
+  independent human reading, which the process does not replace and does not claim to
+  have tested against.</p>
 </section>
 
 <section id="your-own-work">
@@ -587,7 +604,7 @@
     item: adopt one, or write one, alongside the base, not as part of it.</li>
     <li><strong>Draft, then change the reader.</strong> Open a fresh conversation, with no
     earlier discussion in it, and give it the draft alone, with an instruction to read as
-    the intended reader and to report the first point at which reading fails: a term used
+    the intended reader and to report the points at which reading fails: a term used
     before it is explained, a step that assumes what has not been given, a claim stated
     twice.</li>
     <li><strong>Judge each comment against the base.</strong> Accept a comment where
@@ -598,9 +615,11 @@
     read the revised work in full, or have a further fresh conversation read it, checking
     that the changes broke nothing and introduced no second statement of a claim.</li>
     <li><strong>Stop on the stated condition.</strong> Stop when a fresh reading raises
-    nothing material (material, <a href="#chart">as set out in the flowchart</a>). If a fixed number of passes is reached with a material defect still
+    nothing material (material, <a href="#chart">as set out in the flowchart</a>). If a fixed number of passes (set the number in advance; three is enough) is reached with a material defect still
     open, the defect, not the schedule, decides: the work is revised further or its claim
-    is narrowed to what the draft supports.</li>
+    is narrowed to what the draft supports. Nothing in this version is delivered to
+    others, which is why the choice at the limit is to revise further or to narrow the
+    claim, where the full process holds the work back.</li>
   </ol>
 </section>
 
@@ -610,11 +629,12 @@
   who had no part in writing it, what they find is judged against a basis settled before
   the draft existed, and the work is revised and read again until a fresh reading finds
   nothing that would mislead the person it was written for. The claim made for it is a
-  limited one, and the limit is part of the claim: the process removes defects that a
+  limited one, and the limit is part of the claim: the process exists to catch defects that a
   single pass leaves behind, but it does not settle whether the work was worth doing, and
   a factual claim inside the work stands only where the fact-check hold — the stop in the
   work while a separate researcher settles the claim from primary sources — has settled
-  it or the work itself marks it as unresolved. It costs time, and it is meant for work whose
+  it or — where no conclusion depends on it — the work itself marks it as
+  unresolved. It costs time, and it is meant for work whose
   readers cannot check it for themselves.</p>
 </section>
 
