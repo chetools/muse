@@ -20,9 +20,9 @@ against buckling, not only against bursting [3].
 The compressor is the highest-energy machine in the plant. Its
 hazards are overspeed (the impeller of a single-stage centrifugal
 machine runs at high tip speed, and a burst impeller is not
-containable by a light casing), surge (the flow breakdown of the
-Process panel, which shakes the machine and can wreck bearings
-and seals in seconds), bearing failure, and loss of lubrication.
+containable by a light casing), surge (see the Process panel),
+which shakes the machine and can wreck bearings and seals in
+seconds, bearing failure, and loss of lubrication.
 Defences are an overspeed trip independent of the control system, a surge-detection and anti-surge recycle system, vibration
 monitoring with trip levels, guarding of couplings, and a
 lubrication system with a rundown supply. Maintenance on the
@@ -62,4 +62,4 @@ A high-speed compressor and its drive are a dominant noise source,
 typically housed or lagged to meet workplace limits, and the
 non-condensable vent discharges a small continuous gas stream that
 in effluent duty can carry odorous or volatile compounds and may
-need treatment rather than a free vent. In steady operation there is no boiler firing for evaporation and no cooling tower load for condensing the raised vapour, so the emissions of evaporation follow the electricity supply; the condensate is returned clean and hot. Air leaking into a vacuum evaporator loads the vent, raises the lift the compressor must provide, and reduces the energy saving that justifies the plant [3][5].
+need treatment rather than a free vent. In steady operation there is no boiler firing for evaporation and no cooling tower load for condensing the raised vapour — the trim cooler E-103 rejects only the loop's surplus superheat — so the emissions of evaporation follow the electricity supply; the condensate is returned clean and hot. Air leaking into a vacuum evaporator loads the vent, raises the lift the compressor must provide, and reduces the energy saving that justifies the plant [3][5].

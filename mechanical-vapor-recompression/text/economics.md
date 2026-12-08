@@ -103,5 +103,6 @@ with surplus low-pressure steam values it lower and the MVR
 advantage shrinks accordingly. Maintenance of the compressor —
 bearings, seals, and periodic impeller inspection — is a real
 annual cost not included in the model's operating figures, and a
-full economic study adds it, together with the value of the clean
+full economic study adds it, together with the trim cooler's
+cooling-water cost and the value of the clean
 condensate the process returns.

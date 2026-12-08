@@ -26,7 +26,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE / "python"))
 from balance import DESIGN, economics, run_model, sweep_lift  # noqa: E402
 
-VERSION = "v13"
+VERSION = "v20"
 OUT = HERE / "dist" / f"mechanical-vapor-recompression-{VERSION}.html"
 KATEX = Path.home() / ("workspace/ts-spaces/supersonic-flow-and-"
                        "speed-of-sound/assets/katex")
@@ -274,7 +274,11 @@ def design_table_html(result):
         ("Discharge pressure (kPa)", f"{result['p2_kpa']:.1f}"),
         ("Pressure ratio", f"{result['pressure_ratio']:.2f}"),
         ("Discharge temperature (degC)", f"{result['t_discharge_c']:.1f}"),
+        ("Vapour after trim cooler (degC)",
+         f"{result['t_element_in_c']:.1f}"),
         ("Heating element duty (kW)", f"{result['q_kw']:.1f}"),
+        ("Condensing-side duty (kW)", f"{result['q_cond_kw']:.1f}"),
+        ("Trim cooler duty, E-103 (kW)", f"{result['q_cool_kw']:.1f}"),
         ("Electric power (kW)", f"{result['p_el_kw']:.1f}"),
         ("COP", f"{result['cop']:.2f}"),
         ("Specific energy (kWh/t)", f"{result['e_sp_kwh_t']:.2f}"),
@@ -285,8 +289,7 @@ def design_table_html(result):
     body = "".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in rows)
     return ("<div class=\"tablewrap\"><table><tr><th>Quantity</th>"
             "<th>Design basis</th></tr>" + body + "</table></div>"
-            "<p>Mass closure: feed 25,000 kg/h in equals concentrate "
-            "20,000 kg/h plus condensate 5,000 kg/h out, exactly.</p>")
+            "<p>Overall mass balance: Theory section 1.</p>")
 
 
 CROP_SCALE = 0.9  # px per sheet unit, identical for every crop (v6)
@@ -513,7 +516,10 @@ def main():
     # every label inside a window is whole, no neighbouring item
     # intrudes as a fragment, and only stream lines cross an edge
     # (named in the Fig. P1, P2, P5, P8 captions). One scale for
-    # the series: CROP_SCALE.
+    # the series: CROP_SCALE. v19 check: the E-103 trim cooler
+    # glyph and its labels (y 224-260, x 884-1080) stand whole
+    # inside the Fig. P5 window and clear of the Fig. P8 window
+    # (top edge y 262), so no window changes.
     crops = {
         "[[CROP_FEED]]": ("30 262 390 400",
                           "Fig. P1 detail in the text below."),

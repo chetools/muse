@@ -26,10 +26,10 @@ against a Carnot limit of 36.1 for the same temperatures [3].
 The plant on the sheet is a single-effect falling-film evaporator
 with MVR, concentrating a dilute aqueous feed. Stream values on the sheet are sample values at the design basis: a feed of
 25,000 kg/h, of which 5,000 kg/h is evaporated, leaving
-20,000 kg/h of concentrate and 5,000 kg/h of condensate. The
-balance closes exactly on the values shown: feed in equals
-concentrate plus condensate out, and the vapour raised equals the
-vapour compressed and condensed [1][3].
+20,000 kg/h of concentrate and 5,000 kg/h of condensate, and
+the vapour raised equals the vapour compressed and condensed.
+The overall mass balance for these values is stated in Theory
+section 1 [1][3].
 
 Three features set this process apart from a steam-heated
 evaporator. First, one machine does all the heating: there is no
@@ -38,7 +38,7 @@ operation, and the plant's energy input is a single electric
 drive. Second, the whole cycle lives on a temperature difference
 of a few kelvin, so everything that consumes temperature
 difference — boiling-point elevation, fouling, pressure drop —
-is paid for directly in compressor work; a clean, well-wetted heating surface holds the lift down, and a scaled surface raises the lift, and with it the compressor power, faster than in any steam-heated design. Third, the compressor and the evaporator are one coupled machine: the compressor's surge limit — the minimum flow at a given pressure ratio below which the flow through the impeller breaks down and reverses in pulses — sets the plant's turndown, its trip stops the boiling within seconds, and it cannot start the plant, which must first be boiled on live steam.
+is paid for directly in compressor work; a clean, well-wetted heating surface holds the lift down, and a scaled surface raises the lift, and with it the compressor power, faster than in any steam-heated design. Third, the compressor and the evaporator are one coupled machine: the compressor's surge limit — the minimum flow at a given pressure ratio below which the flow through the impeller breaks down and reverses in pulses — sets the plant's turndown, its trip stops the boiling within seconds, and it cannot start the plant (Heating element, condensate and heat recovery, below).
 
 Qualitative economics follow from the same picture. Energy enters as electricity at the compressor shaft, and
 because the compressor only has to lift the vapour through a
@@ -52,13 +52,18 @@ pass the same duty. An economic balance between steel and electricity sets the d
 
 [[SHEET]]
 
+The annual costs in the design-basis table below are computed at
+the prices and operating hours whose full treatment is the
+Economics panel: electricity at USD 0.10 per kWh, steam at
+USD 30 per tonne, and 8,000 operating hours per year.
+
 [[STREAM_TABLE]]
 
 ## Feed tank and pump
 
 Feed enters the battery limits into the feed tank TK-101,
 which decouples the evaporator from upstream supply swings, and
-is drawn by the feed pump P-101. At the design basis, feed is 25,000 kg/h of a dilute aqueous liquid at 75 °C, arriving warm from the upstream process. The evaporation
+is drawn by the feed pump P-101. At the design basis, feed is 25,000 kg/h of a dilute aqueous liquid at 79 °C, arriving warm from the upstream process. The evaporation
 fraction at the design basis — the evaporated mass flow divided by
 the feed mass flow — is 0.20, so four fifths of the feed leaves as
 concentrate. Pump P-101 sets the feed rate and provides the head to pass the preheater and the distributor at the top of the evaporator tubes; in the model the feed rate is not an independent
@@ -77,11 +82,12 @@ condensate leaves at the left.
 
 The preheater E-101 is a shell-and-tube exchanger in which the
 incoming feed is heated by the condensate leaving the heating element
-at 88 °C. At the design basis the feed arrives warm, at 75 °C,
-and is heated to its boiling point, 80 °C, a duty of 145 kW; the
+at 88 °C. At the design basis the feed arrives warm, at 79 °C,
+and is heated to its boiling point, 80 °C, a duty of 29 kW; the
 condensate, flowing at one fifth of the feed rate, is cooled from
-88 °C to 63 °C and supplies the same 145 kW, so the stage closes
-exactly. A plant whose feed arrives cold cannot close this
+88 °C to 83 °C and supplies the same 29 kW, so the stage closes
+exactly. The end approaches are 8 K at the hot end and 4 K at the
+cold end. A plant whose feed arrives cold cannot close this
 balance on condensate alone — the condensate stream is too small
 — and adds a second stage against the warm concentrate or a
 steam trim; the design basis is the warm-feed case. This heat recovery is what allows the model to
@@ -123,29 +129,13 @@ form of the turndown and overload limits discussed below.
 
 [[CROP_EVAP]]
 
-Fig. P2 | Falling-film evaporator and separator: the liquid is
-inside the tubes and the heating vapour outside them. Feed
-enters at the top and boils as a film on the inner walls of
-the tubes (cool tint); the bundle stands in the heating
-element, the warm-tinted shell space around the tubes inside
-the vessel, where the compressed vapour condenses on the
-outer tube walls and the heat passes through the wall into
-the boiling film. The mixture leaves
-the tube bottoms, the vapour disengages in the separator space
-at the bottom, crosses the demister pads and rises beside the
-shell to the head, and leaves for the compressor;
-concentrate leaves at the bottom. The demister is the pair of
-hatched pads at the foot of the bundle, at the entrances of the
-riser channels, and the dashed
-blue arrows beside the shell show the vapour rising from the
-tube bottoms to the head. At the frame edges, the feed
-enters the body from the left, the vapour (stream 3) leaves
-along the top to the right, and the concentrate (stream 6)
-leaves at the bottom; at the right edge the compressed
-vapour (stream 4) enters the shell space and the condensate
-(stream 5) leaves it, both shown in Fig. P8, and the
-non-condensable vent leaves the top of the shell space,
-shown in Fig. P5.
+Fig. P2 | Falling-film evaporator and separator, cropped from
+the sheet at the design basis. Streams at the frame edges: feed
+in at the left, vapour (stream 3) out along the top to the
+right, concentrate (stream 7) out at the bottom; compressed
+vapour (stream 4) and condensate (stream 5) connect at the
+right edge (Fig. P8), and the non-condensable vent leaves the
+top of the shell space (Fig. P5).
 
 ### Film, vapour and demister inside the evaporator
 
@@ -164,18 +154,21 @@ entrances of the riser channels beside the heating shell, and
 rises through those channels to the vapour head, and so to the
 compressor. On the shell side, compressed vapour enters the
 heating element (stream 4), condenses on the outer tube
-walls, and its condensate leaves as stream 5: the liquid is
-inside the tubes, the heating vapour is outside them, and
-the heat crosses the wall between them, as the orange arrows
-in the figure show. Liquid reaching the
+walls, and its condensate leaves as stream 5, as the orange
+arrows in the figure show. Liquid reaching the
 bottom collects in the sump, and concentrate leaves at the
-bottom (stream 6). Figure P4 shows
+bottom (stream 7). Figure P4 shows
 a single ferrule: the notches in its rim are the passages that
 meter the liquid onto the tube sheet [15].
 
 [[FIG_P3]]
 
-Fig. P3 | Inside the evaporator: film and vapour fall together inside the tubes, and the vapour disengages at the bottom, crosses the demister and rises beside the shell to the head. Cutaway of E-102, drawn after the falling-film arrangement of refs [5] and [15]: distributor tray and notched ferrules at the top, five tubes at close pitch in an open shell space, separator space and sump at the bottom. The liquid is inside the tubes — cool tint, with the film as the stronger blue strip on the inner wall — and the compressed vapour is outside them, in the warm-tinted shell space, condensing on the outer tube walls; the orange arrows are the heat flow through one tube wall, from the condensing vapour to the boiling film. Concentrate collects in the sump.
+Fig. P3 | Cutaway of E-102, drawn after the falling-film
+arrangement of refs [5] and [15]: distributor tray and notched
+ferrules at the top, five tubes at close pitch in an open shell
+space, separator space and sump at the bottom. The orange
+arrows are the heat flow through one tube wall. Concentrate
+collects in the sump.
 
 [[FIG_P4]]
 
@@ -202,10 +195,8 @@ cover intermediate cases [4][5]. Materials are chosen for the
 vapour: stainless steels for food and corrosive duty, with
 attention to erosion by any droplets that pass the demister.
 
-A centrifugal compressor has a surge limit: below a minimum flow
-at a given pressure ratio the flow through the impeller breaks
-down and reverses in pulses, which can damage the machine in
-seconds. Surge sets the turndown of the whole plant. An MVR
+Surge can damage the machine in seconds, and the surge limit
+sets the turndown of the whole plant. An MVR
 evaporator cannot be turned down as freely as a steam-heated one;
 plants that must run at half rate use a recycle (anti-surge) line
 that returns compressed vapour to the suction, wasting the
@@ -222,8 +213,9 @@ Fig. P5 | MVR compressor. All vapour raised in the separator is compressed from 
 the feed line enters the body at the left
 edge; the evaporator body and the heating element around
 its bundle continue below the frame (Fig. P2 and Fig. P8), and the
-discharge line also continues below the frame, to the
-heating element (Fig. P8).
+discharge line runs down the lane through the trim cooler
+E-103, drawn on the lane in this frame, and continues below
+the frame to the heating element (Fig. P8).
 
 ### Compressor map and surge
 
@@ -233,8 +225,7 @@ of its design value. Each curve is a constant-speed line — the
 ratio a centrifugal machine delivers falls as the flow through
 it rises — and the dashed surge line joins the left-hand ends of
 the speed lines: at a given ratio the flow cannot fall below
-the surge line without the flow through the impeller breaking
-down, as described above. The design point, ratio 1.49 at
+the surge line. The design point, ratio 1.49 at
 100% flow, sits on the 100% speed line, and the arrow along that
 line shows falling plant demand moving the operating point
 toward the surge line, which is the turndown limit of the whole
@@ -285,12 +276,22 @@ Fig. P7 | Meridional section of a single-stage centrifugal MVR compressor: axial
 
 Compressed vapour enters the heating element and condenses on the tube outsides at 88 °C. Its latent heat, released at a temperature
 8 K above the boiling liquid, passes through the tube walls into
-the boiling film. The condensing side actually delivers slightly
-more heat than the boiling side absorbs — 3,290 kW against
+the boiling film. The vapour stream's duty is slightly larger
+than the boiling side's — 3,290 kW against
 3,204 kW at the design basis — because the vapour also gives up
 its superheat (the 41 K between discharge and condensing
-temperature) before and while it condenses. Surplus heat leaves with the hot condensate and is recovered in the preheater; a
-plant in exact balance trims any remainder in a small cooler.
+temperature) before and while it condenses. The two figures are
+stream duties on the two sides of the same wall, not two wall
+duties: the heat transferred to the boiling liquid is the
+3,204 kW the evaporation takes, and the difference, 86.6 kW
+at the design basis, is the recompression loop's surplus
+heat. The trim cooler E-103, drawn on the vapour line between
+the compressor and the heating element, rejects that surplus
+to cooling water: it takes superheat out of the discharge
+vapour, cooling it from 129 °C to 98 °C, so the vapour enters
+the element carrying exactly the enthalpy the boiling side
+absorbs. Theory section 3 closes the two duties against each
+other.
 The condensate, 5,000 kg/h, leaves through the preheater to the
 battery limit; in dairy and food duty it is clean enough to
 return as boiler feed water or process water, which is part of
@@ -320,7 +321,7 @@ around the bundle, with the start-up steam
 joining it at the junction dot; the condensate (stream 5)
 leaves the shell space below it and runs
 along the bottom lane to the left, for the preheater
-(Fig. P1), and the concentrate (stream 6) crosses the lower
+(Fig. P1), and the concentrate (stream 7) crosses the lower
 part of the frame on its way out.
 
 ## Operating issues
@@ -354,7 +355,7 @@ and level control are the defences.
 **Turndown and control.** The controlled variables are the boiling
 temperature (through the compressor speed or suction throttling,
 which sets the pressure), the separator level, and the concentrate
-density. Surge line of the compressor bounds the operating window from below, as described above.
+density. The compressor surge line bounds the operating window from below.
 
 ## Applications beyond the modelled plant
 
@@ -376,8 +377,9 @@ distillation units for remote and high-purity water [7]. Largest documented inst
 
 Battery limits are the feed inlet at TK-101, the concentrate
 outlet, the condensate outlet, the start-up steam inlet, the
-non-condensable vent, and the electric power supply to the
-compressor motor. The products are the concentrate (20,000 kg/h
+non-condensable vent, the electric power supply to the
+compressor motor, and the cooling-water supply and return of
+the trim cooler E-103. The products are the concentrate (20,000 kg/h
 at the design basis) and the condensate (5,000 kg/h). Everything
 the App panel computes is inside these limits: one effect, one
-compressor, and the preheat train of the sheet.
+compressor, the trim cooler and the preheat train of the sheet.

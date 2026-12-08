@@ -46,8 +46,9 @@ price and the operating hours. Its outputs are the metric cards
 ratio and simple payback), the derived-quantities table
 (suction and discharge pressures, condensing temperature,
 transfer temperature difference, isentropic and actual work,
-discharge temperature, shaft power, heat-transfer area,
-condensing-side duty, feed, concentrate, condensate and the
+discharge temperature, the vapour temperature after the trim
+cooler, shaft power, heat-transfer area,
+condensing-side duty, trim cooler duty, feed, concentrate, condensate and the
 live-steam flow of the single-effect alternative), the chart of
 specific energy against temperature lift with the current point
 marked, and the chart of annual operating cost, MVR against
@@ -183,10 +184,11 @@ $25000 \times 4.18 \times 25/3600 = 725.7$ kW, about 23% of the
 duty, which is why the preheat train is part of the process and
 not an accessory.
 
-The condensing side delivers more than $Q$. The compressed vapour
+The vapour stream gives up more than $Q$ between the discharge
+state and the condensate state. The compressed vapour
 arrives superheated (section 5), so before and while it condenses
-it also gives up its superheat. The heat released on the
-condensing side, $Q_{cond}$, in kW, is
+it also gives up its superheat. The heat released by the vapour
+stream on the condensing side, $Q_{cond}$, in kW, is
 
 $$Q_{cond} = \frac{\dot{m}_{evap}}{3600}\left[
 h_{fg}(T_{cond}) + c_{p,v}\,(T_2 - T_{cond})\right] \tag{6}$$
@@ -195,10 +197,40 @@ where $c_{p,v} = 2.0$ kJ/(kg K) is the specific heat capacity of
 superheated steam near 100 °C, $T_{cond}$, in °C, is the
 condensing temperature, and $T_2$, in °C, is the compressor
 discharge temperature of section 5. At the design basis
-$Q_{cond} = 3290.2$ kW, which exceeds $Q$ by 86.6 kW. Surplus heat is real: it leaves with the hot condensate and is recovered in
-the preheater, and a plant trimmed to an exact balance rejects
-any remainder in a small cooler. An energy balance that set
-$Q_{cond} = Q$ exactly would be wrong by the superheat term.
+$Q_{cond} = 3290.2$ kW, which exceeds $Q$ by 86.6 kW. The two
+duties are the two sides of one wall, and they close as follows.
+The heat transferred through the wall is the heat the boiling
+side absorbs, and the boiling side's duty is $Q$: the area of
+section 6 and the COP of section 7 are both reckoned on $Q$.
+$Q_{cond}$ is a stream duty — the enthalpy the vapour stream
+gives up in reaching condensate at $T_{cond}$ — not a second
+wall duty. Its two parts run in opposite directions against
+$Q$: the latent heat released at the condensing temperature,
+$\dot{m}_{evap}\,h_{fg}(T_{cond})/3600 = 3176.6$ kW, falls short
+of $Q$ because $h_{fg}$ decreases as temperature rises, and the
+superheat term, $\dot{m}_{evap}\,c_{p,v}\,(T_2 - T_{cond})/3600 =
+113.6$ kW, more than replaces the shortfall. In the model the
+superheat term is accounted inside $Q_{cond}$: it is the
+$c_{p,v}\,(T_2 - T_{cond})$ term of Eq. (6), the condensing-side
+duty the model computes alongside $Q$. At steady state the
+surplus cannot accumulate, and the plant rejects it before the
+vapour reaches the element. The trim cooler E-103 on the
+vapour line between the compressor and the heating element
+(Process panel) cools the discharge vapour against cooling
+water, rejecting the trim cooler duty $Q_{cool}$, in kW,
+defined by $Q_{cool} = Q_{cond} - Q$: 86.6 kW at the design
+basis. The cooler removes only superheat: it cools the vapour
+from $T_2 = 128.9$ °C to 97.7 °C. The superheat still carried
+at 97.7 °C, $c_{p,v}$ times the 9.7 K above $T_{cond}$, is
+19.4 kJ/kg, which exactly offsets the latent-heat shortfall
+per kilogram, $h_{fg}(T_{evap}) - h_{fg}(T_{cond}) =
+19.4$ kJ/kg; the vapour stream's remaining enthalpy drop to
+condensate at $T_{cond}$ is therefore $Q$ itself, and the two
+sides of the element close term by term. Neither duty may be
+substituted for the other: a balance that set
+$Q_{cond} = Q$ would omit the superheat term
+from the vapour stream, and a balance that also transferred
+$Q_{cond}$ through the wall would count the superheat twice.
 
 ## 4. The temperature lift, split into its three parts
 
@@ -253,9 +285,15 @@ wall; and the loss allowance $\Delta T_{loss}$ between the top of
 the transfer difference (87 °C, the dotted level) and the
 condensing temperature (88 °C). Above the condensing level, the
 dashed bracket and dashed level are the compressor discharge
-temperature of section 5, 128.9 °C: the vapour arrives at the
-heating element carrying 40.9 K of superheat, which section 3
-spends in the condensing-side balance. The three-part split —
+temperature of section 5, 128.9 °C, so the bracket spans the
+discharge superheat, $T_2$ minus the condensing temperature:
+40.9 K. That is the superheat at the compressor discharge, not
+at the heating element: the trim cooler E-103 of section 3
+removes the surplus part of it on the vapour line, and the
+vapour arrives at the heating element at 97.7 °C, carrying
+9.7 K of superheat — the superheat on which section 3's
+term-by-term closure of the condensing-side balance rests.
+The three-part split —
 boiling-point rise, heat-transfer temperature difference and
 vapour-piping pressure drop — is stated in the same form in
 evaporator supplier practice [13], and the lift so defined is
@@ -319,11 +357,14 @@ a design calculation for purchase would use the enthalpy form
 $w_s = h_{2s} - h_1$, with the specific enthalpies $h$, in kJ/kg,
 read at $(p_1, T_1)$ and at $(p_2, s_1)$, where $s$, in
 kJ/(kg K), is the specific entropy, held constant along the
-isentropic path. Second, the vapour enters saturated and the
-isentropic discharge is superheated, so the whole path stays in
-the superheated region and no condensation occurs inside the
-machine at the design point — wet compression would risk droplet
-erosion of the impeller.
+isentropic path. Second, the vapour enters already superheated
+— it leaves the separator at the boiling temperature, 80 °C at
+the design basis, one boiling-point elevation (2 K) above the
+saturation temperature at the suction pressure (sections 2
+and 7) — and the isentropic discharge is superheated further,
+so the whole path stays in the superheated region and no
+condensation occurs inside the machine at the design point —
+wet compression would risk droplet erosion of the impeller.
 
 The actual specific work $w$, in kJ/kg, follows from the
 isentropic efficiency $\eta_{is}$, dimensionless, defined as the
@@ -391,8 +432,14 @@ the tube wall itself, and the boiling film on the inner wall
 [3]. Figure T3 draws the temperature profile across those
 layers. The model does not split $U$ into the three coefficients,
 so the falls across the individual layers in Fig. T3 are
-qualitative; only the end temperatures, 88 °C and 80 °C, and
-their difference, $\Delta T_{tr} = 7$ K, are model quantities.
+qualitative; only the end temperatures of the transfer
+difference, 87 °C and 80 °C, and their difference,
+$\Delta T_{tr} = 7$ K, are model quantities. The 87 °C level is
+the top of the transfer difference in Fig. T2: the condensing
+temperature itself is 88 °C, and the 1 K between the two is the
+loss allowance $\Delta T_{loss}$ of section 4 — pressure drop in
+the vapour main and heating element, and the approach lost in
+desuperheating — which sits outside the transfer difference.
 The fouled panel adds a scale layer on the boiling side, where
 scale forms (Process panel, Operating issues). Its temperature
 drop $\Delta T_{scale}$, in K, the part of the total difference
@@ -428,39 +475,64 @@ section 4, $\Delta T_{lift} = T_{cond} - T_{sat}$. At the
 design basis the Carnot value is $361.15/10 = 36.1$. The model's COP
 is 67% of the Carnot value; the gap is the compressor and motor
 efficiencies and the superheat loss of sections 3 and 5. Two
-limiting cases check the behaviour. As the lift tends to zero,
-the Carnot COP tends to infinity and the model COP rises with it
-(the model at a 5 K lift gives a COP of 48.6, still below its
-Carnot limit of 71.2), while the area of section 6 tends to
-infinity — the heat pump becomes perfect and useless, because no
-finite exchanger can transfer the duty at no temperature
-difference. As the lift grows, the COP decreases roughly in inverse proportion to the lift; at a 20 K lift the model COP is 11.8. MVR is a small-lift technology: at a separation of a few kelvin between the vapour and the boiling liquid it costs less than multi-effect evaporation, and at a large separation multi-effect evaporation, which spends steam across many effects, costs less.
+limiting cases check the behaviour. The first is this model's
+own lower limit. The boiling-point elevation and the loss
+allowance of section 4 are fixed, and together they take 3 K
+of any lift, so the transfer difference
+$\Delta T_{tr} = \Delta T_{lift} - 3$ K reaches zero at a lift
+of 3 K. There the area of section 6 tends to infinity, because
+no finite exchanger can transfer the duty at no temperature
+difference, while the model COP stays finite: the relations of
+sections 2 and 5, extended to a 3 K lift, give a pressure
+ratio of 1.13, an electric power of 39.4 kW and a COP of
+81.3, still below the Carnot value of 118 at that lift. Below
+a 3 K lift the transfer difference is negative and the model
+has no solution, so the input range of section 1 begins at
+5 K; at that smallest lift in range the model gives a COP of
+48.6, still below its Carnot limit of 71.2. The Carnot limit
+itself tends to infinity as the lift tends to zero, but that
+is a property of Eq. (15), not of this model: the fixed 3 K
+of elevation and losses holds the model away from zero lift,
+and its COP does not follow the Carnot limit there. As the lift grows, the COP decreases roughly in inverse proportion to the lift; at a 20 K lift the model COP is 11.8. MVR is a small-lift technology: at a separation of a few kelvin between the vapour and the boiling liquid it costs less than multi-effect evaporation, and at a large separation multi-effect evaporation, which spends steam across many effects, costs less.
 
 ### The cycle on a temperature–entropy diagram
 
 Figure T4 collects sections 2 to 7 into one cycle on
 temperature–entropy coordinates, with $s$ the specific entropy
-defined in section 5. Point 1 is the saturated vapour leaving
-the separator (78 °C, 43.6 kPa). Compression is the vertical,
+defined in section 5. Point 1 is the vapour leaving the
+separator (80 °C, 43.6 kPa), at the boiling temperature of the
+solution — the suction temperature $T_1 = 353.15$ K of
+section 5. It does not lie on the dome: pure water at 43.6 kPa
+saturates at 78 °C (section 2), so point 1 stands one
+boiling-point elevation, 2 K, to the superheated side of the
+saturated-vapour boundary. The saturated state at 78 °C and
+43.6 kPa is a different state — the $T_{sat}$ of the Carnot
+limit above, which fixes the separator pressure; it is not the
+state the compressor receives. Compression is the vertical,
 constant-entropy rise to point 2s, the isentropic discharge
 (116.6 °C, Eq. (10)); the actual machine, at $\eta_{is} = 0.75$,
 ends at point 2 (128.9 °C, Eq. (11)), displaced to higher
-entropy. From point 2 the vapour desuperheats to point 3,
+entropy. From point 2 the vapour passes through the trim cooler E-103
+of section 3, which removes the surplus part of its superheat
+against cooling water and brings it to 97.7 °C on the same
+leg; it then desuperheats the rest of the way to point 3,
 saturated vapour at the condensing condition (88 °C, 64.9 kPa),
-then condenses at constant temperature to point 4, and the
-condensate leaves toward the preheater at point 5 (63 °C, the
-preheater outlet temperature of the Process panel). There is no
+inside the heating element, and condenses at constant temperature to point 4, and the
+condensate gives up heat in the preheater and leaves it at
+point 5 (83 °C, the preheater outlet temperature of the Process
+panel). There is no
 throttling leg: the condensate is not expanded back, because the
 evaporator and the heating element are one vessel served by one
 compressor, not two machines joined by a valve. The diagram is
 schematic — the dome and the entropy scale are not computed from
 the steam tables [2] — but every temperature and pressure marked
-on it is a model value, and the two COP values annotated on it
+on it is a model value or follows from the preheater balance
+stated in the Process panel, and the two COP values annotated on it
 are Eqs. (14) and (15) at the design basis [2][3].
 
 [[FIG_T4]]
 
-Fig. T4 | One loop of the heat pump: compression raises the vapour from the separator condition to the condensing condition, and condensation returns its latent heat to the boiling liquid. Schematic temperature–entropy diagram; the dome and the entropy scale are not to scale, and all marked temperatures and pressures are design-basis model values. COP from Eq. (14); Carnot limit from Eq. (15).
+Fig. T4 | One loop of the heat pump: compression raises the vapour from the separator condition to the condensing condition, and condensation returns its latent heat to the boiling liquid. Schematic temperature–entropy diagram; the dome and the entropy scale are not to scale, and all marked temperatures and pressures are design-basis values from the model or the preheater balance. COP from Eq. (14); Carnot limit from Eq. (15).
 
 $$e_{sp} = \frac{P_{el}}{\dot{m}_{evap}/1000} \tag{16}$$
 

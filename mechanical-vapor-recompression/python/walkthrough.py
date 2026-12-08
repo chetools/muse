@@ -23,13 +23,21 @@ STEPS = [
         "title": "Step 2: Saturation pressures and pressure ratio",
         "theory": "Theory 2",
         "md": "The Antoine equation gives the saturation pressure at "
-              "the boiling temperature (the compressor suction "
-              "pressure) and at the condensing temperature, boiling "
-              "temperature plus lift. Their ratio is the pressure "
-              "ratio the compressor must deliver.",
-        "code": "p1 = bal.psat_kpa(t_evap)\n"
-                "p2 = bal.psat_kpa(t_evap + dt_lift)\n"
-                "print(f'p1 = {p1:.2f} kPa, p2 = {p2:.2f} kPa, "
+              "the pure-water saturation temperature, the boiling "
+              "temperature minus the boiling-point elevation of "
+              "Theory section 4 (the compressor suction pressure), "
+              "and at the condensing temperature, the boiling "
+              "temperature plus the heat-transfer difference and the "
+              "loss allowance of the lift split in Theory section 4. "
+              "Their ratio is the pressure ratio the compressor "
+              "must deliver.",
+        "code": "d_tr = dt_lift - bal.DT_BPE_K - bal.DT_LOSS_K  # K\n"
+                "t_sat1 = t_evap - bal.DT_BPE_K  # degC\n"
+                "t_cond = t_evap + d_tr + bal.DT_LOSS_K  # degC\n"
+                "p1 = bal.psat_kpa(t_sat1)\n"
+                "p2 = bal.psat_kpa(t_cond)\n"
+                "print(f'p1 = psat({t_sat1:.0f} degC) = {p1:.2f} "
+                "kPa, p2 = psat({t_cond:.0f} degC) = {p2:.2f} kPa, "
                 "ratio = {p2/p1:.3f}')",
     },
     {
@@ -38,14 +46,22 @@ STEPS = [
         "md": "The duty is the evaporation rate times the latent "
               "heat at the boiling temperature; the feed enters at "
               "its boiling point after preheating, so no sensible "
-              "term appears.",
+              "term appears. The condensing-side duty exceeds the "
+              "duty by the discharge superheat the trim cooler "
+              "E-103 rejects on the vapour line, so the two sides "
+              "of the heating element close.",
         "code": "h_fg = bal.h_fg_kj_per_kg(t_evap)\n"
                 "q_kw = m_evap / 3600.0 * h_fg\n"
-                "print(f'h_fg = {h_fg:.1f} kJ/kg, Q = {q_kw:.1f} kW')",
+                "print(f'h_fg = {h_fg:.1f} kJ/kg, Q = {q_kw:.1f} kW')\n"
+                "res = bal.run_model(m_evap, t_evap, dt_lift, eta_is)\n"
+                "print(f\"Q_cond = {res['q_cond_kw']:.1f} kW, trim \"\n"
+                "      f\"cooler Q_cool = {res['q_cool_kw']:.1f} kW, \"\n"
+                "      f\"vapour to element {res['t_element_in_c']:.1f} \"\n"
+                "      f\"degC\")",
     },
     {
         "title": "Step 4: Isentropic and actual compression work",
-        "theory": "Theory 4",
+        "theory": "Theory 5",
         "md": "The ideal-gas isentropic relation gives the specific "
               "work; dividing by the isentropic efficiency gives the "
               "actual specific work, the shaft power, and, through "
@@ -59,10 +75,11 @@ STEPS = [
     },
     {
         "title": "Step 5: Area, COP and specific energy",
-        "theory": "Theory 5",
+        "theory": "Theory 6 and 7",
         "md": "The lift splits into boiling-point elevation (2 K), "
               "losses (1 K) and the heat-transfer difference (7 K at "
-              "the design basis); the area follows from Q = U A dT. "
+              "the design basis, Theory section 4); the area follows "
+              "from Q = U A dT. "
               "The coefficient of performance is duty over electric "
               "power; the specific energy is electric power per "
               "tonne evaporated.",

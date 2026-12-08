@@ -22,6 +22,10 @@ def test_design_basis_anchors():
     assert abs(r["shaft_kw"] - 126.42) < 0.1
     assert abs(r["p_el_kw"] - 133.07) < 0.1
     assert abs(r["q_kw"] - 3203.6) < 0.5
+    assert abs(r["q_cond_kw"] - 3290.2) < 0.5
+    assert abs(r["q_cool_kw"] - 86.6) < 0.5
+    assert abs(r["q_kw"] + r["q_cool_kw"] - r["q_cond_kw"]) < 1e-9
+    assert abs(r["t_element_in_c"] - 97.7) < 0.1
     assert abs(r["area_m2"] - 183.06) < 0.1
     assert abs(r["cop"] - 24.07) < 0.05
     assert abs(r["e_sp_kwh_t"] - 26.62) < 0.05
@@ -63,6 +67,8 @@ def test_whole_range_sweep():
                     assert r["feed_kg_h"] == (
                         r["concentrate_kg_h"] + r["condensate_kg_h"])
                     assert r["p_el_kw"] > 0
+                    assert r["q_cool_kw"] > 0
+                    assert r["t_element_in_c"] > r["t_cond_c"]
                     assert r["area_m2"] > 0
                     assert r["pressure_ratio"] > 1.0
                     assert math.isfinite(r["cop"])
