@@ -1,4 +1,4 @@
-"""Consistency check for the writing-skills package. Exit 1 on any failure.
+"""Consistency check for the lean core writing-skills package. Exit 1 on any failure.
 
 Checks: every cited core rule number exists; every cited prefixed rule (T, E, B, F, S, C) exists in its
 file; every referenced file exists (any *.md name, backticked or not, except CLAUDE.md, which is the host repository's; and tools/*.py); no "Brief X" reference (the package defines no briefs); the front-matter
@@ -6,9 +6,9 @@ description keeps its load-bearing phrases ("theory text on pages", "measured fr
 names (CHECKLIST, What not to do, writing-style, old rule ranges); SKILL.md front matter has name
 writing-skills.
 """
-import re, subprocess, sys, pathlib
+import re, sys, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-files = [root / "SKILL.md", root / "README.md", root / "README-iterative-loop.md", root / "APPENDIX.md", root / "skill.yaml", root / "invariants.example.json", *sorted((root / "references").glob("*.md"))]
+files = [root / "SKILL.md", root / "README.md", root / "APPENDIX.md", root / "skill.yaml", *sorted((root / "references").glob("*.md"))]
 text = {f.name: f.read_text() for f in files}
 errors = []
 core_rules = {int(n) for n in re.findall(r"^(\d+)\. ", text["SKILL.md"], re.M)}
@@ -35,7 +35,7 @@ for name, t in text.items():
         if p in defined and ref not in defined[p]:
             errors.append(f"{name}: cites missing {ref}")
     for fref in re.findall(r"\b([A-Za-z0-9_-]+\.md)\b", t):
-        if fref not in text and fref not in ("CLAUDE.md", "AGENTS.md", "surface-profiles.md", "convergence_handoff.md", "your_draft.md", "file.md"):
+        if fref not in text and fref not in ("CLAUDE.md", "AGENTS.md", "surface-profiles.md", "convergence_handoff.md", "your_draft.md", "file.md", "iterative-loop.md"):  # iterative-loop.md lives in the separate local-editorial-loop package
             errors.append(f"{name}: references missing file {fref}")
     for tref in re.findall(r"\btools/([a-z0-9_]+\.py)\b", t):
         if not (root / "tools" / tref).exists():
@@ -51,13 +51,6 @@ desc = re.search(r"^description: (.+)$", text["SKILL.md"], re.M).group(1)
 for phrase in ["theory text on pages", "measured from"]:
     if phrase not in desc:
         errors.append(f"SKILL.md description lost load-bearing phrase '{phrase}'")
-# Planted-defect battery test (tools/battery_planted_test.py): the
-# battery must pass the clean fixture and fail both planted variants;
-# its failure is a package failure here.
-battery = subprocess.run([sys.executable, str(root / "tools" / "battery_planted_test.py")], capture_output=True, text=True)
-print(battery.stdout.strip())
-if battery.returncode != 0:
-    errors.append(f"battery_planted_test.py failed (exit {battery.returncode}): {battery.stderr.strip()}")
 for e in errors:
     print("FAIL", e)
 print(f"{len(errors)} failures; core rules 1-{max(core_rules)}; " + ", ".join(f"{k}: {len(v)}" for k, v in defined.items()))

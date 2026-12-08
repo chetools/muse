@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Stateless multi-perspective wrapper around the existing writing-skills package.
+Stateless multi-perspective wrapper for the Editorial Loop skill.
+Prompt text lives only in tools/prompts/*.md and is loaded at runtime; this file holds no prompt bodies.
 Reads SKILL.md / ai-check.md verbatim and gates every edit through lint_prose.py
 and check_draft.py (or any custom shell commands). Zero third-party dependencies.
 
@@ -76,7 +77,7 @@ Deterministic Gate, Regression Verifier, and Voice and Economy Critic
 (late and separate). Tier 3 carries 16 role types in total, adding the
 Skeptical Domain Peer persona, the Prosecution and Defence pair, the
 Fact-Check Researcher, the Final Fresh Reader, and the External-family
-Reader. The Rewrite Challenger is retired: its longest-passage
+Reader. The retired tightening role is retired: its longest-passage
 tightening function is held by the Voice and Economy Critic for
 passages surviving to the late pass, and its retirement is the
 replacement recorded for the cross-model routing obligation below.
@@ -173,6 +174,22 @@ from typing import Any, Dict, List, Tuple
 # The whole set of statuses that closes a held fact-check item. Any other
 # status, or a missing verdict, leaves the item unresolved and the loop
 # paused (exit 3). See iterative-loop.md, Fact-Check Escalation.
+PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
+SPEC_AUDIT = False  # set from --spec-audit in main(); gates the rule_inventory / self_descriptive case-testing stages
+
+
+def load_prompt_text(name: str) -> str:
+    """Load one prompt template from tools/prompts/ at runtime."""
+    return (PROMPT_DIR / name).read_text(encoding="utf-8")
+
+
+def _render_prompt(name: str, values: Dict[str, Any]) -> str:
+    text = load_prompt_text(name)
+    for key, value in values.items():
+        text = text.replace("${" + key + "}", str(value))
+    return text
+
+
 CLOSED_STATUSES = ("closed-corrected", "retained-and-marked", "cut")
 
 # Document types (Proposal 5): the document_type enum is stated in
@@ -367,93 +384,11 @@ def run_deterministic_checks(draft_path: Path, check_cmds: List[str]) -> Tuple[b
 
 
 def reader_prompt(persona: Dict[str, Any], draft: str) -> str:
-    return f"""You are reading this document for the first time as the following persona:
-- Name: {persona['name']}
-- Prior knowledge (Assumed Floor): {persona['prior_knowledge']}
-- Reading mode: {persona['reading_mode']}
-- Primary skepticism: {persona['primary_skepticism']}
-- Success criterion: {persona['success_criterion']}
-
-Read only the text below. Do not invent flaws if the document is already clear for your role. Do not comment on house style, citation formatting, or typography conventions.
-
-Focus strictly on:
-1. Blind comprehension (core claim, logical chain/steps, limits/conditions in your own words without quoting verbatim).
-2. Assumed-knowledge calibration (Floor_Violation, Ceiling_Jump, Zoom_Whiplash).
-3. Logical spine and Prerequisite_Order across paragraphs.
-4. Domain_Rigor: hand-waving, an unstated boundary condition, a simplification that becomes technically misleading, a missing validity limit, or a factual gap. The Skeptical Domain Peer persona raises this as its primary diagnostic; any reader may raise it.
-5. Cognitive_Load: a dense stretch of abstraction with no concrete anchor (a number, a short worked example, a figure, or a limiting case) before the next rise in detail.
-6. Epistemic_Precision: an established principle, an approximation, a rule of thumb, and an open question presented at the same certainty, or a model or claim stated without where it stops holding.
-7. Accretion: a passage that reads as pieces joined rather than one account, under these categories: Duplicate_Home (the same claim, definition, limit, or scope statement stated in full more than once, in the same or different words); Double_Introduction (a subject, system, or document introduced — named, defined, and framed — more than once, as if for the first time each time); Detached_Qualification (a qualification standing in a different passage from the claim it bounds, or the same qualification stated twice, or a claim's limit given only in a later passage — a closing, a limits list — and not at the claim); Provenance_First (how the subject was produced, developed, or versioned narrated before, or at greater length than, what it is and how it operates now); Heading_Fragment_Opening (a paragraph opening with a label or noun phrase standing as a sentence, announcing its topic instead of stating a claim); Patch_Seam (two joined blocks differing in register, reference form, naming, or level of detail for no content reason, or a passage's order following the order in which its parts were written rather than the order in which a reader needs them). Judge these against the whole document, not the passage alone: a Duplicate_Home finding names both homes.
-8. Out_Of_Scope_Detail and task performance: report, under the category Out_Of_Scope_Detail, a passage that teaches — or that you find yourself wanting the text to teach — a matter that is ordinary practice for your persona or belongs to your tools rather than to this document's subject; triage decides, and it is not a comprehension failure. Where the document instructs a task, perform the task as you read: report the point where you actually stopped, erred, or chose wrong, or state that you completed it. An imagined hesitation is not a finding.
-9. Exception channel: where a threshold rule would shield an item — a single instance of a pattern that is a defect only in clusters, a lone item below a frequency threshold — you may still file a one-line report under the category Notable_Despite_Rule, quoting the item, without argument. Position weighting: an instance in a title, a first line, a standfirst, or a closing sentence is always reportable under this category, whatever its frequency, because prominence multiplies effect.
-
-Return valid JSON only:
-{{
-  "persona_id": "{persona['id']}",
-  "status": "PASS" or "ISSUES_FOUND",
-  "blind_comprehension": {{
-    "core_claim": "1-2 sentences in your own words",
-    "inferred_argument_or_steps": ["ordered chain of claims or steps"],
-    "inferred_limits_and_conditions": ["boundaries or caveats noticed"],
-    "uncertain_or_ambiguous_points": ["anything you had to guess"]
-  }},
-  "issues": [
-    {{
-      "severity": "Blocker" | "Friction" | "Nitpick",
-      "category": "Comprehension" | "Floor_Violation" | "Ceiling_Jump" | "Zoom_Whiplash" | "Logical_Spine" | "Prerequisite_Order" | "Domain_Rigor" | "Cognitive_Load" | "Epistemic_Precision" | "Duplicate_Home" | "Double_Introduction" | "Detached_Qualification" | "Provenance_First" | "Heading_Fragment_Opening" | "Patch_Seam" | "Out_Of_Scope_Detail" | "Notable_Despite_Rule",
-      "quote": "short exact quote",
-      "problem": "concrete description of the stall or comprehension failure"
-    }}
-  ]
-}}
-
-If zero Blockers and zero Friction items exist for your persona, set status to "PASS" and leave "issues" empty.
-
-Severity definitions:
-- Blocker: would cause a technical error, misreading of a limit/result, missed requirement, or abandonment.
-- Friction: slows comprehension, shifts assumed knowledge noticeably, or breaks paragraph-to-paragraph causal flow.
-- Nitpick: minor wording preference.
-
-Accretion severity: a Duplicate_Home or Detached_Qualification finding in front matter is at least Friction, and is a Blocker where the two statements differ in a qualifier, a number, or a scope a reader could act on. A Provenance_First finding is a Blocker where the operation of the subject is not stated in the opening at all.
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("blind_reader.md", {"persona_name": (persona['name']), "persona_prior_knowledge": (persona['prior_knowledge']), "persona_reading_mode": (persona['reading_mode']), "persona_primary_skepticism": (persona['primary_skepticism']), "persona_success_criterion": (persona['success_criterion']), "persona_id": (persona['id']), "draft": (draft)})
 
 
 def depth_prompt(passage: str, audience: str, draft: str = "", ledger: str = "") -> str:
-    # Focused-in-context (iterative-loop.md step 2A, Prompt 9): the reader
-    # receives the whole document and the commitments ledger and interrogates
-    # one assigned passage, the rest serving as evidence. The earlier
-    # isolated-passage form of this prompt is superseded.
-    return f"""You are reading as a member of this document's intended audience: {audience}
-
-The whole document is below, with its commitments ledger. Your entire assignment is one passage of it, marked ASSIGNED PASSAGE. Read that passage closely, more than once. The rest of the document is your evidence: you may cite any other part of it against the assigned passage — a claim it qualifies elsewhere, a commitment in the ledger it sits badly with, an audience it addresses differently elsewhere.
-
-What are the issues with this passage?
-
-Report anything that strikes you as wrong, weak, awkward, or machine-made: a claim stronger than its support, a sentence that joins pieces rather than stating one thought, a qualification sitting awkwardly against its claim, actors missing from the grammar, a phrase no person addressing people would write, a metaphor doing no work. No list of defect classes is supplied, and none is needed: if you can name what fails, report it, quoting the words that fail. Taste stated as taste is permitted. Do not invent flaws if the passage is sound for its audience; a sound passage is reported as sound. Report only on the assigned passage: faults elsewhere in the document are another reader's assignment.
-
-Table cells are units: where the assigned passage is a table cell, or stands in a table, judge the cell as a unit in its own right, not as a fragment of the row or paragraph around it. Pairs of cells in one column claiming the same property are mandatory Depth targets: where the assigned passage is one cell of such a pair, or the document and ledger show such a pair, report the pair — quote both cells, name the property both claim, and state whether the two statements agree, differ in a qualifier, a number, or a scope, or duplicate one another.
-
-Return valid JSON only:
-{{
-  "persona_id": "depth_reader",
-  "status": "PASS" or "ISSUES_FOUND",
-  "issues": [
-    {{"severity": "Blocker" | "Friction" | "Nitpick", "category": "the reader's own words where no standard category fits", "quote": "short exact quote", "problem": "what fails in the passage"}}
-  ]
-}}
-
-ASSIGNED PASSAGE:
-{passage}
-
-COMMITMENTS LEDGER:
-{ledger}
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("depth_reader.md", {"audience": (audience), "passage": (passage), "ledger": (ledger), "draft": (draft)})
 
 
 def truncate_at_first_use(draft: str, target: Dict[str, Any]) -> str:
@@ -514,74 +449,11 @@ def point_in_text_prompt(construct: str, truncated_draft: str, boundary_cases: A
         cases_block = "None recorded for this construct."
     if not routing_draft:
         routing_draft = truncated_draft
-    return f"""You are reading as a member of this document's intended audience: {audience}
-
-You are a Depth Reader under a variant brief for a first-use target, and this read is the PRIMARY comprehension gate for the construct named below: what a fresh reader can take from the text in the order the text gives it is what decides whether the first use carries its reader. You receive NO rule files and NO defect taxonomy, and none is needed: do not judge the text against any rule, checklist, or list of defect classes, and do not import one. You are a fresh reader, reading in order, given only the two truncated views below, and nothing else. The first view is the document TRUNCATED at the first use of the construct named below: it ends at that first use, and nothing after it exists for the definition and section-point parts of your assignment. The second view is the document TRUNCATED at the end of the construct's authoritative home — the passage where the construct is stated in full: it exists for the boundary-case routing part only, and nothing after that home exists for you. Do not assume, reconstruct, or ask for any later text than the view assigned to each part.
-
-Evidence limit, stated for the record this read produces: simulated-reader agreement is weaker evidence than a human read, because the readers share the writer's model and vocabulary. A pass here is therefore evidence about what the truncated text states, not proof that a human reader outside that shared model and vocabulary will take the same meaning from it.
-
-Your assignment has three parts, in reading order, each from its own view alone:
-(a) From the FIRST view: state the point of each section in that view — what that section establishes for its reader — and its relative importance: which sections carry the document's main weight up to this point, which support them, and which a reader could pass over without losing the thread that leads to the construct's first use. Where the first view carries no section divisions, treat each headed or clearly bounded part as a section, and say so.
-(b) From the FIRST view: define the construct named below, in your own words, using only what that view states at or before its first use: its meaning, the elements it carries (any conditions, thresholds, qualifiers, actors, or scope bounds the text gives it), and where it stops holding. Where the construct is defined by enumerating named components (roles, stages, checks, or the like), also state in plain words what each enumerated component does; a component you can only repeat by name is reported in issues as a failed definition, on the same grading as a failed construct definition. The same requirement covers a component name the passage carries outside that enumeration — in a trailing sentence naming components shared with another construct, for instance: for each such name that the text up to that point has not already introduced, state in plain words what it does, or report it in issues as a failed definition on the same terms, unless the sentence names that name's home.
-(c) From the SECOND view: route each boundary case listed below: apply the construct, as the second view states it at the construct's authoritative home, to the case and give the outcome the text determines. Where the second view does not determine a case's outcome, answer that case's outcome as exactly CANNOT_ROUTE_FROM_TEXT — do not guess, and do not import knowledge of the construct from outside the text.
-
-Grading follows the closed-book probe mapping: a case tagged load_bearing whose outcome you cannot route from the second view, or whose routed outcome differs from the outcome the case records as expected, is a Blocker; the same failure on a case not so tagged is Friction. A section whose point you cannot state from the first view, or a construct definition the first view does not support, is reported on the same terms. Report each such failure as an issue, quoting the words that fail. Do not invent flaws if the first view states each section's point and defines the construct completely, and the second view routes every case; a complete first use is reported as sound.
-
-Return valid JSON only:
-{{
-  "persona_id": "depth_reader_point_in_text",
-  "status": "PASS" or "ISSUES_FOUND",
-  "construct": "{construct}",
-  "section_points": [
-    {{"section": "the section as headed or bounded in the truncated text", "point": "what the section establishes for its reader, in your own words", "relative_importance": "carries the main weight" | "supports the main weight" | "can be passed over without losing the thread"}}
-  ],
-  "construct_definition": "the definition the truncated text alone supports, in your own words",
-  "boundary_case_routing": [
-    {{"case": "the case as listed", "load_bearing": true | false, "outcome": "the outcome the truncated text determines, or CANNOT_ROUTE_FROM_TEXT"}}
-  ],
-  "issues": [
-    {{"severity": "Blocker" | "Friction" | "Nitpick", "category": "the reader's own words where no standard category fits", "quote": "short exact quote", "problem": "what the truncated text fails to state or determine"}}
-  ]
-}}
-
-If zero Blockers and zero Friction items exist, set status to "PASS" and leave "issues" empty.
-
-CONSTRUCT:
-{construct}
-
-BOUNDARY CASES:
-{cases_block}
-
-FIRST VIEW — TRUNCATED DOCUMENT (ends at the construct's first use; for parts (a) and (b) only):
-{truncated_draft}
-
-SECOND VIEW — TRUNCATED DOCUMENT (ends at the end of the construct's authoritative home; for part (c) only):
-{routing_draft}
-"""
+    return _render_prompt("point_in_text.md", {"audience": (audience), "construct": (construct), "construct_2": (construct), "cases_block": (cases_block), "truncated_draft": (truncated_draft), "routing_draft": (routing_draft)})
 
 
 def ledger_prompt(draft: str) -> str:
-    # Step 1A (iterative-loop.md, Prompt 11): extraction only, run once
-    # before any reader is spawned. The output is written to
-    # commitments_ledger.json in the run's state and passed to the
-    # self-consistency reader, the depth readers, the prosecution and
-    # defence readers, and the Depth Reader briefs in their Ledger-Derived variant form.
-    return f"""You are extracting this document's commitments ledger. A commitment is anything the document commits itself to: a claim about its subject, a claim about its own method or about the document itself, a claim about its audience — what they know, need, or will do — and a stated limit on any of these.
-
-Extract every commitment. For each, give: the entry's text, quoted verbatim from the document, word for word; its location (section heading and paragraph, or the nearest identifying words); and its kind: "subject", "method", "audience", or "limit". Do not paraphrase a commitment, do not merge two commitments into one entry, and do not judge any commitment: extraction only. A commitment the document makes twice, in different words, is two entries, each quoted where it stands.
-
-Table cells are units: ledger extraction includes table-cell text. Extract a commitment stated in a table cell as its own entry, quoted from that cell, with its location given as the table and the cell (its row and column, or the nearest identifying words); do not merge a cell's commitment into the row, the caption, or the surrounding paragraph, and do not skip a commitment because it stands in a cell rather than in prose. The same unit rule governs the risk-ranked sentence inventory built alongside this ledger: table-cell text is included there as units on the same footing as sentences.
-
-Return valid JSON only:
-{{
-  "entries": [
-    {{"id": "L1", "quote": "verbatim quote", "location": "section, paragraph", "kind": "subject" | "method" | "audience" | "limit"}}
-  ]
-}}
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("ledger_extraction.md", {"draft": (draft)})
 
 
 # Universal-claim markers for the mechanical risk-ranked sentence
@@ -699,96 +571,19 @@ def build_risk_inventory(draft: str) -> List[Dict[str, Any]]:
 
 
 def self_consistency_prompt(draft: str, ledger: str) -> str:
-    # Step 2, Self-Consistency Pass (Prompt 12): findings are verified
-    # defects, triaged on Track 1.
-    return f"""You are the Self-Consistency Reader. You hold this document's commitments ledger, and your only task is to check the document against it.
-
-Read the document passage by passage. For each passage, ask of every ledger entry it touches: does this passage assert what another part of the document qualifies, concedes, or contradicts? Does this passage spend a claim that an earlier or a later passage withdraws or limits — stating in one place, at full strength, what another place bounds, conditions, or takes back?
-
-Report each failure with: the passage quoted; the ledger entry quoted, with its location; and the tension stated in one sentence — which statement must give, and in which direction. A passage that agrees with the ledger is not reported. Do not judge style, comprehension, or facts against the world: the ledger is your whole standard, and a claim false to the world but consistent with the ledger is another reader's finding, not yours.
-
-Return valid JSON only:
-{{
-  "persona_id": "self_consistency_reader",
-  "status": "PASS" or "ISSUES_FOUND",
-  "issues": [
-    {{"severity": "Blocker" | "Friction", "category": "Ledger_Contradiction", "quote": "short exact quote of the passage", "problem": "the ledger entry it contradicts, quoted with its location, and the tension in one sentence"}}
-  ]
-}}
-
-If no passage contradicts the ledger, set status to "PASS" and leave "issues" empty.
-
-COMMITMENTS LEDGER:
-{ledger}
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("self_consistency.md", {"ledger": (ledger), "draft": (draft)})
 
 
 def prosecution_prompt(draft: str, ledger: str) -> str:
-    # Step 2, Prosecution Reader (Prompt 13): an argued case, not a defect
-    # list; returned as prose and answered by the Defence Reader.
-    return f"""You are the Prosecution Reader. Your brief is an argument, and you are to make it as strongly as the text allows: this document does not do what it says it does.
-
-Work from the commitments ledger: take each commitment about the document's method, its audience, and its limits, and test the document against its own undertaking, passage by passage. Where the document promises a reader something — a definition before use, a limit stated at its claim, a check actually performed, a standpoint actually held — and a passage fails that promise, charge it: quote the commitment, quote the passage, and state the failure as an argument a sceptical reader would make, in prose, not as a defect label. You are not required to cite any rule, and a charge is not weakened by fitting no category. Do not invent charges the text does not support: a charge the document's own words answer is a charge the Defence Reader will destroy, and it weakens the case. Where the document does do what it says, say so in one line and move on; the case is the failures.
-
-Return your case as prose sections, one per charge, each headed by the commitment it rests on. No JSON: the case is an argument, and triage reads it as one.
-
-COMMITMENTS LEDGER:
-{ledger}
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("prosecution.md", {"ledger": (ledger), "draft": (draft)})
 
 
 def defence_prompt(draft: str, ledger: str, prosecution_case: str) -> str:
-    # Step 2, Defence Reader (Prompt 14): answers the prosecution's case
-    # from the document's own text; the two reports go to triage together.
-    return f"""You are the Defence Reader. Before you is a prosecution case arguing that this document does not do what it says it does. Your task is to answer it from the document's own text.
-
-Take the charges one by one, in the prosecution's order. For each charge, give one verdict: "fails" — the document's words answer the charge; quote the answering words and say why they answer it; or "stands" — the charge survives the document's text; say, in one or two sentences, what the document would have to change for the charge to fail. Do not defend by appeal to intention, to what another document says, or to what the document presumably meant: the text is the whole defence. Do not raise new charges, and do not concede a charge the text answers.
-
-Return your answer as prose sections matching the prosecution's charges, each carrying its verdict. No JSON.
-
-PROSECUTION CASE:
-{prosecution_case}
-
-COMMITMENTS LEDGER:
-{ledger}
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("defence.md", {"prosecution_case": (prosecution_case), "ledger": (ledger), "draft": (draft)})
 
 
 def ledger_brief_prompt(draft: str, entry: Dict[str, Any]) -> str:
-    # Step 2B: the Ledger-Derived brief variant of the Depth Reader. It is
-    # not a separate role: it is a Depth Reader brief in which the reader
-    # holds the ledger and is assigned one commitment instead of one
-    # passage; the entry rotates across passes.
-    return f"""You are the Depth Reader, working the Ledger-Derived brief variant: instead of an assigned passage, you are assigned one commitment from this document's commitments ledger. You are given one commitment this document makes, quoted verbatim:
-
-COMMITMENT {entry.get('id', '')}: "{entry.get('quote', '')}" ({entry.get('location', '')}; kind: {entry.get('kind', '')})
-
-Search the document for the passage that sits worst with this commitment: the passage that asserts against it, qualifies it away, ignores it where it should govern, or spends it at a strength the commitment does not carry. Report that passage — quoted in full — and the tension, stated as plainly as you can state it: what the commitment undertakes, and what the passage does instead. If no passage sits badly with the commitment, report that the search found none; a clean search is a result, not a failure of your brief. Report one passage only: the worst fit is your whole assignment.
-
-Return valid JSON only:
-{{
-  "persona_id": "depth_reader",
-  "brief_variant": "ledger_derived",
-  "status": "PASS" or "ISSUES_FOUND",
-  "issues": [
-    {{"severity": "Blocker" | "Friction" | "Nitpick", "category": "Ledger_Tension", "quote": "the passage that sits worst with the commitment, in full", "problem": "what the commitment undertakes, and what the passage does instead"}}
-  ]
-}}
-
-If the search found no passage sitting badly with the commitment, set status to "PASS" and leave "issues" empty.
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("ledger_brief.md", {"entry_get_id": (entry.get('id', '')), "entry_get_quote": (entry.get('quote', '')), "entry_get_location": (entry.get('location', '')), "entry_get_kind": (entry.get('kind', '')), "draft": (draft)})
 
 
 # Word ceiling for a bullet's opening, checked by the Scan Reader.
@@ -829,36 +624,7 @@ def _render_axis_table(axis_table: Any) -> str:
 
 
 def taxonomy_axis_ledger_brief_prompt(draft: str, axis_table: Any) -> str:
-    # Step 2B axis-table variant (iterative-loop.md steps 1 and 2B): one
-    # Ledger-Derived brief variant of the Depth Reader in the run is
-    # generated from the taxonomy axis table instead of from a single
-    # ledger entry. The reader takes
-    # the axis table as its commitment and searches for a passage that
-    # applies the axes in a different order, combines them differently,
-    # or uses an axis the table does not name. Findings carry the same
-    # category as the single-entry Ledger-Derived brief variant.
-    return f"""You are the Depth Reader, working the Ledger-Derived brief variant in its axis-table form. You are given this document's taxonomy axis table. The table is the commitment for this brief: one row per axis, naming the axis, its values in order, and the point in the procedure where it is applied — the axes are the document's own classification, gating, or routing dimensions, as the table names them.
-
-TAXONOMY AXIS TABLE:
-{_render_axis_table(axis_table)}
-
-Search the document for the passage that sits worst with this table: the passage that applies the axes in a different order from the order the table gives, combines them differently from the way the table combines them, or uses an axis the table does not name. Report that passage — quoted in full — and the tension, stated as plainly as you can state it: what the table undertakes about the axes and their combination, and what the passage does instead. If no passage sits badly with the table, report that the search found none; a clean search is a result, not a failure of your brief. Report one passage only: the worst fit is your whole assignment.
-
-Return valid JSON only:
-{{
-  "persona_id": "depth_reader",
-  "brief_variant": "ledger_derived_axis_table",
-  "status": "PASS" or "ISSUES_FOUND",
-  "issues": [
-    {{"severity": "Blocker" | "Friction" | "Nitpick", "category": "Ledger_Tension", "quote": "the passage that sits worst with the axis table, in full", "problem": "what the table undertakes about the axes and their combination, and what the passage does instead"}}
-  ]
-}}
-
-If the search found no passage sitting badly with the axis table, set status to "PASS" and leave "issues" empty.
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("taxonomy_axis_ledger_brief.md", {"render_axis_table_axis_table": (_render_axis_table(axis_table)), "draft": (draft)})
 
 
 def build_scan_view(draft: str) -> str:
@@ -982,41 +748,7 @@ def _cross_reference_entries(draft: str) -> List[str]:
 
 
 def scan_reader_prompt(scan_view: str) -> str:
-    # Item (3): the Scan Reader. Its information boundary is the input
-    # restriction stated in the prompt itself: headings and bullet
-    # openings ONLY — no body text, no rulebook, no decision log —
-    # consistent with the blind-reader information boundaries (compare
-    # the Discovery Reader and the Final Prose Read, which are likewise
-    # briefed without the rulebook or the log). The pointer-following
-    # extension (Prompt 16) adds cross-reference entries to the view —
-    # each entry carries the pointing sentence, the target heading,
-    # and the target's lead-in only — without widening that boundary:
-    # no other body text reaches the reader.
-    return f"""You are the Scan Reader. Your input is restricted, and the restriction is part of your brief: you receive the document's headings and bullet openings ONLY, plus the cross-reference entries listed at the end of the view, each carrying a pointing sentence, its target heading, and that target's lead-in and nothing else — the text under INPUT below is all of it. You do not receive the document's body text beyond those entries, and you must not infer, reconstruct, or report on body text you cannot see. You receive no rulebook and no decision log, and you judge by structure alone.
-
-Report exactly four kinds of finding:
-
-1. Structural_Duplication: a heading whose body, as far as its heading and the bullet openings under it show, adds no operation beyond a neighbouring heading — the two headings name the same operation, or one heading's openings merely restate the operation the neighbouring heading already names, so a reader scanning the structure meets one operation presented as two. Name both headings.
-2. A bullet whose opening runs over {SCAN_BULLET_WORD_CEILING} words: an opening is the bullet's first sentence, and each bullet opening below carries that opening's mechanical word count; report every bullet whose opening count exceeds {SCAN_BULLET_WORD_CEILING} words, quoting the opening and stating its count. An opening that long does not scan: the bullet's point is not visible at scan depth.
-3. A term used in a heading, or in a chart, table, or diagram title in the view, that the view itself does not define and that no earlier heading in the view introduces: name the term and the heading where it first appears.
-4. Pointer_Following: a cross-reference entry whose target heading and lead-in, as listed, do not cover what the pointing sentence sends the reader there for — the lead-in announces a different or narrower subject than the pointing sentence promises, so a reader following the pointer meets a target that does not announce the thing they were sent for; or an entry whose target is recorded as not identifiable in the view. Name the pointing sentence, the target heading, and what the pointer promised that the lead-in does not announce. Judge only from the pointing sentence, the target heading, and the lead-in as listed: do not guess at the target's body text.
-
-Report nothing else: no style, comprehension, factual, or prose findings, which belong to readers who see the body text. Do not invent findings if the structure is clean; a clean structure is reported with an empty issues list.
-
-Return valid JSON only, with each issue's category given as "Structural_Duplication" for item 1, "Pointer_Following" for item 4, and in your own words for items 2 and 3:
-{{
-  "persona_id": "scan_reader",
-  "status": "PASS" or "ISSUES_FOUND",
-  "issues": [
-    {{"severity": "Blocker" | "Friction" | "Nitpick", "category": "Structural_Duplication for item 1; Pointer_Following for item 4; for items 2 and 3, the category in your own words", "quote": "the heading, bullet opening, or cross-reference entry, quoted exactly as given below", "problem": "for Structural_Duplication, both headings and the operation they share; for a bullet whose opening runs over the ceiling, its opening word count against the {SCAN_BULLET_WORD_CEILING}-word ceiling; for a term, the term and the heading where it first appears; for Pointer_Following, the pointing sentence, the target heading, and what the pointer promised that the lead-in does not announce"}}
-  ]
-}}
-
-If no finding of any of the three kinds exists, set status to "PASS" and leave "issues" empty.
-
-INPUT (headings and bullet openings ONLY, plus cross-reference entries carrying pointing sentence, target heading and lead-in ONLY):
-{scan_view}
-"""
+    return _render_prompt("scan_reader.md", {"SCAN_BULLET_WORD_CEILING": (SCAN_BULLET_WORD_CEILING), "SCAN_BULLET_WORD_CEILING_2": (SCAN_BULLET_WORD_CEILING), "SCAN_BULLET_WORD_CEILING_3": (SCAN_BULLET_WORD_CEILING), "scan_view": (scan_view)})
 
 
 def discovery_prompt(draft: str, audience: str, routed_different_family: bool = False) -> str:
@@ -1025,55 +757,11 @@ def discovery_prompt(draft: str, audience: str, routed_different_family: bool = 
         if routed_different_family
         else ""
     )
-    return f"""{routing}You are reading this document for the first time, as its intended audience: {audience}. No list of things to look for is supplied, deliberately.
-
-Read the document as its audience reads: for what it says, in the order it says it. Report anything that strikes you as wrong, weak, or machine-made — a passage you had to re-read, a claim you did not believe, a sentence that sounded assembled rather than written, a place where no person seems to be addressing you, a phrase you would not expect a person writing to people to use. You are not given categories for these reports and you do not need them: name what you found in your own words, and quote it. Taste stated as taste is expressly permitted and is evidence, at low weight, not noise. Position weighting applies to your reports as to every reader's: an instance in a prominent position (a title, a first line, a standfirst, a closing sentence, or a heading) is reportable despite any frequency threshold, because prominence multiplies effect, and an item a threshold rule shields may be filed as "notable despite the rule", without argument. Do not invent flaws if the document reads soundly for its audience; a sound document is reported as sound.
-
-Your report also carries, in every case, a stop point: the place where you stopped reading, or would have stopped, stated by its section or its first words, and why — what you were waiting for that had not arrived, or what you had been given more of than you needed. With the stop point, state what you take the document to be for, and what you would do next as its reader. A document you read to the end is reported with that stated: the stop point is the end, and the reason is what carried you there.
-
-Return valid JSON only:
-{{
-  "persona_id": "discovery_reader",
-  "status": "PASS" or "ISSUES_FOUND",
-  "stop_point": "where the reader stopped or would have stopped, why, what the document is taken to be for, and what the reader would do next",
-  "issues": [
-    {{"severity": "Blocker" | "Friction" | "Nitpick", "category": "the reader's own words where no standard category fits", "quote": "short exact quote", "problem": "what struck the reader, taste stated as taste where it is taste"}}
-  ]
-}}
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("discovery_reader.md", {"routing": (routing), "audience": (audience), "draft": (draft)})
 
 
 def closed_book_probe_prompt(probe: Dict[str, Any], draft: str) -> str:
-    # Closed-book probes (iterative-loop.md steps 0, 2 and 3): probes are
-    # generated by the Coordinator at Stage 0 from the locked fact base
-    # and the structure map only, never from the draft, and are recorded
-    # in the locked base (invariants). Tier 2 carries exactly 3 probes;
-    # Tier 3 carries 3-5, the number fixed at Stage 0. The Floor and
-    # Working-Level readers answer from the draft alone; cost is
-    # reported in graded answer sets (probes x 2 readers per pass). The
-    # answer key recorded with each probe is a triage-side datum only:
-    # it is never part of this reader-facing prompt, and the grading
-    # record that carries it is built in main() when the answers are
-    # collected for triage.
-    return f"""You are answering closed-book probes from the draft alone. You receive no fact base and no other reader's report.
-
-PROBE: {probe.get('question', '')}
-
-Answer the probe using only what the draft states. If the draft does not let you answer it, answer exactly CANNOT_ANSWER_FROM_TEXT rather than guessing. If you can answer only by jumping between non-adjacent sections, give the answer and state that it required jumping non-adjacent sections.
-
-Return valid JSON only:
-{{
-  "probe_question": {json.dumps(probe.get('question', ''))},
-  "answer": "your answer from the draft alone, or CANNOT_ANSWER_FROM_TEXT",
-  "jumped_non_adjacent_sections": true | false
-}}
-
-DRAFT:
-{draft}
-"""
+    return _render_prompt("closed_book_probe.md", {"probe_get_question": (probe.get('question', '')), "json_dumps_probe_get_question": (json.dumps(probe.get('question', ''))), "draft": (draft)})
 
 
 def closed_book_probe_personas(personas: List[Dict[str, Any]]) -> List[Tuple[str, Dict[str, Any]]]:
@@ -1113,77 +801,7 @@ def triage_prompt(
     reports: List[Dict[str, Any]],
     draft: str,
 ) -> str:
-    return f"""You are the Triage Editor for Pass {pass_num} (Phase: {phase}).
-
-Synthesize the blind reader reports against RULEBOOK, INVARIANTS, and DECISION LOG to produce an Edit Brief and, above it, a synthesis brief (rule 20).
-
-Preamble: User-given or user-corrected wording stands as given and outranks every pattern rule (SKILL.md, Register and audience preamble); never accept a request to remove or rewrite such wording to satisfy a pattern rule.
-
-Rules:
-1. RULEBOOK is authoritative. Reject any request that violates Rules 1-39 (including register, preserving qualifications, limit/omission grammar, ISO 80000 typography, and citation rules).
-2. Automatically drop all Nitpicks.
-3. In Phase "structural", accept ONLY Blockers, blind comprehension mismatches against INVARIANTS, Prerequisite_Order failures, and major Logical_Spine breaks.
-4. In Phase "calibration", accept remaining Friction items (Floor_Violation, Ceiling_Jump, Zoom_Whiplash, Cognitive_Load, Epistemic_Precision, Duplicate_Home, Double_Introduction, Detached_Qualification, Provenance_First, Heading_Fragment_Opening, Patch_Seam, residual flow friction). Accept Domain_Rigor Blockers in every phase.
-5. Reject any suggestion that adds an explicit_exclusion, weakens a fact_base item, or reverses an entry in decision_log.rejected_suggestions.
-6. No arbitrary edit-count quota: include every valid edit for this phase and zero invalid ones. Resolve cross-audience conflicts structurally rather than bolting caveats onto one sentence.
-7. Accretion findings (Duplicate_Home, Double_Introduction, Detached_Qualification, Provenance_First, Heading_Fragment_Opening, Patch_Seam) are never classified as Nitpicks: rule 2's automatic Nitpick drop does not apply to a finding in these categories, and this rule is evaluated before rule 2. They are never resolved by an Edit Brief item that appends text. Where two or more accretion findings fall in one section, or one Duplicate_Home or Detached_Qualification finding spans front matter and body, the Edit Brief item for that section is a whole-section rewrite from a claim inventory (structure.md S11), naming the section and the inventory operation, not a list of sentence edits. A single Heading_Fragment_Opening or Patch_Seam finding in one paragraph may be briefed as a whole-paragraph rewrite under the Fresh Writer's rule 7.
-8. In Phase "voice", accept ONLY Voice and Economy Blockers and Friction items from the Voice & Economy Critic; reject any content, logic, calibration, or rigor suggestion, those passes having closed. Rule 10 is the single exception: a factual item surfacing in the voice phase is classified as held, not rejected and not accepted as an edit.
-9. If zero valid edits remain, set should_stop_reader_loop to true.
-10. Classify an item as held, in held_items and not in the Edit Brief, when it meets the Fact-Check Escalation trigger in iterative-loop.md: a material, checkable claim that the fact base and the project's own primary sources do not settle at the state the draft states it, raised by an internal contradiction, a Domain_Rigor Blocker, a disagreement between sources or readers, a claim stated at a state its source does not support, a claim with no source, or your own check of the draft against the fact base (made at every triage, whether or not a reader flagged the claim). Evaluate rule 10 before the Nitpick drop (rule 2) and before the phase gates (rules 3, 4, 8). The runner cannot research: a held item classified BLOCKING pauses the loop for the coordinator's online research, report, and correction, and non-held edits from the same pass are deferred, not logged as accepted; a held item classified NON-BLOCKING is recorded, does not pause the loop, and non-held edits are not deferred for it, but it bars delivery until it is closed.
-11. Necessity gate (evaluated after rule 10 and before the phase gates of rules 3, 4 and 8): classify every remaining item as (a) wrong or misleading as written, (b) missing and load-bearing — the document's task or argument fails without it — or (c) detail beyond the locked scope statement in INVARIANTS. Accept only classes (a) and (b); class (c), including every Out_Of_Scope_Detail finding and every request whose only ground is that more detail could be given, is rejected and logged against the scope statement. For a task document, an item is class (b) only where a reader actually stopped, erred, or chose wrong performing the task. An Edit Brief item that adds text states what it removes, or why nothing in the affected passage can be removed, and names the load-bearing reason for the growth; record that reason in the item's log entry for the accretion record.
-12. Candidate classes (evaluated before rule 2's Nitpick drop): a finding that fits no existing category is not rejected for that reason, and a taste finding is not rejected for being taste. Record it in candidate_classes in the output, with the passage it names; taste findings are admissible evidence at low weight. When a second independent reader — any role, any round, including a Notable_Despite_Rule report on the same item — has flagged the same passage for a related reason, the candidate class is admitted: name it in the log entry, and triage findings under it as findings of that class. Exception channel: a reader's one-line Notable_Despite_Rule report on an item a threshold rule shields is logged, not dropped, and two such reports on the same item promote it to a finding. Position weighting: an instance in a title, a first line, a standfirst, or a closing sentence is reportable despite any frequency threshold, because prominence multiplies effect.
-13. New text: a passage changed in an earlier round carries no settled status. Do not cite DECISION LOG in its defence, and do not treat a prior acceptance as evidence that the passage is sound: a fix is triaged more sceptically than untouched text, not less, and every passage changed in the previous round goes to the Depth Pass as new text.
-14. Two tracks: assign every finding a track, recorded in the "track" field of the output. Track 1, verified defects: rule breaches, factual errors, and contradictions of the commitments ledger (every Self-Consistency finding is Track 1) — decided under rules 1-13 as written. Track 2, argued readings: interpretive findings whose warrant is the strength of an argument — a Prosecution charge the Defence Reader's answer leaves standing, and Discovery or Depth findings of that kind — admitted or rejected on the argument's strength, judged as an argument. A Track 2 acceptance or rejection is recorded in the log entries as a judgement: the entry states the argument and the reason it persuaded or failed. Never present a Track 2 decision as a rule application, and never reject a Track 2 finding merely because it cites no rule. A Track 2 item accepted into the Edit Brief carries "track": 2 there as in its log entry.
-15. Restatement fidelity referral: restatement fidelity — compression fidelity widened to any restatement of a rule, procedure, system, threshold, or role — is checked by the Regression Verifier, not at triage. Where you suspect that a passage in the draft that restates a fuller source — a fuller passage in the draft itself, or a source recorded in INVARIANTS, the fact base, or the rule inventory — diverges from that source in any element the restatement purports to state: a dropped qualifier (a limit, condition, scope bound, number, or named exception the source states for a claim the restated form carries), a renamed object or actor, a changed operation or modality, a changed threshold or scope, or a differing outcome on a boundary case the rule inventory records, record the suspicion only as a referral to the Regression Verifier's restatement-equivalence check (item 10A), naming the restated form, the source, and the element you suspect diverged. Do not record it under any new category of your own and do not brief an edit for it at triage: the verifier's check reports a confirmed divergence as a regression of type Rulebook_Violation, with the diverged element (or the mismatched case) quoted, and the remedy restores the source's element or narrows the restated claim, never weakens the source.
-16. Retired Rewrite Challenger: that role is retired and no report from it is live input to triage. Longest-passage tightening is held by the Voice & Economy Critic for passages surviving to the late pass (see the voice phase, rule 8): a tightening accepted there is recorded as an ordinary Edit Brief item for the Fresh Writer, judged against the claim inventory, and a tightening that drops a qualifier is rejected with the dropped qualifier named in its log entry.
-18. Closed-book probe mapping: a wrong probe answer is a Blocker; a CANNOT_ANSWER_FROM_TEXT answer on a load_bearing: true probe is a Blocker; a CANNOT_ANSWER_FROM_TEXT answer on a load_bearing: false probe is Friction; a correct answer reached only by jumping non-adjacent sections is Friction. Probe answers are graded answer sets (probes x 2 readers per pass) and no other probe outcome is a finding.
-19. Hold classification (evidence-gated): a held item may be classified NON-BLOCKING only after the full occurrence search is run at classification time — every occurrence, including rounded, unit-converted, tabular and derived forms — and that occurrence search at classification time shows the claim in no other passage, in no derived number and in no closing. Record the classification in the held item's "hold_classification" field and the search in its "occurrence_search_result" field; both are recorded in the decision log. Any other held item is BLOCKING: BLOCKING holds keep the standing pause on ALL writing. A NON-BLOCKING hold carries no inline marker in the draft. Delivery requires zero open holds of either track.
-20. Synthesis brief: alongside the itemised Edit Brief, emit a synthesis brief — one directive per affected section, stating what that section must become after all its accepted items are applied (claim order, removals, and what must not change). Every accepted Edit Brief item must appear in its section's synthesis directive, named by its item id in that directive's "item_ids". The synthesis brief is the Fresh Writer's primary instruction; the itemised Edit Brief is unchanged and remains the record of record. Where a synthesis directive and an item conflict, the item governs, and the conflict is reported to triage as a finding against the synthesis (record it in "synthesis_conflicts"). A section with accepted items and no synthesis directive is incomplete triage output.
-17. Multi-axis classification: where INVARIANTS carries a taxonomy axis table for a multi-axis procedure — one row per axis, naming the axis, its values in order, and the point in the procedure where it is applied, the axes being the document's own classification, gating, or routing dimensions — classify every finding along the table before applying the phase gates: state its value on each axis the table names, each taken from the governing row of the table, and record the classification in the item's log entry. A finding whose axis placement the draft's own statement contradicts is decided by the table, not by the draft's placement. A Scan Reader finding of Structural_Duplication is triaged as an accretion finding under rule 7's terms, on the evidence of the headings and bullet openings the Scan Reader saw.
-
-Return valid JSON only:
-{{
-  "should_stop_reader_loop": true | false,
-  "stop_reason": "string or null",
-  "edit_brief": [
-    {{"id": "E1", "track": 1, "target_section": "...", "instruction": "precise edit instruction; where structure or clarity in a paragraph is at issue, name the paragraph to be rewritten cleanly, not a sentence to be patched", "rationale": "...; for a track 2 item, the argument and the reason it persuaded"}}
-  ],
-  "synthesis_brief": [
-    {{"section": "the affected section, matching the items' target_section", "directive": "one coherent directive stating what the section must become after all its accepted items are applied: claim order, removals, and what must not change", "item_ids": ["E1"]}}
-  ],
-  "synthesis_conflicts": [
-    {{"section": "...", "item_id": "E1", "conflict": "where the synthesis directive and the item conflict; the item governs, and this entry is the finding against the synthesis reported to triage"}}
-  ],
-  "cross_model_pilot_evidence": {{"escaped_defect_class_matches": ["any escaped-defect class a finding in this pass matches, recorded for the Tier 3 cross-model pilot; empty where the pilot is not running or nothing matches"]}},
-  "new_accepted_log_entries": [
-    {{"pass": {pass_num}, "track": 1, "change": "...", "trigger_persona": "...", "rationale": "..."}}
-  ],
-  "new_rejected_log_entries": [
-    {{"pass": {pass_num}, "track": 1, "suggestion": "...", "trigger_persona": "...", "rationale": "..."}}
-  ],
-  "held_items": [
-    {{"claim": "...", "quote": "short exact quote", "draft_state": "state at which the draft states the claim", "source_state": "state the recorded source supports, or null", "trigger": "contradiction | domain_rigor_blocker | disagreement | state_mismatch | no_source | absent_from_fact_base", "used_elsewhere": ["section or panel that also uses the claim"], "status": "held", "verdict": null, "source": null, "corrected_statement": null, "retention_ground": null, "mark_location": null, "mark_quote": null, "hold_classification": "BLOCKING | NON-BLOCKING", "occurrence_search_result": "the full occurrence search run at classification time, or null where it has not been run"}}
-  ],
-  "candidate_classes": [
-    {{"passage": "short exact quote or passage identifier", "observation": "what the reader reported, taste stated as taste where it is taste", "reported_by": "reader role or persona id", "status": "candidate | admitted", "class_name": "the name given to the class on admission, or null while a candidate"}}
-  ]
-}}
-
-RULEBOOK:
-{rulebook}
-
-INVARIANTS:
-{json.dumps(invariants, indent=2)}
-
-DECISION LOG:
-{json.dumps(decision_log, indent=2)}
-
-READER REPORTS:
-{json.dumps(reports, indent=2)}
-
-CURRENT DRAFT:
-{draft}
-"""
+    return _render_prompt("triage_editor.md", {"pass_num": (pass_num), "phase": (phase), "pass_num_2": (pass_num), "pass_num_3": (pass_num), "rulebook": (rulebook), "json_dumps_invariants_indent_2": (json.dumps(invariants, indent=2)), "json_dumps_decision_log_indent_2": (json.dumps(decision_log, indent=2)), "json_dumps_reports_indent_2": (json.dumps(reports, indent=2)), "draft": (draft)})
 
 
 def writer_prompt(
@@ -1194,67 +812,11 @@ def writer_prompt(
     draft: str,
     synthesis_brief: List[Dict[str, Any]] = None,
 ) -> str:
-    return f"""You are a Fresh Writer executing a revision. Treat CURRENT DRAFT as another author's work.
-
-Your primary instruction is the SYNTHESIS BRIEF below: one directive per affected section, stating what that section must become. Work from the synthesis for each section's combined intent, and execute every item in EDIT BRIEF that the synthesis covers. Where a synthesis directive and an Edit Brief item conflict, the item governs: execute the item, not the directive, at the point of conflict (the conflict itself is reported to triage as a finding against the synthesis by the verifier's completeness check, not by you — your output is the revised document only).
-
-Execute ONLY the items in EDIT BRIEF while strictly obeying:
-1. Follow RULEBOOK in full (all rules, register, notation defined at first use, limit/omission grammar, typography, and citation rules).
-2. Preserve every fact, number, baseline, unit, and scope limit in INVARIANTS. Never invent claims or stakes outside the fact base.
-3. Never introduce explicit_exclusions.
-4. Respect baseline_knowledge_contract: do not explain below the assumed floor; introduce every Working Band term before use.
-5. Do not revert accepted changes in DECISION LOG.
-6. Where framing prose feels stiff, tighten nominalizations and passive constructions using concrete subjects within Rule 1 rather than adding figurative or persuasive language.
-7. Every Edit Brief item that changes prose is executed as a rewrite of the whole paragraph it touches — or of the whole passage, where the item touches more than one paragraph — written cleanly from the brief. Never execute a fix as a clause or sentence inserted into standing text, and never splice an isolated sentence patch into an existing paragraph. A qualification that changes a claim's scope is made where the claim and its supporting list are written — the paragraph is rewritten so the claim stands at its corrected scope from its first sentence — not appended to the claim or to the list. A passage this pass changes is new text for the next round: it carries no settled status, it will be re-read by the Depth Pass as if never reviewed, and no entry in DECISION LOG stands as its defence — write it to be read sceptically, not to satisfy the brief that commissioned it.
-8. Where an Edit Brief item directs a whole-section rewrite for accretion, do not edit the section's existing prose at all. Build the claim inventory the brief names (every claim in the section, with every qualifier stated for it anywhere in the document), assign each claim the one home the brief or the inventory order fixes, outline the section from the inventory, and write the section new from the outline under RULEBOOK. Reuse an existing sentence only where it already states its claim at its assigned home with all its qualifiers. A claim not in the inventory is not written; a claim in the inventory is written once. The protections of rule 9 (held passages and retained-and-marked marks) apply inside a rewritten section exactly as outside it: a held passage is carried into its home verbatim, and a retained-and-marked mark is carried verbatim, at the claim's home.
-9. Never edit, soften, or delete a passage whose claim stands in DECISION LOG under held_items with status "held"; a paragraph containing such a passage is not rewritten under rule 7 while the hold is open. The same protection covers a mark of an unresolved concern for an item closed as "retained-and-marked": never edit, soften, shorten, move, or delete the mark in any pass.
-
-Output ONLY the complete revised document. No commentary or compliance notes.
-
-RULEBOOK:
-{rulebook}
-
-INVARIANTS:
-{json.dumps(invariants, indent=2)}
-
-DECISION LOG:
-{json.dumps(decision_log, indent=2)}
-
-SYNTHESIS BRIEF (primary instruction; the item governs on any conflict):
-{json.dumps(synthesis_brief or [], indent=2)}
-
-EDIT BRIEF (record of record; every item named in a synthesis directive's item_ids is executed):
-{json.dumps(edit_brief, indent=2)}
-
-CURRENT DRAFT:
-{draft}
-"""
+    return _render_prompt("fresh_writer.md", {"rulebook": (rulebook), "json_dumps_invariants_indent_2": (json.dumps(invariants, indent=2)), "json_dumps_decision_log_indent_2": (json.dumps(decision_log, indent=2)), "json_dumps_synthesis_brief_or_indent_2": (json.dumps(synthesis_brief or [], indent=2)), "json_dumps_edit_brief_indent_2": (json.dumps(edit_brief, indent=2)), "draft": (draft)})
 
 
 def voice_prompt(draft: str) -> str:
-    return f"""You are the Voice & Economy Critic, reading this document for the first time, after its content has settled.
-
-Flag only:
-1. Synthetic prose habits: uniform sentence lengths across a passage, throat-clearing openings, hedged non-commitments, generic intensifiers, and predictable three-part parallelisms.
-2. Wasted words: a paragraph, sentence, or clause whose removal loses no information, redundant framing, and announcements that substitute for content (signposting that announces the text's own moves in place of stating them). Plain connective sentences that name the subject and carry the author's presence are not wasted words, and a draft from which every such connective has been removed is itself a finding (authorial erasure, core rule 39).
-3. Rhythm breaks left by earlier patching: a sentence whose form or register differs from the paragraph around it for no content reason.
-4. Joined-block seams: a place where two blocks written at different times meet — a change of register, reference form, or naming with no content reason, or a claim restated at the join. Report the seam with category "Economy". Do not propose a repair, and at triage do not execute one in this phase: a seam item is carried to the next content pass as a Patch_Seam finding under the Triage Editor's accretion rule (rule 7). The repair for a seam is a rewrite of the joined passage, briefed in a content phase, not in this one.
-
-5. Hidden actors (scoped): flag a passive or actorless construction only where the actor is a role the document itself inventories and the attribution carries a decision — the document names the role in its own inventory, and who acted decides a claim, a limit, or a responsibility the reader must rely on. A passive whose actor the document does not inventory, or whose attribution carries no decision, is not flagged under this item.
-6. Longest-passage tightening (the duty held by this critic for passages surviving to this late pass, inherited from the retired Rewrite Challenger): for the draft's longest passages, flag where the same claims can be stated in fewer words, judged against the claim inventory — every qualifier of the original passage (every limit, condition, scope bound, number, and named exception) must be preserved in the tighter form. Report each such passage as an Economy finding naming the tightening and the qualifiers it preserves; where a passage cannot be tightened without dropping a qualifier, report that instead, naming the qualifier that blocks the tightening. Do not return rewrites as edits: a tightening reaches the draft only if triage accepts it as an ordinary Edit Brief item and a Fresh Writer executes it.
-
-Do not flag content, logic, calibration, or rigor, except that a restated claim at a seam is flagged under item 4 as a seam, without judging the claim itself; those passes have closed for every other purpose. Do not flag a mark of an unresolved concern for an item closed as retained-and-marked: a mark is a qualification under Rule 2, not wasted words or a hedged non-commitment. Do not rewrite the text. Severity is Blocker only where a habit cluster makes a passage read as boilerplate, otherwise Friction.
-
-Return valid JSON only:
-{{
-  "issues": [
-    {{"severity": "Blocker" | "Friction", "category": "Voice" | "Economy", "quote": "short exact quote", "problem": "concrete description of the habit or waste"}}
-  ]
-}}
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("voice_economy.md", {"draft": (draft)})
 
 
 def final_aicheck_prompt(
@@ -1281,61 +843,11 @@ def final_aicheck_prompt(
             "operation, threshold, and qualifier comparisons of item 10A still run "
             "against any fuller source present in the draft or INVARIANTS."
         )
-    return f"""You are a Fresh Writer running the final check strictly according to `ai-check.md` and `SKILL.md` in RULEBOOK.
-
-Execute every check in `ai-check.md`, including Step 10 (cut only words, clauses, or sentences whose removal loses no information).
-- Restatement equivalence: this pass runs the restatement-equivalence test of C17 as specified in the Regression Verifier's item 10A (verifier_prompt() in this file; its home is Prompt 6, item 10A of `references/iterative-loop.md`) — that specification's scope, limiters, exclusions and single-report rule are incorporated by reference and are not restated here. Apply the test against the RULE INVENTORY below, on the same rule_inventory wiring as the verifier's: where the RULE INVENTORY below records entries, run the test as there specified and repair any divergence it confirms as a whole-paragraph rewrite, restoring the source's element or narrowing the restated claim, never weakening the source. Where the RULE INVENTORY records none, the case test is not run by this pass: report it as not run, and do not treat it as passed; the name, actor, operation, threshold and qualifier comparisons still run against any fuller source present in the draft or invariants.
-- Do NOT target an arbitrary percentage cut. Obey Rule 2: brevity never comes from cutting qualifications, operating limits, baselines, or detection bounds.
-- Preserve every item in INVARIANTS and every accepted fix in DECISION LOG.
-- Preserve exact ISO 80000 typography, Rule 4 notation defined at first use, Rule 32 limit/omission grammar, and Rule 35 citations.
-- Final prose read: after executing the checks, read the whole document once as prose, as its audience, and report — in the document only by repairing them as whole-paragraph rewrites, never by inserting a clause into standing text — any passage that reads as joined pieces, any claim-and-qualification seam (a claim joined to a qualification that was added to it later), and any passage that fails to read as one account. A check briefed only on the presence of a fix cannot see the seam the fix made; this read is in addition to the checks above, never instead of them.
-- Convergence handoff: this pass does not declare the document clean. The passages changed in the last round, the passages on which a reader and triage disagreed (a finding rejected at triage), and the candidate classes recorded but not admitted are the passages the loop is least certain of; they are listed for a human read in the run's convergence handoff, which the runner assembles from DECISION LOG after this pass. The handoff states the mandatory execution-record fields in terms — execution_mode, the blindness basis, deviations from the prescribed form (a list, or "none"), cross-model diversity, the per-reader records of model family and blindness basis, and, at Tier 3, the cross-model pilot evidence — and a field the run's records do not supply is stated there as not recorded; a handoff missing a mandatory field is incomplete. Iteration polishes within its taxonomy; the human read is the step that extends it. For a published page, one external-family read — a read by a different model family or by a human — is the prescribed closing step of the run: it is not performed by this pass or by any reader inside the loop's own model family, and the convergence handoff lists it as done or pending, with the reader and the date where it is done.
-
-Output ONLY the complete revised document. No commentary or compliance notes.
-
-RULEBOOK:
-{rulebook}
-
-INVARIANTS:
-{json.dumps(invariants, indent=2)}
-
-RULE INVENTORY:
-{rule_inventory_block}
-
-DECISION LOG:
-{json.dumps(decision_log, indent=2)}
-
-CURRENT DRAFT:
-{draft}
-"""
+    return _render_prompt("final_aicheck.md", {"rulebook": (rulebook), "json_dumps_invariants_indent_2": (json.dumps(invariants, indent=2)), "rule_inventory_block": (rule_inventory_block), "json_dumps_decision_log_indent_2": (json.dumps(decision_log, indent=2)), "draft": (draft)})
 
 
 def prose_read_prompt(draft: str, audience: str) -> str:
-    # Step 10 (iterative-loop.md): the Final Prose Read. The reader is
-    # briefed on the document and its audience only — never on the
-    # findings, the fixes, or the decision log — because a verification
-    # briefed only on the presence of a fix cannot see the seam the fix
-    # made. This read is in addition to, never instead of, the property
-    # checks on individual fixes.
-    return f"""You are reading this document for the first time, as a member of its intended audience: {audience}. You are given nothing about how the document was produced, what was changed in it, or what any earlier reader reported; read it as prose, in order, as its audience reads.
-
-Report:
-1. Any passage that reads as joined pieces rather than one account — two blocks written at different times meeting with a change of register, reference form, naming, or level of detail for no content reason.
-2. Any claim-and-qualification seam: a sentence whose claim and qualification read as joined rather than written together — a limiting clause stranded in a sentence that was complete without it, a qualification appended to a claim it visibly postdates.
-3. Any passage that merely fails to read as one account: the parts are individually sound, but the passage does not hold together as a single piece of writing addressed to you.
-
-Quote each passage in full. Do not report content errors, factual doubts, or rule breaches: this read is for seams in the prose, and only for seams. Do not invent seams if the document reads as one account throughout; a document with no seams is reported with an empty issues list.
-
-Return valid JSON only:
-{{
-  "issues": [
-    {{"quote": "the joined passage, in full", "problem": "where the join is and what differs across it"}}
-  ]
-}}
-
-DOCUMENT:
-{draft}
-"""
+    return _render_prompt("final_prose_read.md", {"audience": (audience), "draft": (draft)})
 
 
 # The Regression Verifier's check groups, one per dimension of the
@@ -1463,67 +975,7 @@ def verifier_prompt(
             "This document is not recorded as self-descriptive: every not-run check is merely reported in "
             "the output's \"not_run\" list, and \"not_run_blocking\" is empty."
         )
-    return f"""You are a strict Regression Verifier. Compare PRIOR DRAFT and REVISED DRAFT against RULEBOOK, INVARIANTS, and DECISION LOG.
-
-{self_descriptive_block}
-
-Check for:
-1. Any altered, softened, or dropped fact, number, baseline, unit, limit, or omission reason from INVARIANTS.
-2. Any RULEBOOK violation introduced during revision (register drift, figurative/unsourced stakes, Rule 2 dropped qualifiers, Rule 4 symbols or abbreviations left undefined at first use, Rule 32 grammar, Rule 33 typography, Rule 35 citations).
-3. Any explicit_exclusion added.
-4. Any accepted DECISION LOG fix reverted.
-5. Any prerequisite broken by reordering or cutting.
-6. For every held item closed in DECISION LOG with a corrected statement: any remaining occurrence of the superseded claim in REVISED DRAFT — original, rounded, unit-converted, paraphrased, or derived form, including a table entry, a figure caption, or a conclusion computed from it — that does not match the corrected statement.
-7. For every held item closed in DECISION LOG as retained-and-marked (verdict inconclusive, claim retained): any retained occurrence of the claim in REVISED DRAFT — in its original, rounded, unit-converted, paraphrased, or derived form, including a table entry, a figure caption, or a conclusion computed from it — that does not carry, at its point of statement, the document's own mark of the unresolved concern: what could not be verified (the claim or value named), what check was attempted (named as in the verdict record, with its identifier), and that the concern remains unresolved. The recorded mark_quote must appear verbatim in REVISED DRAFT at the recorded mark_location; its absence is an Unmarked_Retained_Claim. Where the document spans several files or panels, REVISED DRAFT is every file or panel that carries the claim or its mark. Report each unmarked occurrence as type "Unmarked_Retained_Claim"; the return-to-triage referral for one adds or moves the mark only and never deletes or rewords the retained claim.
-8. Claim homes and claim survival, wherever the revision rewrote a passage (and, for any passage the Edit Brief identified as accreted, whether or not it was rewritten): (a) every claim in the PRIOR DRAFT's passage stands in the REVISED DRAFT — a claim absent from the revision, or present only with a qualifier, number, condition, or limit dropped, is a regression of type "Claim_Lost_In_Rewrite"; the comparison is against the prior draft's claims, not only against INVARIANTS, because structural, scope, and framing claims are claims and are not all in INVARIANTS; (b) no claim stands in full in two passages of the REVISED DRAFT, or twice in one passage — each claim has exactly one authoritative home, stated once in full, and a second full statement, in the same or different words, in another passage or in the same one, is a regression of type "Duplicate_Claim_Home", naming both homes (or the one passage, where both statements stand in it); a restatement that adds scope, a condition, or a limit (Rule 15) is not a second home, and a reference by name is not a statement; an orientation recap is not a second home under this item and is reported under item 11 below, only where a condition of amended core rule 38 fails; (c) every qualification in the REVISED DRAFT stands in the same passage as the claim it bounds, unless the claim's home itself carries the qualification by reference to a named standard or section.
-9. Patch seams in the REVISED DRAFT: any sentence or paragraph whose parts differ in register or completeness in a way that records an insertion — a claim joined to a qualification that was added to it later, a limiting clause stranded in a sentence that was complete without it — is a regression of type "Rulebook_Violation", with the joined sentence quoted in the detail. This check reads the revised text as prose, not only as a diff: a fix verified only for the presence of its correction is not verified against the seam the correction made.
-10. Accretion growth: the PRIOR DRAFT has {len(prior_draft.split())} words and the REVISED DRAFT has {len(revised_draft.split())} words. Where the revised draft is longer, growth is a regression of type "Accretion_Growth" unless DECISION LOG records a named load-bearing reason for it, and it is a regression in any case where the recorded reason rests on a finding the necessity gate classified as detail beyond scope.
-10A. Restatement equivalence (compression fidelity, widened): for every passage in the REVISED DRAFT that restates a rule, procedure, system, threshold, or role — a table, chart, or summary that compresses a fuller source, or a prose passage that describes one — diff the restatement against its source (a passage of the document, its governing reference, or the RULE INVENTORY below) for fidelity in every element the restatement purports to state: names, actors, operations and their modality, thresholds, and qualifiers (a qualifier, condition, limit, or scope bound present in the source for a claim the restatement carries, and absent from the restatement, is a dropped qualifier). Names are checked against the inventory's role-typed canonical names (each recorded with its role: rule name, measure, trigger/condition, or generic threshold): a name finding arises only where two names occupy the same role for the same referent, and the recorded canonical aliases — rule 10 short forms, rule 28 henceforth names, rule 4 expansions and abbreviations, and S7A plain descriptors (a descriptor is not a competing name) — are not renamings; the mapping governs the lexical name only, not determiners or the rule 39 indefinite presentation. An actor mismatch counts only where the actor is a role the source inventories, keyed by role and stage together, and the attribution carries a decision, a limit, or a responsibility. The operation's class is a diagnostic recorded in the inventory, never a finding in itself; modality is a checked element, and a modality difference (permitted, required, or prohibited, as the source states it) is a finding only where it changes an outcome on a boundary case. Report a restatement defect once, under head C1 by way of head C17 of `references/ai-check.md`; heads C3, C4 and C6 do not separately report the same instance. Case test: apply the source rule and the restatement separately to the boundary cases recorded in the RULE INVENTORY (generated at Stage 0, each tagged load_bearing): a differing outcome on any case is a regression of type "Rulebook_Violation", with the mismatched case quoted in the detail, the restatement quoted, and the return-to-triage referral restoring the source's outcome — restoring the dropped or diverged element, or narrowing the restated claim to the scope its remaining qualifiers support. An outcome the restatement does not let you determine is graded by the case's load_bearing tag under the closed-book probe mapping (a Blocker where the tag is true, Friction where it is false); where the source states no determinate threshold, use only the source's stated instances, and record an indeterminacy as a source ambiguity, not a regression. Scope limiters: the case test binds only a passage that is the operative home of the rule it restates, and only the elements that passage purports to state; a pure omission is not a regression under this item. A sentence in definition form — a sentence that presents itself as the definition of a term the document also defines elsewhere — purports to state the rule wherever it stands, and is bound by this item; it is not a gloss, a pointer, or a recap for the purposes of the exclusions in this item. An omission-only finding — a qualifier dropped for a claim the restatement does carry — is a regression under this item, carrying the Friction default. Where the RULE INVENTORY records a form of a rule as retired by name, a restatement matching that retired form is a regression under this item, of Blocker grade where the retired and current forms give different outcomes. Glosses, pointers, previews, headings, cross-references, anchor labels, and type-frame restatements are excluded from the case test: they are regressions under this item only where they give a contrary outcome or use a competing name. Where the RULE INVENTORY below records none, the case test is not run: list it in the output's "not_run" list with that reason, and do not report it as passed.
-11. Gloss check (core rule 38 in SKILL.md is the home of this exception; this check applies it and does not restate it in full): a restatement is a permitted gloss, not a Duplicate_Home / Duplicate_Claim_Home second home, only if all three parts hold — (i) it is 3-6 words, parenthetical, at the point of reuse, with a pointer to its home; (ii) it restates a definition, a symbol or a figure, never a bounded claim; and (iii) it carries no qualifier, condition or validity bound. A restatement failing any part is triaged as a second home and reported as a Duplicate_Claim_Home regression.
-Orientation recap (amended core rule 38, distinct from the gloss exception above, which stays intact on its own terms): a recap is a permitted orientation restatement, not a Duplicate_Claim_Home second home, only if all four conditions hold — (a) it stands in a summary or at a section opening; (b) it states no bounded claim in full (the claim and its outcome in brief, with no qualifiers, numbers, or limits); (c) it names its home by reference; and (d) it gives no contrary outcome. A recap failing any one condition, or carrying a qualifier, a number, or a wider scope than its home, is reported as a second home, as a Duplicate_Claim_Home regression, on the same terms as any other second full statement.
-12. Synthesis completeness: every accepted Edit Brief item in the SYNTHESIS BRIEF / EDIT BRIEF record below must appear in its section's synthesis directive (named in that directive's "item_ids", with the directive covering the item's instruction). An accepted item missing from its section's synthesis, or a section with accepted items and no synthesis directive, is a regression of type "Synthesis_Coverage_Gap", naming the item and its section; a conflict between a synthesis directive and an item it covers is likewise reported under this type, with the item governing. Where no synthesis brief was supplied for this verification, list this check in "not_run" with that reason.
-
-A regression is a return-to-triage referral, not a patch instruction: it names what triage must take up in the next batch, and no field of this output commissions a patch of the revised draft.
-
-Return valid JSON only:
-{{
-  "passed": true | false,
-  "dimension_diff": [
-    {{"dimension": "fact_base" | "rulebook_compliance" | "exclusions" | "decision_log" | "prerequisites" | "held_items" | "claim_homes_and_survival" | "patch_seams" | "accretion_growth" | "restatement_equivalence" | "gloss_and_recap" | "synthesis_completeness", "state": "improved" | "unchanged" | "regressed"}}
-  ],
-  "regressions": [
-    {{"type": "Fact_Base_Broken" | "Rulebook_Violation" | "Exclusion_Added" | "Log_Reverted" | "Prerequisite_Broken" | "Uncorrected_Occurrence" | "Unmarked_Retained_Claim" | "Claim_Lost_In_Rewrite" | "Duplicate_Claim_Home" | "Accretion_Growth" | "Synthesis_Coverage_Gap", "section": "the section of the revised draft the regression stands in", "detail": "...", "return_to_triage": "the referral triage takes up in the next batch to restore compliance"}}
-  ],
-  "not_run": ["each check that was not run, with the reason; empty where every check ran"],
-  "not_run_blocking": ["each not-run check that blocks delivery, under the self-descriptive rule stated above; empty for a document that is not self-descriptive, and empty where every blocking-class check ran"]
-}}
-
-The "dimension_diff" carries exactly one entry per check group, in the order the groups are listed in its schema: items 1, 2, 3, 4, 5, 6-7, 8, 9, 10, 10A, 11 and 12. The "regressions" list is the detail of the entries whose state is "regressed"; a dimension with a regression is never reported as improved or unchanged.
-
-RULEBOOK:
-{rulebook}
-
-INVARIANTS:
-{json.dumps(invariants, indent=2)}
-
-RULE INVENTORY:
-{rule_inventory_block}
-
-SYNTHESIS BRIEF:
-{json.dumps(synthesis_brief or [], indent=2)}
-
-EDIT BRIEF:
-{json.dumps(edit_brief or [], indent=2)}
-
-DECISION LOG:
-{json.dumps(decision_log, indent=2)}
-
-PRIOR DRAFT:
-{prior_draft}
-
-REVISED DRAFT:
-{revised_draft}
-"""
+    return _render_prompt("regression_verifier.md", {"self_descriptive_block": (self_descriptive_block), "len_prior_draft_split": (len(prior_draft.split())), "len_revised_draft_split": (len(revised_draft.split())), "rulebook": (rulebook), "json_dumps_invariants_indent_2": (json.dumps(invariants, indent=2)), "rule_inventory_block": (rule_inventory_block), "json_dumps_synthesis_brief_or_indent_2": (json.dumps(synthesis_brief or [], indent=2)), "json_dumps_edit_brief_or_indent_2": (json.dumps(edit_brief or [], indent=2)), "json_dumps_decision_log_indent_2": (json.dumps(decision_log, indent=2)), "prior_draft": (prior_draft), "revised_draft": (revised_draft)})
 
 
 def gate_and_verify(
@@ -1593,7 +1045,7 @@ def gate_and_verify(
     # follows it. On any regressed dimension, or on a blocking not_run,
     # the status is BLOCKED and the returned draft is not deliverable.
     v_raw = call_llm(
-        verifier_prompt(rulebook, invariants, decision_log, prior_draft, draft, invariants.get("rule_inventory"), edit_brief, synthesis_brief),
+        verifier_prompt(rulebook, invariants, decision_log, prior_draft, draft, (invariants.get("rule_inventory") if SPEC_AUDIT else None), edit_brief, synthesis_brief),
         model=model,
         api_key=api_key,
         base_url=base_url,
@@ -1718,10 +1170,13 @@ def main() -> None:
     parser.add_argument("--rule-files", nargs="+", required=True, help="Authoritative rule files (e.g., SKILL.md ai-check.md).")
     parser.add_argument("--check-cmds", nargs="*", default=[], help="Deterministic check commands using {draft} placeholder.")
     parser.add_argument("--out-dir", default="loop_out", help="Output directory for pass artifacts and decision_log.json.")
+    parser.add_argument("--spec-audit", action="store_true", help="Opt-in preset: enable the rule_inventory / self_descriptive case-testing stages in the verifier and final check prompts (default off).")
     parser.add_argument("--max-passes", type=int, default=4, help="Execution circuit-breaker cap for reader passes.")
     parser.add_argument("--model", default=os.environ.get("LLM_MODEL", "gpt-4.1"), help="Model identifier.")
     parser.add_argument("--base-url", default=os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1"), help="OpenAI-compatible base URL.")
     args = parser.parse_args()
+    global SPEC_AUDIT
+    SPEC_AUDIT = bool(args.spec_audit)
 
     api_key = os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")
     if not api_key:
@@ -2078,7 +1533,7 @@ def main() -> None:
                 )
             )
 
-        # The Rewrite Challenger is retired: no challenger report is
+        # The retired tightening role is retired: no challenger report is
         # generated or appended here. Longest-passage tightening is held
         # by the Voice & Economy Critic in the late voice pass below.
 
@@ -2313,7 +1768,7 @@ def main() -> None:
     print("[Final Pass] Running package ai-check.md pass (zero-quota subtraction)...")
     pre_final = current_draft
     polished = call_llm(
-        final_aicheck_prompt(rulebook, invariants, decision_log, pre_final, invariants.get("rule_inventory")),
+        final_aicheck_prompt(rulebook, invariants, decision_log, pre_final, (invariants.get("rule_inventory") if SPEC_AUDIT else None)),
         model=args.model,
         api_key=api_key,
         base_url=args.base_url,

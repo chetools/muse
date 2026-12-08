@@ -30,7 +30,7 @@ Checks:
   range       a hyphen between two numbers, where an en dash is meant (core rule 33)
   minus       a hyphen before a number after a space, where a minus sign is meant (core rule 33)
   unitspace   an ordinary space between a number and a unit symbol, where a thin space is meant (core rule 33)
-  cells       a markdown table cell over 40 words (iterative-loop.md step 1A: a table cell carries
+  cells       a markdown table cell over 40 words (local-editorial-loop step 1A: a table cell carries
               at most 40 words). Separator rows (every cell a run of dashes with optional colons)
               are not content cells and are skipped; the row immediately before a separator row is
               the header row and is also skipped. Every other table row is a content row and each of
@@ -549,7 +549,7 @@ def lint(text, genre=None):
             flags.append((no, "house", m.group(0)))
         for m in re.finditer(r"(?:^|[.!?]\s+)(Scope|Basis|Extent)\b", line):
             flags.append((no, "house", m.group(1) + " opens a sentence"))
-    # Table-cell ceiling (iterative-loop.md step 1A): group contiguous table rows; separator rows
+    # Table-cell ceiling (local-editorial-loop step 1A): group contiguous table rows; separator rows
     # are skipped and the row immediately before a separator row is the header row, also skipped.
     table_lines = [(no, line) for no, line in enumerate(strip(text).split("\n"), 1)
                    if line.strip().startswith("|")]
