@@ -30,7 +30,7 @@ F-301, the fired furnace, supplies the final temperature increment that the preh
 
 Fractional separation is performed in the atmospheric column (T-301). Two-phase furnace effluent enters the flash zone; vapour rises through contacting stages against descending reflux liquid, and fractions are withdrawn at the elevations at which the local temperature matches the fraction cut point, the true boiling point temperature that bounds the fraction. Stripping steam admitted at the base (5,000 kg/h in the design basis) lowers the hydrocarbon partial pressure and strips light components from the residue [25]. Conventional atmospheric columns use contacting trays (sieve or valve trays); packed sections are used in some services, notably where pressure drop or fouling governs. Internals of T-301 are not specified in the design basis [25].
 
-A column top pressure of 1.2–1.5 standard atmospheres, equal to approximately 121–152 kPa, an overhead vapour temperature of 120–130 °C, side draw temperatures of 190–200 °C for kerosene and 280–300 °C for diesel-range material, and a column bottom temperature of 340–350 °C are given in the textbook treatment [7]. The sample values are design values and differ from the textbook pressure range: the overhead vapour stream is at 140 °C and 320 kPa, the side draws are at 180 °C (heavy naphtha), 230 °C (kerosene) and 290 °C (light gas oil), and the bottoms residue leaves at 340 °C and 360 kPa [25]. In the design basis, the temperature profile decreases monotonically from 340 °C at the base to 140 °C at the top, consistent in form with the textbook profile [7]. Overflash liquid washes the flash zone trays, prevents entrainment of residue into the lowest side draw and provides the internal reflux that sets the separation between the light gas oil and the residue.
+A column top pressure of 1.2–1.5 standard atmospheres, equal to approximately 121–152 kPa, an overhead vapour temperature of 120–130 °C, side draw temperatures of 190–200 °C for kerosene and 280–300 °C for diesel-range material, and a column bottom temperature of 340–350 °C are given in the textbook treatment [7]. The sample values are design values and differ from the textbook pressure range: the overhead vapour stream is at 140 °C and 320 kPa, the side draws are at 180 °C (heavy naphtha), 230 °C (kerosene) and 290 °C (light gas oil), and the bottoms residue leaves at 340 °C and 360 kPa [25]. In the design basis, the temperature profile decreases monotonically from 340 °C at the base to 140 °C at the top, consistent in form with the textbook profile [7]. Overflash liquid washes the flash zone trays, prevents entrainment — liquid droplets carried upward with the rising vapour — of residue into the lowest side draw and provides the internal reflux — the liquid that flows down the column, formed by condensation of the rising vapour — that sets the separation between the light gas oil and the residue.
 
 ## Overhead system and corrosion control
 
@@ -140,7 +140,7 @@ For the equipment of the unit, the American Petroleum Institute (API) recommende
 
 [6] Organization of the Petroleum Exporting Countries (OPEC), "OPEC Annual Statistical Bulletin 2025" launch press release, 2 July 2025. https://www.opec.org/pr-detail/568-2-july-2025.html
 
-[7] Wikipedia contributors, "Atmospheric distillation of crude oil" (secondary summary of U. K. Choudhri, Fundamentals of Petroleum and Petrochemical Engineering, CRC Press, 2010, pp. 52–53). https://en.wikipedia.org/wiki/Atmospheric_distillation_of_crude_oil
+[7] Wikipedia contributors, "Atmospheric distillation of crude oil" (secondary summary of Uttam Ray Chaudhuri, Fundamentals of Petroleum and Petrochemical Engineering, CRC Press, 2010, pp. 52–53). https://en.wikipedia.org/wiki/Atmospheric_distillation_of_crude_oil
 
 [8] ProjectMaterials Editorial Team, "What Is a Desalter? Crude Oil Processing", 25 October 2025. https://blog.projectmaterials.com/quick-answers/oil-gas-equipment/what-is-desalter/
 
@@ -168,7 +168,7 @@ For the equipment of the unit, the American Petroleum Institute (API) recommende
 
 [20] United States Chemical Safety and Hazard Investigation Board (CSB), investigation of the Tosco Avon refinery crude unit naphtha fire, Martinez, California, 23 February 1999, executive summary as reproduced by SafeGuard PSM, Case Study CSB-CS-087. https://safeguardpsm.com/Incident%20Summaries/CSB-CS-087_Tosco-Corporation-Avon-Refinery-Fluid-Coker-Fire-Executive-Summary.pdf
 
-[21] Dataintelo, "Distillation Column Systems Market Research Report 2034". https://dataintelo.com/report/distillation-column-systems-market
+[21] Dataintelo, "Distillation Column Systems Market Research Report 2034". https://dataintelo.com/report/global-distillation-column-systems-market
 
 [22] Digital Refining, practitioner question and answer exchange on processing high-acidity crude oil, February–July 2025. https://www.digitalrefining.com/qanda/387
 

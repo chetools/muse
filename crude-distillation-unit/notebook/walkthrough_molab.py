@@ -53,20 +53,28 @@ def _(mo):
 
     Symbols:
       feed_rate: crude oil feed rate, in kilogram per hour (kg/h).
+      yields_pct: the five product cut yields, each a yield_pct value in
+        the order of PRODUCTS.
       yield_pct: product cut yield, in mass per cent of the crude feed
         (mass of the cut divided by the mass of crude feed, multiplied
-        by 100).
-      product flow rate: feed_rate multiplied by yield_pct and divided
+        by 100). A single yield value taken from yields_pct in the
+        product-flow calculation is denoted y, also in mass per cent.
+      product flow rate: feed_rate multiplied by y and divided
         by 100, in kg/h.
       closing remainder: crude feed rate minus the sum of the five
         product flow rates, in kg/h. The remainder represents fuel gas,
         sour water, brine and losses on the crude-feed basis of the
         model; the full unit balance, which carries wash water and
-        stripping steam as additional inputs, is stated in the Theory
-        panel of the host page.
+        stripping steam as additional inputs, is stated in the Product
+        slate section of the Process panel of the host page.
       desalted_rate: desalted crude flow rate through the furnace, in
         kg/h, taken as the crude feed rate multiplied by the design
-        ratio 845000/850000 from the design basis.
+        ratio 845000/850000 from the design basis. The desalted rate is
+        lower than the crude feed rate because desalting withdraws
+        45,000 kg/h of brine against the 40,000 kg/h of wash water
+        added: the mass removed is the dissolved salts, sediment and
+        produced water carried out in the brine, a net removal of
+        5,000 kg/h at the design basis.
       specific heat capacity (cp): mean specific heat capacity of the
         desalted crude over the furnace temperature interval, in
         kilojoule per kilogram per kelvin (kJ/(kg K)).
@@ -76,9 +84,8 @@ def _(mo):
       furnace duty (duty): desalted_rate multiplied by cp multiplied by
         (t_out - t_in), converted from kilojoule per hour to kilowatt
         by division by 3600, reported in kilowatt (kW) and in megawatt
-        (MW, 1 MW = 1000 kW). The estimate covers sensible heat only;
-        the latent heat of the portion vaporised in the furnace is not
-        included.
+        (MW, 1 MW = 1000 kW). The scope of the estimate is stated in
+        the Furnace duty estimate section of the Theory panel.
     """
 
     # Design-basis product cuts: (product name, design flow
@@ -103,7 +110,8 @@ def _(mo):
         """Product flow rates in kg/h, one per yield in yields_pct.
 
         yields_pct is a sequence of five yields in mass per cent, in the
-        order of PRODUCTS.
+        order of PRODUCTS; y is one yield value taken from yields_pct,
+        in mass per cent.
         """
         return [feed_rate * y / 100.0 for y in yields_pct]
 
@@ -143,9 +151,15 @@ def _(mo):
         remainder = closing_remainder(feed_rate, flows)
         desalted = feed_rate * DESALTED_RATIO
         duty = furnace_duty_kw(desalted, cp, t_out)
+        # In the comprehension below, name is a product name, design_flow
+        # is its design flow rate in kg/h and default_yield its default
+        # yield in mass per cent (both from PRODUCTS, unused here),
+        # yield_value is the supplied yield in mass per cent, and
+        # flow_value is the computed product flow rate in kg/h.
         rows = [
-            {"name": name, "yield_pct": y, "flow_kg_h": f}
-            for (name, _design, _default), y, f in zip(PRODUCTS, yields_pct, flows)
+            {"name": name, "yield_pct": yield_value, "flow_kg_h": flow_value}
+            for (name, design_flow, default_yield), yield_value, flow_value
+            in zip(PRODUCTS, yields_pct, flows)
         ]
         rows.append({
             "name": REMAINDER_NAME,
@@ -165,13 +179,11 @@ def _(mo):
     def design_slate_check():
         """Anchor check on the design basis slate.
 
-        The five design product flow rates, with fuel gas (10000 kg/h),
-        sour water (14000 kg/h) and brine (45000 kg/h), give total unit
-        outputs of 904000 kg/h, equal to the total unit inputs of crude
-        oil (850000 kg/h), wash water (40000 kg/h) and stripping steam
-        (14000 kg/h). Returns True when the design slate closes.
+        Returns True when the design slate closes at the design total
+        stated in the Product slate section of the Process panel, where
+        the full unit balance and its figures stand.
         """
-        products = sum(design for _name, design, _default in PRODUCTS)
+        products = sum(design_flow for product_name, design_flow, default_yield in PRODUCTS)
         outputs = products + 10000.0 + 14000.0 + 45000.0
         inputs = 850000.0 + 40000.0 + 14000.0
         return outputs == inputs == 904000.0
@@ -213,7 +225,7 @@ def _(mo):
     mo.md(r"""
     ## Step 2: Product flow rates
 
-    Each product flow rate (in kg/h) is the crude feed rate multiplied by the corresponding cut yield and divided by 100. The computation is a prescribed split of the feed: the model performs no separation calculation, because the atmospheric unit itself performs a physical separation whose product distribution is set by the crude assay and the column cut points (Theory panel).
+    Each product flow rate (in kg/h) is computed by balance.product_flows from the feed rate and the cut yields, whose definition stands in the balance model listing. The yields themselves are set by the crude assay and the column cut points, which are defined in the Atmospheric column and Product slate sections of the Process panel.
     """)
     return
 
@@ -221,10 +233,10 @@ def _(mo):
 @app.cell
 def _(balance, feed_rate, yields_pct):
     flows = balance.product_flows(feed_rate, yields_pct)
-    for (name, _design, _default), flow in zip(balance.PRODUCTS, flows):
+    for (name, design_flow, default_yield), flow in zip(balance.PRODUCTS, flows):
         print(name, '=', round(flow, 1), 'kg/h')
     _out = None
-    return (flow, flows, name,)
+    return (default_yield, design_flow, flow, flows, name,)
 
 
 @app.cell
@@ -232,7 +244,7 @@ def _(mo):
     mo.md(r"""
     ## Step 3: Closing remainder and design anchor
 
-    The closing remainder (in kg/h) is the crude feed rate minus the sum of the five product flow rates, and the product flow rates and the closing remainder sum to the feed rate exactly. The anchor assertion checks the design basis itself: the five design product flow rates (55,000, 85,000, 120,000, 150,000 and 425,000 kg/h), with fuel gas (10,000 kg/h), sour water (14,000 kg/h) and brine (45,000 kg/h), give total outputs of 904,000 kg/h, equal to the total inputs of crude oil (850,000 kg/h), wash water (40,000 kg/h) and stripping steam (14,000 kg/h). A failure of the assertion stops the breakdown loudly.
+    The closing remainder (in kg/h) is the crude feed rate minus the sum of the five product flow rates. The anchor assertion checks the design basis itself against the full unit balance stated in the Product slate section of the Process panel. A failure of the assertion stops the breakdown loudly.
     """)
     return
 
@@ -253,7 +265,7 @@ def _(mo):
     mo.md(r"""
     ## Step 4: Furnace duty estimate
 
-    The desalted crude flow rate through the furnace (in kg/h) is the crude feed rate multiplied by the design ratio 845,000/850,000. The furnace duty estimate (in kW) is the desalted rate multiplied by the mean specific heat capacity and by the temperature rise from the furnace inlet temperature of 250 °C to the outlet temperature, divided by 3600 to convert kilojoule per hour to kilowatt. The estimate covers sensible heat only; the latent heat of the portion vaporised in the furnace is excluded, and the result is a lower bound on the fired duty at the stated outlet temperature.
+    The desalted crude flow rate through the furnace (in kg/h) is the crude feed rate multiplied by the design ratio 845,000/850,000; the rate is lower than the feed rate because desalting removes salts, sediment and produced water in the brine (Desalter section of the Process panel). The furnace duty estimate (in kW) is the desalted rate multiplied by the mean specific heat capacity and by the temperature rise from the furnace inlet temperature of 250 °C to the outlet temperature, divided by 3600 to convert kilojoule per hour to kilowatt. The scope of the estimate is stated in the Furnace duty estimate section of the Theory panel.
     """)
     return
 
@@ -273,17 +285,17 @@ def _(mo):
     mo.md(r"""
     ## Step 5: Product slate chart
 
-    The chart displays the product flow rates of the slate, including the closing remainder, in kg/h. Colours follow the Okabe-Ito categorical palette and each bar is labelled by its product name in the legend, and the chart remains readable in greyscale.
+    The chart displays the product flow rates of the slate, including the closing remainder, in kg/h. The bar colours are taken from the Okabe-Ito palette, a set of colours chosen so that categories remain distinguishable for readers with colour-vision deficiency and in greyscale printing; each bar is labelled by its product name in the legend. In the code below, product_name is a product name, design_flow its design flow rate in kg/h and default_yield its default yield in mass per cent (both from balance.PRODUCTS, unused here), and in the trace comprehension name, value and colour are the product name, its flow rate in kg/h and its bar colour.
     """)
     return
 
 
 @app.cell
 def _(balance, flows, make_fig, name, remainder):
-    names = [name for name, _d, _y in balance.PRODUCTS] + ['Closing remainder']
+    names = [product_name for product_name, design_flow, default_yield in balance.PRODUCTS] + ['Closing remainder']
     values = flows + [remainder]
     colours = ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9']
-    traces = [dict(type='bar', x=['Product slate'], y=[v], name=n, marker=dict(color=c)) for n, v, c in zip(names, values, colours)]
+    traces = [dict(type='bar', x=['Product slate'], y=[value], name=name, marker=dict(color=colour)) for name, value, colour in zip(names, values, colours)]
     _fig1 = make_fig(traces, xaxis=dict(title=''), yaxis=dict(title='Flow (kg/h)'), legend=dict(x=1.02, y=1.0, xanchor='left', yanchor='top'), margin=dict(r=220))
     print('chart traces:', len(traces))
     _fig1

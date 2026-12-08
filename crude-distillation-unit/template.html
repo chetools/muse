@@ -28,7 +28,7 @@ nav.tabs button[aria-selected="true"]{background:var(--ink);color:#fff}
 .subdiagram svg{width:100%;height:auto;display:block}
 .diagram svg{width:100%;height:auto;display:block}
 figcaption{font:14px/1.4 Arial,Helvetica,sans-serif;color:var(--ink2);margin:8px 0 20px}
-table{border-collapse:collapse;margin:12px 0;font-size:.95rem}
+table{border-collapse:collapse;margin:12px 0;font-size:.95rem;width:100%}
 th,td{border:1px solid var(--rule);padding:5px 9px;text-align:left;font-variant-numeric:tabular-nums}
 th{font-family:Arial,Helvetica,sans-serif;font-size:.88rem;background:var(--tint)}
 .grid{display:grid;grid-template-columns:300px 1fr;gap:28px}
@@ -52,7 +52,7 @@ input{width:100%;padding:6px 8px;font-size:1rem;border:1px solid var(--ink2);bor
 .with-toc>div,.with-toc>nav,.grid>div{min-width:0}
 @media(max-width:800px){.with-toc{grid-template-columns:1fr}.toc{border:1px solid var(--rule);padding:8px}}
 section,h2,h3{scroll-margin-top:64px}
-pre{background:var(--tint);border:1px solid var(--rule);padding:12px;overflow-x:auto;font-size:.82rem;line-height:1.45}
+pre{background:var(--tint);border:1px solid var(--rule);padding:12px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.82rem;line-height:1.45}
 code{font-family:Consolas,"DejaVu Sans Mono",monospace}
 .subtabs{display:flex;gap:4px;margin-bottom:14px}
 .subtabs button{font-family:Arial,Helvetica,sans-serif;padding:7px 14px;border:1px solid var(--rule);background:none;cursor:pointer;border-radius:4px}
@@ -106,23 +106,26 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 <p class="metric" id="out-duty">@@PRESTART_DUTY@@</p>
 <div id="out-table">@@PRESTART_TABLE@@</div>
 <p id="out-note">Displayed results: precomputed default run.</p>
-<div id="chart" style="width:100%;height:430px"></div>
-<p class="sans" style="font-size:.9rem;color:var(--ink2)">Fig. 1 | Product slate of the displayed run: product flow rates (in kg/h); the closing remainder is fuel gas, sour water, brine and losses on the crude-feed basis of the model.</p>
+<div id="chart" style="width:100%;height:360px;min-width:0"></div>
+<p class="sans" style="font-size:.9rem;color:var(--ink2);margin-top:8px">Fig. 1 | Product slate of the displayed run: product flow rates (in kg/h); the closing remainder is fuel gas, sour water, brine and losses on the crude-feed basis of the model.</p>
 </div>
 </div>
 </div>
 
 <div class="panel active" id="panel-process">
+<div class="with-toc">
+<nav class="toc" id="process-toc"><div class="toc-title">Contents</div>@@PROCESS_TOC@@</nav>
+<div>
 <h2 id="process-pfd">Process flow diagram</h2>
 <p>Crude preheat and desalting, fired furnace, atmospheric column with overhead system, pumparound, three side strippers and product rundown. Stream values on the drawing are sample design values on a basis of 850,000 kg/h of crude oil feed; the overall balance of the displayed values closes at 904,000 kg/h on each side.</p>
 <figure>
 <div class="diagram">@@PFD_SVG@@</div>
+<figcaption>Fig. P0 | Process flow diagram of the crude oil atmospheric distillation unit: sample design values on a basis of 850,000 kg/h of crude oil feed. The sheet is also available at full size by opening the diagram in a new browser tab from the browser context menu.</figcaption>
 </figure>
 <h2 id="process-equipment-index">Equipment index</h2>
 @@EQUIPMENT_INDEX@@
-<div class="with-toc">
-<nav class="toc" id="process-toc"><div class="toc-title">Contents</div>@@PROCESS_TOC@@</nav>
 <div class="theory">@@PROCESS_HTML@@</div>
+</div>
 </div>
 </div>
 
@@ -173,10 +176,7 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 </div>
 
 <div class="panel" id="panel-references">
-<div class="with-toc">
-<nav class="toc" id="references-toc"><div class="toc-title">Contents</div>@@REFERENCES_TOC@@</nav>
 <div class="theory">@@REFERENCES_HTML@@</div>
-</div>
 </div>
 
 <footer>
@@ -198,7 +198,7 @@ function renderResult(r, note){
   document.getElementById("out-note").textContent = note;
   var palette = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"];
   var traces = r.rows.map(function(row,i){ return {type:"bar", x:["Product slate"], y:[row.flow_kg_h], name:row.name, marker:{color:palette[i % palette.length]}}; });
-  Plotly.react("chart", traces, {yaxis:{title:"Flow (kg/h)"}, legend:{x:1.02, y:1.0, xanchor:"left", yanchor:"top"}, margin:{r:230}}, {responsive:true});
+  Plotly.react("chart", traces, chartLayout(), {responsive:true});
   displayedParams = currentInputs();
 }
 function currentInputs(){
@@ -210,12 +210,17 @@ function checkStale(){
 }
 ["in-feed","in-y1","in-y2","in-y3","in-y4","in-y5","in-tout","in-cp"].forEach(function(id){ document.getElementById(id).addEventListener("input", checkStale); });
 var PANELS = ["process","theory","app","economics","safety","code","references"];
+function chartLayout(){
+  var w = document.getElementById("chart").clientWidth;
+  if(w > 0 && w < 560){ return {yaxis:{title:"Flow (kg/h)"}, legend:{orientation:"h", x:0, y:-0.18, xanchor:"left", yanchor:"top"}, margin:{r:16, l:56, t:16, b:96}}; }
+  return {yaxis:{title:"Flow (kg/h)"}, legend:{x:1.02, y:1.0, xanchor:"left", yanchor:"top"}, margin:{r:230}};
+}
 function showPanel(name, push){
   PANELS.forEach(function(p){
     document.getElementById("panel-" + p).classList.toggle("active", p === name);
     document.getElementById("tabbtn-" + p).setAttribute("aria-selected", p === name ? "true" : "false");
   });
-  if(name === "app" && window.Plotly){ Plotly.Plots.resize("chart"); }
+  if(name === "app" && window.Plotly){ Plotly.relayout("chart", chartLayout()); Plotly.Plots.resize("chart"); }
   if(push){ history.replaceState(null, "", "#" + name); }
 }
 PANELS.forEach(function(p){ document.getElementById("tabbtn-" + p).addEventListener("click", function(){ showPanel(p, true); }); });
@@ -315,10 +320,11 @@ var worker = null;
 var bootBar = document.querySelector("#bootbar>div");
 var bootStatus = document.getElementById("bootstatus");
 function bootFail(msg){
-  bootStatus.textContent = "Python runtime: failed to load.";
+  document.getElementById("bootbar").style.display = "none";
+  bootStatus.textContent = msg + " The precomputed default run remains displayed.";
   var el = document.getElementById("boot-error");
-  el.style.display = "block";
-  el.textContent = msg + " The precomputed default run remains displayed.";
+  el.style.display = "none";
+  el.textContent = "";
 }
 try{
   var wsrc = document.getElementById("worker-src").textContent;

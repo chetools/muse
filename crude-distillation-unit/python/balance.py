@@ -9,20 +9,28 @@ by difference, so the product flow rates and the closing remainder sum to the cr
 
 Symbols:
   feed_rate: crude oil feed rate, in kilogram per hour (kg/h).
+  yields_pct: the five product cut yields, each a yield_pct value in
+    the order of PRODUCTS.
   yield_pct: product cut yield, in mass per cent of the crude feed
     (mass of the cut divided by the mass of crude feed, multiplied
-    by 100).
-  product flow rate: feed_rate multiplied by yield_pct and divided
+    by 100). A single yield value taken from yields_pct in the
+    product-flow calculation is denoted y, also in mass per cent.
+  product flow rate: feed_rate multiplied by y and divided
     by 100, in kg/h.
   closing remainder: crude feed rate minus the sum of the five
     product flow rates, in kg/h. The remainder represents fuel gas,
     sour water, brine and losses on the crude-feed basis of the
     model; the full unit balance, which carries wash water and
-    stripping steam as additional inputs, is stated in the Theory
-    panel of the host page.
+    stripping steam as additional inputs, is stated in the Product
+    slate section of the Process panel of the host page.
   desalted_rate: desalted crude flow rate through the furnace, in
     kg/h, taken as the crude feed rate multiplied by the design
-    ratio 845000/850000 from the design basis.
+    ratio 845000/850000 from the design basis. The desalted rate is
+    lower than the crude feed rate because desalting withdraws
+    45,000 kg/h of brine against the 40,000 kg/h of wash water
+    added: the mass removed is the dissolved salts, sediment and
+    produced water carried out in the brine, a net removal of
+    5,000 kg/h at the design basis.
   specific heat capacity (cp): mean specific heat capacity of the
     desalted crude over the furnace temperature interval, in
     kilojoule per kilogram per kelvin (kJ/(kg K)).
@@ -32,9 +40,8 @@ Symbols:
   furnace duty (duty): desalted_rate multiplied by cp multiplied by
     (t_out - t_in), converted from kilojoule per hour to kilowatt
     by division by 3600, reported in kilowatt (kW) and in megawatt
-    (MW, 1 MW = 1000 kW). The estimate covers sensible heat only;
-    the latent heat of the portion vaporised in the furnace is not
-    included.
+    (MW, 1 MW = 1000 kW). The scope of the estimate is stated in
+    the Furnace duty estimate section of the Theory panel.
 """
 
 # Design-basis product cuts: (product name, design flow
@@ -59,7 +66,8 @@ def product_flows(feed_rate, yields_pct):
     """Product flow rates in kg/h, one per yield in yields_pct.
 
     yields_pct is a sequence of five yields in mass per cent, in the
-    order of PRODUCTS.
+    order of PRODUCTS; y is one yield value taken from yields_pct,
+    in mass per cent.
     """
     return [feed_rate * y / 100.0 for y in yields_pct]
 
@@ -99,9 +107,15 @@ def run_model(feed_rate, yields_pct, t_out, cp):
     remainder = closing_remainder(feed_rate, flows)
     desalted = feed_rate * DESALTED_RATIO
     duty = furnace_duty_kw(desalted, cp, t_out)
+    # In the comprehension below, name is a product name, design_flow
+    # is its design flow rate in kg/h and default_yield its default
+    # yield in mass per cent (both from PRODUCTS, unused here),
+    # yield_value is the supplied yield in mass per cent, and
+    # flow_value is the computed product flow rate in kg/h.
     rows = [
-        {"name": name, "yield_pct": y, "flow_kg_h": f}
-        for (name, _design, _default), y, f in zip(PRODUCTS, yields_pct, flows)
+        {"name": name, "yield_pct": yield_value, "flow_kg_h": flow_value}
+        for (name, design_flow, default_yield), yield_value, flow_value
+        in zip(PRODUCTS, yields_pct, flows)
     ]
     rows.append({
         "name": REMAINDER_NAME,
@@ -121,13 +135,11 @@ def run_model(feed_rate, yields_pct, t_out, cp):
 def design_slate_check():
     """Anchor check on the design basis slate.
 
-    The five design product flow rates, with fuel gas (10000 kg/h),
-    sour water (14000 kg/h) and brine (45000 kg/h), give total unit
-    outputs of 904000 kg/h, equal to the total unit inputs of crude
-    oil (850000 kg/h), wash water (40000 kg/h) and stripping steam
-    (14000 kg/h). Returns True when the design slate closes.
+    Returns True when the design slate closes at the design total
+    stated in the Product slate section of the Process panel, where
+    the full unit balance and its figures stand.
     """
-    products = sum(design for _name, design, _default in PRODUCTS)
+    products = sum(design_flow for product_name, design_flow, default_yield in PRODUCTS)
     outputs = products + 10000.0 + 14000.0 + 45000.0
     inputs = 850000.0 + 40000.0 + 14000.0
     return outputs == inputs == 904000.0
