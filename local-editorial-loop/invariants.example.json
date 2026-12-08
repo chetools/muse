@@ -37,8 +37,8 @@
           "case": "One boundary case generated at Stage 0 from this inventory entry: below the threshold, at it, above it, and each exception case.",
           "expected_outcome": "The outcome the source rule gives on this case.",
           "load_bearing": false,
-          "outcome_changing": "For a self-descriptive document (as defined at step 0 of references/iterative-loop.md, which is the home of this requirement): whether this case is one of the at least one outcome-changing boundary cases required per rule — a case on which dropping a conjunction, a threshold, or a qualifier from the rule changes the outcome; recorded as a descriptive string naming the dropped element this case discriminates, or null where this case is not such a case.",
-          "per_override": "For a self-descriptive document (as defined at step 0 of references/iterative-loop.md, which is the home of this requirement): whether this case is one of the at least one boundary cases required per override of the rule; recorded as a descriptive string naming the override this case exercises, or null where this case exercises no override."
+          "outcome_changing": "For a self-descriptive document (as defined at step 0 of this package's SKILL.md, which is the home of this requirement): whether this case is one of the at least one outcome-changing boundary cases required per rule — a case on which dropping a conjunction, a threshold, or a qualifier from the rule changes the outcome; recorded as a descriptive string naming the dropped element this case discriminates, or null where this case is not such a case.",
+          "per_override": "For a self-descriptive document (as defined at step 0 of this package's SKILL.md, which is the home of this requirement): whether this case is one of the at least one boundary cases required per override of the rule; recorded as a descriptive string naming the override this case exercises, or null where this case exercises no override."
         }
       ]
     }

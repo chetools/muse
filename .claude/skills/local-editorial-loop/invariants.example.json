@@ -1,0 +1,103 @@
+{
+  "document_title": "Document title",
+  "document_type": "stem_paper | technical_report | essay | tutorial | business_memo | explainer_guide",
+  "document_goal": "Concrete claim, derivation, or action the reader should leave with.",
+  "audience": "The document's intended audience, in one line; briefs the Discovery Reader, the Depth Readers, and the Final Prose Read.",
+  "published": false,
+  "depth_passages": [],
+  "rule_inventory": [
+    {
+      "source": "The fuller source the restatement is checked against: a passage of the document, its governing reference, or a named external source, identified so the verifier can locate it. Generated at Stage 0 as an extension of the S11 claim inventory, alongside the closed-book probes; where this key is absent, the restatement-equivalence test (verifier item 10A) is reported as not run, never as passed.",
+      "canonical_names": [
+        {
+          "name": "The source's canonical name for one named object, fixed by the precedence hierarchy: explicit instruction, then target guidelines, then user-given wording, then the source. A source name that is not the field's term (rule 2) is recorded under aliases, not here.",
+          "role": "rule name | measure | trigger/condition | generic threshold",
+          "aliases": [
+            "Canonical aliases of the same object in the same role: rule 10 short forms, rule 28 henceforth names, rule 4 expansions and abbreviations, and S7A plain descriptors (a descriptor is not a competing name; the canonical term is equated with it when the term is first used). The mapping governs the lexical name only, not determiners or the rule 39 indefinite presentation."
+          ]
+        }
+      ],
+      "actors": [
+        {
+          "name": "An actor as the source names it.",
+          "role": "The role the actor fills in the rule.",
+          "stage": "The stage or process at which the actor acts; actor mapping is keyed by role and stage together, and an actor mismatch counts only where the attribution carries a decision, a limit, or a responsibility."
+        }
+      ],
+      "trigger": "The condition under which the rule applies, in the source's terms.",
+      "operation": "What the rule does, in the source's own characterisation where it gives one; the operation class is a diagnostic recorded here, never a finding in itself.",
+      "modality": "The deontic modality of the source statement: permitted | required | prohibited.",
+      "threshold": "The threshold, count, or bound the source states, or null where the source states no determinate threshold (only the source's stated instances are then used, and indeterminacy is recorded as a source ambiguity).",
+      "outcome": "The outcome the rule gives when it applies.",
+      "exceptions": [
+        "Each exception the source states, in its terms."
+      ],
+      "boundary_cases": [
+        {
+          "case": "One boundary case generated at Stage 0 from this inventory entry: below the threshold, at it, above it, and each exception case.",
+          "expected_outcome": "The outcome the source rule gives on this case.",
+          "load_bearing": false,
+          "outcome_changing": "For a self-descriptive document (as defined at step 0 of this package's SKILL.md, which is the home of this requirement): whether this case is one of the at least one outcome-changing boundary cases required per rule — a case on which dropping a conjunction, a threshold, or a qualifier from the rule changes the outcome; recorded as a descriptive string naming the dropped element this case discriminates, or null where this case is not such a case.",
+          "per_override": "For a self-descriptive document (as defined at step 0 of this package's SKILL.md, which is the home of this requirement): whether this case is one of the at least one boundary cases required per override of the rule; recorded as a descriptive string naming the override this case exercises, or null where this case exercises no override."
+        }
+      ]
+    }
+  ],
+  "execution_mode": "How the run's readers were executed, recorded for the convergence handoff's mandatory execution record: e.g. separately spawned readers, or serial role-scoped passes in one coordinator context. Absent, the handoff states the field as not recorded and is incomplete.",
+  "blindness_basis": "The basis on which the run's readers were blind (separately spawned contexts, serial role-scoped passes, or another stated basis), recorded for the convergence handoff. Absent, the handoff states the field as not recorded and is incomplete.",
+  "deviations_from_prescribed_form": [],
+  "scope_statement": {
+    "responsible_for": "What the document is responsible for explaining.",
+    "audience_assumed_knowledge": "What the audience may be assumed to know, beyond the Baseline Knowledge Contract where the two differ.",
+    "belongs_to_someone_else": "What belongs to someone else: another document, the reader's operating system or tools, or ordinary practice the audience already has."
+  },
+  "fact_base": [
+    {
+      "fact": "State verified input, measured/computed result, baseline, and unit.",
+      "status": "given | measured | fitted | estimated | assumed",
+      "scope_limit": "Exact range, condition, or cohort under which this holds.",
+      "source": "Publisher, standard, agency, or calculation the fact was verified against, with its identifier. A fact corrected under the iterative loop's Fact-Check Escalation carries its settling source here; the hold's verdict is recorded in decision_log.json, not here."
+    }
+  ],
+  "explicit_exclusions": [
+    "Topic intentionally omitted from this document."
+  ],
+  "baseline_knowledge_contract": {
+    "target_audience": "2nd-year chemical engineering students and engineering faculty",
+    "assumed_floor_do_not_reexplain": [
+      "Calculus, ODEs, mass and energy balances, basic thermodynamics, standard chemical/physical symbols (Rule 4)"
+    ],
+    "working_band_build_sequentially": [
+      "Document-specific model assumptions, derivations, workflow rules, and edge cases"
+    ],
+    "ceiling_omit_or_offload": [
+      "Out-of-scope implementation details or tangents"
+    ]
+  },
+  "personas": [
+    {
+      "id": "cheme_student",
+      "name": "2nd-Year Chemical Engineering Student",
+      "prior_knowledge": "Knows calculus, mass/energy balances, basic thermodynamics, and standard LMS navigation.",
+      "reading_mode": "Reading to follow the derivation or workflow without guessing hidden steps.",
+      "primary_skepticism": "Stalls on undefined course-specific terms, skipped algebraic/logical steps, or ambiguous conditions.",
+      "success_criterion": "Can restate the logical chain, conditions, and required steps accurately."
+    },
+    {
+      "id": "faculty_colleague",
+      "name": "Engineering Professor / Colleague",
+      "prior_knowledge": "Deep domain background; familiar with standard engineering math, thermodynamics, and academic workflows.",
+      "reading_mode": "Auditing logical tightness, assumptions, limits, and practical trade-offs.",
+      "primary_skepticism": "Flags patronizing basics, missing boundary conditions, weak causal links between sections, or unexplained jumps.",
+      "success_criterion": "Finds a coherent, steady-altitude technical argument with no unsupported leaps."
+    },
+    {
+      "id": "domain_peer",
+      "name": "Skeptical Domain Peer",
+      "prior_knowledge": "Deep domain background in the document's field; no knowledge of the author's intent, sources, or drafting history.",
+      "reading_mode": "Auditing rigor only: testing every claim against its stated conditions, without filling gaps from prior knowledge.",
+      "primary_skepticism": "Flags hand-waving, unstated boundary conditions, simplifications that become technically misleading, missing validity limits, and factual gaps.",
+      "success_criterion": "Finds every claim held at its stated scope, with its limits stated where the claim is made."
+    }
+  ]
+}

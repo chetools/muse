@@ -35,3 +35,23 @@ Each pair shows a form a rule rejects and a form it accepts. The examples are co
 - Accepted: "The equation has no convection term."
 - Rejected: "Scope ends at the reactor outlet."
 - Accepted: "The model is limited to the reactor; the separation train is not included in the model."
+
+## Accretion and patch seam (core rule 38)
+
+- Rejected: "The catalyst maintains 92 % conversion over 400 h. Note that this performance applies only when sulfur stays below 2 ppm and was measured in a single bench-scale tube."
+- Accepted: "In a single bench-scale tube with feed sulfur below 2 ppm, the catalyst maintains 92 % conversion over 400 h."
+
+## Authorial erasure (core rule 39)
+
+- Rejected: "The process treats output as a draft. Execution of checks occurs sequentially. Defects are logged."
+- Accepted: "The iterative process described here treats the first output as a draft. Each check runs in order, and any defect it finds is logged before the next rewrite."
+
+## Performing heading (core rule 7)
+
+- Rejected: "Why one pass is not the method" / "One cycle, walked through".
+- Accepted: "Limits of single-pass review" / "Worked example of one review cycle".
+
+## Explainer steps (explainer_guide)
+
+- Rejected: "You will want to open the feed valve slowly. Next, you should check the inlet gauge. You obtain a steady reading."
+- Accepted: "Open the feed valve slowly. Check the inlet pressure gauge. The meter settles at a steady flow rate within 10 s."
