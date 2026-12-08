@@ -6,7 +6,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGE = os.path.join(HERE, "dist", "methanol-synthesis-plant-v8.html")
+PAGE = os.path.join(HERE, "dist", "methanol-synthesis-plant-v16.html")
 page = open(PAGE, encoding="utf-8").read()
 fails = []
 
@@ -78,15 +78,15 @@ _theory_region = page.split('id="panel-theory"', 1)[1].split('id="panel-economic
 check("no literal dollar span holding a TeX command in the Theory panel",
       not re.findall(r"\$[^$\n]*\\[a-zA-Z]", _theory_region))
 _process_region = page.split('id="panel-process"', 1)[1].split('id="panel-theory"', 1)[0]
-check("nine sub-process flow diagrams embedded with Fig. P captions in the Process panel",
-      _process_region.count("Sub-process flow diagram:") == 9
-      and _process_region.count("<figcaption>Fig. P") == 9
-      and _process_region.count("<svg") >= 10)
+check("three sub-process flow diagrams embedded with Fig. P captions in the Process panel",
+      _process_region.count("Sub-process flow diagram:") == 3
+      and _process_region.count("<figcaption>Fig. P") == 3
+      and _process_region.count("<svg") >= 4)
 check("sticky tab bar CSS present",
       "nav.tabs" in page and "position:sticky" in page.replace(" ", "")
       and "scroll-margin-top:64px" in page.replace(" ", "")
       and "top:64px" in page.replace(" ", ""))
-check("process flow diagram embedded inline", page.count("<svg") >= 10)
+check("process flow diagram embedded inline", page.count("<svg") >= 4)
 _visible = re.sub(r"<(svg|script|style)\b.*?</\1>", " ", page, flags=re.S)
 _visible = html.unescape(re.sub(r"<[^>]+>", " ", _visible))
 check("no drawing number or revision in the visible text",

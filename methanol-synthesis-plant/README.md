@@ -1,7 +1,7 @@
 # Methanol synthesis and purification plant (PFD-104)
 
 Standalone serverless WASM educational page for the methanol synthesis
-and purification plant: process flow diagram PFD-104 (sheet Revision 2,
+and purification plant: process flow diagram PFD-104 (sheet Revision 6,
 sample design values) with a live two-part Python balance model
 (synthesis loop balance and purification balance), a Theory panel with
 one headed section per subunit and sub-process flow diagrams, a Code

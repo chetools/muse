@@ -22,7 +22,7 @@ OUT = os.path.join(HERE, "shots")
 os.makedirs(OUT, exist_ok=True)
 DIST = os.path.join(HERE, "dist")
 PORT = int(os.environ.get("SHOOT_PORT", "8943"))
-PAGE_URL = f"http://localhost:{PORT}/methanol-synthesis-plant-v6.html"
+PAGE_URL = f"http://localhost:{PORT}/methanol-synthesis-plant-v16.html"
 PANELS = ["app", "process", "theory", "economics", "safety", "code", "references"]
 
 STICKY_JS = """() => {
