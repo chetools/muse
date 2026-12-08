@@ -226,12 +226,17 @@ def fig_t4_ts():
     def s_sat_liq(temp):
         return 4.6 - 3.1 * ((138 - temp) / 93) ** 1.5
 
-    p1 = (s_sat_vap(78.0), 78.0)          # saturated vapour, separator
+    # Point 1: the vapour leaving the separator, at the boiling
+    # temperature of the solution (80 degC) and the separator
+    # pressure (43.6 kPa). Pure water at that pressure saturates
+    # at 78 degC, so the point stands just outside the dome, by
+    # the 2 K boiling-point elevation (schematic entropy offset).
+    p1 = (s_sat_vap(78.0) + 0.12, 80.0)
     p2s = (p1[0], 116.6)                  # isentropic discharge
     p2 = (p1[0] + 0.52, 128.9)            # actual discharge
     p3 = (s_sat_vap(88.0), 88.0)          # saturated vapour, condensing
     p4 = (s_sat_liq(88.0), 88.0)          # saturated condensate
-    p5 = (s_sat_liq(63.0) - 0.15, 63.0)   # condensate to preheater
+    p5 = (s_sat_liq(83.0) - 0.15, 83.0)   # condensate after the preheater
     # compression: isentropic (solid vertical) and actual (dashed)
     ax.plot([p1[0], p2s[0]], [p1[1], p2s[1]], color=BLUE, lw=1.3)
     ax.plot([p1[0], p2[0]], [p1[1], p2[1]], color=ORANGE, lw=1.3,
@@ -243,7 +248,7 @@ def fig_t4_ts():
     for pt in (p1, p2s, p2, p3, p4, p5):
         ax.plot([pt[0]], [pt[1]], "o", ms=4, color=INK)
     halo = dict(facecolor="white", edgecolor="none", pad=0.6)
-    ax.annotate("1  saturated vapour,\n78 °C, 43.6 kPa", xy=p1,
+    ax.annotate("1  vapour from separator,\n80 °C, 43.6 kPa", xy=p1,
                 xytext=(4.55, 58), fontsize=8, ha="center",
                 arrowprops=dict(arrowstyle="-", lw=0.7))
     ax.annotate("2s  isentropic discharge,\n116.6 °C", xy=p2s,
@@ -254,12 +259,12 @@ def fig_t4_ts():
                 xytext=(6.72, 95.5), fontsize=8, bbox=halo)
     ax.annotate("4  condensate,\n88 °C", xy=p4, xytext=(3.0, 93),
                 fontsize=8)
-    ax.annotate("5  condensate to\npreheater, 63 °C", xy=p5,
-                xytext=(1.55, 45.5), fontsize=8)
-    ax.annotate("isentropic", xy=(p1[0] - 0.14, 100), fontsize=8,
-                color=BLUE, ha="right")
-    ax.annotate("actual", xy=(p1[0] + 0.34, 103), fontsize=8,
-                color=ORANGE)
+    ax.annotate("5  condensate from\npreheater, 83 °C", xy=p5,
+                xytext=(0.75, 85), fontsize=8)
+    ax.annotate("isentropic", xy=(p1[0] - 0.18, 112), fontsize=8,
+                color=BLUE, ha="right", bbox=halo)
+    ax.annotate("actual", xy=(p1[0] + 0.42, 104), fontsize=8,
+                color=ORANGE, bbox=halo)
     ax.annotate("desuperheating", xy=(7.38, 110), fontsize=8)
     ax.annotate("condensation at 88 °C", xy=(5.0, 82.5),
                 fontsize=8, ha="center")
@@ -440,7 +445,7 @@ def fig_p3_cutaway():
             color=INK, lw=lw)
     ax.annotate("", xy=(5.0, 0.12), xytext=(5.0, 0.9),
                 arrowprops=dict(arrowstyle="->", color=INK, lw=1.0))
-    ax.annotate("concentrate out (stream 6)", xy=(5.45, 0.55),
+    ax.annotate("concentrate out (stream 7)", xy=(5.45, 0.55),
                 fontsize=8.5)
     save(fig, "fig_p3_cutaway")
 

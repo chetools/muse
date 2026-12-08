@@ -19,7 +19,8 @@ latent heat of vaporisation (kJ/kg); w_s, isentropic specific
 compression work (kJ/kg); eta_is, compressor isentropic efficiency
 (dimensionless); eta_mot, motor efficiency (dimensionless);
 W_shaft, shaft power (kW); P_el, electric power (kW);
-Q, heating element duty (kW); U, overall heat-transfer coefficient
+Q, heating element duty (kW); Q_cond, condensing-side duty (kW);
+Q_cool, trim cooler duty (kW); U, overall heat-transfer coefficient
 (W/(m2 K)); A, heat-transfer area (m2); COP, coefficient of
 performance, Q/P_el (dimensionless); e_sp, specific energy
 (kWh per tonne of water evaporated).
@@ -127,18 +128,24 @@ def run_model(m_evap_kg_h=DESIGN["m_evap_kg_h"],
     """Run the MVR evaporator model. Returns a plain dict.
 
     Steps (each derived in the Theory panel): saturation pressures
-    at T_evap and at T_evap + dT_lift give the pressure ratio; the
+    at T_evap - dT_bpe and at the condensing temperature
+    T_evap + dT_tr + dT_loss (78 degC and 88 degC at the design
+    basis) give the pressure ratio; the
     ideal-gas isentropic relation gives w_s; dividing by eta_is
     gives the actual specific work; multiplying by the vapour mass
     flow (equal to m_evap, because all raised vapour is compressed)
     gives shaft power; dividing by eta_mot gives electric power.
-    The heating element duty is m_evap times h_fg at T_evap. The lift is
+    The heating element duty is m_evap times h_fg at T_evap. The
+    condensing-side duty Q_cond (the latent heat at the condensing
+    temperature plus the discharge superheat) exceeds Q by the
+    trim cooler duty Q_cool, which the trim cooler E-103 on the
+    vapour line rejects to cooling water; the vapour then enters
+    the heating element at the temperature at which its remaining
+    enthalpy drop to condensate at T_cond equals Q. The lift is
     split as dT_lift = dT_bpe + dT_tr + dT_loss, and the area
-    follows from Q = U*A*dT_tr. Mass balance: feed is five times
-    m_evap (a stated design-basis evaporation fraction of 0.20 of
-    the feed), concentrate is feed minus m_evap, condensate equals
-    m_evap (all compressed vapour condenses), so feed in equals
-    concentrate plus condensate out exactly.
+    follows from Q = U*A*dT_tr. The mass flows follow the balance
+    stated in Theory section 1, which is the home of the
+    mass-closure statement for this model.
     """
     m_evap, t_evap, d_lift, eta = validate_inputs(
         m_evap_kg_h, t_evap_c, dt_lift_k, eta_is)
@@ -169,6 +176,8 @@ def run_model(m_evap_kg_h=DESIGN["m_evap_kg_h"],
     p_el_kw = w_shaft_kw / ETA_MOTOR
     q_kw = m_kg_s * h_fg_evap
     q_cond_kw = m_kg_s * (h_fg_cond + CP_STEAM * (t2_c - t_cond))
+    q_cool_kw = q_cond_kw - q_kw
+    t_element_in_c = t_cond + (h_fg_evap - h_fg_cond) / CP_STEAM
     area_m2 = q_kw * 1000.0 / (U_W_M2K * d_tr)
     cop = q_kw / p_el_kw
     cop_carnot = (t_cond + 273.15) / d_lift
@@ -201,6 +210,8 @@ def run_model(m_evap_kg_h=DESIGN["m_evap_kg_h"],
         "p_el_kw": p_el_kw,
         "q_kw": q_kw,
         "q_cond_kw": q_cond_kw,
+        "q_cool_kw": q_cool_kw,
+        "t_element_in_c": t_element_in_c,
         "u_w_m2k": U_W_M2K,
         "area_m2": area_m2,
         "cop": cop,
