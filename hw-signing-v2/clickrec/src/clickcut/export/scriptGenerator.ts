@@ -15,11 +15,7 @@ export interface CutlistDocument {
   generatedAt: string;
   outputFilename: string;
   settings: {
-    segmentRule: ProjectSettings['segmentRule'];
-    paddingMode: ProjectSettings['paddingMode'];
-    globalClickPaddingSec: number;
-    preClickPaddingSec: number;
-    postClickPaddingSec: number;
+    defaultAudioTrackIndex: number;
   };
   takes: CutlistTakeEntry[];
 }
@@ -34,11 +30,7 @@ export function buildCutlistDocument(
     generatedAt: new Date().toISOString(),
     outputFilename,
     settings: {
-      segmentRule: settings.segmentRule,
-      paddingMode: settings.paddingMode,
-      globalClickPaddingSec: settings.globalClickPaddingSec,
-      preClickPaddingSec: settings.preClickPaddingSec,
-      postClickPaddingSec: settings.postClickPaddingSec,
+      defaultAudioTrackIndex: settings.defaultAudioTrackIndex,
     },
     takes: takes.map((take, index) => ({
       index,

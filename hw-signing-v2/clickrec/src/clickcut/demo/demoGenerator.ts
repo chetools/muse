@@ -77,7 +77,7 @@ function synthesizeDemoAudioBuffer(spec: DemoClipSpec, sampleRate = 48000): Audi
   const dataL = new Float32Array(totalSamples);
   const dataR = new Float32Array(totalSamples);
 
-  // Deterministic pseudo-random helper for metallic clicker transient burst
+  // Deterministic pseudo-random helper for metallic click transient burst
   let seed = spec.takeNumber * 1337 + 42;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -106,7 +106,7 @@ function synthesizeDemoAudioBuffer(spec: DemoClipSpec, sampleRate = 48000): Audi
     dataR[i] = vocal;
   }
 
-  // Inject realistic dog-training clicker double-snap transients (press + release 45 ms apart)
+  // Inject realistic double-snap click transients (press + release 45 ms apart)
   for (const clickSec of spec.clicksSec) {
     const snapOffsets = [0, 0.045];
     for (let sIdx = 0; sIdx < snapOffsets.length; sIdx++) {
@@ -205,7 +205,7 @@ function drawDemoFrame(
 
   ctx.fillStyle = '#6f7c8e';
   ctx.font = '500 12px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('640×360 @ 30fps  ·  H.264 + AAC 48kHz  ·  Synthetic Clicker Audio', 48, h - 46);
+  ctx.fillText('640×360 @ 30fps  ·  H.264 + AAC 48kHz  ·  Synthetic Click Audio', 48, h - 46);
 }
 
 export async function generateDemoObsTakes(

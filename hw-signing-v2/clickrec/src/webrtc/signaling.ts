@@ -102,7 +102,7 @@ export function parsePhoneStatusPacket(raw: unknown): PhoneStatusPacket | null {
   if (typeof obj.recording !== 'boolean' || typeof obj.armed !== 'boolean') {
     return null;
   }
-  if (obj.mode !== 'monitoring') {
+  if (obj.mode !== 'manual') {
     return null;
   }
   if (

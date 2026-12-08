@@ -1,16 +1,15 @@
-import type { MonitorPhase } from '../combined/monitoring';
-import type { ResolutionPreset, StorageTier } from '../types/clickrec';
+import type { RecordingPhase, ResolutionPreset, StorageTier } from '../types/clickrec';
 import { formatElapsedMmSs } from './ClassroomFeedbackHud';
 
 export interface RecordingPanelProps {
   resolution: ResolutionPreset;
   onResolutionChange: (preset: ResolutionPreset) => void;
-  /** The monitoring phase; 'idle' means no session is running. */
-  monitorPhase: MonitorPhase;
-  onStartMonitoring: () => void;
-  onStopMonitoring: () => void;
-  /** The on-screen mirror of a clicker click (same state machine). */
-  onMirrorToggle: () => void;
+  /** The manual recording phase; 'idle' means no recording is running. */
+  recordingPhase: RecordingPhase;
+  onStartRecording: () => void;
+  onStopRecording: () => void;
+  /** Pause while recording, resume while paused. */
+  onPauseResume: () => void;
   elapsedMs: number;
   storageTier: StorageTier;
   directoryName: string | null;
@@ -20,12 +19,11 @@ export interface RecordingPanelProps {
   onPickFolder: () => void;
   recordError: string | null;
   /**
-   * Why monitoring cannot start right now (folder gate or
-   * calibration), or null when it can. When set, Start Monitoring is
-   * disabled and this reason stands beside it — visible without
-   * clicking anything.
+   * Why recording cannot start right now (the folder gate), or null
+   * when it can. When set, Start Recording is disabled and this
+   * reason stands beside it — visible without clicking anything.
    */
-  monitorBlockReason?: string | null;
+  recordBlockReason?: string | null;
 }
 
 const TIER_LABELS: Record<StorageTier, string> = {
@@ -34,19 +32,18 @@ const TIER_LABELS: Record<StorageTier, string> = {
   blob: 'Blob Download storage',
 };
 
-const PHASE_LABEL: Record<Exclude<MonitorPhase, 'idle'>, string> = {
-  listening: 'Listening — nothing is being recorded yet. Click your clicker to start recording.',
+const PHASE_LABEL: Record<Exclude<RecordingPhase, 'idle'>, string> = {
   recording: 'Recording',
-  paused: 'Paused — click your clicker to resume.',
+  paused: 'Paused — press Resume to continue recording.',
 };
 
 export function RecordingPanel({
   resolution,
   onResolutionChange,
-  monitorPhase,
-  onStartMonitoring,
-  onStopMonitoring,
-  onMirrorToggle,
+  recordingPhase,
+  onStartRecording,
+  onStopRecording,
+  onPauseResume,
   elapsedMs,
   storageTier,
   directoryName,
@@ -55,9 +52,9 @@ export function RecordingPanel({
   folderBlocked,
   onPickFolder,
   recordError,
-  monitorBlockReason,
+  recordBlockReason,
 }: RecordingPanelProps) {
-  const monitoring = monitorPhase !== 'idle';
+  const recording = recordingPhase !== 'idle';
   return (
     <section aria-label="Recording" className="flex flex-col gap-3">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
@@ -72,7 +69,7 @@ export function RecordingPanel({
           type="button"
           data-testid="res-1080p"
           aria-pressed={resolution === '1080p30'}
-          disabled={monitoring}
+          disabled={recording}
           onClick={() => onResolutionChange('1080p30')}
           className={`rounded-lg px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
             resolution === '1080p30'
@@ -86,7 +83,7 @@ export function RecordingPanel({
           type="button"
           data-testid="res-720p"
           aria-pressed={resolution === '720p30'}
-          disabled={monitoring}
+          disabled={recording}
           onClick={() => onResolutionChange('720p30')}
           className={`rounded-lg px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${
             resolution === '720p30'
@@ -140,43 +137,40 @@ export function RecordingPanel({
         )}
       </div>
 
-      {/* While monitoring, this row stacks ABOVE the full-window
-          HUD layers (border z-60, PAUSED word z-61, pill z-62, all
-          pointer-events-none): Stop Monitoring and the mirror toggle
-          stay visible and clickable in every phase, PAUSED included.
-          The solid background keeps the row readable where the
-          PAUSED word's band overlaps the panel's position. */}
+      {/* While recording, this row stacks ABOVE the full-window HUD
+          layers (all pointer-events-none): Stop and Pause/Resume stay
+          visible and clickable in every phase, PAUSED included. */}
       <div
         className={`flex flex-wrap items-center gap-2 ${
-          monitoring
+          recording
             ? 'relative z-[70] rounded-xl bg-[var(--bg-elevated)] p-2 shadow-lg'
             : ''
         }`}
-        data-testid="monitor-controls"
+        data-testid="record-controls"
       >
-        {monitoring ? (
+        {recording ? (
           <>
             <button
               type="button"
-              data-testid="stop-monitoring-btn"
-              onClick={onStopMonitoring}
+              data-testid="stop-recording-btn"
+              onClick={onStopRecording}
               className="rounded-lg bg-[var(--rec-red-strong)] px-4 py-2 text-sm font-bold text-white"
             >
-              Stop Monitoring
+              Stop Recording
             </button>
             <button
               type="button"
-              data-testid="monitor-toggle-btn"
-              onClick={onMirrorToggle}
+              data-testid="record-pause-toggle-btn"
+              onClick={onPauseResume}
               className="rounded-lg bg-[var(--accent-amber)] px-4 py-2 text-sm font-bold text-black"
-              title="Exactly what a clicker click does — use this if the clicker fails (the space bar works too)"
+              title="Pause or resume the recording (the space bar works too)"
             >
-              {monitorPhase === 'recording' ? 'Pause (like a click)' : 'Record (like a click)'}
+              {recordingPhase === 'recording' ? 'Pause' : 'Resume'}
             </button>
-            <span data-testid="monitor-status" className="text-sm font-semibold">
-              {PHASE_LABEL[monitorPhase as Exclude<MonitorPhase, 'idle'>]}
+            <span data-testid="record-status" className="text-sm font-semibold">
+              {PHASE_LABEL[recordingPhase as Exclude<RecordingPhase, 'idle'>]}
             </span>
-            <span data-testid="monitor-elapsed" className="mono-num text-sm text-[var(--text-secondary)]">
+            <span data-testid="record-elapsed" className="mono-num text-sm text-[var(--text-secondary)]">
               {formatElapsedMmSs(elapsedMs)} recorded
             </span>
           </>
@@ -184,28 +178,27 @@ export function RecordingPanel({
           <>
             <button
               type="button"
-              data-testid="start-monitoring-btn"
-              onClick={onStartMonitoring}
-              disabled={monitorBlockReason != null}
+              data-testid="start-recording-btn"
+              onClick={onStartRecording}
+              disabled={recordBlockReason != null}
               className="rounded-lg bg-[var(--rec-red)] px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Start Monitoring
+              Start Recording
             </button>
-            {monitorBlockReason != null && (
+            {recordBlockReason != null && (
               <span data-testid="start-block-reason" className="text-sm">
-                {monitorBlockReason}
+                {recordBlockReason}
               </span>
             )}
           </>
         )}
       </div>
 
-      {!monitoring && (
+      {!recording && (
         <p className="text-sm text-[var(--text-secondary)]">
-          Press Start Monitoring here at the laptop, then use your clicker as a remote
-          control: one click starts recording, the next click pauses, and so on. Only the
-          recorded parts are kept, joined into one recording when you press Stop
-          Monitoring.
+          Press Start Recording here at the laptop to record. While recording you can pause
+          and resume; press Stop Recording to finish, and the recording is saved as one take
+          in your homework folder.
         </p>
       )}
     </section>

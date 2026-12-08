@@ -14,9 +14,9 @@
  * - Session takes are matched to manifest takes by file name (the
  *   session's own identity for a take).
  * - The timeline is rebuilt from the session in session order: each
- *   take's kept intervals (computeKeptIntervals, so exclusions and
- *   click padding apply exactly as the panel's export computes
- *   them) become included timeline segments.
+ *   take's kept intervals (computeKeptIntervals, so user exclusions
+ *   apply exactly as the panel's export computes them) become
+ *   included timeline segments.
  * - A manifest take the panel was seeded with but which is absent
  *   from the session was removed from the bin in the panel: its
  *   timeline segments and markers are cleared (the recording itself
@@ -48,8 +48,6 @@ export function applyEditorSessionToManifest(
       {
         id: take.id,
         duration: take.durationSec,
-        // Segments as the panel holds them; markers ride along so
-        // click padding shaves only at detected-click boundaries.
         segments: sessionTake.segments.map((s) => ({
           id: s.id,
           start: s.start,
@@ -57,12 +55,6 @@ export function applyEditorSessionToManifest(
           role: s.role,
           excluded: s.excluded,
           ...(s.userOverride ? { userOverride: true } : {}),
-        })),
-        clickPaddingSec: sessionTake.clickPaddingSec,
-        markers: sessionTake.markers.map((m) => ({
-          id: m.id,
-          time: m.time,
-          source: m.source,
         })),
       },
       session.settings,

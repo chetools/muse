@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  CalibrationOutcome,
-  CalibrationPcmCapture,
-  ClickerTelemetry,
-  ClickTemplate,
   NormalizedRect,
   PhoneStatusPacket,
   PipLayoutState,
   PipPreset,
+  RecordingPhase,
   ResolutionPreset,
   StorageTier,
 } from './types/clickrec';
@@ -16,12 +13,6 @@ import {
   applyMicSelection,
   buildStreamAfterAudioInit,
 } from './audio/audioReadiness';
-import { calibrateFromPcm } from './dsp/realtimeClicker';
-import {
-  analysePromptCapture,
-  buildClickTemplate,
-  templateHasDecay,
-} from './dsp/clickTemplate';
 import { PipCompositor } from './video/compositor';
 import { loadPipLayout, savePipLayout } from './layout/pipLayout';
 import {
@@ -44,8 +35,7 @@ import { WakeLockManager } from './utils/wakeLock';
 import { PreviewStage } from './components/PreviewStage';
 import { SourcePanel, type SourceKindUi } from './components/SourcePanel';
 import { PhoneConnectModal } from './components/PhoneConnectModal';
-import { ClickerPanel } from './components/ClickerPanel';
-import { CalibrationModal } from './components/CalibrationModal';
+import { AudioPanel } from './components/AudioPanel';
 import { RecordingPanel } from './components/RecordingPanel';
 import { AudioWaveform } from './components/AudioWaveform';
 import { ClassroomFeedbackHud } from './components/ClassroomFeedbackHud';
@@ -56,12 +46,6 @@ import type { SerializedProjectSession } from './clickcut/types/project';
 import SavedClipsFooter from './components/SavedClipsFooter';
 import HomeworkGuidance from './components/HomeworkGuidance';
 import { assessFolderGate, startRecordingBlockReason } from './combined/folderGate';
-import {
-  CLICK_PRE_GUARD_MS,
-  FALLBACK_CLICK_DECAY_MS,
-  MonitorSession,
-  type MonitorPhase,
-} from './combined/monitoring';
 import {
   allocateTakeNumber,
   checkFormatLock,
@@ -87,14 +71,11 @@ import { fingerprint, matchFilesToTakes } from './combined/identity';
 import { closedFileFor, intermediateFileFor, nextExportName } from './combined/lifecycle';
 import {
   closeTakeInStore,
-  closeTakeWithRangesInStore,
   recoverOrphansInStore,
   registerIntermediateTake,
   type CloseFn,
-  type RangesCloseFn,
 } from './combined/closeTake';
 import {
-  closeIntermediateRangesToMp4,
   closeIntermediateToMp4,
   probeDurationSec,
   readEmbeddedTakeId,
@@ -162,43 +143,20 @@ function DesktopStudio() {
   const [sourceNote, setSourceNote] = useState<string | null>(null);
   const [vdoCaptured, setVdoCaptured] = useState(false);
 
-  const [telemetry, setTelemetry] = useState<ClickerTelemetry | null>(null);
-  const [cooldownMs, setCooldownMs] = useState(1750);
-  const cooldownMsRef = useRef(1750);
   const [chimeEnabled, setChimeEnabled] = useState(false);
   const chimeRef = useRef(false);
-  const [phoneMixEnabled, setPhoneMixEnabled] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
-  const [fsmNote, setFsmNote] = useState<string | null>(null);
-  const [cutoffHz, setCutoffHz] = useState(5000);
-  const [sensitivity, setSensitivity] = useState(0.5);
   const audioReadyRef = useRef(false);
-  // Microphones calibrated this session (device id, '' for the
-  // default). Monitoring requires the selected microphone to be in
-  // this set: the student calibrates with their own clicker in their
-  // own room before the first Start Monitoring, and can re-run the
-  // calibration at any time.
-  const calibratedMicsRef = useRef<Set<string>>(new Set());
-  const [calibratedMicIds, setCalibratedMicIds] = useState<string[]>([]);
-  // The applied calibration's template, and whether it carries the
-  // measured click decay. Monitoring's guarded span boundaries need
-  // the decay; a template without one (built before decay was
-  // measured) does not satisfy the gate — the student recalibrates.
-  const appliedTemplateRef = useRef<ClickTemplate | null>(null);
-  const [templateDecayOk, setTemplateDecayOk] = useState(false);
 
-  // ----- Monitoring (the one recording workflow) -----
-  // Start Monitoring (at the laptop) starts the click detector
-  // listening; each click then toggles recording <-> paused, and
-  // only the recorded spans are kept, joined into one take at Stop
-  // Monitoring. The MonitorSession (combined/monitoring.ts) owns the
-  // phase, the cooldown gate and the span list; the refs below hold
-  // the session and the take it is recording into.
-  const monitorRef = useRef<MonitorSession | null>(null);
-  const [monitorPhase, setMonitorPhase] = useState<MonitorPhase>('idle');
-  const monitorPhaseRef = useRef<MonitorPhase>('idle');
+  // ----- Manual recording (the one recording workflow) -----
+  // Start Recording (at the laptop) starts the recorder at once;
+  // Pause/Resume and Stop are manual controls in the Recording
+  // panel (the space bar mirrors Pause/Resume). The refs below hold
+  // the phase and the take being recorded.
+  const [recordPhase, setRecordPhase] = useState<RecordingPhase>('idle');
+  const recordPhaseRef = useRef<RecordingPhase>('idle');
   const [elapsedMs, setElapsedMs] = useState(0);
-  const monitorTakeRef = useRef<{
+  const recordingTakeRef = useRef<{
     id: string;
     base: string;
     intermediateFile: string;
@@ -260,7 +218,6 @@ function DesktopStudio() {
   const editorSeededIdsRef = useRef<Set<string>>(new Set());
 
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
-  const [calibModalOpen, setCalibModalOpen] = useState(false);
   const [phoneStatus, setPhoneStatus] = useState('Not connected');
   const [peerUrl, setPeerUrl] = useState<string | null>(null);
   const peerStartedRef = useRef(false);
@@ -289,7 +246,6 @@ function DesktopStudio() {
           showSubStream(stream);
         }
         if (stream) {
-          audioRef.current?.setPhoneAudioStream(stream);
           setPhoneStatus('Connected');
           // Pairing succeeded: close the pairing modal immediately and
           // return to the main studio view (Phone source stays toggled on).
@@ -474,7 +430,7 @@ function DesktopStudio() {
   );
 
   const handleResolutionChange = useCallback((preset: ResolutionPreset) => {
-    if (monitorRef.current) return;
+    if (recordPhaseRef.current !== 'idle') return;
     setResolution(preset);
     resolutionRef.current = preset;
     compositorRef.current?.setResolution(preset);
@@ -673,7 +629,7 @@ function DesktopStudio() {
       });
   }, [getHost]);
 
-  // ----- Clicker handlers -----
+  // ----- Audio handlers -----
   const handleMicChange = useCallback(
     async (deviceId: string) => {
       setMicDeviceId(deviceId);
@@ -695,23 +651,10 @@ function DesktopStudio() {
     [getAudio, ensureAudio],
   );
 
-  const handleCooldownChange = useCallback((ms: number) => {
-    setCooldownMs(ms);
-    cooldownMsRef.current = ms;
-  }, []);
-
   const handleChimeChange = useCallback((enabled: boolean) => {
     setChimeEnabled(enabled);
     chimeRef.current = enabled;
   }, []);
-
-  const handlePhoneMixChange = useCallback(
-    (enabled: boolean) => {
-      setPhoneMixEnabled(enabled);
-      getAudio().setPhoneAudioMixEnabled(enabled);
-    },
-    [getAudio],
-  );
 
   // The one active-time clock for the whole studio: the
   // RecorderEngine excludes paused intervals, so the REC timer, the
@@ -756,17 +699,6 @@ function DesktopStudio() {
   const mediabunnyClose: CloseFn = useCallback(async (bytes, expectedDurationSec, takeId) => {
     const blob = new Blob([bytes as BlobPart], { type: 'video/webm' });
     const result = await closeIntermediateToMp4(blob, expectedDurationSec, takeId);
-    return {
-      mp4Bytes: new Uint8Array(await result.mp4.arrayBuffer()),
-      durationSec: result.durationSec,
-      verified: result.verified,
-      problems: result.problems,
-    };
-  }, []);
-
-  const mediabunnyRangesClose: RangesCloseFn = useCallback(async (bytes, ranges, takeId) => {
-    const blob = new Blob([bytes as BlobPart], { type: 'video/webm' });
-    const result = await closeIntermediateRangesToMp4(blob, ranges, takeId);
     return {
       mp4Bytes: new Uint8Array(await result.mp4.arrayBuffer()),
       durationSec: result.durationSec,
@@ -1308,21 +1240,21 @@ function DesktopStudio() {
     return new MediaStream(tracks);
   }, []);
 
-  const setMonitorPhaseBoth = useCallback((phase: MonitorPhase) => {
-    monitorPhaseRef.current = phase;
-    setMonitorPhase(phase);
+  const setRecordPhaseBoth = useCallback((phase: RecordingPhase) => {
+    recordPhaseRef.current = phase;
+    setRecordPhase(phase);
   }, []);
 
   /**
-   * Starts the recorder for a monitored take: the stream is built
-   * after the audio engine is running (a video-only recording is
-   * refused, as before), the recorder writes the take's crash-safe
-   * intermediate, and the take is registered in project.json at
-   * once — a take the app knows about from its first second can
-   * never be orphaned (the S9 guarantee).
+   * Starts the recorder for a take: the stream is built after the
+   * audio engine is running (a video-only recording is refused, as
+   * before), the recorder writes the take's crash-safe intermediate,
+   * and the take is registered in project.json at once — a take the
+   * app knows about from its first second can never be orphaned
+   * (the S9 guarantee).
    */
-  const beginMonitoredRecording = useCallback(async (): Promise<boolean> => {
-    const take = monitorTakeRef.current;
+  const beginRecording = useCallback(async (): Promise<boolean> => {
+    const take = recordingTakeRef.current;
     if (!take) return false;
     const mime = negotiateWebmRecorderMime();
     const stream = await buildStreamAfterAudioInit({
@@ -1343,7 +1275,7 @@ function DesktopStudio() {
         setRecordError(
           `Recording stopped: writing to the recordings folder failed (${errorMessage(err, 'unknown error')}). Check the folder, the disk space, and that the drive or folder is still connected, then record the section again.`,
         );
-        void stopMonitoringRef.current();
+        void stopRecordingRef.current();
       },
     });
     const store = projectStore();
@@ -1361,14 +1293,13 @@ function DesktopStudio() {
   }, [buildRecordingStream, ensureAudio, micDeviceId, ensureProject, projectStore]);
 
   /**
-   * Start Monitoring, pressed at the laptop: the folder gate and a
-   * microphone the student has calibrated (with their own clicker,
-   * in their own room) are required. The take's counter number is
-   * allocated and saved before listening starts, so the number is
-   * never reused — not after a deletion, and not after a crash.
+   * Start Recording, pressed at the laptop: the folder gate is the
+   * only requirement. The take's counter number is allocated and
+   * saved before recording starts, so the number is never reused —
+   * not after a deletion, and not after a crash.
    */
-  const startMonitoring = useCallback(async () => {
-    if (monitorRef.current) return;
+  const startRecording = useCallback(async () => {
+    if (recordPhaseRef.current !== 'idle') return;
     setRecordError(null);
     const sink = sinkRef.current;
     const gate = assessFolderGate({
@@ -1383,18 +1314,6 @@ function DesktopStudio() {
       setRecordError(gate.message);
       return;
     }
-    if (!calibratedMicsRef.current.has(micDeviceId)) {
-      setRecordError(
-        'Calibrate your clicker first: in the Audio Clicker panel, press \u201CCalibrate clicker\u201D \u2014 click once each time ClickRec asks, then read the passage on the screen aloud. The detector learns your clicker\u2019s level, spectrum and shape in your room, measures how long the click rings, and checks that your voice cannot imitate it.',
-      );
-      return;
-    }
-    if (!templateHasDecay(appliedTemplateRef.current)) {
-      setRecordError(
-        'This calibration predates echo measurement, so ClickRec does not know how long your click rings in this room. Calibrate again \u2014 click once each time ClickRec asks \u2014 so the click and its echo can be kept out of your recording.',
-      );
-      return;
-    }
     try {
       if (projectRef.current) {
         const diffs = checkFormatLock(projectRef.current, currentProjectFormat());
@@ -1407,14 +1326,14 @@ function DesktopStudio() {
       const ok = await ensureAudio(micDeviceId || undefined);
       if (!ok) {
         setRecordError(
-          'Monitoring not started: the microphone could not be opened. See the microphone error above.',
+          'Recording not started: the microphone could not be opened. See the microphone error above.',
         );
         return;
       }
       const store = projectStore();
       const manifest0 = await ensureProject();
       if (!store || !manifest0) {
-        setRecordError('Monitoring not started: no homework folder is open.');
+        setRecordError('Recording not started: no homework folder is open.');
         return;
       }
       const allocated = allocateTakeNumber(manifest0);
@@ -1425,111 +1344,59 @@ function DesktopStudio() {
         allocated.number,
       );
       lastTakeNumberRef.current = allocated.number;
-      monitorTakeRef.current = {
+      recordingTakeRef.current = {
         id: newStableId('take'),
         base,
         intermediateFile: intermediateNameForBase(base),
         closedFile: closedNameForBase(base),
         registered: false,
       };
-      const session = new MonitorSession(cooldownMsRef.current, {
-        preGuardMs: CLICK_PRE_GUARD_MS,
-        decayMs: appliedTemplateRef.current?.decayMs ?? FALLBACK_CLICK_DECAY_MS,
-      });
-      session.start();
-      monitorRef.current = session;
-      setElapsedMs(0);
-      setMonitorPhaseBoth('listening');
-      setFsmNote('Monitoring: click your clicker to start recording.');
-      await wakeLockRef.current?.acquire();
-    } catch (err) {
-      setRecordError(`Monitoring failed to start: ${errorMessage(err, 'unknown error')}`);
-    }
-  }, [ensureAudio, micDeviceId, currentProjectFormat, ensureProject, projectStore, setMonitorPhaseBoth]);
-
-  /**
-   * One toggle act — a detected click, the on-screen mirror button,
-   * or the space bar. The MonitorSession decides (cooldown included)
-   * and this applies the recorder side effect: start on the first
-   * click, pause/resume after that. The chime is the state change
-   * made audible: the rising tone on starting, the falling tone on
-   * pausing. It sounds on every accepted toggle during monitoring,
-   * whether the Chime switch is on or not — a student who cannot
-   * see the screen must still hear the state change.
-   */
-  const monitorChainRef = useRef<Promise<void>>(Promise.resolve());
-  const handleMonitorToggle = useCallback(
-    (clickAgeMs: number | null) => {
-      const session = monitorRef.current;
-      if (!session || session.getPhase() === 'idle') return;
-      const recorder = recorderRef.current;
-      const activeNowMs = recorder?.isRecording() ? activeElapsedNow() : 0;
-      const outcome = session.toggle(Date.now(), activeNowMs, clickAgeMs);
-      if (!outcome.accepted) {
-        if (outcome.reason === 'cooldown') setFsmNote('Click ignored (cooldown).');
+      const started = await beginRecording();
+      if (!started) {
+        recordingTakeRef.current = null;
         return;
       }
-      const phase = outcome.phase;
-      setMonitorPhaseBoth(phase);
-      if (audioReadyRef.current) {
-        audioRef.current?.playChime(phase === 'recording' ? 'start' : 'stop');
-      }
-      monitorChainRef.current = monitorChainRef.current.then(async () => {
-        const rec = recorderRef.current;
-        if (!rec) return;
-        try {
-          if (phase === 'recording' && !rec.isRecording()) {
-            const started = await beginMonitoredRecording();
-            if (!started) {
-              // No recorder could be started: end the session
-              // rather than pretend to record.
-              monitorRef.current = null;
-              monitorTakeRef.current = null;
-              session.reset();
-              setMonitorPhaseBoth('idle');
-            }
-          } else if (phase === 'paused' && rec.isRecording() && !rec.isPaused()) {
-            rec.pauseRecording();
-            setElapsedMs(rec.getActiveElapsedMs());
-          } else if (phase === 'recording' && rec.isRecording() && rec.isPaused()) {
-            rec.resumeRecording();
-          }
-        } catch (err) {
-          setRecordError(`The clicker toggle failed: ${errorMessage(err, 'unknown error')}`);
-        }
-      });
-    },
-    [activeElapsedNow, beginMonitoredRecording, setMonitorPhaseBoth],
-  );
-  const handleMonitorToggleRef = useRef(handleMonitorToggle);
-  handleMonitorToggleRef.current = handleMonitorToggle;
+      setElapsedMs(0);
+      setRecordPhaseBoth('recording');
+      if (chimeRef.current) audioRef.current?.playChime('start');
+      await wakeLockRef.current?.acquire();
+    } catch (err) {
+      recordingTakeRef.current = null;
+      setRecordPhaseBoth('idle');
+      setRecordError(`Recording failed to start: ${errorMessage(err, 'unknown error')}`);
+    }
+  }, [ensureAudio, micDeviceId, currentProjectFormat, ensureProject, projectStore, setRecordPhaseBoth, beginRecording]);
+
+  /** Pause while recording, resume while paused — manual controls only. */
+  const pauseResumeRecording = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+    if (recordPhaseRef.current === 'recording' && recorder.isRecording() && !recorder.isPaused()) {
+      recorder.pauseRecording();
+      setElapsedMs(recorder.getActiveElapsedMs());
+      setRecordPhaseBoth('paused');
+      if (chimeRef.current) audioRef.current?.playChime('stop');
+    } else if (recordPhaseRef.current === 'paused' && recorder.isRecording() && recorder.isPaused()) {
+      recorder.resumeRecording();
+      setRecordPhaseBoth('recording');
+      if (chimeRef.current) audioRef.current?.playChime('start');
+    }
+  }, [setRecordPhaseBoth]);
+  const pauseResumeRef = useRef(pauseResumeRecording);
+  pauseResumeRef.current = pauseResumeRecording;
 
   /**
-   * Stop Monitoring, pressed at the laptop: the session ends and
-   * its kept spans are closed to ONE MP4 take — the whole-file close
-   * when nothing was ever paused out, the ranges close otherwise.
-   * A session in which no click was ever heard saves nothing and
-   * says so.
+   * Stop Recording, pressed at the laptop: the recorded take is
+   * closed to ONE MP4 take with the whole-file close.
    */
-  const stopMonitoring = useCallback(async () => {
-    const session = monitorRef.current;
-    if (!session) return;
-    const take = monitorTakeRef.current;
-    session.finish(activeElapsedNow());
-    const keepRanges = session.keepRanges();
-    const hadMedia = session.hasMedia();
-    monitorRef.current = null;
-    monitorTakeRef.current = null;
-    setMonitorPhaseBoth('idle');
+  const stopRecording = useCallback(async () => {
+    if (recordPhaseRef.current === 'idle') return;
+    const take = recordingTakeRef.current;
+    recordingTakeRef.current = null;
+    setRecordPhaseBoth('idle');
     setElapsedMs(0);
-    setFsmNote(null);
     await wakeLockRef.current?.release();
-    if (!hadMedia || !take) {
-      setProjectNotice(
-        'Monitoring stopped. No click was heard, so nothing was recorded. Next time, click your clicker once to start recording and again to pause.',
-      );
-      return;
-    }
+    if (!take) return;
     try {
       const recorder = recorderRef.current;
       const result =
@@ -1551,29 +1418,16 @@ function DesktopStudio() {
       projectRef.current = manifest;
       await saveProject(store, manifest);
       const durationSec = durationMs / 1000;
-      const wholeFile =
-        keepRanges.length === 1 &&
-        keepRanges[0].startSec <= 0.001 &&
-        keepRanges[0].endSec >= durationSec - 0.05;
-      const closed = wholeFile
-        ? await closeTakeInStore(store, manifest, take.id, mediabunnyClose)
-        : await closeTakeWithRangesInStore(
-            store,
-            manifest,
-            take.id,
-            keepRanges,
-            mediabunnyRangesClose,
-          );
+      const closed = await closeTakeInStore(store, manifest, take.id, mediabunnyClose);
       projectRef.current = closed.manifest;
       if (closed.outcome.closed) {
+        if (chimeRef.current) audioRef.current?.playChime('stop');
         const closedTake = closed.manifest.takes.find((t) => t.id === take.id);
         const companion = buildClickCutProjectJson({
           filename: take.closedFile,
           fileSize: closedTake?.sizeBytes ?? 0,
           durationSec: closedTake?.durationSec ?? durationSec,
           markers: [],
-          hpfCutoffHz: cutoffHz,
-          sensitivity,
         });
         void sinkRef.current
           ?.writeSmallTextFile(
@@ -1609,29 +1463,25 @@ function DesktopStudio() {
     }
   }, [
     activeElapsedNow,
-    cutoffHz,
-    sensitivity,
     projectStore,
     ensureProject,
     mediabunnyClose,
-    mediabunnyRangesClose,
     buildPanelTakes,
     applyPanelTakes,
-    setMonitorPhaseBoth,
+    setRecordPhaseBoth,
   ]);
-  const stopMonitoringRef = useRef(stopMonitoring);
-  stopMonitoringRef.current = stopMonitoring;
+  const stopRecordingRef = useRef(stopRecording);
+  stopRecordingRef.current = stopRecording;
 
   const runRecoveryScanRef = useRef(runRecoveryScan);
   runRecoveryScanRef.current = runRecoveryScan;
 
-  // Space bar is the clicker's mirror: while monitoring it toggles
-  // recording <-> paused through the same state machine as a click.
+  // Space bar mirrors the Pause/Resume button while recording.
   // Guards: never hijack Space from form fields (typing a space) or
   // from a focused button (Space would click it, causing a double
-  // action); never active outside a monitoring session, and never
-  // while the Edit & Export panel is open (Space is the editor's
-  // play/pause there).
+  // action); never active outside a recording, and never while the
+  // Edit & Export panel is open (Space is the editor's play/pause
+  // there).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
@@ -1649,60 +1499,35 @@ function DesktopStudio() {
         }
         if (tag === 'BUTTON' || target.closest?.('button')) return;
       }
-      if (!monitorRef.current || monitorRef.current.getPhase() === 'idle') return;
+      if (recordPhaseRef.current === 'idle') return;
       if (activePanelRef.current !== 'record') return;
       event.preventDefault();
-      handleMonitorToggleRef.current(null);
+      pauseResumeRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // ----- Clicker wiring: telemetry + the monitoring toggle -----
-  useEffect(() => {
-    const audio = getAudio();
-    const offTelemetry = audio.onTelemetry((t) => setTelemetry(t));
-    const offClick = audio.onClick((detection) => {
-      const session = monitorRef.current;
-      if (!session || session.getPhase() === 'idle') return;
-      // The detection's age: how long before delivery its onset
-      // occurred, both on the audio context's clock. The session
-      // discards a guarded interval around the onset (the age, a
-      // pre-guard, and the calibrated decay after it), so neither
-      // the click nor its echo is in the kept recording.
-      const ctxNow = audio.getContextTimeSec();
-      const ageMs =
-        ctxNow !== null
-          ? Math.min(500, Math.max(0, (ctxNow - detection.timeSec) * 1000))
-          : 0;
-      handleMonitorToggleRef.current(ageMs);
-    });
-    return () => {
-      offTelemetry();
-      offClick();
-    };
-  }, [getAudio]);
-
   // ----- Recorded-time clock (pauses excluded by the engine) -----
   useEffect(() => {
-    if (monitorPhase !== 'recording') return;
+    if (recordPhase !== 'recording') return;
     const interval = window.setInterval(() => {
       setElapsedMs(activeElapsedNow());
     }, 200);
     return () => window.clearInterval(interval);
-  }, [monitorPhase, activeElapsedNow]);
+  }, [recordPhase, activeElapsedNow]);
 
-  // ----- Phone status sync (on change + 1 Hz heartbeat while monitoring) -----
+  // ----- Phone status sync (on change + 1 Hz heartbeat while recording) -----
   useEffect(() => {
     const send = () => {
       const host = hostRef.current;
       if (!host) return;
-      const phase = monitorPhaseRef.current;
+      const phase = recordPhaseRef.current;
       const packet: PhoneStatusPacket = {
         type: 'status',
         recording: phase === 'recording' || phase === 'paused',
         armed: phase !== 'idle',
-        mode: 'monitoring',
+        mode: 'manual',
         elapsedMs: phase === 'idle' ? 0 : activeElapsedNow(),
         clipNumber: Math.max(1, lastTakeNumberRef.current),
         markerCount: 0,
@@ -1711,10 +1536,10 @@ function DesktopStudio() {
       host.sendStatus(packet);
     };
     send();
-    if (monitorPhase === 'idle') return;
+    if (recordPhase === 'idle') return;
     const interval = window.setInterval(send, 1000);
     return () => window.clearInterval(interval);
-  }, [monitorPhase, activeElapsedNow]);
+  }, [recordPhase, activeElapsedNow]);
 
   // ----- Storage -----
   // Restore the recordings folder chosen in a previous session (persisted in
@@ -1828,96 +1653,6 @@ function DesktopStudio() {
   }, [markFolderSelected]);
 
 
-  // ----- Calibration -----
-  // Two-step template calibration. Step 1 is prompted: ClickRec
-  // asks for one click at a time and records each in isolation,
-  // following its energy until the room settles, so the template
-  // carries both the click's features (level window, spectrum,
-  // transient shape) and its measured decay in this room. Step 2
-  // records the student's speech reading a passage aloud. The
-  // calibration is accepted only when the speech sample provably
-  // cannot match the template.
-  const handleCalibrationCaptureClick =
-    useCallback(async (): Promise<CalibrationPcmCapture> => {
-      const ok = await ensureAudio(micDeviceId || undefined);
-      if (!ok) throw new Error('Microphone is not available for calibration.');
-      return getAudio().captureCalibrationPcm(2500);
-    }, [ensureAudio, getAudio, micDeviceId]);
-
-  /** Did this capture hear a click? (Prompt feedback in the modal.) */
-  // Prompt probe: did that capture contain a CLICK? The shape gate
-  // is the calibration's own (analysePromptCapture): a sustained
-  // sound — a rustle, a cough, speech — is not a click, so the
-  // modal re-prompts instead of storing it as the prompted click.
-  // (The full template analysis, with the consistency cluster,
-  // runs later over all five stored captures.)
-  const handleCalibrationProbeClick = useCallback(
-    (capture: CalibrationPcmCapture): boolean =>
-      analysePromptCapture(capture).heard,
-    [],
-  );
-
-  const handleCalibrationCaptureSpeech =
-    useCallback(async (): Promise<CalibrationPcmCapture> => {
-      const ok = await ensureAudio(micDeviceId || undefined);
-      if (!ok) throw new Error('Microphone is not available for calibration.');
-      return getAudio().captureCalibrationPcm(18000);
-    }, [ensureAudio, getAudio, micDeviceId]);
-
-  const handleCalibrationAnalyze = useCallback(
-    (
-      clicks: CalibrationPcmCapture[],
-      speech: CalibrationPcmCapture,
-    ): CalibrationOutcome => {
-      // The cutoff/sensitivity recommendation runs over all the
-      // click captures joined (its sweep only needs click energy
-      // against room background).
-      const total = clicks.reduce((n, c) => n + c.pcm.length, 0);
-      const joined = new Float32Array(total);
-      let offset = 0;
-      for (const c of clicks) {
-        joined.set(c.pcm, offset);
-        offset += c.pcm.length;
-      }
-      const result = calibrateFromPcm(
-        joined,
-        clicks[0]?.sampleRate ?? speech.sampleRate,
-      );
-      const built = buildClickTemplate(clicks, speech.pcm);
-      return {
-        result,
-        template: built.template,
-        separationOk: built.separationOk,
-        separationMessage: built.separationMessage,
-        clickCount: built.template?.clickCount ?? built.clickFeatures.length,
-      };
-    },
-    [],
-  );
-
-  const handleCalibrationApply = useCallback(
-    (outcome: CalibrationOutcome) => {
-      const result = outcome.result;
-      setCutoffHz(result.recommendedCutoffHz);
-      setSensitivity(result.recommendedSensitivity);
-      getAudio().updateDetectorConfig({
-        cutoffHz: result.recommendedCutoffHz,
-        sensitivity: result.recommendedSensitivity,
-        baselineRms: result.baselineRms,
-        template: outcome.template,
-      });
-      appliedTemplateRef.current = outcome.template;
-      setTemplateDecayOk(templateHasDecay(outcome.template));
-      // Applying an accepted calibration is what makes the selected
-      // microphone calibrated for this session (the monitoring gate).
-      // The modal only offers Apply when the separation check passed,
-      // so a template speech can trip is never stored.
-      calibratedMicsRef.current.add(micDeviceId);
-      setCalibratedMicIds([...calibratedMicsRef.current]);
-    },
-    [getAudio, micDeviceId],
-  );
-
   const duplicateWarning =
     sourceKind === 'local' &&
     secondDeviceId !== '' &&
@@ -1954,18 +1689,12 @@ function DesktopStudio() {
     folderSelectedThisSession: folderSelected,
     projectOpen: projectSummary !== null,
   });
-  // Start Monitoring's block state: the folder gate first, then the
-  // calibration requirement — the same checks startMonitoring
-  // enforces, shown beside the disabled button without clicking.
-  const monitorBlockReason =
-    monitorPhase !== 'idle'
-      ? null
-      : (startRecordingBlockReason(startGate) ??
-        (!calibratedMicIds.includes(micDeviceId)
-          ? 'Calibrate your clicker before monitoring: press \u201CCalibrate clicker\u201D in the Audio Clicker panel \u2014 click once each time ClickRec asks, then read the passage on the screen aloud, so the detector can tell your clicker from your voice and measure how long the click rings.'
-          : !templateDecayOk
-            ? 'Calibrate your clicker before monitoring: this calibration predates echo measurement. Calibrate again so ClickRec can measure how long your click rings in this room.'
-            : null));
+  // Start Recording's block state, from the same folder gate that
+  // startRecording enforces: when recording is blocked, the button
+  // is disabled and this reason stands beside it, visible without
+  // clicking anything.
+  const recordBlockReason =
+    recordPhase !== 'idle' ? null : startRecordingBlockReason(startGate);
   const defaultExportName = nextExportName(
     existingExportNames,
     projectSummary ? `${projectSummary.folderName} \u2014 Finished video` : 'Finished video',
@@ -2071,21 +1800,13 @@ function DesktopStudio() {
             iriunCamera={iriunCamera}
             onRecheckDevices={handleRecheckDevices}
           />
-          <ClickerPanel
+          <AudioPanel
             microphones={microphones}
             micDeviceId={micDeviceId}
             onMicDeviceChange={(id) => void handleMicChange(id)}
-            telemetry={telemetry}
-            cooldownMs={cooldownMs}
-            onCooldownChange={handleCooldownChange}
             chimeEnabled={chimeEnabled}
             onChimeChange={handleChimeChange}
-            phoneMixEnabled={phoneMixEnabled}
-            onPhoneMixChange={handlePhoneMixChange}
-            onCalibrate={() => setCalibModalOpen(true)}
-            calibrated={calibratedMicIds.includes(micDeviceId)}
             audioError={audioError}
-            fsmNote={fsmNote}
           />
         </div>
 
@@ -2094,10 +1815,10 @@ function DesktopStudio() {
           <RecordingPanel
             resolution={resolution}
             onResolutionChange={handleResolutionChange}
-            monitorPhase={monitorPhase}
-            onStartMonitoring={() => void startMonitoring()}
-            onStopMonitoring={() => void stopMonitoring()}
-            onMirrorToggle={() => handleMonitorToggleRef.current(null)}
+            recordingPhase={recordPhase}
+            onStartRecording={() => void startRecording()}
+            onStopRecording={() => void stopRecording()}
+            onPauseResume={() => pauseResumeRef.current()}
             elapsedMs={elapsedMs}
             storageTier={storageTier}
             directoryName={directoryName}
@@ -2108,7 +1829,7 @@ function DesktopStudio() {
               void handlePickFolder(folderPermissionPending ? 'reconnect' : 'choose')
             }
             recordError={recordError}
-            monitorBlockReason={monitorBlockReason}
+            recordBlockReason={recordBlockReason}
           />
         </div>
       </div>
@@ -2215,7 +1936,7 @@ function DesktopStudio() {
         </section>
       ) : null}
 
-      <ClassroomFeedbackHud phase={monitorPhase} elapsedMs={elapsedMs} />
+      <ClassroomFeedbackHud phase={recordPhase} elapsedMs={elapsedMs} />
 
       <PhoneConnectModal
         open={phoneModalOpen}
@@ -2223,16 +1944,6 @@ function DesktopStudio() {
         peerUrl={peerUrl}
         peerStatus={phoneStatus}
         onStartPeerJs={handleStartPeerJs}
-      />
-
-      <CalibrationModal
-        open={calibModalOpen}
-        onClose={() => setCalibModalOpen(false)}
-        onCaptureClick={handleCalibrationCaptureClick}
-        onProbeClick={handleCalibrationProbeClick}
-        onCaptureSpeech={handleCalibrationCaptureSpeech}
-        onAnalyze={handleCalibrationAnalyze}
-        onApply={handleCalibrationApply}
       />
 
       <video ref={mainVideoRef} autoPlay playsInline muted style={hiddenVideoStyle} aria-hidden="true" />

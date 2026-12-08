@@ -22,7 +22,7 @@ export const DEFAULT_PIP_RECT: NormalizedRect = {
 
 export const DEFAULT_PIP_LAYOUT: PipLayoutState = {
   preset: 'bottom-right',
-  freeformEnabled: false,
+  freeformEnabled: true,
   freeformRect: { ...DEFAULT_PIP_RECT },
 };
 

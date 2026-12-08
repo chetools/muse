@@ -1,7 +1,7 @@
 /**
  * The standing guidance shown in the "Your recordings for this homework"
  * panel: how the homework folder works, how to move it to another
- * computer, and what clicker markers do. Kept as its own component so the
+ * computer, and what markers do. Kept as its own component so the
  * rendered text can be tested directly (see homeworkGuidance.test.ts).
  * Every character here is written as the character itself: an escape
  * sequence typed into JSX text is shown to the student literally.
@@ -32,12 +32,10 @@ export default function HomeworkGuidance() {
         number; the earlier finished video is kept.
       </p>
       <p className="text-sm opacity-80">
-        While you record, the app listens for the clicker and places a marker at each
-        click.
-        In the editor, each of those markers cuts out 1 second before the click and 1
-        second after it, 2 seconds in total, so
-        the click does not appear in your finished video; deleting a marker in the editor
-        puts that part back, click and all.
+        Markers are placed by you, in the editor: move to a point in a recording and
+        add a marker there. Each marker splits the recording at that point. You then
+        choose which of the pieces stay in your finished video — nothing is cut out
+        automatically, and deleting a marker joins its pieces back together.
       </p>
     </>
   );

@@ -32,7 +32,7 @@ describe('pipLayout defaults & constants', () => {
   it('defines expected storage key and bottom-right 1/3 PiP default', () => {
     expect(PIP_LAYOUT_STORAGE_KEY).toBe('clickrec:pip-layout:v1');
     expect(DEFAULT_PIP_LAYOUT.preset).toBe('bottom-right');
-    expect(DEFAULT_PIP_LAYOUT.freeformEnabled).toBe(false);
+    expect(DEFAULT_PIP_LAYOUT.freeformEnabled).toBe(true);
     expect(DEFAULT_PIP_RECT.w).toBeCloseTo(1 / 3, 6);
     expect(DEFAULT_PIP_RECT.h).toBeCloseTo(1 / 3, 6);
     expect(DEFAULT_PIP_RECT.x).toBeGreaterThan(0.6);

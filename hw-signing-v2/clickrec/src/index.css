@@ -218,7 +218,7 @@ input[type="range"].studio-range:focus-visible {
   outline-offset: 3px;
 }
 
-/* Native <progress> styling for calibration & meter bars */
+/* Native <progress> styling for meter bars */
 progress.studio-progress {
   appearance: none;
   height: 6px;

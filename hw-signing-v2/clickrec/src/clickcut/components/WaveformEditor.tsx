@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Crosshair,
+  ChevronLeft,
+  ChevronRight,
   Plus,
-  RotateCcw,
   Trash2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { computeKeptIntervals, formatTimecode } from '../core/timeline';
-import { WAVEFORM_PEAKS_PER_SEC } from '../dsp/clickerDetector';
+import { WAVEFORM_PEAKS_PER_SEC } from '../dsp/waveformPeaks';
 import { Marker, ProjectSettings, Take } from '../types/project';
 
 interface WaveformEditorProps {
@@ -22,10 +22,7 @@ interface WaveformEditorProps {
   onAddMarker: (takeId: string, timeSec: number) => void;
   onMoveMarker: (takeId: string, markerId: string, timeSec: number) => void;
   onDeleteMarker: (takeId: string, markerId: string) => void;
-  onResetAutoMarkers: (takeId: string) => void;
   onToggleSegment: (takeId: string, segmentId: string) => void;
-  onChangeSensitivity: (takeId: string, sensitivity: number) => void;
-  onCalibrateSlice: (take: Take, startSec: number, endSec: number) => void;
 }
 
 function chooseTickStep(visibleSec: number): number {
@@ -48,10 +45,7 @@ export function WaveformEditor({
   onAddMarker,
   onMoveMarker,
   onDeleteMarker,
-  onResetAutoMarkers,
   onToggleSegment,
-  onChangeSensitivity,
-  onCalibrateSlice,
 }: WaveformEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -59,14 +53,11 @@ export function WaveformEditor({
   const [canvasWidth, setCanvasWidth] = useState(800);
   const [zoom, setZoom] = useState(1);
   const [viewStart, setViewStart] = useState(0);
-  const [sampleMode, setSampleMode] = useState(false);
-  const [sampleDrag, setSampleDrag] = useState<{ startSec: number; endSec: number } | null>(null);
 
   const dragStateRef = useRef<
     | { kind: 'none' }
     | { kind: 'scrub' }
     | { kind: 'marker'; markerId: string }
-    | { kind: 'sample'; anchorSec: number }
   >({ kind: 'none' });
 
   const duration = take?.duration ?? 0;
@@ -79,8 +70,6 @@ export function WaveformEditor({
   useEffect(() => {
     setZoom(1);
     setViewStart(0);
-    setSampleMode(false);
-    setSampleDrag(null);
   }, [take?.id]);
 
   // Keep playhead in view during playback when zoomed in
@@ -168,7 +157,7 @@ export function WaveformEditor({
     if (!take || duration <= 0) {
       ctx.fillStyle = '#6e7b8e';
       ctx.font = '500 12px system-ui, -apple-system, sans-serif';
-      ctx.fillText('Select or drop an OBS take to inspect its clicker waveform', 16, midY + 4);
+      ctx.fillText('Select or drop an OBS take to inspect its waveform', 16, midY + 4);
       return;
     }
 
@@ -199,39 +188,6 @@ export function WaveformEditor({
       } else {
         ctx.fillStyle = 'rgba(20, 184, 166, 0.06)';
         ctx.fillRect(x1, bodyTop, w, bodyH);
-      }
-    }
-
-    // 2. Highlight click padding shave margins inside kept segments
-    for (let i = 0; i < take.segments.length; i++) {
-      const seg = take.segments[i];
-      if (seg.excluded) continue;
-      const keptMatch = keptIntervals.find((iv) => iv.segmentId === seg.id);
-      if (!keptMatch) {
-        // Entire kept segment shaved by padding
-        const sx1 = Math.max(0, timeToX(seg.start));
-        const sx2 = Math.min(canvasWidth, timeToX(seg.end));
-        if (sx2 > sx1) {
-          ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
-          ctx.fillRect(sx1, bodyTop, sx2 - sx1, bodyH);
-        }
-        continue;
-      }
-      if (keptMatch.start > seg.start + 0.001) {
-        const px1 = Math.max(0, timeToX(seg.start));
-        const px2 = Math.min(canvasWidth, timeToX(keptMatch.start));
-        if (px2 > px1) {
-          ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
-          ctx.fillRect(px1, bodyTop, px2 - px1, bodyH);
-        }
-      }
-      if (keptMatch.end < seg.end - 0.001) {
-        const px1 = Math.max(0, timeToX(keptMatch.end));
-        const px2 = Math.min(canvasWidth, timeToX(seg.end));
-        if (px2 > px1) {
-          ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
-          ctx.fillRect(px1, bodyTop, px2 - px1, bodyH);
-        }
       }
     }
 
@@ -292,12 +248,12 @@ export function WaveformEditor({
       ctx.fillText(formatTimecode(t, tickStep < 1), x + 3, 14);
     }
 
-    // 5. Clicker Marker Pins
+    // 5. Marker Pins
     for (const marker of take.markers) {
       if (marker.time < clampedViewStart || marker.time > viewEnd) continue;
       const x = timeToX(marker.time);
       const isSelected = marker.id === selectedMarkerId;
-      const color = marker.source === 'manual' ? '#fef08a' : '#f59e0b';
+      const color = '#fef08a';
 
       ctx.strokeStyle = isSelected ? '#ffffff' : color;
       ctx.lineWidth = isSelected ? 2 : 1.5;
@@ -315,17 +271,6 @@ export function WaveformEditor({
       ctx.lineTo(x - 6, bodyTop + 8);
       ctx.closePath();
       ctx.fill();
-    }
-
-    // 6. Sample-a-Click Selection Highlight
-    if (sampleDrag) {
-      const sx1 = timeToX(Math.min(sampleDrag.startSec, sampleDrag.endSec));
-      const sx2 = timeToX(Math.max(sampleDrag.startSec, sampleDrag.endSec));
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
-      ctx.fillRect(sx1, bodyTop, Math.max(2, sx2 - sx1), bodyH);
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(sx1, bodyTop, Math.max(2, sx2 - sx1), bodyH);
     }
 
     // 7. Playhead
@@ -356,7 +301,6 @@ export function WaveformEditor({
     keptIntervals,
     selectedMarkerId,
     currentTime,
-    sampleDrag,
     timeToX,
   ]);
 
@@ -386,12 +330,6 @@ export function WaveformEditor({
     const t = xToTime(x);
     e.currentTarget.setPointerCapture(e.pointerId);
 
-    if (sampleMode) {
-      dragStateRef.current = { kind: 'sample', anchorSec: t };
-      setSampleDrag({ startSec: t, endSec: t });
-      return;
-    }
-
     const hit = findNearestMarker(x);
     if (hit) {
       onSelectMarker(hit.id);
@@ -415,31 +353,18 @@ export function WaveformEditor({
       onSeek(t);
     } else if (drag.kind === 'marker') {
       onMoveMarker(take.id, drag.markerId, t);
-    } else if (drag.kind === 'sample') {
-      setSampleDrag({ startSec: drag.anchorSec, endSec: t });
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const drag = dragStateRef.current;
     dragStateRef.current = { kind: 'none' };
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-
-    if (drag.kind === 'sample' && take && sampleDrag) {
-      const a = Math.min(sampleDrag.startSec, sampleDrag.endSec);
-      const b = Math.max(sampleDrag.startSec, sampleDrag.endSec);
-      const startSec = b - a < 0.08 ? Math.max(0, a - 0.15) : a;
-      const endSec = b - a < 0.08 ? Math.min(duration, a + 0.15) : Math.min(duration, a + Math.min(1.5, b - a));
-      setSampleDrag(null);
-      setSampleMode(false);
-      onCalibrateSlice(take, startSec, endSec);
-    }
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!take || duration <= 0 || sampleMode) return;
+    if (!take || duration <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const t = xToTime(e.clientX - rect.left);
     onAddMarker(take.id, t);
@@ -475,46 +400,37 @@ export function WaveformEditor({
     setViewStart(Math.max(0, Math.min(duration - nextVisible, anchor - nextVisible * 0.5)));
   };
 
+  const navigateMarker = (direction: -1 | 1) => {
+    if (!take || take.markers.length === 0) return;
+    const sorted = [...take.markers].sort((a, b) => a.time - b.time);
+    const currentIdx = sorted.findIndex((m) => m.id === selectedMarkerId);
+    let target: Marker;
+    if (currentIdx === -1) {
+      // No marker selected: go to the first marker after (or the last
+      // marker before) the playhead.
+      if (direction === 1) {
+        target = sorted.find((m) => m.time > currentTime) ?? sorted[sorted.length - 1];
+      } else {
+        target = [...sorted].reverse().find((m) => m.time < currentTime) ?? sorted[0];
+      }
+    } else {
+      const nextIdx = Math.max(0, Math.min(sorted.length - 1, currentIdx + direction));
+      target = sorted[nextIdx];
+    }
+    onSelectMarker(target.id);
+    onSeek(target.time);
+  };
+
   const selectedMarker = take?.markers.find((m) => m.id === selectedMarkerId) ?? null;
 
   return (
     <section
-      aria-label="Waveform and clicker marker editor"
+      aria-label="Waveform and marker editor"
       className="flex flex-col overflow-hidden rounded-xl border border-[#262c36] bg-[#12151a]"
     >
       {/* Editor Controls Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262c36] bg-[#151920] px-3.5 py-2">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="sensitivity-slider"
-              className="text-xs font-medium text-[#9aa7b8]"
-            >
-              Sensitivity
-            </label>
-            <input
-              id="sensitivity-slider"
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              disabled={!take || take.scanStatus !== 'ready'}
-              value={take?.sensitivity ?? 0.55}
-              onChange={(e) => take && onChangeSensitivity(take.id, Number(e.target.value))}
-              style={
-                {
-                  '--control-value': take?.sensitivity ?? 0.55,
-                  '--attr-min': 0,
-                  '--attr-max': 1,
-                } as React.CSSProperties
-              }
-              className="studio-range !w-28"
-            />
-            <span className="mono-num w-9 text-xs text-[#eef2f6]">
-              {Math.round((take?.sensitivity ?? 0.55) * 100)}%
-            </span>
-          </div>
-
           <div className="flex items-center gap-1 border-l border-[#262c36] pl-3">
             <button
               type="button"
@@ -574,31 +490,28 @@ export function WaveformEditor({
             </button>
           )}
 
-          <button
-            type="button"
-            disabled={!take || !take.envelope}
-            onClick={() => take && onResetAutoMarkers(take.id)}
-            title="Recompute automatic click markers and reset manual segment overrides"
-            className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#2d3542] bg-[#181c23] px-2.5 text-xs text-[#9aa7b8] hover:text-[#eef2f6] disabled:opacity-40"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset Auto</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!take || take.scanStatus !== 'ready'}
-            aria-pressed={sampleMode}
-            onClick={() => setSampleMode((s) => !s)}
-            className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors disabled:opacity-40 ${
-              sampleMode
-                ? 'border-[#f59e0b] bg-[#78350f]/50 text-[#fef3c7]'
-                : 'border-[#2d3542] bg-[#181c23] text-[#cbd5e1] hover:border-[#f59e0b]/60'
-            }`}
-          >
-            <Crosshair className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
-            <span>{sampleMode ? 'Drag over a click…' : 'Sample a Click'}</span>
-          </button>
+          {take && take.markers.length > 0 && (
+            <>
+              <button
+                type="button"
+                data-testid="prev-marker-btn"
+                onClick={() => navigateMarker(-1)}
+                className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#2d3542] bg-[#181c23] px-2.5 text-xs text-[#cbd5e1] hover:text-[#eef2f6]"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Prev Marker</span>
+              </button>
+              <button
+                type="button"
+                data-testid="next-marker-btn"
+                onClick={() => navigateMarker(1)}
+                className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#2d3542] bg-[#181c23] px-2.5 text-xs text-[#cbd5e1] hover:text-[#eef2f6]"
+              >
+                <span>Next Marker</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -615,12 +528,7 @@ export function WaveformEditor({
             const widthPct = rightPct - leftPct;
             if (widthPct <= 0.2) return null;
 
-            const label =
-              seg.role === 'bookend-start'
-                ? 'Start'
-                : seg.role === 'bookend-end'
-                  ? 'End'
-                  : 'Clip';
+            const label = 'Clip';
 
             return (
               <button
@@ -654,9 +562,7 @@ export function WaveformEditor({
           onPointerUp={handlePointerUp}
           onDoubleClick={handleDoubleClick}
           onWheel={handleWheel}
-          className={`block w-full touch-pan-y ${
-            sampleMode ? 'cursor-crosshair' : 'cursor-pointer'
-          }`}
+          className="block w-full touch-pan-y cursor-pointer"
         />
       </div>
 
@@ -672,8 +578,8 @@ export function WaveformEditor({
             Excluded
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#f59e0b]" aria-hidden="true" />
-            Click Marker / Shave Margin ({settings.paddingMode})
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#fef08a]" aria-hidden="true" />
+            Manual Marker
           </span>
           <span className="hidden text-[#6e7b8e] sm:inline">
             Double-click to place marker · Drag pin to adjust · {trimApplied ? 'Trimmed Preview ON' : 'Full Take View'}
