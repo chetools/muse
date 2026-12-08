@@ -27,11 +27,11 @@ import balance  # noqa: E402
 import runner  # noqa: E402
 import walkthrough  # noqa: E402
 
-PFD_SVG = "/home/hatch/workspace/your_files/pfd-examples/ammonia-pfd102-v3.svg"
+PFD_SVG = "/home/hatch/workspace/your_files/pfd-examples/ammonia-pfd102-v5.svg"
 DESIGN_MD = "/home/hatch/workspace/pfd-examples/DESIGN.md"
 KATEX_DIR = os.path.join(HERE, ".buildtools", "katex_pkg", "dist")
 PLOTLY_JS = os.path.join(HERE, ".buildtools", "plotly.min.js")
-VERSION = 8
+VERSION = 14
 OUT = os.path.join(HERE, "dist", f"ammonia-synthesis-plant-v{VERSION}.html")
 MOLAB_LINK = ("https://molab.marimo.io/github/chetools/muse/blob/gh-pages/"
               "ammonia-synthesis-plant/walkthrough_molab.py")
@@ -40,7 +40,9 @@ NOTEBOOK_FILE = "walkthrough_molab.py"
 
 EQUIPMENT = [
     ("C-201", "Natural gas compressor"), ("E-201", "Feed preheater"),
-    ("R-201", "Primary reformer"), ("C-202", "Air compressor"),
+    ("R-201", "Primary reformer"), ("C-202", "Air compressor, first stage"),
+    ("E-212", "Air intercooler, first"), ("C-206", "Air compressor, second stage"),
+    ("E-213", "Air intercooler, second"), ("C-207", "Air compressor, third stage"),
     ("R-202", "Secondary reformer"), ("E-202", "Waste-heat boiler"),
     ("R-203", "High-temperature shift converter"), ("E-203", "Shift intercooler"),
     ("R-204", "Low-temperature shift converter"), ("E-204", "Gas cooler"),
@@ -48,7 +50,8 @@ EQUIPMENT = [
     ("E-205", "Lean/rich solvent exchanger"), ("T-202", "Solvent regenerator"),
     ("E-206", "Regenerator condenser"), ("V-202", "Regenerator reflux drum"),
     ("E-207", "Regenerator reboiler"), ("P-201", "Lean solvent pump"),
-    ("R-205", "Methanator"), ("C-203", "Synthesis gas compressor, first stage"),
+    ("R-205", "Methanator"), ("E-211", "Methanator feed preheater"),
+    ("C-203", "Synthesis gas compressor, first stage"),
     ("E-208", "Compressor intercooler"), ("C-204", "Synthesis gas compressor, second stage"),
     ("E-209", "Synthesis feed preheater"), ("R-206", "Ammonia converter"),
     ("E-210", "Refrigeration cooler"), ("V-203", "Ammonia separator"),
@@ -59,7 +62,9 @@ SECTION_FOR_TAG = {
     "C-201": "Feed preparation and desulfurisation",
     "E-201": "Feed preparation and desulfurisation",
     "R-201": "Primary reformer",
-    "C-202": "Secondary reformer", "R-202": "Secondary reformer",
+    "C-202": "Secondary reformer", "E-212": "Secondary reformer",
+    "C-206": "Secondary reformer", "E-213": "Secondary reformer",
+    "C-207": "Secondary reformer", "R-202": "Secondary reformer",
     "E-202": "Waste-heat recovery",
     "R-203": "High-temperature shift converter",
     "E-203": "High-temperature shift converter",
@@ -69,7 +74,7 @@ SECTION_FOR_TAG = {
     "E-205": "Solvent regeneration", "T-202": "Solvent regeneration",
     "E-206": "Solvent regeneration", "V-202": "Solvent regeneration",
     "E-207": "Solvent regeneration", "P-201": "Solvent regeneration",
-    "R-205": "Methanator",
+    "R-205": "Methanator", "E-211": "Methanator",
     "C-203": "Synthesis gas compression",
     "E-208": "Synthesis gas compression",
     "C-204": "Synthesis gas compression",
@@ -327,26 +332,32 @@ def main():
             fail(f"sub-diagram crop failed: {vb}")
         return s
     SUBDIAGRAMS = [
-        ("process-feed-preparation-and-desulfurisation", "20 180 860 560",
+        ("process-feed-preparation-and-desulfurisation", "20 180 1060 560",
          "Sub-process flow diagram: feed preparation, desulfurisation and "
          "reforming — natural gas feed and desulfuriser, primary reformer "
          "and secondary reformer with process air entry; the waste-heat "
-         "boiler, the high-temperature shift converter and the shift "
-         "intercooler stand at the right boundary, at the head of the "
-         "shift section in Fig. P2."),
-        ("process-high-temperature-shift-converter", "600 180 620 560",
+         "boiler, the shift converters and the condensate separator "
+         "stand at the right boundary, at the head of the shift "
+         "section in Fig. P2."),
+        ("process-high-temperature-shift-converter", "600 180 780 560",
          "Sub-process flow diagram: shift conversion and condensate "
          "separation — waste-heat recovery, high-temperature and "
-         "low-temperature shift converters and the condensate separator."),
-        ("process-carbon-dioxide-absorber", "1100 180 760 640",
-         "Sub-process flow diagram: carbon dioxide removal — the absorber, "
+         "low-temperature shift converters and the condensate separator; "
+         "the carbon dioxide absorber T-201 stands at the right "
+         "boundary, at the head of the section in Fig. P3."),
+        ("process-carbon-dioxide-absorber", "820 180 1180 640",
+         "Sub-process flow diagram: carbon dioxide removal — the gas "
+         "cooler and condensate separator at the left boundary, the absorber, "
          "the solvent regenerator with its condenser, reflux drum and "
-         "reboiler, the lean/rich solvent exchange and the methanator; "
-         "the methanator outlet stream 29 leaves at the right boundary "
-         "to the synthesis gas compressor C-203 in Fig. P4."),
-        ("process-synthesis-gas-compression", "1700 180 850 640",
-         "Sub-process flow diagram: synthesis gas compression from the "
-         "methanator outlet stream 29 — the two compression stages with "
+         "reboiler, the lean/rich solvent exchange and the methanator "
+         "with its feed/effluent preheater E-211; stream 29 leaves at "
+         "the right boundary to the synthesis gas compressor C-203 "
+         "in Fig. P4."),
+        ("process-synthesis-gas-compression", "1490 180 1060 640",
+         "Sub-process flow diagram: synthesis gas compression from "
+         "stream 29, the methanator preheater outlet — the regenerator "
+         "condenser and reboiler at the left boundary, the methanator, "
+         "the two compression stages with "
          "intercooler, the ammonia converter, refrigeration and "
          "separation, and the recycle and purge split of the synthesis "
          "loop."),

@@ -24,7 +24,7 @@ nav.tabs button[aria-selected="true"]{background:var(--ink);color:#fff}
 .panel{display:none;padding:18px 0 40px}
 .panel.active{display:block}
 .diagram{border:1px solid var(--rule);padding:8px;overflow-x:auto}
-.subdiagram{border:1px solid var(--rule);padding:8px;margin:14px 0}
+.subdiagram{border:1px solid var(--rule);padding:8px;margin:14px 0;overflow-x:auto}
 .subdiagram svg{width:100%;height:auto;display:block}
 .diagram svg{width:100%;height:auto;display:block}
 figcaption{font:14px/1.4 Arial,Helvetica,sans-serif;color:var(--ink2);margin:8px 0 20px}
@@ -41,7 +41,6 @@ input{width:100%;padding:6px 8px;font-size:1rem;border:1px solid var(--ink2);bor
 #runbar>div{height:100%;width:40%;background:var(--accent)}
 #stale-note{color:#a05a00;display:none;margin-top:6px;font-size:.92rem}
 #run-error{color:var(--err);display:none;margin-top:8px}
-#boot-error{color:var(--err);display:none;margin-top:8px}
 .toc{font-family:Arial,Helvetica,sans-serif;font-size:.9rem}
 @media(min-width:801px){.toc{position:sticky;top:64px;max-height:calc(100vh - 74px);overflow:auto}}
 .toc a{display:block;color:var(--ink);text-decoration:none;padding:3px 8px;border-left:3px solid transparent}
@@ -64,6 +63,7 @@ code{font-family:Consolas,"DejaVu Sans Mono",monospace}
 a{color:var(--accent)}
 .metric{font-size:1.15rem}
 footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);font-size:.9rem}
+@media(max-width:800px){.diagram svg{width:1100px;max-width:none}.subdiagram svg{width:760px;max-width:none}}
 </style>
 @@KATEX_CSS@@
 </head>
@@ -73,7 +73,6 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 <p class="subtitle">Process flow diagram with a live overall and synthesis loop balance model. Hydrogen from steam reforming of natural gas and nitrogen from process air are reacted over an iron-based catalyst in a high-pressure synthesis loop.</p>
 <div id="bootbar"><div></div></div>
 <p id="bootstatus">Python runtime: loading.</p>
-<p id="boot-error"></p>
 </header></div>
 <div class="wrap">
 <nav class="tabs" role="tablist">
@@ -86,9 +85,30 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 <button role="tab" id="tabbtn-references" aria-selected="false" data-panel="references">References</button>
 </nav>
 
+<div class="panel active" id="panel-process">
+<div class="with-toc">
+<nav class="toc" id="process-toc"><div class="toc-title">Contents</div>@@PROCESS_TOC@@</nav>
+<div>
+<h2 id="process-pfd">Process flow diagram</h2>
+<p>Ammonia synthesis plant: feed preparation and reforming, shift conversion and condensate separation, carbon dioxide removal with solvent regeneration, methanation and synthesis gas compression, and the ammonia synthesis loop with recycle and purge, on the design basis of 28,000 kg/h of natural gas, 42,000 kg/h of process steam and 52,000 kg/h of process air. Stream values on the drawing are sample design values; the overall balance closes at 122,000 kg/h on each side, and the balance of the displayed values closes on every unit. On a narrow screen the diagram is shown at a larger width and scrolls sideways.</p>
+<div class="diagram">@@PFD_SVG@@</div>
+<h2 id="process-equipment-index">Equipment index</h2>
+@@EQUIPMENT_INDEX@@
+@@PROCESS_HTML@@
+</div>
+</div>
+</div>
+
+<div class="panel" id="panel-theory">
+<div class="with-toc">
+<nav class="toc" id="theory-toc"><div class="toc-title">Contents</div>@@THEORY_TOC@@</nav>
+<div class="theory">@@THEORY_HTML@@</div>
+</div>
+</div>
+
 <div class="panel" id="panel-app">
 <h2 id="app-model">Overall and synthesis loop balance model</h2>
-<p>All rates are mass flow rates in kg/h. Part 1, the overall plant balance, takes the natural gas, process steam and process air feed rates and the process condensate, carbon dioxide product and purge gas rates, and returns the liquid ammonia product rate as the closing stream of the balance. Part 2, the synthesis loop balance, takes the fresh synthesis gas rate, the liquid ammonia product rate and the recycle gas rate, and returns the loop purge rate (fresh rate minus product rate), the converter feed rate (fresh rate plus recycle rate), the separator vapour rate (converter feed rate minus product rate), the recycle ratio (recycle rate divided by fresh rate, dimensionless) and the ammonia formation per pass (product rate divided by converter feed rate, in mass per cent). The precomputed default run is displayed on load; a live run replaces the displayed values.</p>
+<p>All rates are mass flow rates in kg/h. Part 1, the overall plant balance, takes the natural gas, process steam and process air feed rates and the process condensate, carbon dioxide product and purge gas rates, and returns the liquid ammonia product rate as the closing stream of the balance. Part 2, the synthesis loop balance, takes the fresh synthesis gas rate, the liquid ammonia product rate and the recycle gas rate, and returns the loop purge rate (fresh rate minus product rate), the converter feed rate (fresh rate plus recycle rate), the separator vapour rate (converter feed rate minus product rate), the recycle ratio (recycle rate divided by fresh rate, dimensionless), the circulation ratio (converter feed rate divided by fresh rate, dimensionless) and the ammonia formation per pass (product rate divided by converter feed rate, in mass per cent). The precomputed default run is displayed on load; a live run replaces the displayed values.</p>
 <div class="grid">
 <div>
 <p class="sans" style="font-weight:bold;margin:4px 0 0">Part 1: overall plant balance</p>
@@ -114,27 +134,6 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 <div id="chart" style="width:100%;height:430px"></div>
 <p class="sans" style="font-size:.9rem;color:var(--ink2)">Fig. 1 | Synthesis loop flows of the displayed run. Flow denotes mass flow rate (in kg/h) of the converter feed, recycle gas, liquid ammonia product and purge gas streams of Part 2.</p>
 </div>
-</div>
-</div>
-
-<div class="panel active" id="panel-process">
-<div class="with-toc">
-<nav class="toc" id="process-toc"><div class="toc-title">Contents</div>@@PROCESS_TOC@@</nav>
-<div>
-<h2 id="process-pfd">Process flow diagram</h2>
-<p>Ammonia synthesis plant: feed preparation and reforming, shift conversion and condensate separation, carbon dioxide removal with solvent regeneration, methanation and synthesis gas compression, and the ammonia synthesis loop with recycle and purge, on the design basis of 28,000 kg/h of natural gas, 42,000 kg/h of process steam and 52,000 kg/h of process air. Stream values on the drawing are sample design values; the overall balance closes at 122,000 kg/h on each side, and the balance of the displayed values closes on every unit.</p>
-<div class="diagram">@@PFD_SVG@@</div>
-<h2 id="process-equipment-index">Equipment index</h2>
-@@EQUIPMENT_INDEX@@
-@@PROCESS_HTML@@
-</div>
-</div>
-</div>
-
-<div class="panel" id="panel-theory">
-<div class="with-toc">
-<nav class="toc" id="theory-toc"><div class="toc-title">Contents</div>@@THEORY_TOC@@</nav>
-<div class="theory">@@THEORY_HTML@@</div>
 </div>
 </div>
 
@@ -327,10 +326,8 @@ var worker = null;
 var bootBar = document.querySelector("#bootbar>div");
 var bootStatus = document.getElementById("bootstatus");
 function bootFail(msg){
-  bootStatus.textContent = "Python runtime: failed to load.";
-  var el = document.getElementById("boot-error");
-  el.style.display = "block";
-  el.textContent = msg + " The precomputed default run remains displayed.";
+  document.getElementById("bootbar").style.display = "none";
+  bootStatus.textContent = msg + " The precomputed default run remains displayed.";
 }
 try{
   var wsrc = document.getElementById("worker-src").textContent;

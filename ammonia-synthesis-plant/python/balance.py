@@ -138,12 +138,9 @@ def run_model(ng_rate, steam_rate, air_rate, condensate_rate, co2_rate,
 def design_anchor_check():
     """Anchor check on the design basis closures.
 
-    Overall balance: inputs of 28,000 + 42,000 + 52,000 = 122,000 kg/h
-    and outputs of 18,000 + 22,000 + 6,000 + 76,000 = 122,000 kg/h.
-    Synthesis loop: converter feed of 82,000 + 210,000 = 292,000 kg/h;
-    separator vapour of 292,000 - 76,000 = 216,000 kg/h, dividing into
-    recycle gas of 210,000 kg/h and purge gas of 6,000 kg/h. Returns
-    True when every design closure holds.
+    The closures checked are those of the design basis stated in
+    the process flow diagram caption. Returns True when every
+    design closure holds.
     """
     result = run_model(**DESIGN)
     return (
