@@ -100,7 +100,8 @@ aside.toc a.current { color: var(--ink); border-left-color: var(--accent); font-
 .textcol p { margin: 0 0 0.9em; }
 .textcol table { border-collapse: collapse; }
 .textcol td, .textcol th { border-bottom: 1px solid var(--rule); padding: 4px 10px 4px 0; }
-.katex-display { overflow-x: auto; padding: 2px 0; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 28px 4px 2px; }
+.app-intro { color: var(--ink-2); margin: 0 0 14px; max-width: var(--measure); }
 
 /* Code panel */
 .subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin-bottom: 14px; flex-wrap: wrap; }
@@ -123,4 +124,15 @@ aside.controls, .app-main, fieldset.feedmode { min-width: 0; }
   aside.toc { display: none; }
   .toc-details { display: block; margin-bottom: 10px; }
   .fig { height: 360px; }
+}
+
+/* Narrow screens: shrink display mathematics so equation numbers
+   stay clear of the final term, keep every stage-table column
+   reachable (the wrapper scrolls, with a visible edge), and keep
+   the table compact. */
+@media (max-width: 600px) {
+  .katex-display .katex { font-size: 0.86em; white-space: nowrap; }
+  table.stages { font-size: 0.8rem; }
+  table.stages th, table.stages td { padding: 3px 4px; }
+  .tablewrap { box-shadow: inset -14px 0 12px -12px rgba(0,0,0,0.35); }
 }

@@ -59,19 +59,34 @@ extended Antoine form stored in the ChemCAD export, Eq. (4),
 $$\ln P_i^{\mathrm{sat}} = A_i + \frac{B_i}{T} + C_i \ln T
 + D_i T^{E_i}, \tag{4}$$
 
-with $A_i$ to $E_i$ the stored coefficients of component $i$.
-Activity coefficients come from the NRTL (non-random two-liquid)
-model of Renon and Prausnitz [3]. In the ChemCAD form the
+with $A_i$ to $E_i$ the stored coefficients of component $i$:
+$A_i$ is dimensionless, $B_i$ is in $\mathrm{K}$, $C_i$ is
+dimensionless, $D_i$ is in $\mathrm{K}^{-E_i}$, and $E_i$ is
+dimensionless, so that every term of Eq. (4) is dimensionless.
+An activity coefficient measures how far a component in the
+liquid mixture departs from ideal-solution behaviour: at
+$\gamma_i = 1$ Eq. (3) reduces to Raoult's law. The page obtains
+$\gamma_i$ from the NRTL (non-random two-liquid) model of Renon
+and Prausnitz [3], which builds $\gamma_i$ from pair interaction
+parameters between the two components: $\tau_{ij}$, dimensionless,
+measures the interaction of component $j$ with component $i$
+relative to the interaction of $i$ with itself, and $G_{ij}$,
+dimensionless, is the weighting factor formed from $\tau_{ij}$
+in Eq. (5) below, by which that interaction enters the local
+composition around a molecule. In the ChemCAD form the
 interaction parameter
-$\tau_{ij}$, dimensionless, is
+$\tau_{ij}$ is
 
 $$\tau_{ij} = A_{ij} + \frac{B_{ij}}{T} + C_{ij} \ln T + D_{ij} T, \tag{5}$$
 
-and $G_{ij} = \exp(-\alpha_{\mathrm{NRTL}} \tau_{ij})$, where
+where $A_{ij}$ is dimensionless, $B_{ij}$ is in $\mathrm{K}$,
+$C_{ij}$ is dimensionless, and $D_{ij}$ is in $\mathrm{K}^{-1}$,
+so that $\tau_{ij}$ is dimensionless. The weighting factor is
+$G_{ij} = \exp(-\alpha_{\mathrm{NRTL}} \tau_{ij})$, where
 $\alpha_{\mathrm{NRTL}}$ is the dimensionless NRTL non-randomness
 parameter. For every pair on this page the stored $A_{ij}$,
 $C_{ij}$ and $D_{ij}$ are zero, and $\tau_{ij}$ reduces to
-$B_{ij}/T$ with $B_{ij}$ in kelvin. The pairs used, in
+$B_{ij}/T$. The pairs used, in
 light-first order
 ($B_{12}$, $B_{21}$ in kelvin; $\alpha_{\mathrm{NRTL}}$) are:
 benzene–toluene $(-226.10,\ 308.99;\ 0.324)$; methanol–water
@@ -90,7 +105,12 @@ interchanging the subscripts 1 and 2.
 The bubble-point temperature at a given $x$ and $P$ solves
 $\sum_i x_i \gamma_i P_i^{\mathrm{sat}}(T) = P$; the equilibrium
 vapour composition then follows from the equilibrium condition,
-Eq. (3). On a grid of 161 liquid compositions the page tabulates
+Eq. (3). The dew-point temperature at a given vapour composition
+$y$ and $P$ is defined in parallel: it is the temperature at
+which the first liquid drop forms on cooling the vapour, and it
+solves $\sum_i y_i P / (\gamma_i P_i^{\mathrm{sat}}(T)) = 1$,
+with the equilibrium liquid composition then given by
+$x_i = y_i P / (\gamma_i P_i^{\mathrm{sat}}(T))$ from Eq. (3). On a grid of 161 liquid compositions the page tabulates
 $x$, $T$ and $y$ and interpolates linearly between grid points.
 At a liquid composition the relative volatility $\alpha$,
 dimensionless, is $\alpha = \gamma_1 P_1^{\mathrm{sat}} /
@@ -115,7 +135,80 @@ $$y = \frac{\alpha x}{1 + (\alpha - 1) x}, \tag{7}$$
 with $\alpha$ set by a slider (default 2.50). There is no pressure
 and no temperature for this preset, because $\alpha$ is held fixed
 by definition. Its enthalpies are also prescribed, in the enthalpy
-section below.
+section that follows.
+
+## Enthalpy model
+
+Ponchon–Savarit works on the enthalpy–composition diagram.
+Molar enthalpies are therefore needed as well as equilibrium
+compositions. $h$ denotes the molar enthalpy of a saturated
+liquid of composition $x$ at its bubble point, in
+$\mathrm{kJ/mol}$; $H$ denotes the molar enthalpy of a saturated
+vapour of composition $y$ at the same temperature, in
+$\mathrm{kJ/mol}$. For the real systems the page follows the
+ChemCAD Latent Heat enthalpy model. Its pure-component heat of
+vaporisation $\lambda_i(T)$, in $\mathrm{kJ/mol}$, is a function
+of the reduced temperature $T_{r,i} = T/T_{c,i}$, where $T_{c,i}$
+is the critical temperature of component $i$ in $\mathrm{K}$:
+
+$$\lambda_i(T) = A_i \left(1 - T_{r,i}\right)^{B_i + C_i
+T_{r,i} + D_i T_{r,i}^{2} + E_i T_{r,i}^{3}} \tag{8}$$
+
+with $A_i$ to $E_i$ the stored heat-of-vaporisation coefficients
+of component $i$: $A_i$ is in $\mathrm{J/kmol}$ (Eq. (8) as written
+gives $\lambda_i$ in $\mathrm{J/kmol}$, converted to
+$\mathrm{kJ/mol}$), and $B_i$, $C_i$, $D_i$ and $E_i$ are
+dimensionless, as the reduced temperature $T_{r,i}$ is
+dimensionless. Its liquid heat capacity $c_{p,i}^{L}$ is a
+polynomial in $T$:
+
+$$c_{p,i}^{L}(T) = A_i + B_i T + C_i T^{2} + D_i T^{3} + E_i
+T^{4} \tag{9}$$
+
+with $A_i$ to $E_i$ the stored heat-capacity coefficients of
+component $i$: $A_i$ is in $\mathrm{J/(kmol\ K)}$, $B_i$ in
+$\mathrm{J/(kmol\ K^2)}$, $C_i$ in $\mathrm{J/(kmol\ K^3)}$,
+$D_i$ in $\mathrm{J/(kmol\ K^4)}$, and $E_i$ in
+$\mathrm{J/(kmol\ K^5)}$, so that $c_{p,i}^{L}$ is in
+$\mathrm{J/(kmol\ K)}$, converted to $\mathrm{kJ/(mol\ K)}$. With $\lambda_i$ from
+Eq. (8) and $c_{p,i}^{L}$ from Eq. (9), the mixture enthalpies
+are
+
+$$h(x, T) = \sum_i x_i \left[ h_i^{\mathrm{f,L}} +
+\int_{298.15\ \mathrm{K}}^{T} c_{p,i}^{L}\, dT \right] \tag{10}$$
+
+$$H(y, T) = h(y, T) + \sum_i y_i \lambda_i(T) \tag{11}$$
+
+where $c_{p,i}^{L}$ is the liquid heat capacity of component $i$ in
+$\mathrm{kJ/(mol\ K)}$ and $h_i^{\mathrm{f,L}}$ is the liquid heat
+of formation of component $i$ in $\mathrm{kJ/mol}$, taken as the
+ideal-gas heat of formation minus $\lambda_i$ at
+$298.15\ \mathrm{K}$. The formation terms cancel in every enthalpy
+difference the page reports; they are retained so that liquid and
+vapour enthalpies share one datum. There is no excess (mixing)
+enthalpy term: the mixture enthalpy is
+the composition-weighted mean of the pure-component enthalpies, even
+though the equilibrium calculation is non-ideal through
+$\gamma_i$. Liquid enthalpy is treated as independent of pressure,
+in the feed calculation and everywhere else. Both omissions are the
+ChemCAD Latent Heat route as stored in the source repository, not
+simplifications added by this page; their size for these systems is
+one of the quantities the McCabe–Thiele/Ponchon–Savarit comparison
+exposes, because the duties and internal flows respond to the
+enthalpy differences between sections.
+
+For the fixed-relative-volatility preset the enthalpies are
+prescribed instead: $h = 0\ \mathrm{kJ/mol}$ at every composition
+(the datum), and $H(y) = y L_A + (1 - y) L_B$, where $L_A =
+30\ \mathrm{kJ/mol}$ is the molar latent heat of the light component
+and $L_B = r_L L_A$ with $r_L$ the dimensionless latent-heat ratio
+set by a slider (default 1.0). At $r_L = 1$ every stage has the same
+molar latent heat, constant molal overflow holds exactly, and the
+two methods must and do return the same stage count (13.20 stages at
+the preset defaults, with $z_F = 0.50$). Moving $r_L$ away from 1 leaves the
+McCabe–Thiele result unchanged and moves the Ponchon–Savarit
+result, which is the cleanest demonstration on the page of what the
+constant molal overflow assumption costs.
 
 ## Feed condition and the q-line
 
@@ -128,30 +221,36 @@ $P$, in $\mathrm{kJ/mol}$ (kilojoules per mole), and $h_F$ the molar
 enthalpy of the feed as it enters the column, in $\mathrm{kJ/mol}$,
 
 $$q = \frac{H^{\mathrm{sat}} - h_F}{H^{\mathrm{sat}} -
-h^{\mathrm{sat}}}. \tag{8}$$
+h^{\mathrm{sat}}}. \tag{12}$$
 
 A saturated liquid feed has $h_F = h^{\mathrm{sat}}$ and $q = 1$;
 a subcooled liquid has $q > 1$; a two-phase feed has $0 < q < 1$ and
 $q$ equals 1 minus the vapour fraction up to the temperature
 dependence of the phase enthalpies between the bubble and dew
-points (a difference of 0.007 in the verified two-phase case of the
-walkthrough); a saturated vapour has $q = 0$; a superheated vapour
+points; a saturated vapour has $q = 0$; a superheated vapour
 has $q < 0$.
 
-In the temperature-and-pressure feed mode the reader specifies the
-feed temperature $T_F$ in $\mathrm{K}$ and the feed pressure $P_F$
-in $\mathrm{Pa}$, with $P_F$ at or above $P$. Bubble and dew
+In the temperature-and-pressure feed mode the App controls take
+the feed temperature $T_F$ in degrees Celsius
+($^{\circ}\mathrm{C}$) and the feed pressure $P_F$ in atmospheres
+($\mathrm{atm}$), converted internally to $\mathrm{K}$ and
+$\mathrm{Pa}$, with $P_F$ at or above $P$. Bubble and dew
 points at $P_F$ fix the feed phase at $(T_F, P_F)$: below
 the bubble point the feed is liquid and $h_F$ is the liquid enthalpy
 at $T_F$; above the dew point it is vapour; between them an
 isothermal flash at $(T_F, P_F)$ gives the vapour fraction $\beta$,
 dimensionless, and the phase compositions, and $h_F$ is the
-flow-weighted mean of the two phase enthalpies. Because the
+flow-weighted mean of the two phase enthalpies. The flash
+fraction $\beta$ follows from the equilibrium ratios
+$K_i = \gamma_i P_i^{\mathrm{sat}}(T_F)/P_F$, dimensionless,
+through the Rachford–Rice equation
+$\sum_i z_{F,i} (K_i - 1) / (1 + \beta (K_i - 1)) = 0$, the
+lever-rule balance of the two phases at fixed $(T_F, P_F)$.
+Because the
 pressure let-down from $P_F$ to $P$ is isenthalpic, the same $h_F$
-enters Eq. (8) for $q$ at $P$. Liquid enthalpy is treated as
-independent of pressure in this calculation (see the enthalpy
-section); in the verified cases a liquid at $25\ ^{\circ}\mathrm{C}$
-gives the same $q$ whether $P_F$ is 1 or 5 atm. A temperature
+enters Eq. (12) for $q$ at $P$; the pressure-independence of the
+liquid enthalpy used here is the enthalpy model's assumption,
+stated in the Enthalpy model section. A temperature
 domain limit applies to the mode: $T_F$ must lie below the lower of the
 two pure-component critical temperatures of the pair
 ($508\ \mathrm{K}$, or $235\ ^{\circ}\mathrm{C}$, for
@@ -165,7 +264,7 @@ below the limit for every pair.
 The feed enters the McCabe–Thiele construction through the q-line,
 the locus of intersections of the two operating lines:
 
-$$y = \frac{q}{q - 1}\, x - \frac{z_F}{q - 1}, \tag{9}$$
+$$y = \frac{q}{q - 1}\, x - \frac{z_F}{q - 1}, \tag{13}$$
 
 which is vertical ($x = z_F$) at $q = 1$ and horizontal
 ($y = z_F$) at $q = 0$. The internal flow rates change across the
@@ -177,9 +276,9 @@ The McCabe–Thiele method [1] assumes constant molal overflow: $L$
 and $V$ are constant within the rectifying section and $\bar{L}$ and
 $\bar{V}$ are constant within the stripping section. A component
 balance over the top of the column down to any rectifying stage
-then gives the rectifying operating line, Eq. (10),
+then gives the rectifying operating line, Eq. (14),
 
-$$y = \frac{R}{R + 1}\, x + \frac{x_D}{R + 1}, \tag{10}$$
+$$y = \frac{R}{R + 1}\, x + \frac{x_D}{R + 1}, \tag{14}$$
 
 which passes through $(x_D, x_D)$ on the diagonal. Two points fix
 the stripping operating line: $(x_B, x_B)$ and the intersection of
@@ -214,23 +313,29 @@ McCabe–Thiele value when constant molal overflow fails. A run at
 a multiple close to 1 can therefore pinch in the Ponchon–Savarit
 stepping while the McCabe–Thiele stepping completes; the App
 reports such a run as pinched for Ponchon–Savarit alone.
-$N_{\min}$, the minimum stage count, is computed by total-reflux
-stepping (the operating lines on the diagonal $y = x$), counting
-stages to $x_B$ with the same fractional final stage. For the
-fixed-relative-volatility preset at its defaults ($\alpha = 2.50$,
-$z_F = 0.50$, $x_D = 0.95$, $x_B = 0.05$ and $q = 1$) these
-constructions return $R_{\min} = 1.10$, the Underwood value for
-that case [7], and $N_{\min} = 6.43$, the value of the Fenske
-equation [5], Eq. (11),
+$N_{\min}$, the minimum stage count, is likewise computed by
+total-reflux stepping (the operating lines on the diagonal
+$y = x$), counting stages to $x_B$ with the same fractional final
+stage; the page does not evaluate a closed-form minimum-stage or
+minimum-reflux equation. For the fixed-relative-volatility preset
+at its defaults ($\alpha = 2.50$, $z_F = 0.50$, $x_D = 0.95$,
+$x_B = 0.05$ and $q = 1$) the two stepped values can be checked
+against closed forms that apply only to this constant-$\alpha$
+case, as external checks: the Fenske equation [5],
 
 $$N_{\min} = \frac{\ln \left[ \dfrac{x_D}{1 - x_D}\,
-\dfrac{1 - x_B}{x_B} \right]}{\ln \alpha}, \tag{11}$$
+\dfrac{1 - x_B}{x_B} \right]}{\ln \alpha}, \tag{15}$$
 
-both reproduced by stepping to within 0.01 and 0.02 respectively.
-For the real systems $R_{\min}$ and $N_{\min}$ are the stepped
-quantities themselves, not closed-form estimates. A pinch at an
-azeotrope or a tangent pinch is therefore reflected in them
-directly.
+gives $N_{\min} = 6.43$, and the Underwood equation [7] gives
+$R_{\min} = 1.10$; the page's stepping returns 6.43 and 1.10,
+agreeing with the two external values to within 0.02 and 0.01
+respectively. For the real systems $R_{\min}$ and $N_{\min}$ are
+the stepped quantities themselves, not closed-form estimates. A
+pinch at an azeotrope is therefore reflected in them directly,
+as is a tangent pinch: a pinch at an interior composition where
+the operating line is tangent to the equilibrium curve, so that
+successive stages stop advancing there rather than at the feed
+point or at an azeotrope.
 
 ## Rating: specifying the stage count
 
@@ -271,10 +376,10 @@ multiple reported with a solution is $R/R_{\min}$, with both
 quantities taken at the solved specification.
 
 For the distillate-rate basis the component balance ties the two
-compositions together along one line: with $D$ given and
-$B = F - D$ from the total balance,
+compositions together along one line: with $D$ given and $B$
+taken from the overall balances, Eq. (2),
 
-$$x_B = \frac{F z_F - D x_D}{B}, \tag{12}$$
+$$x_B = \frac{F z_F - D x_D}{B}, \tag{16}$$
 
 Thus one unknown, $x_D$, remains, and the bisection runs along that
 line. Under the multiple basis the solve is nested: every trial
@@ -289,73 +394,6 @@ solution. If a solution would require $x_D$ past an azeotrope,
 the stepping pinches at the azeotrope composition and the page
 names the azeotrope as the limit.
 
-## Enthalpy model
-
-Ponchon–Savarit works on the enthalpy–composition diagram.
-Molar enthalpies are therefore needed as well as equilibrium
-compositions. $h$ denotes the molar enthalpy of a saturated
-liquid of composition $x$ at its bubble point, in
-$\mathrm{kJ/mol}$; $H$ denotes the molar enthalpy of a saturated
-vapour of composition $y$ at the same temperature, in
-$\mathrm{kJ/mol}$. For the real systems the page follows the
-ChemCAD Latent Heat enthalpy model. Its pure-component heat of
-vaporisation $\lambda_i(T)$, in $\mathrm{kJ/mol}$, is a function
-of the reduced temperature $T_{r,i} = T/T_{c,i}$, where $T_{c,i}$
-is the critical temperature of component $i$ in $\mathrm{K}$:
-
-$$\lambda_i(T) = A_i \left(1 - T_{r,i}\right)^{B_i + C_i
-T_{r,i} + D_i T_{r,i}^{2} + E_i T_{r,i}^{3}} \tag{13}$$
-
-with $A_i$ to $E_i$ the stored heat-of-vaporisation coefficients
-of component $i$ ($A_i$ in $\mathrm{J/kmol}$; Eq. (13) as written
-gives $\lambda_i$ in $\mathrm{J/kmol}$, converted to
-$\mathrm{kJ/mol}$). Its liquid heat capacity $c_{p,i}^{L}$ is a
-polynomial in $T$:
-
-$$c_{p,i}^{L}(T) = A_i + B_i T + C_i T^{2} + D_i T^{3} + E_i
-T^{4} \tag{14}$$
-
-with $A_i$ to $E_i$ the stored heat-capacity coefficients of
-component $i$ ($c_{p,i}^{L}$ in $\mathrm{J/(kmol\ K)}$,
-converted to $\mathrm{kJ/(mol\ K)}$). With $\lambda_i$ from
-Eq. (13) and $c_{p,i}^{L}$ from Eq. (14), the mixture enthalpies
-are
-
-$$h(x, T) = \sum_i x_i \left[ h_i^{\mathrm{f,L}} +
-\int_{298.15\ \mathrm{K}}^{T} c_{p,i}^{L}\, dT \right], \qquad
-H(y, T) = h(y, T) + \sum_i y_i \lambda_i(T), \tag{15}$$
-
-where $c_{p,i}^{L}$ is the liquid heat capacity of component $i$ in
-$\mathrm{kJ/(mol\ K)}$ and $h_i^{\mathrm{f,L}}$ is the liquid heat
-of formation of component $i$ in $\mathrm{kJ/mol}$, taken as the
-ideal-gas heat of formation minus $\lambda_i$ at
-$298.15\ \mathrm{K}$. The formation terms cancel in every enthalpy
-difference the page reports; they are retained so that liquid and
-vapour enthalpies share one datum. There is no excess (mixing)
-enthalpy term: the mixture enthalpy is
-the composition-weighted mean of the pure-component enthalpies, even
-though the equilibrium calculation is non-ideal through
-$\gamma_i$. Liquid enthalpy is treated as independent of pressure,
-in the feed calculation and everywhere else. Both omissions are the
-ChemCAD Latent Heat route as stored in the source repository, not
-simplifications added by this page; their size for these systems is
-one of the quantities the McCabe–Thiele/Ponchon–Savarit comparison
-exposes, because the duties and internal flows respond to the
-enthalpy differences between sections.
-
-For the fixed-relative-volatility preset the enthalpies are
-prescribed instead: $h = 0\ \mathrm{kJ/mol}$ at every composition
-(the datum), and $H(y) = y L_A + (1 - y) L_B$, where $L_A =
-30\ \mathrm{kJ/mol}$ is the molar latent heat of the light component
-and $L_B = r_L L_A$ with $r_L$ the dimensionless latent-heat ratio
-set by a slider (default 1.0). At $r_L = 1$ every stage has the same
-molar latent heat, constant molal overflow holds exactly, and the
-two methods must and do return the same stage count (13.20 stages at
-the preset defaults, with $z_F = 0.50$). Moving $r_L$ away from 1 leaves the
-McCabe–Thiele result unchanged and moves the Ponchon–Savarit
-result, which is the cleanest demonstration on the page of what the
-constant molal overflow assumption costs.
-
 ## Ponchon–Savarit construction
 
 In the Ponchon–Savarit method (Ponchon [2]; Savarit [4];
@@ -365,7 +403,7 @@ through the difference points. Consider the rectifying section:
 a balance over the condenser and the stages down to any stage
 gives, for the streams crossing a cut below that stage,
 
-$$V - L = D, \qquad V H - L h = D H_{\Delta D}, \tag{16}$$
+$$V - L = D, \qquad V H - L h = D H_{\Delta D}, \tag{17}$$
 
 where the second equation defines the rectifying difference point
 enthalpy $H_{\Delta D}$ in $\mathrm{kJ/mol}$. At the condenser,
@@ -374,7 +412,7 @@ $V = (R + 1) D$ and the condenser duty $Q_C$ in $\mathrm{MW}$
 are the saturated vapour and liquid molar enthalpies at $x_D$;
 hence
 
-$$H_{\Delta D} = h_D + \frac{Q_C}{D}. \tag{17}$$
+$$H_{\Delta D} = h_D + \frac{Q_C}{D}. \tag{18}$$
 
 With flow rates in $\mathrm{kmol/s}$ and enthalpies in
 $\mathrm{kJ/mol}$, a flow rate times an enthalpy is a power in
@@ -382,12 +420,13 @@ $\mathrm{MW}$. From the two balance equations, the three points
 $(y, H)$ of the vapour leaving a stage, $(x, h)$ of the liquid
 leaving the same stage region, and $(x_D, H_{\Delta D})$ are
 collinear (lying on one straight line) on the enthalpy–composition
-diagram, for every rectifying stage: any point whose coordinates
-are a flow-weighted mean of two other points lies on the segment
-joining them. Applied in the stripping section, the same argument
-gives a stripping difference point $(x_B, H_{\Delta B})$ with
+diagram, for every rectifying stage. Applied in the stripping
+section, the same argument gives a stripping difference point
+$(x_B, H_{\Delta B})$, whose enthalpy coordinate
+$H_{\Delta B}$, in $\mathrm{kJ/mol}$, is the enthalpy per mole of
+bottoms that the stripping-section balance assigns to that point:
 
-$$H_{\Delta B} = \frac{F h_F - D H_{\Delta D}}{B}, \tag{18}$$
+$$H_{\Delta B} = \frac{F h_F - D H_{\Delta D}}{B}, \tag{19}$$
 
 from the overall energy balance, and the reboiler duty
 $Q_B = B\,(h_B - H_{\Delta B})$ in $\mathrm{MW}$, where $h_B$ is the
@@ -404,7 +443,7 @@ divided by the segment from the vapour point to the liquid point,
 of enthalpy span $H - h$, equals $L/D$,
 
 $$\frac{L}{D} = \frac{H_{\Delta D} - H}{H - h}
-\quad\text{(rectifying)}, \tag{19}$$
+\quad\text{(rectifying)}, \tag{20}$$
 
 and the same argument in the stripping section, from the balances
 $\bar{L} - \bar{V} = B$ and
@@ -412,7 +451,7 @@ $\bar{L} h - \bar{V} H = B H_{\Delta B}$, gives the segment ratio on
 either side of the liquid point,
 
 $$\frac{\bar{V}}{B} = \frac{h - H_{\Delta B}}{H - h}
-\quad\text{(stripping)}. \tag{20}$$
+\quad\text{(stripping)}. \tag{21}$$
 
 Measuring (equivalently, computing) two segment lengths on the
 diagram thus returns the internal flow rates, which is why the
@@ -468,17 +507,23 @@ McCabe–Thiele is the special case of Ponchon–Savarit in which the
 molar latent heat is the same for both components and the sensible
 enthalpy changes along the column are negligible: $L$ and $V$ are
 then constant in each section and the difference points move to
-infinity in a fixed ratio. Exact agreement of the two stage
-counts holds for the synthetic preset at $r_L = 1$; close
-agreement holds for benzene–toluene (whose molar latent heats at
-their normal boiling points, from Eq. (13), are
-$30.80\ \mathrm{kJ/mol}$ for benzene and $33.36\ \mathrm{kJ/mol}$
-for toluene, a difference of about 8 %; 13.16 against 14.31
-stages at the defaults — the difference is real behaviour of the
-enthalpy model, not a numerical error); where latent heats or
-sensible heats differ strongly, the counts diverge. The page
-reports both counts as computed, with the per-stage internal
-flows as the evidence for any difference.
+infinity in a fixed ratio. Close agreement holds for
+benzene–toluene, whose molar latent heats at their normal boiling
+points, from Eq. (8), are $30.80\ \mathrm{kJ/mol}$ for benzene
+and $33.36\ \mathrm{kJ/mol}$ for toluene, a difference of about
+8 %; the small stage-count difference at the defaults is real
+behaviour of the enthalpy model, not a numerical error. Where
+latent heats or sensible heats differ strongly, the counts
+diverge. The page reports both counts as computed, with the
+per-stage internal flows as the evidence for any difference.
+
+The App panel recomputes both constructions on any specification
+set with its controls. The first experiment to try there is the
+latent-heat one prepared in the Enthalpy model section: select
+the synthetic preset, move $r_L$ away from 1, and observe that
+the Ponchon–Savarit count moves while the McCabe–Thiele count
+does not. The Code panel then shows the calculation itself, as
+listings and as a step-by-step walkthrough.
 
 ## References
 

@@ -254,7 +254,8 @@ function renderMT(r, shown) {
     const p = pts[2 * k - 1];
     if (p) { lx.push(p[0]); ly.push(p[1]); lt.push(String(k)); }
   }
-  traces.push({ type: "scatter", x: lx, y: ly, mode: "markers+text", name: "Stage liquid points",
+  const mtSmall = ($("fig-mt").clientWidth || 700) < 520;
+  traces.push({ type: "scatter", x: lx, y: ly, mode: mtSmall ? "markers" : "markers+text", name: "Stage liquid points",
     text: lt, textposition: "bottom right", textfont: { size: 10 },
     marker: { color: ORANGE, size: 6 } });
   Plotly.react("fig-mt", traces, {
@@ -295,11 +296,12 @@ function renderPS(r, shown) {
     line: { color: GREY, width: 1 }, hoverinfo: "skip" });
   traces.push({ type: "scatter", x: tieX, y: tieY, mode: "lines", name: "Tie lines",
     line: { color: GREEN, width: 1.4 } });
-  traces.push({ type: "scatter", x: lx, y: ly, mode: "markers+text", name: "Stage liquid points",
+  const psSmall = ($("fig-ps").clientWidth || 700) < 520;
+  traces.push({ type: "scatter", x: lx, y: ly, mode: psSmall ? "markers" : "markers+text", name: "Stage liquid points",
     text: lt, textposition: "top right", textfont: { size: 10 },
     marker: { color: GREEN, size: 6 } });
   traces.push({ type: "scatter", x: [xDp, xBp], y: [r.ps.H_DD, r.ps.H_DB],
-    mode: "markers", name: "Difference points (poles)",
+    mode: "markers", name: "Difference points",
     marker: { color: "#000000", size: 9, symbol: ["x", "square"] } });
   traces.push({ type: "scatter", x: [r.zF], y: [r.hF_kj_mol], mode: "markers",
     name: "Feed point", marker: { color: PINK, size: 10 } });
@@ -349,7 +351,8 @@ function renderPSXY(r, shown) {
       marker: { color: ORANGE, size: 6 } },
   ];
   Plotly.react("fig-psxy", traces, {
-    margin: { l: 52, r: 150, t: 8, b: 44 }, legend: LEGEND,
+    margin: { l: 52, r: 16, t: 8, b: 76 },
+    legend: { orientation: "h", x: 0, y: -0.14, xanchor: "left", yanchor: "top" },
     xaxis: { title: "x", range: [0, 1] }, yaxis: { title: "y", range: [0, 1] },
   }, PCTL);
 }
@@ -362,7 +365,8 @@ function renderTXY(r) {
     { type: "scatter", x: eq.y, y: eq.T_C, mode: "lines", name: "Dew point (vapour)",
       line: { color: ORANGE, width: 2 } },
   ], {
-    margin: { l: 52, r: 150, t: 8, b: 44 }, legend: LEGEND,
+    margin: { l: 52, r: 16, t: 8, b: 76 },
+    legend: { orientation: "h", x: 0, y: -0.14, xanchor: "left", yanchor: "top" },
     xaxis: { title: "mole fraction of light component", range: [0, 1] },
     yaxis: { title: "T (°C)" },
   }, PCTL);
