@@ -34,6 +34,7 @@ SHEET_DIR = os.path.join(WORKSPACE_DIR, "your_files", os.path.basename(EXAMPLES_
 # back to the v2 sheet, whose subtitle wording is corrected in the
 # embedded copy only (see the sheet handling in main()).
 PFD_SVG_CANDIDATES = [
+    os.path.join(SHEET_DIR, "crude-distillation-pfd103-v4.svg"),
     os.path.join(SHEET_DIR, "crude-distillation-pfd103-v3.svg"),
     os.path.join(SHEET_DIR, "crude-distillation-pfd103-v2.svg"),
 ]
@@ -41,7 +42,7 @@ PFD_SVG = next((p for p in PFD_SVG_CANDIDATES if os.path.exists(p)), PFD_SVG_CAN
 DESIGN_MD = os.path.join(EXAMPLES_DIR, "DESIGN.md")
 KATEX_DIR = os.path.join(HERE, ".buildtools", "katex_pkg", "dist")
 PLOTLY_JS = os.path.join(HERE, ".buildtools", "plotly.min.js")
-VERSION = 8
+VERSION = 12
 OUT = os.path.join(HERE, "dist", f"crude-distillation-unit-v{VERSION}.html")
 MOLAB_LINK = ("https://molab.marimo.io/github/chetools/muse/blob/gh-pages/"
               "crude-distillation-unit/walkthrough_molab.py")
@@ -304,8 +305,10 @@ def main():
     fmt = HtmlFormatter(nowrap=True)
     listings = (
         '<section id="code-listing-balance"><h2 id="code-listing-balance-h">Balance model listing</h2>'
+        '<p>The complete balance model: the material balance and furnace duty calculation run live in the App panel and at the design-basis anchor of the walkthrough.</p>'
         f"<pre><code>{highlight(balance_src, PythonLexer(), fmt)}</code></pre></section>"
         '<section id="code-listing-walkthrough"><h2 id="code-listing-walkthrough-h">Breakdown cells listing</h2>'
+        '<p>The breakdown cells worked through in the Walkthrough sub-tab and in the notebooks: inputs, product flows, the closing remainder, the furnace duty estimate and the product slate chart.</p>'
         f"<pre><code>{highlight(walkthrough_src, PythonLexer(), fmt)}</code></pre></section>")
     code_toc = "\n".join(f'<a href="#{hid}">{html.escape(t)}</a>' for hid, t in code_toc_items)
     if not code_toc_items:
@@ -364,14 +367,15 @@ def main():
          "crude pump and the second preheat stage to the furnace, whose "
          "outlet stream 12 continues to the atmospheric column in "
          "Fig. P2."),
-        ("process-atmospheric-column", "1300 30 900 700",
-         "Sub-process flow diagram: fired furnace outlet, atmospheric "
-         "column and overhead condensing — the column section of the full "
-         "sheet in the Process panel; the pumparound return stream 34 "
+        ("process-atmospheric-column", "850 30 1620 700",
+         "Sub-process flow diagram: second-stage preheat, fired furnace, "
+         "atmospheric column and overhead condensing — the column section "
+         "of the full sheet in the Process panel, entered at the left "
+         "boundary by the desalted crude from the desalter section of "
+         "Fig. P1; the pumparound return stream 34 "
          "enters at the left boundary from the pumparound cooler in "
-         "Fig. P3, and the overhead product streams and the product "
-         "rundown streams leave at the right boundary, the rundown "
-         "streams to the rundown section in Fig. P4."),
+         "Fig. P3, and the product rundown streams continue to the "
+         "rundown section in Fig. P4."),
         ("process-overhead-system-and-corrosion-control", "1100 30 1150 520",
          "Sub-process flow diagram: overhead system, pumparound returns "
          "and product draws at the top of the atmospheric column; the "
@@ -407,7 +411,6 @@ def main():
         "@@ECONOMICS_HTML@@": panel_html["economics"],
         "@@SAFETY_TOC@@": safety_toc,
         "@@SAFETY_HTML@@": panel_html["safety"],
-        "@@REFERENCES_TOC@@": references_toc,
         "@@REFERENCES_HTML@@": panel_html["references"],
         "@@CODE_TOC@@": code_toc,
         "@@LISTINGS_HTML@@": listings,
