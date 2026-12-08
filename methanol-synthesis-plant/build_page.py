@@ -30,10 +30,16 @@ import walkthrough  # noqa: E402
 EXAMPLES_DIR = os.path.dirname(os.path.dirname(HERE))
 WORKSPACE_DIR = os.path.dirname(EXAMPLES_DIR)
 SHEET_DIR = os.path.join(WORKSPACE_DIR, "your_files", os.path.basename(EXAMPLES_DIR))
-# Prefer the current re-issued sheet (v3) when it exists on disk; fall
-# back to the v2 sheet, whose subtitle wording is corrected in the
-# embedded copy only (see the sheet handling in main()).
+# Prefer the current re-issued sheet (v7, sheet Revision 6, from the
+# PFD iterative loop amendment run of 2026-12-06) when it exists on
+# disk; fall back to the v6 sheet, then to the v3 sheet, then to the
+# v2 sheet, whose subtitle wording is corrected in the embedded copy
+# only (see the sheet handling in main()).
 PFD_SVG_CANDIDATES = [
+    os.path.join(WORKSPACE_DIR, "workspace", "methanol-pfd-loop-2026-12-06",
+                 "work", "methanol-pfd104-v7.svg"),
+    os.path.join(SHEET_DIR, "methanol-pfd104-v7.svg"),
+    os.path.join(SHEET_DIR, "methanol-pfd104-v6.svg"),
     os.path.join(SHEET_DIR, "methanol-pfd104-v3.svg"),
     os.path.join(SHEET_DIR, "methanol-pfd104-v2.svg"),
 ]
@@ -41,7 +47,7 @@ PFD_SVG = next((p for p in PFD_SVG_CANDIDATES if os.path.exists(p)), PFD_SVG_CAN
 DESIGN_MD = os.path.join(EXAMPLES_DIR, "DESIGN.md")
 KATEX_DIR = os.path.join(HERE, ".buildtools", "katex_pkg", "dist")
 PLOTLY_JS = os.path.join(HERE, ".buildtools", "plotly.min.js")
-VERSION = 8
+VERSION = 16
 OUT = os.path.join(HERE, "dist", f"methanol-synthesis-plant-v{VERSION}.html")
 MOLAB_LINK = ("https://molab.marimo.io/github/chetools/muse/blob/gh-pages/"
               "methanol-synthesis-plant/walkthrough_molab.py")
@@ -56,12 +62,14 @@ EQUIPMENT = [
     ("C-403", "Synthesis gas compressor"), ("E-404", "Compressor aftercooler"),
     ("E-405", "Synthesis feed preheater"), ("R-403", "Methanol converter"),
     ("E-406", "Effluent cooler"), ("V-402", "Methanol separator"),
-    ("C-404", "Recycle compressor"), ("P-401", "Crude methanol pump"),
+    ("C-404", "Recycle compressor"), ("VLV-401", "Crude methanol let-down valve"),
     ("T-401", "Topping column"), ("E-407", "Topping condenser"),
     ("V-403", "Topping reflux drum"), ("E-408", "Topping reboiler"),
+    ("P-403", "Topping reflux pump"),
     ("T-402", "Refining column"), ("E-409", "Refining condenser"),
     ("V-404", "Refining reflux drum"), ("E-410", "Refining reboiler"),
     ("E-411", "Refined methanol cooler"), ("P-402", "Aqueous bottoms pump"),
+    ("P-404", "Refining reflux pump"),
 ]
 
 
@@ -219,25 +227,22 @@ def main():
         f"{pn} {sum(1 for s in sections if s[0] == pn)} sections" for pn in PANEL_NAMES))
     # ---- sub-process flow diagrams (cropped viewBox re-embeddings
     # of the full sheet) at the end of each Process subunit section ----
+    # One figure per unique sheet window (Round 2 revision): the nine
+    # subunit sections share three windows, so each window is shown
+    # once, at the first section it serves, and its caption names
+    # every section it serves. Window edges are placed in measured
+    # gaps of the sheet geometry (label and diamond extents read from
+    # the sheet SVG): window B ends at x = 1955, in the gap between
+    # the stream 25 diamond (ends x = 1946) and the VLV-401 block
+    # (starts x = 1963), so no Section C header, utility label or
+    # stream diamond is cut at its right edge.
     CROPS = {
-        "process-feed-desulfurisation": ("18 100 1150 660",
-            "Sub-process flow diagram: natural gas feed, compression and preheat; the feed system presupposed by the desulfurisation unit. The right boundary of the window passes through the condensate separator V-401 (streams 11, 12 and 13); V-401 is shown at the left boundary of the synthesis loop window (Fig. P5)."),
-        "process-steam-reforming": ("18 100 1150 660",
-            "Sub-process flow diagram: feed preparation and primary reformer R-401. The right boundary of the window passes through the condensate separator V-401 (streams 11, 12 and 13); V-401 is shown at the left boundary of the synthesis loop window (Fig. P5)."),
-        "process-autothermal-reforming": ("18 100 1150 660",
-            "Sub-process flow diagram: autothermal reformer R-402 and oxygen compression. The right boundary of the window passes through the condensate separator V-401 (streams 11, 12 and 13); V-401 is shown at the left boundary of the synthesis loop window (Fig. P5)."),
-        "process-heat-recovery-and-condensate-separation": ("18 100 1150 660",
-            "Sub-process flow diagram: waste-heat boiler E-402, syngas cooler E-403 and condensate separator V-401. The right boundary of the window passes through the condensate separator V-401 (streams 11, 12 and 13); V-401 is shown at the left boundary of the synthesis loop window (Fig. P5)."),
-        "process-carbon-dioxide-addition": ("1080 100 1000 720",
-            "Sub-process flow diagram: carbon dioxide addition at the suction of the synthesis gas compressor C-403 and the loop junction. The left boundary of the window passes through the condensate separator V-401 (streams 12 and 13) and the right boundary through the topping column T-401 (streams 23, 25 and 29); T-401 is shown in full in the purification window (Fig. P8)."),
-        "process-synthesis-loop-and-converter": ("1080 100 1000 720",
-            "Sub-process flow diagram: synthesis loop with converter R-403, separator V-402 and recycle compressor C-404. The left boundary of the window passes through the condensate separator V-401 (streams 12 and 13) and the right boundary through the topping column T-401 (streams 23, 25 and 29); T-401 is shown in full in the purification window (Fig. P8)."),
-        "process-crude-methanol-separation": ("1080 100 1000 720",
-            "Sub-process flow diagram: effluent cooling in E-405 and E-406 and methanol separation in V-402. The left boundary of the window passes through the condensate separator V-401 (streams 12 and 13) and the right boundary through the topping column T-401 (streams 23, 25 and 29); T-401 is shown in full in the purification window (Fig. P8)."),
-        "process-topping-column-t-401": ("1900 100 642 720",
-            "Sub-process flow diagram: topping column T-401 with condenser E-407, reflux drum V-403 and reboiler E-408. The left boundary of the window passes through the crude methanol pump P-401 (streams 24 and 25), shown in the synthesis loop window (Fig. P6)."),
-        "process-refining-column-t-402": ("1900 100 642 720",
-            "Sub-process flow diagram: refining column T-402 with condenser E-409, reflux drum V-404, reboiler E-410 and refined methanol cooler E-411. The left boundary of the window passes through the crude methanol pump P-401 (streams 24 and 25), shown in the synthesis loop window (Fig. P6)."),
+        "process-feed-desulfurisation": ("18 100 1217 660",
+            "Sub-process flow diagram: Section A, feed preparation and syngas generation (natural gas feed, compression and preheat, primary reformer R-401, autothermal reformer R-402, waste-heat boiler E-402, syngas cooler E-403 and condensate separator V-401). This window serves the Feed desulfurisation, Steam reforming, Autothermal reforming and Heat recovery and condensate separation sections. The right boundary of the window passes through the condensate separator V-401 (streams 11, 12 and 13) and through the gas line to the synthesis gas compressor C-403 (streams 14 and 15) and the process condensate line leaving V-401 (stream 13); V-401 is shown again at the left boundary of the synthesis loop window (Fig. P2)."),
+        "process-carbon-dioxide-addition": ("1010 100 945 720",
+            "Sub-process flow diagram: Section B, carbon dioxide addition, synthesis gas compression and the synthesis loop (condensate separator V-401, synthesis gas compressor C-403, converter R-403, methanol separator V-402 and recycle compressor C-404). This window serves the Carbon dioxide addition, Synthesis loop and converter and Crude methanol separation sections. The left boundary of the window passes through the condensate separator V-401 (streams 12 and 13; stream 11 enters V-401 from the syngas cooler E-403, Fig. P1) and the right boundary through the crude methanol line downstream of V-402 (streams 24 and 25); the let-down valve VLV-401 and the topping column T-401 are shown in the purification window (Fig. P3)."),
+        "process-topping-column-t-401": ("1880 100 662 720",
+            "Sub-process flow diagram: Section C, purification (crude methanol let-down valve VLV-401, topping column T-401 with condenser E-407, reflux drum V-403 and reboiler E-408, and refining column T-402 with condenser E-409, reflux drum V-404, reboiler E-410 and refined methanol cooler E-411). This window serves the Topping column T-401 and Refining column T-402 sections. The left boundary of the window passes through stream 23 and the let-down valve VLV-401 (streams 24 and 25), shown at the right boundary of the synthesis loop window (Fig. P2)."),
     }
 
     def crop_svg(viewbox):
@@ -341,24 +346,26 @@ def main():
         "E-406": ("process-crude-methanol-separation", "Crude methanol separation"),
         "V-402": ("process-crude-methanol-separation", "Crude methanol separation"),
         "C-404": ("process-synthesis-loop-and-converter", "Synthesis loop and converter"),
-        "P-401": ("process-process-description", "Process description"),
+        "VLV-401": ("process-process-description", "Process description"),
         "T-401": ("process-topping-column-t-401", "Topping column T-401"),
         "E-407": ("process-topping-column-t-401", "Topping column T-401"),
         "V-403": ("process-topping-column-t-401", "Topping column T-401"),
         "E-408": ("process-topping-column-t-401", "Topping column T-401"),
+        "P-403": ("process-topping-column-t-401", "Topping column T-401"),
         "T-402": ("process-refining-column-t-402", "Refining column T-402"),
         "E-409": ("process-refining-column-t-402", "Refining column T-402"),
         "V-404": ("process-refining-column-t-402", "Refining column T-402"),
         "E-410": ("process-refining-column-t-402", "Refining column T-402"),
         "E-411": ("process-refining-column-t-402", "Refining column T-402"),
         "P-402": ("process-refining-column-t-402", "Refining column T-402"),
+        "P-404": ("process-refining-column-t-402", "Refining column T-402"),
     }
     rows = ""
     for tag, name in EQUIPMENT:
         sid, stitle = SECTION_FOR[tag]
         rows += (f'<tr><td>{tag}</td><td>{name}</td>'
                  f'<td><a href="#{sid}">{stitle}</a></td></tr>')
-    equip_index = ("<table><tr><th>Designation</th><th>Service</th>"
+    equip_index = ("<table class=\"equip-table\"><tr><th>Designation</th><th>Service</th>"
                    f"<th>Section</th></tr>{rows}</table>")
     # ---- prestart ----
     default = balance.run_model(90000.0, 16000.0, 350000.0, 2000.0, 7000.0)
@@ -409,7 +416,6 @@ def main():
         "@@ECONOMICS_HTML@@": panels["economics"],
         "@@SAFETY_TOC@@": tocs["safety"],
         "@@SAFETY_HTML@@": panels["safety"],
-        "@@REFERENCES_TOC@@": tocs["references"],
         "@@REFERENCES_HTML@@": panels["references"],
         "@@CODE_TOC@@": code_toc,
         "@@LISTINGS_HTML@@": listings,

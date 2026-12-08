@@ -49,7 +49,9 @@ input{width:100%;padding:6px 8px;font-size:1rem;border:1px solid var(--ink2);bor
 .with-toc>div,.with-toc>nav,.grid>div{min-width:0}
 @media(max-width:800px){.with-toc{grid-template-columns:1fr}.toc{border:1px solid var(--rule);padding:8px}}
 section,h2,h3{scroll-margin-top:64px}
-pre{background:var(--tint);border:1px solid var(--rule);padding:12px;overflow-x:auto;font-size:.82rem;line-height:1.45}
+pre{background:var(--tint);border:1px solid var(--rule);padding:12px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:break-word;font-size:.82rem;line-height:1.45}
+.equip-table{width:100%}
+@media(max-width:800px){.diagram-main svg{min-width:720px}}
 code{font-family:Consolas,"DejaVu Sans Mono",monospace}
 .subtabs{display:flex;gap:4px;margin-bottom:14px}
 .subtabs button{font-family:Arial,Helvetica,sans-serif;padding:7px 14px;border:1px solid var(--rule);background:none;cursor:pointer;border-radius:4px}
@@ -112,10 +114,10 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 
 <div class="panel active" id="panel-process">
 <h2 id="process-pfd">Process flow diagram</h2>
-<p>The diagram covers feed compression and combined reforming, heat recovery and condensate separation, carbon dioxide addition, synthesis gas compression and synthesis loop, and two-column purification, on the design basis of 38,000 kg/h of natural gas, 30,000 kg/h of steam, 22,000 kg/h of oxygen and 12,000 kg/h of carbon dioxide. Stream values on the drawing are sample design values; the overall balance of the displayed values closes at 102,000 kg/h on each side.</p>
+<p>The diagram covers feed compression and combined reforming, heat recovery and condensate separation, carbon dioxide addition, synthesis gas compression and synthesis loop, and two-column purification, on the design basis of 38,000 kg/h of natural gas, 30,000 kg/h of steam, 22,000 kg/h of oxygen and 12,000 kg/h of carbon dioxide. Stream values on the drawing are sample design values.</p>
 <figure>
-<div class="diagram">@@PFD_SVG@@</div>
-<figcaption>Fig. 1 | Process flow diagram of the combined-reforming plant on the design basis of 38,000 kg/h of natural gas, 30,000 kg/h of steam, 22,000 kg/h of oxygen and 12,000 kg/h of carbon dioxide; refined methanol product 65,000 kg/h, and the balance of the displayed values closes at 102,000 kg/h on each side.</figcaption>
+<div class="diagram diagram-main">@@PFD_SVG@@</div>
+<figcaption>Fig. 1 | Process flow diagram of the combined-reforming plant. Read the sheet from left to right: trace the gas from the natural gas feed through Section A (reforming), Section B (compression and the synthesis loop) and Section C (purification) to the refined methanol product, and locate each item of the equipment index on the sheet before reading the subunit sections below, which follow the same order.</figcaption>
 </figure>
 <h2 id="process-equipment-index">Equipment index</h2>
 @@EQUIPMENT_INDEX@@
@@ -171,10 +173,7 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 </div>
 
 <div class="panel" id="panel-references">
-<div class="with-toc">
-<nav class="toc" id="references-toc"><div class="toc-title">Contents</div>@@REFERENCES_TOC@@</nav>
 <div class="theory">@@REFERENCES_HTML@@</div>
-</div>
 </div>
 
 <footer>
