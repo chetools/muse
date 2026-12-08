@@ -26,7 +26,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE / "python"))
 from balance import DESIGN, economics, run_model  # noqa: E402
 
-VERSION = "v21"
+VERSION = "v24"
 OUT = HERE / "dist" / f"steam-ejector-{VERSION}.html"
 KATEX = Path.home() / ("workspace/ts-spaces/supersonic-flow-and-"
                        "speed-of-sound/assets/katex")
@@ -277,7 +277,10 @@ def stage_table_html(result):
             "<th>Entrained (kg/h)</th><th>Motive steam (kg/h)</th>"
             "<th>Discharge (kg/h)</th><th>Condensed (kg/h)</th>"
             "<th>Duty (kW)</th><th>Cooling water (m3/h)</th></tr>")
-    return ("<div class=\"tablewrap\"><table>" + head + "".join(rows) + "</table></div>"
+    return ("<div class=\"tablewrap widetable\"><table>" + head + "".join(rows) + "</table></div>"
+            "<p class=\"tablehint\">The table is wider than the reading "
+            "column: on a narrow screen, scroll it sideways to reach "
+            "the last columns.</p>"
             "<p>Total motive steam "
             f"{result['total_motive_kg_h']:.1f} kg/h "
             f"(band {result['motive_low_kg_h']:.0f}–"
@@ -337,6 +340,27 @@ CROP_WINDOWS = {
     # Every window was re-measured against the r3 ink and NO edge
     # changed: a wholeness check over all 48 text ink boxes finds
     # no text partially cut by any window.
+    # v22: the sheet is now sheet-r5.svg (PFD iterative loop,
+    # 2026-12-06: the three motive-steam drops extended from
+    # y 110 to the ejector top edges at y 215, crossing the
+    # cooling-water header at x 520 and x 790 (connectivity over
+    # the crossing score, recorded in the loop decision log);
+    # the C-103 cooling-water drop moved from x 890 to x 915 so
+    # it no longer reads as one line with the vent at x 890; the
+    # aftercondenser condensate leg routed from y 430 down to
+    # y 515 and left into the hot-well right edge through a
+    # steam-trap bowtie; the cooling-water return rerouted from
+    # the C-103 right edge (930, 250) down the right margin to a
+    # downward arrowhead at (942, 524); the steam header trimmed
+    # to x 840; leg labels gained the word "total"; the hot-well
+    # outlet gained its flow value; arrowheads added on the six
+    # main chain segments and the outlet. Crop windows
+    # re-checked against the r5 geometry: no edge changed — the
+    # motive window's caption already describes branches leaving
+    # its bottom edge, the return and condensate lines enter the
+    # hotwell window at its top and right as its caption states,
+    # and the aftercond window still contains the vent, the
+    # moved drop, and the return start whole.)
     # v18: the sheet is now sheet-r4.svg (one geometry change:
     # the hot-well vent pipe is shortened by 8 units — its
     # arrowhead moves from apex y 426 to y 434, base y 438 to
@@ -376,15 +400,28 @@ def crop_figure(sheet_svg, name, fignum, title):
     CROP_TARGET_MAGNIFICATION relative to the full sheet (the sheet
     is 960 units wide), and centred when narrower than the column."""
     viewbox, boundary = CROP_WINDOWS[name]
-    win_w = float(viewbox.split()[2])
+    vb = viewbox.split()
+    win_w, win_h = float(vb[2]), float(vb[3])
     pct = min(100.0, CROP_TARGET_MAGNIFICATION * win_w / 960.0 * 100.0)
     inner = sheet_svg
     inner = re.sub(r'viewBox="[^"]*"', f'viewBox="{viewbox}"', inner, count=1)
     inner = re.sub(r'\swidth="960"', ' width="100%"', inner, count=1)
     inner = re.sub(r'\sheight="560"', '', inner, count=1)
-    return (f'<figure><div style="max-width:{pct:.1f}%;margin-inline:auto">'
-            f"{inner}</div><figcaption>Fig. P{fignum} | {title}. "
-            f"The window shows {boundary}.</figcaption></figure>")
+    if win_w / win_h > 4.0:
+        # A wide, flat window (header strip, hot well) rendered at
+        # column width would shrink the sheet text below legibility:
+        # render it at about 1.6 px per sheet unit in a
+        # sideways-scroll frame instead.
+        disp_w = max(900.0, win_w * 1.6)
+        body = (f'<div class="cropframe cropscroll" tabindex="0">'
+                f'<div style="width:{disp_w:.0f}px">'
+                f"{inner}</div></div>")
+    else:
+        body = (f'<div class="cropframe" style="max-width:{pct:.1f}%;'
+                f'margin-inline:auto">{inner}</div>')
+    return (f"<figure>{body}<figcaption>Fig. P{fignum} | {title}. "
+            f"Window on the full sheet of Fig. P1: the window shows "
+            f"{boundary}.</figcaption></figure>")
 
 
 # Fig. P10 anchor values for stage 1 at the design basis, computed
@@ -588,21 +625,10 @@ def pvt_figure():
             "<figcaption>Fig. P10 | Static pressure, Mach number, and "
             "static temperature along the first stage in double-choking "
             "(critical) mode, on the axial scale of Fig. P11, whose "
-            "section the top strip repeats. Both chokes are marked: the "
-            "motive nozzle is choked, with the Mach number M = 1 at its "
-            "throat, and the mixing section is choked, the suction gas "
-            "reaching the speed of sound around the jet, so neither mass "
-            "flow responds to the discharge pressure. The curves are "
-            "schematic in shape between anchor values computed from the "
-            "model and the relations of the Theory panel: pressure "
-            "800 kPa abs at the inlet, 432 kPa at the nozzle throat, "
-            "2.0 kPa through the mixing section, a shock jump to 6.7 kPa "
-            "at 57% of the length, and recovery in the diffuser to the "
-            "stage discharge pressure of 7.40 kPa abs; Mach number 4.3 "
-            "at the nozzle exit, falling to 1.75 before the shock and "
-            "0.62 after it; temperature 444 K at the inlet and 390 K at "
-            "the discharge, with the nozzle-exit value of 100 K the "
-            "ideal-gas limit of §T5. The pressure axis is logarithmic."
+            "section the top strip repeats. Both chokes are marked. "
+            "The curves are schematic in shape between computed anchor "
+            "values, which are marked with dots and stated in the text "
+            "of this section. The pressure axis is logarithmic."
             "</figcaption></figure>")
 
 
@@ -956,11 +982,13 @@ def main():
                             + "\n</div></div>")
     # Computed content, from the model, never hand-typed.
     result = run_model(**DESIGN)
-    sheet_svg = (HERE / "sheet-r4.svg").read_text(encoding="utf-8")
+    sheet_svg = (HERE / "sheet-r5.svg").read_text(encoding="utf-8")
     if "</svg>" not in sheet_svg:
-        raise RuntimeError("sheet-r4.svg is not a complete SVG document")
+        raise RuntimeError("sheet-r5.svg is not a complete SVG document")
     panels["process"] = panels["process"].replace(
-        "[[SHEET]]", "<figure>" + sheet_svg + "</figure>")
+        "[[SHEET]]", "<figure><div class=\"sheetwrap\" tabindex=\"0\" "
+        "aria-label=\"Process flow diagram, scrollable\">"
+        + sheet_svg + "</div></figure>")
     crop_figs = {
         "motive": (2, "Motive steam header and its three branches"),
         "stage1": (3, "First stage ejector, E-101"),
@@ -988,7 +1016,16 @@ def main():
         "vessel (blue arrow). The two streams mix in the mixing "
         "chamber and the constant-area throat \u2014 the mixing throat "
         "of \u00a7T7 \u2014 where the normal shock stands when the stage "
-        "runs in double-choking mode; the mixture (green arrows) then "
+        "runs in double-choking mode \u2014 a normal shock being a thin "
+        "front perpendicular to the flow, across which a stream moving "
+        "faster than sound slows abruptly to below the speed of sound "
+        "while its pressure and temperature jump up, and double-choking "
+        "meaning that "
+        "both the motive nozzle throat and the mixing section are "
+        "choked, each passing flow at the local speed of sound, so "
+        "the entrained flow is fixed by the upstream pressures alone; "
+        "the mode is explained in full in the Inside one stage "
+        "section below \u2014 and the mixture (green arrows) then "
         "slows in the diverging diffuser and leaves through the "
         "discharge outlet at the stage discharge pressure. The axial "
         "scale below the section is the scale of Fig. P10: nozzle "

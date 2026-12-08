@@ -25,7 +25,7 @@ with a live model.
 
 ## Key points
 
-Five quantities organise everything that follows. $C_r$, the stage compression ratio (discharge pressure of a stage divided by its suction pressure), is dimensionless, as is $R_a$, the entrainment ratio (motive steam mass flow divided by the entrained mass flow of one stage). Pressures in this opening
+Five quantities organise everything that follows. $C_r$, the stage compression ratio (discharge pressure of a stage divided by its suction pressure), is dimensionless, as is $R_a$, the entrainment ratio defined at the stream table in the Process panel. Pressures in this opening
 are in kPa absolute, except the motive steam pressure, which the
 App takes in MPa absolute, and mass flows are in kg/h, the units
 of the App panel. Each item below is a preview of a design
@@ -146,16 +146,22 @@ state the model calculation and the design basis in full.
 | $Q$ | condenser heat duty | W |
 | $\eta_n$ | nozzle isentropic efficiency | — |
 
-Density $\rho$ appears first in §T2. Velocity $v$ and enthalpy
-$h$ appear first in §T1. Area $A$ appears first
-in §T5. Entropy $s$ and the Mach number $M$ appear first in §T4.
+The first-use locations in this paragraph are locations within
+this Theory panel. Density $\rho$ appears first in this panel in
+§T2; on the page as a whole, $\rho$ is defined earlier, in the
+Process panel, in the barometric-leg height calculation of the
+First barometric intercondenser section. Velocity $v$ and enthalpy
+$h$ appear first in this panel in §T1; $h$ is defined earlier, in
+the Process panel, in the First stage ejector section. Area $A$
+appears first in §T5. Entropy $s$ and the Mach number $M$ appear first in §T4.
 $C_r$, the compression ratio, appears first in Key points. $R_a$, the entrainment ratio, appears first in Key points. $E_r$, the expansion ratio, appears first in §T10. $p_{m,2}$, the throat-entry pressure, appears first in §T7. $s$ is specific entropy only: the distance
 along a streamline in the §T2 derivation is written $l$, the
 path length in m. System-inlet suction pressure is written $p_{ev,1}$, because $p_s$ is the stage discharge pressure
 everywhere on this page and a suction pressure must not carry
-that subscript. Specific volume appears only
+that subscript. In this panel, specific volume appears only
 in the definition of specific enthalpy in §T1, written $\nu$ in
-m3/kg so it cannot be confused with the velocity $v$ in m/s.
+m3/kg so it cannot be confused with the velocity $v$ in m/s; the
+same definition, with $\nu$, stands earlier in the Process panel.
 
 ## T1 What an ejector does
 
