@@ -49,10 +49,9 @@ CELLS = [
             "(ammonia_rate, in kg/h) is the closing stream of the "
             "overall balance: the sum of the three feed rates minus "
             "the condensate, carbon dioxide and purge product rates. "
-            "The anchor assertion checks the design closure of "
-            "122,000 kg/h on each side, as recorded in the "
-            "design basis: inputs of 28,000 + 42,000 + 52,000 kg/h "
-            "and outputs of 18,000 + 22,000 + 6,000 + 76,000 kg/h. "
+            "The anchor assertion checks the design closure "
+            "recorded in the design basis (process flow "
+            "diagram caption). "
             "A failure of the assertion stops the breakdown loudly."
         ),
         code=(
@@ -165,9 +164,8 @@ CELLS = [
         md=(
             "A full run of the module function run_model "
             "closes the walkthrough, and the design anchor function "
-            "checks every closure of the design basis: "
-            "122,000 kg/h on each side of the overall balance and a "
-            "converter feed rate of 292,000 kg/h. The printed "
+            "checks every closure of the design basis stated "
+            "in the process flow diagram caption. The printed "
             "dictionary is the same result structure that the App "
             "panel displays for a live run."
         ),
