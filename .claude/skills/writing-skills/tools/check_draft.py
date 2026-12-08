@@ -53,7 +53,13 @@ defects: the density and adjudication rules in ai-check.md decide, as with lint_
              the scoping this check does and does not attempt.
 
 Usage: python check_draft.py <file.md> [--check baseline|strength|symbols|moves|frontmatter|exclusivity]
+                                          [--body-words <N>]
        python check_draft.py --selftest
+       --body-words <N> supplies the word count of the full body a standalone
+       snippet (for example a page landing) is taken from; the frontmatter
+       check then computes its 15 % ratio against N instead of against the
+       snippet's own word count. The absolute front-matter band and the
+       paragraph ceiling are unaffected by the flag.
 Exit 0 always, except on a usage error; --selftest exits 1 on a failed fixture.
 """
 import re, sys, pathlib
@@ -85,7 +91,12 @@ def line_of(text, needle):
 
 
 PREDICT_REV = re.compile(r"(\d+(?:\.\d+)?)\s*%\s*(?:underpredict|overpredict)\w*", re.I)
-UNIT = r"(?:%|K|Pa|kPa|MPa|bar|mol|kg|J|W|m|mm|cm|s)"
+# Unit alternation, longest first: a compound or prefixed unit (kmol/h, kg/h,
+# kmol, kW, MW) stands before the shorter unit it contains (mol, kg, W), so a
+# value in the longer unit is matched once, as that unit — "50 kg/h" is one
+# match on kg/h, not a second match on kg. °C, h, min, t/d and t/y are the
+# chemical-engineering forms added with kmol, kW and MW.
+UNIT = r"(?:%|°C|kmol/h|kg/h|t/d|t/y|kmol|kPa|MPa|Pa|bar|kW|MW|mol|kg|min|K|J|W|mm|cm|m|h|s)"
 BY_CHANGE = re.compile(r"(increas|decreas|reduc|ris|fell|fall|improv|gain|lower|dropp)\w*[^.]*?\bby\s+(\d+(?:\.\d+)?)\s*" + UNIT + r"\b", re.I)
 MULTIPLIER = re.compile(r"\b(doubl|halv|tripl|quadrupl)\w*\b", re.I)
 REFNUM = re.compile(r"\b(?:Fig|Figure|Eq|Table|Section|Sec|Chapter|Step|Case|Scheme)\.?\s*\d+(?:\.\d+)?", re.I)
@@ -144,7 +155,18 @@ def check_strength(text):
 DISPLAY = re.compile(r"\$\$(.+?)\$\$", re.S)
 GREEK = (r"alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|"
          r"tau|upsilon|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega")
-SYMBOL = re.compile(rf"\\(?:{GREEK})\b|(?<![A-Za-z])([a-zA-Z])(?:_\{{?([a-zA-Z0-9]+)\}}?)?(?![A-Za-z])|[α-ωΑ-Ω]")
+# A decorated symbol (\dot{m}, \bar{x}, \hat{k}, \tilde{x}, \vec{v}, each with
+# an optional subscript, as in \hat{k}_i) is one symbol: it is extracted whole,
+# so its definition is searched in its decorated form, and the letter inside
+# it is neither checked on its own nor passed over by the ("e", "x") exemption
+# in check_symbols, which applies to the bare letters only. \Delta and the
+# other Greek commands are already handled by the Greek alternative and are
+# not restated here.
+SYMBOL = re.compile(
+    rf"\\(?:dot|bar|hat|tilde|vec)\{{(?P<dec>[a-zA-Z])\}}(?P<decsub>_\{{?[a-zA-Z0-9]+\}}?)?"
+    rf"|\\(?:{GREEK})\b"
+    rf"|(?<![A-Za-z])(?P<plain>[a-zA-Z])(?:_\{{?(?P<sub>[a-zA-Z0-9]+)\}}?)?(?![A-Za-z])"
+    rf"|[α-ωΑ-Ω]")
 PAREN_UNIT = r"\([^)]*(?:\d|/|\bs\b|\bK\b|\bmol\b)[^)]*\)"
 
 
@@ -167,7 +189,7 @@ def check_symbols(text):
             if sym in seen or sym in ("e", "x"):
                 continue
             seen.add(sym)
-            base = sm.group(1) or sym
+            base = sm.group("dec") or sm.group("plain") or sym
             if not symbol_defined(sym, base, text):
                 flags.append((line_of(text, m.group(0)), "symbols", f"symbol {sym} has no definition form in the text"))
     return flags
@@ -235,7 +257,9 @@ EVIDENCE = [
     re.compile(r"\bworked example\b", re.I),
 ]
 RESULT_WORD = re.compile(r"\b(measured|observed|found|result|results|gave|yield|yields|yielded|recorded|obtained)\b", re.I)
-DATA_VALUE = re.compile(r"\d+(?:\.\d+)?\s*(?:%|K|Pa|kPa|MPa|bar|mol|kg|J|W|m|mm|cm|s)\b")
+# Same unit set and longest-first ordering as UNIT above, so a value in a
+# compound unit is one data value, matched as that unit.
+DATA_VALUE = re.compile(r"\d+(?:\.\d+)?\s*(?:%|°C|kmol/h|kg/h|t/d|t/y|kmol|kPa|MPa|Pa|bar|kW|MW|mol|kg|min|K|J|W|mm|cm|m|h|s)\b")
 
 _HEADING_LINE = re.compile(r"^\s{0,3}#{1,6}\s+\S")
 _CONTENTS_HEADING = re.compile(r"^\s{0,3}(?:#{1,6}\s*)?(?:contents|table of contents)\s*:?\s*$", re.I)
@@ -332,12 +356,15 @@ def first_evidence(text):
 FRONTMATTER_ABSOLUTE_WORDS = 400
 
 
-def check_frontmatter(text):
+def check_frontmatter(text, body_words=None):
     ev = first_evidence(text)
     if ev is None:
         return [(0, "frontmatter-not-applicable", "no evidence element found by the stated heuristic; check not run")]
     front = text[:ev]
-    total_words = len(text.split())
+    # --body-words <N>: the 15 % ratio is computed against the supplied full
+    # body count, for a snippet (for example a page landing) checked on its
+    # own; without the flag the text's own word count is the body.
+    total_words = body_words if body_words is not None else len(text.split())
     front_words = len(front.split())
     flags = []
     # S7: the opening stays near 5-15 % of the body. The percentage test is applied
@@ -441,6 +468,45 @@ FIXTURES = [
     ("exclusivity", "The only exception is stated in the rule, which applies only to the front matter and holds only where the trigger is met.", 0),
     ("exclusivity", "Two roles share the record, and each role checks the work of the other role.", 0),
     ("exclusivity", "The gate applies only to a draft that has passed the earlier stages.", 0),
+    # ChemE units in UNIT (via BY_CHANGE): a change stated in one of these
+    # units, with no second quantity, is a baseline flag; before the units
+    # were added the change pattern did not match and no flag stood.
+    ("baseline", "The duty increased by 5 kW.", 1),
+    ("baseline", "The temperature increased by 300 °C.", 1),
+    ("baseline", "The feed increased by 5 kmol/h.", 1),
+    ("baseline", "The feed increased by 50 kg/h.", 1),
+    # Decorated symbols: extracted whole and searched in decorated form.
+    ("symbols", r"$$\dot{m} = 5$$ where \dot{m} is the mass flow rate.", 0),
+    ("symbols", r"$$\dot{m} = 5$$ in the text.", 1),
+    ("symbols", r"$$\bar{x} = 5$$ where \bar{x} is the mean value.", 0),
+    ("symbols", r"$$\bar{x} = 5$$ in the text.", 1),
+    ("symbols", r"$$\hat{k}_i = 5$$ where \hat{k}_i is the estimate.", 0),
+    ("symbols", r"$$\tilde{x} = \vec{v}$$ where \tilde{x} is the scaled value and \vec{v} is the velocity.", 0),
+    ("symbols", r"$$\vec{v} = 5$$ in the text.", 1),
+    # ChemE units in DATA_VALUE (via first_evidence): a results sentence
+    # carrying a value in one of these units is the first evidence element,
+    # so no front matter stands before it and no flag stands.
+    ("frontmatter", "The temperature was measured at 300 °C. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The power was measured at 5 kW. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The power was measured at 2 MW. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The amount was measured at 5 kmol. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The time was measured at 2 h. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The time was measured at 10 min. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The rate was measured at 100 t/d. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The rate was measured at 50 t/y. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The flow was measured at 50 kg/h. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+    ("frontmatter", "The flow was measured at 5 kmol/h. " + "Body text carries the account of the method and its limits in full. " * 30, 0),
+]
+
+# --body-words fixtures: (text, supplied body count, flags wanted from
+# check_frontmatter with that count). The first text flags on its own word
+# count (100 front-matter words in a 104-word text) and is clean against a
+# 5,000-word body, where 100 words is 2 %; the second stays flagged against
+# a 500-word body, where 100 words is 20 %.
+BODY_WORDS_FIXTURES = [
+    ("word " * 100 + "Fig. 1 shows it.", None, 1),
+    ("word " * 100 + "Fig. 1 shows it.", 5000, 0),
+    ("word " * 100 + "Fig. 1 shows it.", 500, 1),
 ]
 
 
@@ -452,9 +518,15 @@ def main(argv):
             ok = got == want
             bad += 0 if ok else 1
             print(f"{'PASS' if ok else 'FAIL'} {name}: got {got} flags, want {want}")
-        print(f"selftest: {len(FIXTURES) - bad}/{len(FIXTURES)} fixtures pass")
+        for text, body_words, want in BODY_WORDS_FIXTURES:
+            got = len(check_frontmatter(text, body_words))
+            ok = got == want
+            bad += 0 if ok else 1
+            print(f"{'PASS' if ok else 'FAIL'} frontmatter-body-words ({body_words}): got {got} flags, want {want}")
+        total_fixtures = len(FIXTURES) + len(BODY_WORDS_FIXTURES)
+        print(f"selftest: {total_fixtures - bad}/{total_fixtures} fixtures pass")
         return 1 if bad else 0
-    files, only = [], None
+    files, only, body_words = [], None, None
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -464,12 +536,26 @@ def main(argv):
         elif a.startswith("--check="):
             only = a.split("=", 1)[1]
             i += 1
+        elif a == "--body-words" and i + 1 < len(argv):
+            try:
+                body_words = int(argv[i + 1])
+            except ValueError:
+                print(__doc__)
+                return 2
+            i += 2
+        elif a.startswith("--body-words="):
+            try:
+                body_words = int(a.split("=", 1)[1])
+            except ValueError:
+                print(__doc__)
+                return 2
+            i += 1
         elif a.startswith("--"):
             i += 1
         else:
             files.append(a)
             i += 1
-    if len(files) != 1:
+    if len(files) != 1 or (body_words is not None and body_words <= 0):
         print(__doc__)
         return 2
     text = pathlib.Path(files[0]).read_text()
@@ -477,7 +563,8 @@ def main(argv):
     for name, fn in CHECKS.items():
         if only and name != only:
             continue
-        for line, kind, msg in fn(text):
+        flags = fn(text, body_words) if name == "frontmatter" else fn(text)
+        for line, kind, msg in flags:
             total += 1
             print(f"{files[0]}:{line}: {kind}: {msg}")
     print(f"{total} flags")
