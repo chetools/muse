@@ -24,6 +24,8 @@ L6. Sense, for two words on the check list in `ai-check.md`.
 
 L7. "Together" does not open a sentence to bundle its items. A statement that several quantities are reported, measured, or held jointly names them as its subject in plain form ("Flux, selectivity and stability are seldom reported for the same membrane"), with no bundling opener.
 
+L8. Template metaphors. The frames "the shape of", "the landscape of", "the space of", "at its core", and "in a world where", used figuratively, are template metaphors: one concrete noun made to serve as a metaphor for any subject. The figurative use is marked here; the literal use — shape of a geometry, landscape over a terrain or as a mapped distribution under L6, space as a physical region — is ordinary and outside this rule. A single figurative instance is not a finding; two or more across unrelated subjects in one document are, under the scan in `ai-check.md`.
+
 ## Completion check
 
-No closing is announced (L1); no frame sentence carries "therefore" or a causal "so" (L2); each reporting verb matches the relation its sentence asserts and no inference is stated with a presenting verb (L4, L5); every grading "robust" names its perturbation or check and every "landscape" names its space (L6); no sentence opens with "Together" to bundle its items (L7).
+No closing is announced (L1); no frame sentence carries "therefore" or a causal "so" (L2); each reporting verb matches the relation its sentence asserts and no inference is stated with a presenting verb (L4, L5); every grading "robust" names its perturbation or check and every "landscape" names its space (L6); no sentence opens with "Together" to bundle its items (L7); and no template metaphor under L8 recurs across unrelated subjects.

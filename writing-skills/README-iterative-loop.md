@@ -1,12 +1,12 @@
-# Technical Writing Iterative Add-On (For Muse)
+# Writing-Skills Iterative Add-On (For Muse)
 
-This add-on is integrated into the existing `writing-skills` package. It does **not** replace or modify the existing rules, register, notation exceptions, typography, citations, or subtraction policy. The existing package remains the sole rulebook authority.
+This add-on is integrated into the existing `writing-skills` package. It does **not** replace or modify the existing rules, register, notation, typography, citations, or subtraction policy. The existing package remains the sole rulebook authority.
 
 ## Contents, as installed in this package
 
-- `references/iterative-loop.md` — Stateless multi-perspective workflow and prompt templates (Blind Readers including a Skeptical Domain Peer, Triage Editor, Fresh Writer, Voice & Economy Critic, Final `ai-check.md` Pass, Regression Verifier), with the invocation gauge that decides when the loop runs and when direct work is used instead.
+- `references/iterative-loop.md` — Stateless multi-perspective workflow and prompt templates for the current loop: ledger extraction (step 1A) producing the commitments ledger, the risk-ranked sentence inventory, Blind Readers including a Skeptical Domain Peer, a Discovery Reader with no defect taxonomy, the Depth Pass (focused-in-context: the whole document and the ledger as evidence, one assigned passage), a Self-Consistency Reader checking every passage against the ledger, a Prosecution/Defence pair arguing whether the document does what it says it does, ledger-derived briefs rotating across ledger entries, candidate classes for findings that fit no existing class, two-track triage (verified defects apart from argued readings), a Triage Editor, a Fresh Writer, a Voice & Economy Critic, the Final `ai-check.md` Pass, a Final Prose Read, a Regression Verifier, and the convergence handoff that closes the run — with the invocation gauge that decides when the loop runs and when direct work is used instead.
 - `invariants.example.json` — Starter invariants template linking the Fact Base, Explicit Exclusions, Baseline Knowledge Contract, and reader personas. Installed at the package root.
-- `tools/run_loop.py` — Zero-dependency Python orchestrator that loads `SKILL.md` and `references/ai-check.md` verbatim, runs parallel isolated Blind Readers, maintains `decision_log.json`, and gates every edit through `tools/lint_prose.py` and `tools/check_draft.py`.
+- `tools/run_loop.py` — Zero-dependency Python orchestrator that loads `SKILL.md` and `references/ai-check.md` verbatim, runs the loop's readers in isolated calls, maintains `decision_log.json`, writes `commitments_ledger.json` and `risk_inventory.json` at ledger extraction and `convergence_handoff.md` at the close, and gates every edit through `tools/lint_prose.py` and `tools/check_draft.py`.
 
 ## Fact-check holds
 

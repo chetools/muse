@@ -6,9 +6,9 @@ description keeps its load-bearing phrases ("theory text on pages", "measured fr
 names (CHECKLIST, What not to do, writing-style, old rule ranges); SKILL.md front matter has name
 writing-skills.
 """
-import re, sys, pathlib
+import re, subprocess, sys, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-files = [root / "SKILL.md", root / "README.md", root / "APPENDIX.md", *sorted((root / "references").glob("*.md"))]
+files = [root / "SKILL.md", root / "README.md", root / "README-iterative-loop.md", root / "APPENDIX.md", root / "skill.yaml", root / "invariants.example.json", *sorted((root / "references").glob("*.md"))]
 text = {f.name: f.read_text() for f in files}
 errors = []
 core_rules = {int(n) for n in re.findall(r"^(\d+)\. ", text["SKILL.md"], re.M)}
@@ -25,12 +25,17 @@ for name, t in text.items():
         for n in nums:
             if n not in core_rules:
                 errors.append(f"{name}: cites missing core rule {n}: '{m.group(0)}'")
+    for m in re.finditer(r"Rules 1[–-](\d+)", t):
+        if name == "APPENDIX.md":
+            continue  # cites predecessor-skill rule numbers by design
+        if int(m.group(1)) < max(core_rules):
+            errors.append(f"{name}: stale rule range '{m.group(0)}' (core rules run to {max(core_rules)})")
     for ref in re.findall(r"\b([TEBFCSGD]\d+)\b", t):
         p = ref[0]
         if p in defined and ref not in defined[p]:
             errors.append(f"{name}: cites missing {ref}")
     for fref in re.findall(r"\b([A-Za-z0-9_-]+\.md)\b", t):
-        if fref not in text and fref != "CLAUDE.md":
+        if fref not in text and fref not in ("CLAUDE.md", "AGENTS.md", "surface-profiles.md", "convergence_handoff.md", "your_draft.md", "file.md"):
             errors.append(f"{name}: references missing file {fref}")
     for tref in re.findall(r"\btools/([a-z0-9_]+\.py)\b", t):
         if not (root / "tools" / tref).exists():
@@ -46,6 +51,13 @@ desc = re.search(r"^description: (.+)$", text["SKILL.md"], re.M).group(1)
 for phrase in ["theory text on pages", "measured from"]:
     if phrase not in desc:
         errors.append(f"SKILL.md description lost load-bearing phrase '{phrase}'")
+# Planted-defect battery test (tools/battery_planted_test.py): the
+# battery must pass the clean fixture and fail both planted variants;
+# its failure is a package failure here.
+battery = subprocess.run([sys.executable, str(root / "tools" / "battery_planted_test.py")], capture_output=True, text=True)
+print(battery.stdout.strip())
+if battery.returncode != 0:
+    errors.append(f"battery_planted_test.py failed (exit {battery.returncode}): {battery.stderr.strip()}")
 for e in errors:
     print("FAIL", e)
 print(f"{len(errors)} failures; core rules 1-{max(core_rules)}; " + ", ".join(f"{k}: {len(v)}" for k, v in defined.items()))

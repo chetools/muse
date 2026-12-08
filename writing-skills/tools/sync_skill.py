@@ -8,7 +8,7 @@ Canonical sources live in chetools/muse: writing-skills/ (package) and
 import filecmp, pathlib, shutil, sys
 pkg = pathlib.Path(__file__).resolve().parent.parent
 muse = pkg.parent
-files = ["SKILL.md", "README.md", "APPENDIX.md", *sorted(p.relative_to(pkg).as_posix() for p in (pkg / "references").glob("*.md")),
+files = ["SKILL.md", "README.md", "README-iterative-loop.md", "APPENDIX.md", "skill.yaml", "invariants.example.json", "escaped-defects-template.yaml", *sorted(p.relative_to(pkg).as_posix() for p in (pkg / "references").glob("*.md")),
          *sorted(p.relative_to(pkg).as_posix() for p in (pkg / "tools").glob("*.py"))]
 pairs = [(pkg / f, pathlib.Path(".claude/skills/writing-skills") / f) for f in files]
 visual = muse / ".claude/skills/stem-visual-style/SKILL.md"
