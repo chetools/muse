@@ -5,8 +5,9 @@ process shown on the diagram. It computes no column internals: product
 flows follow from specified recoveries and purities, the waste stream
 closes every component balance, the main air compressor power follows
 from the isothermal compression equation, and costs follow from a
-reference-plant scaling relation. Every quantity is defined where it
-first appears, with its unit.
+reference-plant scaling relation. Flow rates are in kilomoles per
+hour (kmol/h), pressures in kilopascals (kPa), temperatures in kelvin
+(K), power in kilowatts (kW) and costs in United States dollars (USD).
 
 Components are indexed 0, 1, 2 for nitrogen (N2), oxygen (O2) and
 argon (Ar). Molar masses, in kilograms per kilomole (kg/kmol):

@@ -1,3 +1,5 @@
+The task of this panel is to state what can go wrong in a plant of the scale the Economics panel has quantified — the hazard inventory, the issues of special concern specific to air separation, and the codes and industry guidance that govern the design — in full.
+
 ## Hazard inventory
 
 An air separation unit (ASU) combines four hazard families that are each manageable and jointly demanding: an oxidising inventory (liquid and gaseous oxygen), a cryogenic inventory (liquefied gases at temperatures down to approximately 90 kelvin (K)), a large rotating-machine energy input, and an asphyxiant inventory (nitrogen, which is odourless and gives no physiological warning). Issues of special concern below are the ones that have shaped the design rules of the industry bodies for industrial gases, principally the European Industrial Gases Association (EIGA) and the Compressed Gas Association (CGA).
