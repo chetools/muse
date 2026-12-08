@@ -12,7 +12,7 @@ The steam ejector system on this page is the machine that removes
 it, continuously, and delivers it to the atmosphere. It has no
 moving parts. Its only energy input is a supply of high-pressure
 steam. That construction sets the economics in outline: a machine
-with no moving parts is cheap to buy and cheap to maintain, and
+of this kind is cheap to buy and cheap to maintain, and
 nearly all of what it costs to run is the motive steam itself, so
 steam consumption, not purchase price, is what the design of the
 system has to keep down.
@@ -28,7 +28,7 @@ and 100 kg/h of condensable vapour, vapour that can be turned back
 into liquid by cooling, here water vapour.
 
 The parcel is drawn into the first ejector stage. An ejector is a
-shaped duct with no moving parts. Inside it, a jet of high-pressure
+shaped duct. Inside it, a jet of high-pressure
 steam — the motive steam, the steam that drives the ejector — shoots
 out of a nozzle at about 1,000 m/s. Slow suction gas is dragged
 along by the fast jet. That dragging of one stream by another is
@@ -52,11 +52,10 @@ second stage to be large and steam-hungry. Instead the
 intercondenser cools the discharge and condenses most of its vapour
 back to liquid, which leaves as a liquid stream. Only the
 non-condensable dry gas, carrying a small amount of vapour, passes
-on. The load falls from 428.3 kg/h to 91.4 kg/h at the first
-intercondenser, and from 296.7 kg/h to 55.7 kg/h at the second. That
-load cut, repeated between stages, is why a three-stage system with
-condensers uses 635.2 kg/h of motive steam in total instead of a far
-larger figure.
+on. The load falls sharply at each intercondenser, by the amounts
+stated in the intercondenser sections below. That load cut, repeated
+between stages, is why a three-stage system with condensers uses far
+less motive steam in total than it would without them.
 
 Liquid from the condensers collects in the hot well, a tank at
 atmospheric pressure that holds the condensate — liquid formed by
@@ -65,20 +64,10 @@ condensing vapour — before it leaves the system.
 The stream values on the schematic are sample values at the design
 basis of §T14 of the Theory panel: suction 2 kPa abs, dry gas 50
 kg/h, condensable vapour 100 kg/h, motive steam 0.8 MPa abs
-saturated, cooling water 25 °C, 3 stages. Two balances hold at the
-design basis. In the process-fluid balance, 150 kg/h of suction load
-plus 635.2 kg/h of motive steam enter, 785.2 kg/h in total, and 51.4
-kg/h of vent gas plus 733.8 kg/h of condensate leave, 785.2 kg/h in
-total; the condensate does not leave as a stream of its own — it
-leaves mixed inside the hot-well overflow below. The displayed
-one-decimal stage values agree to 0.1 kg/h and the overall balance
-closes exactly on the displayed values. Adding the cooling water
-gives the full balance: 45.1 m3/h (45,091.1 kg/h) in, and out go
-35,595.2 kg/h of hot-well overflow (the 733.8 kg/h of condensate
-plus 34,861.4 kg/h of barometric cooling water mixed with it), 10.23
-m3/h (10,229.7 kg/h) of aftercondenser cooling-water return, and
-51.4 kg/h of vent gas, so 45,876.3 kg/h in against 45,876.3 kg/h
-out.
+saturated, cooling water 25 °C, 3 stages. The stream table below
+tabulates the design-basis flows stage by stage; the condensate
+does not leave as a stream of its own — it leaves mixed inside the
+hot-well overflow below.
 
 [[SHEET]]
 
@@ -87,6 +76,11 @@ basis. Pressures are absolute; flows are mass flow rates in kg/h;
 duties are in kW. Sample values at the design basis.
 
 ## Stream table
+
+In the table, $p$ is the static pressure in kPa absolute, and the
+entrainment ratio of a stage is the motive steam mass flow divided
+by the entrained mass flow of that stage, both mass flows in kg/h,
+so the entrainment ratio is dimensionless.
 
 [[STAGE_TABLE]]
 
@@ -106,8 +100,9 @@ lower the jet velocity, and a slower jet entrains less gas. A pressure
 controller holds the header at 0.8 MPa abs, because a fall in motive
 pressure lowers entrainment more than proportionally (§T12 of the
 Theory panel). Three dry-steam branches leave: 278.3 kg/h to the first
-ejector, 205.2 kg/h to the second, and 151.6 kg/h to the third, 635.2
-kg/h in total at the design basis, with margin in the header sizing
+ejector, 205.2 kg/h to the second, and 151.6 kg/h to the third —
+the total stated in the stream table above — with margin in the
+header sizing
 for the uncertainty band to 794 kg/h.
 
 [[CROP:motive]]
@@ -140,8 +135,8 @@ what is exchanged, and §T7 of the Theory panel balances it. Fourth,
 the diffuser: a widening duct that slows the mixture, turning its
 kinetic energy back into pressure. The stage discharge is 428.3 kg/h
 at 7.40 kPa abs, on its way to the first intercondenser. By the stage
-outlet, pressure has been multiplied by 3.70, with 278.3 kg/h of steam
-paid to do it. Inside this stage, pressure, velocity, and temperature
+outlet, pressure has been multiplied by the stage ratio stated in
+the overview, with 278.3 kg/h of steam paid to do it. Inside this stage, pressure, velocity, and temperature
 changes are drawn and explained in the figure section at the end of
 this panel.
 
@@ -219,8 +214,7 @@ is smaller. The motive flow is smaller than the first stage's (205.2
 against 278.3 kg/h) for two reasons: the load to be entrained is
 smaller, and the stage starts at a higher pressure, where each
 kilogram of gas occupies less volume. The outlet flow is 296.7 kg/h at
-27.38 kPa abs, the pressure again multiplied by 3.70, on its way to
-the second intercondenser.
+27.38 kPa abs, on its way to the second intercondenser.
 
 [[CROP:stage2]]
 
@@ -260,7 +254,7 @@ the hardest suction: it must deliver against the atmosphere itself, so
 its discharge pressure cannot be helped by any downstream vacuum. The
 discharge is 207.3 kg/h at 101.325 kPa abs, atmospheric pressure, on
 its way to the aftercondenser. The gas has now been raised from 2 kPa
-abs to atmospheric pressure in three steps of 3.70 each.
+abs to atmospheric pressure in three equal steps.
 
 [[CROP:stage3]]
 
@@ -303,9 +297,7 @@ any gas carried down with the liquid separates and vents to atmosphere
 from the top of the tank. A level controller holds the liquid level
 and discharges the overflow. Overflow from the hot well consists
 mostly of barometric cooling water that mixed with condensate in the
-two direct-contact condensers and must leave with it. That is the
-standing cost of the barometric design, stated in the intercondenser
-sections: simple condensers, condensate not recovered. The outflow is
+two direct-contact condensers and must leave with it. The outflow is
 35,595.2 kg/h of overflow from the bottom, and a small vent of
 separated gas from the top.
 
@@ -406,7 +398,7 @@ from 6.7 kPa abs to the discharge pressure of 7.40 kPa abs, and the
 temperature climbs to 390 K, the mixed stagnation temperature of
 §T7 of the Theory panel, as the last of the kinetic energy turns
 back into internal energy. At the stage outlet, the mixture is slow, warmer,
-and at 3.70 times its inlet pressure.
+and at the stage discharge pressure.
 
 The operating mode drawn here is double-choking, also called the
 critical mode, and both chokes are marked at the top of Fig. P10.
@@ -439,12 +431,10 @@ The system delivers three streams across its battery limits: vent
 gas to atmosphere at 51.4 kg/h; hot-well overflow at 35,595.2 kg/h,
 which carries the 733.8 kg/h of condensate mixed with 34,861.4 kg/h
 of barometric cooling water; and the aftercondenser cooling-water
-return at 10.23 m3/h, which never mixed with the process streams. No
-stream of pure condensate leaves the system: the barometric
-condensers mix their condensate into their cooling water, and only
-the aftercondenser's 155.9 kg/h is collected unmixed, inside the hot
-well. Across the battery limits, inputs are the suction load at 150
-kg/h, motive steam at 635.2 kg/h, and cooling water at 45.1 m3/h.
+return at 10.23 m3/h, which never mixed with the process streams.
+Across the battery limits, inputs are the suction load at 150
+kg/h, motive steam at the total in the stream table, and cooling
+water at 45.1 m3/h.
 The battery limits are the vessel nozzle, the motive steam header
 isolation valve, the cooling-water supply and return nozzles, the
 vent stack, and the condensate outlet nozzle.

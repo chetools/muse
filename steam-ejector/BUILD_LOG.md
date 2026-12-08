@@ -1065,3 +1065,53 @@ build (635.18 kg/h, 523.56 kW), no page errors.
   in a browser: sandbox Chromium cannot reach the public
   internet; the verdict stands on the byte-identical
   local build.
+
+## v22 — sheet revision r5: PFD iterative loop (2026-12-06)
+
+The new PFD iterative loop was applied to the sheet. Gauge: direct
+work first (single train, no recycle, one gauge criterion only), then
+escalated when the rendered inspection found connectivity-class
+defects the numeric battery had passed. Five blind critics, three
+cycles. Sheet r5 (sheet-r5.svg; r1-r4 untouched) fixes, in order:
+the three motive-steam drops extended to the ejector top edges
+(they ended 105 units short, in open air); the aftercondenser
+condensate leg routed through a steam trap into the hot well (it
+ended blunt at y 430; the Process text already stated the trap
+route and the hot-well balance already counted the flow); the
+cooling-water return rerouted off the C-103 right edge down the
+right margin to a downward terminal arrow (it ended in a
+left-pointing arrowhead in open space, pointing at the hot well
+the return never enters); the C-103 cooling-water drop moved off
+the vent line's alignment (x 890 to 915); tags moved clear of the
+extended drops, and drop 3 moved to x 745; drain labels gained
+"total", the outlet gained its flow value and a terminal
+arrowhead, and arrowheads were added on the main chain and the
+drains. Two crossings (steam drops over the cooling-water header)
+are recorded as justified: connectivity outranks the crossing
+score. No stream value, tag, count, or phase changed, and no page
+text changed: every fact the revised sheet states was already
+stated in the Process text. build_page.py reads sheet-r5.svg;
+VERSION v22. Full record: ~/workspace/ejector-pfd-loop-2026-12-06/
+(compliance-record.md, decision-log.md, reports/).
+
+## v24 — wall-pages Round 2C fix (2026-12-07)
+
+From the Round 3A regression of v23 (wall-pages review): (1) the
+Fig. P11 caption in build_page.py now defines "normal shock" at its
+first use — a thin front perpendicular to the flow, across which a
+stream moving faster than sound slows abruptly to below the speed of
+sound while its pressure and temperature jump up — alongside the
+double-choking definition already there; the same caption serves
+the Process and Theory instances of the figure. (2) The Theory
+Symbols first-use notes are scoped: the paragraph now states that
+its locations are within the Theory panel, and records that ρ is
+defined earlier in the Process panel (barometric-leg height
+calculation, First barometric intercondenser section) and h earlier
+in the Process panel (First stage ejector section); the specific-
+volume note is scoped to the panel on the same basis.
+Tests: pytest python/test_balance.py — 14 passed. Build: exit 0,
+dist/steam-ejector-v24.html (4,596,130 bytes), 629 mathematics
+expressions extracted and 629 KaTeX elements. Caption screenshot-
+checked at 2560 px and 390 px (shots/v24-check/): no page-level
+overflow (scroll widths 2545 / 375 px), no console or page errors.
+Not published.
