@@ -187,8 +187,8 @@
   <p>A person who uses an AI tool for work that matters receives an answer quickly, and it reads well. The faults are found later, if at all. A fresh reader catches some: a term used long before it is explained, and a step resting on something never established. These faults survive because the person who asked for the work reads from inside, supplying whatever the page leaves out; a fresh reader has only the text, and meets each fault in place. <a href="#writing-standard">The writing standard the loop enforces</a> states this limit in full.</p>
   <p>One fault is different: the tool states a number confidently, and a check against a source shows it wrong. Reading alone cannot settle that fault.</p>
   <p>The natural remedy is to ask the tool to check its own answer. That check is real but not independent: the pass judging the draft is the pass that wrote it, with the same gaps.</p>
-  <p>A single AI session appoints no fresh reader. The remedy here is to appoint the missing readers, and to keep apart the roles a single session merges. A base for judging the work — what it is for, what it must establish, and what belongs elsewhere — is fixed before drafting. Fresh readers are given the draft alone. Their findings are judged against the base by a single editor, carried out by a writer who did not produce the draft, and the revised work is read again in full. The worked example that follows shows one such cycle on a single defect; the flowchart then sets out the whole process, including the five-condition gauge, in three tiers, that decides whether the full process runs and at what depth.</p>
-  <p>The cost and limits belong to the decision. The full account of the cost stands in <a href="#why-it-works">Why it works, and what it costs</a>. The process is not for every draft. Its readers are AI stand-ins, so their agreement carries a stated limit as evidence. For a reader&rsquo;s own writing, the smallest form of the loop &mdash; set out in <a href="#your-own-work">Using it on your own work</a> &mdash; is proportionate. Whether readers understand a work better after the process has not been measured.</p>
+  <p>A single AI session appoints no fresh reader. The remedy here is to appoint the missing readers, and to keep apart the roles a single session merges. A base for judging the work — what it is for, what it must establish, and what belongs elsewhere — is fixed before drafting. Fresh readers are given the draft alone. Their findings are judged against the base by a single editor, carried out by a writer who did not produce the draft, and the revised work is read again in full. The worked example that follows shows one such cycle on a single defect; the flowchart then sets out the whole process, including a gauge — a set of conditions checked before drafting — that decides whether the full process runs. The process has three tiers, levels of depth: direct work, the loop, and a deepened loop.</p>
+  <p>The cost and limits belong to the decision. The process is not for every draft. Its readers are artificial intelligence (AI) stand-ins, so their agreement is evidence with a limit, stated in <a href="#why-it-works">Why it works, and what it costs</a>. Whether readers understand a work better after the process has not been measured.</p>
 </section>
 
 <section id="one-cycle">
@@ -205,7 +205,7 @@
   part.</p>
   <ol>
     <li><strong>The finding.</strong> The floor reader — the blind reader set at the least
-    prior knowledge the page allows for — reaches the second part, cannot say what the
+    prior knowledge the page allows for; the working-band reader is the paired level, set at the knowledge a typical intended reader brings — reaches the second part, cannot say what the
     ratio is or why its value matters, and reports the point at which reading stopped: a
     term used before it is introduced, and a conclusion that rests on it.</li>
     <li><strong>Triage.</strong> The triage editor checks the finding against the locked
@@ -228,10 +228,9 @@
 
 <section id="chart">
   <h2>The flowchart</h2>
-  The process runs in three tiers, which govern the depth of the loop only. <span class="term">Tier 1</span> is direct work: no reader loop; the writing standard is applied in full through the progression pass (a reading in order, as the intended reader) and the revision pass (the standard&rsquo;s check pass); a defect graded a Blocker at triage, whose test is stated at Stage 2, found in direct work raises the document to Tier 2.</p>
-  <p><span class="term">Tier 2</span> is the iterative loop at 11 role types. Fresh readers are given the draft alone and report where reading fails; a triage editor judges the findings against the locked base; a fresh writer, who did not write the draft, carries out the accepted findings; automatic checkers run the standard&rsquo;s mechanical rules; and the whole revised work is re-read for damage done by the fixes. The 11 role types are named in the <a href="#reference-spec">Reference specification</a>, under role types and caps, and what each role is given to read is set out in <a href="#who-sees-what">Who sees what</a>. Tier 2 carries exactly 3 closed-book probes (questions about the work, set before drafting and answered from the text alone), the number fixed before drafting.</p>
-  <p><span class="term">Tier 3</span> is the loop at 16 role types &mdash; Tier 2 plus the skeptical domain peer (a reader testing rigour in the work&rsquo;s own field), the prosecution and defence pair (two readers arguing whether the work does what it says it does), the fact-check researcher (who checks held claims against sources), the final fresh reader (a last full read after the final fix), and the external-family reader (a reader from a different model family, or a human) &mdash; with the depth pass (a close read of one high-salience passage at a time, by a reader assigned to that passage alone) applied in full, the visual and proportion gates (checks on the rendered page, and on whether the work&rsquo;s treatment is proportionate to its subject), and 3 to 5 closed-book probes, the number fixed before drafting. Five parts of Tier 2 run at the same depth in both tiers: the commitments ledger (the record of what the work itself claims, extracted before any reader runs), the self-consistency reader (which checks the work against that ledger), the subtraction critic (which argues for cutting what the work does not need), the discovery reader (which looks for defects no brief has named) and the scan reader (which reads headings, openings and cross-references only).</p>
-  <p>Which tier applies is decided before drafting by the tier gauge, whose full statement stands in the <a href="#reference-spec">Reference specification</a>.</p>
+  <p>The process separates judgement from drafting. Fresh readers meet the draft alone, one editor judges their findings against a base fixed before drafting, a different writer revises, and the revised work is checked again. That separation is the principle; the tiers below only set how deeply it runs.</p>
+  <p>Two packages carry the process. The writing standard is the lean core of the <span class="term">writing-skills</span> package: 39 rules, with detail in references loaded only when a stated condition holds. Multi-round review is not part of that package. It lives in the separate, opt-in <span class="term">local-editorial-loop</span> package, loaded only when its gauge is met.</p>
+  <p><span class="term">Tier 1</span> is direct work: no reader loop; the writing standard is applied in full through its own check passes. <span class="term">Tier 2</span> is the loop, run by six role types: the Blind Audience Reader; the Rigor and Consistency Reader; the Economy and Structure Reader; the Triage Editor; the Fresh Writer; and the Deterministic Gate and Regression Verifier. A gate, in this process, is a check that must pass before work proceeds. <span class="term">Tier 3</span> deepens the same six roles — fuller coverage within each role and a second, independent reader pair for key reads — and adds no new role types. Which tier applies is decided before drafting by the gauge in the <a href="#reference-spec">Reference specification</a>.</p>
   <p>Stages run top down; a stage is complete when its gate is passed, not when its work was done once. Detail moved out of this chart is in the <a href="#reference-spec">Reference specification</a>.</p>
 
     <div class="legend">
@@ -247,11 +246,11 @@
       <ul>
         <li><strong>Audience defined:</strong> who the work is for, and their knowledge.</li>
         <li><strong>Scope statement, in three parts:</strong> what the work must explain, what its audience may be assumed to know, and what belongs elsewhere. A finding whose remedy lies outside it is rejected at triage, logged.</li>
-        <li><strong>Commitments ledger and risk inventory opened:</strong> the document&rsquo;s commitments are extracted verbatim, each with its place, before any reader runs. Its highest-risk sentences are listed; for a published document, each gets a focused read.</li>
+        <li><strong>Commitments ledger opened:</strong> a ledger, here, is the record extracted from the draft before any reader runs, listing what the work claims, each claim with its place and limits. Its highest-risk sentences are listed; for a published document, each gets a focused read.</li>
         <li><strong>Structure map and prerequisite list:</strong> the parts in order, what each must establish, and where every term is introduced and later used.</li>
         <li><strong>Decision log opened:</strong> every finding accepted or rejected. The writing standard (<a href="#writing-standard">its own section</a>) is adopted alongside the base.</li>
-        <li><strong>Closed-book probes set:</strong> questions answerable from the finished work alone, drawn from the base, never from a draft. Each records the supported answer, its place in the base, and whether it is load-bearing. Tier 2 carries three probes; Tier 3 carries three to five. No writer sees the probes.</li>
-        <li><strong>Rule inventory set:</strong> every rule, procedure, threshold and role the work will restate, recorded from the base with its boundary cases (full fields: <a href="#reference-spec">Reference specification</a>).</li>
+        <li><strong>Closed-book probes set:</strong> questions answerable from the finished work alone, drawn from the base, never from a draft. Each records the supported answer, its place in the base, and whether it is load-bearing — whether the work fails if that answer cannot be reached. No writer sees the probes.</li>
+        <li><strong>Rule inventory set:</strong> every rule the work will restate, recorded from the base alone, never from a draft (detail: <a href="#reference-spec">Reference specification</a>).</li>
       </ul>
     </div>
 
@@ -264,8 +263,8 @@
     <div class="arrow" aria-hidden="true"><span class="shaft"></span><span class="head"></span></div>
     <div class="stage" id="stage-1">
       <h3><span class="stage-no" aria-hidden="true">1</span>First version — built in the planned order</h3>
-      <p>Before drafting, the outline alone is read blind and judged at triage: the skeleton audit. For an existing document it also runs on a claim inventory; a claim found in two places is corrected in the outline first.</p>
-      <p>The audit also checks that sets presented in more than one place correspond one to one, and that the introduction follows the prescribed opening order (full checks: <a href="#reference-spec">Reference specification</a>).</p>
+      <p>Before drafting, the outline alone is read blind and judged at triage: the skeleton audit. For an existing document the audit also runs on a claim inventory — a list of every claim the document makes, each claim with the limits that bound it — and a claim found in two places is corrected in the outline first.</p>
+      <p>The audit also checks that sets presented in more than one place correspond one to one, and that the introduction opens in this order: first why the subject matters to its readers, then a plain account of the subject in ordinary terms, then the evidence for it, and only then the detailed machinery of any procedure it sets out (full checks: <a href="#reference-spec">Reference specification</a>).</p>
       <p>The first version is built in the order the locked base fixes, each kind of work fixing its own order in advance and following it.</p>
     </div>
 
@@ -273,26 +272,22 @@
     <div class="stage reader-stage" id="stage-2">
       <h3><span class="stage-no" aria-hidden="true">2</span>Whole-work review — fresh readers, in order</h3>
       <ul>
-        <li>Blind readers read the whole work: at the audience floor, at its working level, and a skeptical domain peer briefed on rigour. Where the work reaches beyond its immediate users, a further reader stands for them. Depth readers interrogate one assigned part each.</li>
-        <li>A subtraction critic runs alongside the panel in every pass, with a removal-only brief. It reports passages whose removal loses nothing the task or argument needs, passages explaining what the audience may plainly be assumed to know, passages narrating a step the reader&rsquo;s tools already carry, and passages whose subject the scope statement assigns to someone else. It proposes deletions only, and never flags a qualification, a limit or a mark of an unresolved concern.</li>
-        <li>A discovery reader also runs in every pass. A scan reader sees only headings, bullet openings and cross-references, reporting duplication, overlong openings, undefined terms and faulty cross-references (full brief: <a href="#reference-spec">Reference specification</a>).</li>
-        <li>Five parts run at the same depth in Tiers 2 and 3: the commitments ledger, the self-consistency reader, the subtraction critic, the discovery reader and the scan reader. Tier 3 adds the skeptical peer, prosecution and defence readers, full depth coverage, the visual and proportion gates, and the Stage 5 closing read.</li>
-        <li>The floor and working-level readers answer the Stage 0 probes from the draft alone, saying so rather than guessing where they cannot. At triage a wrong answer is a Blocker; an unreachable one is a Blocker if load-bearing, otherwise a Friction item.</li>
-        <li>Findings are reported under a schema, not a closed list. A finding fitting no kind is recorded as a candidate class, not rejected (admission: <a href="#reference-spec">Reference specification</a>).</li>
+        <li>First, before any reader pass, the comprehension gate runs: a fresh reader, given no rule files and only the text up to each point in reading order, must state each section's point and its relative importance. Failure is a Blocker, closed only by deleting the passage or rewriting its whole section.</li>
+        <li>The Blind Audience Reader then reads the whole work as one or two personas, at the audience floor and at its working band. It receives the draft and its persona, and no rule files, and it answers the Stage 0 probes from the draft alone.</li>
+        <li>The Rigor and Consistency Reader checks every claim against the fact base — the locked record of facts, each fact with its status, the limits on its scope, and its source, which is one part of the locked base and is distinct from the ledger, the separate record of what the work itself claims — and argues whether the work does what it says it does.</li>
+        <li>The Economy and Structure Reader runs later, once content has settled. Its findings are removal-only: it names text to cut, compress or merge, and reads headings and openings as a scanning reader meets them.</li>
       </ul>
       <div class="triage">
         <h4>Triage</h4>
-        <p>The triage editor judges findings on two tracks. Verified defects are decided against the standard, the base and the ledger. Argued readings are admitted or rejected on their argument&rsquo;s strength, as judgements.</p>
-        <p>Triage applies its axes in fixed order — necessity class, then severity gate — the track recorded on each decision. Classes: wrong or misleading; missing and load-bearing; detail beyond scope.</p>
-        <p>Triage emits two briefs: the itemised Edit Brief, which is the record of record, and a section-level synthesis brief, which is the fresh writer&rsquo;s primary instruction. Where the two conflict, the item governs.</p>
-        <p>A Blocker would make a reader misunderstand the work, fail at a task it sets, or act on a wrong claim; a Friction item only slows reading or breaks flow. Blockers are accepted in passes 1&ndash;2; Friction items wait for pass 3, and a Blocker found then is still accepted. Every rejection is recorded with its reason. A changed passage is re-read as new text; the log may not be cited in its defence.</p>
+        <p>The Triage Editor gates every finding before any edit is briefed, applying six rules in order: a fact-check hold comes first; only what is wrong, misleading, or missing and load-bearing is admitted; anything breaking the rulebook or entering an explicit exclusion is rejected; only the severities and categories open in the current phase are admitted; accretion — a section grown longer by successive additions, each appended to what already stood, until the section carries more than its point needs — in a section is resolved by a whole-section rewrite, never by appended text; and the editor emits a section synthesis brief beside the itemised Edit Brief, stating what each affected section must become.</p>
+        <p>A Blocker would make a reader misunderstand the work, fail at a task it sets, or act on a wrong claim; a Friction item only slows reading or breaks flow. Every rejection is recorded with its reason. A changed passage is re-read as new text in the next round.</p>
       </div>
     </div>
 
     <div class="arrow" aria-hidden="true"><span class="shaft"></span><span class="head"></span></div>
     <div class="gate-wrap">
       <div class="gate" aria-hidden="true"><span class="diamond"></span><span class="gate-text">Gate:<br>any material defect?</span></div>
-      <p class="gate-note">A defect that meets the Blocker test is material. For a task document, material means only where a reader stopped, erred, or chose wrong. <strong>Yes</strong> &mdash; return for revision; a regression check re-reads the whole work. <strong>Maximum three passes:</strong> a work still carrying a material defect after the third is not delivered. <strong>No</strong> &mdash; proceed to Stage 3.</p>
+      <p class="gate-note">A defect that meets the Blocker test at triage is material. <strong>Yes</strong> &mdash; return for revision; a regression check re-reads the whole work. <strong>No</strong> &mdash; proceed to Stage 3. Whether the loop as a whole may stop is governed by the single stopping rule in <a href="#why-it-works">Why it works, and what it costs</a>.</p>
     </div>
 
     <div class="arrow" aria-hidden="true"><span class="shaft"></span><span class="head"></span></div>
@@ -300,26 +295,26 @@
       <h3><span class="stage-no" aria-hidden="true">3</span>Part-by-part writing review</h3>
       <ul>
         <li>Each part is read alone by fresh readers at the audience levels.</li>
-        <li>Triage applies the Stage 2 axis map against the base and decision log; only the first two necessity classes are fixed.</li>
+        <li>Triage applies the same six gating rules stated at Stage 2, against the base and the decision log.</li>
         <li>A fresh writer, who did not write the part, carries out the accepted findings.</li>
-        <li>The deterministic gate runs automatic checkers for the standard&rsquo;s mechanical rules, including front-matter and warning-only checkers (thresholds: <a href="#reference-spec">Reference specification</a>).</li>
-        <li>A regression verifier re-reads the revised part: no fix broken, none undone, and no claim in full in two places. It also runs the accretion check and the restatement-equivalence test (both in full: <a href="#reference-spec">Reference specification</a>).</li>
+        <li>The Deterministic Gate runs the two automatic checkers from the writing-skills package, <code>lint_prose.py</code> and <code>check_draft.py</code>, which flag mechanical breaches of the standard so a revision cannot quietly reintroduce a pattern an earlier pass removed.</li>
+        <li>The Regression Verifier re-reads the revised part and then the whole work: no fix broken, none undone, no fact, number or qualifier altered, and no claim in full in two places (detail: <a href="#reference-spec">Reference specification</a>).</li>
       </ul>
       <div class="hold">
         <p class="connector">Side branch — can fire at any triage</p>
         <h4>Fact-check hold</h4>
-        <p>A claim is held when it is factual, checkable, material as written, and not settled by the base. It stops all writing, unless classed as non-blocking under the search test in the <a href="#reference-spec">Reference specification</a>. Nothing is delivered while any hold remains open. It closes as corrected, cut, or retained and marked, the concern stated as unresolved at the claim.</p>
+        <p>A claim is held when it is factual, checkable, material as written, and not settled by the base. A claim the conclusions depend on stops writing until it is settled against a primary source. A claim carrying no conclusion may be kept only when it is marked in place in the delivered work, the unresolved concern stated at the point of the claim. A hold closes as corrected, cut, or retained and marked.</p>
       </div>
     </div>
 
     <div class="arrow" aria-hidden="true"><span class="shaft"></span><span class="head"></span></div>
     <div class="gate-wrap">
       <div class="gate" aria-hidden="true"><span class="diamond"></span><span class="gate-text">Gate:<br>fresh readers raise nothing that counts?</span></div>
-      <p class="gate-note"><strong>No</strong> — return to Stage 3 for the affected parts, at most three times; a part still failing is held back, its defect named in the handover. <strong>Yes</strong> — the closing steps run in order:</p>
+      <p class="gate-note"><strong>No</strong> — return to Stage 3 for the affected parts. <strong>Yes</strong> — the closing steps run in order:</p>
       <ol>
-        <li>A voice and economy pass, on wording only.</li>
-        <li>A final prose read by a fresh reader, reporting passages that read as joined pieces. Accepted findings are whole-paragraph rewrites; the read then runs once more.</li>
-        <li>A final check pass over the standard&rsquo;s full check list — independent for a document of consequence — closing with a subtraction pass, a discovery read and the Stage 5 proportion pass.</li>
+        <li>The Economy and Structure Reader makes its late pass, on wording only.</li>
+        <li>A final prose read by a fresh reader, reporting passages that read as joined pieces. Accepted findings are whole-paragraph rewrites.</li>
+        <li>A final check pass over the standard's full check list, independent for a document of consequence.</li>
       </ol>
     </div>
 
@@ -327,14 +322,14 @@
     <div class="stage reader-stage" id="stage-4">
       <h3><span class="stage-no" aria-hidden="true">4</span>Visual review — the work as its readers will see it</h3>
       <ul>
-        <li>The finished work is rendered and inspected under the adopted visual-review procedure: measurements first, then fresh critics judging renders only, never text or code. They judge balance, what is noticed first, and legibility at a distance. Findings are triaged, the work revised, and the whole re-rendered and checked.</li>
+        <li>The finished work is rendered and inspected under the separate visual-review skill, <span class="term">local-slide-visual-review</span>, with its document surface profile: pages are judged on renders, a basis is locked before the first cycle, findings are triaged, and that skill's own stopping rule governs the visual pass. Its critics judge balance, what is noticed first, and legibility at a distance, from renders only, never from text or code.</li>
       </ul>
     </div>
 
     <div class="arrow" aria-hidden="true"><span class="shaft"></span><span class="head"></span></div>
     <div class="gate-wrap">
-      <div class="gate" aria-hidden="true"><span class="diamond"></span><span class="gate-text">Gate:<br>two consecutive clean passes?</span></div>
-      <p class="gate-note"><strong>No</strong> — revise and render again, at most four cycles; a work still carrying a serious visual defect after the fourth is not delivered. One clean pass does not suffice: two consecutive clean passes are required. <strong>Yes</strong> — Stage 5.</p>
+      <div class="gate" aria-hidden="true"><span class="diamond"></span><span class="gate-text">Gate:<br>visual review passed?</span></div>
+      <p class="gate-note"><strong>No</strong> — revise and render again under the visual-review skill's stopping rule. <strong>Yes</strong> — Stage 5.</p>
     </div>
 
     <div class="arrow" aria-hidden="true"><span class="shaft"></span><span class="head"></span></div>
@@ -343,8 +338,8 @@
       <ul>
         <li>Tests and live checks pass on the work as delivered, not only on its sources. Every number is checked at its stated conditions and at whole-work scale; every citation against its source, and every source cited is used.</li>
         <li>The work is placed for its readers; the published copy is compared with the checked version, and delivery follows.</li>
-        <li>Before delivery, one fresh reader runs a proportion pass, judging proportion alone. An accepted finding is remedied by deletion or whole-section rewrite, never by appended qualification. It blocks delivery until remedied, or rejected at triage with the rejection recorded.</li>
-        <li>After delivery, a failure a real reader reports is logged as an escaped defect. The log is reviewed after every five delivered documents or three escaped defects, whichever is first. A class escaping twice changes the process; role removal follows the <a href="#reference-spec">Reference specification</a>.</li>
+        <li>Before delivery, proportion is judged at triage under the scope statement: text whose subject the scope assigns elsewhere is remedied by deletion or whole-section rewrite, never by appended qualification.</li>
+        <li>Delivery ends the stage. After delivery, a failure a real reader reports is logged as an escaped defect in a cross-run log, kept across runs as a calibration record; a class that escapes repeatedly is taken up as a change to the process under the complexity budget in the <a href="#reference-spec">Reference specification</a>.</li>
       </ul>
     </div>
 
@@ -357,19 +352,9 @@
     <div class="arrow" aria-hidden="true"><span class="shaft"></span><span class="head"></span></div>
     <div class="deliver">Deliver — with the page address and the convergence handoff.</div>
     <div class="handoff-card">
-      <h4>Convergence handoff — full requirements</h4>
-      <p>Deliver, with the page address, a statement of what was and was not verified, and the convergence handoff — the passages the loop is least certain of, listed for a human read.</p>
-      <p>For a published page, the handoff also states whether the run&rsquo;s prescribed closing read is done — naming the reader and the date — or pending. That read is by a different model family from the one that ran the loop, or by a human.</p>
-      <p>The handoff also states whether any reader worked in a different model family from the rest. That read is not a further loop pass; its findings, if any, enter a new run as input findings.</p>
+      <h4>Convergence handoff</h4>
+      <p>On stopping, the runner writes a convergence handoff for a human read. It lists the passages the loop is least certain of, with the run's execution record, and states what was and was not verified.</p>
       <p>The loop does not declare the work clean. A delivery without the handoff is incomplete.</p>
-      <p>The handoff also records four fields about the run itself:</p>
-      <ul>
-        <li>How its roles were executed, whether as separately spawned readers or as serial passes in one context.</li>
-        <li>What made the readers blind in fact, whether separate contexts with no shared record or a stated lesser basis.</li>
-        <li>The run&rsquo;s cross-model diversity, stated in terms. This includes the record that no reader ran in a different model family, where that is the case.</li>
-        <li>Every point at which the run departed from the form the process prescribes, as a list, or the single entry that there were none.</li>
-      </ul>
-      <p>A handoff missing any of these fields is incomplete. A published record omitting a recorded departure, or stating an execution mode, blindness basis or diversity status at variance with the handoff, is a defect of the record.</p>
     </div>
   </div>
 </section>
@@ -378,96 +363,64 @@
   <h2>Reference specification</h2>
   <p>This section holds, in full, the procedural detail that the flowchart states concisely. The chart is the summary; this section is the specification.</p>
 
-  <h3>Tier gauge (Stage 0)</h3>
-  <p>Whether the full process runs, and at what depth, is decided before drafting against a gauge of five conditions: (a) the document exceeds about 1,500 words or five sections and will undergo more than one revision round; (b) the audience contract spans a wide floor-to-ceiling range, so one text must serve readers far apart in prior knowledge; (c) the document is published, assigned, submitted, or sent externally, and a missed comprehension or rigor defect is costly to recall; (d) comprehension, rigor, logical flow, and voice can fail independently, so no single reader tests them all; (e) a single-pass check has already missed a defect in this document or one of its type.</p>
-  <p>The count of conditions met routes the document: 0 to 1 conditions place it in Tier 1, direct work, with the writing standard applied in full, escalating to Tier 2 on a Blocker; 2 to 3 conditions place it in Tier 2; 4 to 5 conditions place it in Tier 3. Direct work (Tier 1) means the progression pass (the reading in order, as the intended reader) and the revision pass (the standard&rsquo;s check pass) only, with no reader loop. The tiers govern loop depth only; the writing standard applies in full at every tier, Tier 1 included.</p>
-  <p>Escalation mid-work from direct work to the loop also occurs when a single-pass check finds both progression-pass flag classes at once &mdash; a passage assuming knowledge not yet established, and a passage explaining what the assumed reader already knows &mdash; or an inconsistency between sections. External publication is one of the five conditions, counted once. A Tier 3 override applies only where external publication is also high-consequence &mdash; canonical public documents, peer-reviewed work, or work relied on legally or regulatorily &mdash; and is recorded with its ground; where it applies, it places the document in Tier 3.</p>
+  <h3>Tier gauge</h3>
+  <p>The loop runs when at least two of five conditions hold: (a) the document exceeds about 1,500 words or five sections and will undergo more than one revision round; (b) the audience spans a wide floor-to-ceiling range, so one text must serve readers far apart in prior knowledge; (c) the document is published, assigned, submitted, or sent externally, and a missed defect is costly to recall; (d) comprehension, rigor, logical flow, and voice can fail independently, so no single reader tests them all; (e) a single-pass check has already missed a defect in this document or in one of its type.</p>
+  <p>Below that threshold, work is direct (Tier 1). Direct work fits a document under about 800 words with one audience and low stakes, one dependent chain that cannot be briefed in independent pieces, or a fact base not yet locked. Work escalates to the loop when a single-pass check finds a Blocker, when a reading of the text in order finds both kinds of passage that such a reading flags — passages that assume knowledge the text has not yet established, and passages that explain what the intended reader already knows — or when sections disagree with each other. The tiers govern loop depth only; the writing standard applies in full at every tier.</p>
 
-  <h3>Commitments ledger: scope (Stage 0)</h3>
-  <p>The ledger records the commitments the work itself makes: what it claims about its subject, the method it says it follows, the audience it addresses, and the limits it states about itself.</p>
+  <h3>Locked base and ledger</h3>
+  <p>Four records are locked before any reader runs: the audience, stated as a floor, a working band, and a ceiling; the scope statement, naming what the document owns and what belongs elsewhere; the fact base, with each fact's status, scope limit, and source; and the claim inventory, listing each claim with its qualifiers. The commitments ledger — the record of what the work claims about its subject, its method, its audience, and its own limits — is extracted from the draft at the same time. From these records a contract is then frozen before any fixing begins: it lists the facts, numbers, and scope limits that must not change during fixing — the invariants, so called because fixing must leave them unchanged — and every later fix is bound by that list. Where a run sets a gate with a cost limit, the limit must first be split into two parts: the part of the work the limit governs that cannot change, and the part that can. A limit that the unchangeable part already exceeds on its own may not be frozen, because no amount of work on the changeable part could bring the total within it. A change to the base restarts the pass.</p>
 
-  <h3>Closed-book probes: setting (Stage 0)</h3>
-  <p>The second tier carries three probes; the third carries three to five, the number fixed at this stage and recorded in the base.</p>
-  <p>A load-bearing probe is one where the work's task or argument fails if that answer cannot be reached from the text.</p>
+  <h3>Comprehension gate</h3>
+  <p>The comprehension gate runs first, before the reader passes, as stated at Stage 2 of the flowchart. Its instrument is the prompt file <code>point_in_text.md</code> in the loop package.</p>
 
-  <h3>Rule inventory and boundary-case testing (Stage 0)</h3>
-  <p>Every rule, procedure, threshold and role the work will restate is recorded at Stage 0. It is recorded from the locked base and the structure map only, and never from a draft. It is recorded with its names and the other forms of those names, its actors, and what sets it off. It is also recorded with its operation and the strength with which that operation is stated, its threshold, its outcome and its exceptions.</p>
-  <p>For each rule, the cases at, below and above its threshold are recorded with it. Its prominent-position case and its exception cases are also recorded with it. Each case is marked load-bearing or not. Where a run records no rule inventory, the restatement test at Stage 3 is reported as not run, never as passed.</p>
+  <h3>Closed-book probes</h3>
+  <p>Probes are questions answerable from the finished work alone, drawn from the base, never from a draft. The Blind Audience Reader answers them from the text alone, with no answer key shown. A wrong answer, and an unreachable answer to a load-bearing probe, are Blockers at triage.</p>
 
-  <h3>Skeleton audit: enumeration, change impact and front-matter function (Stage 1)</h3>
-  <p>The outline consists of headings and argument chain, no prose.</p>
-  <p>The skeleton audit enumerates every set the work presents in more than one place. Sets appear in its prose, its tables, its headings, its flowchart or stage list and its source list. The work&rsquo;s own roles, stages, tiers and gates are sets of this kind, on the same footing as any other set. The enumerations must correspond one to one. The restatement test at Stage 3 then runs on each item across every place in which that item appears.</p>
-  <p>Where a run adds a mechanism — a probe set, a gate, a role or a field — every place that names an item the mechanism affects is checked again under that test before the run closes. A mechanism stated at its own home, while an affected table, stage list or roster stands unreconciled with it, is a finding.</p>
-  <p>At the same stage, as a task of the skeleton audit and not as a separate role, each paragraph of the introduction is labelled by its function. The labels follow the order the standard prescribes for a descriptive opening: relevance to its readers, a plain account of the subject, evidence, and only then machinery. A paragraph dense with machinery, standing before the first evidence in the introduction, is a material finding. A paragraph dense with machinery is one that sets out a multi-part specification. Its remedy is to move the specification to its home in the body and leave a pointer in the introduction. Every specification paragraph standing in an introduction is recorded in the base. It is recorded as a passage that the part-by-part review must read closely.</p>
+  <h3>Depth Pass</h3>
+  <p>A depth pass, here, is a focused close read of one passage, made with the whole document and the ledger as evidence. The Depth Pass is narrow: it reads the opening of the document, the closing of the document, and passages that a reader pass or the comprehension gate has flagged. Unflagged middle passages receive no depth read. For a published document, every sentence in the risk-ranked inventory still receives one.</p>
 
-  <h3>Scan reader: full brief (Stage 2)</h3>
-  <p>The scan reader sees the headings and the opening of each bullet, together with the work&rsquo;s cross-references. For each cross-reference, it sees the sentence that points and the heading and opening of the part pointed to. It reports where that view duplicates a neighbouring part. It reports where a bullet opening runs over 35 words. It reports where a heading uses a term the work has not yet defined. It also reports where a cross-reference sends the reader to a part whose heading and opening do not cover what the pointing sentence sends the reader there for. It reports, finally, where a cross-reference&rsquo;s target cannot be identified in the view.</p>
+  <h3>Skeleton audit</h3>
+  <p>Before drafting, the outline alone — headings and argument chain, no prose — is read blind. The audit checks that sets presented in more than one place correspond one to one, and that the introduction follows the descriptive opening order in the writing standard's structure reference (<code>structure.md</code> in the writing-skills package): relevance to its readers, a plain account of the subject, evidence, and only then machinery, where machinery means the detailed specification of a procedure. A specification paragraph standing in an introduction is moved to its home in the body, leaving a pointer in the introduction.</p>
 
-  <h3>Closed-book probes: grading detail (Stage 2)</h3>
-  <p>The cost of the probes is counted in graded answer sets: the probes times two readers, for each pass. An answer reached only by jumping between non-adjacent parts is a Friction item at triage.</p>
+  <h3>Deterministic gate and regression</h3>
+  <p>The Deterministic Gate runs <code>lint_prose.py</code> and <code>check_draft.py</code> from the writing-skills package on every edit. Among their checks, <code>check_draft.py</code> counts words before the first evidence element — a figure, a table, a worked example, or a stated result — against the size bands stated in the structure reference. The regression checks that follow cover the fact base, the ledger, duplicate homes, held items, and restatement fidelity, and are reported as a diff: word counts by section and in total against the previous version, duplicate homes, closed-book probe results, gate flags, and any check recorded as not run. One part of the battery is not a default: case testing of a rule inventory runs only under the runner's opt-in <code>--spec-audit</code> preset, and without that flag it is reported as not run, never as passed.</p>
 
-  <h3>Candidate-class admission at triage (Stage 2)</h3>
-  <p>Findings are reported under a schema, not a closed list. Its kinds run from a missing prerequisite and a term used before it is introduced to the accretion kinds. The accretion kinds include a claim with two homes, and a patch seam. A finding that fits no kind is recorded in the decision log as a candidate class, with the passage it names, not rejected. A second reader independently reporting the same passage for a related reason admits the class. Findings under an admitted class are triaged as findings of that class.</p>
+  <h3>Accretion check</h3>
+  <p>Word counts at the start of the run and at the close of every pass are recorded. Growth without a recorded load-bearing reason is a regression.</p>
 
-  <h3>Stage 2 gate: failure after the third pass (Stage 2)</h3>
-  <p>A work still carrying a material defect after the third pass is not delivered; its remaining defect is named in the handover.</p>
+  <h3>Fact-check hold</h3>
+  <p>A claim is held when it is factual, checkable, material as written, and not settled by the base. The hold rule and its closing forms stand at Stage 3 of the flowchart, at the claim's home.</p>
 
-  <h3>Triage: argued readings (Stage 2)</h3>
-  <p>Argued readings — findings whose warrant is an argument's strength — are admitted or rejected on that strength, recorded as judgements, never as applications of a rule.</p>
+  <h3>Escaped defects and changes to the loop</h3>
+  <p>The escaped-defect log is a cross-run calibration record, kept across runs; it is not a per-run artifact. Changes to the loop itself follow a complexity budget: a change to a role, a prompt, or the runner must merge or replace something of like size, and a change that only adds is rejected unless it removes an equal burden elsewhere. A passage changed in a maintenance round is new text, re-read in the next round with no settled status.</p>
 
-  <h3>Deterministic gate: checker thresholds (Stage 3)</h3>
-  <p>Among the automatic checkers is a front-matter check. Words before a document&rsquo;s first evidence element are counted and flagged where the count exceeds the standard&rsquo;s ceiling for the document&rsquo;s length. An evidence element is a figure, a table, a worked example, or a stated result. On a descriptive page, a fixed ceiling of 400 words before the first evidence element applies as well, whatever the document&rsquo;s length. An excess over that fixed ceiling stands only where triage records the load the extra front matter carries.</p>
-  <p>Two further checkers report warnings for triage, not defects. One flags a parenthetical nested inside another, in brackets or between dashes. The other counts, in each paragraph, the phrases that send the reader elsewhere for a datum instead of stating it. It reports a paragraph carrying two or more such phrases.</p>
-  <p>A further checker reports a warning, not a defect, on a paragraph that runs over the ceiling the checker computes from the document&rsquo;s own paragraphs. It also warns on a paragraph that enumerates more distinct items than the checker&rsquo;s set limit. The paragraph is flagged to be split or justified at triage. A paragraph so flagged is also read closely in the part-by-part review.</p>
+  <h3>Handoff</h3>
+  <p>The full handoff requirements stand in the convergence handoff card in the flowchart, at Stage 5.</p>
 
-  <h3>Accretion check (Stage 3)</h3>
-  <p>Word counts at the start of the run and at the close of every pass are recorded in the decision log. Growth without a recorded load-bearing reason is a regression.</p>
+  <h3>Role types</h3>
+  <p>The loop has exactly six role types, at both loop tiers. Role 1, the Blind Audience Reader, absorbs the former Discovery Reader and runs the closed-book probes and the Depth Pass instruments. Role 2, the Rigor and Consistency Reader, merges the former Skeptical Domain Peer, Self-Consistency Reader, and Prosecution; the former Defence brief and Ledger-Derived Brief are retired as separate forms, and their checks are folded into this reader's single brief. Role 3, the Economy and Structure Reader, merges the former Subtraction Critic, Scan Reader, and Voice and Economy Critic; its economy findings are removal-only, and it runs late, after content settles. Role 4, the Triage Editor, applies the six gating rules stated at Stage 2. Role 5, the Fresh Writer, receives the Edit Brief and the synthesis brief only, never the raw reader reports, rewrites whole paragraphs, and runs the final check pass and final prose read. Role 6, the Deterministic Gate and Regression Verifier, runs the two checkers named above and then the regression checks. Tier 3 deepens these six roles; it adds no role types.</p>
 
-  <h3>Restatement-equivalence test (Stage 3)</h3>
-  <p>The verifier tests every passage that restates a rule, a procedure, a threshold or a role against the rule inventory set at Stage 0. The passage&rsquo;s names, actors, operation and the strength with which the operation is stated are compared with the source. Its thresholds and its qualifiers are also compared with the source. Equivalence is decided by applying the source rule and the passage, separately, to the boundary cases recorded with the inventory. A different outcome on any case is a defect. It is a Blocker where it would change a decision a reader acts on, and otherwise a Friction item. A qualifier dropped for a claim the passage does carry is a Friction item.</p>
+  <h3>Prompts and the runner</h3>
+  <p>Prompt text lives in the loop package's <code>tools/prompts/</code> directory, one file per prompt: 18 prompt files plus an index file that maps each former prompt to one of the six roles. That directory is the prompts' home, with one recorded qualification: four short fragments, of 42–79 words each, are still constructed inside the runner and substituted into the loaded files, a known imperfection recorded for a later round. The runner, <code>tools/run_loop.py</code>, loads its prompts from that directory at runtime and holds no prompt bodies; rule files are supplied by the caller. A demonstration script, <code>tools/demo_prompt_loading.py</code>, loads each file and renders one prompt with no unresolved placeholders.</p>
 
-  <h3>Fact-check hold: non-blocking class (Stage 3)</h3>
-  <p>A claim is held when it is factual, checkable, material as written, and not settled by the locked base for the conditions the draft states.</p>
-  <p>A non-blocking class is open only where a search of the whole draft, made at the time of the decision, finds the claim in no other passage. The search must also find it in no number derived from it, and in no closing. A claim that fails that search, or that has not been searched, keeps the stop. A non-blocking hold is not marked in the draft while it stands open, and writing on the rest of the work continues. The full protocol — its grounds, its research procedure, and the rules that protect a mark from later passes — stands in the writing package&rsquo;s iterative-loop reference.</p>
-
-  <h3>Proportion pass: scope (Stage 5)</h3>
-  <p>The proportion pass judges the work&rsquo;s own subject against explanation of ordinary matters the scope statement assigns elsewhere. The pass is a delivery gate, not a step inside the loop. It applies to any externally delivered document or page.</p>
-
-  <h3>Escaped defects and role removal (Stage 5)</h3>
-  <p>A run carries nine per-run artifacts. The escaped-defect log is not one of them: it is a cross-run calibration record, kept across runs, and its review triggers are unchanged by that reclassification.</p>
-  <p>A class of defect that escapes twice changes the process. It becomes a deterministic check where the class is mechanical. It becomes a standing item in the setting of the closed-book probes where the class is a matter of understanding.</p>
-  <p>A role is removed only where three conditions all hold. Across the period under review, the role produced no accepted finding at any severity. Another named part of the process covers its ground. And the removal is expressly confirmed by the person who owns the process.</p>
-
-  <h3>Handoff record-defect rules (Stage 5)</h3>
-  <p>The full handoff requirements stand in the handoff card directly below the delivery step in the flowchart. A handoff in which any of the four recorded fields is absent is incomplete. A published record of a run that omits a recorded departure is a defect of the record. The same applies to a record that states an execution mode, a blindness basis or a diversity status at variance with the handoff.</p>
-
-  <h3>Role types, caps and the merge-or-replace rule</h3>
-  <p>Role types are counted as named functions with their own brief, permitted inputs and output. Tier 2 runs 11 role types: the blind reader, the discovery reader, the scan reader, the subtraction critic, the self-consistency reader, the depth reader, the triage editor, the fresh writer, the deterministic gate, the regression verifier and the voice and economy critic. Tier 3 runs 16 role types in total, adding the skeptical domain peer persona, the prosecution and defence pair, the fact-check researcher, the final fresh reader and the external-family reader. No new role, gate, promoted defect class or tracking artifact may be added, and no reader persona beyond those a document&rsquo;s audience contract requires. An addition is permitted only where the same change retires, merges or demotes an existing element of the same kind, named in the change, and states its ground. The ground is one of three: across a stated review window, the element produced no accepted finding; another named element demonstrably covers its ground; or its function is absorbed by the element being added. An addition meeting none of those grounds is recorded as a candidate addition only, and takes no effect.</p>
-  <p>The Rewrite Challenger is retired and is not a role of the loop. Its function, tighter rewrites of the longest passages judged against the claim inventory, is exercised by the voice and economy critic at the late pass, for passages surviving to that pass. A ledger-derived reader is likewise not a separate role type: it is a variant brief of the depth reader, generated from one entry of the commitments ledger rather than from the rulebook.</p>
-
-  <h3>Economy family (Stages 2, 3 and 5)</h3>
-  <p>The scan reader, the subtraction critic and the voice and economy critic form one economy family. They remain separate executions: the scan reader keeps its restricted scan view, and the voice and economy critic keeps its late timing, after the content passes close. Their findings are grouped under the family and triaged together.</p>
-
-  <h3>Synthesis brief (Stage 2)</h3>
-  <p>Alongside the itemised Edit Brief, the triage editor emits a synthesis brief: one coherent directive per affected section, stating that section&rsquo;s claim order, its removals and what must not change. The synthesis brief is the fresh writer&rsquo;s primary instruction. The Edit Brief is unchanged, remains the record of record and is the regression verifier&rsquo;s standard. Where the synthesis and an item conflict, the item governs, and the conflict is reported to triage as a finding against the synthesis. The verifier checks that every accepted item appears in its section&rsquo;s synthesis.</p>
+  <h3>Synthesis brief</h3>
+  <p>Alongside the itemised Edit Brief, the Triage Editor emits a synthesis brief: one coherent directive per affected section, stating what that section must become after all its items are applied. The synthesis brief is the Fresh Writer's primary instruction. The Edit Brief remains the record of record. Where the synthesis and an item conflict, the item governs, and the conflict is reported to triage.</p>
 
   <h3>One authoritative home and orientation recaps</h3>
-  <p>Every claim has exactly one authoritative home: the passage where it is stated in full, with all its qualifiers. A later passage refers to the claim by name. It restates the claim only where the restatement adds scope, a condition or a limit, or where a type frame requires it &mdash; a type frame being a restatement the document&rsquo;s type requires, as an abstract restates a result or a closing restates a claim. An orientation recap is also permitted, and is not a second home, only where all four conditions hold. The recap stands in a summary or at a section opening. It states no bounded claim in full &mdash; a bounded claim being a claim with its qualifiers &mdash; giving the claim and its outcome in brief, with no qualifiers, numbers or limits. It names its home by reference. And it gives no contrary outcome. A recap failing any one condition is a second home.</p>
+  <p>Every claim has exactly one authoritative home: the passage where it is stated in full, with all its qualifiers. A later passage refers to the claim by name. An orientation recap is permitted only under the four conditions stated in the writing standard's structure reference, which is that rule's single home.</p>
 
   <h3>Document genre: explainer guide</h3>
-  <p>This page is an explainer guide: a document that explains a subject or a procedure to a reader who may perform a task with it. That genre carries exactly three relaxations of the writing standard, and no others. A task explainer may use the imperative at task steps, while narration stays impersonal. The variation of sentence openings is suspended for the step sentences of one procedure. The sparing use of &ldquo;we&rdquo; is relaxed where the author operates the procedure. The rules on register, word choice, source fidelity, limits standing inside the claim and accretion never relax, for any genre.</p>
+  <p>This page is an explainer guide: a document that explains a subject or a procedure to a reader who may perform a task with it. That genre carries exactly three relaxations of the writing standard, and no others. A task explainer may use the imperative at task steps, while narration stays impersonal. The variation of sentence openings is suspended for the step sentences of one procedure. The sparing use of &ldquo;we&rdquo; is relaxed where the author operates the procedure. The rules on register, word choice, source fidelity, limits standing inside the claim, and accretion never relax, for any genre.</p>
 
-  <h3>Cross-model pilot at Tier 3 (Stage 2)</h3>
-  <p>At Tier 3, for three runs, the Stage 2 discovery reader is routed to a different model family from the family running the rest of the loop. Its findings are triaged in the same pass, on the same two tracks as every other finding. No routing applies at Tier 2, and no other role is routed. The closing read at delivery is unchanged during the pilot, so the pilot measures the marginal value of early diversity. Each reader&rsquo;s model family and blindness basis are recorded. The pilot is judged on three measures only: the routed reader&rsquo;s accepted findings that no same-family reader raised, its rejection rate against the run average, and any match between its findings and escaped-defect classes.</p>
+  <h3>Installation and current status</h3>
+  <p>The two packages were installed on 2026-12-08. A lean candidate was first tested against a frozen gate with three limbs: it lost no brief, and its loop detected every planted defect class at parity or better, but its routine loads fell by about 32% against a 40% threshold, so the gate result stands as a failure on the load limb only. Installation followed under a new, logged decision of the same date, on the ground that two of the load thresholds were unreachable under the build constraints. A five-document canary — a trial on the next five real documents, at least two of them run through the loop — stands open, at 0 of 5 documents.</p>
+
 </section>
 
 
 <section id="writing-standard">
   <h2>The writing standard the loop enforces</h2>
-  <p>A writer who receives a draft — from an AI tool, or from their own earlier
-  work — reads it from inside. The writer knows what each passage was meant to say,
-  and supplies from memory whatever the page leaves out, so the writer cannot tell
-  from inside the draft what a reader will meet in it. The standard exists to judge
+  <p>The inside-reader limit, stated in the <a href="#introduction">Introduction</a>, is the standard's starting point. The standard exists to judge
   the work from the reader's side instead: whether the person it was written for can
   follow it, act on it, and tell what it claims and on what evidence. Prose that
   reads as a system describing itself fails the standard however correct it is.
@@ -476,12 +429,7 @@
   <p>The standard's checks are the ones a fresh reader's failures kept pointing to,
   written down so that they can be applied before the reader arrives; its rules of
   form were coded from the corpora described in this section.</p>
-  <p>A reader's preference, stated without a ground, settles nothing at triage by
-  itself. A finding that fits no class in the standard, a report of taste
-  included, follows the candidate-class account at Stage 2 of the flowchart:
-  the editor records it as a candidate class, and a second independent report
-  admits the class. Otherwise the loop judges against the writing standard, a
-  fixed set of rules for scientific, engineering and instructional writing.</p>
+  <p>A reader's preference, stated without a ground, settles nothing at triage by itself. Otherwise the loop judges against the writing standard, a fixed set of 39 rules for scientific, engineering, instructional, and business writing.</p>
   <p>The standard was not assembled from advice about writing. Its rules were coded from
   measured corpora of published scientific papers, instructional writing from the AI
   laboratories and consulting documents, with engineering
@@ -502,10 +450,10 @@
   <h3>Structure</h3>
   <p>Content is ordered by importance to the reader, not by the order in which it was produced. Each claim has exactly one authoritative home (<a href="#reference-spec">Reference specification</a>).</p>
   <ul>
-    <li><strong>Type frame and added scope.</strong> Restatements required by a type frame, and restatements that add scope, a condition or a limit, are part of that home, not a second one.</li>
-    <li><strong>Orientation recap.</strong> An orientation recap in a summary or at a section opening is also part of the home, and not a second home, only where it states no bounded claim in full, names its home by reference and gives no contrary outcome; the four conditions are stated in full in the <a href="#reference-spec">Reference specification</a>.</li>
-    <li><strong>Pointer economy.</strong> Where the datum a pointer points to is shorter than the pointer that withholds it, the datum is restated in brief, with a pointer to its full home.</li>
-    <li><strong>Gloss at distant reuse.</strong> Where a term, a symbol or a figure is used again far from its home — about 800 words later, or two or more major parts later — a permitted form is a gloss of three to six words, in parentheses at the point of reuse, with a pointer to the home. The gloss restates a definition, a symbol or a figure only, never a bounded claim; it carries none of the claim's qualifiers, which keep their authoritative home unchanged.</li>
+    <li><strong>Type frame and added scope.</strong> A type frame is the form a document type itself requires — for example, an abstract restating the principal result, or a conclusions section restating what the work found. Restatements required by such a form, and restatements that add scope, a condition or a limit, are part of that home, not a second one.</li>
+    <li><strong>Orientation recap.</strong> A recap in a summary or at a section opening is part of the home, not a second home, only under the conditions stated in the structure reference — <code>structure.md</code> in the writing-skills package — which is that rule's single home.</li>
+    <li><strong>Pointer economy.</strong> Where a cross-reference withholds a datum shorter than the reference itself, the datum is restated in brief, with a pointer to its full home.</li>
+    <li><strong>Gloss at distant reuse.</strong> A short parenthetical gloss at a distant reuse is permitted under the gloss conditions in the structure reference, and restates a definition, a symbol, or a figure only, never a bounded claim.</li>
   </ul>
   <p>Headings state the content of the part they head, in short nominal form.</p>
   <p>A fix is executed as a rewrite of the whole paragraph it touches, never as an inserted clause; a passage grown by appended blocks is rewritten from an inventory of its claims, each with one authoritative home.</p>
@@ -523,15 +471,7 @@
   full more than once, every subject introduced more than once, and every qualification
   that appears in a different passage from the claim it bounds. Both passes are re-run after
   correction, and a draft is not finished while either reports a material finding.</p>
-  <p>Part of the unity check is the item-inventory check. Where a document presents a set
-  of items — samples, exhibits, cases or sections, and the document's own role set, stage
-  set and gate set — with metadata such as a title, a
-  classification, a method or a count, the check enumerates each place an item's metadata
-  is stated in full; contents entries and headings, as pointers, are not counted. It applies
-  three tests: the same datum stated in full in two statement-homes; two apparatus elements
-  presenting the same items with substantially the same fields; and a claim about the
-  inventory as a whole checked against the enumerated values. Findings under any test block
-  delivery on the proportion gate's terms.</p>
+  <p>Part of the unity check is the item-inventory check, stated in full in the structure reference. It enumerates each place an item in a presented set is stated in full, and tests for the same datum in two homes, for two presentations of the same set with substantially the same fields, and for a claim about the set as a whole that its enumerated values contradict.</p>
   <h3>Patterns the check looks for</h3>
   <p>A dedicated check pass looks for the patterns a single pass of machine drafting
   leaves: inflated importance, promotional wording, vague attribution of the form
@@ -540,15 +480,8 @@
   open in the same way.</p>
   <p>A single instance is not a defect. A cluster of them in one passage is, and the
   cluster is what the check reports.</p>
-  <p>Two qualifications bind the cluster rule. Position weights the count: an instance
-  in a title, a first line, a standfirst or a closing sentence is a finding on its own,
-  whatever the density around it. A reader who meets an instance that the density rule
-  would shield may also file a one-line report on it — notable despite the rule,
-  without argument; the reports are logged, and two reports on the same item make it
-  a finding.</p>
-  <p>Separately, and late, after the content is settled, a Voice and Economy critic
-  reads the draft for synthetic prose habits and wasted words only, so that wording is
-  not polished on a passage whose content a later pass will move or remove.</p>
+  <p>Position weights the cluster rule: an instance in a title, a first line, a standfirst, or a closing sentence is a finding on its own, whatever the density around it.</p>
+  <p>The late economy read belongs to the loop's Economy and Structure Reader, whose home is the <a href="#reference-spec">Reference specification</a>.</p>
   <p>The mechanical parts of the standard are not left to readers. Automatic checkers run
   on every revision — the deterministic gate in Stage 3 of the chart — so that a revision
   cannot quietly reintroduce a pattern an earlier pass removed.</p>
@@ -558,9 +491,8 @@
 
 <section id="who-sees-what">
   <h2>Who sees what</h2>
-  <p>The roles are separated by what each is given and what is withheld from it, under the inside-reader limit the Introduction describes: the writer reads a draft from inside and supplies what the page leaves out. The blind readers and the discovery reader are given the draft alone, except that the floor and working-band blind readers also receive the closed-book probes set at Stage 0 &mdash; the questions only, never the answer key, which the coordinator holds.</p>
-  <p>Three further roles are defined by holding more. The ledger readers hold the commitments ledger, extracted from the draft before any reader runs: among them the self-consistency reader, who checks every passage against the ledger; the prosecution reader, who argues that the work fails its commitments; and the defence reader, who answers that case and holds the prosecution reader&rsquo;s report as well. One depth reader in each pass runs a ledger-derived brief, a variant of the depth reader&rsquo;s brief generated from a single ledger entry rather than from the rulebook; it is not a separate role.</p>
-  <p>The fresh writer is given the accepted findings, not the readers&rsquo; reports themselves, and no writer sees the probes. A coordinator runs the process: the coordinator sets the readers to work, starts research on a held claim, applies corrections, and runs the subtraction critic and the proportion pass.</p>
+  <p>The six roles are separated by what each is given and what is withheld from it. Separation comes first in this section because it is the mechanism the rest of the process depends on: a reader who has seen the base, the discussion behind the draft, or another reader's report is no longer an independent check on the draft.</p>
+  <p>The Blind Audience Reader receives the draft and its persona, and no rule files. The Rigor and Consistency Reader receives the draft, the fact base, and the commitments ledger. The Economy and Structure Reader receives the draft once content has settled. The Triage Editor receives every report, the draft, and the locked base. The Fresh Writer receives the Edit Brief and the synthesis brief only, never the raw reader reports, and no writer sees the probes. The Deterministic Gate and Regression Verifier receives the draft before and after revision, the standard, the base, and the decision log, but not the readers' reports.</p>
   <table class="roles">
     <colgroup><col style="width:18%"><col style="width:18%"><col style="width:18%"><col style="width:31%"><col style="width:15%"></colgroup>
     <caption>Information held by each role in the process</caption>
@@ -569,84 +501,51 @@
     </thead>
     <tbody>
       <tr>
-        <th scope="row">Blind readers</th>
-        <td data-label="Sees">The draft alone; the floor and working-band readers also receive the closed-book probes set at Stage 0, as questions only.</td>
-        <td data-label="Does not see">The locked base, the author's intentions, the earlier discussion, each other's reports, and the probe answer key.</td>
-        <td data-label="Function">Report where reading failed, at the point of failure, as the intended reader would meet it; the floor and working-band readers also answer the Stage 0 probes from the draft alone.</td>
+        <th scope="row">Blind Audience Reader</th>
+        <td data-label="Sees">The draft and its persona; the closed-book probes as questions only.</td>
+        <td data-label="Does not see">Rule files, the locked base, the author's intentions, other readers' reports, and the probe answer key.</td>
+        <td data-label="Function">Report each section's point, its relative importance, and where reading stopped, erred, or would have stopped; answer the probes from the draft alone.</td>
         <td data-label="Tier">Tier 2 &amp; 3</td>
       </tr>
       <tr>
-        <th scope="row">Triage editor</th>
+        <th scope="row">Rigor and Consistency Reader</th>
+        <td data-label="Sees">The draft, the fact base, and the commitments ledger.</td>
+        <td data-label="Does not see">Other readers' reports.</td>
+        <td data-label="Function">Test every claim against its stated conditions and the ledger, and argue whether the work does what it says it does.</td>
+        <td data-label="Tier">Tier 2 &amp; 3</td>
+      </tr>
+      <tr>
+        <th scope="row">Economy and Structure Reader</th>
+        <td data-label="Sees">The settled draft; for its scan read, headings, bullet openings, and cross-references only.</td>
+        <td data-label="Does not see">Other readers' reports.</td>
+        <td data-label="Function">Name text to cut, compress, or merge — removal-only — and read the settled draft for voice, rhythm, and wasted words.</td>
+        <td data-label="Tier">Tier 2 &amp; 3</td>
+      </tr>
+      <tr>
+        <th scope="row">Triage Editor</th>
         <td data-label="Sees">The draft, the locked base, the decision log, and all reader reports.</td>
         <td data-label="Does not see">Nothing within the process.</td>
-        <td data-label="Function">Accept or reject every finding against the locked base, recording each rejection with its reason.</td>
+        <td data-label="Function">Gate every finding under the six rules at Stage 2, and emit the Edit Brief and the synthesis brief.</td>
         <td data-label="Tier">Tier 2 &amp; 3</td>
       </tr>
       <tr>
-        <th scope="row">Fresh writer</th>
-        <td data-label="Sees">The draft, the writing standard, the locked base, the decision log, and the list of accepted findings.</td>
-        <td data-label="Does not see">The readers' reports themselves, and the closed-book probes: no writer sees the probes.</td>
-        <td data-label="Function">Carry out the accepted findings, and no others.</td>
+        <th scope="row">Fresh Writer</th>
+        <td data-label="Sees">The Edit Brief and the synthesis brief only.</td>
+        <td data-label="Does not see">The raw reader reports, and the closed-book probes.</td>
+        <td data-label="Function">Rewrite the whole paragraph each accepted item touches, preserving every fact, number, and scope limit stated in the briefs.</td>
         <td data-label="Tier">Tier 2 &amp; 3</td>
       </tr>
       <tr>
-        <th scope="row">Regression verifier</th>
-        <td data-label="Sees">The writing standard, the locked base, the decision log, and the draft before and after revision.</td>
+        <th scope="row">Deterministic Gate and Regression Verifier</th>
+        <td data-label="Sees">The standard, the base, the decision log, and the draft before and after revision.</td>
         <td data-label="Does not see">The readers' reports.</td>
-        <td data-label="Function">Confirm that accepted fixes stand, that no fact, number or qualifier was altered in revision, and that no claim gained a second home.</td>
-        <td data-label="Tier">Tier 2 &amp; 3</td>
-      </tr>
-      <tr>
-        <th scope="row">Coordinator</th>
-        <td data-label="Sees">The whole record: the draft, the base, the ledger, the decision log, and all reports; and the Stage 0 closed-book probe answer key, recorded by the coordinator when the probes are set, against which probe answers are graded at triage.</td>
-        <td data-label="Does not see">Nothing within the process.</td>
-        <td data-label="Function">Run the process: set the readers to work, hold the Stage 0 probe answer key, start research on a held claim, run the subtraction critic and the proportion pass, and apply fact-check corrections to the draft and the fact base — no other role does.</td>
-        <td data-label="Tier">Tier 2 &amp; 3</td>
-      </tr>
-      <tr>
-        <th scope="row">Ledger readers</th>
-        <td data-label="Sees">The draft and the commitments ledger. The defence reader also sees the prosecution reader's report.</td>
-        <td data-label="Does not see">The locked base, the discussion behind the draft, and other readers' reports, apart from the defence reader's exception.</td>
-        <td data-label="Function">Check every passage against the ledger: the self-consistency reader checks each passage against the ledger and nothing else; the prosecution reader argues the work fails its commitments; the defence reader answers that case.</td>
-        <td data-label="Tier">Tier 2 &amp; 3 (self-consistency reader); Tier 3 only (prosecution and defence readers)</td>
-      </tr>
-      <tr>
-        <th scope="row">Discovery reader</th>
-        <td data-label="Sees">The draft and the definition of its audience only.</td>
-        <td data-label="Does not see">The locked base, the discussion behind the draft, the writing standard, the decision log, and other readers' reports.</td>
-        <td data-label="Function">Report anything wrong, weak or machine-made in the draft, with a stop point in every report.</td>
-        <td data-label="Tier">Tier 2 &amp; 3</td>
-      </tr>
-      <tr>
-        <th scope="row">Scan reader</th>
-        <td data-label="Sees">The headings and the opening of each bullet, and the work's cross-references: for each, the pointing sentence and the target's heading and opening.</td>
-        <td data-label="Does not see">The body of the work, the locked base, the writing standard, the decision log, and other readers' reports.</td>
-        <td data-label="Function">Report where the scan view duplicates a neighbouring part, where a bullet opening runs over 35 words, where a heading uses a term the work has not yet defined, and where a cross-reference's target does not cover what the pointing sentence sends the reader there for, or cannot be identified in the view.</td>
-        <td data-label="Tier">Tier 2 &amp; 3</td>
-      </tr>
-      <tr>
-        <th scope="row">Depth readers</th>
-        <td data-label="Sees">The draft, the commitments ledger, and the one part assigned.</td>
-        <td data-label="Does not see">The locked base, the discussion behind the draft, and other readers' reports.</td>
-        <td data-label="Function">Interrogate the assigned part against the whole document as evidence.</td>
-        <td data-label="Tier">Tier 2 &amp; 3; full coverage at Tier 3 only</td>
-      </tr>
-      <tr>
-        <th scope="row">Fact-check researcher</th>
-        <td data-label="Sees">One held claim: the claim, its exact wording, the conditions at which the draft states it, and the state its recorded source supports, or the record that no source is recorded.</td>
-        <td data-label="Does not see">The draft as a whole, the reader reports, and every other held claim.</td>
-        <td data-label="Function">Settle the claim from primary sources or by calculation, and return a verdict. The researcher never edits the draft.</td>
-        <td data-label="Tier">Tier 2 &amp; 3</td>
-      </tr>
-      <tr>
-        <th scope="row">Subtraction critic</th>
-        <td data-label="Sees">The draft and the locked scope statement only.</td>
-        <td data-label="Does not see">The locked base beyond the scope statement, the decision log, and other readers' reports.</td>
-        <td data-label="Function">Removal-only critic running alongside the panel in every pass. Its full four-part brief is at Stage 2 of <a href="#chart">the flowchart</a>.</td>
+        <td data-label="Function">Run the two automatic checkers, then report the regression as a diff over the whole work.</td>
         <td data-label="Tier">Tier 2 &amp; 3</td>
       </tr>
     </tbody>
   </table>
+  <p>At Tier 3 the same six roles run at greater depth, with a second reader pair for key reads. No role is added.</p>
+
 </section>
 
 <section id="why-it-works">
@@ -667,9 +566,9 @@
   regression check amounts to in practice. A fix that breaks a prerequisite, drops a qualifier, or states a claim a
   second time is reported as a defect of the revision, not discovered by the work's
   readers after delivery.</p>
-  <p>The work stops on a stated condition, and not when the work feels finished. The stopping condition is two consecutive full cycles &mdash; readers, triage, revision, the automatic checks and the regression check &mdash; each closing with no accepted finding, and with no dimension of the regression comparison worse than at the cycle&rsquo;s start: a dimension being one measured aspect of the work, as its word counts, its claim homes, and its probe outcomes. The reader loop can also exit earlier, when triage produces no valid edit; that exit ends the loop, and the work is then delivered only where the regression comparison is clean and no fact-check hold is open. Reaching the limit on passes set in advance is not a delivery condition: where findings born of the fixes themselves are still open at the limit, patching stops and the affected section is rewritten structurally. Nothing is delivered while a fact-check hold remains unresolved.</p>
+  <p>The work stops on a stated condition, and not when the work feels finished. A clean cycle is a cycle closing with zero accepted edits, a clean deterministic gate, and a clean verifier. Tier 2 stops at one clean cycle. Tier 3 requires two consecutive clean cycles. Any accepted edit, gate flag, or verifier finding restarts the count. Two further rules bind every tier: two fix-born defects in one area end patching there and force a structural rewrite of that area, and nothing is delivered while a fact-check hold remains unresolved.</p>
   <h3>What it costs, and where it does not apply</h3>
-  <p>Several passes take longer than one prompt, and the locked base must be written before any of the drafting it governs, which is work a single prompt does not require. A full cycle on a document of this page&rsquo;s size runs to a dozen or more separate readings. That count is a count of readings, not of hours: the readers of one pass run in parallel sessions, so the time a pass takes is the time of its longest reading plus the triage and revision that follow it, not the sum of all its readings. The full process is not the method for a quick question, a private note, or a draft whose reader is its author alone. For those, the smallest version in the next section is the proportionate form.</p>
+  <p>Several passes take longer than one prompt, and the locked base must be written before any of the drafting it governs, which is work a single prompt does not require. A full cycle takes several separate readings, a triage, and a revision. The readers of one pass run in parallel, so the time a pass takes is the time of its longest reading plus the triage and revision that follow it, not the sum of all its readings. The full process is not the method for a quick question, a private note, or a draft whose reader is its author alone. For those, the smallest version in the next section is the proportionate form.</p>
 </section>
 
 <section id="your-own-work">
@@ -678,7 +577,7 @@
   full process rests on — a base fixed in advance, an independent reading, judgement
   against that base, and a full re-reading after revision — with one reader instead of
   several, and the writer judging findings instead of a separate editor. It does not reproduce the gates, the fact-check hold or the publication checks of the full process.</p>
-  <p>This version is not the first tier. The first tier, in the loop's own terms, is work done directly under the writing standard alone, with no reader pass at all; this version is a manual, single-reader approximation of the loop that a person runs on their own work, and its one fresh reading is what sets it apart from the first tier.</p>
+  <p>This version is a manual, single-reader approximation of the loop that a person runs on their own work. Direct work under the writing standard alone, with no reader pass, is the smaller alternative; the one fresh reading below is what sets this version apart from it.</p>
   <ol>
     <li><strong>Fix the base first: the audience, what the work must establish, and what
     belongs elsewhere.</strong> Before drafting, record those three items in a few lines,
@@ -696,7 +595,7 @@
     <li><strong>Revise, then re-read the whole.</strong> Make the accepted changes, then
     read the revised work in full, or have a further fresh conversation read it, checking
     that the changes broke nothing and introduced no second statement of a claim.</li>
-    <li><strong>Stop when a fresh reading, made after the last revision, raises nothing that matters.</strong> Set the number of passes in advance; three is enough for most work of this kind. If the third pass ends with a defect still open, the work is not finished, and this version has no editor to hold it back: hold it back yourself, or narrow what the work claims until the defect no longer stands. The full process states the same limit in its stricter form, in <a href="#why-it-works">Why it works, and what it costs</a>.</li>
+    <li><strong>Stop when a fresh reading, made after the last revision, raises nothing that matters.</strong> Set the number of rounds in advance. If the last round ends with a defect still open, the work is not finished, and this version has no editor to hold it back: hold it back yourself, or narrow what the work claims until the defect no longer stands. The full process states its stopping rule in <a href="#why-it-works">Why it works, and what it costs</a>.</li>
   </ol>
 </section>
 
