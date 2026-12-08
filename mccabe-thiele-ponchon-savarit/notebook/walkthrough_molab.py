@@ -1217,16 +1217,11 @@ def _(mo):
     mo.md(r"""
     ## Step 1: Specification and overall balances
 
-    The default run is the benzene–toluene separation of the App tab.
-    $F$ is the feed molar flow rate, $F = 1\ \mathrm{kmol/s}$ (kilomoles
-    per second); $z_F$ is the mole fraction of benzene (the light
-    component) in the feed, dimensionless; $x_D$ is the mole fraction of
-    benzene in the distillate (overhead liquid product), dimensionless;
-    $x_B$ is the mole fraction of benzene in the bottoms (liquid product
-    from the reboiler), dimensionless; $D$ and $B$ are the molar flow
-    rates of distillate and bottoms in $\mathrm{kmol/s}$. From the
-    overall balances $F = D + B$ and $F z_F = D x_D + B x_B$, $D$ and
-    $B$ are fixed before any stage is stepped.
+    The default run is the benzene–toluene separation of the App tab,
+    on the specification below, with the symbols as defined in the
+    Theory panel (Scope and notation). This step evaluates the product
+    flow rates $D$ and $B$ from the overall balances, Eq. (2) of the
+    Theory panel, before any stage is stepped.
     """)
     return
 
@@ -1299,17 +1294,15 @@ def _(mo):
     mo.md(r"""
     ## Step 3: Feed condition: q from a specified temperature and pressure
 
-    $q$ is the feed quality: the moles of saturated liquid formed per
-    mole of feed when the feed is flashed adiabatically to the column
-    pressure, dimensionless. When the feed temperature $T_F$ in
-    $\mathrm{K}$ and feed pressure $P_F$ in $\mathrm{Pa}$ are specified
-    instead, the feed phase at $(T_F, P_F)$ fixes the feed molar enthalpy
+    This step computes $q$ (defined in the Theory panel, Feed
+    condition and the q-line) for feeds specified instead by
+    temperature and pressure. When the feed temperature $T_F$ in
+    $\mathrm{K}$ and feed pressure $P_F$ in $\mathrm{Pa}$ are specified,
+    the feed phase at $(T_F, P_F)$ fixes the feed molar enthalpy
     $h_F$ in $\mathrm{kJ/mol}$ (kilojoules per mole), the let-down to
-    $P$ is isenthalpic (constant enthalpy), and
-    $q = (H^{\mathrm{sat}} - h_F)/(H^{\mathrm{sat}} - h^{\mathrm{sat}})$,
-    where $h^{\mathrm{sat}}$ and $H^{\mathrm{sat}}$ are the molar
-    enthalpies of the saturated liquid and saturated vapour of feed
-    composition at $P$, both in $\mathrm{kJ/mol}$. The cases below use
+    $P$ is isenthalpic (constant enthalpy), and $q$ follows from
+    $h_F$ and the saturated-liquid and saturated-vapour enthalpies
+    of feed composition at $P$ by Eq. (12) of the Theory panel. The cases below use
     ethanol–water at $z_F = 0.40$ and $P = 1\ \mathrm{atm}$: a subcooled
     liquid at $25\ ^{\circ}\mathrm{C}$ gives $q > 1$; a two-phase feed
     lies between 0 and 1; a superheated vapour at

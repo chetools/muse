@@ -14,16 +14,30 @@
 <header class="page-head" id="top">
   <h1>McCabe–Thiele and Ponchon–Savarit</h1>
   <p>Binary distillation design by the two classical graphical methods, computed
-  side by side on one specification. For the default benzene–toluene
-  specification, the McCabe–Thiele construction gives 13.16 stages and the
-  Ponchon–Savarit construction gives 14.31 stages. Written for chemical
-  engineering students who have met stagewise material balances and
-  vapour–liquid equilibrium, the page derives both constructions in the
-  Theory panel and recomputes them in the App panel on any specification.
-  The real systems use the ChemCAD NRTL (non-random two-liquid) parameters
-  and the ChemCAD Latent Heat enthalpy model; the synthetic preset holds
-  the relative volatility fixed. All calculation runs in Python (Pyodide)
-  in the browser; the first display is the precomputed default run.</p>
+  side by side on one specification. The two methods differ in one
+  assumption: McCabe–Thiele takes the liquid and vapour flow rates as
+  constant along each column section, while Ponchon–Savarit tracks the
+  enthalpy of every stream and lets those flow rates vary. For the
+  default benzene–toluene specification, the McCabe–Thiele construction
+  gives 13.16 stages and the Ponchon–Savarit construction gives 14.31
+  stages; a stage count is fractional because the final stage is counted
+  in part, by interpolation, when it overshoots the bottoms
+  specification. Written for chemical engineering students who have met
+  stagewise material balances and vapour–liquid equilibrium, the page
+  derives both constructions in the Theory panel and recomputes them in
+  the App panel on any specification. For the real systems the
+  equilibrium uses the ChemCAD NRTL (non-random two-liquid) model — an
+  activity-coefficient model for non-ideal liquid mixtures — with its
+  stored parameters, and the enthalpies use the ChemCAD Latent Heat
+  model, which builds mixture enthalpies from pure-component latent
+  heats and liquid heat capacities; a synthetic test case, in which the
+  relative volatility is held fixed instead, is also provided. First
+  look in the App: select that synthetic case and move the latent-heat
+  ratio r<sub>L</sub> from 1.0 to 1.5 — the Ponchon–Savarit stage count
+  moves while the McCabe–Thiele count does not, which is the cost of
+  the constant-flow assumption made visible. All calculation runs in
+  Python (Pyodide) in the browser; the first display is the precomputed
+  default run.</p>
 </header>
 <nav class="tabs" role="tablist" aria-label="Page panels">
   <button role="tab" id="tabbtn-theory" aria-selected="true" data-panel="theory">Theory</button>
@@ -33,6 +47,15 @@
 <main>
 <section class="panel" id="panel-app" role="tabpanel" aria-label="App">
   <div class="banner" id="az-banner" role="alert"></div>
+  <p class="app-intro">The App recomputes both constructions for the
+  specification set by the controls. The displayed default is the
+  benzene–toluene separation of the Theory panel: feed mole fraction
+  0.40, distillate 0.95, bottoms 0.05, saturated-liquid feed, and a
+  reflux ratio 1.3 times the minimum. A first experiment: raise the
+  reflux multiple from 1.3 to 2.0 and press Run — both stage counts
+  fall, and the condenser and reboiler duties rise. The synthetic
+  preset experiment named in the page introduction (moving the
+  latent-heat ratio) separates the two methods themselves.</p>
   <div class="app-grid">
     <aside class="controls" id="controls">
       <h2>Specification</h2>
@@ -47,13 +70,14 @@
         </select>
       </div>
       <div class="ctl" id="ctl-alpha">
-        <label for="alpha">Relative volatility of A, &#945; <span class="val" id="alpha-val"></span></label>
+        <label for="alpha">Relative volatility of the light component (component A), &#945; <span class="val" id="alpha-val"></span></label>
         <input type="range" id="alpha" min="1.1" max="5" step="0.01" value="2.5">
+        <p class="hint">A denotes the light component and B the heavy component, here and in the latent-heat ratio below.</p>
       </div>
       <div class="ctl" id="ctl-ratio">
         <label for="ratio">Latent-heat ratio, r<sub>L</sub> = L<sub>B</sub>/L<sub>A</sub> <span class="val" id="ratio-val"></span></label>
         <input type="range" id="ratio" min="0.5" max="3" step="0.05" value="1">
-        <p class="hint">At r<sub>L</sub> = 1 constant molal overflow holds exactly.</p>
+        <p class="hint">Sets the heavy component's molar latent heat L<sub>B</sub> relative to the light component's, L<sub>A</sub>, for the synthetic preset.</p>
       </div>
       <div class="ctl" id="ctl-pressure">
         <label for="P">Column pressure, P <span class="val" id="P-val"></span></label>
@@ -109,7 +133,7 @@
         <label for="Drate">Distillate flow rate, D (kmol/s) <span class="val" id="Drate-val"></span></label>
         <input type="range" id="Drate" min="0.05" max="0.95" step="0.005" value="0.3889">
         <input type="number" id="DrateNum" step="0.005" value="0.3889" style="margin-top:6px;width:100%">
-        <p class="hint">B = F − D follows from the overall balance; both product compositions are calculated.</p>
+        <p class="hint">Both product compositions are calculated; the bottoms rate follows from the overall balances (Theory, Eq. (2)).</p>
       </div>
       <fieldset class="feedmode">
         <legend>Feed condition (F = 1 kmol/s)</legend>
@@ -118,14 +142,14 @@
         <div class="ctl" id="ctl-q">
           <label for="q">Feed quality, q <span class="val" id="q-val"></span></label>
           <input type="range" id="q" min="-1" max="2" step="0.01" value="1">
-          <p class="hint">q &gt; 1 subcooled liquid; q = 1 saturated liquid; 0 &lt; q &lt; 1 two-phase; q = 0 saturated vapour; q &lt; 0 superheated vapour.</p>
+          <p class="hint">q = 1 is a saturated-liquid feed; the full classification is given in the Theory panel (Feed condition and the q-line).</p>
         </div>
         <div class="ctl" id="ctl-tp" style="display:none">
           <label for="TF">Feed temperature, T<sub>F</sub> (°C)</label>
           <input type="number" id="TF" min="-20" max="230" step="1" value="25">
           <label for="PF" style="margin-top:8px">Feed pressure, P<sub>F</sub> (atm, at or above P)</label>
           <input type="number" id="PF" min="0.5" max="10" step="0.1" value="1">
-          <p class="hint">q is computed from the feed enthalpy after an isenthalpic let-down to the column pressure.</p>
+          <p class="hint">q is computed from the feed enthalpy: the feed is let down from P<sub>F</sub> to the column pressure through a throttling step with no work or heat transfer, so its enthalpy is unchanged (isenthalpic), and q then follows from that enthalpy at the column pressure (Theory, Feed condition and the q-line).</p>
         </div>
       </fieldset>
       <button class="btn" id="run" disabled>Run</button>
@@ -149,13 +173,13 @@
         <div class="figbox" id="app-ps">
           <h3>Ponchon–Savarit diagram</h3>
           <div class="fig" id="fig-ps"></div>
-          <p class="figcap">Fig. 2 | Stage construction on the enthalpy–composition diagram. h is the saturated-liquid molar enthalpy and H the saturated-vapour molar enthalpy, in kJ/mol; tie lines join the two phases of a stage, and the rays run to the rectifying difference point (pole) above the diagram and the stripping difference point below it.</p>
+          <p class="figcap">Fig. 2 | Stage construction on the enthalpy–composition diagram. h is the saturated-liquid molar enthalpy and H the saturated-vapour molar enthalpy, in kJ/mol; tie lines join the two phases of a stage, and the rays run to the rectifying difference point above the diagram and the stripping difference point below it.</p>
         </div>
       </div>
       <div class="figbox single" id="app-psxy" style="margin-top:16px">
         <h3>Ponchon–Savarit operating lines on the y–x diagram</h3>
         <div class="fig" id="fig-psxy"></div>
-        <p class="figcap">Fig. 3 | Operating points of the Ponchon–Savarit run on the y–x diagram, joined in stage order between the product points (x<sub>D</sub>, x<sub>D</sub>) and (x<sub>B</sub>, x<sub>B</sub>). x<sub>n</sub> is the liquid mole fraction of the light component leaving stage n and y<sub>n+1</sub> is the vapour mole fraction of the light component leaving stage n + 1. The light-grey straight lines are the McCabe–Thiele operating lines for the same specification.</p>
+        <p class="figcap">Fig. 3 | Operating points of the Ponchon–Savarit run on the y–x diagram, joined in stage order between the product points (x<sub>D</sub>, x<sub>D</sub>) and (x<sub>B</sub>, x<sub>B</sub>); the coordinates of an operating point are defined in the Theory panel (Ponchon–Savarit construction). The light-grey straight lines are the McCabe–Thiele operating lines for the same specification.</p>
       </div>
       <div class="figbox single" id="app-txy" style="margin-top:16px">
         <h3>Temperature–composition diagram</h3>
@@ -172,7 +196,8 @@
           <tbody id="stage-rows"></tbody>
         </table>
       </div>
-      <p class="figcap">Stage 1 is the top stage. L and V are the liquid and vapour molar flow rates leaving the stage, in kmol/s. The last row is the final stepped stage. Its liquid composition overshoots x<sub>B</sub>; because the reported stage count is fractional, the last stage is counted in part. On that row the liquid flow is the bottoms flow B, and the product composition is the specified x<sub>B</sub>. The section flow relations (V &minus; L = D in the rectifying section, L &minus; V = B in the stripping section, with D the distillate flow rate) pair streams crossing one cut through the column — the vapour leaving a stage with the liquid leaving the stage above it — not the two flows in a single row of this table. Under constant molal overflow L and V would be constant within each section; their variation here is what the McCabe–Thiele construction neglects.</p>
+      <p class="figcap">Stage 1 is the top stage. L and V are the liquid and vapour molar flow rates leaving the stage, in kmol/s; on a narrow screen the table scrolls sideways to reach the last columns. The last row is the final stepped stage; on that row the liquid flow is the bottoms flow B, and the product composition is the specified x<sub>B</sub>. The two flows in a single row are not the pair that crosses one cut through the column — the section flow relations are derived in the Theory panel (Ponchon–Savarit construction, Eq. (17)). Under constant molal overflow L and V would be constant within each section; their variation here is what the McCabe–Thiele construction neglects.</p>
+      <p class="figcap">The Code panel lists the module that produced these results and breaks the calculation down step by step in its Walkthrough sub-tab.</p>
     </div>
   </div>
 </section>

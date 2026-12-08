@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).parent
 QA = ROOT / "dist" / "qa"
 QA.mkdir(parents=True, exist_ok=True)
-URL = "http://localhost:8907/mccabe-thiele-ponchon-savarit-standalone-v7.html"
+URL = "http://localhost:8907/mccabe-thiele-ponchon-savarit-standalone-v9.html"
 
 report = {"console_errors": [], "page_errors": []}
 
@@ -65,6 +65,8 @@ with sync_playwright() as pw:
         and _psxy["first"] == [0.95, 0.95] \
         and _psxy["last"] == [0.05, 0.05], _psxy
     report["metric_cards"] = page.locator("#metrics .metric").count()
+    page.click("#tabbtn-app")
+    page.wait_for_timeout(800)
     page.locator("#app-psxy").screenshot(path=str(QA / "app-psxy-1440.png"))
     print("shot app-psxy-1440.png")
     report["stage_rows"] = page.locator("#stage-rows tr").count()
