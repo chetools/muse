@@ -23,7 +23,7 @@
   }
   header h1 { font-size: 20px; margin: 0; }
   header .sub { font-size: 13px; color: #55503f; }
-  #status { font-size: 13px; font-weight: 600; }
+  #status { font-size: 13px; font-weight: 600; margin-left: auto; }
   #status.ready { color: var(--ok); }
   main {
     max-width: 1180px; margin: 0 auto; padding: 6px 14px 18px;
@@ -113,7 +113,9 @@
   #log div { padding: 1px 0; border-bottom: 1px dotted #e2ddcc; }
 
   /* ---------- A23 figures ---------- */
-  .figwrap { overflow-x: auto; max-width: 100%; margin: 8px 0 4px; }
+  .figwrap { overflow-x: auto; max-width: 100%; margin: 8px 0 4px; scrollbar-width: thin;
+    background: linear-gradient(to right, var(--panel) 30%, transparent), linear-gradient(to right, transparent, var(--panel) 70%) 100% 0, linear-gradient(to right, rgba(0,0,0,0.18), transparent 12px), linear-gradient(to left, rgba(0,0,0,0.18), transparent 12px) 100% 0;
+    background-repeat: no-repeat; background-size: 40px 100%, 40px 100%, 12px 100%, 12px 100%; background-attachment: local, local, scroll, scroll; }
   .fschem { min-width: 620px; width: 100%; height: auto; display: block; }
   .fschem.fit { min-width: 0; }
   .fschem text { font-size: 13px; fill: var(--ink); }
@@ -182,24 +184,36 @@
   .uschem .usvg { font-size: 10.5px; fill: var(--ink); }
   .uschem .ubox { fill: #fdfcf8; stroke: var(--ink); stroke-width: 1.4; }
   .uschem .uvbody { fill: #fff; stroke: var(--ink); stroke-width: 1.4; }
+  .scrollHint { display: none; font-size: 12px; color: #55503f; margin: 2px 2px 4px; }
   @media (max-width: 700px) {
     #panel-game main > div { min-width: 0; }
-    #plantCard { overflow-x: auto; max-width: 100%; }
+    #plantCard { overflow-x: auto; max-width: 100%; scrollbar-width: thin; }
     svg#plant { min-width: 640px; }
+    .scrollHint { display: block; }
+    .fschem.fit { min-width: 620px; }
   }
   @media (max-width: 900px) {
     .docwrap { grid-template-columns: 1fr; }
-    .toc { position: static; max-height: none; overflow: visible; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--panel); }
-    .dtab { display: block; overflow-x: auto; }
+    .toc { position: static; max-height: 168px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--panel); }
+    .dtab { display: block; overflow-x: auto; max-width: 100%; }
   }
 </style>
 </head>
 <body>
 <header>
   <h1>Distillation Column Game</h1>
-  <span class="sub">Pentane / hexane / heptane column &middot; flooded condenser below the reflux drum</span>
+  <span class="sub">Pentane / hexane / heptane column &middot; condenser below the reflux drum</span>
   <span id="status">Loading the simulation engine&hellip;</span>
 </header>
+<div style="max-width:1180px;margin:0 auto;padding:2px 14px 8px">
+<div class="card" id="landing">
+<h2 style="font-size:16px">Introduction</h2>
+<p>This page is a working model of a distillation column separating a liquid feed of n-pentane, n-hexane and n-heptane into a pentane-rich distillate and a pentane-lean bottoms. Distillation is the default industrial method for separating liquid mixtures whose components boil at different temperatures, and its operating cost is dominated by the heat supplied at the reboiler and removed at the condenser, so every operating action moves product purity and energy use together.</p>
+<p>Qualitatively, the whole plant is one loop. Feed enters the middle of the column; vapour rises and liquid falls through 12 trays, each tray enriching the vapour in pentane; overhead vapour is condensed in a condenser mounted below the reflux drum, and the condensate is lifted back up to the drum, from which it splits into reflux, returned to the column, and distillate, drawn as product. Steam condensing in the reboiler at the column base generates the rising vapour. The governing hazard is pressure: vapour generated faster than it is condensed raises the column pressure toward an alarm and, beyond it, a relief valve.</p>
+<p>The product specifications are a distillate pentane mole fraction of at least 0.95 and a bottoms pentane mole fraction of at most 0.05. At the default (nominal) starting state the distillate pentane mole fraction is 0.968, inside its specification, and the bottoms value is 0.022, also inside specification.</p>
+<p><strong>Guided first look.</strong> Open the Game panel, let the plant run, and read the distillate pentane mole fraction in the Readings card (0.968 at the start). Then open the reflux valve by 5 percent using its slider in the valve panel and watch the distillate composition in the Plots section of the Game panel: it rises slowly, over minutes of game time, because compositions are inventories that change only as material accumulates. The Theory panel derives the relations behind that behaviour, the Process panel walks through the plant at the nominal point, and the Units panel sets exercises unit by unit.</p>
+</div>
+</div>
 <nav id="tabbar" aria-label="Panels"><button class="tabbtn" data-panel="theory">Theory</button><button class="tabbtn" data-panel="process">Process</button><button class="tabbtn" data-panel="game">Game</button><button class="tabbtn" data-panel="units">Units</button></nav>
 <section class="tabpanel" id="panel-theory">
 <div class="docwrap">
@@ -223,7 +237,7 @@
 <a href="#theory-refs">References</a>
 </aside>
 <div class="docbody">
-<h2 class="ptitle">Theory</h2>
+<h2 class="ptitle">Theory of the column and its overhead system</h2>
 
 <section id="theory-intro">
 <h3>Introduction</h3>
@@ -269,9 +283,10 @@ the <a href="#units-split">Reflux, distillate, and bottoms unit</a>).</li>
 <li>Compositions, levels, and pressures are states whose time
 derivatives come from tray and vessel balances, so a valve move
 reaches the products over minutes, not seconds (see
-<a href="#theory-dynamics">Dynamic balances</a>; step the reflux in
-the Game panel and watch the distillate composition travel on the
-Plots panel).</li>
+<a href="#theory-dynamics">Dynamic balances</a>, where the measured
+response behind this timing is the standalone column model's; step the reflux in
+the Game panel and watch the distillate composition travel in the
+Plots section of the Game panel).</li>
 <li>The condenser in this plant is also the pressure-control device:
 how flooded it runs sets how much condensing area is exposed (see
 <a href="#theory-flooded">Flooded-condenser pressure control</a>; try
@@ -290,6 +305,7 @@ chest pressure follows the balance of steam in and steam condensed
 chest saturation temperature, which follows the chest pressure (see
 <a href="#theory-boilup">Boilup and the steam chest</a>).</li>
 </ul>
+<p>The product specifications, stated here because later sections use them, are a distillate pentane mole fraction of at least 0.95 and a bottoms pentane mole fraction of at most 0.05.</p>
 <p>Pressures are absolute unless a pressure difference is stated.</p>
 </section>
 
@@ -315,7 +331,7 @@ operating range, so <i>K</i> for pentane is the largest of the three
 and the vapour leaving a tray is always richer in pentane than the
 liquid it left. That enrichment, repeated tray by tray, is the whole
 mechanism of the separation [3].</p>
-<p>On the drawing, the tray composition bands show the gradient. The top tray liquid at the nominal point has pentane mole fraction 0.911; the reboiler liquid has 0.0215. The gradient between them is built by
+<p>On the drawing, the tray composition bands show the gradient. The top tray liquid at the nominal point has pentane mole fraction 0.911; the reboiler liquid has 0.022. The gradient between them is built by
 the per-tray enrichment above.</p>
 </section>
 
@@ -324,12 +340,10 @@ the per-tray enrichment above.</p>
 <p>Pure-component vapour pressure comes from the Antoine relation, with constants <i>A<sub>i</sub></i>, <i>B<sub>i</sub></i>, and <i>C<sub>i</sub></i> fitted per component (dimensionless, in K, and in K respectively, for the form used here):</p>
 <div class="eq">ln(<i>P<sub>i</sub></i><sup>sat</sup> / kPa) = <i>A<sub>i</sub></i> − <i>B<sub>i</sub></i> / (<i>T</i> + <i>C<sub>i</sub></i>) (4)</div>
 <p>The primary constants are the appendix values recorded in the
-model source [2]; an independent constant set from the NIST Chemistry
-WebBook [1] is included in the model as a cross-check and agrees with
-the primary set to within 0.53 K on the pure boiling points at
-101.325 kPa (model values 309.73 K, 342.42 K, and 372.08 K for
-pentane, hexane, and heptane; NIST averages 309.2 K, 341.9 K, and
-371.6 K).</p>
+model source [2]. An independent constant set from the NIST Chemistry
+WebBook [1] is included in the model as a cross-check only; it agrees
+with the primary set to within 0.53 K on the pure-component boiling
+points at 101.325 kPa.</p>
 <p>A liquid mixture boils when the Raoult sum reaches the imposed
 pressure. Solving for the temperature at which the first vapour bubble forms gives the bubble point (in K), the temperature solving</p>
 <div class="eq">Σ<sub><i>i</i></sub> <i>x<sub>i</sub></i> <i>P<sub>i</sub></i><sup>sat</sup>(<i>T</i>) = <i>P</i> (5)</div>
@@ -357,16 +371,11 @@ feed bubble point:</p>
 <tr><td>150</td><td>341.92</td><td>2.722</td><td>2.611</td><td>7.109</td></tr>
 <tr><td>300</td><td>367.81</td><td>2.477</td><td>2.373</td><td>5.877</td></tr>
 </table>
-<p>Enrichment compounds per stage. At total reflux (all condensate
-returned, no products drawn), the pentane-to-hexane proportion in the
-liquid is multiplied by about <i>α</i> at each stage, compounding to
-<i>α</i><sup><i>N</i></sup> over <i>N</i> stages, where <i>N</i> is
-the number of stages (dimensionless) [3]. For <i>N</i> = 12 and the
-pentane/hexane pair,
-<i>α</i><sup>12</sup> decreases from 3.27 × 10<sup>5</sup> at 100 kPa to 5.33 × 10<sup>4</sup> at 300 kPa — a factor of 0.163. An operating column draws products, so its achieved split is smaller, but it moves
-the same way: in the model, at fixed flows, raising the pressure from
-100 kPa to 300 kPa moves the distillate pentane mole fraction from
-0.977 to 0.945.</p>
+<p>Enrichment compounds per stage: each tray multiplies the
+pentane-to-hexane proportion in the vapour by about <i>α</i>, so a
+fall in <i>α</i> is felt on every one of the 12 trays. In the model,
+at fixed flows, raising the pressure from 100 kPa to 300 kPa moves
+the distillate pentane mole fraction from 0.977 to 0.945.</p>
 <p>Raising the column pressure with the condenser inlet valve moves the distillate pentane reading out of specification (at least 0.95) even though no flow setpoint changed.
 The <a href="#units-pressure">Pressure control exercise</a> practises
 recovering from this.</p>
@@ -519,9 +528,26 @@ that can both change with time, and the product rule expands it as</p>
 the effect of a changing holdup at fixed composition (the second
 term). Which of the two terms the game keeps depends on the vessel,
 and the trays and the vessels differ.</p>
+<p>Two forms of the column model appear in what follows, and each
+result below belongs to the form it is stated for. The standalone
+column model is the tray column on its own: the trays, the reboiler,
+and the drum carried as composition states, with every holdup
+constant (200 mol on a tray, 1000 mol in the reboiler, 500 mol in
+the drum), the section flows fixed at the values of Eqs. (7) to
+(10), and no level, pressure, or valve states. The nominal point of
+the Process panel is this model's steady state, taken as the
+starting state of the second form, and the measured step response
+at the end of this section is this model's. The integrated plant
+joins the column to the overhead and vessel models: the vessel
+holdups are level states (the drum holds 1500 mol at the nominal
+point), the flows are made by the valves from pressure differences,
+and the pressures are states. The integrated plant is the plant
+the game plays. Where the two forms treat a term of Eq. (13)
+differently, the text states which form is meant.</p>
 <p>On the trays the model holds the holdup constant:
 <i>M<sub>j</sub></i> = 200 mol on every tray (1000 mol in the
-reboiler, in the standalone column model). With
+reboiler of the standalone column model; in the integrated plant
+the reboiler holdup is a level state). With
 d<i>M<sub>j</sub></i>/d<i>t</i> = 0 the second term of Eq. (13)
 vanishes, and constant molal overflow makes the first balance,
 Eq. (11), close identically: within a section the entering and
@@ -578,15 +604,49 @@ second term of Eq. (13): a filling drum dilutes the composition
 change, and a draining drum concentrates it. The condenser pool and
 the reboiler stage obey the same product form in the plant model;
 the drum of the standalone column model, at constant 500 mol, drops
-the term, as the trays do. Two further state families complete the
+the term, as the trays do. A single-vessel case shows the step from the vessel balances to
+the pressure balance. At the nominal point the drum receives
+<i>C</i><sub>drain</sub> = 8.95 mol/s, where
+<i>C</i><sub>drain</sub> is the condensate flow arriving from the
+riser (in mol/s, defined at Eq. (19) below), and
+<i>W</i><sub>bp</sub> = 0.05 mol/s, where
+<i>W</i><sub>bp</sub> is the hot vapour bypass flow into the drum
+vapour space (in mol/s, defined at Eq. (17) below), which condenses
+in the drum: a total inflow of 8.95 + 0.05 = 9.00 mol/s. The drum
+discharges
+<i>L<sub>R</sub></i> + <i>D</i> = 5 + 4 = 9 mol/s, so Eq. (19) gives
+d<i>M</i><sub>drum</sub>/d<i>t</i> = 0: the level is steady. Raising
+the reflux to 6 mol/s at unchanged inflows gives
+d<i>M</i><sub>drum</sub>/d<i>t</i> = 9 − 10 = −1 mol/s, so the drum
+loses 60 mol in the first minute at that rate, before the changing
+level and compositions move the flows themselves. The tray case is
+the same structure one level down: Eq. (14) with a net pentane
+inflow of 0.05 mol/s into a 200 mol tray gives
+d<i>x</i>/d<i>t</i> = 0.05 / 200 = 2.5 × 10<sup>−4</sup> per second,
+so the tray composition moves by about 0.015 in a minute. Pressure
+needs one further step, because the stored quantity is a vapour
+inventory in a fixed volume.
+Two further state families complete the
 plant. The column pressure is a state through its vapour inventory:
-with <i>R</i> the gas constant (8.314 J/(mol K)), <i>T</i><sub>top</sub>
+with <i>R</i><sub>g</sub> the gas constant (8.314 J/(mol K)) — a
+different quantity from the reflux ratio <i>R</i> of Eq. (18) below,
+which is dimensionless — <i>T</i><sub>top</sub>
 the top-tray temperature (in K), <i>V</i><sub>col</sub> the column
 vapour volume (in m<sup>3</sup>), <i>W</i><sub>inlet</sub> the vapour
 flow through the condenser inlet valve, <i>W</i><sub>bp</sub> the
 hot vapour bypass flow, and <i>W</i><sub>relief</sub> the relief
-flow (all in mol/s), the ideal-gas law on the inventory gives</p>
-<div class="eq">d<i>P</i>/d<i>t</i> = ( <i>R</i> <i>T</i><sub>top</sub> / (1000 <i>V</i><sub>col</sub>) ) ( <i>V<sub>R</sub></i> − <i>W</i><sub>inlet</sub> − <i>W</i><sub>bp</sub> − <i>W</i><sub>relief</sub> ) (17)</div>
+flow (all in mol/s), the ideal-gas law gives the pressure. Restated, the law is
+<i>P V</i><sub>col</sub> = <i>n R</i><sub>g</sub> <i>T</i><sub>top</sub>,
+where <i>n</i> is the vapour inventory (in mol). At constant vapour
+volume <i>V</i><sub>col</sub>, and treating
+<i>T</i><sub>top</sub> as slowly varying beside the inventory,
+differentiation gives
+d<i>P</i>/d<i>t</i> = (<i>R</i><sub>g</sub> <i>T</i><sub>top</sub> / <i>V</i><sub>col</sub>) d<i>n</i>/d<i>t</i>,
+and d<i>n</i>/d<i>t</i> is the vapour balance in the bracket of
+Eq. (17): vapour generated in the column minus vapour leaving
+through the inlet valve, the bypass and the relief. In the units of
+Eq. (17):</p>
+<div class="eq">d<i>P</i>/d<i>t</i> = ( <i>R</i><sub>g</sub> <i>T</i><sub>top</sub> / (1000 <i>V</i><sub>col</sub>) ) ( <i>V<sub>R</sub></i> − <i>W</i><sub>inlet</sub> − <i>W</i><sub>bp</sub> − <i>W</i><sub>relief</sub> ) (17)</div>
 <p>where <i>P</i> is the column pressure (in kPa); the factor 1000
 in Eq. (17) converts joules to kilojoules, so the derivative is in
 kPa/s. The condenser
@@ -596,7 +656,10 @@ the pool floods it — the coupling behind the flooded-condenser
 control of its own section. The steam-chest pressure is an
 inventory state of the same form, with steam in through the flow
 valve and steam out by condensing in the reboiler at the rate
-<i>Q</i><sub>reb</sub>/<i>λ</i>, where <i>λ</i> is the molar latent
+<i>Q</i><sub>reb</sub>/<i>λ</i><sub>steam</sub>, where
+<i>Q</i><sub>reb</sub> is the reboiler duty (heat flow, in W,
+defined by Eq. (20) below) and
+<i>λ</i><sub>steam</sub> is the molar latent
 heat of steam (40.7 kJ/mol, stated in the Boilup section). The drum pressure is not an inventory
 state: it is the bubble pressure of the drum liquid at the drum
 temperature, and the drum temperature is itself a state, from an
@@ -621,9 +684,13 @@ pentane mole fraction to 0.9700 after 60 s, 0.9753 after 300 s, and
 and the value at 1200 s is 0.9782, against a new steady value of
 0.9784. The same integration at the larger step
 of the model's test set (reflux 5 mol/s to 9 mol/s) gives 0.989
-after 600 s, matching the recorded test result. A valve move is
-therefore felt at the products over minutes, not seconds, and the
-Plots panel shows the front travelling.</p>
+after 600 s, matching the recorded test result. These response
+times are the standalone column model's: a valve move is felt at
+the products over minutes, not seconds in that model. The
+integrated plant the game plays carries the same trays with a drum
+three times larger (the 167 s scale above), so a move in the game
+is likewise felt over minutes, and the Plots section of the Game
+panel shows the front travelling.</p>
 </section>
 
 <section id="theory-reflux">
@@ -635,11 +702,18 @@ liquid between return to the column and product:</p>
 fixed boilup enriches the top stages further (more liquid washing
 down against the rising vapour) and lowers the distillate rate.</p>
 <p>A separate balance governs the drum level. With <i>M</i><sub>drum</sub>
-the drum holdup (in mol), <i>t</i> time (in s), and
+the drum holdup (in mol), <i>t</i> time (in s),
 <i>C</i><sub>drain</sub> the condensate flow arriving from the riser
-(in mol/s):</p>
-<div class="eq">d<i>M</i><sub>drum</sub>/d<i>t</i> = <i>C</i><sub>drain</sub> − <i>L<sub>R</sub></i> − <i>D</i> (19)</div>
-<p>Only the sum <i>L<sub>R</sub></i> + <i>D</i> appears: the level
+(in mol/s), and <i>W</i><sub>bp</sub> the hot vapour bypass flow
+(in mol/s, defined at Eq. (17)), signed positive from the column
+into the drum vapour space, where the bypass vapour condenses —
+a reversed bypass flow therefore enters with a negative sign:</p>
+<div class="eq">d<i>M</i><sub>drum</sub>/d<i>t</i> = <i>C</i><sub>drain</sub> + <i>W</i><sub>bp</sub> − <i>L<sub>R</sub></i> − <i>D</i> (19)</div>
+<p>At the nominal point Eq. (19) reads
+8.95 + 0.05 − 5 − 4 = 0 mol/s: the riser condensate and the bypass
+condensate together balance the two outflows, and the level is
+steady, as the worked example of the Dynamic balances section
+states. Only the sum <i>L<sub>R</sub></i> + <i>D</i> appears: the level
 cannot tell the two outflows apart. One operator action (say, the reflux valve) can be assigned to the level and the other
 (the distillate valve) sets the split — or the reverse — but a single
 valve cannot hold the level and set the ratio at once. Purity control with the reflux valve alone leaves the drum level uncontrolled: the drum quietly drains or fills.</p>
@@ -649,10 +723,24 @@ valve cannot hold the level and set the ratio at once. Purity control with the r
 <section id="theory-boilup">
 <h3>Boilup and the steam chest</h3>
 <p>Steam condensing in a chest at pressure <i>P</i><sub>chest</sub> (in kPa) heats the reboiler. Steam condenses at its saturation temperature <i>T</i><sub>steam</sub> (in K), which the
-model computes from an integrated Clausius–Clapeyron relation
-anchored at 373.15 K and 101.325 kPa with a molar latent heat of
-steam of 40.7 kJ/mol; it gives 416.77 K at 400 kPa and 424.84 K at
-500 kPa, within about 1 K of the steam tables over the game's range.
+model computes from the integrated Clausius–Clapeyron relation.
+With <i>λ</i><sub>steam</sub> the molar latent heat of steam
+(40.7 kJ/mol), <i>R</i><sub>g</sub> the gas constant
+(8.314 J/(mol K), defined at Eq. (17)), and the anchor point
+<i>T</i><sub>0</sub> = 373.15 K at <i>P</i><sub>0</sub> = 101.325 kPa,
+integration at constant <i>λ</i><sub>steam</sub> gives</p>
+<div class="eq">ln(<i>P</i><sub>chest</sub> / <i>P</i><sub>0</sub>) = −(<i>λ</i><sub>steam</sub> / <i>R</i><sub>g</sub>) (1 / <i>T</i><sub>steam</sub> − 1 / <i>T</i><sub>0</sub>)</div>
+<p>solved for <i>T</i><sub>steam</sub> at each chest pressure. The
+assumptions are those of the integration: <i>λ</i><sub>steam</sub>
+constant over the range, the vapour treated as an ideal gas, and the
+liquid volume neglected beside the vapour volume. The relation is
+the one-parameter counterpart of the Antoine relation of Eq. (4):
+the Antoine relation fits three constants per hydrocarbon component
+to data, while this form carries a single physical constant,
+<i>λ</i><sub>steam</sub>, anchored at the normal boiling point of
+water. It gives <i>T</i><sub>steam</sub> = 416.77 K at 400 kPa and
+424.84 K at 500 kPa, within about 1 K of the steam tables over the
+game's range, and 390.65 K at the nominal chest pressure below.
 The reboiler duty <i>Q</i><sub>reb</sub> (heat flow, in W) is</p>
 <div class="eq"><i>Q</i><sub>reb</sub> = <i>U</i><sub>reb</sub> <i>A</i><sub>reb</sub> (<i>T</i><sub>steam</sub> − <i>T</i><sub>reb</sub>) (20)</div>
 <p>where <i>U</i><sub>reb</sub> is the overall heat transfer
@@ -679,9 +767,36 @@ what caps the pressure escalation in
 <p>where <i>U</i> is the overall coefficient (in W/(m<sup>2</sup>
 K)), <i>A</i><sub>exp</sub> is the tube area not submerged by pooled
 condensate (in m<sup>2</sup>), and Δ<i>T</i><sub>lm</sub> is the
-logarithmic mean of the two end temperature differences between the
-condensing side and the cooling water (in K). Circulation rate scales the water-side coefficient to the power 0.8, the standard turbulent-flow form [3]; the model's reference value is 1392.9 W/(m<sup>2</sup> K) at the reference circulation of 40 kg/s, and the total condenser area is 60 m<sup>2</sup> (assumed design values). Condensation rate is the smaller of the vapour supply and the duty divided by the molar latent heat of the condensing vapour: at the nominal point the duty capacity is about 389 kW, the
-vapour supply limits first, and the realised duty is 239.7 kW.</p>
+logarithmic mean temperature difference between the condensing side
+and the cooling water (in K). The condensing side is at the single
+temperature <i>T</i><sub>cond</sub> (in K), so the two end
+differences are Δ<i>T</i><sub>a</sub> = <i>T</i><sub>cond</sub> −
+<i>T</i><sub>w,in</sub> and Δ<i>T</i><sub>b</sub> =
+<i>T</i><sub>cond</sub> − <i>T</i><sub>w,out</sub>, with
+<i>T</i><sub>w,in</sub> and <i>T</i><sub>w,out</sub> the cooling-water
+inlet and outlet temperatures (in K), and the logarithmic mean is</p>
+<div class="eq">Δ<i>T</i><sub>lm</sub> = (Δ<i>T</i><sub>a</sub> − Δ<i>T</i><sub>b</sub>) / ln(Δ<i>T</i><sub>a</sub> / Δ<i>T</i><sub>b</sub>)</div>
+<p>At the nominal point <i>T</i><sub>cond</sub> = 321.98 K,
+<i>T</i><sub>w,in</sub> = 307.00 K and <i>T</i><sub>w,out</sub> =
+309.86 K, so Δ<i>T</i><sub>a</sub> = 14.98 K,
+Δ<i>T</i><sub>b</sub> = 12.12 K and Δ<i>T</i><sub>lm</sub> = 13.50 K.
+For turbulent flow inside tubes the water-side coefficient rises
+with the circulation rate to about the power 0.8, the standard
+turbulent-flow form [3] — a recap at the point of use: doubling the
+circulation multiplies the coefficient by 2<sup>0.8</sup> ≈ 1.74,
+not by 2. The model's reference value is 1392.9 W/(m<sup>2</sup> K)
+at the reference circulation of 40 kg/s, so at the nominal
+circulation of 20 kg/s, <i>U</i> ≈ 1392.9 × (20/40)<sup>0.8</sup> ≈
+800 W/(m<sup>2</sup> K); the total condenser area is 60 m<sup>2</sup>
+(assumed design values). With <i>A</i><sub>exp</sub> = 36 m<sup>2</sup>
+at the nominal flooded fraction, Eq. (21) gives
+<i>Q</i><sub>cond,max</sub> ≈ 800 × 36 × 13.50 ≈ 389 kW, as quoted.
+The realised condenser duty <i>Q</i><sub>cond</sub> (in W) is the
+condensation rate actually achieved multiplied by the molar latent
+heat of the condensing vapour: the condensation rate is the smaller
+of the vapour supply and <i>Q</i><sub>cond,max</sub> divided by that
+latent heat, so at the nominal point the vapour supply limits first
+and <i>Q</i><sub>cond</sub> = 239.7 kW.</p>
 <p>At the nominal point, the two duties — <i>Q</i><sub>reb</sub> = 264.9 kW in and <i>Q</i><sub>cond</sub> = 239.7 kW out — need not be equal: the feed enters and the products leave at different
 temperatures and compositions, condensate leaves subcooled, and the
 nominal point is the game's starting state, close to but not exactly
@@ -709,15 +824,17 @@ at fixed Δ<i>P</i>; doubling the flow at fixed opening needs four
 times the pressure difference. This is why a valve that is nearly
 shut has strong control and a valve that is nearly open has almost
 none.</p>
-<p>For a vapour stream the model uses the compressible form, with the
-downstream pressure floored at a fraction <i>r<sub>c</sub></i>
-(dimensionless) of the upstream pressure:</p>
+<p>For a vapour stream the model uses the compressible form. In
+Eq. (23), <i>P</i><sub>up</sub> is the pressure upstream of the valve
+and <i>P</i><sub>dn</sub> is the pressure downstream of the valve
+(both in kPa), and the downstream pressure is floored at a fraction
+<i>r<sub>c</sub></i> (dimensionless) of the upstream pressure:</p>
 <div class="eq"><i>W</i> = <i>K<sub>v</sub></i> (<i>u</i> / 100) √(<i>P</i><sub>up</sub><sup>2</sup> − <i>P</i><sub>dn</sub><sup>2</sup>) / (100 kPa) (23)</div>
 <p>with <i>P</i><sub>dn</sub> replaced by max(<i>P</i><sub>dn</sub>,
 <i>r<sub>c</sub></i> <i>P</i><sub>up</sub>) inside the root. When the
 downstream pressure decreases below <i>r<sub>c</sub></i> times the
 upstream pressure, the flow no longer responds to the downstream
-pressure at all: the throat is choked. For hydrocarbon vapour valves the model takes <i>r<sub>c</sub></i> = 0.40 and for the steam valve 0.35 (design values adopted in the model specification).</p>
+pressure at all: the throat is choked. For hydrocarbon vapour valves the model takes <i>r<sub>c</sub></i> = 0.40 and for the steam valve 0.35. The values are globe-trim values from the ISA/Fisher sizing practice cited at Eq. (22) [6]: choking begins at a pressure-drop ratio Δ<i>P</i>/<i>P</i><sub>up</sub> of about <i>F<sub>k</sub> x<sub>T</sub></i>, where <i>F<sub>k</sub></i> is the dimensionless specific-heat-ratio factor (the ratio of specific heats of the vapour divided by 1.4, the value for air) and <i>x<sub>T</sub></i> ≈ 0.72 is the pressure-drop ratio at choking for a globe trim, which gives <i>r<sub>c</sub></i> values in this range; the two values are design values adopted in the model specification.</p>
 <p>Two pairs of valves are in series on one stream, and they work
 differently. On the condenser, the inlet and outlet valves are two passive throttles with the condenser between them: their pressure drops add
 to the total available drop, and the split between them shifts as
@@ -777,16 +894,22 @@ flooded fraction):</p>
 <p>Riser flow then follows the liquid valve law through the outlet valve. At the nominal point: (148 − 140) + 2.28 − 8.53 = 1.74 kPa of
 drive, which is why the outlet valve is large and why small pressure
 changes move the drainage a lot.</p>
-<p>A second condition is thermal. The subcooling margin
+<p>A second condition is thermal. <i>T</i><sub>pool</sub> in
+Eq. (27) is the temperature of the pooled condensate in the
+condenser (in K). The subcooling margin
 <i>ΔT</i><sub>sub</sub> (in K) is the bubble point of the pooled
 liquid at the drum pressure minus the pool temperature:</p>
 <div class="eq"><i>ΔT</i><sub>sub</sub> = <i>T</i><sub>bubble</sub>(<i>P</i><sub>drum</sub>) − <i>T</i><sub>pool</sub> (27)</div>
 <p>At the nominal point the margin is +1.84 K. If the margin goes
 negative, the liquid is above its bubble point at the lower drum
 pressure and part of it flashes to vapour in the riser; the model
-flashes a fraction min(0.30, <i>c<sub>p</sub></i> (−<i>ΔT</i><sub>sub</sub>) / <i>λ</i>),
+flashes a fraction min(0.30, <i>c<sub>p</sub></i> (−<i>ΔT</i><sub>sub</sub>) / <i>λ</i><sub>mix</sub>),
 with <i>c<sub>p</sub></i> the liquid molar heat capacity (170
-J/(mol K), assumed) and <i>λ</i> the molar latent heat (in J/mol),
+J/(mol K), assumed) and <i>λ</i><sub>mix</sub> the molar latent heat
+of the pooled hydrocarbon mixture (in J/mol) — a different quantity
+from <i>λ</i><sub>steam</sub> — formed as the composition-weighted
+mean of the component latent heats stated in the Stages section,
+about 25.9 kJ/mol at the nominal pool composition,
 and the flashed vapour binds the riser so the delivered liquid decreases further. A warm condenser (little subcooling) and a wide-open bypass
 (small pressure difference) together are the usual route into this
 state.</p>
@@ -803,9 +926,7 @@ sharp rise in pressure drop [3, 4] — is not in the model: tray
 pressure drop, downcomer hydraulics, and entrainment are not
 computed, and the column pressure is uniform across the trays.</p>
 <p>What the tray display does show is the liquid depth on each tray,
-drawn from the liquid rate through a weir-type relation (depth
-proportional to the liquid rate to the power 2/3, as for flow over a
-rectangular weir [3]), lagged so changes settle over about 20 s, and
+drawn from the liquid rate by a display relation, lagged so changes settle over about 20 s, and
 a foam band that appears when the vapour rate exceeds 1.25 times its
 nominal value. At zero liquid rate the drawn depth goes to zero: the
 tray runs dry, which is the display counterpart of weeping (liquid
@@ -854,20 +975,14 @@ are built from exactly these pairings.</p>
 
 <section id="theory-conclusion">
 <h3>Conclusion</h3>
-<p>A small set of relations produces the game's behaviour:
-Raoult's law and the Antoine relation set what each tray can do;
-relative volatility, decreasing with pressure, sets how much the 12 trays achieve; the section balances and the reflux split set the
-products; the dynamic balances integrate the tray compositions and
-the vessel inventories forward in time; the valve law turns
-openings into flows; the flooded
-condenser and the riser couple the overhead pressure, level, and
-drainage into one system; and the steam chest turns a pressure into
-boilup and duty. A player who holds the plant well is, in effect,
-solving these relations continuously by hand. The discussion point
-the game leaves open is the one stated in the hydraulics section:
-real columns also fail by tray flooding, entrainment, and maldistribution,
-which this model does not compute, so an operating policy that is safe
-here is necessary but not sufficient on a real unit.</p>
+<p>The discussion point the game leaves open is the one stated in
+the hydraulics section: real columns also fail by tray flooding,
+entrainment, and maldistribution, which this model does not compute,
+so an operating policy that is safe here is necessary but not
+sufficient on a real unit. The Process panel follows: it walks
+through the same plant in flow order at the nominal point, with the
+stream values the relations above produce, before the Game panel
+hands the plant to the reader.</p>
 </section>
 
 <section id="theory-refs">
@@ -904,10 +1019,13 @@ here is necessary but not sufficient on a real unit.</p>
 <a href="#process-relief">Relief path</a>
 </aside>
 <div class="docbody">
-<h2 class="ptitle">Process</h2>
-<p>Quantities are the nominal point of
-the game (the starting state; see the Theory panel on why the plant
-relaxes slowly from it). Symbols are as defined in the Theory panel.</p>
+<h2 class="ptitle">The plant at the nominal point</h2>
+<p>This panel walks through the plant in flow order — feed,
+trays, overhead, drum, products, reboiler, cooling, relief — at one
+operating point, so that each unit is met in the position it occupies
+in the loop. Quantities are the nominal point of the game (the
+starting state; the Theory panel states why the plant relaxes slowly
+from it). Symbols are as defined in the Theory panel.</p>
 
 <div class="figwrap"><svg class="fschem fit" viewBox="0 0 800 436" role="img" aria-label="Whole-plant flowsheet of the game plant"><defs><marker id="fah" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 Z" fill="#1a1a2e"/></marker></defs>
 <rect x="110" y="110" width="80" height="220" class="fbox"/>
@@ -1042,12 +1160,12 @@ inflow divided by its 200 mol holdup.</p>
 
 <section id="process-riser">
 <h3>Riser</h3>
-<p>Condensate arrives through the condenser outlet valve (50 percent open) and climbs 1.5 m to the drum against a lift head of 8.53 kPa, paid from the condenser-to-drum difference of 8.0 kPa plus the pooled-liquid head of 2.28 kPa, leaving 1.74 kPa of drive. Subcooled by a margin of +1.84 K at the drum pressure, the pool flashes nothing on the way up. Liquid enters the reflux drum at 8.95 mol/s.</p>
+<p>Condensate arrives through the condenser outlet valve (50 percent open) and climbs 1.5 m to the drum; the riser driving pressure is the small remainder computed in the Theory panel (see <a href="#theory-riser">Riser lift</a>). Subcooled by a margin of +1.84 K at the drum pressure, the pool flashes nothing on the way up. Liquid enters the reflux drum at 8.95 mol/s.</p>
 </section>
 
 <section id="process-drum">
 <h3>Reflux drum</h3>
-<p>Condensate from the riser (8.95 mol/s) and bypass vapour (0.05 mol/s, which condenses here) both enter the drum. As the inventory buffer of the overhead system, the drum holds 1500 mol of liquid (50 percent level) at 140.0 kPa and 320.22 K, of composition equal to the distillate composition. Its level moves with the difference between what arrives and the sum of the two outflows. Reflux and distillate leave below.</p>
+<p>Condensate from the riser (8.95 mol/s) and bypass vapour (0.05 mol/s, which condenses here) both enter the drum. As the inventory buffer of the overhead system, the drum holds 1500 mol of liquid (50 percent level) at 140.0 kPa and 320.22 K, of composition equal to the distillate composition. Reflux and distillate leave below (the level balance is Eq. (19) of the Theory panel).</p>
 </section>
 
 <section id="process-products">
@@ -1072,15 +1190,23 @@ inflow divided by its 200 mol holdup.</p>
 
 <section id="process-relief">
 <h3>Relief path</h3>
-<p>Overhead vapour enters this path only when the column pressure passes the set pressure. The relief valve on the overhead line lifts at 400 kPa (alarm first at 360 kPa) and vents to the flare; its capacity reaches 25 mol/s at the design pressure of 500 kPa. Vapour leaves to a safe location, with the inventory lost. The rupture pressure of 600 kPa is reached only if this path is isolated in the fault scenario.</p>
+<p>Overhead vapour enters this path only when the column pressure passes the set pressure. The relief valve on the overhead line lifts at its set pressure and vents to the flare, with the inventory lost; the full protection sequence is stated in the Theory panel (see <a href="#theory-relief">Pressure escalation and relief</a>).</p>
 </section>
 </div>
 </div>
 </section>
 
 <section class="tabpanel" id="panel-game" hidden>
+<div style="max-width:1180px;margin:0 auto;padding:10px 14px 0">
+<div class="card">
+<h2 style="margin:0 0 6px">Operating the column</h2>
+<p style="margin:4px 0">Objective: hold both products in specification — distillate pentane mole fraction at least 0.95, bottoms pentane mole fraction at most 0.05 — while keeping the column pressure below the 360 kPa alarm. At the default starting state the distillate is 0.968 and the bottoms 0.022, both in specification, at a column pressure of 150 kPa.</p>
+<p style="margin:4px 0">Guided first action: click the reflux valve on the drawing, raise its opening by 5 percent with the slider in the valve panel, and watch the distillate composition in the Plots section below this panel rise slowly over the following minutes of game time. Restore the nominal point at any time with the Reset button in the Run controls.</p>
+</div>
+</div>
 <main>
   <div>
+    <p class="scrollHint">The plant drawing is wider than this screen: swipe sideways inside the drawing card to reach the reflux drum and the distillate valve.</p>
     <div id="alarmBar"></div>
     <div id="overBar">VESSEL RUPTURE &mdash; the column pressure passed the rupture pressure of 600 kPa with the relief path isolated. <button id="btnOverReset">Restart the round</button></div>
     <div class="card" id="plantCard">
@@ -1217,12 +1343,15 @@ inflow divided by its 200 mol holdup.</p>
 <a href="#units-split">Reflux, distillate, and bottoms</a>
 </aside>
 <div class="docbody">
-<h2 class="ptitle">Units</h2>
+<h2 class="ptitle">Units and exercises</h2>
 
 <section id="units-intro">
 <h3>How the unit panels work</h3>
-<p>Each unit below is one part of the plant, taken in the Process
-panel's order. Under each unit, the readings are the live state of that unit in the running game — they update as the game runs, on whichever panel is open. Each unit ends with an exercise: the button
+<p>Each unit below is one part of the plant. The units are ordered
+by the system they exercise — energy supply first, then the feed and
+trays, then the overhead, cooling and pressure systems, and finally
+the product split — which is not the flow order of the Process
+panel; each unit names its Process section where the two differ. Under each unit, the readings are the live state of that unit in the running game — they update as the game runs, on whichever panel is open. Each unit ends with an exercise: the button
 resets the game, loads the stated preset state, and takes you to the
 Game panel. The task, what to watch, and the success condition are
 stated in words; judge success from the readings and the drawing, as
@@ -1232,7 +1361,7 @@ an operator would. There is no separate score for the exercises.</p>
 <section id="units-steam">
 <h3>Steam chest and reboiler</h3>
 <p>Steam from the 900 kPa header passes the regulator (set 400 kPa)
-and the steam flow valve in series into the chest. Holding the pressure upstream of the steam valve at its setpoint is the regulator's part; the chest pressure is set by the balance between the steam the valve admits and the steam the reboiler condenses, and the duty follows the chest saturation temperature. Condensate leaves the chest as it forms; the model includes no chest liquid inventory, so the chest state is its pressure alone (Theory: <a href="#theory-boilup">Boilup and
+and the steam flow valve in series into the chest. The regulator's part, and how the chest pressure is set, are stated in the Theory panel (see <a href="#theory-valves">Valve law</a>); the duty follows the chest saturation temperature. Condensate leaves the chest as it forms; the model includes no chest liquid inventory, so the chest state is its pressure alone (Theory: <a href="#theory-boilup">Boilup and
 the steam chest</a>; Process: <a href="#process-reboiler">Reboiler
 and steam chest</a>). The reboiler pool's inventory follows the
 vessel balance of the Theory panel (<a href="#theory-dynamics">Dynamic
@@ -1277,7 +1406,7 @@ balances</a>).</p>
 <text x="16" y="332">the pressure falls in steps across the two throttles:</text>
 <text x="16" y="350">900, then 400, then 182.35 kPa; duty 264.9 kW</text>
 <text x="372" y="112" class="flab">tubes</text></svg></div>
-<p class="figcap"><b>Fig. U1 | Two throttles in series set the chest pressure, and the chest pressure sets the duty.</b> Steam condenses on the heating tubes at the saturation temperature of the chest pressure; the pool boils at 366.12 K and its vapour is the boilup.</p>
+<p class="figcap"><b>Fig. U1 | Steam chest and reboiler at the nominal point.</b> Steam condenses on the heating tubes at the saturation temperature of the chest pressure; the pool boils at 366.12 K and its vapour is the boilup.</p>
 <figure class="photofig"><img src="img/tube-bundle.jpg" alt="Photograph of a real shell-and-tube heat exchanger tube bundle before assembly"><figcaption class="figcap"><b>Photo U1 | The heating surface is a bundle of tubes.</b> A real tube bundle of a shell-and-tube heat exchanger, before it is slid into its shell: the tubes carry one fluid and the space around them carries the other, as in the chest and the condenser of this plant. Credit: Harald the Bard, Wikimedia Commons, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0); image resized to 500 px width.</figcaption></figure>
 
 <div class="live"><span>Chest pressure</span><b id="u-steam-pchest">—</b>
@@ -1302,11 +1431,11 @@ pressure steady and both products in specification.</p>
 
 <section id="units-valves">
 <h3>Valves</h3>
-<p>Every stream in the plant is made by a valve: the operator sets an
-opening, and the flow follows from the pressure difference — the
-square-root law for liquids, the compressible law with choking for
-vapours (Theory: <a href="#theory-valves">Valve law and series
-valves</a>). All eleven openings are listed below in their live state.</p>
+<p>This unit applies the valve law derived in the Theory panel
+(<a href="#theory-valves">Valve law and series valves</a>) — the
+square-root law for liquids and the compressible law with choking
+for vapours are stated there and are not restated here. All eleven
+openings are listed below in their live state.</p>
 <div class="figwrap"><svg class="fschem" viewBox="0 0 680 336" role="img" aria-label="Globe valve cutaway and series pressure drop"><defs><marker id="fah" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 Z" fill="#1a1a2e"/></marker></defs>
 <path d="M60 190 L150 190 L150 150 L210 150 L210 190 L300 190 L300 226 L60 226 Z" class="fbox"/>
 <path d="M150 168 L210 168" class="fwall"/>
@@ -1319,10 +1448,10 @@ valves</a>). All eleven openings are listed below in their live state.</p>
 <text x="146" y="175" text-anchor="end" class="flab">seat</text>
 <text x="66" y="250">body</text>
 <line x1="66" y1="208" x2="140" y2="208" class="fpipe" marker-end="url(#fah)"/><line x1="196" y1="196" x2="268" y2="196" class="fpipe" marker-end="url(#fah)"/>
-<text x="30" y="182">in, pressure P<tspan dy="3" font-size="10">1</tspan></text>
-<text x="238" y="182">out, P<tspan dy="3" font-size="10">2</tspan><tspan dy="-3"> lower</tspan></text>
+<text x="30" y="182">in, pressure P<tspan dy="3" font-size="10">up</tspan></text>
+<text x="238" y="182">out, P<tspan dy="3" font-size="10">dn</tspan><tspan dy="-3"> lower</tspan></text>
 <text x="30" y="290">the plug-to-seat gap, set by the opening, is the flow area;</text>
-<text x="30" y="308">the flow follows from the pressure difference P<tspan dy="3" font-size="10">1</tspan><tspan dy="-3"> minus P</tspan><tspan dy="3" font-size="10">2</tspan></text>
+<text x="30" y="308">the flow follows from the pressure difference P<tspan dy="3" font-size="10">up</tspan><tspan dy="-3"> minus P</tspan><tspan dy="3" font-size="10">dn</tspan></text>
 <text x="400" y="90">the steam pair: in series, but the</text>
 <text x="400" y="108">drop is not shared:</text>
 <path d="M400 130 L470 130 L470 170 L540 170 L540 200 L640 200" fill="none" stroke="#b3541e" stroke-width="2"/>
@@ -1336,7 +1465,7 @@ valves</a>). All eleven openings are listed below in their live state.</p>
 <text x="400" y="312">is the condenser inlet and outlet valves</text>
 <text x="400" y="52">steam line of the steam-chest unit, in kPa:</text>
 </svg></div>
-<p class="figcap"><b>Fig. U2 | A valve is a movable plug against a fixed seat; two passive throttles in series share the drop.</b> The upstream pressure is <i>P</i><sub>1</sub> and the downstream pressure <i>P</i><sub>2</sub>, as in the Theory panel's valve section.</p>
+<p class="figcap"><b>Fig. U2 | A valve is a movable plug against a fixed seat; two passive throttles in series share the drop.</b> The upstream pressure is <i>P</i><sub>up</sub> and the downstream pressure <i>P</i><sub>dn</sub>, the symbols of Eq. (23) in the Theory panel's valve section.</p>
 <figure class="photofig"><img src="img/globe-valve-parts.jpg" alt="Photograph of a disassembled one-inch globe valve with its parts laid out"><figcaption class="figcap"><b>Photo U2 | A real globe valve, taken apart.</b> The body is at the upper right; the bonnet, stem, handwheel and packing parts are laid out around it — the same parts the cutaway at the left names. Credit: Mairi Dulaney, Wikimedia Commons, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0); image resized to 500 px width.</figcaption></figure>
 
 <div class="live" id="u-valve-table"></div>
@@ -1465,7 +1594,7 @@ The balance each tray obeys is derived in the Theory panel
 <h3>Condenser</h3>
 <p>The readings below are this unit's live state: condenser pressure, flooded fraction, condensation rate, duty, condensing temperature, and vapour in. The flooded fraction is the overhead's control variable, set by the outlet and bypass valves, and the pressure follows it (Theory: <a href="#theory-flooded">Flooded-condenser pressure control</a>; Process: <a href="#process-condenser">Condenser</a>).</p>
 <div class="figwrap"><svg class="fschem" viewBox="0 0 680 320" role="img" aria-label="Flooded condenser with exposed and submerged tubes"><defs><marker id="fah" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 Z" fill="#1a1a2e"/></marker></defs><rect x="170" y="80" width="340" height="150" class="fbox"/><rect x="172" y="166" width="336" height="62" class="fliq"/><circle cx="215" cy="112" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="277" cy="112" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="339" cy="112" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="401" cy="112" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="463" cy="112" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="215" cy="148" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="277" cy="148" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="339" cy="148" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="401" cy="148" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="463" cy="148" r="11" fill="#fdfcf8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="215" cy="184" r="11" fill="#e8e8e8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="277" cy="184" r="11" fill="#e8e8e8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="339" cy="184" r="11" fill="#e8e8e8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="401" cy="184" r="11" fill="#e8e8e8" stroke="#1a1a2e" stroke-width="1.2"/><circle cx="463" cy="184" r="11" fill="#e8e8e8" stroke="#1a1a2e" stroke-width="1.2"/><text x="340" y="56" text-anchor="middle">overhead vapour in, 8.95 mol/s</text><line x1="340" y1="70" x2="340" y2="80" class="fpipe" marker-end="url(#fah)"/><text x="8" y="118">exposed tubes:</text><text x="8" y="136">vapour condenses</text><text x="8" y="154">on them</text><text x="8" y="196">submerged tubes:</text><text x="8" y="214">they subcool</text><text x="8" y="232">the pool</text><text x="520" y="150" class="flab">pool level: 40 %</text><text x="520" y="168" class="flab">flooded at nominal</text><text x="520" y="206">condensate out,</text><text x="520" y="224">to the riser; pool</text><text x="520" y="242">318.39 K, condensing</text><text x="520" y="260">at 321.98 K; duty</text><text x="520" y="278">239.7 kW</text><text x="170" y="270">cooling water in, 307.00 K</text><line x1="230" y1="248" x2="260" y2="230" class="fpipe" marker-end="url(#fah)"/><text x="510" y="284" text-anchor="end">cooling water out, 309.86 K</text><line x1="420" y1="230" x2="450" y2="248" class="fpipe" marker-end="url(#fah)"/><line x1="510" y1="182" x2="548" y2="182" class="fpipe" marker-end="url(#fah)"/></svg></div>
-<p class="figcap"><b>Fig. U5 | Only the exposed tubes condense; the submerged tubes subcool.</b> Raising the pool covers more tubes, cuts the condensing area, and so raises the column pressure — the flooded-condenser control of the Theory panel.</p>
+<p class="figcap"><b>Fig. U5 | Exposed and submerged tubes in the condenser at the nominal flooded fraction.</b> The control mechanism is stated in the Theory panel (see <a href="#theory-flooded">Flooded-condenser pressure control</a>).</p>
 <figure class="photofig"><img src="img/hx-cutopen.jpg" alt="Photograph of the tube ends inside a shell-and-tube heat exchanger cut open"><figcaption class="figcap"><b>Photo U5 | The tubes, seen end-on.</b> The open ends of the tubes inside a shell-and-tube exchanger that has been cut open: cooling water flows inside tubes of this kind while vapour condenses on their outside in the condenser of this plant. Credit: Bitjungle, Wikimedia Commons, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0); image resized to 500 px width.</figcaption></figure>
 
 <div class="live"><span>Condenser pressure</span><b id="u-cond-p">—</b>
@@ -1504,10 +1633,9 @@ term that the tray form drops.</p>
 <text x="300" y="297" text-anchor="middle" class="flab">outlet valve</text>
 <line x1="530" y1="154" x2="530" y2="140" class="fpipe" marker-end="url(#fah)"/>
 <text x="232" y="152">riser: the liquid climbs 1.5 m;</text>
-<text x="232" y="170">the head is 8.53 kPa, paid from</text>
-<text x="232" y="188">the condenser-to-drum difference</text>
-<text x="232" y="206">of 8.0 kPa plus the pooled-liquid</text>
-<text x="232" y="224">head of 2.28 kPa: drive 1.74 kPa</text>
+<text x="232" y="170">the head is paid from the</text>
+<text x="232" y="188">condenser-to-drum difference</text>
+<text x="232" y="206">(Theory: Riser lift, Eqs. (25)–(26))</text>
 <path d="M200 88 L418 88" class="fpipe" stroke-dasharray="5 4"/>
 <line x1="404" y1="88" x2="420" y2="88" class="fpipe" marker-end="url(#fah)"/>
 <text x="200" y="37">hot vapour bypass (dashed),</text>
@@ -1588,7 +1716,7 @@ how long each took to act.</p>
 throttles vapour toward the condenser, the bypass and outlet valves
 set the flooding, and the cooling sets the duty (Theory:
 <a href="#theory-flooded">Flooded-condenser pressure control</a>,
-<a href="#theory-relief">Pressure escalation and relief</a>). Alarm 360 kPa, relief 400 kPa, design 500 kPa, and rupture 600 kPa are marked on the pressure bar on the drawing, in that sequence.</p>
+<a href="#theory-relief">Pressure escalation and relief</a>). The protection thresholds are stated in the Theory relief section and are marked on the pressure bar on the drawing.</p>
 <div class="figwrap"><svg class="fschem" viewBox="0 0 680 336" role="img" aria-label="Column-top branch, bypass, and relief path"><defs><marker id="fah" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L7 3 L0 6 Z" fill="#1a1a2e"/></marker></defs>
 <rect x="40" y="120" width="70" height="130" class="fbox"/>
 <text x="75" y="108" text-anchor="middle">column top</text>
@@ -1610,9 +1738,9 @@ set the flooding, and the cooling sets the duty (Theory:
 <text x="190" y="258" text-anchor="middle" class="flab">relief valve</text>
 <line x1="268" y1="292" x2="302" y2="292" class="fpipe" marker-end="url(#fah)"/>
 <text x="310" y="288">to a safe location</text>
-<text x="310" y="306">set 400, design 500, rupture 600 kPa abs</text>
+<text x="310" y="306">set 400 kPa abs</text>
 <text x="40" y="30">pressure is controlled by the condensation rate, and protected</text>
-<text x="40" y="48">in sequence: alarm at 360 kPa, relief at 400 kPa, rupture at 600 kPa</text>
+<text x="40" y="48">by the relief sequence of the Theory panel</text>
 </svg></div>
 <p class="figcap"><b>Fig. U8 | Two vapour paths control the pressure; a third path protects the vessel.</b> The relief branch leaves the overhead line on the column side of the inlet valve, so it protects the column even when that valve is shut.</p>
 
@@ -1630,7 +1758,7 @@ set the flooding, and the cooling sets the duty (Theory:
 
 <section id="units-split">
 <h3>Reflux, distillate, and bottoms</h3>
-<p>Between them, the drum's two outlet valves share one job: their combined flow sets the drum level, their split sets the reflux ratio and so the separation. For the reboiler level, the bottoms valve does the same single job against the boilup (Theory:
+<p>This unit exercises the drum balance of Eq. (19) and the reflux split of Eq. (18) in the Theory panel; for the reboiler level, the bottoms valve does the corresponding single job against the boilup (Theory:
 <a href="#theory-reflux">Reflux ratio, level, and split</a>;
 Process: <a href="#process-products">Reflux and distillate</a>,
 <a href="#process-bottoms">Bottoms</a>).</p>
@@ -1647,10 +1775,9 @@ Process: <a href="#process-products">Reflux and distillate</a>,
 <path d="M222 169 L248 195 L248 169 L222 195 Z" fill="#fff" stroke="#1a1a2e" stroke-width="1.6"/><line x1="235" y1="169" x2="235" y2="160" class="fthin"/><line x1="235" y1="196" x2="235" y2="214" class="fpipe" marker-end="url(#fah)"/>
 <text x="200" y="238">distillate, 4 mol/s,</text>
 <text x="200" y="256">out as product</text>
-<text x="330" y="100">the level is set by the sum of the</text>
-<text x="330" y="118">two outflows (9 mol/s in, 9 out);</text>
-<text x="330" y="136">the separation is set by their split,</text>
-<text x="330" y="154">the reflux ratio 5 / 4 = 1.25</text>
+<text x="330" y="100">in: 9 mol/s; out: reflux 5 mol/s</text>
+<text x="330" y="118">plus distillate 4 mol/s;</text>
+<text x="330" y="136">reflux ratio 5 / 4 = 1.25</text>
 <rect x="430" y="196" width="170" height="70" class="fbox"/>
 <rect x="432" y="232" width="166" height="32" class="fliq"/>
 <text x="515" y="222" text-anchor="middle">reboiler pool, 25 % level</text>
@@ -1658,7 +1785,7 @@ Process: <a href="#process-products">Reflux and distillate</a>,
 <path d="M502 271 L528 297 L528 271 L502 297 Z" fill="#fff" stroke="#1a1a2e" stroke-width="1.6"/><line x1="515" y1="271" x2="515" y2="262" class="fthin"/><line x1="515" y1="297" x2="515" y2="314" class="fpipe" marker-end="url(#fah)"/>
 <text x="490" y="312" text-anchor="end" class="flab">bottoms valve: 6 mol/s out</text>
 </svg></div>
-<p class="figcap"><b>Fig. U9 | One inventory, two valves: the sum holds the level, the split holds the separation.</b> The reboiler pool has the same structure with one valve: the bottoms draw against the boilup and the liquid arriving from tray 1.</p>
+<p class="figcap"><b>Fig. U9 | Drum outlets and bottoms draw at the nominal flows.</b> The reboiler pool has the same structure with one valve: the bottoms draw against the boilup and the liquid arriving from tray 1.</p>
 
 <div class="live"><span>Reflux flow</span><b id="u-split-lr">—</b>
 <span>Distillate flow</span><b id="u-split-d">—</b>
@@ -1738,7 +1865,7 @@ const VALVES = {
   regulator:  { idx: 6, kind: "kpa",  name: "Steam pressure regulator",
     desc: "Sets the pressure upstream of the steam flow valve (supply header 900 kPa). One of two throttles in series to the steam chest." },
   steam:      { idx: 7, kind: "pct",  name: "Steam flow valve",
-    desc: "Steam into the reboiler chest. One of two throttles in series; the chest pressure sits between the regulator and this valve." },
+    desc: "Steam into the reboiler chest. One of two throttles in series: it throttles from the regulated upstream pressure (400 kPa at the nominal point) down to the chest pressure (182.35 kPa at the nominal point), and the chest is downstream of this valve." },
   pump:       { idx: 8, kind: "frac", name: "Cooling-water pump speed",
     desc: "Sets the cooling-water circulation rate and the condenser water-side coefficient. One of two ways to change the duty; the other is the makeup valve." },
   makeup:     { idx: 9, kind: "frac", name: "Makeup cold-water valve",
@@ -1803,10 +1930,10 @@ function buildPlant() {
   dyn.pBar = el("rect", { x: 380, y: 24, width: 0, height: 12, fill: "#16697a" }, root);
   for (const [p, lab, col, row] of [[360, "alarm 360", "#b3541e", 0], [400, "relief 400", "#b3541e", 1], [500, "design 500", "#b00020", 0], [600, "rupture 600", "#b00020", 1]]) {
     el("line", { x1: px(p), y1: 21, x2: px(p), y2: 39, stroke: col, "stroke-width": 2 }, root);
-    const t = txt(root, px(p), row ? 66 : 52, lab, "lbl");
+    const t = txt(root, px(p), row ? 72 : 54, lab, "lbl");
     t.setAttribute("text-anchor", "middle");
   }
-  dyn.pVal = txt(root, 380, 52, "", "num");
+  dyn.pVal = txt(root, 730, 54, "", "num"); dyn.pVal.setAttribute("text-anchor", "end");
 
   // Column body and trays. Stage 0 is the reboiler; stages 1..12
   // are trays, tray 12 at the top.
@@ -1906,7 +2033,7 @@ function buildPlant() {
     const y = cY + 11 + i * 12;
     el("line", { x1: cX + 8, y1: y, x2: cX + cW - 8, y2: y, stroke: "#16697a", "stroke-width": 3 }, root);
   }
-  txt(root, cX + cW / 2, cY - 8, "Condenser (flooded)", "lblb").setAttribute("text-anchor", "middle");
+  const condTitle = txt(root, 418, cY - 8, "Condenser (flooded)", "lblb"); condTitle.setAttribute("text-anchor", "end");
   dyn.condLbl = txt(root, 528, cY + cH + 12, "", "num");
   dyn.qCondArrow = txt(root, 528, cY + cH + 26, "", "num");
   dyn.condLbl2 = txt(root, 528, cY + cH + 40, "", "num");
