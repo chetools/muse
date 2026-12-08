@@ -90,4 +90,6 @@
 
 [45] United States Patent US 5,019,144. Cryogenic air separation system with hybrid argon column (Victor, R. A., Lockett, M. J. and Dray, J. R.; Union Carbide Industrial Gases Technology Corp.), granted 28 May 1991 (the argon column operated without a reboiler, its vapour feed supplying the rising vapour; the crude argon condenser cooled by rich liquid, with a minimum temperature approach of approximately 0.7 kelvin). https://pubchem.ncbi.nlm.nih.gov/patent/US-5019144-A
 
+[46] KLM Technology Group. Kolmetz Handbook of Process Equipment Design: Air Separation Units — Selection, Sizing and Troubleshooting (Engineering Design Guideline), Rev 01, January 2013 (reflux ratio defined as the ratio of the reflux stream to the distillate; the reflux ratio required in the argon column given as about 30). https://www.klmtechgroup.com/PDF/EDG-SPE/ENGINEERING-DESIGN-GUIDELINES-air-separation-unit-Rev1.2web.pdf
+
 The sequence closes here. Each entry above is the source of a claim made in the Theory, Process, Economics or Safety panel, cited at the point of use; any panel can be reopened by its tab or its fragment, and the App panel recomputes the design basis and every variation of it from the model listed in the Code panel.
