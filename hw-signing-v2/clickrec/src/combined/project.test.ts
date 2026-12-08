@@ -165,7 +165,7 @@ describe('edit-state fields and v1 compatibility', () => {
       sizeBytes: 1,
       status: 'closed',
       createdAt: 0,
-      markers: [{ id: 'm1', timeSec: 3.5, source: 'auto' }],
+      markers: [{ id: 'm1', timeSec: 3.5, source: 'manual' }],
       identity: 'take-a',
       fingerprint: 'fnv1a-deadbeef',
     });

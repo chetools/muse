@@ -13,8 +13,8 @@ import { StreamInfo, Take } from '../types/project';
 function makeTakeForScript(): Take {
   const filename = "2026-12-04 10-00-05 John's Demo.mkv";
   const markers = [
-    { id: 'm1', time: 2.0, source: 'auto' as const },
-    { id: 'm2', time: 8.0, source: 'auto' as const },
+    { id: 'm1', time: 2.0, source: 'manual' as const },
+    { id: 'm2', time: 8.0, source: 'manual' as const },
   ];
   const streamInfo: StreamInfo = {
     videoCodec: 'hevc',
@@ -44,13 +44,13 @@ function makeTakeForScript(): Take {
     lastModified: 1000,
     streamInfo,
     selectedAudioTrackIndex: 1,
-    sensitivity: 0.55,
-    hpfCutoffHz: 5000,
-    clickPaddingSec: 0.25,
     markers,
-    segments: buildSegmentsFromMarkers(12, markers, 'bookends'),
+    // Manual markers split neutrally; the fixture excludes the two
+    // outer segments explicitly, as a user would in the editor.
+    segments: buildSegmentsFromMarkers(12, markers).map((s, i) =>
+      i === 1 ? s : { ...s, excluded: true, userOverride: true },
+    ),
     waveformPeaks: new Float32Array(0),
-    envelope: null,
     scanStatus: 'ready',
     scanProgress: 1,
   };
@@ -62,12 +62,12 @@ describe('scriptGenerator & uncompressed ZIP packager', () => {
     const doc = buildCutlistDocument([take], DEFAULT_SETTINGS, 'final_output.mp4');
     expect(doc.takes).toHaveLength(1);
     expect(doc.takes[0].audioTrackIndex).toBe(1);
-    expect(doc.takes[0].keptIntervals).toEqual([{ start: 2.25, end: 7.75 }]);
+    expect(doc.takes[0].keptIntervals).toEqual([{ start: 2, end: 8 }]);
 
     const bash = generateMacLinuxScript(doc);
     expect(bash).toContain('#!/usr/bin/env bash');
     expect(bash).toContain('-map "0:a:${audio_idx}?"');
-    expect(bash).toContain(`cut_segment '2026-12-04 10-00-05 John'"'"'s Demo.mkv' 2.2500 7.7500 1`);
+    expect(bash).toContain(`cut_segment '2026-12-04 10-00-05 John'"'"'s Demo.mkv' 2.0000 8.0000 1`);
 
     const ps1 = generateWindowsPowerShellScript(doc);
     expect(ps1).toContain(`'2026-12-04 10-00-05 John''s Demo.mkv'`);

@@ -4,11 +4,10 @@
  *
  * What is identical to the standalone: the whole editing interface —
  * takes bin with reorder and sort modes, preview stage with trimmed
- * playback, master timeline strip, waveform editor with click
- * markers, sensitivity and slice calibration, segment rules, undo /
- * redo, keyboard shortcuts, and the export modal with its three
- * modes (Smart Cut, Compatibility, Native Scripts), pre-flight
- * checks and delivery choices.
+ * playback, master timeline strip, waveform editor with manual
+ * markers, undo / redo, keyboard shortcuts, and the export modal
+ * with its three modes (Smart Cut, Compatibility, Native Scripts),
+ * pre-flight checks and delivery choices.
  *
  * What the combined app changes, and why:
  * - Inputs are the open homework folder's recordings — the default
@@ -46,7 +45,6 @@ import {
   ListVideo,
   Redo2,
   Scissors,
-  SlidersHorizontal,
   Sparkles,
   Undo2,
   Upload,
@@ -73,12 +71,10 @@ import { generateDemoObsTakes } from './demo/demoGenerator';
 import { TakesBin } from './components/TakesBin';
 import { WaveformEditor } from './components/WaveformEditor';
 import { MasterTimelineStrip } from './components/MasterTimelineStrip';
-import { RulesModal } from './components/RulesModal';
 import { ExportModal } from './components/ExportModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
-import { CalibrationModal } from './components/CalibrationModal';
 import { PreviewStage, type PreviewStageHandle } from './player/PreviewStage';
-import type { CalibrationResult, SerializedProjectSession, Take } from './types/project';
+import type { SerializedProjectSession, Take } from './types/project';
 import type { ScannerRequest, ScannerResponse } from './workers/scanner.worker';
 
 /** One of the open folder's recordings, as the host hands it over. */
@@ -155,24 +151,7 @@ export function ClickCutPanel({
   const addTakesDragDepthRef = useRef(0);
 
   const [exportOpen, setExportOpen] = useState(false);
-  const [rulesOpen, setRulesOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [calibrationState, setCalibrationState] = useState<{
-    open: boolean;
-    takeId: string | null;
-    takeName: string;
-    loading: boolean;
-    error: string | null;
-    result: CalibrationResult | null;
-  }>({
-    open: false,
-    takeId: null,
-    takeName: '',
-    loading: false,
-    error: null,
-    result: null,
-  });
-
   const activeTake = useMemo(
     () => present.takes.find((t) => t.id === present.activeTakeId) ?? null,
     [present.takes, present.activeTakeId],
@@ -279,7 +258,6 @@ export function ClickCutPanel({
           duration: msg.duration,
           streamInfo: msg.streamInfo,
           waveformPeaks: msg.waveformPeaks,
-          envelope: msg.envelope,
           ...(match && match.markers.length > 0
             ? {
                 preservedMarkers: match.markers,
@@ -293,19 +271,6 @@ export function ClickCutPanel({
           takeId: msg.takeId,
           error: msg.error,
         });
-      } else if (msg.type === 'CALIBRATE_RESULT') {
-        setCalibrationState((prev) => ({
-          ...prev,
-          loading: false,
-          result: msg.result,
-          error: null,
-        }));
-      } else if (msg.type === 'CALIBRATE_ERROR') {
-        setCalibrationState((prev) => ({
-          ...prev,
-          loading: false,
-          error: msg.error,
-        }));
       }
     };
 
@@ -327,7 +292,6 @@ export function ClickCutPanel({
       takeId: take.id,
       file: take.file,
       audioTrackIndex: take.selectedAudioTrackIndex,
-      hpfCutoffHz: take.hpfCutoffHz,
     } satisfies ScannerRequest);
   }, []);
 
@@ -429,25 +393,6 @@ export function ClickCutPanel({
     } finally {
       setDemoLoading(null);
     }
-  };
-
-  const handleCalibrateSlice = (take: Take, startSec: number, endSec: number) => {
-    setCalibrationState({
-      open: true,
-      takeId: take.id,
-      takeName: take.filename,
-      loading: true,
-      error: null,
-      result: null,
-    });
-    scannerWorkerRef.current?.postMessage({
-      type: 'CALIBRATE_SLICE',
-      requestId: crypto.randomUUID(),
-      file: take.file,
-      audioTrackIndex: take.selectedAudioTrackIndex,
-      startSec,
-      endSec,
-    } satisfies ScannerRequest);
   };
 
   const handleExportProjectJson = () => {
@@ -634,7 +579,26 @@ export function ClickCutPanel({
         if (activeTake) {
           e.preventDefault();
           dispatch({ type: 'ADD_MARKER', takeId: activeTake.id, time: currentTime });
-          announce(`Placed manual click marker at ${formatTimecode(currentTime)}.`);
+          announce(`Placed manual marker at ${formatTimecode(currentTime)}.`);
+        }
+      } else if (e.key === '[' || e.key === ']') {
+        if (activeTake && activeTake.markers.length > 0) {
+          e.preventDefault();
+          const direction = e.key === ']' ? 1 : -1;
+          const sorted = [...activeTake.markers].sort((a, b) => a.time - b.time);
+          const currentIdx = sorted.findIndex((m) => m.id === present.selectedMarkerId);
+          let target;
+          if (currentIdx === -1) {
+            target =
+              direction === 1
+                ? (sorted.find((m) => m.time > currentTime) ?? sorted[sorted.length - 1])
+                : ([...sorted].reverse().find((m) => m.time < currentTime) ?? sorted[0]);
+          } else {
+            target = sorted[Math.max(0, Math.min(sorted.length - 1, currentIdx + direction))];
+          }
+          dispatch({ type: 'SELECT_MARKER', markerId: target.id });
+          playerRef.current?.seekTakeTime(target.time);
+          announce(`Marker at ${formatTimecode(target.time)}.`);
         }
       } else if (e.key.toLowerCase() === 't') {
         e.preventDefault();
@@ -726,7 +690,7 @@ export function ClickCutPanel({
                 ClickCut
               </h1>
               <p className="m-0 text-[11px] text-[#9aa7b8]">
-                Zero-install OBS clicker trimmer · Local WebCodecs
+                Zero-install OBS trimmer · Local WebCodecs
               </p>
             </div>
           </div>
@@ -826,15 +790,6 @@ export function ClickCutPanel({
 
             <button
               type="button"
-              onClick={() => setRulesOpen(true)}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#2d3542] bg-[#181c23] px-2.5 text-xs font-medium text-[#cbd5e1] hover:text-[#eef2f6]"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Rules</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => projectFileInputRef.current?.click()}
               title="Load a saved project (.clickcut.json): markers & order"
               className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[#2d3542] bg-[#181c23] px-2.5 text-xs text-[#cbd5e1] hover:text-[#eef2f6]"
@@ -908,16 +863,9 @@ export function ClickCutPanel({
               onDeleteMarker={(takeId, markerId) =>
                 dispatch({ type: 'DELETE_MARKER', takeId, markerId })
               }
-              onResetAutoMarkers={(takeId) =>
-                dispatch({ type: 'RESET_AUTO_MARKERS', takeId })
-              }
               onToggleSegment={(takeId, segmentId) =>
                 dispatch({ type: 'TOGGLE_SEGMENT', takeId, segmentId })
               }
-              onChangeSensitivity={(takeId, sens) =>
-                dispatch({ type: 'SET_TAKE_SENSITIVITY', takeId, sensitivity: sens })
-              }
-              onCalibrateSlice={handleCalibrateSlice}
             />
 
             <MasterTimelineStrip
@@ -984,41 +932,6 @@ export function ClickCutPanel({
           onAnnounce={announce}
           defaultFilename={defaultExportName}
           folderDelivery={{ onPrepareFile: onPrepareExportFile }}
-        />
-
-        <RulesModal
-          open={rulesOpen}
-          settings={present.settings}
-          onClose={() => setRulesOpen(false)}
-          onApplySegmentRule={(rule, applyToAll) =>
-            dispatch({ type: 'APPLY_SEGMENT_RULE', rule, applyToAllTakes: applyToAll })
-          }
-          onUpdateSettings={(partial, applyPaddingToAll) =>
-            dispatch({ type: 'UPDATE_SETTINGS', settings: partial, applyPaddingToAll })
-          }
-        />
-
-        <CalibrationModal
-          open={calibrationState.open}
-          takeName={calibrationState.takeName}
-          loading={calibrationState.loading}
-          error={calibrationState.error}
-          result={calibrationState.result}
-          onClose={() =>
-            setCalibrationState((prev) => ({ ...prev, open: false }))
-          }
-          onApply={(applyToAll) => {
-            if (calibrationState.result) {
-              dispatch({
-                type: 'APPLY_CALIBRATION',
-                takeId: calibrationState.takeId,
-                calibration: calibrationState.result,
-                applyToAll,
-              });
-              announce('Applied clicker calibration and queued rescan.');
-            }
-            setCalibrationState((prev) => ({ ...prev, open: false }));
-          }}
         />
 
         <ShortcutsModal

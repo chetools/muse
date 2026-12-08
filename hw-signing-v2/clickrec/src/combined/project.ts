@@ -29,7 +29,7 @@ export interface ProjectFormat {
 
 export type TakeStatus = 'intermediate' | 'closed' | 'recovered';
 
-export type MarkerSource = 'auto' | 'manual';
+export type MarkerSource = 'manual';
 
 /** A point of interest inside one take, addressed by take id + time. */
 export interface TakeMarker {
@@ -214,7 +214,12 @@ export function allocateTakeNumber(manifest: ProjectManifest): {
 function normalizeTake(take: ManifestTake): ManifestTake {
   return {
     ...take,
-    markers: Array.isArray(take.markers) ? take.markers : [],
+    // Legacy projects may carry markers recorded with source 'auto'
+    // by the removed detection feature; on load they are converted
+    // to manual markers (the simpler migration: no marker is lost).
+    markers: Array.isArray(take.markers)
+      ? take.markers.map((m) => ({ ...m, source: 'manual' as const }))
+      : [],
     identity: typeof take.identity === 'string' && take.identity ? take.identity : take.id,
   };
 }

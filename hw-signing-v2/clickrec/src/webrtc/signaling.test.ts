@@ -404,7 +404,7 @@ function makeStatusPacket(overrides: Partial<PhoneStatusPacket> = {}): PhoneStat
     type: 'status',
     recording: true,
     armed: true,
-    mode: 'monitoring',
+    mode: 'manual',
     elapsedMs: 4200,
     clipNumber: 2,
     markerCount: 0,

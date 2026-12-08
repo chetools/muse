@@ -91,65 +91,6 @@ export async function closeTakeInStore(
   return { manifest: updated, outcome: { closed: true, problems: [] } };
 }
 
-/** Converts an intermediate's kept ranges to a verified MP4. */
-export type RangesCloseFn = (
-  intermediateBytes: Uint8Array,
-  ranges: readonly { startSec: number; endSec: number }[],
-  takeId?: string,
-) => Promise<{ mp4Bytes: Uint8Array; durationSec: number; verified: boolean; problems: string[] }>;
-
-/**
- * Closes a monitored take keeping only the given ranges of its
- * intermediate (the recorded spans — see monitoring.ts): the same
- * contract as closeTakeInStore (MP4 written atomically, the take
- * marked closed in the saved manifest, the intermediate removed;
- * on any failure nothing changes), with the ranges conversion
- * injected.
- */
-export async function closeTakeWithRangesInStore(
-  store: ProjectStore,
-  manifest: ProjectManifest,
-  takeId: string,
-  ranges: readonly { startSec: number; endSec: number }[],
-  closeFn: RangesCloseFn,
-): Promise<{ manifest: ProjectManifest; outcome: CloseTakeOutcome }> {
-  const take = manifest.takes.find((t) => t.id === takeId);
-  if (!take) {
-    return { manifest, outcome: { closed: false, problems: [`unknown take "${takeId}"`] } };
-  }
-  const intermediate = await store.readFile(take.intermediateFile);
-  if (!intermediate) {
-    return {
-      manifest,
-      outcome: { closed: false, problems: [`${take.intermediateFile} is missing`] },
-    };
-  }
-  let result: Awaited<ReturnType<RangesCloseFn>>;
-  try {
-    result = await closeFn(intermediate, ranges, takeId);
-  } catch (err) {
-    return {
-      manifest,
-      outcome: {
-        closed: false,
-        problems: [`closing ${take.closedFile} failed: ${err instanceof Error ? err.message : String(err)}`],
-      },
-    };
-  }
-  if (!result.verified) {
-    return { manifest, outcome: { closed: false, problems: result.problems } };
-  }
-  await writeFileAtomic(store, take.closedFile, result.mp4Bytes);
-  const updated = updateTake(manifest, takeId, {
-    status: 'closed',
-    sizeBytes: result.mp4Bytes.byteLength,
-    durationSec: result.durationSec || take.durationSec,
-  });
-  await saveProject(store, updated);
-  await store.deleteFile(take.intermediateFile);
-  return { manifest: updated, outcome: { closed: true, problems: [] } };
-}
-
 export interface RecoveryOutcome {
   manifest: ProjectManifest | null;
   recovered: ManifestTake[];
