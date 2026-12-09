@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { QrCode, X } from 'lucide-react';
 import {
   buildVdoDirectorUrl,
   generateVdoRoomId,
@@ -18,6 +19,8 @@ export interface SourcePanelProps {
   onToggleSource: (kind: SourceKindUi, on: boolean) => void;
   onOpenPhonePanel: () => void;
   phoneStatus: string;
+  phoneConnected: boolean;
+  onDisconnectPhone: () => void;
   cameraError: string | null;
   sourceNote: string | null;
   duplicateWarning: boolean;
@@ -54,6 +57,8 @@ export function SourcePanel({
   onToggleSource,
   onOpenPhonePanel,
   phoneStatus,
+  phoneConnected,
+  onDisconnectPhone,
   cameraError,
   sourceNote,
   duplicateWarning,
@@ -112,6 +117,15 @@ export function SourcePanel({
         <div className="grid grid-cols-2 gap-1.5">
           {TOGGLES.map(({ kind, label, testId }) => {
             const on = activeSource === kind;
+            const isPhoneLiveStandby = kind === 'phone' && phoneConnected && !on;
+            const toggleTitle =
+              kind === 'phone'
+                ? on
+                  ? 'Hide WebRTC camera (keeps connection alive)'
+                  : phoneConnected
+                    ? 'Phone still connected. Click to resume.'
+                    : undefined
+                : undefined;
             return (
               <button
                 key={kind}
@@ -119,14 +133,24 @@ export function SourcePanel({
                 role="switch"
                 aria-checked={on}
                 data-testid={testId}
+                title={toggleTitle}
                 onClick={() => onToggleSource(kind, !on)}
-                className={`min-h-7 rounded-lg px-2 text-xs font-medium transition ${
+                className={`inline-flex min-h-7 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition ${
                   on
                     ? 'bg-[var(--accent)] font-semibold text-[#090b10]'
-                    : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                    : isPhoneLiveStandby
+                      ? 'border border-emerald-500/45 bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-emerald-400/80'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {label}
+                {isPhoneLiveStandby && (
+                  <span
+                    data-testid="phone-live-dot"
+                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{label}</span>
               </button>
             );
           })}
@@ -167,21 +191,66 @@ export function SourcePanel({
       )}
 
       {activeSource === 'phone' && (
-        <div className="flex flex-col gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 p-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[var(--text-secondary)]">Phone Status</span>
-            <span data-testid="phone-connection-status" className="font-medium text-[var(--text-primary)]">
-              {phoneStatus}
-            </span>
-          </div>
-          <button
-            type="button"
-            data-testid="phone-panel-open-btn"
-            onClick={onOpenPhonePanel}
-            className="min-h-7 rounded-lg bg-[var(--accent-teal)] px-3 text-xs font-semibold text-[#090b10] transition hover:bg-teal-300"
-          >
-            Pair Phone via QR
-          </button>
+        <div
+          data-testid={phoneConnected ? 'phone-active-bar' : undefined}
+          className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 px-2.5 py-1.5 text-xs"
+        >
+          {phoneConnected ? (
+            <>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                  aria-hidden="true"
+                />
+                <span
+                  data-testid="phone-connection-status"
+                  className="truncate font-medium text-[var(--text-primary)]"
+                >
+                  {phoneStatus}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="phone-panel-open-btn"
+                  onClick={onOpenPhonePanel}
+                  title="Pair a different phone camera via QR code"
+                  className="inline-flex min-h-6 items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)]"
+                >
+                  <QrCode className="h-3 w-3" aria-hidden="true" />
+                  <span>New QR</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="phone-disconnect-btn"
+                  onClick={onDisconnectPhone}
+                  aria-label="Disconnect phone"
+                  title="Disconnect phone"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-rose-400/60 hover:text-rose-200"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            </>
+          ) : (
+            <>
+              <span
+                data-testid="phone-connection-status"
+                className="truncate font-medium text-[var(--text-secondary)]"
+              >
+                {phoneStatus}
+              </span>
+              <button
+                type="button"
+                data-testid="phone-panel-open-btn"
+                onClick={onOpenPhonePanel}
+                className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-md bg-[var(--accent-teal)] px-2.5 text-[11px] font-semibold text-[#090b10] transition hover:bg-teal-300"
+              >
+                <QrCode className="h-3 w-3" aria-hidden="true" />
+                <span>Pair QR</span>
+              </button>
+            </>
+          )}
         </div>
       )}
 

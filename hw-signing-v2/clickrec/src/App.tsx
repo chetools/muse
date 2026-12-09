@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Folder } from 'lucide-react';
 import type {
   NormalizedRect,
+  PeerConnectionStatus,
   PhoneStatusPacket,
   PipLayoutState,
   PipPreset,
@@ -29,6 +30,7 @@ import {
 } from './sources/cameraSources';
 import { findIriunCamera } from './sources/vdoNinja';
 import { PhoneHostSession } from './webrtc/signaling';
+import { resolveWebRtcToggle } from './webrtc/phoneSourceState';
 import { buildPhoneConnectUrl, parsePhoneConnectUrl } from './webrtc/qrCodec';
 import { SourceStreamCache, type CachedSourceKind } from './sources/sourceStreams';
 import { RecorderEngine } from './recording/recorderEngine';
@@ -239,8 +241,13 @@ function DesktopStudio() {
 
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [phoneStatus, setPhoneStatus] = useState('Not connected');
+  const [phoneConnState, setPhoneConnState] = useState<PeerConnectionStatus>('idle');
+  const [phoneHasStream, setPhoneHasStream] = useState(false);
+  const [phonePairingError, setPhonePairingError] = useState<string | null>(null);
   const [peerUrl, setPeerUrl] = useState<string | null>(null);
-  const peerStartedRef = useRef(false);
+  const phoneTrackCleanupRef = useRef<(() => void) | null>(null);
+  const peerRequestSeqRef = useRef(0);
+  const phoneConnected = phoneConnState === 'connected' && phoneHasStream;
 
   const workspaceHandleRef = useRef<FileSystemDirectoryHandle | null>(null);
   const [workspaceName, setWorkspaceName] = useState<string | null>(null);
@@ -266,6 +273,8 @@ function DesktopStudio() {
     if (!hostRef.current) {
       const host = new PhoneHostSession();
       host.onRemoteStream((stream) => {
+        phoneTrackCleanupRef.current?.();
+        phoneTrackCleanupRef.current = null;
         // Cache the phone stream under its own kind; show it only when Phone
         // is the selected source, and never disturb the other sources.
         subStreamsRef.current?.set('phone', stream);
@@ -273,17 +282,52 @@ function DesktopStudio() {
           showSubStream(stream);
         }
         if (stream) {
+          const tracks =
+            typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
+          if (tracks.length > 0) {
+            const onTrackEnded = () => {
+              if (!subStreamsRef.current?.has('phone')) {
+                setPhoneHasStream(false);
+                setPhoneStatus('Disconnected');
+                if (sourceKindRef.current === 'phone') {
+                  showSubStream(null);
+                }
+              }
+            };
+            for (const track of tracks) {
+              track.addEventListener('ended', onTrackEnded);
+            }
+            phoneTrackCleanupRef.current = () => {
+              for (const track of tracks) {
+                track.removeEventListener('ended', onTrackEnded);
+              }
+            };
+          }
+          setPhoneHasStream(true);
           setPhoneStatus('Connected');
+          setPhonePairingError(null);
           // Pairing succeeded: close the pairing modal immediately and
           // return to the main studio view (Phone source stays toggled on).
           setPhoneModalOpen(false);
+        } else {
+          setPhoneHasStream(false);
         }
       });
       host.onConnectionState((state) => {
-        setPhoneStatus(state.charAt(0).toUpperCase() + state.slice(1));
-        if (state === 'connected') {
-          setPhoneModalOpen(false);
-        }
+        setPhoneConnState(state);
+        const label =
+          state === 'idle'
+            ? 'Not connected'
+            : state === 'waiting'
+              ? 'Waiting for phone'
+              : state === 'connecting'
+                ? 'Connecting'
+                : state === 'connected'
+                  ? 'Connected'
+                  : state === 'disconnected'
+                    ? 'Disconnected'
+                    : 'Connection failed';
+        setPhoneStatus(label);
       });
       hostRef.current = host;
     }
@@ -463,6 +507,8 @@ function DesktopStudio() {
       }
       subOwnedRef.current.clear();
       mainStreamRef.current = null;
+      phoneTrackCleanupRef.current?.();
+      phoneTrackCleanupRef.current = null;
       hostRef.current?.dispose();
       void audioRef.current?.dispose();
       void wakeLockRef.current?.release();
@@ -656,6 +702,22 @@ function DesktopStudio() {
   const handleToggleSource = useCallback(
     (kind: SourceKindUi, on: boolean) => {
       setSourceNote(null);
+      if (kind === 'phone') {
+        const decision = resolveWebRtcToggle({
+          turningOn: on,
+          currentSource: sourceKindRef.current,
+          connectionState: hostRef.current?.getState() ?? 'idle',
+          cachedPhoneStream: subStreamsRef.current?.get('phone') ?? null,
+        });
+        sourceKindRef.current = decision.nextSource;
+        setSourceKind(decision.nextSource);
+        showSubStream(decision.attachStream);
+        if (decision.openQrModal) {
+          setPhonePairingError(null);
+          setPhoneModalOpen(true);
+        }
+        return;
+      }
       if (!on) {
         if (sourceKindRef.current === kind) {
           sourceKindRef.current = 'none';
@@ -672,9 +734,7 @@ function DesktopStudio() {
       } else {
         showSubStream(null);
       }
-      if (kind === 'phone') {
-        setPhoneModalOpen(true);
-      } else if (kind === 'iriun' && !cached) {
+      if (kind === 'iriun' && !cached) {
         const idx = findIriunCamera(cameras);
         if (idx >= 0) {
           void openIriunCamera(cameras[idx].deviceId);
@@ -708,24 +768,72 @@ function DesktopStudio() {
   }, [sourceKind, iriunCamera, openIriunCamera]);
 
   // ----- Phone host handlers -----
-  const handleStartPeerJs = useCallback(() => {
-    if (peerStartedRef.current) return;
-    peerStartedRef.current = true;
+  const handleEnsurePeerJs = useCallback(() => {
+    const seq = ++peerRequestSeqRef.current;
     const host = getHost();
+    setPhonePairingError(null);
+    if (host.getState() !== 'connected') {
+      setPhoneStatus('Connecting');
+    }
+    host
+      .ensurePeerJsForPairing()
+      .then(({ peerId }) => {
+        if (peerRequestSeqRef.current !== seq) return;
+        // The QR code encodes the full connect URL, peer id included, so
+        // scanning it opens the phone page and auto-connects.
+        setPeerUrl(buildPhoneConnectUrl(window.location.href, peerId));
+        if (host.getState() !== 'connected') {
+          setPhoneStatus('Waiting for phone');
+        }
+      })
+      .catch((err) => {
+        if (peerRequestSeqRef.current !== seq) return;
+        setPhonePairingError(
+          errorMessage(err, 'Could not connect to pairing server.'),
+        );
+        if (host.getState() !== 'connected') {
+          setPhoneStatus('PeerJS unavailable');
+        }
+      });
+  }, [getHost]);
+
+  const handleResetPeerJs = useCallback(() => {
+    const seq = ++peerRequestSeqRef.current;
+    const host = getHost();
+    setPhonePairingError(null);
+    setPeerUrl(null);
     setPhoneStatus('Connecting');
     host
       .startPeerJs()
       .then((peerId) => {
-        // The QR code encodes the full connect URL, peer id included, so
-        // scanning it opens the phone page and auto-connects.
+        if (peerRequestSeqRef.current !== seq) return;
         setPeerUrl(buildPhoneConnectUrl(window.location.href, peerId));
         setPhoneStatus('Waiting for phone');
       })
-      .catch(() => {
-        peerStartedRef.current = false;
+      .catch((err) => {
+        if (peerRequestSeqRef.current !== seq) return;
+        setPhonePairingError(
+          errorMessage(err, 'Could not connect to pairing server.'),
+        );
         setPhoneStatus('PeerJS unavailable');
       });
   }, [getHost]);
+
+  const handleDisconnectPhone = useCallback(() => {
+    peerRequestSeqRef.current += 1;
+    phoneTrackCleanupRef.current?.();
+    phoneTrackCleanupRef.current = null;
+    hostRef.current?.disconnect();
+    subStreamsRef.current?.set('phone', null);
+    if (sourceKindRef.current === 'phone') {
+      showSubStream(null);
+    }
+    setPhoneHasStream(false);
+    setPhoneConnState('idle');
+    setPhoneStatus('Not connected');
+    setPeerUrl(null);
+    setPhonePairingError(null);
+  }, [showSubStream]);
 
   // ----- Audio handlers -----
   const handleMicChange = useCallback(
@@ -2313,8 +2421,13 @@ function DesktopStudio() {
               onSecondDeviceChange={handleSecondDeviceChange}
               activeSource={sourceKind === 'none' ? null : sourceKind}
               onToggleSource={handleToggleSource}
-              onOpenPhonePanel={() => setPhoneModalOpen(true)}
+              onOpenPhonePanel={() => {
+                setPhonePairingError(null);
+                setPhoneModalOpen(true);
+              }}
               phoneStatus={phoneStatus}
+              phoneConnected={phoneConnected}
+              onDisconnectPhone={handleDisconnectPhone}
               cameraError={cameraError}
               sourceNote={sourceNote}
               duplicateWarning={duplicateWarning}
@@ -2484,7 +2597,10 @@ function DesktopStudio() {
         onClose={() => setPhoneModalOpen(false)}
         peerUrl={peerUrl}
         peerStatus={phoneStatus}
-        onStartPeerJs={handleStartPeerJs}
+        isConnected={phoneConnected}
+        pairingError={phonePairingError}
+        onEnsurePeerJs={handleEnsurePeerJs}
+        onResetPeerJs={handleResetPeerJs}
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
