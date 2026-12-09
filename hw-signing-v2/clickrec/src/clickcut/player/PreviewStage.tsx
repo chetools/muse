@@ -44,6 +44,7 @@ interface PreviewStageProps {
   settings: ProjectSettings;
   masterTimeline: MasterTimeline;
   currentTime: number;
+  active?: boolean;
   onTimeUpdate: (timeSec: number) => void;
   onSelectTake: (takeId: string) => void;
 }
@@ -57,6 +58,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       settings,
       masterTimeline,
       currentTime,
+      active = true,
       onTimeUpdate,
       onSelectTake,
     },
@@ -129,6 +131,12 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
         videoRef.current.pause();
       }
     }, [usingWebCodecsFallback]);
+
+    useEffect(() => {
+      if (!active) {
+        pauseEngine();
+      }
+    }, [active, pauseEngine]);
 
     const startEnginePlay = useCallback(
       async (rateOverride?: number) => {
@@ -426,72 +434,24 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
     return (
       <section
         aria-label="Video preview monitor"
-        className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[#262c36] bg-[#12151a]"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-[#262c36] bg-[#12151a]"
       >
-        {/* Top Monitor Status Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262c36] bg-[#151920] px-3.5 py-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <Film className="h-4 w-4 shrink-0 text-[#f59e0b]" aria-hidden="true" />
-            <span className="truncate text-xs font-medium text-[#eef2f6]">
-              {activeTake ? activeTake.filename : 'No take selected'}
-            </span>
-            {activeTake && (
-              <span className="rounded bg-[#222732] px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-[#9aa7b8]">
-                {activeTake.container}
-              </span>
-            )}
-            {usingWebCodecsFallback && (
-              <span className="rounded border border-[#115e59] bg-[#0f2928] px-1.5 py-0.5 text-[11px] font-medium text-[#2dd4bf]">
-                WebCodecs MKV
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            {currentSlice && (
-              <span
-                className={`rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-                  currentSlice.excluded
-                    ? 'bg-[#4c0519] text-[#fda4af]'
-                    : 'bg-[#0f2928] text-[#5eead4]'
-                }`}
-              >
-                {currentSlice.excluded ? 'Cut Region' : 'Kept'}
-              </span>
-            )}
-            <div className="mono-num flex items-center gap-2 text-[#9aa7b8]">
-              <span>
-                Take{' '}
-                <strong className="font-semibold text-[#eef2f6]">
-                  {formatTimecode(currentTime)}
-                </strong>
-              </span>
-              <span aria-hidden="true" className="text-[#414c5e]">
-                /
-              </span>
-              <span>
-                Master{' '}
-                <strong className="font-semibold text-[#f59e0b]">
-                  {formatTimecode(masterTime)}
-                </strong>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Video Viewport */}
-        <div className="relative flex min-h-[210px] flex-1 items-center justify-center bg-[#080a0d]">
+        {/* Video Viewport — nothing sits above the video */}
+        <div
+          data-testid="cut-preview-viewport"
+          className="relative flex min-h-[120px] flex-1 items-center justify-center overflow-hidden bg-[#080a0d]"
+        >
           {!activeTake ? (
-            <div className="px-6 py-10 text-center">
+            <div className="px-6 py-8 text-center">
               <p className="text-sm font-medium text-[#9aa7b8]">
-                Add Takes — select files, or drop files or a folder. (Or load the synthetic demo takes to begin.)
+                Drop recordings here or click Sync in the sidebar
               </p>
             </div>
           ) : usingWebCodecsFallback ? (
             <canvas
               ref={canvasRef}
               onClick={() => (isPlaying ? pauseEngine() : void startEnginePlay())}
-              className="max-h-full max-w-full cursor-pointer object-contain"
+              className="h-full w-full cursor-pointer object-contain"
             />
           ) : (
             <video
@@ -506,8 +466,53 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
               }}
               onEnded={handleNativeEnded}
               onError={handleNativeError}
-              className="max-h-full max-w-full cursor-pointer object-contain"
+              className="h-full w-full cursor-pointer object-contain"
             />
+          )}
+
+          {/* Subtle translucent status & timecode overlay inside the video frame */}
+          {activeTake && (
+            <>
+              <div className="pointer-events-none absolute top-2 left-2 flex max-w-[55%] items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-[11px] text-[#eef2f6] backdrop-blur-sm">
+                <Film className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" aria-hidden="true" />
+                <span className="truncate font-medium">{activeTake.filename}</span>
+                {usingWebCodecsFallback && (
+                  <span className="shrink-0 rounded bg-[#0f2928] px-1 text-[10px] text-[#2dd4bf]">
+                    WebCodecs
+                  </span>
+                )}
+              </div>
+
+              <div className="pointer-events-none absolute top-2 right-2 flex items-center gap-2 rounded-md bg-black/70 px-2 py-1 text-[11px] backdrop-blur-sm">
+                {currentSlice && (
+                  <span
+                    className={`rounded px-1.5 py-0.25 text-[10px] font-bold uppercase tracking-wide ${
+                      currentSlice.excluded
+                        ? 'bg-[#4c0519] text-[#fda4af]'
+                        : 'bg-[#0f2928] text-[#5eead4]'
+                    }`}
+                  >
+                    {currentSlice.excluded ? 'Cut' : 'Kept'}
+                  </span>
+                )}
+                <div className="mono-num flex items-center gap-1.5 text-[#9aa7b8]">
+                  <span>
+                    <strong className="font-semibold text-[#eef2f6]">
+                      {formatTimecode(currentTime)}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true" className="text-[#414c5e]">
+                    /
+                  </span>
+                  <span>
+                    Master{' '}
+                    <strong className="font-semibold text-[#f59e0b]">
+                      {formatTimecode(masterTime)}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            </>
           )}
 
           {playbackError && (
@@ -517,8 +522,8 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
           )}
         </div>
 
-        {/* Transport Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#262c36] bg-[#151920] px-3 py-2">
+        {/* Compact Transport Bar */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#262c36] bg-[#151920] px-3 py-1.5">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -530,7 +535,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
                 }
               }}
               aria-label="Previous take"
-              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border border-[#262c36] bg-[#181c23] px-2 text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-40"
+              className="inline-flex min-h-7 min-w-7 items-center justify-center rounded-md border border-[#262c36] bg-[#181c23] px-1.5 text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-40"
             >
               <SkipBack className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -544,7 +549,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
                 seekEngine(getEngineTime() - 1 / fps);
               }}
               aria-label="Step backward 1 frame"
-              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border border-[#262c36] bg-[#181c23] px-2 text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-40"
+              className="inline-flex min-h-7 min-w-7 items-center justify-center rounded-md border border-[#262c36] bg-[#181c23] px-1.5 text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -554,7 +559,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
               disabled={!activeTake}
               onClick={() => (isPlaying ? pauseEngine() : void startEnginePlay())}
               aria-label={isPlaying ? 'Pause playback' : 'Play preview'}
-              className="inline-flex min-h-8 min-w-20 items-center justify-center gap-1.5 rounded-md bg-[#f59e0b] px-3 text-xs font-semibold text-[#0b0d10] hover:bg-[#fbbf24] disabled:opacity-40"
+              className="inline-flex min-h-7 min-w-18 items-center justify-center gap-1.5 rounded-md bg-[#f59e0b] px-3 text-xs font-semibold text-[#0b0d10] hover:bg-[#fbbf24] disabled:opacity-40"
             >
               {isPlaying ? (
                 <>
@@ -578,7 +583,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
                 seekEngine(getEngineTime() + 1 / fps);
               }}
               aria-label="Step forward 1 frame"
-              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border border-[#262c36] bg-[#181c23] px-2 text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-40"
+              className="inline-flex min-h-7 min-w-7 items-center justify-center rounded-md border border-[#262c36] bg-[#181c23] px-1.5 text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-40"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -593,7 +598,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
                 }
               }}
               aria-label="Next take"
-              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md border border-[#262c36] bg-[#181c23] px-2 text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-40"
+              className="inline-flex min-h-7 min-w-7 items-center justify-center rounded-md border border-[#262c36] bg-[#181c23] px-1.5 text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-40"
             >
               <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

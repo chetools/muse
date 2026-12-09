@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
+  MinusCircle,
   Plus,
-  Trash2,
+  Redo2,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -11,14 +13,28 @@ import { computeKeptIntervals, formatTimecode } from '../core/timeline';
 import { WAVEFORM_PEAKS_PER_SEC } from '../dsp/waveformPeaks';
 import { Marker, ProjectSettings, Take } from '../types/project';
 
+export interface HoveredSegmentTarget {
+  takeId: string;
+  segmentId: string;
+}
+
 interface WaveformEditorProps {
   take: Take | null;
   currentTime: number;
   selectedMarkerId: string | null;
   trimApplied: boolean;
   settings: ProjectSettings;
+  canRemoveMarker?: boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onToggleTrimApplied?: () => void;
   onSeek: (timeSec: number) => void;
   onSelectMarker: (markerId: string | null) => void;
+  onHoverMarkerChange?: (markerId: string | null) => void;
+  onHoverSegmentChange?: (target: HoveredSegmentTarget | null) => void;
+  onToggleMarker?: () => void;
   onAddMarker: (takeId: string, timeSec: number) => void;
   onMoveMarker: (takeId: string, markerId: string, timeSec: number) => void;
   onDeleteMarker: (takeId: string, markerId: string) => void;
@@ -40,8 +56,17 @@ export function WaveformEditor({
   selectedMarkerId,
   trimApplied,
   settings,
+  canRemoveMarker = false,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onToggleTrimApplied,
   onSeek,
   onSelectMarker,
+  onHoverMarkerChange,
+  onHoverSegmentChange,
+  onToggleMarker,
   onAddMarker,
   onMoveMarker,
   onDeleteMarker,
@@ -53,6 +78,8 @@ export function WaveformEditor({
   const [canvasWidth, setCanvasWidth] = useState(800);
   const [zoom, setZoom] = useState(1);
   const [viewStart, setViewStart] = useState(0);
+  const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
+  const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
 
   const dragStateRef = useRef<
     | { kind: 'none' }
@@ -66,11 +93,31 @@ export function WaveformEditor({
     duration > 0 ? Math.max(0, Math.min(duration - visibleDuration, viewStart)) : 0;
   const viewEnd = clampedViewStart + visibleDuration;
 
-  // Reset zoom/pan when switching takes
+  const updateHoverMarker = useCallback(
+    (id: string | null) => {
+      setHoveredMarkerId((prev) => (prev === id ? prev : id));
+      onHoverMarkerChange?.(id);
+    },
+    [onHoverMarkerChange],
+  );
+
+  const updateHoverSegment = useCallback(
+    (segId: string | null) => {
+      setHoveredSegmentId((prev) => (prev === segId ? prev : segId));
+      onHoverSegmentChange?.(segId && take ? { takeId: take.id, segmentId: segId } : null);
+    },
+    [onHoverSegmentChange, take],
+  );
+
+  // Reset zoom/pan/hover when switching takes
   useEffect(() => {
     setZoom(1);
     setViewStart(0);
-  }, [take?.id]);
+    setHoveredMarkerId(null);
+    setHoveredSegmentId(null);
+    onHoverMarkerChange?.(null);
+    onHoverSegmentChange?.(null);
+  }, [take?.id, onHoverMarkerChange, onHoverSegmentChange]);
 
   // Keep playhead in view during playback when zoomed in
   useEffect(() => {
@@ -125,7 +172,7 @@ export function WaveformEditor({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const height = 148;
+    const height = 108;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.max(1, Math.floor(canvasWidth * dpr));
     canvas.height = Math.floor(height * dpr);
@@ -136,16 +183,14 @@ export function WaveformEditor({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const rulerH = 24;
+    const rulerH = 20;
     const bodyTop = rulerH;
     const bodyH = height - rulerH;
     const midY = bodyTop + bodyH * 0.5;
 
-    // Background
     ctx.fillStyle = '#0e1116';
     ctx.fillRect(0, 0, canvasWidth, height);
 
-    // Ruler strip
     ctx.fillStyle = '#141820';
     ctx.fillRect(0, 0, canvasWidth, rulerH);
     ctx.strokeStyle = '#262c36';
@@ -157,11 +202,11 @@ export function WaveformEditor({
     if (!take || duration <= 0) {
       ctx.fillStyle = '#6e7b8e';
       ctx.font = '500 12px system-ui, -apple-system, sans-serif';
-      ctx.fillText('Select or drop an OBS take to inspect its waveform', 16, midY + 4);
+      ctx.fillText('Select or drop a recording to inspect its waveform', 16, midY + 4);
       return;
     }
 
-    // 1. Segment background tints & diagonal hatch for excluded regions
+    // 1. Segment tints & diagonal hatch for excluded segments
     for (const seg of take.segments) {
       if (seg.end < clampedViewStart || seg.start > viewEnd) continue;
       const x1 = Math.max(0, timeToX(seg.start));
@@ -169,14 +214,16 @@ export function WaveformEditor({
       const w = x2 - x1;
       if (w <= 0) continue;
 
+      const isHovered = seg.id === hoveredSegmentId && !hoveredMarkerId;
+
       if (seg.excluded) {
-        ctx.fillStyle = 'rgba(225, 29, 72, 0.14)';
+        ctx.fillStyle = isHovered ? 'rgba(225, 29, 72, 0.24)' : 'rgba(225, 29, 72, 0.14)';
         ctx.fillRect(x1, bodyTop, w, bodyH);
         ctx.save();
         ctx.beginPath();
         ctx.rect(x1, bodyTop, w, bodyH);
         ctx.clip();
-        ctx.strokeStyle = 'rgba(225, 29, 72, 0.22)';
+        ctx.strokeStyle = 'rgba(225, 29, 72, 0.24)';
         ctx.lineWidth = 1;
         for (let hx = x1 - bodyH; hx < x2 + bodyH; hx += 12) {
           ctx.beginPath();
@@ -186,8 +233,14 @@ export function WaveformEditor({
         }
         ctx.restore();
       } else {
-        ctx.fillStyle = 'rgba(20, 184, 166, 0.06)';
+        ctx.fillStyle = isHovered ? 'rgba(20, 184, 166, 0.15)' : 'rgba(20, 184, 166, 0.06)';
         ctx.fillRect(x1, bodyTop, w, bodyH);
+      }
+
+      if (isHovered) {
+        ctx.strokeStyle = seg.excluded ? 'rgba(253, 164, 175, 0.45)' : 'rgba(94, 234, 212, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x1 + 0.5, bodyTop + 0.5, Math.max(1, w - 1), bodyH - 1);
       }
     }
 
@@ -199,7 +252,7 @@ export function WaveformEditor({
     ctx.lineTo(canvasWidth, midY);
     ctx.stroke();
 
-    // 3. Draw downsampled waveform peaks
+    // 2. Downsampled waveform peaks
     const peaks = take.waveformPeaks;
     const totalPairs = Math.floor(peaks.length / 2);
     if (totalPairs > 0) {
@@ -233,7 +286,7 @@ export function WaveformEditor({
       }
     }
 
-    // 4. Time Ruler Ticks
+    // 3. Time Ruler Ticks
     const tickStep = chooseTickStep(visibleDuration);
     const firstTick = Math.ceil(clampedViewStart / tickStep) * tickStep;
     ctx.fillStyle = '#9aa7b8';
@@ -242,38 +295,47 @@ export function WaveformEditor({
       const x = Math.round(timeToX(t)) + 0.5;
       ctx.strokeStyle = '#333c4a';
       ctx.beginPath();
-      ctx.moveTo(x, rulerH - 6);
+      ctx.moveTo(x, rulerH - 5);
       ctx.lineTo(x, rulerH);
       ctx.stroke();
-      ctx.fillText(formatTimecode(t, tickStep < 1), x + 3, 14);
+      ctx.fillText(formatTimecode(t, tickStep < 1), x + 3, 13);
     }
 
-    // 5. Marker Pins
+    // 4. Marker Pins
     for (const marker of take.markers) {
       if (marker.time < clampedViewStart || marker.time > viewEnd) continue;
       const x = timeToX(marker.time);
       const isSelected = marker.id === selectedMarkerId;
+      const isHovered = marker.id === hoveredMarkerId;
       const color = '#fef08a';
 
-      ctx.strokeStyle = isSelected ? '#ffffff' : color;
-      ctx.lineWidth = isSelected ? 2 : 1.5;
+      if (isHovered || isSelected) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(x, bodyTop);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = isSelected || isHovered ? '#ffffff' : color;
+      ctx.lineWidth = isSelected || isHovered ? 2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(x, bodyTop);
       ctx.lineTo(x, height);
       ctx.stroke();
 
-      // Top diamond flag
-      ctx.fillStyle = isSelected ? '#ffffff' : color;
+      ctx.fillStyle = isSelected || isHovered ? '#ffffff' : color;
       ctx.beginPath();
       ctx.moveTo(x, bodyTop + 1);
-      ctx.lineTo(x + 6, bodyTop + 8);
-      ctx.lineTo(x, bodyTop + 15);
-      ctx.lineTo(x - 6, bodyTop + 8);
+      ctx.lineTo(x + 5, bodyTop + 7);
+      ctx.lineTo(x, bodyTop + 13);
+      ctx.lineTo(x - 5, bodyTop + 7);
       ctx.closePath();
       ctx.fill();
     }
 
-    // 7. Playhead
+    // 5. Playhead
     if (currentTime >= clampedViewStart && currentTime <= viewEnd) {
       const px = timeToX(currentTime);
       ctx.strokeStyle = '#f8fafc';
@@ -300,6 +362,8 @@ export function WaveformEditor({
     visibleDuration,
     keptIntervals,
     selectedMarkerId,
+    hoveredMarkerId,
+    hoveredSegmentId,
     currentTime,
     timeToX,
   ]);
@@ -326,6 +390,7 @@ export function WaveformEditor({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!take || duration <= 0) return;
+    e.currentTarget.focus();
     const x = getLocalX(e);
     const t = xToTime(x);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -347,12 +412,31 @@ export function WaveformEditor({
     const x = getLocalX(e);
     const t = xToTime(x);
     const drag = dragStateRef.current;
-    if (drag.kind === 'none') return;
+
+    if (drag.kind === 'none') {
+      const hit = findNearestMarker(x);
+      updateHoverMarker(hit?.id ?? null);
+      const seg =
+        take.segments.find(
+          (s, idx) =>
+            t >= s.start &&
+            (t < s.end || (idx === take.segments.length - 1 && t <= s.end)),
+        ) ?? null;
+      updateHoverSegment(seg?.id ?? null);
+      return;
+    }
 
     if (drag.kind === 'scrub') {
       onSeek(t);
     } else if (drag.kind === 'marker') {
       onMoveMarker(take.id, drag.markerId, t);
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (dragStateRef.current.kind === 'none') {
+      updateHoverMarker(null);
+      updateHoverSegment(null);
     }
   };
 
@@ -366,7 +450,14 @@ export function WaveformEditor({
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!take || duration <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const t = xToTime(e.clientX - rect.left);
+    const x = e.clientX - rect.left;
+    const hit = findNearestMarker(x);
+    if (hit) {
+      onDeleteMarker(take.id, hit.id);
+      updateHoverMarker(null);
+      return;
+    }
+    const t = xToTime(x);
     onAddMarker(take.id, t);
   };
 
@@ -406,8 +497,6 @@ export function WaveformEditor({
     const currentIdx = sorted.findIndex((m) => m.id === selectedMarkerId);
     let target: Marker;
     if (currentIdx === -1) {
-      // No marker selected: go to the first marker after (or the last
-      // marker before) the playhead.
       if (direction === 1) {
         target = sorted.find((m) => m.time > currentTime) ?? sorted[sorted.length - 1];
       } else {
@@ -422,16 +511,48 @@ export function WaveformEditor({
   };
 
   const selectedMarker = take?.markers.find((m) => m.id === selectedMarkerId) ?? null;
+  const hoveredMarker = hoveredMarkerId
+    ? take?.markers.find((m) => m.id === hoveredMarkerId) ?? null
+    : null;
+  const hoveredSegment = hoveredSegmentId
+    ? take?.segments.find((s) => s.id === hoveredSegmentId) ?? null
+    : null;
+  const removeMode = canRemoveMarker || Boolean(selectedMarker) || Boolean(hoveredMarker);
 
   return (
     <section
       aria-label="Waveform and marker editor"
-      className="flex flex-col overflow-hidden rounded-xl border border-[#262c36] bg-[#12151a]"
+      className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-[#262c36] bg-[#12151a]"
     >
-      {/* Editor Controls Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#262c36] bg-[#151920] px-3.5 py-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 border-l border-[#262c36] pl-3">
+      {/* Compact Editor Controls Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262c36] bg-[#151920] px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {onUndo && onRedo && (
+            <div className="flex items-center gap-1 pr-1">
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={onUndo}
+                aria-label="Undo"
+                title="Undo (Cmd/Ctrl+Z)"
+                className="inline-flex min-h-7 min-w-7 items-center justify-center rounded border border-[#262c36] bg-[#181c23] text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-35"
+              >
+                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={onRedo}
+                aria-label="Redo"
+                title="Redo (Cmd/Ctrl+Shift+Z)"
+                className="inline-flex min-h-7 min-w-7 items-center justify-center rounded border border-[#262c36] bg-[#181c23] text-[#cbd5e1] hover:border-[#3b4556] disabled:opacity-35"
+              >
+                <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1">
             <button
               type="button"
               disabled={!take}
@@ -441,7 +562,7 @@ export function WaveformEditor({
             >
               <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <span className="mono-num min-w-10 text-center text-[11px] text-[#9aa7b8]">
+            <span className="mono-num min-w-9 text-center text-[11px] text-[#9aa7b8]">
               {zoom.toFixed(1)}×
             </span>
             <button
@@ -466,60 +587,90 @@ export function WaveformEditor({
               </button>
             )}
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            disabled={!take || take.duration <= 0}
-            onClick={() => take && onAddMarker(take.id, currentTime)}
-            className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#2d3542] bg-[#181c23] px-2.5 text-xs font-medium text-[#eef2f6] hover:border-[#f59e0b]/70 disabled:opacity-40"
-          >
-            <Plus className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
-            <span>Add Marker (M)</span>
-          </button>
-
-          {selectedMarker && take && (
-            <button
-              type="button"
-              onClick={() => onDeleteMarker(take.id, selectedMarker.id)}
-              className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#881337] bg-[#4c0519]/70 px-2.5 text-xs font-medium text-[#fecdd3] hover:bg-[#4c0519]"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Delete Pin ({formatTimecode(selectedMarker.time)})</span>
-            </button>
-          )}
 
           {take && take.markers.length > 0 && (
-            <>
+            <div className="flex items-center gap-1 border-l border-[#262c36] pl-2">
               <button
                 type="button"
                 data-testid="prev-marker-btn"
                 onClick={() => navigateMarker(-1)}
-                className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#2d3542] bg-[#181c23] px-2.5 text-xs text-[#cbd5e1] hover:text-[#eef2f6]"
+                title="Previous marker ([)"
+                className="inline-flex min-h-7 items-center gap-1 rounded border border-[#2d3542] bg-[#181c23] px-2 text-[11px] text-[#cbd5e1] hover:text-[#eef2f6]"
               >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Prev Marker</span>
+                <ChevronLeft className="h-3 w-3" aria-hidden="true" />
+                <span>Prev Pin</span>
               </button>
               <button
                 type="button"
                 data-testid="next-marker-btn"
                 onClick={() => navigateMarker(1)}
-                className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#2d3542] bg-[#181c23] px-2.5 text-xs text-[#cbd5e1] hover:text-[#eef2f6]"
+                title="Next marker (])"
+                className="inline-flex min-h-7 items-center gap-1 rounded border border-[#2d3542] bg-[#181c23] px-2 text-[11px] text-[#cbd5e1] hover:text-[#eef2f6]"
               >
-                <span>Next Marker</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Next Pin</span>
+                <ChevronRight className="h-3 w-3" aria-hidden="true" />
               </button>
-            </>
+            </div>
           )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onToggleTrimApplied && (
+            <button
+              type="button"
+              aria-pressed={trimApplied}
+              onClick={onToggleTrimApplied}
+              title="Preview with cut segments skipped (T)"
+              className={`inline-flex min-h-7 items-center rounded-md border px-2.5 text-xs font-semibold transition-colors ${
+                trimApplied
+                  ? 'border-[#14b8a6] bg-[#14b8a6] text-[#0b0d10]'
+                  : 'border-[#343d4b] bg-[#181c23] text-[#cbd5e1] hover:border-[#14b8a6]/70'
+              }`}
+            >
+              <span>Trimmed: {trimApplied ? 'ON' : 'OFF'}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={!take || take.duration <= 0}
+            data-testid="waveform-marker-toggle-btn"
+            onClick={() => {
+              if (onToggleMarker) {
+                onToggleMarker();
+              } else if (selectedMarker && take) {
+                onDeleteMarker(take.id, selectedMarker.id);
+              } else if (take) {
+                onAddMarker(take.id, currentTime);
+              }
+            }}
+            title="Toggle marker on/off at playhead or selected/hovered pin (M)"
+            className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors disabled:opacity-40 ${
+              removeMode
+                ? 'border-[#881337] bg-[#4c0519]/75 text-[#fecdd3] hover:bg-[#4c0519]'
+                : 'border-[#2d3542] bg-[#181c23] text-[#eef2f6] hover:border-[#f59e0b]/70'
+            }`}
+          >
+            {removeMode ? (
+              <>
+                <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Remove Pin (M)</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
+                <span>Marker (M)</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
-      {/* Clickable Segment Toggle Strip aligned to waveform viewport */}
+      {/* Segment Keep/Cut Strip aligned to waveform viewport */}
       {take && duration > 0 && (
         <div
           aria-label="Segment keep/cut toggles"
-          className="relative h-7 w-full border-b border-[#262c36] bg-[#101318]"
+          className="relative h-6 w-full border-b border-[#262c36] bg-[#101318]"
         >
           {take.segments.map((seg) => {
             if (seg.end < clampedViewStart || seg.start > viewEnd) return null;
@@ -527,25 +678,27 @@ export function WaveformEditor({
             const rightPct = Math.min(100, ((seg.end - clampedViewStart) / visibleDuration) * 100);
             const widthPct = rightPct - leftPct;
             if (widthPct <= 0.2) return null;
-
-            const label = 'Clip';
+            const isHovered = seg.id === hoveredSegmentId;
 
             return (
               <button
                 key={seg.id}
                 type="button"
                 aria-pressed={!seg.excluded}
+                data-testid={`segment-chip-${seg.id}`}
+                onPointerEnter={() => updateHoverSegment(seg.id)}
+                onPointerLeave={() => updateHoverSegment(null)}
                 onClick={() => onToggleSegment(take.id, seg.id)}
-                title={`${seg.excluded ? 'Cut' : 'Kept'} (${formatTimecode(seg.start)} – ${formatTimecode(seg.end)}) — click to toggle`}
+                title={`${seg.excluded ? 'Cut' : 'Kept'} (${formatTimecode(seg.start)} – ${formatTimecode(seg.end)}) — click or press X`}
                 style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                 className={`absolute top-0.5 bottom-0.5 flex items-center justify-center overflow-hidden border-r border-[#0b0d10] px-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
                   seg.excluded
-                    ? 'bg-[#4c0519]/85 text-[#fda4af] hover:bg-[#881337]/75'
+                    ? 'bg-[#4c0519]/85 text-[#fda4af] hover:bg-[#881337]/80'
                     : 'bg-[#0f3a37]/85 text-[#5eead4] hover:bg-[#115e59]'
-                }`}
+                } ${isHovered ? 'ring-1 ring-inset ring-white/50' : ''}`}
               >
                 <span className="truncate">
-                  {widthPct > 6 ? `${label}: ${seg.excluded ? 'CUT' : 'KEEP'}` : seg.excluded ? '×' : '✓'}
+                  {widthPct > 6 ? (seg.excluded ? 'CUT' : 'KEEP') : seg.excluded ? '×' : '✓'}
                 </span>
               </button>
             );
@@ -557,32 +710,42 @@ export function WaveformEditor({
       <div ref={containerRef} className="relative w-full select-none bg-[#0e1116]">
         <canvas
           ref={canvasRef}
+          data-testid="waveform-canvas"
+          tabIndex={0}
+          aria-label="Waveform timeline scrubber"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
           onPointerUp={handlePointerUp}
           onDoubleClick={handleDoubleClick}
           onWheel={handleWheel}
-          className="block w-full touch-pan-y cursor-pointer"
+          className={`block w-full touch-pan-y ${hoveredMarkerId ? 'cursor-grab' : 'cursor-pointer'}`}
         />
+
+        {(hoveredMarker || hoveredSegment) && (
+          <div className="pointer-events-none absolute top-1.5 right-2 rounded bg-[#0b0d10]/85 px-2 py-0.5 text-[10px] font-medium text-[#cbd5e1] ring-1 ring-white/10">
+            {hoveredMarker
+              ? `Pin ${formatTimecode(hoveredMarker.time, true)} · M remove · Drag`
+              : hoveredSegment
+                ? `${hoveredSegment.excluded ? 'Cut' : 'Kept'} · X ${hoveredSegment.excluded ? 'keep' : 'cut'}`
+                : null}
+          </div>
+        )}
       </div>
 
-      {/* Pan bar when zoomed in + subtle legend */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#262c36] bg-[#12151a] px-3.5 py-1.5 text-[11px] text-[#9aa7b8]">
+      {/* Concise 1-line Legend & Zoom Pan */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#262c36] bg-[#12151a] px-3 py-1 text-[11px] text-[#9aa7b8]">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#14b8a6]" aria-hidden="true" />
-            Kept ({keptIntervals.length} regions)
+            <span className="h-2 w-2 rounded-sm bg-[#14b8a6]" aria-hidden="true" />
+            Kept ({keptIntervals.length})
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#e11d48]/70" aria-hidden="true" />
-            Excluded
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#fef08a]" aria-hidden="true" />
-            Manual Marker
+            <span className="h-2 w-2 rounded-sm bg-[#e11d48]/75" aria-hidden="true" />
+            Cut
           </span>
           <span className="hidden text-[#6e7b8e] sm:inline">
-            Double-click to place marker · Drag pin to adjust · {trimApplied ? 'Trimmed Preview ON' : 'Full Take View'}
+            M Marker · X Cut/Keep hovered · Space Play · {trimApplied ? 'Trimmed View' : 'Full View'}
           </span>
         </div>
 

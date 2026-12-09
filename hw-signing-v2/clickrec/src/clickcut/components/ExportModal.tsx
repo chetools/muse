@@ -83,7 +83,7 @@ export function ExportModal({
   const [mode, setMode] = useState<ExportMode>('smart_cut');
   const [qualityPreset, setQualityPreset] = useState<'high' | 'medium'>('high');
   const [outputFilename, setOutputFilename] = useState(
-    defaultFilename ?? 'clickcut_export.mp4',
+    defaultFilename ?? 'besttake_export.mp4',
   );
   const [saveStrategy, setSaveStrategy] = useState<'picker' | 'opfs' | 'folder'>(
     folderDelivery ? 'folder' : hasFilePicker ? 'picker' : 'opfs',
@@ -123,7 +123,7 @@ export function ExportModal({
 
   const scriptBundle = useMemo(() => {
     if (mode !== 'native_script' || takes.length === 0) return null;
-    return generateScriptBundle(takes, settings, outputFilename || 'clickcut_export.mp4');
+    return generateScriptBundle(takes, settings, outputFilename || 'besttake_export.mp4');
   }, [mode, takes, settings, outputFilename]);
 
   // Run Pre-Flight check whenever Export modal opens
@@ -189,7 +189,7 @@ export function ExportModal({
 
     const safeName = outputFilename.trim().endsWith('.mp4')
       ? outputFilename.trim()
-      : `${outputFilename.trim() || 'clickcut_export'}.mp4`;
+      : `${outputFilename.trim() || 'besttake_export'}.mp4`;
 
     let fileHandle: FileSystemFileHandle | undefined;
     let effectiveName = safeName;
@@ -308,14 +308,14 @@ export function ExportModal({
   const handleDownloadOpfsAgain = async () => {
     if (!result) return;
     if (result.blob) {
-      triggerBlobDownload(result.blob, outputFilename || 'clickcut_export.mp4');
+      triggerBlobDownload(result.blob, outputFilename || 'besttake_export.mp4');
       return;
     }
     if (result.opfsFilename) {
       const root = await navigator.storage.getDirectory();
       const handle = await root.getFileHandle(result.opfsFilename);
       const file = await handle.getFile();
-      triggerBlobDownload(file, outputFilename || 'clickcut_export.mp4');
+      triggerBlobDownload(file, outputFilename || 'besttake_export.mp4');
     }
   };
 
@@ -420,7 +420,7 @@ export function ExportModal({
               <Zap className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
             </div>
             <span className="mt-1 text-[11px] text-[#9aa7b8]">
-              Re-encodes boundary GOPs only + copies interior OBS video packets with avc3/hev1 splice tags.
+              Re-encodes boundary GOPs only + copies interior video packets with avc3/hev1 splice tags.
             </span>
           </button>
 
@@ -582,7 +582,7 @@ export function ExportModal({
                     onClick={() =>
                       triggerBlobDownload(
                         new Blob([scriptBundle.zipBytes as unknown as BlobPart], { type: 'application/zip' }),
-                        'clickcut_export_scripts.zip',
+                        'besttake_export_scripts.zip',
                       )
                     }
                     className="inline-flex min-h-7 items-center gap-1 rounded bg-[#f59e0b] px-3 text-[11px] font-semibold text-[#0b0d10] hover:bg-[#fbbf24]"

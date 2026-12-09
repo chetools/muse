@@ -24,6 +24,7 @@ export const DEFAULT_PIP_LAYOUT: PipLayoutState = {
   preset: 'bottom-right',
   freeformEnabled: true,
   freeformRect: { ...DEFAULT_PIP_RECT },
+  swapped: false,
 };
 
 const VALID_PRESETS: ReadonlySet<PipPreset> = new Set<PipPreset>([
@@ -44,6 +45,7 @@ function cloneDefaultLayout(): PipLayoutState {
     preset: DEFAULT_PIP_LAYOUT.preset,
     freeformEnabled: DEFAULT_PIP_LAYOUT.freeformEnabled,
     freeformRect: { ...DEFAULT_PIP_RECT },
+    swapped: false,
   };
 }
 
@@ -89,6 +91,7 @@ export function clampNormalizedRect(rect: NormalizedRect): NormalizedRect {
 /**
  * Loads persisted PiP layout state from storage, falling back cleanly to
  * DEFAULT_PIP_LAYOUT on missing storage, corrupt JSON, or invalid schema fields.
+ * Migrates legacy `preset === 'swap'` to `{ preset: 'bottom-right', swapped: true }`.
  */
 export function loadPipLayout(storage?: Pick<Storage, 'getItem'> | null): PipLayoutState {
   const targetStorage = storage === undefined ? getDefaultStorage() : storage;
@@ -119,10 +122,13 @@ export function loadPipLayout(storage?: Pick<Storage, 'getItem'> | null): PipLay
   }
 
   const record = parsed as Record<string, unknown>;
-  const preset: PipPreset =
+  const rawPreset: PipPreset =
     typeof record.preset === 'string' && VALID_PRESETS.has(record.preset as PipPreset)
       ? (record.preset as PipPreset)
       : DEFAULT_PIP_LAYOUT.preset;
+
+  const preset: PipPreset = rawPreset === 'swap' ? 'bottom-right' : rawPreset;
+  const swapped = rawPreset === 'swap' ? true : Boolean(record.swapped);
 
   const freeformEnabled =
     typeof record.freeformEnabled === 'boolean'
@@ -146,7 +152,7 @@ export function loadPipLayout(storage?: Pick<Storage, 'getItem'> | null): PipLay
     }
   }
 
-  return { preset, freeformEnabled, freeformRect };
+  return { preset, freeformEnabled, freeformRect, swapped };
 }
 
 /**
@@ -161,10 +167,18 @@ export function savePipLayout(
     return;
   }
 
+  const preset: PipPreset =
+    state.preset === 'swap'
+      ? 'bottom-right'
+      : VALID_PRESETS.has(state.preset)
+        ? state.preset
+        : DEFAULT_PIP_LAYOUT.preset;
+
   const sanitized: PipLayoutState = {
-    preset: VALID_PRESETS.has(state.preset) ? state.preset : DEFAULT_PIP_LAYOUT.preset,
+    preset,
     freeformEnabled: Boolean(state.freeformEnabled),
     freeformRect: clampNormalizedRect(state.freeformRect),
+    swapped: state.preset === 'swap' ? !Boolean(state.swapped) : Boolean(state.swapped),
   };
 
   try {
@@ -249,34 +263,28 @@ export function computeLayoutDraws(
   const pipDw = pipRect.w * canvasW;
   const pipDh = pipRect.h * canvasH;
 
-  switch (state.preset) {
+  const effectivePreset = state.preset === 'swap' ? 'bottom-right' : state.preset;
+  const wantSwap = state.preset === 'swap' ? !Boolean(state.swapped) : Boolean(state.swapped);
+  const canSwap = wantSwap && isValidDims(subDims);
+
+  const primarySource: 'main' | 'sub' = canSwap ? 'sub' : 'main';
+  const primaryDims = canSwap ? subDims : mainDims;
+  const secondarySource: 'main' | 'sub' = canSwap ? 'main' : 'sub';
+  const secondaryDims = canSwap ? mainDims : subDims;
+
+  switch (effectivePreset) {
     case 'main-only': {
-      const mainOp = createDrawOp('main', mainDims, 0, 0, canvasW, canvasH);
-      if (mainOp) ops.push(mainOp);
+      const primaryOp = createDrawOp(primarySource, primaryDims, 0, 0, canvasW, canvasH);
+      if (primaryOp) ops.push(primaryOp);
       break;
     }
 
     case 'bottom-right': {
-      const mainOp = createDrawOp('main', mainDims, 0, 0, canvasW, canvasH);
-      if (mainOp) ops.push(mainOp);
+      const primaryOp = createDrawOp(primarySource, primaryDims, 0, 0, canvasW, canvasH);
+      if (primaryOp) ops.push(primaryOp);
 
-      const subOp = createDrawOp('sub', subDims, pipDx, pipDy, pipDw, pipDh, true);
-      if (subOp) ops.push(subOp);
-      break;
-    }
-
-    case 'swap': {
-      if (isValidDims(subDims)) {
-        const subOp = createDrawOp('sub', subDims, 0, 0, canvasW, canvasH);
-        if (subOp) ops.push(subOp);
-
-        const mainPipOp = createDrawOp('main', mainDims, pipDx, pipDy, pipDw, pipDh, true);
-        if (mainPipOp) ops.push(mainPipOp);
-      } else {
-        // Graceful fallback when secondary source is absent so preview stays filled.
-        const mainOp = createDrawOp('main', mainDims, 0, 0, canvasW, canvasH);
-        if (mainOp) ops.push(mainOp);
-      }
+      const pipOp = createDrawOp(secondarySource, secondaryDims, pipDx, pipDy, pipDw, pipDh, true);
+      if (pipOp) ops.push(pipOp);
       break;
     }
 
@@ -284,11 +292,11 @@ export function computeLayoutDraws(
       const leftW = canvasW / 2;
       const rightW = canvasW - leftW;
 
-      const mainOp = createDrawOp('main', mainDims, 0, 0, leftW, canvasH);
-      if (mainOp) ops.push(mainOp);
+      const leftOp = createDrawOp(primarySource, primaryDims, 0, 0, leftW, canvasH);
+      if (leftOp) ops.push(leftOp);
 
-      const subOp = createDrawOp('sub', subDims, leftW, 0, rightW, canvasH);
-      if (subOp) ops.push(subOp);
+      const rightOp = createDrawOp(secondarySource, secondaryDims, leftW, 0, rightW, canvasH);
+      if (rightOp) ops.push(rightOp);
       break;
     }
   }

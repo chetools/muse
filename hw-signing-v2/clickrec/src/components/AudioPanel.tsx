@@ -2,9 +2,8 @@ export interface AudioPanelProps {
   microphones: MediaDeviceInfo[];
   micDeviceId: string;
   onMicDeviceChange: (deviceId: string) => void;
-  chimeEnabled: boolean;
-  onChimeChange: (enabled: boolean) => void;
   audioError: string | null;
+  autoDetectedMic?: boolean;
 }
 
 function micLabel(device: MediaDeviceInfo, index: number): string {
@@ -17,35 +16,43 @@ export function AudioPanel({
   microphones,
   micDeviceId,
   onMicDeviceChange,
-  chimeEnabled,
-  onChimeChange,
   audioError,
+  autoDetectedMic = false,
 }: AudioPanelProps) {
   return (
-    <section aria-label="Audio" className="flex flex-col gap-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-        Audio
-      </h2>
-
+    <section aria-label="Audio" className="flex flex-col gap-1.5">
       {audioError && (
         <div
           role="alert"
-          className="rounded-lg border border-[var(--rec-red)] bg-[var(--rec-red-dim)] px-3 py-2 text-sm"
+          className="rounded-lg border border-rose-500/40 bg-rose-950/70 px-2.5 py-1.5 text-[11px] text-rose-100"
         >
           {audioError}
         </div>
       )}
 
       <div className="flex flex-col gap-1">
-        <label htmlFor="mic-select" className="text-sm font-medium">
-          Microphone
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="mic-select"
+            className="text-xs font-medium text-[var(--text-secondary)]"
+          >
+            Microphone
+          </label>
+          {autoDetectedMic && (
+            <span
+              data-testid="mic-auto-badge"
+              className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300"
+            >
+              Auto
+            </span>
+          )}
+        </div>
         <select
           id="mic-select"
           data-testid="mic-select"
           value={micDeviceId}
           onChange={(event) => onMicDeviceChange(event.target.value)}
-          className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-2 text-sm"
+          className="min-h-8 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-primary)]"
         >
           {microphones.length === 0 && <option value="">Default Microphone</option>}
           {microphones.map((mic, index) => (
@@ -54,27 +61,6 @@ export function AudioPanel({
             </option>
           ))}
         </select>
-        <p className="text-xs text-[var(--text-muted)]">
-          Only this microphone is recorded. Phone and VDO.Ninja preview audio is muted — it is
-          never played through your speakers or mixed into the recording.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={chimeEnabled}
-          data-testid="chime-toggle"
-          onClick={() => onChimeChange(!chimeEnabled)}
-          className={`rounded-lg px-3 py-2 text-sm font-medium ${
-            chimeEnabled
-              ? 'bg-[var(--accent-teal)] text-black'
-              : 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-          }`}
-        >
-          Chime: {chimeEnabled ? 'On' : 'Off'}
-        </button>
       </div>
     </section>
   );
