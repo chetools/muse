@@ -92,7 +92,7 @@ export function RecordingPanel({
                 className="text-[11px] font-medium text-amber-200/90"
                 title={recordBlockReason}
               >
-                {folderPermissionPending ? 'Folder access paused' : 'Pick a folder first'}
+                {folderPermissionPending ? 'Folder access paused' : 'Set up a folder'}
               </span>
               <button
                 type="button"

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'clickrec-';
-const CACHE_NAME = 'clickrec-v2';
+const CACHE_NAME = 'clickrec-v3';
 const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {

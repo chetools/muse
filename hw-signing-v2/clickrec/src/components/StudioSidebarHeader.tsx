@@ -46,8 +46,8 @@ export function StudioSidebarHeader({
         <button
           type="button"
           popoverTarget={helpId}
-          aria-label="Homework folder & workflow help"
-          title="How folders, takes, and cuts work"
+          aria-label="Homework folders and markers help"
+          title="How folders and markers work"
           style={{ anchorName } as React.CSSProperties}
           className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
         >
@@ -63,7 +63,7 @@ export function StudioSidebarHeader({
         >
           <div className="mb-2 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
             <h3 className="m-0 text-sm font-semibold text-[var(--text-primary)]">
-              Homework Folder &amp; Workflow Guide
+              Homework folders and markers
             </h3>
             <button
               type="button"

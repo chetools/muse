@@ -11,6 +11,7 @@
 export const DIRECTORY_DB_NAME = 'clickrec-storage';
 export const DIRECTORY_STORE_NAME = 'settings';
 export const DIRECTORY_HANDLE_KEY = 'recordings-directory';
+export const WORKSPACE_HANDLE_KEY = 'workspace-directory';
 
 type IdbFactory = Pick<IDBFactory, 'open'>;
 
@@ -69,23 +70,23 @@ function runRequest<T>(
   });
 }
 
-/** Saves the chosen directory handle. Resolves false when IndexedDB is unavailable. */
-export async function saveDirectoryHandle(
+async function saveHandleByKey(
+  key: string,
   handle: FileSystemDirectoryHandle,
   factory: IdbFactory | null = defaultFactory(),
 ): Promise<boolean> {
   if (!factory) return false;
   const db = await openDb(factory);
   try {
-    await runRequest(db, 'readwrite', (store) => store.put(handle, DIRECTORY_HANDLE_KEY));
+    await runRequest(db, 'readwrite', (store) => store.put(handle, key));
     return true;
   } finally {
     db.close();
   }
 }
 
-/** Loads the previously chosen directory handle, or null when none was saved. */
-export async function loadDirectoryHandle(
+async function loadHandleByKey(
+  key: string,
   factory: IdbFactory | null = defaultFactory(),
 ): Promise<FileSystemDirectoryHandle | null> {
   if (!factory) return null;
@@ -94,7 +95,7 @@ export async function loadDirectoryHandle(
     const result = await runRequest<FileSystemDirectoryHandle | undefined>(
       db,
       'readonly',
-      (store) => store.get(DIRECTORY_HANDLE_KEY) as IDBRequest<FileSystemDirectoryHandle | undefined>,
+      (store) => store.get(key) as IDBRequest<FileSystemDirectoryHandle | undefined>,
     );
     return result ?? null;
   } finally {
@@ -102,16 +103,60 @@ export async function loadDirectoryHandle(
   }
 }
 
-/** Removes any saved directory handle. */
-export async function clearDirectoryHandle(
+async function clearHandleByKey(
+  key: string,
   factory: IdbFactory | null = defaultFactory(),
 ): Promise<boolean> {
   if (!factory) return false;
   const db = await openDb(factory);
   try {
-    await runRequest(db, 'readwrite', (store) => store.delete(DIRECTORY_HANDLE_KEY));
+    await runRequest(db, 'readwrite', (store) => store.delete(key));
     return true;
   } finally {
     db.close();
   }
+}
+
+/** Saves the chosen directory handle. Resolves false when IndexedDB is unavailable. */
+export function saveDirectoryHandle(
+  handle: FileSystemDirectoryHandle,
+  factory: IdbFactory | null = defaultFactory(),
+): Promise<boolean> {
+  return saveHandleByKey(DIRECTORY_HANDLE_KEY, handle, factory);
+}
+
+/** Loads the previously chosen directory handle, or null when none was saved. */
+export function loadDirectoryHandle(
+  factory: IdbFactory | null = defaultFactory(),
+): Promise<FileSystemDirectoryHandle | null> {
+  return loadHandleByKey(DIRECTORY_HANDLE_KEY, factory);
+}
+
+/** Removes any saved directory handle. */
+export function clearDirectoryHandle(
+  factory: IdbFactory | null = defaultFactory(),
+): Promise<boolean> {
+  return clearHandleByKey(DIRECTORY_HANDLE_KEY, factory);
+}
+
+/** Saves the chosen parent workspace handle. Resolves false when IndexedDB is unavailable. */
+export function saveWorkspaceHandle(
+  handle: FileSystemDirectoryHandle,
+  factory: IdbFactory | null = defaultFactory(),
+): Promise<boolean> {
+  return saveHandleByKey(WORKSPACE_HANDLE_KEY, handle, factory);
+}
+
+/** Loads the previously chosen parent workspace handle, or null when none was saved. */
+export function loadWorkspaceHandle(
+  factory: IdbFactory | null = defaultFactory(),
+): Promise<FileSystemDirectoryHandle | null> {
+  return loadHandleByKey(WORKSPACE_HANDLE_KEY, factory);
+}
+
+/** Removes any saved parent workspace handle. */
+export function clearWorkspaceHandle(
+  factory: IdbFactory | null = defaultFactory(),
+): Promise<boolean> {
+  return clearHandleByKey(WORKSPACE_HANDLE_KEY, factory);
 }

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   clearDirectoryHandle,
+  clearWorkspaceHandle,
   loadDirectoryHandle,
+  loadWorkspaceHandle,
   saveDirectoryHandle,
+  saveWorkspaceHandle,
 } from './directoryStore';
 
 /** Minimal in-memory IndexedDB fake covering only what directoryStore uses. */
@@ -87,6 +90,9 @@ describe('directoryStore', () => {
     await expect(saveDirectoryHandle(fakeHandle('X'), null)).resolves.toBe(false);
     await expect(loadDirectoryHandle(null)).resolves.toBeNull();
     await expect(clearDirectoryHandle(null)).resolves.toBe(false);
+    await expect(saveWorkspaceHandle(fakeHandle('W'), null)).resolves.toBe(false);
+    await expect(loadWorkspaceHandle(null)).resolves.toBeNull();
+    await expect(clearWorkspaceHandle(null)).resolves.toBe(false);
   });
 
   it('round-trips a directory handle through the fake IndexedDB', async () => {
@@ -96,6 +102,19 @@ describe('directoryStore', () => {
     await expect(loadDirectoryHandle(factory)).resolves.toBe(handle);
     await expect(clearDirectoryHandle(factory)).resolves.toBe(true);
     await expect(loadDirectoryHandle(factory)).resolves.toBeNull();
+  });
+
+  it('round-trips the workspace handle independently from the directory handle', async () => {
+    const { factory } = createFakeIndexedDb();
+    const workspace = fakeHandle('BestTake');
+    const hw = fakeHandle('HW1');
+    await expect(saveWorkspaceHandle(workspace, factory)).resolves.toBe(true);
+    await expect(saveDirectoryHandle(hw, factory)).resolves.toBe(true);
+    await expect(loadWorkspaceHandle(factory)).resolves.toBe(workspace);
+    await expect(loadDirectoryHandle(factory)).resolves.toBe(hw);
+    await expect(clearWorkspaceHandle(factory)).resolves.toBe(true);
+    await expect(loadWorkspaceHandle(factory)).resolves.toBeNull();
+    await expect(loadDirectoryHandle(factory)).resolves.toBe(hw);
   });
 
   it('waits for tx.oncomplete on readwrite and rejects on tx.onabort', async () => {
