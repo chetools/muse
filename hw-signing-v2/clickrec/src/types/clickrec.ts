@@ -16,6 +16,7 @@ export interface PipLayoutState {
   preset: PipPreset;
   freeformEnabled: boolean;
   freeformRect: NormalizedRect;
+  swapped?: boolean;
 }
 
 export type ResolutionPreset = '1080p30' | '720p30';

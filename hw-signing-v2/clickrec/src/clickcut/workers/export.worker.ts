@@ -741,6 +741,7 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
 
   const inputs: Input[] = [];
   let output: Output | null = null;
+  let opfsFilename: string | undefined;
 
   try {
     postProgress({
@@ -812,7 +813,6 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
     const capturedMoov: CapturedMoovBox = { data: null, position: 0 };
     let target: StreamTarget | BufferTarget;
     let destination: ExportResult['destination'] = 'memory_download';
-    let opfsFilename: string | undefined;
 
     if (req.fileHandle) {
       const writable = await req.fileHandle.createWritable();
@@ -1240,6 +1240,14 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
         await output.cancel();
       } catch {
         // ignore cancel error
+      }
+    }
+    if (opfsFilename && typeof navigator.storage?.getDirectory === 'function') {
+      try {
+        const root = await navigator.storage.getDirectory();
+        await root.removeEntry(opfsFilename);
+      } catch {
+        // ignore OPFS cleanup failure
       }
     }
     throw err;

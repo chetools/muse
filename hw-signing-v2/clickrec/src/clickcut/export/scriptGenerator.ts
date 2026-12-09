@@ -23,7 +23,7 @@ export interface CutlistDocument {
 export function buildCutlistDocument(
   takes: Take[],
   settings: ProjectSettings,
-  outputFilename = 'clickcut_export.mp4',
+  outputFilename = 'besttake_export.mp4',
 ): CutlistDocument {
   return {
     schemaVersion: 1,
@@ -59,11 +59,11 @@ export function generateMacLinuxScript(cutlist: CutlistDocument): string {
     '#!/usr/bin/env bash',
     'set -euo pipefail',
     '',
-    '# ClickCut Native Fallback Export Script (macOS / Linux)',
-    '# Place this script and cutlist.json in the same directory as your OBS takes.',
+    '# BestTake Record Native Fallback Export Script (macOS / Linux)',
+    '# Place this script and cutlist.json in the same directory as your recorded takes.',
     '',
     `OUT_FILE=${quotePosixSingle(cutlist.outputFilename)}`,
-    'TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/clickcut.XXXXXX")"',
+    'TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/besttake.XXXXXX")"',
     'trap \'rm -rf "$TMP_DIR"\' EXIT',
     'CONCAT_LIST="$TMP_DIR/concat.txt"',
     ': > "$CONCAT_LIST"',
@@ -135,11 +135,11 @@ export function generateMacLinuxScript(cutlist: CutlistDocument): string {
 export function generateWindowsPowerShellScript(cutlist: CutlistDocument): string {
   const lines: string[] = [
     '$ErrorActionPreference = "Stop"',
-    '# ClickCut Native Fallback Export Script (Windows PowerShell)',
-    '# Place this script and cutlist.json in the same directory as your OBS takes.',
+    '# BestTake Record Native Fallback Export Script (Windows PowerShell)',
+    '# Place this script and cutlist.json in the same directory as your recorded takes.',
     '',
     `$OutFile = ${quotePowerShellSingle(cutlist.outputFilename)}`,
-    '$TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("clickcut_" + [System.Guid]::NewGuid().ToString("N"))',
+    '$TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("besttake_" + [System.Guid]::NewGuid().ToString("N"))',
     'New-Item -ItemType Directory -Path $TmpDir | Out-Null',
     '$ConcatFile = Join-Path $TmpDir "concat.txt"',
     '$HasSmartcut = [bool](Get-Command smartcut -ErrorAction SilentlyContinue)',
@@ -321,7 +321,7 @@ export function createUncompressedZip(entries: ZipEntryInput[]): Uint8Array {
 export function generateScriptBundle(
   takes: Take[],
   settings: ProjectSettings,
-  outputFilename = 'clickcut_export.mp4',
+  outputFilename = 'besttake_export.mp4',
 ): {
   cutlistJson: string;
   bashScript: string;

@@ -204,6 +204,39 @@ describe('computeLayoutDraws', () => {
     expect(rightOp.border).toBeUndefined();
   });
 
+  it('swaps sources cleanly across PiP, Split, and Main Only when swapped is true', () => {
+    const pipSwapped = computeLayoutDraws(
+      { ...DEFAULT_PIP_LAYOUT, preset: 'bottom-right', swapped: true },
+      1920,
+      1080,
+      mainDims,
+      subLandscape,
+    );
+    expect(pipSwapped).toHaveLength(2);
+    expect(pipSwapped[0].source).toBe('sub');
+    expect(pipSwapped[1].source).toBe('main');
+
+    const splitSwapped = computeLayoutDraws(
+      { ...DEFAULT_PIP_LAYOUT, preset: 'side-by-side', swapped: true },
+      1920,
+      1080,
+      mainDims,
+      subLandscape,
+    );
+    expect(splitSwapped[0].source).toBe('sub');
+    expect(splitSwapped[1].source).toBe('main');
+
+    const soloSwapped = computeLayoutDraws(
+      { ...DEFAULT_PIP_LAYOUT, preset: 'main-only', swapped: true },
+      1920,
+      1080,
+      mainDims,
+      subLandscape,
+    );
+    expect(soloSwapped).toHaveLength(1);
+    expect(soloSwapped[0].source).toBe('sub');
+  });
+
   it('returns empty array on zero or non-finite canvas or source dimensions', () => {
     expect(computeLayoutDraws(DEFAULT_PIP_LAYOUT, 0, 1080, mainDims, subLandscape)).toEqual([]);
     expect(computeLayoutDraws(DEFAULT_PIP_LAYOUT, 1920, Number.NaN, mainDims, subLandscape)).toEqual([]);
@@ -370,23 +403,29 @@ describe('applyPipDragResize', () => {
 });
 
 describe('localStorage persistence (loadPipLayout / savePipLayout)', () => {
-  it('round-trips a custom layout through storage with clamping', () => {
+  it('migrates legacy swap preset to bottom-right + swapped:true and round-trips swapped state', () => {
     const storage = createMemoryStorage();
-    const state: PipLayoutState = {
+    const legacyState: PipLayoutState = {
       preset: 'swap',
       freeformEnabled: true,
       freeformRect: { x: 0.95, y: -0.1, w: 0.25, h: 0.3 },
     };
 
-    savePipLayout(state, storage);
+    savePipLayout(legacyState, storage);
     const loaded = loadPipLayout(storage);
 
-    expect(loaded.preset).toBe('swap');
+    expect(loaded.preset).toBe('bottom-right');
+    expect(loaded.swapped).toBe(true);
     expect(loaded.freeformEnabled).toBe(true);
     expect(loaded.freeformRect.x).toBeCloseTo(0.75, 6);
     expect(loaded.freeformRect.y).toBe(0);
     expect(loaded.freeformRect.w).toBeCloseTo(0.25, 6);
     expect(loaded.freeformRect.h).toBeCloseTo(0.3, 6);
+
+    savePipLayout({ preset: 'side-by-side', freeformEnabled: true, freeformRect: DEFAULT_PIP_RECT, swapped: true }, storage);
+    const loadedSplit = loadPipLayout(storage);
+    expect(loadedSplit.preset).toBe('side-by-side');
+    expect(loadedSplit.swapped).toBe(true);
   });
 
   it('returns default layout when storage is null, empty, corrupt JSON, or wrong schema', () => {

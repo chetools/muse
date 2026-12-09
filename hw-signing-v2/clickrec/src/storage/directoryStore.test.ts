@@ -97,4 +97,67 @@ describe('directoryStore', () => {
     await expect(clearDirectoryHandle(factory)).resolves.toBe(true);
     await expect(loadDirectoryHandle(factory)).resolves.toBeNull();
   });
+
+  it('waits for tx.oncomplete on readwrite and rejects on tx.onabort', async () => {
+    let committed = false;
+    let triggerAbort = false;
+    const factory = {
+      open() {
+        const req = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close() {},
+            transaction() {
+              const tx: {
+                objectStore: () => unknown;
+                error: DOMException | null;
+                onerror: (() => void) | null;
+                oncomplete: (() => void) | null;
+                onabort: (() => void) | null;
+              } = {
+                error: new DOMException('Transaction aborted', 'AbortError'),
+                onerror: null,
+                oncomplete: null,
+                onabort: null,
+                objectStore: () => ({
+                  put() {
+                    const putReq = {
+                      result: undefined,
+                      error: null,
+                      onsuccess: null as (() => void) | null,
+                      onerror: null as (() => void) | null,
+                    };
+                    queueMicrotask(() => {
+                      putReq.onsuccess?.();
+                      setTimeout(() => {
+                        if (triggerAbort) {
+                          tx.onabort?.();
+                        } else {
+                          committed = true;
+                          tx.oncomplete?.();
+                        }
+                      }, 0);
+                    });
+                    return putReq;
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+          onsuccess: null as (() => void) | null,
+          onerror: null,
+          onupgradeneeded: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    } as unknown as IDBFactory;
+
+    await expect(saveDirectoryHandle(fakeHandle('Homework'), factory)).resolves.toBe(true);
+    expect(committed).toBe(true);
+
+    triggerAbort = true;
+    await expect(saveDirectoryHandle(fakeHandle('Homework'), factory)).rejects.toThrow(/abort/i);
+  });
 });

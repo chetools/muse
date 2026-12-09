@@ -13,7 +13,13 @@ import type {
 
 const BACKGROUND_COLOR = '#0b0f17';
 const PIP_BORDER_COLOR = 'rgba(255, 255, 255, 0.85)';
-const PIP_SHADOW_COLOR = 'rgba(0, 0, 0, 0.55)';
+const PIP_OUTER_RING_COLOR = 'rgba(0, 0, 0, 0.42)';
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
 
 function traceRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -35,6 +41,31 @@ function traceRoundedRect(
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
   }
+}
+
+function createRoundedRectPath(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+): Path2D | null {
+  if (typeof Path2D === 'undefined') {
+    return null;
+  }
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  const path = new Path2D();
+  if (typeof path.roundRect === 'function') {
+    path.roundRect(x, y, w, h, r);
+  } else {
+    path.moveTo(x + r, y);
+    path.arcTo(x + w, y, x + w, y + h, r);
+    path.arcTo(x + w, y + h, x, y + h, r);
+    path.arcTo(x, y + h, x, y, r);
+    path.arcTo(x, y, x + w, y, r);
+    path.closePath();
+  }
+  return path;
 }
 
 function getReadyVideoDims(video: HTMLVideoElement | null): VideoDimensions | null {
@@ -77,14 +108,59 @@ export class PipCompositor {
   private resolution: ResolutionPreset = '1080p30';
 
   private running = false;
+  private backgroundRenderActive = false;
   private worker: Worker | null = null;
   private rafId: number | null = null;
   private fallbackIntervalId: ReturnType<typeof setInterval> | null = null;
   private lastRafTickMs = 0;
+  private lastRenderMs = 0;
 
   private cachedStream: MediaStream | null = null;
   private cachedStreamCanvas: HTMLCanvasElement | null = null;
   private cachedStreamFps = 0;
+
+  private cachedPipPathKey = '';
+  private cachedPipPath: Path2D | null = null;
+
+  private releaseCachedStream(): void {
+    const stream = this.cachedStream;
+    this.cachedStream = null;
+    this.cachedStreamCanvas = null;
+    this.cachedStreamFps = 0;
+    if (stream && typeof stream.getTracks === 'function') {
+      for (const track of stream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // Ignore already-stopped canvas capture tracks.
+        }
+      }
+    }
+  }
+
+  private getPipPath(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radius: number,
+  ): Path2D | null {
+    const key = `${x},${y},${w},${h},${radius}`;
+    if (key === this.cachedPipPathKey) {
+      return this.cachedPipPath;
+    }
+    this.cachedPipPathKey = key;
+    this.cachedPipPath = createRoundedRectPath(x, y, w, h, radius);
+    return this.cachedPipPath;
+  }
+
+  /**
+   * Controls whether frames continue rendering while the browser tab is hidden
+   * (true while recording/monitoring into MediaRecorder, false when idle).
+   */
+  setBackgroundRenderActive(active: boolean): void {
+    this.backgroundRenderActive = active;
+  }
 
   /**
    * Attaches (or detaches when null) the target 2D canvas element and syncs its
@@ -92,9 +168,7 @@ export class PipCompositor {
    */
   attachCanvas(canvas: HTMLCanvasElement | null): void {
     if (this.cachedStreamCanvas !== canvas) {
-      this.cachedStream = null;
-      this.cachedStreamCanvas = null;
-      this.cachedStreamFps = 0;
+      this.releaseCachedStream();
     }
 
     this.canvas = canvas;
@@ -157,9 +231,7 @@ export class PipCompositor {
     }
 
     if (this.cachedStream && this.cachedStreamFps !== spec.fps) {
-      this.cachedStream = null;
-      this.cachedStreamCanvas = null;
-      this.cachedStreamFps = 0;
+      this.releaseCachedStream();
     }
 
     if (this.running && this.worker) {
@@ -218,6 +290,17 @@ export class PipCompositor {
             return;
           }
           if (event.data?.type === 'tick') {
+            if (
+              typeof document !== 'undefined' &&
+              document.hidden &&
+              !this.backgroundRenderActive
+            ) {
+              return;
+            }
+            const minSpacingMs = 0.5 * (1000 / RESOLUTION_PRESETS[this.resolution].fps);
+            if (nowMs() - this.lastRenderMs < minSpacingMs) {
+              return;
+            }
             this.renderFrame();
           }
         });
@@ -273,6 +356,7 @@ export class PipCompositor {
       return this.cachedStream;
     }
 
+    this.releaseCachedStream();
     const stream = this.canvas.captureStream(fps);
     this.cachedStream = stream;
     this.cachedStreamCanvas = this.canvas;
@@ -288,6 +372,7 @@ export class PipCompositor {
     if (!this.canvas || !this.ctx) {
       return;
     }
+    this.lastRenderMs = nowMs();
 
     const spec = RESOLUTION_PRESETS[this.resolution];
     if (this.canvas.width !== spec.width) {
@@ -322,9 +407,12 @@ export class PipCompositor {
    */
   dispose(): void {
     this.stop();
+    this.releaseCachedStream();
     this.attachCanvas(null);
     this.mainVideo = null;
     this.subVideo = null;
+    this.cachedPipPathKey = '';
+    this.cachedPipPath = null;
   }
 
   private drawLayer(
@@ -344,22 +432,29 @@ export class PipCompositor {
     }
 
     const radius = Math.min(14, Math.max(6, Math.min(op.dw, op.dh) * 0.04));
+    const borderWidth = Math.max(2, Math.round(Math.min(canvasW, canvasH) * 0.0025));
+    const pipPath = this.getPipPath(op.dx, op.dy, op.dw, op.dh, radius);
 
-    // 1. Render subtle drop shadow behind the PiP overlay before clipping.
+    // 1. Subtle crisp outer backdrop ring + solid base (no expensive per-frame Gaussian blur).
     ctx.save();
-    ctx.shadowColor = PIP_SHADOW_COLOR;
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 6;
-    ctx.fillStyle = BACKGROUND_COLOR;
-    traceRoundedRect(ctx, op.dx, op.dy, op.dw, op.dh, radius);
-    ctx.fill();
-    ctx.restore();
+    if (pipPath) {
+      ctx.lineWidth = borderWidth + 4;
+      ctx.strokeStyle = PIP_OUTER_RING_COLOR;
+      ctx.stroke(pipPath);
+      ctx.fillStyle = BACKGROUND_COLOR;
+      ctx.fill(pipPath);
+      ctx.clip(pipPath);
+    } else {
+      traceRoundedRect(ctx, op.dx, op.dy, op.dw, op.dh, radius);
+      ctx.lineWidth = borderWidth + 4;
+      ctx.strokeStyle = PIP_OUTER_RING_COLOR;
+      ctx.stroke();
+      ctx.fillStyle = BACKGROUND_COLOR;
+      ctx.fill();
+      ctx.clip();
+    }
 
-    // 2. Clip to rounded rectangle and draw cover-cropped video frame.
-    ctx.save();
-    traceRoundedRect(ctx, op.dx, op.dy, op.dw, op.dh, radius);
-    ctx.clip();
+    // 2. Cover-cropped video frame inside clipped region.
     try {
       ctx.drawImage(video, op.sx, op.sy, op.sw, op.sh, op.dx, op.dy, op.dw, op.dh);
     } catch {
@@ -367,12 +462,16 @@ export class PipCompositor {
     }
     ctx.restore();
 
-    // 3. Draw crisp border around the PiP frame.
+    // 3. Crisp inner border around the PiP frame.
     ctx.save();
-    traceRoundedRect(ctx, op.dx, op.dy, op.dw, op.dh, radius);
-    ctx.lineWidth = Math.max(2, Math.round(Math.min(canvasW, canvasH) * 0.0025));
+    ctx.lineWidth = borderWidth;
     ctx.strokeStyle = PIP_BORDER_COLOR;
-    ctx.stroke();
+    if (pipPath) {
+      ctx.stroke(pipPath);
+    } else {
+      traceRoundedRect(ctx, op.dx, op.dy, op.dw, op.dh, radius);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -402,7 +501,7 @@ export class PipCompositor {
     }
 
     if (typeof requestAnimationFrame === 'function') {
-      this.lastRafTickMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      this.lastRafTickMs = nowMs();
       const tick = (now: number) => {
         if (!this.running) {
           this.rafId = null;
@@ -422,6 +521,9 @@ export class PipCompositor {
     const intervalMs = Math.max(1, Math.round(1000 / RESOLUTION_PRESETS[this.resolution].fps));
     this.fallbackIntervalId = setInterval(() => {
       if (!this.running) {
+        return;
+      }
+      if (typeof document !== 'undefined' && document.hidden && !this.backgroundRenderActive) {
         return;
       }
       this.renderFrame();

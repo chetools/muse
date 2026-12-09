@@ -41,10 +41,31 @@ function runRequest<T>(
   return new Promise((resolve, reject) => {
     const tx = db.transaction(DIRECTORY_STORE_NAME, mode);
     const request = action(tx.objectStore(DIRECTORY_STORE_NAME));
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
-      reject(request.error ?? new Error('IndexedDB request failed.'));
-    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed.'));
+    const waitForCommit = mode === 'readwrite' && 'oncomplete' in tx;
+    let result!: T;
+    let settled = false;
+    const fail = (fallback: string, err?: DOMException | null) => {
+      if (settled) return;
+      settled = true;
+      reject(err ?? new Error(fallback));
+    };
+    request.onsuccess = () => {
+      result = request.result;
+      if (!waitForCommit && !settled) {
+        settled = true;
+        resolve(result);
+      }
+    };
+    request.onerror = () => fail('IndexedDB request failed.', request.error);
+    if (waitForCommit) {
+      tx.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+    }
+    tx.onabort = () => fail('IndexedDB transaction aborted.', tx.error);
+    tx.onerror = () => fail('IndexedDB transaction failed.', tx.error);
   });
 }
 

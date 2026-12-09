@@ -9,10 +9,11 @@ const SHORTCUTS = [
   ['Space', 'Play / Pause preview'],
   ['J / K / L', 'Reverse / Pause / 2× Forward shuttle'],
   ['← / →', 'Step backward / forward 1 video frame'],
-  ['M', 'Place manual marker at playhead'],
+  ['M', 'Toggle marker on/off at playhead or hovered pin'],
+  ['X', 'Toggle Keep / Cut on hovered section or at playhead'],
   ['[ / ]', 'Select previous / next marker and seek to it'],
-  ['T', 'Toggle Trimmed Preview (hide/skip excluded segments)'],
-  ['Delete / Backspace / D', 'Delete currently selected marker'],
+  ['T', 'Toggle Trimmed Preview (skip cut sections)'],
+  ['Delete / Backspace', 'Remove selected marker'],
   ['Cmd / Ctrl + Z', 'Undo last edit'],
   ['Cmd / Ctrl + Shift + Z', 'Redo edit'],
   ['?', 'Open this keyboard shortcuts guide'],
@@ -24,11 +25,11 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       open={open}
       onClose={onClose}
       title="Keyboard Shortcuts"
-      subtitle="Speed through multi-take OBS trimming without leaving the keyboard."
+      subtitle="Navigate, mark splits, and toggle cuts from the keyboard."
       maxWidthClass="max-w-lg"
     >
       <table className="w-full border-collapse text-left text-xs">
-        <caption className="visually-hidden">ClickCut editor keyboard shortcuts</caption>
+        <caption className="visually-hidden">BestTake Record keyboard shortcuts</caption>
         <thead>
           <tr className="border-b border-[#262c36] text-[#9aa7b8]">
             <th scope="col" className="py-2 pr-4 font-semibold">

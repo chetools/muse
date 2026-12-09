@@ -123,10 +123,10 @@ describe('mimeNegotiator', () => {
       'video/mp4;codecs=avc1.4D401F,mp4a.40.2',
       'video/mp4;codecs=avc1',
       'video/mp4',
-      'video/webm;codecs=h264,opus',
-      'video/webm;codecs=h264',
       'video/webm;codecs=vp9,opus',
       'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=h264,opus',
+      'video/webm;codecs=h264',
       'video/webm',
     ]);
 
@@ -216,7 +216,7 @@ describe('mimeNegotiator', () => {
       extension: 'webm',
       codecLabel: 'H.264 / Opus (WebM)',
     });
-    expect(isTypeSupported).toHaveBeenCalledTimes(5);
+    expect(isTypeSupported).toHaveBeenCalledTimes(7);
   });
 
   describe('formatClipFilename', () => {
