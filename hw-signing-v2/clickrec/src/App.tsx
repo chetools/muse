@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Folder } from 'lucide-react';
 import type {
   NormalizedRect,
   PhoneStatusPacket,
@@ -33,11 +34,22 @@ import { SourceStreamCache, type CachedSourceKind } from './sources/sourceStream
 import { RecorderEngine } from './recording/recorderEngine';
 import { negotiateWebmRecorderMime } from './recording/mimeNegotiator';
 import { StorageSinkManager } from './storage/storageSink';
-import { loadDirectoryHandle, saveDirectoryHandle } from './storage/directoryStore';
+import {
+  loadDirectoryHandle,
+  loadWorkspaceHandle,
+  saveDirectoryHandle,
+  saveWorkspaceHandle,
+} from './storage/directoryStore';
+import {
+  isStandaloneHomeworkFolder,
+  listHomeworkSubfolders,
+  queryDirPermission,
+} from './storage/workspaceFolders';
 import { buildClickCutProjectJson } from './export/clickcutExport';
 import { WakeLockManager } from './utils/wakeLock';
 import { PreviewStage } from './components/PreviewStage';
 import { SourcePanel, type SourceKindUi } from './components/SourcePanel';
+import { FolderSetupModal } from './components/FolderSetupModal';
 import { PhoneConnectModal } from './components/PhoneConnectModal';
 import { AudioPanel } from './components/AudioPanel';
 import { RecordingPanel } from './components/RecordingPanel';
@@ -229,6 +241,13 @@ function DesktopStudio() {
   const [phoneStatus, setPhoneStatus] = useState('Not connected');
   const [peerUrl, setPeerUrl] = useState<string | null>(null);
   const peerStartedRef = useRef(false);
+
+  const workspaceHandleRef = useRef<FileSystemDirectoryHandle | null>(null);
+  const [workspaceName, setWorkspaceName] = useState<string | null>(null);
+  const [workspacePending, setWorkspacePending] = useState(false);
+  const [workspaceSubfolders, setWorkspaceSubfolders] = useState<string[]>([]);
+  const [folderModalOpen, setFolderModalOpen] = useState(false);
+  const [folderModalBusy, setFolderModalBusy] = useState(false);
 
   // ----- Helpers -----
   const getAudio = useCallback((): AudioEngine => {
@@ -1345,24 +1364,22 @@ function DesktopStudio() {
         const parts = impact
           .map((seg) => {
             const pos = manifest.timeline.findIndex((x) => x.id === seg.id) + 1;
-            return `part ${pos} of your finished video (${mmss(seg.startSec)}\u2013${mmss(seg.endSec)} inside this recording)`;
+            return `part ${pos} of the finished video (${mmss(seg.startSec)}\u2013${mmss(seg.endSec)})`;
           })
           .join('; ');
         const ok = window.confirm(
-          `${takeTitle} is used in your finished video: ${parts}. Deleting it will move its file to a folder named \u201C${DELETED_FOLDER_NAME}\u201D inside this homework folder and remove those parts. Delete it anyway?`,
+          `${takeTitle} is used in the finished video (${parts}). Delete ${takeTitle}? Its file moves to \u201C${DELETED_FOLDER_NAME}\u201D in your homework folder and those parts are removed from the timeline.`,
         );
         if (!ok) return;
       } else {
         const ok = window.confirm(
-          `Delete ${takeTitle}? It is not in your finished video. Its file will be moved to a folder named \u201C${DELETED_FOLDER_NAME}\u201D inside this homework folder, where you can get it back in your file app.`,
+          `Delete ${takeTitle}? It is not used in the finished video. Its file moves to \u201C${DELETED_FOLDER_NAME}\u201D in your homework folder.`,
         );
         if (!ok) return;
       }
       // Move, never hard-delete: the file goes to the Deleted folder
       // inside this homework folder (a web page cannot use the
-      // computer's Recycle Bin or Trash). The move copies and verifies
-      // before removing the original; if it fails, the take stays in
-      // the project and the student is told.
+      // computer's Recycle Bin or Trash).
       try {
         const deletedStore = await store.openSubfolder(DELETED_FOLDER_NAME);
         await moveFileToDeleted(store, deletedStore, take.closedFile);
@@ -1372,7 +1389,7 @@ function DesktopStudio() {
         }
       } catch (err) {
         setProjectNotice(
-          `${takeTitle} was not deleted: its file could not be moved to the ${DELETED_FOLDER_NAME} folder (${errorMessage(err, 'unknown error')}). The recording is still in your homework.`,
+          `${takeTitle} was not deleted because moving its file to ${DELETED_FOLDER_NAME} failed (${errorMessage(err, 'unknown error')}).`,
         );
         return;
       }
@@ -1401,9 +1418,9 @@ function DesktopStudio() {
       projectRef.current = next;
       await persistProject(next);
       applyPanelTakes(await buildPanelTakes(next, store));
-      setProjectNotice('The missing recording was removed from the project. Its parts are no longer in your finished video.');
+      pushToast('Removed missing recording from project.', 'info');
     },
-    [projectStore, persistProject, buildPanelTakes, applyPanelTakes],
+    [projectStore, persistProject, buildPanelTakes, applyPanelTakes, pushToast],
   );
 
   // ----- Recording -----
@@ -1761,19 +1778,89 @@ function DesktopStudio() {
     return () => window.clearInterval(interval);
   }, [recordPhase, activeElapsedNow]);
 
-  // ----- Storage -----
-  // Restore the recordings folder chosen in a previous session (persisted in
-  // IndexedDB). Permission is re-checked: 'granted' reactivates the folder at
-  // once; 'prompt' shows the folder name and waits for a Reconnect click.
+  // ----- Storage (Option 1: workspace root + per-homework subfolders) -----
+  const activateHomeworkFolder = useCallback(
+    async (handle: FileSystemDirectoryHandle) => {
+      const sink = sinkRef.current;
+      if (!sink) return;
+      sink.setActiveDirectory(handle);
+      setStorageTier(sink.getActiveTier());
+      setDirectoryName(sink.getDirectoryName());
+      setFolderPermissionPending(false);
+      setFolderError(null);
+      setFolderBlocked(false);
+      markFolderSelected();
+      void saveDirectoryHandle(handle).catch(() => {});
+      await runRecoveryScanRef.current();
+    },
+    [markFolderSelected],
+  );
+
   useEffect(() => {
     let cancelled = false;
     const restore = async () => {
       const sink = sinkRef.current;
       if (!sink) return;
       try {
-        const handle = await loadDirectoryHandle();
-        if (!handle || cancelled) return;
-        const state = await sink.adoptStoredDirectory(handle);
+        const [savedWorkspace, savedDir] = await Promise.all([
+          loadWorkspaceHandle().catch(() => null),
+          loadDirectoryHandle().catch(() => null),
+        ]);
+        if (cancelled) return;
+
+        if (savedWorkspace) {
+          workspaceHandleRef.current = savedWorkspace;
+          setWorkspaceName(savedWorkspace.name);
+          const wsPerm = await queryDirPermission(savedWorkspace, false);
+          if (cancelled) return;
+          if (wsPerm === 'granted') {
+            setWorkspacePending(false);
+            const subs = await listHomeworkSubfolders(savedWorkspace);
+            if (cancelled) return;
+            setWorkspaceSubfolders(subs);
+            if (savedDir) {
+              const dirPerm = await sink.adoptStoredDirectory(savedDir);
+              if (cancelled) return;
+              if (dirPerm === 'granted') {
+                setStorageTier(sink.getActiveTier());
+                setDirectoryName(sink.getDirectoryName());
+                setFolderPermissionPending(false);
+                void runRecoveryScanRef.current();
+                return;
+              }
+              if (subs.includes(savedDir.name)) {
+                try {
+                  const sub = await savedWorkspace.getDirectoryHandle(savedDir.name, {
+                    create: false,
+                  });
+                  if (cancelled) return;
+                  sink.setActiveDirectory(sub);
+                  setStorageTier(sink.getActiveTier());
+                  setDirectoryName(sub.name);
+                  setFolderPermissionPending(false);
+                  void runRecoveryScanRef.current();
+                  return;
+                } catch {
+                  // Subfolder no longer accessible cleanly; fall back to prompt state below.
+                }
+              }
+              setDirectoryName(savedDir.name);
+              setFolderPermissionPending(true);
+            }
+            return;
+          }
+          setWorkspacePending(true);
+          if (savedDir) {
+            await sink.adoptStoredDirectory(savedDir);
+            if (cancelled) return;
+            setDirectoryName(savedDir.name);
+            setFolderPermissionPending(true);
+          }
+          return;
+        }
+
+        if (!savedDir) return;
+        const state = await sink.adoptStoredDirectory(savedDir);
         if (cancelled) return;
         if (state === 'granted') {
           setStorageTier(sink.getActiveTier());
@@ -1781,7 +1868,7 @@ function DesktopStudio() {
           setFolderPermissionPending(false);
           void runRecoveryScanRef.current();
         } else {
-          setDirectoryName(handle.name);
+          setDirectoryName(savedDir.name);
           setFolderPermissionPending(true);
         }
       } catch {
@@ -1794,83 +1881,168 @@ function DesktopStudio() {
     };
   }, []);
 
-  /**
-   * Folder selection, the in-session act that makes recording
-   * possible (see the folder gate). Two intents:
-   * - 'reconnect' (the Recording panel's folder button while it is
-   *   labelled "Reconnect Folder"): re-grant the folder restored from
-   *   a previous visit, from this click (requestPermission requires a
-   *   user gesture). That explicit act is itself an in-session
-   *   selection of that folder. If the re-grant is denied, fall
-   *   through to the picker so a different folder can be chosen.
-   * - 'choose' (every other folder button: "Choose folder…", "Choose
-   *   a different folder", "Open a different folder", "Choose the
-   *   folder that has it"): ALWAYS opens Chrome's folder picker,
-   *   whatever folder state the app is in — a button named Choose
-   *   must choose, visibly. The picker opens at the currently granted
-   *   folder when there is one (startIn). Only a successful pick —
-   *   the picker returning a folder — selects a folder for this
-   *   session and opens its project; cancelling the picker changes
-   *   nothing.
-   */
-  const handlePickFolder = useCallback(async (intent: 'choose' | 'reconnect' = 'choose') => {
+  const handleReconnectFolder = useCallback(async () => {
     const sink = sinkRef.current;
     if (!sink) return;
-    if (intent === 'reconnect' && sink.getPendingDirectoryName()) {
-      const granted = await sink.requestPendingDirectoryPermission();
-      if (granted) {
-        setStorageTier(sink.getActiveTier());
-        setDirectoryName(sink.getDirectoryName());
-        setFolderPermissionPending(false);
-        setFolderError(null);
-        setFolderBlocked(false);
-        markFolderSelected();
-        void runRecoveryScanRef.current();
+    setFolderModalBusy(true);
+    try {
+      const ws = workspaceHandleRef.current;
+      if (ws) {
+        const state = await queryDirPermission(ws, true);
+        if (state === 'granted') {
+          setWorkspaceName(ws.name);
+          setWorkspacePending(false);
+          const subs = await listHomeworkSubfolders(ws);
+          setWorkspaceSubfolders(subs);
+          const pendingName = sink.getPendingDirectoryName();
+          if (pendingName && subs.includes(pendingName)) {
+            try {
+              const subHandle = await ws.getDirectoryHandle(pendingName, { create: false });
+              await activateHomeworkFolder(subHandle);
+              setFolderModalOpen(false);
+              return;
+            } catch {
+              // Subfolder was removed or renamed; fall through to pending check or modal.
+            }
+          }
+        }
+      }
+      if (sink.getPendingDirectoryName()) {
+        const granted = await sink.requestPendingDirectoryPermission();
+        if (granted) {
+          const handle = sink.getDirectoryHandle();
+          if (handle) {
+            await activateHomeworkFolder(handle);
+            setFolderModalOpen(false);
+            return;
+          }
+        }
+      }
+      setFolderModalOpen(true);
+    } finally {
+      setFolderModalBusy(false);
+    }
+  }, [activateHomeworkFolder]);
+
+  const handleSelectWorkspace = useCallback(async () => {
+    const sink = sinkRef.current;
+    if (!sink) return;
+    setFolderModalBusy(true);
+    try {
+      const handle = await sink.browseDirectory(
+        workspaceHandleRef.current ?? sink.getDirectoryHandle(),
+        'besttake-homework',
+      );
+      if (!handle) return;
+      setFolderError(null);
+      setFolderBlocked(false);
+
+      if (await isStandaloneHomeworkFolder(handle)) {
+        await activateHomeworkFolder(handle);
+        setFolderModalOpen(false);
+        pushToast(`Opened homework folder “${handle.name}”.`, 'success');
         return;
       }
-      // Permission denied: fall through to the picker, so a different
-      // folder can be chosen instead.
-    }
-    let pickedName: string | null = null;
-    try {
-      pickedName = await sink.pickDirectory(sink.getDirectoryHandle());
-      if (pickedName !== null) {
-        setFolderError(null);
-        setFolderBlocked(false);
-      }
+
+      workspaceHandleRef.current = handle;
+      setWorkspaceName(handle.name);
+      setWorkspacePending(false);
+      void saveWorkspaceHandle(handle).catch(() => {});
+      const subs = await listHomeworkSubfolders(handle);
+      setWorkspaceSubfolders(subs);
+      pushToast(`Workspace “${handle.name}” selected.`, 'success');
     } catch (err) {
-      // AbortError (user cancelled) is handled inside the sink and never
-      // reaches here. Anything else — notably Chrome's SecurityError for
-      // blocklisted folders such as Documents or Downloads themselves —
-      // gets a specific hint. Chrome rejects the pick before returning
-      // any handle, and on some systems even the picker's own New folder
-      // route is refused for those folders, so the instruction is to
-      // create the folder first.
       const name = (err as { name?: unknown } | null)?.name;
       if (name !== 'AbortError') {
         setFolderBlocked(true);
         setFolderError(
-          'Chrome blocked that folder because it is a system folder. First create a folder for recordings — for example BestTake Recordings inside Documents — then choose that folder here. Chrome blocks Documents, Downloads and Desktop themselves.',
+          'Chrome blocks system folders such as Documents, Desktop, and Downloads. Create a subfolder (for example BestTake) inside Documents and select that subfolder.',
         );
       }
+    } finally {
+      setFolderModalBusy(false);
     }
-    setStorageTier(sink.getActiveTier());
-    setDirectoryName(sink.getDirectoryName());
-    setFolderPermissionPending(Boolean(sink.getPendingDirectoryName()));
-    if (pickedName === null) {
-      // Picker cancelled, unsupported, or failed: nothing was chosen,
-      // so nothing changes — no in-session selection, no project
-      // switch; the states above still describe the folder, if any,
-      // that was already granted.
+  }, [activateHomeworkFolder, pushToast]);
+
+  const handleCreateHomework = useCallback(
+    async (cleanName: string) => {
+      const ws = workspaceHandleRef.current;
+      if (!ws) return;
+      setFolderModalBusy(true);
+      try {
+        const sub = await ws.getDirectoryHandle(cleanName, { create: true });
+        const subs = await listHomeworkSubfolders(ws);
+        setWorkspaceSubfolders(subs);
+        await activateHomeworkFolder(sub);
+        setFolderModalOpen(false);
+        pushToast(`Opened “${sub.name}”.`, 'success');
+      } catch (err) {
+        setFolderBlocked(false);
+        setFolderError(`Could not create folder: ${errorMessage(err, 'unknown error')}`);
+      } finally {
+        setFolderModalBusy(false);
+      }
+    },
+    [activateHomeworkFolder, pushToast],
+  );
+
+  const handleOpenSubfolder = useCallback(
+    async (name: string) => {
+      const ws = workspaceHandleRef.current;
+      if (!ws) return;
+      setFolderModalBusy(true);
+      try {
+        const sub = await ws.getDirectoryHandle(name, { create: false });
+        await activateHomeworkFolder(sub);
+        setFolderModalOpen(false);
+        pushToast(`Opened “${sub.name}”.`, 'success');
+      } catch (err) {
+        setFolderBlocked(false);
+        setFolderError(`Could not open folder: ${errorMessage(err, 'unknown error')}`);
+      } finally {
+        setFolderModalBusy(false);
+      }
+    },
+    [activateHomeworkFolder, pushToast],
+  );
+
+  const handleOpenStandaloneFolder = useCallback(async () => {
+    const sink = sinkRef.current;
+    if (!sink) return;
+    setFolderModalBusy(true);
+    try {
+      const handle = await sink.browseDirectory(
+        sink.getDirectoryHandle(),
+        'besttake-homework',
+      );
+      if (!handle) return;
+      setFolderError(null);
+      setFolderBlocked(false);
+      await activateHomeworkFolder(handle);
+      setFolderModalOpen(false);
+      pushToast(`Opened homework folder “${handle.name}”.`, 'success');
+    } catch (err) {
+      const name = (err as { name?: unknown } | null)?.name;
+      if (name !== 'AbortError') {
+        setFolderBlocked(true);
+        setFolderError(
+          'Chrome blocks system folders such as Documents, Desktop, and Downloads. Create a subfolder (for example BestTake) inside Documents and select that subfolder.',
+        );
+      }
+    } finally {
+      setFolderModalBusy(false);
+    }
+  }, [activateHomeworkFolder, pushToast]);
+
+  const handleFolderButtonClick = useCallback(() => {
+    if (folderPermissionPending) {
+      void handleReconnectFolder();
       return;
     }
-    const handle = sink.getDirectoryHandle();
-    if (handle) {
-      void saveDirectoryHandle(handle).catch(() => {});
-      markFolderSelected();
-      void runRecoveryScanRef.current();
-    }
-  }, [markFolderSelected]);
+    setFolderError(null);
+    setFolderBlocked(false);
+    setFolderModalOpen(true);
+  }, [folderPermissionPending, handleReconnectFolder]);
 
 
   const duplicateWarning =
@@ -1930,9 +2102,8 @@ function DesktopStudio() {
       <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 p-6 text-[var(--text-primary)]">
         <h1 className="text-xl font-semibold">BestTake Record</h1>
         <p className="text-sm text-[var(--text-secondary)]">
-          This app works only in Google Chrome, because Chrome keeps persistent access to your
-          homework folder where recordings and edits are stored. Please open this page in Google
-          Chrome.
+          BestTake Record runs only in Google Chrome because Chrome saves recordings and edits
+          directly to a folder on your computer. Open this address in Google Chrome.
         </p>
       </main>
     );
@@ -2067,9 +2238,7 @@ function DesktopStudio() {
                 elapsedMs={elapsedMs}
                 directoryName={directoryName}
                 folderPermissionPending={folderPermissionPending}
-                onPickFolder={() =>
-                  void handlePickFolder(folderPermissionPending ? 'reconnect' : 'choose')
-                }
+                onPickFolder={handleFolderButtonClick}
                 recordError={recordError}
                 recordBlockReason={recordBlockReason}
               />
@@ -2091,34 +2260,37 @@ function DesktopStudio() {
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
             {/* Compact Homework Folder Strip */}
             <div className="flex flex-col gap-1">
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  data-testid="pick-folder-btn"
-                  disabled={recordPhase !== 'idle'}
-                  onClick={() =>
-                    void handlePickFolder(folderPermissionPending ? 'reconnect' : 'choose')
-                  }
-                  title={directoryName ? `Folder: ${directoryName}` : 'Choose a homework folder'}
-                  className="min-h-7 min-w-0 flex-1 truncate rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 text-left text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/60 disabled:cursor-not-allowed disabled:opacity-45"
-                >
+              <button
+                type="button"
+                data-testid="pick-folder-btn"
+                disabled={recordPhase !== 'idle'}
+                onClick={handleFolderButtonClick}
+                title={directoryName ? `Homework folder: ${directoryName}` : 'Set up homework folder'}
+                className="flex min-h-8 w-full items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 text-left text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/60 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">
                   {folderPermissionPending
                     ? `Reconnect “${directoryName ?? 'Folder'}”…`
                     : directoryName
                       ? directoryName
                       : 'Choose Folder…'}
-                </button>
-                <span
-                  data-testid="storage-tier"
-                  className="shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-muted)]"
-                >
-                  {storageTier === 'fs-access'
-                    ? 'Direct'
-                    : storageTier === 'opfs'
-                      ? 'Browser'
-                      : 'Memory'}
                 </span>
-              </div>
+                {folderPermissionPending ? (
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-amber-400"
+                  />
+                ) : folderSelected && directoryName ? (
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                  />
+                ) : null}
+              </button>
+              <span data-testid="storage-tier" className="visually-hidden">
+                {storageTier}
+              </span>
               {folderError ? (
                 <p
                   role="alert"
@@ -2220,7 +2392,7 @@ function DesktopStudio() {
                               <div className="flex flex-wrap gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => void handlePickFolder()}
+                                  onClick={handleFolderButtonClick}
                                   className="rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-0.5 hover:border-[var(--accent)]"
                                 >
                                   Choose folder…
@@ -2278,7 +2450,11 @@ function DesktopStudio() {
               <SavedClipsFooter
                 takeCount={recordTakes.length}
                 onEdit={() => setActivePanel('cutexport')}
-                onOpenDifferentFolder={() => void handlePickFolder()}
+                onOpenDifferentFolder={() => {
+                  setFolderError(null);
+                  setFolderBlocked(false);
+                  setFolderModalOpen(true);
+                }}
               />
             </section>
           </div>
@@ -2286,6 +2462,22 @@ function DesktopStudio() {
       </div>
 
       <ClassroomFeedbackHud phase={recordPhase} elapsedMs={elapsedMs} />
+
+      <FolderSetupModal
+        open={folderModalOpen}
+        onClose={() => setFolderModalOpen(false)}
+        workspaceName={workspaceName}
+        workspacePending={workspacePending}
+        subfolders={workspaceSubfolders}
+        activeFolderName={directoryName}
+        error={folderError}
+        busy={folderModalBusy}
+        onSelectWorkspace={handleSelectWorkspace}
+        onReconnectWorkspace={handleReconnectFolder}
+        onOpenStandaloneFolder={handleOpenStandaloneFolder}
+        onCreateHomework={handleCreateHomework}
+        onOpenSubfolder={handleOpenSubfolder}
+      />
 
       <PhoneConnectModal
         open={phoneModalOpen}

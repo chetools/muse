@@ -160,7 +160,7 @@ export function SourcePanel({
               role="alert"
               className="rounded border border-amber-500/40 bg-amber-950/60 px-2 py-1 text-[11px] text-amber-200"
             >
-              Same as Main Camera — choose another device.
+              Same as Main Camera. Choose another camera.
             </div>
           )}
         </div>

@@ -50,25 +50,25 @@ export function PhoneConnectModal({
     <NativeDialog open={open} onClose={onClose} title="Connect Phone Camera">
       <div className="flex flex-col items-center gap-3">
         <p className="text-center text-sm text-[var(--text-secondary)]">
-          Scan this QR code with the phone. The phone page opens and connects
-          automatically. Status: {peerStatus}
+          Scan this QR code with your phone to open and connect the camera page. Status:{' '}
+          {peerStatus}
         </p>
         {peerUrl && qrDataUrl ? (
           <img
             src={qrDataUrl}
-            alt="QR code to open the phone camera page"
+            alt="QR code for phone camera link"
             data-testid="phone-qr-code"
             className="h-64 w-64 rounded-lg bg-white p-2"
           />
         ) : (
           <p className="text-sm text-[var(--text-secondary)]">
-            Preparing the pairing link…
+            Creating pairing link…
           </p>
         )}
         {peerUrl && (
           <div className="flex w-full flex-col gap-1">
             <label htmlFor="phone-connect-url" className="text-sm font-medium">
-              Phone connect link (copyable)
+              Phone link
             </label>
             <input
               id="phone-connect-url"

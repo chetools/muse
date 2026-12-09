@@ -170,6 +170,31 @@ describe('StorageSinkManager', () => {
       );
     });
 
+    it('supports browseDirectory with pickerId and setActiveDirectory for subfolders', async () => {
+      const noFile = () => {
+        throw new Error('no file access');
+      };
+      const workspace = createMockDirectoryHandle('BestTake', noFile);
+      const subfolder = createMockDirectoryHandle('CHE234-HW2', noFile);
+      const showDirectoryPicker = vi.fn().mockResolvedValue(workspace);
+
+      const sink = new StorageSinkManager({ showDirectoryPicker });
+      const browsed = await sink.browseDirectory(null, 'besttake-homework');
+      expect(browsed).toBe(workspace);
+      expect(showDirectoryPicker).toHaveBeenCalledWith({
+        id: 'besttake-homework',
+        mode: 'readwrite',
+        startIn: 'documents',
+      });
+      // browseDirectory alone does not adopt the root handle
+      expect(sink.getDirectoryHandle()).toBeNull();
+
+      sink.setActiveDirectory(subfolder);
+      expect(sink.getDirectoryHandle()).toBe(subfolder);
+      expect(sink.getDirectoryName()).toBe('CHE234-HW2');
+      expect(sink.getActiveTier()).toBe('fs-access');
+    });
+
     it('serializes concurrent writes strictly in order and drains queue before writable.close()', async () => {
       const timeline: string[] = [];
       const delays = [30, 10, 5];

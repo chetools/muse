@@ -598,7 +598,7 @@ export function WaveformEditor({
                 className="inline-flex min-h-7 items-center gap-1 rounded border border-[#2d3542] bg-[#181c23] px-2 text-[11px] text-[#cbd5e1] hover:text-[#eef2f6]"
               >
                 <ChevronLeft className="h-3 w-3" aria-hidden="true" />
-                <span>Prev Pin</span>
+                <span>Prev Marker</span>
               </button>
               <button
                 type="button"
@@ -607,7 +607,7 @@ export function WaveformEditor({
                 title="Next marker (])"
                 className="inline-flex min-h-7 items-center gap-1 rounded border border-[#2d3542] bg-[#181c23] px-2 text-[11px] text-[#cbd5e1] hover:text-[#eef2f6]"
               >
-                <span>Next Pin</span>
+                <span>Next Marker</span>
                 <ChevronRight className="h-3 w-3" aria-hidden="true" />
               </button>
             </div>
@@ -644,7 +644,7 @@ export function WaveformEditor({
                 onAddMarker(take.id, currentTime);
               }
             }}
-            title="Toggle marker on/off at playhead or selected/hovered pin (M)"
+            title="Add or remove a marker at the playhead or selected marker (M)"
             className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors disabled:opacity-40 ${
               removeMode
                 ? 'border-[#881337] bg-[#4c0519]/75 text-[#fecdd3] hover:bg-[#4c0519]'
@@ -654,7 +654,7 @@ export function WaveformEditor({
             {removeMode ? (
               <>
                 <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Remove Pin (M)</span>
+                <span>Remove Marker (M)</span>
               </>
             ) : (
               <>
@@ -725,7 +725,7 @@ export function WaveformEditor({
         {(hoveredMarker || hoveredSegment) && (
           <div className="pointer-events-none absolute top-1.5 right-2 rounded bg-[#0b0d10]/85 px-2 py-0.5 text-[10px] font-medium text-[#cbd5e1] ring-1 ring-white/10">
             {hoveredMarker
-              ? `Pin ${formatTimecode(hoveredMarker.time, true)} · M remove · Drag`
+              ? `Marker ${formatTimecode(hoveredMarker.time, true)} · M remove · Drag`
               : hoveredSegment
                 ? `${hoveredSegment.excluded ? 'Cut' : 'Kept'} · X ${hoveredSegment.excluded ? 'keep' : 'cut'}`
                 : null}

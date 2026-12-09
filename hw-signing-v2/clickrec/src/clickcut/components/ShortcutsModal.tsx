@@ -6,17 +6,17 @@ interface ShortcutsModalProps {
 }
 
 const SHORTCUTS = [
-  ['Space', 'Play / Pause preview'],
-  ['J / K / L', 'Reverse / Pause / 2× Forward shuttle'],
-  ['← / →', 'Step backward / forward 1 video frame'],
-  ['M', 'Toggle marker on/off at playhead or hovered pin'],
+  ['Space', 'Play or pause preview'],
+  ['J / K / L', 'Step back, pause, or play at 2× speed'],
+  ['← / →', 'Step back or forward 1 frame'],
+  ['M', 'Add or remove a marker at playhead or hovered marker'],
   ['X', 'Toggle Keep / Cut on hovered section or at playhead'],
-  ['[ / ]', 'Select previous / next marker and seek to it'],
+  ['[ / ]', 'Select previous or next marker and seek to it'],
   ['T', 'Toggle Trimmed Preview (skip cut sections)'],
   ['Delete / Backspace', 'Remove selected marker'],
   ['Cmd / Ctrl + Z', 'Undo last edit'],
   ['Cmd / Ctrl + Shift + Z', 'Redo edit'],
-  ['?', 'Open this keyboard shortcuts guide'],
+  ['?', 'Open this shortcuts table'],
 ] as const;
 
 export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
@@ -25,7 +25,7 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
       open={open}
       onClose={onClose}
       title="Keyboard Shortcuts"
-      subtitle="Navigate, mark splits, and toggle cuts from the keyboard."
+      subtitle="Place markers and toggle Keep / Cut sections from the keyboard."
       maxWidthClass="max-w-lg"
     >
       <table className="w-full border-collapse text-left text-xs">

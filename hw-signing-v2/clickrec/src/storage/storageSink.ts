@@ -489,38 +489,51 @@ export class StorageSinkManager {
     return state === 'granted';
   }
 
-  /**
-   * Opens Chrome's folder picker and adopts the folder the user picks.
-   * Returns the picked folder's name, or null when the user cancelled
-   * (in which case any previously granted folder is kept, unchanged).
-   * When `startIn` is the currently granted folder, the picker opens
-   * at that folder; otherwise it opens in Documents, never in a
-   * location Chrome blocklists: startIn: 'downloads' makes the picker
-   * try to open Downloads itself, which Chrome refuses before the user
-   * can choose anything (see the folder hint in RecordingPanel).
-   */
-  async pickDirectory(
+  /** Sets a granted directory handle directly (such as a workspace homework subfolder). */
+  setActiveDirectory(handle: FileSystemDirectoryHandle): void {
+    this.directoryHandle = handle;
+    this.pendingDirectoryHandle = null;
+  }
+
+  /** Opens Chrome's folder picker and returns the raw handle without adopting it. */
+  async browseDirectory(
     startIn?: FileSystemDirectoryHandle | null,
-  ): Promise<string | null> {
+    pickerId?: string,
+  ): Promise<FileSystemDirectoryHandle | null> {
     const picker = this.getDirectoryPickerFn();
     if (!picker) {
       return null;
     }
 
     try {
-      const handle = await picker({
+      return await picker({
+        ...(pickerId ? { id: pickerId } : {}),
         mode: 'readwrite',
         startIn: startIn ?? 'documents',
       });
-      this.directoryHandle = handle;
-      this.pendingDirectoryHandle = null;
-      return handle.name;
     } catch (err) {
       if (isAbortError(err)) {
         return null;
       }
       throw err;
     }
+  }
+
+  /**
+   * Opens Chrome's folder picker and adopts the folder the user picks.
+   * Returns the picked folder's name, or null when the user cancelled
+   * (in which case any previously granted folder is kept, unchanged).
+   */
+  async pickDirectory(
+    startIn?: FileSystemDirectoryHandle | null,
+    pickerId?: string,
+  ): Promise<string | null> {
+    const handle = await this.browseDirectory(startIn, pickerId);
+    if (!handle) {
+      return null;
+    }
+    this.setActiveDirectory(handle);
+    return handle.name;
   }
 
   private async removeIfEmpty(

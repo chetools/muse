@@ -330,20 +330,20 @@ export function ExportModal({
       open={open}
       onClose={exporting ? () => {} : onClose}
       allowBackdropDismiss={!exporting}
-      title="Export Merged MP4"
-      subtitle={`${jobs.length} active takes · ${formatTimecode(totalKeptDuration)} kept duration · Fast Start MP4`}
+      title="Export Finished Video"
+      subtitle={`${jobs.length} takes, ${formatTimecode(totalKeptDuration)} total length`}
       maxWidthClass="max-w-3xl"
     >
       <div className="flex flex-col gap-4 text-xs">
-        {/* Pre-Flight Compatibility Card */}
+        {/* Export Compatibility Check */}
         <div className="rounded-lg border border-[#262c36] bg-[#161a22] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-[#eef2f6]">
               <ShieldCheck className="h-4 w-4 text-[#2dd4bf]" aria-hidden="true" />
-              <span>Pre-Flight Compatibility & 1-GOP Encoder Check</span>
+              <span>Export compatibility check</span>
             </div>
             {preflightLoading && (
-              <span className="text-[#9aa7b8]">Probing WebCodecs encoder…</span>
+              <span className="text-[#9aa7b8]">Checking browser video encoder…</span>
             )}
             {!preflightLoading && preflight && (
               <span
@@ -353,7 +353,7 @@ export function ExportModal({
                     : 'bg-[#4c0519] text-[#fda4af]'
                 }`}
               >
-                {preflight.compatible ? 'Smart Cut Ready' : 'Compatibility Mode Recommended'}
+                {preflight.compatible ? 'Fast export ready' : 'Compatibility export recommended'}
               </span>
             )}
           </div>
@@ -376,8 +376,8 @@ export function ExportModal({
                 <div className="flex items-center gap-1.5 text-[#2dd4bf]">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    1-GOP encode check passed ({preflight.testedCodecString}). Boundary splice safety via{' '}
-                    {preflight.requiresInBandParamSets ? 'in-band avc3/hev1 SPS/PPS' : 'uniform stream copy'} + continuous 48 kHz AAC.
+                    Browser encoder passed ({preflight.testedCodecString}). Only cut boundaries are
+                    re-encoded; audio stitches continuously at 48 kHz AAC.
                   </span>
                 </div>
               )}
@@ -389,7 +389,7 @@ export function ExportModal({
                     onClick={() => setMode('compatibility')}
                     className="min-h-7 rounded border border-[#f59e0b]/70 bg-[#78350f]/40 px-2.5 font-semibold text-[#fef3c7] hover:bg-[#78350f]/70"
                   >
-                    Switch to Mode B (Compatibility Mode)
+                    Switch to Compatibility export
                   </button>
                 </div>
               )}
@@ -416,11 +416,11 @@ export function ExportModal({
             }`}
           >
             <div className="flex w-full items-center justify-between gap-2">
-              <span className="font-semibold text-[#eef2f6]">Mode A: Smart Cut</span>
+              <span className="font-semibold text-[#eef2f6]">Smart Cut (Fast)</span>
               <Zap className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
             </div>
             <span className="mt-1 text-[11px] text-[#9aa7b8]">
-              Re-encodes boundary GOPs only + copies interior video packets with avc3/hev1 splice tags.
+              Copies untouched frames and re-encodes only the frames near each cut.
             </span>
           </button>
 
@@ -437,11 +437,11 @@ export function ExportModal({
             }`}
           >
             <div className="flex w-full items-center justify-between gap-2">
-              <span className="font-semibold text-[#eef2f6]">Mode B: Compatibility</span>
+              <span className="font-semibold text-[#eef2f6]">Compatibility</span>
               <ShieldCheck className="h-3.5 w-3.5 text-[#2dd4bf]" aria-hidden="true" />
             </div>
             <span className="mt-1 text-[11px] text-[#9aa7b8]">
-              Full hardware WebCodecs re-encode (avc1 + AAC). Best for QuickTime/Safari if Smart Cut glitches.
+              Re-encodes the entire video into standard H.264 MP4 for maximum player compatibility.
             </span>
           </button>
 
@@ -458,11 +458,11 @@ export function ExportModal({
             }`}
           >
             <div className="flex w-full items-center justify-between gap-2">
-              <span className="font-semibold text-[#eef2f6]">Mode C: Native Scripts</span>
+              <span className="font-semibold text-[#eef2f6]">Native Scripts</span>
               <FileCode2 className="h-3.5 w-3.5 text-[#9aa7b8]" aria-hidden="true" />
             </div>
             <span className="mt-1 text-[11px] text-[#9aa7b8]">
-              Downloads cutlist.json + macOS/Linux & Windows scripts for local smartcut or FFmpeg.
+              Downloads cutlist.json and macOS/Linux/Windows scripts for local FFmpeg export.
             </span>
           </button>
         </div>
@@ -475,7 +475,7 @@ export function ExportModal({
                 htmlFor="export-filename-input"
                 className="mb-1 block text-[11px] font-medium text-[#9aa7b8]"
               >
-                Output Filename
+                Output file
               </label>
               <input
                 id="export-filename-input"
@@ -492,7 +492,7 @@ export function ExportModal({
                 htmlFor="export-quality-select"
                 className="mb-1 block text-[11px] font-medium text-[#9aa7b8]"
               >
-                Re-encode Quality
+                Quality
               </label>
               <select
                 id="export-quality-select"
@@ -501,8 +501,8 @@ export function ExportModal({
                 onChange={(e) => setQualityPreset(e.target.value as 'high' | 'medium')}
                 className="min-h-8 w-full rounded-md border border-[#343d4b] bg-[#101318] px-2.5 text-xs text-[#eef2f6]"
               >
-                <option value="high">High (Source-matched bitrate)</option>
-                <option value="medium">Medium (Smaller file)</option>
+                <option value="high">High (matches camera bitrate)</option>
+                <option value="medium">Compact (smaller file)</option>
               </select>
             </div>
 
@@ -511,7 +511,7 @@ export function ExportModal({
                 htmlFor="export-destination-select"
                 className="mb-1 block text-[11px] font-medium text-[#9aa7b8]"
               >
-                Disk Streaming Destination
+                Save to
               </label>
               <select
                 id="export-destination-select"
@@ -523,12 +523,12 @@ export function ExportModal({
                 className="min-h-8 w-full rounded-md border border-[#343d4b] bg-[#101318] px-2.5 text-xs text-[#eef2f6]"
               >
                 {folderDelivery && (
-                  <option value="folder">Direct to Disk (Homework Folder)</option>
+                  <option value="folder">Homework folder (Exports)</option>
                 )}
                 {hasFilePicker && !folderDelivery && (
-                  <option value="picker">Direct to Disk (Save Picker)</option>
+                  <option value="picker">Choose save location</option>
                 )}
-                <option value="opfs">Browser Download (OPFS Stream)</option>
+                <option value="opfs">Browser download</option>
               </select>
             </div>
           </div>
@@ -615,7 +615,7 @@ export function ExportModal({
             </div>
             <progress value={progress.progress} max={1} className="studio-progress w-full" />
             <div className="mono-num mt-2 flex gap-4 text-[11px] text-[#9aa7b8]">
-              <span>Stream-copied frames: {progress.copiedFrames}</span>
+              <span>Copied frames: {progress.copiedFrames}</span>
               <span>Re-encoded frames: {progress.reencodedFrames}</span>
             </div>
           </div>
@@ -649,26 +649,26 @@ export function ExportModal({
             </div>
             {folderSavedName && (
               <p className="mt-2 text-[11px] font-medium text-[#5eead4]" data-testid="export-folder-saved">
-                Saved to your homework folder: Exports/{folderSavedName}
+                Saved to homework folder: Exports/{folderSavedName}
               </p>
             )}
             <div className="mono-num mt-2.5 grid grid-cols-2 gap-2 text-[11px] text-[#cbd5e1] sm:grid-cols-4">
               <div>
-                <span className="block text-[#9aa7b8]">Stream Copy Ratio</span>
+                <span className="block text-[#9aa7b8]">Copied Frames</span>
                 <strong>{Math.round(result.copyRatio * 100)}%</strong> ({result.copiedFrames}/
                 {result.copiedFrames + result.reencodedFrames})
               </div>
               <div>
-                <span className="block text-[#9aa7b8]">Elapsed</span>
+                <span className="block text-[#9aa7b8]">Time</span>
                 <strong>{(result.elapsedMs / 1000).toFixed(2)}s</strong>
               </div>
               <div>
-                <span className="block text-[#9aa7b8]">Video Entry</span>
-                <strong>{result.usedAvc3 ? 'avc3 (in-band)' : result.usedHev1 ? 'hev1' : 'avc1'}</strong>
+                <span className="block text-[#9aa7b8]">Format</span>
+                <strong>{result.usedAvc3 ? 'avc3' : result.usedHev1 ? 'hev1' : 'avc1'}</strong>
               </div>
               <div>
                 <span className="block text-[#9aa7b8]">Audio Encoder</span>
-                <strong>{result.usedWasmAac ? 'AAC WASM' : 'Native WebCodecs'}</strong>
+                <strong>{result.usedWasmAac ? 'AAC (WASM)' : 'Hardware AAC'}</strong>
               </div>
             </div>
           </div>
@@ -678,7 +678,7 @@ export function ExportModal({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#262c36] pt-3">
           <div className="flex items-center gap-1.5 text-[11px] text-[#9aa7b8]">
             <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>100% local · Zero uploads · Fast Start moov</span>
+            <span>Processed locally in Chrome</span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -708,7 +708,7 @@ export function ExportModal({
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
-                      {mode === 'smart_cut' ? 'Export Smart Cut MP4' : 'Export Compatibility MP4'}
+                      {mode === 'smart_cut' ? 'Export Fast MP4' : 'Export Compatibility MP4'}
                     </span>
                   </button>
                 )}
