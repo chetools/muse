@@ -536,7 +536,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.10');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.11');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1247,8 +1247,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.10');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.10');
+  assert.equal(VERSION, '2.9.11');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.11');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2297,23 +2297,46 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.10');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.10');
+  assert.equal(VERSION, '2.9.11');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.11');
 });
 
-await test('homework: fetchHomework returns only the homework text and posts pkg + hash', async () => {
+await test('homework: fetchHomework returns the homework text with the answering pkg and hash, and posts pkg + hash', async () => {
   let seen = null;
   const fetchFn = async (url, opts) => {
     seen = { url, body: JSON.parse(opts.body) };
-    return { ok: true, status: 200, json: async () => ({ pkg: 'hw1 v1', homework: 'Explain the thing.' }) };
+    return { ok: true, status: 200, json: async () => ({ pkg: 'hw1 v1', homework: 'Explain the thing.', content_sha256: 'a'.repeat(64) }) };
   };
   const hw = await fetchHomework('https://worker.example', 'hw1 v1', 'a'.repeat(64), fetchFn);
-  assert.equal(hw, 'Explain the thing.');
+  assert.deepEqual(hw, { homework: 'Explain the thing.', pkg: 'hw1 v1', content_sha256: 'a'.repeat(64) });
   assert.equal(seen.url, 'https://worker.example/package/homework');
   assert.deepEqual(seen.body, { pkg: 'hw1 v1', pkg_content_sha256: 'a'.repeat(64) });
   const failFn = async () => ({ ok: false, status: 409, json: async () => ({ error: 'package version is closed' }) });
   await assert.rejects(() => fetchHomework('https://worker.example', 'hw1 v1', 'a'.repeat(64), failFn),
     /closed/);
+});
+
+await test('homework: fetchHomework returns the LATEST pkg and hash when the Worker resolves an old link (2.9.11)', async () => {
+  const fetchFn = async () => ({ ok: true, status: 200,
+    json: async () => ({ pkg: 'hw1 v3', homework: 'Explain the latest thing.', content_sha256: 'c'.repeat(64) }) });
+  const hw = await fetchHomework('https://worker.example', 'hw1 v1', 'a'.repeat(64), fetchFn);
+  assert.deepEqual(hw, { homework: 'Explain the latest thing.', pkg: 'hw1 v3', content_sha256: 'c'.repeat(64) });
+});
+
+await test('homework: page wiring adopts the returned pkg and hash and re-renders the configuration line (2.9.11)', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('const result = await fetchHomework(cfg.worker, cfg.pkg, cfg.ph)'),
+    'loadHomework reads the full homework result');
+  assert.ok(main.includes('cfg.pkg = result.pkg'), 'the page adopts the returned pkg');
+  assert.ok(main.includes('cfg.ph = result.content_sha256'), 'the page adopts the returned content hash');
+  const adoptAt = main.indexOf('cfg.pkg = result.pkg');
+  const renderAt = main.indexOf('renderConfig()', adoptAt);
+  assert.ok(renderAt > adoptAt, 'adoption re-renders the configuration line');
+  assert.ok(main.includes('if (!cfg.worker || !cfg.pkg || !cfg.ph || cfg.setup) return;'),
+    'setup mode (and an unconfigured page) returns before any fetch, so it never adopts');
+  const catchAt = main.indexOf("The homework questions could not be loaded");
+  assert.ok(catchAt > adoptAt && !main.slice(main.lastIndexOf('} catch', catchAt), catchAt).includes('cfg.pkg ='),
+    'a failed load leaves cfg as the link named it (no adoption on failure)');
 });
 
 await test('homework: page wiring shows the homework section at the top as text only', () => {

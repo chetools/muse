@@ -33,6 +33,18 @@ version-tagged passages are the historical record of each change.
   audio, is a new job and is graded fresh. Chromaprint has no
   dedup role; it serves the signed bundle and the audit app's
   YouTube cross-check only.
+- Latest-open version resolution (Worker 2.13.0, webapp
+  2.9.11): a student link naming an older package version —
+  verified by its content hash, unchanged — resolves to the
+  newest open version of the same package name, for the
+  homework display (`POST /package/homework` answers with that
+  version's homework, label and content hash, and the page
+  adopts the returned label and hash) and for job creation
+  (the job is graded under that version). Retrieval by code
+  works with either the old or the latest label, and the
+  proof-of-work chain binding verifies against either label.
+  This reverses the 2.8.0 rule recorded in the version-tagged
+  passages below, which stand as that version's history.
 - Resubmission friction (2.9.0–2.11.0): a transcript of fewer
   than 10 words is refused; creations are capped at 300 new jobs
   per package per day (duplicates and refusals do not consume the
@@ -188,10 +200,12 @@ version-tagged passages are the historical record of each change.
   is a duplicate only when the package, the audio SHA-256, the
   transcript SHA-256 and the per-transcription run identifier all
   match a live job (see Current state). The resolved version is
-  the version the link's content hash names: since 2.8.0 there is
-  no upgrade to a newer open version, and a job is created under
-  the named version only when that version is open, else creation
-  fails. Submissions exist only in the current semester's database
+  the newest open version of the package name the link's content
+  hash verifies (2.13.0, reversing the 2.8.0 rule): the link's
+  named version and hash must still match each other, and the
+  job is then created under the newest open version, whatever
+  version the link names; creation fails only when no version of
+  that name is open. Submissions exist only in the current semester's database
   (2.8.0), and the lookup runs there only. Until 2.8.0 a second,
   Chromaprint similarity layer also caught the same recording
   submitted with different bytes; it was removed, and since 2.9.0
@@ -380,6 +394,17 @@ Endpoints (JSON; CORS `*`; OPTIONS → bodyless 204, as the v1 fix):
   recognise the video. Nothing is stored. (Before 2.8.0 the
   response also carried an HMAC check token; its only verifier
   was the creation-time final gate, and both are gone.)
+- `POST /package/homework` `{pkg, pkg_content_sha256}` →
+  `{pkg, homework, content_sha256}` (2.12.0; the
+  `content_sha256` field since 2.13.0): the Homework description
+  section only of the operative package's text — the lecture
+  portions and the grading basis are never returned. The link's
+  named version is verified by its hash (mismatch 400, unknown
+  404), and the operative package is the newest open version of
+  that name (2.13.0), whose canonical label and content hash the
+  response carries so the page can adopt them; no open version
+  fails 409, and a package text with no Homework description
+  section fails 422.
 - `POST /jobs` — body: `{pkg, pkg_content_sha256, transcript,
   audio_sha256, transcript_sha256, chromaprint?, versions:{webapp,model,glossary},
   retrieval_code}`. There is no kind field and no YouTube field
@@ -392,13 +417,20 @@ Endpoints (JSON; CORS `*`; OPTIONS → bodyless 204, as the v1 fix):
   ignored — a bad fingerprint never rejects a job at the Worker
   (the page, since 2.7.0, does not send a job without one).
   Validate: package exists in the current semester database and
-  the content hash matches that version's stored hash; the named
-  version must itself be `open` — since 2.8.0 there is no upgrade
-  to a newer open version, and a closed named version fails with
-  409 `package version is closed: <pkg> is not open`. The job is
-  stored, graded and signed under the named version. Retrieval is
-  keyed to the requested pkg string: the code lookup hash is
-  computed from it, and jobs are found by that lookup alone.
+  the content hash matches that version's stored hash; the
+  operative version is then the newest `open` version of the
+  same package name (2.13.0, reversing the 2.8.0 rule) — a closed
+  or superseded named version no longer fails; creation fails
+  with 409 `package version is closed: <pkg> is not open` only
+  when no version of that name is open. The job is stored,
+  graded and signed under the resolved (newest open) version.
+  The proof-of-work chain's binding link verifies against the
+  resolved label or the link's named label. Retrieval is keyed
+  to the code: the lookup hash is computed from the requested
+  pkg string first, then from every other version label of the
+  same package name, so an old link retrieves a job created
+  under the latest version and a new link retrieves an older
+  job.
   Transcript non-empty and ≤ 200,000 chars; hashes are 64-hex;
   retrieval_code matches `^[A-Za-z0-9]{8,128}$`. A transcript of
   fewer than 10 words is refused (2.9.0). Dedup (2.9.0; before it,

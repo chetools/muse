@@ -115,6 +115,34 @@
 // route. A package whose text has no Homework description
 // section, or an empty one, is refused (422): the route fails
 // closed rather than returning any other part of the text.
+// 2.13.0: latest-open version resolution. This reverses the
+// 2.8.0 rule recorded above (a job created under the version
+// its link hash resolves to, a closed version failing creation)
+// and the 2.12.0 statement that only the named open package
+// answers the homework route: those entries stand as the
+// history of their versions, and this entry states the current
+// behaviour. Link authenticity is unchanged — the link's
+// package name and version and its content hash must match
+// each other (hash mismatch 400, unknown package 404, exactly
+// as before) — but after that verification the operative
+// package is the NEWEST OPEN version of the same package name
+// in the current-semester database, whatever version the link
+// names (open, closed or retired). If no version of that name
+// is open, the old failures stand (409, package closed).
+// POST /package/homework answers with the newest open
+// version's Homework description, its canonical pkg label and
+// its content_sha256. Job creation creates the job under the
+// newest open version: jobs.pkg, the dedup space, code_lookup,
+// the daily ceiling, the grading claim's package text and the
+// creation response pkg all name that version. The proof-of-
+// work chain's binding link is verified against the resolved
+// (latest) package label OR the link's named label, so a page
+// that has not yet adopted the latest label still creates.
+// Retrieval (/jobs/status, /jobs/finalize) tries a code against
+// the requested label first, then against every other version
+// label of the same package name, so an old link retrieves a
+// job created under the latest version and a new link
+// retrieves an older job.
 // 2.11.0: four stale-artefact fixes from the 2026-11-28 fresh
 // review. (1) Creation order: a presented chain is verified
 // first and spent only after the job INSERT succeeds, and the
@@ -169,7 +197,7 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.12.0";
+const SERVICE_VERSION = "2.13.0";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
 // Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
@@ -600,6 +628,20 @@ async function resolvePackageByHash(env, name, version, contentSha256) {
     ? { binding: cur.binding, db: cur.db, row }
     : null;
   return { match, sawRow: true };
+}
+
+// The newest OPEN version row for package `name` in database
+// `db` (2.13.0), or null when no version of that name is open.
+// This is the operative package after a link's own version has
+// been verified by its content hash (resolvePackageByHash):
+// the link names the package, the newest open version grades.
+async function getLatestOpenPackageRow(db, name) {
+  return db.prepare(
+    "SELECT * FROM packages WHERE pkg = ? AND status = ? " +
+      "ORDER BY version DESC",
+  )
+    .bind(name, "open")
+    .first();
 }
 
 // The current database's row for a job, as {binding, db, row}, or
@@ -1160,13 +1202,15 @@ async function handleJobCreate(request, env) {
       ? json({ error: "package content hash mismatch" }, 400)
       : json({ error: "unknown package" }, 404);
   }
-  const pkgRow = resolved.match.row;
-
-  // Version resolution (2.8.0): the job is created under the
-  // version its link hash resolves to — there is no upgrade to a
-  // newer open version. If that version is not open, creation
-  // fails: the version is closed.
-  if (pkgRow.status !== "open") {
+  // Version resolution (2.13.0, reversing 2.8.0): the link's
+  // own version has been verified by its content hash above —
+  // that verification is unchanged — and the job is now created
+  // under the NEWEST OPEN version of the same package name,
+  // whatever version the link names (open, closed or retired).
+  // If no version of that name is open, the old failure stands:
+  // creation fails naming the link's version as closed.
+  const pkgRow = await getLatestOpenPackageRow(db, parsed.name);
+  if (!pkgRow) {
     return json(
       { error: `package version is closed: ${parsed.full} is not open` },
       409,
@@ -1251,7 +1295,14 @@ async function handleJobCreate(request, env) {
   const hasChain = body.pow_chain !== undefined && body.pow_chain !== null;
   let powKey = null;
   if (hasChain) {
-    const verified = await verifyPowChain(
+    // Binding label (2.13.0): the chain is verified against the
+    // resolved (latest) package label OR the link's named label
+    // — a page that has not yet adopted the latest label builds
+    // its binding with the named one, and both bind to the same
+    // package name. The named label is canonicalised the same
+    // way as the resolved one.
+    const namedFull = `${parsed.name} v${parsed.version}`;
+    let verified = await verifyPowChain(
       env,
       body.audio_sha256.toLowerCase(),
       runId,
@@ -1259,6 +1310,16 @@ async function handleJobCreate(request, env) {
       resolvedFull,
       transcriptHash,
     );
+    if (!verified && namedFull !== resolvedFull) {
+      verified = await verifyPowChain(
+        env,
+        body.audio_sha256.toLowerCase(),
+        runId,
+        body.pow_chain,
+        namedFull,
+        transcriptHash,
+      );
+    }
     if (!verified) return powRefusal();
     powKey = verified.key;
   } else if (env.POW_REQUIRED === "1") {
@@ -1421,6 +1482,34 @@ async function jobByRetrieval(db, body) {
     .bind(lookup)
     .first();
   if (row) return row;
+  // Cross-version retrieval (2.13.0): a job is created under
+  // the newest open version, which may differ from the version
+  // the retrieving link names — and an older job may be
+  // retrieved by a newer link. The code is therefore tried
+  // against every other version label of the same package name
+  // (newest first) before the identical 403 is returned, so an
+  // old link retrieves a job created under the latest version
+  // and a new link retrieves an older job.
+  if (parsedReq) {
+    try {
+      const { results } = await db.prepare(
+        "SELECT version FROM packages WHERE pkg = ? ORDER BY version DESC",
+      )
+        .bind(parsedReq.name)
+        .all();
+      for (const pv of results || []) {
+        const altPkg = `${parsedReq.name} v${pv.version}`;
+        if (altPkg === lookupPkg) continue;
+        const altLookup = await codeLookupFor(altPkg, body.retrieval_code);
+        const altRow = await db.prepare(
+          "SELECT * FROM jobs WHERE code_lookup = ?",
+        )
+          .bind(altLookup)
+          .first();
+        if (altRow) return altRow;
+      }
+    } catch { /* packages table unreadable: the 403 below stands */ }
+  }
   return json({ error: "invalid retrieval code" }, 403);
 }
 
@@ -1936,9 +2025,15 @@ function extractHomeworkDescription(text) {
 // the homework questions for the student page's header. No
 // token: the caller is a student holding the teacher's link,
 // whose content hash binds the request to exactly one package
-// version, as at job creation. Only an open package answers,
-// and the answer carries only the Homework description section
-// (see extractHomeworkDescription).
+// version, as at job creation. The answer carries only the
+// Homework description section (see
+// extractHomeworkDescription). Since 2.13.0 the answering
+// package is the newest OPEN version of the named package
+// (see the version-resolution note in handleJobCreate): the
+// link's own version is verified by its hash first, and the
+// response names the answering version's canonical pkg label
+// and its content_sha256, so the page can adopt them. If no
+// version of the name is open, the old 409 failure stands.
 async function handlePackageHomework(request, env) {
   const badDb = requireDb(env);
   if (badDb) return badDb;
@@ -1957,8 +2052,8 @@ async function handlePackageHomework(request, env) {
       ? json({ error: "package content hash mismatch" }, 400)
       : json({ error: "unknown package" }, 404);
   }
-  const row = resolved.match.row;
-  if (row.status !== "open") {
+  const row = await getLatestOpenPackageRow(resolved.match.db, parsed.name);
+  if (!row) {
     return json(
       { error: `package version is closed: ${parsed.full} is not open` },
       409,
@@ -1968,7 +2063,11 @@ async function handlePackageHomework(request, env) {
   if (!homework) {
     return json({ error: "package has no homework description" }, 422);
   }
-  return json({ pkg: `${row.pkg} v${row.version}`, homework });
+  return json({
+    pkg: `${row.pkg} v${row.version}`,
+    homework,
+    content_sha256: row.content_sha256,
+  });
 }
 
 async function handlePackageCreate(request, env) {
