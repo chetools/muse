@@ -77,6 +77,7 @@ export interface Take {
   cleanMainFile?: File | null;
   cleanMainStatus?: CleanMainStatus;
   pipHistory?: TakePipSnapshot[];
+  recordedAt?: number;
 }
 
 export interface ProjectSettings {

@@ -70,6 +70,7 @@ export type ProjectAction =
         cleanMainFile?: File | null;
         cleanMainStatus?: CleanMainStatus;
         pipHistory?: TakePipSnapshot[];
+        recordedAt?: number;
       }>;
     }
   | {
@@ -702,10 +703,13 @@ function applyProjectAction(state: ProjectState, action: ProjectAction): Project
           upd.cleanMainStatus !== undefined ? upd.cleanMainStatus : t.cleanMainStatus;
         const nextPipHistory =
           upd.pipHistory !== undefined ? upd.pipHistory : t.pipHistory;
+        const nextRecordedAt =
+          upd.recordedAt !== undefined ? upd.recordedAt : t.recordedAt;
         if (
           nextCleanFile === t.cleanMainFile &&
           nextCleanStatus === t.cleanMainStatus &&
-          nextPipHistory === t.pipHistory
+          nextPipHistory === t.pipHistory &&
+          nextRecordedAt === t.recordedAt
         ) {
           return t;
         }
@@ -715,6 +719,7 @@ function applyProjectAction(state: ProjectState, action: ProjectAction): Project
           cleanMainFile: nextCleanFile,
           cleanMainStatus: nextCleanStatus,
           pipHistory: nextPipHistory,
+          recordedAt: nextRecordedAt,
         };
       });
       return changed ? { ...state, takes: nextTakes } : state;

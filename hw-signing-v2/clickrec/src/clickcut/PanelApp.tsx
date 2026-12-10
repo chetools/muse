@@ -75,6 +75,7 @@ export interface PanelTakeInput {
   closedFileName: string;
   videoBlob: Blob;
   durationSec: number;
+  createdAt?: number;
   cleanMainBlob?: Blob | null;
   cleanMainStatus?: CleanMainStatus;
   pipHistory?: TakePipSnapshot[];
@@ -148,6 +149,12 @@ function attachHostTakeMetadata(take: Take, input: PanelTakeInput): Take {
       : null,
     cleanMainStatus: input.cleanMainStatus,
     pipHistory: input.pipHistory,
+    recordedAt:
+      typeof input.createdAt === 'number' && Number.isFinite(input.createdAt) && input.createdAt > 0
+        ? input.createdAt
+        : take.lastModified > 0
+          ? take.lastModified
+          : undefined,
   };
 }
 
@@ -359,7 +366,12 @@ export function ClickCutPanel({
     const pending = takes.map((t) =>
       attachHostTakeMetadata(
         createPendingTake(
-          new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
+          new File([t.videoBlob], t.closedFileName, {
+            type: 'video/mp4',
+            ...(typeof t.createdAt === 'number' && t.createdAt > 0
+              ? { lastModified: t.createdAt }
+              : {}),
+          }),
           settings,
           t.id,
         ),
@@ -398,7 +410,12 @@ export function ClickCutPanel({
       const pending = newlyArrived.map((t) =>
         attachHostTakeMetadata(
           createPendingTake(
-            new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
+            new File([t.videoBlob], t.closedFileName, {
+              type: 'video/mp4',
+              ...(typeof t.createdAt === 'number' && t.createdAt > 0
+                ? { lastModified: t.createdAt }
+                : {}),
+            }),
             presentRef.current.settings,
             t.id,
           ),
@@ -408,13 +425,14 @@ export function ClickCutPanel({
       dispatch({ type: 'ADD_TAKES', takes: pending });
     }
 
-    // Sync cleanMainStatus / cleanMainBlob / pipHistory updates onto already-loaded takes
+    // Sync cleanMainStatus / cleanMainBlob / pipHistory / recordedAt updates onto already-loaded takes
     const currentById = new Map(presentRef.current.takes.map((t) => [t.id, t]));
     const hostUpdates: Array<{
       takeId: string;
       cleanMainFile?: File | null;
       cleanMainStatus?: CleanMainStatus;
       pipHistory?: TakePipSnapshot[];
+      recordedAt?: number;
     }> = [];
     for (const input of takes) {
       const cur = currentById.get(input.id);
@@ -423,10 +441,17 @@ export function ClickCutPanel({
       const curSize = cur.cleanMainFile?.size ?? 0;
       const pipChanged =
         (input.pipHistory?.length ?? 0) !== (cur.pipHistory?.length ?? 0);
+      const nextRecordedAt =
+        typeof input.createdAt === 'number' && Number.isFinite(input.createdAt) && input.createdAt > 0
+          ? input.createdAt
+          : undefined;
+      const recordedAtChanged =
+        nextRecordedAt !== undefined && nextRecordedAt !== cur.recordedAt;
       if (
         input.cleanMainStatus !== cur.cleanMainStatus ||
         nextSize !== curSize ||
-        pipChanged
+        pipChanged ||
+        recordedAtChanged
       ) {
         hostUpdates.push({
           takeId: input.id,
@@ -437,6 +462,7 @@ export function ClickCutPanel({
             : null,
           cleanMainStatus: input.cleanMainStatus,
           pipHistory: input.pipHistory,
+          ...(nextRecordedAt !== undefined ? { recordedAt: nextRecordedAt } : {}),
         });
       }
     }
@@ -564,7 +590,12 @@ export function ClickCutPanel({
       manuallyRemovedIdsRef.current.delete(t.id);
       return attachHostTakeMetadata(
         createPendingTake(
-          new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
+          new File([t.videoBlob], t.closedFileName, {
+            type: 'video/mp4',
+            ...(typeof t.createdAt === 'number' && t.createdAt > 0
+              ? { lastModified: t.createdAt }
+              : {}),
+          }),
           presentRef.current.settings,
           t.id,
         ),

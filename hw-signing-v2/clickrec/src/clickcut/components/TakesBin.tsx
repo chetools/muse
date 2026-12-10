@@ -23,6 +23,11 @@ import {
   ImagePlus,
   Trash2,
 } from 'lucide-react';
+import {
+  formatCompactRecordedAt,
+  formatFullRecordedAt,
+  resolveTakeRecordedTimestamp,
+} from '../../combined/recordedTime';
 import { computeKeptIntervals, formatTimecode } from '../core/timeline';
 import {
   CompatibilityReport,
@@ -73,6 +78,9 @@ function SortableTakeRow({
   );
   const isSlide = take.kind === 'image';
   const overlayCount = take.overlays?.length ?? 0;
+  const recordedTs = isSlide ? null : resolveTakeRecordedTimestamp(take);
+  const recordedLabel = formatCompactRecordedAt(recordedTs);
+  const recordedTitle = formatFullRecordedAt(recordedTs);
 
   return (
     <li
@@ -136,6 +144,16 @@ function SortableTakeRow({
                   Kept <strong className="text-[#2dd4bf]">{formatTimecode(keptSec)}</strong> /{' '}
                   {formatTimecode(take.duration)}
                 </span>
+                {recordedLabel && recordedTs ? (
+                  <time
+                    dateTime={new Date(recordedTs).toISOString()}
+                    title={recordedTitle ? `Recorded ${recordedTitle}` : undefined}
+                    data-testid={`take-recorded-time-${take.id}`}
+                    className="text-[10px] text-[#9aa7b8]"
+                  >
+                    {recordedLabel}
+                  </time>
+                ) : null}
                 <span>{take.markers.length} markers</span>
                 {overlayCount > 0 && (
                   <span className="rounded bg-[#451a03] px-1.5 py-0.25 text-[10px] font-semibold text-[#fde68a]">

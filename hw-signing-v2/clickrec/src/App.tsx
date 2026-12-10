@@ -126,6 +126,10 @@ import {
 } from './combined/transcode';
 import { FsProjectStore } from './combined/fsProjectStore';
 import { newStableId } from './combined/project';
+import {
+  formatCompactRecordedAt,
+  formatFullRecordedAt,
+} from './combined/recordedTime';
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -247,6 +251,7 @@ function DesktopStudio() {
       title: string;
       closedFileName: string;
       durationSec: number;
+      createdAt?: number;
       missing: boolean;
       status?: 'intermediate' | 'closed' | 'recovered';
     }>
@@ -1192,6 +1197,7 @@ function DesktopStudio() {
         title: string;
         closedFileName: string;
         durationSec: number;
+        createdAt?: number;
         missing: boolean;
         status: 'intermediate' | 'closed' | 'recovered';
       }>;
@@ -1223,17 +1229,25 @@ function DesktopStudio() {
         title: string;
         closedFileName: string;
         durationSec: number;
+        createdAt?: number;
         missing: boolean;
         status: 'intermediate' | 'closed' | 'recovered';
       }> = [];
       for (const [i, take] of manifest.takes.entries()) {
         const missing =
           take.status !== 'intermediate' && !present.has(take.closedFile);
+        let createdAt =
+          typeof take.createdAt === 'number' &&
+          Number.isFinite(take.createdAt) &&
+          take.createdAt > 0
+            ? take.createdAt
+            : undefined;
         rows.push({
           id: take.id,
           title: `Take ${i + 1}`,
           closedFileName: take.closedFile,
           durationSec: take.durationSec,
+          createdAt,
           missing,
           status: take.status,
         });
@@ -1247,6 +1261,16 @@ function DesktopStudio() {
             continue;
           }
           videoBlob = new Blob([bytes as BlobPart], { type: 'video/mp4' });
+        }
+        if (
+          createdAt === undefined &&
+          typeof File !== 'undefined' &&
+          videoBlob instanceof File &&
+          Number.isFinite(videoBlob.lastModified) &&
+          videoBlob.lastModified > 0
+        ) {
+          createdAt = videoBlob.lastModified;
+          rows[rows.length - 1].createdAt = createdAt;
         }
 
         let cleanMainBlob: Blob | null = null;
@@ -1277,6 +1301,7 @@ function DesktopStudio() {
           closedFileName: take.closedFile,
           videoBlob,
           durationSec: take.durationSec,
+          createdAt,
           cleanMainBlob,
           cleanMainStatus,
           pipHistory: take.pipHistory,
@@ -1369,6 +1394,13 @@ function DesktopStudio() {
         embeddedId && !manifest.takes.some((t) => t.id === embeddedId)
           ? embeddedId
           : newStableId('take');
+      const createdAt =
+        typeof File !== 'undefined' &&
+        file instanceof File &&
+        Number.isFinite(file.lastModified) &&
+        file.lastModified > 0
+          ? file.lastModified
+          : Date.now();
       const take = {
         id,
         intermediateFile: intermediateFileFor(id),
@@ -1376,13 +1408,13 @@ function DesktopStudio() {
         durationSec,
         sizeBytes: file.size,
         status: 'closed' as const,
-        createdAt: Date.now(),
+        createdAt,
         fingerprint: fp,
       };
       const next: ProjectManifest = { ...manifest, takes: [...manifest.takes, take] };
       return {
         manifest: next,
-        input: { id, closedFileName: name, videoBlob: file, durationSec },
+        input: { id, closedFileName: name, videoBlob: file, durationSec, createdAt },
       };
     },
     [],
@@ -1674,10 +1706,19 @@ function DesktopStudio() {
     // by the identity inside the video file, then by fingerprint.
     const fileNames = await store.listFiles();
     const scanned = [];
+    const scannedLastModified = new Map<string, number>();
     for (const name of fileNames) {
       if (!name.toLowerCase().endsWith('.mp4')) continue;
       const file = await store.getFile(name);
       if (!file) continue;
+      if (
+        typeof File !== 'undefined' &&
+        file instanceof File &&
+        Number.isFinite(file.lastModified) &&
+        file.lastModified > 0
+      ) {
+        scannedLastModified.set(name, file.lastModified);
+      }
       const embeddedId = await readEmbeddedTakeId(file);
       const durationSec = (await probeDurationSec(file)) ?? 0;
       const fp = await fingerprintBlob(file, durationSec);
@@ -1732,7 +1773,7 @@ function DesktopStudio() {
             durationSec: sc.durationSec,
             sizeBytes: sc.sizeBytes,
             status: 'closed' as const,
-            createdAt: Date.now(),
+            createdAt: scannedLastModified.get(sc.name) || Date.now(),
             fingerprint: sc.fingerprint,
           },
         ],
@@ -2984,6 +3025,8 @@ function DesktopStudio() {
                     {recordTakes.map((t) => {
                       const isClosing =
                         t.status === 'intermediate' || closingTakeIds.includes(t.id);
+                      const recordedLabel = formatCompactRecordedAt(t.createdAt);
+                      const recordedTitle = formatFullRecordedAt(t.createdAt);
                       return (
                         <li
                           key={t.id}
@@ -2994,11 +3037,21 @@ function DesktopStudio() {
                               {t.title}
                             </span>
                             <span
-                              className="min-w-0 truncate text-[11px] text-[var(--text-muted)]"
+                              className="min-w-0 flex-1 truncate text-[11px] text-[var(--text-muted)]"
                               title={t.closedFileName}
                             >
                               {t.closedFileName}
                             </span>
+                            {recordedLabel && t.createdAt ? (
+                              <time
+                                dateTime={new Date(t.createdAt).toISOString()}
+                                title={recordedTitle ? `Recorded ${recordedTitle}` : undefined}
+                                data-testid={`record-take-time-${t.id}`}
+                                className="mono-num shrink-0 text-[10px] text-[var(--text-muted)]"
+                              >
+                                {recordedLabel}
+                              </time>
+                            ) : null}
                             <span className="mono-num shrink-0 text-[11px] text-[var(--text-secondary)]">
                               {Math.round(t.durationSec)}s
                             </span>
