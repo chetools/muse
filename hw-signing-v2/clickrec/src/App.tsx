@@ -2818,8 +2818,10 @@ function DesktopStudio() {
           onAdoptFolderFiles={handleAdoptFolderFiles}
           onImportFiles={handleImportFiles}
           onImportImages={handleImportImages}
-          onPrepareExportFile={handlePrepareExportFile}
-          onPrepareDualExportFiles={handlePrepareDualExportFiles}
+          onPrepareExportFile={projectSummary ? handlePrepareExportFile : undefined}
+          onPrepareDualExportFiles={
+            projectSummary ? handlePrepareDualExportFiles : undefined
+          }
           defaultExportName={defaultExportName}
           defaultExportBaseName={projectSummary?.folderName || 'Homework'}
           existingExportNames={existingExportNames}

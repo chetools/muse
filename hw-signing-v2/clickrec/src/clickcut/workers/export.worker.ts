@@ -690,9 +690,11 @@ async function encodeImageSlideToPackets(options: {
       }
 
       while (encoder.encodeQueueSize > 12) {
+        if (encoderError) throw encoderError;
         await new Promise((r) => setTimeout(r, 4));
         if (signal.aborted) throw new DOMException('Export canceled', 'AbortError');
       }
+      if (encoderError) throw encoderError;
 
       while (pendingOut.length > 0) {
         const item = pendingOut.shift()!;
@@ -756,6 +758,7 @@ async function reencodeVideoRange(options: {
   overlayBitmap?: ImageBitmap;
   pipHistory?: TakePipSnapshot[];
   preservePipOnTop?: boolean;
+  onFrameProgress?: (curTakeTimeSec: number) => void;
 }): Promise<number> {
   const {
     sink,
@@ -777,6 +780,7 @@ async function reencodeVideoRange(options: {
     overlayBitmap,
     pipHistory,
     preservePipOnTop = true,
+    onFrameProgress,
   } = options;
 
   let startPacket = decodeStartPacket;
@@ -916,6 +920,7 @@ async function reencodeVideoRange(options: {
   };
 
   let encodedCount = 0;
+  let lastProgressMs = 0;
   try {
     let cur: EncodedPacket | null = startPacket;
     while (cur) {
@@ -931,14 +936,26 @@ async function reencodeVideoRange(options: {
       decoder.decode(cur.toEncodedVideoChunk());
 
       while (decoder.decodeQueueSize > 12 || encoder.encodeQueueSize > 12) {
+        if (decoderError) throw decoderError;
+        if (encoderError) throw encoderError;
         await new Promise((r) => setTimeout(r, 4));
         if (signal.aborted) throw new DOMException('Export canceled', 'AbortError');
       }
+      if (decoderError) throw decoderError;
+      if (encoderError) throw encoderError;
 
       // Periodically flush queued output packets to Mediabunny to keep memory flat
       while (pendingOut.length > 0) {
         await flushPacketItem(pendingOut.shift()!);
         encodedCount++;
+      }
+
+      if (onFrameProgress) {
+        const now = performance.now();
+        if (now - lastProgressMs >= 150) {
+          lastProgressMs = now;
+          onFrameProgress(cur.timestamp);
+        }
       }
 
       cur = await sink.getNextPacket(cur);
@@ -1266,6 +1283,21 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
               for (const sub of subIntervals) {
                 if (signal.aborted) throw new DOMException('Export canceled', 'AbortError');
                 const subDur = Math.max(0, sub.end - sub.start);
+                const subBaseProcessed = processedDur + (subOutOffset - outOffset);
+                const reportSubProgress = (takeTs: number) => {
+                  const subFrac =
+                    subDur > 0
+                      ? Math.max(0, Math.min(1, (takeTs - sub.start) / subDur))
+                      : 0;
+                  videoFraction = Math.min(
+                    1,
+                    (subBaseProcessed + subFrac * subDur) / totalKeptDuration,
+                  );
+                  reportExportProgress(
+                    'video',
+                    `Smart Cut video: ${job.filename} (${emissionState.copiedFrames} copied, ${emissionState.reencodedFrames} re-encoded)`,
+                  );
+                };
                 const overlayBmp = sub.overlay ? bitmapMap.get(`ov:${sub.overlay.id}`) : undefined;
                 const kPrev =
                   (await sink.getKeyPacket(sub.start, { verifyKeyPackets: true })) ??
@@ -1294,6 +1326,7 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
                       overlayBitmap: overlayBmp,
                       pipHistory: job.pipHistory,
                       preservePipOnTop: job.preservePipOnTop !== false,
+                      onFrameProgress: reportSubProgress,
                     });
                   }
                 } else {
@@ -1318,6 +1351,7 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
                         videoPacketSource,
                         emissionState,
                         signal,
+                        onFrameProgress: reportSubProgress,
                       });
                     }
                   } else {
@@ -1339,6 +1373,7 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
                         videoPacketSource,
                         emissionState,
                         signal,
+                        onFrameProgress: reportSubProgress,
                       });
                     }
 
@@ -1361,6 +1396,7 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
                     const rawFirstPts = subOutOffset + (fullCopyStartKey.timestamp - sub.start);
                     const ptsNudge = Math.max(0, minInteriorStart - rawFirstPts);
 
+                    let lastCopyProgressMs = 0;
                     for await (const pkt of sink.packets(fullCopyStartKey, fullCopyEndKey ?? undefined)) {
                       if (signal.aborted) throw new DOMException('Export canceled', 'AbortError');
                       const rebasedTs = Math.max(0, subOutOffset + (pkt.timestamp - sub.start) + ptsNudge);
@@ -1397,6 +1433,12 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
                         );
                       }
                       emissionState.maxPtsSeen = Math.max(emissionState.maxPtsSeen, rebasedTs);
+
+                      const now = performance.now();
+                      if (now - lastCopyProgressMs >= 150) {
+                        lastCopyProgressMs = now;
+                        reportSubProgress(pkt.timestamp);
+                      }
                     }
                     emissionState.lastKeyMaxPts = Math.max(
                       emissionState.lastKeyMaxPts,
@@ -1421,6 +1463,7 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
                         videoPacketSource,
                         emissionState,
                         signal,
+                        onFrameProgress: reportSubProgress,
                       });
                     }
                   }
@@ -1536,6 +1579,7 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
               if (signal.aborted) throw new DOMException('Export canceled', 'AbortError');
               const ivDur = Math.max(0, iv.end - iv.start);
               let isIntervalStart = true;
+              let lastCompatProgressMs = 0;
 
               const iter = sink.samples(iv.start, iv.end + 0.05);
               try {
@@ -1598,6 +1642,14 @@ async function runExportPipeline(req: Extract<ExportWorkerRequest, { type: 'RUN_
 
                     isIntervalStart = false;
                     emissionState.reencodedFrames++;
+
+                    const now = performance.now();
+                    if (now - lastCompatProgressMs >= 150) {
+                      lastCompatProgressMs = now;
+                      const curDur = Math.max(0, srcTs - iv.start);
+                      videoFraction = Math.min(1, (processedDur + curDur) / totalKeptDuration);
+                      reportExportProgress('video', `Re-encoding Compatibility MP4: ${job.filename}`);
+                    }
                   } finally {
                     sample.close();
                   }

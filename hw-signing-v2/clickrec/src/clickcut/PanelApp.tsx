@@ -123,7 +123,7 @@ export interface ClickCutPanelProps {
   /** Saves image files into the folder's Images subfolder and measures dimensions. */
   onImportImages?: (files: File[]) => Promise<ImportedImageResult[]>;
   /** Creates the export file in the folder's Exports subfolder. */
-  onPrepareExportFile: (
+  onPrepareExportFile?: (
     filename: string,
   ) => Promise<{ handle: FileSystemFileHandle; filename: string }>;
   /** Creates locked-named single or dual export handles in the Exports subfolder. */
@@ -247,6 +247,17 @@ export function ClickCutPanel({
   const compatibility = useMemo(
     () => checkStreamCompatibility(present.takes),
     [present.takes],
+  );
+
+  const folderDelivery = useMemo(
+    () =>
+      onPrepareExportFile || onPrepareDualExportFiles
+        ? {
+            onPrepareFile: onPrepareExportFile,
+            onPrepareDualFiles: onPrepareDualExportFiles,
+          }
+        : undefined,
+    [onPrepareExportFile, onPrepareDualExportFiles],
   );
 
   const announce = useCallback(
@@ -1465,10 +1476,7 @@ export function ClickCutPanel({
           defaultFilename={defaultExportName}
           defaultBaseName={defaultExportBaseName}
           existingExportNames={existingExportNames}
-          folderDelivery={{
-            onPrepareFile: onPrepareExportFile,
-            onPrepareDualFiles: onPrepareDualExportFiles,
-          }}
+          folderDelivery={folderDelivery}
         />
 
         <ShortcutsModal
