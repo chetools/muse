@@ -510,7 +510,10 @@ r = await call(pkg2Path, { body: { status: "closed" }, token: ADMIN });
 check("open moves to closed", r.status === 200 && r.body.status === "closed");
 
 r = await call("/package/homework", { body: { pkg: "test-package v2", pkg_content_sha256: pkgHash2 } });
-check("homework: closed package refused", r.status === 409);
+check("homework: closed package link resolves to the latest open version (2.13.0)",
+  r.status === 200 && r.body.pkg === "test-package v1" &&
+  r.body.homework === "Explain the thing, part 1 only." &&
+  r.body.content_sha256 === pkgHash1);
 
 // draft -> retired directly (throwaway package)
 r = await call("/admin/packages", { body: { pkg_name: "throwaway", text: "draft text" }, token: ADMIN });
@@ -592,7 +595,9 @@ check("package content hash mismatch rejected", r.status === 400);
 r = await call("/jobs", { body: { ...jobBase, retrieval_code: "redfox99", pkg: "nope v1" } });
 check("unknown package rejected", r.status === 404);
 r = await call("/jobs", { body: { ...jobBase, retrieval_code: "redfox99", pkg: "test-package v2", pkg_content_sha256: pkgHash2 } });
-check("job against a closed package rejected", r.status === 409);
+check("job via a closed package link resolves to the latest open version (2.13.0): duplicate of the v1 job",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === practiceJob &&
+  r.body.pkg === "test-package v1");
 r = await call("/jobs", { body: { ...jobBase, retrieval_code: "redfox99", transcript: "" } });
 check("empty transcript rejected", r.status === 400);
 r = await call("/jobs", { body: { ...jobBase, retrieval_code: "redfox99", audio_sha256: "xyz" } });
@@ -1088,11 +1093,12 @@ check("F3: job whose transcript hash does not match its transcript rejected",
     r.status === 200 && r.body.status === "ready" && !("binding" in r.body));
 }
 
-// ------------------------------------------------------- version resolution (2.8.0)
-// A job is created under the version its link hash resolves to.
-// There is no upgrade to a newer open version, and a link whose
-// version is closed fails creation even when a newer version is
-// open.
+// ------------------------------------------------------- version resolution (2.13.0)
+// A job is created under the newest OPEN version of the package
+// name its link verifies against (2.13.0, reversing the 2.8.0
+// rule). The link's own version and hash must still match each
+// other; a link whose version is closed creates under the
+// latest open version instead of failing, when one is open.
 const RP_TEXT_1 = PKG_TEXT + "\nReplacement package, version 1.\n";
 const RP_TEXT_2 = PKG_TEXT + "\nReplacement package, version 2.\n";
 const RP_TEXT_3 = PKG_TEXT + "\nReplacement package, version 3.\n";
@@ -1120,20 +1126,23 @@ await rpStatus("replace-package v2", { status: "trialled", trial: { completeness
 r = await rpStatus("replace-package v2", { status: "open" });
 check("replacement package v2 opens", r.status === 200 && r.body.status === "open");
 r = await call("/jobs", { body: { ...rpBase, retrieval_code: "rpthird003", audio_sha256: "2c".repeat(32) } });
-check("newer open version exists: job STAYS on the requested version (no upgrade, 2.8.0)",
-  r.status === 200 && r.body.pkg === "replace-package v1");
+check("newer open version exists: job is created under the latest open version (2.13.0)",
+  r.status === 200 && r.body.pkg === "replace-package v2");
 const rpJob = r.body.job_id;
-check("job row stored under the requested version",
-  db._tables.jobs.find((j) => j.job_id === rpJob).pkg === "replace-package v1");
+check("job row stored under the latest open version",
+  db._tables.jobs.find((j) => j.job_id === rpJob).pkg === "replace-package v2");
 r = await call("/grading/pending", { method: "GET", token: GRADING });
-check("pending list names the requested version",
-  r.body.some((j) => j.job_id === rpJob && j.pkg === "replace-package v1"));
+check("pending list names the latest open version",
+  r.body.some((j) => j.job_id === rpJob && j.pkg === "replace-package v2"));
 r = await call("/grading/claim", { token: GRADING, body: { job_id: rpJob } });
-check("claim returns the requested version's text and hash",
-  r.status === 200 && r.body.package.pkg === "replace-package v1" &&
-  r.body.package.text === RP_TEXT_1 && r.body.package.content_sha256 === rpHash1);
+check("claim returns the latest open version's text and hash",
+  r.status === 200 && r.body.package.pkg === "replace-package v2" &&
+  r.body.package.text === RP_TEXT_2 && r.body.package.content_sha256 === rpHash2);
 r = await call("/jobs/status", { body: { pkg: "replace-package v1", retrieval_code: "rpthird003" } });
-check("status lookup under the link finds the job",
+check("status lookup under the old link finds the job created under the latest version (2.13.0)",
+  r.status === 200 && r.body.status === "claimed");
+r = await call("/jobs/status", { body: { pkg: "replace-package v2", retrieval_code: "rpthird003" } });
+check("status lookup under the latest label also finds the job (2.13.0)",
   r.status === 200 && r.body.status === "claimed");
 r = await call("/jobs", { body: { ...rpBase, retrieval_code: "rpthird003", audio_sha256: "2d".repeat(32) } });
 check("same code under the link again rejected", r.status === 409);
@@ -1142,14 +1151,114 @@ check("wrong hash for the requested version rejected", r.status === 400);
 r = await rpStatus("replace-package v1", { status: "closed" });
 check("replacement package v1 closes", r.status === 200 && r.body.status === "closed");
 r = await call("/jobs", { body: { ...rpBase, retrieval_code: "rpfifth005", audio_sha256: "2e".repeat(32) } });
-check("requested version closed, newer open: creation fails naming the version closed (2.8.0)",
-  r.status === 409 && /closed/.test(r.body.error || "") &&
-  /replace-package v1/.test(r.body.error || ""));
+check("requested version closed, newer open: job is created under the latest open version (2.13.0)",
+  r.status === 200 && !r.body.duplicate && r.body.pkg === "replace-package v2");
 r = await call("/admin/packages", { body: { pkg_name: "replace-package", text: RP_TEXT_3 }, token: ADMIN });
 check("replacement package v3 created as draft", r.status === 200 && r.body.version === 3);
 r = await call("/jobs", { body: { ...rpBase, pkg: "replace-package v2", pkg_content_sha256: rpHash2, retrieval_code: "rpseventh7", audio_sha256: "3a".repeat(32) } });
 check("job sent under the open v2 link stays on v2",
   r.status === 200 && r.body.pkg === "replace-package v2");
+
+// ------------------------------------------------------- latest-open resolution (2.13.0)
+// A dedicated package whose versions carry DISTINCT homework
+// descriptions, so the answering version is visible in the
+// returned text as well as in the label and hash.
+function lpText(hw, marker) {
+  return [
+    "pkg: latest-package",
+    "",
+    "## Homework description",
+    hw,
+    "",
+    "## Lecture transcript portions",
+    "Lecture words " + marker + ".",
+    "",
+    "## Grading basis",
+    "Holistic completeness and accuracy, 0-5 each.",
+  ].join("\n");
+}
+const LP_TEXT_1 = lpText("Latest question, version 1.", "one");
+const LP_TEXT_2 = lpText("Latest question, version 2.", "two");
+const LP_TEXT_3 = lpText("Latest question, version 3.", "three");
+const lpHash1 = await sha256Hex(LP_TEXT_1);
+const lpHash2 = await sha256Hex(LP_TEXT_2);
+const lpHash3 = await sha256Hex(LP_TEXT_3);
+async function lpOpen(name, version, text) {
+  const c = await call("/admin/packages", { body: { pkg_name: name, text }, token: ADMIN });
+  await rpStatus(name + " v" + version, { status: "trialled", trial: { completeness: 5, accuracy: 5 } });
+  return rpStatus(name + " v" + version, { status: "open" });
+}
+r = await call("/admin/packages", { body: { pkg_name: "latest-package", text: LP_TEXT_1 }, token: ADMIN });
+check("latest: v1 created", r.status === 200 && r.body.version === 1);
+await rpStatus("latest-package v1", { status: "trialled", trial: { completeness: 5, accuracy: 5 } });
+r = await rpStatus("latest-package v1", { status: "open" });
+check("latest: v1 opens", r.status === 200 && r.body.status === "open");
+r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: lpHash1 } });
+check("latest: homework via the only open version returns its homework, label and hash",
+  r.status === 200 && r.body.pkg === "latest-package v1" &&
+  r.body.homework === "Latest question, version 1." && r.body.content_sha256 === lpHash1);
+r = await lpOpen("latest-package", 2, LP_TEXT_2);
+check("latest: v2 opens (v1 still open)", r.status === 200 && r.body.status === "open");
+r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: lpHash1 } });
+check("latest: homework via an open-but-superseded v1 link returns the latest open homework, label and hash",
+  r.status === 200 && r.body.pkg === "latest-package v2" &&
+  r.body.homework === "Latest question, version 2." && r.body.content_sha256 === lpHash2);
+r = await call("/package/homework", { body: { pkg: "latest-package v2", pkg_content_sha256: lpHash2 } });
+check("latest: homework via the v2 link returns the same latest homework",
+  r.status === 200 && r.body.pkg === "latest-package v2" &&
+  r.body.homework === "Latest question, version 2." && r.body.content_sha256 === lpHash2);
+r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: "f".repeat(64) } });
+check("latest: homework with a wrong hash is refused even though a newer open version exists (P3)",
+  r.status === 400);
+r = await call("/jobs", { body: { ...jobBase, pkg: "latest-package v1", pkg_content_sha256: "f".repeat(64), retrieval_code: "latestbad1", audio_sha256: "4a".repeat(32) } });
+check("latest: job creation with a wrong hash is refused even though a newer open version exists (P3)",
+  r.status === 400);
+r = await rpStatus("latest-package v1", { status: "closed" });
+check("latest: v1 closes", r.status === 200 && r.body.status === "closed");
+r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: lpHash1 } });
+check("latest: homework via the closed v1 link returns the latest open homework, label and hash",
+  r.status === 200 && r.body.pkg === "latest-package v2" &&
+  r.body.homework === "Latest question, version 2." && r.body.content_sha256 === lpHash2);
+r = await call("/jobs", { body: { ...jobBase, pkg: "latest-package v1", pkg_content_sha256: lpHash1, retrieval_code: "latest001", audio_sha256: "4b".repeat(32) } });
+check("latest: job creation via the closed v1 link is created under the latest open version",
+  r.status === 200 && !r.body.duplicate && r.body.pkg === "latest-package v2");
+const lpJob = r.body.job_id;
+check("latest: the created job row is stored under the latest open version",
+  db._tables.jobs.find((j) => j.job_id === lpJob).pkg === "latest-package v2");
+r = await call("/jobs/status", { body: { pkg: "latest-package v1", retrieval_code: "latest001" } });
+check("latest: status with the old (v1) label retrieves the job created under the latest version",
+  r.status === 200 && r.body.status === "queued");
+r = await call("/jobs/status", { body: { pkg: "latest-package v2", retrieval_code: "latest001" } });
+check("latest: status with the latest (v2) label also retrieves the job",
+  r.status === 200 && r.body.status === "queued");
+r = await call("/jobs/finalize", { body: { pkg: "latest-package v1", retrieval_code: "latest001" } });
+check("latest: finalize with the old (v1) label retrieves the job created under the latest version",
+  r.status === 200 && r.body.ok === true);
+r = await lpOpen("latest-package", 3, LP_TEXT_3);
+check("latest: v3 opens", r.status === 200 && r.body.status === "open");
+await rpStatus("latest-package v2", { status: "closed" });
+r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: lpHash1 } });
+check("latest: homework via the closed v1 link now returns v3, the newest open version",
+  r.status === 200 && r.body.pkg === "latest-package v3" &&
+  r.body.homework === "Latest question, version 3." && r.body.content_sha256 === lpHash3);
+r = await call("/jobs", { body: { ...jobBase, pkg: "latest-package v2", pkg_content_sha256: lpHash2, retrieval_code: "latest002", audio_sha256: "4c".repeat(32) } });
+check("latest: job creation via the closed v2 link is created under v3",
+  r.status === 200 && !r.body.duplicate && r.body.pkg === "latest-package v3");
+// No open version of the name: both endpoints fail closed (P4).
+const SEALED_TEXT = lpText("Sealed question.", "sealed");
+const sealedHash = await sha256Hex(SEALED_TEXT);
+r = await lpOpen("sealed-package", 1, SEALED_TEXT);
+check("latest: sealed package v1 opens", r.status === 200 && r.body.status === "open");
+r = await rpStatus("sealed-package v1", { status: "closed" });
+check("latest: sealed package v1 closes (no version of the name is open)",
+  r.status === 200 && r.body.status === "closed");
+r = await call("/package/homework", { body: { pkg: "sealed-package v1", pkg_content_sha256: sealedHash } });
+check("latest: homework with no open version is refused 409 (P4)",
+  r.status === 409 && /closed/.test(r.body.error || ""));
+r = await call("/jobs", { body: { ...jobBase, pkg: "sealed-package v1", pkg_content_sha256: sealedHash, retrieval_code: "sealed001", audio_sha256: "4d".repeat(32) } });
+check("latest: job creation with no open version is refused 409 naming the version closed (P4)",
+  r.status === 409 && /closed/.test(r.body.error || "") &&
+  /sealed-package v1/.test(r.body.error || ""));
 
 // ------------------------------------------------------- dedup (exact SHA only, 2.8.0)
 function fpBase64(items) {
@@ -1176,7 +1285,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.12.0", r.status === 200 && r.body.version === "2.12.0");
+check("health: version is 2.13.0", r.status === 200 && r.body.version === "2.13.0");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
@@ -1319,12 +1428,13 @@ await rpStatus("regrade-package v2", { status: "trialled", trial: { completeness
 r = await rpStatus("regrade-package v2", { status: "open" });
 check("regrade package v2 opens", r.status === 200 && r.body.status === "open");
 r = await call("/jobs", { body: { ...rgBase, retrieval_code: "regradeb2" } });
-check("same audio under the v1 link again is a status-only duplicate of the v1 job (no upgrade, 2.8.0)",
-  r.status === 200 && r.body.duplicate === true && r.body.job_id === regradeV1Job &&
-  !("result" in r.body));
+check("same audio under the v1 link again resolves to the latest open version: a NEW job under v2, not a duplicate of the v1 job (2.13.0)",
+  r.status === 200 && !r.body.duplicate && r.body.job_id !== regradeV1Job &&
+  r.body.pkg === "regrade-package v2");
+const regradeResolvedJob = r.body.job_id;
 r = await call("/jobs", { body: { ...rgBase, pkg: "regrade-package v2", pkg_content_sha256: rgHash2, retrieval_code: "regradeb2" } });
-check("same audio under the v2 link is a new job on v2 (re-grade under a new version)",
-  r.status === 200 && !r.body.duplicate && r.body.pkg === "regrade-package v2");
+check("same audio under the v2 link is a status-only duplicate of the job the v1 link created under v2 (2.13.0)",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === regradeResolvedJob);
 const regradeV2Job = r.body.job_id;
 await call("/grading/claim", { token: GRADING, body: { job_id: regradeV2Job } });
 r = await call("/grading/result", {
@@ -1340,6 +1450,10 @@ r = await call("/jobs/status", { body: { pkg: "regrade-package v1", retrieval_co
 check("regrade: status under the v1 link still returns the v1 grade",
   r.status === 200 && r.body.status === "ready" && r.body.result &&
   r.body.result.critique === "First version grade.");
+r = await call("/jobs/status", { body: { pkg: "regrade-package v1", retrieval_code: "regradeb2" } });
+check("regrade: status under the v1 label also retrieves the job created under v2 (cross-version retrieval, 2.13.0)",
+  r.status === 200 && r.body.status === "ready" && r.body.result &&
+  r.body.result.critique === "Second version grade.");
 r = await call("/jobs", { body: { ...rgBase, pkg: "regrade-package v2", pkg_content_sha256: rgHash2, retrieval_code: "regradec3" } });
 check("same audio under v2 again is a status-only duplicate of the v2 job",
   r.status === 200 && r.body.duplicate === true && r.body.job_id === regradeV2Job &&
@@ -2181,6 +2295,30 @@ check("2.11.0 binding: the same chain presented with a different transcript is r
   const unbound = { ...nbSolved.chain, nonces: nbSolved.chain.nonces.slice(0, CHUNK_HASHES.length) };
   r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110004", audio_sha256: "b212".repeat(16), run_id: "run-BIND", pow_chain: unbound }, e: envBind });
   check("2.11.0 binding: a chain without the binding nonce is refused", r.status === 400);
+}
+
+// --- Binding under latest-open resolution (2.13.0, P1): the
+// latest-package link names v1 (closed; v3 is the newest open
+// version — see the 2.13.0 section above). A chain bound to the
+// NAMED label is accepted, and so is a chain bound to the
+// RESOLVED label; both jobs are created under v3.
+{
+  const lbBase = { ...jobBase, pkg: "latest-package v1", pkg_content_sha256: lpHash1, transcript: LONG_A, transcript_sha256: LONG_A_SHA };
+  const namedAudio = "1b13".repeat(16);
+  const namedChain = solveChain(namedAudio, "run-LB1", CHUNK_HASHES, CHAIN_BITS, "latest-package v1", LONG_A_SHA);
+  r = await call("/jobs", { body: { ...lbBase, retrieval_code: "lb130001", audio_sha256: namedAudio, run_id: "run-LB1", pow_chain: namedChain.chain }, e: envBind });
+  check("2.13.0 chain: a chain bound to the NAMED label creates the job under the latest open version (P1)",
+    r.status === 200 && !r.body.duplicate && r.body.pkg === "latest-package v3");
+  const resolvedAudio = "2b13".repeat(16);
+  const resolvedChain = solveChain(resolvedAudio, "run-LB2", CHUNK_HASHES, CHAIN_BITS, "latest-package v3", LONG_A_SHA);
+  r = await call("/jobs", { body: { ...lbBase, retrieval_code: "lb130002", audio_sha256: resolvedAudio, run_id: "run-LB2", pow_chain: resolvedChain.chain }, e: envBind });
+  check("2.13.0 chain: a chain bound to the RESOLVED label creates the job under the latest open version (P1)",
+    r.status === 200 && !r.body.duplicate && r.body.pkg === "latest-package v3");
+  const otherAudio = "3b13".repeat(16);
+  const otherChain = solveChain(otherAudio, "run-LB3", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+  r = await call("/jobs", { body: { ...lbBase, retrieval_code: "lb130003", audio_sha256: otherAudio, run_id: "run-LB3", pow_chain: otherChain.chain }, e: envBind });
+  check("2.13.0 chain: a chain bound to a different package name is still refused",
+    r.status === 400);
 }
 
 // --- Duplicate resubmission: a valid fingerprint the stored

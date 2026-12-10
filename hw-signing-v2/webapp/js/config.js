@@ -18,12 +18,17 @@
 // POST /package/homework (Worker 2.12.0) — so the student can check
 // at the top of the page that this is the homework they recorded.
 // The lecture portions and the grading basis are never returned.
+// Since webapp 2.9.11 (Worker 2.13.0) the homework response also
+// names the newest open package version and its content hash,
+// and the page adopts them as its configuration (see
+// loadHomework in js/main.js), so a link naming an older version
+// displays, binds and submits under the latest version.
 
-// The one webapp version string (2.9.10). js/package.js derives
+// The one webapp version string (2.9.11). js/package.js derives
 // its package version from this constant; model and glossary
 // version strings live in package.js and are unchanged (they are
 // cache keys).
-export const VERSION = '2.9.10';
+export const VERSION = '2.9.11';
 
 // Google Chrome only (2.9.10), the same gate as the ClickRec /
 // ClickCut recording and editing app: a non-Chrome browser stops

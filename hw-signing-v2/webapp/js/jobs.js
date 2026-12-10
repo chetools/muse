@@ -439,19 +439,32 @@ export async function fetchWorkerInfo(workerBase, fetchFn) {
   return res.json();
 }
 
-// POST /package/homework {pkg, pkg_content_sha256} → {pkg, homework}
-// (Worker 2.12.0, webapp 2.9.9). Returns ONLY the package's Homework
-// description section, so the page can show the homework questions
-// at the top. Throws with the Worker's error message on failure
-// (unknown package, hash mismatch, closed package, or a package
-// with no homework section).
+// POST /package/homework {pkg, pkg_content_sha256} →
+// {pkg, homework, content_sha256} (Worker 2.12.0, webapp 2.9.9;
+// the content_sha256 field and the return shape since Worker
+// 2.13.0 / webapp 2.9.11). The homework is ONLY the package's
+// Homework description section, so the page can show the
+// homework questions at the top. Since 2.13.0 the answering
+// package is the newest open version of the named package, so
+// the returned pkg and content_sha256 may name a newer version
+// than the link's: the caller adopts them as its configuration
+// (see loadHomework in js/main.js). Returns an object
+// {homework, pkg, content_sha256}. Throws with the Worker's
+// error message on failure (unknown package, hash mismatch, no
+// open version, or a package with no homework section) — on a
+// throw nothing is returned, so no adoption happens on failure.
 export async function fetchHomework(workerBase, pkg, pkgContentSha256, fetchFn) {
   const { status, ok, data } = await postJson(workerBase, '/package/homework',
     { pkg, pkg_content_sha256: pkgContentSha256 }, fetchFn);
   if (!ok || !data || typeof data.homework !== 'string' || !data.homework) {
     throw new Error((data && data.error) || ('homework request failed (HTTP ' + status + ')'));
   }
-  return data.homework;
+  return {
+    homework: data.homework,
+    pkg: typeof data.pkg === 'string' && data.pkg ? data.pkg : pkg,
+    content_sha256: typeof data.content_sha256 === 'string' && data.content_sha256
+      ? data.content_sha256 : pkgContentSha256,
+  };
 }
 
 // POST /youtube-check {url} → {video_id, status, checked_at, token}.

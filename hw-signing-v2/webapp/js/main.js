@@ -2409,11 +2409,27 @@ if (chromeOk) setInterval(refreshJobs, 5000);
 // separated block, line breaks preserved. A failed load leaves
 // the section hidden and states the failure in its status line,
 // so a student is never shown the wrong homework in its place.
+// Latest-version adoption (2.9.11, Worker 2.13.0): the response
+// names the newest open package version and its content hash.
+// When they differ from the link's, the page adopts them as its
+// configuration (cfg.pkg / cfg.ph) and re-renders the
+// configuration line, so the display, the chain binding, the
+// submission payload and the stored job entry all name the
+// latest version. Adoption happens only on a successful load:
+// a failed load throws before this point and leaves cfg as the
+// link named it, and setup mode returns above without fetching
+// at all, so neither path adopts.
 async function loadHomework() {
   if (!cfg.worker || !cfg.pkg || !cfg.ph || cfg.setup) return;
   $('homeworkStatus').textContent = 'Loading the homework questions…';
   try {
-    const homework = await fetchHomework(cfg.worker, cfg.pkg, cfg.ph);
+    const result = await fetchHomework(cfg.worker, cfg.pkg, cfg.ph);
+    const homework = result.homework;
+    if (result.pkg && (result.pkg !== cfg.pkg || result.content_sha256 !== cfg.ph)) {
+      cfg.pkg = result.pkg;
+      if (result.content_sha256) cfg.ph = result.content_sha256;
+      renderConfig();
+    }
     const box = $('homeworkBox');
     box.textContent = '';
     for (const block of homework.split(/\n\s*\n/)) {
