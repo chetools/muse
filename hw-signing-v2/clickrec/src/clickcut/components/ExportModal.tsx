@@ -89,10 +89,16 @@ export function ExportModal({
   existingExportNames = [],
   folderDelivery,
 }: ExportModalProps) {
-  const workerRef = useRef<Worker | null>(null);
+  const preflightWorkerRef = useRef<Worker | null>(null);
+  const exportWorkerRef = useRef<Worker | null>(null);
+  const exportingRef = useRef(false);
+  const wasOpenRef = useRef(false);
+  const cancelForceRejectRef = useRef<(() => void) | null>(null);
+  const cancelFallbackTimerRef = useRef<number | null>(null);
   const hasFilePicker =
     typeof window !== 'undefined' &&
     typeof (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker === 'function';
+  const hasFolderDelivery = Boolean(folderDelivery);
 
   const initialBase = useMemo(
     () =>
@@ -108,13 +114,14 @@ export function ExportModal({
   const [baseName, setBaseName] = useState(initialBase);
   const [alsoExportMainOnly, setAlsoExportMainOnly] = useState(false);
   const [saveStrategy, setSaveStrategy] = useState<'picker' | 'opfs' | 'folder'>(
-    folderDelivery ? 'folder' : hasFilePicker ? 'picker' : 'opfs',
+    hasFolderDelivery ? 'folder' : hasFilePicker ? 'picker' : 'opfs',
   );
 
   const [preflightLoading, setPreflightLoading] = useState(false);
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
 
   const [exporting, setExporting] = useState(false);
+  const [activeExportNumber, setActiveExportNumber] = useState<number | null>(null);
   const [passLabel, setPassLabel] = useState<string | null>(null);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [completedItems, setCompletedItems] = useState<CompletedExportItem[]>([]);
@@ -168,30 +175,56 @@ export function ExportModal({
 
   const safeBase = sanitizeExportBaseName(baseName, initialBase);
   const exportNumber = nextExportNumber(existingExportNames, safeBase);
-  const previewHomeworkName = formatHomeworkExportName(safeBase, exportNumber);
-  const previewMainOnlyName = formatMainOnlyExportName(safeBase, exportNumber);
+  const displayedExportNumber = activeExportNumber ?? exportNumber;
+  const previewHomeworkName = formatHomeworkExportName(safeBase, displayedExportNumber);
+  const previewMainOnlyName = formatMainOnlyExportName(safeBase, displayedExportNumber);
 
-  // Run Pre-Flight check whenever Export modal opens
+  // Reset UI state strictly on modal open/close transitions so parent re-renders
+  // (e.g. refreshing existingExportNames during export) never interrupt an active run.
   useEffect(() => {
-    if (!open) return;
-    setCompletedItems([]);
-    setSavedFolderNames([]);
-    setErrorMsg(null);
-    setProgress(null);
-    setPassLabel(null);
-    setBaseName(initialBase);
-    if (folderDelivery) setSaveStrategy('folder');
+    if (open && !wasOpenRef.current) {
+      setCompletedItems([]);
+      setSavedFolderNames([]);
+      setErrorMsg(null);
+      setProgress(null);
+      setPassLabel(null);
+      setActiveExportNumber(null);
+      setBaseName(initialBase);
+      setSaveStrategy(
+        hasFolderDelivery ? 'folder' : hasFilePicker ? 'picker' : 'opfs',
+      );
+    } else if (!open && wasOpenRef.current) {
+      if (cancelFallbackTimerRef.current !== null) {
+        window.clearTimeout(cancelFallbackTimerRef.current);
+        cancelFallbackTimerRef.current = null;
+      }
+      preflightWorkerRef.current?.terminate();
+      preflightWorkerRef.current = null;
+      exportWorkerRef.current?.terminate();
+      exportWorkerRef.current = null;
+      exportingRef.current = false;
+      setExporting(false);
+      setActiveExportNumber(null);
+    }
+    wasOpenRef.current = open;
+  }, [open, initialBase, hasFolderDelivery, hasFilePicker]);
+
+  // Run Pre-Flight check on a dedicated worker whenever modal opens or takes change while idle
+  useEffect(() => {
+    if (!open || exportingRef.current) return;
 
     const readyTakes = takes.filter((t) => t.scanStatus === 'ready');
     if (readyTakes.length === 0) {
       setPreflight(null);
+      setPreflightLoading(false);
       return;
     }
 
+    preflightWorkerRef.current?.terminate();
     const worker = new Worker(new URL('../workers/export.worker.ts', import.meta.url), {
       type: 'module',
     });
-    workerRef.current = worker;
+    preflightWorkerRef.current = worker;
 
     const reqId = crypto.randomUUID();
     setPreflightLoading(true);
@@ -206,7 +239,11 @@ export function ExportModal({
         }
       }
     };
+    const onError = () => {
+      setPreflightLoading(false);
+    };
     worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
     worker.postMessage({
       type: 'PREFLIGHT',
       requestId: reqId,
@@ -222,10 +259,27 @@ export function ExportModal({
 
     return () => {
       worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
       worker.terminate();
-      workerRef.current = null;
+      if (preflightWorkerRef.current === worker) {
+        preflightWorkerRef.current = null;
+      }
     };
-  }, [open, takes, initialBase, folderDelivery]);
+  }, [open, takes]);
+
+  // Ensure both workers are terminated on component unmount
+  useEffect(() => {
+    return () => {
+      if (cancelFallbackTimerRef.current !== null) {
+        window.clearTimeout(cancelFallbackTimerRef.current);
+        cancelFallbackTimerRef.current = null;
+      }
+      preflightWorkerRef.current?.terminate();
+      preflightWorkerRef.current = null;
+      exportWorkerRef.current?.terminate();
+      exportWorkerRef.current = null;
+    };
+  }, []);
 
   const buildJobsForVariant = (variant: 'homework' | 'main_only'): ExportTakeJob[] => {
     return takes
@@ -276,20 +330,43 @@ export function ExportModal({
   ): Promise<ExportResult> => {
     const reqId = crypto.randomUUID();
     return new Promise<ExportResult>((resolve, reject) => {
+      const cleanup = () => {
+        worker.removeEventListener('message', onMsg);
+        worker.removeEventListener('error', onErr);
+        worker.removeEventListener('messageerror', onMsgErr);
+        if (cancelForceRejectRef.current === forceCancel) {
+          cancelForceRejectRef.current = null;
+        }
+      };
+      const forceCancel = () => {
+        cleanup();
+        reject(new Error('Export canceled by user.'));
+      };
       const onMsg = (e: MessageEvent<ExportWorkerResponse>) => {
         const msg = e.data;
         if (msg.requestId !== reqId) return;
         if (msg.type === 'EXPORT_PROGRESS') {
           setProgress(msg.progress);
         } else if (msg.type === 'EXPORT_COMPLETE') {
-          worker.removeEventListener('message', onMsg);
+          cleanup();
           resolve(msg.result);
         } else if (msg.type === 'EXPORT_ERROR') {
-          worker.removeEventListener('message', onMsg);
+          cleanup();
           reject(new Error(msg.error));
         }
       };
+      const onErr = (err: ErrorEvent) => {
+        cleanup();
+        reject(new Error(err.message || 'Export worker failed unexpectedly.'));
+      };
+      const onMsgErr = () => {
+        cleanup();
+        reject(new Error('Export worker could not serialize its message payload.'));
+      };
+      cancelForceRejectRef.current = forceCancel;
       worker.addEventListener('message', onMsg);
+      worker.addEventListener('error', onErr);
+      worker.addEventListener('messageerror', onMsgErr);
       worker.postMessage({
         type: 'RUN_EXPORT',
         requestId: reqId,
@@ -318,7 +395,7 @@ export function ExportModal({
   };
 
   const handleStartExport = async () => {
-    if (keptTakes.length === 0 || exporting) return;
+    if (keptTakes.length === 0 || exportingRef.current) return;
 
     setErrorMsg(null);
     setCompletedItems([]);
@@ -330,35 +407,7 @@ export function ExportModal({
     let hwHandle: FileSystemFileHandle | undefined;
     let mainHandle: FileSystemFileHandle | undefined;
 
-    if (saveStrategy === 'folder' && folderDelivery) {
-      try {
-        if (folderDelivery.onPrepareDualFiles) {
-          const prepped = await folderDelivery.onPrepareDualFiles(safeBase, wantMainOnly);
-          hwHandle = prepped.homework.handle;
-          hwName = prepped.homework.filename;
-          if (wantMainOnly && prepped.mainOnly) {
-            mainHandle = prepped.mainOnly.handle;
-            mainName = prepped.mainOnly.filename;
-          }
-        } else if (folderDelivery.onPrepareFile) {
-          const p1 = await folderDelivery.onPrepareFile(hwName);
-          hwHandle = p1.handle;
-          hwName = p1.filename;
-          if (wantMainOnly) {
-            const p2 = await folderDelivery.onPrepareFile(mainName);
-            mainHandle = p2.handle;
-            mainName = p2.filename;
-          }
-        }
-      } catch (err) {
-        setErrorMsg(
-          `Could not create the export file in your homework folder: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
-        return;
-      }
-    } else if (saveStrategy === 'picker' && hasFilePicker) {
+    if (saveStrategy === 'picker' && hasFilePicker) {
       try {
         const showPicker = (
           window as unknown as {
@@ -390,19 +439,16 @@ export function ExportModal({
       }
     }
 
-    if (!workerRef.current) {
-      workerRef.current = new Worker(
-        new URL('../workers/export.worker.ts', import.meta.url),
-        { type: 'module' },
-      );
-    }
-    const worker = workerRef.current;
-
+    exportingRef.current = true;
     setExporting(true);
+    setActiveExportNumber(exportNumber);
     setProgress({
       phase: 'preflight',
       progress: 0.01,
-      detail: 'Starting export pipeline…',
+      detail:
+        saveStrategy === 'folder' && folderDelivery
+          ? 'Preparing export files…'
+          : 'Starting export pipeline…',
       copiedFrames: 0,
       reencodedFrames: 0,
     });
@@ -411,6 +457,35 @@ export function ExportModal({
     const folderNames: string[] = [];
 
     try {
+      if (saveStrategy === 'folder' && folderDelivery) {
+        if (folderDelivery.onPrepareDualFiles) {
+          const prepped = await folderDelivery.onPrepareDualFiles(safeBase, wantMainOnly);
+          setActiveExportNumber(prepped.exportNumber);
+          hwHandle = prepped.homework.handle;
+          hwName = prepped.homework.filename;
+          if (wantMainOnly && prepped.mainOnly) {
+            mainHandle = prepped.mainOnly.handle;
+            mainName = prepped.mainOnly.filename;
+          }
+        } else if (folderDelivery.onPrepareFile) {
+          const p1 = await folderDelivery.onPrepareFile(hwName);
+          hwHandle = p1.handle;
+          hwName = p1.filename;
+          if (wantMainOnly) {
+            const p2 = await folderDelivery.onPrepareFile(mainName);
+            mainHandle = p2.handle;
+            mainName = p2.filename;
+          }
+        }
+      }
+
+      exportWorkerRef.current?.terminate();
+      const worker = new Worker(
+        new URL('../workers/export.worker.ts', import.meta.url),
+        { type: 'module' },
+      );
+      exportWorkerRef.current = worker;
+
       setPassLabel(
         wantMainOnly
           ? 'Exporting 1 of 2: Homework Submission (with PiP)…'
@@ -455,13 +530,37 @@ export function ExportModal({
       }
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
+      if (cancelFallbackTimerRef.current !== null) {
+        window.clearTimeout(cancelFallbackTimerRef.current);
+        cancelFallbackTimerRef.current = null;
+      }
+      exportWorkerRef.current?.terminate();
+      exportWorkerRef.current = null;
+      exportingRef.current = false;
       setExporting(false);
       setPassLabel(null);
+      setActiveExportNumber(null);
     }
   };
 
   const handleCancelExport = () => {
-    workerRef.current?.postMessage({ type: 'CANCEL_EXPORT' } satisfies ExportWorkerRequest);
+    const worker = exportWorkerRef.current;
+    if (!worker) {
+      cancelForceRejectRef.current?.();
+      return;
+    }
+    worker.postMessage({ type: 'CANCEL_EXPORT' } satisfies ExportWorkerRequest);
+    if (cancelFallbackTimerRef.current !== null) {
+      window.clearTimeout(cancelFallbackTimerRef.current);
+    }
+    cancelFallbackTimerRef.current = window.setTimeout(() => {
+      cancelFallbackTimerRef.current = null;
+      if (exportWorkerRef.current === worker) {
+        worker.terminate();
+        exportWorkerRef.current = null;
+        cancelForceRejectRef.current?.();
+      }
+    }, 1500);
   };
 
   const handleDownloadItem = async (item: CompletedExportItem) => {
@@ -593,7 +692,7 @@ export function ExportModal({
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="font-semibold text-[#eef2f6]">Export versions</span>
             <span className="text-[11px] text-[#9aa7b8]">
-              Both filenames lock to export #{exportNumber}
+              Both filenames lock to export #{displayedExportNumber}
             </span>
           </div>
 
