@@ -1,6 +1,6 @@
 # Canvas Classic Quizzes: Math & Diagram Authoring Reference
 
-Why do equations and diagrams break when pushed to Canvas Classic Quizzes via API? Every failure traces back to one of **five concrete traps**. Follow this guide to avoid all five.
+Why do equations and diagrams break when pushed to Canvas Classic Quizzes via API? Every failure traces back to one of **six concrete traps**. Follow this guide to avoid all six.
 
 ---
 
@@ -130,13 +130,38 @@ choices:
 ```
 
 ### Example C: Local PNG Image in Stem or Choice
-Place the PNG in `quizzes/images/` and reference it relative to the YAML file:
+An image file makes the quiz a `.zip` bundle (see Trap 6 below). Place the PNG under `assets/` in the bundle and reference it by its bundle-relative path:
 ```yaml
 stem: |-
   Use the distillation column schematic below to identify the pinch point.
-image: images/mccabe_thiele.png
+image: assets/mccabe_thiele.png
 diagram_alt: "McCabe-Thiele diagram with operating lines and equilibrium curve"
 ```
+
+---
+
+## Trap 6: External Files Referenced From a Bare YAML (Canvas Exam Gate v1.2)
+
+A bare `.yaml` carries no files with it. Any reference to an external file — an image, an audio or video clip, a PDF or CSV reference sheet — resolves at import time against the gate's own folders, not against the folder the YAML was authored in, and validation fails with "Referenced image not found" (and likewise for the other media fields). The fix is packaging, not path repair:
+
+1. **One or more external references → deliver a `.zip` bundle** named `<quiz_slug>.zip` containing exactly `quiz.yaml` at the root and every asset directly under `assets/`:
+   ```text
+   <quiz_slug>.zip
+   ├── quiz.yaml
+   └── assets/
+       ├── diagram_1.png
+       ├── clip.mp3
+       └── steam_table.pdf
+   ```
+2. **Reference each asset in the YAML as `assets/<filename>`** through the field for its kind: `image:` (PNG, JPG, WebP, SVG), `audio:` (MP3, WAV, M4A), `video:` (MP4, WebM), `file:` (PDF, CSV reference sheets and data tables). The fields sit on the question object, or inside a choice object for a per-choice asset. Never use an absolute path, a `../` path, a bare `images/...` path, or a URL.
+3. **Zero external references → deliver the single `.yaml`.** Inline `diagram_svg` blocks travel inside the YAML, so a quiz whose diagrams are all inline SVG is self-contained and needs no bundle. Prefer inline SVG for authored diagrams when no other asset forces a bundle; use an `image:` file for photographs, screenshots, and diagrams that already exist as files.
+4. **Verify the bundle before delivery.** List the `.zip` contents and check: `quiz.yaml` at the root; every `image:` / `audio:` / `video:` / `file:` value in the YAML names a file present under `assets/` with identical spelling and case; no asset in the bundle is unreferenced; each asset opens as the format its extension claims (check the file header, not just the name); every image and video carries a `diagram_alt:` description.
+
+### Multimedia authoring notes
+- **Images (PNG, JPG, WebP, SVG files):** the same legibility rules as inline SVG — light background, high contrast, labels that do not overlap. A photographic image needs no white rectangle, but its `diagram_alt:` must state what the question asks the student to read from it.
+- **Audio (MP3, WAV, M4A):** the clip is part of the question's evidence. State in the stem what to listen for, keep the clip to the passage the question depends on, and never make a question depend on audio quality the format cannot carry (a WAV for a sound-discrimination question, a compressed format only for speech).
+- **Video (MP4, WebM):** state in the stem what to watch for and, where the moment matters, the time in the clip at which it occurs. Pair with `diagram_alt:` describing the clip's content and the relevant moment.
+- **Reference sheets and tables (PDF, CSV):** name the sheet in the stem (e.g., "the steam table in the attached PDF"), and state which table or column of it the question uses, so the student is not searching the whole file. A value a question depends on must be present in the sheet as delivered — verify it in the bundled file, not in a fuller source the student will not see.
 
 ## SVG Authoring Checklist (For Crisp 2× PNG Rasterization)
 1. Always include `xmlns="http://www.w3.org/2000/svg"`, `viewBox="0 0 W H"`, `width="W"`, `height="H"`.
