@@ -203,4 +203,49 @@ describe('RecorderEngine pause/resume', () => {
     expect(onRecorderError).toHaveBeenCalledTimes(1);
     await expect(engine.stopRecording()).rejects.toThrow('Encoder failure');
   });
+
+  it('omits audioBitsPerSecond for video-only streams and includes it when audio tracks exist', async () => {
+    const capturedOptions: Array<MediaRecorderOptions | undefined> = [];
+    class OptionSpyMediaRecorder extends EventTarget {
+      static isTypeSupported = vi.fn(() => true);
+      state: RecordingState = 'inactive';
+      mimeType: string;
+      ondataavailable: ((ev: BlobEvent) => void) | null = null;
+      onerror: ((ev: Event) => void) | null = null;
+      onstop: (() => void) | null = null;
+      constructor(_stream: MediaStream, options?: MediaRecorderOptions) {
+        super();
+        capturedOptions.push(options);
+        this.mimeType = options?.mimeType ?? 'video/webm';
+      }
+      start(): void {
+        this.state = 'recording';
+      }
+      stop(): void {
+        this.state = 'inactive';
+        this.onstop?.();
+        this.dispatchEvent(new Event('stop'));
+      }
+    }
+    vi.stubGlobal('MediaRecorder', OptionSpyMediaRecorder);
+    const { sink } = makeSink();
+    const engine = new RecorderEngine();
+
+    const videoOnlyStream = {
+      getVideoTracks: () => [{} as MediaStreamTrack],
+      getAudioTracks: () => [],
+    } as unknown as MediaStream;
+    await engine.startRecording(videoOnlyStream, 'clean.partial.webm', sink);
+    expect(capturedOptions[0]?.audioBitsPerSecond).toBeUndefined();
+    expect(capturedOptions[0]?.videoBitsPerSecond).toBe(6_000_000);
+    await engine.stopRecording();
+
+    const audioVideoStream = {
+      getVideoTracks: () => [{} as MediaStreamTrack],
+      getAudioTracks: () => [{} as MediaStreamTrack],
+    } as unknown as MediaStream;
+    await engine.startRecording(audioVideoStream, 'pip.partial.webm', sink);
+    expect(capturedOptions[1]?.audioBitsPerSecond).toBe(128_000);
+    await engine.stopRecording();
+  });
 });

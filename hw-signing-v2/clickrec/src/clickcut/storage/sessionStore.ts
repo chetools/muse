@@ -32,6 +32,21 @@ export function serializeProjectSession(state: ProjectState): SerializedProjectS
       selectedAudioTrackIndex: t.selectedAudioTrackIndex,
       markers: t.markers,
       segments: t.segments,
+      ...(t.kind === 'image'
+        ? {
+            kind: 'image' as const,
+            duration: t.duration,
+            imageFilename: t.imageFilename ?? t.filename,
+            imageTransform: t.imageTransform,
+            naturalWidth: t.naturalWidth,
+            naturalHeight: t.naturalHeight,
+          }
+        : {}),
+      ...(t.overlays && t.overlays.length > 0
+        ? {
+            overlays: t.overlays.map(({ imageFile: _ignored, ...rest }) => rest),
+          }
+        : {}),
     })),
   };
 }

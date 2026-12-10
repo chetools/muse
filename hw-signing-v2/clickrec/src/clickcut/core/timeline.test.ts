@@ -222,5 +222,15 @@ describe('checkStreamCompatibility', () => {
     expect(report.smartCutCompatible).toBe(false);
     expect(report.mismatchedTakeIds).toContain('bad');
     expect(report.reasons.length).toBeGreaterThanOrEqual(2);
+
+    const slide = makeTake({
+      id: 'slide-1',
+      filename: 'slide.png',
+      kind: 'image',
+      duration: 5,
+      streamInfo: { ...t1.streamInfo, videoCodec: '', width: 0, height: 0 },
+    });
+    expect(checkStreamCompatibility([t1, slide]).smartCutCompatible).toBe(true);
+    expect(checkStreamCompatibility([slide]).smartCutCompatible).toBe(true);
   });
 });

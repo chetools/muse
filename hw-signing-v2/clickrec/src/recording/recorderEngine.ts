@@ -242,10 +242,16 @@ export class RecorderEngine {
     try {
       const mime = options.mime ?? negotiateRecorderMime();
       const videoBitsPerSecond = resolveVideoBitrate(stream, options.resolution);
-      const recorderOptions: MediaRecorderOptions = {
-        videoBitsPerSecond,
-        audioBitsPerSecond: AUDIO_BITRATE_BPS,
-      };
+      const isVideoOnlyStream =
+        typeof stream.getAudioTracks === 'function' && stream.getAudioTracks().length === 0;
+      const recorderOptions: MediaRecorderOptions = isVideoOnlyStream
+        ? {
+            videoBitsPerSecond,
+          }
+        : {
+            videoBitsPerSecond,
+            audioBitsPerSecond: AUDIO_BITRATE_BPS,
+          };
 
       if (mime.mimeType) {
         recorderOptions.mimeType = mime.mimeType;

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createImageSlideTake,
   createInitialStoreState,
   createPendingTake,
   projectStoreReducer,
 } from './projectReducer';
+import { DEFAULT_IMAGE_TRANSFORM } from '../types/images';
 import { SerializedProjectSession, StreamInfo } from '../types/project';
 import { computeKeptIntervals } from './timeline';
 
@@ -150,5 +152,192 @@ describe('projectStoreReducer', () => {
     // [0, 4.5] and [4.5, 10].
     expect(store.present.takes[0].segments).toHaveLength(2);
     expect(store.present.takes[0].segments.map((s) => s.excluded)).toEqual([false, false]);
+  });
+
+  it('adds standalone image slides, adjusts duration/transform, manages take overlays, and restores them from session', () => {
+    let store = createInitialStoreState();
+    const vid = new File(['v'], 'take-1.mp4', { type: 'video/mp4' });
+    const t = createPendingTake(vid, store.present.settings, 'take-1');
+    store = projectStoreReducer(store, { type: 'ADD_TAKES', takes: [t] });
+    store = projectStoreReducer(store, {
+      type: 'COMPLETE_TAKE_SCAN',
+      takeId: 'take-1',
+      duration: 20,
+      streamInfo: mockStream(),
+      waveformPeaks: new Float32Array(800),
+    });
+
+    const imgFile = new File(['png'], 'diagram.png', { type: 'image/png' });
+    const slide = createImageSlideTake(imgFile, 'diagram.png', 1600, 900, 5, 'slide-1');
+    store = projectStoreReducer(store, { type: 'ADD_IMAGE_SLIDES', slides: [slide] });
+    expect(store.present.sortMode).toBe('manual');
+    expect(store.present.takes.map((x) => x.id)).toEqual(['take-1', 'slide-1']);
+    expect(store.present.activeTakeId).toBe('slide-1');
+
+    store = projectStoreReducer(store, {
+      type: 'UPDATE_SLIDE_DURATION',
+      takeId: 'slide-1',
+      durationSec: 8.5,
+    });
+    expect(store.present.takes[1].duration).toBe(8.5);
+    expect(store.present.takes[1].segments[0].end).toBe(8.5);
+
+    const ovFile = new File(['png2'], 'eq.png', { type: 'image/png' });
+    store = projectStoreReducer(store, {
+      type: 'ADD_TAKE_OVERLAY',
+      takeId: 'take-1',
+      overlay: {
+        id: 'ov-1',
+        imageFilename: 'eq.png',
+        imageFile: ovFile,
+        startSec: 2,
+        endSec: 7,
+        naturalWidth: 800,
+        naturalHeight: 600,
+        transform: DEFAULT_IMAGE_TRANSFORM(800, 600),
+      },
+    });
+    expect(store.present.selectedOverlayId).toBe('ov-1');
+    expect(store.present.takes[0].overlays).toHaveLength(1);
+
+    // Rehydrate from serialized session
+    const session: SerializedProjectSession = {
+      version: 1,
+      savedAt: Date.now(),
+      sortMode: 'manual',
+      trimApplied: false,
+      settings: store.present.settings,
+      takes: [
+        {
+          filename: 'diagram.png',
+          fileSize: imgFile.size,
+          selectedAudioTrackIndex: 0,
+          markers: [],
+          segments: store.present.takes[1].segments,
+          kind: 'image',
+          duration: 8.5,
+          imageFilename: 'diagram.png',
+          imageTransform: store.present.takes[1].imageTransform,
+          naturalWidth: 1600,
+          naturalHeight: 900,
+        },
+        {
+          filename: 'take-1.mp4',
+          fileSize: vid.size,
+          selectedAudioTrackIndex: 0,
+          markers: [],
+          segments: store.present.takes[0].segments,
+          overlays: [
+            {
+              id: 'ov-1',
+              imageFilename: 'eq.png',
+              startSec: 2,
+              endSec: 7,
+              naturalWidth: 800,
+              naturalHeight: 600,
+              transform: DEFAULT_IMAGE_TRANSFORM(800, 600),
+            },
+          ],
+        },
+      ],
+    };
+
+    let fresh = createInitialStoreState();
+    fresh = projectStoreReducer(fresh, {
+      type: 'ADD_TAKES',
+      takes: [createPendingTake(vid, fresh.present.settings, 'take-1')],
+    });
+    fresh = projectStoreReducer(fresh, {
+      type: 'COMPLETE_TAKE_SCAN',
+      takeId: 'take-1',
+      duration: 20,
+      streamInfo: mockStream(),
+      waveformPeaks: new Float32Array(800),
+    });
+    const imageMap = new Map<string, File>([
+      ['diagram.png', imgFile],
+      ['eq.png', ovFile],
+    ]);
+    fresh = projectStoreReducer(fresh, {
+      type: 'RESTORE_SESSION_METADATA',
+      session,
+      imageFiles: imageMap,
+    });
+    expect(fresh.present.takes.map((x) => x.filename)).toEqual(['diagram.png', 'take-1.mp4']);
+    expect(fresh.present.takes[0].kind).toBe('image');
+    expect(fresh.present.takes[0].duration).toBe(8.5);
+    expect(fresh.present.takes[1].overlays?.[0].imageFile).toBe(ovFile);
+  });
+
+  it('applies SYNC_TAKE_HOST_METADATA and HYDRATE_IMAGE_FILES without adding undo history', () => {
+    let store = createInitialStoreState();
+    const vid = new File(['v'], 'take-1.mp4', { type: 'video/mp4' });
+    const cleanFile = new File(['c'], 'take-1.mp4', { type: 'video/mp4' });
+    const take = createPendingTake(vid, store.present.settings, 'take-1');
+    store = projectStoreReducer(store, { type: 'ADD_TAKES', takes: [take] });
+    store = projectStoreReducer(store, {
+      type: 'COMPLETE_TAKE_SCAN',
+      takeId: 'take-1',
+      duration: 12,
+      streamInfo: mockStream(),
+      waveformPeaks: new Float32Array(100),
+    });
+
+    const pastBeforeSync = store.past.length;
+    store = projectStoreReducer(store, {
+      type: 'SYNC_TAKE_HOST_METADATA',
+      updates: [
+        {
+          takeId: 'take-1',
+          cleanMainFile: cleanFile,
+          cleanMainStatus: 'closed',
+          pipHistory: [
+            {
+              timeSec: 0,
+              preset: 'bottom-right',
+              freeformRect: { x: 0.72, y: 0.7, w: 0.25, h: 0.25 },
+              swapped: false,
+              hasSecondary: true,
+            },
+          ],
+        },
+      ],
+    });
+    expect(store.past.length).toBe(pastBeforeSync);
+    expect(store.present.takes[0].cleanMainStatus).toBe('closed');
+    expect(store.present.takes[0].cleanMainFile).toBe(cleanFile);
+    expect(store.present.takes[0].pipHistory).toHaveLength(1);
+
+    const lateImg = new File(['png'], 'late-slide.png', { type: 'image/png' });
+    const pastBeforeHydrate = store.past.length;
+    store = projectStoreReducer(store, {
+      type: 'HYDRATE_IMAGE_FILES',
+      imageFiles: new Map([['late-slide.png', lateImg]]),
+      session: {
+        version: 1,
+        savedAt: Date.now(),
+        sortMode: 'manual',
+        trimApplied: false,
+        settings: store.present.settings,
+        takes: [
+          {
+            filename: 'late-slide.png',
+            fileSize: lateImg.size,
+            selectedAudioTrackIndex: 0,
+            markers: [],
+            segments: [],
+            kind: 'image',
+            duration: 6,
+            imageFilename: 'late-slide.png',
+            naturalWidth: 1280,
+            naturalHeight: 720,
+          },
+        ],
+      },
+    });
+    expect(store.past.length).toBe(pastBeforeHydrate);
+    expect(store.present.takes.some((t) => t.kind === 'image' && t.file === lateImg)).toBe(
+      true,
+    );
   });
 });

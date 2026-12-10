@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Film,
+  Image as ImageIcon,
   Pause,
   Play,
   SkipBack,
@@ -18,13 +19,17 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { findOverlayAtTime } from '../core/imageOverlays';
+import { resolvePipSnapshotAtTime } from '../core/imageRender';
 import {
   computeKeptIntervals,
   formatTimecode,
   MasterTimeline,
   takeTimeToMasterTime,
 } from '../core/timeline';
+import { DEFAULT_IMAGE_TRANSFORM, type ImageTransform } from '../types/images';
 import { ProjectSettings, Take } from '../types/project';
+import { ImageEditorToolbar, ImageTransformOverlay } from '../components/ImageTransformOverlay';
 import { WebCodecsPreviewBackend } from './WebCodecsPreviewBackend';
 
 export type PreviewScope = 'sequence' | 'take';
@@ -45,8 +50,24 @@ interface PreviewStageProps {
   masterTimeline: MasterTimeline;
   currentTime: number;
   active?: boolean;
+  selectedOverlayId?: string | null;
   onTimeUpdate: (timeSec: number) => void;
   onSelectTake: (takeId: string) => void;
+  onSelectOverlay?: (overlayId: string | null) => void;
+  onUpdateSlideDuration?: (takeId: string, durationSec: number) => void;
+  onUpdateSlideTransform?: (takeId: string, transform: ImageTransform) => void;
+  onRemoveSlide?: (takeId: string) => void;
+  onUpdateOverlay?: (
+    takeId: string,
+    overlayId: string,
+    patch: {
+      startSec?: number;
+      endSec?: number;
+      clampMode?: 'move' | 'resize-start' | 'resize-end';
+      transform?: ImageTransform;
+    },
+  ) => void;
+  onDeleteOverlay?: (takeId: string, overlayId: string) => void;
 }
 
 export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
@@ -59,8 +80,15 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       masterTimeline,
       currentTime,
       active = true,
+      selectedOverlayId = null,
       onTimeUpdate,
       onSelectTake,
+      onSelectOverlay: _onSelectOverlay,
+      onUpdateSlideDuration,
+      onUpdateSlideTransform,
+      onRemoveSlide,
+      onUpdateOverlay,
+      onDeleteOverlay,
     },
     ref,
   ) {
@@ -71,6 +99,8 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
     const pendingAutoPlayRef = useRef(false);
     const pendingSeekRef = useRef<number | null>(null);
     const mkvRejectedNativeRef = useRef(false);
+    const slideElapsedRef = useRef(0);
+    const slideLastTickRef = useRef(0);
 
     const [isPlaying, setIsPlaying] = useState(false);
     const [playbackRate, setPlaybackRate] = useState(1);
@@ -79,6 +109,39 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
     const [scope, setScope] = useState<PreviewScope>('sequence');
     const [usingWebCodecsFallback, setUsingWebCodecsFallback] = useState(false);
     const [playbackError, setPlaybackError] = useState<string | null>(null);
+    const [cropMode, setCropMode] = useState(false);
+
+    const isImageSlide = activeTake?.kind === 'image';
+
+    const overlayAtPlayhead = useMemo(() => {
+      if (!activeTake || isImageSlide) return null;
+      return findOverlayAtTime(activeTake.overlays, currentTime);
+    }, [activeTake, isImageSlide, currentTime]);
+
+    const selectedOverlay = useMemo(() => {
+      if (!activeTake || isImageSlide || !selectedOverlayId) return null;
+      return (activeTake.overlays ?? []).find((o) => o.id === selectedOverlayId) ?? null;
+    }, [activeTake, isImageSlide, selectedOverlayId]);
+
+    const toolbarOverlay = overlayAtPlayhead ?? selectedOverlay;
+    const activeOverlayKey = toolbarOverlay?.id ?? null;
+
+    useEffect(() => {
+      setCropMode(false);
+    }, [activeTake?.id, activeOverlayKey]);
+
+    useEffect(() => {
+      if (!cropMode) return;
+      const onKey = (ev: KeyboardEvent) => {
+        if (ev.key === 'Escape' || ev.key === 'Enter') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          setCropMode(false);
+        }
+      };
+      window.addEventListener('keydown', onKey, true);
+      return () => window.removeEventListener('keydown', onKey, true);
+    }, [cropMode]);
 
     const keptIntervals = useMemo(() => {
       if (!activeTake) return [];
@@ -98,17 +161,27 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
     }, [activeTake, currentTime]);
 
     const getEngineTime = useCallback((): number => {
+      if (isImageSlide) {
+        return slideElapsedRef.current;
+      }
       if (usingWebCodecsFallback && backendRef.current) {
         return backendRef.current.time;
       }
       return videoRef.current?.currentTime ?? currentTime;
-    }, [usingWebCodecsFallback, currentTime]);
+    }, [isImageSlide, usingWebCodecsFallback, currentTime]);
 
     const seekEngine = useCallback(
       (targetSec: number) => {
         if (!activeTake) return;
         const clamped = Math.max(0, Math.min(activeTake.duration || 999999, targetSec));
         onTimeUpdate(clamped);
+        if (isImageSlide) {
+          slideElapsedRef.current = clamped;
+          if (isPlaying) {
+            slideLastTickRef.current = performance.now();
+          }
+          return;
+        }
         if (usingWebCodecsFallback && backendRef.current) {
           void backendRef.current.seek(clamped);
         } else if (videoRef.current) {
@@ -119,18 +192,22 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
           }
         }
       },
-      [activeTake, onTimeUpdate, usingWebCodecsFallback],
+      [activeTake, isImageSlide, isPlaying, onTimeUpdate, usingWebCodecsFallback],
     );
 
     const pauseEngine = useCallback(() => {
       pendingAutoPlayRef.current = false;
+      slideLastTickRef.current = 0;
       setIsPlaying(false);
+      if (isImageSlide) {
+        return;
+      }
       if (usingWebCodecsFallback && backendRef.current) {
         backendRef.current.pause();
       } else if (videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause();
       }
-    }, [usingWebCodecsFallback]);
+    }, [isImageSlide, usingWebCodecsFallback]);
 
     useEffect(() => {
       if (!active) {
@@ -157,6 +234,17 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
           }
         }
 
+        if (isImageSlide) {
+          if (startAt >= (activeTake.duration || 0) - 0.015) {
+            startAt = trimApplied && keptIntervals[0] ? keptIntervals[0].start : 0;
+            slideElapsedRef.current = startAt;
+            onTimeUpdate(startAt);
+          }
+          slideLastTickRef.current = performance.now();
+          setIsPlaying(true);
+          return;
+        }
+
         if (usingWebCodecsFallback && backendRef.current) {
           backendRef.current.setPlaybackRate(effectiveRate);
           backendRef.current.setVolume(volume, muted);
@@ -181,6 +269,8 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
         trimApplied,
         keptIntervals,
         seekEngine,
+        isImageSlide,
+        onTimeUpdate,
         usingWebCodecsFallback,
         volume,
         muted,
@@ -217,8 +307,34 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       }
 
       if (!activeTake) {
+        slideElapsedRef.current = 0;
+        slideLastTickRef.current = 0;
         setIsPlaying(false);
         setUsingWebCodecsFallback(false);
+        return;
+      }
+
+      if (activeTake.kind === 'image') {
+        setUsingWebCodecsFallback(false);
+        if (videoRef.current) {
+          videoRef.current.pause();
+          videoRef.current.removeAttribute('src');
+          videoRef.current.load();
+        }
+        const targetStart =
+          pendingSeekRef.current ??
+          (trimApplied && keptIntervals[0] ? keptIntervals[0].start : 0);
+        pendingSeekRef.current = null;
+        slideElapsedRef.current = targetStart;
+        onTimeUpdate(targetStart);
+        if (pendingAutoPlayRef.current) {
+          pendingAutoPlayRef.current = false;
+          slideLastTickRef.current = performance.now();
+          setIsPlaying(true);
+        } else {
+          slideLastTickRef.current = 0;
+          setIsPlaying(false);
+        }
         return;
       }
 
@@ -308,6 +424,32 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       let rafId = 0;
 
       const tick = () => {
+        if (isImageSlide) {
+          const now = performance.now();
+          const prev = slideLastTickRef.current || now;
+          slideLastTickRef.current = now;
+          const deltaSec = ((now - prev) / 1000) * playbackRate;
+          const dur = Math.max(0.1, activeTake.duration);
+          const nextT = Math.min(dur, slideElapsedRef.current + deltaSec);
+          slideElapsedRef.current = nextT;
+          onTimeUpdate(nextT);
+
+          if (trimApplied && keptIntervals.length === 0) {
+            if (scope === 'sequence' && advanceToNextTake(true)) return;
+            pauseEngine();
+            return;
+          }
+          if (nextT >= dur - 0.005) {
+            if (scope === 'sequence' && advanceToNextTake(true)) return;
+            pauseEngine();
+            slideElapsedRef.current = 0;
+            onTimeUpdate(0);
+            return;
+          }
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
         const t = getEngineTime();
         onTimeUpdate(t);
 
@@ -343,6 +485,8 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
     }, [
       isPlaying,
       activeTake,
+      isImageSlide,
+      playbackRate,
       trimApplied,
       keptIntervals,
       scope,
@@ -439,7 +583,8 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
         {/* Video Viewport — nothing sits above the video */}
         <div
           data-testid="cut-preview-viewport"
-          className="relative flex min-h-[120px] flex-1 items-center justify-center overflow-hidden bg-[#080a0d]"
+          style={{ containerType: 'size' }}
+          className="relative flex min-h-[120px] w-full flex-1 items-center justify-center overflow-hidden bg-[#080a0d]"
         >
           {!activeTake ? (
             <div className="px-6 py-8 text-center">
@@ -447,36 +592,97 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
                 Drop recordings here or click Sync in the sidebar
               </p>
             </div>
-          ) : usingWebCodecsFallback ? (
-            <canvas
-              ref={canvasRef}
-              onClick={() => (isPlaying ? pauseEngine() : void startEnginePlay())}
-              className="h-full w-full cursor-pointer object-contain"
-            />
           ) : (
-            <video
-              ref={videoRef}
-              playsInline
-              onClick={() => (isPlaying ? pauseEngine() : void startEnginePlay())}
-              onLoadedMetadata={handleNativeLoadedMetadata}
-              onTimeUpdate={() => {
-                if (videoRef.current && !isPlaying) {
-                  onTimeUpdate(videoRef.current.currentTime);
-                }
+            <div
+              style={{
+                width: 'min(100cqw, calc(100cqh * 16 / 9))',
+                height: 'min(100cqh, calc(100cqw * 9 / 16))',
               }}
-              onEnded={handleNativeEnded}
-              onError={handleNativeError}
-              className="h-full w-full cursor-pointer object-contain"
-            />
+              className="relative overflow-hidden bg-black"
+            >
+              {!isImageSlide &&
+                (usingWebCodecsFallback ? (
+                  <canvas
+                    ref={canvasRef}
+                    onClick={() => (isPlaying ? pauseEngine() : void startEnginePlay())}
+                    className="h-full w-full cursor-pointer object-contain"
+                  />
+                ) : (
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    onClick={() => (isPlaying ? pauseEngine() : void startEnginePlay())}
+                    onLoadedMetadata={handleNativeLoadedMetadata}
+                    onTimeUpdate={() => {
+                      if (videoRef.current && !isPlaying) {
+                        onTimeUpdate(videoRef.current.currentTime);
+                      }
+                    }}
+                    onEnded={handleNativeEnded}
+                    onError={handleNativeError}
+                    className="h-full w-full cursor-pointer object-contain"
+                  />
+                ))}
+
+              {isImageSlide && (
+                <ImageTransformOverlay
+                  mode="slide"
+                  imageFile={activeTake.file}
+                  naturalWidth={activeTake.naturalWidth ?? 1920}
+                  naturalHeight={activeTake.naturalHeight ?? 1080}
+                  transform={
+                    activeTake.imageTransform ??
+                    DEFAULT_IMAGE_TRANSFORM(
+                      activeTake.naturalWidth ?? 1920,
+                      activeTake.naturalHeight ?? 1080,
+                    )
+                  }
+                  cropMode={cropMode}
+                  onChangeTransform={(next) =>
+                    onUpdateSlideTransform?.(activeTake.id, next)
+                  }
+                />
+              )}
+
+              {!isImageSlide && overlayAtPlayhead && (
+                <ImageTransformOverlay
+                  mode="overlay"
+                  imageFile={overlayAtPlayhead.imageFile}
+                  naturalWidth={overlayAtPlayhead.naturalWidth}
+                  naturalHeight={overlayAtPlayhead.naturalHeight}
+                  transform={overlayAtPlayhead.transform}
+                  videoSource={
+                    usingWebCodecsFallback ? canvasRef.current : videoRef.current
+                  }
+                  pipSnapshot={resolvePipSnapshotAtTime(
+                    activeTake.pipHistory,
+                    currentTime,
+                  )}
+                  cropMode={cropMode}
+                  onChangeTransform={(next) =>
+                    onUpdateOverlay?.(activeTake.id, overlayAtPlayhead.id, {
+                      transform: next,
+                    })
+                  }
+                  onBackgroundClick={() =>
+                    isPlaying ? pauseEngine() : void startEnginePlay()
+                  }
+                />
+              )}
+            </div>
           )}
 
           {/* Subtle translucent status & timecode overlay inside the video frame */}
           {activeTake && (
             <>
               <div className="pointer-events-none absolute top-2 left-2 flex max-w-[55%] items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-[11px] text-[#eef2f6] backdrop-blur-sm">
-                <Film className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" aria-hidden="true" />
+                {isImageSlide ? (
+                  <ImageIcon className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" aria-hidden="true" />
+                ) : (
+                  <Film className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" aria-hidden="true" />
+                )}
                 <span className="truncate font-medium">{activeTake.filename}</span>
-                {usingWebCodecsFallback && (
+                {usingWebCodecsFallback && !isImageSlide && (
                   <span className="shrink-0 rounded bg-[#0f2928] px-1 text-[10px] text-[#2dd4bf]">
                     WebCodecs
                   </span>
@@ -521,6 +727,54 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
             </div>
           )}
         </div>
+
+        {/* Image framing / crop / rotate toolbar when editing a slide or overlay */}
+        {activeTake && isImageSlide && activeTake.imageTransform && (
+          <ImageEditorToolbar
+            mode="slide"
+            naturalWidth={activeTake.naturalWidth ?? 1920}
+            naturalHeight={activeTake.naturalHeight ?? 1080}
+            transform={activeTake.imageTransform}
+            cropMode={cropMode}
+            durationSec={activeTake.duration}
+            onToggleCropMode={() => setCropMode((c) => !c)}
+            onChangeTransform={(next) =>
+              onUpdateSlideTransform?.(activeTake.id, next)
+            }
+            onChangeSlideDuration={(sec) =>
+              onUpdateSlideDuration?.(activeTake.id, sec)
+            }
+            onDelete={() => onRemoveSlide?.(activeTake.id)}
+          />
+        )}
+
+        {activeTake && !isImageSlide && toolbarOverlay && (
+          <ImageEditorToolbar
+            mode="overlay"
+            naturalWidth={toolbarOverlay.naturalWidth}
+            naturalHeight={toolbarOverlay.naturalHeight}
+            transform={toolbarOverlay.transform}
+            cropMode={cropMode}
+            durationSec={toolbarOverlay.endSec - toolbarOverlay.startSec}
+            startSec={toolbarOverlay.startSec}
+            endSec={toolbarOverlay.endSec}
+            maxDurationSec={activeTake.duration || 3600}
+            onToggleCropMode={() => setCropMode((c) => !c)}
+            onChangeTransform={(next) =>
+              onUpdateOverlay?.(activeTake.id, toolbarOverlay.id, {
+                transform: next,
+              })
+            }
+            onChangeOverlayTiming={(startSec, endSec, clampMode) =>
+              onUpdateOverlay?.(activeTake.id, toolbarOverlay.id, {
+                startSec,
+                endSec,
+                clampMode,
+              })
+            }
+            onDelete={() => onDeleteOverlay?.(activeTake.id, toolbarOverlay.id)}
+          />
+        )}
 
         {/* Compact Transport Bar */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#262c36] bg-[#151920] px-3 py-1.5">

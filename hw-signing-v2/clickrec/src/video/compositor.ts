@@ -1,4 +1,8 @@
-import { computeLayoutDraws, DEFAULT_PIP_LAYOUT } from '../layout/pipLayout';
+import {
+  computeLayoutDraws,
+  computePrimaryOnlyDraw,
+  DEFAULT_PIP_LAYOUT,
+} from '../layout/pipLayout';
 import {
   RESOLUTION_PRESETS,
   type LayoutDrawOp,
@@ -98,6 +102,12 @@ function getReadyVideoDims(video: HTMLVideoElement | null): VideoDimensions | nu
 export class PipCompositor {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
+  private cleanCaptureActive = false;
+  private cleanCanvas: HTMLCanvasElement | null = null;
+  private cleanCtx: CanvasRenderingContext2D | null = null;
+  private cachedCleanStream: MediaStream | null = null;
+  private cachedCleanStreamFps = 0;
+
   private mainVideo: HTMLVideoElement | null = null;
   private subVideo: HTMLVideoElement | null = null;
   private layout: PipLayoutState = {
@@ -136,6 +146,72 @@ export class PipCompositor {
         }
       }
     }
+  }
+
+  private releaseCachedCleanStream(): void {
+    const stream = this.cachedCleanStream;
+    this.cachedCleanStream = null;
+    this.cachedCleanStreamFps = 0;
+    if (stream && typeof stream.getTracks === 'function') {
+      for (const track of stream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // Ignore already-stopped canvas capture tracks.
+        }
+      }
+    }
+  }
+
+  hasActiveSecondarySource(): boolean {
+    return getReadyVideoDims(this.subVideo) !== null;
+  }
+
+  setCleanMainCapture(active: boolean): void {
+    this.cleanCaptureActive = active;
+    if (!active) {
+      this.releaseCachedCleanStream();
+      this.cleanCanvas = null;
+      this.cleanCtx = null;
+      return;
+    }
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const spec = RESOLUTION_PRESETS[this.resolution];
+    if (!this.cleanCanvas) {
+      const c = document.createElement('canvas');
+      c.width = spec.width;
+      c.height = spec.height;
+      this.cleanCanvas = c;
+      this.cleanCtx = c.getContext('2d', { alpha: false }) ?? c.getContext('2d');
+    } else {
+      if (this.cleanCanvas.width !== spec.width) this.cleanCanvas.width = spec.width;
+      if (this.cleanCanvas.height !== spec.height) this.cleanCanvas.height = spec.height;
+    }
+    this.renderFrame();
+  }
+
+  getCleanMainStream(): MediaStream {
+    if (!this.cleanCaptureActive || !this.cleanCanvas) {
+      throw new Error('Clean main capture is not active.');
+    }
+    if (typeof this.cleanCanvas.captureStream !== 'function') {
+      throw new Error('HTMLCanvasElement.captureStream() is not supported in this browser.');
+    }
+    const fps = RESOLUTION_PRESETS[this.resolution].fps;
+    if (
+      this.cachedCleanStream &&
+      this.cachedCleanStreamFps === fps &&
+      this.cachedCleanStream.getVideoTracks().some((track) => track.readyState === 'live')
+    ) {
+      return this.cachedCleanStream;
+    }
+    this.releaseCachedCleanStream();
+    const stream = this.cleanCanvas.captureStream(fps);
+    this.cachedCleanStream = stream;
+    this.cachedCleanStreamFps = fps;
+    return stream;
   }
 
   private getPipPath(
@@ -208,6 +284,7 @@ export class PipCompositor {
       preset: state.preset,
       freeformEnabled: state.freeformEnabled,
       freeformRect: { ...state.freeformRect },
+      swapped: Boolean(state.swapped),
     };
     if (this.canvas && this.ctx) {
       this.renderFrame();
@@ -230,8 +307,20 @@ export class PipCompositor {
       }
     }
 
+    if (this.cleanCanvas) {
+      if (this.cleanCanvas.width !== spec.width) {
+        this.cleanCanvas.width = spec.width;
+      }
+      if (this.cleanCanvas.height !== spec.height) {
+        this.cleanCanvas.height = spec.height;
+      }
+    }
+
     if (this.cachedStream && this.cachedStreamFps !== spec.fps) {
       this.releaseCachedStream();
+    }
+    if (this.cachedCleanStream && this.cachedCleanStreamFps !== spec.fps) {
+      this.releaseCachedCleanStream();
     }
 
     if (this.running && this.worker) {
@@ -258,6 +347,7 @@ export class PipCompositor {
       preset: this.layout.preset,
       freeformEnabled: this.layout.freeformEnabled,
       freeformRect: { ...this.layout.freeformRect },
+      swapped: Boolean(this.layout.swapped),
     };
   }
 
@@ -400,6 +490,25 @@ export class PipCompositor {
       }
       this.drawLayer(ctx, video, op, width, height);
     }
+
+    if (this.cleanCaptureActive && this.cleanCanvas && this.cleanCtx) {
+      if (this.cleanCanvas.width !== width) {
+        this.cleanCanvas.width = width;
+      }
+      if (this.cleanCanvas.height !== height) {
+        this.cleanCanvas.height = height;
+      }
+      const cCtx = this.cleanCtx;
+      cCtx.fillStyle = BACKGROUND_COLOR;
+      cCtx.fillRect(0, 0, width, height);
+      const cleanOp = computePrimaryOnlyDraw(this.layout, width, height, mainDims, subDims);
+      if (cleanOp) {
+        const cleanVideo = cleanOp.source === 'main' ? this.mainVideo : this.subVideo;
+        if (cleanVideo) {
+          this.drawLayer(cCtx, cleanVideo, cleanOp, width, height);
+        }
+      }
+    }
   }
 
   /**
@@ -408,6 +517,7 @@ export class PipCompositor {
   dispose(): void {
     this.stop();
     this.releaseCachedStream();
+    this.setCleanMainCapture(false);
     this.attachCanvas(null);
     this.mainVideo = null;
     this.subVideo = null;

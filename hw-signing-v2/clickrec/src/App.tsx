@@ -34,7 +34,10 @@ import { resolveWebRtcToggle } from './webrtc/phoneSourceState';
 import { buildPhoneConnectUrl, parsePhoneConnectUrl } from './webrtc/qrCodec';
 import { SourceStreamCache, type CachedSourceKind } from './sources/sourceStreams';
 import { RecorderEngine } from './recording/recorderEngine';
-import { negotiateWebmRecorderMime } from './recording/mimeNegotiator';
+import {
+  negotiateCleanMainWebmMime,
+  negotiateWebmRecorderMime,
+} from './recording/mimeNegotiator';
 import { StorageSinkManager } from './storage/storageSink';
 import {
   loadDirectoryHandle,
@@ -58,7 +61,12 @@ import { RecordingPanel } from './components/RecordingPanel';
 import { AudioWaveform } from './components/AudioWaveform';
 import { ClassroomFeedbackHud } from './components/ClassroomFeedbackHud';
 import { PhoneCameraView } from './components/PhoneCameraView';
-import { ClickCutPanel, type PanelTakeInput } from './clickcut/PanelApp';
+import {
+  ClickCutPanel,
+  type DualExportFilesPrep,
+  type ImportedImageResult,
+  type PanelTakeInput,
+} from './clickcut/PanelApp';
 import { applyEditorSessionToManifest } from './clickcut/editorBridge';
 import type { SerializedProjectSession } from './clickcut/types/project';
 import SavedClipsFooter from './components/SavedClipsFooter';
@@ -68,16 +76,20 @@ import { useToastQueue } from './hooks/useToastQueue';
 import { assessFolderGate, startRecordingBlockReason } from './combined/folderGate';
 import {
   allocateTakeNumber,
+  CLEAN_MAIN_FOLDER_NAME,
   checkFormatLock,
   createProjectManifest,
+  IMAGES_FOLDER_NAME,
   loadProject,
   rebuildProjectFromScan,
   saveProject,
   takeIdentity,
   updateTake,
   writeFileAtomic,
+  type CleanMainStatus,
   type ProjectFormat,
   type ProjectManifest,
+  type TakePipSnapshot,
 } from './combined/project';
 import {
   closedNameForBase,
@@ -88,9 +100,19 @@ import {
 import { DELETED_FOLDER_NAME, moveFileToDeleted } from './combined/moveToDeleted';
 import { countCuts, deleteTakeImpact, removeTakeSegments } from './combined/editState';
 import { fingerprint, fingerprintBlob, matchFilesToTakes } from './combined/identity';
-import { closedFileFor, intermediateFileFor, nextExportName } from './combined/lifecycle';
 import {
+  closedFileFor,
+  formatHomeworkExportName,
+  formatMainOnlyExportName,
+  intermediateFileFor,
+  nextExportName,
+  nextExportNumber,
+  sanitizeExportBaseName,
+} from './combined/lifecycle';
+import {
+  closeCleanMainTakeInStore,
   closeTakeBlobInStore,
+  reconcileAndRecoverCleanMain,
   reconcileStuckIntermediates,
   recoverOrphansBlobInStore,
   registerIntermediateTake,
@@ -125,11 +147,15 @@ function DesktopStudio() {
   const audioRef = useRef<AudioEngine | null>(null);
   const recorderRef = useRef<RecorderEngine | null>(null);
   const sinkRef = useRef<StorageSinkManager | null>(null);
+  const cleanRecorderRef = useRef<RecorderEngine | null>(null);
+  const cleanSinkRef = useRef<StorageSinkManager | null>(null);
   const hostRef = useRef<PhoneHostSession | null>(null);
   const wakeLockRef = useRef<WakeLockManager | null>(null);
 
   if (!recorderRef.current) recorderRef.current = new RecorderEngine();
   if (!sinkRef.current) sinkRef.current = new StorageSinkManager();
+  if (!cleanRecorderRef.current) cleanRecorderRef.current = new RecorderEngine();
+  if (!cleanSinkRef.current) cleanSinkRef.current = new StorageSinkManager();
   if (!wakeLockRef.current) wakeLockRef.current = new WakeLockManager();
 
   // ----- Media element / stream refs -----
@@ -179,6 +205,12 @@ function DesktopStudio() {
     base: string;
     intermediateFile: string;
     closedFile: string;
+    cleanMainFile: string;
+    cleanMainIntermediateFile: string;
+    cleanMainActive: boolean;
+    cleanMainFailed: boolean;
+    sawSecondary: boolean;
+    pipHistory: TakePipSnapshot[];
     /** True once the take stands registered in project.json. */
     registered: boolean;
   } | null>(null);
@@ -204,6 +236,7 @@ function DesktopStudio() {
     setActivePanel(mode);
   }, []);
   const [panelTakes, setPanelTakes] = useState<PanelTakeInput[]>([]);
+  const [imageFiles, setImageFiles] = useState<Map<string, File>>(() => new Map());
   /**
    * Record-panel rows for every manifest take (including ones whose
    * file is missing), parallel to panelTakes' editing inputs.
@@ -262,12 +295,53 @@ function DesktopStudio() {
     return audioRef.current;
   }, []);
 
-  const showSubStream = useCallback((stream: MediaStream | null) => {
-    if (subVideoRef.current) {
-      subVideoRef.current.srcObject = stream;
-      if (stream) subVideoRef.current.play().catch(() => {});
-    }
-  }, []);
+  const snapshotCurrentPip = useCallback(
+    (timeSec: number, hasSecondaryOverride?: boolean): TakePipSnapshot => {
+      const cur = compositorRef.current?.getLayout() ?? layoutRef.current;
+      const subSrc = subVideoRef.current?.srcObject;
+      const subLive =
+        typeof MediaStream !== 'undefined' &&
+        subSrc instanceof MediaStream &&
+        subSrc.getVideoTracks().some((tr) => tr.readyState === 'live');
+      const hasSecondary =
+        hasSecondaryOverride ??
+        Boolean(compositorRef.current?.hasActiveSecondarySource() || subLive);
+      const effectivePreset: TakePipSnapshot['preset'] =
+        cur.preset === 'swap' ? 'bottom-right' : cur.preset;
+      const effectiveSwapped =
+        cur.preset === 'swap' ? !Boolean(cur.swapped) : Boolean(cur.swapped);
+      return {
+        timeSec: Math.max(0, Math.round(timeSec * 1000) / 1000),
+        preset: effectivePreset,
+        freeformRect: { ...cur.freeformRect },
+        swapped: effectiveSwapped,
+        hasSecondary,
+      };
+    },
+    [],
+  );
+
+  const showSubStream = useCallback(
+    (stream: MediaStream | null) => {
+      if (subVideoRef.current) {
+        subVideoRef.current.srcObject = stream;
+        if (stream) subVideoRef.current.play().catch(() => {});
+      }
+      if (recordingTakeRef.current && recordPhaseRef.current !== 'idle') {
+        const hasLive =
+          stream !== null &&
+          stream.getVideoTracks().some((tr) => tr.readyState === 'live');
+        if (hasLive) {
+          recordingTakeRef.current.sawSecondary = true;
+        }
+        const tSec = (recorderRef.current?.getActiveElapsedMs() ?? 0) / 1000;
+        recordingTakeRef.current.pipHistory.push(
+          snapshotCurrentPip(tSec, hasLive),
+        );
+      }
+    },
+    [snapshotCurrentPip],
+  );
 
   const getHost = useCallback((): PhoneHostSession => {
     if (!hostRef.current) {
@@ -523,6 +597,27 @@ function DesktopStudio() {
     layoutRef.current = next;
     compositorRef.current?.setLayout(next);
     if (persist) savePipLayout(next);
+    if (recordingTakeRef.current && recordPhaseRef.current !== 'idle') {
+      const timeSec = (recorderRef.current?.getActiveElapsedMs() ?? 0) / 1000;
+      const subSrc = subVideoRef.current?.srcObject;
+      const hasSecondary = Boolean(
+        compositorRef.current?.hasActiveSecondarySource() ||
+          (typeof MediaStream !== 'undefined' &&
+            subSrc instanceof MediaStream &&
+            subSrc.getVideoTracks().some((tr) => tr.readyState === 'live')),
+      );
+      const effectivePreset: TakePipSnapshot['preset'] =
+        next.preset === 'swap' ? 'bottom-right' : next.preset;
+      const effectiveSwapped =
+        next.preset === 'swap' ? !Boolean(next.swapped) : Boolean(next.swapped);
+      recordingTakeRef.current.pipHistory.push({
+        timeSec: Math.max(0, Math.round(timeSec * 1000) / 1000),
+        preset: effectivePreset,
+        freeformRect: { ...next.freeformRect },
+        swapped: effectiveSwapped,
+        hasSecondary,
+      });
+    }
   }, []);
 
   const handlePresetChange = useCallback(
@@ -981,6 +1076,38 @@ function DesktopStudio() {
         mediabunnyCloseBlob,
       );
       if (manifest) projectRef.current = manifest;
+
+      const rootDir = sinkRef.current?.getDirectoryHandle();
+      if (rootDir && projectRef.current) {
+        try {
+          const cleanDir = await rootDir.getDirectoryHandle(CLEAN_MAIN_FOLDER_NAME, {
+            create: false,
+          });
+          const cleanStore = new FsProjectStore(cleanDir);
+          const cleanRecovered = await reconcileAndRecoverCleanMain(
+            cleanStore,
+            store,
+            projectRef.current,
+            probeMp4InStore,
+            mediabunnyCloseBlob,
+            Date.now(),
+            {
+              commitManifest: (apply) =>
+                runManifestOp(async () => {
+                  const cur =
+                    projectRef.current ?? (await loadProject(store))?.manifest ?? manifest!;
+                  const next = await saveProject(store, apply(cur));
+                  projectRef.current = next;
+                  return next;
+                }),
+            },
+          );
+          projectRef.current = cleanRecovered.manifest;
+        } catch {
+          // CleanMainSource folder absent or inaccessible; non-blocking
+        }
+      }
+
       if (recovered.length > 0) {
         setRecoveredTakes(recovered.map((t) => ({ id: t.id, closedFile: t.closedFile })));
         pushToast(
@@ -1015,6 +1142,23 @@ function DesktopStudio() {
       const intermediateName = recorded?.intermediateFile ?? intermediateFileFor(id);
       await store.deleteFile(closedName).catch(() => {});
       await store.deleteFile(intermediateName).catch(() => {});
+      const rootDir = sinkRef.current?.getDirectoryHandle();
+      if (rootDir && (recorded?.cleanMainFile || recorded?.cleanMainIntermediateFile)) {
+        try {
+          const cleanDir = await rootDir.getDirectoryHandle(CLEAN_MAIN_FOLDER_NAME, {
+            create: false,
+          });
+          const cleanStore = new FsProjectStore(cleanDir);
+          if (recorded.cleanMainFile) {
+            await cleanStore.deleteFile(recorded.cleanMainFile).catch(() => {});
+          }
+          if (recorded.cleanMainIntermediateFile) {
+            await cleanStore.deleteFile(recorded.cleanMainIntermediateFile).catch(() => {});
+          }
+        } catch {
+          // Ignore if CleanMainSource absent
+        }
+      }
       if (projectRef.current) {
         await runManifestOp(async () => {
           const cur = projectRef.current;
@@ -1053,6 +1197,26 @@ function DesktopStudio() {
       }>;
     }> => {
       const present = new Set(await store.listFiles());
+      let cleanStore: FsProjectStore | null = null;
+      let cleanPresent = new Set<string>();
+      const needsCleanStore = manifest.takes.some(
+        (tk) => tk.cleanMainStatus === 'closed' && Boolean(tk.cleanMainFile),
+      );
+      if (needsCleanStore) {
+        const rootDir = sinkRef.current?.getDirectoryHandle();
+        if (rootDir) {
+          try {
+            const cleanDir = await rootDir.getDirectoryHandle(CLEAN_MAIN_FOLDER_NAME, {
+              create: false,
+            });
+            cleanStore = new FsProjectStore(cleanDir);
+            cleanPresent = new Set(await cleanStore.listFiles());
+          } catch {
+            cleanStore = null;
+          }
+        }
+      }
+
       const inputs: PanelTakeInput[] = [];
       const rows: Array<{
         id: string;
@@ -1074,27 +1238,48 @@ function DesktopStudio() {
           status: take.status,
         });
         if (missing || take.status === 'intermediate') continue;
-        const file =
+        let videoBlob: Blob | null =
           typeof store.getFile === 'function' ? await store.getFile(take.closedFile) : null;
-        if (file) {
-          inputs.push({
-            id: take.id,
-            closedFileName: take.closedFile,
-            videoBlob: file,
-            durationSec: take.durationSec,
-          });
-          continue;
+        if (!videoBlob) {
+          const bytes = await store.readFile(take.closedFile);
+          if (!bytes) {
+            rows[rows.length - 1].missing = true;
+            continue;
+          }
+          videoBlob = new Blob([bytes as BlobPart], { type: 'video/mp4' });
         }
-        const bytes = await store.readFile(take.closedFile);
-        if (!bytes) {
-          rows[rows.length - 1].missing = true;
-          continue;
+
+        let cleanMainBlob: Blob | null = null;
+        let cleanMainStatus = take.cleanMainStatus;
+        if (
+          take.cleanMainStatus === 'closed' &&
+          take.cleanMainFile &&
+          cleanStore &&
+          cleanPresent.has(take.cleanMainFile)
+        ) {
+          const cleanFile = await cleanStore.getFile(take.cleanMainFile);
+          if (cleanFile) {
+            cleanMainBlob = cleanFile;
+          } else {
+            const cleanBytes = await cleanStore.readFile(take.cleanMainFile);
+            if (cleanBytes) {
+              cleanMainBlob = new Blob([cleanBytes as BlobPart], { type: 'video/mp4' });
+            } else {
+              cleanMainStatus = 'unavailable';
+            }
+          }
+        } else if (take.cleanMainStatus === 'closed') {
+          cleanMainStatus = 'unavailable';
         }
+
         inputs.push({
           id: take.id,
           closedFileName: take.closedFile,
-          videoBlob: new Blob([bytes as BlobPart], { type: 'video/mp4' }),
+          videoBlob,
           durationSec: take.durationSec,
+          cleanMainBlob,
+          cleanMainStatus,
+          pipHistory: take.pipHistory,
         });
       }
       return { inputs, rows };
@@ -1311,6 +1496,135 @@ function DesktopStudio() {
     [exportsStore, refreshExportNames],
   );
 
+  const handlePrepareDualExportFiles = useCallback(
+    async (baseName: string, includeMainOnly: boolean): Promise<DualExportFilesPrep> => {
+      const st = await exportsStore();
+      if (!st) {
+        throw new Error('No homework folder is open, so the finished video could not be saved.');
+      }
+      const existing = await st.listFiles();
+      const safeBase = sanitizeExportBaseName(
+        baseName,
+        projectSummary?.folderName || 'Homework',
+      );
+      const exportNumber = nextExportNumber(existing, safeBase);
+      const homeworkName = formatHomeworkExportName(safeBase, exportNumber);
+      const hwHandle = await st.createFileHandle(homeworkName);
+      let mainOnlyPrep: { handle: FileSystemFileHandle; filename: string } | undefined;
+      if (includeMainOnly) {
+        const mainOnlyName = formatMainOnlyExportName(safeBase, exportNumber);
+        const mainHandle = await st.createFileHandle(mainOnlyName);
+        mainOnlyPrep = { handle: mainHandle, filename: mainOnlyName };
+      }
+      await refreshExportNames();
+      return {
+        exportNumber,
+        homework: { handle: hwHandle, filename: homeworkName },
+        ...(mainOnlyPrep ? { mainOnly: mainOnlyPrep } : {}),
+      };
+    },
+    [exportsStore, projectSummary?.folderName, refreshExportNames],
+  );
+
+  const loadProjectImages = useCallback(async () => {
+    const rootDir = sinkRef.current?.getDirectoryHandle();
+    if (!rootDir) {
+      setImageFiles(new Map());
+      return;
+    }
+    try {
+      const imgDir = await rootDir.getDirectoryHandle(IMAGES_FOLDER_NAME, {
+        create: false,
+      });
+      const imgStore = new FsProjectStore(imgDir);
+      const names = await imgStore.listFiles();
+      const loaded = new Map<string, File>();
+      for (const name of names) {
+        const file = await imgStore.getFile(name);
+        if (file) loaded.set(name, file);
+      }
+      setImageFiles(loaded);
+    } catch {
+      setImageFiles(new Map());
+    }
+  }, []);
+
+  const handleImportImages = useCallback(
+    async (files: File[]): Promise<ImportedImageResult[]> => {
+      const measure = async (file: File): Promise<{ width: number; height: number }> => {
+        if (typeof createImageBitmap === 'function') {
+          try {
+            const bmp = await createImageBitmap(file);
+            const res = { width: bmp.width || 1920, height: bmp.height || 1080 };
+            bmp.close();
+            return res;
+          } catch {
+            // Fallback below
+          }
+        }
+        const url = URL.createObjectURL(file);
+        try {
+          return await new Promise<{ width: number; height: number }>((resolve) => {
+            const img = new Image();
+            img.onload = () =>
+              resolve({
+                width: img.naturalWidth || 1920,
+                height: img.naturalHeight || 1080,
+              });
+            img.onerror = () => resolve({ width: 1920, height: 1080 });
+            img.src = url;
+          });
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+
+      const store = projectStore();
+      if (!store) {
+        return Promise.all(
+          files.map(async (file) => ({
+            filename: file.name,
+            file,
+            ...(await measure(file)),
+          })),
+        );
+      }
+
+      const imgStore = await store.openSubfolder(IMAGES_FOLDER_NAME);
+      const existing = new Set(await imgStore.listFiles());
+      const results: ImportedImageResult[] = [];
+      const nextEntries: Array<[string, File]> = [];
+
+      for (const file of files) {
+        let name = file.name || `image-${Date.now()}.png`;
+        if (existing.has(name)) {
+          const dot = name.lastIndexOf('.');
+          const stem = dot > 0 ? name.slice(0, dot) : name;
+          const ext = dot > 0 ? name.slice(dot) : '';
+          let n = 2;
+          while (existing.has(`${stem}-${n}${ext}`)) n += 1;
+          name = `${stem}-${n}${ext}`;
+        }
+        existing.add(name);
+        await writeFileAtomic(imgStore, name, new Uint8Array(await file.arrayBuffer()));
+        const storedFile = (await imgStore.getFile(name)) ?? file;
+        const dims = await measure(storedFile);
+        nextEntries.push([name, storedFile]);
+        results.push({ filename: name, file: storedFile, ...dims });
+      }
+
+      if (nextEntries.length > 0) {
+        setImageFiles((prev) => {
+          const updated = new Map(prev);
+          for (const [k, f] of nextEntries) updated.set(k, f);
+          return updated;
+        });
+      }
+      return results;
+    },
+    [projectStore],
+  );
+
   /**
    * Loads the project from the granted folder: heals stuck intermediates,
    * falls back to backup when needed, rebuilds from disk when both copies
@@ -1441,6 +1755,7 @@ function DesktopStudio() {
       takeCount: manifest.takes.length,
       cutCount: cuts,
     });
+    await loadProjectImages();
     applyPanelTakes(await buildPanelTakes(manifest, store));
     setProjectKey(`${manifest.projectId}-${Date.now()}`);
     await refreshExportNames();
@@ -1450,6 +1765,7 @@ function DesktopStudio() {
     currentProjectFormat,
     runManifestOp,
     probeMp4InStore,
+    loadProjectImages,
     buildPanelTakes,
     applyPanelTakes,
     refreshExportNames,
@@ -1494,6 +1810,34 @@ function DesktopStudio() {
         const present = new Set(await store.listFiles());
         if (present.has(take.intermediateFile)) {
           await moveFileToDeleted(store, deletedStore, take.intermediateFile);
+        }
+        const rootDir = sinkRef.current?.getDirectoryHandle();
+        if (rootDir && (take.cleanMainFile || take.cleanMainIntermediateFile)) {
+          try {
+            const cleanDir = await rootDir.getDirectoryHandle(CLEAN_MAIN_FOLDER_NAME, {
+              create: false,
+            });
+            const cleanStore = new FsProjectStore(cleanDir);
+            const cleanFiles = new Set(await cleanStore.listFiles());
+            const deletedCleanStore = await deletedStore.openSubfolder(
+              CLEAN_MAIN_FOLDER_NAME,
+            );
+            if (take.cleanMainFile && cleanFiles.has(take.cleanMainFile)) {
+              await moveFileToDeleted(cleanStore, deletedCleanStore, take.cleanMainFile);
+            }
+            if (
+              take.cleanMainIntermediateFile &&
+              cleanFiles.has(take.cleanMainIntermediateFile)
+            ) {
+              await moveFileToDeleted(
+                cleanStore,
+                deletedCleanStore,
+                take.cleanMainIntermediateFile,
+              );
+            }
+          } catch {
+            // Ignore when CleanMainSource folder is absent
+          }
         }
       } catch (err) {
         setProjectNotice(
@@ -1582,14 +1926,83 @@ function DesktopStudio() {
         void stopRecordingRef.current();
       },
     });
+
+    const rootDir = sinkRef.current?.getDirectoryHandle();
+    if (
+      take.sawSecondary &&
+      rootDir &&
+      compositorRef.current &&
+      cleanRecorderRef.current &&
+      cleanSinkRef.current
+    ) {
+      try {
+        const cleanDir = await rootDir.getDirectoryHandle(CLEAN_MAIN_FOLDER_NAME, {
+          create: true,
+        });
+        cleanSinkRef.current.setActiveDirectory(cleanDir);
+        compositorRef.current.setCleanMainCapture(true);
+        const cleanStream = compositorRef.current.getCleanMainStream();
+        await cleanRecorderRef.current.startRecording(
+          cleanStream,
+          take.cleanMainIntermediateFile,
+          cleanSinkRef.current,
+          {
+            resolution: resolutionRef.current,
+            mime: negotiateCleanMainWebmMime(),
+            skipDurationPatch: true,
+            onWriteError: () => {
+              take.cleanMainFailed = true;
+              take.cleanMainActive = false;
+              compositorRef.current?.setCleanMainCapture(false);
+              void cleanRecorderRef.current?.stopRecording().catch(() => {});
+              pushToast(
+                'Clean main-screen capture paused (your homework PiP recording is unaffected).',
+                'warning',
+              );
+            },
+            onRecorderError: () => {
+              take.cleanMainFailed = true;
+              take.cleanMainActive = false;
+              compositorRef.current?.setCleanMainCapture(false);
+              pushToast(
+                'Clean main-screen capture paused (your homework PiP recording is unaffected).',
+                'warning',
+              );
+            },
+          },
+        );
+        take.cleanMainActive = true;
+      } catch {
+        take.cleanMainFailed = true;
+        take.cleanMainActive = false;
+        compositorRef.current?.setCleanMainCapture(false);
+        cleanSinkRef.current?.clearDirectory();
+        pushToast(
+          'Could not start clean main-screen capture (your homework PiP recording is unaffected).',
+          'warning',
+        );
+      }
+    }
+
     const store = projectStore();
     const manifest0 = await ensureProject();
     if (store && manifest0) {
       await runManifestOp(async () => {
         const cur = projectRef.current ?? manifest0;
+        const cleanMainStatus: CleanMainStatus = take.cleanMainActive
+          ? 'intermediate'
+          : take.sawSecondary
+            ? 'unavailable'
+            : 'same-as-primary';
         const next = registerIntermediateTake(cur, take.id, 0, 0, Date.now(), {
           intermediateFile: take.intermediateFile,
           closedFile: take.closedFile,
+          cleanMainIntermediateFile: take.cleanMainActive
+            ? take.cleanMainIntermediateFile
+            : undefined,
+          cleanMainFile: take.cleanMainActive ? take.cleanMainFile : undefined,
+          cleanMainStatus,
+          pipHistory: take.pipHistory,
         });
         projectRef.current = await saveProject(store, next);
       });
@@ -1603,6 +2016,7 @@ function DesktopStudio() {
     ensureProject,
     projectStore,
     runManifestOp,
+    pushToast,
   ]);
 
   /**
@@ -1659,11 +2073,25 @@ function DesktopStudio() {
         allocated.number,
       );
       lastTakeNumberRef.current = allocated.number;
+      const subSrc = subVideoRef.current?.srcObject;
+      const subHasLive =
+        typeof MediaStream !== 'undefined' &&
+        subSrc instanceof MediaStream &&
+        subSrc.getVideoTracks().some((tr) => tr.readyState === 'live');
+      const sawSecondary = Boolean(
+        compositorRef.current?.hasActiveSecondarySource() || subHasLive,
+      );
       recordingTakeRef.current = {
         id: newStableId('take'),
         base,
         intermediateFile: intermediateNameForBase(base),
         closedFile: closedNameForBase(base),
+        cleanMainFile: closedNameForBase(base),
+        cleanMainIntermediateFile: intermediateNameForBase(base),
+        cleanMainActive: false,
+        cleanMainFailed: false,
+        sawSecondary,
+        pipHistory: [snapshotCurrentPip(0, sawSecondary)],
         registered: false,
       };
       const started = await beginRecording();
@@ -1687,6 +2115,7 @@ function DesktopStudio() {
     projectStore,
     runManifestOp,
     setRecordPhaseBoth,
+    snapshotCurrentPip,
     beginRecording,
     pushToast,
   ]);
@@ -1697,10 +2126,24 @@ function DesktopStudio() {
     if (!recorder) return;
     if (recordPhaseRef.current === 'recording' && recorder.isRecording() && !recorder.isPaused()) {
       recorder.pauseRecording();
+      try {
+        if (cleanRecorderRef.current?.isRecording() && !cleanRecorderRef.current.isPaused()) {
+          cleanRecorderRef.current.pauseRecording();
+        }
+      } catch {
+        // Ignore clean recorder pause mismatch
+      }
       setElapsedMs(recorder.getActiveElapsedMs());
       setRecordPhaseBoth('paused');
     } else if (recordPhaseRef.current === 'paused' && recorder.isRecording() && recorder.isPaused()) {
       recorder.resumeRecording();
+      try {
+        if (cleanRecorderRef.current?.isRecording() && cleanRecorderRef.current.isPaused()) {
+          cleanRecorderRef.current.resumeRecording();
+        }
+      } catch {
+        // Ignore clean recorder resume mismatch
+      }
       setRecordPhaseBoth('recording');
     }
   }, [setRecordPhaseBoth]);
@@ -1709,7 +2152,8 @@ function DesktopStudio() {
 
   /**
    * Stop Recording, pressed at the laptop: the recorded take is
-   * closed to ONE MP4 take with the whole-file close.
+   * closed to ONE MP4 take with the whole-file close, then any
+   * parallel clean-main capture is closed sequentially afterward.
    */
   const stopRecording = useCallback(async () => {
     if (recordPhaseRef.current === 'idle') return;
@@ -1722,8 +2166,28 @@ function DesktopStudio() {
     setClosingTakeIds((prev) => (prev.includes(take.id) ? prev : [...prev, take.id]));
     try {
       const recorder = recorderRef.current;
+      const cleanRecorder = cleanRecorderRef.current;
+      const primaryPromise = recorder?.isRecording()
+        ? recorder.stopRecording()
+        : Promise.resolve(null);
+      const cleanPromise =
+        cleanRecorder?.isRecording()
+          ? cleanRecorder.stopRecording()
+          : Promise.resolve(null);
+      const [primarySettled, cleanSettled] = await Promise.allSettled([
+        primaryPromise,
+        cleanPromise,
+      ]);
+      compositorRef.current?.setCleanMainCapture(false);
+      cleanSinkRef.current?.clearDirectory();
+
       const result =
-        recorder?.isRecording() ? await recorder.stopRecording() : null;
+        primarySettled.status === 'fulfilled' ? primarySettled.value : null;
+      if (cleanSettled.status === 'rejected') {
+        take.cleanMainFailed = true;
+        take.cleanMainActive = false;
+      }
+
       const durationMs =
         result && result.durationMs > 0 ? result.durationMs : activeElapsedNow();
       const store = projectStore();
@@ -1735,11 +2199,18 @@ function DesktopStudio() {
         );
         return;
       }
+      const fallbackCleanStatus: CleanMainStatus = take.cleanMainActive
+        ? 'intermediate'
+        : take.sawSecondary
+          ? 'unavailable'
+          : 'same-as-primary';
       const updatedManifest = await runManifestOp(async () => {
         const cur = projectRef.current ?? manifest0;
         const next = updateTake(cur, take.id, {
           durationSec: durationMs / 1000,
           sizeBytes: result?.sizeBytes ?? 0,
+          pipHistory: take.pipHistory,
+          cleanMainStatus: fallbackCleanStatus,
         });
         projectRef.current = await saveProject(store, next);
         return projectRef.current;
@@ -1790,6 +2261,40 @@ function DesktopStudio() {
             : prev,
         );
         pushToast(`Saved ${take.closedFile}`, 'success');
+
+        // Sequentially close clean-main track after PiP take completes
+        if (take.cleanMainActive && !take.cleanMainFailed) {
+          try {
+            const cleanStore = await store.openSubfolder(CLEAN_MAIN_FOLDER_NAME);
+            const cleanClosed = await closeCleanMainTakeInStore(
+              cleanStore,
+              store,
+              projectRef.current ?? closed.manifest,
+              take.id,
+              mediabunnyCloseBlob,
+              Date.now(),
+              {
+                commitManifest: (apply) =>
+                  runManifestOp(async () => {
+                    const cur =
+                      projectRef.current ??
+                      (await loadProject(store))?.manifest ??
+                      closed.manifest;
+                    const next = await saveProject(store, apply(cur));
+                    projectRef.current = next;
+                    return next;
+                  }),
+              },
+            );
+            projectRef.current = cleanClosed.manifest;
+            applyPanelTakes(await buildPanelTakes(cleanClosed.manifest, store));
+          } catch {
+            pushToast(
+              `Saved homework take ${take.closedFile}, but clean main-screen capture could not finish closing.`,
+              'warning',
+            );
+          }
+        }
       } else {
         pushToast(
           `Could not finish ${take.closedFile}: ${closed.outcome.problems.join('; ')}`,
@@ -2303,6 +2808,7 @@ function DesktopStudio() {
           }
           projectKey={projectKey}
           takes={panelTakes}
+          imageFiles={imageFiles}
           editorSession={
             (projectRef.current?.editor as SerializedProjectSession | null | undefined) ??
             null
@@ -2311,8 +2817,12 @@ function DesktopStudio() {
           onEditorSessionChange={handleEditorSessionChange}
           onAdoptFolderFiles={handleAdoptFolderFiles}
           onImportFiles={handleImportFiles}
+          onImportImages={handleImportImages}
           onPrepareExportFile={handlePrepareExportFile}
+          onPrepareDualExportFiles={handlePrepareDualExportFiles}
           defaultExportName={defaultExportName}
+          defaultExportBaseName={projectSummary?.folderName || 'Homework'}
+          existingExportNames={existingExportNames}
           onNotify={pushToast}
         />
       </div>

@@ -1,5 +1,12 @@
+import type { CleanMainStatus, TakePipSnapshot } from '../../combined/project';
+import type {
+  ImageTransform,
+  SerializedTakeOverlay,
+  TakeImageOverlay,
+} from './images';
+
 export type SortMode = 'obs_filename' | 'file_modified' | 'manual';
-export type ExportMode = 'smart_cut' | 'compatibility' | 'native_script';
+export type ExportMode = 'smart_cut' | 'compatibility';
 
 export interface AudioTrackInfo {
   trackIndex: number;
@@ -60,6 +67,16 @@ export interface Take {
   scanStatus: ScanStatus;
   scanProgress: number;
   scanError?: string;
+  /** 'video' by default (absent on legacy takes); 'image' for standalone slides. */
+  kind?: 'video' | 'image';
+  imageFilename?: string;
+  imageTransform?: ImageTransform;
+  naturalWidth?: number;
+  naturalHeight?: number;
+  overlays?: TakeImageOverlay[];
+  cleanMainFile?: File | null;
+  cleanMainStatus?: CleanMainStatus;
+  pipHistory?: TakePipSnapshot[];
 }
 
 export interface ProjectSettings {
@@ -70,6 +87,7 @@ export interface ProjectState {
   takes: Take[];
   activeTakeId: string | null;
   selectedMarkerId: string | null;
+  selectedOverlayId: string | null;
   sortMode: SortMode;
   trimApplied: boolean;
   settings: ProjectSettings;
@@ -143,6 +161,13 @@ export interface SerializedTakeState {
   selectedAudioTrackIndex: number;
   markers: Marker[];
   segments: Segment[];
+  kind?: 'video' | 'image';
+  duration?: number;
+  imageFilename?: string;
+  imageTransform?: ImageTransform;
+  naturalWidth?: number;
+  naturalHeight?: number;
+  overlays?: SerializedTakeOverlay[];
 }
 
 export interface SerializedProjectSession {
