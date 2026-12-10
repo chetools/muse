@@ -23,12 +23,20 @@
 // and the page adopts them as its configuration (see
 // loadHomework in js/main.js), so a link naming an older version
 // displays, binds and submits under the latest version.
+// Webapp 2.9.12 (Worker 2.14.0), Wave 1 of the 2026-12-10 audit:
+// the normalized WAV writer emits a valid 'fmt ' header chunk
+// (it previously wrote four zero bytes, so the WAVs were
+// rejected by standard decoders; a restored pre-fix recording
+// still decodes, because the reader skips the header), the
+// submission package prints the bundle's signed
+// injection_flags_sha256 line, and a YouTube link is emitted as
+// a link only when its scheme is http: or https:.
 
-// The one webapp version string (2.9.11). js/package.js derives
+// The one webapp version string (2.9.12). js/package.js derives
 // its package version from this constant; model and glossary
 // version strings live in package.js and are unchanged (they are
 // cache keys).
-export const VERSION = '2.9.11';
+export const VERSION = '2.9.12';
 
 // Google Chrome only (2.9.10), the same gate as the ClickRec /
 // ClickCut recording and editing app: a non-Chrome browser stops
