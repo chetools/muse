@@ -453,6 +453,192 @@ export function recoverOrphansBlobInStore(
   );
 }
 
+export interface ReconcileCleanMainOutcome {
+  manifest: ProjectManifest;
+  healedTakeIds: string[];
+  recoveredTakeIds: string[];
+  problems: string[];
+}
+
+/**
+ * Closes a take's companion clean primary-only WebM inside `cleanStore`
+ * (`CleanMainSource/`). Any conversion or verification error marks only
+ * `cleanMainStatus: 'unavailable'` in the manifest so the primary PiP
+ * homework take is never disrupted.
+ */
+export async function closeCleanMainTakeInStore(
+  cleanStore: ProjectStore,
+  rootStore: ProjectStore,
+  manifest: ProjectManifest,
+  takeId: string,
+  closeFn: CloseBlobFn,
+  now: number = Date.now(),
+  options?: CloseTakeOptions,
+): Promise<{ manifest: ProjectManifest; outcome: CloseTakeOutcome }> {
+  const take = manifest.takes.find((t) => t.id === takeId);
+  if (!take || !take.cleanMainFile || !take.cleanMainIntermediateFile) {
+    return {
+      manifest,
+      outcome: { closed: false, problems: [`no clean-main intermediate for "${takeId}"`] },
+    };
+  }
+
+  const commitPatch = async (patch: Partial<ManifestTake>): Promise<ProjectManifest> => {
+    const apply = (target: ProjectManifest): ProjectManifest =>
+      updateTake(target, takeId, patch);
+    return options?.commitManifest
+      ? options.commitManifest(apply)
+      : saveProject(rootStore, apply(manifest), now);
+  };
+
+  let result: CloseConversionResult | null = null;
+  const problems: string[] = [];
+  try {
+    const intermediate = await readIntermediateBlob(cleanStore, take.cleanMainIntermediateFile);
+    if (!intermediate) {
+      problems.push(`${take.cleanMainIntermediateFile} is missing`);
+    } else {
+      result = await closeFn(intermediate, take.durationSec, undefined);
+      if (!result.verified) {
+        problems.push(...result.problems);
+      }
+    }
+  } catch (err) {
+    problems.push(
+      `closing clean main ${take.cleanMainFile} failed: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    );
+  }
+
+  if (!result || !result.verified) {
+    const updated = await commitPatch({ cleanMainStatus: 'unavailable' });
+    return { manifest: updated, outcome: { closed: false, problems } };
+  }
+
+  await persistClosedMp4(cleanStore, take.cleanMainFile, result);
+  const updated = await commitPatch({ cleanMainStatus: 'closed' });
+  await deleteFileWithRetry(cleanStore, take.cleanMainIntermediateFile);
+  return { manifest: updated, outcome: { closed: true, problems: [] } };
+}
+
+/**
+ * Launch repair for companion clean-main files inside `CleanMainSource/`:
+ * promotes stuck `intermediate` clean-main takes when a valid MP4 already
+ * exists, closes orphan `.partial.webm` clean-main files, cleans up stale
+ * intermediates, and marks missing/broken clean-main files `unavailable`.
+ */
+export async function reconcileAndRecoverCleanMain(
+  cleanStore: ProjectStore,
+  rootStore: ProjectStore,
+  manifest: ProjectManifest,
+  probeMp4: ProbeMp4Fn,
+  closeFn: CloseBlobFn,
+  now: number = Date.now(),
+  options?: CloseTakeOptions,
+): Promise<ReconcileCleanMainOutcome> {
+  const fileNames = await cleanStore.listFiles();
+  const present = new Set(fileNames);
+  const patches = new Map<string, Partial<ManifestTake>>();
+  const healedTakeIds: string[] = [];
+  const recoveredTakeIds: string[] = [];
+  const problems: string[] = [];
+  const intermediatesToDelete: string[] = [];
+
+  for (const take of manifest.takes) {
+    const closedFile = take.cleanMainFile;
+    const intermediateFile = take.cleanMainIntermediateFile;
+    if (take.cleanMainStatus === 'intermediate') {
+      let closed = false;
+      if (closedFile && present.has(closedFile)) {
+        let probe: Mp4ProbeResult | null = null;
+        try {
+          probe = await probeMp4(cleanStore, closedFile);
+        } catch {
+          probe = null;
+        }
+        if (probe && probe.sizeBytes > 0 && probe.durationSec !== null && probe.durationSec > 0) {
+          patches.set(take.id, { cleanMainStatus: 'closed' });
+          healedTakeIds.push(take.id);
+          if (intermediateFile && present.has(intermediateFile)) {
+            intermediatesToDelete.push(intermediateFile);
+          }
+          closed = true;
+        } else if (intermediateFile && present.has(intermediateFile)) {
+          await deleteFileWithRetry(cleanStore, closedFile);
+          present.delete(closedFile);
+        }
+      }
+
+      if (!closed) {
+        if (closedFile && intermediateFile && present.has(intermediateFile)) {
+          try {
+            const blob = await readIntermediateBlob(cleanStore, intermediateFile);
+            if (!blob) {
+              patches.set(take.id, { cleanMainStatus: 'unavailable' });
+            } else {
+              const result = await closeFn(blob, take.durationSec, undefined);
+              if (result.verified) {
+                await persistClosedMp4(cleanStore, closedFile, result);
+                patches.set(take.id, { cleanMainStatus: 'closed' });
+                recoveredTakeIds.push(take.id);
+                intermediatesToDelete.push(intermediateFile);
+              } else {
+                patches.set(take.id, { cleanMainStatus: 'unavailable' });
+                problems.push(
+                  `recovering clean main ${intermediateFile} did not verify: ${result.problems.join('; ')}`,
+                );
+              }
+            }
+          } catch (err) {
+            patches.set(take.id, { cleanMainStatus: 'unavailable' });
+            problems.push(
+              `recovering clean main ${intermediateFile} failed: ${
+                err instanceof Error ? err.message : String(err)
+              }`,
+            );
+          }
+        } else {
+          patches.set(take.id, { cleanMainStatus: 'unavailable' });
+        }
+      }
+    } else if (
+      take.cleanMainStatus === 'closed' &&
+      closedFile &&
+      intermediateFile &&
+      present.has(closedFile) &&
+      present.has(intermediateFile)
+    ) {
+      intermediatesToDelete.push(intermediateFile);
+    }
+  }
+
+  let nextManifest = manifest;
+  if (patches.size > 0) {
+    const apply = (target: ProjectManifest): ProjectManifest => {
+      let cur = target;
+      for (const [takeId, patch] of patches) {
+        cur = updateTake(cur, takeId, patch);
+      }
+      return cur;
+    };
+    nextManifest = options?.commitManifest
+      ? await options.commitManifest(apply)
+      : await saveProject(rootStore, apply(manifest), now);
+  }
+
+  for (const intermediateFile of intermediatesToDelete) {
+    await deleteFileWithRetry(cleanStore, intermediateFile);
+  }
+
+  return {
+    manifest: nextManifest,
+    healedTakeIds,
+    recoveredTakeIds,
+    problems,
+  };
+}
+
 /**
  * Registers a freshly stopped take as an intermediate in the manifest.
  */
@@ -462,7 +648,14 @@ export function registerIntermediateTake(
   durationSec: number,
   sizeBytes: number,
   createdAt: number,
-  fileNames?: { intermediateFile: string; closedFile: string },
+  fileNames?: {
+    intermediateFile: string;
+    closedFile: string;
+    cleanMainFile?: string;
+    cleanMainIntermediateFile?: string;
+    cleanMainStatus?: ManifestTake['cleanMainStatus'];
+    pipHistory?: ManifestTake['pipHistory'];
+  },
 ): ProjectManifest {
   const take: ManifestTake = {
     id: takeId,
@@ -472,6 +665,12 @@ export function registerIntermediateTake(
     sizeBytes,
     status: 'intermediate',
     createdAt,
+    ...(fileNames?.cleanMainFile ? { cleanMainFile: fileNames.cleanMainFile } : {}),
+    ...(fileNames?.cleanMainIntermediateFile
+      ? { cleanMainIntermediateFile: fileNames.cleanMainIntermediateFile }
+      : {}),
+    ...(fileNames?.cleanMainStatus ? { cleanMainStatus: fileNames.cleanMainStatus } : {}),
+    ...(fileNames?.pipHistory ? { pipHistory: fileNames.pipHistory } : {}),
   };
   return addTake(manifest, take);
 }

@@ -19,6 +19,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   GripVertical,
+  Image as ImageIcon,
+  ImagePlus,
   Trash2,
 } from 'lucide-react';
 import { computeKeptIntervals, formatTimecode } from '../core/timeline';
@@ -69,11 +71,14 @@ function SortableTakeRow({
     (sum, iv) => sum + (iv.end - iv.start),
     0,
   );
+  const isSlide = take.kind === 'image';
+  const overlayCount = take.overlays?.length ?? 0;
 
   return (
     <li
       ref={setNodeRef}
       style={style}
+      data-testid={`take-row-${take.id}`}
       className={`rounded-lg border p-2 transition-colors ${
         isActive
           ? 'border-[#f59e0b]/70 bg-[#1c212b]'
@@ -97,11 +102,14 @@ function SortableTakeRow({
           className="min-w-0 flex-1 text-left"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-semibold text-[#eef2f6]">
-              <span className="mono-num mr-1 text-[#9aa7b8]">#{index + 1}</span>
-              {take.filename}
+            <span className="flex min-w-0 items-center gap-1 truncate text-xs font-semibold text-[#eef2f6]">
+              <span className="mono-num shrink-0 text-[#9aa7b8]">#{index + 1}</span>
+              {isSlide && (
+                <ImageIcon className="h-3 w-3 shrink-0 text-[#f59e0b]" aria-hidden="true" />
+              )}
+              <span className="truncate">{take.filename}</span>
             </span>
-            {isMismatched && (
+            {!isSlide && isMismatched && (
               <span
                 title="Stream parameters differ from Take #1"
                 className="inline-flex shrink-0 items-center gap-1 rounded bg-[#4c0519] px-1.5 py-0.5 text-[10px] font-medium text-[#fda4af]"
@@ -113,16 +121,34 @@ function SortableTakeRow({
           </div>
 
           <div className="mono-num mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#9aa7b8]">
-            <span>
-              Kept <strong className="text-[#2dd4bf]">{formatTimecode(keptSec)}</strong> /{' '}
-              {formatTimecode(take.duration)}
-            </span>
-            <span>{take.markers.length} markers</span>
-            {take.streamInfo.width > 0 && (
-              <span>
-                {take.streamInfo.width}×{take.streamInfo.height} ·{' '}
-                {Math.round(take.streamInfo.fps)}fps
-              </span>
+            {isSlide ? (
+              <>
+                <span className="rounded bg-[#451a03] px-1.5 py-0.25 text-[10px] font-semibold text-[#fde68a]">
+                  Slide · {take.duration.toFixed(1)}s
+                </span>
+                <span>
+                  Kept <strong className="text-[#2dd4bf]">{formatTimecode(keptSec)}</strong>
+                </span>
+              </>
+            ) : (
+              <>
+                <span>
+                  Kept <strong className="text-[#2dd4bf]">{formatTimecode(keptSec)}</strong> /{' '}
+                  {formatTimecode(take.duration)}
+                </span>
+                <span>{take.markers.length} markers</span>
+                {overlayCount > 0 && (
+                  <span className="rounded bg-[#451a03] px-1.5 py-0.25 text-[10px] font-semibold text-[#fde68a]">
+                    {overlayCount} img
+                  </span>
+                )}
+                {take.streamInfo.width > 0 && (
+                  <span>
+                    {take.streamInfo.width}×{take.streamInfo.height} ·{' '}
+                    {Math.round(take.streamInfo.fps)}fps
+                  </span>
+                )}
+              </>
             )}
           </div>
         </button>
@@ -137,7 +163,7 @@ function SortableTakeRow({
         </button>
       </div>
 
-      {take.scanStatus === 'scanning' && (
+      {!isSlide && take.scanStatus === 'scanning' && (
         <div className="mt-1.5">
           <div className="mb-1 flex justify-between text-[11px] text-[#9aa7b8]">
             <span>Scanning waveform…</span>
@@ -151,13 +177,13 @@ function SortableTakeRow({
         </div>
       )}
 
-      {take.scanStatus === 'error' && (
+      {!isSlide && take.scanStatus === 'error' && (
         <p className="mt-1.5 rounded bg-[#4c0519]/70 px-2 py-1 text-[11px] text-[#fecdd3]">
           {take.scanError ?? 'Scan failed'}
         </p>
       )}
 
-      {take.streamInfo.audioTracks.length > 1 && (
+      {!isSlide && take.streamInfo.audioTracks.length > 1 && (
         <div className="mt-1.5 flex items-center gap-2 border-t border-[#262c36] pt-1.5">
           <label
             htmlFor={`track-select-${take.id}`}
@@ -195,6 +221,7 @@ interface TakesBinProps {
   onChangeSortMode: (mode: SortMode) => void;
   onRemoveTake: (id: string) => void;
   onChangeAudioTrack: (takeId: string, trackIndex: number) => void;
+  onAddSlideClick?: () => void;
 }
 
 export function TakesBin({
@@ -208,6 +235,7 @@ export function TakesBin({
   onChangeSortMode,
   onRemoveTake,
   onChangeAudioTrack,
+  onAddSlideClick,
 }: TakesBinProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -230,7 +258,21 @@ export function TakesBin({
         <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-[#eef2f6]">
           Takes ({takes.length})
         </h2>
-        <span className="text-[11px] text-[#6e7b8e]">Drag to reorder</span>
+        <div className="flex items-center gap-2">
+          {onAddSlideClick && (
+            <button
+              type="button"
+              data-testid="takesbin-add-slide-btn"
+              onClick={onAddSlideClick}
+              title="Add standalone silent image slide(s)"
+              className="inline-flex min-h-6 items-center gap-1 rounded border border-[#2d3542] bg-[#181c23] px-2 text-[11px] font-medium text-[#eef2f6] hover:border-[#f59e0b]/70"
+            >
+              <ImagePlus className="h-3 w-3 text-[#f59e0b]" aria-hidden="true" />
+              <span>+ Slide</span>
+            </button>
+          )}
+          <span className="text-[11px] text-[#6e7b8e]">Drag</span>
+        </div>
       </div>
 
       {/* Sort mode segmented buttons */}

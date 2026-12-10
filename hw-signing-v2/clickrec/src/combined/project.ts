@@ -57,6 +57,20 @@ export interface TimelineSegment {
   included: boolean;
 }
 
+export type CleanMainStatus =
+  | 'intermediate'
+  | 'closed'
+  | 'unavailable'
+  | 'same-as-primary';
+
+export interface TakePipSnapshot {
+  timeSec: number;
+  preset: 'bottom-right' | 'side-by-side' | 'main-only';
+  freeformRect: { x: number; y: number; w: number; h: number };
+  swapped: boolean;
+  hasSecondary: boolean;
+}
+
 export interface ManifestTake {
   id: string;
   /** Crash-safe WebM intermediate, present until the take is closed. */
@@ -86,6 +100,14 @@ export interface ManifestTake {
    * matched after a rename. Absent until computed.
    */
   fingerprint?: string;
+  /** Clean primary-only MP4 filename inside `CleanMainSource/`. */
+  cleanMainFile?: string;
+  /** Crash-safe video-only WebM intermediate inside `CleanMainSource/`. */
+  cleanMainIntermediateFile?: string;
+  /** Lifecycle status of the companion clean primary-only video. */
+  cleanMainStatus?: CleanMainStatus;
+  /** Timestamped PiP layout transitions recorded during this take. */
+  pipHistory?: TakePipSnapshot[];
 }
 
 /** The identity embedded in a take's MP4: its recorded identity, else its id. */
@@ -135,6 +157,8 @@ export interface ProjectManifest {
 
 export const MANIFEST_FILENAME = 'project.json';
 export const BACKUP_FILENAME = 'project.backup.json';
+export const CLEAN_MAIN_FOLDER_NAME = 'CleanMainSource';
+export const IMAGES_FOLDER_NAME = 'Images';
 
 let fallbackCounter = 0;
 
@@ -525,6 +549,8 @@ export function rebuildProjectFromScan(
       const parts = lower.split(/[\\/]/);
       if (parts.slice(0, -1).includes('exports')) return false;
       if (parts.slice(0, -1).includes('deleted')) return false;
+      if (parts.slice(0, -1).includes('cleanmainsource')) return false;
+      if (parts.slice(0, -1).includes('images')) return false;
       return true;
     })
     .slice()

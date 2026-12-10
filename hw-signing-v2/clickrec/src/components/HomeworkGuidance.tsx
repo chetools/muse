@@ -18,9 +18,11 @@ export default function HomeworkGuidance() {
         normally move files (a USB stick, OneDrive, Google Drive), then open
         this app in Chrome there and choose the copied folder. When you return
         later, choose the same folder again and everything opens as you left it.
-        Only the finished video you export goes to your teacher. Keep the folder
-        so you can edit later; if you export again, the new finished video gets
-        the next number and earlier exports remain intact.
+        Only the finished video you export goes to your teacher — if you also
+        export a clean Main Screen Only copy, submit only the file labeled
+        “SUBMIT FOR HOMEWORK (with PiP)”. Keep the folder so you can edit
+        later; if you export again, the new finished video gets the next
+        number and earlier exports remain intact.
       </p>
       <p className="text-sm opacity-85">
         Place markers manually in Cut &amp; Export to split a recording at

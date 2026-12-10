@@ -11,10 +11,13 @@ import {
   type ProjectManifest,
 } from './project';
 import {
+  closeCleanMainTakeInStore,
   closeTakeInStore,
+  reconcileAndRecoverCleanMain,
   reconcileStuckIntermediates,
   recoverOrphansInStore,
   registerIntermediateTake,
+  type CloseBlobFn,
   type CloseFn,
 } from './closeTake';
 import { closedFileFor, intermediateFileFor } from './lifecycle';
@@ -243,5 +246,118 @@ describe('recoverOrphansInStore', () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('take-lost');
     expect(await store.listFiles()).toContain(intermediateFileFor('take-lost'));
+  });
+});
+
+describe('closeCleanMainTakeInStore & reconcileAndRecoverCleanMain', () => {
+  const okBlobClose: CloseBlobFn = async (blob, expected) => ({
+    mp4Bytes: enc(`mp4(${blob.size})`),
+    durationSec: expected || 15,
+    verified: true,
+    problems: [],
+  });
+  const failBlobClose: CloseBlobFn = async () => ({
+    mp4Bytes: enc('bad'),
+    durationSec: 1,
+    verified: false,
+    problems: ['clean-main duration mismatch'],
+  });
+
+  it('closes clean-main MP4 in cleanStore, sets cleanMainStatus=closed in root manifest, and removes intermediate', async () => {
+    const rootStore = new MemoryProjectStore();
+    const cleanStore = new MemoryProjectStore();
+    let manifest = createProjectManifest('H', format, 'p1', 0);
+    manifest = registerIntermediateTake(manifest, 'take-1', 15, 200, 10, {
+      intermediateFile: 'HW-1.partial.webm',
+      closedFile: 'HW-1.mp4',
+      cleanMainFile: 'HW-1.mp4',
+      cleanMainIntermediateFile: 'HW-1.partial.webm',
+      cleanMainStatus: 'intermediate',
+    });
+    await cleanStore.writeFile('HW-1.partial.webm', enc('clean-webm-bytes'));
+    await writeFileAtomic(rootStore, MANIFEST_FILENAME, serializeManifest(manifest));
+
+    const { manifest: updated, outcome } = await closeCleanMainTakeInStore(
+      cleanStore,
+      rootStore,
+      manifest,
+      'take-1',
+      okBlobClose,
+      100,
+    );
+    expect(outcome.closed).toBe(true);
+    expect(updated.takes[0].cleanMainStatus).toBe('closed');
+    expect(await cleanStore.listFiles()).toEqual(['HW-1.mp4']);
+  });
+
+  it('marks cleanMainStatus=unavailable without touching primary take if clean-main conversion fails', async () => {
+    const rootStore = new MemoryProjectStore();
+    const cleanStore = new MemoryProjectStore();
+    let manifest = createProjectManifest('H', format, 'p1', 0);
+    manifest = registerIntermediateTake(manifest, 'take-1', 15, 200, 10, {
+      intermediateFile: 'HW-1.partial.webm',
+      closedFile: 'HW-1.mp4',
+      cleanMainFile: 'HW-1.mp4',
+      cleanMainIntermediateFile: 'HW-1.partial.webm',
+      cleanMainStatus: 'intermediate',
+    });
+    manifest = {
+      ...manifest,
+      takes: [{ ...manifest.takes[0], status: 'closed' }],
+    };
+    await cleanStore.writeFile('HW-1.partial.webm', enc('bad-clean-webm'));
+    await writeFileAtomic(rootStore, MANIFEST_FILENAME, serializeManifest(manifest));
+
+    const { manifest: updated, outcome } = await closeCleanMainTakeInStore(
+      cleanStore,
+      rootStore,
+      manifest,
+      'take-1',
+      failBlobClose,
+      100,
+    );
+    expect(outcome.closed).toBe(false);
+    expect(updated.takes[0].status).toBe('closed');
+    expect(updated.takes[0].cleanMainStatus).toBe('unavailable');
+  });
+
+  it('heals stuck valid MP4 and recovers orphan intermediate in CleanMainSource', async () => {
+    const rootStore = new MemoryProjectStore();
+    const cleanStore = new MemoryProjectStore();
+    let manifest = createProjectManifest('H', format, 'p1', 0);
+    manifest = registerIntermediateTake(manifest, 'take-1', 15, 200, 10, {
+      intermediateFile: 'HW-1.partial.webm',
+      closedFile: 'HW-1.mp4',
+      cleanMainFile: 'HW-1.mp4',
+      cleanMainIntermediateFile: 'HW-1.partial.webm',
+      cleanMainStatus: 'intermediate',
+    });
+    manifest = registerIntermediateTake(manifest, 'take-2', 20, 300, 20, {
+      intermediateFile: 'HW-2.partial.webm',
+      closedFile: 'HW-2.mp4',
+      cleanMainFile: 'HW-2.mp4',
+      cleanMainIntermediateFile: 'HW-2.partial.webm',
+      cleanMainStatus: 'intermediate',
+    });
+    await cleanStore.writeFile('HW-1.mp4', enc('valid-clean-mp4'));
+    await cleanStore.writeFile('HW-1.partial.webm', enc('leftover'));
+    await cleanStore.writeFile('HW-2.partial.webm', enc('orphan-clean-webm'));
+    await writeFileAtomic(rootStore, MANIFEST_FILENAME, serializeManifest(manifest));
+
+    const outcome = await reconcileAndRecoverCleanMain(
+      cleanStore,
+      rootStore,
+      manifest,
+      async (_s, name) =>
+        name === 'HW-1.mp4' ? { sizeBytes: 15, durationSec: 15 } : null,
+      okBlobClose,
+      500,
+    );
+    expect(outcome.healedTakeIds).toEqual(['take-1']);
+    expect(outcome.recoveredTakeIds).toEqual(['take-2']);
+    expect(outcome.problems).toEqual([]);
+    expect(outcome.manifest.takes.map((t) => t.cleanMainStatus)).toEqual(['closed', 'closed']);
+    const files = await cleanStore.listFiles();
+    expect(files.sort()).toEqual(['HW-1.mp4', 'HW-2.mp4']);
   });
 });

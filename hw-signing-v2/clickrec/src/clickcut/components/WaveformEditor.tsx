@@ -2,15 +2,19 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
+  ImagePlus,
   MinusCircle,
   Plus,
   Redo2,
+  Trash2,
   Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { clampOverlayRange, sortOverlays } from '../core/imageOverlays';
 import { computeKeptIntervals, formatTimecode } from '../core/timeline';
 import { WAVEFORM_PEAKS_PER_SEC } from '../dsp/waveformPeaks';
+import { clampImageDurationSec, MIN_IMAGE_DURATION_SEC } from '../types/images';
 import { Marker, ProjectSettings, Take } from '../types/project';
 
 export interface HoveredSegmentTarget {
@@ -22,6 +26,7 @@ interface WaveformEditorProps {
   take: Take | null;
   currentTime: number;
   selectedMarkerId: string | null;
+  selectedOverlayId?: string | null;
   trimApplied: boolean;
   settings: ProjectSettings;
   canRemoveMarker?: boolean;
@@ -32,6 +37,7 @@ interface WaveformEditorProps {
   onToggleTrimApplied?: () => void;
   onSeek: (timeSec: number) => void;
   onSelectMarker: (markerId: string | null) => void;
+  onSelectOverlay?: (overlayId: string | null) => void;
   onHoverMarkerChange?: (markerId: string | null) => void;
   onHoverSegmentChange?: (target: HoveredSegmentTarget | null) => void;
   onToggleMarker?: () => void;
@@ -39,6 +45,16 @@ interface WaveformEditorProps {
   onMoveMarker: (takeId: string, markerId: string, timeSec: number) => void;
   onDeleteMarker: (takeId: string, markerId: string) => void;
   onToggleSegment: (takeId: string, segmentId: string) => void;
+  onAddOverlayClick?: () => void;
+  onUpdateOverlayTiming?: (
+    takeId: string,
+    overlayId: string,
+    startSec: number,
+    endSec: number,
+    clampMode: 'move' | 'resize-start' | 'resize-end',
+  ) => void;
+  onDeleteOverlay?: (takeId: string, overlayId: string) => void;
+  onUpdateSlideDuration?: (takeId: string, durationSec: number) => void;
 }
 
 function chooseTickStep(visibleSec: number): number {
@@ -54,6 +70,7 @@ export function WaveformEditor({
   take,
   currentTime,
   selectedMarkerId,
+  selectedOverlayId = null,
   trimApplied,
   settings,
   canRemoveMarker = false,
@@ -64,6 +81,7 @@ export function WaveformEditor({
   onToggleTrimApplied,
   onSeek,
   onSelectMarker,
+  onSelectOverlay,
   onHoverMarkerChange,
   onHoverSegmentChange,
   onToggleMarker,
@@ -71,9 +89,14 @@ export function WaveformEditor({
   onMoveMarker,
   onDeleteMarker,
   onToggleSegment,
+  onAddOverlayClick,
+  onUpdateOverlayTiming,
+  onDeleteOverlay,
+  onUpdateSlideDuration,
 }: WaveformEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayLaneRef = useRef<HTMLDivElement | null>(null);
 
   const [canvasWidth, setCanvasWidth] = useState(800);
   const [zoom, setZoom] = useState(1);
@@ -87,6 +110,16 @@ export function WaveformEditor({
     | { kind: 'marker'; markerId: string }
   >({ kind: 'none' });
 
+  const overlayDragRef = useRef<{
+    overlayId: string;
+    mode: 'move' | 'resize-start' | 'resize-end';
+    startClientX: number;
+    origStart: number;
+    origEnd: number;
+    laneWidth: number;
+  } | null>(null);
+
+  const isSlide = take?.kind === 'image';
   const duration = take?.duration ?? 0;
   const visibleDuration = duration > 0 ? duration / zoom : 1;
   const clampedViewStart =
@@ -588,7 +621,7 @@ export function WaveformEditor({
             )}
           </div>
 
-          {take && take.markers.length > 0 && (
+          {take && !isSlide && take.markers.length > 0 && (
             <div className="flex items-center gap-1 border-l border-[#262c36] pl-2">
               <button
                 type="button"
@@ -631,149 +664,366 @@ export function WaveformEditor({
             </button>
           )}
 
-          <button
-            type="button"
-            disabled={!take || take.duration <= 0}
-            data-testid="waveform-marker-toggle-btn"
-            onClick={() => {
-              if (onToggleMarker) {
-                onToggleMarker();
-              } else if (selectedMarker && take) {
-                onDeleteMarker(take.id, selectedMarker.id);
-              } else if (take) {
-                onAddMarker(take.id, currentTime);
-              }
-            }}
-            title="Add or remove a marker at the playhead or selected marker (M)"
-            className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors disabled:opacity-40 ${
-              removeMode
-                ? 'border-[#881337] bg-[#4c0519]/75 text-[#fecdd3] hover:bg-[#4c0519]'
-                : 'border-[#2d3542] bg-[#181c23] text-[#eef2f6] hover:border-[#f59e0b]/70'
-            }`}
-          >
-            {removeMode ? (
-              <>
-                <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Remove Marker (M)</span>
-              </>
-            ) : (
-              <>
-                <Plus className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
-                <span>Marker (M)</span>
-              </>
-            )}
-          </button>
+          {!isSlide && onAddOverlayClick && (
+            <button
+              type="button"
+              disabled={!take || take.duration <= 0}
+              data-testid="waveform-add-overlay-btn"
+              onClick={onAddOverlayClick}
+              title="Insert an overlay image over this take at the playhead (or Ctrl+V)"
+              className="inline-flex min-h-7 items-center gap-1 rounded-md border border-[#2d3542] bg-[#181c23] px-2.5 text-xs font-medium text-[#eef2f6] transition-colors hover:border-[#f59e0b]/70 disabled:opacity-40"
+            >
+              <ImagePlus className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
+              <span>+ Overlay</span>
+            </button>
+          )}
+
+          {!isSlide && (
+            <button
+              type="button"
+              disabled={!take || take.duration <= 0}
+              data-testid="waveform-marker-toggle-btn"
+              onClick={() => {
+                if (onToggleMarker) {
+                  onToggleMarker();
+                } else if (selectedMarker && take) {
+                  onDeleteMarker(take.id, selectedMarker.id);
+                } else if (take) {
+                  onAddMarker(take.id, currentTime);
+                }
+              }}
+              title="Add or remove a marker at the playhead or selected marker (M)"
+              className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors disabled:opacity-40 ${
+                removeMode
+                  ? 'border-[#881337] bg-[#4c0519]/75 text-[#fecdd3] hover:bg-[#4c0519]'
+                  : 'border-[#2d3542] bg-[#181c23] text-[#eef2f6] hover:border-[#f59e0b]/70'
+              }`}
+            >
+              {removeMode ? (
+                <>
+                  <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Remove Marker (M)</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-3.5 w-3.5 text-[#f59e0b]" aria-hidden="true" />
+                  <span>Marker (M)</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Segment Keep/Cut Strip aligned to waveform viewport */}
-      {take && duration > 0 && (
+      {isSlide && take ? (
         <div
-          aria-label="Segment keep/cut toggles"
-          className="relative h-6 w-full border-b border-[#262c36] bg-[#101318]"
+          data-testid="slide-timing-panel"
+          className="flex flex-wrap items-center justify-between gap-3 bg-[#0e1116] px-4 py-4 text-xs"
         >
-          {take.segments.map((seg) => {
-            if (seg.end < clampedViewStart || seg.start > viewEnd) return null;
-            const leftPct = Math.max(0, ((seg.start - clampedViewStart) / visibleDuration) * 100);
-            const rightPct = Math.min(100, ((seg.end - clampedViewStart) / visibleDuration) * 100);
-            const widthPct = rightPct - leftPct;
-            if (widthPct <= 0.2) return null;
-            const isHovered = seg.id === hoveredSegmentId;
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <p className="m-0 font-semibold text-[#eef2f6]">Standalone Image Slide</p>
+              <p className="mt-0.5 text-[11px] text-[#9aa7b8]">
+                Silent slide — drag or resize the image on the stage above, or reorder it in Takes.
+              </p>
+            </div>
 
-            return (
-              <button
-                key={seg.id}
-                type="button"
-                aria-pressed={!seg.excluded}
-                data-testid={`segment-chip-${seg.id}`}
-                onPointerEnter={() => updateHoverSegment(seg.id)}
-                onPointerLeave={() => updateHoverSegment(null)}
-                onClick={() => onToggleSegment(take.id, seg.id)}
-                title={`${seg.excluded ? 'Cut' : 'Kept'} (${formatTimecode(seg.start)} – ${formatTimecode(seg.end)}) — click or press X`}
-                style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                className={`absolute top-0.5 bottom-0.5 flex items-center justify-center overflow-hidden border-r border-[#0b0d10] px-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                  seg.excluded
-                    ? 'bg-[#4c0519]/85 text-[#fda4af] hover:bg-[#881337]/80'
-                    : 'bg-[#0f3a37]/85 text-[#5eead4] hover:bg-[#115e59]'
-                } ${isHovered ? 'ring-1 ring-inset ring-white/50' : ''}`}
-              >
-                <span className="truncate">
-                  {widthPct > 6 ? (seg.excluded ? 'CUT' : 'KEEP') : seg.excluded ? '×' : '✓'}
+            {onUpdateSlideDuration && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#262c36] bg-[#141820] px-2.5 py-1.5">
+                <label className="flex items-center gap-1.5 text-[11px] text-[#cbd5e1]">
+                  <span>Show for</span>
+                  <input
+                    type="number"
+                    min={MIN_IMAGE_DURATION_SEC}
+                    max={3600}
+                    step={0.5}
+                    aria-label="Slide display duration in seconds"
+                    value={Number(take.duration.toFixed(2))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isFinite(val)) {
+                        onUpdateSlideDuration(take.id, clampImageDurationSec(val));
+                      }
+                    }}
+                    className="mono-num min-h-7 w-16 rounded border border-[#343d4b] bg-[#0b0d10] px-1.5 text-xs text-[#eef2f6]"
+                  />
+                  <span>s</span>
+                </label>
+                {[3, 5, 10].map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => onUpdateSlideDuration(take.id, sec)}
+                    className={`min-h-7 rounded border px-2 text-[11px] font-medium ${
+                      Math.abs(take.duration - sec) < 0.01
+                        ? 'border-[#f59e0b] bg-[#f59e0b]/20 text-[#fbbf24]'
+                        : 'border-[#2d3542] bg-[#181c23] text-[#9aa7b8] hover:text-[#eef2f6]'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {take.segments[0] && (
+            <button
+              type="button"
+              aria-pressed={!take.segments[0].excluded}
+              onClick={() => onToggleSegment(take.id, take.segments[0].id)}
+              className={`min-h-8 rounded-md border px-3 text-xs font-semibold ${
+                take.segments[0].excluded
+                  ? 'border-[#881337] bg-[#4c0519]/85 text-[#fda4af]'
+                  : 'border-[#14b8a6]/60 bg-[#0f3a37]/85 text-[#5eead4]'
+              }`}
+            >
+              {take.segments[0].excluded ? 'Excluded from Export' : 'Included in Export'}
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Segment Keep/Cut Strip aligned to waveform viewport */}
+          {take && duration > 0 && (
+            <div
+              aria-label="Segment keep/cut toggles"
+              className="relative h-6 w-full border-b border-[#262c36] bg-[#101318]"
+            >
+              {take.segments.map((seg) => {
+                if (seg.end < clampedViewStart || seg.start > viewEnd) return null;
+                const leftPct = Math.max(0, ((seg.start - clampedViewStart) / visibleDuration) * 100);
+                const rightPct = Math.min(100, ((seg.end - clampedViewStart) / visibleDuration) * 100);
+                const widthPct = rightPct - leftPct;
+                if (widthPct <= 0.2) return null;
+                const isHovered = seg.id === hoveredSegmentId;
+
+                return (
+                  <button
+                    key={seg.id}
+                    type="button"
+                    aria-pressed={!seg.excluded}
+                    data-testid={`segment-chip-${seg.id}`}
+                    onPointerEnter={() => updateHoverSegment(seg.id)}
+                    onPointerLeave={() => updateHoverSegment(null)}
+                    onClick={() => onToggleSegment(take.id, seg.id)}
+                    title={`${seg.excluded ? 'Cut' : 'Kept'} (${formatTimecode(seg.start)} – ${formatTimecode(seg.end)}) — click or press X`}
+                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                    className={`absolute top-0.5 bottom-0.5 flex items-center justify-center overflow-hidden border-r border-[#0b0d10] px-1 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                      seg.excluded
+                        ? 'bg-[#4c0519]/85 text-[#fda4af] hover:bg-[#881337]/80'
+                        : 'bg-[#0f3a37]/85 text-[#5eead4] hover:bg-[#115e59]'
+                    } ${isHovered ? 'ring-1 ring-inset ring-white/50' : ''}`}
+                  >
+                    <span className="truncate">
+                      {widthPct > 6 ? (seg.excluded ? 'CUT' : 'KEEP') : seg.excluded ? '×' : '✓'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Single-lane Image Overlay Strip */}
+          {take && duration > 0 && (
+            <div
+              ref={overlayLaneRef}
+              data-testid="overlay-lane"
+              aria-label="Image overlay timeline lane"
+              className="relative flex h-7 w-full items-center border-b border-[#262c36] bg-[#12161f]"
+            >
+              {(!take.overlays || take.overlays.length === 0) && (
+                <span className="pointer-events-none px-3 text-[10px] text-[#6e7b8e]">
+                  Image overlay lane — click + Overlay or paste an image (Ctrl+V) to show over video
                 </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+              )}
+              {sortOverlays(take.overlays ?? []).map((ov) => {
+                if (ov.endSec < clampedViewStart || ov.startSec > viewEnd) return null;
+                const leftPct = Math.max(0, ((ov.startSec - clampedViewStart) / visibleDuration) * 100);
+                const rightPct = Math.min(100, ((ov.endSec - clampedViewStart) / visibleDuration) * 100);
+                const widthPct = Math.max(1.2, rightPct - leftPct);
+                const isSelected = ov.id === selectedOverlayId;
 
-      {/* Waveform Canvas */}
-      <div ref={containerRef} className="relative w-full select-none bg-[#0e1116]">
-        <canvas
-          ref={canvasRef}
-          data-testid="waveform-canvas"
-          tabIndex={0}
-          aria-label="Waveform timeline scrubber"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerLeave={handlePointerLeave}
-          onPointerUp={handlePointerUp}
-          onDoubleClick={handleDoubleClick}
-          onWheel={handleWheel}
-          className={`block w-full touch-pan-y ${hoveredMarkerId ? 'cursor-grab' : 'cursor-pointer'}`}
-        />
+                const beginDrag = (
+                  ev: React.PointerEvent<HTMLElement>,
+                  dragMode: 'move' | 'resize-start' | 'resize-end',
+                ) => {
+                  ev.stopPropagation();
+                  (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+                  overlayDragRef.current = {
+                    overlayId: ov.id,
+                    mode: dragMode,
+                    startClientX: ev.clientX,
+                    origStart: ov.startSec,
+                    origEnd: ov.endSec,
+                    laneWidth: overlayLaneRef.current?.clientWidth || canvasWidth || 800,
+                  };
+                  onSelectOverlay?.(ov.id);
+                  if (dragMode === 'move') {
+                    onSeek(ov.startSec);
+                  }
+                };
 
-        {(hoveredMarker || hoveredSegment) && (
-          <div className="pointer-events-none absolute top-1.5 right-2 rounded bg-[#0b0d10]/85 px-2 py-0.5 text-[10px] font-medium text-[#cbd5e1] ring-1 ring-white/10">
-            {hoveredMarker
-              ? `Marker ${formatTimecode(hoveredMarker.time, true)} · M remove · Drag`
-              : hoveredSegment
-                ? `${hoveredSegment.excluded ? 'Cut' : 'Kept'} · X ${hoveredSegment.excluded ? 'keep' : 'cut'}`
-                : null}
-          </div>
-        )}
-      </div>
+                const moveDrag = (ev: React.PointerEvent<HTMLElement>) => {
+                  const st = overlayDragRef.current;
+                  if (!st || st.overlayId !== ov.id) return;
+                  ev.stopPropagation();
+                  const deltaSec = ((ev.clientX - st.startClientX) / Math.max(40, st.laneWidth)) * visibleDuration;
+                  const rawStart =
+                    st.mode === 'resize-end' ? st.origStart : st.origStart + deltaSec;
+                  const rawEnd =
+                    st.mode === 'resize-start' ? st.origEnd : st.origEnd + deltaSec;
+                  const clamped = clampOverlayRange(
+                    take.overlays ?? [],
+                    ov.id,
+                    rawStart,
+                    rawEnd,
+                    duration,
+                    st.mode,
+                  );
+                  onUpdateOverlayTiming?.(
+                    take.id,
+                    ov.id,
+                    clamped.startSec,
+                    clamped.endSec,
+                    st.mode,
+                  );
+                };
 
-      {/* Concise 1-line Legend & Zoom Pan */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#262c36] bg-[#12151a] px-3 py-1 text-[11px] text-[#9aa7b8]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#14b8a6]" aria-hidden="true" />
-            Kept ({keptIntervals.length})
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-[#e11d48]/75" aria-hidden="true" />
-            Cut
-          </span>
-          <span className="hidden text-[#6e7b8e] sm:inline">
-            M Marker · X Cut/Keep hovered · Space Play · {trimApplied ? 'Trimmed View' : 'Full View'}
-          </span>
-        </div>
+                const endDrag = (ev: React.PointerEvent<HTMLElement>) => {
+                  const st = overlayDragRef.current;
+                  if (!st || st.overlayId !== ov.id) return;
+                  ev.stopPropagation();
+                  overlayDragRef.current = null;
+                };
 
-        {zoom > 1 && duration > 0 && (
-          <div className="flex items-center gap-2">
-            <label htmlFor="waveform-pan" className="text-[11px] text-[#9aa7b8]">
-              Pan
-            </label>
-            <input
-              id="waveform-pan"
-              type="range"
-              min={0}
-              max={Math.max(0.01, duration - visibleDuration)}
-              step={0.05}
-              value={clampedViewStart}
-              onChange={(e) => setViewStart(Number(e.target.value))}
-              style={
-                {
-                  '--control-value': clampedViewStart,
-                  '--attr-min': 0,
-                  '--attr-max': Math.max(0.01, duration - visibleDuration),
-                } as React.CSSProperties
-              }
-              className="studio-range !w-36"
+                return (
+                  <div
+                    key={ov.id}
+                    data-testid={`overlay-bar-${ov.id}`}
+                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                    onPointerDown={(e) => beginDrag(e, 'move')}
+                    onPointerMove={moveDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                    title={`${ov.imageFilename} (${ov.startSec.toFixed(1)}s – ${ov.endSec.toFixed(1)}s) — drag to move or drag edges to resize`}
+                    className={`group absolute top-1 bottom-1 flex cursor-grab items-center justify-between overflow-hidden rounded border px-1.5 text-[10px] font-medium select-none active:cursor-grabbing ${
+                      isSelected
+                        ? 'border-[#fbbf24] bg-[#78350f]/90 text-[#fef3c7] ring-1 ring-[#fbbf24]'
+                        : 'border-[#f59e0b]/60 bg-[#451a03]/80 text-[#fde68a] hover:border-[#fbbf24]'
+                    }`}
+                  >
+                    <span
+                      role="separator"
+                      aria-label={`Resize start of ${ov.imageFilename}`}
+                      onPointerDown={(e) => beginDrag(e, 'resize-start')}
+                      onPointerMove={moveDrag}
+                      onPointerUp={endDrag}
+                      onPointerCancel={endDrag}
+                      className="absolute inset-y-0 left-0 w-2 cursor-ew-resize bg-[#f59e0b]/40 hover:bg-[#fbbf24]"
+                    />
+                    <span className="mono-num truncate pl-1.5">
+                      {ov.imageFilename} ({(ov.endSec - ov.startSec).toFixed(1)}s)
+                    </span>
+                    {onDeleteOverlay && widthPct > 8 && (
+                      <button
+                        type="button"
+                        aria-label={`Delete overlay ${ov.imageFilename}`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteOverlay(take.id, ov.id);
+                        }}
+                        className="z-10 mr-1.5 hidden rounded p-0.5 text-[#fecdd3] hover:bg-black/40 group-hover:inline-flex"
+                      >
+                        <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />
+                      </button>
+                    )}
+                    <span
+                      role="separator"
+                      aria-label={`Resize end of ${ov.imageFilename}`}
+                      onPointerDown={(e) => beginDrag(e, 'resize-end')}
+                      onPointerMove={moveDrag}
+                      onPointerUp={endDrag}
+                      onPointerCancel={endDrag}
+                      className="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-[#f59e0b]/40 hover:bg-[#fbbf24]"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Waveform Canvas */}
+          <div ref={containerRef} className="relative w-full select-none bg-[#0e1116]">
+            <canvas
+              ref={canvasRef}
+              data-testid="waveform-canvas"
+              tabIndex={0}
+              aria-label="Waveform timeline scrubber"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerLeave={handlePointerLeave}
+              onPointerUp={handlePointerUp}
+              onDoubleClick={handleDoubleClick}
+              onWheel={handleWheel}
+              className={`block w-full touch-pan-y ${hoveredMarkerId ? 'cursor-grab' : 'cursor-pointer'}`}
             />
+
+            {(hoveredMarker || hoveredSegment) && (
+              <div className="pointer-events-none absolute top-1.5 right-2 rounded bg-[#0b0d10]/85 px-2 py-0.5 text-[10px] font-medium text-[#cbd5e1] ring-1 ring-white/10">
+                {hoveredMarker
+                  ? `Marker ${formatTimecode(hoveredMarker.time, true)} · M remove · Drag`
+                  : hoveredSegment
+                    ? `${hoveredSegment.excluded ? 'Cut' : 'Kept'} · X ${hoveredSegment.excluded ? 'keep' : 'cut'}`
+                    : null}
+              </div>
+            )}
           </div>
-        )}
-      </div>
+
+          {/* Concise 1-line Legend & Zoom Pan */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#262c36] bg-[#12151a] px-3 py-1 text-[11px] text-[#9aa7b8]">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-sm bg-[#14b8a6]" aria-hidden="true" />
+                Kept ({keptIntervals.length})
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-sm bg-[#e11d48]/75" aria-hidden="true" />
+                Cut
+              </span>
+              <span className="hidden text-[#6e7b8e] sm:inline">
+                M Marker · X Cut/Keep hovered · Space Play · {trimApplied ? 'Trimmed View' : 'Full View'}
+              </span>
+            </div>
+
+            {zoom > 1 && duration > 0 && (
+              <div className="flex items-center gap-2">
+                <label htmlFor="waveform-pan" className="text-[11px] text-[#9aa7b8]">
+                  Pan
+                </label>
+                <input
+                  id="waveform-pan"
+                  type="range"
+                  min={0}
+                  max={Math.max(0.01, duration - visibleDuration)}
+                  step={0.05}
+                  value={clampedViewStart}
+                  onChange={(e) => setViewStart(Number(e.target.value))}
+                  style={
+                    {
+                      '--control-value': clampedViewStart,
+                      '--attr-min': 0,
+                      '--attr-max': Math.max(0.01, duration - visibleDuration),
+                    } as React.CSSProperties
+                  }
+                  className="studio-range !w-36"
+                />
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }

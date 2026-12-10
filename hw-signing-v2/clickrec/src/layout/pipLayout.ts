@@ -305,6 +305,45 @@ export function computeLayoutDraws(
 }
 
 /**
+ * Computes the single full-canvas draw operation for the clean primary-only
+ * video stream (without PiP overlay or side-by-side split). Follows Swap Cams
+ * identically to {@link computeLayoutDraws}.
+ */
+export function computePrimaryOnlyDraw(
+  state: PipLayoutState,
+  canvasW: number,
+  canvasH: number,
+  mainDims: VideoDimensions | null,
+  subDims: VideoDimensions | null,
+): LayoutDrawOp | null {
+  if (!Number.isFinite(canvasW) || !Number.isFinite(canvasH) || canvasW <= 0 || canvasH <= 0) {
+    return null;
+  }
+  const wantSwap = state.preset === 'swap' ? !Boolean(state.swapped) : Boolean(state.swapped);
+  const canSwap = wantSwap && isValidDims(subDims);
+  const primarySource: 'main' | 'sub' = canSwap ? 'sub' : 'main';
+  const primaryDims = canSwap ? subDims : mainDims;
+  return createDrawOp(primarySource, primaryDims, 0, 0, canvasW, canvasH);
+}
+
+/**
+ * Returns the normalized region occupied by the secondary PiP/split view for
+ * the given layout state, or null in main-only mode.
+ */
+export function getEffectivePipRect(state: PipLayoutState): NormalizedRect | null {
+  const effectivePreset = state.preset === 'swap' ? 'bottom-right' : state.preset;
+  if (effectivePreset === 'bottom-right') {
+    return state.freeformEnabled
+      ? clampNormalizedRect(state.freeformRect)
+      : { ...DEFAULT_PIP_RECT };
+  }
+  if (effectivePreset === 'side-by-side') {
+    return { x: 0.5, y: 0, w: 0.5, h: 1 };
+  }
+  return null;
+}
+
+/**
  * Hit-tests normalized pointer coordinates [0, 1] against a PiP rectangle.
  * Corner resize handles are checked before the interior `'body'` region.
  */

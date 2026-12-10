@@ -102,6 +102,7 @@ export async function closeIntermediateToMp4(
   const input = new Input({ source: new BlobSource(intermediate), formats: ALL_FORMATS });
   try {
     const dims = await resolveTargetDims(input);
+    const hasAudio = (await input.getAudioTracks()).length > 0;
     const conversion = await Conversion.init({
       input,
       output,
@@ -115,7 +116,7 @@ export async function closeIntermediateToMp4(
         frameRate: EXPORT_PRESET.fps,
         codec: 'avc',
       },
-      audio: { codec: 'aac' },
+      ...(hasAudio ? { audio: { codec: 'aac' } } : {}),
     });
     if (!conversion.isValid) {
       throw new Error('The recording could not be converted to MP4 (no usable tracks).');

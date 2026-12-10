@@ -319,8 +319,20 @@ export function takeTimeToMasterTime(
 }
 
 export function checkStreamCompatibility(takes: Take[]): CompatibilityReport {
-  const readyTakes = takes.filter((t) => t.scanStatus === 'ready' && t.streamInfo.width > 0);
+  const readyImageTakes = takes.filter((t) => t.kind === 'image' && t.duration > 0);
+  const readyTakes = takes.filter(
+    (t) => t.kind !== 'image' && t.scanStatus === 'ready' && t.streamInfo.width > 0,
+  );
   if (readyTakes.length === 0) {
+    if (readyImageTakes.length > 0) {
+      return {
+        smartCutCompatible: true,
+        reasons: [],
+        warnings: [],
+        mismatchedTakeIds: [],
+        requiresInBandParamSets: false,
+      };
+    }
     return {
       smartCutCompatible: false,
       reasons: ['No scanned takes available yet.'],

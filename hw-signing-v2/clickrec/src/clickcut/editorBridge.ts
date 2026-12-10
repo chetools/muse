@@ -42,6 +42,7 @@ export function applyEditorSessionToManifest(
   const timeline: TimelineSegment[] = [];
 
   for (const sessionTake of session.takes) {
+    if (sessionTake.kind === 'image') continue;
     const take = next.takes.find((t) => t.closedFile === sessionTake.filename);
     if (!take) continue; // A demo take, or one from another folder.
     const kept = computeKeptIntervals(

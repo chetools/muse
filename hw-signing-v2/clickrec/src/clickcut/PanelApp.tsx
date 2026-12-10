@@ -18,6 +18,7 @@ import {
 import {
   Download,
   FolderOpen,
+  ImagePlus,
   Keyboard,
   ListVideo,
   MoreHorizontal,
@@ -26,10 +27,12 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  createImageSlideTake,
   createInitialStoreState,
   createPendingTake,
   projectStoreReducer,
 } from './core/projectReducer';
+import { computeOverlayInsertionWindow } from './core/imageOverlays';
 import {
   buildMasterTimeline,
   checkStreamCompatibility,
@@ -56,6 +59,11 @@ import { MasterTimelineStrip } from './components/MasterTimelineStrip';
 import { ExportModal } from './components/ExportModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { PreviewStage, type PreviewStageHandle } from './player/PreviewStage';
+import type { CleanMainStatus, TakePipSnapshot } from '../combined/project';
+import {
+  DEFAULT_IMAGE_TRANSFORM,
+  type TakeImageOverlay,
+} from './types/images';
 import type { SerializedProjectSession, Take } from './types/project';
 import type { ScannerRequest, ScannerResponse } from './workers/scanner.worker';
 import type { ToastTone } from '../hooks/useToastQueue';
@@ -67,6 +75,22 @@ export interface PanelTakeInput {
   closedFileName: string;
   videoBlob: Blob;
   durationSec: number;
+  cleanMainBlob?: Blob | null;
+  cleanMainStatus?: CleanMainStatus;
+  pipHistory?: TakePipSnapshot[];
+}
+
+export interface ImportedImageResult {
+  filename: string;
+  file: File;
+  width: number;
+  height: number;
+}
+
+export interface DualExportFilesPrep {
+  exportNumber: number;
+  homework: { handle: FileSystemFileHandle; filename: string };
+  mainOnly?: { handle: FileSystemFileHandle; filename: string };
 }
 
 export interface ClickCutPanelProps {
@@ -78,6 +102,8 @@ export interface ClickCutPanelProps {
   projectKey: string;
   /** The folder's recordings (closed takes with readable files). */
   takes: PanelTakeInput[];
+  /** Images stored in the folder's Images subfolder, keyed by filename. */
+  imageFiles?: ReadonlyMap<string, File>;
   /** The editor session stored in project.json, if the panel has saved one. */
   editorSession: SerializedProjectSession | null;
   /** The project manifest as JSON text — the fallback restore source. */
@@ -94,13 +120,63 @@ export interface ClickCutPanelProps {
    * resolves with the newly added recordings only.
    */
   onImportFiles: (files: File[]) => Promise<PanelTakeInput[]>;
+  /** Saves image files into the folder's Images subfolder and measures dimensions. */
+  onImportImages?: (files: File[]) => Promise<ImportedImageResult[]>;
   /** Creates the export file in the folder's Exports subfolder. */
   onPrepareExportFile: (
     filename: string,
   ) => Promise<{ handle: FileSystemFileHandle; filename: string }>;
+  /** Creates locked-named single or dual export handles in the Exports subfolder. */
+  onPrepareDualExportFiles?: (
+    baseName: string,
+    includeMainOnly: boolean,
+  ) => Promise<DualExportFilesPrep>;
   /** The suggested export name (the folder's next Exports number). */
   defaultExportName: string;
+  /** Default editable base name (usually the homework folder name). */
+  defaultExportBaseName?: string;
+  /** Existing filenames in Exports/ so the next shared export number is computed accurately. */
+  existingExportNames?: string[];
   onNotify?: (message: string, tone?: ToastTone) => void;
+}
+
+function attachHostTakeMetadata(take: Take, input: PanelTakeInput): Take {
+  return {
+    ...take,
+    cleanMainFile: input.cleanMainBlob
+      ? new File([input.cleanMainBlob], input.closedFileName, { type: 'video/mp4' })
+      : null,
+    cleanMainStatus: input.cleanMainStatus,
+    pipHistory: input.pipHistory,
+  };
+}
+
+async function measureImageSize(file: File): Promise<{ width: number; height: number }> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(file);
+      const dims = { width: bmp.width || 1920, height: bmp.height || 1080 };
+      bmp.close();
+      return dims;
+    } catch {
+      // Fallback below
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise<{ width: number; height: number }>((resolve) => {
+      const img = new Image();
+      img.onload = () =>
+        resolve({
+          width: img.naturalWidth || 1920,
+          height: img.naturalHeight || 1080,
+        });
+      img.onerror = () => resolve({ width: 1920, height: 1080 });
+      img.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function ClickCutPanel({
@@ -108,13 +184,18 @@ export function ClickCutPanel({
   sidebarHeaderSlot,
   projectKey,
   takes,
+  imageFiles,
   editorSession,
   manifestJson,
   onEditorSessionChange,
   onAdoptFolderFiles,
   onImportFiles,
+  onImportImages,
   onPrepareExportFile,
+  onPrepareDualExportFiles,
   defaultExportName,
+  defaultExportBaseName,
+  existingExportNames,
   onNotify,
 }: ClickCutPanelProps) {
   const [store, dispatch] = useReducer(
@@ -125,6 +206,8 @@ export function ClickCutPanel({
   const { present } = store;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const slideImageInputRef = useRef<HTMLInputElement>(null);
+  const overlayImageInputRef = useRef<HTMLInputElement>(null);
   const projectFileInputRef = useRef<HTMLInputElement>(null);
   const playerRef = useRef<PreviewStageHandle>(null);
   const scannerWorkerRef = useRef<Worker | null>(null);
@@ -263,21 +346,33 @@ export function ClickCutPanel({
     dispatch({ type: 'CLEAR_PROJECT' });
     const settings = createInitialStoreState().present.settings;
     const pending = takes.map((t) =>
-      createPendingTake(
-        new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
-        settings,
-        t.id,
+      attachHostTakeMetadata(
+        createPendingTake(
+          new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
+          settings,
+          t.id,
+        ),
+        t,
       ),
     );
     if (pending.length > 0) dispatch({ type: 'ADD_TAKES', takes: pending });
     if (session) {
-      dispatch({ type: 'RESTORE_SESSION_METADATA', session });
+      dispatch({ type: 'RESTORE_SESSION_METADATA', session, imageFiles });
       lastSavedJsonRef.current = JSON.stringify(session);
     }
     autosaveReadyRef.current = true;
     // Seeding is keyed on projectKey; incremental updates below handle new/removed takes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectKey]);
+
+  useEffect(() => {
+    if (!imageFiles || imageFiles.size === 0) return;
+    dispatch({
+      type: 'HYDRATE_IMAGE_FILES',
+      imageFiles,
+      session: pendingSessionRef.current,
+    });
+  }, [imageFiles]);
 
   useEffect(() => {
     if (seededKeyRef.current !== projectKey) return;
@@ -290,13 +385,52 @@ export function ClickCutPanel({
     );
     if (newlyArrived.length > 0) {
       const pending = newlyArrived.map((t) =>
-        createPendingTake(
-          new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
-          presentRef.current.settings,
-          t.id,
+        attachHostTakeMetadata(
+          createPendingTake(
+            new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
+            presentRef.current.settings,
+            t.id,
+          ),
+          t,
         ),
       );
       dispatch({ type: 'ADD_TAKES', takes: pending });
+    }
+
+    // Sync cleanMainStatus / cleanMainBlob / pipHistory updates onto already-loaded takes
+    const currentById = new Map(presentRef.current.takes.map((t) => [t.id, t]));
+    const hostUpdates: Array<{
+      takeId: string;
+      cleanMainFile?: File | null;
+      cleanMainStatus?: CleanMainStatus;
+      pipHistory?: TakePipSnapshot[];
+    }> = [];
+    for (const input of takes) {
+      const cur = currentById.get(input.id);
+      if (!cur) continue;
+      const nextSize = input.cleanMainBlob?.size ?? 0;
+      const curSize = cur.cleanMainFile?.size ?? 0;
+      const pipChanged =
+        (input.pipHistory?.length ?? 0) !== (cur.pipHistory?.length ?? 0);
+      if (
+        input.cleanMainStatus !== cur.cleanMainStatus ||
+        nextSize !== curSize ||
+        pipChanged
+      ) {
+        hostUpdates.push({
+          takeId: input.id,
+          cleanMainFile: input.cleanMainBlob
+            ? new File([input.cleanMainBlob], input.closedFileName, {
+                type: 'video/mp4',
+              })
+            : null,
+          cleanMainStatus: input.cleanMainStatus,
+          pipHistory: input.pipHistory,
+        });
+      }
+    }
+    if (hostUpdates.length > 0) {
+      dispatch({ type: 'SYNC_TAKE_HOST_METADATA', updates: hostUpdates });
     }
 
     // Remove folder takes that were deleted in the Record panel
@@ -317,7 +451,9 @@ export function ClickCutPanel({
   useEffect(() => {
     if (!autosaveReadyRef.current) return;
     const timer = setTimeout(() => {
-      const folderTakes = present.takes.filter((t) => folderIdsRef.current.has(t.id));
+      const folderTakes = present.takes.filter(
+        (t) => t.kind === 'image' || folderIdsRef.current.has(t.id),
+      );
       const session = serializeProjectSession({ ...present, takes: folderTakes });
       const json = JSON.stringify(session);
       if (json === lastSavedJsonRef.current) return;
@@ -396,6 +532,7 @@ export function ClickCutPanel({
 
   useEffect(() => {
     for (const take of present.takes) {
+      if (take.kind === 'image') continue;
       if (
         take.scanStatus === 'scanning' &&
         take.scanProgress === 0 &&
@@ -414,10 +551,13 @@ export function ClickCutPanel({
     if (inputs.length === 0) return;
     const pending = inputs.map((t) => {
       manuallyRemovedIdsRef.current.delete(t.id);
-      return createPendingTake(
-        new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
-        presentRef.current.settings,
-        t.id,
+      return attachHostTakeMetadata(
+        createPendingTake(
+          new File([t.videoBlob], t.closedFileName, { type: 'video/mp4' }),
+          presentRef.current.settings,
+          t.id,
+        ),
+        t,
       );
     });
     dispatch({ type: 'ADD_TAKES', takes: pending });
@@ -527,7 +667,7 @@ export function ClickCutPanel({
       }
       pendingSessionRef.current = session;
       if (present.takes.length > 0) {
-        dispatch({ type: 'RESTORE_SESSION_METADATA', session });
+        dispatch({ type: 'RESTORE_SESSION_METADATA', session, imageFiles });
         announce(`Applied ${file.name}${missingNote}.`, 'success');
       } else {
         announce(`Loaded ${file.name}. Will apply when takes finish loading.`, 'info');
@@ -557,7 +697,7 @@ export function ClickCutPanel({
       const session = parseProjectJson(text);
       pendingSessionRef.current = session;
       if (present.takes.length > 0) {
-        dispatch({ type: 'RESTORE_SESSION_METADATA', session });
+        dispatch({ type: 'RESTORE_SESSION_METADATA', session, imageFiles });
         announce(`Applied ${file.name}.`, 'success');
       } else {
         announce(`Loaded ${file.name}.`, 'info');
@@ -569,10 +709,108 @@ export function ClickCutPanel({
     }
   };
 
+  const importImagesHelper = useCallback(
+    async (files: File[]): Promise<ImportedImageResult[]> => {
+      if (files.length === 0) return [];
+      if (onImportImages) {
+        return onImportImages(files);
+      }
+      return Promise.all(
+        files.map(async (file) => ({
+          filename: file.name,
+          file,
+          ...(await measureImageSize(file)),
+        })),
+      );
+    },
+    [onImportImages],
+  );
+
+  const handleAddSlideFiles = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+      try {
+        const imported = await importImagesHelper(files);
+        if (imported.length === 0) return;
+        const slides = imported.map((item) =>
+          createImageSlideTake(item.file, item.filename, item.width, item.height),
+        );
+        dispatch({
+          type: 'ADD_IMAGE_SLIDES',
+          slides,
+          insertAfterTakeId: presentRef.current.activeTakeId,
+        });
+        announce(
+          `Added ${slides.length} image slide${slides.length > 1 ? 's' : ''}.`,
+          'success',
+        );
+      } catch (err) {
+        announce(
+          `Image import failed: ${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [importImagesHelper, announce],
+  );
+
+  const handleAddOverlayFile = useCallback(
+    async (file: File) => {
+      const targetTake = activeTake;
+      if (!targetTake || targetTake.kind === 'image') {
+        await handleAddSlideFiles([file]);
+        return;
+      }
+      const win = computeOverlayInsertionWindow(
+        targetTake.overlays ?? [],
+        targetTake.duration,
+        currentTimeRef.current,
+      );
+      if (!win) {
+        announce(
+          'No 0.5 s gap left for another overlay image on this take.',
+          'warning',
+        );
+        return;
+      }
+      try {
+        const imported = await importImagesHelper([file]);
+        const item = imported[0];
+        if (!item) return;
+        const overlay: TakeImageOverlay = {
+          id: crypto.randomUUID(),
+          imageFilename: item.filename,
+          imageFile: item.file,
+          startSec: win.startSec,
+          endSec: win.endSec,
+          naturalWidth: item.width,
+          naturalHeight: item.height,
+          transform: DEFAULT_IMAGE_TRANSFORM(item.width, item.height),
+        };
+        dispatch({
+          type: 'ADD_TAKE_OVERLAY',
+          takeId: targetTake.id,
+          overlay,
+        });
+        playerRef.current?.seekTakeTime(win.startSec);
+        announce(`Added overlay image "${item.filename}".`, 'success');
+      } catch (err) {
+        announce(
+          `Overlay image import failed: ${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [activeTake, announce, handleAddSlideFiles, importImagesHelper],
+  );
+
   const handleFolderFiles = async (fileList: FileList | File[]) => {
     const all = Array.from(fileList);
-    const { projectJsons, bestTakeJsons, videos } = partitionIngestFiles(all);
+    const { projectJsons, bestTakeJsons, videos, images } = partitionIngestFiles(all);
     await ingestVideoFiles(videos);
+    if (images.length > 0) {
+      await handleAddSlideFiles(images);
+    }
     const projectFileCount = projectJsons.length + bestTakeJsons.length;
     if (projectFileCount === 1 && projectJsons.length === 1) {
       await handleImportProjectJson(projectJsons[0]);
@@ -596,6 +834,54 @@ export function ClickCutPanel({
       await handleFolderFiles(dataTransfer.files);
     }
   };
+
+  // --- Clipboard paste image ingestion (Ctrl/Cmd+V) -----------------
+  useEffect(() => {
+    if (!active) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (isEditable || document.querySelector('dialog[open]')) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const pastedImages: File[] = [];
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        if (it.kind === 'file' && it.type.startsWith('image/')) {
+          const raw = it.getAsFile();
+          if (raw) {
+            const ext = raw.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+            const named =
+              raw.name && raw.name !== 'image.png'
+                ? raw
+                : new File([raw], `pasted-image-${Date.now()}-${i + 1}.${ext}`, {
+                    type: raw.type || 'image/png',
+                  });
+            pastedImages.push(named);
+          }
+        }
+      }
+      if (pastedImages.length === 0) return;
+      e.preventDefault();
+      if (activeTake && activeTake.kind !== 'image') {
+        void handleAddOverlayFile(pastedImages[0]).then(() => {
+          if (pastedImages.length > 1) {
+            return handleAddSlideFiles(pastedImages.slice(1));
+          }
+          return undefined;
+        });
+      } else {
+        void handleAddSlideFiles(pastedImages);
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [active, activeTake, handleAddOverlayFile, handleAddSlideFiles]);
 
   // --- Keyboard shortcuts (scoped to active Cut & Export panel) ------
   useEffect(() => {
@@ -634,6 +920,25 @@ export function ClickCutPanel({
           target.isContentEditable);
 
       if (isEditable || hasOpenDialog) return;
+
+      if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        activeTake &&
+        activeTake.kind !== 'image' &&
+        present.selectedOverlayId
+      ) {
+        e.preventDefault();
+        dispatch({
+          type: 'DELETE_TAKE_OVERLAY',
+          takeId: activeTake.id,
+          overlayId: present.selectedOverlayId,
+        });
+        announce('Removed image overlay.', 'info');
+        return;
+      }
 
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') {
@@ -735,6 +1040,7 @@ export function ClickCutPanel({
     active,
     activeTake,
     present.selectedMarkerId,
+    present.selectedOverlayId,
     announce,
     handleToggleMarker,
     handleToggleHoveredOrCurrentSegment,
@@ -780,6 +1086,32 @@ export function ClickCutPanel({
           }}
         />
         <input
+          ref={slideImageInputRef}
+          type="file"
+          multiple
+          accept="image/*"
+          data-testid="slide-image-input"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              void handleAddSlideFiles(Array.from(e.target.files));
+            }
+            e.target.value = '';
+          }}
+        />
+        <input
+          ref={overlayImageInputRef}
+          type="file"
+          accept="image/*"
+          data-testid="overlay-image-input"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleAddOverlayFile(f);
+            e.target.value = '';
+          }}
+        />
+        <input
           ref={projectFileInputRef}
           type="file"
           accept=".json,.clickcut.json,.besttake.json,application/json"
@@ -804,6 +1136,7 @@ export function ClickCutPanel({
               masterTimeline={masterTimeline}
               currentTime={currentTime}
               active={active}
+              selectedOverlayId={present.selectedOverlayId}
               onTimeUpdate={setCurrentTime}
               onSelectTake={(id) => {
                 dispatch({ type: 'SET_ACTIVE_TAKE', takeId: id });
@@ -813,12 +1146,40 @@ export function ClickCutPanel({
                 hoveredSegmentRef.current = null;
                 setCurrentTime(0);
               }}
+              onSelectOverlay={(overlayId) =>
+                dispatch({ type: 'SELECT_OVERLAY', overlayId })
+              }
+              onUpdateSlideDuration={(takeId, durationSec) =>
+                dispatch({ type: 'UPDATE_SLIDE_DURATION', takeId, durationSec })
+              }
+              onUpdateSlideTransform={(takeId, transform) =>
+                dispatch({ type: 'UPDATE_SLIDE_TRANSFORM', takeId, transform })
+              }
+              onRemoveSlide={(takeId) => {
+                dispatch({ type: 'REMOVE_TAKE', takeId });
+                announce('Removed image slide.', 'info');
+              }}
+              onUpdateOverlay={(takeId, overlayId, patch) => {
+                const { clampMode, ...fields } = patch;
+                dispatch({
+                  type: 'UPDATE_TAKE_OVERLAY',
+                  takeId,
+                  overlayId,
+                  patch: fields,
+                  clampMode,
+                });
+              }}
+              onDeleteOverlay={(takeId, overlayId) => {
+                dispatch({ type: 'DELETE_TAKE_OVERLAY', takeId, overlayId });
+                announce('Removed image overlay.', 'info');
+              }}
             />
 
             <WaveformEditor
               take={activeTake}
               currentTime={currentTime}
               selectedMarkerId={present.selectedMarkerId}
+              selectedOverlayId={present.selectedOverlayId}
               trimApplied={present.trimApplied}
               settings={present.settings}
               canRemoveMarker={canRemoveMarkerAtPlayhead}
@@ -838,6 +1199,9 @@ export function ClickCutPanel({
                 setSelectedMarkerExplicit(explicit);
                 dispatch({ type: 'SELECT_MARKER', markerId: id });
               }}
+              onSelectOverlay={(overlayId) =>
+                dispatch({ type: 'SELECT_OVERLAY', overlayId })
+              }
               onHoverMarkerChange={(id) => {
                 hoveredMarkerIdRef.current = id;
               }}
@@ -863,6 +1227,23 @@ export function ClickCutPanel({
               }}
               onToggleSegment={(takeId, segmentId) =>
                 dispatch({ type: 'TOGGLE_SEGMENT', takeId, segmentId })
+              }
+              onAddOverlayClick={() => overlayImageInputRef.current?.click()}
+              onUpdateOverlayTiming={(takeId, overlayId, startSec, endSec, clampMode) =>
+                dispatch({
+                  type: 'UPDATE_TAKE_OVERLAY',
+                  takeId,
+                  overlayId,
+                  patch: { startSec, endSec },
+                  clampMode,
+                })
+              }
+              onDeleteOverlay={(takeId, overlayId) => {
+                dispatch({ type: 'DELETE_TAKE_OVERLAY', takeId, overlayId });
+                announce('Removed image overlay.', 'info');
+              }}
+              onUpdateSlideDuration={(takeId, durationSec) =>
+                dispatch({ type: 'UPDATE_SLIDE_DURATION', takeId, durationSec })
               }
             />
 
@@ -974,6 +1355,17 @@ export function ClickCutPanel({
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    moreMenuRef.current?.hidePopover();
+                    slideImageInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                >
+                  <ImagePlus className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                  <span>Import Image Slide…</span>
+                </button>
+                <button
+                  type="button"
                   disabled={Boolean(demoLoading)}
                   onClick={() => void handleLoadDemoTakes()}
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-teal-300 hover:bg-[var(--bg-elevated)] disabled:opacity-50"
@@ -1023,6 +1415,7 @@ export function ClickCutPanel({
               sortMode={present.sortMode}
               settings={present.settings}
               compatibility={compatibility}
+              onAddSlideClick={() => slideImageInputRef.current?.click()}
               onSelectTake={(id) => {
                 dispatch({ type: 'SET_ACTIVE_TAKE', takeId: id });
                 selectedMarkerExplicitRef.current = false;
@@ -1054,7 +1447,7 @@ export function ClickCutPanel({
           <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#0b0d10]/85 backdrop-blur-sm">
             <div className="rounded-2xl border-2 border-dashed border-[#f59e0b] bg-[#161a22] px-10 py-8 text-center">
               <p className="m-0 text-base font-bold text-[#eef2f6]">
-                Drop recordings (.mp4 / .mkv)
+                Drop recordings (.mp4 / .mkv) or images (.png / .jpg)
               </p>
               <p className="mt-1 text-xs text-[#9aa7b8]">
                 Copied into your homework folder locally — nothing is uploaded.
@@ -1070,7 +1463,12 @@ export function ClickCutPanel({
           onClose={() => setExportOpen(false)}
           onAnnounce={announce}
           defaultFilename={defaultExportName}
-          folderDelivery={{ onPrepareFile: onPrepareExportFile }}
+          defaultBaseName={defaultExportBaseName}
+          existingExportNames={existingExportNames}
+          folderDelivery={{
+            onPrepareFile: onPrepareExportFile,
+            onPrepareDualFiles: onPrepareDualExportFiles,
+          }}
         />
 
         <ShortcutsModal
