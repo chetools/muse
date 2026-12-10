@@ -20,7 +20,7 @@ export function encodeWavPcm16(samples, sampleRate = SAMPLE_RATE) {
   writeAscii(0, 'RIFF');
   view.setUint32(4, 36 + n * 2, true);
   writeAscii(8, 'WAVE');
-  view.setUint32(12, 'fmt ');
+  writeAscii(12, 'fmt ');
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);            // PCM
   view.setUint16(22, 1, true);            // mono
