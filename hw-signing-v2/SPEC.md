@@ -366,11 +366,11 @@ Tables (SQL in `worker/schema.sql`):
   `worker/schema.sql` and `worker/migrate_290.sql`).
   This is the column list for NEW databases (2.8.0): the write-only
   columns `retrieval_name`, `code_salt`, `code_hash`,
-  `youtube_status`, `push_json` and `retrieved_at`, and the
+  `youtube_status` and `retrieved_at`, and the
   `job_code_aliases` and `job_bindings` tables, are no longer
   created; live databases keep them as inert columns/tables, and
-  the creation INSERT still names them with constant values
-  (`""`/NULL) so one Worker serves both schemas. `kind` is stored
+  the creation INSERT no longer names them, so the omitted columns
+  stay NULL on live databases and one Worker serves both schemas. `kind` is stored
   state only: `practice` from creation until /jobs/finalize sets
   `final`; it is never an input (2.8.0). No link, title or channel
   is stored. `youtube_video_sha256` produces no new non-NULL

@@ -36,6 +36,12 @@
 // immediately after Audio SHA-256 — with the Audio file line naming
 // the fingerprint file. Bundles without the field (or with "none")
 // produce exactly the markup above, unchanged.
+// Injection-flags hash form: when the signed bundle carries a real
+// injection_flags_sha256 (SHA-256 of JSON.stringify(injection_flags),
+// or "none" when empty), the <dl> gains one more line — Injection
+// flags SHA-256, adjacent to the Injection flags line — so the
+// audit app can detect a stripped or edited flags line. Bundles with
+// "none" or no field produce no such line.
 // v2 packages carry NO v1 receipt and no Session line: the job ID and
 // the grade receipt take their place. Transcript timestamps use total
 // minutes ([75:20], never h:mm:ss) so the audit's timestamp stripping
@@ -120,9 +126,26 @@ export function assemblePackage(input) {
   const bundle = input.bundle || {};
   const fpSha = SHA256_HEX.test(input.fingerprintSha256 || '')
     ? input.fingerprintSha256 : null;
+  const injSha = SHA256_HEX.test(bundle.injection_flags_sha256 || '')
+    ? bundle.injection_flags_sha256 : null;
   const link = input.youtubeLink || '';
+  // Scheme guard: only http:/https: links are emitted as an href.
+  // Anything else a (possibly tampered) status response or local
+  // entry carries — javascript:, data:, a relative path — renders
+  // as plain escaped text, never as a clickable link.
+  let linkIsHttp = false;
+  if (link) {
+    try {
+      const proto = new URL(link).protocol;
+      linkIsHttp = proto === 'http:' || proto === 'https:';
+    } catch {
+      linkIsHttp = false;
+    }
+  }
   const linkHtml = link
-    ? '<a href="' + escapeHtml(link) + '">' + escapeHtml(link) + '</a>'
+    ? (linkIsHttp
+      ? '<a href="' + escapeHtml(link) + '">' + escapeHtml(link) + '</a>'
+      : escapeHtml(link))
     : 'not provided';
   // 2.6.12: the two grades were the only bundle fields concatenated
   // unescaped; a bundle carrying a string grade (a compromised or
@@ -185,6 +208,9 @@ export function assemblePackage(input) {
     (Array.isArray(input.injectionFlags)
       ? '<dt>Injection flags</dt><dd>' +
         escapeHtml(JSON.stringify(input.injectionFlags)) + '</dd>\n'
+      : '') +
+    (injSha
+      ? '<dt>Injection flags SHA-256</dt><dd>' + escapeHtml(injSha) + '</dd>\n'
       : '') +
     '</dl>\n</section>\n</body>\n</html>\n';
 }

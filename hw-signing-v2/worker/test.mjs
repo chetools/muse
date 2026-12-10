@@ -3,7 +3,44 @@
 // Exercises the Worker's fetch handler directly against an in-memory
 // D1 shim implemented below, with a stubbed global fetch for the
 // YouTube oEmbed calls and the push service. No network access.
+import { readFileSync } from "node:fs";
 import worker from "./worker.js";
+
+// ------------------------------------------------- schema columns
+// The authoritative column lists, parsed from schema.sql (Wave 1
+// fix C2): the D1 shim below throws on an INSERT or UPDATE that
+// names a column schema.sql does not create, so a Worker statement
+// writing a dropped column (as handleJobCreate and
+// handleJobFinalize did for the 2.8.0 drops) fails the suite
+// instead of failing only on a freshly provisioned database.
+const SCHEMA_COLUMNS = (() => {
+  const sql = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+  const out = {};
+  const re = /CREATE TABLE IF NOT EXISTS\s+(\w+)\s*\(([\s\S]*?)\n\);/g;
+  let m;
+  while ((m = re.exec(sql)) !== null) {
+    const cols = [];
+    for (const line of m[2].split("\n")) {
+      const t = line.trim();
+      if (!t || t.startsWith("--")) continue;
+      const first = t.split(/\s+/)[0].replace(/,$/, "");
+      if (/^(PRIMARY|UNIQUE|CONSTRAINT|FOREIGN|CHECK)$/i.test(first)) continue;
+      cols.push(first);
+    }
+    out[m[1]] = cols;
+  }
+  return out;
+})();
+
+function assertSchemaColumns(table, cols, sql) {
+  const known = SCHEMA_COLUMNS[table];
+  if (!known) throw new Error("no such table in schema.sql: " + table);
+  for (const c of cols) {
+    if (!known.includes(c)) {
+      throw new Error(`no column named ${c} in schema.sql table ${table}: ` + sql);
+    }
+  }
+}
 
 // ------------------------------------------------------- D1 shim
 // Minimal SQL engine covering exactly the statement shapes worker.js
@@ -107,6 +144,7 @@ function createDb() {
     if (m) {
       const [, table, colStr, valStr] = m;
       const cols = colStr.split(",").map((s) => s.trim());
+      assertSchemaColumns(table, cols, sql);
       const toks = valStr.split(",").map((s) => s.trim());
       const ptr = { i: 0 };
       const row = {};
@@ -163,6 +201,7 @@ function createDb() {
         if (!am) throw new Error("unsupported SET: " + s);
         return [am[1], am[2].trim()];
       });
+      assertSchemaColumns(table, rawAssigns.map(([c]) => c), sql);
       // SET values are resolved per row: a token of the form
       // "col + n" reads the row's current value (the ceiling's
       // conditional increment); every other token resolves as
@@ -643,8 +682,11 @@ const thirdPracticeJob = r.body.job_id;
   const row = db._tables.jobs.find((j) => j.job_id === practiceJob);
   const expectedLookup = await sha256Hex("test-package v1\ncorrecthorsebattery7");
   check("retrieval code stored only as its code_lookup hash (no salt/hash, 2.8.0)",
-    row.code_lookup === expectedLookup && row.code_salt === null &&
-    row.code_hash === null && !JSON.stringify(row).includes("correcthorsebattery7"));
+    row.code_lookup === expectedLookup &&
+    // C2: the dropped code_salt / code_hash columns are no longer
+    // written at all, so the row carries neither key.
+    !("code_salt" in row) && !("code_hash" in row) &&
+    !JSON.stringify(row).includes("correcthorsebattery7"));
 }
 const wrongCode = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "wrongcode9" } });
 const unknownCode = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "nosuchcode9" } });
@@ -1000,7 +1042,9 @@ check("F3: job whose transcript hash does not match its transcript rejected",
   const bundle2 = JSON.parse(after.result_json);
   check("(a) finalize marks the job final and binds nothing (no-video form everywhere)",
     after.kind === "final" && after.youtube_video_sha256 === null &&
-    after.youtube_status === "none" &&
+    // C2: finalize no longer writes the dropped youtube_status
+    // column (the shim row, created by the C2 INSERT, has none).
+    !("youtube_status" in after) &&
     bundle2.youtube_video_sha256 === "none" && after.receipt === oldReceipt &&
     bundle2.receipt === after.receipt && bundle2.t === JSON.parse(before.result_json).t);
   check("(a) finalize writes no binding history (the shim has no job_bindings table, 2.8.0)",
@@ -1285,7 +1329,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.13.0", r.status === 200 && r.body.version === "2.13.0");
+check("health: version is 2.14.0", r.status === 200 && r.body.version === "2.14.0");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
@@ -1381,7 +1425,9 @@ check("original code finalizes the graded job", r.status === 200 && r.body.ok ==
 {
   const row = db._tables.jobs.find((j) => j.job_id === dedupJob);
   check("finalize sets kind final on the original job",
-    row.kind === "final" && row.youtube_status === "none" &&
+    row.kind === "final" &&
+    // C2: youtube_status is a dropped column and is not written.
+    !("youtube_status" in row) &&
     row.youtube_video_sha256 === null);
 }
 
@@ -1726,7 +1772,10 @@ check("duplicate response for a ready job is status only — no transcript or ch
   const bundle2 = JSON.parse(row.result_json);
   check("(3c) finalize converts the bound bundle to the no-video form and re-signs it",
     row.kind === "final" && row.youtube_video_sha256 === null &&
-    row.youtube_status === "none" && bundle2.youtube_video_sha256 === "none" &&
+    // C2: finalize no longer writes the dropped youtube_status
+    // column; the value planted above on this simulated legacy
+    // row is left untouched.
+    row.youtube_status === "ok" && bundle2.youtube_video_sha256 === "none" &&
     bundle2.receipt !== bound.receipt && bundle2.receipt === row.receipt &&
     bundle2.t === bound.t && bundle2.critique_sha256 === bound.critique_sha256);
   const { injection_flags, ...verifyBody } = bundle2;
@@ -2496,6 +2545,94 @@ check("2.9.0: status carries the grader's injection flags at the top level, not 
   r.body.injection_flags.length === 1 &&
   r.body.injection_flags[0].pattern === "award_marks" &&
   !("injection_flags" in r.body.result));
+
+// ------------------------------------------------------- Wave 1: C2, C3, C5
+// C3: claim and result for an unknown job_id return 404, not a
+// 500 from dereferencing the null findJobDb result.
+r = await call("/grading/claim", { token: GRADING, body: { job_id: "no-such-job-c3" } });
+check("C3: claim for an unknown job_id returns 404, not 500",
+  r.status === 404 && r.body.error === "unknown job");
+r = await call("/grading/result", {
+  token: GRADING,
+  body: { job_id: "no-such-job-c3", claimed_at: "2026-01-01T00:00:00.000Z", completeness: 4, accuracy: 4, critique: "Unknown job grade." },
+});
+check("C3: result for an unknown job_id returns 404, not 500",
+  r.status === 404 && r.body.error === "unknown job");
+
+// C2: the D1 shim enforces the schema.sql column lists, so a
+// statement naming a dropped column throws here instead of
+// failing on a freshly provisioned database.
+{
+  let threw = false;
+  try {
+    await db.prepare("INSERT INTO jobs (job_id, retrieval_name) VALUES (?, ?)")
+      .bind("c2-bogus", "").run();
+  } catch { threw = true; }
+  check("C2: the D1 shim rejects an INSERT naming a column schema.sql dropped", threw);
+  threw = false;
+  try {
+    await db.prepare("UPDATE jobs SET youtube_status = ? WHERE job_id = ?")
+      .bind("none", "c2-bogus").run();
+  } catch { threw = true; }
+  check("C2: the D1 shim rejects an UPDATE naming a column schema.sql dropped", threw);
+}
+
+// C5: grading with non-empty injection flags signs their hash
+// into the bundle; the receipt verifies, tampering with the hash
+// fails, and a bundle signed in the pre-upgrade form (no
+// injection_flags_sha256 field) still verifies.
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "c5flags001", audio_sha256: "5c".repeat(32), run_id: "run-C5" } });
+check("C5 setup: job created", r.status === 200 && !r.body.duplicate);
+const c5Job = r.body.job_id;
+await call("/grading/claim", { token: GRADING, body: { job_id: c5Job } });
+const c5Flags = [{ pattern: "award_marks", at_s: 65 }];
+r = await call("/grading/result", {
+  token: GRADING,
+  body: { job_id: c5Job, claimed_at: claimAt(c5Job), completeness: 4, accuracy: 4, critique: "C5 flags grade.", injection_flags: c5Flags },
+});
+check("C5 setup: job graded with non-empty injection flags", r.status === 200 && r.body.ok === true);
+r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "c5flags001" } });
+const c5Bundle = r.body.result;
+const c5Hash = await sha256Hex(JSON.stringify(c5Flags));
+check("C5: the graded bundle carries injection_flags_sha256 of the grader's flags",
+  !!c5Bundle && c5Bundle.injection_flags_sha256 === c5Hash);
+r = await call("/verify-grade", { body: c5Bundle });
+check("C5: a bundle with non-empty injection flags verifies via /verify-grade",
+  r.status === 200 && r.body.valid === true);
+r = await call("/verify-grade", { body: { ...c5Bundle, injection_flags_sha256: "0".repeat(64) } });
+check("C5: a tampered injection_flags_sha256 is rejected",
+  r.status === 200 && r.body.valid === false);
+r = await call("/verify-grade", { body: { ...c5Bundle, injection_flags_sha256: "none" } });
+check("C5: injection_flags_sha256 replaced by none is rejected",
+  r.status === 200 && r.body.valid === false);
+r = await call("/verify-grade", { body: { ...c5Bundle, injection_flags_sha256: "not-a-hash" } });
+check("C5: a malformed injection_flags_sha256 is a 400", r.status === 400);
+{
+  const preBundle = {
+    v: 2,
+    job_id: "pre-c5-job",
+    audio_sha256: "2b".repeat(32),
+    transcript_sha256: TRANS_SHA,
+    pkg: "test-package v1",
+    pkg_content_sha256: pkgHash1,
+    completeness: 3,
+    accuracy: 4,
+    critique_sha256: await sha256Hex("Pre-C5 critique."),
+    youtube_video_sha256: "none",
+    chromaprint_sha256: "none",
+    t: "2026-12-01T00:00:00.000Z",
+  };
+  const preCanonical = [
+    "2", preBundle.job_id, preBundle.audio_sha256,
+    preBundle.transcript_sha256, preBundle.pkg,
+    preBundle.pkg_content_sha256, "3", "4",
+    preBundle.critique_sha256, "none", "none", preBundle.t,
+  ].join("\n");
+  preBundle.receipt = await hmacB64u(env.SIGNING_SECRET, preCanonical);
+  const rr = await call("/verify-grade", { body: preBundle });
+  check("C5: a bundle signed in the pre-upgrade form (no injection_flags_sha256) still verifies",
+    rr.status === 200 && rr.body.valid === true);
+}
 
 // Unknown route
 r = await call("/nope", { method: "GET" });

@@ -180,6 +180,23 @@
 // removed (404), /jobs/status no longer carries a binding field,
 // and nothing writes to job_bindings (the table and its existing
 // rows are left in place as a historical record).
+// 2.14.0: Wave 1 of the 2026-12-10 audit. (1) Job creation and
+// finalizing no longer write the five columns dropped from
+// schema.sql in 2.8.0 (retrieval_name, code_salt, code_hash,
+// youtube_status, retrieved_at); omitting them leaves them NULL
+// on live databases, so one Worker serves old and new databases.
+// (2) /grading/claim and /grading/result answer 404 for an
+// unknown job_id instead of throwing. (3) The grade bundle now
+// carries injection_flags_sha256 (the SHA-256 hex of
+// JSON.stringify(injection_flags), or "none" when empty) as one
+// more canonical line after chromaprint_sha256, so the grader's
+// injection flags are inside the signed receipt and a student
+// who strips or edits them in the submission package fails
+// verification. Bundles graded earlier carry no such line and
+// keep their form: a verify body that omits the field is tried
+// with the field absent and with "none", exactly as for
+// chromaprint_sha256, and a field present in the body is never
+// varied.
 // t is stamped from the server clock at result time, never taken from
 // the caller. receipt = base64url(HMAC-SHA-256(secret, canonical text)).
 // Verify recomputes the receipt from the claimed values; no stored
@@ -197,7 +214,7 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.13.0";
+const SERVICE_VERSION = "2.14.0";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
 // Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
@@ -1342,32 +1359,34 @@ async function handleJobCreate(request, env) {
 
   const jobId = crypto.randomUUID();
   const expiresIso = new Date(now.getTime() + UNGRADED_TTL_MS).toISOString();
-  // INSERT compatibility: the column list carries the inert
-  // columns live databases hold (retrieval_name, code_salt,
-  // code_hash, youtube_status, youtube_video_sha256, push_json,
-  // retrieved_at), which receive constant values ("", NULL or
-  // "none"); no salted code hash, push subscription or video hash
-  // is stored. 2.9.0 adds run_id at the end: this Worker version
+  // INSERT compatibility: the column list names only columns
+  // schema.sql creates. The columns dropped for new databases in
+  // 2.8.0 (retrieval_name, code_salt, code_hash, youtube_status,
+  // retrieved_at) are no longer written: they are nullable on
+  // live databases, so omitting them leaves them NULL there and
+  // the same INSERT runs against both old and new databases
+  // (Wave 1 fix C2 — writing them failed every creation on a
+  // database provisioned from schema.sql). youtube_video_sha256
+  // and push_json remain in schema.sql and receive NULL; no
+  // salted code hash, push subscription or video hash is stored.
+  // 2.9.0 adds run_id at the end: this Worker version
   // requires the 2.9.0 migration (migrate_290.sql, applied to
   // both semester databases) to have run first — the migration
   // adds the column, the two new tables and the replacement
   // dedup index.
   try {
     await db.prepare(
-      "INSERT INTO jobs (job_id, pkg, retrieval_name, code_lookup, code_salt, code_hash, " +
+      "INSERT INTO jobs (job_id, pkg, code_lookup, " +
         "kind, status, transcript, audio_sha256, transcript_sha256, chromaprint, " +
-        "versions_json, youtube_status, youtube_video_sha256, completeness, " +
+        "versions_json, youtube_video_sha256, completeness, " +
         "accuracy, critique, result_json, receipt, push_json, claimed_at, " +
-        "claim_expires, created_at, graded_at, retrieved_at, expires_at, run_id) " +
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "claim_expires, created_at, graded_at, expires_at, run_id) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
       .bind(
         jobId,
         resolvedFull,
-        "",
         codeLookup,
-        null,
-        null,
         "practice",
         "queued",
         body.transcript,
@@ -1379,7 +1398,6 @@ async function handleJobCreate(request, env) {
           model: body.versions.model,
           glossary: body.versions.glossary,
         }),
-        "none",
         null,
         null,
         null,
@@ -1390,7 +1408,6 @@ async function handleJobCreate(request, env) {
         null,
         null,
         nowIso,
-        null,
         null,
         expiresIso,
         runId,
@@ -1633,12 +1650,15 @@ async function handleJobFinalize(request, env) {
       resultJson = JSON.stringify(bundle);
     }
   }
+  // Wave 1 fix C2: youtube_status is one of the columns dropped
+  // for new databases in 2.8.0 and is no longer written (it stays
+  // NULL on live databases that still hold it).
   await db.prepare(
-    "UPDATE jobs SET kind = ?, youtube_status = ?, " +
+    "UPDATE jobs SET kind = ?, " +
       "youtube_video_sha256 = NULL, result_json = ?, receipt = ? " +
       "WHERE job_id = ?",
   )
-    .bind("final", "none", resultJson, receipt, row.job_id)
+    .bind("final", resultJson, receipt, row.job_id)
     .run();
   return json({ ok: true, receipt });
 }
@@ -1718,7 +1738,9 @@ async function handleClaim(request, env) {
   const cur = await currentDb(env);
   if (!cur) return json({ error: "database not configured" }, 500);
   await sweep(cur.db, nowIso);
-  const target = await findJobDb(env, body.job_id);  const db = target.db;
+  const target = await findJobDb(env, body.job_id);
+  if (!target) return json({ error: "unknown job" }, 404);
+  const db = target.db;
   const row = target.row;
   // After the sweep, a claimable job (queued, or claimed with an
   // expired lease) is exactly a job in status "queued".
@@ -1793,6 +1815,15 @@ function gradeCanonical(f) {
   if (typeof f.chromaprint_sha256 === "string") {
     lines.push(f.chromaprint_sha256);
   }
+  // Wave 1 fix C5: a bundle carrying an injection_flags_sha256
+  // string (graded since the fix) signs with that line between
+  // the chromaprint line and t, so the grader's injection flags —
+  // stored outside the bundle — are bound by the receipt and a
+  // student cannot strip or alter them without invalidating it.
+  // A pre-fix bundle without the field signs without the line.
+  if (typeof f.injection_flags_sha256 === "string") {
+    lines.push(f.injection_flags_sha256);
+  }
   lines.push(f.t);
   return lines.join("\n");
 }
@@ -1829,7 +1860,9 @@ async function handleResult(request, env) {
   const cur = await currentDb(env);
   if (!cur) return json({ error: "database not configured" }, 500);
   await sweep(cur.db, nowIso);
-  const target = await findJobDb(env, body.job_id);  const db = target.db;
+  const target = await findJobDb(env, body.job_id);
+  if (!target) return json({ error: "unknown job" }, 404);
+  const db = target.db;
   const row = target.row;
   if (
     row.status !== "claimed" ||
@@ -1853,6 +1886,10 @@ async function handleResult(request, env) {
 
   const t = now.toISOString();
   const critiqueSha256 = await sha256Hex(body.critique);
+  const flags = Array.isArray(body.injection_flags) ? body.injection_flags : [];
+  const injection_flags_sha256 = flags.length
+    ? await sha256Hex(JSON.stringify(flags))
+    : "none";
   const bundle = {
     v: 2,
     job_id: row.job_id,
@@ -1869,6 +1906,12 @@ async function handleResult(request, env) {
     // the fingerprint a student later presents with the bundle can
     // be checked against the grade it belongs to.
     chromaprint_sha256: await chromaprintSha256(row.chromaprint),
+    // Wave 1 fix C5: the flags themselves stay outside the signed
+    // bundle (in `stored`, below), but their hash is signed into
+    // it — "none" when the grader raised no flags, mirroring
+    // chromaprint_sha256 — so tampering with the flags in the
+    // student's submission package breaks the receipt.
+    injection_flags_sha256,
     t,
   };
   bundle.receipt = await hmacBase64url(
@@ -1946,6 +1989,11 @@ async function handleVerifyGrade(request, env) {
       body.chromaprint_sha256 === "none" ||
       isHash(body.chromaprint_sha256)
     ) ||
+    !(
+      body.injection_flags_sha256 === undefined ||
+      body.injection_flags_sha256 === "none" ||
+      isHash(body.injection_flags_sha256)
+    ) ||
     !isText(body.t, 64) ||
     Number.isNaN(Date.parse(body.t)) ||
     typeof body.receipt !== "string" ||
@@ -1968,35 +2016,58 @@ async function handleVerifyGrade(request, env) {
         : body.youtube_video_sha256.toLowerCase(),
     t: body.t,
   };
-  // Dual form (2.7.0): a bundle carrying a chromaprint_sha256
-  // string is recomputed with the new canonical, a bundle without
-  // the field with the pre-2.7.0 canonical (see gradeCanonical).
-  if (typeof body.chromaprint_sha256 === "string") {
+  // The two hash fields compose (2.7.0 chromaprint_sha256; Wave 1
+  // fix C5 injection_flags_sha256). When both are present as
+  // strings in the body, the bundle is recomputed with the single
+  // canonical built from exactly the fields present (see
+  // gradeCanonical).
+  const chromaPresent = typeof body.chromaprint_sha256 === "string";
+  const flagsPresent = typeof body.injection_flags_sha256 === "string";
+  if (chromaPresent) {
     f.chromaprint_sha256 =
       body.chromaprint_sha256 === "none"
         ? "none"
         : body.chromaprint_sha256.toLowerCase();
+  }
+  if (flagsPresent) {
+    f.injection_flags_sha256 =
+      body.injection_flags_sha256 === "none"
+        ? "none"
+        : body.injection_flags_sha256.toLowerCase();
+  }
+  if (chromaPresent && flagsPresent) {
     const expected = await hmacBase64url(env.SIGNING_SECRET, gradeCanonical(f));
     return json({ valid: timingSafeEqual(expected, body.receipt) });
   }
-  // No chromaprint field in the body (2.7.1): two different signed
-  // bundles reach this point in that shape. A pre-2.7.0 bundle was
-  // signed with the old canonical and carries no line anywhere. A
-  // 2.7.0 bundle for a job with no fingerprint was signed with
-  // chromaprint_sha256 "none", but the student page prints the
-  // Chromaprint SHA-256 line in the submission package only for a
-  // real hash, so the teacher audit app — which builds this body
-  // from the package — has no field to send. Accept the receipt if
-  // it matches either canonical form: both are HMACs over every
-  // other field, and the "none" form asserts exactly that the job
-  // carried no fingerprint, so no tampered value gains anything.
-  const expectedOld = await hmacBase64url(env.SIGNING_SECRET, gradeCanonical(f));
-  if (timingSafeEqual(expectedOld, body.receipt)) return json({ valid: true });
-  const expectedNone = await hmacBase64url(
-    env.SIGNING_SECRET,
-    gradeCanonical({ ...f, chromaprint_sha256: "none" }),
-  );
-  return json({ valid: timingSafeEqual(expectedNone, body.receipt) });
+  // One or both fields omitted from the body (2.7.1, extended by
+  // C5): different signed bundles reach this point in that shape.
+  // A pre-2.7.0 bundle was signed with the old canonical and
+  // carries no line anywhere; a pre-C5 bundle carries no
+  // injection line. A bundle for a job with no fingerprint (or no
+  // flags) was signed with the field's "none" line, but the
+  // student page prints the corresponding SHA-256 line in the
+  // submission package only for a real hash, so the teacher audit
+  // app — which builds this body from the package — may have no
+  // field to send. Accept the receipt if it matches any canonical
+  // form in which each omitted field is either absent or "none":
+  // every form is an HMAC over every other field, and a "none"
+  // completion asserts exactly that the job carried no
+  // fingerprint (or no flags), so no tampered value gains
+  // anything. A field present in the body is never varied.
+  const chromaOpts = chromaPresent ? [f.chromaprint_sha256] : [undefined, "none"];
+  const flagsOpts = flagsPresent ? [f.injection_flags_sha256] : [undefined, "none"];
+  for (const c of chromaOpts) {
+    for (const g of flagsOpts) {
+      const v = { ...f };
+      if (c === undefined) delete v.chromaprint_sha256;
+      else v.chromaprint_sha256 = c;
+      if (g === undefined) delete v.injection_flags_sha256;
+      else v.injection_flags_sha256 = g;
+      const expected = await hmacBase64url(env.SIGNING_SECRET, gradeCanonical(v));
+      if (timingSafeEqual(expected, body.receipt)) return json({ valid: true });
+    }
+  }
+  return json({ valid: false });
 }
 
 // --------------------------------------------------------------- admin

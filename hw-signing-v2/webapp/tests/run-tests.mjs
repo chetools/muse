@@ -245,6 +245,16 @@ await test('wav: header, size and duration agree', () => {
   assert.equal(wav.length, 44 + 32000);
   assert.equal(String.fromCharCode(...wav.slice(0, 4)), 'RIFF');
   assert.equal(String.fromCharCode(...wav.slice(8, 12)), 'WAVE');
+  // Full header (C1): the 'fmt ' chunk id at bytes 12..16 and the
+  // 'data' chunk id at bytes 36..40 are ASCII, and the fmt fields
+  // describe 16 kHz mono 16-bit PCM — a decoder must accept these
+  // bytes, not only the RIFF/WAVE magic.
+  assert.equal(String.fromCharCode(...wav.slice(12, 16)), 'fmt ');
+  assert.equal(String.fromCharCode(...wav.slice(36, 40)), 'data');
+  const wavView = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  assert.equal(wavView.getUint16(20, true), 1, 'PCM format 1');
+  assert.equal(wavView.getUint16(22, true), 1, 'channels 1');
+  assert.equal(wavView.getUint32(24, true), 16000, 'sample rate 16000');
   assert.equal(wavDurationS(wav), 1);
 });
 
@@ -536,7 +546,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.11');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.12');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1247,8 +1257,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.11');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.11');
+  assert.equal(VERSION, '2.9.12');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.12');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2297,8 +2307,8 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.11');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.11');
+  assert.equal(VERSION, '2.9.12');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.12');
 });
 
 await test('homework: fetchHomework returns the homework text with the answering pkg and hash, and posts pkg + hash', async () => {
@@ -2938,6 +2948,49 @@ await test('package: injection flags line written when supplied, omitted otherwi
   const without = assemblePackage(input);
   assert.ok(!without.includes('Injection flags'),
     'no line is written for a job graded before Worker 2.9.0');
+});
+
+await test('package: a javascript: YouTube link is never emitted as an href (C6)', () => {
+  const evil = assemblePackage({
+    ...pkgInput, youtubeLink: 'javascript:alert(1)',
+  });
+  assert.ok(!evil.includes('<a href="javascript:'),
+    'no javascript: href is emitted');
+  assert.ok(!evil.includes('href="javascript:alert(1)"'));
+  const parsed = parsePackageVerification(evil);
+  assert.equal(parsed.verification['YouTube link'], 'javascript:alert(1)',
+    'the link survives only as plain text');
+  // An ordinary https: link still renders as a link.
+  assert.ok(html.includes(
+    '<a href="https://www.youtube.com/watch?v=abc123XYZ_-">'),
+    'https: links are unchanged');
+});
+
+await test('package: injection flags SHA-256 line written for a real bundle hash, omitted otherwise (C5)', () => {
+  const INJ_SHA = 'f'.repeat(64);
+  const bundleWithHash = { ...bundle, injection_flags_sha256: INJ_SHA };
+  const withHash = assemblePackage({
+    ...pkgInput, bundle: bundleWithHash,
+    injectionFlags: [{ pattern: 'award_marks', at_s: 12 }],
+  });
+  const parsed = parsePackageVerification(withHash);
+  assert.equal(parsed.verification['Injection flags SHA-256'], INJ_SHA,
+    'the hash line round-trips through parsePackageVerification');
+  const iFlags = withHash.indexOf('<dt>Injection flags</dt>');
+  const iHash = withHash.indexOf('<dt>Injection flags SHA-256</dt>');
+  assert.ok(iFlags >= 0 && iHash > iFlags,
+    'the hash line sits adjacent to the Injection flags line');
+  const withNone = assemblePackage({
+    ...pkgInput, bundle: { ...bundle, injection_flags_sha256: 'none' },
+    injectionFlags: [],
+  });
+  assert.ok(!withNone.includes('Injection flags SHA-256'),
+    '"none" prints no hash line');
+  const withMissing = assemblePackage({
+    ...pkgInput, injectionFlags: [],
+  });
+  assert.ok(!withMissing.includes('Injection flags SHA-256'),
+    'a bundle with no field prints no hash line');
 });
 
 await test('cachekey: run identifiers mint per reset; sketches prune on expiry', () => {
