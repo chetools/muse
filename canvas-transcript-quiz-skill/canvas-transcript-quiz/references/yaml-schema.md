@@ -2,21 +2,88 @@
 
 ## Top-Level Quiz Settings
 
+Standing defaults (apply to every generated quiz unless the instructor explicitly overrides one for a named quiz): a graded quiz assignment, a blank time limit, shuffled answers, correct answers not shown, not one question at a time, questions not locked after answering, only one attempt, and results always hidden. Question types are fully deterministic only by default (multiple choice, multiple answers, true/false, matching, multiple dropdowns; text-only separators carry no points).
+
 ```yaml
 title: "Lecture 08 — Reversible Cycles"   # Required
 slug: lecture_08                           # Optional (defaults to slugified title)
-quiz_type: assignment                      # assignment | practice_quiz | graded_survey | survey
-time_limit: 15                             # Minutes (omit for untimed)
-shuffle_answers: true                      # Default: true
-show_correct_answers: false                # Default: false (prevents leaking key during class)
-one_question_at_a_time: false              # Default: false
-cant_go_back: false                        # Default: false
-allowed_attempts: 1                        # Default: 1 (-1 for unlimited)
-hide_results: always                       # Optional: always | until_after_last_attempt
+quiz_type: assignment                      # Standing default: a graded quiz assignment (assignment | practice_quiz | graded_survey | survey)
+# time_limit: omitted                      # Standing default: blank time limit (untimed); never 0 by default
+shuffle_answers: true                      # Standing default: shuffle the answers
+show_correct_answers: false                # Standing default: do not show correct answers
+one_question_at_a_time: false              # Standing default: not one question at a time
+cant_go_back: false                        # Standing default: do not lock questions after answering
+allowed_attempts: 1                        # Standing default: only one attempt (-1 would be unlimited)
+hide_results: always                       # Standing default: always hide the results (always | until_after_last_attempt)
 description: |-
   Optional instructions shown above the quiz.
 questions:
   - ...
+```
+
+## .zip Bundles and Multimedia Assets (Canvas Exam Gate v1.2)
+
+Packaging rule: a quiz with no external file references is delivered as a single `.yaml` file. A quiz that references ANY external file is delivered as a single `.zip` bundle named `<quiz_slug>.zip`:
+
+```text
+<quiz_slug>.zip
+├── quiz.yaml
+└── assets/
+    ├── diagram_1.png
+    ├── clip.mp3
+    └── steam_table.pdf
+```
+
+- The quiz file inside the bundle is always named `quiz.yaml`; assets sit directly under `assets/`; nothing else goes in the bundle.
+- Every external reference in the YAML is a bundle-relative path of the form `assets/<filename>` — never an absolute path, a `../` path, or a URL.
+- Asset fields sit on the question object, or inside a choice object for a per-choice asset:
+
+| Field | Formats | Use |
+|---|---|---|
+| `image:` | PNG, JPG, WebP, SVG | An image file in a stem or choice (the file form of a diagram) |
+| `audio:` | MP3, WAV, M4A | An audio clip in a stem or choice |
+| `video:` | MP4, WebM | A video clip in a stem or choice |
+| `file:` | PDF, CSV | A reference sheet or data table the question depends on |
+
+- Pair every `image:` or `video:` with a `diagram_alt:` one-line description of the asset's content.
+
+### Example: audio clip in a stem, reference sheet in a stem
+
+```yaml
+- id: q13
+  type: multiple_choice_question
+  points: 2
+  stem: |-
+    Listen to the recorded explanation, then use the steam table to find the saturation temperature at the stated pressure.
+  audio: assets/clip.mp3
+  file: assets/steam_table.pdf
+  diagram_alt: "Saturation table for water, temperature and pressure tables"
+  choices:
+    - text: "100 degrees Celsius"
+      correct: true
+    - text: "120 degrees Celsius"
+    - text: "150 degrees Celsius"
+    - text: "180 degrees Celsius"
+```
+
+### Example: video clip in a stem, image in a choice
+
+```yaml
+- id: q14
+  type: multiple_choice_question
+  points: 2
+  stem: |-
+    Watch the column in operation. Which choice shows the liquid composition in equilibrium with the vapour leaving the top stage?
+  video: assets/column_startup.mp4
+  diagram_alt: "Video of a distillation column at startup, vapour rising and liquid refluxing"
+  choices:
+    - text: "Choice A"
+      image: assets/choice_a.png
+      diagram_alt: "Enthalpy-composition diagram with the equilibrium liquid point marked"
+      correct: true
+    - text: "Choice B"
+      image: assets/choice_b.png
+      diagram_alt: "Enthalpy-composition diagram with the feed point marked"
 ```
 
 ## All 12 Supported Question Types
