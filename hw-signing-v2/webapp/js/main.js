@@ -1413,7 +1413,7 @@ async function generateZipForRow(entry, bundle, btn) {
     paintRowCell(key);
   };
   btn.disabled = true;
-  zipBusy = true;
+  zipBusyCount += 1;
   try {
     let res = null;
     try {
@@ -1424,6 +1424,16 @@ async function generateZipForRow(entry, bundle, btn) {
       return;
     }
     if (!res || res.status !== 'ok') {
+      fail('YouTube reports this video as private ' +
+        'or missing. Set it to Unlisted or Public and check again.');
+      return;
+    }
+    // The canonical link is built from the ID the Worker
+    // returned, and that ID is kept with the entry and packaged,
+    // so it is held to the video-ID shape before any of that: a
+    // response carrying an ID that is not shaped like one is a
+    // failed check, reported the same way as the failure above.
+    if (res.video_id != null && !/^[A-Za-z0-9_-]{11}$/.test(res.video_id)) {
       fail('YouTube reports this video as private ' +
         'or missing. Set it to Unlisted or Public and check again.');
       return;
@@ -1486,7 +1496,7 @@ async function generateZipForRow(entry, bundle, btn) {
     const pending = { videoId: checkedId, title: res.title || '' };
     await packageSubmissionZip(entry, liveBundle, btn, fail, pending);
   } finally {
-    zipBusy = false;
+    zipBusyCount -= 1;
     btn.disabled = false;
   }
 }
@@ -1618,11 +1628,20 @@ $('submitJobBtn').addEventListener('click', async () => {
     // and there is no deadline — the remaining links are
     // seconds of work, and a send without the chain is not
     // substituted after a wait, as the old design allowed.
+    // The chain wait and the binding solve below are
+    // cancellable (2.9.14): if the recording is deleted or
+    // swapped while either runs — the chain is stopped and
+    // replaced, the recording generation moves — they settle
+    // with no proof instead of polling or searching a chain
+    // nobody is solving any more.
+    const sendChain = chainState;
+    const sendGen = recordingGen;
+    const sendStale = () => chainState !== sendChain || recordingGen !== sendGen;
     let powChain = chainState ? chainProof(chainState) : null;
     if (!powChain && chainState && chunks.length) {
       $('jobStatus').textContent =
         'Preparing your submission — this takes a short while…';
-      powChain = await chainWhenComplete(chainState, chunks.length);
+      powChain = await chainWhenComplete(chainState, chunks.length, 200, sendStale);
     }
     // The binding link (2.9.5; see pow.js): one more link over
     // the completed chain, binding the proof to this package
@@ -1635,7 +1654,7 @@ $('submitJobBtn').addEventListener('click', async () => {
     if (powChain && chainState) {
       $('jobStatus').textContent =
         'Preparing your submission — this takes a short while…';
-      const bindingNonce = await solveChainBinding(chainState, transcriptSha, cfg.pkg);
+      const bindingNonce = await solveChainBinding(chainState, transcriptSha, cfg.pkg, sendStale);
       if (bindingNonce != null) {
         powChain = { ...powChain, nonces: [...powChain.nonces, bindingNonce] };
       }
@@ -1738,7 +1757,7 @@ function jobKey(pkg, code) { return pkg + '|' + code; }
 // Live status for the ZIP build (2.4.6): a labelled native
 // progress element placed directly after the button that started
 // the step. The jobs refresh is paused while the step runs
-// (zipBusy), so the element is never rebuilt out from under the
+// (zipBusyCount), so the element is never rebuilt out from under the
 // student. When the step finishes the element is removed: the
 // outcome is the downloaded file plus the brief completion line
 // above the jobs list.
@@ -2472,7 +2491,7 @@ let lastJobsFingerprint = null;
 // open, so a waiting student sees the queue move and the grade arrive
 // without reloading — no notification is needed. A poll is skipped
 // while the tab is hidden or while a ZIP verification or download
-// is running (zipBusy). Since 2.7.0 there is no review panel to
+// is running (zipBusyCount). Since 2.7.0 there is no review panel to
 // protect, and a poll whose fetched states match the rendered
 // states skips the rebuild entirely (see jobsRenderFingerprint).
 // Focus inside the list no longer skips a poll (2.6.6): a clicked
@@ -2482,10 +2501,14 @@ let lastJobsFingerprint = null;
 // safe for a focused student instead: the swap is synchronous, and
 // renderJobsOnce restores the focus to the same control in the
 // rebuilt row, with the grades panel kept as it was.
-let zipBusy = false;
+// A count, not a boolean (2.9.14): two rows can build their
+// ZIPs at once, and each build holds one count from its start
+// to its finally, so the first build to finish cannot unpause
+// the poll while the other's element is still on the page.
+let zipBusyCount = 0;
 async function refreshJobs() {
   if (document.hidden) return;
-  if (zipBusy) return;
+  if (zipBusyCount > 0) return;
   try { await renderJobs(); } catch { /* the next tick retries */ }
 }
 if (chromeOk) setInterval(refreshJobs, 5000);

@@ -547,7 +547,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.13');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.14');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1258,8 +1258,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.13');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.13');
+  assert.equal(VERSION, '2.9.14');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.14');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2320,8 +2320,8 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.13');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.13');
+  assert.equal(VERSION, '2.9.14');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.14');
 });
 
 await test('homework: fetchHomework returns the homework text with the answering pkg and hash, and posts pkg + hash', async () => {
@@ -3050,8 +3050,8 @@ await test('wiring (2.9.0): sketch check, the chain, picker, ZIP source', () => 
   // preparation is gone.
   assert.ok(main.includes('feedChainChunk(chunks.length - 1, item)'),
     'each chunk feeds the chain as it lands');
-  assert.ok(main.includes('chainWhenComplete(chainState, chunks.length)'),
-    'the send waits for the chain to finish');
+  assert.ok(main.includes('chainWhenComplete(chainState, chunks.length, 200, sendStale)'),
+    'the send waits for the chain to finish (cancellably since 2.9.14)');
   assert.ok(main.includes('cachePutChainLink(sha, index, nonce, state.bits)'),
     'solved links are stored in the recording record');
   assert.ok(main.includes('startChain(record.pow_chain || null)'),
@@ -3456,7 +3456,7 @@ await test('wiring (2.9.5): record-state resume, Worker-scoped sketches, per-job
     'the store extends only that job’s sketch');
   // Fix 7 (page half): the binding link is solved at send and
   // appended to the presented nonces.
-  assert.ok(main.includes('solveChainBinding(chainState, transcriptSha, cfg.pkg)'),
+  assert.ok(main.includes('solveChainBinding(chainState, transcriptSha, cfg.pkg, sendStale)'),
     'the send solves the binding link over the as-sent transcript hash and package');
   assert.ok(main.includes('nonces: [...powChain.nonces, bindingNonce]'),
     'the binding nonce rides as one extra presented nonce');
@@ -3826,6 +3826,242 @@ await test('service worker (2.9.13): the tombstone deletes only this app’s leg
     'no unfiltered delete-everything remains: sibling apps on the origin keep their caches');
   assert.ok(sw.includes('self.registration.unregister()'),
     'the tombstone still unregisters itself');
+});
+
+/* ---------------- 2.9.14: Wave 3C of the 2026-12-10 audit (M9–M13) ---------------- */
+
+await test('chain frontier (2.9.14): next unsolved is the frontier; a sparse state settles', async () => {
+  const hashes = chainChunks(['frontier chunk', 'gap chunk', 'later chunk']);
+  // A sparse state: a hash stands at index 2, nothing at the
+  // frontier. No link can be solved — link 2's seed needs link
+  // 1's digest, and link 1 has no chunk — so the answer is -1.
+  // Before the fix the scan returned 2, an index whose link can
+  // never be adopted, and the main-thread solver spun on it.
+  const sparse = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  chainAddChunk(sparse, 2, hashes[2]);
+  assert.equal(chainNextUnsolved(sparse), -1,
+    'no hash at the frontier: nothing is solvable, however many later hashes stand');
+  assert.equal(chainComplete(sparse), false,
+    'a sparse state does not read as complete');
+  const settled = await Promise.race([
+    solveChainOnMainThread(sparse, () => false).then(() => true),
+    new Promise((r) => setTimeout(() => r(false), 2000)),
+  ]);
+  assert.ok(settled, 'the solver settles on a sparse state instead of spinning');
+  assert.equal(chainSolvedCount(sparse), 0);
+  // The frontier itself is returned while its hash stands and
+  // its link is unsolved, and -1 once every recorded chunk is
+  // solved.
+  const dense = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  chainAddChunk(dense, 0, hashes[0]);
+  assert.equal(chainNextUnsolved(dense), 0);
+  chainAddChunk(dense, 1, hashes[1]);
+  await solveChainOnMainThread(dense, () => false);
+  assert.equal(chainSolvedCount(dense), 2);
+  assert.equal(chainNextUnsolved(dense), -1, 'every recorded chunk solved');
+  assert.ok(chainComplete(dense));
+});
+
+await test('chain wait (2.9.14): a stopped wait settles with null instead of hanging', async () => {
+  const state = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  let stop = false;
+  const waiting = chainWhenComplete(state, 1, 10, () => stop);
+  stop = true;
+  const settled = await Promise.race([
+    waiting, new Promise((r) => setTimeout(() => r('hung'), 2000)),
+  ]);
+  assert.equal(settled, null,
+    'the stopped wait resolves with the ordinary no-proof value');
+  // An unstopped wait still resolves with the proof, as before.
+  const hashes = chainChunks(['waited chunk']);
+  const state2 = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  const driver = startChainSolver(state2, { createWorker: null, onLink: () => {} });
+  driver.feed(0, hashes[0]);
+  const proof = await chainWhenComplete(state2, 1, 10, () => false);
+  driver.stop();
+  assert.ok(proof && proof.count === 1, 'an unstopped wait resolves with the proof');
+});
+
+await test('chain binding (2.9.14): a stopped binding solve returns null at once', async () => {
+  const hashes = chainChunks(['binding chunk']);
+  const state = createChainState(SHA_A, 'run-1', CHAIN_BITS_TEST);
+  const driver = startChainSolver(state, { createWorker: null, onLink: () => {} });
+  driver.feed(0, hashes[0]);
+  await chainWhenComplete(state, 1, 10);
+  driver.stop();
+  assert.equal(
+    await solveChainBinding(state, nodeSha256('some transcript'), 'hw1 v1', () => true),
+    null, 'an already-stopped solve presents no binding');
+  const nonce = await solveChainBinding(
+    state, nodeSha256('some transcript'), 'hw1 v1', () => false);
+  assert.ok(nonce != null, 'an unstopped solve still finds the binding nonce');
+});
+
+await test('fingerprint padding (2.9.14): a lone = before the final quartet is rejected', () => {
+  assert.equal(decodeRawFingerprint('AAA=AAAA'), null,
+    'a single = in the third place of a non-final quartet is not padding');
+  assert.equal(decodeRawFingerprint('AAA=AAAAAAAA'), null,
+    'the same rejection deeper into the string');
+  // Genuine padding still decodes: the encoder’s own endings,
+  // double and single, round-trip whole items.
+  assert.deepEqual(decodeRawFingerprint('AQAAAA=='), new Uint32Array([1]));
+  assert.deepEqual(
+    decodeRawFingerprint(encodeRawFingerprint(new Uint32Array([1, 2]))),
+    new Uint32Array([1, 2]), 'a single-= ending on whole items still decodes');
+  assert.deepEqual(decodeRawFingerprint(fpB64), fpItemsFixture,
+    'the unpadded fixture form is untouched');
+});
+
+await test('youtube forms (2.9.14): the music host and /v/ links parse, as the Worker accepts', () => {
+  const id = 'abc123XYZ_-';
+  assert.equal(parseYouTubeVideoId('https://music.youtube.com/watch?v=' + id), id);
+  assert.equal(parseYouTubeVideoId('https://music.youtube.com/v/' + id), id);
+  assert.equal(parseYouTubeVideoId('https://music.youtube.com/shorts/' + id), id);
+  assert.equal(parseYouTubeVideoId('https://www.youtube.com/v/' + id), id);
+  assert.equal(parseYouTubeVideoId('https://youtube.com/v/' + id + '?x=1'), id);
+  assert.equal(parseYouTubeVideoId('https://m.youtube.com/v/' + id), id);
+  assert.equal(parseYouTubeVideoId('https://music.example.com/watch?v=' + id), null,
+    'the music. strip only ever yields youtube.com, never another host');
+  assert.equal(parseYouTubeVideoId('https://www.youtube.com/v/short'), null,
+    'the ID shape is still enforced on the /v/ form');
+});
+
+await test('wiring (2.9.14): the returned video ID is shape-checked; ZIP busy is a count', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const zipAt = main.indexOf('async function generateZipForRow');
+  const zipBlock = main.slice(zipAt, zipAt + 2600);
+  assert.ok(zipBlock.includes('!/^[A-Za-z0-9_-]{11}$/.test(res.video_id)'),
+    'the Worker-returned video ID is validated before the canonical link is built from it');
+  assert.ok(zipBlock.includes('const checkedId = res.video_id || videoId;'),
+    'a well-shaped returned ID is still the one used');
+  assert.ok(main.includes('let zipBusyCount = 0;'), 'the busy flag is a counter');
+  assert.ok(main.includes('zipBusyCount += 1;') && main.includes('zipBusyCount -= 1;'),
+    'each ZIP build takes one count and releases it in its finally');
+  assert.ok(main.includes('if (zipBusyCount > 0) return;'),
+    'the poll stays paused while any build holds a count');
+  assert.ok(!main.includes('zipBusy = true') && !main.includes('zipBusy = false') &&
+    !main.includes('let zipBusy ='),
+    'no boolean zipBusy remains');
+  // The send’s cancellation wiring (M9): both chain calls take
+  // the staleness predicate built from the chain identity and
+  // the recording generation.
+  assert.ok(main.includes(
+    'const sendStale = () => chainState !== sendChain || recordingGen !== sendGen;'),
+    'the send builds its staleness predicate from the chain and the recording generation');
+});
+
+await test('media tier 2 (2.9.14): a throwing decode still closes the decoder', async () => {
+  const saved = {
+    AudioDecoder: globalThis.AudioDecoder,
+    EncodedAudioChunk: globalThis.EncodedAudioChunk,
+  };
+  let closes = 0;
+  class ThrowingDecoder {
+    static async isConfigSupported(config) { return { supported: true, config }; }
+    constructor(callbacks) { this.callbacks = callbacks; }
+    get decodeQueueSize() { return 0; }
+    configure() {}
+    decode() { throw new Error('decode boom'); }
+    async flush() {}
+    close() { closes += 1; }
+  }
+  globalThis.AudioDecoder = ThrowingDecoder;
+  globalThis.EncodedAudioChunk = class {
+    constructor(init) { Object.assign(this, init); }
+  };
+  try {
+    await assert.rejects(
+      () => decodeMp4WithWebCodecs(fixtureBuffer('tone-flat.mp4'), () => {}),
+      /decode boom/);
+    assert.equal(closes, 1,
+      'the decoder was closed exactly once on the throw path');
+  } finally {
+    if (saved.AudioDecoder === undefined) delete globalThis.AudioDecoder;
+    else globalThis.AudioDecoder = saved.AudioDecoder;
+    if (saved.EncodedAudioChunk === undefined) delete globalThis.EncodedAudioChunk;
+    else globalThis.EncodedAudioChunk = saved.EncodedAudioChunk;
+  }
+});
+
+await test('media tier 2 (2.9.14): an absurd container timestamp cannot fabricate unbounded silence', async () => {
+  const nativeErr = new Error('native boom');
+  const savedCtx = globalThis.AudioContext;
+  globalThis.AudioContext = class {
+    async decodeAudioData() { throw nativeErr; }
+    async close() {}
+  };
+  // A decoder that stamps every output one hour ahead of the
+  // container timeline. Honouring that gap literally would
+  // fabricate an hour of silence (about 57.6M samples at
+  // 16 kHz); the page honours at most the ten-second cap and
+  // rebases the rest away.
+  const OFFSET_US = 3600 * 1e6;
+  const saved = {
+    AudioDecoder: globalThis.AudioDecoder,
+    EncodedAudioChunk: globalThis.EncodedAudioChunk,
+  };
+  class OffsetData {
+    constructor(timestamp) {
+      this.format = 'f32-planar';
+      this.numberOfChannels = 1;
+      this.numberOfFrames = 1024;
+      this.sampleRate = 22050;
+      this.timestamp = timestamp + OFFSET_US;
+    }
+    allocationSize() { return 1024 * 4; }
+    copyTo(arr) { arr.fill(0.25); }
+    close() {}
+  }
+  class OffsetDecoder {
+    static async isConfigSupported(config) { return { supported: true, config }; }
+    constructor(callbacks) { this.callbacks = callbacks; }
+    get decodeQueueSize() { return 0; }
+    configure() {}
+    decode(chunk) { this.callbacks.output(new OffsetData(chunk.timestamp)); }
+    async flush() {}
+    close() {}
+  }
+  globalThis.AudioDecoder = OffsetDecoder;
+  globalThis.EncodedAudioChunk = class {
+    constructor(init) { Object.assign(this, init); }
+  };
+  try {
+    const fileOf = (name, buf) => ({ name, type: '', arrayBuffer: async () => buf.slice(0) });
+    const pcm = await decodeFileTo16kMono(
+      fileOf('take.mp4', fixtureBuffer('tone-flat.mp4')), () => {});
+    assert.ok(pcm.length > 16000 * 5,
+      'some of the gap is honoured as silence (got ' + pcm.length + ' samples)');
+    assert.ok(pcm.length < 16000 * 12,
+      'the fabricated silence is capped, not the hour requested (got ' + pcm.length + ')');
+  } finally {
+    if (saved.AudioDecoder === undefined) delete globalThis.AudioDecoder;
+    else globalThis.AudioDecoder = saved.AudioDecoder;
+    if (saved.EncodedAudioChunk === undefined) delete globalThis.EncodedAudioChunk;
+    else globalThis.EncodedAudioChunk = saved.EncodedAudioChunk;
+    if (savedCtx === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = savedCtx;
+  }
+});
+
+await test('wiring (2.9.14): media error paths close what they open; the demux timer is cleared', () => {
+  const mp4 = readFileSync(new URL('../js/media-mp4.js', import.meta.url), 'utf8');
+  assert.ok(mp4.includes('clearTimeout(timer)'),
+    'the demux fallback timer is cleared when the demux settles');
+  assert.ok(mp4.includes('} finally {') && mp4.includes('decoder.close()'),
+    'the tier-2 decoder is closed from a finally');
+  const media = readFileSync(new URL('../js/media.js', import.meta.url), 'utf8');
+  assert.ok(media.includes('tier2Blocked ? buf : buf.slice(0)'),
+    'the native decode copies the buffer only when tier 2 could still need the original');
+  assert.ok(!media.includes('decodeBufferNative(buf.slice(0))'),
+    'no unconditional buffer copy remains');
+  assert.ok(media.includes('tsShift += gap - maxGap'),
+    'an over-cap timestamp gap is rebased out of the later timestamps');
+  const app = readFileSync(new URL('../chemescribe-base/app.js', import.meta.url), 'utf8');
+  const ctxBlock = app.slice(app.indexOf('new AudioContext()'),
+    app.indexOf('new AudioContext()') + 220);
+  assert.ok(ctxBlock.includes('try {') && ctxBlock.includes('} finally {') &&
+    ctxBlock.includes('await ctx.close();'),
+    'the standalone transcriber closes its audio context in a finally');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');
