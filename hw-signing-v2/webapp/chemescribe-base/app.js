@@ -295,8 +295,12 @@ $('audioFile').addEventListener('change', async (ev) => {
   try {
     const buf = await file.arrayBuffer();
     const ctx = new AudioContext();
-    const decoded = await ctx.decodeAudioData(buf);
-    await ctx.close();
+    let decoded;
+    try {
+      decoded = await ctx.decodeAudioData(buf);
+    } finally {
+      await ctx.close();
+    }
     const mono = new Float32Array(decoded.length);
     for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
       const data = decoded.getChannelData(ch);

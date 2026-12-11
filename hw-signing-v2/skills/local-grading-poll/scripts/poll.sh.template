@@ -35,8 +35,8 @@ if [ ! -f "$CONFIG" ]; then
   exit 0
 fi
 
-WORKER="$(jq -r '.worker // ""' "$CONFIG")"
-GRADING_TOKEN="$(jq -r '.gradingToken // ""' "$CONFIG")"
+WORKER="$(jq -r '.worker // ""' "$CONFIG" 2>/dev/null || echo "")"
+GRADING_TOKEN="$(jq -r '.gradingToken // ""' "$CONFIG" 2>/dev/null || echo "")"
 if [ -z "$WORKER" ] || [ -z "$GRADING_TOKEN" ]; then
   log "grading poll: config incomplete" '{}'
   silent "config.json lacks worker or gradingToken" '{}'
@@ -46,8 +46,16 @@ WORKER="${WORKER%/}"
 
 BODY="$(mktemp)"
 trap 'rm -f "$BODY"' EXIT
-CODE="$(curl --silent --max-time 10 -o "$BODY" -w '%{http_code}' \
-  -H "X-Grading-Token: $GRADING_TOKEN" "$WORKER/grading/pending" || echo 000)"
+# The grading token travels in a curl config read from stdin
+# (-K -), never on the command line, where it would be visible to
+# any local user in /proc/<pid>/cmdline while the poll runs. On a
+# transport failure curl's write-out already prints 000; the
+# fallback only guards the exit status (an earlier "|| echo 000"
+# appended a second 000 and the log showed 000000).
+CODE="$(printf 'header = "X-Grading-Token: %s"\n' "$GRADING_TOKEN" \
+  | curl --silent --max-time 10 -K - -o "$BODY" -w '%{http_code}' \
+      "$WORKER/grading/pending" || true)"
+CODE="${CODE:-000}"
 
 if [ "$CODE" = "401" ]; then
   if [ ! -f "$FLAG_401" ]; then
@@ -70,7 +78,7 @@ fi
 state_write rm -f "$FLAG_401"
 
 # /grading/pending returns a JSON array; its length is the pending count.
-PENDING="$(jq -r 'length // 0' "$BODY")"
+PENDING="$(jq -r 'length // 0' "$BODY" 2>/dev/null || echo 0)"
 case "$PENDING" in *[!0-9]*|'') PENDING=0 ;; esac
 
 # Ledger state. The wake procedure records each claim in
@@ -86,7 +94,21 @@ ACTIVE=0
 if [ -f "$LEDGER" ]; then
   # In-flight cap (2026-11-20): entries older than 15 minutes (the
   # claim lease) are stale and do not count against the cap of 7.
-  ACTIVE="$(jq --argjson cutoff "$((NOW - 900))" '[.[] | select(.claimed_at > $cutoff)] | length' "$LEDGER" 2>/dev/null || echo 0)"
+  # claimed_at may be an epoch number or an ISO-8601 string (the
+  # claim file carries the Worker's ISO claimed_at); normalize to
+  # epoch before comparing — a raw string-vs-number comparison in
+  # jq is always true, so an ISO entry used to count as in flight
+  # forever and permanently consume a capacity slot. The fraction
+  # is stripped first: jq's fromdateiso8601 rejects the ".000Z"
+  # form the Worker's toISOString() always emits. An entry whose
+  # claimed_at cannot be parsed counts as stale.
+  ACTIVE="$(jq --argjson cutoff "$((NOW - 900))" '
+    def claimed_epoch:
+      if type == "string" then
+        ((sub("\\.[0-9]+"; "") | fromdateiso8601?) // 0)
+      else (. // 0) end;
+    [.[] | select((.claimed_at | claimed_epoch) > $cutoff)] | length
+  ' "$LEDGER" 2>/dev/null || echo 0)"
   case "$ACTIVE" in *[!0-9]*|'') ACTIVE=0 ;; esac
 fi
 ROOM=$((7 - ACTIVE))
@@ -113,7 +135,11 @@ if [ "$PENDING" -gt 0 ]; then
   else
     if [ "${HATCH_HOOK_DRY_RUN:-0}" != "1" ]; then
       mkdir -p "$STATE_DIR"
-      printf '%s\n' "$NOW" > "$WAKE_MARK"
+      # Atomic write: a concurrent reader (or a crash mid-write)
+      # must never see a truncated wake mark.
+      WAKE_TMP="$WAKE_MARK.tmp.$$"
+      printf '%s\n' "$NOW" > "$WAKE_TMP"
+      mv -f "$WAKE_TMP" "$WAKE_MARK"
     fi
     wake "grading job waiting" "{\"pending\": $PENDING, \"room\": $ROOM}"
   fi

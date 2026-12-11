@@ -54,12 +54,33 @@
 // difficulty; and the service-worker tombstone deletes only
 // this app's legacy 'hw-signing-v2' caches, never a sibling
 // app's on the shared origin.
+// Webapp 2.9.14, Wave 3C of the same audit (M9–M13): the
+// chain's next-unsolved test is the frontier only, so a sparse
+// chain state can no longer hand the solver a link that cannot
+// be adopted and spin it forever, and the send's chain wait
+// and binding solve take a cancellation predicate — deleting
+// or swapping the recording mid-send settles them with no
+// proof instead of hanging the send; a lone '=' before the
+// final base64 quartet is no longer accepted as fingerprint
+// padding; the video ID the Worker returns from /youtube-check
+// is shape-checked before the canonical link is built from it
+// and it is stored, and the ZIP busy flag is a count, so two
+// rows building ZIPs at once cannot clear each other's pause
+// of the jobs poll; the tier-2 AudioDecoder is closed on its
+// error paths as well as its success path (and the standalone
+// transcriber's AudioContext likewise), the demux fallback
+// timer is cleared when the demux settles, a tier-2 timestamp
+// gap is honoured only up to ten seconds of silence with the
+// rest rebased away, and the native decode copies the file
+// buffer only when tier 2 could still need the original; and
+// the YouTube link parser accepts the music. host and /v/
+// links, the forms the Worker already accepted.
 
-// The one webapp version string (2.9.13). js/package.js derives
+// The one webapp version string (2.9.14). js/package.js derives
 // its package version from this constant; model and glossary
 // version strings live in package.js and are unchanged (they are
 // cache keys).
-export const VERSION = '2.9.13';
+export const VERSION = '2.9.14';
 
 // Google Chrome only (2.9.10), the same gate as the ClickRec /
 // ClickCut recording and editing app: a non-Chrome browser stops

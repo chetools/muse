@@ -51,20 +51,29 @@ export function chainSolvedCount(state) {
   return n;
 }
 
-// The first index that has a chunk hash but no solved link, or
-// -1 when every recorded chunk is solved.
+// The next link the solver can work on, or -1. Links solve
+// strictly in order — link i's seed carries link (i-1)'s
+// digest — so the only candidate is the frontier: the first
+// unsolved index. When a chunk hash stands there, it is the
+// next unsolved link; when none stands there, no later link
+// can be solved either, however many later hashes a sparse
+// state may hold, and the answer is -1. (Scanning past the
+// frontier for a later hash handed the main-thread solver an
+// index whose link can never be adopted — adoption requires
+// the frontier — and the solver spun on it forever.)
 export function chainNextUnsolved(state) {
   const solved = chainSolvedCount(state);
-  for (let i = solved; i < state.hashes.length; i++) {
-    if (state.hashes[i] !== undefined) return i;
-  }
-  return -1;
+  return state.hashes[solved] !== undefined ? solved : -1;
 }
 
 // Complete relative to the chunks recorded so far: at least
-// one chunk, and every recorded chunk's link solved.
+// one chunk, and every recorded chunk's link solved. The
+// solved-count term keeps a sparse state (a hash standing
+// beyond a gap) from reading as complete: the frontier test
+// alone cannot see past the gap.
 export function chainComplete(state) {
-  return state.hashes.length > 0 && chainNextUnsolved(state) === -1;
+  return state.hashes.length > 0 && chainNextUnsolved(state) === -1 &&
+    chainSolvedCount(state) === state.hashes.length;
 }
 
 export function chainFinalDigest(state) {
@@ -118,13 +127,20 @@ export function chainProof(state) {
 // the stored chunk links stand exactly as they were. The
 // search runs on this thread in bounded slices with yields,
 // like the fallback solver: one link is well under a second of
-// expected work at the calibrated difficulty.
-export async function solveChainBinding(state, transcriptSha256, pkg) {
+// expected work at the calibrated difficulty. A shouldStop
+// predicate, when given, is consulted before each slice: when
+// it fires (the recording was deleted or swapped while the
+// send waited), the search gives up and returns null — the
+// same value an incomplete chain gives — so the caller simply
+// presents no binding for that send.
+export async function solveChainBinding(state, transcriptSha256, pkg, shouldStop) {
   if (!chainComplete(state)) return null;
+  const stopped = () => !!(shouldStop && shouldStop());
   const index = state.hashes.length;
   const prev = chainFinalDigest(state);
   let from = 0;
   for (;;) {
+    if (stopped()) return null;
     const r = chainSearchBinding(
       state.audioSha256, state.runId, index, transcriptSha256,
       prev, pkg, state.bits, from, 4000);
@@ -140,10 +156,20 @@ export async function solveChainBinding(state, transcriptSha256, pkg) {
 // click) arrives, and there is deliberately no deadline — the
 // remaining links are seconds of work, and the alternative the
 // old design had (sending with no proof after a long wait) is
-// not carried over.
-export function chainWhenComplete(state, expectedCount, pollMs = 200) {
+// not carried over. A shouldStop predicate, when given, is the
+// one way out besides completion: when it fires (the chain's
+// solver was stopped — the recording deleted or swapped while
+// the send waited), the wait settles with null, the caller's
+// ordinary no-proof value, instead of polling a chain nobody
+// is solving any more.
+export function chainWhenComplete(state, expectedCount, pollMs = 200, shouldStop) {
   return new Promise((resolve) => {
+    const stopped = () => !!(shouldStop && shouldStop());
     const check = () => {
+      if (stopped()) {
+        resolve(null);
+        return;
+      }
       if (state.hashes.length >= expectedCount &&
           chainSolvedCount(state) >= expectedCount) {
         resolve(chainProof(state));

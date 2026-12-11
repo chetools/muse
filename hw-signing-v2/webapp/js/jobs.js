@@ -62,8 +62,10 @@ export function generateRetrievalToken(randomBytes) {
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 // Parse the video ID out of a YouTube URL in any of the forms the
-// Worker accepts (watch, youtu.be, shorts, live, embed), and, since
-// 2.6.16, out of a YouTube Studio edit address
+// Worker accepts (watch, youtu.be, shorts, live, embed, /v/, and
+// any of those on the music. subdomain — YouTube Music names the
+// same videos under its own host, and the Worker accepts it), and,
+// since 2.6.16, out of a YouTube Studio edit address
 // (studio.youtube.com/video/<id>/edit): the student sets the video
 // to Unlisted in Studio, so the Studio address is the one in their
 // browser, and the page converts it to the canonical watch form
@@ -74,7 +76,7 @@ export function parseYouTubeVideoId(url) {
   let u;
   try { u = new URL(String(url || '').trim()); } catch { return null; }
   if (!/^https?:$/.test(u.protocol)) return null;
-  const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, '');
+  const host = u.hostname.toLowerCase().replace(/^(?:www\.|m\.|music\.)/, '');
   let id = null;
   if (host === 'youtu.be') {
     id = u.pathname.split('/').filter(Boolean)[0] || null;
@@ -84,7 +86,7 @@ export function parseYouTubeVideoId(url) {
   } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
     if (u.pathname === '/watch') id = u.searchParams.get('v');
     else {
-      const m = u.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/);
+      const m = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([^/?#]+)/);
       if (m) id = m[1];
     }
   }

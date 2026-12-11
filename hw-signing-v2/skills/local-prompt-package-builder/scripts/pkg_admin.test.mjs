@@ -3,7 +3,15 @@
 // worker's /admin/packages endpoints, implementing the SPEC's
 // transitions minimally (draft -> trialled gated on a 5/5 + 5/5 trial
 // or an override reason; trialled -> open; open -> closed; closed or
-// draft -> retired; identical text under one name rejected).
+// draft -> retired; identical text under one name rejected). The
+// stub's status codes, error strings, and response fields mirror
+// worker.js's handlers (handlePackageCreate/List/Show/Status and
+// packageMeta) — synced in Wave 3C (audit M22), after the stub had
+// drifted (400 for the duplicate create the Worker answers 409, a
+// numeric jobs field where packageMeta returns a counts object, a
+// trial_json response field the Worker calls trial, 400 for the
+// illegal transition the Worker answers 409, and a two-field status
+// response where the Worker returns the full packageMeta).
 // No dependencies (Node 18+).
 //   node scripts/pkg_admin.test.mjs
 // The test writes its config into a temporary directory and points
@@ -36,6 +44,24 @@ const sha256 = (s) => createHash("sha256").update(s, "utf8").digest("hex");
 // ---- stub worker -----------------------------------------------------
 const store = new Map(); // pkg identifier -> record
 const seenUrls = [];
+// packageMeta's shape in worker.js: the parsed trial (never the raw
+// trial_json), a job-counts object, and — in the list only — the
+// semester binding under `db`. The stub holds no jobs, so every
+// package counts {total: 0}, and its single binding is "DB".
+const meta = (r) => ({
+  pkg: r.pkg,
+  version: r.version,
+  content_sha256: r.content_sha256,
+  status: r.status,
+  trial: r.trial_json
+    ? {
+        completeness: r.trial_json.completeness,
+        accuracy: r.trial_json.accuracy,
+      }
+    : null,
+  jobs: { total: 0 },
+  created_at: r.created_at,
+});
 const stub = createServer((req, res) => {
   seenUrls.push(req.url);
   const json = (code, obj) => {
@@ -43,7 +69,7 @@ const stub = createServer((req, res) => {
     res.end(JSON.stringify(obj));
   };
   if (req.headers["x-admin-token"] !== TOKEN) {
-    return json(401, { error: "bad admin token" });
+    return json(401, { error: "unauthorized" });
   }
   let body = "";
   req.on("data", (d) => (body += d));
@@ -53,9 +79,17 @@ const stub = createServer((req, res) => {
     const parts = url.pathname.split("/").filter(Boolean); // admin/packages[/<pkg>[/status]]
     if (req.method === "POST" && url.pathname === "/admin/packages") {
       const { pkg_name, text } = data;
+      if (
+        typeof pkg_name !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(pkg_name) ||
+        typeof text !== "string" ||
+        text.length < 1
+      ) {
+        return json(400, { error: "invalid request body" });
+      }
       const versions = [...store.values()].filter((r) => r.name === pkg_name);
       if (versions.some((r) => r.text === text)) {
-        return json(400, { error: "identical text already stored" });
+        return json(409, { error: "identical package text already stored" });
       }
       const version = versions.length
         ? Math.max(...versions.map((r) => r.version)) + 1
@@ -82,35 +116,28 @@ const stub = createServer((req, res) => {
     if (req.method === "GET" && url.pathname === "/admin/packages") {
       return json(
         200,
-        [...store.values()].map((r) => ({
-          pkg: r.pkg,
-          version: r.version,
-          content_sha256: r.content_sha256,
-          status: r.status,
-          trial: r.trial_json
-            ? {
-                completeness: r.trial_json.completeness,
-                accuracy: r.trial_json.accuracy,
-              }
-            : null,
-          jobs: 0,
-          created_at: r.created_at,
-        })),
+        [...store.values()].map((r) => ({ ...meta(r), db: "DB" })),
       );
     }
     if (parts.length >= 3 && parts[0] === "admin" && parts[1] === "packages") {
+      // M22 fixture: a 200 whose body is the JSON literal null, to
+      // prove the helper discards a non-object answer instead of
+      // treating it as a record.
+      if (
+        req.method === "GET" &&
+        parts.length === 3 &&
+        decodeURIComponent(parts[2]) === "nulljson v1"
+      ) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        return res.end("null");
+      }
       const rec = store.get(decodeURIComponent(parts[2]));
-      if (!rec) return json(404, { error: "no such package" });
+      if (!rec) return json(404, { error: "unknown package" });
       if (req.method === "GET" && parts.length === 3) {
         return json(200, {
-          pkg: rec.pkg,
-          version: rec.version,
-          content_sha256: rec.content_sha256,
-          status: rec.status,
-          trial_json: rec.trial_json,
-          override_reason: rec.override_reason,
-          created_at: rec.created_at,
+          ...meta(rec),
           text: rec.text,
+          override_reason: rec.override_reason,
         });
       }
       if (
@@ -119,34 +146,45 @@ const stub = createServer((req, res) => {
         parts[3] === "status"
       ) {
         const to = data.status;
+        if (typeof to !== "string") {
+          return json(400, { error: "invalid request body" });
+        }
         const legal = {
           draft: ["trialled", "retired"],
           trialled: ["open"],
           open: ["closed"],
           closed: ["retired"],
           retired: [],
-        }[rec.status];
-        if (!legal.includes(to)) {
+        };
+        if (!(to in legal)) {
+          return json(400, { error: "unknown status" });
+        }
+        if (!legal[rec.status].includes(to)) {
           return json(
-            400,
-            { error: "illegal transition " + rec.status + " -> " + to },
+            409,
+            { error: "cannot move " + rec.status + " to " + to },
           );
         }
         if (to === "trialled") {
           const t = data.trial;
-          if (!t) return json(400, { error: "trial result required" });
+          const isScore = (n) =>
+            Number.isInteger(n) && n >= 0 && n <= 5;
+          if (!t || !isScore(t.completeness) || !isScore(t.accuracy)) {
+            return json(400, {
+              error: "trial with completeness and accuracy required",
+            });
+          }
           const perfect = t.completeness === 5 && t.accuracy === 5;
           if (!perfect && !data.override_reason) {
             return json(400, {
-              error:
-                "trial below 5/5 and 5/5 requires a teacher override reason",
+              error: "trial below 5/5 requires an override reason",
             });
           }
           rec.trial_json = t;
           rec.override_reason = data.override_reason || null;
         }
         rec.status = to;
-        return json(200, { pkg: rec.pkg, status: rec.status });
+        return json(200, meta(rec));
       }
     }
     return json(404, { error: "no such route" });
@@ -276,7 +314,11 @@ try {
     rec.status === "trialled" &&
       rec.override_reason ===
         "Part 2 derivation is beyond the lecture by design." &&
-      rec.trial_json.completeness === 4,
+      // worker.js returns the parsed trial under `trial`;
+      // `trial_json` is the storage column and never a response
+      // field (the stub used to diverge here — M22 stub sync).
+      rec.trial.completeness === 4 &&
+      !("trial_json" in rec),
     r.stdout,
   );
 
@@ -293,6 +335,77 @@ try {
     "underscore package name is not truncated",
     JSON.parse(r.stdout).pkg === "my_widget_flow v1",
     r.stdout,
+  );
+
+  // M22 stub sync: the duplicate-create refusal carries the
+  // Worker's 409 answer (the helper surfaces its error text).
+  r = await run(["create", pkgFile]);
+  check(
+    "duplicate create is refused with the worker's 409 text",
+    r.status !== 0 &&
+      r.stderr.includes("identical package text already stored"),
+    r.stderr,
+  );
+
+  // M22 stub sync: list entries carry packageMeta's shape — a
+  // job-counts object (not the stub's old numeric 0) and the
+  // semester binding under `db`.
+  r = await run(["list"]);
+  const listNow = JSON.parse(r.stdout);
+  check(
+    "list entries carry a jobs counts object and a db binding",
+    listNow.length > 0 &&
+      listNow.every(
+        (e) =>
+          e.jobs &&
+          typeof e.jobs === "object" &&
+          e.jobs.total === 0 &&
+          typeof e.db === "string",
+      ),
+    r.stdout,
+  );
+
+  // M22 stub sync: an illegal transition is the Worker's 409
+  // "cannot move ... to ...", not a 400.
+  r = await run(["close", "my_widget_flow v1"]);
+  check(
+    "illegal transition is refused with the worker's 409 text",
+    r.status !== 0 && r.stderr.includes("cannot move draft to closed"),
+    r.stderr,
+  );
+
+  // M22: trial scores are validated as text. Number("") is 0, so
+  // an empty score used to be recorded as a 0; "5.0" and "6" were
+  // only caught by range checks after coercion.
+  for (const [c, a] of [["", "5"], ["5", ""], ["6", "5"], ["5.0", "5"]]) {
+    r = await run(["trial", "my_widget_flow v1", c, a]);
+    check(
+      "trial rejects score pair " + JSON.stringify([c, a]),
+      r.status !== 0,
+      r.stderr,
+    );
+  }
+  r = await run(["show", "my_widget_flow v1"]);
+  check(
+    "package stays draft after the rejected trials",
+    JSON.parse(r.stdout).status === "draft",
+  );
+
+  // M22: a 200 with a null JSON body is discarded, not treated
+  // as a record.
+  r = await run(["show", "nulljson v1"]);
+  check(
+    "show discards a null JSON answer",
+    r.status !== 0 && r.stderr.includes("without a JSON body"),
+    r.stderr,
+  );
+
+  // M22: fetch calls carry the 30 s abort timeout. The signal
+  // cannot be observed by the stub, so the wiring is asserted
+  // statically on the source.
+  check(
+    "pkg_admin fetch calls use AbortSignal.timeout(30000)",
+    readFileSync(scriptUrl, "utf8").includes("AbortSignal.timeout(30000)"),
   );
 
   // open, then link.
@@ -319,6 +432,23 @@ try {
       u.searchParams.get("course") === "CHE1234" &&
       u.searchParams.get("asg") === "HW1",
     linkLine,
+  );
+
+  // M22: an unparseable page base is refused before any link is
+  // built or printed (the base is validated with new URL()).
+  r = await run([
+    "link",
+    "widget-flow v1",
+    "CHE1234",
+    "HW1",
+    "not a url",
+  ]);
+  check(
+    "link refuses an invalid page base",
+    r.status !== 0 &&
+      r.stdout.trim() === "" &&
+      r.stderr.includes("not a valid URL"),
+    r.stderr,
   );
 
   // close, then link is refused; retire from closed.
