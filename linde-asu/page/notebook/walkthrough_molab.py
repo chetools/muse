@@ -48,8 +48,9 @@ process shown on the diagram. It computes no column internals: product
 flows follow from specified recoveries and purities, the waste stream
 closes every component balance, the main air compressor power follows
 from the isothermal compression equation, and costs follow from a
-reference-plant scaling relation. Every quantity is defined where it
-first appears, with its unit.
+reference-plant scaling relation. Flow rates are in kilomoles per
+hour (kmol/h), pressures in kilopascals (kPa), temperatures in kelvin
+(K), power in kilowatts (kW) and costs in United States dollars (USD).
 
 Components are indexed 0, 1, 2 for nitrogen (N2), oxygen (O2) and
 argon (Ar). Molar masses, in kilograms per kilomole (kg/kmol):
@@ -60,8 +61,8 @@ import numpy as np
 # Molar mass of each component (kg/kmol), order N2, O2, Ar.
 MOLAR_MASS = np.array([28.013, 31.999, 39.948])
 # Mole fractions of dry, carbon-dioxide-free air, order N2, O2, Ar.
-# The three values sum to 0.9997; the remainder is trace gases, which
-# the model assigns to the nitrogen fraction by renormalisation.
+# The three values sum to 0.9997; dividing by their sum renormalises all
+# three components proportionally to unity (raising O2 to 0.20956).
 AIR_X = np.array([0.7809, 0.2095, 0.0093])
 AIR_X = AIR_X / AIR_X.sum()
 # Mole fractions of the liquid nitrogen product (order N2, O2, Ar):
@@ -170,11 +171,16 @@ def run_model(u):
     # The mixing sum of the products exceeds that of the feed (each
     # product is less mixed), and the difference times R_GAS and the
     # temperature is the minimum work input.
-    w_min_kw = (R_GAS * u["suction_temp_k"]
-                * (sum(_mix_sum(v) for v in (gox, lox, gan, lin, crude, waste)) - _mix_sum(feed))
-                / 3600.0)
-    wmin_kwh_t = w_min_kw / (o2_in_products_tpd / 24.0) if o2_in_products_tpd > 0 else float("nan")
-    eta_ii = w_min_kw / p_total if p_total > 0 else float("nan")
+    if feasible:
+        w_min_kw = (R_GAS * u["suction_temp_k"]
+                    * (sum(_mix_sum(v) for v in (gox, lox, gan, lin, crude, waste)) - _mix_sum(feed))
+                    / 3600.0)
+        wmin_kwh_t = w_min_kw / (o2_in_products_tpd / 24.0) if o2_in_products_tpd > 0 else float("nan")
+        eta_ii = w_min_kw / p_total if p_total > 0 else float("nan")
+    else:
+        w_min_kw = float("nan")
+        wmin_kwh_t = float("nan")
+        eta_ii = float("nan")
     # Saturation-temperature estimates (K) from the integrated
     # Clausius-Clapeyron equation anchored at the normal boiling
     # point (N2: 77.4 K, latent heat 5.57 kJ/mol; O2: 90.2 K,
@@ -224,6 +230,9 @@ def capacity_sweep(u, capacities_tpd):
     Returns (capacities, unit costs, specific powers in kWh/t).
     """
     base = run_model(u)
+    if base["o2_in_products_tpd"] <= 0.0:
+        nans = [float("nan")] * len(capacities_tpd)
+        return list(capacities_tpd), nans, nans
     units, specs = [], []
     for cap in capacities_tpd:
         uu = dict(u); uu["feed_kmol_h"] = u["feed_kmol_h"] * cap / base["o2_in_products_tpd"]
@@ -374,7 +383,7 @@ def _(mo):
     mo.md(r"""
     ## Step 6: Capital and operating cost estimate
 
-    The capital cost estimate scales a reference plant (oxygen capacity 2470 t/d at a capital cost of 118 million United States dollars (USD), the 2018 Lipetsk project of 72,000 Nm3/h, where Nm3 denotes normal cubic metre) with a capacity exponent of 0.70. The exponent is a modelling assumption: no air separation specific exponent was found in the verified sources. Annual costs combine the electricity cost (total power multiplied by operating hours and electricity price), a non-electricity operating cost taken as a fraction of capital cost, and the capital cost annualised with the capital recovery factor at the stated discount rate and plant life. The unit cost is the total annual cost divided by the annual contained oxygen production.
+    The capital cost estimate scales a reference plant (oxygen capacity 2470 t/d at a capital cost of 118 million United States dollars (USD), the 2018 Lipetsk project of 72,000 Nm³/h, where Nm³ denotes normal cubic metre) with a capacity exponent of 0.70. The exponent is a modelling assumption: no air separation specific exponent was found in the verified sources. Annual costs combine the electricity cost (total power multiplied by operating hours and electricity price), a non-electricity operating cost taken as a fraction of capital cost, and the capital cost annualised with the capital recovery factor at the stated discount rate and plant life. The unit cost is the total annual cost divided by the annual contained oxygen production.
     """)
     return
 
