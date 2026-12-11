@@ -463,6 +463,56 @@ await step("POST /jobs through the webapp submitJob (real Worker)", async () => 
   jobId = res.job_id;
 });
 
+await step("A2: GET / with a queued job and no grader poll yet — depth 1, grader never seen", async () => {
+  const info = await (await realFetch(BASE + "/")).json();
+  assert(info.queue_depth === 1,
+    "queue_depth should count the one queued job: " + JSON.stringify(info));
+  assert(info.last_grader_seen_s === null,
+    "no grader has polled yet, so the grader must read never-seen: " + JSON.stringify(info));
+});
+
+await step("A2: a grader poll is recorded; queued status carries position, depth and liveness", async () => {
+  // The authenticated pending poll (the real grade_jobs list)
+  // is what records the grader heartbeat.
+  const list = JSON.parse(await runNode(gradeJobs, ["list"]));
+  assert(list.some((j) => j.job_id === jobId), "job not in pending list");
+  const st = await jobsMod.fetchJobStatus(BASE, {
+    pkg: pkgId, retrieval_code: "e2ecode1234",
+  });
+  assert(st.status === "queued", "job should still be queued: " + st.status);
+  assert(st.data.queue_position === 1,
+    "the only queued job stands first in line: " + JSON.stringify(st.data));
+  assert(st.data.queue_depth === 1,
+    "status queue_depth should be 1: " + JSON.stringify(st.data));
+  assert(typeof st.data.last_grader_seen_s === "number" &&
+    st.data.last_grader_seen_s >= 0 && st.data.last_grader_seen_s < 120,
+    "the grader was seen moments ago: " + JSON.stringify(st.data));
+  const info = await (await realFetch(BASE + "/")).json();
+  assert(info.queue_depth === 1 && typeof info.last_grader_seen_s === "number",
+    "GET / should now report the grader as seen: " + JSON.stringify(info));
+  // A second, distinct submission queues behind the first: the
+  // position and depth are computed, not constant.
+  const transcript2 = TRANSCRIPT + "\n[02:10] One more sentence, so this is a different take.";
+  const payload2 = jobsMod.buildJobPayload({
+    pkg: pkgId, pkgContentSha256: pkgHash,
+    transcript: transcript2, audioSha256: AUDIO_SHA, transcriptSha256: sha256(transcript2),
+    chromaprint: FP_B64,
+    versions: pkgMod.VERSIONS,
+    retrievalCode: "e2ecode5678",
+  });
+  assert(jobsMod.validateJobPayload(payload2).ok, "second payload failed validation");
+  const res2 = await jobsMod.submitJob(BASE, payload2);
+  assert(res2.job_id && res2.job_id !== jobId, "second job not created");
+  const st2 = await jobsMod.fetchJobStatus(BASE, {
+    pkg: pkgId, retrieval_code: "e2ecode5678",
+  });
+  assert(st2.status === "queued", "second job should be queued: " + st2.status);
+  assert(st2.data.queue_position === 2,
+    "the second job stands second in line: " + JSON.stringify(st2.data));
+  assert(st2.data.queue_depth === 2,
+    "status queue_depth should now be 2: " + JSON.stringify(st2.data));
+});
+
 await step("grade_jobs list shows the job; claim returns transcript + package", async () => {
   const list = JSON.parse(await runNode(gradeJobs, ["list"]));
   assert(list.some((j) => j.job_id === jobId), "job not in pending list");

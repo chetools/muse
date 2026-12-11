@@ -75,12 +75,31 @@
 // buffer only when tier 2 could still need the original; and
 // the YouTube link parser accepts the music. host and /v/
 // links, the forms the Worker already accepted.
+// Webapp 2.10.0, Section 6 of the same audit (A1 and A2;
+// Worker 2.15.0): a queued job's row now says where the job
+// stands and whether the grader has been seen lately —
+// "Queued (#3 in line) · grader active 15 s ago", or, when the
+// grader has been silent past two minutes, that the grader is
+// offline and the take is saved — built from the
+// queue_position and last_grader_seen_s the Worker serves
+// with each status answer; an older Worker serves neither,
+// and the row then keeps its queue_ahead wording, with the
+// grader part omitted rather than guessed. And a student can
+// copy a recovery key — a compact token carrying the grading
+// service address, the package name and the retrieval code,
+// and nothing else — from the send confirmation or from any
+// job's row, and import it in the jobs panel on another
+// browser or computer to restore the job's row there; the
+// import validates the token strictly, never duplicates a
+// listed job, and polls at once. A key for a different
+// grading service imports as a foreign entry, listed but not
+// checked from this page, as such entries have always been.
 
-// The one webapp version string (2.9.14). js/package.js derives
+// The one webapp version string (2.10.0). js/package.js derives
 // its package version from this constant; model and glossary
 // version strings live in package.js and are unchanged (they are
 // cache keys).
-export const VERSION = '2.9.14';
+export const VERSION = '2.10.0';
 
 // Google Chrome only (2.9.10), the same gate as the ClickRec /
 // ClickCut recording and editing app: a non-Chrome browser stops

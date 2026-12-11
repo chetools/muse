@@ -1389,7 +1389,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.14.2", r.status === 200 && r.body.version === "2.14.2");
+check("health: version is 2.15.0", r.status === 200 && r.body.version === "2.15.0");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
@@ -3149,6 +3149,130 @@ r = await call("/admin/packages", { method: "GET", token: ADMIN });
 check("A7: handlePending selects no transcript column (lengths are computed in SQL)",
   !/SELECT job_id, pkg, created_at, transcript,/.test(WORKER_SRC) &&
   (WORKER_SRC.match(/LENGTH\(transcript\) AS transcript_length/g) || []).length === 2);
+
+// A2 (2.15.0): grader liveness and queue depth. The block runs
+// against a fresh database so the heartbeat starts unrecorded
+// and the queue counts are exactly this block's jobs: the
+// shared suite database has a long grading history by now.
+const dbA2 = createDb();
+const envA2 = { ...env, DB: dbA2 };
+const A2_TEXT = PKG_TEXT + "\nWave A2 liveness package.\n";
+const a2Hash = await sha256Hex(A2_TEXT);
+await call("/admin/packages", { body: { pkg_name: "a2-package", text: A2_TEXT }, token: ADMIN, e: envA2 });
+await call("/admin/packages/" + encodeURIComponent("a2-package v1") + "/status",
+  { body: { status: "trialled", trial: { completeness: 5, accuracy: 5 } }, token: ADMIN, e: envA2 });
+await call("/admin/packages/" + encodeURIComponent("a2-package v1") + "/status",
+  { body: { status: "open" }, token: ADMIN, e: envA2 });
+const a2Base = {
+  ...jobBase, pkg: "a2-package v1", pkg_content_sha256: a2Hash,
+  transcript: LONG_A, transcript_sha256: LONG_A_SHA,
+};
+const a2Jobs = [];
+for (let i = 1; i <= 3; i++) {
+  r = await call("/jobs", {
+    body: { ...a2Base, retrieval_code: "a215000" + i, audio_sha256: ("a" + i).repeat(32), run_id: "run-A2-" + i },
+    e: envA2,
+  });
+  a2Jobs.push(r.body.job_id);
+}
+check("A2 setup: three jobs created in the fresh database",
+  a2Jobs.every((j) => typeof j === "string"));
+// The position counts are by created_at, and back-to-back
+// creations can land in the same millisecond; stamp the three
+// rows a second apart (the suite's direct-row fixture pattern)
+// so the order under test is the order intended.
+a2Jobs.forEach((id, i) => {
+  const row = dbA2._tables.jobs.find((j) => j.job_id === id);
+  row.created_at = new Date(Date.now() - (3 - i) * 1000).toISOString();
+});
+
+r = await call("/", { method: "GET", e: envA2 });
+check("A2: GET / counts the queued jobs and has never seen a grader",
+  r.status === 200 && r.body.queue_depth === 3 && r.body.last_grader_seen_s === null);
+
+// An unauthenticated pending probe is not grader liveness.
+r = await call("/grading/pending", { method: "GET", e: envA2 });
+check("A2: an unauthenticated pending probe is refused and records no heartbeat",
+  r.status === 401 &&
+  !dbA2._tables.db_meta.some((row) => row.key === "last_grader_poll_at"));
+r = await call("/", { method: "GET", e: envA2 });
+check("A2: the grader is still unseen after the unauthenticated probe",
+  r.body.last_grader_seen_s === null);
+
+// An authenticated poll records the heartbeat...
+const recA2a = recordStatements(dbA2);
+r = await call("/grading/pending", { method: "GET", token: GRADING, e: envA2 });
+recA2a.restore();
+const a2Beat1 = dbA2._tables.db_meta.find((row) => row.key === "last_grader_poll_at");
+check("A2: an authenticated pending poll answers and records the heartbeat",
+  r.status === 200 && Array.isArray(r.body) && r.body.length === 3 &&
+  !!a2Beat1 && Math.abs(Date.parse(a2Beat1.value) - Date.now()) < 10000 &&
+  recA2a.seen.some((s) => /^INSERT INTO db_meta/.test(s)));
+r = await call("/", { method: "GET", e: envA2 });
+check("A2: GET / reports the grader seen seconds ago",
+  Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s >= 0 &&
+  r.body.last_grader_seen_s <= 10 && r.body.queue_depth === 3);
+
+// ...and a second poll inside the 30 s throttle window does
+// not rewrite it.
+const recA2b = recordStatements(dbA2);
+r = await call("/grading/pending", { method: "GET", token: GRADING, e: envA2 });
+recA2b.restore();
+check("A2: a poll inside the throttle window writes nothing",
+  r.status === 200 &&
+  !recA2b.seen.some((s) => /^(INSERT INTO|UPDATE) db_meta/.test(s)) &&
+  dbA2._tables.db_meta.find((row) => row.key === "last_grader_poll_at").value === a2Beat1.value);
+
+// Status answers carry the pair, and queued jobs their
+// 1-based positions in creation order.
+for (let i = 0; i < 3; i++) {
+  r = await call("/jobs/status", {
+    body: { pkg: "a2-package v1", retrieval_code: "a215000" + (i + 1) },
+    e: envA2,
+  });
+  check(`A2: queued job ${i + 1} reports position ${i + 1} of a 3-deep queue, grader just seen`,
+    r.status === 200 && r.body.status === "queued" &&
+    r.body.queue_position === i + 1 && r.body.queue_depth === 3 &&
+    Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s >= 0);
+}
+
+// Grading the first job drops the depth to the two still
+// queued, and the graded job carries no position.
+await call("/grading/claim", { token: GRADING, body: { job_id: a2Jobs[0] }, e: envA2 });
+const a2ClaimedAt = dbA2._tables.jobs.find((j) => j.job_id === a2Jobs[0]).claimed_at;
+r = await call("/grading/result", {
+  token: GRADING, e: envA2,
+  body: { job_id: a2Jobs[0], claimed_at: a2ClaimedAt, completeness: 5, accuracy: 5, critique: "A2 liveness grade." },
+});
+check("A2 setup: the first job graded", r.status === 200 && r.body.ok === true);
+r = await call("/jobs/status", {
+  body: { pkg: "a2-package v1", retrieval_code: "a2150001" }, e: envA2,
+});
+check("A2: a graded job carries the pair but no queue_position (queue_depth counts only queued)",
+  r.status === 200 && r.body.status === "ready" &&
+  !("queue_position" in r.body) && r.body.queue_depth === 2 &&
+  Number.isInteger(r.body.last_grader_seen_s));
+r = await call("/", { method: "GET", e: envA2 });
+check("A2: GET / queue_depth counts only queued jobs", r.body.queue_depth === 2);
+
+// Once the stored heartbeat ages past the throttle window, the
+// next poll rewrites it, and the seen-seconds age tracks the
+// stored value until then.
+const a2Row = dbA2._tables.db_meta.find((row) => row.key === "last_grader_poll_at");
+a2Row.value = new Date(Date.now() - 45000).toISOString();
+r = await call("/", { method: "GET", e: envA2 });
+check("A2: last_grader_seen_s ages with the stored heartbeat",
+  Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s >= 44);
+const recA2c = recordStatements(dbA2);
+r = await call("/grading/pending", { method: "GET", token: GRADING, e: envA2 });
+recA2c.restore();
+check("A2: a poll after the throttle window rewrites the heartbeat",
+  r.status === 200 &&
+  recA2c.seen.some((s) => /^UPDATE db_meta/.test(s)) &&
+  Date.parse(a2Row.value) > Date.now() - 10000);
+r = await call("/", { method: "GET", e: envA2 });
+check("A2: the rewritten heartbeat reads as just seen",
+  Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s <= 10);
 
 // Unknown route
 r = await call("/nope", { method: "GET" });
