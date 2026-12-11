@@ -248,38 +248,58 @@ def solve_lngh_eos(thermo, fixture):
         return P_in + frac * (P_out - P_in)
 
     import numpy as np
-    T_lo = min(min(v[1], v[3]) for v in ends.values())
-    T_hi = max(max(v[1], v[3]) for v in ends.values())
-    grid = np.arange(T_lo, T_hi + 0.25, 0.5)
-    H_hot = np.zeros(len(grid))
-    H_cold = np.zeros(len(grid))
-    hot_active = np.zeros(len(grid), dtype=bool)
+    # Compact discretisation (turn 3/5): each stream pass is
+    # evaluated at 33 points over its own temperature range only
+    # (the former uniform 0.5 K grid needed ~460 EOS enthalpy
+    # evaluations per pass); per-pass cumulative enthalpy curves
+    # are then interpolated onto the union of all pass breakpoints
+    # to build the composites, which preserves the pinch.
+    N_PTS = 33
+    hot_curves = []   # (T array, cumulative H array, T_out)
+    cold_curves = []  # (T array, cumulative H array)
+    jumps = []        # (T_mean, dH) phase-change cold streams
+    all_T = []
     for (i, o), (flows, T_in, P_in, T_out, P_out) in ends.items():
         F = sum(flows)
         hot = (i, o) in _HOT_PAIRS
         if hot:
-            # cumulative release from the cold (outlet) end
+            Ts = np.linspace(T_out, T_in, N_PTS)
             h_ref = h_at(flows, T_out, P_out)
-            for k, T in enumerate(grid):
-                if T >= T_out:
-                    H_hot[k] += F * (h_at(
-                        flows, T, profile_P(T, T_in, P_in,
-                                            T_out, P_out)) - h_ref)
-                    hot_active[k] = True
+            Hs = np.array([F * (h_at(
+                flows, float(T), profile_P(float(T), T_in, P_in,
+                                           T_out, P_out)) - h_ref)
+                for T in Ts])
+            hot_curves.append((Ts, Hs, T_out))
+            all_T.extend(Ts.tolist())
         elif T_out > T_in:
+            Ts = np.linspace(T_in, T_out, N_PTS)
             h_ref = h_at(flows, T_in, P_in)
-            for k, T in enumerate(grid):
-                if T >= T_in:
-                    Tc = min(T, T_out)
-                    H_cold[k] += F * (h_at(
-                        flows, Tc, profile_P(Tc, T_in, P_in,
-                                             T_out, P_out)) - h_ref)
+            Hs = np.array([F * (h_at(
+                flows, float(T), profile_P(float(T), T_in, P_in,
+                                           T_out, P_out)) - h_ref)
+                for T in Ts])
+            cold_curves.append((Ts, Hs))
+            all_T.extend(Ts.tolist())
         else:
             # Phase-change stream: enthalpy jump at the mean
             # temperature between its end states.
             dH = F * (h_at(flows, T_out, P_out)
                       - h_at(flows, T_in, P_in))
-            H_cold[grid >= 0.5 * (T_in + T_out)] += dH
+            jumps.append((0.5 * (T_in + T_out), dH))
+            all_T.append(0.5 * (T_in + T_out))
+    grid = np.unique(np.array(sorted(all_T)))
+    H_hot = np.zeros(len(grid))
+    H_cold = np.zeros(len(grid))
+    hot_active = np.zeros(len(grid), dtype=bool)
+    for Ts, Hs, T_out in hot_curves:
+        act = grid >= T_out
+        H_hot[act] += np.interp(grid[act], Ts, Hs)
+        hot_active |= act
+    for Ts, Hs in cold_curves:
+        H_cold += np.interp(grid, Ts, Hs, left=0.0,
+                            right=float(Hs[-1]))
+    for T_mean, dH in jumps:
+        H_cold[grid >= T_mean] += dH
     H_common = min(H_hot[hot_active].max(), H_cold.max())
     Hg = np.union1d(H_hot[hot_active & (H_hot <= H_common)],
                     H_cold[H_cold <= H_common])

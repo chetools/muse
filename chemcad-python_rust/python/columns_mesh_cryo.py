@@ -72,6 +72,8 @@ profile built from the product and feed rates (see
 _initial_profiles).
 """
 
+import time
+
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -137,7 +139,8 @@ def _initial_profiles(feeds, nst, V_top, B_est, x_bot, x_top, ct, P):
 def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
               has_reboiler, has_condenser, D=0.0, L_R=None,
               V_top_spec=None, x_bottom_guess=None, x_top_guess=None,
-              xtol=1e-13, max_nfev=300):
+              xtol=1e-13, max_nfev=300, v0_warm=None,
+              max_wall_secs=120.0, progress=True):
     """Solve the cryogenic MESH column.
 
     thermo is a units_simple.ThermoEOS. feeds is a list of
@@ -256,7 +259,15 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
                                    else 0.0)
         return (inflow - out), enth
 
+    _guard = {"t0": time.perf_counter(), "n": 0, "best": np.inf,
+              "best_v": None, "since_best": 0, "reason": None}
+
     def residuals(v):
+        _guard["n"] += 1
+        elapsed = time.perf_counter() - _guard["t0"]
+        if elapsed > max_wall_secs:
+            _guard["reason"] = "wall_cap"
+            raise RuntimeError("mesh_cryo wall-clock cap exceeded")
         x, T, L, V, LR, Qr = unpack(v)
         K, y, hL, hV = profiles(x, T)
         if has_condenser:
@@ -272,7 +283,26 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
             res.append(x[j].sum() - 1.0)
             res.append(y[j].sum() - 1.0)
             res.append(enth / E_scale)
-        return np.array(res)
+        r = np.array(res)
+        rn = float(np.max(np.abs(r))) if r.size else 0.0
+        if not np.isfinite(rn):
+            _guard["reason"] = "divergence_nonfinite"
+            raise RuntimeError("mesh_cryo non-finite residual")
+        if rn < 0.98 * _guard["best"]:
+            _guard["best"] = rn
+            _guard["best_v"] = np.array(v, dtype=float)
+            _guard["since_best"] = 0
+        else:
+            _guard["since_best"] += 1
+        if _guard["n"] % 50 == 0 and progress:
+            print(f"[mesh_cryo] nfev={_guard['n']} "
+                  f"elapsed_s={elapsed:.1f} "
+                  f"best_residual={_guard['best']:.3e}", flush=True)
+        if _guard["since_best"] > 1500 and _guard["best"] > 1e-10:
+            _guard["reason"] = "stagnation"
+            raise RuntimeError("mesh_cryo stagnation: no material "
+                               "residual improvement in 1500 evals")
+        return r
 
     def jac(v, f0=None):
         """Hybrid Jacobian: analytic in the flow variables,
@@ -450,13 +480,39 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
                          np.full(nL, flow_hi), np.full(nV, flow_hi),
                          [extra_hi]])
     v0 = np.minimum(np.maximum(v0, lo + 1e-9), hi - 1e-9)
+    if v0_warm is not None:
+        vw = np.asarray(v0_warm, dtype=float)
+        if vw.shape == v0.shape:
+            v0 = np.minimum(np.maximum(vw, lo + 1e-9), hi - 1e-9)
     x_scale = np.concatenate([np.ones(nx), np.full(nst, 100.0),
                               np.full(nL + nV, 100.0),
                               [1e5 if extra_kind == "Qr" else 100.0]])
-    sol = least_squares(residuals, v0, jac=jac, bounds=(lo, hi),
-                        xtol=xtol, ftol=xtol, gtol=xtol,
-                        max_nfev=max_nfev, x_scale=x_scale)
-    x, T, L, V, LR, Qr = unpack(sol.x)
+    _t_solve = time.perf_counter()
+    try:
+        sol = least_squares(residuals, v0, jac=jac, bounds=(lo, hi),
+                            xtol=xtol, ftol=xtol, gtol=xtol,
+                            max_nfev=max_nfev, x_scale=x_scale)
+        _status = {"converged": bool(sol.success),
+                   "reason": str(sol.message),
+                   "nfev": int(sol.nfev),
+                   "elapsed_s": time.perf_counter() - _t_solve,
+                   "best_residual": float(_guard["best"])}
+        _vx = sol.x
+        _cost = float(sol.cost)
+        _nfev = int(sol.nfev)
+        _success = bool(sol.success)
+    except RuntimeError:
+        _vx = (_guard["best_v"] if _guard["best_v"] is not None
+               else v0)
+        _status = {"converged": False,
+                   "reason": _guard["reason"] or "solver_error",
+                   "nfev": int(_guard["n"]),
+                   "elapsed_s": time.perf_counter() - _t_solve,
+                   "best_residual": float(_guard["best"])}
+        _cost = float(_guard["best"])
+        _nfev = int(_guard["n"])
+        _success = False
+    x, T, L, V, LR, Qr = unpack(_vx)
     x = np.clip(x, 0.0, None)
     x = x / x.sum(axis=1, keepdims=True)
     K, y, hL, hV = profiles(x, T)
@@ -490,8 +546,9 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
             "stage_enthalpy_residuals_W": stage_enth,
             "material_residual": float(np.max(stage_mat)),
             "max_enthalpy_residual_W": float(np.max(np.abs(stage_enth))),
-            "solver_cost": float(sol.cost), "solver_nfev": int(sol.nfev),
-            "solver_success": bool(sol.success)}
+            "solver_cost": _cost, "solver_nfev": _nfev,
+            "solver_success": _success,
+            "v_solution": _vx, "solver_status": _status}
 
 
 def _fixture_stream(thermo_module_stream, sid, streams):
@@ -499,7 +556,7 @@ def _fixture_stream(thermo_module_stream, sid, streams):
     return thermo_module_stream(s["flows_mol_s"], s["T_K"], s["P_Pa"])
 
 
-def solve_t101(thermo, fixture):
+def solve_t101(thermo, fixture, v0_warm=None, max_wall_secs=120.0):
     """T-101 high-pressure column: 20 trays plus a total
     condenser, no reboiler; feed stream 6 enters stage 0; the
     liquid distillate is stream 11 and the bottoms stream 8."""
@@ -513,12 +570,13 @@ def solve_t101(thermo, fixture):
         thermo, 20, [(0, feed)], P_top=streams[11]["P_Pa"],
         P_bottom=B["P_Pa"], has_reboiler=False, has_condenser=True,
         D=D, x_bottom_guess=[f / F8 for f in B["flows_mol_s"]],
-        x_top_guess=[f / D for f in streams[11]["flows_mol_s"]])
+        x_top_guess=[f / D for f in streams[11]["flows_mol_s"]],
+        v0_warm=v0_warm, max_wall_secs=max_wall_secs)
     res["T_bottom"] = float(res["T"][0])
     return res
 
 
-def solve_t102(thermo, fixture):
+def solve_t102(thermo, fixture, v0_warm=None, max_wall_secs=180.0):
     """T-102 low-pressure column: a reboiler plus 35 trays, no
     condenser; feeds are stream 12 at stage 35, stream 7 at
     stage 24 and stream 9 at stage 19; the top vapour product
@@ -536,7 +594,8 @@ def solve_t102(thermo, fixture):
         P_bottom=streams[13]["P_Pa"], has_reboiler=True,
         has_condenser=False, V_top_spec=V_top,
         x_bottom_guess=[f / F13 for f in streams[13]["flows_mol_s"]],
-        x_top_guess=[f / F10 for f in streams[10]["flows_mol_s"]])
+        x_top_guess=[f / F10 for f in streams[10]["flows_mol_s"]],
+        v0_warm=v0_warm, max_wall_secs=max_wall_secs)
     res["T_bottom"] = float(res["T"][0])
     res["T_top"] = float(res["T"][-1])
     return res
