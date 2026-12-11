@@ -155,3 +155,145 @@ def problem_table(hot, cold, dT_min):
             "total_hot_released": total_hot,
             "total_cold_absorbed": total_cold,
             "outlets": outlets}
+
+
+# --- EOS multi-stream exchanger (Linde ASU E-102) -------------------
+#
+# Additional symbols, defined at first use: the exchanger has four
+# process streams, identified by their fixture stream numbers --
+# hot streams 4 -> 6 and 5 -> 16 (each cooled from its inlet
+# temperature in kelvin (K) at its inlet pressure in pascal (Pa))
+# and cold streams 10 -> 14 and 13 -> 15 (each warmed). Stream 6
+# is the one unknown outlet; every other end state is fixture
+# data. The molar enthalpy h in joules per mole (J/mol) of a
+# stream at any (T, P) is the equilibrium enthalpy of
+# units_simple.ThermoEOS.h_stream, and a pressure-enthalpy (PH)
+# flash is the inversion of that relation at fixed pressure: the
+# temperature whose equilibrium enthalpy equals a target h, with
+# the search floored at 60.0 K (the _solve_T_for_H bisection lower
+# bound used here).
+
+_HOT_PAIRS = ((4, 6), (5, 16))
+_COLD_PAIRS = ((10, 14), (13, 15))
+
+
+def solve_lngh_eos(thermo, fixture):
+    """Solve the E-102 multi-stream exchanger on the EOS thermo.
+
+    The outlet state of stream 6 follows from the adiabatic
+    overall enthalpy balance over the four streams (all other end
+    states are fixture data, evaluated with the EOS enthalpy at
+    each stream's own fixture temperature and pressure), closed
+    by a PH flash at stream 6's pressure with a 60.0 K floor.
+    Composite curves are then built in enthalpy space: each
+    stream is discretised along its temperature path with a
+    linear pressure profile between its inlet and outlet
+    pressures, the hot and cold composites are accumulated from
+    the cold end, and the approach temperature (hot composite
+    temperature minus cold composite temperature, in K) is
+    evaluated on the union enthalpy grid. Stream 13 -> 15 absorbs
+    its enthalpy at nearly constant temperature (a phase change:
+    its outlet is 0.17 K below its inlet while its enthalpy rises
+    by about 298 kW), so it enters the cold composite as an
+    enthalpy jump at its mean temperature.
+
+    Returns a dict: S6_T (K), S6_psi (vapour fraction,
+    dimensionless), S6_stream (the solved stream dict),
+    energy_imbalance_W (W, the residual between the solved
+    stream 6 enthalpy rate and the balance target),
+    pinch_global_K (K, the minimum approach over the whole
+    enthalpy range), pinch_interior_K (K, the smallest interior
+    local minimum of the approach), and Q_exchanged_W (W, the
+    total cold-side absorbed duty).
+    """
+    from units_simple import _solve_T_for_H, make_stream
+
+    streams = {s["id"]: s for s in fixture["streams"]}
+
+    def fixture_stream(sid):
+        s = streams[sid]
+        return make_stream(s["flows_mol_s"], s["T_K"], s["P_Pa"])
+
+    def rate(sid):
+        s = fixture_stream(sid)
+        return sum(s["flows"]) * thermo.h_stream(s)
+
+    inlets = [4, 5, 10, 13]
+    known_outlets = [16, 14, 15]
+    H_target = sum(rate(i) for i in inlets) \
+        - sum(rate(o) for o in known_outlets)
+    s6 = fixture_stream(6)
+    F6 = sum(s6["flows"])
+    h_target = H_target / F6
+    T6 = _solve_T_for_H(thermo, s6, h_target, T_lo=60.0)
+    solved = make_stream(s6["flows"], T6, s6["P"])
+    psi = thermo.flash(solved)["psi"]
+    imbalance = abs(F6 * thermo.h_stream(solved) - H_target)
+
+    # Composite curves in enthalpy space.
+    ends = {}  # sid pair -> (flows, T_in, P_in, T_out, P_out)
+    for i, o in _HOT_PAIRS + _COLD_PAIRS:
+        si, so = streams[i], streams[o]
+        T_out = T6 if o == 6 else so["T_K"]
+        ends[(i, o)] = (si["flows_mol_s"], si["T_K"], si["P_Pa"],
+                        T_out, so["P_Pa"])
+
+    def h_at(flows, T, P):
+        return thermo.h_stream(make_stream(flows, T, P))
+
+    def profile_P(T, T_in, P_in, T_out, P_out):
+        if T_out == T_in:
+            return P_in
+        frac = (T - T_in) / (T_out - T_in)
+        return P_in + frac * (P_out - P_in)
+
+    import numpy as np
+    T_lo = min(min(v[1], v[3]) for v in ends.values())
+    T_hi = max(max(v[1], v[3]) for v in ends.values())
+    grid = np.arange(T_lo, T_hi + 0.25, 0.5)
+    H_hot = np.zeros(len(grid))
+    H_cold = np.zeros(len(grid))
+    hot_active = np.zeros(len(grid), dtype=bool)
+    for (i, o), (flows, T_in, P_in, T_out, P_out) in ends.items():
+        F = sum(flows)
+        hot = (i, o) in _HOT_PAIRS
+        if hot:
+            # cumulative release from the cold (outlet) end
+            h_ref = h_at(flows, T_out, P_out)
+            for k, T in enumerate(grid):
+                if T >= T_out:
+                    H_hot[k] += F * (h_at(
+                        flows, T, profile_P(T, T_in, P_in,
+                                            T_out, P_out)) - h_ref)
+                    hot_active[k] = True
+        elif T_out > T_in:
+            h_ref = h_at(flows, T_in, P_in)
+            for k, T in enumerate(grid):
+                if T >= T_in:
+                    Tc = min(T, T_out)
+                    H_cold[k] += F * (h_at(
+                        flows, Tc, profile_P(Tc, T_in, P_in,
+                                             T_out, P_out)) - h_ref)
+        else:
+            # Phase-change stream: enthalpy jump at the mean
+            # temperature between its end states.
+            dH = F * (h_at(flows, T_out, P_out)
+                      - h_at(flows, T_in, P_in))
+            H_cold[grid >= 0.5 * (T_in + T_out)] += dH
+    H_common = min(H_hot[hot_active].max(), H_cold.max())
+    Hg = np.union1d(H_hot[hot_active & (H_hot <= H_common)],
+                    H_cold[H_cold <= H_common])
+    T_hot_g = np.interp(Hg, H_hot[hot_active], grid[hot_active])
+    T_cold_g = np.interp(Hg, H_cold, grid)
+    approach = T_hot_g - T_cold_g
+    pinch_global = float(approach.min())
+    local = [approach[k] for k in range(1, len(approach) - 1)
+             if approach[k] <= approach[k - 1]
+             and approach[k] <= approach[k + 1]]
+    pinch_interior = float(min(local)) if local else pinch_global
+    return {"S6_T": float(T6), "S6_psi": float(psi),
+            "S6_stream": solved,
+            "energy_imbalance_W": float(imbalance),
+            "pinch_global_K": pinch_global,
+            "pinch_interior_K": pinch_interior,
+            "Q_exchanged_W": float(H_cold.max())}

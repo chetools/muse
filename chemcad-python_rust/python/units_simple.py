@@ -69,6 +69,86 @@ class ThermoEOS:
         hl = self.h_phase(res["x"], stream["T"], stream["P"], "liquid")
         return res["psi"] * hv + (1.0 - res["psi"]) * hl
 
+    def _k_fixed_point(self, x, T, P):
+        """Equilibrium ratios K_i (dimensionless) at liquid
+        composition x (mole fractions, dimensionless), temperature
+        T in kelvin (K) and pressure P in pascal (Pa), with the
+        vapour composition y (mole fractions, dimensionless)
+        iterated to its fixed point y_i proportional to K_i x_i."""
+        y = list(x)
+        for _ in range(100):
+            K = self.eos.k_values(list(x), y, T, P)
+            yn = [K[i] * x[i] for i in range(len(x))]
+            s = sum(yn)
+            yn = [v / s for v in yn]
+            if max(abs(yn[i] - y[i]) for i in range(len(x))) < 1e-13:
+                y = yn
+                break
+            y = yn
+        return self.eos.k_values(list(x), y, T, P)
+
+    def _saturation_T(self, z, P, kind):
+        """Bubble (kind 'bubble') or dew (kind 'dew') temperature
+        in kelvin (K) at pressure P in pascal (Pa). The search
+        bracket starts at 60.0 K and its upper end is the
+        subcritical pseudocritical bracket
+        max(1.05 * sum_i(z_i Tc,i), 0.999 * max_i(Tc,i)) in kelvin
+        (K), located by a 24-point coarse scan for the first sign
+        change of the summation residual (dimensionless)."""
+        lo = 60.0
+        hi = max(1.05 * sum(z[i] * self.eos.Tc[i]
+                             for i in range(len(z))),
+                 0.999 * max(self.eos.Tc))
+
+        def g(T):
+            K = self._k_fixed_point(z, T, P)
+            if all(abs(K[i] - 1.0) < 1e-12 for i in range(len(z))):
+                # Degenerate single-Z-root state: liquid and vapour
+                # fugacities coincide, every K_i is 1 and the
+                # summation residual is identically 0 there; such a
+                # point cannot bracket a saturation temperature.
+                return None
+            if kind == "bubble":
+                return sum(K[i] * z[i] for i in range(len(z))) - 1.0
+            return 1.0 - sum(z[i] / K[i] for i in range(len(z)))
+
+        prev_T, prev_g = lo, g(lo)
+        bracket = None
+        for k in range(1, 25):
+            T = lo + (hi - lo) * k / 24.0
+            gv = g(T)
+            if gv is None:
+                continue
+            if prev_g is not None and (gv > 0.0) != (prev_g > 0.0):
+                bracket = (prev_T, T, prev_g)
+                break
+            prev_T, prev_g = T, gv
+        if bracket is None:
+            raise ValueError("no saturation bracket in [60 K, "
+                             "pseudocritical upper bound]")
+        a, b, ga = bracket
+        for _ in range(100):
+            mid = 0.5 * (a + b)
+            gm = g(mid)
+            if gm is None:
+                b = mid
+                continue
+            if (gm > 0.0) == (ga > 0.0):
+                a, ga = mid, gm
+            else:
+                b = mid
+        return 0.5 * (a + b)
+
+    def bubble_T(self, z, P):
+        """Bubble-point temperature in kelvin (K) of composition
+        z (mole fractions, dimensionless) at pressure P (Pa)."""
+        return self._saturation_T(z, P, "bubble")
+
+    def dew_T(self, z, P):
+        """Dew-point temperature in kelvin (K) of composition
+        z (mole fractions, dimensionless) at pressure P (Pa)."""
+        return self._saturation_T(z, P, "dew")
+
     def s_phase(self, z, T, P, phase):
         return s_ig_mix(T, P, z, self.cp) + s_residual(
             self.eos, z, T, P, phase)
