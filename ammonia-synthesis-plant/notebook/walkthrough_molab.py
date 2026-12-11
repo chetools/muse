@@ -25,13 +25,14 @@ def _(mo):
 
 
 @app.cell
-def _(mo, sys):
+def _(mo):
+    import sys as _sys
     import subprocess as _subprocess
     try:
         import plotly
         _plotly_state = 'plotly available'
     except ImportError:
-        _subprocess.check_call([sys.executable, '-m', 'pip', 'install', 'plotly>=5.15'])
+        _subprocess.check_call([_sys.executable, '-m', 'pip', 'install', 'plotly>=5.15'])
         _plotly_state = 'plotly installed'
     mo.md('Package check: ' + _plotly_state)
     return
@@ -95,6 +96,7 @@ def _(mo):
         from the loop streams of the design basis; it is not a molar
         single-pass conversion.
     """
+    import math
 
     DESIGN = dict(
         ng_rate=28000.0,
@@ -127,6 +129,8 @@ def _(mo):
             ("Fresh synthesis gas rate", fresh_rate),
         ]
         for label, value in named:
+            if not math.isfinite(value):
+                raise ValueError(f"The {label.lower()} must be a finite number.")
             if value <= 0:
                 raise ValueError(f"The {label.lower()} must be positive.")
         nonneg = [
@@ -137,6 +141,8 @@ def _(mo):
             ("Recycle gas rate", recycle_rate),
         ]
         for label, value in nonneg:
+            if not math.isfinite(value):
+                raise ValueError(f"The {label.lower()} must be a finite number.")
             if value < 0:
                 raise ValueError(f"The {label.lower()} must not be negative.")
         ammonia_rate = (ng_rate + steam_rate + air_rate
