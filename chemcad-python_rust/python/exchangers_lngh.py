@@ -248,13 +248,29 @@ def solve_lngh_eos(thermo, fixture):
         return P_in + frac * (P_out - P_in)
 
     import numpy as np
-    # Compact discretisation (turn 3/5): each stream pass is
-    # evaluated at 33 points over its own temperature range only
-    # (the former uniform 0.5 K grid needed ~460 EOS enthalpy
-    # evaluations per pass); per-pass cumulative enthalpy curves
-    # are then interpolated onto the union of all pass breakpoints
-    # to build the composites, which preserves the pinch.
-    N_PTS = 33
+
+    def sample_adaptive(h_fn, T_lo, T_hi, tol_W=200.0, min_dT=0.25,
+                        n_init=17):
+        """Curvature-adaptive stream enthalpy sampling: refines any
+        interval whose midpoint deviates from linear interpolation
+        by more than tol_W (capturing phase-change knees accurately
+        with ~20-35 EOS evaluations per pass)."""
+        pts = [(float(T), h_fn(float(T)))
+               for T in np.linspace(T_lo, T_hi, n_init)]
+        idx = 0
+        while idx < len(pts) - 1:
+            t0, h0 = pts[idx]
+            t1, h1 = pts[idx + 1]
+            if t1 - t0 > min_dT:
+                tm = 0.5 * (t0 + t1)
+                hm = h_fn(tm)
+                if abs(hm - 0.5 * (h0 + h1)) > tol_W:
+                    pts.insert(idx + 1, (tm, hm))
+                    continue
+            idx += 1
+        return (np.array([p[0] for p in pts]),
+                np.array([p[1] for p in pts]))
+
     hot_curves = []   # (T array, cumulative H array, T_out)
     cold_curves = []  # (T array, cumulative H array)
     jumps = []        # (T_mean, dH) phase-change cold streams
@@ -263,30 +279,30 @@ def solve_lngh_eos(thermo, fixture):
         F = sum(flows)
         hot = (i, o) in _HOT_PAIRS
         if hot:
-            Ts = np.linspace(T_out, T_in, N_PTS)
             h_ref = h_at(flows, T_out, P_out)
-            Hs = np.array([F * (h_at(
-                flows, float(T), profile_P(float(T), T_in, P_in,
-                                           T_out, P_out)) - h_ref)
-                for T in Ts])
+            def _h_hot(T, fl=flows, ti=T_in, pi=P_in, to=T_out,
+                       po=P_out, hr=h_ref, Fl=F):
+                return Fl * (h_at(fl, T, profile_P(T, ti, pi, to, po)) - hr)
+            Ts, Hs = sample_adaptive(_h_hot, T_out, T_in)
             hot_curves.append((Ts, Hs, T_out))
             all_T.extend(Ts.tolist())
         elif T_out > T_in:
-            Ts = np.linspace(T_in, T_out, N_PTS)
             h_ref = h_at(flows, T_in, P_in)
-            Hs = np.array([F * (h_at(
-                flows, float(T), profile_P(float(T), T_in, P_in,
-                                           T_out, P_out)) - h_ref)
-                for T in Ts])
+            def _h_cold(T, fl=flows, ti=T_in, pi=P_in, to=T_out,
+                        po=P_out, hr=h_ref, Fl=F):
+                return Fl * (h_at(fl, T, profile_P(T, ti, pi, to, po)) - hr)
+            Ts, Hs = sample_adaptive(_h_cold, T_in, T_out)
             cold_curves.append((Ts, Hs))
             all_T.extend(Ts.tolist())
         else:
-            # Phase-change stream: enthalpy jump at the mean
-            # temperature between its end states.
+            # Phase-change stream: two-point isothermal plateau
+            # (T_mean - eps, T_mean) so enthalpy-space interpolation
+            # holds T_cold constant across the boiling duty jump.
             dH = F * (h_at(flows, T_out, P_out)
                       - h_at(flows, T_in, P_in))
-            jumps.append((0.5 * (T_in + T_out), dH))
-            all_T.append(0.5 * (T_in + T_out))
+            T_mean = 0.5 * (T_in + T_out)
+            jumps.append((T_mean, dH))
+            all_T.extend([T_mean - 1e-6, T_mean])
     grid = np.unique(np.array(sorted(all_T)))
     H_hot = np.zeros(len(grid))
     H_cold = np.zeros(len(grid))

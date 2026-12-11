@@ -24,23 +24,37 @@ def _cubic_roots(a3, a2, a1, a0):
     """Real roots of z^3 + a2 z^2 + a1 z + a0 = 0 (a3 = 1)."""
     # Depressed cubic via trigonometric / hyperbolic solution.
     p = a1 - a2 * a2 / 3.0
-    q = 2.0 * a2 ** 3 / 27.0 - a2 * a1 / 3.0 + a0
-    disc = (q / 2.0) ** 2 + (p / 3.0) ** 3
+    q = 2.0 * a2 * a2 * a2 / 27.0 - a2 * a1 / 3.0 + a0
+    disc = 0.25 * q * q + (p / 3.0) ** 3
     shift = a2 / 3.0
-    if disc > 0:
+    if disc > 0.0:
         s = math.sqrt(disc)
-        u = -q / 2.0 + s
-        v = -q / 2.0 - s
-        root = (abs(u) ** (1.0 / 3.0)) * (1 if u >= 0 else -1) \
-            + (abs(v) ** (1.0 / 3.0)) * (1 if v >= 0 else -1)
+        u = -0.5 * q + s
+        v = -0.5 * q - s
+        root = (abs(u) ** (1.0 / 3.0)) * (1.0 if u >= 0.0 else -1.0) \
+            + (abs(v) ** (1.0 / 3.0)) * (1.0 if v >= 0.0 else -1.0)
         return [root - shift]
-    if p >= 0:
+    if p >= 0.0:
         return [-shift]
     m = 2.0 * math.sqrt(-p / 3.0)
-    arg = max(-1.0, min(1.0, (3.0 * q / (p * m)) * 1.0))
-    theta = math.acos(max(-1.0, min(1.0, -q / (2.0 * math.sqrt(-(p ** 3) / 27.0)))))
-    return sorted(m * math.cos((theta + 2.0 * math.pi * k) / 3.0) - shift
-                  for k in range(3))
+    cos_arg = -0.5 * q / math.sqrt(-(p * p * p) / 27.0)
+    if cos_arg > 1.0:
+        cos_arg = 1.0
+    elif cos_arg < -1.0:
+        cos_arg = -1.0
+    theta = math.acos(cos_arg)
+    t3 = theta / 3.0
+    two_pi_3 = 2.0 * math.pi / 3.0
+    r0 = m * math.cos(t3) - shift
+    r1 = m * math.cos(t3 + two_pi_3) - shift
+    r2 = m * math.cos(t3 + 2.0 * two_pi_3) - shift
+    if r0 > r1:
+        r0, r1 = r1, r0
+    if r1 > r2:
+        r1, r2 = r2, r1
+    if r0 > r1:
+        r0, r1 = r1, r0
+    return [r0, r1, r2]
 
 
 class CubicEOS:
@@ -61,76 +75,112 @@ class CubicEOS:
         else:
             self._omega_a, self._omega_b = 0.42748, 0.08664
             self._sigma, self._eps = 1.0, 0.0
+        self._inv_sigma_minus_eps = 1.0 / (self._sigma - self._eps)
+        self._kappa = []
+        self._a0 = []
+        self._b = []
+        self._inv_sqrt_Tc = []
+        for i in range(self.n):
+            w = self.omega[i]
+            if kind == "PR":
+                if w > 0.491:
+                    k = 0.379642 + 1.48503 * w - 0.164423 * w * w \
+                        + 0.016666 * w * w * w
+                else:
+                    k = 0.37464 + 1.54226 * w - 0.26992 * w * w
+            else:
+                k = 0.480 + 1.574 * w - 0.176 * w * w
+            self._kappa.append(k)
+            self._a0.append(self._omega_a * (R * self.Tc[i]) ** 2 / self.Pc[i])
+            self._b.append(self._omega_b * R * self.Tc[i] / self.Pc[i])
+            self._inv_sqrt_Tc.append(1.0 / math.sqrt(self.Tc[i]))
+        self._one_minus_kij = [
+            [1.0 - self.kij[i][j] for j in range(self.n)]
+            for i in range(self.n)
+        ]
 
     def _alpha(self, i, T):
-        Tr = T / self.Tc[i]
-        w = self.omega[i]
-        if self.kind == "PR":
-            kappa = 0.37464 + 1.54226 * w - 0.26992 * w * w
-            if w > 0.491:
-                kappa = 0.379642 + 1.48503 * w - 0.164423 * w ** 2 \
-                    + 0.016666 * w ** 3
-        else:
-            kappa = 0.480 + 1.574 * w - 0.176 * w * w
-        return (1.0 + kappa * (1.0 - math.sqrt(Tr))) ** 2
+        val = 1.0 + self._kappa[i] * (1.0 - math.sqrt(T) * self._inv_sqrt_Tc[i])
+        return val * val
 
     def _pure_params(self, i, T):
-        a = self._omega_a * (R * self.Tc[i]) ** 2 / self.Pc[i] * self._alpha(i, T)
-        b = self._omega_b * R * self.Tc[i] / self.Pc[i]
-        return a, b
+        return self._a0[i] * self._alpha(i, T), self._b[i]
+
+    def _mix_core(self, z, T):
+        n = self.n
+        sqrt_T = math.sqrt(T)
+        a_i = [0.0] * n
+        sqrt_a = [0.0] * n
+        a0 = self._a0
+        kappa = self._kappa
+        inv_sTc = self._inv_sqrt_Tc
+        for i in range(n):
+            v = 1.0 + kappa[i] * (1.0 - sqrt_T * inv_sTc[i])
+            ai = a0[i] * v * v
+            a_i[i] = ai
+            sqrt_a[i] = math.sqrt(ai)
+        b_i = self._b
+        omk = self._one_minus_kij
+        z_sa = [z[i] * sqrt_a[i] for i in range(n)]
+        sum_terms = [0.0] * n
+        a_mix = 0.0
+        b_mix = 0.0
+        for i in range(n):
+            row = omk[i]
+            sai = sqrt_a[i]
+            s_i = 0.0
+            for j in range(n):
+                s_i += z_sa[j] * row[j]
+            st = sai * s_i
+            sum_terms[i] = st
+            a_mix += z[i] * st
+            b_mix += z[i] * b_i[i]
+        return a_mix, b_mix, a_i, b_i, sum_terms
 
     def _mix_params(self, z, T):
-        a_i = []
-        b_i = []
-        for i in range(self.n):
-            a, b = self._pure_params(i, T)
-            a_i.append(a)
-            b_i.append(b)
-        a_mix = 0.0
-        for i in range(self.n):
-            for j in range(self.n):
-                a_mix += z[i] * z[j] * math.sqrt(a_i[i] * a_i[j]) \
-                    * (1.0 - self.kij[i][j])
-        b_mix = sum(z[i] * b_i[i] for i in range(self.n))
-        return a_mix, b_mix, a_i, b_i
+        a_mix, b_mix, a_i, b_i, _ = self._mix_core(z, T)
+        return a_mix, b_mix, a_i, list(b_i)
+
+    def _z_roots_from_ab(self, a, b, T, P):
+        RT = R * T
+        A = a * P / (RT * RT)
+        B = b * P / RT
+        if self.kind == "PR":
+            roots = _cubic_roots(1.0, -(1.0 - B),
+                                 A - 2.0 * B - 3.0 * B * B,
+                                 -(A * B - B * B - B * B * B))
+        else:
+            roots = _cubic_roots(1.0, -1.0, A - B - B * B, -A * B)
+        cut = B + 1e-12
+        return [r for r in roots if r > cut], A, B
 
     def z_factors(self, z, T, P):
         """All real compressibility-factor roots at composition z."""
-        a, b, _, _ = self._mix_params(z, T)
-        A = a * P / (R * T) ** 2
-        B = b * P / (R * T)
-        # Cubic in Z: standard published coefficient sets for each EOS.
-        if self.kind == "PR":
-            coeffs = (1.0, -(1.0 - B),
-                      A - 2.0 * B - 3.0 * B * B,
-                      -(A * B - B * B - B ** 3))
-        else:
-            coeffs = (1.0, -1.0, A - B - B * B, -A * B)
-        roots = _cubic_roots(*coeffs)
-        return sorted(r for r in roots if r > B + 1e-12)
+        a, b, _, _, _ = self._mix_core(z, T)
+        roots, _, _ = self._z_roots_from_ab(a, b, T, P)
+        return roots
 
     def ln_phi(self, z, T, P, phase="vapour"):
         """Natural log fugacity coefficients at composition z.
 
         phase 'vapour' takes the largest Z root, 'liquid' the smallest.
         """
-        a, b, a_i, b_i = self._mix_params(z, T)
-        roots = self.z_factors(z, T, P)
+        a, b, _, b_i, sum_terms = self._mix_core(z, T)
+        roots, A, B = self._z_roots_from_ab(a, b, T, P)
         if not roots:
             raise ValueError("no physical Z root")
         Z = roots[-1] if phase == "vapour" else roots[0]
-        A = a * P / (R * T) ** 2
-        B = b * P / (R * T)
         s, e = self._sigma, self._eps
-        out = []
+        zm1 = Z - 1.0
+        log_zmb = math.log(Z - B)
+        coef = (A / B) * self._inv_sigma_minus_eps \
+            * math.log((Z + s * B) / (Z + e * B))
+        inv_b = 1.0 / b
+        two_inv_a = 2.0 / a
+        out = [0.0] * self.n
         for i in range(self.n):
-            sum_term = sum(z[j] * math.sqrt(a_i[i] * a_i[j])
-                           * (1.0 - self.kij[i][j]) for j in range(self.n))
-            d_a = 2.0 * sum_term
-            lnphi = (b_i[i] / b) * (Z - 1.0) - math.log(Z - B) \
-                - A / (B * (s - e)) * (d_a / a - b_i[i] / b) \
-                * math.log((Z + s * B) / (Z + e * B))
-            out.append(lnphi)
+            bi_b = b_i[i] * inv_b
+            out[i] = bi_b * zm1 - log_zmb - coef * (two_inv_a * sum_terms[i] - bi_b)
         return out
 
     def phi(self, z, T, P, phase="vapour"):

@@ -87,8 +87,8 @@ class _CryoThermo:
     def __init__(self, thermo):
         self.t = thermo
 
-    def K(self, x, T, P):
-        return self.t._k_fixed_point(list(x), T, P)
+    def K(self, x, T, P, y_init=None):
+        return self.t._k_fixed_point(list(x), T, P, y_init=y_init)
 
     def h_liq(self, x, T, P):
         return self.t.h_phase(list(x), T, P, "liquid")
@@ -96,8 +96,8 @@ class _CryoThermo:
     def h_vap(self, y, T, P):
         return self.t.h_phase(list(y), T, P, "vapour")
 
-    def bubble_T(self, x, P):
-        return self.t.bubble_T(list(x), P)
+    def bubble_T(self, x, P, T_guess=None):
+        return self.t.bubble_T(list(x), P, T_guess=T_guess)
 
 
 def _initial_profiles(feeds, nst, V_top, B_est, x_bot, x_top, ct, P):
@@ -225,13 +225,27 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
                             [Vtop]])
         return x, T, L, V, LR, Qr
 
+    _y_cache = [None] * nst
+    _T_cond_cache = [None]
+
     def profiles(x, T):
-        K = np.array([ct.K(list(x[j]), T[j], P[j]) for j in range(nst)])
-        y = K * x
-        hL = np.array([ct.h_liq(list(x[j]), T[j], P[j])
-                       for j in range(nst)])
-        hV = np.array([ct.h_vap(list(y[j] / y[j].sum()), T[j], P[j])
-                       for j in range(nst)])
+        K = np.empty((nst, nc))
+        y = np.empty((nst, nc))
+        hL = np.empty(nst)
+        hV = np.empty(nst)
+        for j in range(nst):
+            xj = list(x[j])
+            Tj = float(T[j])
+            Pj = float(P[j])
+            Kj = ct.K(xj, Tj, Pj, y_init=_y_cache[j])
+            K[j] = Kj
+            yj = K[j] * x[j]
+            y[j] = yj
+            ys = float(yj.sum())
+            yjn = (yj / ys).tolist() if ys > 0.0 else xj
+            _y_cache[j] = yjn
+            hL[j] = ct.h_liq(xj, Tj, Pj)
+            hV[j] = ct.h_vap(yjn, Tj, Pj)
         return K, y, hL, hV
 
     E_scale = max(F_tot * H_SCALE, 1.0)
@@ -271,8 +285,10 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
         x, T, L, V, LR, Qr = unpack(v)
         K, y, hL, hV = profiles(x, T)
         if has_condenser:
-            T_cond = ct.bubble_T(list(y[N] / y[N].sum()), P[N])
-            h_reflux = ct.h_liq(list(y[N] / y[N].sum()), T_cond, P[N])
+            yc_list = list(y[N] / y[N].sum())
+            T_cond = ct.bubble_T(yc_list, P[N], T_guess=_T_cond_cache[0])
+            _T_cond_cache[0] = T_cond
+            h_reflux = ct.h_liq(yc_list, T_cond, P[N])
         else:
             h_reflux = 0.0
         res = []
@@ -345,34 +361,17 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
                 col(cV1)[r0 + nc + 2] = hV[j - 1] / E_scale
             if j == 0 and has_reboiler and extra_kind == "Qr":
                 col(len(v) - 1)[r0 + nc + 2] = 1.0 / E_scale
-        if extra_kind == "LR":
-            # V_N = D + L_R and the reflux inflow both scale with
-            # L_R: stage N loses y_N per unit L_R through V_N and
-            # gains y_N through the reflux; the net material
-            # effect is zero and the enthalpy effect is
-            # (h_reflux - hV_N) / E_scale. Other stages see V_N
-            # only through stage N's balance (above) -- no other
-            # residual depends on L_R.
-            r0 = N * blk
-            col(len(v) - 1)[r0 + nc + 2] = 0.0  # filled below
-            # Recompute with the actual h values at the point:
-            if has_condenser:
-                yc = y[N] / y[N].sum()
-                T_cond = ct.bubble_T(list(yc), P[N])
-                h_reflux = ct.h_liq(list(yc), T_cond, P[N])
-                col(len(v) - 1)[r0 + nc + 2] = \
-                    (h_reflux - hV[N]) / E_scale
-        # Stage-local finite differences for x_ij and T_j: a
-        # perturbation at stage j changes only that stage's
-        # (K, y, hL, hV) profile, hence only the residuals of
-        # stages j - 1, j and j + 1; those residuals are
-        # recomputed directly, in O(1) stage work per variable.
         if has_condenser:
-            yc = y[N] / y[N].sum()
-            T_cond = ct.bubble_T(list(yc), P[N])
-            h_reflux0 = ct.h_liq(list(yc), T_cond, P[N])
+            yc = list(y[N] / y[N].sum())
+            T_cond0 = ct.bubble_T(yc, P[N], T_guess=_T_cond_cache[0])
+            _T_cond_cache[0] = T_cond0
+            h_reflux0 = ct.h_liq(yc, T_cond0, P[N])
         else:
+            T_cond0 = None
             h_reflux0 = 0.0
+        if extra_kind == "LR" and has_condenser:
+            r0 = N * blk
+            col(len(v) - 1)[r0 + nc + 2] = (h_reflux0 - hV[N]) / E_scale
 
         def local_res(jj, xx, TT, KK, yy, hLL, hVV, h_ref):
             mat, enth = stage_residuals(jj, xx, TT, L, V, LR, Qr,
@@ -384,46 +383,67 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
             out[nc + 2] = enth / E_scale
             return out
 
-        base_local = {jj: local_res(jj, x, T, K, y, hL, hV,
-                                    h_reflux0)
-                      for jj in range(nst)}
+        base_local = [local_res(jj, x, T, K, y, hL, hV, h_reflux0)
+                      for jj in range(nst)]
+        x2 = x.copy()
+        T2 = T.copy()
+        K2 = K.copy()
+        y2 = y.copy()
+        hL2 = hL.copy()
+        hV2 = hV.copy()
         for j in range(nst):
             affected = [jj for jj in (j - 1, j, j + 1)
                         if 0 <= jj < nst]
+            xj_orig = x[j].copy()
+            Tj_orig = float(T[j])
+            Kj_orig = K[j].copy()
+            yj_orig = y[j].copy()
+            hLj_orig = float(hL[j])
+            hVj_orig = float(hV[j])
+            Pj = float(P[j])
+            yj_norm = (yj_orig / float(yj_orig.sum())).tolist()
             for i in range(nc + 1):
                 if i < nc:
                     idx = j * nc + i
                     hstep = 1e-7
-                    xp = x[j].copy()
+                    xp = xj_orig.copy()
                     xp[i] += hstep
-                    Tp = T[j]
+                    Tp = Tj_orig
                 else:
                     idx = nx + j
                     hstep = 1e-6
-                    xp = x[j].copy()
-                    Tp = T[j] + hstep
-                Kp = np.array(ct.K(list(xp), Tp, P[j]))
+                    xp = xj_orig.copy()
+                    Tp = Tj_orig + hstep
+                xpl = xp.tolist()
+                Kp = np.array(ct.K(xpl, Tp, Pj, y_init=yj_norm))
                 yp = Kp * xp
-                hLp = ct.h_liq(list(xp), Tp, P[j])
-                ypn = yp / yp.sum()
-                hVp = ct.h_vap(list(ypn), Tp, P[j])
-                x2 = x.copy(); x2[j] = xp
-                T2 = T.copy(); T2[j] = Tp
-                K2 = K.copy(); K2[j] = Kp
-                y2 = y.copy(); y2[j] = yp
-                hL2 = hL.copy(); hL2[j] = hLp
-                hV2 = hV.copy(); hV2[j] = hVp
+                hLp = ct.h_liq(xpl, Tp, Pj)
+                ypn = (yp / float(yp.sum())).tolist()
+                hVp = ct.h_vap(ypn, Tp, Pj)
+                x2[j] = xp
+                T2[j] = Tp
+                K2[j] = Kp
+                y2[j] = yp
+                hL2[j] = hLp
+                hV2[j] = hVp
                 if has_condenser and j == N:
-                    ycn = y2[N] / y2[N].sum()
-                    Tcn = ct.bubble_T(list(ycn), P[N])
-                    h_ref = ct.h_liq(list(ycn), Tcn, P[N])
+                    Tcn = ct.bubble_T(ypn, P[N], T_guess=T_cond0)
+                    h_ref = ct.h_liq(ypn, Tcn, P[N])
                 else:
                     h_ref = h_reflux0
+                inv_h = 1.0 / hstep
                 for jj in affected:
                     r0 = jj * blk
-                    J[r0:r0 + blk, idx] = \
-                        (local_res(jj, x2, T2, K2, y2, hL2, hV2,
-                                   h_ref) - base_local[jj]) / hstep
+                    J[r0:r0 + blk, idx] = (
+                        local_res(jj, x2, T2, K2, y2, hL2, hV2, h_ref)
+                        - base_local[jj]
+                    ) * inv_h
+            x2[j] = xj_orig
+            T2[j] = Tj_orig
+            K2[j] = Kj_orig
+            y2[j] = yj_orig
+            hL2[j] = hLj_orig
+            hV2[j] = hVj_orig
         return J
 
     # Start-up march (Lewis method): starting from the bottom
@@ -487,20 +507,78 @@ def mesh_cryo(thermo, n_trays, feeds, P_top, P_bottom,
     x_scale = np.concatenate([np.ones(nx), np.full(nst, 100.0),
                               np.full(nL + nV, 100.0),
                               [1e5 if extra_kind == "Qr" else 100.0]])
+    def _newton_polish(v_init, max_iter=25):
+        v_cur = np.array(v_init, dtype=float)
+        r_cur = residuals(v_cur)
+        n_loc = 1
+        norm_c = float(np.linalg.norm(r_cur))
+        max_c = float(np.max(np.abs(r_cur)))
+        for _ in range(max_iter):
+            if max_c < 1e-12:
+                return v_cur, norm_c, max_c, n_loc, True
+            J = jac(v_cur, r_cur)
+            try:
+                dv = np.linalg.solve(J, -r_cur)
+            except np.linalg.LinAlgError:
+                dv, *_ = np.linalg.lstsq(J, -r_cur, rcond=None)
+            alpha = 1.0
+            accepted = False
+            for _ in range(10):
+                vn = np.clip(v_cur + alpha * dv, lo, hi)
+                try:
+                    rn = residuals(vn)
+                    n_loc += 1
+                except ValueError:
+                    alpha *= 0.5
+                    continue
+                nn = float(np.linalg.norm(rn))
+                mr = float(np.max(np.abs(rn)))
+                if nn < (1.0 - 1e-4 * alpha) * norm_c or mr < max_c:
+                    v_cur, r_cur, norm_c, max_c = vn, rn, nn, mr
+                    accepted = True
+                    break
+                alpha *= 0.5
+            if not accepted:
+                break
+        return v_cur, norm_c, max_c, n_loc, (max_c < 1e-12)
+
     _t_solve = time.perf_counter()
     try:
-        sol = least_squares(residuals, v0, jac=jac, bounds=(lo, hi),
-                            xtol=xtol, ftol=xtol, gtol=xtol,
-                            max_nfev=max_nfev, x_scale=x_scale)
-        _status = {"converged": bool(sol.success),
-                   "reason": str(sol.message),
-                   "nfev": int(sol.nfev),
+        # Fast path: damped Newton converges in ~6 iters inside the
+        # basin (cold T-101 and tear-loop warm-starts).
+        _vn, _nn, _mr, _n1, _ok = _newton_polish(v0, max_iter=15)
+        if _ok:
+            _vx = _vn
+            _cost = 0.5 * _nn * _nn
+            _nfev = _n1
+            _success = True
+            _reason = "newton converged"
+        else:
+            # Globalization via trust-region reflective, then Newton
+            # polish to escape bound-scaling slowdown near x_i -> 0.
+            r0_norm = float(np.linalg.norm(residuals(v0)))
+            v_trf = _vn if _nn < r0_norm else v0
+            sol = least_squares(residuals, v_trf, jac=jac, bounds=(lo, hi),
+                                xtol=xtol, ftol=xtol, gtol=xtol,
+                                max_nfev=max_nfev, x_scale=x_scale)
+            _vx = sol.x
+            _cost = float(sol.cost)
+            _nfev = _n1 + int(sol.nfev)
+            _success = bool(sol.success)
+            _reason = str(sol.message)
+            if not _success or float(_guard["best"]) > 1e-12:
+                _vp, _np, _mp, _n2, _ok2 = _newton_polish(_vx, max_iter=20)
+                _nfev += _n2
+                if _ok2 or _mp < float(np.max(np.abs(sol.fun))):
+                    _vx = _vp
+                    _cost = 0.5 * _np * _np
+                    _success = bool(_ok2 or _success)
+                    _reason = "trf+newton converged" if _ok2 else _reason
+        _status = {"converged": _success,
+                   "reason": _reason,
+                   "nfev": int(_nfev),
                    "elapsed_s": time.perf_counter() - _t_solve,
                    "best_residual": float(_guard["best"])}
-        _vx = sol.x
-        _cost = float(sol.cost)
-        _nfev = int(sol.nfev)
-        _success = bool(sol.success)
     except RuntimeError:
         _vx = (_guard["best_v"] if _guard["best_v"] is not None
                else v0)
@@ -576,6 +654,35 @@ def solve_t101(thermo, fixture, v0_warm=None, max_wall_secs=120.0):
     return res
 
 
+def _fixture_feed_at_psi(thermo, make_stream, sid, streams):
+    """Rebuild a two-phase fixture feed (0 < vapour_fraction < 1) at
+    the EOS temperature matching its fixture vapour fraction. Near-pure
+    cryogenic streams such as stream 12 (99.5% N2 at 1.3 bar, boiling
+    range 0.057 K) sit ~0.18 K above the PR dew point at their raw
+    ChemCAD fixture temperature, which would otherwise flip an 82.6%
+    liquid reflux stream into 100% superheated vapour."""
+    s = streams[sid]
+    psi_want = float(s.get("vapour_fraction", -1.0))
+    if 0.0 < psi_want < 1.0:
+        flows = s["flows_mol_s"]
+        F = sum(flows)
+        z = [f / F for f in flows]
+        P = s["P_Pa"]
+        lo = thermo.bubble_T(z, P)
+        hi = thermo.dew_T(z, P)
+        for _ in range(50):
+            mid = 0.5 * (lo + hi)
+            if hi - lo < 1e-10:
+                break
+            p = thermo.flash(make_stream(flows, mid, P))["psi"]
+            if p < psi_want:
+                lo = mid
+            else:
+                hi = mid
+        return make_stream(flows, 0.5 * (lo + hi), P)
+    return _fixture_stream(make_stream, sid, streams)
+
+
 def solve_t102(thermo, fixture, v0_warm=None, max_wall_secs=180.0):
     """T-102 low-pressure column: a reboiler plus 35 trays, no
     condenser; feeds are stream 12 at stage 35, stream 7 at
@@ -583,9 +690,9 @@ def solve_t102(thermo, fixture, v0_warm=None, max_wall_secs=180.0):
     is stream 10 and the bottoms stream 13."""
     from units_simple import make_stream
     streams = {s["id"]: s for s in fixture["streams"]}
-    feeds = [(35, _fixture_stream(make_stream, 12, streams)),
-             (24, _fixture_stream(make_stream, 7, streams)),
-             (19, _fixture_stream(make_stream, 9, streams))]
+    feeds = [(35, _fixture_feed_at_psi(thermo, make_stream, 12, streams)),
+             (24, _fixture_feed_at_psi(thermo, make_stream, 7, streams)),
+             (19, _fixture_feed_at_psi(thermo, make_stream, 9, streams))]
     V_top = float(sum(streams[10]["flows_mol_s"]))
     F13 = sum(streams[13]["flows_mol_s"])
     F10 = V_top

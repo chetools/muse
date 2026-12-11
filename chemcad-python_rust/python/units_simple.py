@@ -69,25 +69,31 @@ class ThermoEOS:
         hl = self.h_phase(res["x"], stream["T"], stream["P"], "liquid")
         return res["psi"] * hv + (1.0 - res["psi"]) * hl
 
-    def _k_fixed_point(self, x, T, P):
+    def _k_fixed_point(self, x, T, P, y_init=None):
         """Equilibrium ratios K_i (dimensionless) at liquid
         composition x (mole fractions, dimensionless), temperature
         T in kelvin (K) and pressure P in pascal (Pa), with the
         vapour composition y (mole fractions, dimensionless)
         iterated to its fixed point y_i proportional to K_i x_i."""
-        y = list(x)
+        n = len(x)
+        xl = list(x)
+        phi_l = self.eos.phi(xl, T, P, "liquid")
+        y = list(y_init) if y_init is not None else list(xl)
+        K = None
         for _ in range(100):
-            K = self.eos.k_values(list(x), y, T, P)
-            yn = [K[i] * x[i] for i in range(len(x))]
+            phi_v = self.eos.phi(y, T, P, "vapour")
+            K = [phi_l[i] / phi_v[i] for i in range(n)]
+            yn = [K[i] * xl[i] for i in range(n)]
             s = sum(yn)
-            yn = [v / s for v in yn]
-            if max(abs(yn[i] - y[i]) for i in range(len(x))) < 1e-13:
-                y = yn
-                break
+            inv_s = 1.0 / s
+            yn = [v * inv_s for v in yn]
+            if max(abs(yn[i] - y[i]) for i in range(n)) < 1e-13:
+                return K
             y = yn
-        return self.eos.k_values(list(x), y, T, P)
+        phi_v = self.eos.phi(y, T, P, "vapour")
+        return [phi_l[i] / phi_v[i] for i in range(n)]
 
-    def _saturation_T(self, z, P, kind):
+    def _saturation_T(self, z, P, kind, T_guess=None):
         """Bubble (kind 'bubble') or dew (kind 'dew') temperature
         in kelvin (K) at pressure P in pascal (Pa). The search
         bracket starts at 60.0 K and its upper end is the
@@ -99,55 +105,83 @@ class ThermoEOS:
         hi = max(1.05 * sum(z[i] * self.eos.Tc[i]
                              for i in range(len(z))),
                  0.999 * max(self.eos.Tc))
+        n = len(z)
+        y_hint = [None]
 
         def g(T):
-            K = self._k_fixed_point(z, T, P)
-            if all(abs(K[i] - 1.0) < 1e-12 for i in range(len(z))):
+            K = self._k_fixed_point(z, T, P, y_init=y_hint[0])
+            if all(abs(K[i] - 1.0) < 1e-12 for i in range(n)):
                 # Degenerate single-Z-root state: liquid and vapour
                 # fugacities coincide, every K_i is 1 and the
                 # summation residual is identically 0 there; such a
                 # point cannot bracket a saturation temperature.
                 return None
+            yn = [K[i] * z[i] for i in range(n)]
+            s = sum(yn)
+            if s > 0.0:
+                y_hint[0] = [v / s for v in yn]
             if kind == "bubble":
-                return sum(K[i] * z[i] for i in range(len(z))) - 1.0
-            return 1.0 - sum(z[i] / K[i] for i in range(len(z)))
+                return s - 1.0
+            return 1.0 - sum(z[i] / K[i] for i in range(n))
 
-        prev_T, prev_g = lo, g(lo)
         bracket = None
-        for k in range(1, 25):
-            T = lo + (hi - lo) * k / 24.0
-            gv = g(T)
-            if gv is None:
-                continue
-            if prev_g is not None and (gv > 0.0) != (prev_g > 0.0):
-                bracket = (prev_T, T, prev_g)
-                break
-            prev_T, prev_g = T, gv
+        if T_guess is not None and lo < T_guess < hi:
+            ta = max(lo, T_guess - 2.0)
+            tb = min(hi, T_guess + 2.0)
+            ga = g(ta)
+            gb = g(tb)
+            if ga is not None and gb is not None and (ga > 0.0) != (gb > 0.0):
+                bracket = (ta, tb, ga, gb)
+
+        if bracket is None:
+            prev_T, prev_g = lo, g(lo)
+            for k in range(1, 25):
+                T = lo + (hi - lo) * k / 24.0
+                gv = g(T)
+                if gv is None:
+                    continue
+                if prev_g is not None and (gv > 0.0) != (prev_g > 0.0):
+                    bracket = (prev_T, T, prev_g, gv)
+                    break
+                prev_T, prev_g = T, gv
         if bracket is None:
             raise ValueError("no saturation bracket in [60 K, "
                              "pseudocritical upper bound]")
-        a, b, ga = bracket
-        for _ in range(100):
-            mid = 0.5 * (a + b)
+        a, b, ga, gb = bracket
+        # Safeguarded secant-bisection (converges in ~7-10 evals vs 100)
+        for _ in range(80):
+            if b - a < 1e-11:
+                return 0.5 * (a + b)
+            use_sec = False
+            if gb != ga:
+                sec = a - ga * (b - a) / (gb - ga)
+                margin = 0.05 * (b - a)
+                if a + margin < sec < b - margin:
+                    mid = sec
+                    use_sec = True
+            if not use_sec:
+                mid = 0.5 * (a + b)
             gm = g(mid)
             if gm is None:
                 b = mid
                 continue
+            if abs(gm) < 1e-13:
+                return mid
             if (gm > 0.0) == (ga > 0.0):
                 a, ga = mid, gm
             else:
-                b = mid
+                b, gb = mid, gm
         return 0.5 * (a + b)
 
-    def bubble_T(self, z, P):
+    def bubble_T(self, z, P, T_guess=None):
         """Bubble-point temperature in kelvin (K) of composition
         z (mole fractions, dimensionless) at pressure P (Pa)."""
-        return self._saturation_T(z, P, "bubble")
+        return self._saturation_T(z, P, "bubble", T_guess=T_guess)
 
-    def dew_T(self, z, P):
+    def dew_T(self, z, P, T_guess=None):
         """Dew-point temperature in kelvin (K) of composition
         z (mole fractions, dimensionless) at pressure P (Pa)."""
-        return self._saturation_T(z, P, "dew")
+        return self._saturation_T(z, P, "dew", T_guess=T_guess)
 
     def s_phase(self, z, T, P, phase):
         return s_ig_mix(T, P, z, self.cp) + s_residual(
