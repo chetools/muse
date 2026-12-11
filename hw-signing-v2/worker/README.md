@@ -3,7 +3,7 @@
 The Cloudflare Worker for the HW Signing v2 flow (see
 `../SPEC.md`, Current state, in the canonical tree
 `~/workspace/hw-signing-simplify-2026-11-27/repo/hw-signing-v2/`).
-This README describes Worker 2.14.1. It holds prompt packages and
+This README describes Worker 2.14.2. It holds prompt packages and
 grading jobs in a D1 database. It does not replace the v1 signing
 Worker; v1 assignments keep using that Worker unchanged.
 
@@ -87,10 +87,15 @@ from different audio, is a new job. A transcript of fewer than 10
 words is refused, and creations are capped at 300 new jobs per
 package per day. Every non-duplicate creation must carry the
 proof-of-work chain (2.10.0; bound to the package and the as-sent
-transcript in 2.11.0): one proof per transcription chunk, spent
-only after the job INSERT succeeds; enforcement (POW_REQUIRED)
-remains off in the permissive phase. There is no one-final rule:
-any number of jobs for one recording may be final.
+transcript in 2.11.0): one proof per transcription chunk, at most
+1000 chunks (2.14.2), spent atomically with the job INSERT in a
+single batch (2.14.2; the 2.11.0 spend-after-INSERT order is the
+fallback for databases without batch); enforcement
+(POW_REQUIRED) remains off in the permissive phase. A blank
+`POW_CHAIN_DIFFICULTY_BITS` setting falls back to the default
+difficulty rather than disabling the proof (2.14.2). There is no
+one-final rule: any number of jobs for one recording may be
+final.
 
 Grade signing (format v2): the receipt is the base64url
 HMAC-SHA-256, keyed by SIGNING_SECRET, over the canonical lines

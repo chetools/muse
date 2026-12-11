@@ -45,8 +45,9 @@ function assertSchemaColumns(table, cols, sql) {
 // ------------------------------------------------------- D1 shim
 // Minimal SQL engine covering exactly the statement shapes worker.js
 // uses: INSERT with ?/NULL values; SELECT (*, column list, COUNT(*),
-// MAX(col), LENGTH(col) AS alias) with AND-combined =, <>, <, <=, >,
-// >=, IS [NOT] NULL conditions and ORDER BY; UPDATE ... SET
+// MAX(col), LENGTH(col) AS alias, and GROUP BY with COUNT(*) AS
+// alias — 2.14.2) with AND-combined =, <>, <, <=, >, >=, IS [NOT]
+// NULL conditions and ORDER BY; UPDATE ... SET
 // col = ?/NULL/col + n ... WHERE ...; DELETE ... WHERE ... . INSERT
 // also enforces the schema's uniqueness rules: the primary keys,
 // UNIQUE(pkg, code_lookup) on jobs, the jobs_one_per_recording
@@ -105,12 +106,49 @@ function createDb() {
   }
 
   function execSelect(sql, args) {
-    const m = /^SELECT\s+(.+?)\s+FROM\s+(\w+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+))?$/is.exec(sql.trim());
+    const m = /^SELECT\s+(.+?)\s+FROM\s+(\w+)(?:\s+WHERE\s+(.+?))?(?:\s+GROUP\s+BY\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+))?$/is.exec(sql.trim());
     if (!m) throw new Error("unsupported SELECT: " + sql);
-    const [, list, table, where, order] = m;
+    const [, list, table, where, groupBy, order] = m;
     // Bind arguments are consumed per row: each row's condition
     // evaluation starts from a fresh pointer.
     let rows = tables[table].filter((r) => evalConds(r, where, args, { i: 0 }));
+    if (groupBy) {
+      // GROUP BY (2.14.2, for handlePackageList's grouped job
+      // counts): group the filtered rows by the named columns,
+      // then project the select list per group — a plain column
+      // takes the group's value, COUNT(*) AS alias the group's
+      // size. Groups surface in first-encounter order.
+      const gcols = groupBy.split(",").map((s) => s.trim());
+      const groups = new Map();
+      for (const r of rows) {
+        const key = gcols.map((c) => String(r[c])).join("\u0000");
+        if (!groups.has(key)) groups.set(key, { rep: r, n: 0 });
+        groups.get(key).n++;
+      }
+      const cols = list.split(",").map((s) => s.trim());
+      let out = [...groups.values()].map((g) => {
+        const o = {};
+        for (const c of cols) {
+          const cm = /^COUNT\(\*\)\s+AS\s+(\w+)$/i.exec(c);
+          if (cm) o[cm[1]] = g.n;
+          else o[c] = g.rep[c];
+        }
+        return o;
+      });
+      if (order) {
+        const terms = order.split(",").map((s) => s.trim());
+        out = [...out].sort((a, b) => {
+          for (const t of terms) {
+            const [col, dir] = t.split(/\s+/);
+            const desc = dir && dir.toUpperCase() === "DESC";
+            if (a[col] < b[col]) return desc ? 1 : -1;
+            if (a[col] > b[col]) return desc ? -1 : 1;
+          }
+          return 0;
+        });
+      }
+      return out;
+    }
     if (order) {
       const terms = order.split(",").map((s) => s.trim());
       rows = [...rows].sort((a, b) => {
@@ -1351,7 +1389,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.14.1", r.status === 200 && r.body.version === "2.14.1");
+check("health: version is 2.14.2", r.status === 200 && r.body.version === "2.14.2");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
@@ -2098,10 +2136,15 @@ const unicodeJob = r.body.job_id;
 r = await call("/grading/pending", { method: "GET", token: GRADING });
 {
   const entry = r.body.find((j) => j.job_id === unicodeJob);
-  check("2.9.0: pending entry carries transcript_length in characters (not UTF-16 units)",
+  // 2.14.2 (audit A7): handlePending no longer transfers the
+  // transcript text to measure its JavaScript (UTF-16) length,
+  // so transcript_chars carries the SQL character count too —
+  // the two fields differed only for astral characters (the
+  // fire emoji below: 1 character, 2 UTF-16 units), and the
+  // character count is the one the audit cross-check uses.
+  check("2.9.0: pending entry carries transcript_length in characters (not UTF-16 units); transcript_chars is the same SQL count since 2.14.2 (A7)",
     !!entry && entry.transcript_length === Array.from(UNICODE_T).length &&
-    entry.transcript_chars === UNICODE_T.length &&
-    entry.transcript_length === entry.transcript_chars - 1);
+    entry.transcript_chars === entry.transcript_length);
 }
 
 // Proof of work (2.10.0): the chain is the only proof. The
@@ -2872,6 +2915,240 @@ check("H3: the result committed after finalize's read is NOT overwritten by the 
   h3Row.result_json === h3NewerJson && h3Row.receipt === h3Newer.receipt);
 check("H3: finalize still marked the job final and answered the stored (newer) receipt",
   h3Row.kind === "final" && r.body.receipt === h3Newer.receipt);
+
+// ------------------------------------------------------- Wave 3A: M1–M6, A7
+// Static source reads for the query-shape items, following the
+// schema.sql pattern at the top of this file.
+const WORKER_SRC = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+const SCHEMA_SRC = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+
+// M2 (schema part): the pruning indexes exist in schema.sql.
+check("M2: schema.sql creates the spent_tokens(created_at) pruning index",
+  /CREATE INDEX IF NOT EXISTS spent_tokens_created_at\s+ON spent_tokens \(created_at\)/.test(SCHEMA_SRC));
+check("M2: schema.sql creates the job_creation_counts(day) pruning index",
+  /CREATE INDEX IF NOT EXISTS job_creation_counts_day\s+ON job_creation_counts \(day\)/.test(SCHEMA_SRC));
+
+// M1 (static): all three code_lookup lookups carry the pkg
+// prefix of the jobs_code_lookup index; no bare lookup remains.
+check("M1: all three code_lookup lookups in worker.js are prefixed with pkg = ?",
+  (WORKER_SRC.match(/WHERE pkg = \? AND code_lookup = \?/g) || []).length === 3 &&
+  !/FROM jobs WHERE code_lookup = \?/.test(WORKER_SRC));
+
+// M2 (behavioural): a /jobs/status poll executes no pruning
+// DELETEs, and rows the pruning pass would retire survive the
+// poll untouched. Statements are recorded by wrapping prepare,
+// the suite's established interception pattern.
+db._tables.spent_tokens.push({
+  token_key: "m2-ancient-spent", bucket: 999999999999,
+  created_at: "2020-01-01T00:00:00.000Z",
+});
+db._tables.job_creation_counts.push({ pkg: "m2-ancient-pkg v1", day: "2020-01-01", n: 3 });
+function recordStatements(targetDb) {
+  const orig = targetDb.prepare;
+  const seen = [];
+  targetDb.prepare = (sql) => { seen.push(sql); return orig(sql); };
+  return { seen, restore: () => { targetDb.prepare = orig; } };
+}
+const recM2a = recordStatements(db);
+const recM2b = recordStatements(db2);
+r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "m290f001" } });
+recM2a.restore(); recM2b.restore();
+check("M2: the status poll answers as before", r.status === 200 && r.body.status === "ready");
+check("M2: a /jobs/status poll executes no pruning DELETEs",
+  ![...recM2a.seen, ...recM2b.seen]
+    .some((s) => /DELETE FROM (spent_tokens|job_creation_counts)/.test(s)));
+check("M2: ancient spent/ceiling rows survive the poll (pruning is off the poll path)",
+  db._tables.spent_tokens.some((row) => row.token_key === "m2-ancient-spent") &&
+  db._tables.job_creation_counts.some((c) => c.pkg === "m2-ancient-pkg v1"));
+{
+  const sweepStart = WORKER_SRC.indexOf("async function sweep(db, nowIso)");
+  const sweepBody = WORKER_SRC.slice(
+    sweepStart, WORKER_SRC.indexOf("\nasync function ", sweepStart + 1));
+  check("M2: the pruning DELETEs live in pruneStores, reached hourly from job creation — sweep() itself holds none",
+    /async function pruneStores\(db, nowIso\)/.test(WORKER_SRC) &&
+    /await maybePruneStores\(db, nowIso\)/.test(WORKER_SRC) &&
+    !/DELETE FROM (spent_tokens|job_creation_counts)/.test(sweepBody));
+}
+
+// M3: blank difficulty values fall back to the default; a valid
+// value still parses; and a chain solved at the test difficulty
+// is refused under a blanked setting (the proof is not silently
+// disabled).
+r = await call("/", { method: "GET", e: { ...env, POW_CHAIN_DIFFICULTY_BITS: "" } });
+check("M3: an empty POW_CHAIN_DIFFICULTY_BITS falls back to the default 16, not 0",
+  r.status === 200 && r.body.pow.chain_difficulty_bits === 16);
+r = await call("/", { method: "GET", e: { ...env, POW_CHAIN_DIFFICULTY_BITS: "   " } });
+check("M3: a whitespace-only POW_CHAIN_DIFFICULTY_BITS falls back to the default 16",
+  r.status === 200 && r.body.pow.chain_difficulty_bits === 16);
+r = await call("/", { method: "GET", e: { ...env, POW_CHAIN_DIFFICULTY_BITS: "7" } });
+check("M3: a valid numeric POW_CHAIN_DIFFICULTY_BITS still parses",
+  r.status === 200 && r.body.pow.chain_difficulty_bits === 7);
+const M3_TEXT = PKG_TEXT + "\nWave 3A M3 package.\n";
+const m3Hash = await openPkg("wave3a-m3-package", M3_TEXT);
+const m3Chain = solveChain("a314".repeat(16), "run-M3", CHUNK_HASHES, CHAIN_BITS, "wave3a-m3-package v1", LONG_A_SHA);
+r = await call("/jobs", {
+  body: { ...jobBase, pkg: "wave3a-m3-package v1", pkg_content_sha256: m3Hash, retrieval_code: "m3140001", audio_sha256: "a314".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-M3", pow_chain: m3Chain.chain },
+  e: { ...env, POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: "" },
+});
+check("M3: a 12-bit chain is refused when the difficulty setting is blank (PoW not silently disabled)",
+  r.status === 400);
+
+// M4: the link cap is 1000, and an over-cap chain is refused
+// before any hashing.
+check("M4: POW_CHAIN_MAX_LINKS is 1000",
+  /const POW_CHAIN_MAX_LINKS = 1000;/.test(WORKER_SRC));
+const bigChain = {
+  count: 1001,
+  chunk_hashes: Array.from({ length: 1001 }, () => CHUNK_HASHES[0]),
+  nonces: Array.from({ length: 1002 }, () => "0"),
+};
+r = await call("/jobs", {
+  body: { ...jobBase, retrieval_code: "m4140001", audio_sha256: "a414".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-M4", pow_chain: bigChain },
+  e: envChain,
+});
+check("M4: a chain longer than the 1000-link cap is refused", r.status === 400);
+check("M4: the chunk links are verified once and only the binding link per label (verifyPowChainLinks/verifyPowBinding)",
+  /async function verifyPowChainLinks/.test(WORKER_SRC) &&
+  /async function verifyPowBinding/.test(WORKER_SRC) &&
+  !/verifyPowChain\(/.test(WORKER_SRC));
+
+// M5: malformed percent-encoding on /admin/packages/* is a 400
+// answered before auth, not an uncaught URIError.
+r = await call("/admin/packages/%zz", { method: "GET" });
+check("M5: malformed percent-encoding in /admin/packages/* is a 400 (before auth, no token sent)",
+  r.status === 400 && r.body.error === "malformed package id");
+r = await call("/admin/packages/%E0%A4%A/status", { body: { status: "retired" } });
+check("M5: malformed percent-encoding on the status route is a 400",
+  r.status === 400 && r.body.error === "malformed package id");
+
+// M6 (job creation): a chained creation lands the job INSERT
+// and both spend INSERTs in ONE batch.
+const M6B_TEXT = PKG_TEXT + "\nWave 3A M6 batch package.\n";
+const m6bHash = await openPkg("wave3a-batch-package", M6B_TEXT);
+const m6bChain = solveChain("a614".repeat(16), "run-M6B", CHUNK_HASHES, CHAIN_BITS, "wave3a-batch-package v1", LONG_A_SHA);
+const batchSizes = [];
+const origBatch = db.batch;
+db.batch = async (stmts) => { batchSizes.push(stmts.length); return origBatch(stmts); };
+r = await call("/jobs", {
+  body: { ...jobBase, pkg: "wave3a-batch-package v1", pkg_content_sha256: m6bHash, retrieval_code: "m6140001", audio_sha256: "a614".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-M6B", pow_chain: m6bChain.chain },
+  e: envChain,
+});
+db.batch = origBatch;
+check("M6: a chained creation lands job and both spend keys in ONE batch of 3 statements",
+  r.status === 200 && !r.body.duplicate &&
+  batchSizes.length === 1 && batchSizes[0] === 3 &&
+  spentCountAny(m6bChain.digests[m6bChain.digests.length - 1]) === 1 &&
+  spentCountAny(m6bChain.digests[m6bChain.digests.length - 2]) === 1);
+
+// M6 (package creation): a creation losing the MAX(version)
+// race retries once at the fresh maximum.
+function racePackageInsert(targetDb, pkgName) {
+  const orig = targetDb.prepare;
+  let done = false;
+  targetDb.prepare = (sql) => {
+    const stmt = orig(sql);
+    if (!/^INSERT INTO packages /.test(sql)) return stmt;
+    return {
+      bind: (...a) => {
+        const bound = stmt.bind(...a);
+        return {
+          run: async () => {
+            if (!done && a[0] === pkgName) {
+              done = true;
+              // A racing creation lands the same (pkg, version)
+              // first, with different text.
+              targetDb._tables.packages.push({
+                pkg: a[0], version: a[1], text: "racing text",
+                content_sha256: "0".repeat(64), status: "draft",
+                trial_json: null, override_reason: null, created_at: a[7],
+              });
+            }
+            return bound.run();
+          },
+          first: (...x) => bound.first(...x),
+          all: (...x) => bound.all(...x),
+        };
+      },
+    };
+  };
+  return () => { targetDb.prepare = orig; };
+}
+const unrace1 = racePackageInsert(db, "wave3a-race-package");
+const unrace2 = racePackageInsert(db2, "wave3a-race-package");
+r = await call("/admin/packages", { body: { pkg_name: "wave3a-race-package", text: PKG_TEXT + "\nWave 3A M6 race package.\n" }, token: ADMIN });
+unrace1(); unrace2();
+check("M6: a package creation losing the version race retries at the fresh maximum",
+  r.status === 200 && r.body.version === 2 && r.body.pkg === "wave3a-race-package v2");
+check("M6: both the racing version and the retried version stand",
+  db._tables.packages.filter((p) => p.pkg === "wave3a-race-package").length === 2);
+
+// M6 (package status): the UPDATE is CAS-guarded on the status
+// read; a concurrent change landing first is a 409 and stands.
+r = await call("/admin/packages", { body: { pkg_name: "wave3a-cas-package", text: PKG_TEXT + "\nWave 3A M6 CAS package.\n" }, token: ADMIN });
+check("M6 CAS setup: package created", r.status === 200 && r.body.version === 1);
+function racePackageStatus(targetDb, pkgName) {
+  const orig = targetDb.prepare;
+  let done = false;
+  targetDb.prepare = (sql) => {
+    const stmt = orig(sql);
+    if (!/^UPDATE packages SET status/.test(sql)) return stmt;
+    return {
+      bind: (...a) => {
+        const bound = stmt.bind(...a);
+        return {
+          run: async () => {
+            if (!done) {
+              done = true;
+              const row = targetDb._tables.packages.find((p) => p.pkg === pkgName);
+              if (row) row.status = "closed";
+            }
+            return bound.run();
+          },
+          first: (...x) => bound.first(...x),
+          all: (...x) => bound.all(...x),
+        };
+      },
+    };
+  };
+  return () => { targetDb.prepare = orig; };
+}
+const uncas1 = racePackageStatus(db, "wave3a-cas-package");
+const uncas2 = racePackageStatus(db2, "wave3a-cas-package");
+r = await call("/admin/packages/" + encodeURIComponent("wave3a-cas-package v1") + "/status", { body: { status: "retired" }, token: ADMIN });
+uncas1(); uncas2();
+check("M6: a package status change racing a concurrent change is a 409",
+  r.status === 409);
+check("M6: the concurrent status stands (the stale transition did not overwrite it)",
+  db._tables.packages.find((p) => p.pkg === "wave3a-cas-package").status === "closed");
+r = await call("/admin/packages/" + encodeURIComponent("wave3a-cas-package v1") + "/status", { body: { status: "retired" }, token: ADMIN });
+check("M6: the same transition succeeds when retried against the new state",
+  r.status === 200 && r.body.status === "retired");
+
+// A7 (package list): job counts come from the grouped query
+// and match the per-status truth.
+const A7_TEXT = PKG_TEXT + "\nWave 3A A7 package.\n";
+const a7Hash = await openPkg("wave3a-a7-package", A7_TEXT);
+const a7Base = { ...jobBase, pkg: "wave3a-a7-package v1", pkg_content_sha256: a7Hash, transcript: LONG_A, transcript_sha256: LONG_A_SHA };
+r = await call("/jobs", { body: { ...a7Base, retrieval_code: "a7140001", audio_sha256: "a714".repeat(16), run_id: "run-A7a" } });
+const a7Job1 = r.body.job_id;
+r = await call("/jobs", { body: { ...a7Base, retrieval_code: "a7140002", audio_sha256: "a715".repeat(16), run_id: "run-A7b" } });
+check("A7 setup: two jobs created under the A7 package",
+  r.status === 200 && !!a7Job1 && !!r.body.job_id);
+await call("/grading/claim", { token: GRADING, body: { job_id: a7Job1 } });
+r = await call("/grading/result", {
+  token: GRADING,
+  body: { job_id: a7Job1, claimed_at: claimAt(a7Job1), completeness: 5, accuracy: 5, critique: "A7 grouped count grade." },
+});
+check("A7 setup: one of the two jobs graded", r.status === 200 && r.body.ok === true);
+r = await call("/admin/packages", { method: "GET", token: ADMIN });
+{
+  const meta = r.body.find((p) => p.pkg === "wave3a-a7-package v1");
+  check("A7: the package list counts jobs by status from the grouped query",
+    !!meta && meta.jobs.total === 2 && meta.jobs.ready === 1 && meta.jobs.queued === 1);
+}
+check("A7: handlePending selects no transcript column (lengths are computed in SQL)",
+  !/SELECT job_id, pkg, created_at, transcript,/.test(WORKER_SRC) &&
+  (WORKER_SRC.match(/LENGTH\(transcript\) AS transcript_length/g) || []).length === 2);
 
 // Unknown route
 r = await call("/nope", { method: "GET" });

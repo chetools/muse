@@ -26,6 +26,10 @@ For term <t> (e.g. 2027sp) the script:
   5. Smoke test: creates a throwaway package in the new database
      through the admin API, lists packages and checks the new package
      carries the new database's tag, then retires the package.
+     Skipped under --no-current: since Worker 2.8.0 the admin API
+     accepts package creation only against the current semester's
+     binding, so a smoke package cannot be created in a database
+     that has deliberately not been made current.
 
 Credentials: the Cloudflare API goes through the registered
 custom.cloudflare surrogate (as deploy.py); the admin token for the
@@ -33,6 +37,7 @@ smoke test is read from the prompt-package-builder skill config.
 Nothing secret is printed.
 """
 import json, re, sys, urllib.request, urllib.error, uuid
+from pathlib import Path
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_response_body
 
@@ -45,7 +50,10 @@ ADMIN_CONFIG = (
     "/home/hatch/workspace/custom-skills/"
     "local-prompt-package-builder/config.json"
 )
-SCHEMA_PATH = "/home/hatch/workspace/muse-repo-main/hw-signing-v2/worker/schema.sql"
+# schema.sql sits beside this script, wherever the tree is
+# checked out; a hardcoded absolute path broke on any other
+# checkout (and on this one once the tree moved).
+SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
 
 def call(method, path, payload=None, data=None, ctype=None):
@@ -231,6 +239,9 @@ def main():
 
     # 4. Registry: make the new semester current (primary database).
     primary_id = find_database(PRIMARY_DB_NAME)
+    if not primary_id:
+        raise SystemExit("primary database not found in the "
+                         f"database list: {PRIMARY_DB_NAME}")
     if "--no-current" in flags:
         print("current pointer left unchanged (--no-current)")
     else:
@@ -244,30 +255,46 @@ def main():
                  "ON CONFLICT(key) DO UPDATE SET value = excluded.value")
         print("registry current semester ->", term)
 
-    # 5. Smoke test through the admin API.
-    smoke_name = f"smoke-{term}"
-    st, data = worker_call("POST", "/admin/packages", token, {
-        "pkg_name": smoke_name,
-        "text": "Smoke-test package for semester setup. Not a real "
-                "assignment.",
-        "binding": binding,
-    })
-    if st not in (200, 201):
-        raise SystemExit(f"smoke package create failed ({st}): "
-                         f"{json.dumps(data)[:200]}")
-    st, data = worker_call("GET", "/admin/packages", token)
-    if st != 200:
-        raise SystemExit(f"smoke package list failed ({st})")
-    mine = [p for p in data if p.get("pkg", "").startswith(smoke_name)]
-    if not mine or mine[0].get("db") != binding:
-        raise SystemExit(f"smoke package not routed to {binding}: "
-                         f"{json.dumps(mine)[:200]}")
-    pkg_id = mine[0]["pkg"]
-    st, data = worker_call(
-        "POST", f"/admin/packages/{urllib.parse.quote(pkg_id)}/status",
-        token, {"status": "retired"})
-    print("smoke package created in the new database, listed with "
-          f"db={binding}, retire status call -> {st}")
+    # 5. Smoke test through the admin API. Skipped under
+    # --no-current: the Worker accepts package creation only
+    # against the current semester's binding, and step 4 has
+    # deliberately left the current pointer unchanged.
+    if "--no-current" in flags:
+        print("smoke test skipped (--no-current): package creation "
+              "is accepted only against the current semester's "
+              "binding")
+    else:
+        smoke_name = f"smoke-{term}"
+        st, data = worker_call("POST", "/admin/packages", token, {
+            "pkg_name": smoke_name,
+            # Unique per run: a re-run that reuses the identical
+            # text is refused as a duplicate (409) by the Worker's
+            # package-content dedup.
+            "text": "Smoke-test package for semester setup. Not a "
+                    f"real assignment. Run {uuid.uuid4().hex}.",
+            "binding": binding,
+        })
+        if st not in (200, 201):
+            raise SystemExit(f"smoke package create failed ({st}): "
+                             f"{json.dumps(data)[:200]}")
+        st, data = worker_call("GET", "/admin/packages", token)
+        if st != 200:
+            raise SystemExit(f"smoke package list failed ({st})")
+        mine = [p for p in data
+                if p.get("pkg", "").startswith(smoke_name)]
+        if not mine or mine[0].get("db") != binding:
+            raise SystemExit(f"smoke package not routed to {binding}: "
+                             f"{json.dumps(mine)[:200]}")
+        pkg_id = mine[0]["pkg"]
+        st, data = worker_call(
+            "POST",
+            f"/admin/packages/{urllib.parse.quote(pkg_id)}/status",
+            token, {"status": "retired"})
+        if st != 200:
+            raise SystemExit(f"smoke package retire failed ({st}): "
+                             f"{json.dumps(data)[:200]}")
+        print("smoke package created in the new database, listed "
+              f"with db={binding}, retired (status 200)")
     st, data = worker_call("GET", "/", None)
     print("worker root:", json.dumps(data))
     print("semester setup complete:", term)
