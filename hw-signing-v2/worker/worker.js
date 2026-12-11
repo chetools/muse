@@ -197,6 +197,28 @@
 // with the field absent and with "none", exactly as for
 // chromaprint_sha256, and a field present in the body is never
 // varied.
+// 2.15.0: grader liveness and queue depth (Section 6, A2 of
+// the 2026-12-10 audit). Grading runs on a local polling
+// machine, and until now a student could not distinguish a
+// grader working through a deadline backlog from a polling
+// machine asleep or stuck. (1) An authenticated
+// GET /grading/pending records a heartbeat — the
+// last_grader_poll_at key of db_meta in the database the poll
+// drains (each semester database has its own queue, so the
+// heartbeat is per-database) — throttled to at most one write
+// per 30 s: the current value is read first (a primary-key
+// lookup) and rewritten only when absent or at least 30 s old.
+// An unauthenticated probe records nothing, and a heartbeat
+// write failure is logged, never allowed to fail the pending
+// response. (2) GET / and POST /jobs/status carry queue_depth
+// (the database's queued-job count) and last_grader_seen_s
+// (whole seconds since the heartbeat, or null when no grader
+// has ever polled); a queued job's status also carries its
+// 1-based queue_position in the order /grading/pending drains
+// the queue — the whole database in created_at order, the
+// pending handler applying no per-package filter. Both counts
+// ride the jobs_status_created index, and no transcript or
+// job row is transferred to compute them.
 // 2.14.2: Wave 3A of the 2026-12-10 audit (M1–M6, and the
 // SQL-only portion of A7). (1) The three retrieval lookups by
 // code_lookup now carry their package as the index's leftmost
@@ -273,7 +295,7 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.14.2";
+const SERVICE_VERSION = "2.15.0";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
 // Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
@@ -917,11 +939,26 @@ async function handleRoot(env) {
   // 2.8.0: only the current semester database is used, and Web
   // Push (and its VAPID key) is removed, so no vapid_public_key is
   // advertised.
+  // 2.15.0: the queue/liveness pair of the current database
+  // (audit A2). The root answer predates any database access
+  // and must stay answerable when the database is not
+  // configured or not yet migrated, so a failure to read the
+  // pair degrades to an empty queue and a never-seen grader
+  // rather than failing the request.
+  let info = { queue_depth: 0, last_grader_seen_s: null };
+  const cur = await currentDb(env);
+  if (cur) {
+    try {
+      info = await queueInfo(cur.db);
+    } catch { /* keep the degraded pair above */ }
+  }
   return json({
     service: "hw-grading",
     version: SERVICE_VERSION,
     storage: "d1",
     databases: env.DB ? 1 : 0,
+    queue_depth: info.queue_depth,
+    last_grader_seen_s: info.last_grader_seen_s,
     // The page takes its proof-of-work difficulty from here:
     // since 2.10.0 the chain's per-chunk difficulty only (the
     // 2.9.0 token's difficulty and bucket are no longer served).
@@ -1808,6 +1845,104 @@ async function jobByRetrieval(db, body) {
   return json({ error: "invalid retrieval code" }, 403);
 }
 
+// ------------------------------------------------- grader liveness
+// (2.15.0, audit A2). The heartbeat lives in db_meta under this
+// key, in the database whose queue the grader drains; the value
+// is an ISO timestamp, like every other timestamp in the schema.
+const GRADER_POLL_KEY = "last_grader_poll_at";
+// A grader polls every 30 s; writing the heartbeat on every
+// poll would double the poll's write load for no gain in
+// resolution, so the write is throttled to one per 30 s.
+const GRADER_POLL_THROTTLE_MS = 30_000;
+
+// The stored heartbeat as epoch milliseconds, or null when no
+// grader has ever polled this database (or the stored value is
+// unreadable). db_meta may not exist on an un-migrated database;
+// like currentBinding, that reads as "never".
+async function graderPollMs(db) {
+  try {
+    const row = await db.prepare(
+      "SELECT value FROM db_meta WHERE key = ?",
+    )
+      .bind(GRADER_POLL_KEY)
+      .first();
+    if (row && typeof row.value === "string") {
+      const ms = Date.parse(row.value);
+      if (Number.isFinite(ms)) return ms;
+    }
+  } catch { /* no db_meta yet: never seen */ }
+  return null;
+}
+
+// Record a grader poll, throttled: the row is rewritten only
+// when it is absent (or unreadable) or at least
+// GRADER_POLL_THROTTLE_MS old. A failure is logged and
+// swallowed — the heartbeat must never fail the pending
+// response it rides on.
+async function recordGraderPoll(db) {
+  try {
+    const nowMs = Date.now();
+    const row = await db.prepare(
+      "SELECT value FROM db_meta WHERE key = ?",
+    )
+      .bind(GRADER_POLL_KEY)
+      .first();
+    const lastMs = row && typeof row.value === "string"
+      ? Date.parse(row.value)
+      : NaN;
+    if (Number.isFinite(lastMs) && nowMs - lastMs < GRADER_POLL_THROTTLE_MS) {
+      return;
+    }
+    const iso = new Date(nowMs).toISOString();
+    if (row) {
+      await db.prepare("UPDATE db_meta SET value = ? WHERE key = ?")
+        .bind(iso, GRADER_POLL_KEY)
+        .run();
+    } else {
+      await db.prepare("INSERT INTO db_meta (key, value) VALUES (?, ?)")
+        .bind(GRADER_POLL_KEY, iso)
+        .run();
+    }
+  } catch (err) {
+    console.error("grader heartbeat write failed:", err);
+  }
+}
+
+// The queue/liveness pair served by GET / and /jobs/status:
+// queue_depth counts the database's queued jobs (the
+// jobs_status_created index serves the count; no rows are
+// transferred), last_grader_seen_s is whole seconds since the
+// heartbeat, or null when no grader has ever polled.
+async function queueInfo(db) {
+  const depth = await db.prepare(
+    "SELECT COUNT(*) AS n FROM jobs WHERE status = ?",
+  )
+    .bind("queued")
+    .first();
+  const lastMs = await graderPollMs(db);
+  return {
+    queue_depth: depth ? depth.n : 0,
+    last_grader_seen_s: lastMs === null
+      ? null
+      : Math.max(0, Math.floor((Date.now() - lastMs) / 1000)),
+  };
+}
+
+// A queued job's 1-based position in the order the grader
+// reaches it. /grading/pending drains the whole database in
+// created_at order (its queries filter on status and age only,
+// never on the package), so the position is global to the
+// database: the queued jobs created earlier, plus one. The
+// count rides the same (status, created_at) index.
+async function queuePosition(db, row) {
+  const earlier = await db.prepare(
+    "SELECT COUNT(*) AS n FROM jobs WHERE status = ? AND created_at < ?",
+  )
+    .bind("queued", row.created_at)
+    .first();
+  return (earlier ? earlier.n : 0) + 1;
+}
+
 // How many jobs are ahead of this one in the grading queue, within
 // the job's own semester database (2.7.0; the /jobs/pending order
 // itself merges all semester databases): every job in that
@@ -1851,12 +1986,28 @@ async function handleJobStatus(request, env) {
   // The sweep above has already expired every job that is due, under
   // the ungraded cap or the graded expiry as its status requires, so
   // the stored status is the whole determination here.
+  // 2.15.0: every status answer carries the queue/liveness
+  // pair of the job's database (audit A2), so the student page
+  // can show the grader's state alongside the job's own.
+  const info = await queueInfo(db);
   if (row.status === "expired") {
-    return json({ status: "expired" });
+    return json({
+      status: "expired",
+      queue_depth: info.queue_depth,
+      last_grader_seen_s: info.last_grader_seen_s,
+    });
   }
-  const out = { status: row.status, expires_at: effectiveExpiresAt(row) };
+  const out = {
+    status: row.status,
+    expires_at: effectiveExpiresAt(row),
+    queue_depth: info.queue_depth,
+    last_grader_seen_s: info.last_grader_seen_s,
+  };
   if (row.status === "queued" || row.status === "claimed") {
     out.queue_ahead = await queueAhead(db, row);
+  }
+  if (row.status === "queued") {
+    out.queue_position = await queuePosition(db, row);
   }
   if (row.status === "ready" && row.result_json) {
     const bundle = JSON.parse(row.result_json);
@@ -1999,6 +2150,11 @@ async function handlePending(request, env) {
   // result and status handlers, which run at human pace.
   const cur = await currentDb(env);
   if (!cur) return json({ error: "database not configured" }, 500);
+  // 2.15.0: the grader heartbeat (audit A2). Reaching this line
+  // means the grading token checked out, so this poll is grader
+  // liveness; the write is throttled inside recordGraderPoll
+  // and can never fail this response.
+  await recordGraderPoll(cur.db);
   const ungradedCutoff = new Date(
     Date.parse(nowIso) - UNGRADED_TTL_MS,
   ).toISOString();

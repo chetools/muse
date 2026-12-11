@@ -63,6 +63,7 @@ import {
   validateJobPayload, buildJobPayload, generateRetrievalToken, loadJobEntries, addJobEntry, entryPollable, entryForSentSketch,
   removeJobEntry, saveJobEntries,
   collapseSameJobEntries, pkgBaseName, jobsRenderFingerprint, mergePolledEntries,
+  queueCueText, recoveryKeyEncode, recoveryKeyDecode, mergeRecoveryImport,
   requestYouTubeCheck, submitJob, fetchJobStatus, fetchWorkerInfo, fetchHomework,
   finalizeJob,
 } from './jobs.js';
@@ -183,6 +184,12 @@ const readyExtras = new Map();  // "pkg|code" -> {transcript, chromaprint,
 // fingerprint as base64, and the grader's injection flags, kept in
 // memory only, for the fingerprint-form ZIP
 const jobStates = new Map();    // "pkg|code" -> {status, queue_ahead} last seen
+let lastGraderSeenS;            // seconds since the grader last polled, as most
+                                // recently reported by the Worker (2.10.0, A2):
+                                // a number, null (the grader has never polled),
+                                // or undefined while no Worker answer has carried
+                                // the field (an older Worker). A queued row's
+                                // cue shows its grader part only for a number.
 const statusFailures = new Map(); // "pkg|code" -> consecutive failed status fetches
 const expandedJobs = new Set(); // "pkg|code" with the detail panel open (kept across refreshes)
 let highlightedJobKey = null;   // "pkg|code" of the job a near-duplicate refusal matched (2.9.4):
@@ -1538,6 +1545,11 @@ $('submitJobBtn').addEventListener('click', async () => {
   clearError();
   highlightedJobKey = null;
   $('submitJobBtn').disabled = true;
+  // A new attempt replaces the previous send's recovery-key
+  // offer (2.10.0): the button returns only when this send
+  // succeeds and stores its entry.
+  sentRecoveryKey = null;
+  $('copyRecoveryBtn').hidden = true;
   $('jobStatus').textContent = 'Preparing…';
   try {
     const transcript = canonical();
@@ -1739,6 +1751,15 @@ $('submitJobBtn').addEventListener('click', async () => {
       removal_selections: currentRemovalSelections(),
     });
     $('jobStatus').textContent = sentText;
+    // Offer the new job's recovery key beside the Send button
+    // (2.10.0, A1): the triple the entry was just stored under,
+    // under the name the job stands under.
+    const sentPkg = res.pkg || cfg.pkg;
+    sentRecoveryKey = recoveryKeyEncode({
+      worker: cfg.worker, pkg: sentPkg,
+      retrieval_code: payload.retrieval_code,
+    }, cfg.worker);
+    $('copyRecoveryBtn').hidden = !sentRecoveryKey;
     renderJobs();
   } catch (err) {
     showError('Sending for grading failed: ' + err.message, err, $('submitJobBtn'));
@@ -1749,6 +1770,76 @@ $('submitJobBtn').addEventListener('click', async () => {
   } finally {
     updateJobEnabled();
   }
+});
+
+// --- Recovery keys (2.10.0, A1) ---
+// The key for the send that just succeeded, offered by the
+// Copy recovery key button beside the Send button until the
+// next send attempt replaces it. A duplicate answer stores no
+// entry and the submitted code does not retrieve the existing
+// job, so no key is offered for one.
+let sentRecoveryKey = null;
+
+// Copy a recovery key with the page's clipboard idiom, and say
+// so on the button briefly. A clipboard refusal falls back to
+// a prompt holding the key, so it stays copyable by hand: the
+// key is the student's only way back to the job from another
+// browser, so a silent failure would not be enough.
+async function copyRecoveryKey(key, btn) {
+  if (!key) return;
+  let ok = false;
+  try { await navigator.clipboard.writeText(key); ok = true; } catch { /* prompt below */ }
+  if (!ok) {
+    window.prompt('Copy your recovery key:', key);
+    return;
+  }
+  if (btn) {
+    const label = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = label; }, 2000);
+  }
+}
+
+$('copyRecoveryBtn').addEventListener('click', () => {
+  copyRecoveryKey(sentRecoveryKey, $('copyRecoveryBtn'));
+});
+
+// Import a recovery key in the jobs panel: validate, refuse a
+// malformed key with a plain message, add the entry in the
+// send flow's shape (mergeRecoveryImport in jobs.js), never
+// duplicate a job already listed, and poll at once so the
+// imported job's state shows immediately. A key for a
+// different grading service is NOT refused: the jobs list is
+// browser-wide and already holds such entries (2.6.12) — its
+// row is listed and marked foreign, and the service's own
+// assignment link polls it there. The message says so, so the
+// student is not left wondering why the row does not update.
+$('recoveryImportBtn').addEventListener('click', () => {
+  const msg = $('recoveryImportMsg');
+  const decoded = recoveryKeyDecode($('recoveryKeyInput').value);
+  if (!decoded) {
+    msg.textContent =
+      'That does not read as a recovery key — copy the whole key and try again.';
+    return;
+  }
+  // The page's labels belong to the key only when it names the
+  // page's own package; another assignment's key imports
+  // unlabelled and its row falls back to the package name.
+  const labels = decoded.pkg === cfg.pkg
+    ? { course: cfg.course, asg: cfg.asg } : null;
+  const merged = mergeRecoveryImport(loadJobEntries(), decoded, labels);
+  if (!merged.added) {
+    msg.textContent = 'That job is already in your list below.';
+    return;
+  }
+  saveJobEntries(merged.entries);
+  $('recoveryKeyInput').value = '';
+  msg.textContent = decoded.worker === cfg.worker
+    ? 'Recovery key imported — its row is in your list below.'
+    : 'Recovery key imported. It belongs to a different grading ' +
+      'service, so its row is listed below but not checked from ' +
+      'this page — open that service’s assignment link to follow it.';
+  renderJobs();
 });
 
 // --- Retrieval: jobs list, grades reveal, ZIP download ---
@@ -1977,11 +2068,20 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
   else if (statusInfo.status === 'ready') statusText = 'ready';
   else if (statusInfo.status === 'claimed') statusText = 'being graded now';
   else if (statusInfo.status === 'queued') {
-    const ahead = statusInfo.queue_ahead;
-    statusText = typeof ahead === 'number'
-      ? (ahead === 0 ? 'waiting — next in the grading queue'
-        : 'waiting — ' + ahead + (ahead === 1 ? ' job' : ' jobs') + ' ahead')
-      : 'waiting';
+    // The liveness cue (2.10.0, A2): when the Worker reported
+    // the job's queue position, the row says where the job
+    // stands and whether the grader has been seen lately. An
+    // older Worker reports neither, the cue is null, and the
+    // queue_ahead wording below stands exactly as before.
+    const cue = queueCueText(statusInfo, lastGraderSeenS);
+    if (cue) statusText = cue;
+    else {
+      const ahead = statusInfo.queue_ahead;
+      statusText = typeof ahead === 'number'
+        ? (ahead === 0 ? 'waiting — next in the grading queue'
+          : 'waiting — ' + ahead + (ahead === 1 ? ' job' : ' jobs') + ' ahead')
+        : 'waiting';
+    }
   } else statusText = statusInfo.status;
   // One table row per job (2.6.16): Job | Grades | YouTube link |
   // Actions. No Practice/Final label: a job is a job, and a row
@@ -2170,6 +2270,19 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
   detailBtn.dataset.act = 'grades';
   detailBtn.textContent = expandedJobs.has(key) ? 'Hide details' : 'Show details';
   actions.append(detailBtn);
+  // The row's recovery key (2.10.0, A1): the same one-click
+  // copy the send confirmation offers, on every row — the key
+  // names the entry's own grading service (the page's, for an
+  // entry that names none), so a foreign row's key is still
+  // the right key for that service's page.
+  const copyKeyBtn = document.createElement('button');
+  copyKeyBtn.dataset.act = 'copykey';
+  copyKeyBtn.className = 'quiet';
+  copyKeyBtn.textContent = 'Copy recovery key';
+  copyKeyBtn.addEventListener('click', () => {
+    copyRecoveryKey(recoveryKeyEncode(entry, cfg.worker), copyKeyBtn);
+  });
+  actions.append(copyKeyBtn);
   if (bundle && pkgBaseName(entry.pkg) !== pkgBaseName(cfg.pkg)) {
     // Guard (2.6.2): the jobs list is browser-wide, but a submission
     // ZIP is built only from the link of the job's own assignment.
@@ -2370,9 +2483,19 @@ async function renderJobsOnce() {
             res.data.expires_at).catch(() => {});
         }
       }
+      // The liveness pair (2.10.0, A2; Worker 2.15.0): every
+      // answer from this page's Worker carries the database's
+      // grader heartbeat, so any entry's answer refreshes it.
+      // The field's presence is the test — a number or an
+      // explicit null both count as reported; an older Worker
+      // sends neither field and the last known value stands.
+      if (res.data && 'last_grader_seen_s' in res.data) {
+        lastGraderSeenS = res.data.last_grader_seen_s;
+      }
       jobStates.set(key, {
         status: res.status,
         queue_ahead: res.data ? res.data.queue_ahead : undefined,
+        queue_position: res.data ? res.data.queue_position : undefined,
       });
     }
     const bundle = readyBundles.get(key);
@@ -2425,6 +2548,7 @@ async function renderJobsOnce() {
   const renderedFp = jobsRenderFingerprint(survivors, {
     cfgPkg: cfg.pkg || '',
     highlightedKey: highlightedJobKey || '',
+    graderSeenS: lastGraderSeenS,
     states: jobStates, bundles: readyBundles, failures: statusFailures,
   });
   if (renderedFp === lastJobsFingerprint) {

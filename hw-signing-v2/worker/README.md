@@ -3,7 +3,7 @@
 The Cloudflare Worker for the HW Signing v2 flow (see
 `../SPEC.md`, Current state, in the canonical tree
 `~/workspace/hw-signing-simplify-2026-11-27/repo/hw-signing-v2/`).
-This README describes Worker 2.14.2. It holds prompt packages and
+This README describes Worker 2.15.0. It holds prompt packages and
 grading jobs in a D1 database. It does not replace the v1 signing
 Worker; v1 assignments keep using that Worker unchanged.
 
@@ -33,13 +33,13 @@ configuration fails closed (500), a wrong token gets 401.
 
 | Route | Auth | Purpose |
 |---|---|---|
-| `GET /` | — | `{service, version, storage:"d1"}` |
+| `GET /` | — | `{service, version, storage:"d1", queue_depth, last_grader_seen_s}` — the current database's queued-job count and the seconds since the grader last polled it (`null` when no grader has ever polled), 2.15.0 |
 | `POST /youtube-check` | — | `{url}` → parse the video ID (watch / youtu.be / shorts / live / embed), ask YouTube oEmbed server-side, return `{video_id, status, title, checked_at}`; status is `ok` or `private_or_missing`; no token is returned (2.8.0); the oEmbed title is returned to the caller so the student can recognise the video — nothing about the link is stored |
 | `POST /package/homework` | — (the link's content hash binds the request) | `{pkg, pkg_content_sha256}` → `{pkg, homework, content_sha256}`: only the package text's Homework description section, for the student page's header (2.12.0). The link's named version is verified by hash as at job creation, and the answering package is the newest open version of that name (2.13.0), whose label and content hash the response carries; the lecture portions and grading basis are never returned. A package with no Homework description section is refused (422), and a name with no open version is refused (409) |
 | `POST /jobs` | retrieval data | create a grading job → `{job_id, created_at, expires_at, pkg}`; `pkg` is the version the job is graded under (the newest open version of the name its link hash verifies against, 2.13.0). `kind`, `youtube_*` and `push_subscription` fields are not read; a body carrying them is accepted and they are ignored. A duplicate (same package, recording, transcript hash and transcription run identifier, 2.9.0) returns `{duplicate:true, job_id, created_at, expires_at, pkg, status}` — status only, no result bundle |
-| `POST /jobs/status` | retrieval code only | `{status, expires_at}` (`expires_at` is the current governing expiry: creation + 7 days while ungraded, graded_at + 180 days once graded); while queued/claimed also `queue_ahead` (jobs ahead in the global grading queue); when `ready` the signed result bundle; every wrong code returns the identical 403 |
+| `POST /jobs/status` | retrieval code only | `{status, expires_at}` (`expires_at` is the current governing expiry: creation + 7 days while ungraded, graded_at + 180 days once graded); while queued/claimed also `queue_ahead` (jobs ahead in the global grading queue); every answer also carries `queue_depth` and `last_grader_seen_s` (2.15.0, as on `GET /`), and a queued job's answer carries its 1-based `queue_position` in the database-wide `created_at` order the grader drains; when `ready` the signed result bundle; every wrong code returns the identical 403 |
 | `POST /jobs/finalize` | retrieval code only | turn the job into the final submission job: marks the job final (the one-final-per-recording rule was eliminated in 2.9.0; finalize refuses nothing across jobs). No video is bound: a graded job's bundle is held in the no-video form (`youtube_video_sha256` `"none"`, the form a link-less job is signed in at grading), and a bundle bound under an earlier version is brought to that form and re-signed. `youtube_*` fields sent by older pages are accepted and ignored; requests without them work identically. Finalizing a job that is already final succeeds idempotently with its current receipt |
-| `GET /grading/pending` | GRADING_TOKEN | queued jobs (incl. expired claims) in the current semester database: job id, package, creation time, transcript length (no `kind`, 2.8.0) |
+| `GET /grading/pending` | GRADING_TOKEN | queued jobs (incl. expired claims) in the current semester database: job id, package, creation time, transcript length (no `kind`, 2.8.0). An authenticated poll also records the grader heartbeat (`last_grader_poll_at` in that database's `db_meta`, rewritten at most once per 30 s), 2.15.0 |
 | `POST /grading/claim` | GRADING_TOKEN | claim one job for 15 min; returns the transcript, fingerprints, versions and the full package text (no `kind`, 2.8.0) |
 | `POST /grading/result` | GRADING_TOKEN | post grades + critique for a claimed job; the body must name the claim instance (`claimed_at`, issued at claim time) — a result naming no `claimed_at` is rejected (2.8.0); signs the result and stores it |
 | `POST /verify-grade` | — | recompute a grade receipt from the result bundle → `{valid}` |

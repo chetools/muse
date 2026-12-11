@@ -55,6 +55,8 @@ import {
   collapseSameJobEntries, entryForSentSketch,
   generateRetrievalToken, RECOVERY_TOKEN_LENGTH, entryPollable,
   pkgBaseName, jobsRenderFingerprint, mergePolledEntries,
+  humanizeAgoSeconds, queueCueText, GRADER_FRESH_S,
+  recoveryKeyEncode, recoveryKeyDecode, mergeRecoveryImport, RECOVERY_KEY_PREFIX,
 } from '../js/jobs.js';
 import { encodeRawFingerprint, decodeRawFingerprint } from '../js/fingerprint.js';
 import {
@@ -547,7 +549,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.14');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.10.0');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -706,8 +708,17 @@ await test('wiring: the page generates the job token internally; the student nev
     'no manual code entry remains');
   assert.ok(!index.includes('Retrieving on a different browser'),
     'the different-browser retrieval section is gone');
-  assert.ok(!index.includes('recovery'),
-    'the page never mentions a recovery code');
+  // 2.10.0 (A1) supersedes the blanket form of this rule for
+  // the recovery KEY: the page again offers recovery — a copy
+  // button at the send and on each row, and an import control
+  // in the jobs panel — but what travels is an opaque token,
+  // and the retrieval CODE itself is still never displayed or
+  // entered: the assertions above (no code display, no manual
+  // entry, no different-browser section) stand unchanged.
+  assert.ok(index.includes('id="copyRecoveryBtn"') &&
+    index.includes('id="recoveryImportBtn"') &&
+    !index.includes('recovery code'),
+    'recovery on the page is the 2.10.0 key, never the code itself');
   assert.ok(!main.includes("$('retrievalCode')"),
     'no page code reads a code input');
   assert.ok(!index.includes('id="retrievalCode"'),
@@ -1258,8 +1269,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.14');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.14');
+  assert.equal(VERSION, '2.10.0');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.10.0');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -2320,8 +2331,8 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.14');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.14');
+  assert.equal(VERSION, '2.10.0');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.10.0');
 });
 
 await test('homework: fetchHomework returns the homework text with the answering pkg and hash, and posts pkg + hash', async () => {
@@ -4062,6 +4073,256 @@ await test('wiring (2.9.14): media error paths close what they open; the demux t
   assert.ok(ctxBlock.includes('try {') && ctxBlock.includes('} finally {') &&
     ctxBlock.includes('await ctx.close();'),
     'the standalone transcriber closes its audio context in a finally');
+});
+
+/* ---------------- 2.10.0: Section 6 of the 2026-12-10 audit (A1, A2) ---------------- */
+
+await test('grader cue (2.10.0): durations humanise as seconds, then minutes, then hours', () => {
+  assert.equal(humanizeAgoSeconds(0), '0 s');
+  assert.equal(humanizeAgoSeconds(15), '15 s');
+  assert.equal(humanizeAgoSeconds(59), '59 s');
+  assert.equal(humanizeAgoSeconds(60), '1 min');
+  assert.equal(humanizeAgoSeconds(900), '15 min');
+  assert.equal(humanizeAgoSeconds(3599), '59 min');
+  assert.equal(humanizeAgoSeconds(3600), '1 h');
+  assert.equal(humanizeAgoSeconds(7380), '2 h');
+  assert.equal(humanizeAgoSeconds(15.9), '15 s', 'fractional seconds floor');
+  assert.equal(humanizeAgoSeconds(-5), '0 s', 'a negative age reads as now');
+});
+
+await test('grader cue (2.10.0): position and a fresh grader read as queued and active', () => {
+  assert.equal(queueCueText({ queue_position: 3 }, 15),
+    'Queued (#3 in line) · grader active 15 s ago');
+  assert.equal(queueCueText({ queue_position: 1 }, 0),
+    'Queued (#1 in line) · grader active 0 s ago');
+  // The freshness boundary: at the limit the grader still
+  // reads active; one second past it, offline.
+  assert.equal(queueCueText({ queue_position: 2 }, GRADER_FRESH_S),
+    'Queued (#2 in line) · grader active 2 min ago');
+  assert.equal(queueCueText({ queue_position: 2 }, GRADER_FRESH_S + 1),
+    'Queued (#2 in line) · Grader offline for 2 min — your take is saved');
+});
+
+await test('grader cue (2.10.0): a stale grader reads offline, with the take reassured safe', () => {
+  assert.equal(queueCueText({ queue_position: 3 }, 900),
+    'Queued (#3 in line) · Grader offline for 15 min — your take is saved');
+  assert.equal(queueCueText({ queue_position: 5 }, 7200),
+    'Queued (#5 in line) · Grader offline for 2 h — your take is saved');
+});
+
+await test('grader cue (2.10.0): unknown liveness omits the grader part; no position, no cue', () => {
+  // null: the Worker reports the grader has never polled.
+  assert.equal(queueCueText({ queue_position: 3 }, null), 'Queued (#3 in line)');
+  // undefined: an older Worker serves no liveness field at all.
+  assert.equal(queueCueText({ queue_position: 3 }, undefined), 'Queued (#3 in line)');
+  assert.equal(queueCueText({ queue_position: 3 }, NaN), 'Queued (#3 in line)',
+    'a non-finite liveness value is not dressed up as knowledge');
+  // Without a position there is nothing to build a cue from:
+  // the row keeps its queue_ahead wording (the older-Worker
+  // shape), however fresh the grader is.
+  assert.equal(queueCueText({}, 15), null);
+  assert.equal(queueCueText({ queue_ahead: 2 }, 15), null);
+  assert.equal(queueCueText({ queue_position: 0 }, 15), null,
+    'positions are 1-based');
+  assert.equal(queueCueText(null, 15), null);
+});
+
+await test('grader cue (2.10.0): the render fingerprint carries the cue text, not the raw seconds', () => {
+  const entry = {
+    pkg: 'hw1 v1', retrieval_code: 'CODE1', course: 'CHE', asg: 'HW1',
+    youtube_link: '', finalised: false,
+  };
+  const view = (graderSeenS, pos) => ({
+    cfgPkg: 'hw1 v1', highlightedKey: '', graderSeenS,
+    states: new Map([['hw1 v1|CODE1', { status: 'queued', queue_ahead: 2, queue_position: pos }]]),
+    bundles: new Map(), failures: new Map(),
+  });
+  const fresh15 = jobsRenderFingerprint([entry], view(15, 3));
+  assert.notEqual(fresh15, jobsRenderFingerprint([entry], view(25, 3)),
+    'the wording ticks while the grader is fresh (15 s → 25 s): the poll re-renders');
+  assert.equal(fresh15, jobsRenderFingerprint([entry], view(15, 3)),
+    'the same cue text fingerprints the same');
+  assert.notEqual(fresh15, jobsRenderFingerprint([entry], view(15, 2)),
+    'a moved position re-renders');
+  // 61 s and 65 s both humanise to "1 min": the displayed words
+  // are unchanged, so the poll rebuilds nothing.
+  assert.equal(jobsRenderFingerprint([entry], view(61, 3)),
+    jobsRenderFingerprint([entry], view(65, 3)),
+    'a raw change inside one humanised wording rebuilds nothing');
+  // Never-seen and unreported liveness omit the grader part
+  // identically.
+  assert.equal(jobsRenderFingerprint([entry], view(null, 3)),
+    jobsRenderFingerprint([entry], view(undefined, 3)),
+    'null and absent liveness fingerprint the same cue');
+  assert.notEqual(jobsRenderFingerprint([entry], view(null, 3)), fresh15,
+    'the grader part is part of the fingerprint when present');
+});
+
+await test('recovery key (2.10.0): encode/decode round-trips, unicode and spaces intact', () => {
+  const entry = {
+    worker: 'https://hw-grading.carloscomail.workers.dev',
+    pkg: 'hw1 v2', retrieval_code: 'AbC123xYz98765432100wxyz',
+  };
+  const key = recoveryKeyEncode(entry);
+  assert.ok(key.startsWith(RECOVERY_KEY_PREFIX), 'the key carries the BT1. prefix');
+  assert.ok(!key.includes('='), 'the key is padding-free base64url');
+  assert.deepEqual(recoveryKeyDecode(key), entry, 'the triple round-trips');
+  // A trailing-slash Worker address normalises to the same key.
+  assert.equal(recoveryKeyEncode({ ...entry, worker: entry.worker + '/' }), key,
+    'the Worker address is normalised on encode');
+  // Unicode and spaces in the package name survive (the JSON is
+  // carried as UTF-8, not Latin-1).
+  const uni = { worker: entry.worker, pkg: 'Übung 3 — café v2', retrieval_code: 'code-ü-123' };
+  assert.deepEqual(recoveryKeyDecode(recoveryKeyEncode(uni)), uni,
+    'unicode in the package name and code round-trips');
+  // A pasted key tolerates surrounding whitespace.
+  assert.deepEqual(recoveryKeyDecode('  ' + key + '\n'), entry,
+    'surrounding whitespace from a paste is trimmed');
+  // The entry's own Worker wins over the page fallback; the
+  // fallback stands in for an entry that names none.
+  assert.equal(recoveryKeyEncode({ pkg: 'p', retrieval_code: 'c' },
+    'https://other.example.workers.dev'),
+    recoveryKeyEncode({ worker: 'https://other.example.workers.dev', pkg: 'p', retrieval_code: 'c' }),
+    'the fallback Worker is used when the entry names none');
+});
+
+await test('recovery key (2.10.0): every malformation class decodes to null, never a throw', () => {
+  const good = { worker: 'https://w.example.workers.dev', pkg: 'hw1 v1', retrieval_code: 'code1234' };
+  const body = (obj) => RECOVERY_KEY_PREFIX + Buffer.from(
+    typeof obj === 'string' ? obj : JSON.stringify(obj), 'utf8').toString('base64url');
+  assert.equal(recoveryKeyDecode(''), null);
+  assert.equal(recoveryKeyDecode(null), null);
+  assert.equal(recoveryKeyDecode(42), null);
+  assert.equal(recoveryKeyDecode({}), null);
+  assert.equal(recoveryKeyDecode(RECOVERY_KEY_PREFIX), null, 'prefix alone');
+  assert.equal(recoveryKeyDecode('BT0.' + body(good).slice(4)), null, 'wrong prefix');
+  assert.equal(recoveryKeyDecode(body(good).slice(4)), null, 'no prefix at all');
+  assert.equal(recoveryKeyDecode(RECOVERY_KEY_PREFIX + 'a b!c'), null,
+    'characters outside the base64url alphabet');
+  assert.equal(recoveryKeyDecode(RECOVERY_KEY_PREFIX + 'AAAAA'), null,
+    'an impossible base64 length');
+  assert.equal(recoveryKeyDecode(body('this is not json')), null, 'non-JSON content');
+  assert.equal(recoveryKeyDecode(body('[1,2,3]')), null, 'a JSON array is not a key');
+  assert.equal(recoveryKeyDecode(body('"just a string"')), null, 'a JSON string is not a key');
+  assert.equal(recoveryKeyDecode(body({ pkg: 'p', retrieval_code: 'c' })), null,
+    'missing worker');
+  assert.equal(recoveryKeyDecode(body({ worker: good.worker, retrieval_code: 'c' })), null,
+    'missing pkg');
+  assert.equal(recoveryKeyDecode(body({ worker: good.worker, pkg: 'p' })), null,
+    'missing retrieval_code');
+  assert.equal(recoveryKeyDecode(body({ ...good, pkg: '' })), null, 'empty pkg');
+  assert.equal(recoveryKeyDecode(body({ ...good, retrieval_code: '' })), null, 'empty code');
+  assert.equal(recoveryKeyDecode(body({ ...good, worker: '' })), null, 'empty worker');
+  assert.equal(recoveryKeyDecode(body({ ...good, worker: 'not a url' })), null,
+    'a worker that is not a URL');
+  assert.equal(recoveryKeyDecode(body({ ...good, worker: 'http://w.example.workers.dev' })), null,
+    'a plain-http worker off loopback is not a usable service address');
+  assert.equal(recoveryKeyDecode(body({ ...good, worker: 'https://user:pw@w.example.workers.dev' })), null,
+    'a worker carrying credentials is refused');
+  assert.equal(recoveryKeyDecode(body({ ...good, pkg: 42 })), null,
+    'a non-string field is refused');
+  // A short pre-2.4.1 code still decodes: the creation rule is
+  // not re-applied on the way back in.
+  assert.deepEqual(recoveryKeyDecode(body({ ...good, retrieval_code: 'abc' })),
+    { ...good, retrieval_code: 'abc' }, 'a legacy short code restores');
+});
+
+await test('recovery key (2.10.0): encode refuses an unusable triple instead of minting a dead key', () => {
+  assert.equal(recoveryKeyEncode(null), null);
+  assert.equal(recoveryKeyEncode({ pkg: 'p', retrieval_code: 'c' }), null,
+    'no worker anywhere');
+  assert.equal(recoveryKeyEncode({ worker: 'https://w.example.workers.dev', pkg: '', retrieval_code: 'c' }), null);
+  assert.equal(recoveryKeyEncode({ worker: 'https://w.example.workers.dev', pkg: 'p', retrieval_code: '' }), null);
+  assert.equal(recoveryKeyEncode({ worker: 'not a url', pkg: 'p', retrieval_code: 'c' }), null);
+});
+
+await test('recovery import (2.10.0): a new key files an entry in the send flow’s shape', () => {
+  const decoded = {
+    worker: 'https://hw-grading.carloscomail.workers.dev',
+    pkg: 'hw1 v2', retrieval_code: 'CODE-NEW',
+  };
+  const before = [{ pkg: 'other v1', retrieval_code: 'CODE-OLD', worker: decoded.worker }];
+  const merged = mergeRecoveryImport(before, decoded,
+    { course: 'CHE 3025', asg: 'HW1' });
+  assert.equal(merged.added, true);
+  assert.equal(merged.entries.length, 2);
+  assert.equal(merged.entries[0], before[0], 'the stored entries stand as they were');
+  assert.deepEqual(merged.entry, {
+    worker: decoded.worker, pkg: 'hw1 v2', course: 'CHE 3025', asg: 'HW1',
+    retrieval_code: 'CODE-NEW', job_id: '', finalised: false,
+    youtube_link: '', youtube_title: '', youtube_checked_at: '',
+    created_at: '', expires_at: '',
+  }, 'the imported entry matches the shape addJobEntry stores at a send');
+  assert.equal(before.length, 1, 'the input list is not mutated');
+  // Without labels (another assignment's key), the label fields
+  // stand empty and the row falls back to the package name.
+  const bare = mergeRecoveryImport([], decoded, null);
+  assert.equal(bare.entry.course, '', 'no labels are invented for another assignment');
+  assert.equal(bare.entry.asg, '');
+});
+
+await test('recovery import (2.10.0): a listed job is never duplicated', () => {
+  const stored = [{
+    worker: 'https://hw-grading.carloscomail.workers.dev',
+    pkg: 'hw1 v2', retrieval_code: 'CODE1', finalised: true,
+    youtube_link: 'https://youtu.be/x',
+  }];
+  const merged = mergeRecoveryImport(stored, {
+    worker: stored[0].worker, pkg: 'hw1 v2', retrieval_code: 'CODE1',
+  }, { course: 'CHE', asg: 'HW1' });
+  assert.equal(merged.added, false, 'same pkg + retrieval_code is a duplicate');
+  assert.equal(merged.entries, stored, 'the stored list is returned unchanged');
+  assert.equal(merged.entry, stored[0], 'the existing entry is named');
+  assert.equal(merged.entry.finalised, true,
+    'the stored entry keeps its own state; the import overwrites nothing');
+  // The same code under a different package is a different job.
+  const other = mergeRecoveryImport(stored, {
+    worker: stored[0].worker, pkg: 'hw2 v1', retrieval_code: 'CODE1',
+  }, null);
+  assert.equal(other.added, true, 'the dedupe key is pkg + code, not the code alone');
+});
+
+await test('wiring (2.10.0): cue, copy buttons, import control and the immediate poll', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // A2: the row builds its queued text from the cue, the poll
+  // captures position and liveness, and the fingerprint sees
+  // the grader value the cue is built from.
+  assert.ok(main.includes('const cue = queueCueText(statusInfo, lastGraderSeenS);'),
+    'the queued row renders the liveness cue');
+  assert.ok(main.includes('queue_position: res.data ? res.data.queue_position : undefined'),
+    'the poll keeps the reported queue position with the job state');
+  assert.ok(main.includes("if (res.data && 'last_grader_seen_s' in res.data)"),
+    'the poll adopts a reported liveness value — and only a reported one');
+  assert.ok(main.includes('graderSeenS: lastGraderSeenS'),
+    'the render fingerprint is computed with the liveness value');
+  // A1: the send offers the key, each row offers it, and the
+  // panel imports it.
+  assert.ok(main.includes('sentRecoveryKey = recoveryKeyEncode({'),
+    'a successful send prepares its recovery key');
+  assert.ok(main.includes("$('copyRecoveryBtn').hidden = !sentRecoveryKey;"),
+    'the send’s copy button appears only when a key stands ready');
+  assert.ok(main.includes("copyKeyBtn.dataset.act = 'copykey'") &&
+    main.includes('recoveryKeyEncode(entry, cfg.worker)'),
+    'each job row carries its own copy-key action');
+  assert.ok(main.includes('navigator.clipboard.writeText(key)'),
+    'copying uses the page’s clipboard idiom');
+  assert.ok(index.includes('id="copyRecoveryBtn"') &&
+    index.includes('>Copy recovery key</button>'),
+    'the send row carries the copy button');
+  assert.ok(index.includes('id="recoveryKeyInput"') &&
+    index.includes('id="recoveryImportBtn"') &&
+    index.includes('>Import recovery key</button>'),
+    'the jobs panel carries the import control');
+  const imp = main.slice(main.indexOf("$('recoveryImportBtn').addEventListener"));
+  assert.ok(imp.includes('recoveryKeyDecode($(\'recoveryKeyInput\').value)'),
+    'the import validates the pasted key');
+  assert.ok(imp.includes('mergeRecoveryImport(loadJobEntries(), decoded, labels)'),
+    'the import merges onto the stored entries');
+  assert.ok(imp.includes('saveJobEntries(merged.entries);'),
+    'an accepted import is persisted');
+  assert.ok(imp.includes('renderJobs();'),
+    'an accepted import polls at once, not at the next tick');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');

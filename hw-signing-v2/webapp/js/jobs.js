@@ -432,6 +432,53 @@ export function pkgBaseName(pkg) {
   return String(pkg || '').replace(/\s+v\d+$/, '');
 }
 
+/* ---------------- the queued row's liveness cue (2.10.0, A2) ----
+ * Worker 2.15.0 serves, at the top level of every /jobs/status
+ * answer, the database's queue_depth and last_grader_seen_s
+ * (whole seconds since the grader last polled /grading/pending,
+ * or null when no grader has ever polled it), and a queued
+ * job's answer also carries its 1-based queue_position. The
+ * queued row's status text is built from those fields by
+ * queueCueText, so a waiting student can tell a grader working
+ * through a backlog from a grading machine asleep or stuck:
+ *   "Queued (#3 in line) · grader active 15 s ago"
+ *   "Queued (#3 in line) · Grader offline for 15 min — your take is saved"
+ * The grader part is present only when the Worker reported a
+ * liveness value: null (never seen) and an absent field (an
+ * older Worker) both omit it rather than guess, and without a
+ * position there is no cue at all — the caller then keeps its
+ * queue_ahead wording, so an older Worker changes nothing on
+ * the row. A grader seen within GRADER_FRESH_S reads as active;
+ * past it, the row says the grader is offline and reassures
+ * the student that the take itself is safely held. Pure.
+ */
+export const GRADER_FRESH_S = 120;
+
+// A duration in the cue's units: bare seconds under a minute,
+// whole minutes under an hour, whole hours past it.
+export function humanizeAgoSeconds(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  if (s < 60) return s + ' s';
+  if (s < 3600) return Math.floor(s / 60) + ' min';
+  return Math.floor(s / 3600) + ' h';
+}
+
+export function queueCueText(job, graderSeenS) {
+  const pos = job ? job.queue_position : undefined;
+  if (!Number.isInteger(pos) || pos < 1) return null;
+  let text = 'Queued (#' + pos + ' in line)';
+  if (typeof graderSeenS === 'number' && Number.isFinite(graderSeenS) &&
+      graderSeenS >= 0) {
+    if (graderSeenS <= GRADER_FRESH_S) {
+      text += ' · grader active ' + humanizeAgoSeconds(graderSeenS) + ' ago';
+    } else {
+      text += ' · Grader offline for ' + humanizeAgoSeconds(graderSeenS) +
+        ' — your take is saved';
+    }
+  }
+  return text;
+}
+
 /* ---------------- the jobs table render fingerprint (2.9.13) ----------------
  * The fingerprint of what the jobs table renders for these
  * entries: the page's current package (an adoption under
@@ -445,7 +492,18 @@ export function pkgBaseName(pkg) {
  * critique and receipt. Draft text typed in a row is excluded:
  * the input handler paints those changes in place. `view` carries
  * the page's render state as Maps keyed by "pkg|code" (states,
- * bundles, failures). Pure.
+ * bundles, failures).
+ * 2.10.0 (A2): a queued entry's segment also carries its
+ * liveness cue text (queueCueText over the entry's state and
+ * the view's graderSeenS), so the poll rebuilds exactly when
+ * the words on the row would change — and only then. The cue
+ * TEXT is fingerprinted, never the raw seconds: the wording
+ * ticks each poll while the grader is fresh ("15 s" → "20 s"),
+ * once a minute once it reads in minutes, and a raw value that
+ * humanises to the same words (61 s and 65 s both read
+ * "1 min") rebuilds nothing. Without the cue in the
+ * fingerprint the row would sit at a stale "15 s ago" until
+ * some other field happened to change. Pure.
  */
 export function jobsRenderFingerprint(survivors, view) {
   const v = view || {};
@@ -462,6 +520,7 @@ export function jobsRenderFingerprint(survivors, view) {
       key, entry.course || '', entry.asg || '',
       entry.youtube_link || '', entry.finalised ? '1' : '0',
       st ? st.status : '', st && st.queue_ahead != null ? st.queue_ahead : '',
+      st && st.status === 'queued' ? (queueCueText(st, v.graderSeenS) || '') : '',
       (failures.get(key) || 0) >= 3 ? 'unreachable' : '',
       b ? [b.completeness, b.accuracy, b.critique || '', b.receipt || ''].join('/') : '',
     ].join('|');
@@ -515,6 +574,126 @@ export function mergePolledEntries(freshEntries, survivors, poll) {
     out.push(merged);
   }
   return out;
+}
+
+/* ---------------- recovery keys (2.10.0, A1) ----------------
+ * A recovery key is a compact, self-contained token a student
+ * copies at send time (or later, from the job's row) and
+ * imports on another browser or computer to restore the job's
+ * row there:
+ *   BT1.<base64url of the UTF-8 JSON {worker, pkg, retrieval_code}>
+ * It carries no name, no Canvas identity and nothing else: the
+ * retrieval code is the only credential a job has ever had, and
+ * the key is exactly the triple a status poll needs. The Worker
+ * address is normalised on encode and on decode
+ * (normaliseWorkerBase), so a key names the service exactly as
+ * the page's own configuration does.
+ * Decoding is strict and total: any malformation — a missing
+ * or wrong prefix, a character outside the base64url alphabet,
+ * content that is not UTF-8 JSON, a JSON value that is not an
+ * object, a missing or empty field, or a Worker address that
+ * is not a usable grading-service address — returns null,
+ * never a throw and never a partial result. Surrounding
+ * whitespace from a paste is trimmed. A code is required only
+ * to be a non-empty string: codes created before 2.4.1 may be
+ * shorter than the creation rule (see RETRIEVAL_CODE_RE), and
+ * a recovery key must restore those jobs too.
+ */
+export const RECOVERY_KEY_PREFIX = 'BT1.';
+
+function base64UrlEncodeText(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function base64UrlDecodeText(body) {
+  const b64 = body.replaceAll('-', '+').replaceAll('_', '/');
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+// Encode the key for an entry (or any {worker, pkg,
+// retrieval_code} triple). The entry's own Worker address wins;
+// fallbackWorker — the page's configured service — stands in
+// for an entry that names none (entries stored before 2.6.12
+// carry no worker field; on the production page, the only
+// place such entries live, the page's service is theirs).
+// Returns null when any part is missing or unusable.
+export function recoveryKeyEncode(entry, fallbackWorker) {
+  if (!entry) return null;
+  const worker = normaliseWorkerBase(entry.worker || fallbackWorker || '');
+  if (!worker || typeof entry.pkg !== 'string' || !entry.pkg ||
+      typeof entry.retrieval_code !== 'string' || !entry.retrieval_code) {
+    return null;
+  }
+  return RECOVERY_KEY_PREFIX + base64UrlEncodeText(JSON.stringify({
+    worker, pkg: entry.pkg, retrieval_code: entry.retrieval_code,
+  }));
+}
+
+export function recoveryKeyDecode(text) {
+  if (typeof text !== 'string') return null;
+  const t = text.trim();
+  if (!t.startsWith(RECOVERY_KEY_PREFIX)) return null;
+  const body = t.slice(RECOVERY_KEY_PREFIX.length);
+  if (!/^[A-Za-z0-9_-]+$/.test(body)) return null;
+  let parsed;
+  try { parsed = JSON.parse(base64UrlDecodeText(body)); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+  const worker = normaliseWorkerBase(
+    typeof parsed.worker === 'string' ? parsed.worker : '');
+  if (!worker || typeof parsed.pkg !== 'string' || !parsed.pkg ||
+      typeof parsed.retrieval_code !== 'string' || !parsed.retrieval_code) {
+    return null;
+  }
+  return { worker, pkg: parsed.pkg, retrieval_code: parsed.retrieval_code };
+}
+
+/* Merging an imported recovery key into the stored entries:
+ * the imported entry is built in the shape the send flow
+ * writes (addJobEntry's entry in main.js) — its Worker
+ * address, package and code from the key, the page's course
+ * and assignment labels when the caller supplies them (the
+ * caller supplies them only for the page's own package: a key
+ * for another assignment of the same service imports with no
+ * labels, and its row falls back to the package name), and
+ * empty for everything only a local submission or a later
+ * poll can know (the poll fills expires_at from the Worker's
+ * answer, as it does for any entry). An entry with the same
+ * pkg and retrieval_code already stored is a duplicate: the
+ * list is returned unchanged and the existing entry is named,
+ * so the caller can say the job is already there. `labels` is
+ * { course, asg } or null. Pure: inputs are not mutated.
+ */
+export function mergeRecoveryImport(entries, decoded, labels) {
+  const list = entries || [];
+  const existing = list.find((e) => e && e.pkg === decoded.pkg &&
+    e.retrieval_code === decoded.retrieval_code);
+  if (existing) return { added: false, entries: list, entry: existing };
+  const entry = {
+    worker: decoded.worker,
+    pkg: decoded.pkg,
+    course: (labels && labels.course) || '',
+    asg: (labels && labels.asg) || '',
+    retrieval_code: decoded.retrieval_code,
+    job_id: '',
+    finalised: false,
+    youtube_link: '',
+    youtube_title: '',
+    youtube_checked_at: '',
+    created_at: '',
+    expires_at: '',
+  };
+  return { added: true, entries: [...list, entry], entry };
 }
 
 /* ---------------- Worker calls (fetch injectable) ---------------- */
@@ -622,7 +801,12 @@ export async function submitJob(workerBase, payload, fetchFn) {
 // carries the grader's injection_flags at the top level for a
 // ready job; the page copies them into the submission package
 // (see package.js), which is how the teacher's audit app receives
-// them — the audit app does not scan for them itself.
+// them — the audit app does not scan for them itself. Since
+// Worker 2.15.0 the body also carries, at the top level, the
+// database's queue_depth and last_grader_seen_s on every answer
+// and a queued job's queue_position (see the liveness cue
+// above); they reach the caller through data unchanged, and an
+// older Worker sends none of them.
 export async function fetchJobStatus(workerBase, creds, fetchFn) {
   const { status, ok, data } = await postJson(workerBase, '/jobs/status', {
     pkg: creds.pkg,
