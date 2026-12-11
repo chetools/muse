@@ -231,6 +231,13 @@
 // retained in this version and is removed only once the live
 // schedule has been confirmed; until then both paths prune,
 // and pruneStores() is idempotent, so an overlap is harmless.
+// 2.16.1: that confirmation is in hand — after the 2.16.0
+// deploy, apply_cron_2160.py read the live schedule back as
+// exactly ["0 * * * *"] — so the isolate-local stopgap is
+// removed: its definition, its hourly gate state, and its
+// call from job creation are gone, and housekeeping pruning
+// runs only from the Cron Trigger's scheduled() handler.
+// pruneStores() itself is unchanged.
 // 2.14.2: Wave 3A of the 2026-12-10 audit (M1–M6, and the
 // SQL-only portion of A7). (1) The three retrieval lookups by
 // code_lookup now carry their package as the index's leftmost
@@ -307,7 +314,7 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.16.0";
+const SERVICE_VERSION = "2.16.1";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
 // Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
@@ -867,8 +874,9 @@ async function sweep(db, nowIso) {
 // spent record's only reader is the creation-time replay check,
 // which an unpruned old row answers identically, and the
 // ceiling reads only today's row — so they now run in this
-// separate pass, gated to at most once an hour and triggered
-// from job creation (see maybePruneStores), over the
+// separate pass, invoked hourly by the Cron Trigger's
+// scheduled() handler (2.16.0; until 2.16.1 a gated stopgap
+// also triggered it from job creation), over the
 // spent_tokens_created_at and job_creation_counts_day indexes.
 // The job-expiry UPDATEs stay in sweep(): the status a poll
 // reports depends on them, and each is covered by the 2.8.1
@@ -901,19 +909,6 @@ async function pruneStores(db, nowIso) {
   } catch { /* table not present yet (pre-migration database) */ }
 }
 
-// The pruning gate: an isolate-local timestamp, so the pass
-// runs at most once an hour per isolate however often jobs are
-// created, and never on the status poll's path. A fresh
-// isolate prunes on its first creation, so a deployment that
-// restarts often still prunes regularly.
-let lastPruneMs = 0;
-const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
-async function maybePruneStores(db, nowIso) {
-  const nowMs = Date.now();
-  if (nowMs - lastPruneMs < PRUNE_INTERVAL_MS) return;
-  lastPruneMs = nowMs;
-  await pruneStores(db, nowIso);
-}
 
 async function jobCounts(db, pkgFull) {
   const { results } = await db.prepare(
@@ -1449,9 +1444,6 @@ async function handleJobCreate(request, env) {
   if (!cur) return json({ error: "database not configured" }, 500);
   const db = cur.db;
   await sweep(db, nowIso);
-  // Housekeeping pruning rides creation, hourly at most
-  // (2.14.2, audit M2) — never the status poll.
-  await maybePruneStores(db, nowIso);
   const resolved = await resolvePackageByHash(
     env,
     parsed.name,

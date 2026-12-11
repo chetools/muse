@@ -1389,7 +1389,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.16.0", r.status === 200 && r.body.version === "2.16.0");
+check("health: version is 2.16.1", r.status === 200 && r.body.version === "2.16.1");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
@@ -2964,9 +2964,11 @@ check("M2: ancient spent/ceiling rows survive the poll (pruning is off the poll 
   const sweepStart = WORKER_SRC.indexOf("async function sweep(db, nowIso)");
   const sweepBody = WORKER_SRC.slice(
     sweepStart, WORKER_SRC.indexOf("\nasync function ", sweepStart + 1));
-  check("M2: the pruning DELETEs live in pruneStores, reached hourly from job creation — sweep() itself holds none",
+  check("M2: the pruning DELETEs live in pruneStores, reached hourly by the Cron Trigger's scheduled() handler — sweep() itself holds none",
     /async function pruneStores\(db, nowIso\)/.test(WORKER_SRC) &&
-    /await maybePruneStores\(db, nowIso\)/.test(WORKER_SRC) &&
+    /await pruneStores\(cur\.db, new Date\(\)\.toISOString\(\)\)/.test(WORKER_SRC) &&
+    !/async function maybePruneStores/.test(WORKER_SRC) &&
+    !/await maybePruneStores\(/.test(WORKER_SRC) &&
     !/DELETE FROM (spent_tokens|job_creation_counts)/.test(sweepBody));
 }
 
@@ -3320,6 +3322,10 @@ check("A2: the rewritten heartbeat reads as just seen",
   check("2.16.0: wrangler.toml records the hourly cron trigger",
     /\[triggers\]\s*\n\s*crons\s*=\s*\[\s*"0 \* \* \* \*"\s*\]/.test(
       readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8")));
+  check("2.16.1: the maybePruneStores stopgap is gone — no definition, no call, no gate state",
+    !/async function maybePruneStores/.test(WORKER_SRC) &&
+    !/await maybePruneStores\(/.test(WORKER_SRC) &&
+    !/lastPruneMs|PRUNE_INTERVAL_MS/.test(WORKER_SRC));
 }
 
 // Unknown route
