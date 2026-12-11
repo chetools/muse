@@ -157,6 +157,28 @@ export function setCachedChunk(chunks, index, item) {
   return out;
 }
 
+// The cached chunks that stand before window `resumeFromWindow`
+// (2.9.13). Chunks are written to the record as their window
+// produces them, but windows_done advances only when a window
+// completes, so an interruption mid-window leaves that window's
+// chunks in the record ahead of the resume point. A resume
+// re-transcribes the window, and without this trim the record —
+// and the page's chunk list, and the chain built over it — ends
+// up holding the window's chunks twice. A chunk belongs to the
+// window its start falls in: chunks starting at or after
+// resumeFrom * windowS are the interrupted window's (and any
+// later window's) and are dropped; everything earlier is the
+// settled prefix. Returns { kept, dropped }; the input array is
+// not mutated. Pure.
+export function trimChunksFromWindow(cachedChunks, resumeFromWindow, windowS) {
+  const list = Array.isArray(cachedChunks) ? cachedChunks : [];
+  const cutoff = (resumeFromWindow || 0) * windowS;
+  if (!(cutoff > 0)) return { kept: list, dropped: 0 };
+  const kept = list.filter((c) =>
+    !(c && typeof c.start_s === 'number' && c.start_s >= cutoff));
+  return { kept, dropped: list.length - kept.length };
+}
+
 export function fromCachedChunk(cached) {
   return {
     start: cached.start_s,

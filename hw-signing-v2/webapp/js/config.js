@@ -31,12 +31,35 @@
 // submission package prints the bundle's signed
 // injection_flags_sha256 line, and a YouTube link is emitted as
 // a link only when its scheme is http: or https:.
+// Webapp 2.9.13, Wave 2C of the same audit (H6–H13): the
+// cross-assignment ZIP guard compares package base names and a
+// send stores the Worker's resolved versioned package name, so
+// a job graded under an earlier version of the same assignment
+// keeps its ZIP button after a version upgrade; adopting a
+// newer version in loadHomework re-renders the jobs table, and
+// the package name is part of the table's render fingerprint;
+// the 5-second poll saves by merging its deltas onto a fresh
+// read of the stored entries, so a submission, link edit,
+// finalise or removal made during a poll is never wiped; a
+// recording generation counter stops an in-flight transcription
+// when the student chooses, restores or deletes a recording,
+// and the Transcribe button's state is recomputed after a run
+// instead of blanket-enabled; the picker counts and the
+// selective scrub run on the document-resolved chunks, the same
+// texts the highlight renders and the full scrub sends; a
+// mid-window resume first trims the interrupted window's cached
+// chunks (persisted, with the chain rebuilt over the trimmed
+// prefix), so no chunk stands twice; a chain already building
+// when the Worker's served difficulty arrives restarts at that
+// difficulty; and the service-worker tombstone deletes only
+// this app's legacy 'hw-signing-v2' caches, never a sibling
+// app's on the shared origin.
 
-// The one webapp version string (2.9.12). js/package.js derives
+// The one webapp version string (2.9.13). js/package.js derives
 // its package version from this constant; model and glossary
 // version strings live in package.js and are unchanged (they are
 // cache keys).
-export const VERSION = '2.9.12';
+export const VERSION = '2.9.13';
 
 // Google Chrome only (2.9.10), the same gate as the ClickRec /
 // ClickCut recording and editing app: a non-Chrome browser stops
