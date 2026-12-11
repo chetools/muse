@@ -101,7 +101,7 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
   `corrections.js` glossary bundle, vendored parakeet.js 1.4.4 and
   ONNX Runtime Web 1.24.1). Reused, never edited.
 - `js/config.js` — the one webapp version constant
-  (`export const VERSION = '2.9.13'`; `js/package.js` derives its
+  (`export const VERSION = '2.9.14'`; `js/package.js` derives its
   package version string from it), the Chrome gate's pure
   detection function (`isGoogleChrome`, 2.9.10), and the configuration link:
   parse `w`, `pkg`, `ph`, `course`, `asg`; teacher setup mode
