@@ -88,14 +88,14 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 
 <div class="panel" id="panel-app">
 <h2 id="app-model">Synthesis loop and purification balance model</h2>
-<p>All rates are mass flow rates (kg/h). Part 1, synthesis loop balance: the inputs are the fresh synthesis gas feed rate, the purge rate withdrawn from the separator vapour, and the circulation rate (the separator vapour returned to the converter inlet); the crude methanol rate is the closing product of the loop balance, and the outputs are the converter feed rate, the separator vapour rate, the recycle ratio (circulation divided by fresh feed, dimensionless) and the methanol formation per pass (crude methanol divided by converter feed, in mass per cent). Part 2, purification balance: the inputs are the light ends rate removed in the topping column T-401 and the aqueous bottoms rate of the refining column T-402, both model-level splits of the crude methanol; the refined methanol rate is the closing product; the purification balance closes to the crude methanol feed exactly. The model definitions are stated in full in the Balance model section of the Theory panel. The default circulation rate of 350,000 kg/h is a prescribed model input; the diagram's recycle stream is 260,000 kg/h, and the difference between the two bases is stated in that section. On load, the precomputed default run is displayed; a live run replaces the displayed values.</p>
+<p>All rates are mass flow rates (kg/h). Part 1, synthesis loop balance: the inputs are the fresh synthesis gas feed rate, the purge rate withdrawn from the separator vapour, and the circulation rate (the separator vapour returned to the converter inlet); the crude methanol rate is the closing product of the loop balance, and the outputs are the converter feed rate, the separator vapour rate, the recycle ratio (circulation divided by fresh feed, dimensionless) and the methanol formation per pass (crude methanol divided by converter feed, in mass per cent). Part 2, purification balance: the inputs are the light ends rate removed in the topping column T-401 and the aqueous bottoms rate of the refining column T-402, both model-level splits of the crude methanol; the refined methanol rate is the closing product; the purification balance closes to the crude methanol feed exactly. The model definitions are stated in full in the Balance model section of the Theory panel. On load, the precomputed default run is displayed; a live run replaces the displayed values.</p>
 <div class="grid">
 <div>
 <label for="in-fresh">Fresh synthesis gas feed rate (kg/h)</label><input id="in-fresh" type="number" step="any" value="90000">
 <label for="in-purge">Purge rate (kg/h)</label><input id="in-purge" type="number" step="any" value="16000">
-<label for="in-recycle">Circulation (recycle) rate (kg/h)</label><input id="in-recycle" type="number" step="any" value="350000">
-<label for="in-le">Light ends rate, topping column T-401 (kg/h)</label><input id="in-le" type="number" step="any" value="2000">
-<label for="in-aq">Aqueous bottoms rate, refining column T-402 (kg/h)</label><input id="in-aq" type="number" step="any" value="7000">
+<label for="in-recycle">Circulation (recycle) rate (kg/h)</label><input id="in-recycle" type="number" step="any" value="260000">
+<label for="in-le">Light ends rate, topping column T-401 (kg/h)</label><input id="in-le" type="number" step="any" value="4000">
+<label for="in-aq">Aqueous bottoms rate, refining column T-402 (kg/h)</label><input id="in-aq" type="number" step="any" value="5000">
 <button id="btn-run" disabled>Run model</button>
 <div id="runbar"><div></div></div>
 <p id="stale-note">Inputs differ from the displayed run. Press Run model to recompute.</p>
@@ -114,10 +114,10 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 
 <div class="panel active" id="panel-process">
 <h2 id="process-pfd">Process flow diagram</h2>
-<p>The diagram covers feed compression and combined reforming, heat recovery and condensate separation, carbon dioxide addition, synthesis gas compression and synthesis loop, and two-column purification, on the design basis of 38,000 kg/h of natural gas, 30,000 kg/h of steam, 22,000 kg/h of oxygen and 12,000 kg/h of carbon dioxide. Stream values on the drawing are sample design values.</p>
+<p>The diagram covers feed compression and combined reforming, heat recovery and condensate separation, carbon dioxide addition, synthesis gas compression and synthesis loop, and two-column purification, on the design basis of 38,000 kg/h of natural gas, 85,000 kg/h of steam, 22,000 kg/h of oxygen and 12,000 kg/h of carbon dioxide. Stream values on the drawing are sample design values.</p>
 <figure>
 <div class="diagram diagram-main">@@PFD_SVG@@</div>
-<figcaption>Fig. 1 | Process flow diagram of the combined-reforming plant. Read the sheet from left to right: trace the gas from the natural gas feed through Section A (reforming), Section B (compression and the synthesis loop) and Section C (purification) to the refined methanol product, and locate each item of the equipment index on the sheet before reading the subunit sections below, which follow the same order.</figcaption>
+<figcaption>Fig. 1 | Process flow diagram of the combined-reforming methanol plant (65,000&#8239;kg/h refined methanol design basis), arranged from left to right across Section A (reforming), Section B (compression and synthesis loop), and Section C (two-column purification). Stream flow rates, temperatures, and pressures are sample design values.</figcaption>
 </figure>
 <h2 id="process-equipment-index">Equipment index</h2>
 @@EQUIPMENT_INDEX@@
@@ -159,8 +159,8 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 <div>
 @@LISTINGS_HTML@@
 <h2 id="code-notebooks">Notebooks</h2>
-<p>Pre-run read-only WASM walkthrough page (instant results, read-only code): <a href="@@WASM_LINK@@">@@WASM_LINK@@</a></p>
-<p>Editable notebook (MoLab): the MoLab notebook is editable; run all cells once after opening.</p>
+<p>Pre-run read-only WebAssembly (WASM) walkthrough page (instant results, read-only code): <a href="@@WASM_LINK@@">@@WASM_LINK@@</a></p>
+<p>Editable notebook (MoLab, marimo's hosted cloud runner): the MoLab notebook is editable; run all cells once after opening.</p>
 <p>MoLab link: <a href="@@MOLAB_LINK@@">@@MOLAB_LINK@@</a></p>
 <p>Notebook file download: <a href="@@NOTEBOOK_FILE@@">@@NOTEBOOK_FILE@@</a></p>
 </div>
@@ -238,7 +238,7 @@ document.querySelectorAll(".toc a").forEach(function(a){
     var id = a.getAttribute("href").slice(1);
     var pre = id.split("-")[0];
     if(["process","theory","economics","safety","references"].indexOf(pre) >= 0){ showPanel(pre, false); }
-    if(id.indexOf("code-") === 0){ showPanel("code", false); showSub(id === "code-walkthrough-sec" ? "walkthrough" : "listings"); }
+    if(id.indexOf("code-") === 0){ showPanel("code", false); showSub(id.indexOf("code-walkthrough") === 0 ? "walkthrough" : "listings"); }
   });
 });
 var spy = new IntersectionObserver(function(entries){
@@ -255,7 +255,7 @@ function route(){
   if(PANELS.indexOf(h) >= 0){ showPanel(h, false); return; }
   var pre = h.split("-")[0];
   if(["process","theory","economics","safety","references"].indexOf(pre) >= 0){ showPanel(pre, false); }
-  else if(h.indexOf("code-") === 0){ showPanel("code", false); showSub(h === "code-walkthrough-sec" ? "walkthrough" : "listings"); }
+  else if(h.indexOf("code-") === 0){ showPanel("code", false); showSub(h.indexOf("code-walkthrough") === 0 ? "walkthrough" : "listings"); }
   else if(h.indexOf("app-") === 0){ showPanel("app", false); }
   var el = document.getElementById(h);
   if(el){ el.scrollIntoView(); }
