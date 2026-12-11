@@ -44,7 +44,7 @@ import {
   isMp4FamilyFile, tier2BlockReason, webCodecsCodecString,
   decoderSpecificInfo, planesToChannels, demuxMp4Audio, decodeMp4WithWebCodecs,
 } from '../js/media-mp4.js';
-import { cacheKey, cacheHit, resetStaleRecord, toCachedChunk, fromCachedChunk, recordingFirstWords, mintRunId, liveSketches, setCachedChunk, sketchesForWorker, extendSketchExpiryForJob } from '../js/cachekey.js';
+import { cacheKey, cacheHit, resetStaleRecord, toCachedChunk, fromCachedChunk, recordingFirstWords, mintRunId, liveSketches, setCachedChunk, sketchesForWorker, extendSketchExpiryForJob, trimChunksFromWindow } from '../js/cachekey.js';
 import { crc32, crc32Async, buildZipBytes, buildZipBytesAsync, ZIP_DOS_DATE, ZIP_DOS_TIME, submissionZipName } from '../js/zip.js';
 import {
   RETRIEVAL_CODE_RE, parseYouTubeVideoId, canonicalWatchUrl,
@@ -54,6 +54,7 @@ import {
   bundleChromaprintSha, verifyFingerprintContents,
   collapseSameJobEntries, entryForSentSketch,
   generateRetrievalToken, RECOVERY_TOKEN_LENGTH, entryPollable,
+  pkgBaseName, jobsRenderFingerprint, mergePolledEntries,
 } from '../js/jobs.js';
 import { encodeRawFingerprint, decodeRawFingerprint } from '../js/fingerprint.js';
 import {
@@ -546,7 +547,7 @@ await test('package v2: build/parse round-trip recovers every signed field', () 
   assert.equal(v['Job'], 'job-2026-0001');
   assert.equal(v['Prompt package'], 'hw3 v2');
   assert.equal(v['Prompt package content SHA-256'], SHA_C);
-  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.12');
+  assert.equal(v['Webapp version'], 'hw-signing-webapp 2.9.13');
   assert.equal(v['Model version'], VERSIONS.model);
   assert.equal(v['Glossary version'], VERSIONS.glossary);
   assert.equal(v['YouTube link'], 'https://www.youtube.com/watch?v=abc123XYZ_-');
@@ -1257,8 +1258,8 @@ await test('wiring: no separate download button for the extracted audio', () => 
 });
 
 await test('wiring: page and worker carry the v2 version strings', () => {
-  assert.equal(VERSION, '2.9.12');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.12');
+  assert.equal(VERSION, '2.9.13');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.13');
   const pkg = readFileSync(new URL('../js/package.js', import.meta.url), 'utf8');
   assert.ok(pkg.includes("'hw-signing-webapp ' + VERSION"),
     'package.js derives its webapp version from the one VERSION constant');
@@ -1893,7 +1894,13 @@ await test('fresh computer: a retrieved job builds the fingerprint ZIP from the 
 
 await test('wiring: cross-assignment guard on the row Generate ZIP button (2.6.2, 2.6.16)', () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  assert.ok(main.includes("if (bundle && entry.pkg !== cfg.pkg)"),
+  // The comparison is on package base names since 2.9.13 (H6):
+  // the 2.6.2 assertion named the exact-name form, which is the
+  // comparison the audit found locking graded earlier-version
+  // jobs out of their ZIP after a version upgrade. The guard's
+  // substance — another assignment's job gets no button here —
+  // is unchanged.
+  assert.ok(main.includes("if (bundle && pkgBaseName(entry.pkg) !== pkgBaseName(cfg.pkg))"),
     'a job of another assignment gets no Generate ZIP button on this page');
   assert.ok(main.includes('open its assignment\u2019s link in Canvas'),
     'the guarded row says where its ZIP is built');
@@ -2296,10 +2303,16 @@ await test('wiring: Generate ZIP is one click — check, finalise, re-fetch, pac
 
 await test('wiring: the poll compares rendered states before rebuilding (2.7.0)', () => {
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  assert.ok(main.includes('function jobsRenderFingerprint(survivors)'),
+  // The fingerprint computation moved to jobs.js as a pure
+  // function at 2.9.13 (it also gained the page's package name);
+  // main.js supplies its render state at the call.
+  const jobs = readFileSync(new URL('../js/jobs.js', import.meta.url), 'utf8');
+  assert.ok(jobs.includes('export function jobsRenderFingerprint(survivors, view)'),
     'a per-entry status/grades fingerprint is computed for rendering');
-  assert.ok(main.includes("b.completeness, b.accuracy, b.critique || '', b.receipt || ''"),
+  assert.ok(jobs.includes("b.completeness, b.accuracy, b.critique || '', b.receipt || ''"),
     'the fingerprint covers the rendered grades and critique');
+  assert.ok(main.includes('const renderedFp = jobsRenderFingerprint(survivors, {'),
+    'the poll computes the fingerprint from its render state');
   assert.ok(main.includes('if (renderedFp === lastJobsFingerprint)'),
     'matching states skip the table rebuild, so there is no focus churn');
 });
@@ -2307,8 +2320,8 @@ await test('wiring: the poll compares rendered states before rebuilding (2.7.0)'
 /* ---------------- 2.8.0/2.9.0: run id, sketch, picker, chain, ZIP source ---------------- */
 
 await test('version: webapp is 2.9.5', () => {
-  assert.equal(VERSION, '2.9.12');
-  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.12');
+  assert.equal(VERSION, '2.9.13');
+  assert.equal(VERSIONS.webapp, 'hw-signing-webapp 2.9.13');
 });
 
 await test('homework: fetchHomework returns the homework text with the answering pkg and hash, and posts pkg + hash', async () => {
@@ -2672,7 +2685,11 @@ await test('wiring (2.9.4): refusal names and highlights the matched job', () =>
   assert.ok(main.includes("highlightedJobKey = jobKey(entry.pkg, entry.retrieval_code)"),
     'the matched job is marked for highlighting');
   assert.ok(main.includes("' jobmatch'"), 'job rows render the highlight class');
-  assert.ok(main.includes("const hl = highlightedJobKey || '';"),
+  // The fingerprint computation moved to jobs.js at 2.9.13; the
+  // highlight still rides in it, passed from the page's state.
+  const jobsSrc = readFileSync(new URL('../js/jobs.js', import.meta.url), 'utf8');
+  assert.ok(jobsSrc.includes("const hl = v.highlightedKey || '';") &&
+    main.includes("highlightedKey: highlightedJobKey || ''"),
     'the render fingerprint includes the highlight, so the poll rebuild skip cannot suppress it');
   assert.ok(main.includes("retrieval_code: res.duplicate ? '' : payload.retrieval_code"),
     'a duplicate response stores no retrieval code with the sketch');
@@ -3582,6 +3599,233 @@ await test('corrections (2.9.7): the document pass leaves an unresolvable slash 
   // settled.
   const plain = [{ start: 0, raw: 'a', corrected: 'Nothing uncertain here.' }];
   assert.equal(resolveDocumentChunks(plain), plain);
+});
+
+/* ---------------- 2.9.13: Wave 2C of the 2026-12-10 audit (H6–H13) ---------------- */
+
+await test('pkg base name (2.9.13): the version suffix is stripped, nothing else is', () => {
+  assert.equal(pkgBaseName('hw1 v2'), 'hw1');
+  assert.equal(pkgBaseName('Demo v3'), 'Demo');
+  assert.equal(pkgBaseName('Demo v1'), 'Demo');
+  assert.equal(pkgBaseName('hw1 v12'), 'hw1');
+  assert.equal(pkgBaseName('hw1'), 'hw1');
+  assert.equal(pkgBaseName('Vectors v2 lab'), 'Vectors v2 lab',
+    'a version in the middle of the name is not a suffix');
+  assert.equal(pkgBaseName('hw1 v2x'), 'hw1 v2x',
+    'only a trailing v<digits> is a version suffix');
+  assert.equal(pkgBaseName(''), '');
+  assert.equal(pkgBaseName(null), '');
+  assert.equal(pkgBaseName(undefined), '');
+  // The H6 comparison: two versions of one assignment share a
+  // base; two assignments never do.
+  assert.equal(pkgBaseName('Demo v3'), pkgBaseName('Demo v1'));
+  assert.notEqual(pkgBaseName('Demo v3'), pkgBaseName('Other v3'));
+});
+
+await test('jobs fingerprint (2.9.13): the page package is part of what the table renders', () => {
+  const entry = {
+    pkg: 'hw1 v1', retrieval_code: 'CODE1', course: 'CHE', asg: 'HW1',
+    youtube_link: '', finalised: false,
+  };
+  const view = (cfgPkg) => ({
+    cfgPkg, highlightedKey: '',
+    states: new Map([['hw1 v1|CODE1', { status: 'ready', queue_ahead: undefined }]]),
+    bundles: new Map(), failures: new Map(),
+  });
+  const a = jobsRenderFingerprint([entry], view('hw1 v1'));
+  assert.equal(a, jobsRenderFingerprint([entry], view('hw1 v1')),
+    'the same render state fingerprints the same');
+  assert.notEqual(a, jobsRenderFingerprint([entry], view('hw1 v2')),
+    'adopting a newer version changes the fingerprint, so the poll re-renders');
+  const graded = new Map([['hw1 v1|CODE1',
+    { completeness: 5, accuracy: 4, critique: 'Good.', receipt: 'r'.repeat(43) }]]);
+  assert.notEqual(a, jobsRenderFingerprint([entry],
+    { ...view('hw1 v1'), bundles: graded }),
+    'a bundle landing changes the fingerprint');
+});
+
+await test('poll merge (2.9.13): a submission that lands during the poll survives the save', () => {
+  const fresh = [
+    { pkg: 'hw1 v1', retrieval_code: 'AAA', youtube_link: '', finalised: false, expires_at: 'e1' },
+    { pkg: 'hw1 v1', retrieval_code: 'NEW', youtube_link: '', finalised: false, expires_at: 'e9' },
+  ];
+  const survivors = [
+    { pkg: 'hw1 v1', retrieval_code: 'AAA', youtube_link: '', finalised: false, expires_at: 'e2', job_id: 'job-a' },
+  ];
+  const merged = mergePolledEntries(fresh, survivors, {
+    polledKeys: new Set(['hw1 v1|AAA']), expiredKeys: new Set(),
+  });
+  assert.deepEqual(merged.map((e) => e.retrieval_code), ['AAA', 'NEW'],
+    'the mid-poll submission is kept, in stored order');
+  assert.equal(merged[0].expires_at, 'e2', 'the poll’s corrected expiry is applied');
+  assert.equal(merged[0].job_id, 'job-a', 'the job_id the poll filled in is applied');
+  assert.equal(merged[1].expires_at, 'e9', 'the new entry is untouched');
+});
+
+await test('poll merge (2.9.13): link edits and finalises during the poll win over the polled copy', () => {
+  const fresh = [
+    { pkg: 'hw1 v1', retrieval_code: 'AAA', youtube_link: 'https://youtu.be/x', finalised: true, expires_at: 'e1', job_id: 'job-a' },
+  ];
+  const survivors = [
+    { pkg: 'hw1 v1', retrieval_code: 'AAA', youtube_link: '', finalised: false, expires_at: 'e2', job_id: 'job-a' },
+  ];
+  const merged = mergePolledEntries(fresh, survivors, {
+    polledKeys: new Set(['hw1 v1|AAA']), expiredKeys: new Set(),
+  });
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].youtube_link, 'https://youtu.be/x',
+    'the link typed during the poll is not wiped');
+  assert.equal(merged[0].finalised, true,
+    'a finalise during the poll is not un-finalised');
+  assert.equal(merged[0].expires_at, 'e2', 'the Worker-side expiry delta still applies');
+});
+
+await test('poll merge (2.9.13): expired and collapsed entries drop, removals stay removed', () => {
+  const fresh = [
+    { pkg: 'hw1 v1', retrieval_code: 'OLD', youtube_link: '', finalised: false },
+    { pkg: 'hw1 v1', retrieval_code: 'DUP', youtube_link: '', finalised: false },
+    { pkg: 'hw1 v1', retrieval_code: 'AAA', youtube_link: '', finalised: false },
+  ];
+  // GONE was in the poll's survivors but was removed from storage
+  // while the poll ran: it is not in the fresh list, so it is not
+  // written back.
+  const survivors = [
+    { pkg: 'hw1 v1', retrieval_code: 'AAA', youtube_link: '', finalised: false },
+    { pkg: 'hw1 v1', retrieval_code: 'GONE', youtube_link: '', finalised: false },
+  ];
+  const merged = mergePolledEntries(fresh, survivors, {
+    polledKeys: new Set(['hw1 v1|OLD', 'hw1 v1|DUP', 'hw1 v1|AAA', 'hw1 v1|GONE']),
+    expiredKeys: new Set(['hw1 v1|OLD']),
+  });
+  assert.deepEqual(merged.map((e) => e.retrieval_code), ['AAA'],
+    'expired dropped, collapsed duplicate dropped, removed entry not resurrected');
+});
+
+await test('resume trim (2.9.13): the interrupted window’s cached chunks are dropped, the prefix stands', () => {
+  const cached = [
+    { start_s: 0, end_s: 9, raw: 'a', corrected: 'a' },
+    { start_s: 25, end_s: 34, raw: 'b', corrected: 'b' },
+    { start_s: 49.9, end_s: 52, raw: 'c', corrected: 'c' },
+    { start_s: 50, end_s: 59, raw: 'd', corrected: 'd' },
+    { start_s: 61, end_s: 70, raw: 'e', corrected: 'e' },
+  ];
+  // Windows 0 and 1 are done (windows_done = 2, 25 s windows):
+  // the resume re-runs window 2, which starts at 50 s.
+  const trim = trimChunksFromWindow(cached, 2, 25);
+  assert.deepEqual(trim.kept.map((c) => c.corrected), ['a', 'b', 'c'],
+    'chunks starting before 50 s are the settled prefix');
+  assert.equal(trim.dropped, 2,
+    'the chunk at exactly 50 s belongs to the re-run window and drops with the later one');
+  assert.equal(cached.length, 5, 'the input array is not mutated');
+  assert.equal(trimChunksFromWindow(cached, 0, 25).dropped, 0,
+    'a fresh run trims nothing');
+  assert.equal(trimChunksFromWindow(null, 2, 25).dropped, 0);
+});
+
+await test('resolved scrub (2.9.13): picker counts and the selective scrub use the settled forms', () => {
+  const chunks = [
+    { start: 0, raw: 'Use the viral equation of state for the mixture.', corrected: 'Use the viral/virial equation/virial coefficient equation of state for the mixture.' },
+    { start: 25, raw: 'For a real gas the compressibility factor departs from one and PVT data show it.', corrected: 'For a real gas the compressibility factor departs from one and PVT data show it.' },
+  ];
+  const w = 'virial equation';
+  // On the unresolved chunks the selective scrub mangles the
+  // standing slash form and leaks it into the sent text — the
+  // H10 defect, kept here as the contrast.
+  const unresolved = scrubChunksSelective(chunks, w, new Set([0]))[0];
+  assert.ok(unresolved.text.includes('viral//virial coefficient'),
+    'pre-fix behaviour: the unresolved selective scrub leaks the slash form');
+  // On the resolved chunks (what pickerEntries and scrubbed now
+  // feed it), the selective scrub agrees exactly with the full
+  // scrub that produces the sent transcript.
+  const resolved = resolveDocumentChunks(chunks);
+  const apps = entryAppearances(resolved, w);
+  assert.equal(apps.length, 1, 'the picker counts the settled appearance');
+  assert.ok(apps[0].phrase.includes('Use the virial equation of state'),
+    'the picker shows the settled form, as the highlight renders it');
+  const selective = scrubChunksSelective(resolved, w, new Set([0]))[0];
+  const sent = scrubChunks(chunks, [w])[0];
+  assert.equal(selective.text, sent.text,
+    'selective removal and the sent transcript agree');
+  assert.ok(!selective.text.includes('/'), 'no slash form leaks');
+});
+
+await test('wiring (2.9.13): H6/H7 — base-name guard, resolved-name stores, adoption re-render', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('pkgBaseName(entry.pkg) !== pkgBaseName(cfg.pkg)'),
+    'the cross-assignment guard compares base names');
+  assert.ok(main.includes('pkgBaseName(entry.pkg) === pkgBaseName(cfg.pkg)'),
+    'the in-row ZIP button follows the same base-name rule');
+  assert.ok(!main.includes('entry.pkg !== cfg.pkg') && !main.includes('entry.pkg === cfg.pkg'),
+    'no exact-name package comparison remains');
+  assert.equal(main.split('pkg: res.pkg || cfg.pkg').length - 1, 2,
+    'the sketch and the job entry both store the resolved versioned name');
+  const hw = main.slice(main.indexOf('async function loadHomework()'),
+    main.indexOf("if (chromeOk) loadHomework();"));
+  assert.ok(hw.includes('renderConfig();') && hw.includes('renderJobs();'),
+    'adopting a newer version re-renders the configuration line and the jobs table');
+  assert.ok(main.includes("cfgPkg: cfg.pkg || ''"),
+    'the render fingerprint is computed with the page package');
+});
+
+await test('wiring (2.9.13): H8 — the poll saves through the merge, never the stale survivors', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('saveJobEntries(mergePolledEntries(loadJobEntries(), survivors,'),
+    'the save re-reads the stored entries and merges the poll’s deltas onto them');
+  assert.ok(!main.includes('saveJobEntries(survivors)'),
+    'the polled snapshot is never saved back wholesale');
+  assert.ok(main.includes('expiredKeys.add(key)'),
+    'Worker-reported expiries are recorded for the merge');
+});
+
+await test('wiring (2.9.13): H9 — the recording generation guards the transcription run', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const transcribe = readFileSync(new URL('../js/transcribe.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('let recordingGen = 0;'), 'the generation counter stands');
+  assert.ok(main.includes('const gen = ++recordingGen;'),
+    'choosing a file advances the generation');
+  assert.equal(main.split('recordingGen += 1;').length - 1, 2,
+    'restore and delete advance it too');
+  assert.ok(main.includes('shouldStop: () => gen !== recordingGen'),
+    'the run stops when its generation is superseded');
+  assert.ok(transcribe.includes('shouldStop') &&
+    transcribe.includes('if (shouldStop && shouldStop()) break;'),
+    'transcribePcm honours the stop at window boundaries and after inference');
+  assert.ok(!main.includes("$('runBtn').disabled = false"),
+    'the run button is never blanket-enabled after a run');
+  const fin = main.slice(main.indexOf("} finally {", main.indexOf('await transcribePcm')));
+  assert.ok(fin.includes('updateRunEnabled();'),
+    'the finally recomputes the button state');
+});
+
+await test('wiring (2.9.13): H11/H12 — resume trim with chain rebuild, difficulty restart', () => {
+  const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const cache = readFileSync(new URL('../js/cache.js', import.meta.url), 'utf8');
+  const run = main.slice(main.indexOf("$('runBtn').addEventListener('click'"),
+    main.indexOf('// --- Derived views'));
+  assert.ok(run.includes('trimChunksFromWindow(record.chunks, resumeFrom, FILE_WINDOW_S)'),
+    'the resume trims the record’s chunks at the resume window');
+  assert.ok(run.includes('cacheReplaceChunks(sha, trim.kept)'),
+    'the trimmed array is persisted under the run’s own recording');
+  assert.ok(run.includes('nonces: record.pow_chain.nonces.slice(0, trim.kept.length)') &&
+    run.includes('startChain(stored);'),
+    'the chain is rebuilt from the trimmed prefix when chunks were dropped');
+  assert.ok(cache.includes('export async function cacheReplaceChunks'),
+    'the store replaces the chunk list and truncates the stored chain');
+  const info = main.slice(main.indexOf('fetchWorkerInfo(cfg.worker)'));
+  assert.ok(info.includes('if (bits !== chainBits)') && info.includes('if (chainState) startChain(null);'),
+    'a different served difficulty restarts a building chain at that difficulty');
+});
+
+await test('service worker (2.9.13): the tombstone deletes only this app’s legacy caches', () => {
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.ok(sw.includes("const LEGACY_CACHE_PREFIX = 'hw-signing-v2';"),
+    'the legacy prefix is named (the old push worker kept hw-signing-v2-config)');
+  assert.ok(sw.includes('.filter((k) => k.startsWith(LEGACY_CACHE_PREFIX))'),
+    'deletion is filtered to the app’s own cache names');
+  assert.ok(!sw.includes('keys.map((k) => caches.delete(k))'),
+    'no unfiltered delete-everything remains: sibling apps on the origin keep their caches');
+  assert.ok(sw.includes('self.registration.unregister()'),
+    'the tombstone still unregisters itself');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + skipped + ' skipped');

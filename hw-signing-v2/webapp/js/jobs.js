@@ -413,6 +413,108 @@ export function collapseSameJobEntries(items) {
   return (items || []).filter((_, i) => !dropped.has(i));
 }
 
+/* ---------------- package base names (2.9.13) ----------------
+ * A package's name with its trailing version removed: "hw1 v2"
+ * and "hw1 v1" share the base "hw1". Since Worker 2.13.0 a link
+ * naming any version resolves to the newest open version of the
+ * same package, so two entries whose package names differ only
+ * in the version suffix are the SAME assignment (SPEC: a job
+ * graded under an earlier version stays graded under it, and its
+ * ZIP is built from its own assignment's page — which, after the
+ * page adopts the newest version, is this page). The
+ * cross-assignment ZIP guard therefore compares base names: an
+ * exact-name comparison hid the Generate ZIP button on
+ * already-graded earlier-version takes after an upgrade. Pure.
+ */
+export function pkgBaseName(pkg) {
+  return String(pkg || '').replace(/\s+v\d+$/, '');
+}
+
+/* ---------------- the jobs table render fingerprint (2.9.13) ----------------
+ * The fingerprint of what the jobs table renders for these
+ * entries: the page's current package (an adoption under
+ * Worker 2.13.0's latest-version resolution changes what every
+ * row's guard compares against, so it must re-render), the
+ * highlighted job (2.9.4: without it, a refusal that changed
+ * nothing else would hit the poll rebuild skip and the highlight
+ * would never paint), and per entry its label fields, its kept
+ * link, its finalised flag, its last-seen status and queue
+ * position, its unreachable flag, and its ready bundle's grades,
+ * critique and receipt. Draft text typed in a row is excluded:
+ * the input handler paints those changes in place. `view` carries
+ * the page's render state as Maps keyed by "pkg|code" (states,
+ * bundles, failures). Pure.
+ */
+export function jobsRenderFingerprint(survivors, view) {
+  const v = view || {};
+  const states = v.states || new Map();
+  const bundles = v.bundles || new Map();
+  const failures = v.failures || new Map();
+  const hl = v.highlightedKey || '';
+  const cfgPkg = v.cfgPkg || '';
+  return hl + '§' + cfgPkg + '§' + (survivors || []).map((entry) => {
+    const key = entry.pkg + '|' + entry.retrieval_code;
+    const st = states.get(key);
+    const b = bundles.get(key);
+    return [
+      key, entry.course || '', entry.asg || '',
+      entry.youtube_link || '', entry.finalised ? '1' : '0',
+      st ? st.status : '', st && st.queue_ahead != null ? st.queue_ahead : '',
+      (failures.get(key) || 0) >= 3 ? 'unreachable' : '',
+      b ? [b.completeness, b.accuracy, b.critique || '', b.receipt || ''].join('/') : '',
+    ].join('|');
+  }).join('\n');
+}
+
+/* ---------------- merging a poll's deltas onto fresh entries (2.9.13) ----
+ * renderJobsOnce polls from a snapshot of the stored entries and
+ * used to save its (possibly collapsed) survivors back over the
+ * whole list: anything that landed in storage while the poll's
+ * fetches were in flight — a job submitted in another flow, a
+ * YouTube link edit, a finalise, a removal — was overwritten by
+ * the stale copy, and a wiped submitted entry took its retrieval
+ * code with it (the job orphaned). The save now re-reads the
+ * stored list and applies ONLY the poll's deltas onto it:
+ * - an entry the Worker reported expired is dropped;
+ * - an entry the poll saw but the same-job collapse dropped is
+ *   dropped (the collapse persists, as before);
+ * - a surviving entry keeps its FRESH local fields (link,
+ *   finalised flag, labels) and takes the poll's Worker-side
+ *   deltas: the corrected expires_at and a job_id the collapse
+ *   filled in;
+ * - an entry the poll never saw (it landed during the poll) is
+ *   kept exactly as it stands, and an entry removed during the
+ *   poll stays removed, because only fresh entries are written.
+ * `poll` is { polledKeys, expiredKeys }: Sets of "pkg|code".
+ * Pure: inputs are not mutated.
+ */
+export function mergePolledEntries(freshEntries, survivors, poll) {
+  const p = poll || {};
+  const polledKeys = p.polledKeys || new Set();
+  const expiredKeys = p.expiredKeys || new Set();
+  const keyOf = (e) => (e && e.pkg || '') + '|' + (e && e.retrieval_code || '');
+  const byKey = new Map((survivors || []).map((e) => [keyOf(e), e]));
+  const out = [];
+  for (const fresh of freshEntries || []) {
+    if (!fresh) continue;
+    const key = keyOf(fresh);
+    if (expiredKeys.has(key)) continue;
+    const polled = byKey.get(key);
+    if (!polled) {
+      if (polledKeys.has(key)) continue; // collapsed away by the poll
+      out.push(fresh); // landed during the poll: untouched
+      continue;
+    }
+    const merged = { ...fresh };
+    if (polled.expires_at && polled.expires_at !== fresh.expires_at) {
+      merged.expires_at = polled.expires_at;
+    }
+    if (polled.job_id && !fresh.job_id) merged.job_id = polled.job_id;
+    out.push(merged);
+  }
+  return out;
+}
+
 /* ---------------- Worker calls (fetch injectable) ---------------- */
 
 async function postJson(workerBase, path, body, fetchFn) {
@@ -439,19 +541,32 @@ export async function fetchWorkerInfo(workerBase, fetchFn) {
   return res.json();
 }
 
-// POST /package/homework {pkg, pkg_content_sha256} → {pkg, homework}
-// (Worker 2.12.0, webapp 2.9.9). Returns ONLY the package's Homework
-// description section, so the page can show the homework questions
-// at the top. Throws with the Worker's error message on failure
-// (unknown package, hash mismatch, closed package, or a package
-// with no homework section).
+// POST /package/homework {pkg, pkg_content_sha256} →
+// {pkg, homework, content_sha256} (Worker 2.12.0, webapp 2.9.9;
+// the content_sha256 field and the return shape since Worker
+// 2.13.0 / webapp 2.9.11). The homework is ONLY the package's
+// Homework description section, so the page can show the
+// homework questions at the top. Since 2.13.0 the answering
+// package is the newest open version of the named package, so
+// the returned pkg and content_sha256 may name a newer version
+// than the link's: the caller adopts them as its configuration
+// (see loadHomework in js/main.js). Returns an object
+// {homework, pkg, content_sha256}. Throws with the Worker's
+// error message on failure (unknown package, hash mismatch, no
+// open version, or a package with no homework section) — on a
+// throw nothing is returned, so no adoption happens on failure.
 export async function fetchHomework(workerBase, pkg, pkgContentSha256, fetchFn) {
   const { status, ok, data } = await postJson(workerBase, '/package/homework',
     { pkg, pkg_content_sha256: pkgContentSha256 }, fetchFn);
   if (!ok || !data || typeof data.homework !== 'string' || !data.homework) {
     throw new Error((data && data.error) || ('homework request failed (HTTP ' + status + ')'));
   }
-  return data.homework;
+  return {
+    homework: data.homework,
+    pkg: typeof data.pkg === 'string' && data.pkg ? data.pkg : pkg,
+    content_sha256: typeof data.content_sha256 === 'string' && data.content_sha256
+      ? data.content_sha256 : pkgContentSha256,
+  };
 }
 
 // POST /youtube-check {url} → {video_id, status, checked_at, token}.
