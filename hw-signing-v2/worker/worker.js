@@ -197,6 +197,23 @@
 // with the field absent and with "none", exactly as for
 // chromaprint_sha256, and a field present in the body is never
 // varied.
+// 2.14.1: Wave 2A of the 2026-12-10 audit (H1–H5). (1) A proof
+// chain must cover the canonical transcript: a chain whose
+// count is below the transcript's line count does not verify.
+// (2) A chain is spent under both its binding digest and its
+// final chunk digest, inserted as one atomic batch, and a
+// chain with either digest already spent is refused — the
+// solved chunk links can no longer be re-bound into further
+// submissions. The spend still happens only after the job
+// INSERT, and a failed creation leaves both keys unspent.
+// (3) Finalize no longer overwrites a grading result committed
+// after its read: without a legacy re-sign it writes only the
+// kind and video columns, and the re-sign UPDATE is guarded on
+// the receipt it read. (4) A duplicate's fingerprint is
+// persisted only onto ungraded jobs, never onto a graded
+// ("ready") one. (5) Job creation's INSERT recovery runs only
+// on a UNIQUE constraint error; any other INSERT error is
+// logged and answered 500 instead of a false 409.
 // t is stamped from the server clock at result time, never taken from
 // the caller. receipt = base64url(HMAC-SHA-256(secret, canonical text)).
 // Verify recomputes the receipt from the claimed values; no stored
@@ -214,7 +231,7 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.14.0";
+const SERVICE_VERSION = "2.14.1";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
 // Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
@@ -877,9 +894,10 @@ function chainBindingSeed(audioSha256, runId, count, transcriptSha256, prevDiges
 // Verify one presented chain: recompute every chunk link (one
 // hash per chunk), check each meets the per-chunk difficulty
 // and the chain is unbroken, then recompute the binding link
-// (2.11.0 — see the constants block). Returns { key } — the
-// binding link's digest, its spent-store key — or null when the
-// chain does not verify. The body shape is { count,
+// (2.11.0 — see the constants block). Returns { key, chainKey }
+// — the binding link's digest and the final chunk link's
+// digest, the chain's two spent-store keys (2.14.1) — or null
+// when the chain does not verify. The body shape is { count,
 // chunk_hashes, nonces }: the chunk text hashes are the page's
 // hashes of the corrected pre-scrub chunk texts; the Worker
 // cannot recompute them (it never holds the pre-scrub texts),
@@ -887,13 +905,22 @@ function chainBindingSeed(audioSha256, runId, count, transcriptSha256, prevDiges
 // link binds its chunk hash into the chain. The nonces carry
 // count + 1 elements: one per chunk link and the binding nonce
 // last; a chain without the binding nonce does not verify.
-async function verifyPowChain(env, audioSha256, runId, chain, pkgFull, transcriptSha256) {
+// The chain must cover the transcript (2.14.1, audit H1):
+// count below the canonical transcript's line count — one line
+// per non-empty chunk, exactly as canonicalTranscript() in the
+// webapp builds the string (non-empty lines joined by "\n") —
+// does not verify, so a one-link chain cannot carry a
+// whole recording's proof at a single link's price.
+async function verifyPowChain(env, audioSha256, runId, chain, pkgFull, transcriptSha256, transcriptLines) {
   if (!chain || typeof chain !== "object") return null;
   const count = chain.count;
   const hashes = chain.chunk_hashes;
   const nonces = chain.nonces;
   if (!Number.isInteger(count) || count < 1 ||
       count > POW_CHAIN_MAX_LINKS) {
+    return null;
+  }
+  if (Number.isInteger(transcriptLines) && count < transcriptLines) {
     return null;
   }
   if (!Array.isArray(hashes) || hashes.length !== count ||
@@ -928,23 +955,58 @@ async function verifyPowChain(env, audioSha256, runId, chain, pkgFull, transcrip
     audioSha256, runId, count, transcriptSha256, prev, pkgFull);
   const bindingDigest = await solve(bindingSeed, nonces[count]);
   if (bindingDigest === null) return null;
-  return { key: bindingDigest };
+  return { key: bindingDigest, chainKey: prev };
 }
 
-// Record a verified chain as spent, under its binding link's
-// digest (2.11.0; before, the final chunk digest). The insert
-// is the atomic step: spent_tokens' primary key is the digest,
-// so a chain presented a second time fails the insert and is
-// refused. The sentinel bucket keeps the record until the
-// sweep's age rule retires it (see POW_CHAIN_SPENT_BUCKET).
-async function spendPowChain(db, key, nowIso) {
+// Has this spent-store key already been recorded? A store that
+// is not present yet (pre-migration database) holds nothing.
+async function spentKeyExists(db, key) {
   try {
-    await db.prepare(
-      "INSERT INTO spent_tokens (token_key, bucket, created_at) " +
-        "VALUES (?, ?, ?)",
+    const row = await db.prepare(
+      "SELECT token_key FROM spent_tokens WHERE token_key = ?",
     )
-      .bind(key, POW_CHAIN_SPENT_BUCKET, nowIso)
-      .run();
+      .bind(key)
+      .first();
+    return !!row;
+  } catch {
+    return false;
+  }
+}
+
+// Record a verified chain as spent, under BOTH of its digests
+// (2.14.1, audit H2): the binding link's digest (2.11.0; before,
+// the final chunk digest) and the final chunk link's digest.
+// Recording only the binding digest left the solved chunk links
+// reusable — the binding link alone is cheap, so one solved
+// chain could mint further submissions by re-solving just the
+// binding for each. The two inserts are one atomic batch:
+// spent_tokens' primary key is the digest, so if either digest
+// is already recorded the batch fails and nothing is spent,
+// and a chain presented a second time is refused. The sentinel
+// bucket keeps the records until the sweep's age rule retires
+// them (see POW_CHAIN_SPENT_BUCKET).
+async function spendPowChain(db, key, chainKey, nowIso) {
+  const insert = (k) => db.prepare(
+    "INSERT INTO spent_tokens (token_key, bucket, created_at) " +
+      "VALUES (?, ?, ?)",
+  )
+    .bind(k, POW_CHAIN_SPENT_BUCKET, nowIso);
+  try {
+    if (chainKey && chainKey !== key) {
+      if (typeof db.batch === "function") {
+        await db.batch([insert(key), insert(chainKey)]);
+      } else {
+        await insert(key).run();
+        try {
+          await insert(chainKey).run();
+        } catch (e) {
+          await unspendPowChain(db, key, null);
+          throw e;
+        }
+      }
+    } else {
+      await insert(key).run();
+    }
     return true;
   } catch {
     return false;
@@ -955,12 +1017,16 @@ async function spendPowChain(db, key, nowIso) {
 // after the job INSERT has succeeded, and rolls the spend back
 // if the creation then fails at the ceiling, so a failed
 // creation leaves the chain exactly as unspent as it found it.
-async function unspendPowChain(db, key) {
-  try {
-    await db.prepare("DELETE FROM spent_tokens WHERE token_key = ?")
-      .bind(key)
-      .run();
-  } catch { /* store not present yet (pre-migration database) */ }
+// Both spent keys are removed (2.14.1).
+async function unspendPowChain(db, key, chainKey) {
+  for (const k of [key, chainKey]) {
+    if (!k) continue;
+    try {
+      await db.prepare("DELETE FROM spent_tokens WHERE token_key = ?")
+        .bind(k)
+        .run();
+    } catch { /* store not present yet (pre-migration database) */ }
+  }
 }
 
 // The per-package daily creation ceiling: conditionally
@@ -1113,8 +1179,19 @@ async function findLiveDuplicate(db, pkgFull, audioSha256, transcriptSha256, run
 // persist of the same job cannot overwrite.
 async function persistChromaprintIfMissing(db, dupRow, storedChromaprint) {
   if (!storedChromaprint || dupRow.chromaprint) return;
+  // Ungraded jobs only (2.14.1, audit H4): a job already graded
+  // (status "ready") was signed over the fingerprint it held at
+  // grading — "none" when it held none — so writing a
+  // fingerprint onto it now would make the page's pre-packaging
+  // fingerprint check fail against its own receipt and block
+  // the submission package. The status guard is stated in JS
+  // and repeated in the UPDATE, so neither a stale row read nor
+  // a status change between the read and the write can carry
+  // the persist onto a graded job.
+  if (dupRow.status === "ready") return;
   await db.prepare(
-    "UPDATE jobs SET chromaprint = ? WHERE job_id = ? AND chromaprint IS NULL",
+    "UPDATE jobs SET chromaprint = ? WHERE job_id = ? AND chromaprint IS NULL " +
+      "AND status IN ('queued', 'claimed')",
   )
     .bind(storedChromaprint, dupRow.job_id)
     .run();
@@ -1311,6 +1388,7 @@ async function handleJobCreate(request, env) {
   }, 429);
   const hasChain = body.pow_chain !== undefined && body.pow_chain !== null;
   let powKey = null;
+  let powChainKey = null;
   if (hasChain) {
     // Binding label (2.13.0): the chain is verified against the
     // resolved (latest) package label OR the link's named label
@@ -1318,6 +1396,12 @@ async function handleJobCreate(request, env) {
     // its binding with the named one, and both bind to the same
     // package name. The named label is canonicalised the same
     // way as the resolved one.
+    // The chain must cover the canonical transcript (2.14.1,
+    // audit H1): its line count is the count of the string's
+    // non-empty lines, the lines canonicalTranscript() joined
+    // with "\n" (the string carries no empty lines and no
+    // trailing newline, so this counts exactly its chunks).
+    const transcriptLines = body.transcript.split("\n").filter(Boolean).length;
     const namedFull = `${parsed.name} v${parsed.version}`;
     let verified = await verifyPowChain(
       env,
@@ -1326,6 +1410,7 @@ async function handleJobCreate(request, env) {
       body.pow_chain,
       resolvedFull,
       transcriptHash,
+      transcriptLines,
     );
     if (!verified && namedFull !== resolvedFull) {
       verified = await verifyPowChain(
@@ -1335,10 +1420,20 @@ async function handleJobCreate(request, env) {
         body.pow_chain,
         namedFull,
         transcriptHash,
+        transcriptLines,
       );
     }
     if (!verified) return powRefusal();
     powKey = verified.key;
+    powChainKey = verified.chainKey;
+    // A chain already spent — under its binding digest OR its
+    // final chunk digest (2.14.1, audit H2) — is refused here,
+    // before anything is created; the atomic spend after the
+    // INSERT remains the race-safe record of last resort.
+    if (await spentKeyExists(db, powKey) ||
+        await spentKeyExists(db, powChainKey)) {
+      return powRefusal();
+    }
   } else if (env.POW_REQUIRED === "1") {
     return powRefusal();
   }
@@ -1413,14 +1508,22 @@ async function handleJobCreate(request, env) {
         runId,
       )
       .run();
-  } catch {
-    // A UNIQUE constraint fired despite the checks above: a concurrent
-    // create won the race. Re-check the dedup rule — the
-    // jobs_one_per_recording partial index (one live job per
-    // package, audio fingerprint, transcript hash and run
-    // identifier) or the jobs_code_lookup index (one job per
-    // retrieval code per package). A dedup match is returned as
-    // the duplicate. (Review fix F2, extended.)
+  } catch (err) {
+    // The duplicate/409 recovery below is only for a UNIQUE
+    // constraint firing despite the checks above — a concurrent
+    // create winning the race against the jobs_one_per_recording
+    // partial index (one live job per package, audio fingerprint,
+    // transcript hash and run identifier) or the jobs_code_lookup
+    // index (one job per retrieval code per package). Any other
+    // INSERT error (a schema mismatch, a database failure) is
+    // not a duplicate: it is logged and answered 500, so it is
+    // never masked as a false 409 (2.14.1, audit H5; before,
+    // every INSERT error took the recovery path — Wave 1's C2
+    // schema failure surfaced exactly that way).
+    if (!/UNIQUE constraint failed/i.test(String(err?.message || err))) {
+      console.error("job creation INSERT failed:", err);
+      return json({ error: "job creation failed" }, 500);
+    }
     const raced = await findLiveDuplicate(
       db,
       resolvedFull,
@@ -1450,12 +1553,12 @@ async function handleJobCreate(request, env) {
       .bind(jobId)
       .run();
   };
-  if (powKey !== null && !(await spendPowChain(db, powKey, nowIso))) {
+  if (powKey !== null && !(await spendPowChain(db, powKey, powChainKey, nowIso))) {
     await undoJob();
     return powRefusal();
   }
   if (!(await consumeCreationCeiling(db, resolvedFull, day, ceiling))) {
-    if (powKey !== null) await unspendPowChain(db, powKey);
+    if (powKey !== null) await unspendPowChain(db, powKey, powChainKey);
     await undoJob();
     return ceilingRefusal();
   }
@@ -1636,6 +1739,7 @@ async function handleJobFinalize(request, env) {
   }
   let receipt = row.receipt;
   let resultJson = row.result_json;
+  let needsResign = false;
   if (row.status === "ready" && row.result_json) {
     const bundle = JSON.parse(row.result_json);
     if (bundle.youtube_video_sha256 !== "none") {
@@ -1648,18 +1752,54 @@ async function handleJobFinalize(request, env) {
       receipt = await hmacBase64url(env.SIGNING_SECRET, gradeCanonical(bundle));
       bundle.receipt = receipt;
       resultJson = JSON.stringify(bundle);
+      needsResign = true;
     }
   }
   // Wave 1 fix C2: youtube_status is one of the columns dropped
   // for new databases in 2.8.0 and is no longer written (it stays
   // NULL on live databases that still hold it).
-  await db.prepare(
+  // Race guard (2.14.1, audit H3): the writes above were
+  // computed from the row read at the top of this handler, and a
+  // grading result committed between that read and this write
+  // must never be overwritten by them. When no legacy re-sign is
+  // needed, finalize writes only the kind and the video column
+  // and leaves result_json and receipt exactly as stored. When
+  // a re-sign is needed, its UPDATE is guarded on the stored
+  // receipt still being the one read above; if the guard
+  // matches nothing, a newer result has landed — the row is
+  // re-read, only the kind is marked, and the stored (newer)
+  // receipt is the one answered.
+  if (!needsResign) {
+    await db.prepare(
+      "UPDATE jobs SET kind = 'final', youtube_video_sha256 = NULL " +
+        "WHERE job_id = ? AND status <> 'expired'",
+    )
+      .bind(row.job_id)
+      .run();
+    return json({ ok: true, receipt });
+  }
+  const upd = await db.prepare(
     "UPDATE jobs SET kind = ?, " +
       "youtube_video_sha256 = NULL, result_json = ?, receipt = ? " +
-      "WHERE job_id = ?",
+      "WHERE job_id = ? AND status = 'ready' AND receipt = ?",
   )
-    .bind("final", resultJson, receipt, row.job_id)
+    .bind("final", resultJson, receipt, row.job_id, row.receipt)
     .run();
+  if (upd && upd.meta && upd.meta.changes === 1) {
+    return json({ ok: true, receipt });
+  }
+  const fresh = await db.prepare("SELECT * FROM jobs WHERE job_id = ?")
+    .bind(row.job_id)
+    .first();
+  if (fresh && fresh.status !== "expired") {
+    await db.prepare(
+      "UPDATE jobs SET kind = 'final', youtube_video_sha256 = NULL " +
+        "WHERE job_id = ? AND status <> 'expired'",
+    )
+      .bind(row.job_id)
+      .run();
+    return json({ ok: true, receipt: fresh.receipt });
+  }
   return json({ ok: true, receipt });
 }
 
