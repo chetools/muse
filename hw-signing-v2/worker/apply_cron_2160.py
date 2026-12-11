@@ -64,8 +64,14 @@ def crons_of(body):
 
 def main():
     path = f"/accounts/{ACCOUNT}/workers/scripts/{SCRIPT}/schedules"
+    # The schedules endpoint takes a bare JSON array of schedule
+    # objects as its PUT body (Cloudflare API: "Update Worker
+    # Script Schedules"); wrapping it in an object is rejected
+    # with code 10026, "Could not parse request body". The
+    # response, by contrast, wraps the list as
+    # result.schedules, which crons_of() above reads.
     status, d = call("PUT", path,
-                     {"schedules": [{"cron": c} for c in EXPECTED_CRONS]})
+                     [{"cron": c} for c in EXPECTED_CRONS])
     if status != 200 or not d.get("success"):
         print(f"PUT schedules FAILED -> http {status} {d.get('errors')}")
         return 1
