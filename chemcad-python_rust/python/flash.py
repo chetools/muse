@@ -61,11 +61,35 @@ def rachford_rice(z, K, tol=1e-13):
     return psi
 
 
-def flash_tp(z, T, P, kfun, tol=1e-11, max_iter=500):
-    """Isothermal flash. Returns dict with psi, x, y, K, residuals."""
+def flash_tp(z, T, P, kfun, tol=1e-11, max_iter=500, reduced_volume=None):
+    """Isothermal flash. Returns dict with psi, x, y, K, residuals.
+
+    reduced_volume (dimensionless) is v / b_mix for a single-root
+    cubic EOS state, where v is the molar volume (m^3/mol) and
+    b_mix is the mixture co-volume (m^3/mol). When it is supplied
+    and exceeds 3.0 the state is single-phase vapour (psi = 1.0);
+    when supplied and at or below 3.0 it is single-phase liquid
+    (psi = 0.0). Supercritical and single-phase vapour air must not
+    be reported as liquid merely because the cubic has one root.
+    """
     n = len(z)
     # Initial K from the caller evaluated at the feed as both phases.
     K = kfun(list(z), list(z), T, P)
+    if reduced_volume is not None:
+        if reduced_volume > 3.0:
+            y = list(z)
+            x = [y[i] / K[i] for i in range(n)]
+            sx = sum(x)
+            x = [v / sx for v in x]
+            return {"psi": 1.0, "x": x, "y": y, "K": K,
+                    "balance_residual": 0.0,
+                    "sum_x": sum(x), "sum_y": sum(y)}
+        y = [K[i] * z[i] for i in range(n)]
+        sy = sum(y)
+        y = [v / sy for v in y]
+        return {"psi": 0.0, "x": list(z), "y": y, "K": K,
+                "balance_residual": 0.0,
+                "sum_x": 1.0, "sum_y": sum(y)}
     x = list(z)
     y = list(z)
     for _ in range(max_iter):

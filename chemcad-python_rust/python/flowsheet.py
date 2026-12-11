@@ -99,9 +99,14 @@ def solve_flowsheet(blocks, streams, tears, method="wegstein",
             vecs.append(sol.x[k:k + n])
             k += n
         prod = evaluate(vecs)
-        res = float(max(np.max(np.abs(np.array(prod[t])
-                                      - np.array(vecs[i])))
-                        for i, t in enumerate(tears)))
+        res = 0.0
+        k = 0
+        for i, t in enumerate(tears):
+            n = len(templates[t]["flows"]) + 2
+            seg = scale[k:k + n]
+            res = max(res, float(np.max(np.abs(
+                np.array(prod[t]) - np.array(vecs[i])) / seg)))
+            k += n
         return streams, {"iterations": eval_count[0], "residual": res,
                          "method": method}
 
@@ -111,8 +116,17 @@ def solve_flowsheet(blocks, streams, tears, method="wegstein",
     for it in range(max_iter):
         prod = evaluate(x)
         g = [prod[t] for t in tears]
-        res = max(abs(np.array(g[i]) - np.array(x[i])).max()
-                  for i in range(len(tears))) if tears else 0.0
+        if tears:
+            res = 0.0
+            k = 0
+            for i in range(len(tears)):
+                n = len(x[i])
+                seg = scale[k:k + n]
+                res = max(res, float(np.max(np.abs(
+                    np.array(g[i]) - np.array(x[i])) / seg)))
+                k += n
+        else:
+            res = 0.0
         if res < tol:
             return streams, {"iterations": it + 1, "residual": res,
                              "method": method}

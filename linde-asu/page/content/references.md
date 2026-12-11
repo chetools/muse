@@ -92,3 +92,5 @@
 
 [46] KLM Technology Group. Kolmetz Handbook of Process Equipment Design: Air Separation Units — Selection, Sizing and Troubleshooting (Engineering Design Guideline), Rev 01, January 2013 (reflux ratio defined as the ratio of the reflux stream to the distillate; the reflux ratio required in the argon column given as about 30). [https://www.klmtechgroup.com/PDF/EDG-SPE/ENGINEERING-DESIGN-GUIDELINES-air-separation-unit-Rev1.2web.pdf](https://www.klmtechgroup.com/PDF/EDG-SPE/ENGINEERING-DESIGN-GUIDELINES-air-separation-unit-Rev1.2web.pdf)
 
+[47] Peng, D.-Y. and Robinson, D. B., Ind. Eng. Chem. Fundam., 15(1), 59-64, 1976.
+[48] Poling, B. E., Prausnitz, J. M. and O'Connell, J. P., The Properties of Gases and Liquids, 5th ed., McGraw-Hill, 2001.

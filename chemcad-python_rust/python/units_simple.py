@@ -33,8 +33,23 @@ class ThermoEOS:
 
     def flash(self, stream):
         z = comp(stream)
-        return flash_tp(z, stream["T"], stream["P"],
-                        lambda x, y, T, P: self.eos.k_values(x, y, T, P))
+        T, P = stream["T"], stream["P"]
+        # Single-root cubic EOS state: classify by reduced volume
+        # v / b_mix (v is the molar volume in m^3/mol, b_mix is the
+        # mixture co-volume in m^3/mol); flash_tp applies the
+        # vapour/liquid classification from that ratio.
+        rv = None
+        roots = self.eos.z_factors(z, T, P)
+        # The classification is stated for supercritical air (every
+        # component critical temperature below T); a subcritical
+        # single-root state of a condensable mixture keeps the
+        # successive-substitution result.
+        if len(roots) == 1 and T > max(self.eos.Tc):
+            _, b_mix, _, _ = self.eos._mix_params(z, T)
+            rv = (roots[0] * R * T / P) / b_mix
+        return flash_tp(z, T, P,
+                        lambda x, y, T, P: self.eos.k_values(x, y, T, P),
+                        reduced_volume=rv)
 
     def h_phase(self, z, T, P, phase):
         return h_ideal_gas_mix(self.cp, z, T, T_REF) \
@@ -86,7 +101,7 @@ def _split_streams(stream, res):
     return vap, liq
 
 
-def _solve_T_for_H(thermo, stream, H_target, T_lo=100.0, T_hi=1500.0):
+def _solve_T_for_H(thermo, stream, H_target, T_lo=60.0, T_hi=1500.0):
     """Temperature at the stream's P and composition with molar
     enthalpy H_target (bisection on the monotone H-T relation)."""
     z = comp(stream)
