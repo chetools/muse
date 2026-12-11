@@ -12,6 +12,8 @@ def _plain(o):
         return [_plain(v) for v in o]
     if isinstance(o, dict):
         return {k: _plain(v) for k, v in o.items()}
+    if isinstance(o, (np.bool_, bool)):
+        return bool(o)
     if isinstance(o, (np.floating, float)):
         f = float(o)
         return f if np.isfinite(f) else None

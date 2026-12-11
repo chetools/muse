@@ -69,7 +69,7 @@ def save(fig, name):
     print("wrote", svg_path)
 
 # ----------------------------------------------------------------------
-# Fig. T1 - saturation (vapour pressure) curves for N2 and O2
+# Fig. T2 - saturation (vapour pressure) curves for N2 and O2 (saved as fig-t1-saturation.svg)
 # ----------------------------------------------------------------------
 def fig_saturation():
     T = np.linspace(70, 112, 400)
@@ -111,7 +111,7 @@ def fig_saturation():
     save(fig, "fig-t1-saturation")
 
 # ----------------------------------------------------------------------
-# Fig. P11 - argon belly: vapour composition profile along T-102
+# Fig. P12 - argon belly: vapour composition profile along T-102 (saved as fig-p11-argon-belly.svg)
 # ----------------------------------------------------------------------
 def fig_argon_belly():
     h = np.array([0.0, 0.2, 0.45, 0.7, 0.85, 1.0])
@@ -157,7 +157,7 @@ def fig_argon_belly():
 
 
 # ----------------------------------------------------------------------
-# Fig. P9 - T-x-y lenses for N2-O2 and Ar-O2 at 130 kPa (Raoult's law)
+# Fig. P10 - T-x-y lenses for N2-O2 and Ar-O2 at 130 kPa (saved as fig-p9-txy.svg)
 # ----------------------------------------------------------------------
 def _lens(P, volatile, other):
     """Bubble and dew curves at pressure P (kPa) for a binary of the
@@ -216,7 +216,7 @@ def fig_txy():
     save(fig, "fig-p9-txy")
 
 # ----------------------------------------------------------------------
-# Fig. P6 - main heat exchanger temperature profiles (schematic)
+# Fig. P7 - main heat exchanger temperature profiles (saved as fig-p6-mhe-profiles.svg)
 # ----------------------------------------------------------------------
 def fig_mhe_profiles():
     x = np.linspace(0, 1, 200)          # 0 = cold end, 1 = warm end
@@ -247,7 +247,7 @@ def fig_mhe_profiles():
     save(fig, "fig-p6-mhe-profiles")
 
 # ----------------------------------------------------------------------
-# Fig. P4 - molecular sieve unit: layered bed cross-section + cycle
+# Fig. P5 - molecular sieve unit: layered bed cross-section + cycle (saved as fig-p4-sieve.svg)
 # ----------------------------------------------------------------------
 def _vessel(ax, x0, w, y0, h, regen):
     # shell
@@ -316,7 +316,7 @@ def fig_sieve():
     save(fig, "fig-p4-sieve")
 
 # ----------------------------------------------------------------------
-# Fig. P7 - turbine versus valve expansion on a T-s schematic for air
+# Fig. P8 - turbine versus valve expansion on a T-s schematic for air (saved as fig-p7-ts.svg)
 # ----------------------------------------------------------------------
 def fig_ts():
     fig, ax = plt.subplots(figsize=(8.6, 4.9))

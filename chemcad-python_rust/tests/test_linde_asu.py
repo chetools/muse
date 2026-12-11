@@ -203,3 +203,74 @@ def test_s6_wegstein_tear():
                                     max_iter=50)
     assert info["residual"] < 1e-6
     assert abs(streams["S6"]["T"] - STREAMS[6]["T_K"]) < 0.5
+
+
+def test_webpage_asu_model_chemcad_parity():
+    """Verify the self-contained webpage Pyodide engine (asu_model.py)
+    reproduces all 16 streams and 9 units of flowsheet-linde-asu-stored.json."""
+    page_src = ROOT.parent / "linde-asu" / "page" / "src"
+    if not (page_src / "asu_model.py").exists():
+        pytest.skip("linde-asu/page/src/asu_model.py not in tree")
+    sys.path.insert(0, str(page_src))
+    import asu_model as M
+
+    assert "'''" not in (page_src / "asu_model.py").read_text()
+    res = M.run_model(dict(M.DEFAULTS))
+    assert res["feasible"] is True
+    cc = res["chemcad"]
+    assert cc is not None
+    for sid in range(1, 17):
+        got = cc["streams"][sid]
+        want = STREAMS[sid]
+        assert abs(got["T_K"] - want["T_K"]) < 0.5, f"S{sid} T mismatch"
+        assert abs(got["vapour_fraction"] - want["vapour_fraction"]) < 0.005, f"S{sid} psi mismatch"
+        F_w = sum(want["flows_mol_s"])
+        z_w = [f / F_w for f in want["flows_mol_s"]]
+        for g_z, w_z in zip(got["mole_fractions"], z_w):
+            assert abs(g_z - w_z) < 0.002, f"S{sid} composition mismatch"
+
+    u = cc["units"]
+    assert abs(u["C-101"]["work_kw"] * 1000.0 - duty_fix(1, 2)) / abs(duty_fix(1, 2)) < 0.002
+    assert abs(u["E-101"]["duty_kw"] * 1000.0 - duty_fix(2, 3)) / abs(duty_fix(2, 3)) < 0.002
+    assert abs(u["X-101"]["work_kw"] * 1000.0 - duty_fix(7, 16)) / abs(duty_fix(7, 16)) < 0.005
+    q_t101 = (STREAMS[6]["enthalpy_rate_W"]
+              - STREAMS[8]["enthalpy_rate_W"]
+              - STREAMS[11]["enthalpy_rate_W"])
+    assert abs(u["T-101"]["Q_condenser_kw"] * 1000.0 - q_t101) / abs(q_t101) < 0.01
+    assert u["T-101"]["material_residual"] < 1e-9
+    q_t102 = (STREAMS[10]["enthalpy_rate_W"] + STREAMS[13]["enthalpy_rate_W"]
+              - STREAMS[7]["enthalpy_rate_W"] - STREAMS[9]["enthalpy_rate_W"]
+              - STREAMS[12]["enthalpy_rate_W"])
+    assert abs(u["T-102"]["Q_reboiler_kw"] * 1000.0 - q_t102) / abs(q_t102) < 0.01
+    assert u["T-102"]["material_residual"] < 1e-9
+    assert u["E-102"]["energy_imbalance_W"] < 1.0
+    assert abs(u["E-102"]["pinch_global_K"] - 5.00) < 0.5
+    assert abs(u["E-102"]["pinch_interior_K"] - 8.10) < 0.5
+
+
+def test_webpage_walkthrough_and_one_based_figures():
+    """Run all walkthrough cells and verify zero Fig. T0/P0 regressions."""
+    import re
+    page_root = ROOT.parent / "linde-asu" / "page"
+    page_src = page_root / "src"
+    if not (page_src / "walkthrough.py").exists():
+        pytest.skip("linde-asu/page/src/walkthrough.py not in tree")
+    sys.path.insert(0, str(page_src))
+    from runner import run_cells
+    from walkthrough import CELLS
+
+    results = run_cells(CELLS, {})
+    assert len(results) == 9
+    for idx, r in enumerate(results):
+        assert r["error"] is None, f"Cell {idx + 1} error: {r['error']}"
+    assert results[1]["figs"], "Cell 2 balance figure missing"
+    assert results[6]["figs"], "Cell 7 sweep figure missing"
+    assert results[8]["figs"], "Cell 9 E-102 composite figure missing"
+
+    for fp in list((page_root / "content").glob("*.md")) + [
+        page_src / "template.html",
+        page_src / "make_figures.py",
+        page_src / "walkthrough.py",
+    ]:
+        txt = fp.read_text()
+        assert not re.search(r"Fig\.\s*[TP]0\b", txt), f"0-based figure in {fp}"

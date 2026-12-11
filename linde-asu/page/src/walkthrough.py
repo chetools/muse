@@ -76,14 +76,12 @@ CELLS = [
     dict(
         title="Compressor and total power",
         md=(
-            "The main air compressor power $P_{MAC}$ (kW), where kW denotes kilowatt, is estimated with the "
-            "isothermal compression equation: the molar flow rate (kmol/s) multiplied by the universal gas "
-            "constant $R$ (kJ/(kmol K), where kJ denotes kilojoule and K denotes kelvin), the suction "
-            "temperature (K) and the natural logarithm of the pressure ratio, divided by the isothermal "
-            "efficiency. The total plant power adds an auxiliary fraction (cooling water circulation, "
-            "purification regeneration and product handling) and subtracts the expansion turbine work credit. "
-            "The specific power is the total power divided by the contained oxygen production rate (t/h), "
-            "where t denotes tonne."
+            "The intercooled main air compressor power $P_{MAC}$ (kW), where kW denotes kilowatt, is evaluated "
+            "from the Peng–Robinson real-gas isothermal Gibbs free energy change between suction and discharge "
+            "pressures, divided by the isothermal efficiency. The total plant power adds an auxiliary fraction "
+            "(cooling water circulation, purification regeneration and product handling) and subtracts the "
+            "expansion turbine work credit. The specific power is the total power divided by the contained "
+            "oxygen production rate (t/h), where t denotes tonne."
         ),
         code=(
             "res_power = run_model(u_inputs)\n"
@@ -101,19 +99,15 @@ CELLS = [
             "multiplied by the suction temperature and by the increase of the mixing sum, the sum over "
             "components of the component flow rate multiplied by the logarithm of its mole fraction, from "
             "feed to the product and waste streams. The second-law efficiency is the minimum work divided by the total power. "
-            "The saturation temperatures are integrated Clausius-Clapeyron estimates anchored at the normal "
-            "boiling points (Theory section): nitrogen at the compressor discharge pressure and oxygen at "
-            "the low-pressure column pressure of 130 kPa. The two estimates stand at different pressures, "
-            "the discharge pressure for nitrogen and the low-pressure column pressure for oxygen; the "
-            "temperature difference of the main condenser/reboiler itself is evaluated at the two column "
-            "pressures in the Theory section."
+            "The saturation temperatures are Peng–Robinson equation-of-state bubble points for pure nitrogen at "
+            "the compressor discharge pressure and pure oxygen at the low-pressure column pressure of 130 kPa."
         ),
         code=(
             "wmin_kwh_t = res_power['wmin_kwh_per_t']; eta_ii = res_power['eta_ii']\n"
             "tsat_n2 = res_power['tsat_n2_k']; tsat_o2 = res_power['tsat_o2_k']\n"
             "print('Minimum work of separation (kWh per tonne of contained oxygen):', round(wmin_kwh_t, 1))\n"
             "print('Second-law efficiency:', round(eta_ii, 3))\n"
-            "print('Saturation temperature estimates (K): nitrogen', round(tsat_n2, 1), '| oxygen', round(tsat_o2, 1))\n"
+            "print('PR EOS saturation temperatures (K): nitrogen', round(tsat_n2, 2), '| oxygen', round(tsat_o2, 2))\n"
             "assert 51.0 < wmin_kwh_t < 53.0"
         ),
     ),
@@ -177,6 +171,30 @@ CELLS = [
             "print('Oxygen in waste (kmol/h):', [round(x, 1) for x in waste_o2])\n"
             "figure([dict(type='scatter', mode='lines+markers', name='Contained oxygen', x=rec_range, y=o2_rates)],\n"
             "       title='Contained oxygen rate against oxygen recovery', xaxis_title='Oxygen recovery', yaxis_title='Rate (t/d)', showlegend=False)"
+        ),
+    ),
+    dict(
+        title="ChemCAD-matched Peng–Robinson flowsheet, cryogenic MESH columns and E-102 pinch",
+        md=(
+            "The coupled 16-stream, 9-unit flowsheet solver evaluates C-101, E-101, DIV-101, X-101, "
+            "VLV-101, VLV-102, high-pressure MESH column T-101 (20 trays plus total condenser), "
+            "low-pressure MESH column T-102 (reboiler plus 35 trays) and the four-stream main heat "
+            "exchanger E-102 using the Peng–Robinson equation of state. The figure plots the hot and "
+            "cold composite temperature–enthalpy curves of E-102, showing the 5.0 K warm-end pinch and "
+            "the interior approach near the liquid oxygen boiling plateau."
+        ),
+        code=(
+            "cc_flow = res_power['chemcad']\n"
+            "cc_u = cc_flow['units']\n"
+            "print('C-101:', round(cc_u['C-101']['T_out_K'], 2), 'K,', round(cc_u['C-101']['work_kw'], 2), 'kW | X-101:', round(cc_u['X-101']['T_out_K'], 2), 'K,', round(cc_u['X-101']['work_kw'], 2), 'kW')\n"
+            "print('T-101:', round(cc_u['T-101']['T_condenser_K'], 2), 'to', round(cc_u['T-101']['T_bottom_K'], 2), 'K, Q_cond:', round(cc_u['T-101']['Q_condenser_kw'], 2), 'kW')\n"
+            "print('T-102:', round(cc_u['T-102']['T_top_K'], 2), 'to', round(cc_u['T-102']['T_bottom_K'], 2), 'K, Q_reb:', round(cc_u['T-102']['Q_reboiler_kw'], 2), 'kW')\n"
+            "print('E-102: S6', round(cc_u['E-102']['S6_T_K'], 2), 'K, psi', round(cc_u['E-102']['S6_psi'], 4), ', Q:', round(cc_u['E-102']['Q_exchanged_kw'], 2), 'kW, pinch:', round(cc_u['E-102']['pinch_global_K'], 2), 'K')\n"
+            "assert cc_u['T-101']['material_residual'] < 1e-9 and cc_u['T-102']['material_residual'] < 1e-9\n"
+            "assert cc_u['E-102']['energy_imbalance_W'] < 1.0 and cc_u['E-102']['pinch_global_K'] > 0.0\n"
+            "figure([dict(type='scatter', mode='lines', name='Hot composite (S4->S6, S5->S16)', x=cc_u['E-102']['H_grid_kW'], y=cc_u['E-102']['T_hot_K']),\n"
+            "        dict(type='scatter', mode='lines', name='Cold composite (S10->S14, S13->S15)', x=cc_u['E-102']['H_grid_kW'], y=cc_u['E-102']['T_cold_K'])],\n"
+            "       title='E-102 composite curves (Peng-Robinson EOS)', xaxis_title='Cumulative enthalpy duty (kW)', yaxis_title='Temperature (K)')"
         ),
     ),
 ]

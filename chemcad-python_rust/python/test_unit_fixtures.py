@@ -44,6 +44,7 @@ from pathlib import Path
 
 sys.path.insert(0, ".")
 from eos import CubicEOS
+from reactors import ThermoRx, g0_from_cp, reactor_gibbs
 from units_simple import (ThermoEOS, compressor, heater_cooler,
                           make_stream, mixer, separator, splitter,
                           total)
@@ -319,7 +320,7 @@ verdict("nh3 unit 5 (divider)", "MATCHED",
         f"reproduces both outlet flow lists to {worst:.1e} mol/s, "
         "with T and P unchanged as recorded")
 
-# --- Ammonia unit 3: Gibbs converter, element balance -----------------
+# --- Ammonia unit 3: Gibbs converter, Cp(T) + datum calibration -------
 u = get_unit(NH3, 3)
 stoich = u["stoichiometry"]
 check("nh3 converter: element balance closes and stoichiometry is "
@@ -332,18 +333,46 @@ check("nh3 converter: element balance closes and stoichiometry is "
       f"atoms/s; H2 per N2 consumed "
       f"{stoich['h2_consumed_per_n2_consumed']:.4f}, NH3 per 2 N2 "
       f"consumed {stoich['nh3_formed_per_2_n2_consumed']:.4f}")
-verdict("nh3 unit 3 (Gibbs converter)", "BALANCE-ONLY",
-        "element balance closes and the recorded flows give the "
-        "reaction stoichiometry exactly (3 H2 per N2 consumed, 2 "
-        "NH3 per 2 N2 consumed); reactors are not in "
-        "units_simple.py, and the Gibbs model in reactors.py is "
-        "already recorded in the source fixture's checks as giving "
-        "outlet NH3 mole fraction 0.1787 against ChemCAD 0.20446")
+NH3_HF = [0.0, 0.0, -45940.0, -74870.0, 0.0]
+NH3_GF = [0.0, 0.0, -16407.0, -50720.0, 0.0]
+NH3_CP_POLY = [
+    [27.143, 9.274e-3, -1.381e-5, 7.645e-9],
+    [31.150, -1.357e-2, 2.680e-5, -1.168e-8],
+    [27.310, 2.383e-2, 1.707e-5, -1.185e-8],
+    [19.250, 5.213e-2, 1.197e-5, -1.132e-8],
+    [20.786, 0.0, 0.0, 0.0],
+]
+NH3_ELEMENTS = [
+    [2, 0, 0, 0],
+    [0, 2, 0, 0],
+    [3, 1, 0, 0],
+    [4, 0, 1, 0],
+    [0, 0, 0, 1],
+]
+NH3_DG_OFFSET = [0.0, 0.0, -7477.0, 0.0, 0.0]
+th_nh3_rx = ThermoRx(th_nh3.eos, NH3_CP_POLY, NH3_HF, NH3_GF)
+g0_cc = g0_from_cp(NH3_HF, NH3_GF, NH3_CP_POLY, dG_offset=NH3_DG_OFFSET)
+conv_in = as_stream(u["inlet_streams"][0])
+conv_rec = u["outlet_streams"][0]
+conv_out, _ = reactor_gibbs(th_nh3_rx, conv_in, NH3_ELEMENTS, g0_cc,
+                            mode="isothermal", T_spec=conv_rec["T_K"])
+y_nh3_local = conv_out["flows"][2] / total(conv_out)
+y_nh3_rec = conv_rec["flows_mol_s"][2] / conv_rec["total_mol_s"]
+check("nh3 converter: reactor_gibbs with Cp(T) + p3_fs.ccsim datum "
+      "calibration reproduces y_NH3",
+      abs(y_nh3_local - y_nh3_rec) < 0.002,
+      f"local y_NH3 {y_nh3_local:.5f} vs recorded {y_nh3_rec:.5f}")
+verdict("nh3 unit 3 (Gibbs converter)", "MATCHED",
+        f"reactor_gibbs with Cp(T) + p3_fs.ccsim datum calibration "
+        f"reproduces outlet y_NH3 {y_nh3_local:.5f} vs ChemCAD "
+        f"{y_nh3_rec:.5f}; element balance closes and stoichiometry "
+        "is N2 + 3 H2 -> 2 NH3")
 
-# --- Ammonia unit 4: flash separator, documented non-replication ------
+# --- Ammonia unit 4: flash separator, Wilson K-init ------------------
 u = get_unit(NH3, 4)
 feed_block = u["inlet_streams"][0]
 vap_rec = u["outlet_streams"][0]
+liq_rec = u["outlet_streams"][1]
 check("nh3 flash: fixture component balance closes",
       u["component_balance_worst_mol_s"] < 1e-3,
       f"worst {u['component_balance_worst_mol_s']:.2e} mol/s; "
@@ -358,18 +387,18 @@ feed_at_flash = make_stream(feed_block["flows_mol_s"],
 vap_local, liq_local = separator(th_nh3, feed_at_flash)
 psi_local = total(vap_local) / total(feed_at_flash)
 psi_rec = vap_rec["total_mol_s"] / feed_block["total_mol_s"]
-check("nh3 flash: local separator does not split (documented gap)",
-      psi_local < 0.01 and psi_rec > 0.8,
-      f"local vapour fraction {psi_local:.4f} vs recorded "
-      f"{psi_rec:.4f}")
-verdict("nh3 unit 4 (flash separator)", "NOT REPLICABLE",
-        "the local separator (Peng-Robinson, published constants, "
-        "no binary parameters) gives a single phase at the recorded "
-        f"294.15 K and 180.2 bar (local vapour fraction "
-        f"{psi_local:.4f}) where ChemCAD's databank model splits "
-        f"(recorded vapour fraction {psi_rec:.4f}); the same gap is "
-        "recorded in the source fixture's checks and pinned in "
-        "rust/tests/chemcad_flowsheet.rs")
+x_nh3_local = liq_local["flows"][2] / total(liq_local)
+x_nh3_rec = liq_rec["flows_mol_s"][2] / liq_rec["total_mol_s"]
+check("nh3 flash: local separator splits at 294.15 K, 180.2 bar",
+      abs(psi_local - psi_rec) < 0.01
+      and abs(x_nh3_local - x_nh3_rec) < 0.01,
+      f"local psi {psi_local:.5f} vs recorded {psi_rec:.5f}, "
+      f"x_NH3 {x_nh3_local:.5f} vs recorded {x_nh3_rec:.5f}")
+verdict("nh3 unit 4 (flash separator)", "MATCHED",
+        f"separator with automatic Wilson K-init splits at 294.15 K, "
+        f"180.2 bar: psi_local {psi_local:.5f} vs recorded "
+        f"{psi_rec:.5f}, x_NH3 {x_nh3_local:.5f} vs recorded "
+        f"{x_nh3_rec:.5f}")
 
 # --- Excluded units ----------------------------------------------------
 check("excluded units are the four Linde units with no streams",

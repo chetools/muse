@@ -182,10 +182,11 @@ def test_nh3_flash_separator():
     assert abs(total(vap) / F4 - psi_cc) < 0.005
     assert abs(liq["flows"][2] / total(liq) - x_nh3_cc) < 0.015
 
-    # Ensure ThermoEOS default (wilson_init=False) retains legacy behavior
+    # Ensure ThermoEOS default also auto-triggers wilson_k when T < max(Tc)
     th_default = ThermoEOS(CubicEOS("PR", TC, PC, OMEGA), CP_POLY)
-    vap_def, _ = separator(th_default, feed_sep)
-    assert total(vap_def) / F4 < 0.01
+    vap_def, liq_def = separator(th_default, feed_sep)
+    assert abs(total(vap_def) / F4 - psi_cc) < 0.005
+    assert abs(liq_def["flows"][2] / total(liq_def) - x_nh3_cc) < 0.015
 
 
 def test_nh3_divider():
