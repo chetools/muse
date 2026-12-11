@@ -267,7 +267,7 @@ pfd_svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1680 1190" widt
 
 # ---- stream hover/tap data (v30): transparent hit paths over every
 # stream line of the sheet, in sheet coordinates, so every copy of the
-# sheet on the page (Fig. T0, Fig. P0 and the Process crops, which are
+# sheet on the page (Fig. T1, Fig. P1 and the Process crops, which are
 # viewBox windows on this same SVG) carries them. The data come from
 # the sheet builder's export, never retyped here.
 _hover = json.loads((ROOT.parent / "pfd" / "streams_hover-v11.json").read_text())
@@ -308,18 +308,18 @@ def _crop_svg(vb):
 # photograph, then per section the sheet crop followed by the section's
 # clarifying figure where one exists (P4, P6, P7, P9, P11 below).
 _SUBDIAGRAMS = [
-    ("process-main-air-compression-c-101", "22 164 673 296", 2,
-     "Compression sets the pressure at which the whole separation becomes possible, and the aftercooler rejects the heat of compression to cooling water at ambient temperature. The crop shows the single C-101 glyph and E-101: the three intercooled stages of the section text are a stage calculation, not separate machines on the drawing. The crop ends on stream 4 at the purification inlet; purification is Fig. P3, and stream 5 enters the cold box in Fig. P5."),
-    ("process-molecular-sieve-purification-v-101", "462 258 300 118", 3,
-     "Purification is a process requirement, not a product specification: water and carbon dioxide are removed to parts-per-million levels because both would freeze in the cold section and block it. The crop begins on stream 4 downstream of the aftercooler E-101 (shown whole in Fig. P2) and ends at the cold-box boundary, where stream 5 enters the cold box (Fig. P5). The layered bed and the twin-vessel cycle are drawn in Fig. P4."),
-    ("process-main-heat-exchanger-e-102", "695 88 445 368", 5,
-     "The main heat exchanger is where the cold of the products is recovered into the feed; its warm-end approach of a few kelvin sets a direct power penalty, and the expansion turbine beside it produces the refrigeration that balances the cold box. T-102 and E-103 are shown whole at the right; the low-pressure column section is Fig. P10, and the condenser/reboiler, which has no figure of its own, is treated in its section before the subcoolers. The temperature profiles along the exchanger are drawn in Fig. P6."),
-    ("process-pressure-column-t-101", "860 488 265 300", 8,
-     "The pressure column performs the first split, into nitrogen overhead and oxygen-enriched rich liquid, and its overhead nitrogen condenses against boiling oxygen in the shared condenser/reboiler. Stream 7, the remaining air, enters at the left directly from the main heat exchanger; the rich liquid leaves the column base for subcooling and throttling in VLV-101; the shared condenser/reboiler E-103 sits above the crop (shown in Fig. P5). The equilibrium lens behind the enrichment is drawn in Fig. P9."),
-    ("process-low-pressure-column-t-102", "815 98 523 286", 10,
-     "The low-pressure column finishes the separation at near-atmospheric pressure, where the nitrogen-oxygen volatility ratio is highest; the argon content of its vapour peaks at the belly from which the crude argon draw is taken. At the right edge the crop ends at VLV-102 (labelled), whose outlet, stream 14, enters the low-pressure column at its top as reflux. The vapour composition profile along the column is drawn in Fig. P11."),
-    ("process-crude-argon-column-t-103-and-condenser-e-105", "1222 72 433 426", 12,
-     "The crop shows the side draw entering T-103, the condenser E-105 cooled by the rich-liquid pass of stream 17, and the condensate dividing into reflux (stream 26) and crude argon product (stream 27). At the left edge are stream 28, the argon draw from the T-102 belly (Fig. P10), and stream 29, the bottoms return to T-102; E-104 is shown whole at the left. The tall packed section and the reflux ratio belong to the section text; the diagram does not draw them."),
+    ("process-main-air-compression-c-101", "22 164 673 296", 3,
+     "Compression sets the pressure at which the whole separation becomes possible, and the aftercooler rejects the heat of compression to cooling water at ambient temperature. The crop shows the single C-101 glyph and E-101: the three intercooled stages of the section text are a stage calculation, not separate machines on the drawing. The crop ends on stream 4 at the purification inlet; purification is Fig. P4, and stream 5 enters the cold box in Fig. P6."),
+    ("process-molecular-sieve-purification-v-101", "462 258 300 118", 4,
+     "Purification is a process requirement, not a product specification: water and carbon dioxide are removed to parts-per-million levels because both would freeze in the cold section and block it. The crop begins on stream 4 downstream of the aftercooler E-101 (shown whole in Fig. P3) and ends at the cold-box boundary, where stream 5 enters the cold box (Fig. P6). The layered bed and the twin-vessel cycle are drawn in Fig. P5."),
+    ("process-main-heat-exchanger-e-102", "695 88 445 368", 6,
+     "The main heat exchanger is where the cold of the products is recovered into the feed; its warm-end approach of a few kelvin sets a direct power penalty, and the expansion turbine beside it produces the refrigeration that balances the cold box. T-102 and E-103 are shown whole at the right; the low-pressure column section is Fig. P11, and the condenser/reboiler, which has no figure of its own, is treated in its section before the subcoolers. The temperature profiles along the exchanger are drawn in Fig. P7."),
+    ("process-pressure-column-t-101", "860 488 265 300", 9,
+     "The pressure column performs the first split, into nitrogen overhead and oxygen-enriched rich liquid, and its overhead nitrogen condenses against boiling oxygen in the shared condenser/reboiler. Stream 7, the remaining air, enters at the left directly from the main heat exchanger; the rich liquid leaves the column base for subcooling and throttling in VLV-101; the shared condenser/reboiler E-103 sits above the crop (shown in Fig. P6). The equilibrium lens behind the enrichment is drawn in Fig. P10."),
+    ("process-low-pressure-column-t-102", "815 98 523 286", 11,
+     "The low-pressure column finishes the separation at near-atmospheric pressure, where the nitrogen-oxygen volatility ratio is highest; the argon content of its vapour peaks at the belly from which the crude argon draw is taken. At the right edge the crop ends at VLV-102 (labelled), whose outlet, stream 14, enters the low-pressure column at its top as reflux. The vapour composition profile along the column is drawn in Fig. P12."),
+    ("process-crude-argon-column-t-103-and-condenser-e-105", "1222 72 433 426", 13,
+     "The crop shows the side draw entering T-103, the condenser E-105 cooled by the rich-liquid pass of stream 17, and the condensate dividing into reflux (stream 26) and crude argon product (stream 27). At the left edge are stream 28, the argon draw from the T-102 belly (Fig. P11), and stream 29, the bottoms return to T-102; E-104 is shown whole at the left. The tall packed section and the reflux ratio belong to the section text; the diagram does not draw them."),
 ]
 _inserted = {}
 for _hid, _vb, _num, _cap in _SUBDIAGRAMS:
@@ -349,49 +349,49 @@ def _after_heading(tab, hid, snippet):
     rendered[tab] = rendered[tab].replace(m.group(1), m.group(1) + snippet, 1)
 
 _after_crop("process-molecular-sieve-purification-v-101", _new_fig(
-    "process-fig-p4", "fig-p4-sieve",
+    "process-fig-p5", "fig-p4-sieve",
     "One vessel adsorbs while the other regenerates: air rises through the activated alumina layer, which takes the water vapour, and then through the zeolite 13X layer, which takes the carbon dioxide, while heated waste nitrogen flows downward through the twin vessel and carries the desorbed contaminants to vent. Schematic cross-section and cycle strip; the layer order and the alternating cycle are those of the section text."))
 _after_crop("process-main-heat-exchanger-e-102", _new_fig(
-    "process-fig-p6", "fig-p6-mhe-profiles",
+    "process-fig-p7", "fig-p6-mhe-profiles",
     "The warm end sets the loss: the products leave 5 K below the entering air, and every kelvin of that approach is refrigeration the turbine must produce again. Schematic profiles from the stream states of the diagram; the cold line is the flow-weighted composite of streams 18 to 20 entering and streams 21 to 23 leaving."))
 _after_heading("process", "process-expansion-turbine-x-101", _new_fig(
-    "process-fig-p7", "fig-p7-ts",
+    "process-fig-p8", "fig-p7-ts",
     "Three expansions from stream 8 (102 K, 568 kPa) to 138 kPa, computed with an equation of state: the reversible path reaches 84 K, where condensation would begin; the turbine delivers stream 9 at 91 K and recovers work; a valve reaches 94 K and recovers none. Schematic temperature–entropy diagram for air; the dome is drawn for orientation and the entropy scale is not to scale."))
 _after_crop("process-pressure-column-t-101", _new_fig(
-    "process-fig-p9", "fig-p9-txy",
+    "process-fig-p10", "fig-p9-txy",
     "The width of the lens is the ease of the separation: one contact across the nitrogen–oxygen lens takes a liquid of 0.40 to a vapour of 0.71 in nitrogen mole fraction, while the argon–oxygen lens is so narrow that one contact changes the composition by only a few hundredths. Both lenses at 130 kPa, computed for an ideal solution from the anchor data of the Theory section."))
 _after_crop("process-low-pressure-column-t-102", _new_fig(
-    "process-fig-p11", "fig-p11-argon-belly",
+    "process-fig-p12", "fig-p11-argon-belly",
     "Argon accumulates where the two tendencies balance: carried upward against oxygen and returned downward against nitrogen, its content peaks at the belly, and the draw to the crude argon column is taken at the maximum. Schematic profile; the compositions at the top, at the draw and at the sump, and the four feed entries, are those of the diagram."))
-# Theory Fig. T1 closes the saturation section (before the cost section)
+# Theory Fig. T2 closes the saturation section (before the cost section)
 _T1 = _new_fig(
-    "theory-fig-t1", "fig-t1-saturation",
-    "Both curves are computed from Eq. (6); the marked points are the normal boiling points and the two column operating points of this section, whose 3.7 K difference the section derives.")
-_m = re.search(r'(<h2 id="theory-capital-cost-scaling-and-unit-cost">)', rendered["theory"])
-assert _m, "Theory cost heading not found for Fig. T1 insertion"
+    "theory-fig-t2", "fig-t1-saturation",
+    "Both curves are computed from Eq. (13); the marked points are the normal boiling points and the two column operating points of this section, whose 3.7 K difference the section derives.")
+_m = re.search(r'(<h2 id="theory-multi-stream-main-heat-exchanger-and-flowsheet-convergence">)', rendered["theory"])
+assert _m, "Theory cost heading not found for Fig. T2 insertion"
 rendered["theory"] = rendered["theory"].replace(_m.group(1), _T1 + _m.group(1), 1)
-# Theory Fig. T0: the full sheet as the map of the plant, closing the
+# Theory Fig. T1: the full sheet as the map of the plant, closing the
 # Introduction (after its tracing paragraph, before the Key points), in
-# the same whole-sheet treatment as the Process panel's Fig. P0 (v28:
+# the same whole-sheet treatment as the Process panel's Fig. P1 (v28:
 # .sheetbox, no sideways scroll, figure broken out to the full
 # reading-region width on wide screens). Numbered T0 so the saturation
-# curves keep their Fig. T1 number and fragment.
-_T0 = (f'<figure class="subdiagram sheetwide" id="theory-fig-t0"><div class="sheetbox">{pfd_svg}</div>'
-       f'<figcaption>Fig. T0 | The whole plant on one diagram: compression, purification and cooling prepare the air, the coupled columns separate it, and the returning products give up their cold in the main heat exchanger. '
-       f'The same sheet is the working diagram of the Process panel (Fig. P0), where each unit is taken in turn. Rich liquid, as the sheet labels it, is the oxygen-enriched bottom liquid of the pressure column, at approximately 40 mol % oxygen. The phase of every numbered stream is stated in the stream table on the sheet and in the legend below its equipment summary: all vapour, all liquid, or, for streams 14 and 17 only, vapour and liquid together.</figcaption></figure>')
-_m = re.search(r'(<h2 id="theory-key-points">)', rendered["theory"])
-assert _m, "Theory key points heading not found for Fig. T0 insertion"
+# curves keep their Fig. T2 number and fragment.
+_T0 = (f'<figure class="subdiagram sheetwide" id="theory-fig-t1"><div class="sheetbox">{pfd_svg}</div>'
+       f'<figcaption>Fig. T1 | The whole plant on one diagram: compression, purification and cooling prepare the air, the coupled columns separate it, and the returning products give up their cold in the main heat exchanger. '
+       f'The same sheet is the working diagram of the Process panel (Fig. P1), where each unit is taken in turn. Rich liquid, as the sheet labels it, is the oxygen-enriched bottom liquid of the pressure column, at approximately 40 mol % oxygen. The phase of every numbered stream is stated in the stream table on the sheet and in the legend below its equipment summary: all vapour, all liquid, or, for streams 14 and 17 only, vapour and liquid together.</figcaption></figure>')
+_m = re.search(r'(<h2 id="theory-nomenclature">)', rendered["theory"])
+assert _m, "Theory key points heading not found for Fig. T1 insertion"
 rendered["theory"] = rendered["theory"].replace(_m.group(1), _T0 + _m.group(1), 1)
-# Process Fig. P1: cold box photograph after the overview paragraph that
+# Process Fig. P2: cold box photograph after the overview paragraph that
 # introduces the cold box (only when the verified download is present)
 _PHOTO = ROOT / "assets" / "coldbox.jpg"
 PHOTO_INCLUDED = _PHOTO.exists() and _PHOTO.read_bytes()[:2] == b"\xff\xd8"
 if PHOTO_INCLUDED:
     _b64 = base64.b64encode(_PHOTO.read_bytes()).decode()
     _photo_fig = (
-        f'<figure class="subdiagram" id="process-fig-p1">'
+        f'<figure class="subdiagram" id="process-fig-p2">'
         f'<img src="data:image/jpeg;base64,{_b64}" alt="Photograph of the cold box of a cryogenic air separation plant" style="width:100%;height:auto;display:block">'
-        f'<figcaption>Fig. P1 | The cold box of a cryogenic air separation plant (centre): the columns and exchangers of Fig. P0 stand inside the one tall insulated enclosure, and only pipe connections cross its wall; warm-end equipment stands outside at the left and a storage tank at the right. '
+        f'<figcaption>Fig. P2 | The cold box of a cryogenic air separation plant (centre): the columns and exchangers of Fig. P1 stand inside the one tall insulated enclosure, and only pipe connections cross its wall; warm-end equipment stands outside at the left and a storage tank at the right. '
         f'Photograph: &#8220;Coldbox.JPG&#8221;, Wikimedia Commons (author as credited on the file page; uploaded by Engineer09), licensed under the '
         f'<a href="https://creativecommons.org/licenses/by-sa/3.0/">Creative Commons Attribution-Share Alike 3.0 Unported</a> licence, reproduced unmodified.</figcaption></figure>')
     _anchor = "insulated enclosure, the cold box."
@@ -413,22 +413,22 @@ def _toc_insert(toc, after_hid, entries):
 process_toc = [("2", "process-pfd", "Process flow diagram")] + tocs["process"]
 if PHOTO_INCLUDED:
     process_toc = _toc_insert(process_toc, "process-process-overview",
-        [("3", "process-fig-p1", "Fig. P1: Cold box photograph")])
+        [("3", "process-fig-p2", "Fig. P2: Cold box photograph")])
 process_toc = _toc_insert(process_toc, "process-molecular-sieve-purification-v-101",
-    [("3", "process-fig-p4", "Fig. P4: Molecular sieve unit: layered bed and cycle")])
+    [("3", "process-fig-p5", "Fig. P5: Molecular sieve unit: layered bed and cycle")])
 process_toc = _toc_insert(process_toc, "process-main-heat-exchanger-e-102",
-    [("3", "process-fig-p6", "Fig. P6: Main heat exchanger temperature profiles")])
+    [("3", "process-fig-p7", "Fig. P7: Main heat exchanger temperature profiles")])
 process_toc = _toc_insert(process_toc, "process-expansion-turbine-x-101",
-    [("3", "process-fig-p7", "Fig. P7: Turbine and valve expansion (temperature–entropy diagram)")])
+    [("3", "process-fig-p8", "Fig. P8: Turbine and valve expansion (temperature–entropy diagram)")])
 process_toc = _toc_insert(process_toc, "process-pressure-column-t-101",
-    [("3", "process-fig-p9", "Fig. P9: Equilibrium lenses at 130 kPa")])
+    [("3", "process-fig-p10", "Fig. P10: Equilibrium lenses at 130 kPa")])
 process_toc = _toc_insert(process_toc, "process-low-pressure-column-t-102",
-    [("3", "process-fig-p11", "Fig. P11: Argon belly: vapour composition in T-102")])
+    [("3", "process-fig-p12", "Fig. P12: Argon belly: vapour composition in T-102")])
 tocs["theory"] = _toc_insert(tocs["theory"], "theory-introduction",
-    [("3", "theory-fig-t0", "Fig. T0: The whole plant on one diagram")])
+    [("3", "theory-fig-t1", "Fig. T1: The whole plant on one diagram")])
 tocs["theory"] = _toc_insert(tocs["theory"],
-    "theory-saturation-temperature-at-the-condenser-reboiler-pressures",
-    [("3", "theory-fig-t1", "Fig. T1: Saturation curves of nitrogen and oxygen")])
+    "theory-cryogenic-stage-by-stage-rectification-mesh-equations",
+    [("3", "theory-fig-t2", "Fig. T2: Saturation curves of nitrogen and oxygen")])
 code_toc = [("2", "code-listings", "Listings"), ("3", "code-model", "Listing 1: asu_model.py"),
             ("3", "code-walkthrough-source", "Listing 2: walkthrough.py"),
             ("2", "code-walkthrough", "Walkthrough")] + \

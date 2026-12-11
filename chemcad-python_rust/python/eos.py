@@ -191,3 +191,12 @@ class CubicEOS:
         phi_l = self.phi(x, T, P, "liquid")
         phi_v = self.phi(y, T, P, "vapour")
         return [phi_l[i] / phi_v[i] for i in range(self.n)]
+
+    def wilson_k(self, T, P):
+        """Wilson correlation K-value estimate at T (K) and P (Pa)."""
+        return [
+            (self.Pc[i] / P) * math.exp(
+                5.373 * (1.0 + self.omega[i]) * (1.0 - self.Tc[i] / T)
+            )
+            for i in range(self.n)
+        ]

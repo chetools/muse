@@ -26,9 +26,10 @@ T_REF = 298.15
 
 
 class ThermoEOS:
-    def __init__(self, eos, cp_coeffs):
+    def __init__(self, eos, cp_coeffs, wilson_init=False):
         self.eos = eos
         self.cp = cp_coeffs
+        self.wilson_init = wilson_init
         self._enth = EOSEnthalpy(eos)
 
     def flash(self, stream):
@@ -39,17 +40,21 @@ class ThermoEOS:
         # mixture co-volume in m^3/mol); flash_tp applies the
         # vapour/liquid classification from that ratio.
         rv = None
+        k_init = None
         roots = self.eos.z_factors(z, T, P)
         # The classification is stated for supercritical air (every
         # component critical temperature below T); a subcritical
         # single-root state of a condensable mixture keeps the
-        # successive-substitution result.
-        if len(roots) == 1 and T > max(self.eos.Tc):
-            _, b_mix, _, _ = self.eos._mix_params(z, T)
-            rv = (roots[0] * R * T / P) / b_mix
+        # successive-substitution result unless wilson_init is enabled.
+        if len(roots) == 1:
+            if T > max(self.eos.Tc):
+                _, b_mix, _, _ = self.eos._mix_params(z, T)
+                rv = (roots[0] * R * T / P) / b_mix
+            elif self.wilson_init:
+                k_init = self.eos.wilson_k(T, P)
         return flash_tp(z, T, P,
                         lambda x, y, T, P: self.eos.k_values(x, y, T, P),
-                        reduced_volume=rv)
+                        reduced_volume=rv, k_init=k_init)
 
     def h_phase(self, z, T, P, phase):
         return h_ideal_gas_mix(self.cp, z, T, T_REF) \

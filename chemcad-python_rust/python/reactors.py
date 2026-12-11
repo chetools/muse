@@ -178,6 +178,28 @@ def reactor_equilibrium(thermo, stream, nu, mode="isothermal",
     return out, duty
 
 
+def g0_from_cp(Hf, Gf, cp_coeffs, T_ref=T_REF, dG_offset=None):
+    """Return g0_fun(i, T) integrating ideal-gas Cp(T) polynomials
+    Cp_i(T) = c0 + c1*T + c2*T^2 + c3*T^3 from T_ref to T (J/mol, 1 bar).
+    """
+    offsets = list(dG_offset) if dG_offset is not None else [0.0] * len(Hf)
+
+    def g0_fun(i, T):
+        c0, c1, c2, c3 = cp_coeffs[i]
+        dH_sens = (c0 * (T - T_ref)
+                   + 0.5 * c1 * (T ** 2 - T_ref ** 2)
+                   + (1.0 / 3.0) * c2 * (T ** 3 - T_ref ** 3)
+                   + 0.25 * c3 * (T ** 4 - T_ref ** 4))
+        dS_sens = (c0 * math.log(T / T_ref)
+                   + c1 * (T - T_ref)
+                   + 0.5 * c2 * (T ** 2 - T_ref ** 2)
+                   + (1.0 / 3.0) * c3 * (T ** 3 - T_ref ** 3))
+        S0_ref = (Hf[i] - Gf[i]) / T_ref
+        return (Hf[i] + dH_sens) - T * (S0_ref + dS_sens) + offsets[i]
+
+    return g0_fun
+
+
 def reactor_gibbs(thermo, stream, elements, g0_fun, mode="isothermal",
                   T_spec=None):
     """Gibbs free-energy minimisation reactor (ChemCAD GIBS).
@@ -203,6 +225,10 @@ def reactor_gibbs(thermo, stream, elements, g0_fun, mode="isothermal",
     phi = np.ones(n)
     amounts = np.array(stream["flows"], dtype=float)
 
+    Ft0 = max(float(amounts.sum()), 1.0)
+    scale = R * T * Ft0
+    g0_vals = [g0_fun(i, T) for i in range(n)]
+
     def gibbs(nvec):
         Ft = nvec.sum()
         if Ft <= 0:
@@ -212,12 +238,12 @@ def reactor_gibbs(thermo, stream, elements, g0_fun, mode="isothermal",
         for i in range(n):
             if nvec[i] <= 0:
                 continue
-            g += nvec[i] * (g0_fun(i, T)
+            g += nvec[i] * (g0_vals[i]
                             + R * T * math.log(y[i] * phi[i] * P / 1e5))
-        return g
+        return g / scale
 
     cons = [{"type": "eq", "fun": lambda nv: A @ nv - b}]
-    for _ in range(3):
+    for _ in range(20):
         sol = minimize(gibbs, np.clip(amounts, 1e-9, None),
                        method="SLSQP", bounds=[(0.0, None)] * n,
                        constraints=cons,
@@ -225,7 +251,11 @@ def reactor_gibbs(thermo, stream, elements, g0_fun, mode="isothermal",
         amounts = sol.x
         Ft = amounts.sum()
         y = list(amounts / Ft)
-        phi = np.array(thermo.eos.phi(y, T, P, "vapour"))
+        phi_new = np.array(thermo.eos.phi(y, T, P, "vapour"))
+        if np.max(np.abs(phi_new - phi)) < 1e-10:
+            phi = phi_new
+            break
+        phi = phi_new
     out = make_stream(list(amounts), T, P)
     duty = total(out) * thermo.h_abs(out) \
         - total(stream) * thermo.h_abs(stream)

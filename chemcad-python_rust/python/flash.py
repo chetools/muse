@@ -61,7 +61,18 @@ def rachford_rice(z, K, tol=1e-13):
     return psi
 
 
-def flash_tp(z, T, P, kfun, tol=1e-11, max_iter=500, reduced_volume=None):
+def wilson_k(Tc, Pc, omega, T, P):
+    """Wilson correlation K-value estimate at T (K) and P (Pa)."""
+    return [
+        (Pc[i] / P) * math.exp(
+            5.373 * (1.0 + omega[i]) * (1.0 - Tc[i] / T)
+        )
+        for i in range(len(Tc))
+    ]
+
+
+def flash_tp(z, T, P, kfun, tol=1e-11, max_iter=500, reduced_volume=None,
+             k_init=None):
     """Isothermal flash. Returns dict with psi, x, y, K, residuals.
 
     reduced_volume (dimensionless) is v / b_mix for a single-root
@@ -73,8 +84,12 @@ def flash_tp(z, T, P, kfun, tol=1e-11, max_iter=500, reduced_volume=None):
     be reported as liquid merely because the cubic has one root.
     """
     n = len(z)
-    # Initial K from the caller evaluated at the feed as both phases.
-    K = kfun(list(z), list(z), T, P)
+    # Initial K from caller-supplied k_init (e.g. Wilson estimate for
+    # supercritical-light + subcritical mixtures) or evaluated at feed.
+    if k_init is not None:
+        K = list(k_init(z, T, P)) if callable(k_init) else list(k_init)
+    else:
+        K = kfun(list(z), list(z), T, P)
     if reduced_volume is not None:
         if reduced_volume > 3.0:
             y = list(z)
