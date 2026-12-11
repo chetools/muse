@@ -43,9 +43,9 @@ Symbols (every rate is a mass flow rate in kilogram per hour, kg/h):
 # Design-basis defaults for the model inputs.
 DESIGN_FRESH = 90000.0
 DESIGN_PURGE = 16000.0
-DESIGN_RECYCLE = 350000.0
-DESIGN_LIGHT_ENDS = 2000.0
-DESIGN_AQUEOUS_BOTTOMS = 7000.0
+DESIGN_RECYCLE = 260000.0
+DESIGN_LIGHT_ENDS = 4000.0
+DESIGN_AQUEOUS_BOTTOMS = 5000.0
 
 
 def loop_balance(fresh, purge, recycle):
@@ -126,13 +126,13 @@ def overall_balance_check():
     """Anchor check on the overall design basis.
 
     Total plant inputs are natural gas (38000 kg/h), steam
-    (30000 kg/h), oxygen (22000 kg/h) and carbon dioxide
-    (12000 kg/h), giving 102000 kg/h. Total plant outputs are
-    process condensate (12000 kg/h), purge gas (16000 kg/h), light
+    (85000 kg/h), oxygen (22000 kg/h) and carbon dioxide
+    (12000 kg/h), giving 157000 kg/h. Total plant outputs are
+    process condensate (67000 kg/h), purge gas (16000 kg/h), light
     ends (4000 kg/h), refined methanol (65000 kg/h) and aqueous
-    bottoms (5000 kg/h), giving 102000 kg/h. Returns True when the
+    bottoms (5000 kg/h), giving 157000 kg/h. Returns True when the
     design basis closes.
     """
-    inputs = 38000.0 + 30000.0 + 22000.0 + 12000.0
-    outputs = 12000.0 + 16000.0 + 4000.0 + 65000.0 + 5000.0
-    return inputs == outputs == 102000.0
+    inputs = 38000.0 + 85000.0 + 22000.0 + 12000.0
+    outputs = 67000.0 + 16000.0 + 4000.0 + 65000.0 + 5000.0
+    return inputs == outputs == 157000.0

@@ -368,7 +368,7 @@ def main():
     equip_index = ("<table class=\"equip-table\"><tr><th>Designation</th><th>Service</th>"
                    f"<th>Section</th></tr>{rows}</table>")
     # ---- prestart ----
-    default = balance.run_model(90000.0, 16000.0, 350000.0, 2000.0, 7000.0)
+    default = balance.run_model(90000.0, 16000.0, 260000.0, 4000.0, 5000.0)
     prestart = {"result": default}
     _loop, _pur = default["loop"], default["purification"]
     loop_text = (f"Synthesis loop: converter feed {_loop['converter_feed_kg_h']:,.1f} kg/h; "
@@ -460,10 +460,10 @@ def main():
     ns = {}
     sys.path.insert(0, os.path.join(HERE, "python"))
     exec(compile(code, "<worker-boot>", "exec"), ns)
-    out_ok = json.loads(ns["run"](90000.0, 16000.0, 350000.0, 2000.0, 7000.0))
+    out_ok = json.loads(ns["run"](90000.0, 16000.0, 260000.0, 4000.0, 5000.0))
     if not out_ok.get("ok"):
         fail("boot guard: representative run failed")
-    out_bad = json.loads(ns["run"](-1.0, 16000.0, 350000.0, 2000.0, 7000.0))
+    out_bad = json.loads(ns["run"](-1.0, 16000.0, 260000.0, 4000.0, 5000.0))
     if out_bad.get("ok") or "traceback" in out_bad.get("error", "").lower():
         fail("boot guard: invalid input did not produce a plain-language error")
     print("[build] boot compile guard PASS (parse + representative run + plain-language error path)")
