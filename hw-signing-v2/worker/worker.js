@@ -197,6 +197,48 @@
 // with the field absent and with "none", exactly as for
 // chromaprint_sha256, and a field present in the body is never
 // varied.
+// 2.14.2: Wave 3A of the 2026-12-10 audit (M1–M6, and the
+// SQL-only portion of A7). (1) The three retrieval lookups by
+// code_lookup now carry their package as the index's leftmost
+// column (pkg = ? AND code_lookup = ?), so a status poll reads
+// the jobs_code_lookup index instead of scanning jobs (M1).
+// (2) The spent_tokens and job_creation_counts pruning DELETEs
+// leave the sweep — and with it the 5-second /jobs/status poll:
+// they run in a separate pass gated to at most once an hour,
+// triggered from job creation, over new indexes on
+// spent_tokens(created_at) and job_creation_counts(day)
+// (schema.sql; apply_indexes_2142.py applies them to the live
+// databases). The sweep's dead UPDATE — the one excluding all
+// four defined statuses, which could never match a row — is
+// removed (M2). (3) An empty or whitespace-only
+// POW_CHAIN_DIFFICULTY_BITS value no longer coerces through
+// Number("") to 0 and silently disable the proof of work; it
+// falls back to the calibrated default, as any other invalid
+// value does (M3). (4) Chain verification hashes the chunk
+// links once and tests only the final binding link against the
+// resolved and named package labels (before, the whole chain
+// was verified twice), and POW_CHAIN_MAX_LINKS falls from
+// 10000 to 1000 — one link covers one 25-second transcription
+// window, so 1000 links is roughly 6.9 hours of audio, about
+// ten times a typical long recording (M4). (5) A malformed
+// percent-encoding in /admin/packages/* is a 400, answered
+// before auth, instead of an uncaught URIError (M5).
+// (6) Job creation inserts the job and spends its chain in one
+// atomic db.batch() — no window where a job stands without its
+// spend or a spend without its job; package creation retries
+// once on the MAX(version) UNIQUE race with a fresh maximum;
+// the package status UPDATE is guarded on the status it read
+// (AND status = ?), answering 409 when a concurrent change
+// wins (M6). (7) /grading/pending no longer transfers the full
+// transcript text to measure its length: both length fields
+// carry the SQL LENGTH (characters) — for text in the Basic
+// Multilingual Plane that equals the old transcript_chars
+// value; the two fields now differ only in name, and only for
+// transcripts containing astral characters did the old
+// transcript_chars (a UTF-16 code-unit count) ever differ.
+// The package list counts jobs with one grouped query instead
+// of one query per package (A7, SQL portion only; the Cron
+// Trigger relocation is deferred).
 // 2.14.1: Wave 2A of the 2026-12-10 audit (H1–H5). (1) A proof
 // chain must cover the canonical transcript: a chain whose
 // count is below the transcript's line count does not verify.
@@ -231,7 +273,7 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.14.1";
+const SERVICE_VERSION = "2.14.2";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
 // Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
@@ -281,13 +323,23 @@ const CLAIM_MINUTES = 15;
 // A job creation may carry the chain (pow_chain) or — in the
 // permissive phase — no proof at all; there is no second form.
 const POW_CHAIN_DIFFICULTY_BITS = 16;
-const POW_CHAIN_MAX_LINKS = 10000;
+// Chain length cap (2.14.2, audit M4; 10000 before): one link
+// covers one transcription chunk, and the page transcribes in
+// 25-second windows (FILE_WINDOW_S in webapp js/transcribe.js),
+// so a recording of length L seconds carries about L/25 links.
+// 1000 links is roughly 6.9 hours of audio — about ten times
+// the ~96 links of a typical 40-minute recording and more than
+// twice a 3-hour one — while an unauthenticated request can
+// now cost the Worker at most ~1000 verification hashes for
+// the chunk links plus at most two for the binding link.
+const POW_CHAIN_MAX_LINKS = 1000;
 // The bucket value stored with a spent chain's spent digest:
 // the spent_tokens table's bucket column is a legacy of the
 // store's first (2.9.0 token) use, and a chain has no bucket, so
 // chains store a sentinel far beyond any real bucket number.
-// Spent records are retired by the sweep's age rule, past the
-// longest job horizon.
+// Spent records are retired by the pruning pass's age rule
+// (2.14.2: pruneStores, out of the sweep), past the longest
+// job horizon.
 const POW_CHAIN_SPENT_BUCKET = 999999999999;
 // Minimum transcript (2.9.0): fewer than this many
 // whitespace-separated tokens in the canonical transcript is not
@@ -741,18 +793,12 @@ async function sweep(db, nowIso) {
       new Date(Date.parse(nowIso) - GRADED_TTL_MS).toISOString(),
     )
     .run();
-  // Any other non-queued status (none is defined today) expires at
-  // its stored expires_at.
-  await db.prepare(
-    "UPDATE jobs SET status = ?, transcript = NULL, critique = NULL, " +
-      "result_json = NULL, push_json = NULL, chromaprint = NULL, " +
-      "receipt = NULL, completeness = NULL, accuracy = NULL, " +
-      "youtube_video_sha256 = NULL " +
-      "WHERE expires_at <= ? AND status <> ? " +
-      "AND status <> ? AND status <> ? AND status <> ?",
-  )
-    .bind("expired", nowIso, "expired", "queued", "claimed", "ready")
-    .run();
+  // (2.14.2, audit M2: the former second UPDATE here — expiring
+  // jobs at their stored expires_at in any status other than
+  // expired, queued, claimed or ready — is removed. Those are
+  // the only four statuses a job can hold, so the statement
+  // could never match a row; the graded, ungraded and
+  // claim-release rules below are the whole expiry policy.)
   // Ungraded jobs expire only at the ungraded cap, measured from
   // creation, whatever their stored expires_at says (jobs created
   // before 2.4.1 carry creation + 48 h there).
@@ -776,13 +822,31 @@ async function sweep(db, nowIso) {
   )
     .bind("queued", "claimed", nowIso)
     .run();
+}
+
+// Housekeeping pruning (2.14.2, audit M2): retiring spent
+// proof-of-work records and old creation-ceiling rows. Until
+// 2.14.2 these DELETEs ran inside sweep(), and sweep() runs on
+// the 5-second /jobs/status poll, so every poll paid two
+// full-table scans (the tables had no index on the filtered
+// columns). Nothing in the poll's answer depends on them — a
+// spent record's only reader is the creation-time replay check,
+// which an unpruned old row answers identically, and the
+// ceiling reads only today's row — so they now run in this
+// separate pass, gated to at most once an hour and triggered
+// from job creation (see maybePruneStores), over the
+// spent_tokens_created_at and job_creation_counts_day indexes.
+// The job-expiry UPDATEs stay in sweep(): the status a poll
+// reports depends on them, and each is covered by the 2.8.1
+// status indexes.
+async function pruneStores(db, nowIso) {
   // Spent proof-of-work records: a spent chain's spent digest
   // (2.10.0; spent rows left from the 2.9.0 token form share the
   // table and the same rule) is retired by age: rows older than
   // the graded horizon plus a margin are dead weight, because no
   // live job can still be standing against them. The statement
   // is guarded: a database whose 2.9.0 migration has not run yet
-  // has no spent_tokens table, and the sweep must not fail for
+  // has no spent_tokens table, and pruning must not fail for
   // that.
   try {
     const spentCutoff = new Date(
@@ -803,6 +867,20 @@ async function sweep(db, nowIso) {
   } catch { /* table not present yet (pre-migration database) */ }
 }
 
+// The pruning gate: an isolate-local timestamp, so the pass
+// runs at most once an hour per isolate however often jobs are
+// created, and never on the status poll's path. A fresh
+// isolate prunes on its first creation, so a deployment that
+// restarts often still prunes regularly.
+let lastPruneMs = 0;
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+async function maybePruneStores(db, nowIso) {
+  const nowMs = Date.now();
+  if (nowMs - lastPruneMs < PRUNE_INTERVAL_MS) return;
+  lastPruneMs = nowMs;
+  await pruneStores(db, nowIso);
+}
+
 async function jobCounts(db, pkgFull) {
   const { results } = await db.prepare(
     "SELECT status FROM jobs WHERE pkg = ?",
@@ -814,7 +892,11 @@ async function jobCounts(db, pkgFull) {
   return counts;
 }
 
-async function packageMeta(db, row) {
+// countsOverride: a precomputed jobCounts-shaped object for
+// this package, supplied by handlePackageList from its single
+// grouped query (2.14.2, audit A7); single-package callers
+// omit it and count their one package directly.
+async function packageMeta(db, row, countsOverride) {
   const full = `${row.pkg} v${row.version}`;
   return {
     pkg: full,
@@ -822,7 +904,9 @@ async function packageMeta(db, row) {
     content_sha256: row.content_sha256,
     status: row.status,
     trial: row.trial_json ? JSON.parse(row.trial_json) : null,
-    jobs: await jobCounts(db, full),
+    jobs: countsOverride !== undefined
+      ? countsOverride
+      : await jobCounts(db, full),
     created_at: row.created_at,
   };
 }
@@ -869,9 +953,17 @@ function leadingZeroBits(digest) {
 // The per-chunk difficulty a deployment enforces: the
 // POW_CHAIN_DIFFICULTY_BITS environment value when it names a
 // sane integer (tests use this to solve quickly), else the
-// calibrated constant.
+// calibrated constant. An empty or whitespace-only value is
+// invalid input, not zero (2.14.2, audit M3): Number("") and
+// Number("  ") are both 0, so before this guard a blanked
+// setting silently disabled the proof of work outright. Like
+// every other invalid value it falls back to the constant.
 function powChainDifficultyBits(env) {
-  const n = Number(env && env.POW_CHAIN_DIFFICULTY_BITS);
+  const raw = env && env.POW_CHAIN_DIFFICULTY_BITS;
+  if (typeof raw === "string" && raw.trim() === "") {
+    return POW_CHAIN_DIFFICULTY_BITS;
+  }
+  const n = Number(raw);
   return Number.isInteger(n) && n >= 0 && n <= 40
     ? n
     : POW_CHAIN_DIFFICULTY_BITS;
@@ -891,27 +983,46 @@ function chainBindingSeed(audioSha256, runId, count, transcriptSha256, prevDiges
     ":" + pkgFull;
 }
 
-// Verify one presented chain: recompute every chunk link (one
-// hash per chunk), check each meets the per-chunk difficulty
-// and the chain is unbroken, then recompute the binding link
-// (2.11.0 — see the constants block). Returns { key, chainKey }
-// — the binding link's digest and the final chunk link's
-// digest, the chain's two spent-store keys (2.14.1) — or null
-// when the chain does not verify. The body shape is { count,
-// chunk_hashes, nonces }: the chunk text hashes are the page's
-// hashes of the corrected pre-scrub chunk texts; the Worker
-// cannot recompute them (it never holds the pre-scrub texts),
-// and does not need to — the price is in the links, and each
-// link binds its chunk hash into the chain. The nonces carry
-// count + 1 elements: one per chunk link and the binding nonce
-// last; a chain without the binding nonce does not verify.
+// Verify one chain link: the digest of "<seed>:<nonce>" when
+// the nonce is well-formed and the digest meets the per-chunk
+// difficulty, else null.
+async function solveChainLink(seed, rawNonce, bits) {
+  const nonce = typeof rawNonce === "number"
+    ? String(rawNonce) : rawNonce;
+  if (typeof nonce !== "string" || !/^\d{1,12}$/.test(nonce)) {
+    return null;
+  }
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", enc(`${seed}:${nonce}`)));
+  if (leadingZeroBits(digest) < bits) return null;
+  return bytesToHex(digest);
+}
+
+// Verify a presented chain's CHUNK links: recompute every link
+// (one hash per chunk), check each meets the per-chunk
+// difficulty and the chain is unbroken. Returns { count,
+// finalDigest } — the chunk count and the final chunk link's
+// digest — or null when the chain does not verify. The body
+// shape is { count, chunk_hashes, nonces }: the chunk text
+// hashes are the page's hashes of the corrected pre-scrub
+// chunk texts; the Worker cannot recompute them (it never
+// holds the pre-scrub texts), and does not need to — the price
+// is in the links, and each link binds its chunk hash into the
+// chain. The nonces carry count + 1 elements: one per chunk
+// link and the binding nonce last; a chain without the binding
+// nonce does not verify (its shape is rejected here).
 // The chain must cover the transcript (2.14.1, audit H1):
 // count below the canonical transcript's line count — one line
 // per non-empty chunk, exactly as canonicalTranscript() in the
 // webapp builds the string (non-empty lines joined by "\n") —
 // does not verify, so a one-link chain cannot carry a
 // whole recording's proof at a single link's price.
-async function verifyPowChain(env, audioSha256, runId, chain, pkgFull, transcriptSha256, transcriptLines) {
+// The chunk links are verified exactly once per creation
+// (2.14.2, audit M4): they do not depend on the package label,
+// so the caller tests only the binding link — one more hash —
+// against each candidate label (verifyPowBinding), where
+// before 2.14.2 the whole chain was re-verified per label.
+async function verifyPowChainLinks(env, audioSha256, runId, chain, transcriptLines) {
   if (!chain || typeof chain !== "object") return null;
   const count = chain.count;
   const hashes = chain.chunk_hashes;
@@ -928,17 +1039,6 @@ async function verifyPowChain(env, audioSha256, runId, chain, pkgFull, transcrip
     return null;
   }
   const bits = powChainDifficultyBits(env);
-  const solve = async (seed, rawNonce) => {
-    const nonce = typeof rawNonce === "number"
-      ? String(rawNonce) : rawNonce;
-    if (typeof nonce !== "string" || !/^\d{1,12}$/.test(nonce)) {
-      return null;
-    }
-    const digest = new Uint8Array(
-      await crypto.subtle.digest("SHA-256", enc(`${seed}:${nonce}`)));
-    if (leadingZeroBits(digest) < bits) return null;
-    return bytesToHex(digest);
-  };
   let prev = CHAIN_GENESIS;
   for (let i = 0; i < count; i++) {
     const chunkHash = hashes[i];
@@ -948,14 +1048,22 @@ async function verifyPowChain(env, audioSha256, runId, chain, pkgFull, transcrip
     }
     const seed = chainLinkSeed(
       audioSha256, runId, i, chunkHash.toLowerCase(), prev);
-    prev = await solve(seed, nonces[i]);
+    prev = await solveChainLink(seed, nonces[i], bits);
     if (prev === null) return null;
   }
+  return { count, finalDigest: prev };
+}
+
+// Verify a chain's binding link against one package label
+// (2.11.0 — see the constants block): the digest of the
+// binding link, which is the chain's primary spent-store key,
+// or null when the binding nonce does not solve the binding
+// seed for this label at the per-chunk difficulty.
+async function verifyPowBinding(env, audioSha256, runId, count, transcriptSha256, finalDigest, pkgFull, bindingNonce) {
+  const bits = powChainDifficultyBits(env);
   const bindingSeed = chainBindingSeed(
-    audioSha256, runId, count, transcriptSha256, prev, pkgFull);
-  const bindingDigest = await solve(bindingSeed, nonces[count]);
-  if (bindingDigest === null) return null;
-  return { key: bindingDigest, chainKey: prev };
+    audioSha256, runId, count, transcriptSha256, finalDigest, pkgFull);
+  return solveChainLink(bindingSeed, bindingNonce, bits);
 }
 
 // Has this spent-store key already been recorded? A store that
@@ -983,14 +1091,21 @@ async function spentKeyExists(db, key) {
 // spent_tokens' primary key is the digest, so if either digest
 // is already recorded the batch fails and nothing is spent,
 // and a chain presented a second time is refused. The sentinel
-// bucket keeps the records until the sweep's age rule retires
-// them (see POW_CHAIN_SPENT_BUCKET).
-async function spendPowChain(db, key, chainKey, nowIso) {
-  const insert = (k) => db.prepare(
+// bucket keeps the records until the pruning pass's age rule
+// retires them (see POW_CHAIN_SPENT_BUCKET).
+// One spent-token INSERT statement, bound. Shared by
+// spendPowChain and by job creation's atomic batch (2.14.2,
+// audit M6), so both write the identical row shape.
+function spentTokenInsert(db, key, nowIso) {
+  return db.prepare(
     "INSERT INTO spent_tokens (token_key, bucket, created_at) " +
       "VALUES (?, ?, ?)",
   )
-    .bind(k, POW_CHAIN_SPENT_BUCKET, nowIso);
+    .bind(key, POW_CHAIN_SPENT_BUCKET, nowIso);
+}
+
+async function spendPowChain(db, key, chainKey, nowIso) {
+  const insert = (k) => spentTokenInsert(db, k, nowIso);
   try {
     if (chainKey && chainKey !== key) {
       if (typeof db.batch === "function") {
@@ -1285,6 +1400,9 @@ async function handleJobCreate(request, env) {
   if (!cur) return json({ error: "database not configured" }, 500);
   const db = cur.db;
   await sweep(db, nowIso);
+  // Housekeeping pruning rides creation, hourly at most
+  // (2.14.2, audit M2) — never the status poll.
+  await maybePruneStores(db, nowIso);
   const resolved = await resolvePackageByHash(
     env,
     parsed.name,
@@ -1354,12 +1472,15 @@ async function handleJobCreate(request, env) {
   }
 
   // The lookup embeds the canonical package label, and the job
-  // row is stored under that same label, so the clash check —
-  // like retrieval — keys on the lookup alone.
+  // row is stored under that same label. The query names the
+  // package alongside the lookup (2.14.2, audit M1): the
+  // jobs_code_lookup index is (pkg, code_lookup), and a
+  // code_lookup-only predicate cannot use its leftmost column,
+  // so it scanned the jobs table.
   const codeClash = await db.prepare(
-    "SELECT job_id FROM jobs WHERE code_lookup = ?",
+    "SELECT job_id FROM jobs WHERE pkg = ? AND code_lookup = ?",
   )
-    .bind(codeLookup)
+    .bind(resolvedFull, codeLookup)
     .first();
   if (codeClash) {
     return json({ error: "retrieval code already used for this package" }, 409);
@@ -1403,29 +1524,46 @@ async function handleJobCreate(request, env) {
     // trailing newline, so this counts exactly its chunks).
     const transcriptLines = body.transcript.split("\n").filter(Boolean).length;
     const namedFull = `${parsed.name} v${parsed.version}`;
-    let verified = await verifyPowChain(
+    // The chunk links are verified once (2.14.2, audit M4);
+    // only the binding link — one hash — is then tested
+    // against the resolved label and, failing that, the named
+    // one. Before, the whole chain was re-verified per label.
+    const links = await verifyPowChainLinks(
       env,
       body.audio_sha256.toLowerCase(),
       runId,
       body.pow_chain,
-      resolvedFull,
-      transcriptHash,
       transcriptLines,
     );
-    if (!verified && namedFull !== resolvedFull) {
-      verified = await verifyPowChain(
+    let bindingKey = null;
+    if (links) {
+      const bindingNonce = body.pow_chain.nonces[links.count];
+      bindingKey = await verifyPowBinding(
         env,
         body.audio_sha256.toLowerCase(),
         runId,
-        body.pow_chain,
-        namedFull,
+        links.count,
         transcriptHash,
-        transcriptLines,
+        links.finalDigest,
+        resolvedFull,
+        bindingNonce,
       );
+      if (!bindingKey && namedFull !== resolvedFull) {
+        bindingKey = await verifyPowBinding(
+          env,
+          body.audio_sha256.toLowerCase(),
+          runId,
+          links.count,
+          transcriptHash,
+          links.finalDigest,
+          namedFull,
+          bindingNonce,
+        );
+      }
     }
-    if (!verified) return powRefusal();
-    powKey = verified.key;
-    powChainKey = verified.chainKey;
+    if (!links || !bindingKey) return powRefusal();
+    powKey = bindingKey;
+    powChainKey = links.finalDigest;
     // A chain already spent — under its binding digest OR its
     // final chunk digest (2.14.1, audit H2) — is refused here,
     // before anything is created; the atomic spend after the
@@ -1469,57 +1607,80 @@ async function handleJobCreate(request, env) {
   // both semester databases) to have run first — the migration
   // adds the column, the two new tables and the replacement
   // dedup index.
+  const jobInsert = db.prepare(
+    "INSERT INTO jobs (job_id, pkg, code_lookup, " +
+      "kind, status, transcript, audio_sha256, transcript_sha256, chromaprint, " +
+      "versions_json, youtube_video_sha256, completeness, " +
+      "accuracy, critique, result_json, receipt, push_json, claimed_at, " +
+      "claim_expires, created_at, graded_at, expires_at, run_id) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  )
+    .bind(
+      jobId,
+      resolvedFull,
+      codeLookup,
+      "practice",
+      "queued",
+      body.transcript,
+      body.audio_sha256.toLowerCase(),
+      body.transcript_sha256.toLowerCase(),
+      storedChromaprint,
+      JSON.stringify({
+        webapp: body.versions.webapp,
+        model: body.versions.model,
+        glossary: body.versions.glossary,
+      }),
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      nowIso,
+      null,
+      expiresIso,
+      runId,
+    );
+  // Atomic creation (2.14.2, audit M6): when a chain was
+  // presented and the database offers batch(), the job INSERT
+  // and the chain's two spend INSERTs are one batch — a D1
+  // batch is a single transaction, so no reader can observe a
+  // job whose chain is not yet spent, nor a spend whose job
+  // does not exist (the window the 2.11.0 order left between
+  // the INSERT and the spend, papered over by the rollback
+  // below), and a failed batch leaves nothing behind at all.
+  // With no chain, or a database without batch(), the
+  // sequential order stands: INSERT, then spend, then ceiling.
+  let spentWithJob = false;
   try {
-    await db.prepare(
-      "INSERT INTO jobs (job_id, pkg, code_lookup, " +
-        "kind, status, transcript, audio_sha256, transcript_sha256, chromaprint, " +
-        "versions_json, youtube_video_sha256, completeness, " +
-        "accuracy, critique, result_json, receipt, push_json, claimed_at, " +
-        "claim_expires, created_at, graded_at, expires_at, run_id) " +
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-      .bind(
-        jobId,
-        resolvedFull,
-        codeLookup,
-        "practice",
-        "queued",
-        body.transcript,
-        body.audio_sha256.toLowerCase(),
-        body.transcript_sha256.toLowerCase(),
-        storedChromaprint,
-        JSON.stringify({
-          webapp: body.versions.webapp,
-          model: body.versions.model,
-          glossary: body.versions.glossary,
-        }),
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        nowIso,
-        null,
-        expiresIso,
-        runId,
-      )
-      .run();
+    if (powKey !== null && typeof db.batch === "function") {
+      const stmts = [jobInsert, spentTokenInsert(db, powKey, nowIso)];
+      if (powChainKey && powChainKey !== powKey) {
+        stmts.push(spentTokenInsert(db, powChainKey, nowIso));
+      }
+      await db.batch(stmts);
+      spentWithJob = true;
+    } else {
+      await jobInsert.run();
+    }
   } catch (err) {
     // The duplicate/409 recovery below is only for a UNIQUE
     // constraint firing despite the checks above — a concurrent
     // create winning the race against the jobs_one_per_recording
     // partial index (one live job per package, audio fingerprint,
     // transcript hash and run identifier) or the jobs_code_lookup
-    // index (one job per retrieval code per package). Any other
-    // INSERT error (a schema mismatch, a database failure) is
-    // not a duplicate: it is logged and answered 500, so it is
-    // never masked as a false 409 (2.14.1, audit H5; before,
-    // every INSERT error took the recovery path — Wave 1's C2
-    // schema failure surfaced exactly that way).
+    // index (one job per retrieval code per package) — or, in
+    // the batch path, a concurrent creation spending this chain
+    // after the pre-check above read it as unspent; the checks
+    // below tell the two apart. Any other INSERT error (a
+    // schema mismatch, a database failure) is not a duplicate:
+    // it is logged and answered 500, so it is never masked as a
+    // false 409 (2.14.1, audit H5; before, every INSERT error
+    // took the recovery path — Wave 1's C2 schema failure
+    // surfaced exactly that way).
     if (!/UNIQUE constraint failed/i.test(String(err?.message || err))) {
       console.error("job creation INSERT failed:", err);
       return json({ error: "job creation failed" }, 500);
@@ -1535,25 +1696,37 @@ async function handleJobCreate(request, env) {
       await persistChromaprintIfMissing(db, raced, storedChromaprint);
       return duplicateResponse(db, raced);
     }
+    if (powKey !== null &&
+        (await spentKeyExists(db, powKey) ||
+          await spentKeyExists(db, powChainKey))) {
+      // The batch failed on a spend INSERT: the chain was spent
+      // by a racing creation after the pre-check. The batch
+      // rolled the job back with the spend, so the refusal
+      // leaves nothing behind.
+      return powRefusal();
+    }
     return json({ error: "retrieval code already used for this package" }, 409);
   }
 
-  // The job exists. Only now are the chain spent and the
-  // ceiling consumed (2.11.0): before this point every refusal
-  // — ceiling, proof, INSERT race — left both untouched, so a
-  // failed creation burns neither the run's proof nor a ceiling
-  // slot. If either step now fails against a race (the chain
-  // was already spent by an earlier creation whose job has
-  // since expired, or a concurrent creation took the last
-  // ceiling slot after the pre-check), the just-created job is
-  // deleted again — and the spend rolled back with it — so the
-  // refusal still leaves nothing behind.
+  // The job exists — and, in the batch path, its chain is
+  // already spent with it. Only the ceiling is still consumed
+  // after this point (2.11.0): before it, every refusal —
+  // ceiling pre-check, proof, INSERT race — left both the
+  // proof and the ceiling untouched, so a failed creation burns
+  // neither. If the consume now fails against a race (a
+  // concurrent creation took the last ceiling slot after the
+  // pre-check), or the sequential path's spend fails (the chain
+  // was spent by an earlier creation whose job has since
+  // expired), the just-created job is deleted again — and the
+  // spend rolled back with it — so the refusal still leaves
+  // nothing behind.
   const undoJob = async () => {
     await db.prepare("DELETE FROM jobs WHERE job_id = ?")
       .bind(jobId)
       .run();
   };
-  if (powKey !== null && !(await spendPowChain(db, powKey, powChainKey, nowIso))) {
+  if (!spentWithJob && powKey !== null &&
+      !(await spendPowChain(db, powKey, powChainKey, nowIso))) {
     await undoJob();
     return powRefusal();
   }
@@ -1596,10 +1769,12 @@ async function jobByRetrieval(db, body) {
     ? `${parsedReq.name} v${parsedReq.version}`
     : body.pkg;
   const lookup = await codeLookupFor(lookupPkg, body.retrieval_code);
+  // pkg first, as at creation (2.14.2, audit M1): the
+  // (pkg, code_lookup) index's leftmost column.
   const row = await db.prepare(
-    "SELECT * FROM jobs WHERE code_lookup = ?",
+    "SELECT * FROM jobs WHERE pkg = ? AND code_lookup = ?",
   )
-    .bind(lookup)
+    .bind(lookupPkg, lookup)
     .first();
   if (row) return row;
   // Cross-version retrieval (2.13.0): a job is created under
@@ -1622,9 +1797,9 @@ async function jobByRetrieval(db, body) {
         if (altPkg === lookupPkg) continue;
         const altLookup = await codeLookupFor(altPkg, body.retrieval_code);
         const altRow = await db.prepare(
-          "SELECT * FROM jobs WHERE code_lookup = ?",
+          "SELECT * FROM jobs WHERE pkg = ? AND code_lookup = ?",
         )
-          .bind(altLookup)
+          .bind(altPkg, altLookup)
           .first();
         if (altRow) return altRow;
       }
@@ -1829,16 +2004,21 @@ async function handlePending(request, env) {
   ).toISOString();
   // Two indexed queries, merged in code: queued jobs, and claimed
   // jobs whose lease has expired (the sweep would return those to
-  // queued). Each reads only its matching index entries.
+  // queued). Each reads only its matching index entries. The
+  // transcript text itself is NOT selected (2.14.2, audit A7):
+  // the handler only ever measured its length, and transferring
+  // up to 200 KB per queued job on every poll to do that wasted
+  // the rows_read budget the 2.8.1 note above is about. The
+  // length is computed in SQL.
   const queued = await cur.db.prepare(
-    "SELECT job_id, pkg, created_at, transcript, " +
+    "SELECT job_id, pkg, created_at, " +
       "LENGTH(transcript) AS transcript_length FROM jobs " +
       "WHERE status = ? AND created_at > ? ORDER BY created_at",
   )
     .bind("queued", ungradedCutoff)
     .all();
   const expiredClaims = await cur.db.prepare(
-    "SELECT job_id, pkg, created_at, transcript, " +
+    "SELECT job_id, pkg, created_at, " +
       "LENGTH(transcript) AS transcript_length FROM jobs " +
       "WHERE status = ? AND claim_expires <= ? AND created_at > ? " +
       "ORDER BY created_at",
@@ -1851,10 +2031,14 @@ async function handlePending(request, env) {
     job_id: r.job_id,
     pkg: r.pkg,
     created_at: r.created_at,
-    transcript_chars: r.transcript ? r.transcript.length : 0,
-    // 2.9.0: the SQL LENGTH of the transcript (characters, where
-    // transcript_chars above is the JavaScript string length);
-    // the audit cross-check compares lengths in characters.
+    // 2.9.0: the SQL LENGTH of the transcript (characters); the
+    // audit cross-check compares lengths in characters.
+    // transcript_chars carries the same count since 2.14.2
+    // (audit A7): it formerly held the JavaScript string length
+    // (UTF-16 code units) of the transferred text, which equals
+    // the character count for all Basic Multilingual Plane text
+    // and differed only for astral characters.
+    transcript_chars: r.transcript_length ?? 0,
     transcript_length: r.transcript_length ?? 0,
     db: cur.binding,
   }));
@@ -2332,23 +2516,59 @@ async function handlePackageCreate(request, env) {
   )
     .bind(body.pkg_name)
     .first();
-  const version = (maxRow && maxRow.max_version ? maxRow.max_version : 0) + 1;
+  let version = (maxRow && maxRow.max_version ? maxRow.max_version : 0) + 1;
   const createdAt = new Date().toISOString();
-  await db.prepare(
-    "INSERT INTO packages (pkg, version, text, content_sha256, status, " +
-      "trial_json, override_reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  )
-    .bind(
-      body.pkg_name,
-      version,
-      body.text,
-      contentSha256,
-      "draft",
-      null,
-      null,
-      createdAt,
-    )
-    .run();
+  // The version is MAX(version)+1 read a moment ago: two
+  // creations racing for the same package name compute the same
+  // version, and the loser's INSERT hits the (pkg, version)
+  // primary key (2.14.2, audit M6 — before, that UNIQUE error
+  // escaped as an unhandled 500). On a UNIQUE failure the
+  // maximum is re-read and the insert retried once at the fresh
+  // version — unless the racing insert was this very text, in
+  // which case the duplicate answer above is the right one. A
+  // second UNIQUE failure is a clean 409.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await db.prepare(
+        "INSERT INTO packages (pkg, version, text, content_sha256, status, " +
+          "trial_json, override_reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+        .bind(
+          body.pkg_name,
+          version,
+          body.text,
+          contentSha256,
+          "draft",
+          null,
+          null,
+          createdAt,
+        )
+        .run();
+      break;
+    } catch (err) {
+      if (!/UNIQUE constraint failed/i.test(String(err?.message || err))) {
+        console.error("package creation INSERT failed:", err);
+        return json({ error: "package creation failed" }, 500);
+      }
+      if (attempt >= 1) {
+        return json({ error: "package version conflict" }, 409);
+      }
+      const dupeNow = await db.prepare(
+        "SELECT version FROM packages WHERE pkg = ? AND content_sha256 = ?",
+      )
+        .bind(body.pkg_name, contentSha256)
+        .first();
+      if (dupeNow) {
+        return json({ error: "identical package text already stored" }, 409);
+      }
+      const maxNow = await db.prepare(
+        "SELECT MAX(version) AS max_version FROM packages WHERE pkg = ?",
+      )
+        .bind(body.pkg_name)
+        .first();
+      version = (maxNow && maxNow.max_version ? maxNow.max_version : 0) + 1;
+    }
+  }
   return json({
     pkg: `${body.pkg_name} v${version}`,
     version,
@@ -2370,9 +2590,32 @@ async function handlePackageList(request, env) {
   const { results } = await cur.db.prepare(
     "SELECT * FROM packages ORDER BY pkg, version",
   ).all();
+  // Job counts for every package from ONE grouped query
+  // (2.14.2, audit A7): packageMeta's per-package count made
+  // this list N+1 queries over the jobs table. The grouped
+  // rows are folded into the same shape jobCounts returns
+  // ({ total, <status>: n, ... }); a package with no jobs
+  // counts { total: 0 }, exactly as jobCounts reports it.
+  const { results: countRows } = await cur.db.prepare(
+    "SELECT pkg, status, COUNT(*) AS n FROM jobs GROUP BY pkg, status",
+  ).all();
+  const countsByPkg = new Map();
+  for (const r of countRows || []) {
+    let c = countsByPkg.get(r.pkg);
+    if (!c) {
+      c = { total: 0 };
+      countsByPkg.set(r.pkg, c);
+    }
+    c.total += r.n;
+    c[r.status] = (c[r.status] || 0) + r.n;
+  }
   const out = [];
   for (const row of results || []) {
-    out.push({ ...(await packageMeta(cur.db, row)), db: cur.binding });
+    const full = `${row.pkg} v${row.version}`;
+    out.push({
+      ...(await packageMeta(cur.db, row, countsByPkg.get(full) || { total: 0 })),
+      db: cur.binding,
+    });
   }
   return json(out);
 }
@@ -2503,12 +2746,24 @@ async function handlePackageStatus(request, env, pkgId) {
       accuracy: trial.accuracy,
     });
   }
-  await db.prepare(
+  // CAS guard (2.14.2, audit M6): the UPDATE is conditioned on
+  // the status this handler read and validated the transition
+  // against. A concurrent status change between the read and
+  // this write makes the UPDATE match nothing, and the caller
+  // is told to retry against the new state — before, the stale
+  // transition was written over the concurrent one.
+  const upd = await db.prepare(
     "UPDATE packages SET status = ?, trial_json = ?, override_reason = ? " +
-      "WHERE pkg = ? AND version = ?",
+      "WHERE pkg = ? AND version = ? AND status = ?",
   )
-    .bind(target, trialJson, overrideReason, parsed.name, parsed.version)
+    .bind(target, trialJson, overrideReason, parsed.name, parsed.version, row.status)
     .run();
+  if (!upd || !upd.meta || upd.meta.changes !== 1) {
+    return json(
+      { error: "package status changed concurrently; retry" },
+      409,
+    );
+  }
   const updated = await getPackageRow(db, parsed.name, parsed.version);
   return json(await packageMeta(db, updated));
 }
@@ -2565,7 +2820,16 @@ export default {
       return handlePackageList(request, env);
     }
     if (path.startsWith("/admin/packages/")) {
-      const pkgId = decodeURIComponent(path.slice("/admin/packages/".length));
+      // Malformed percent-encoding is a client error, answered
+      // 400 before auth (2.14.2, audit M5): decodeURIComponent
+      // throws URIError on it, and the throw escaped the router
+      // as an unhandled rejection.
+      let pkgId;
+      try {
+        pkgId = decodeURIComponent(path.slice("/admin/packages/".length));
+      } catch {
+        return json({ error: "malformed package id" }, 400);
+      }
       if (request.method === "GET") {
         return handlePackageShow(request, env, pkgId);
       }

@@ -156,3 +156,15 @@ CREATE INDEX IF NOT EXISTS jobs_status_graded_at
   ON jobs (status, graded_at);
 CREATE INDEX IF NOT EXISTS jobs_expires_at
   ON jobs (expires_at);
+
+-- Pruning indexes (2.14.2, audit M2). The housekeeping pass
+-- that retires spent proof-of-work records and old
+-- creation-ceiling rows filters spent_tokens on created_at and
+-- job_creation_counts on day; until 2.14.2 those DELETEs ran
+-- inside the sweep on every /jobs/status poll and scanned both
+-- tables in full. Existing databases gain the indexes from
+-- apply_indexes_2142.py.
+CREATE INDEX IF NOT EXISTS spent_tokens_created_at
+  ON spent_tokens (created_at);
+CREATE INDEX IF NOT EXISTS job_creation_counts_day
+  ON job_creation_counts (day);
