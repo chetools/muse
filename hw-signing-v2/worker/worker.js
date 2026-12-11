@@ -219,6 +219,18 @@
 // pending handler applying no per-package filter. Both counts
 // ride the jobs_status_created index, and no transcript or
 // job row is transferred to compute them.
+// 2.16.0: the housekeeping pruning of 2.14.2 gains a real
+// schedule. A Cloudflare Cron Trigger (hourly; [triggers] in
+// wrangler.toml, applied to the live Worker by
+// apply_cron_2160.py, since deploy.py uploads code only and
+// preserves bindings and settings) invokes the scheduled()
+// handler, which runs pruneStores() on the current-semester
+// database only — the routing rule of 2.8.0 applies to the
+// cron as to every handler. The isolate-local
+// maybePruneStores() stopgap, gated from job creation, is
+// retained in this version and is removed only once the live
+// schedule has been confirmed; until then both paths prune,
+// and pruneStores() is idempotent, so an overlap is harmless.
 // 2.14.2: Wave 3A of the 2026-12-10 audit (M1–M6, and the
 // SQL-only portion of A7). (1) The three retrieval lookups by
 // code_lookup now carry their package as the index's leftmost
@@ -295,7 +307,7 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.15.0";
+const SERVICE_VERSION = "2.16.0";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
 // Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
@@ -2997,5 +3009,21 @@ export default {
     }
 
     return json({ error: "not found" }, 404);
+  },
+
+  // Cron Trigger entry point (2.16.0): the hourly schedule set
+  // by apply_cron_2160.py invokes this handler, which prunes
+  // the housekeeping stores of the current-semester database
+  // only (2.8.0 routing). pruneStores() already guards each
+  // statement, and the whole pass is wrapped so a pruning
+  // failure can never fail the cron invocation itself.
+  async scheduled(event, env, ctx) {
+    try {
+      const cur = await currentDb(env);
+      if (!cur) return;
+      await pruneStores(cur.db, new Date().toISOString());
+    } catch (err) {
+      console.error("scheduled prune failed:", err);
+    }
   },
 };

@@ -3,7 +3,7 @@
 The Cloudflare Worker for the HW Signing v2 flow (see
 `../SPEC.md`, Current state, in the canonical tree
 `~/workspace/hw-signing-simplify-2026-11-27/repo/hw-signing-v2/`).
-This README describes Worker 2.15.0. It holds prompt packages and
+This README describes Worker 2.16.0. It holds prompt packages and
 grading jobs in a D1 database. It does not replace the v1 signing
 Worker; v1 assignments keep using that Worker unchanged.
 
@@ -134,6 +134,13 @@ effect was stamping the write-only `retrieved_at` column).
    endpoint, preserving all bindings and secret values), or
    `wrangler deploy` with the real `database_id` filled into
    `wrangler.toml`.
+5a. Apply the Cron Trigger schedule (2.16.0): `deploy.py` does not
+   apply the `[triggers]` section of `wrangler.toml`, so run
+   `python3 apply_cron_2160.py` once after deploying 2.16.0; it
+   sets the hourly schedule (`0 * * * *`) through the Cloudflare
+   API and verifies it by reading it back. The schedule invokes
+   `scheduled()`, which prunes the housekeeping stores of the
+   current-semester database.
 6. Check `GET /` on the Worker's `workers.dev` address: it reports
    the service, version and `storage: "d1"`.
 

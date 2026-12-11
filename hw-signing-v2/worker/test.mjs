@@ -1389,7 +1389,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.15.0", r.status === 200 && r.body.version === "2.15.0");
+check("health: version is 2.16.0", r.status === 200 && r.body.version === "2.16.0");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
@@ -3273,6 +3273,54 @@ check("A2: a poll after the throttle window rewrites the heartbeat",
 r = await call("/", { method: "GET", e: envA2 });
 check("A2: the rewritten heartbeat reads as just seen",
   Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s <= 10);
+
+// ------------------------------------------------------------
+// 2.16.0: the Cron Trigger's scheduled() handler prunes the
+// current-semester database's housekeeping stores directly —
+// no job creation, no isolate gate — and nothing else's.
+{
+  const dbCron = createDb();
+  const dbOther = createDb();
+  const envCron = { ...env, DB: dbCron, DB_2027SP: dbOther };
+  dbCron._tables.spent_tokens.push({
+    token_key: "cron-ancient-spent", bucket: 1,
+    created_at: "2020-01-01T00:00:00.000Z",
+  });
+  dbCron._tables.spent_tokens.push({
+    token_key: "cron-fresh-spent", bucket: 2,
+    created_at: new Date().toISOString(),
+  });
+  dbCron._tables.job_creation_counts.push({ pkg: "cron-pkg v1", day: "2020-01-01", n: 1 });
+  dbCron._tables.job_creation_counts.push({
+    pkg: "cron-pkg v1", day: new Date().toISOString().slice(0, 10), n: 1,
+  });
+  dbOther._tables.spent_tokens.push({
+    token_key: "cron-other-db-spent", bucket: 3,
+    created_at: "2020-01-01T00:00:00.000Z",
+  });
+  check("2.16.0: the Worker exports a scheduled() handler",
+    typeof worker.scheduled === "function");
+  await worker.scheduled({ cron: "0 * * * *", scheduledTime: Date.now() }, envCron, {});
+  check("2.16.0: scheduled() prunes ancient spent tokens from the current database",
+    !dbCron._tables.spent_tokens.some((row) => row.token_key === "cron-ancient-spent"));
+  check("2.16.0: scheduled() keeps fresh spent tokens",
+    dbCron._tables.spent_tokens.some((row) => row.token_key === "cron-fresh-spent"));
+  check("2.16.0: scheduled() prunes ancient creation-ceiling rows and keeps today's",
+    dbCron._tables.job_creation_counts.length === 1 &&
+    dbCron._tables.job_creation_counts[0].day !== "2020-01-01");
+  check("2.16.0: scheduled() leaves the non-current semester database unpruned (2.8.0 routing)",
+    dbOther._tables.spent_tokens.some((row) => row.token_key === "cron-other-db-spent"));
+  let cronThrew = false;
+  try {
+    await worker.scheduled({ cron: "0 * * * *" }, {}, {});
+    await worker.scheduled({ cron: "0 * * * *" }, { DB: { prepare() { throw new Error("boom"); } } }, {});
+  } catch { cronThrew = true; }
+  check("2.16.0: scheduled() never throws — no database, or a failing one, is a logged no-op",
+    !cronThrew);
+  check("2.16.0: wrangler.toml records the hourly cron trigger",
+    /\[triggers\]\s*\n\s*crons\s*=\s*\[\s*"0 \* \* \* \*"\s*\]/.test(
+      readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8")));
+}
 
 // Unknown route
 r = await call("/nope", { method: "GET" });
