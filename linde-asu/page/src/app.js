@@ -29,7 +29,7 @@ let displayedInputs = JSON.stringify(prestart.inputs);
 let worker = null;
 let workerReady = false;
 
-function fmt(x, d) { return (x === null || x === undefined || Number.isNaN(x)) ? "—" : Number(x).toFixed(d); }
+function fmt(x, d) { return (x === null || x === undefined || Number.isNaN(x)) ? "n/a" : Number(x).toFixed(d); }
 
 function renderResult(r, label) {
   document.getElementById("run-label").textContent = label;
@@ -40,6 +40,7 @@ function renderResult(r, label) {
     ["Gaseous nitrogen (t/d)", fmt(r.gan_tpd, 1)],
     ["Liquid nitrogen (t/d)", fmt(r.lin_tpd, 1)],
     ["Crude argon product (t/d)", fmt(r.crude_tpd, 2)],
+    ["Compressor power (kW)", fmt(r.p_mac_kw, 0)],
     ["Total power (kW)", fmt(r.p_total_kw, 0)],
     ["Specific power (kWh/t)", fmt(r.spec_kwh_per_t, 1)],
     ["Minimum work (kWh/t)", fmt(r.wmin_kwh_per_t, 1)],

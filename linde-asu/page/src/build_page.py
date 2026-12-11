@@ -53,10 +53,14 @@ BOOT_PY_LINES = [
     "            if not (0.0 <= u[k] <= 1.0):",
     "                return json.dumps({'error': 'Recoveries and liquid fractions must lie between 0 and 1.'})",
     "        for k in ('gox_purity', 'gan_purity', 'crude_purity'):",
-    "            if not (50.0 < u[k] < 100.0):",
-    "                return json.dumps({'error': 'Purities must lie between 50 and 100 mol percent.'})",
+    "            if not (50.0 <= u[k] <= 100.0):",
+    "                return json.dumps({'error': 'Purities must lie between 50 and 100 mol %.'})",
     "        if u['feed_kmol_h'] <= 0 or u['mac_pressure_kpa'] <= u['suction_pressure_kpa']:",
     "            return json.dumps({'error': 'Feed flow rate must be positive and discharge pressure must exceed suction pressure.'})",
+    "        if not (0.0 < u['iso_efficiency'] <= 1.0):",
+    "            return json.dumps({'error': 'Compressor isothermal efficiency must lie in (0, 1].'})",
+    "        if u['elec_price_usd_kwh'] < 0.0:",
+    "            return json.dumps({'error': 'Electricity price cannot be negative.'})",
     "        r = _ns['run_model'](u)",
     "        caps, units, specs = _ns['capacity_sweep'](u, [200.0, 500.0, 1000.0, 2000.0, 4000.0])",
     "        r['sweep'] = {'caps': caps, 'units': units, 'specs': specs}",
@@ -201,6 +205,12 @@ FIELD_LABELS = {
     "crude_purity": "Crude argon purity (mol %)", "mac_pressure_kpa": "Compressor discharge pressure (kPa)",
     "iso_efficiency": "Compressor isothermal efficiency", "elec_price_usd_kwh": "Electricity price (USD/kWh)",
 }
+FIELD_MINMAX = {"feed_kmol_h": ' min="1"', "o2_recovery": ' min="0" max="1"', "n2_recovery": ' min="0" max="1"',
+                "ar_recovery": ' min="0" max="1"', "o2_liquid_fraction": ' min="0" max="1"',
+                "lin_fraction_feed": ' min="0" max="1"', "gox_purity": ' min="50" max="100"',
+                "gan_purity": ' min="50" max="100"', "crude_purity": ' min="50" max="100"',
+                "mac_pressure_kpa": ' min="102"', "iso_efficiency": ' min="0.05" max="1"',
+                "elec_price_usd_kwh": ' min="0"'}
 FIELD_STEPS = {"feed_kmol_h": "50", "o2_recovery": "0.005", "n2_recovery": "0.005", "ar_recovery": "0.01",
                "o2_liquid_fraction": "0.05", "lin_fraction_feed": "0.01",
                "gox_purity": "0.1", "gan_purity": "0.1", "crude_purity": "0.5",
@@ -240,7 +250,7 @@ _guide_html = []
 for _gid, _gtitle, _gkeys, _gtext in FIELD_GROUPS:
     _fields = "\n".join(
         f'<label for="in-{k}">{FIELD_LABELS[k]}</label>'
-        f'<input id="in-{k}" data-input="{k}" type="number" step="{FIELD_STEPS[k]}" value="{M.DEFAULTS[k]}">'
+        f'<input id="in-{k}" data-input="{k}" type="number"{FIELD_MINMAX[k]} step="{FIELD_STEPS[k]}" value="{M.DEFAULTS[k]}">'
         for k in _gkeys)
     _group_html.append(
         f'<div class="appgroup"><h3>{_gtitle} '
@@ -356,7 +366,7 @@ _after_crop("process-low-pressure-column-t-102", _new_fig(
 # Theory Fig. T1 closes the saturation section (before the cost section)
 _T1 = _new_fig(
     "theory-fig-t1", "fig-t1-saturation",
-    "Both curves are computed from Eq. (15); the marked points are the normal boiling points and the two column operating points of this section, whose 3.7 K difference the section derives.")
+    "Both curves are computed from Eq. (6); the marked points are the normal boiling points and the two column operating points of this section, whose 3.7 K difference the section derives.")
 _m = re.search(r'(<h2 id="theory-capital-cost-scaling-and-unit-cost">)', rendered["theory"])
 assert _m, "Theory cost heading not found for Fig. T1 insertion"
 rendered["theory"] = rendered["theory"].replace(_m.group(1), _T1 + _m.group(1), 1)
@@ -368,7 +378,7 @@ rendered["theory"] = rendered["theory"].replace(_m.group(1), _T1 + _m.group(1), 
 # curves keep their Fig. T1 number and fragment.
 _T0 = (f'<figure class="subdiagram sheetwide" id="theory-fig-t0"><div class="sheetbox">{pfd_svg}</div>'
        f'<figcaption>Fig. T0 | The whole plant on one diagram: compression, purification and cooling prepare the air, the coupled columns separate it, and the returning products give up their cold in the main heat exchanger. '
-       f'The same sheet is the working diagram of the Process panel (Fig. P0), where each unit is taken in turn. Rich liquid, as the sheet labels it, is the oxygen-enriched bottom liquid of the pressure column, at approximately 40 mol percent oxygen. The phase of every numbered stream is stated in the stream table on the sheet and in the legend below its equipment summary: all vapour, all liquid, or, for streams 14 and 17 only, vapour and liquid together.</figcaption></figure>')
+       f'The same sheet is the working diagram of the Process panel (Fig. P0), where each unit is taken in turn. Rich liquid, as the sheet labels it, is the oxygen-enriched bottom liquid of the pressure column, at approximately 40 mol % oxygen. The phase of every numbered stream is stated in the stream table on the sheet and in the legend below its equipment summary: all vapour, all liquid, or, for streams 14 and 17 only, vapour and liquid together.</figcaption></figure>')
 _m = re.search(r'(<h2 id="theory-key-points">)', rendered["theory"])
 assert _m, "Theory key points heading not found for Fig. T0 insertion"
 rendered["theory"] = rendered["theory"].replace(_m.group(1), _T0 + _m.group(1), 1)
@@ -403,24 +413,24 @@ def _toc_insert(toc, after_hid, entries):
 process_toc = [("2", "process-pfd", "Process flow diagram")] + tocs["process"]
 if PHOTO_INCLUDED:
     process_toc = _toc_insert(process_toc, "process-process-overview",
-        [("3", "process-fig-p1", "Fig. P1 — Cold box photograph")])
+        [("3", "process-fig-p1", "Fig. P1: Cold box photograph")])
 process_toc = _toc_insert(process_toc, "process-molecular-sieve-purification-v-101",
-    [("3", "process-fig-p4", "Fig. P4 — Molecular sieve unit: layered bed and cycle")])
+    [("3", "process-fig-p4", "Fig. P4: Molecular sieve unit: layered bed and cycle")])
 process_toc = _toc_insert(process_toc, "process-main-heat-exchanger-e-102",
-    [("3", "process-fig-p6", "Fig. P6 — Main heat exchanger temperature profiles")])
+    [("3", "process-fig-p6", "Fig. P6: Main heat exchanger temperature profiles")])
 process_toc = _toc_insert(process_toc, "process-expansion-turbine-x-101",
-    [("3", "process-fig-p7", "Fig. P7 — Turbine and valve expansion (temperature–entropy diagram)")])
+    [("3", "process-fig-p7", "Fig. P7: Turbine and valve expansion (temperature–entropy diagram)")])
 process_toc = _toc_insert(process_toc, "process-pressure-column-t-101",
-    [("3", "process-fig-p9", "Fig. P9 — Equilibrium lenses at 130 kPa")])
+    [("3", "process-fig-p9", "Fig. P9: Equilibrium lenses at 130 kPa")])
 process_toc = _toc_insert(process_toc, "process-low-pressure-column-t-102",
-    [("3", "process-fig-p11", "Fig. P11 — Argon belly: vapour composition in T-102")])
+    [("3", "process-fig-p11", "Fig. P11: Argon belly: vapour composition in T-102")])
 tocs["theory"] = _toc_insert(tocs["theory"], "theory-introduction",
-    [("3", "theory-fig-t0", "Fig. T0 — The whole plant on one diagram")])
+    [("3", "theory-fig-t0", "Fig. T0: The whole plant on one diagram")])
 tocs["theory"] = _toc_insert(tocs["theory"],
     "theory-saturation-temperature-at-the-condenser-reboiler-pressures",
-    [("3", "theory-fig-t1", "Fig. T1 — Saturation curves of nitrogen and oxygen")])
-code_toc = [("2", "code-listings", "Listings"), ("3", "code-model", "Listing 1 — asu_model.py"),
-            ("3", "code-walkthrough-source", "Listing 2 — walkthrough.py"),
+    [("3", "theory-fig-t1", "Fig. T1: Saturation curves of nitrogen and oxygen")])
+code_toc = [("2", "code-listings", "Listings"), ("3", "code-model", "Listing 1: asu_model.py"),
+            ("3", "code-walkthrough-source", "Listing 2: walkthrough.py"),
             ("2", "code-walkthrough", "Walkthrough")] + \
     [("3", f"code-step-{i + 1}", f"Step {i + 1}: {c['title']}") for i, c in enumerate(CELLS)] + \
     [("2", "code-notebook", "Editable notebook")]
