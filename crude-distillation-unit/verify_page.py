@@ -40,8 +40,8 @@ process_heads = re.findall(r'<h2 id="process-[^"]+">', page)
 check(f"process sections carry fragment ids ({len(process_heads)} found)",
       len(process_heads) >= 12)
 check("no Compliance record text", "Compliance record" not in page)
-check("sub-process diagrams use the Fig. P series",
-      "Fig. P1" in page and "Fig. T1" not in page)
+check("sub-process diagrams use the 1-based Fig. P series",
+      "Fig. P1" in page and not re.search(r"Fig\.\s*[TP]0\b", page) and "Fig. T1" not in page)
 check("no unfilled placeholders", not re.findall(r"@@[A-Z0-9_]+@@", page))
 check("no prompt meta-commentary markers", "as requested" not in page.lower())
 

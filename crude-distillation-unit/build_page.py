@@ -368,16 +368,16 @@ def main():
          "Process panel, from the battery-limit feed through the desalted "
          "crude pump and the second preheat stage to the furnace, whose "
          "outlet stream 12 continues to the atmospheric column in "
-         "Fig. P2."),
+         "Fig. P3."),
         ("process-atmospheric-column", "850 30 1620 700",
          "Sub-process flow diagram: second-stage preheat, fired furnace, "
          "atmospheric column and overhead condensing: the column section "
          "of the full sheet in the Process panel, entered at the left "
          "boundary by the desalted crude from the desalter section of "
-         "Fig. P1; the pumparound return stream 34 "
+         "Fig. P2; the pumparound return stream 34 "
          "enters at the left boundary from the pumparound cooler in "
-         "Fig. P3, and the product rundown streams continue to the "
-         "rundown section in Fig. P4."),
+         "Fig. P4, and the product rundown streams continue to the "
+         "rundown section in Fig. P5."),
         ("process-overhead-system-and-corrosion-control", "1100 30 1150 520",
          "Sub-process flow diagram: overhead system, pumparound returns "
          "and product draws at the top of the atmospheric column; the "
@@ -387,7 +387,7 @@ def main():
          "Sub-process flow diagram: side strippers and product rundown: "
          "the side-draw section of the full sheet in the Process panel."),
     ]
-    for _n, (_hid, _vb, _cap) in enumerate(SUBDIAGRAMS, 1):
+    for _n, (_hid, _vb, _cap) in enumerate(SUBDIAGRAMS, 2):
         _fig = (f'<figure class="subdiagram">{crop_svg(_vb)}'
                 f'<figcaption>Fig. P{_n} | {_cap}</figcaption></figure>')
         _m = re.search(rf'(<h2 id="{_hid}">.*?</h2>)', panel_html["process"])
