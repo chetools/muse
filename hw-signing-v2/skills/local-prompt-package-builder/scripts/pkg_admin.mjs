@@ -31,7 +31,9 @@
 // Credentials come from config.json in the skill folder (one level up
 // from this script): {worker, adminToken}. The token is sent only as
 // the X-Admin-Token header to the configured worker; it is never
-// printed, logged, or placed in a URL.
+// printed, logged, or placed in a URL. PKG_ADMIN_CONFIG, when set,
+// names a different config file to read instead: the test suite sets
+// it to a temporary config so a test run never touches the live one.
 // Exit code 0 on success, 1 on any failure (message on stderr).
 import { readFileSync } from "node:fs";
 
@@ -50,11 +52,12 @@ function fail(msg) {
 }
 if (!cmd) fail(USAGE);
 
+const configPath =
+  process.env.PKG_ADMIN_CONFIG ||
+  new URL("../config.json", import.meta.url);
 let config;
 try {
-  config = JSON.parse(
-    readFileSync(new URL("../config.json", import.meta.url), "utf8"),
-  );
+  config = JSON.parse(readFileSync(configPath, "utf8"));
 } catch {
   fail(
     "config.json is missing or unreadable in the skill folder. " +
@@ -116,7 +119,9 @@ if (cmd === "create") {
   // only the name is taken; a trailing version in a copied header is
   // ignored.
   const head = text.split("\n").slice(0, 10).join("\n");
-  const m = head.match(/pkg:\s*([A-Za-z0-9][A-Za-z0-9-]*)/);
+  const m = head.match(
+    /^#\s*Prompt package\s*\(pkg:\s*([A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+v\d+)?\s*\)/m,
+  );
   if (!m) {
     fail(
       "No package name found in the file's header. The first lines must " +

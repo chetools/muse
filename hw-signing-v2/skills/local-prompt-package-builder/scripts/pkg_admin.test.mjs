@@ -6,9 +6,12 @@
 // draft -> retired; identical text under one name rejected).
 // No dependencies (Node 18+).
 //   node scripts/pkg_admin.test.mjs
-// The test writes a temporary config.json into the skill folder
-// (restoring any real one afterwards) pointing at the stub, then runs
-// the helper as a child process, as the skill's procedures do.
+// The test writes its config into a temporary directory and points
+// the helper at it through PKG_ADMIN_CONFIG, so the live config.json
+// in the skill folder is never opened for writing (a killed run once
+// could leave the stub config in its place, clobbering the live
+// admin token). The helper runs as a child process, as the skill's
+// procedures do, and the suite asserts the live config is untouched.
 // Exit code 0 when every check passes, 1 otherwise.
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
@@ -169,6 +172,7 @@ function run(args) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [scriptUrl.pathname, ...args], {
       stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, PKG_ADMIN_CONFIG: testConfigPath },
     });
     let stdout = "",
       stderr = "";
@@ -184,16 +188,21 @@ function run(args) {
   });
 }
 
-const savedConfig = existsSync(configUrl)
+// Isolation (H23): the suite's config lives in a temp directory and
+// reaches the helper only through PKG_ADMIN_CONFIG. The live config
+// in the skill folder is snapshotted (bytes only, never printed) so
+// the suite can prove at the end that it was never written.
+const liveConfigBefore = existsSync(configUrl)
   ? readFileSync(configUrl, "utf8")
   : null;
+
+const work = mkdtempSync(join(tmpdir(), "pkg-admin-test-"));
+const testConfigPath = join(work, "config.json");
 writeFileSync(
-  configUrl,
+  testConfigPath,
   JSON.stringify({ worker, adminToken: TOKEN }) + "\n",
   "utf8",
 );
-
-const work = mkdtempSync(join(tmpdir(), "pkg-admin-test-"));
 const pkgText =
   "# Prompt package (pkg: widget-flow v1)\n\nStatus: test fixture.\n\n" +
   "## Homework description\n\nExplain the widget.\n\n" +
@@ -204,6 +213,9 @@ writeFileSync(pkgFile, pkgText, "utf8");
 const pkgText2 = pkgText.replace("widget-flow v1", "gadget-flow v1");
 const pkgFile2 = join(work, "gadget-flow.md");
 writeFileSync(pkgFile2, pkgText2, "utf8");
+const pkgText3 = pkgText.replace("widget-flow v1", "my_widget_flow v1");
+const pkgFile3 = join(work, "my_widget_flow.md");
+writeFileSync(pkgFile3, pkgText3, "utf8");
 
 try {
   // create: name parsed from the header line (version ignored), draft.
@@ -273,6 +285,16 @@ try {
   r = await run(["trial", "gadget-flow v1", "5", "5"]);
   check("trial 5/5 without override exits 0", r.status === 0, r.stderr);
 
+  // H24: a package name containing underscores is taken in full —
+  // the header regex must not truncate at the first underscore.
+  r = await run(["create", pkgFile3]);
+  check("underscore-name create exits 0", r.status === 0, r.stderr);
+  check(
+    "underscore package name is not truncated",
+    JSON.parse(r.stdout).pkg === "my_widget_flow v1",
+    r.stdout,
+  );
+
   // open, then link.
   r = await run(["open", "widget-flow v1"]);
   check("open exits 0", r.status === 0, r.stderr);
@@ -321,9 +343,23 @@ try {
     "admin token never appears in a requested URL",
     !seenUrls.some((u) => u.includes(TOKEN)),
   );
+
+  // H23 isolation: every child run read the temp config, and the
+  // live config in the skill folder is exactly as the suite found
+  // it (byte-identical when present, still absent when it was not).
+  check(
+    "suite config was written at the temp path, not the live one",
+    existsSync(testConfigPath) &&
+      JSON.parse(readFileSync(testConfigPath, "utf8")).worker === worker,
+  );
+  check(
+    "live config.json untouched by the suite",
+    liveConfigBefore === null
+      ? !existsSync(configUrl)
+      : existsSync(configUrl) &&
+          readFileSync(configUrl, "utf8") === liveConfigBefore,
+  );
 } finally {
-  if (savedConfig === null) rmSync(configUrl, { force: true });
-  else writeFileSync(configUrl, savedConfig, "utf8");
   rmSync(work, { recursive: true, force: true });
   stub.close();
 }

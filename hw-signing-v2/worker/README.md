@@ -3,7 +3,7 @@
 The Cloudflare Worker for the HW Signing v2 flow (see
 `../SPEC.md`, Current state, in the canonical tree
 `~/workspace/hw-signing-simplify-2026-11-27/repo/hw-signing-v2/`).
-This README describes Worker 2.14.0. It holds prompt packages and
+This README describes Worker 2.14.1. It holds prompt packages and
 grading jobs in a D1 database. It does not replace the v1 signing
 Worker; v1 assignments keep using that Worker unchanged.
 

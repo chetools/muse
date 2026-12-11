@@ -81,6 +81,13 @@ function createDb() {
         );
         return set.has(row[m[1]]);
       }
+      m = /^(\w+)\s+IN\s+\(([^)]*)\)$/i.exec(c);
+      if (m && !/SELECT/i.test(m[2])) {
+        // A literal value list, e.g. status IN ('queued', 'claimed')
+        // (2.14.1, audit H4's guarded UPDATE).
+        const vals = m[2].split(",").map((tok) => resolveToken(tok, args, ptr));
+        return vals.includes(row[m[1]]);
+      }
       m = /^(\w+)\s*(=|<>|<=|>=|<|>)\s*(.+)$/.exec(c);
       if (!m) throw new Error("unsupported condition: " + c);
       const val = resolveToken(m[3], args, ptr);
@@ -256,7 +263,22 @@ function createDb() {
     return stmt;
   }
 
-  return { prepare, _tables: tables };
+  // D1 batch (2.14.1): the statements run in order as one
+  // atomic unit — a failure anywhere restores every table to
+  // its pre-batch state and rethrows, as D1 does.
+  async function batch(stmts) {
+    const snapshot = JSON.parse(JSON.stringify(tables));
+    try {
+      const out = [];
+      for (const s of stmts) out.push(await s.run());
+      return out;
+    } catch (e) {
+      for (const k of Object.keys(tables)) tables[k] = snapshot[k];
+      throw e;
+    }
+  }
+
+  return { prepare, batch, _tables: tables };
 }
 
 // ------------------------------------------------------- setup
@@ -1329,7 +1351,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.14.0", r.status === 200 && r.body.version === "2.14.0");
+check("health: version is 2.14.1", r.status === 200 && r.body.version === "2.14.1");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
@@ -2332,9 +2354,9 @@ const BIND_AUDIO = "b211".repeat(16);
 const boundChain = solveChain(BIND_AUDIO, "run-BIND", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
 r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110001", audio_sha256: BIND_AUDIO, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
 check("2.11.0 binding: a correctly bound chain creates the job", r.status === 200 && !r.body.duplicate);
-check("2.11.0 binding: the spent key is the binding digest, not the final chunk digest",
+check("2.11.0 binding: the spent key is the binding digest (2.14.1, audit H2: the final chunk digest is spent too — before, only the binding digest was recorded, leaving the chunk links reusable)",
   db._tables.spent_tokens.some((row) => row.token_key === boundChain.digests[boundChain.digests.length - 1]) &&
-  !db._tables.spent_tokens.some((row) => row.token_key === boundChain.digests[boundChain.digests.length - 2]));
+  db._tables.spent_tokens.some((row) => row.token_key === boundChain.digests[boundChain.digests.length - 2]));
 r = await call("/jobs", { body: { ...jobBase, pkg: "chain-package v1", pkg_content_sha256: chainPkgHash, retrieval_code: "b2110002", audio_sha256: BIND_AUDIO, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
 check("2.11.0 binding: the same chain presented under a different package is refused", r.status === 400);
 r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110003", audio_sha256: BIND_AUDIO, transcript: LONG_B, transcript_sha256: LONG_B_SHA, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
@@ -2489,7 +2511,7 @@ db.prepare = (sql) => {
 };
 r = await call("/jobs", { body: ordiBody, e: envOrdi });
 db.prepare = origPrepare;
-check("2.11.0 order: a failed INSERT refuses the creation", r.status === 409);
+check("2.11.0 order: a failed INSERT refuses the creation (2.14.1, audit H5: a non-UNIQUE INSERT error is a 500, not a false 409)", r.status === 500);
 check("2.11.0 order: the failed INSERT left the chain unspent, the ceiling unconsumed and no job behind",
   !db._tables.spent_tokens.some((row) => row.token_key === ordiKey) &&
   !db._tables.job_creation_counts.some((c) => c.pkg === "order-insert-package v1") &&
@@ -2633,6 +2655,223 @@ check("C5: a malformed injection_flags_sha256 is a 400", r.status === 400);
   check("C5: a bundle signed in the pre-upgrade form (no injection_flags_sha256) still verifies",
     rr.status === 200 && rr.body.valid === true);
 }
+
+// ------------------------------------------------------- Wave 2A: H1–H5
+// Helpers: a job (or a spent key) may live in either database.
+const jobRowAny = (id) =>
+  db._tables.jobs.find((j) => j.job_id === id) ||
+  db2._tables.jobs.find((j) => j.job_id === id);
+const spentCountAny = (key) =>
+  db._tables.spent_tokens.filter((row) => row.token_key === key).length +
+  db2._tables.spent_tokens.filter((row) => row.token_key === key).length;
+
+// H1: a chain shorter than the canonical transcript does not
+// verify, however well solved; a chain covering every line does.
+const H1_T5 = [
+  "[00:00] alpha chunk of the explanation",
+  "[00:25] bravo chunk follows on from there",
+  "[00:50] charlie chunk in the middle here",
+  "[01:15] delta chunk at the end now",
+  "[01:40] echo chunk finishes the talk",
+].join("\n");
+const H1_T5_SHA = await sha256Hex(H1_T5);
+const H1_AUDIO = "a141".repeat(16);
+const h1Body = { ...jobBase, audio_sha256: H1_AUDIO, transcript: H1_T5, transcript_sha256: H1_T5_SHA, run_id: "run-H1" };
+const h1Short = solveChain(H1_AUDIO, "run-H1", CHUNK_HASHES, CHAIN_BITS, "test-package v1", H1_T5_SHA);
+r = await call("/jobs", { body: { ...h1Body, retrieval_code: "h1410001", pow_chain: h1Short.chain }, e: envChain });
+check("H1: a validly solved 4-link chain for a 5-line transcript is refused under POW_REQUIRED=1",
+  r.status === 400);
+const H1_HASHES5 = [...CHUNK_HASHES, await sha256Hex("echo chunk finishes the talk")];
+const h1Full = solveChain(H1_AUDIO, "run-H1", H1_HASHES5, CHAIN_BITS, "test-package v1", H1_T5_SHA);
+r = await call("/jobs", { body: { ...h1Body, retrieval_code: "h1410002", pow_chain: h1Full.chain }, e: envChain });
+check("H1: an honest 5-link chain covering the 5-line transcript creates the job under POW_REQUIRED=1",
+  r.status === 200 && !r.body.duplicate);
+
+// H2: both digests are spent, and re-solving only the cheap
+// binding link over the same solved chunks (for a different
+// transcript) is refused — the chunk links are spent too.
+const H2_AUDIO = "b141".repeat(16);
+const h2Chain = solveChain(H2_AUDIO, "run-H2", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
+const h2ChunkKey = h2Chain.digests[h2Chain.digests.length - 2];
+const h2BindKey = h2Chain.digests[h2Chain.digests.length - 1];
+r = await call("/jobs", { body: { ...jobBase, audio_sha256: H2_AUDIO, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H2", retrieval_code: "h2410001", pow_chain: h2Chain.chain }, e: envChain });
+check("H2 setup: the original chain creates its job", r.status === 200 && !r.body.duplicate);
+check("H2: the spend records the binding digest and the final chunk digest",
+  spentCountAny(h2BindKey) === 1 && spentCountAny(h2ChunkKey) === 1);
+let h2BindNonce = null;
+for (let n = 0; ; n++) {
+  const d = createHash("sha256").update(`chain:${H2_AUDIO}:run-H2:4:${LONG_B_SHA}:${h2ChunkKey}:test-package v1:${n}`).digest();
+  if (lzBits(d) >= CHAIN_BITS) { h2BindNonce = String(n); break; }
+}
+const h2Rebound = { count: 4, chunk_hashes: CHUNK_HASHES, nonces: [...h2Chain.chain.nonces.slice(0, 4), h2BindNonce] };
+r = await call("/jobs", { body: { ...jobBase, audio_sha256: H2_AUDIO, transcript: LONG_B, transcript_sha256: LONG_B_SHA, run_id: "run-H2", retrieval_code: "h2410002", pow_chain: h2Rebound }, e: envChain });
+check("H2: a fresh binding link over already-spent chunk links is refused as already spent",
+  r.status === 400);
+
+// H2 invariant (the 2.11.0 order, kept): a creation refused at
+// the ceiling — after its chain verified — leaves BOTH keys
+// unspent, and the same chain then retries cleanly.
+const W2C_TEXT = PKG_TEXT + "\nWave 2A ceiling package.\n";
+const w2cHash = await openPkg("wave2a-ceiling-package", W2C_TEXT);
+const envW2c = { ...env, JOB_CREATION_CEILING: "1", POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
+const w2cBase = { ...jobBase, pkg: "wave2a-ceiling-package v1", pkg_content_sha256: w2cHash, transcript: LONG_A, transcript_sha256: LONG_A_SHA };
+const w2cChainA = solveChain("c141".repeat(16), "run-W2A", CHUNK_HASHES, CHAIN_BITS, "wave2a-ceiling-package v1", LONG_A_SHA);
+r = await call("/jobs", { body: { ...w2cBase, retrieval_code: "h2410003", audio_sha256: "c141".repeat(16), run_id: "run-W2A", pow_chain: w2cChainA.chain }, e: envW2c });
+check("H2 retry setup: the first creation lands and fills the ceiling", r.status === 200 && !r.body.duplicate);
+const w2cChainB = solveChain("c142".repeat(16), "run-W2B", CHUNK_HASHES, CHAIN_BITS, "wave2a-ceiling-package v1", LONG_A_SHA);
+const w2cBChunk = w2cChainB.digests[w2cChainB.digests.length - 2];
+const w2cBBind = w2cChainB.digests[w2cChainB.digests.length - 1];
+r = await call("/jobs", { body: { ...w2cBase, retrieval_code: "h2410004", audio_sha256: "c142".repeat(16), run_id: "run-W2B", pow_chain: w2cChainB.chain }, e: envW2c });
+check("H2 retry: the second creation is refused at the ceiling", r.status === 429);
+check("H2 retry: the ceiling refusal left both of the chain's keys unspent",
+  spentCountAny(w2cBBind) === 0 && spentCountAny(w2cBChunk) === 0);
+for (const d of [db, db2]) {
+  d._tables.job_creation_counts = d._tables.job_creation_counts.filter((c) => c.pkg !== "wave2a-ceiling-package v1");
+}
+r = await call("/jobs", { body: { ...w2cBase, retrieval_code: "h2410004", audio_sha256: "c142".repeat(16), run_id: "run-W2B", pow_chain: w2cChainB.chain }, e: envW2c });
+check("H2 retry: the same chain succeeds once the ceiling clears",
+  r.status === 200 && !r.body.duplicate);
+check("H2 retry: the successful retry spent both keys exactly once",
+  spentCountAny(w2cBBind) === 1 && spentCountAny(w2cBChunk) === 1);
+
+// H5: a non-UNIQUE INSERT error surfaces as 500 and leaves
+// nothing behind; the same submission then succeeds. (The
+// 2.11.0 order test above carries the companion assertion for
+// its own simulated failure.)
+const W2F_TEXT = PKG_TEXT + "\nWave 2A fault package.\n";
+const w2fHash = await openPkg("wave2a-fault-package", W2F_TEXT);
+const w2fBody = { ...jobBase, pkg: "wave2a-fault-package v1", pkg_content_sha256: w2fHash, retrieval_code: "h5410001", audio_sha256: "f141".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H5" };
+function breakJobInsert(targetDb) {
+  const orig = targetDb.prepare;
+  targetDb.prepare = (sql) => {
+    const stmt = orig(sql);
+    if (/^INSERT INTO jobs \(/.test(sql)) {
+      return { bind: () => ({
+        run: async () => { throw new Error("simulated disk failure"); },
+        first: async () => null,
+        all: async () => ({ results: [] }),
+      }) };
+    }
+    return stmt;
+  };
+  return () => { targetDb.prepare = orig; };
+}
+const unbreak1 = breakJobInsert(db);
+const unbreak2 = breakJobInsert(db2);
+r = await call("/jobs", { body: w2fBody });
+unbreak1(); unbreak2();
+check("H5: a non-UNIQUE INSERT error surfaces as 500, not a false 409",
+  r.status === 500);
+check("H5: the failed creation left no job behind",
+  !db._tables.jobs.some((j) => j.audio_sha256 === "f141".repeat(16)) &&
+  !db2._tables.jobs.some((j) => j.audio_sha256 === "f141".repeat(16)));
+r = await call("/jobs", { body: w2fBody });
+check("H5: the same submission succeeds once the INSERT works again",
+  r.status === 200 && !r.body.duplicate);
+
+// H4: a duplicate's fingerprint is NOT persisted onto a job
+// that is already graded — its receipt signed "none" for the
+// fingerprint, and the stored fingerprint must keep matching
+// it. (The 2.11.0 section above covers the ungraded case,
+// which still persists.)
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "h4410001", audio_sha256: "e141".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H4" } });
+const h4Job = r.body.job_id;
+check("H4 setup: job without a fingerprint created", r.status === 200 && !!h4Job);
+await call("/grading/claim", { token: GRADING, body: { job_id: h4Job } });
+r = await call("/grading/result", {
+  token: GRADING,
+  body: { job_id: h4Job, claimed_at: claimAt(h4Job), completeness: 4, accuracy: 4, critique: "H4 ready-job grade." },
+});
+check("H4 setup: job graded (ready, no fingerprint)", r.status === 200 && r.body.ok === true);
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "h4410002", audio_sha256: "e141".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H4", chromaprint: FP_D64 } });
+check("H4: the resubmission is answered as a duplicate of the graded job",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === h4Job);
+check("H4: the graded job's chromaprint is left unchanged (still none)",
+  jobRowAny(h4Job).chromaprint == null);
+
+// H3 (a): finalizing an ungraded (claimed) job touches only
+// the kind and video columns — result_json and receipt stay
+// exactly as stored (null), and the status is untouched.
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "h3410001", audio_sha256: "d141".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H3a" } });
+const h3aJob = r.body.job_id;
+check("H3 setup: job created", r.status === 200 && !!h3aJob);
+await call("/grading/claim", { token: GRADING, body: { job_id: h3aJob } });
+r = await call("/jobs/finalize", { body: { pkg: "test-package v1", retrieval_code: "h3410001" } });
+check("H3: finalize of a claimed job succeeds", r.status === 200 && r.body.ok === true);
+{
+  const row = jobRowAny(h3aJob);
+  check("H3: the claimed job's finalize wrote only kind/youtube — result, receipt and status untouched",
+    row.kind === "final" && row.result_json == null && row.receipt == null &&
+    row.status === "claimed" && row.youtube_video_sha256 == null);
+}
+
+// H3 (b): the legacy re-sign race. A graded job is put in the
+// legacy video-bound form; a NEWER grading result is then
+// committed (by direct row write, standing in for a
+// handleResult that lands between finalize's read and its
+// write, triggered from inside the finalize UPDATE itself);
+// finalize must not overwrite the newer result.
+r = await call("/jobs", { body: { ...jobBase, retrieval_code: "h3410002", audio_sha256: "d142".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H3b" } });
+const h3bJob = r.body.job_id;
+await call("/grading/claim", { token: GRADING, body: { job_id: h3bJob } });
+r = await call("/grading/result", {
+  token: GRADING,
+  body: { job_id: h3bJob, claimed_at: claimAt(h3bJob), completeness: 4, accuracy: 4, critique: "H3 original grade." },
+});
+check("H3 race setup: job graded", r.status === 200 && r.body.ok === true);
+r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "h3410002" } });
+const h3Bundle0 = r.body.result;
+const canonicalFor = (b) => {
+  const lines = [
+    "2", b.job_id, b.audio_sha256, b.transcript_sha256, b.pkg,
+    b.pkg_content_sha256, String(b.completeness), String(b.accuracy),
+    b.critique_sha256, b.youtube_video_sha256,
+  ];
+  if (typeof b.chromaprint_sha256 === "string") lines.push(b.chromaprint_sha256);
+  if (typeof b.injection_flags_sha256 === "string") lines.push(b.injection_flags_sha256);
+  lines.push(b.t);
+  return lines.join("\n");
+};
+const h3Legacy = { ...h3Bundle0, youtube_video_sha256: "ab".repeat(32) };
+h3Legacy.receipt = await hmacB64u(env.SIGNING_SECRET, canonicalFor(h3Legacy));
+const h3Row = jobRowAny(h3bJob);
+h3Row.result_json = JSON.stringify(h3Legacy);
+h3Row.receipt = h3Legacy.receipt;
+h3Row.youtube_video_sha256 = "ab".repeat(32);
+const h3Newer = {
+  ...h3Legacy,
+  completeness: 5,
+  critique_sha256: await sha256Hex("H3 newer grade."),
+  youtube_video_sha256: "none",
+};
+h3Newer.receipt = await hmacB64u(env.SIGNING_SECRET, canonicalFor(h3Newer));
+const h3NewerJson = JSON.stringify(h3Newer);
+function wrapKindUpdate(targetDb, onUpdate) {
+  const orig = targetDb.prepare;
+  let done = false;
+  targetDb.prepare = (sql) => {
+    const stmt = orig(sql);
+    if (!/^UPDATE jobs SET kind/.test(sql)) return stmt;
+    const w = {
+      bind: (...a) => { stmt.bind(...a); return w; },
+      run: async () => { if (!done) { done = true; onUpdate(); } return stmt.run(); },
+      first: (...a) => stmt.first(...a),
+      all: (...a) => stmt.all(...a),
+    };
+    return w;
+  };
+  return () => { targetDb.prepare = orig; };
+}
+const commitNewer = () => { h3Row.result_json = h3NewerJson; h3Row.receipt = h3Newer.receipt; };
+const unwrap1 = wrapKindUpdate(db, commitNewer);
+const unwrap2 = wrapKindUpdate(db2, commitNewer);
+r = await call("/jobs/finalize", { body: { pkg: "test-package v1", retrieval_code: "h3410002" } });
+unwrap1(); unwrap2();
+check("H3: finalize succeeds across the race", r.status === 200 && r.body.ok === true);
+check("H3: the result committed after finalize's read is NOT overwritten by the re-sign",
+  h3Row.result_json === h3NewerJson && h3Row.receipt === h3Newer.receipt);
+check("H3: finalize still marked the job final and answered the stored (newer) receipt",
+  h3Row.kind === "final" && r.body.receipt === h3Newer.receipt);
 
 // Unknown route
 r = await call("/nope", { method: "GET" });
