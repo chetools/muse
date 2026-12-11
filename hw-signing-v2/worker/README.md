@@ -3,7 +3,7 @@
 The Cloudflare Worker for the HW Signing v2 flow (see
 `../SPEC.md`, Current state, in the canonical tree
 `~/workspace/hw-signing-simplify-2026-11-27/repo/hw-signing-v2/`).
-This README describes Worker 2.16.0. It holds prompt packages and
+This README describes Worker 2.16.1. It holds prompt packages and
 grading jobs in a D1 database. It does not replace the v1 signing
 Worker; v1 assignments keep using that Worker unchanged.
 
@@ -140,7 +140,10 @@ effect was stamping the write-only `retrieved_at` column).
    sets the hourly schedule (`0 * * * *`) through the Cloudflare
    API and verifies it by reading it back. The schedule invokes
    `scheduled()`, which prunes the housekeeping stores of the
-   current-semester database.
+   current-semester database. 2.16.1 removed the isolate-local
+   stopgap that also gated pruning from job creation, once that
+   live schedule had been confirmed; pruning now runs only from
+   `scheduled()`.
 6. Check `GET /` on the Worker's `workers.dev` address: it reports
    the service, version and `storage: "d1"`.
 
