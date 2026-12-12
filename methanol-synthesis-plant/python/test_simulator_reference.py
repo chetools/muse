@@ -8,7 +8,7 @@ the reflux relation (reflux liquid rate L equals reflux ratio R
 times distillate rate D) holds. Tolerances reflect the rounding of
 the recorded ChemCAD values.
 """
-import chemcad_reference as ref
+import simulator_reference as ref
 
 TOL = 2e-3
 

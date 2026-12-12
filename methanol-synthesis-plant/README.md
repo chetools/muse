@@ -9,10 +9,10 @@ panel with the full listings and a statically rendered walkthrough,
 and a marimo notebook pair (pre-run read-only WASM walkthrough plus an
 editable notebook on MoLab).
 
-ChemCAD reference: `python/chemcad_reference.py` holds the verified
-decoupled ChemCAD NXT reference data (SRK synthesis section,
+Simulator reference: `python/simulator_reference.py` holds the
+verified decoupled simulator reference data (SRK synthesis section,
 sim_ab_srk.ccsim; NRTL refining column, sim_c_nrtl.ccsim), checked by
-`python/test_chemcad_reference.py`. Build: `python build_page.py` writes `dist/methanol-synthesis-plant-v1.html`;
+`python/test_simulator_reference.py`. Build: `python build_page.py` writes `dist/methanol-synthesis-plant-v1.html`;
 `python make_molab.py` regenerates the notebook pair from
 `python/walkthrough.py`. Verification: `python verify_page.py` and
 `python shoot_page.py` (rendered screenshots, header geometry, sticky
