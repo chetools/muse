@@ -34,14 +34,7 @@ export async function loadModel(onProgress) {
 // startWindow (v2 cache resume): windows below this index are skipped —
 // their chunks were cached by an earlier, interrupted run of the same
 // recording and are already held by the caller.
-// shouldStop (2.9.13): when it returns true the run stops at the next
-// window boundary — and a window whose inference finishes after the
-// stop is not emitted at all — returning the chunks gathered so far.
-// The caller passes its recording generation (see main.js): choosing,
-// restoring or deleting a recording mid-run stops the run, so its
-// chunks can never land in the new recording's state, cache record
-// or chain.
-export async function transcribePcm(model, pcm, durationS, { onChunk, onWindow, startWindow = 0, shouldStop } = {}) {
+export async function transcribePcm(model, pcm, durationS, { onChunk, onWindow, startWindow = 0 } = {}) {
   const chunks = [];
   const nWindows = Math.max(1, Math.ceil(durationS / FILE_WINDOW_S));
   for (let w = Math.max(0, startWindow); w < nWindows; w++) {
@@ -50,7 +43,6 @@ export async function transcribePcm(model, pcm, durationS, { onChunk, onWindow, 
     // a window runs, and without this yield the updates queued after the
     // previous window may never become visible.
     await new Promise((r) => setTimeout(r, 30));
-    if (shouldStop && shouldStop()) break;
     const wStart = w * FILE_WINDOW_S;
     const slice = pcm.subarray(
       Math.floor(wStart * 16000),
@@ -59,11 +51,6 @@ export async function transcribePcm(model, pcm, durationS, { onChunk, onWindow, 
     const result = await model.transcribeLongAudio(slice, 16000, {
       returnTimestamps: true, timeOffset: wStart,
     });
-    // A stop requested while this window's inference ran: the
-    // window's chunks belong to the recording that was current
-    // when the run started, not to the one now loaded — emit
-    // nothing from it.
-    if (shouldStop && shouldStop()) break;
     const rawChunks = (Array.isArray(result.chunks) && result.chunks.length)
       ? result.chunks
       : (result.text ? [{ text: result.text, timestamp: [wStart, wStart] }] : []);

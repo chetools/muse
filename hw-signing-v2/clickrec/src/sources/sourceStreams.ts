@@ -10,17 +10,6 @@
 
 export type CachedSourceKind = 'phone' | 'local' | 'vdo' | 'iriun';
 
-function isStreamAlive(stream: MediaStream): boolean {
-  if (typeof stream.getVideoTracks !== 'function') {
-    return true;
-  }
-  const videoTracks = stream.getVideoTracks();
-  if (videoTracks.length === 0) {
-    return false;
-  }
-  return videoTracks.some((track) => track.readyState !== 'ended');
-}
-
 export class SourceStreamCache {
   private readonly streams = new Map<CachedSourceKind, MediaStream>();
 
@@ -33,21 +22,13 @@ export class SourceStreamCache {
     }
   }
 
-  /** The cached live stream for a kind, or null when none is connected or its video tracks ended. */
+  /** The cached live stream for a kind, or null when none is connected. */
   get(kind: CachedSourceKind): MediaStream | null {
-    const stream = this.streams.get(kind);
-    if (!stream) {
-      return null;
-    }
-    if (!isStreamAlive(stream)) {
-      this.streams.delete(kind);
-      return null;
-    }
-    return stream;
+    return this.streams.get(kind) ?? null;
   }
 
   has(kind: CachedSourceKind): boolean {
-    return this.get(kind) !== null;
+    return this.streams.has(kind);
   }
 
   /** The stream that should feed the sub-video element for a selection. */

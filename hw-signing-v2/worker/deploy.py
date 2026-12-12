@@ -17,15 +17,8 @@ See README.md. This script is
 run manually at deploy time; it is never run by tests or the build.
 """
 import json, sys, urllib.request, urllib.error, uuid
-from pathlib import Path
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_response_body
-
-# Resolved from this file's own location, so the script works
-# however it is invoked — including as a bare `deploy.py` from
-# inside the worker/ directory, where __file__ carries no "/"
-# for a string rsplit to split on.
-WORKER_JS = Path(__file__).resolve().parent / "worker.js"
 
 ACCOUNT = "8d4f9c220c09468e237d76c25678d87d"
 SCRIPT = "hw-grading"
@@ -76,7 +69,7 @@ def main():
         print("existing bindings (preserved by the /content upload):",
               [(b.get("type"), b.get("name")) for b in bindings])
 
-    with open(WORKER_JS, "rb") as f:
+    with open(__file__.rsplit("/", 1)[0] + "/worker.js", "rb") as f:
         code = f.read()
     # No "bindings" key: the /content endpoint keeps the Worker's
     # existing bindings when none are sent.

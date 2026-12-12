@@ -25,14 +25,13 @@ def _(mo):
 
 
 @app.cell
-def _(mo):
-    import sys as _sys
+def _(mo, sys):
     import subprocess as _subprocess
     try:
         import plotly
         _plotly_state = 'plotly available'
     except ImportError:
-        _subprocess.check_call([_sys.executable, '-m', 'pip', 'install', 'plotly>=5.15'])
+        _subprocess.check_call([sys.executable, '-m', 'pip', 'install', 'plotly>=5.15'])
         _plotly_state = 'plotly installed'
     mo.md('Package check: ' + _plotly_state)
     return
@@ -88,9 +87,9 @@ def _(mo):
     # Design-basis defaults for the model inputs.
     DESIGN_FRESH = 90000.0
     DESIGN_PURGE = 16000.0
-    DESIGN_RECYCLE = 260000.0
-    DESIGN_LIGHT_ENDS = 4000.0
-    DESIGN_AQUEOUS_BOTTOMS = 5000.0
+    DESIGN_RECYCLE = 350000.0
+    DESIGN_LIGHT_ENDS = 2000.0
+    DESIGN_AQUEOUS_BOTTOMS = 7000.0
 
 
     def loop_balance(fresh, purge, recycle):
@@ -171,16 +170,16 @@ def _(mo):
         """Anchor check on the overall design basis.
 
         Total plant inputs are natural gas (38000 kg/h), steam
-        (85000 kg/h), oxygen (22000 kg/h) and carbon dioxide
-        (12000 kg/h), giving 157000 kg/h. Total plant outputs are
-        process condensate (67000 kg/h), purge gas (16000 kg/h), light
+        (30000 kg/h), oxygen (22000 kg/h) and carbon dioxide
+        (12000 kg/h), giving 102000 kg/h. Total plant outputs are
+        process condensate (12000 kg/h), purge gas (16000 kg/h), light
         ends (4000 kg/h), refined methanol (65000 kg/h) and aqueous
-        bottoms (5000 kg/h), giving 157000 kg/h. Returns True when the
+        bottoms (5000 kg/h), giving 102000 kg/h. Returns True when the
         design basis closes.
         """
-        inputs = 38000.0 + 85000.0 + 22000.0 + 12000.0
-        outputs = 67000.0 + 16000.0 + 4000.0 + 65000.0 + 5000.0
-        return inputs == outputs == 157000.0
+        inputs = 38000.0 + 30000.0 + 22000.0 + 12000.0
+        outputs = 12000.0 + 16000.0 + 4000.0 + 65000.0 + 5000.0
+        return inputs == outputs == 102000.0
     '''
     _mod = _types.ModuleType('balance')
     exec(compile(_SRC, 'balance.py', 'exec'), _mod.__dict__)
@@ -198,7 +197,7 @@ def _(mo):
     mo.md(r"""
     ## Step 1: Inputs
 
-    The inputs are plain values, taken from the design basis. Fresh synthesis gas feed rate (fresh, in kg/h) is 90,000 kg/h. Purge rate (purge, in kg/h), withdrawn from the separator vapour to limit inert accumulation in the loop, is 16,000 kg/h. Circulation rate (recycle, in kg/h), the separator vapour returned to the converter inlet by the recycle compressor, is 260,000 kg/h, the recycle stream of the diagram. For the purification part, the light ends rate (light_ends, in kg/h) removed overhead in the topping column T-401 is 4,000 kg/h and the aqueous bottoms rate (aqueous_bottoms, in kg/h) of the refining column T-402 is 5,000 kg/h; both are model-level splits of the crude methanol, as defined in the balance model section of the Theory panel.
+    The inputs are plain values, taken from the design basis. Fresh synthesis gas feed rate (fresh, in kg/h) is 90,000 kg/h. Purge rate (purge, in kg/h), withdrawn from the separator vapour to limit inert accumulation in the loop, is 16,000 kg/h. Circulation rate (recycle, in kg/h), the separator vapour returned to the converter inlet by the recycle compressor, is 350,000 kg/h. The value is the model's prescribed default, not the diagram's recycle stream of 260,000 kg/h. For the purification part, the light ends rate (light_ends, in kg/h) removed overhead in the topping column T-401 is 2,000 kg/h and the aqueous bottoms rate (aqueous_bottoms, in kg/h) of the refining column T-402 is 7,000 kg/h; both are model-level splits of the crude methanol, as defined in the balance model section of the Theory panel.
     """)
     return
 
@@ -207,9 +206,9 @@ def _(mo):
 def _():
     fresh = 90000.0
     purge = 16000.0
-    recycle = 260000.0
-    light_ends = 4000.0
-    aqueous_bottoms = 5000.0
+    recycle = 350000.0
+    light_ends = 2000.0
+    aqueous_bottoms = 7000.0
     print('fresh syngas =', fresh, 'kg/h; purge =', purge, 'kg/h; circulation =', recycle, 'kg/h')
     _out = None
     return (aqueous_bottoms, fresh, light_ends, purge, recycle,)
@@ -242,7 +241,7 @@ def _(mo):
     mo.md(r"""
     ## Step 3: Loop anchor and overall plant anchor
 
-    Two anchor assertions check the design basis itself. Loop anchor: the fresh feed of 90,000 kg/h equals the crude methanol of 74,000 kg/h plus the purge of 16,000 kg/h, and the separator vapour of 276,000 kg/h equals the purge plus the circulation of 260,000 kg/h. Overall plant anchor: the total plant inputs of natural gas (38,000 kg/h), steam (85,000 kg/h), oxygen (22,000 kg/h) and carbon dioxide (12,000 kg/h) give 157,000 kg/h, equal to the total plant outputs of process condensate (67,000 kg/h), purge gas (16,000 kg/h), light ends (4,000 kg/h), refined methanol (65,000 kg/h) and aqueous bottoms (5,000 kg/h) of the design basis. A failure of either assertion stops the breakdown loudly.
+    Two anchor assertions check the design basis itself. Loop anchor: the fresh feed of 90,000 kg/h equals the crude methanol of 74,000 kg/h plus the purge of 16,000 kg/h, and the separator vapour of 366,000 kg/h equals the purge plus the circulation of 350,000 kg/h. Overall plant anchor: the total plant inputs of natural gas (38,000 kg/h), steam (30,000 kg/h), oxygen (22,000 kg/h) and carbon dioxide (12,000 kg/h) give 102,000 kg/h, equal to the total plant outputs of process condensate (12,000 kg/h), purge gas (16,000 kg/h), light ends (4,000 kg/h), refined methanol (65,000 kg/h) and aqueous bottoms (5,000 kg/h) of the design basis. A failure of either assertion stops the breakdown loudly.
     """)
     return
 
@@ -253,7 +252,7 @@ def _(balance, loop):
     assert loop['separator_vapour_kg_h'] == loop['purge_kg_h'] + loop['recycle_kg_h']
     assert balance.overall_balance_check()
     print('loop anchor: PASS (90000 = 74000 + 16000 kg/h)')
-    print('overall plant anchor: PASS (157000 kg/h on each side)')
+    print('overall plant anchor: PASS (102000 kg/h on each side)')
     _out = None
     return
 

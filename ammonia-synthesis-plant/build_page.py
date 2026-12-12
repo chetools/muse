@@ -27,11 +27,11 @@ import balance  # noqa: E402
 import runner  # noqa: E402
 import walkthrough  # noqa: E402
 
-PFD_SVG = os.path.join(HERE, "pfd-102.svg")
+PFD_SVG = "/home/hatch/workspace/your_files/pfd-examples/ammonia-pfd102-v5.svg"
 DESIGN_MD = "/home/hatch/workspace/pfd-examples/DESIGN.md"
 KATEX_DIR = os.path.join(HERE, ".buildtools", "katex_pkg", "dist")
 PLOTLY_JS = os.path.join(HERE, ".buildtools", "plotly.min.js")
-VERSION = 15
+VERSION = 14
 OUT = os.path.join(HERE, "dist", f"ammonia-synthesis-plant-v{VERSION}.html")
 MOLAB_LINK = ("https://molab.marimo.io/github/chetools/muse/blob/gh-pages/"
               "ammonia-synthesis-plant/walkthrough_molab.py")
@@ -99,8 +99,8 @@ def citation_check(theory_md):
     refs = {int(n) for n in re.findall(r"(?m)^\[(\d+)\]", refs_text)}
     if cited != refs:
         fail(f"citation mismatch: cited-only {sorted(cited - refs)}, orphan refs {sorted(refs - cited)}")
-    if refs != set(range(1, 18)):
-        fail(f"reference set is not 1..17: {sorted(refs)}")
+    if refs != set(range(1, 17)):
+        fail(f"reference set is not 1..16: {sorted(refs)}")
     print(f"[build] citation mechanical check PASS ({len(refs)} references, all cited, no orphans)")
 
 
@@ -334,20 +334,19 @@ def main():
     SUBDIAGRAMS = [
         ("process-feed-preparation-and-desulfurisation", "20 180 1060 560",
          "Sub-process flow diagram: feed preparation, desulfurisation and "
-         "reforming: natural gas feed, primary reformer "
+         "reforming — natural gas feed and desulfuriser, primary reformer "
          "and secondary reformer with process air entry; the waste-heat "
          "boiler, the shift converters and the condensate separator "
          "stand at the right boundary, at the head of the shift "
-         "section in Fig. P2. Desulfurisation occurs upstream of the "
-         "primary reformer R-201 and is not drawn as a separate vessel."),
+         "section in Fig. P2."),
         ("process-high-temperature-shift-converter", "600 180 780 560",
          "Sub-process flow diagram: shift conversion and condensate "
-         "separation: waste-heat recovery, high-temperature and "
+         "separation — waste-heat recovery, high-temperature and "
          "low-temperature shift converters and the condensate separator; "
          "the carbon dioxide absorber T-201 stands at the right "
          "boundary, at the head of the section in Fig. P3."),
         ("process-carbon-dioxide-absorber", "820 180 1180 640",
-         "Sub-process flow diagram: carbon dioxide removal: the gas "
+         "Sub-process flow diagram: carbon dioxide removal — the gas "
          "cooler and condensate separator at the left boundary, the absorber, "
          "the solvent regenerator with its condenser, reflux drum and "
          "reboiler, the lean/rich solvent exchange and the methanator "
@@ -356,7 +355,7 @@ def main():
          "in Fig. P4."),
         ("process-synthesis-gas-compression", "1490 180 1060 640",
          "Sub-process flow diagram: synthesis gas compression from "
-         "stream 29, the methanator preheater outlet: the regenerator "
+         "stream 29, the methanator preheater outlet — the regenerator "
          "condenser and reboiler at the left boundary, the methanator, "
          "the two compression stages with "
          "intercooler, the ammonia converter, refrigeration and "

@@ -134,7 +134,7 @@ export function decodeRawFingerprint(base64) {
     const pad2 = base64[i + 2] === '=';
     const pad3 = base64[i + 3] === '=';
     if (pad2 && !pad3) return null; // '=' may only pad the tail
-    if ((pad2 || pad3) && i + 4 !== base64.length) return null;
+    if (pad2 && i + 4 !== base64.length) return null;
     const c2 = pad2 ? 0 : B64_DECODE.get(base64[i + 2]);
     const c3 = pad3 ? 0 : B64_DECODE.get(base64[i + 3]);
     if (c2 === undefined || c3 === undefined) return null;

@@ -63,7 +63,7 @@ def _(mo):
         by 100, in kg/h.
       closing remainder: crude feed rate minus the sum of the five
         product flow rates, in kg/h. The remainder represents fuel gas,
-        net desalter removal and losses on the crude-feed basis of the
+        sour water, brine and losses on the crude-feed basis of the
         model; the full unit balance, which carries wash water and
         stripping steam as additional inputs, is stated in the Product
         slate section of the Process panel of the host page.
@@ -101,7 +101,7 @@ def _(mo):
         ("Light gas oil", 150000.0, 17.6),
         ("Atmospheric residue", 425000.0, 50.0),
     ]
-    REMAINDER_NAME = "Fuel gas, net desalter removal and losses (closing remainder)"
+    REMAINDER_NAME = "Fuel gas, sour water, brine and losses (closing remainder)"
     FURNACE_INLET_TEMPERATURE = 250.0
     DESALTED_RATIO = 845000.0 / 850000.0
 
@@ -146,7 +146,7 @@ def _(mo):
         if cp <= 0:
             raise ValueError("The mean specific heat capacity must be positive.")
         if t_out <= FURNACE_INLET_TEMPERATURE:
-            raise ValueError("The furnace outlet temperature must exceed the furnace inlet temperature of 250 °C.")
+            raise ValueError("The furnace outlet temperature must exceed the furnace inlet temperature of 250 degree Celsius.")
         flows = product_flows(feed_rate, yields_pct)
         remainder = closing_remainder(feed_rate, flows)
         desalted = feed_rate * DESALTED_RATIO

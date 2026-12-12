@@ -121,7 +121,7 @@ CELLS = [
         title="Capital and operating cost estimate",
         md=(
             "The capital cost estimate scales a reference plant (oxygen capacity 2470 t/d at a capital cost "
-            "of 118 million United States dollars (USD), the 2018 Lipetsk project of 72,000 Nm³/h, where Nm³ "
+            "of 118 million United States dollars (USD), the 2018 Lipetsk project of 72,000 Nm3/h, where Nm3 "
             "denotes normal cubic metre) with a capacity exponent of 0.70. The exponent is a modelling "
             "assumption: no air separation specific exponent was found in the verified sources. Annual costs "
             "combine the electricity cost (total power multiplied by operating hours and electricity price), "

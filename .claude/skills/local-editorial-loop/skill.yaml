@@ -1,7 +1,0 @@
-name: local-editorial-loop
-title: "Editorial Loop"
-description: "Multi-perspective iterative review of documents: blind readers at the document's floor and working band read a locked draft without the rule files, a triage editor gates their findings against the fact base and scope, a fresh writer rewrites whole paragraphs from a brief alone, and a deterministic gate plus regression verifier checks the result before the next cycle. An opt-in companion to writing-skills: load it when a document meets the invocation gauge in its SKILL.md and direct single-pass work is not enough."
-category: "Work and knowledge"
-include_in_prompt: true
-availability:
-  confidential_vm: true

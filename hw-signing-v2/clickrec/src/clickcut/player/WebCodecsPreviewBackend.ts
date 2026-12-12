@@ -39,8 +39,6 @@ export class WebCodecsPreviewBackend {
   private audioPumpToken = 0;
   private videoPumpToken = 0;
   private loadToken = 0;
-  private seekToken = 0;
-  private disposed = false;
 
   private readonly callbacks: PreviewBackendCallbacks;
 
@@ -50,9 +48,6 @@ export class WebCodecsPreviewBackend {
 
   attachCanvas(canvas: HTMLCanvasElement | null): void {
     this.canvas = canvas;
-    if (canvas && !this.playing && this.videoSink) {
-      void this.renderFrameAt(this.currentTime, ++this.seekToken);
-    }
   }
 
   get isPlaying(): boolean {
@@ -69,12 +64,8 @@ export class WebCodecsPreviewBackend {
 
   async load(file: File, audioTrackIndex = 0): Promise<{ width: number; height: number; duration: number }> {
     const token = ++this.loadToken;
-    this.seekToken++;
     this.pause();
     this.disposeInputOnly();
-    if (this.disposed) {
-      return { width: 1280, height: 720, duration: 0 };
-    }
 
     const input = new Input({
       formats: ALL_FORMATS,
@@ -83,98 +74,71 @@ export class WebCodecsPreviewBackend {
     this.input = input;
 
     const duration = await input.computeDuration();
-    if (token !== this.loadToken || this.disposed) {
+    if (token !== this.loadToken) {
       input.dispose();
       return { width: 1280, height: 720, duration: 0 };
     }
 
     const videoTrack = await input.getPrimaryVideoTrack();
     const audioTracks = await input.getAudioTracks();
-    if (token !== this.loadToken || this.disposed) {
-      input.dispose();
-      return { width: 1280, height: 720, duration: 0 };
-    }
     const audioTrack = audioTracks[audioTrackIndex] ?? audioTracks[0] ?? null;
 
-    const canVideo = videoTrack ? await videoTrack.canDecode() : false;
-    const canAudio = audioTrack ? await audioTrack.canDecode() : false;
-    if (token !== this.loadToken || this.disposed) {
-      input.dispose();
-      return { width: 1280, height: 720, duration: 0 };
-    }
-
     this.duration = duration;
-    this.videoSink = canVideo && videoTrack ? new VideoSampleSink(videoTrack) : null;
-    this.audioSink = canAudio && audioTrack ? new AudioBufferSink(audioTrack) : null;
+    this.videoSink = videoTrack && (await videoTrack.canDecode()) ? new VideoSampleSink(videoTrack) : null;
+    this.audioSink = audioTrack && (await audioTrack.canDecode()) ? new AudioBufferSink(audioTrack) : null;
     this.currentTime = 0;
 
     const width = videoTrack ? await videoTrack.getDisplayWidth() : 1280;
     const height = videoTrack ? await videoTrack.getDisplayHeight() : 720;
-    if (token !== this.loadToken || this.disposed) {
-      return { width: 1280, height: 720, duration: 0 };
-    }
 
     if (this.canvas && width > 0 && height > 0) {
       this.canvas.width = width;
       this.canvas.height = height;
     }
 
-    await this.renderFrameAt(0, ++this.seekToken);
+    await this.renderFrameAt(0);
     return { width, height, duration };
   }
 
   async setAudioTrackIndex(audioTrackIndex: number): Promise<void> {
-    if (!this.input || this.disposed) return;
-    const token = this.loadToken;
+    if (!this.input) return;
     const wasPlaying = this.playing;
     const t = this.time;
     this.pause();
     const audioTracks = await this.input.getAudioTracks();
-    if (token !== this.loadToken || this.disposed) return;
     const audioTrack = audioTracks[audioTrackIndex] ?? audioTracks[0] ?? null;
-    const canAudio = audioTrack ? await audioTrack.canDecode() : false;
-    if (token !== this.loadToken || this.disposed) return;
-    this.audioSink = canAudio && audioTrack ? new AudioBufferSink(audioTrack) : null;
+    this.audioSink = audioTrack && (await audioTrack.canDecode()) ? new AudioBufferSink(audioTrack) : null;
     await this.seek(t);
-    if (wasPlaying && token === this.loadToken && !this.disposed) {
+    if (wasPlaying) {
       this.play();
     }
   }
 
-  private async renderFrameAt(timeSec: number, token = this.seekToken): Promise<void> {
-    if (!this.videoSink || !this.canvas || this.disposed) return;
+  private async renderFrameAt(timeSec: number): Promise<void> {
+    if (!this.videoSink || !this.canvas) return;
     const clamped = Math.max(0, Math.min(Math.max(0, this.duration - 0.001), timeSec));
     try {
       const sample = await this.videoSink.getSample(clamped);
       if (!sample) return;
       try {
-        const canvas = this.canvas;
-        if (this.disposed || token !== this.seekToken || !canvas) {
-          return;
+        if (this.canvas.width !== sample.displayWidth || this.canvas.height !== sample.displayHeight) {
+          this.canvas.width = sample.displayWidth;
+          this.canvas.height = sample.displayHeight;
         }
-        if (canvas.width !== sample.displayWidth || canvas.height !== sample.displayHeight) {
-          canvas.width = sample.displayWidth;
-          canvas.height = sample.displayHeight;
-        }
-        const ctx = canvas.getContext('2d');
+        const ctx = this.canvas.getContext('2d');
         if (ctx) {
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          sample.draw(ctx, 0, 0, canvas.width, canvas.height);
+          ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+          sample.draw(ctx, 0, 0, this.canvas.width, this.canvas.height);
         }
       } finally {
         sample.close();
       }
     } catch (err) {
-      if (token === this.seekToken && !this.disposed) {
-        this.callbacks.onError(err instanceof Error ? err.message : String(err));
-      }
+      this.callbacks.onError(err instanceof Error ? err.message : String(err));
     }
   }
 
   async seek(timeSec: number): Promise<void> {
-    if (this.disposed) return;
-    const sToken = ++this.seekToken;
-    const lToken = this.loadToken;
     const clamped = Math.max(0, Math.min(this.duration, timeSec));
     const wasPlaying = this.playing;
     if (wasPlaying) {
@@ -183,10 +147,7 @@ export class WebCodecsPreviewBackend {
     this.currentTime = clamped;
     this.playStartMediaSec = clamped;
     this.playStartWallMs = performance.now();
-    await this.renderFrameAt(clamped, sToken);
-    if (sToken !== this.seekToken || lToken !== this.loadToken || this.disposed) {
-      return;
-    }
+    await this.renderFrameAt(clamped);
     this.callbacks.onTimeUpdate(clamped);
     if (wasPlaying) {
       this.startPumps(clamped);
@@ -390,9 +351,7 @@ export class WebCodecsPreviewBackend {
   }
 
   dispose(): void {
-    this.disposed = true;
     this.loadToken++;
-    this.seekToken++;
     this.pause();
     this.disposeInputOnly();
     if (this.audioCtx) {

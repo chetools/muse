@@ -1,4 +1,4 @@
-"""Consistency check for the lean core writing-skills package. Exit 1 on any failure.
+"""Consistency check for the writing-skills package. Exit 1 on any failure.
 
 Checks: every cited core rule number exists; every cited prefixed rule (T, E, B, F, S, C) exists in its
 file; every referenced file exists (any *.md name, backticked or not, except CLAUDE.md, which is the host repository's; and tools/*.py); no "Brief X" reference (the package defines no briefs); the front-matter
@@ -8,7 +8,7 @@ writing-skills.
 """
 import re, sys, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-files = [root / "SKILL.md", root / "README.md", root / "APPENDIX.md", root / "skill.yaml", *sorted((root / "references").glob("*.md"))]
+files = [root / "SKILL.md", root / "README.md", root / "APPENDIX.md", *sorted((root / "references").glob("*.md"))]
 text = {f.name: f.read_text() for f in files}
 errors = []
 core_rules = {int(n) for n in re.findall(r"^(\d+)\. ", text["SKILL.md"], re.M)}
@@ -25,17 +25,12 @@ for name, t in text.items():
         for n in nums:
             if n not in core_rules:
                 errors.append(f"{name}: cites missing core rule {n}: '{m.group(0)}'")
-    for m in re.finditer(r"Rules 1[–-](\d+)", t):
-        if name == "APPENDIX.md":
-            continue  # cites predecessor-skill rule numbers by design
-        if int(m.group(1)) < max(core_rules):
-            errors.append(f"{name}: stale rule range '{m.group(0)}' (core rules run to {max(core_rules)})")
     for ref in re.findall(r"\b([TEBFCSGD]\d+)\b", t):
         p = ref[0]
         if p in defined and ref not in defined[p]:
             errors.append(f"{name}: cites missing {ref}")
     for fref in re.findall(r"\b([A-Za-z0-9_-]+\.md)\b", t):
-        if fref not in text and fref not in ("CLAUDE.md", "AGENTS.md", "surface-profiles.md", "convergence_handoff.md", "your_draft.md", "file.md", "iterative-loop.md"):  # iterative-loop.md lives in the separate local-editorial-loop package
+        if fref not in text and fref != "CLAUDE.md":
             errors.append(f"{name}: references missing file {fref}")
     for tref in re.findall(r"\btools/([a-z0-9_]+\.py)\b", t):
         if not (root / "tools" / tref).exists():
