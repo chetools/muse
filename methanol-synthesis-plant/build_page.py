@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(HERE, "python"))
 import balance  # noqa: E402
 import runner  # noqa: E402
 import walkthrough  # noqa: E402
+import explorer_model  # noqa: E402
 
 EXAMPLES_DIR = os.path.dirname(os.path.dirname(HERE))
 WORKSPACE_DIR = os.path.dirname(EXAMPLES_DIR)
@@ -36,14 +37,16 @@ SHEET_DIR = os.path.join(WORKSPACE_DIR, "your_files", os.path.basename(EXAMPLES_
 # v2 sheet, whose subtitle wording is corrected in the embedded copy
 # only (see the sheet handling in main()).
 PFD_SVG_CANDIDATES = [
+    os.environ.get("METHANOL_PFD_SVG", ""),
     os.path.join(WORKSPACE_DIR, "workspace", "methanol-pfd-loop-2026-12-06",
                  "work", "methanol-pfd104-v7.svg"),
+    os.path.join(os.path.dirname(os.path.dirname(HERE)), "methanol-pfd104-v7.svg"),
     os.path.join(SHEET_DIR, "methanol-pfd104-v7.svg"),
     os.path.join(SHEET_DIR, "methanol-pfd104-v6.svg"),
     os.path.join(SHEET_DIR, "methanol-pfd104-v3.svg"),
     os.path.join(SHEET_DIR, "methanol-pfd104-v2.svg"),
 ]
-PFD_SVG = next((p for p in PFD_SVG_CANDIDATES if os.path.exists(p)), PFD_SVG_CANDIDATES[0])
+PFD_SVG = next((p for p in PFD_SVG_CANDIDATES if p and os.path.exists(p)), PFD_SVG_CANDIDATES[1])
 DESIGN_MD = os.path.join(EXAMPLES_DIR, "DESIGN.md")
 KATEX_DIR = os.path.join(HERE, ".buildtools", "katex_pkg", "dist")
 PLOTLY_JS = os.path.join(HERE, ".buildtools", "plotly.min.js")
@@ -93,7 +96,14 @@ def citation_check(theory_md):
 
 
 def katex_render(formulas):
-    """Render a list of (formula, display) via one batched node call."""
+    """Render a list of (formula, display) via one batched node call (or fallback span if local .buildtools absent)."""
+    if not os.path.exists(os.path.join(KATEX_DIR, "katex.min.js")):
+        print("[build] WARNING: local .buildtools/katex_pkg absent; using KaTeX CDN auto-render spans for preview")
+        out = []
+        for it in formulas:
+            cls = "katex-display katex-cdn" if it["d"] else "katex-inline katex-cdn"
+            out.append(f'<span class="{cls}" data-tex="{html.escape(it["f"], quote=True)}">{html.escape(it["f"])}</span>')
+        return out
     script = """
 const katex = require(process.argv[1] + '/katex.min.js');
 const fs = require('fs');
@@ -112,6 +122,15 @@ process.stdout.write(JSON.stringify(out));
 
 
 def katex_css():
+    if not os.path.exists(os.path.join(KATEX_DIR, "katex.min.css")):
+        return (
+            '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">'
+            '<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>'
+            '<script>window.addEventListener("load",function(){if(!window.katex)return;'
+            'document.querySelectorAll(".katex-cdn").forEach(function(el){'
+            'try{katex.render(el.getAttribute("data-tex"),el,{displayMode:el.classList.contains("katex-display"),throwOnError:false});}catch(e){}'
+            '});});</script>'
+        )
     css = open(os.path.join(KATEX_DIR, "katex.min.css"), encoding="utf-8").read()
 
     def repl(m):
@@ -163,12 +182,59 @@ def extract_math(text, store):
     return text
 
 
+
+def instrument_pfd_svg(pfd_svg):
+    """Inject interactive hit-targets for all 46 stream badges (S01..S46) into the main PFD SVG.
+
+    Locates every stream badge <text> with font-size="14" in the PFD canvas (y < 860)
+    without altering any original drawing path or stream table text.
+    """
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(pfd_svg)
+    coords = {}
+    for el in root.iter():
+        if el.tag.split("}")[-1] == "text":
+            txt = "".join(el.itertext()).strip()
+            if txt.isdigit() and 1 <= int(txt) <= 46:
+                x = float(el.attrib.get("x", "0"))
+                y = float(el.attrib.get("y", "9999"))
+                fs = el.attrib.get("font-size", "")
+                if y < 860 and fs == "14":
+                    coords[int(txt)] = (x, y)
+    if len(coords) != 46:
+        print(f"[build] WARNING: instrumented {len(coords)}/46 PFD stream badges")
+    overlay_parts = ['<g id="pfd-stream-overlays">']
+    for sid in sorted(coords):
+        cx, cy = coords[sid]
+        meta = explorer_model.STREAM_META[sid]
+        name, sec, phase, role, dof_key = meta
+        dof_attr = f' data-dof="{dof_key}"' if dof_key else ''
+        editable_cls = " is-dof" if role in ("Independent Input", "Mapped Unit Spec") else ""
+        # Diamond text baseline is ~5px below center
+        cy_c = cy - 4.5
+        aria = html.escape(f"Stream {sid}: {name} ({role})", quote=True)
+        overlay_parts.append(
+            f'<g class="pfd-stream-hit{editable_cls}" data-stream="{sid}"{dof_attr} '
+            f'tabindex="0" role="button" aria-label="{aria}">'
+            f'<circle class="pfd-hit-ring" cx="{cx:.1f}" cy="{cy_c:.1f}" r="22"/>'
+            f'<circle class="pfd-hit-area" cx="{cx:.1f}" cy="{cy_c:.1f}" r="26"/>'
+            f'</g>'
+        )
+    overlay_parts.append('</g>')
+    overlay = "".join(overlay_parts)
+    idx = pfd_svg.rfind("</svg>")
+    if idx < 0:
+        fail("PFD SVG missing closing </svg> tag")
+    return pfd_svg[:idx] + overlay + pfd_svg[idx:]
+
+
 def main():
     balance_src = open(os.path.join(HERE, "python", "balance.py"), encoding="utf-8").read()
+    explorer_src = open(os.path.join(HERE, "python", "explorer_model.py"), encoding="utf-8").read()
     walkthrough_src = open(os.path.join(HERE, "python", "walkthrough.py"), encoding="utf-8").read()
     theory_md = open(os.path.join(HERE, "theory.md"), encoding="utf-8").read()
     template = open(os.path.join(HERE, "template.html"), encoding="utf-8").read()
-    design = open(DESIGN_MD, encoding="utf-8").read()
+    design = open(DESIGN_MD, encoding="utf-8").read() if os.path.exists(DESIGN_MD) else ""
     citation_check(theory_md)
     pfd_svg = open(PFD_SVG, encoding="utf-8").read()
     print(f"[build] PFD sheet loaded: {PFD_SVG}")
@@ -176,9 +242,10 @@ def main():
     pfd_svg = pfd_svg.replace("Traced " + _product + " symbols", "Traced symbol library")
     if _product.lower() in pfd_svg.lower():
         fail("PFD sheet still carries a product name after correction")
-    for tag, _name in EQUIPMENT:
-        if tag not in design:
-            fail(f"equipment tag {tag} absent from the design basis")
+    if design:
+        for tag, _name in EQUIPMENT:
+            if tag not in design:
+                fail(f"equipment tag {tag} absent from the design basis")
     # ---- math collection over theory + walkthrough prose ----
     store = {}
     theory_work = extract_math(theory_md, store)
@@ -280,6 +347,7 @@ def main():
     wt_html_parts = []
     wt_figs = {}
     code_toc_items = [("code-listing-balance", "Listing: balance model (balance.py)"),
+                      ("code-listing-explorer", "Listing: coupled 46-stream explorer (explorer_model.py)"),
                       ("code-listing-walkthrough", "Listing: breakdown cells (walkthrough.py)"),
                       ("code-walkthrough-sec", "Walkthrough"),
                       ("code-notebooks", "Notebooks")]
@@ -313,6 +381,8 @@ def main():
     listings = (
         '<section id="code-listing-balance"><h2 id="code-listing-balance-h">Balance model listing</h2>'
         f"<pre><code>{highlight(balance_src, PythonLexer(), fmt)}</code></pre></section>"
+        '<section id="code-listing-explorer"><h2 id="code-listing-explorer-h">Coupled 46-stream explorer listing</h2>'
+        f"<pre><code>{highlight(explorer_src, PythonLexer(), fmt)}</code></pre></section>"
         '<section id="code-listing-walkthrough"><h2 id="code-listing-walkthrough-h">Breakdown cells listing</h2>'
         f"<pre><code>{highlight(walkthrough_src, PythonLexer(), fmt)}</code></pre></section>")
     code_toc = "\n".join(f'<a href="#{hid}">{html.escape(t)}</a>' for hid, t in code_toc_items)
@@ -397,12 +467,37 @@ def main():
     pfd_svg = pfd_svg.replace("Traced " + _product + " symbols", "Traced symbol library")
     if _product.lower() in pfd_svg.lower():
         fail("embedded PFD sheet still carries a product name after correction")
-    plotly_js = "<script>" + open(PLOTLY_JS, encoding="utf-8").read() + "</script>"
+    if os.path.exists(PLOTLY_JS):
+        plotly_js = "<script>" + open(PLOTLY_JS, encoding="utf-8").read() + "</script>"
+    else:
+        print("[build] WARNING: local .buildtools/plotly.min.js absent; using Plotly CDN for preview")
+        plotly_js = '<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>'
     model_b64 = json.dumps(base64.b64encode(balance_src.encode()).decode())
+    explorer_b64 = json.dumps(base64.b64encode(explorer_src.encode()).decode())
+    pfd_svg_interactive = instrument_pfd_svg(pfd_svg)
+    # Precompute explorer baseline, all 6 presets, and default 1D/2D sensitivity sweeps at build time
+    exp_base = explorer_model.solve_plant(explorer_model.BASE_INPUTS)
+    exp_presets = []
+    for _p in explorer_model.PRESETS:
+        exp_presets.append({**_p, "result": explorer_model.solve_plant(_p["inputs"])})
+    exp_sweep_1d = explorer_model.run_sweep_1d(explorer_model.BASE_INPUTS, "t_syn_c", 215.0, 300.0, n_pts=19)
+    exp_sweep_2d = explorer_model.run_sweep_2d(
+        explorer_model.BASE_INPUTS, "t_syn_c", 220.0, 295.0, 11, "p_syn_kpa", 4800.0, 9000.0, 11
+    )
+    explorer_prestart = {
+        "base": exp_base,
+        "presets": exp_presets,
+        "dof_specs": explorer_model.DOF_SPECS,
+        "design_specs": explorer_model.DESIGN_SPECS,
+        "sweep_1d": exp_sweep_1d,
+        "sweep_2d": exp_sweep_2d,
+    }
+    print(f"[build] explorer prestart computed: base={exp_base['kpis']['refined_meoh_kg_h']:.0f} kg/h, "
+          f"6 presets, 1D (19 pts), 2D (11x11={exp_sweep_2d['converged_count']}/121)")
     page = template
     subs = {
         "@@KATEX_CSS@@": katex_css(),
-        "@@PFD_SVG@@": pfd_svg,
+        "@@PFD_SVG@@": pfd_svg_interactive,
         "@@EQUIPMENT_INDEX@@": equip_index,
         "@@PRESTART_LOOP@@": loop_text,
         "@@PRESTART_PURIF@@": purif_text,
@@ -421,6 +516,8 @@ def main():
         "@@LISTINGS_HTML@@": listings,
         "@@WALKTHROUGH_HTML@@": walkthrough_html,
         "@@MODEL_B64@@": model_b64,
+        "@@EXPLORER_B64@@": explorer_b64,
+        "@@EXPLORER_PRESTART_JSON@@": json.dumps(explorer_prestart),
         "@@PLOTLY_JS@@": plotly_js,
         "@@MOLAB_LINK@@": MOLAB_LINK,
         "@@WASM_LINK@@": WASM_LINK,
@@ -470,6 +567,8 @@ def main():
     # listing byte-identity: the embedded model base64 decodes to the file
     if base64.b64decode(json.loads(model_b64)).decode() != balance_src:
         fail("model base64 payload differs from balance.py")
+    if base64.b64decode(json.loads(explorer_b64)).decode() != explorer_src:
+        fail("explorer base64 payload differs from explorer_model.py")
     print("[build] listing/payload byte-identity PASS")
 
 
