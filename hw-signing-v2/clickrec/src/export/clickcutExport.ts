@@ -15,6 +15,13 @@ function round4(value: number): number {
   return Number(value.toFixed(4));
 }
 
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0.55;
+  }
+  return Math.min(1, Math.max(0, value));
+}
+
 function normalizeContinuousMarkers(
   markers: ContinuousMarker[],
   durationSec: number,
@@ -36,11 +43,20 @@ function normalizeContinuousMarkers(
     }
 
     const clamped = Math.min(maxTime, Math.max(minTime, m.timeSec));
-    mapped.push({
+    const marker: ClickCutMarker = {
       id: m.id.trim() || `rec-${i}`,
       time: round4(clamped),
-      source: 'manual',
-    });
+      source: m.source,
+    };
+
+    if (typeof m.crestFactor === 'number' && Number.isFinite(m.crestFactor)) {
+      marker.crestFactor = m.crestFactor;
+    }
+    if (typeof m.peak === 'number' && Number.isFinite(m.peak)) {
+      marker.peak = m.peak;
+    }
+
+    mapped.push(marker);
   }
 
   mapped.sort((a, b) => a.time - b.time);
@@ -49,6 +65,9 @@ function normalizeContinuousMarkers(
   for (const marker of mapped) {
     const prev = deduped[deduped.length - 1];
     if (prev && Math.abs(marker.time - prev.time) < DEDUP_THRESHOLD_SEC) {
+      if (marker.source === 'manual' && prev.source !== 'manual') {
+        deduped[deduped.length - 1] = marker;
+      }
       continue;
     }
     deduped.push(marker);
@@ -92,9 +111,8 @@ export function formatClickCutFilename(videoFilename: string): string {
 }
 
 /**
- * Builds ClickCut segments from sorted manual markers: each marker
- * splits the take at its time, and every segment is kept unless the
- * user later excludes it in the editor.
+ * Builds ClickCut segments from sorted markers using the exact `alternating`
+ * rule from `clickcut/src/core/timeline.ts`.
  */
 export function buildClickCutSegments(
   durationSec: number,
@@ -104,16 +122,42 @@ export function buildClickCutSegments(
     return [];
   }
 
-  const bounds = [
-    0,
-    ...markers.map((m) => m.time).filter((time) => time > 0 && time < durationSec),
-    durationSec,
-  ];
-  const segments: ClickCutSegment[] = [];
-  for (let i = 0; i < bounds.length - 1; i++) {
-    if (bounds[i + 1] <= bounds[i]) continue;
-    segments.push(makeSegment(segments.length, bounds[i], bounds[i + 1], 'middle', false));
+  if (markers.length === 0) {
+    return [makeSegment(0, 0, durationSec, 'middle', false)];
   }
+
+  if (markers.length === 1) {
+    return [
+      makeSegment(0, 0, markers[0].time, 'bookend-start', true),
+      makeSegment(1, markers[0].time, durationSec, 'middle', false),
+    ];
+  }
+
+  const segments: ClickCutSegment[] = [];
+  segments.push(makeSegment(0, 0, markers[0].time, 'bookend-start', true));
+
+  for (let i = 0; i < markers.length - 1; i++) {
+    segments.push(
+      makeSegment(
+        i + 1,
+        markers[i].time,
+        markers[i + 1].time,
+        'middle',
+        i % 2 === 1,
+      ),
+    );
+  }
+
+  segments.push(
+    makeSegment(
+      markers.length,
+      markers[markers.length - 1].time,
+      durationSec,
+      'bookend-end',
+      true,
+    ),
+  );
+
   return segments;
 }
 
@@ -129,6 +173,11 @@ export function buildClickCutProjectJson(
       ? round4(opts.durationSec) || opts.durationSec
       : 0;
 
+  const safeHpfCutoffHz =
+    Number.isFinite(opts.hpfCutoffHz) && opts.hpfCutoffHz > 0
+      ? Math.round(opts.hpfCutoffHz)
+      : DEFAULT_CLICKCUT_SETTINGS.defaultHpfCutoffHz;
+
   const safeFileSize =
     Number.isFinite(opts.fileSize) && opts.fileSize > 0
       ? Math.round(opts.fileSize)
@@ -137,7 +186,11 @@ export function buildClickCutProjectJson(
   const normalizedMarkers = normalizeContinuousMarkers(opts.markers, durationSec);
   const segments = buildClickCutSegments(durationSec, normalizedMarkers);
 
-  const settings: ClickCutSettings = { ...DEFAULT_CLICKCUT_SETTINGS };
+  const settings: ClickCutSettings = {
+    ...DEFAULT_CLICKCUT_SETTINGS,
+    segmentRule: 'alternating',
+    defaultHpfCutoffHz: safeHpfCutoffHz,
+  };
 
   return {
     version: 1,
@@ -150,6 +203,9 @@ export function buildClickCutProjectJson(
         filename: opts.filename,
         fileSize: safeFileSize,
         selectedAudioTrackIndex: 0,
+        sensitivity: clamp01(opts.sensitivity),
+        hpfCutoffHz: safeHpfCutoffHz,
+        clickPaddingSec: DEFAULT_CLICKCUT_SETTINGS.globalClickPaddingSec,
         markers: normalizedMarkers,
         segments,
       },

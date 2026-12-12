@@ -3,39 +3,21 @@ import { useEffect, useRef } from 'react';
 export interface AudioWaveformProps {
   /** Returns the AnalyserNode tapped off the recording mix, or null when the audio engine is not live yet. */
   getAnalyser: () => AnalyserNode | null;
-  /** Pauses the rAF draw loop when hidden (e.g. switched to Cut & Export mode). */
-  active?: boolean;
 }
 
 /**
- * Live oscilloscope of the microphone mix (`AudioEngine` recording analyser).
+ * Live oscilloscope of the audio that is actually being recorded (the
+ * AudioEngine recording mix). Always rendered in the studio, whatever the
+ * recording state: it animates with the live signal whenever the audio
+ * engine is running (idle, armed, recording, or paused) and draws a flat
+ * idle line in a muted tone until the engine starts.
  */
-export function AudioWaveform({ getAnalyser, active = true }: AudioWaveformProps) {
+export function AudioWaveform({ getAnalyser }: AudioWaveformProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const getAnalyserRef = useRef(getAnalyser);
   getAnalyserRef.current = getAnalyser;
 
   useEffect(() => {
-    const drawBaseline = () => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const { width, height } = canvas;
-      ctx.clearRect(0, 0, width, height);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = '#475569';
-      ctx.beginPath();
-      ctx.moveTo(0, height / 2);
-      ctx.lineTo(width, height / 2);
-      ctx.stroke();
-    };
-
-    if (!active) {
-      drawBaseline();
-      return;
-    }
-
     let raf = 0;
     const data = new Uint8Array(new ArrayBuffer(2048));
 
@@ -62,37 +44,36 @@ export function AudioWaveform({ getAnalyser, active = true }: AudioWaveformProps
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
-        ctx.stroke();
       } else {
-        ctx.strokeStyle = '#475569';
-        ctx.lineWidth = 1.5;
+        // Engine not started yet: a clearly visible flat idle line (plus
+        // faint end ticks) so the always-present waveform never looks
+        // like a blank box.
+        ctx.strokeStyle = '#94a3b8';
         ctx.moveTo(0, height / 2);
         ctx.lineTo(width, height / 2);
-        ctx.moveTo(0, height / 2 - 5);
-        ctx.lineTo(0, height / 2 + 5);
-        ctx.moveTo(width - 1, height / 2 - 5);
-        ctx.lineTo(width - 1, height / 2 + 5);
-        ctx.stroke();
+        ctx.moveTo(0, height / 2 - 6);
+        ctx.lineTo(0, height / 2 + 6);
+        ctx.moveTo(width - 1, height / 2 - 6);
+        ctx.lineTo(width - 1, height / 2 + 6);
       }
+      ctx.stroke();
     };
 
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [active]);
+  }, []);
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="font-medium text-[var(--text-secondary)]">Mic Level</span>
-      </div>
+      <span className="text-sm font-medium">Recording audio</span>
       <canvas
         ref={canvasRef}
         data-testid="audio-waveform"
         role="img"
         aria-label="Recording audio waveform"
         width={640}
-        height={52}
-        className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80"
+        height={80}
+        className="h-20 w-full rounded-lg bg-[var(--bg-surface)]"
       />
     </div>
   );

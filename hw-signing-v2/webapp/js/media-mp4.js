@@ -33,10 +33,7 @@ export function demuxMp4Audio(buf) {
     const samples = [];
     let settled = false;
     let readyFired = false;
-    let timer = null;
-    const fail = (err) => {
-      if (!settled) { settled = true; clearTimeout(timer); reject(err); }
-    };
+    const fail = (err) => { if (!settled) { settled = true; reject(err); } };
     file.onError = (err) => fail(new Error('mp4box: ' + err));
     file.onReady = (info) => {
       readyFired = true;
@@ -61,7 +58,6 @@ export function demuxMp4Audio(buf) {
       const finish = () => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
         if (!samples.length) { reject(new Error('no audio samples in this file')); return; }
         resolve({
           codec: webCodecsCodecString(track.codec),
@@ -91,10 +87,8 @@ export function demuxMp4Audio(buf) {
       fail(err);
     }
     // mp4box fires no callback at all for a buffer with no readable
-    // movie box; never leave the promise unsettled. The timer is
-    // cleared the moment the promise settles either way (fail and
-    // finish above), so a settled demux leaves nothing pending.
-    timer = setTimeout(() => {
+    // movie box; never leave the promise unsettled.
+    setTimeout(() => {
       fail(new Error(readyFired
         ? 'mp4box produced no audio samples'
         : 'not a readable MP4/MOV file'));
@@ -166,33 +160,27 @@ export async function decodeMp4WithWebCodecs(buf, onChunk) {
       if (onOutput) { const notify = onOutput; onOutput = null; notify(); }
     },
   });
-  try {
-    decoder.configure(support.config || config);
-    const samples = demuxed.samples;
-    for (let i = 0; i < samples.length; i++) {
-      if (decodeError) break;
-      while (decoder.decodeQueueSize > 100 && !decodeError) {
-        await new Promise((resolve) => { onOutput = resolve; });
-      }
-      if (decodeError) break;
-      const s = samples[i];
-      const next = samples[i + 1];
-      decoder.decode(new EncodedAudioChunk({
-        type: 'key',
-        timestamp: s.timestampUs,
-        duration: next ? Math.max(0, next.timestampUs - s.timestampUs) : s.durationUs,
-        data: s.data,
-      }));
+  decoder.configure(support.config || config);
+  const samples = demuxed.samples;
+  for (let i = 0; i < samples.length; i++) {
+    if (decodeError) break;
+    while (decoder.decodeQueueSize > 100 && !decodeError) {
+      await new Promise((resolve) => { onOutput = resolve; });
     }
-    if (!decodeError) {
-      try { await decoder.flush(); } catch (err) { decodeError = decodeError || err; }
-    }
-  } finally {
-    // Closed on every path out: a throw from configure, from a
-    // chunk constructor, or from decode itself must not leave
-    // the decoder — and the codec resources behind it — open.
-    try { decoder.close(); } catch { /* already closed on error */ }
+    if (decodeError) break;
+    const s = samples[i];
+    const next = samples[i + 1];
+    decoder.decode(new EncodedAudioChunk({
+      type: 'key',
+      timestamp: s.timestampUs,
+      duration: next ? Math.max(0, next.timestampUs - s.timestampUs) : s.durationUs,
+      data: s.data,
+    }));
   }
+  if (!decodeError) {
+    try { await decoder.flush(); } catch (err) { decodeError = decodeError || err; }
+  }
+  try { decoder.close(); } catch { /* already closed on error */ }
   if (decodeError) throw decodeError;
   if (!framesDecoded) throw new Error('WebCodecs decoded no audio');
   return framesDecoded;

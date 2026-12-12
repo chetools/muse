@@ -7,11 +7,6 @@ import {
 } from '../core/timeline';
 import { Take } from '../types/project';
 
-export interface HoveredSegmentTarget {
-  takeId: string;
-  segmentId: string;
-}
-
 interface MasterTimelineStripProps {
   takes: Take[];
   activeTakeId: string | null;
@@ -19,7 +14,6 @@ interface MasterTimelineStripProps {
   trimApplied: boolean;
   timeline: MasterTimeline;
   onScrubMaster: (takeId: string, sourceTime: number) => void;
-  onHoverSegment?: (target: HoveredSegmentTarget | null) => void;
 }
 
 export function MasterTimelineStrip({
@@ -29,7 +23,6 @@ export function MasterTimelineStrip({
   trimApplied,
   timeline,
   onScrubMaster,
-  onHoverSegment,
 }: MasterTimelineStripProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
   const scrubbingRef = useRef(false);
@@ -82,23 +75,23 @@ export function MasterTimelineStrip({
   return (
     <section
       aria-label="Stitched master timeline"
-      className="shrink-0 rounded-xl border border-[#262c36] bg-[#12151a] px-3 py-1.5"
+      className="rounded-xl border border-[#262c36] bg-[#12151a] px-3.5 py-2.5"
     >
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           <span className="font-semibold uppercase tracking-wider text-[#9aa7b8]">
             Master Timeline
           </span>
-          <span className="rounded bg-[#1b2029] px-1.5 py-0.5 text-[10px] text-[#cbd5e1]">
-            {trimApplied ? 'Trimmed Output' : 'Full Sequence'}
+          <span className="rounded bg-[#1b2029] px-1.5 py-0.5 text-[11px] text-[#cbd5e1]">
+            {trimApplied ? 'Trimmed Export Sequence' : 'Full Uncut Sequence'}
           </span>
         </div>
         <div className="mono-num text-[#9aa7b8]">
-          Kept:{' '}
+          Kept Output:{' '}
           <strong className="text-[#2dd4bf]">
             {formatTimecode(timeline.keptDuration)}
           </strong>{' '}
-          / {formatTimecode(timeline.rawDuration)}
+          / Raw {formatTimecode(timeline.rawDuration)}
         </div>
       </div>
 
@@ -120,39 +113,10 @@ export function MasterTimelineStrip({
             e.currentTarget.releasePointerCapture(e.pointerId);
           }
         }}
-        onPointerCancel={(e) => {
-          scrubbingRef.current = false;
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-        }}
-        onPointerLeave={() => onHoverSegment?.(null)}
-        role="slider"
-        aria-label="Master timeline scrubber"
-        aria-valuemin={0}
-        aria-valuemax={Number(timeline.totalDuration.toFixed(2))}
-        aria-valuenow={Number(masterPlayhead.toFixed(2))}
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (timeline.totalDuration <= 0) return;
-          const step = e.shiftKey ? 2 : 0.25;
-          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-            e.preventDefault();
-            const delta = e.key === 'ArrowLeft' ? -step : step;
-            const nextMaster = Math.max(
-              0,
-              Math.min(timeline.totalDuration, masterPlayhead + delta),
-            );
-            const mapped = masterTimeToTakeTime(timeline, nextMaster);
-            if (mapped) {
-              onScrubMaster(mapped.takeId, mapped.sourceTime);
-            }
-          }
-        }}
-        className="relative h-7 w-full cursor-pointer select-none overflow-hidden rounded-lg border border-[#262c36] bg-[#0b0d10]"
+        className="relative h-9 w-full cursor-pointer select-none overflow-hidden rounded-lg border border-[#262c36] bg-[#0b0d10]"
       >
         {timeline.totalDuration <= 0 ? (
-          <div className="flex h-full items-center justify-center text-[11px] text-[#6e7b8e]">
+          <div className="flex h-full items-center justify-center text-xs text-[#6e7b8e]">
             {takes.length > 0 ? 'No kept segments remaining' : 'Master timeline empty'}
           </div>
         ) : (
@@ -166,22 +130,7 @@ export function MasterTimelineStrip({
                 <div
                   key={`${slice.takeId}-${idx}`}
                   style={{ left: `${left}%`, width: `${width}%` }}
-                  onPointerEnter={() => {
-                    if (slice.segmentId) {
-                      onHoverSegment?.({ takeId: slice.takeId, segmentId: slice.segmentId });
-                    }
-                  }}
-                  onPointerLeave={() => {
-                    if (slice.segmentId) {
-                      onHoverSegment?.(null);
-                    }
-                  }}
-                  title={
-                    slice.segmentId
-                      ? `${slice.excluded ? 'Cut' : 'Kept'} — press X to toggle`
-                      : undefined
-                  }
-                  className={`absolute top-0 bottom-0 border-r border-[#0b0d10]/70 transition-[filter] hover:brightness-125 ${
+                  className={`absolute top-0 bottom-0 border-r border-[#0b0d10]/70 ${
                     slice.excluded
                       ? 'bg-[#4c0519]/65'
                       : isActive
@@ -213,14 +162,11 @@ export function MasterTimelineStrip({
             })}
 
             <div
-              aria-hidden="true"
               style={{
-                transform: `translate3d(${Math.min(100, Math.max(0, (masterPlayhead / timeline.totalDuration) * 100))}%, 0, 0)`,
+                left: `${Math.min(100, Math.max(0, (masterPlayhead / timeline.totalDuration) * 100))}%`,
               }}
-              className="pointer-events-none absolute inset-0 will-change-transform"
-            >
-              <div className="h-full w-0.5 bg-[#f59e0b]" />
-            </div>
+              className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[#f59e0b]"
+            />
           </>
         )}
       </div>

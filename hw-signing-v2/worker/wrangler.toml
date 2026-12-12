@@ -3,17 +3,6 @@ main = "worker.js"
 compatibility_date = "2026-11-09"
 workers_dev = true
 
-# Cron Trigger (2.16.0): hourly invocation of the Worker's
-# scheduled() handler, which prunes the housekeeping stores
-# (spent_tokens, job_creation_counts) of the current-semester
-# database. NOTE: production deployment does not run wrangler —
-# deploy.py uploads worker.js through the Cloudflare API and
-# preserves existing settings — so this section is the record
-# of intent; the live schedule is applied and verified by
-# apply_cron_2160.py.
-[triggers]
-crons = ["0 * * * *"]
-
 # D1 database holding prompt packages and grading jobs.
 # Create it (Cloudflare dashboard > Storage & Databases > D1, or
 # `wrangler d1 create hw-grading`), replace the placeholder

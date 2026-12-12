@@ -162,7 +162,7 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 <div>
 @@LISTINGS_HTML@@
 <h2 id="code-notebooks">Notebooks</h2>
-<p>Pre-run read-only WebAssembly (WASM) walkthrough page (instant results, read-only code): <a href="@@WASM_LINK@@">@@WASM_LINK@@</a></p>
+<p>Pre-run read-only WASM walkthrough page (instant results, read-only code): <a href="@@WASM_LINK@@">@@WASM_LINK@@</a></p>
 <p>Editable notebook (MoLab): run all cells once after opening.</p>
 <p>MoLab link: <a href="@@MOLAB_LINK@@">@@MOLAB_LINK@@</a></p>
 <p>Notebook file download: <a href="@@NOTEBOOK_FILE@@">@@NOTEBOOK_FILE@@</a></p>
@@ -200,22 +200,8 @@ function renderResult(r, note){
   rows.forEach(function(row){ h += "<tr><td>" + row[0] + "</td><td>" + row[1] + "</td></tr>"; });
   h += "</table>";
   document.getElementById("out-table").innerHTML = h;
-  var p1Purge = parseFloat(document.getElementById("in-purge").value);
-  var p2Prod = r.chart_rows[2].flow_kg_h;
-  var mismatch = [];
-  if (Math.abs(r.ammonia_rate_kg_h - p2Prod) > 0.1) {
-    mismatch.push("Part 1 liquid ammonia rate (" + fmt(r.ammonia_rate_kg_h) + " kg/h) differs from Part 2 (" + fmt(p2Prod) + " kg/h)");
-  }
-  if (Math.abs(p1Purge - r.loop_purge_rate_kg_h) > 0.1) {
-    mismatch.push("Part 1 purge rate (" + fmt(p1Purge) + " kg/h) differs from Part 2 (" + fmt(r.loop_purge_rate_kg_h) + " kg/h)");
-  }
-  document.getElementById("out-note").textContent = mismatch.length
-    ? note + " Note: " + mismatch.join("; ") + "."
-    : note;
-  var okabeIto = ["#0072B2", "#D55E00", "#009E73", "#CC79A7"];
-  var traces = r.chart_rows.map(function(row, i) {
-    return {type: "bar", x: ["Synthesis loop"], y: [row.flow_kg_h], name: row.name, marker: {color: okabeIto[i % okabeIto.length]}};
-  });
+  document.getElementById("out-note").textContent = note;
+  var traces = r.chart_rows.map(function(row,i){ return {type:"bar", x:["Synthesis loop"], y:[row.flow_kg_h], name:row.name}; });
   Plotly.react("chart", traces, {yaxis:{title:"Flow (kg/h)"}, legend:{x:1.02, y:1.0, xanchor:"left", yanchor:"top"}, margin:{r:230}}, {responsive:true});
   displayedParams = currentInputs();
 }

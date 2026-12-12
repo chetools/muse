@@ -1,12 +1,7 @@
-import type { CleanMainStatus, TakePipSnapshot } from '../../combined/project';
-import type {
-  ImageTransform,
-  SerializedTakeOverlay,
-  TakeImageOverlay,
-} from './images';
-
 export type SortMode = 'obs_filename' | 'file_modified' | 'manual';
-export type ExportMode = 'smart_cut' | 'compatibility';
+export type SegmentRule = 'bookends' | 'alternating' | 'manual_only';
+export type PaddingMode = 'symmetric-all' | 'edge-only' | 'asymmetric';
+export type ExportMode = 'smart_cut' | 'compatibility' | 'native_script';
 
 export interface AudioTrackInfo {
   trackIndex: number;
@@ -21,7 +16,9 @@ export interface AudioTrackInfo {
 export interface Marker {
   id: string;
   time: number; // seconds from take start
-  source: 'manual';
+  source: 'auto' | 'manual';
+  crestFactor?: number;
+  peak?: number;
 }
 
 export interface Segment {
@@ -31,6 +28,14 @@ export interface Segment {
   role: 'bookend-start' | 'middle' | 'bookend-end';
   excluded: boolean;
   userOverride?: boolean;
+}
+
+export interface ClickerEnvelope {
+  binDurationSec: number;
+  hpPeak: Float32Array;
+  hpEnergy: Float32Array;
+  sampleRate: number;
+  hpfCutoffHz: number;
 }
 
 export interface StreamInfo {
@@ -61,26 +66,25 @@ export interface Take {
   lastModified: number;
   streamInfo: StreamInfo;
   selectedAudioTrackIndex: number; // 0 = Track 1
+  sensitivity: number; // 0..1, higher = more sensitive
+  hpfCutoffHz: number;
+  clickPaddingSec: number;
   markers: Marker[];
   segments: Segment[];
   waveformPeaks: Float32Array; // interleaved min/max pairs at 40 pairs/sec
+  envelope: ClickerEnvelope | null;
   scanStatus: ScanStatus;
   scanProgress: number;
   scanError?: string;
-  /** 'video' by default (absent on legacy takes); 'image' for standalone slides. */
-  kind?: 'video' | 'image';
-  imageFilename?: string;
-  imageTransform?: ImageTransform;
-  naturalWidth?: number;
-  naturalHeight?: number;
-  overlays?: TakeImageOverlay[];
-  cleanMainFile?: File | null;
-  cleanMainStatus?: CleanMainStatus;
-  pipHistory?: TakePipSnapshot[];
-  recordedAt?: number;
 }
 
 export interface ProjectSettings {
+  segmentRule: SegmentRule;
+  paddingMode: PaddingMode;
+  globalClickPaddingSec: number;
+  preClickPaddingSec: number;
+  postClickPaddingSec: number;
+  defaultHpfCutoffHz: number;
   defaultAudioTrackIndex: number;
 }
 
@@ -88,7 +92,6 @@ export interface ProjectState {
   takes: Take[];
   activeTakeId: string | null;
   selectedMarkerId: string | null;
-  selectedOverlayId: string | null;
   sortMode: SortMode;
   trimApplied: boolean;
   settings: ProjectSettings;
@@ -156,19 +159,25 @@ export interface ExportResult {
   opfsFilename?: string;
 }
 
+export interface CalibrationResult {
+  recommendedCutoffHz: number;
+  recommendedSensitivity: number;
+  measuredCrestFactor: number;
+  peakDbfs: number;
+  dominantBandLabel: string;
+  sampleWindowStart: number;
+  sampleWindowEnd: number;
+}
+
 export interface SerializedTakeState {
   filename: string;
   fileSize: number;
   selectedAudioTrackIndex: number;
+  sensitivity: number;
+  hpfCutoffHz: number;
+  clickPaddingSec: number;
   markers: Marker[];
   segments: Segment[];
-  kind?: 'video' | 'image';
-  duration?: number;
-  imageFilename?: string;
-  imageTransform?: ImageTransform;
-  naturalWidth?: number;
-  naturalHeight?: number;
-  overlays?: SerializedTakeOverlay[];
 }
 
 export interface SerializedProjectSession {

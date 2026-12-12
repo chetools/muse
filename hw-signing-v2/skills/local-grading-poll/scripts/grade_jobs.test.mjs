@@ -80,16 +80,6 @@ const stub = createServer((req, res) => {
       if (data.job_id === "job-2") {
         return json(409, { error: "job already claimed" });
       }
-      // M22 fixtures: a claim answer naming a different job than
-      // the one requested, and a 200 whose body is the JSON
-      // literal null. The helper must refuse both.
-      if (data.job_id === "job-mismatch") {
-        return json(200, { ...CLAIM, job_id: "job-other" });
-      }
-      if (data.job_id === "job-null") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        return res.end("null");
-      }
       return json(404, { error: "no such job" });
     }
     if (req.method === "POST" && req.url === "/grading/result") {
@@ -195,52 +185,6 @@ try {
   );
   check("no claim file is written on a 409", !existsSync(claim2));
 
-  // M22: a flag in the job_id position is a usage error and
-  // never reaches the worker as a claim.
-  const claimBefore = claimBody;
-  r = await run(["claim", "--out", join(work, "claim-x.json")], testEnv);
-  check("claim with --out as the job id exits non-zero", r.status !== 0);
-  check(
-    "claim with --out as the job id prints the usage",
-    /usage: grade_jobs\.mjs/.test(r.stderr),
-    r.stderr,
-  );
-  check(
-    "no claim reached the worker for the flag job id",
-    claimBody === claimBefore,
-  );
-
-  // M22: a claim answer naming a different job is refused and
-  // no claim file is written.
-  const claimMismatch = join(work, "claim-mismatch.json");
-  r = await run(["claim", "job-mismatch", "--out", claimMismatch], testEnv);
-  check("claim answer for a different job exits non-zero", r.status !== 0);
-  check(
-    "claim mismatch names the returned job",
-    r.stderr.includes("job-other"),
-    r.stderr,
-  );
-  check("no claim file is written on a mismatch", !existsSync(claimMismatch));
-
-  // M22: a 200 with a null JSON body is discarded, not written
-  // as a claim file.
-  const claimNull = join(work, "claim-null.json");
-  r = await run(["claim", "job-null", "--out", claimNull], testEnv);
-  check(
-    "claim discards a null JSON answer",
-    r.status !== 0 && r.stderr.includes("without a JSON body"),
-    r.stderr,
-  );
-  check("no claim file is written on a null answer", !existsSync(claimNull));
-
-  // M22: fetch calls carry the 30 s abort timeout. The signal
-  // cannot be observed by the stub, so the wiring is asserted
-  // statically on the source.
-  check(
-    "grade_jobs fetch calls use AbortSignal.timeout(30000)",
-    readFileSync(scriptUrl, "utf8").includes("AbortSignal.timeout(30000)"),
-  );
-
   // result round trip: the file's fields plus the job_id reach the stub.
   const resultFile = join(work, "result-job-1.json");
   writeFileSync(
@@ -274,27 +218,6 @@ try {
     /usage: grade_jobs\.mjs/.test(r.stderr),
     r.stderr,
   );
-
-  // M22: a claim file for a different job must not bind its
-  // claimed_at to this job's result; nothing is posted.
-  const foreignClaim = join(work, "claim-foreign.json");
-  writeFileSync(
-    foreignClaim,
-    JSON.stringify({
-      job_id: "job-2",
-      claimed_at: "2026-11-26T18:00:00.000Z",
-    }),
-    "utf8",
-  );
-  const resultBefore = resultBody;
-  r = await run(["result", "job-1", resultFile, "--claim", foreignClaim], testEnv);
-  check("result with a foreign claim file exits non-zero", r.status !== 0);
-  check(
-    "result with a foreign claim file names the mismatch",
-    r.stderr.includes("job-2"),
-    r.stderr,
-  );
-  check("nothing was posted for the foreign claim", resultBody === resultBefore);
   // worker answer is printed.
   r = await run(["result", "job-1", resultFile, "--claim", claimFile], testEnv);
   check(

@@ -3,7 +3,7 @@
 The Cloudflare Worker for the HW Signing v2 flow (see
 `../SPEC.md`, Current state, in the canonical tree
 `~/workspace/hw-signing-simplify-2026-11-27/repo/hw-signing-v2/`).
-This README describes Worker 2.16.1. It holds prompt packages and
+This README describes Worker 2.12.0. It holds prompt packages and
 grading jobs in a D1 database. It does not replace the v1 signing
 Worker; v1 assignments keep using that Worker unchanged.
 
@@ -33,13 +33,13 @@ configuration fails closed (500), a wrong token gets 401.
 
 | Route | Auth | Purpose |
 |---|---|---|
-| `GET /` | — | `{service, version, storage:"d1", queue_depth, last_grader_seen_s}` — the current database's queued-job count and the seconds since the grader last polled it (`null` when no grader has ever polled), 2.15.0 |
+| `GET /` | — | `{service, version, storage:"d1"}` |
 | `POST /youtube-check` | — | `{url}` → parse the video ID (watch / youtu.be / shorts / live / embed), ask YouTube oEmbed server-side, return `{video_id, status, title, checked_at}`; status is `ok` or `private_or_missing`; no token is returned (2.8.0); the oEmbed title is returned to the caller so the student can recognise the video — nothing about the link is stored |
-| `POST /package/homework` | — (the link's content hash binds the request) | `{pkg, pkg_content_sha256}` → `{pkg, homework, content_sha256}`: only the package text's Homework description section, for the student page's header (2.12.0). The link's named version is verified by hash as at job creation, and the answering package is the newest open version of that name (2.13.0), whose label and content hash the response carries; the lecture portions and grading basis are never returned. A package with no Homework description section is refused (422), and a name with no open version is refused (409) |
-| `POST /jobs` | retrieval data | create a grading job → `{job_id, created_at, expires_at, pkg}`; `pkg` is the version the job is graded under (the newest open version of the name its link hash verifies against, 2.13.0). `kind`, `youtube_*` and `push_subscription` fields are not read; a body carrying them is accepted and they are ignored. A duplicate (same package, recording, transcript hash and transcription run identifier, 2.9.0) returns `{duplicate:true, job_id, created_at, expires_at, pkg, status}` — status only, no result bundle |
-| `POST /jobs/status` | retrieval code only | `{status, expires_at}` (`expires_at` is the current governing expiry: creation + 7 days while ungraded, graded_at + 180 days once graded); while queued/claimed also `queue_ahead` (jobs ahead in the global grading queue); every answer also carries `queue_depth` and `last_grader_seen_s` (2.15.0, as on `GET /`), and a queued job's answer carries its 1-based `queue_position` in the database-wide `created_at` order the grader drains; when `ready` the signed result bundle; every wrong code returns the identical 403 |
+| `POST /package/homework` | — (the link's content hash binds the request) | `{pkg, pkg_content_sha256}` → `{pkg, homework}`: only the package text's Homework description section, for the student page's header (2.12.0). The package is resolved by hash as at job creation and must be open; the lecture portions and grading basis are never returned. A package with no Homework description section is refused (422) |
+| `POST /jobs` | retrieval data | create a grading job → `{job_id, created_at, expires_at, pkg}`; `pkg` is the version the job is graded under (the version its link hash resolves to). `kind`, `youtube_*` and `push_subscription` fields are not read; a body carrying them is accepted and they are ignored. A duplicate (same package, recording, transcript hash and transcription run identifier, 2.9.0) returns `{duplicate:true, job_id, created_at, expires_at, pkg, status}` — status only, no result bundle |
+| `POST /jobs/status` | retrieval code only | `{status, expires_at}` (`expires_at` is the current governing expiry: creation + 7 days while ungraded, graded_at + 180 days once graded); while queued/claimed also `queue_ahead` (jobs ahead in the global grading queue); when `ready` the signed result bundle; every wrong code returns the identical 403 |
 | `POST /jobs/finalize` | retrieval code only | turn the job into the final submission job: marks the job final (the one-final-per-recording rule was eliminated in 2.9.0; finalize refuses nothing across jobs). No video is bound: a graded job's bundle is held in the no-video form (`youtube_video_sha256` `"none"`, the form a link-less job is signed in at grading), and a bundle bound under an earlier version is brought to that form and re-signed. `youtube_*` fields sent by older pages are accepted and ignored; requests without them work identically. Finalizing a job that is already final succeeds idempotently with its current receipt |
-| `GET /grading/pending` | GRADING_TOKEN | queued jobs (incl. expired claims) in the current semester database: job id, package, creation time, transcript length (no `kind`, 2.8.0). An authenticated poll also records the grader heartbeat (`last_grader_poll_at` in that database's `db_meta`, rewritten at most once per 30 s), 2.15.0 |
+| `GET /grading/pending` | GRADING_TOKEN | queued jobs (incl. expired claims) in the current semester database: job id, package, creation time, transcript length (no `kind`, 2.8.0) |
 | `POST /grading/claim` | GRADING_TOKEN | claim one job for 15 min; returns the transcript, fingerprints, versions and the full package text (no `kind`, 2.8.0) |
 | `POST /grading/result` | GRADING_TOKEN | post grades + critique for a claimed job; the body must name the claim instance (`claimed_at`, issued at claim time) — a result naming no `claimed_at` is rejected (2.8.0); signs the result and stores it |
 | `POST /verify-grade` | — | recompute a grade receipt from the result bundle → `{valid}` |
@@ -55,24 +55,14 @@ plus `draft → retired`. Moving to `trialled` requires
 only against `open` packages, and the content hash in the job request
 must match the stored package text.
 
-Version resolution (2.13.0, reversing 2.8.0): at job creation
-and on the homework route the Worker verifies the request's
-hash against the requested version in the current semester
-database — that verification is unchanged — and the operative
-package is then the newest `open` version of the same package
-name, whatever version the link names (open, closed or
-retired). The job is created and graded under that version, and
-the homework route answers with its homework, label and
-content hash. Creation fails with a 409 error naming the
-link's version as closed only when no version of that name is
-`open`. Retrieval (`/jobs/status`, `/jobs/finalize`) tries a
-code against the requested label first, then against every
-other version label of the same package name, and the
-proof-of-work chain's binding link verifies against the
-resolved label or the link's named label. All operations route
-to the current semester database only (the `db_meta`
-`current_binding` pointer in the primary database); other
-semester databases are not queried.
+Version resolution (2.8.0): at job creation the Worker verifies
+the request's hash against the requested version in the current
+semester database, and the job is created under that version —
+there is no upgrade to a newer open version. If the resolved
+version is not `open`, creation fails with a 409 error naming the
+version as closed. All operations route to the current semester
+database only (the `db_meta` `current_binding` pointer in the
+primary database); other semester databases are not queried.
 
 Job creation rules: every job is created as `practice`
 (`/jobs/finalize` marks a job final); the transcript is non-empty
@@ -87,15 +77,10 @@ from different audio, is a new job. A transcript of fewer than 10
 words is refused, and creations are capped at 300 new jobs per
 package per day. Every non-duplicate creation must carry the
 proof-of-work chain (2.10.0; bound to the package and the as-sent
-transcript in 2.11.0): one proof per transcription chunk, at most
-1000 chunks (2.14.2), spent atomically with the job INSERT in a
-single batch (2.14.2; the 2.11.0 spend-after-INSERT order is the
-fallback for databases without batch); enforcement
-(POW_REQUIRED) remains off in the permissive phase. A blank
-`POW_CHAIN_DIFFICULTY_BITS` setting falls back to the default
-difficulty rather than disabling the proof (2.14.2). There is no
-one-final rule: any number of jobs for one recording may be
-final.
+transcript in 2.11.0): one proof per transcription chunk, spent
+only after the job INSERT succeeds; enforcement (POW_REQUIRED)
+remains off in the permissive phase. There is no one-final rule:
+any number of jobs for one recording may be final.
 
 Grade signing (format v2): the receipt is the base64url
 HMAC-SHA-256, keyed by SIGNING_SECRET, over the canonical lines
@@ -134,16 +119,6 @@ effect was stamping the write-only `retrieved_at` column).
    endpoint, preserving all bindings and secret values), or
    `wrangler deploy` with the real `database_id` filled into
    `wrangler.toml`.
-5a. Apply the Cron Trigger schedule (2.16.0): `deploy.py` does not
-   apply the `[triggers]` section of `wrangler.toml`, so run
-   `python3 apply_cron_2160.py` once after deploying 2.16.0; it
-   sets the hourly schedule (`0 * * * *`) through the Cloudflare
-   API and verifies it by reading it back. The schedule invokes
-   `scheduled()`, which prunes the housekeeping stores of the
-   current-semester database. 2.16.1 removed the isolate-local
-   stopgap that also gated pruning from job creation, once that
-   live schedule had been confirmed; pruning now runs only from
-   `scheduled()`.
 6. Check `GET /` on the Worker's `workers.dev` address: it reports
    the service, version and `storage: "d1"`.
 

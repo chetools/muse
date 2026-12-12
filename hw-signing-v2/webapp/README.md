@@ -23,15 +23,8 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
    description section only — the lecture portions and the grading
    basis are never returned — and shows it under “Your homework —
    check this is the homework you recorded”, so a recording made
-   for a different homework is caught before it is sent. Since
-   2.9.11 (Worker 2.13.0) the Worker answers with the newest open
-   version of the named package, and the response names that
-   version and its content hash: when they differ from the
-   link's, the page adopts them as its configuration and
-   re-renders the configuration line, so the display, the chain
-   binding, the submission payload and the stored job entry all
-   name the latest version. A failed load shows a failure line in
-   place of the section and adopts nothing. The student
+   for a different homework is caught before it is sent. A failed
+   load shows a failure line in place of the section. The student
    then loads the Parakeet model, and chooses a video or
    audio file. The page normalises it to the 16 kHz mono WAV and
    fingerprints the WAV bytes (SHA-256).
@@ -101,7 +94,7 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
   `corrections.js` glossary bundle, vendored parakeet.js 1.4.4 and
   ONNX Runtime Web 1.24.1). Reused, never edited.
 - `js/config.js` — the one webapp version constant
-  (`export const VERSION = '2.10.0'`; `js/package.js` derives its
+  (`export const VERSION = '2.9.10'`; `js/package.js` derives its
   package version string from it), the Chrome gate's pure
   detection function (`isGoogleChrome`, 2.9.10), and the configuration link:
   parse `w`, `pkg`, `ph`, `course`, `asg`; teacher setup mode
@@ -180,15 +173,7 @@ ZIP — is new in v2. Nothing in v1 is modified by this folder.
   including one whose stored expiry has passed — a pre-2.4.1 entry
   carries creation + 48 hours, which the Worker no longer applies to
   a still-ungraded job — and drops the entry only on an "expired"
-  report. Since 2.10.0: the queued row's liveness cue
-  (`queueCueText`: the job's `queue_position` and the Worker's
-  `last_grader_seen_s`, served since Worker 2.15.0, humanised by
-  `humanizeAgoSeconds`), and the recovery key
-  (`recoveryKeyEncode`/`recoveryKeyDecode`: a `BT1.` token
-  carrying exactly `{worker, pkg, retrieval_code}`, strictly
-  validated on decode; `mergeRecoveryImport` files an imported
-  key as an entry in the send flow's shape, never duplicating a
-  listed job).
+  report.
 - `sw.js` — a tombstone service worker (2.7.0): `js/push.js` is
   deleted, and the worker exists only so a browser holding the
   old push worker replaces it — on install it skips waiting, on

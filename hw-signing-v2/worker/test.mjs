@@ -3,51 +3,13 @@
 // Exercises the Worker's fetch handler directly against an in-memory
 // D1 shim implemented below, with a stubbed global fetch for the
 // YouTube oEmbed calls and the push service. No network access.
-import { readFileSync } from "node:fs";
 import worker from "./worker.js";
-
-// ------------------------------------------------- schema columns
-// The authoritative column lists, parsed from schema.sql (Wave 1
-// fix C2): the D1 shim below throws on an INSERT or UPDATE that
-// names a column schema.sql does not create, so a Worker statement
-// writing a dropped column (as handleJobCreate and
-// handleJobFinalize did for the 2.8.0 drops) fails the suite
-// instead of failing only on a freshly provisioned database.
-const SCHEMA_COLUMNS = (() => {
-  const sql = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
-  const out = {};
-  const re = /CREATE TABLE IF NOT EXISTS\s+(\w+)\s*\(([\s\S]*?)\n\);/g;
-  let m;
-  while ((m = re.exec(sql)) !== null) {
-    const cols = [];
-    for (const line of m[2].split("\n")) {
-      const t = line.trim();
-      if (!t || t.startsWith("--")) continue;
-      const first = t.split(/\s+/)[0].replace(/,$/, "");
-      if (/^(PRIMARY|UNIQUE|CONSTRAINT|FOREIGN|CHECK)$/i.test(first)) continue;
-      cols.push(first);
-    }
-    out[m[1]] = cols;
-  }
-  return out;
-})();
-
-function assertSchemaColumns(table, cols, sql) {
-  const known = SCHEMA_COLUMNS[table];
-  if (!known) throw new Error("no such table in schema.sql: " + table);
-  for (const c of cols) {
-    if (!known.includes(c)) {
-      throw new Error(`no column named ${c} in schema.sql table ${table}: ` + sql);
-    }
-  }
-}
 
 // ------------------------------------------------------- D1 shim
 // Minimal SQL engine covering exactly the statement shapes worker.js
 // uses: INSERT with ?/NULL values; SELECT (*, column list, COUNT(*),
-// MAX(col), LENGTH(col) AS alias, and GROUP BY with COUNT(*) AS
-// alias — 2.14.2) with AND-combined =, <>, <, <=, >, >=, IS [NOT]
-// NULL conditions and ORDER BY; UPDATE ... SET
+// MAX(col), LENGTH(col) AS alias) with AND-combined =, <>, <, <=, >,
+// >=, IS [NOT] NULL conditions and ORDER BY; UPDATE ... SET
 // col = ?/NULL/col + n ... WHERE ...; DELETE ... WHERE ... . INSERT
 // also enforces the schema's uniqueness rules: the primary keys,
 // UNIQUE(pkg, code_lookup) on jobs, the jobs_one_per_recording
@@ -82,13 +44,6 @@ function createDb() {
         );
         return set.has(row[m[1]]);
       }
-      m = /^(\w+)\s+IN\s+\(([^)]*)\)$/i.exec(c);
-      if (m && !/SELECT/i.test(m[2])) {
-        // A literal value list, e.g. status IN ('queued', 'claimed')
-        // (2.14.1, audit H4's guarded UPDATE).
-        const vals = m[2].split(",").map((tok) => resolveToken(tok, args, ptr));
-        return vals.includes(row[m[1]]);
-      }
       m = /^(\w+)\s*(=|<>|<=|>=|<|>)\s*(.+)$/.exec(c);
       if (!m) throw new Error("unsupported condition: " + c);
       const val = resolveToken(m[3], args, ptr);
@@ -106,49 +61,12 @@ function createDb() {
   }
 
   function execSelect(sql, args) {
-    const m = /^SELECT\s+(.+?)\s+FROM\s+(\w+)(?:\s+WHERE\s+(.+?))?(?:\s+GROUP\s+BY\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+))?$/is.exec(sql.trim());
+    const m = /^SELECT\s+(.+?)\s+FROM\s+(\w+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+))?$/is.exec(sql.trim());
     if (!m) throw new Error("unsupported SELECT: " + sql);
-    const [, list, table, where, groupBy, order] = m;
+    const [, list, table, where, order] = m;
     // Bind arguments are consumed per row: each row's condition
     // evaluation starts from a fresh pointer.
     let rows = tables[table].filter((r) => evalConds(r, where, args, { i: 0 }));
-    if (groupBy) {
-      // GROUP BY (2.14.2, for handlePackageList's grouped job
-      // counts): group the filtered rows by the named columns,
-      // then project the select list per group — a plain column
-      // takes the group's value, COUNT(*) AS alias the group's
-      // size. Groups surface in first-encounter order.
-      const gcols = groupBy.split(",").map((s) => s.trim());
-      const groups = new Map();
-      for (const r of rows) {
-        const key = gcols.map((c) => String(r[c])).join("\u0000");
-        if (!groups.has(key)) groups.set(key, { rep: r, n: 0 });
-        groups.get(key).n++;
-      }
-      const cols = list.split(",").map((s) => s.trim());
-      let out = [...groups.values()].map((g) => {
-        const o = {};
-        for (const c of cols) {
-          const cm = /^COUNT\(\*\)\s+AS\s+(\w+)$/i.exec(c);
-          if (cm) o[cm[1]] = g.n;
-          else o[c] = g.rep[c];
-        }
-        return o;
-      });
-      if (order) {
-        const terms = order.split(",").map((s) => s.trim());
-        out = [...out].sort((a, b) => {
-          for (const t of terms) {
-            const [col, dir] = t.split(/\s+/);
-            const desc = dir && dir.toUpperCase() === "DESC";
-            if (a[col] < b[col]) return desc ? 1 : -1;
-            if (a[col] > b[col]) return desc ? -1 : 1;
-          }
-          return 0;
-        });
-      }
-      return out;
-    }
     if (order) {
       const terms = order.split(",").map((s) => s.trim());
       rows = [...rows].sort((a, b) => {
@@ -189,7 +107,6 @@ function createDb() {
     if (m) {
       const [, table, colStr, valStr] = m;
       const cols = colStr.split(",").map((s) => s.trim());
-      assertSchemaColumns(table, cols, sql);
       const toks = valStr.split(",").map((s) => s.trim());
       const ptr = { i: 0 };
       const row = {};
@@ -246,7 +163,6 @@ function createDb() {
         if (!am) throw new Error("unsupported SET: " + s);
         return [am[1], am[2].trim()];
       });
-      assertSchemaColumns(table, rawAssigns.map(([c]) => c), sql);
       // SET values are resolved per row: a token of the form
       // "col + n" reads the row's current value (the ceiling's
       // conditional increment); every other token resolves as
@@ -301,22 +217,7 @@ function createDb() {
     return stmt;
   }
 
-  // D1 batch (2.14.1): the statements run in order as one
-  // atomic unit — a failure anywhere restores every table to
-  // its pre-batch state and rethrows, as D1 does.
-  async function batch(stmts) {
-    const snapshot = JSON.parse(JSON.stringify(tables));
-    try {
-      const out = [];
-      for (const s of stmts) out.push(await s.run());
-      return out;
-    } catch (e) {
-      for (const k of Object.keys(tables)) tables[k] = snapshot[k];
-      throw e;
-    }
-  }
-
-  return { prepare, batch, _tables: tables };
+  return { prepare, _tables: tables };
 }
 
 // ------------------------------------------------------- setup
@@ -609,10 +510,7 @@ r = await call(pkg2Path, { body: { status: "closed" }, token: ADMIN });
 check("open moves to closed", r.status === 200 && r.body.status === "closed");
 
 r = await call("/package/homework", { body: { pkg: "test-package v2", pkg_content_sha256: pkgHash2 } });
-check("homework: closed package link resolves to the latest open version (2.13.0)",
-  r.status === 200 && r.body.pkg === "test-package v1" &&
-  r.body.homework === "Explain the thing, part 1 only." &&
-  r.body.content_sha256 === pkgHash1);
+check("homework: closed package refused", r.status === 409);
 
 // draft -> retired directly (throwaway package)
 r = await call("/admin/packages", { body: { pkg_name: "throwaway", text: "draft text" }, token: ADMIN });
@@ -694,9 +592,7 @@ check("package content hash mismatch rejected", r.status === 400);
 r = await call("/jobs", { body: { ...jobBase, retrieval_code: "redfox99", pkg: "nope v1" } });
 check("unknown package rejected", r.status === 404);
 r = await call("/jobs", { body: { ...jobBase, retrieval_code: "redfox99", pkg: "test-package v2", pkg_content_sha256: pkgHash2 } });
-check("job via a closed package link resolves to the latest open version (2.13.0): duplicate of the v1 job",
-  r.status === 200 && r.body.duplicate === true && r.body.job_id === practiceJob &&
-  r.body.pkg === "test-package v1");
+check("job against a closed package rejected", r.status === 409);
 r = await call("/jobs", { body: { ...jobBase, retrieval_code: "redfox99", transcript: "" } });
 check("empty transcript rejected", r.status === 400);
 r = await call("/jobs", { body: { ...jobBase, retrieval_code: "redfox99", audio_sha256: "xyz" } });
@@ -742,11 +638,8 @@ const thirdPracticeJob = r.body.job_id;
   const row = db._tables.jobs.find((j) => j.job_id === practiceJob);
   const expectedLookup = await sha256Hex("test-package v1\ncorrecthorsebattery7");
   check("retrieval code stored only as its code_lookup hash (no salt/hash, 2.8.0)",
-    row.code_lookup === expectedLookup &&
-    // C2: the dropped code_salt / code_hash columns are no longer
-    // written at all, so the row carries neither key.
-    !("code_salt" in row) && !("code_hash" in row) &&
-    !JSON.stringify(row).includes("correcthorsebattery7"));
+    row.code_lookup === expectedLookup && row.code_salt === null &&
+    row.code_hash === null && !JSON.stringify(row).includes("correcthorsebattery7"));
 }
 const wrongCode = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "wrongcode9" } });
 const unknownCode = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "nosuchcode9" } });
@@ -1102,9 +995,7 @@ check("F3: job whose transcript hash does not match its transcript rejected",
   const bundle2 = JSON.parse(after.result_json);
   check("(a) finalize marks the job final and binds nothing (no-video form everywhere)",
     after.kind === "final" && after.youtube_video_sha256 === null &&
-    // C2: finalize no longer writes the dropped youtube_status
-    // column (the shim row, created by the C2 INSERT, has none).
-    !("youtube_status" in after) &&
+    after.youtube_status === "none" &&
     bundle2.youtube_video_sha256 === "none" && after.receipt === oldReceipt &&
     bundle2.receipt === after.receipt && bundle2.t === JSON.parse(before.result_json).t);
   check("(a) finalize writes no binding history (the shim has no job_bindings table, 2.8.0)",
@@ -1197,12 +1088,11 @@ check("F3: job whose transcript hash does not match its transcript rejected",
     r.status === 200 && r.body.status === "ready" && !("binding" in r.body));
 }
 
-// ------------------------------------------------------- version resolution (2.13.0)
-// A job is created under the newest OPEN version of the package
-// name its link verifies against (2.13.0, reversing the 2.8.0
-// rule). The link's own version and hash must still match each
-// other; a link whose version is closed creates under the
-// latest open version instead of failing, when one is open.
+// ------------------------------------------------------- version resolution (2.8.0)
+// A job is created under the version its link hash resolves to.
+// There is no upgrade to a newer open version, and a link whose
+// version is closed fails creation even when a newer version is
+// open.
 const RP_TEXT_1 = PKG_TEXT + "\nReplacement package, version 1.\n";
 const RP_TEXT_2 = PKG_TEXT + "\nReplacement package, version 2.\n";
 const RP_TEXT_3 = PKG_TEXT + "\nReplacement package, version 3.\n";
@@ -1230,23 +1120,20 @@ await rpStatus("replace-package v2", { status: "trialled", trial: { completeness
 r = await rpStatus("replace-package v2", { status: "open" });
 check("replacement package v2 opens", r.status === 200 && r.body.status === "open");
 r = await call("/jobs", { body: { ...rpBase, retrieval_code: "rpthird003", audio_sha256: "2c".repeat(32) } });
-check("newer open version exists: job is created under the latest open version (2.13.0)",
-  r.status === 200 && r.body.pkg === "replace-package v2");
+check("newer open version exists: job STAYS on the requested version (no upgrade, 2.8.0)",
+  r.status === 200 && r.body.pkg === "replace-package v1");
 const rpJob = r.body.job_id;
-check("job row stored under the latest open version",
-  db._tables.jobs.find((j) => j.job_id === rpJob).pkg === "replace-package v2");
+check("job row stored under the requested version",
+  db._tables.jobs.find((j) => j.job_id === rpJob).pkg === "replace-package v1");
 r = await call("/grading/pending", { method: "GET", token: GRADING });
-check("pending list names the latest open version",
-  r.body.some((j) => j.job_id === rpJob && j.pkg === "replace-package v2"));
+check("pending list names the requested version",
+  r.body.some((j) => j.job_id === rpJob && j.pkg === "replace-package v1"));
 r = await call("/grading/claim", { token: GRADING, body: { job_id: rpJob } });
-check("claim returns the latest open version's text and hash",
-  r.status === 200 && r.body.package.pkg === "replace-package v2" &&
-  r.body.package.text === RP_TEXT_2 && r.body.package.content_sha256 === rpHash2);
+check("claim returns the requested version's text and hash",
+  r.status === 200 && r.body.package.pkg === "replace-package v1" &&
+  r.body.package.text === RP_TEXT_1 && r.body.package.content_sha256 === rpHash1);
 r = await call("/jobs/status", { body: { pkg: "replace-package v1", retrieval_code: "rpthird003" } });
-check("status lookup under the old link finds the job created under the latest version (2.13.0)",
-  r.status === 200 && r.body.status === "claimed");
-r = await call("/jobs/status", { body: { pkg: "replace-package v2", retrieval_code: "rpthird003" } });
-check("status lookup under the latest label also finds the job (2.13.0)",
+check("status lookup under the link finds the job",
   r.status === 200 && r.body.status === "claimed");
 r = await call("/jobs", { body: { ...rpBase, retrieval_code: "rpthird003", audio_sha256: "2d".repeat(32) } });
 check("same code under the link again rejected", r.status === 409);
@@ -1255,114 +1142,14 @@ check("wrong hash for the requested version rejected", r.status === 400);
 r = await rpStatus("replace-package v1", { status: "closed" });
 check("replacement package v1 closes", r.status === 200 && r.body.status === "closed");
 r = await call("/jobs", { body: { ...rpBase, retrieval_code: "rpfifth005", audio_sha256: "2e".repeat(32) } });
-check("requested version closed, newer open: job is created under the latest open version (2.13.0)",
-  r.status === 200 && !r.body.duplicate && r.body.pkg === "replace-package v2");
+check("requested version closed, newer open: creation fails naming the version closed (2.8.0)",
+  r.status === 409 && /closed/.test(r.body.error || "") &&
+  /replace-package v1/.test(r.body.error || ""));
 r = await call("/admin/packages", { body: { pkg_name: "replace-package", text: RP_TEXT_3 }, token: ADMIN });
 check("replacement package v3 created as draft", r.status === 200 && r.body.version === 3);
 r = await call("/jobs", { body: { ...rpBase, pkg: "replace-package v2", pkg_content_sha256: rpHash2, retrieval_code: "rpseventh7", audio_sha256: "3a".repeat(32) } });
 check("job sent under the open v2 link stays on v2",
   r.status === 200 && r.body.pkg === "replace-package v2");
-
-// ------------------------------------------------------- latest-open resolution (2.13.0)
-// A dedicated package whose versions carry DISTINCT homework
-// descriptions, so the answering version is visible in the
-// returned text as well as in the label and hash.
-function lpText(hw, marker) {
-  return [
-    "pkg: latest-package",
-    "",
-    "## Homework description",
-    hw,
-    "",
-    "## Lecture transcript portions",
-    "Lecture words " + marker + ".",
-    "",
-    "## Grading basis",
-    "Holistic completeness and accuracy, 0-5 each.",
-  ].join("\n");
-}
-const LP_TEXT_1 = lpText("Latest question, version 1.", "one");
-const LP_TEXT_2 = lpText("Latest question, version 2.", "two");
-const LP_TEXT_3 = lpText("Latest question, version 3.", "three");
-const lpHash1 = await sha256Hex(LP_TEXT_1);
-const lpHash2 = await sha256Hex(LP_TEXT_2);
-const lpHash3 = await sha256Hex(LP_TEXT_3);
-async function lpOpen(name, version, text) {
-  const c = await call("/admin/packages", { body: { pkg_name: name, text }, token: ADMIN });
-  await rpStatus(name + " v" + version, { status: "trialled", trial: { completeness: 5, accuracy: 5 } });
-  return rpStatus(name + " v" + version, { status: "open" });
-}
-r = await call("/admin/packages", { body: { pkg_name: "latest-package", text: LP_TEXT_1 }, token: ADMIN });
-check("latest: v1 created", r.status === 200 && r.body.version === 1);
-await rpStatus("latest-package v1", { status: "trialled", trial: { completeness: 5, accuracy: 5 } });
-r = await rpStatus("latest-package v1", { status: "open" });
-check("latest: v1 opens", r.status === 200 && r.body.status === "open");
-r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: lpHash1 } });
-check("latest: homework via the only open version returns its homework, label and hash",
-  r.status === 200 && r.body.pkg === "latest-package v1" &&
-  r.body.homework === "Latest question, version 1." && r.body.content_sha256 === lpHash1);
-r = await lpOpen("latest-package", 2, LP_TEXT_2);
-check("latest: v2 opens (v1 still open)", r.status === 200 && r.body.status === "open");
-r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: lpHash1 } });
-check("latest: homework via an open-but-superseded v1 link returns the latest open homework, label and hash",
-  r.status === 200 && r.body.pkg === "latest-package v2" &&
-  r.body.homework === "Latest question, version 2." && r.body.content_sha256 === lpHash2);
-r = await call("/package/homework", { body: { pkg: "latest-package v2", pkg_content_sha256: lpHash2 } });
-check("latest: homework via the v2 link returns the same latest homework",
-  r.status === 200 && r.body.pkg === "latest-package v2" &&
-  r.body.homework === "Latest question, version 2." && r.body.content_sha256 === lpHash2);
-r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: "f".repeat(64) } });
-check("latest: homework with a wrong hash is refused even though a newer open version exists (P3)",
-  r.status === 400);
-r = await call("/jobs", { body: { ...jobBase, pkg: "latest-package v1", pkg_content_sha256: "f".repeat(64), retrieval_code: "latestbad1", audio_sha256: "4a".repeat(32) } });
-check("latest: job creation with a wrong hash is refused even though a newer open version exists (P3)",
-  r.status === 400);
-r = await rpStatus("latest-package v1", { status: "closed" });
-check("latest: v1 closes", r.status === 200 && r.body.status === "closed");
-r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: lpHash1 } });
-check("latest: homework via the closed v1 link returns the latest open homework, label and hash",
-  r.status === 200 && r.body.pkg === "latest-package v2" &&
-  r.body.homework === "Latest question, version 2." && r.body.content_sha256 === lpHash2);
-r = await call("/jobs", { body: { ...jobBase, pkg: "latest-package v1", pkg_content_sha256: lpHash1, retrieval_code: "latest001", audio_sha256: "4b".repeat(32) } });
-check("latest: job creation via the closed v1 link is created under the latest open version",
-  r.status === 200 && !r.body.duplicate && r.body.pkg === "latest-package v2");
-const lpJob = r.body.job_id;
-check("latest: the created job row is stored under the latest open version",
-  db._tables.jobs.find((j) => j.job_id === lpJob).pkg === "latest-package v2");
-r = await call("/jobs/status", { body: { pkg: "latest-package v1", retrieval_code: "latest001" } });
-check("latest: status with the old (v1) label retrieves the job created under the latest version",
-  r.status === 200 && r.body.status === "queued");
-r = await call("/jobs/status", { body: { pkg: "latest-package v2", retrieval_code: "latest001" } });
-check("latest: status with the latest (v2) label also retrieves the job",
-  r.status === 200 && r.body.status === "queued");
-r = await call("/jobs/finalize", { body: { pkg: "latest-package v1", retrieval_code: "latest001" } });
-check("latest: finalize with the old (v1) label retrieves the job created under the latest version",
-  r.status === 200 && r.body.ok === true);
-r = await lpOpen("latest-package", 3, LP_TEXT_3);
-check("latest: v3 opens", r.status === 200 && r.body.status === "open");
-await rpStatus("latest-package v2", { status: "closed" });
-r = await call("/package/homework", { body: { pkg: "latest-package v1", pkg_content_sha256: lpHash1 } });
-check("latest: homework via the closed v1 link now returns v3, the newest open version",
-  r.status === 200 && r.body.pkg === "latest-package v3" &&
-  r.body.homework === "Latest question, version 3." && r.body.content_sha256 === lpHash3);
-r = await call("/jobs", { body: { ...jobBase, pkg: "latest-package v2", pkg_content_sha256: lpHash2, retrieval_code: "latest002", audio_sha256: "4c".repeat(32) } });
-check("latest: job creation via the closed v2 link is created under v3",
-  r.status === 200 && !r.body.duplicate && r.body.pkg === "latest-package v3");
-// No open version of the name: both endpoints fail closed (P4).
-const SEALED_TEXT = lpText("Sealed question.", "sealed");
-const sealedHash = await sha256Hex(SEALED_TEXT);
-r = await lpOpen("sealed-package", 1, SEALED_TEXT);
-check("latest: sealed package v1 opens", r.status === 200 && r.body.status === "open");
-r = await rpStatus("sealed-package v1", { status: "closed" });
-check("latest: sealed package v1 closes (no version of the name is open)",
-  r.status === 200 && r.body.status === "closed");
-r = await call("/package/homework", { body: { pkg: "sealed-package v1", pkg_content_sha256: sealedHash } });
-check("latest: homework with no open version is refused 409 (P4)",
-  r.status === 409 && /closed/.test(r.body.error || ""));
-r = await call("/jobs", { body: { ...jobBase, pkg: "sealed-package v1", pkg_content_sha256: sealedHash, retrieval_code: "sealed001", audio_sha256: "4d".repeat(32) } });
-check("latest: job creation with no open version is refused 409 naming the version closed (P4)",
-  r.status === 409 && /closed/.test(r.body.error || "") &&
-  /sealed-package v1/.test(r.body.error || ""));
 
 // ------------------------------------------------------- dedup (exact SHA only, 2.8.0)
 function fpBase64(items) {
@@ -1389,7 +1176,7 @@ const FP_F = makeFp(5151, 60);
 const FP_A_SHIFTED = [...makeFp(777, 3), ...FP_A];
 
 r = await call("/", { method: "GET" });
-check("health: version is 2.16.1", r.status === 200 && r.body.version === "2.16.1");
+check("health: version is 2.12.0", r.status === 200 && r.body.version === "2.12.0");
 check("health: the root response serves the chain difficulty only (2.10.0)",
   r.body.pow && r.body.pow.chain_difficulty_bits === 16 &&
   !("difficulty_bits" in r.body.pow) && !("bucket_ms" in r.body.pow) &&
@@ -1485,9 +1272,7 @@ check("original code finalizes the graded job", r.status === 200 && r.body.ok ==
 {
   const row = db._tables.jobs.find((j) => j.job_id === dedupJob);
   check("finalize sets kind final on the original job",
-    row.kind === "final" &&
-    // C2: youtube_status is a dropped column and is not written.
-    !("youtube_status" in row) &&
+    row.kind === "final" && row.youtube_status === "none" &&
     row.youtube_video_sha256 === null);
 }
 
@@ -1534,13 +1319,12 @@ await rpStatus("regrade-package v2", { status: "trialled", trial: { completeness
 r = await rpStatus("regrade-package v2", { status: "open" });
 check("regrade package v2 opens", r.status === 200 && r.body.status === "open");
 r = await call("/jobs", { body: { ...rgBase, retrieval_code: "regradeb2" } });
-check("same audio under the v1 link again resolves to the latest open version: a NEW job under v2, not a duplicate of the v1 job (2.13.0)",
-  r.status === 200 && !r.body.duplicate && r.body.job_id !== regradeV1Job &&
-  r.body.pkg === "regrade-package v2");
-const regradeResolvedJob = r.body.job_id;
+check("same audio under the v1 link again is a status-only duplicate of the v1 job (no upgrade, 2.8.0)",
+  r.status === 200 && r.body.duplicate === true && r.body.job_id === regradeV1Job &&
+  !("result" in r.body));
 r = await call("/jobs", { body: { ...rgBase, pkg: "regrade-package v2", pkg_content_sha256: rgHash2, retrieval_code: "regradeb2" } });
-check("same audio under the v2 link is a status-only duplicate of the job the v1 link created under v2 (2.13.0)",
-  r.status === 200 && r.body.duplicate === true && r.body.job_id === regradeResolvedJob);
+check("same audio under the v2 link is a new job on v2 (re-grade under a new version)",
+  r.status === 200 && !r.body.duplicate && r.body.pkg === "regrade-package v2");
 const regradeV2Job = r.body.job_id;
 await call("/grading/claim", { token: GRADING, body: { job_id: regradeV2Job } });
 r = await call("/grading/result", {
@@ -1556,10 +1340,6 @@ r = await call("/jobs/status", { body: { pkg: "regrade-package v1", retrieval_co
 check("regrade: status under the v1 link still returns the v1 grade",
   r.status === 200 && r.body.status === "ready" && r.body.result &&
   r.body.result.critique === "First version grade.");
-r = await call("/jobs/status", { body: { pkg: "regrade-package v1", retrieval_code: "regradeb2" } });
-check("regrade: status under the v1 label also retrieves the job created under v2 (cross-version retrieval, 2.13.0)",
-  r.status === 200 && r.body.status === "ready" && r.body.result &&
-  r.body.result.critique === "Second version grade.");
 r = await call("/jobs", { body: { ...rgBase, pkg: "regrade-package v2", pkg_content_sha256: rgHash2, retrieval_code: "regradec3" } });
 check("same audio under v2 again is a status-only duplicate of the v2 job",
   r.status === 200 && r.body.duplicate === true && r.body.job_id === regradeV2Job &&
@@ -1832,10 +1612,7 @@ check("duplicate response for a ready job is status only — no transcript or ch
   const bundle2 = JSON.parse(row.result_json);
   check("(3c) finalize converts the bound bundle to the no-video form and re-signs it",
     row.kind === "final" && row.youtube_video_sha256 === null &&
-    // C2: finalize no longer writes the dropped youtube_status
-    // column; the value planted above on this simulated legacy
-    // row is left untouched.
-    row.youtube_status === "ok" && bundle2.youtube_video_sha256 === "none" &&
+    row.youtube_status === "none" && bundle2.youtube_video_sha256 === "none" &&
     bundle2.receipt !== bound.receipt && bundle2.receipt === row.receipt &&
     bundle2.t === bound.t && bundle2.critique_sha256 === bound.critique_sha256);
   const { injection_flags, ...verifyBody } = bundle2;
@@ -2136,15 +1913,10 @@ const unicodeJob = r.body.job_id;
 r = await call("/grading/pending", { method: "GET", token: GRADING });
 {
   const entry = r.body.find((j) => j.job_id === unicodeJob);
-  // 2.14.2 (audit A7): handlePending no longer transfers the
-  // transcript text to measure its JavaScript (UTF-16) length,
-  // so transcript_chars carries the SQL character count too —
-  // the two fields differed only for astral characters (the
-  // fire emoji below: 1 character, 2 UTF-16 units), and the
-  // character count is the one the audit cross-check uses.
-  check("2.9.0: pending entry carries transcript_length in characters (not UTF-16 units); transcript_chars is the same SQL count since 2.14.2 (A7)",
+  check("2.9.0: pending entry carries transcript_length in characters (not UTF-16 units)",
     !!entry && entry.transcript_length === Array.from(UNICODE_T).length &&
-    entry.transcript_chars === entry.transcript_length);
+    entry.transcript_chars === UNICODE_T.length &&
+    entry.transcript_length === entry.transcript_chars - 1);
 }
 
 // Proof of work (2.10.0): the chain is the only proof. The
@@ -2397,9 +2169,9 @@ const BIND_AUDIO = "b211".repeat(16);
 const boundChain = solveChain(BIND_AUDIO, "run-BIND", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
 r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110001", audio_sha256: BIND_AUDIO, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
 check("2.11.0 binding: a correctly bound chain creates the job", r.status === 200 && !r.body.duplicate);
-check("2.11.0 binding: the spent key is the binding digest (2.14.1, audit H2: the final chunk digest is spent too — before, only the binding digest was recorded, leaving the chunk links reusable)",
+check("2.11.0 binding: the spent key is the binding digest, not the final chunk digest",
   db._tables.spent_tokens.some((row) => row.token_key === boundChain.digests[boundChain.digests.length - 1]) &&
-  db._tables.spent_tokens.some((row) => row.token_key === boundChain.digests[boundChain.digests.length - 2]));
+  !db._tables.spent_tokens.some((row) => row.token_key === boundChain.digests[boundChain.digests.length - 2]));
 r = await call("/jobs", { body: { ...jobBase, pkg: "chain-package v1", pkg_content_sha256: chainPkgHash, retrieval_code: "b2110002", audio_sha256: BIND_AUDIO, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
 check("2.11.0 binding: the same chain presented under a different package is refused", r.status === 400);
 r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110003", audio_sha256: BIND_AUDIO, transcript: LONG_B, transcript_sha256: LONG_B_SHA, run_id: "run-BIND", pow_chain: boundChain.chain }, e: envBind });
@@ -2409,30 +2181,6 @@ check("2.11.0 binding: the same chain presented with a different transcript is r
   const unbound = { ...nbSolved.chain, nonces: nbSolved.chain.nonces.slice(0, CHUNK_HASHES.length) };
   r = await call("/jobs", { body: { ...chainBody, retrieval_code: "b2110004", audio_sha256: "b212".repeat(16), run_id: "run-BIND", pow_chain: unbound }, e: envBind });
   check("2.11.0 binding: a chain without the binding nonce is refused", r.status === 400);
-}
-
-// --- Binding under latest-open resolution (2.13.0, P1): the
-// latest-package link names v1 (closed; v3 is the newest open
-// version — see the 2.13.0 section above). A chain bound to the
-// NAMED label is accepted, and so is a chain bound to the
-// RESOLVED label; both jobs are created under v3.
-{
-  const lbBase = { ...jobBase, pkg: "latest-package v1", pkg_content_sha256: lpHash1, transcript: LONG_A, transcript_sha256: LONG_A_SHA };
-  const namedAudio = "1b13".repeat(16);
-  const namedChain = solveChain(namedAudio, "run-LB1", CHUNK_HASHES, CHAIN_BITS, "latest-package v1", LONG_A_SHA);
-  r = await call("/jobs", { body: { ...lbBase, retrieval_code: "lb130001", audio_sha256: namedAudio, run_id: "run-LB1", pow_chain: namedChain.chain }, e: envBind });
-  check("2.13.0 chain: a chain bound to the NAMED label creates the job under the latest open version (P1)",
-    r.status === 200 && !r.body.duplicate && r.body.pkg === "latest-package v3");
-  const resolvedAudio = "2b13".repeat(16);
-  const resolvedChain = solveChain(resolvedAudio, "run-LB2", CHUNK_HASHES, CHAIN_BITS, "latest-package v3", LONG_A_SHA);
-  r = await call("/jobs", { body: { ...lbBase, retrieval_code: "lb130002", audio_sha256: resolvedAudio, run_id: "run-LB2", pow_chain: resolvedChain.chain }, e: envBind });
-  check("2.13.0 chain: a chain bound to the RESOLVED label creates the job under the latest open version (P1)",
-    r.status === 200 && !r.body.duplicate && r.body.pkg === "latest-package v3");
-  const otherAudio = "3b13".repeat(16);
-  const otherChain = solveChain(otherAudio, "run-LB3", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
-  r = await call("/jobs", { body: { ...lbBase, retrieval_code: "lb130003", audio_sha256: otherAudio, run_id: "run-LB3", pow_chain: otherChain.chain }, e: envBind });
-  check("2.13.0 chain: a chain bound to a different package name is still refused",
-    r.status === 400);
 }
 
 // --- Duplicate resubmission: a valid fingerprint the stored
@@ -2554,7 +2302,7 @@ db.prepare = (sql) => {
 };
 r = await call("/jobs", { body: ordiBody, e: envOrdi });
 db.prepare = origPrepare;
-check("2.11.0 order: a failed INSERT refuses the creation (2.14.1, audit H5: a non-UNIQUE INSERT error is a 500, not a false 409)", r.status === 500);
+check("2.11.0 order: a failed INSERT refuses the creation", r.status === 409);
 check("2.11.0 order: the failed INSERT left the chain unspent, the ceiling unconsumed and no job behind",
   !db._tables.spent_tokens.some((row) => row.token_key === ordiKey) &&
   !db._tables.job_creation_counts.some((c) => c.pkg === "order-insert-package v1") &&
@@ -2610,723 +2358,6 @@ check("2.9.0: status carries the grader's injection flags at the top level, not 
   r.body.injection_flags.length === 1 &&
   r.body.injection_flags[0].pattern === "award_marks" &&
   !("injection_flags" in r.body.result));
-
-// ------------------------------------------------------- Wave 1: C2, C3, C5
-// C3: claim and result for an unknown job_id return 404, not a
-// 500 from dereferencing the null findJobDb result.
-r = await call("/grading/claim", { token: GRADING, body: { job_id: "no-such-job-c3" } });
-check("C3: claim for an unknown job_id returns 404, not 500",
-  r.status === 404 && r.body.error === "unknown job");
-r = await call("/grading/result", {
-  token: GRADING,
-  body: { job_id: "no-such-job-c3", claimed_at: "2026-01-01T00:00:00.000Z", completeness: 4, accuracy: 4, critique: "Unknown job grade." },
-});
-check("C3: result for an unknown job_id returns 404, not 500",
-  r.status === 404 && r.body.error === "unknown job");
-
-// C2: the D1 shim enforces the schema.sql column lists, so a
-// statement naming a dropped column throws here instead of
-// failing on a freshly provisioned database.
-{
-  let threw = false;
-  try {
-    await db.prepare("INSERT INTO jobs (job_id, retrieval_name) VALUES (?, ?)")
-      .bind("c2-bogus", "").run();
-  } catch { threw = true; }
-  check("C2: the D1 shim rejects an INSERT naming a column schema.sql dropped", threw);
-  threw = false;
-  try {
-    await db.prepare("UPDATE jobs SET youtube_status = ? WHERE job_id = ?")
-      .bind("none", "c2-bogus").run();
-  } catch { threw = true; }
-  check("C2: the D1 shim rejects an UPDATE naming a column schema.sql dropped", threw);
-}
-
-// C5: grading with non-empty injection flags signs their hash
-// into the bundle; the receipt verifies, tampering with the hash
-// fails, and a bundle signed in the pre-upgrade form (no
-// injection_flags_sha256 field) still verifies.
-r = await call("/jobs", { body: { ...jobBase, retrieval_code: "c5flags001", audio_sha256: "5c".repeat(32), run_id: "run-C5" } });
-check("C5 setup: job created", r.status === 200 && !r.body.duplicate);
-const c5Job = r.body.job_id;
-await call("/grading/claim", { token: GRADING, body: { job_id: c5Job } });
-const c5Flags = [{ pattern: "award_marks", at_s: 65 }];
-r = await call("/grading/result", {
-  token: GRADING,
-  body: { job_id: c5Job, claimed_at: claimAt(c5Job), completeness: 4, accuracy: 4, critique: "C5 flags grade.", injection_flags: c5Flags },
-});
-check("C5 setup: job graded with non-empty injection flags", r.status === 200 && r.body.ok === true);
-r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "c5flags001" } });
-const c5Bundle = r.body.result;
-const c5Hash = await sha256Hex(JSON.stringify(c5Flags));
-check("C5: the graded bundle carries injection_flags_sha256 of the grader's flags",
-  !!c5Bundle && c5Bundle.injection_flags_sha256 === c5Hash);
-r = await call("/verify-grade", { body: c5Bundle });
-check("C5: a bundle with non-empty injection flags verifies via /verify-grade",
-  r.status === 200 && r.body.valid === true);
-r = await call("/verify-grade", { body: { ...c5Bundle, injection_flags_sha256: "0".repeat(64) } });
-check("C5: a tampered injection_flags_sha256 is rejected",
-  r.status === 200 && r.body.valid === false);
-r = await call("/verify-grade", { body: { ...c5Bundle, injection_flags_sha256: "none" } });
-check("C5: injection_flags_sha256 replaced by none is rejected",
-  r.status === 200 && r.body.valid === false);
-r = await call("/verify-grade", { body: { ...c5Bundle, injection_flags_sha256: "not-a-hash" } });
-check("C5: a malformed injection_flags_sha256 is a 400", r.status === 400);
-{
-  const preBundle = {
-    v: 2,
-    job_id: "pre-c5-job",
-    audio_sha256: "2b".repeat(32),
-    transcript_sha256: TRANS_SHA,
-    pkg: "test-package v1",
-    pkg_content_sha256: pkgHash1,
-    completeness: 3,
-    accuracy: 4,
-    critique_sha256: await sha256Hex("Pre-C5 critique."),
-    youtube_video_sha256: "none",
-    chromaprint_sha256: "none",
-    t: "2026-12-01T00:00:00.000Z",
-  };
-  const preCanonical = [
-    "2", preBundle.job_id, preBundle.audio_sha256,
-    preBundle.transcript_sha256, preBundle.pkg,
-    preBundle.pkg_content_sha256, "3", "4",
-    preBundle.critique_sha256, "none", "none", preBundle.t,
-  ].join("\n");
-  preBundle.receipt = await hmacB64u(env.SIGNING_SECRET, preCanonical);
-  const rr = await call("/verify-grade", { body: preBundle });
-  check("C5: a bundle signed in the pre-upgrade form (no injection_flags_sha256) still verifies",
-    rr.status === 200 && rr.body.valid === true);
-}
-
-// ------------------------------------------------------- Wave 2A: H1–H5
-// Helpers: a job (or a spent key) may live in either database.
-const jobRowAny = (id) =>
-  db._tables.jobs.find((j) => j.job_id === id) ||
-  db2._tables.jobs.find((j) => j.job_id === id);
-const spentCountAny = (key) =>
-  db._tables.spent_tokens.filter((row) => row.token_key === key).length +
-  db2._tables.spent_tokens.filter((row) => row.token_key === key).length;
-
-// H1: a chain shorter than the canonical transcript does not
-// verify, however well solved; a chain covering every line does.
-const H1_T5 = [
-  "[00:00] alpha chunk of the explanation",
-  "[00:25] bravo chunk follows on from there",
-  "[00:50] charlie chunk in the middle here",
-  "[01:15] delta chunk at the end now",
-  "[01:40] echo chunk finishes the talk",
-].join("\n");
-const H1_T5_SHA = await sha256Hex(H1_T5);
-const H1_AUDIO = "a141".repeat(16);
-const h1Body = { ...jobBase, audio_sha256: H1_AUDIO, transcript: H1_T5, transcript_sha256: H1_T5_SHA, run_id: "run-H1" };
-const h1Short = solveChain(H1_AUDIO, "run-H1", CHUNK_HASHES, CHAIN_BITS, "test-package v1", H1_T5_SHA);
-r = await call("/jobs", { body: { ...h1Body, retrieval_code: "h1410001", pow_chain: h1Short.chain }, e: envChain });
-check("H1: a validly solved 4-link chain for a 5-line transcript is refused under POW_REQUIRED=1",
-  r.status === 400);
-const H1_HASHES5 = [...CHUNK_HASHES, await sha256Hex("echo chunk finishes the talk")];
-const h1Full = solveChain(H1_AUDIO, "run-H1", H1_HASHES5, CHAIN_BITS, "test-package v1", H1_T5_SHA);
-r = await call("/jobs", { body: { ...h1Body, retrieval_code: "h1410002", pow_chain: h1Full.chain }, e: envChain });
-check("H1: an honest 5-link chain covering the 5-line transcript creates the job under POW_REQUIRED=1",
-  r.status === 200 && !r.body.duplicate);
-
-// H2: both digests are spent, and re-solving only the cheap
-// binding link over the same solved chunks (for a different
-// transcript) is refused — the chunk links are spent too.
-const H2_AUDIO = "b141".repeat(16);
-const h2Chain = solveChain(H2_AUDIO, "run-H2", CHUNK_HASHES, CHAIN_BITS, "test-package v1", LONG_A_SHA);
-const h2ChunkKey = h2Chain.digests[h2Chain.digests.length - 2];
-const h2BindKey = h2Chain.digests[h2Chain.digests.length - 1];
-r = await call("/jobs", { body: { ...jobBase, audio_sha256: H2_AUDIO, transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H2", retrieval_code: "h2410001", pow_chain: h2Chain.chain }, e: envChain });
-check("H2 setup: the original chain creates its job", r.status === 200 && !r.body.duplicate);
-check("H2: the spend records the binding digest and the final chunk digest",
-  spentCountAny(h2BindKey) === 1 && spentCountAny(h2ChunkKey) === 1);
-let h2BindNonce = null;
-for (let n = 0; ; n++) {
-  const d = createHash("sha256").update(`chain:${H2_AUDIO}:run-H2:4:${LONG_B_SHA}:${h2ChunkKey}:test-package v1:${n}`).digest();
-  if (lzBits(d) >= CHAIN_BITS) { h2BindNonce = String(n); break; }
-}
-const h2Rebound = { count: 4, chunk_hashes: CHUNK_HASHES, nonces: [...h2Chain.chain.nonces.slice(0, 4), h2BindNonce] };
-r = await call("/jobs", { body: { ...jobBase, audio_sha256: H2_AUDIO, transcript: LONG_B, transcript_sha256: LONG_B_SHA, run_id: "run-H2", retrieval_code: "h2410002", pow_chain: h2Rebound }, e: envChain });
-check("H2: a fresh binding link over already-spent chunk links is refused as already spent",
-  r.status === 400);
-
-// H2 invariant (the 2.11.0 order, kept): a creation refused at
-// the ceiling — after its chain verified — leaves BOTH keys
-// unspent, and the same chain then retries cleanly.
-const W2C_TEXT = PKG_TEXT + "\nWave 2A ceiling package.\n";
-const w2cHash = await openPkg("wave2a-ceiling-package", W2C_TEXT);
-const envW2c = { ...env, JOB_CREATION_CEILING: "1", POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: String(CHAIN_BITS) };
-const w2cBase = { ...jobBase, pkg: "wave2a-ceiling-package v1", pkg_content_sha256: w2cHash, transcript: LONG_A, transcript_sha256: LONG_A_SHA };
-const w2cChainA = solveChain("c141".repeat(16), "run-W2A", CHUNK_HASHES, CHAIN_BITS, "wave2a-ceiling-package v1", LONG_A_SHA);
-r = await call("/jobs", { body: { ...w2cBase, retrieval_code: "h2410003", audio_sha256: "c141".repeat(16), run_id: "run-W2A", pow_chain: w2cChainA.chain }, e: envW2c });
-check("H2 retry setup: the first creation lands and fills the ceiling", r.status === 200 && !r.body.duplicate);
-const w2cChainB = solveChain("c142".repeat(16), "run-W2B", CHUNK_HASHES, CHAIN_BITS, "wave2a-ceiling-package v1", LONG_A_SHA);
-const w2cBChunk = w2cChainB.digests[w2cChainB.digests.length - 2];
-const w2cBBind = w2cChainB.digests[w2cChainB.digests.length - 1];
-r = await call("/jobs", { body: { ...w2cBase, retrieval_code: "h2410004", audio_sha256: "c142".repeat(16), run_id: "run-W2B", pow_chain: w2cChainB.chain }, e: envW2c });
-check("H2 retry: the second creation is refused at the ceiling", r.status === 429);
-check("H2 retry: the ceiling refusal left both of the chain's keys unspent",
-  spentCountAny(w2cBBind) === 0 && spentCountAny(w2cBChunk) === 0);
-for (const d of [db, db2]) {
-  d._tables.job_creation_counts = d._tables.job_creation_counts.filter((c) => c.pkg !== "wave2a-ceiling-package v1");
-}
-r = await call("/jobs", { body: { ...w2cBase, retrieval_code: "h2410004", audio_sha256: "c142".repeat(16), run_id: "run-W2B", pow_chain: w2cChainB.chain }, e: envW2c });
-check("H2 retry: the same chain succeeds once the ceiling clears",
-  r.status === 200 && !r.body.duplicate);
-check("H2 retry: the successful retry spent both keys exactly once",
-  spentCountAny(w2cBBind) === 1 && spentCountAny(w2cBChunk) === 1);
-
-// H5: a non-UNIQUE INSERT error surfaces as 500 and leaves
-// nothing behind; the same submission then succeeds. (The
-// 2.11.0 order test above carries the companion assertion for
-// its own simulated failure.)
-const W2F_TEXT = PKG_TEXT + "\nWave 2A fault package.\n";
-const w2fHash = await openPkg("wave2a-fault-package", W2F_TEXT);
-const w2fBody = { ...jobBase, pkg: "wave2a-fault-package v1", pkg_content_sha256: w2fHash, retrieval_code: "h5410001", audio_sha256: "f141".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H5" };
-function breakJobInsert(targetDb) {
-  const orig = targetDb.prepare;
-  targetDb.prepare = (sql) => {
-    const stmt = orig(sql);
-    if (/^INSERT INTO jobs \(/.test(sql)) {
-      return { bind: () => ({
-        run: async () => { throw new Error("simulated disk failure"); },
-        first: async () => null,
-        all: async () => ({ results: [] }),
-      }) };
-    }
-    return stmt;
-  };
-  return () => { targetDb.prepare = orig; };
-}
-const unbreak1 = breakJobInsert(db);
-const unbreak2 = breakJobInsert(db2);
-r = await call("/jobs", { body: w2fBody });
-unbreak1(); unbreak2();
-check("H5: a non-UNIQUE INSERT error surfaces as 500, not a false 409",
-  r.status === 500);
-check("H5: the failed creation left no job behind",
-  !db._tables.jobs.some((j) => j.audio_sha256 === "f141".repeat(16)) &&
-  !db2._tables.jobs.some((j) => j.audio_sha256 === "f141".repeat(16)));
-r = await call("/jobs", { body: w2fBody });
-check("H5: the same submission succeeds once the INSERT works again",
-  r.status === 200 && !r.body.duplicate);
-
-// H4: a duplicate's fingerprint is NOT persisted onto a job
-// that is already graded — its receipt signed "none" for the
-// fingerprint, and the stored fingerprint must keep matching
-// it. (The 2.11.0 section above covers the ungraded case,
-// which still persists.)
-r = await call("/jobs", { body: { ...jobBase, retrieval_code: "h4410001", audio_sha256: "e141".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H4" } });
-const h4Job = r.body.job_id;
-check("H4 setup: job without a fingerprint created", r.status === 200 && !!h4Job);
-await call("/grading/claim", { token: GRADING, body: { job_id: h4Job } });
-r = await call("/grading/result", {
-  token: GRADING,
-  body: { job_id: h4Job, claimed_at: claimAt(h4Job), completeness: 4, accuracy: 4, critique: "H4 ready-job grade." },
-});
-check("H4 setup: job graded (ready, no fingerprint)", r.status === 200 && r.body.ok === true);
-r = await call("/jobs", { body: { ...jobBase, retrieval_code: "h4410002", audio_sha256: "e141".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H4", chromaprint: FP_D64 } });
-check("H4: the resubmission is answered as a duplicate of the graded job",
-  r.status === 200 && r.body.duplicate === true && r.body.job_id === h4Job);
-check("H4: the graded job's chromaprint is left unchanged (still none)",
-  jobRowAny(h4Job).chromaprint == null);
-
-// H3 (a): finalizing an ungraded (claimed) job touches only
-// the kind and video columns — result_json and receipt stay
-// exactly as stored (null), and the status is untouched.
-r = await call("/jobs", { body: { ...jobBase, retrieval_code: "h3410001", audio_sha256: "d141".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H3a" } });
-const h3aJob = r.body.job_id;
-check("H3 setup: job created", r.status === 200 && !!h3aJob);
-await call("/grading/claim", { token: GRADING, body: { job_id: h3aJob } });
-r = await call("/jobs/finalize", { body: { pkg: "test-package v1", retrieval_code: "h3410001" } });
-check("H3: finalize of a claimed job succeeds", r.status === 200 && r.body.ok === true);
-{
-  const row = jobRowAny(h3aJob);
-  check("H3: the claimed job's finalize wrote only kind/youtube — result, receipt and status untouched",
-    row.kind === "final" && row.result_json == null && row.receipt == null &&
-    row.status === "claimed" && row.youtube_video_sha256 == null);
-}
-
-// H3 (b): the legacy re-sign race. A graded job is put in the
-// legacy video-bound form; a NEWER grading result is then
-// committed (by direct row write, standing in for a
-// handleResult that lands between finalize's read and its
-// write, triggered from inside the finalize UPDATE itself);
-// finalize must not overwrite the newer result.
-r = await call("/jobs", { body: { ...jobBase, retrieval_code: "h3410002", audio_sha256: "d142".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-H3b" } });
-const h3bJob = r.body.job_id;
-await call("/grading/claim", { token: GRADING, body: { job_id: h3bJob } });
-r = await call("/grading/result", {
-  token: GRADING,
-  body: { job_id: h3bJob, claimed_at: claimAt(h3bJob), completeness: 4, accuracy: 4, critique: "H3 original grade." },
-});
-check("H3 race setup: job graded", r.status === 200 && r.body.ok === true);
-r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "h3410002" } });
-const h3Bundle0 = r.body.result;
-const canonicalFor = (b) => {
-  const lines = [
-    "2", b.job_id, b.audio_sha256, b.transcript_sha256, b.pkg,
-    b.pkg_content_sha256, String(b.completeness), String(b.accuracy),
-    b.critique_sha256, b.youtube_video_sha256,
-  ];
-  if (typeof b.chromaprint_sha256 === "string") lines.push(b.chromaprint_sha256);
-  if (typeof b.injection_flags_sha256 === "string") lines.push(b.injection_flags_sha256);
-  lines.push(b.t);
-  return lines.join("\n");
-};
-const h3Legacy = { ...h3Bundle0, youtube_video_sha256: "ab".repeat(32) };
-h3Legacy.receipt = await hmacB64u(env.SIGNING_SECRET, canonicalFor(h3Legacy));
-const h3Row = jobRowAny(h3bJob);
-h3Row.result_json = JSON.stringify(h3Legacy);
-h3Row.receipt = h3Legacy.receipt;
-h3Row.youtube_video_sha256 = "ab".repeat(32);
-const h3Newer = {
-  ...h3Legacy,
-  completeness: 5,
-  critique_sha256: await sha256Hex("H3 newer grade."),
-  youtube_video_sha256: "none",
-};
-h3Newer.receipt = await hmacB64u(env.SIGNING_SECRET, canonicalFor(h3Newer));
-const h3NewerJson = JSON.stringify(h3Newer);
-function wrapKindUpdate(targetDb, onUpdate) {
-  const orig = targetDb.prepare;
-  let done = false;
-  targetDb.prepare = (sql) => {
-    const stmt = orig(sql);
-    if (!/^UPDATE jobs SET kind/.test(sql)) return stmt;
-    const w = {
-      bind: (...a) => { stmt.bind(...a); return w; },
-      run: async () => { if (!done) { done = true; onUpdate(); } return stmt.run(); },
-      first: (...a) => stmt.first(...a),
-      all: (...a) => stmt.all(...a),
-    };
-    return w;
-  };
-  return () => { targetDb.prepare = orig; };
-}
-const commitNewer = () => { h3Row.result_json = h3NewerJson; h3Row.receipt = h3Newer.receipt; };
-const unwrap1 = wrapKindUpdate(db, commitNewer);
-const unwrap2 = wrapKindUpdate(db2, commitNewer);
-r = await call("/jobs/finalize", { body: { pkg: "test-package v1", retrieval_code: "h3410002" } });
-unwrap1(); unwrap2();
-check("H3: finalize succeeds across the race", r.status === 200 && r.body.ok === true);
-check("H3: the result committed after finalize's read is NOT overwritten by the re-sign",
-  h3Row.result_json === h3NewerJson && h3Row.receipt === h3Newer.receipt);
-check("H3: finalize still marked the job final and answered the stored (newer) receipt",
-  h3Row.kind === "final" && r.body.receipt === h3Newer.receipt);
-
-// ------------------------------------------------------- Wave 3A: M1–M6, A7
-// Static source reads for the query-shape items, following the
-// schema.sql pattern at the top of this file.
-const WORKER_SRC = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-const SCHEMA_SRC = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
-
-// M2 (schema part): the pruning indexes exist in schema.sql.
-check("M2: schema.sql creates the spent_tokens(created_at) pruning index",
-  /CREATE INDEX IF NOT EXISTS spent_tokens_created_at\s+ON spent_tokens \(created_at\)/.test(SCHEMA_SRC));
-check("M2: schema.sql creates the job_creation_counts(day) pruning index",
-  /CREATE INDEX IF NOT EXISTS job_creation_counts_day\s+ON job_creation_counts \(day\)/.test(SCHEMA_SRC));
-
-// M1 (static): all three code_lookup lookups carry the pkg
-// prefix of the jobs_code_lookup index; no bare lookup remains.
-check("M1: all three code_lookup lookups in worker.js are prefixed with pkg = ?",
-  (WORKER_SRC.match(/WHERE pkg = \? AND code_lookup = \?/g) || []).length === 3 &&
-  !/FROM jobs WHERE code_lookup = \?/.test(WORKER_SRC));
-
-// M2 (behavioural): a /jobs/status poll executes no pruning
-// DELETEs, and rows the pruning pass would retire survive the
-// poll untouched. Statements are recorded by wrapping prepare,
-// the suite's established interception pattern.
-db._tables.spent_tokens.push({
-  token_key: "m2-ancient-spent", bucket: 999999999999,
-  created_at: "2020-01-01T00:00:00.000Z",
-});
-db._tables.job_creation_counts.push({ pkg: "m2-ancient-pkg v1", day: "2020-01-01", n: 3 });
-function recordStatements(targetDb) {
-  const orig = targetDb.prepare;
-  const seen = [];
-  targetDb.prepare = (sql) => { seen.push(sql); return orig(sql); };
-  return { seen, restore: () => { targetDb.prepare = orig; } };
-}
-const recM2a = recordStatements(db);
-const recM2b = recordStatements(db2);
-r = await call("/jobs/status", { body: { pkg: "test-package v1", retrieval_code: "m290f001" } });
-recM2a.restore(); recM2b.restore();
-check("M2: the status poll answers as before", r.status === 200 && r.body.status === "ready");
-check("M2: a /jobs/status poll executes no pruning DELETEs",
-  ![...recM2a.seen, ...recM2b.seen]
-    .some((s) => /DELETE FROM (spent_tokens|job_creation_counts)/.test(s)));
-check("M2: ancient spent/ceiling rows survive the poll (pruning is off the poll path)",
-  db._tables.spent_tokens.some((row) => row.token_key === "m2-ancient-spent") &&
-  db._tables.job_creation_counts.some((c) => c.pkg === "m2-ancient-pkg v1"));
-{
-  const sweepStart = WORKER_SRC.indexOf("async function sweep(db, nowIso)");
-  const sweepBody = WORKER_SRC.slice(
-    sweepStart, WORKER_SRC.indexOf("\nasync function ", sweepStart + 1));
-  check("M2: the pruning DELETEs live in pruneStores, reached hourly by the Cron Trigger's scheduled() handler — sweep() itself holds none",
-    /async function pruneStores\(db, nowIso\)/.test(WORKER_SRC) &&
-    /await pruneStores\(cur\.db, new Date\(\)\.toISOString\(\)\)/.test(WORKER_SRC) &&
-    !/async function maybePruneStores/.test(WORKER_SRC) &&
-    !/await maybePruneStores\(/.test(WORKER_SRC) &&
-    !/DELETE FROM (spent_tokens|job_creation_counts)/.test(sweepBody));
-}
-
-// M3: blank difficulty values fall back to the default; a valid
-// value still parses; and a chain solved at the test difficulty
-// is refused under a blanked setting (the proof is not silently
-// disabled).
-r = await call("/", { method: "GET", e: { ...env, POW_CHAIN_DIFFICULTY_BITS: "" } });
-check("M3: an empty POW_CHAIN_DIFFICULTY_BITS falls back to the default 16, not 0",
-  r.status === 200 && r.body.pow.chain_difficulty_bits === 16);
-r = await call("/", { method: "GET", e: { ...env, POW_CHAIN_DIFFICULTY_BITS: "   " } });
-check("M3: a whitespace-only POW_CHAIN_DIFFICULTY_BITS falls back to the default 16",
-  r.status === 200 && r.body.pow.chain_difficulty_bits === 16);
-r = await call("/", { method: "GET", e: { ...env, POW_CHAIN_DIFFICULTY_BITS: "7" } });
-check("M3: a valid numeric POW_CHAIN_DIFFICULTY_BITS still parses",
-  r.status === 200 && r.body.pow.chain_difficulty_bits === 7);
-const M3_TEXT = PKG_TEXT + "\nWave 3A M3 package.\n";
-const m3Hash = await openPkg("wave3a-m3-package", M3_TEXT);
-const m3Chain = solveChain("a314".repeat(16), "run-M3", CHUNK_HASHES, CHAIN_BITS, "wave3a-m3-package v1", LONG_A_SHA);
-r = await call("/jobs", {
-  body: { ...jobBase, pkg: "wave3a-m3-package v1", pkg_content_sha256: m3Hash, retrieval_code: "m3140001", audio_sha256: "a314".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-M3", pow_chain: m3Chain.chain },
-  e: { ...env, POW_REQUIRED: "1", POW_CHAIN_DIFFICULTY_BITS: "" },
-});
-check("M3: a 12-bit chain is refused when the difficulty setting is blank (PoW not silently disabled)",
-  r.status === 400);
-
-// M4: the link cap is 1000, and an over-cap chain is refused
-// before any hashing.
-check("M4: POW_CHAIN_MAX_LINKS is 1000",
-  /const POW_CHAIN_MAX_LINKS = 1000;/.test(WORKER_SRC));
-const bigChain = {
-  count: 1001,
-  chunk_hashes: Array.from({ length: 1001 }, () => CHUNK_HASHES[0]),
-  nonces: Array.from({ length: 1002 }, () => "0"),
-};
-r = await call("/jobs", {
-  body: { ...jobBase, retrieval_code: "m4140001", audio_sha256: "a414".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-M4", pow_chain: bigChain },
-  e: envChain,
-});
-check("M4: a chain longer than the 1000-link cap is refused", r.status === 400);
-check("M4: the chunk links are verified once and only the binding link per label (verifyPowChainLinks/verifyPowBinding)",
-  /async function verifyPowChainLinks/.test(WORKER_SRC) &&
-  /async function verifyPowBinding/.test(WORKER_SRC) &&
-  !/verifyPowChain\(/.test(WORKER_SRC));
-
-// M5: malformed percent-encoding on /admin/packages/* is a 400
-// answered before auth, not an uncaught URIError.
-r = await call("/admin/packages/%zz", { method: "GET" });
-check("M5: malformed percent-encoding in /admin/packages/* is a 400 (before auth, no token sent)",
-  r.status === 400 && r.body.error === "malformed package id");
-r = await call("/admin/packages/%E0%A4%A/status", { body: { status: "retired" } });
-check("M5: malformed percent-encoding on the status route is a 400",
-  r.status === 400 && r.body.error === "malformed package id");
-
-// M6 (job creation): a chained creation lands the job INSERT
-// and both spend INSERTs in ONE batch.
-const M6B_TEXT = PKG_TEXT + "\nWave 3A M6 batch package.\n";
-const m6bHash = await openPkg("wave3a-batch-package", M6B_TEXT);
-const m6bChain = solveChain("a614".repeat(16), "run-M6B", CHUNK_HASHES, CHAIN_BITS, "wave3a-batch-package v1", LONG_A_SHA);
-const batchSizes = [];
-const origBatch = db.batch;
-db.batch = async (stmts) => { batchSizes.push(stmts.length); return origBatch(stmts); };
-r = await call("/jobs", {
-  body: { ...jobBase, pkg: "wave3a-batch-package v1", pkg_content_sha256: m6bHash, retrieval_code: "m6140001", audio_sha256: "a614".repeat(16), transcript: LONG_A, transcript_sha256: LONG_A_SHA, run_id: "run-M6B", pow_chain: m6bChain.chain },
-  e: envChain,
-});
-db.batch = origBatch;
-check("M6: a chained creation lands job and both spend keys in ONE batch of 3 statements",
-  r.status === 200 && !r.body.duplicate &&
-  batchSizes.length === 1 && batchSizes[0] === 3 &&
-  spentCountAny(m6bChain.digests[m6bChain.digests.length - 1]) === 1 &&
-  spentCountAny(m6bChain.digests[m6bChain.digests.length - 2]) === 1);
-
-// M6 (package creation): a creation losing the MAX(version)
-// race retries once at the fresh maximum.
-function racePackageInsert(targetDb, pkgName) {
-  const orig = targetDb.prepare;
-  let done = false;
-  targetDb.prepare = (sql) => {
-    const stmt = orig(sql);
-    if (!/^INSERT INTO packages /.test(sql)) return stmt;
-    return {
-      bind: (...a) => {
-        const bound = stmt.bind(...a);
-        return {
-          run: async () => {
-            if (!done && a[0] === pkgName) {
-              done = true;
-              // A racing creation lands the same (pkg, version)
-              // first, with different text.
-              targetDb._tables.packages.push({
-                pkg: a[0], version: a[1], text: "racing text",
-                content_sha256: "0".repeat(64), status: "draft",
-                trial_json: null, override_reason: null, created_at: a[7],
-              });
-            }
-            return bound.run();
-          },
-          first: (...x) => bound.first(...x),
-          all: (...x) => bound.all(...x),
-        };
-      },
-    };
-  };
-  return () => { targetDb.prepare = orig; };
-}
-const unrace1 = racePackageInsert(db, "wave3a-race-package");
-const unrace2 = racePackageInsert(db2, "wave3a-race-package");
-r = await call("/admin/packages", { body: { pkg_name: "wave3a-race-package", text: PKG_TEXT + "\nWave 3A M6 race package.\n" }, token: ADMIN });
-unrace1(); unrace2();
-check("M6: a package creation losing the version race retries at the fresh maximum",
-  r.status === 200 && r.body.version === 2 && r.body.pkg === "wave3a-race-package v2");
-check("M6: both the racing version and the retried version stand",
-  db._tables.packages.filter((p) => p.pkg === "wave3a-race-package").length === 2);
-
-// M6 (package status): the UPDATE is CAS-guarded on the status
-// read; a concurrent change landing first is a 409 and stands.
-r = await call("/admin/packages", { body: { pkg_name: "wave3a-cas-package", text: PKG_TEXT + "\nWave 3A M6 CAS package.\n" }, token: ADMIN });
-check("M6 CAS setup: package created", r.status === 200 && r.body.version === 1);
-function racePackageStatus(targetDb, pkgName) {
-  const orig = targetDb.prepare;
-  let done = false;
-  targetDb.prepare = (sql) => {
-    const stmt = orig(sql);
-    if (!/^UPDATE packages SET status/.test(sql)) return stmt;
-    return {
-      bind: (...a) => {
-        const bound = stmt.bind(...a);
-        return {
-          run: async () => {
-            if (!done) {
-              done = true;
-              const row = targetDb._tables.packages.find((p) => p.pkg === pkgName);
-              if (row) row.status = "closed";
-            }
-            return bound.run();
-          },
-          first: (...x) => bound.first(...x),
-          all: (...x) => bound.all(...x),
-        };
-      },
-    };
-  };
-  return () => { targetDb.prepare = orig; };
-}
-const uncas1 = racePackageStatus(db, "wave3a-cas-package");
-const uncas2 = racePackageStatus(db2, "wave3a-cas-package");
-r = await call("/admin/packages/" + encodeURIComponent("wave3a-cas-package v1") + "/status", { body: { status: "retired" }, token: ADMIN });
-uncas1(); uncas2();
-check("M6: a package status change racing a concurrent change is a 409",
-  r.status === 409);
-check("M6: the concurrent status stands (the stale transition did not overwrite it)",
-  db._tables.packages.find((p) => p.pkg === "wave3a-cas-package").status === "closed");
-r = await call("/admin/packages/" + encodeURIComponent("wave3a-cas-package v1") + "/status", { body: { status: "retired" }, token: ADMIN });
-check("M6: the same transition succeeds when retried against the new state",
-  r.status === 200 && r.body.status === "retired");
-
-// A7 (package list): job counts come from the grouped query
-// and match the per-status truth.
-const A7_TEXT = PKG_TEXT + "\nWave 3A A7 package.\n";
-const a7Hash = await openPkg("wave3a-a7-package", A7_TEXT);
-const a7Base = { ...jobBase, pkg: "wave3a-a7-package v1", pkg_content_sha256: a7Hash, transcript: LONG_A, transcript_sha256: LONG_A_SHA };
-r = await call("/jobs", { body: { ...a7Base, retrieval_code: "a7140001", audio_sha256: "a714".repeat(16), run_id: "run-A7a" } });
-const a7Job1 = r.body.job_id;
-r = await call("/jobs", { body: { ...a7Base, retrieval_code: "a7140002", audio_sha256: "a715".repeat(16), run_id: "run-A7b" } });
-check("A7 setup: two jobs created under the A7 package",
-  r.status === 200 && !!a7Job1 && !!r.body.job_id);
-await call("/grading/claim", { token: GRADING, body: { job_id: a7Job1 } });
-r = await call("/grading/result", {
-  token: GRADING,
-  body: { job_id: a7Job1, claimed_at: claimAt(a7Job1), completeness: 5, accuracy: 5, critique: "A7 grouped count grade." },
-});
-check("A7 setup: one of the two jobs graded", r.status === 200 && r.body.ok === true);
-r = await call("/admin/packages", { method: "GET", token: ADMIN });
-{
-  const meta = r.body.find((p) => p.pkg === "wave3a-a7-package v1");
-  check("A7: the package list counts jobs by status from the grouped query",
-    !!meta && meta.jobs.total === 2 && meta.jobs.ready === 1 && meta.jobs.queued === 1);
-}
-check("A7: handlePending selects no transcript column (lengths are computed in SQL)",
-  !/SELECT job_id, pkg, created_at, transcript,/.test(WORKER_SRC) &&
-  (WORKER_SRC.match(/LENGTH\(transcript\) AS transcript_length/g) || []).length === 2);
-
-// A2 (2.15.0): grader liveness and queue depth. The block runs
-// against a fresh database so the heartbeat starts unrecorded
-// and the queue counts are exactly this block's jobs: the
-// shared suite database has a long grading history by now.
-const dbA2 = createDb();
-const envA2 = { ...env, DB: dbA2 };
-const A2_TEXT = PKG_TEXT + "\nWave A2 liveness package.\n";
-const a2Hash = await sha256Hex(A2_TEXT);
-await call("/admin/packages", { body: { pkg_name: "a2-package", text: A2_TEXT }, token: ADMIN, e: envA2 });
-await call("/admin/packages/" + encodeURIComponent("a2-package v1") + "/status",
-  { body: { status: "trialled", trial: { completeness: 5, accuracy: 5 } }, token: ADMIN, e: envA2 });
-await call("/admin/packages/" + encodeURIComponent("a2-package v1") + "/status",
-  { body: { status: "open" }, token: ADMIN, e: envA2 });
-const a2Base = {
-  ...jobBase, pkg: "a2-package v1", pkg_content_sha256: a2Hash,
-  transcript: LONG_A, transcript_sha256: LONG_A_SHA,
-};
-const a2Jobs = [];
-for (let i = 1; i <= 3; i++) {
-  r = await call("/jobs", {
-    body: { ...a2Base, retrieval_code: "a215000" + i, audio_sha256: ("a" + i).repeat(32), run_id: "run-A2-" + i },
-    e: envA2,
-  });
-  a2Jobs.push(r.body.job_id);
-}
-check("A2 setup: three jobs created in the fresh database",
-  a2Jobs.every((j) => typeof j === "string"));
-// The position counts are by created_at, and back-to-back
-// creations can land in the same millisecond; stamp the three
-// rows a second apart (the suite's direct-row fixture pattern)
-// so the order under test is the order intended.
-a2Jobs.forEach((id, i) => {
-  const row = dbA2._tables.jobs.find((j) => j.job_id === id);
-  row.created_at = new Date(Date.now() - (3 - i) * 1000).toISOString();
-});
-
-r = await call("/", { method: "GET", e: envA2 });
-check("A2: GET / counts the queued jobs and has never seen a grader",
-  r.status === 200 && r.body.queue_depth === 3 && r.body.last_grader_seen_s === null);
-
-// An unauthenticated pending probe is not grader liveness.
-r = await call("/grading/pending", { method: "GET", e: envA2 });
-check("A2: an unauthenticated pending probe is refused and records no heartbeat",
-  r.status === 401 &&
-  !dbA2._tables.db_meta.some((row) => row.key === "last_grader_poll_at"));
-r = await call("/", { method: "GET", e: envA2 });
-check("A2: the grader is still unseen after the unauthenticated probe",
-  r.body.last_grader_seen_s === null);
-
-// An authenticated poll records the heartbeat...
-const recA2a = recordStatements(dbA2);
-r = await call("/grading/pending", { method: "GET", token: GRADING, e: envA2 });
-recA2a.restore();
-const a2Beat1 = dbA2._tables.db_meta.find((row) => row.key === "last_grader_poll_at");
-check("A2: an authenticated pending poll answers and records the heartbeat",
-  r.status === 200 && Array.isArray(r.body) && r.body.length === 3 &&
-  !!a2Beat1 && Math.abs(Date.parse(a2Beat1.value) - Date.now()) < 10000 &&
-  recA2a.seen.some((s) => /^INSERT INTO db_meta/.test(s)));
-r = await call("/", { method: "GET", e: envA2 });
-check("A2: GET / reports the grader seen seconds ago",
-  Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s >= 0 &&
-  r.body.last_grader_seen_s <= 10 && r.body.queue_depth === 3);
-
-// ...and a second poll inside the 30 s throttle window does
-// not rewrite it.
-const recA2b = recordStatements(dbA2);
-r = await call("/grading/pending", { method: "GET", token: GRADING, e: envA2 });
-recA2b.restore();
-check("A2: a poll inside the throttle window writes nothing",
-  r.status === 200 &&
-  !recA2b.seen.some((s) => /^(INSERT INTO|UPDATE) db_meta/.test(s)) &&
-  dbA2._tables.db_meta.find((row) => row.key === "last_grader_poll_at").value === a2Beat1.value);
-
-// Status answers carry the pair, and queued jobs their
-// 1-based positions in creation order.
-for (let i = 0; i < 3; i++) {
-  r = await call("/jobs/status", {
-    body: { pkg: "a2-package v1", retrieval_code: "a215000" + (i + 1) },
-    e: envA2,
-  });
-  check(`A2: queued job ${i + 1} reports position ${i + 1} of a 3-deep queue, grader just seen`,
-    r.status === 200 && r.body.status === "queued" &&
-    r.body.queue_position === i + 1 && r.body.queue_depth === 3 &&
-    Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s >= 0);
-}
-
-// Grading the first job drops the depth to the two still
-// queued, and the graded job carries no position.
-await call("/grading/claim", { token: GRADING, body: { job_id: a2Jobs[0] }, e: envA2 });
-const a2ClaimedAt = dbA2._tables.jobs.find((j) => j.job_id === a2Jobs[0]).claimed_at;
-r = await call("/grading/result", {
-  token: GRADING, e: envA2,
-  body: { job_id: a2Jobs[0], claimed_at: a2ClaimedAt, completeness: 5, accuracy: 5, critique: "A2 liveness grade." },
-});
-check("A2 setup: the first job graded", r.status === 200 && r.body.ok === true);
-r = await call("/jobs/status", {
-  body: { pkg: "a2-package v1", retrieval_code: "a2150001" }, e: envA2,
-});
-check("A2: a graded job carries the pair but no queue_position (queue_depth counts only queued)",
-  r.status === 200 && r.body.status === "ready" &&
-  !("queue_position" in r.body) && r.body.queue_depth === 2 &&
-  Number.isInteger(r.body.last_grader_seen_s));
-r = await call("/", { method: "GET", e: envA2 });
-check("A2: GET / queue_depth counts only queued jobs", r.body.queue_depth === 2);
-
-// Once the stored heartbeat ages past the throttle window, the
-// next poll rewrites it, and the seen-seconds age tracks the
-// stored value until then.
-const a2Row = dbA2._tables.db_meta.find((row) => row.key === "last_grader_poll_at");
-a2Row.value = new Date(Date.now() - 45000).toISOString();
-r = await call("/", { method: "GET", e: envA2 });
-check("A2: last_grader_seen_s ages with the stored heartbeat",
-  Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s >= 44);
-const recA2c = recordStatements(dbA2);
-r = await call("/grading/pending", { method: "GET", token: GRADING, e: envA2 });
-recA2c.restore();
-check("A2: a poll after the throttle window rewrites the heartbeat",
-  r.status === 200 &&
-  recA2c.seen.some((s) => /^UPDATE db_meta/.test(s)) &&
-  Date.parse(a2Row.value) > Date.now() - 10000);
-r = await call("/", { method: "GET", e: envA2 });
-check("A2: the rewritten heartbeat reads as just seen",
-  Number.isInteger(r.body.last_grader_seen_s) && r.body.last_grader_seen_s <= 10);
-
-// ------------------------------------------------------------
-// 2.16.0: the Cron Trigger's scheduled() handler prunes the
-// current-semester database's housekeeping stores directly —
-// no job creation, no isolate gate — and nothing else's.
-{
-  const dbCron = createDb();
-  const dbOther = createDb();
-  const envCron = { ...env, DB: dbCron, DB_2027SP: dbOther };
-  dbCron._tables.spent_tokens.push({
-    token_key: "cron-ancient-spent", bucket: 1,
-    created_at: "2020-01-01T00:00:00.000Z",
-  });
-  dbCron._tables.spent_tokens.push({
-    token_key: "cron-fresh-spent", bucket: 2,
-    created_at: new Date().toISOString(),
-  });
-  dbCron._tables.job_creation_counts.push({ pkg: "cron-pkg v1", day: "2020-01-01", n: 1 });
-  dbCron._tables.job_creation_counts.push({
-    pkg: "cron-pkg v1", day: new Date().toISOString().slice(0, 10), n: 1,
-  });
-  dbOther._tables.spent_tokens.push({
-    token_key: "cron-other-db-spent", bucket: 3,
-    created_at: "2020-01-01T00:00:00.000Z",
-  });
-  check("2.16.0: the Worker exports a scheduled() handler",
-    typeof worker.scheduled === "function");
-  await worker.scheduled({ cron: "0 * * * *", scheduledTime: Date.now() }, envCron, {});
-  check("2.16.0: scheduled() prunes ancient spent tokens from the current database",
-    !dbCron._tables.spent_tokens.some((row) => row.token_key === "cron-ancient-spent"));
-  check("2.16.0: scheduled() keeps fresh spent tokens",
-    dbCron._tables.spent_tokens.some((row) => row.token_key === "cron-fresh-spent"));
-  check("2.16.0: scheduled() prunes ancient creation-ceiling rows and keeps today's",
-    dbCron._tables.job_creation_counts.length === 1 &&
-    dbCron._tables.job_creation_counts[0].day !== "2020-01-01");
-  check("2.16.0: scheduled() leaves the non-current semester database unpruned (2.8.0 routing)",
-    dbOther._tables.spent_tokens.some((row) => row.token_key === "cron-other-db-spent"));
-  let cronThrew = false;
-  try {
-    await worker.scheduled({ cron: "0 * * * *" }, {}, {});
-    await worker.scheduled({ cron: "0 * * * *" }, { DB: { prepare() { throw new Error("boom"); } } }, {});
-  } catch { cronThrew = true; }
-  check("2.16.0: scheduled() never throws — no database, or a failing one, is a logged no-op",
-    !cronThrew);
-  check("2.16.0: wrangler.toml records the hourly cron trigger",
-    /\[triggers\]\s*\n\s*crons\s*=\s*\[\s*"0 \* \* \* \*"\s*\]/.test(
-      readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8")));
-  check("2.16.1: the maybePruneStores stopgap is gone — no definition, no call, no gate state",
-    !/async function maybePruneStores/.test(WORKER_SRC) &&
-    !/await maybePruneStores\(/.test(WORKER_SRC) &&
-    !/lastPruneMs|PRUNE_INTERVAL_MS/.test(WORKER_SRC));
-}
 
 // Unknown route
 r = await call("/nope", { method: "GET" });

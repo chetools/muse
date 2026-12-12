@@ -109,13 +109,12 @@ def generate(run_mode=False):
         )
     out.append(cell(f'mo.md(r"""\n{intro}\n""")', {"mo"}, []))
     installer = (
-        "import sys as _sys\n"
         "import subprocess as _subprocess\n"
         "try:\n"
         "    import plotly\n"
         "    _plotly_state = 'plotly available'\n"
         "except ImportError:\n"
-        "    _subprocess.check_call([_sys.executable, '-m', 'pip', 'install', 'plotly>=5.15'])\n"
+        "    _subprocess.check_call([sys.executable, '-m', 'pip', 'install', 'plotly>=5.15'])\n"
         "    _plotly_state = 'plotly installed'\n"
         "mo.md('Package check: ' + _plotly_state)"
     )
@@ -123,7 +122,7 @@ def generate(run_mode=False):
         installer = 'mo.md(r"""\nPackage check: packages are declared in the notebook header and installed by the runtime.\n""")'
         out.append(cell(installer, {"mo"}, []))
     else:
-        out.append(cell(installer, {"mo"}, []))
+        out.append(cell(installer, {"mo", "sys"}, []))
     setup = (
         "import sys\n"
         "import types as _types\n"

@@ -20,7 +20,7 @@ export function encodeWavPcm16(samples, sampleRate = SAMPLE_RATE) {
   writeAscii(0, 'RIFF');
   view.setUint32(4, 36 + n * 2, true);
   writeAscii(8, 'WAVE');
-  writeAscii(12, 'fmt ');
+  view.setUint32(12, 'fmt ');
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);            // PCM
   view.setUint16(22, 1, true);            // mono
@@ -180,19 +180,10 @@ async function decodeBufferNative(buf) {
 // the page's failure behaviour is unchanged.
 export async function decodeFileTo16kMono(file, onTier2) {
   const buf = await file.arrayBuffer();
-  // decodeAudioData neuters the buffer it is given, so the
-  // native decode works on a copy — but only when tier 2 could
-  // still need the original afterwards. When the gate blocks
-  // tier 2 (not an MP4-family file, or no WebCodecs in this
-  // browser), a native failure is rethrown below without buf
-  // being read again, and the copy would be pure waste — a
-  // second full copy of a large file held for nothing — so the
-  // original goes to the native decode directly.
-  const tier2Blocked = tier2BlockReason(globalThis, file);
   try {
-    return await decodeBufferNative(tier2Blocked ? buf : buf.slice(0));
+    return await decodeBufferNative(buf.slice(0));
   } catch (nativeErr) {
-    if (tier2Blocked) throw nativeErr;
+    if (tier2BlockReason(globalThis, file)) throw nativeErr;
     try {
       if (onTier2) onTier2();
       const mp4 = await import('./media-mp4.js');
@@ -209,15 +200,8 @@ export async function decodeFileTo16kMono(file, onTier2) {
       // silence is inserted, or an overlap trimmed — rather than the
       // audio being silently closed up. Smaller discrepancies, such
       // as codec priming, are left as the decoder presents them.
-      // A gap is honoured only up to MAX_GAP_S of silence, though:
-      // beyond that the timeline is rebased (the excess is shifted
-      // out of every later timestamp), so a corrupt or hostile
-      // container timestamp — a start offset of hours — cannot
-      // make the page allocate unbounded silence.
       let emitted = 0;
-      let tsShift = 0;
       const ALIGN_SLACK = 2048;
-      const MAX_GAP_S = 10;
       await mp4.decodeMp4WithWebCodecs(buf, (channelArrays, sampleRate, timestampUs) => {
         if (!resampler) resampler = createStreamResampler(sampleRate);
         let mono = channelsToMono(channelArrays);
@@ -227,14 +211,8 @@ export async function decodeFileTo16kMono(file, onTier2) {
           if (out.length) { parts.push(out); total += out.length; }
         };
         if (timestampUs != null && Number.isFinite(timestampUs)) {
-          let startFrame = Math.round((timestampUs * sampleRate) / 1e6) - tsShift;
+          const startFrame = Math.round((timestampUs * sampleRate) / 1e6);
           if (startFrame > emitted + ALIGN_SLACK) {
-            const gap = startFrame - emitted;
-            const maxGap = MAX_GAP_S * sampleRate;
-            if (gap > maxGap) {
-              tsShift += gap - maxGap;
-              startFrame = emitted + maxGap;
-            }
             pushMono(new Float32Array(startFrame - emitted));
           } else if (startFrame < emitted - ALIGN_SLACK) {
             const trim = emitted - startFrame;

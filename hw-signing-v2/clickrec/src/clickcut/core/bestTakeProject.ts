@@ -24,10 +24,9 @@
  *   skipped, but it is counted and named in the conversion result
  *   (`missingCount` / `missingFilenames`), never silently dropped.
  * - Markers map onto the app's `Marker` type: `timeSec` (or `time`)
- *   becomes `time`; every marker becomes a manual marker — legacy
- *   projects may carry markers recorded with source `'auto'` by the
- *   removed detection feature, and on load they are converted to
- *   manual markers (no marker is lost).
+ *   becomes `time`; source `'manual'` stays manual and every other
+ *   source (`'auto'`, click-detection labels, or none) becomes
+ *   `'auto'`, the only other source the app models.
  * - Timeline segments map onto the app's `Segment` model, which must
  *   tile the whole take for `computeKeptIntervals` (timeline.ts) to
  *   apply padding correctly. Timeline segments become segments with
@@ -37,10 +36,10 @@
  *   the edit. All mapped segments carry `userOverride: true` so a
  *   later marker-driven segment rebuild preserves their exclusion
  *   where the override matching in `buildSegmentsFromMarkers`
- *   applies when segments are rebuilt from manual markers —
- *   timeline exclusions survive only through that override
- *   matching; the timeline is not retained as a separate structure
- *   in the app's model.
+ *   applies. Gap: if the user later changes a take's sensitivity,
+ *   segments are rebuilt from auto markers and timeline exclusions
+ *   survive only through that override matching — the timeline is
+ *   not retained as a separate structure in the app's model.
  */
 
 import type {
@@ -126,6 +125,8 @@ interface RawMarker {
   atSec?: unknown;
   source?: unknown;
   takeId?: unknown;
+  crestFactor?: unknown;
+  peak?: unknown;
 }
 
 /**
@@ -182,13 +183,17 @@ function mapMarkers(
       finiteNumber(raw.time) ??
       finiteNumber(raw.atSec);
     if (time === null || time < 0) return;
+    const crestFactor = finiteNumber(raw.crestFactor);
+    const peak = finiteNumber(raw.peak);
     markers.push({
       id:
         typeof raw.id === 'string' && raw.id.length > 0
           ? raw.id
           : `bt-${take.id}-${idx}`,
       time: Number(time.toFixed(4)),
-      source: 'manual',
+      source: raw.source === 'manual' ? 'manual' : 'auto',
+      ...(crestFactor !== null ? { crestFactor } : {}),
+      ...(peak !== null ? { peak } : {}),
     });
   });
   const duration = finiteNumber(take.durationSec) ?? 0;
@@ -334,6 +339,10 @@ export function convertBestTakeManifest(
       filename,
       fileSize,
       selectedAudioTrackIndex: DEFAULT_SETTINGS.defaultAudioTrackIndex,
+      // Matches the defaults createPendingTake applies to a fresh take.
+      sensitivity: 0.55,
+      hpfCutoffHz: DEFAULT_SETTINGS.defaultHpfCutoffHz,
+      clickPaddingSec: DEFAULT_SETTINGS.globalClickPaddingSec,
       markers: mapMarkers(manifest, take),
       segments: mapSegments(take, timeline),
     });

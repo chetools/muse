@@ -31,9 +31,7 @@
 // Credentials come from config.json in the skill folder (one level up
 // from this script): {worker, adminToken}. The token is sent only as
 // the X-Admin-Token header to the configured worker; it is never
-// printed, logged, or placed in a URL. PKG_ADMIN_CONFIG, when set,
-// names a different config file to read instead: the test suite sets
-// it to a temporary config so a test run never touches the live one.
+// printed, logged, or placed in a URL.
 // Exit code 0 on success, 1 on any failure (message on stderr).
 import { readFileSync } from "node:fs";
 
@@ -52,12 +50,11 @@ function fail(msg) {
 }
 if (!cmd) fail(USAGE);
 
-const configPath =
-  process.env.PKG_ADMIN_CONFIG ||
-  new URL("../config.json", import.meta.url);
 let config;
 try {
-  config = JSON.parse(readFileSync(configPath, "utf8"));
+  config = JSON.parse(
+    readFileSync(new URL("../config.json", import.meta.url), "utf8"),
+  );
 } catch {
   fail(
     "config.json is missing or unreadable in the skill folder. " +
@@ -84,7 +81,6 @@ async function call(method, path, body) {
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(30000),
     });
   } catch (e) {
     fail("Could not reach the grading worker: " + e.message);
@@ -97,17 +93,6 @@ async function call(method, path, body) {
         ".",
     );
   }
-  if (data === null || typeof data !== "object") {
-    // A 200 without a JSON object/array body is not a usable
-    // answer (an intermediary's empty or plain-text reply, say);
-    // callers below read fields from the record, and "null" is
-    // not a record.
-    fail(
-      "The grading worker answered HTTP " +
-        res.status +
-        " without a JSON body; the answer was discarded.",
-    );
-  }
   return data;
 }
 
@@ -117,13 +102,9 @@ function printJson(data) {
   console.log(JSON.stringify(data, null, 2));
 }
 
-// A flag in a positional position (show --open, say) is a usage
-// error, not a package name or file to act on.
-const badPositional = (v) => !v || v.startsWith("--");
-
 if (cmd === "create") {
   const file = rest[0];
-  if (badPositional(file)) fail(USAGE);
+  if (!file) fail(USAGE);
   let text;
   try {
     text = readFileSync(file, "utf8");
@@ -135,9 +116,7 @@ if (cmd === "create") {
   // only the name is taken; a trailing version in a copied header is
   // ignored.
   const head = text.split("\n").slice(0, 10).join("\n");
-  const m = head.match(
-    /^#\s*Prompt package\s*\(pkg:\s*([A-Za-z0-9][A-Za-z0-9_-]*)(?:\s+v\d+)?\s*\)/m,
-  );
+  const m = head.match(/pkg:\s*([A-Za-z0-9][A-Za-z0-9-]*)/);
   if (!m) {
     fail(
       "No package name found in the file's header. The first lines must " +
@@ -148,24 +127,26 @@ if (cmd === "create") {
 } else if (cmd === "list") {
   printJson(await call("GET", "/admin/packages"));
 } else if (cmd === "show") {
-  if (badPositional(rest[0])) fail(USAGE);
+  if (!rest[0]) fail(USAGE);
   printJson(await call("GET", pkgPath(rest[0])));
 } else if (cmd === "trial") {
   const [pkg, cRaw, aRaw, ...reasonParts] = rest;
-  // Scores are validated as text before any coercion: Number("")
-  // is 0, so an empty argument used to be recorded as a 0 score.
+  const completeness = Number(cRaw);
+  const accuracy = Number(aRaw);
   if (
-    badPositional(pkg) ||
-    !/^[0-5]$/.test(cRaw ?? "") ||
-    !/^[0-5]$/.test(aRaw ?? "")
+    !pkg ||
+    !Number.isInteger(completeness) ||
+    !Number.isInteger(accuracy) ||
+    completeness < 0 ||
+    completeness > 5 ||
+    accuracy < 0 ||
+    accuracy > 5
   ) {
     fail(
       "trial needs a package and two whole-number scores from 0 to 5: " +
         "trial <pkg> <completeness> <accuracy> [override-reason]",
     );
   }
-  const completeness = Number(cRaw);
-  const accuracy = Number(aRaw);
   const body = {
     status: "trialled",
     trial: { completeness, accuracy },
@@ -174,34 +155,13 @@ if (cmd === "create") {
   if (reason) body.override_reason = reason;
   printJson(await call("POST", pkgPath(pkg) + "/status", body));
 } else if (cmd === "open" || cmd === "close" || cmd === "retire") {
-  if (badPositional(rest[0])) fail(USAGE);
+  if (!rest[0]) fail(USAGE);
   const status =
     cmd === "open" ? "open" : cmd === "close" ? "closed" : "retired";
   printJson(await call("POST", pkgPath(rest[0]) + "/status", { status }));
 } else if (cmd === "link") {
   const [pkg, course, asg, pageBase] = rest;
-  if (
-    badPositional(pkg) ||
-    badPositional(course) ||
-    badPositional(asg) ||
-    !pageBase
-  ) {
-    fail(USAGE);
-  }
-  // The page base must parse as a URL before anything is built
-  // on it; concatenating "?" onto an unvalidated string produced
-  // links that only failed later (or, with a base already
-  // carrying a query, silently malformed ones).
-  let baseUrl;
-  try {
-    baseUrl = new URL(pageBase);
-  } catch {
-    fail(
-      'The page base "' +
-        pageBase +
-        '" is not a valid URL; no link was printed.',
-    );
-  }
+  if (!pkg || !course || !asg || !pageBase) fail(USAGE);
   const rec = await call("GET", pkgPath(pkg));
   if (rec.status !== "open") {
     fail(
@@ -212,17 +172,14 @@ if (cmd === "create") {
   if (!rec.content_sha256) {
     fail("The worker's record for \"" + pkg + '" carries no content hash.');
   }
-  const linkUrl = new URL(baseUrl.href);
-  for (const [k, v] of Object.entries({
+  const params = new URLSearchParams({
     w: worker,
     pkg,
     ph: rec.content_sha256,
     course,
     asg,
-  })) {
-    linkUrl.searchParams.set(k, v);
-  }
-  const link = linkUrl.toString();
+  });
+  const link = pageBase + "?" + params.toString();
   // Verify before printing: parse the link back and recover every
   // parameter, and confirm the record's status and hash once more.
   let parsed;

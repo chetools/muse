@@ -32,7 +32,6 @@ import {
   parseScrubWords, scrubChunks, scrubChunksSelective, scrubMetadata,
   canonicalTranscript, formatDuration,
   entryAppearances, removalSegments, PICKER_THRESHOLD,
-  resolveDocumentChunks,
 } from './transcript.js';
 import {
   buildSketch, buildWordCounts, addedWords, ADDED_WORDS_THRESHOLD, nearestSketch,
@@ -52,18 +51,16 @@ import { encodeWavPcm16, pcmFromWavBytes, decodeFileTo16kMono, SAMPLE_RATE } fro
 import { loadModel, transcribePcm, FILE_WINDOW_S } from './transcribe.js';
 import {
   cacheGet, cacheInit, cachePutChunk, cacheWindowDone, cacheComplete,
-  cacheReplaceChunks,
   cacheList, cacheDelete, cachePutChainLink,
   cacheAddSentSketch, cacheSentSketches, cacheExtendSketchExpiry,
 } from './cache.js';
-import { fromCachedChunk, trimChunksFromWindow } from './cachekey.js';
+import { fromCachedChunk } from './cachekey.js';
 import {
   parseYouTubeVideoId, canonicalWatchUrl,
   bundleChromaprintSha, verifyFingerprintContents,
   validateJobPayload, buildJobPayload, generateRetrievalToken, loadJobEntries, addJobEntry, entryPollable, entryForSentSketch,
   removeJobEntry, saveJobEntries,
-  collapseSameJobEntries, pkgBaseName, jobsRenderFingerprint, mergePolledEntries,
-  queueCueText, recoveryKeyEncode, recoveryKeyDecode, mergeRecoveryImport,
+  collapseSameJobEntries,
   requestYouTubeCheck, submitJob, fetchJobStatus, fetchWorkerInfo, fetchHomework,
   finalizeJob,
 } from './jobs.js';
@@ -107,15 +104,6 @@ let chunks = [];            // pipeline chunks: {start, end, raw, corrected, ...
 let windowsDoneBase = 0;    // windows already cached before this run (resume)
 let transcriptionComplete = false;
 let transcriptionRunId = null; // the cache record's run identifier (2.8.0)
-// The loaded recording's generation (2.9.13): a monotonic counter
-// advanced whenever the page takes up a different recording —
-// choosing a file, restoring a saved recording, or deleting the
-// loaded one. A transcription run captures the generation it
-// started under and stops (transcribePcm's shouldStop, and guards
-// on its own continuations) as soon as the generation moves on,
-// so a stale run can never append its chunks into the new
-// recording's state, cache record or chain.
-let recordingGen = 0;
 // A2 picker state (2.8.0): removal entry text -> the set of
 // appearance ordinals the student has chosen to remove, for the
 // recording currently loaded. An entry absent from the map is at
@@ -184,12 +172,6 @@ const readyExtras = new Map();  // "pkg|code" -> {transcript, chromaprint,
 // fingerprint as base64, and the grader's injection flags, kept in
 // memory only, for the fingerprint-form ZIP
 const jobStates = new Map();    // "pkg|code" -> {status, queue_ahead} last seen
-let lastGraderSeenS;            // seconds since the grader last polled, as most
-                                // recently reported by the Worker (2.10.0, A2):
-                                // a number, null (the grader has never polled),
-                                // or undefined while no Worker answer has carried
-                                // the field (an older Worker). A queued row's
-                                // cue shows its grader part only for a number.
 const statusFailures = new Map(); // "pkg|code" -> consecutive failed status fetches
 const expandedJobs = new Set(); // "pkg|code" with the detail panel open (kept across refreshes)
 let highlightedJobKey = null;   // "pkg|code" of the job a near-duplicate refusal matched (2.9.4):
@@ -246,15 +228,8 @@ function scrubWords() { return parseScrubWords($('scrubField').value); }
 function pickerEntries() {
   const out = new Map();
   if (!chunks.length) return out;
-  // The appearances are counted on the document-resolved chunks
-  // (2.9.13): the highlight view (removalSegments) and the
-  // scrubbed transcript that is sent both work from the resolved
-  // texts, so counting on the unresolved chunks could offer a
-  // picker for a form the sent text no longer holds — or miss
-  // the settled form it does hold.
-  const resolved = resolveDocumentChunks(chunks);
   for (const w of scrubWords()) {
-    const apps = entryAppearances(resolved, w);
+    const apps = entryAppearances(chunks, w);
     if (apps.length > PICKER_THRESHOLD) out.set(w, apps);
   }
   return out;
@@ -276,12 +251,7 @@ function pickerRemovedOrdinals(entry) {
 function scrubbed() {
   const selective = pickerEntries();
   const ordinary = scrubWords().filter((w) => !selective.has(w));
-  // The selective pass runs on the document-resolved chunks
-  // (2.9.13), the same texts pickerEntries counted and the
-  // highlight renders: on the unresolved chunks its ordinals
-  // would address different appearances than the picker offered,
-  // and a settled form could leak into the sent transcript.
-  let stage = resolveDocumentChunks(chunks);
+  let stage = chunks;
   for (const [w] of selective) {
     stage = scrubChunksSelective(stage, w, pickerRemovedOrdinals(w));
   }
@@ -617,9 +587,6 @@ async function adoptCacheRecord(record, note) {
 
 $('mediaFile').addEventListener('change', async (ev) => {
   clearError();
-  // A new recording is being taken up: any transcription still
-  // running belongs to the previous one and stops (2.9.13).
-  const gen = ++recordingGen;
   const file = ev.target.files && ev.target.files[0];
   // Clear the input's value at once (2.6.15): a file input fires
   // no change event when the same file is chosen twice in a row,
@@ -644,9 +611,6 @@ $('mediaFile').addEventListener('change', async (ev) => {
       $('mediaStatus').textContent =
         'This browser could not read that file directly, so the audio is being extracted another way…';
     });
-    // A newer choice replaced this one while it decoded: that
-    // choice's handler owns the page state now (2.9.13).
-    if (gen !== recordingGen) return;
     durationS = pcm.length / SAMPLE_RATE;
     wavBytes = encodeWavPcm16(pcm);
     audioSha = await sha256Hex(wavBytes);
@@ -668,7 +632,6 @@ $('mediaFile').addEventListener('change', async (ev) => {
     } else {
       transcriptionRunId = record.transcription_run_id || null;
     }
-    if (gen !== recordingGen) return;
     renderCacheList();
     if (record && record.complete && record.chunks && record.chunks.length) {
       await adoptCacheRecord({ ...record, wavBlob: new Blob([wavBytes], { type: 'audio/wav' }) },
@@ -757,9 +720,6 @@ function renderCacheRows(list) {
         // The link check is voided only once the restore is known
         // to proceed (2.6.15): a refused restore changes no
         // recording, so a check that was standing must stand.
-        // The restore takes up a different recording: a
-        // transcription still running stops here (2.9.13).
-        recordingGen += 1;
               audioSha = entry.audio_sha256;
         sourceName = record.source_name || '';
         pcm = null;
@@ -788,9 +748,6 @@ function renderCacheRows(list) {
       // is the one loaded in the page, it is unloaded too, instead
       // of living on in the page until a reload.
       if (audioSha && entry.audio_sha256 === audioSha) {
-        // The loaded recording goes away: a transcription still
-        // running for it stops here (2.9.13).
-        recordingGen += 1;
         sourceName = '';
         pickerSelections.clear(); pickerSignature = '';
         pcm = null; wavBytes = null; audioSha = null; durationS = 0;
@@ -845,46 +802,18 @@ $('runBtn').addEventListener('click', async () => {
   // (Chunk writes are also keyed by chunk index — cachePutChunk
   // — so even a window that does run again can only replace its
   // own chunk, never add another.)
-  // The generation this run belongs to (2.9.13): choosing,
-  // restoring or deleting a recording advances it, and every
-  // continuation of this run checks it before touching state.
-  const gen = recordingGen;
-  const sha = audioSha;
   let resumeFrom = windowsDoneBase;
   if (audioSha) {
     const record = await cacheGet(audioSha, VERSIONS.model, VERSIONS.glossary)
       .catch(() => null);
     if (record) {
+      chunks = (record.chunks || []).map(fromCachedChunk);
       resumeFrom = record.complete
         ? Math.max(1, Math.ceil((record.duration_s || durationS) / FILE_WINDOW_S))
         : (record.windows_done || 0);
       windowsDoneBase = resumeFrom;
-      if (!record.complete && resumeFrom > 0) {
-        // Mid-window resume trim (2.9.13): chunks are cached as
-        // their window produces them, but windows_done advances
-        // only at a window's end, so the record can hold chunks
-        // from the window the resume re-runs. Those are dropped —
-        // from the page's list, from the record itself, and from
-        // the chain, which is rebuilt over the trimmed prefix —
-        // before the window runs again, so no chunk stands twice.
-        const trim = trimChunksFromWindow(record.chunks, resumeFrom, FILE_WINDOW_S);
-        chunks = trim.kept.map(fromCachedChunk);
-        if (trim.dropped > 0) {
-          await cacheReplaceChunks(sha, trim.kept).catch(() => {});
-          const stored = record.pow_chain && Array.isArray(record.pow_chain.nonces)
-            ? { bits: record.pow_chain.bits,
-                nonces: record.pow_chain.nonces.slice(0, trim.kept.length) }
-            : null;
-          startChain(stored);
-        }
-      } else {
-        chunks = (record.chunks || []).map(fromCachedChunk);
-      }
     }
   }
-  // The recording changed while the record was being read: the
-  // new recording's own handler owns the page now (2.9.13).
-  if (gen !== recordingGen) return;
   if (!resumeFrom) chunks = [];
   transcriptionComplete = false;
   $('runBtn').disabled = true;
@@ -895,7 +824,6 @@ $('runBtn').addEventListener('click', async () => {
   const t0 = performance.now();
   let lastPct = Math.round(100 * $('runProg').value);
   const timer = setInterval(() => {
-    if (gen !== recordingGen) return;
     $('runStatus').textContent = 'Transcribing… ' + lastPct +
       ' % of the audio · ' + Math.round((performance.now() - t0) / 1000) +
       ' s elapsed; the page may appear to pause while a piece is processed.';
@@ -903,9 +831,7 @@ $('runBtn').addEventListener('click', async () => {
   try {
     await transcribePcm(model, pcm, durationS, {
       startWindow: resumeFrom,
-      shouldStop: () => gen !== recordingGen,
       onWindow: (done, total) => {
-        if (gen !== recordingGen) return;
         if (total > 0) {
           lastPct = Math.round(100 * Math.min(1, done / total));
           $('runProg').value = Math.min(1, done / total);
@@ -914,7 +840,6 @@ $('runBtn').addEventListener('click', async () => {
         if (audioSha) cacheWindowDone(audioSha, windows).catch(() => {});
       },
       onChunk: (item, progress) => {
-        if (gen !== recordingGen) return;
         chunks.push(item);
         if (audioSha) cachePutChunk(audioSha, chunks.length - 1, item).catch(() => {});
         feedChainChunk(chunks.length - 1, item);
@@ -929,32 +854,22 @@ $('runBtn').addEventListener('click', async () => {
         refreshDerived();
       },
     });
-    // A run the student replaced mid-flight ends here quietly:
-    // its completion bookkeeping belongs to a recording the page
-    // no longer holds (2.9.13).
-    if (gen === recordingGen) {
-      $('runProg').value = 1;
-      transcriptionComplete = chunks.length > 0;
-      if (transcriptionComplete && audioSha) {
-        await cacheComplete(audioSha).catch(() => {});
-        renderCacheList();
-      }
-      $('runStatus').textContent = chunks.length
-        ? 'Done — ' + chunks.length + ' piece(s).'
-        : 'No text came back from the model for this recording.';
+    $('runProg').value = 1;
+    transcriptionComplete = chunks.length > 0;
+    if (transcriptionComplete && audioSha) {
+      await cacheComplete(audioSha).catch(() => {});
+      renderCacheList();
     }
+    $('runStatus').textContent = chunks.length
+      ? 'Done — ' + chunks.length + ' piece(s).'
+      : 'No text came back from the model for this recording.';
   } catch (err) {
-    if (gen === recordingGen) {
-      showError('Transcription failed or stopped partway. Pieces already shown are kept and saved; choosing the same file again resumes.', err, $('runBtn'));
-      $('runStatus').textContent = '';
-    }
+    showError('Transcription failed or stopped partway. Pieces already shown are kept and saved; choosing the same file again resumes.', err, $('runBtn'));
+    $('runStatus').textContent = '';
   } finally {
     clearInterval(timer);
     $('runProg').hidden = true;
-    // The button follows the standing rule (a model and samples
-    // loaded), not a blanket enable: after a delete or a failed
-    // decode there may be nothing to transcribe (2.9.13).
-    updateRunEnabled();
+    $('runBtn').disabled = false;
     refreshDerived();
   }
 });
@@ -1420,7 +1335,7 @@ async function generateZipForRow(entry, bundle, btn) {
     paintRowCell(key);
   };
   btn.disabled = true;
-  zipBusyCount += 1;
+  zipBusy = true;
   try {
     let res = null;
     try {
@@ -1431,16 +1346,6 @@ async function generateZipForRow(entry, bundle, btn) {
       return;
     }
     if (!res || res.status !== 'ok') {
-      fail('YouTube reports this video as private ' +
-        'or missing. Set it to Unlisted or Public and check again.');
-      return;
-    }
-    // The canonical link is built from the ID the Worker
-    // returned, and that ID is kept with the entry and packaged,
-    // so it is held to the video-ID shape before any of that: a
-    // response carrying an ID that is not shaped like one is a
-    // failed check, reported the same way as the failure above.
-    if (res.video_id != null && !/^[A-Za-z0-9_-]{11}$/.test(res.video_id)) {
       fail('YouTube reports this video as private ' +
         'or missing. Set it to Unlisted or Public and check again.');
       return;
@@ -1503,7 +1408,7 @@ async function generateZipForRow(entry, bundle, btn) {
     const pending = { videoId: checkedId, title: res.title || '' };
     await packageSubmissionZip(entry, liveBundle, btn, fail, pending);
   } finally {
-    zipBusyCount -= 1;
+    zipBusy = false;
     btn.disabled = false;
   }
 }
@@ -1545,11 +1450,6 @@ $('submitJobBtn').addEventListener('click', async () => {
   clearError();
   highlightedJobKey = null;
   $('submitJobBtn').disabled = true;
-  // A new attempt replaces the previous send's recovery-key
-  // offer (2.10.0): the button returns only when this send
-  // succeeds and stores its entry.
-  sentRecoveryKey = null;
-  $('copyRecoveryBtn').hidden = true;
   $('jobStatus').textContent = 'Preparing…';
   try {
     const transcript = canonical();
@@ -1640,20 +1540,11 @@ $('submitJobBtn').addEventListener('click', async () => {
     // and there is no deadline — the remaining links are
     // seconds of work, and a send without the chain is not
     // substituted after a wait, as the old design allowed.
-    // The chain wait and the binding solve below are
-    // cancellable (2.9.14): if the recording is deleted or
-    // swapped while either runs — the chain is stopped and
-    // replaced, the recording generation moves — they settle
-    // with no proof instead of polling or searching a chain
-    // nobody is solving any more.
-    const sendChain = chainState;
-    const sendGen = recordingGen;
-    const sendStale = () => chainState !== sendChain || recordingGen !== sendGen;
     let powChain = chainState ? chainProof(chainState) : null;
     if (!powChain && chainState && chunks.length) {
       $('jobStatus').textContent =
         'Preparing your submission — this takes a short while…';
-      powChain = await chainWhenComplete(chainState, chunks.length, 200, sendStale);
+      powChain = await chainWhenComplete(chainState, chunks.length);
     }
     // The binding link (2.9.5; see pow.js): one more link over
     // the completed chain, binding the proof to this package
@@ -1666,7 +1557,7 @@ $('submitJobBtn').addEventListener('click', async () => {
     if (powChain && chainState) {
       $('jobStatus').textContent =
         'Preparing your submission — this takes a short while…';
-      const bindingNonce = await solveChainBinding(chainState, transcriptSha, cfg.pkg, sendStale);
+      const bindingNonce = await solveChainBinding(chainState, transcriptSha, cfg.pkg);
       if (bindingNonce != null) {
         powChain = { ...powChain, nonces: [...powChain.nonces, bindingNonce] };
       }
@@ -1698,11 +1589,7 @@ $('submitJobBtn').addEventListener('click', async () => {
     // sketch is stored in the recording's cache record with the
     // job's expiry; failures here never block the send's outcome.
     cacheAddSentSketch(audioSha, {
-      // The version the job stands under (2.9.13): the Worker's
-      // response names the resolved (newest open) version, which
-      // is the name the job is graded under and the name its
-      // entry below carries, so the sketch and the entry agree.
-      pkg: res.pkg || cfg.pkg,
+      pkg: cfg.pkg,
       sketch: await buildSketch(transcript).catch(() => null),
       expires_at: res.expires_at,
       // The job this send stands as (2.9.4), so a later
@@ -1733,9 +1620,7 @@ $('submitJobBtn').addEventListener('click', async () => {
     }
     addJobEntry({
       worker: cfg.worker,
-      // The resolved versioned name from the Worker's response
-      // (2.9.13), as on the sketch above.
-      pkg: res.pkg || cfg.pkg,
+      pkg: cfg.pkg,
       course: cfg.course,
       asg: cfg.asg,
       retrieval_code: payload.retrieval_code,
@@ -1751,15 +1636,6 @@ $('submitJobBtn').addEventListener('click', async () => {
       removal_selections: currentRemovalSelections(),
     });
     $('jobStatus').textContent = sentText;
-    // Offer the new job's recovery key beside the Send button
-    // (2.10.0, A1): the triple the entry was just stored under,
-    // under the name the job stands under.
-    const sentPkg = res.pkg || cfg.pkg;
-    sentRecoveryKey = recoveryKeyEncode({
-      worker: cfg.worker, pkg: sentPkg,
-      retrieval_code: payload.retrieval_code,
-    }, cfg.worker);
-    $('copyRecoveryBtn').hidden = !sentRecoveryKey;
     renderJobs();
   } catch (err) {
     showError('Sending for grading failed: ' + err.message, err, $('submitJobBtn'));
@@ -1772,83 +1648,13 @@ $('submitJobBtn').addEventListener('click', async () => {
   }
 });
 
-// --- Recovery keys (2.10.0, A1) ---
-// The key for the send that just succeeded, offered by the
-// Copy recovery key button beside the Send button until the
-// next send attempt replaces it. A duplicate answer stores no
-// entry and the submitted code does not retrieve the existing
-// job, so no key is offered for one.
-let sentRecoveryKey = null;
-
-// Copy a recovery key with the page's clipboard idiom, and say
-// so on the button briefly. A clipboard refusal falls back to
-// a prompt holding the key, so it stays copyable by hand: the
-// key is the student's only way back to the job from another
-// browser, so a silent failure would not be enough.
-async function copyRecoveryKey(key, btn) {
-  if (!key) return;
-  let ok = false;
-  try { await navigator.clipboard.writeText(key); ok = true; } catch { /* prompt below */ }
-  if (!ok) {
-    window.prompt('Copy your recovery key:', key);
-    return;
-  }
-  if (btn) {
-    const label = btn.textContent;
-    btn.textContent = 'Copied!';
-    setTimeout(() => { btn.textContent = label; }, 2000);
-  }
-}
-
-$('copyRecoveryBtn').addEventListener('click', () => {
-  copyRecoveryKey(sentRecoveryKey, $('copyRecoveryBtn'));
-});
-
-// Import a recovery key in the jobs panel: validate, refuse a
-// malformed key with a plain message, add the entry in the
-// send flow's shape (mergeRecoveryImport in jobs.js), never
-// duplicate a job already listed, and poll at once so the
-// imported job's state shows immediately. A key for a
-// different grading service is NOT refused: the jobs list is
-// browser-wide and already holds such entries (2.6.12) — its
-// row is listed and marked foreign, and the service's own
-// assignment link polls it there. The message says so, so the
-// student is not left wondering why the row does not update.
-$('recoveryImportBtn').addEventListener('click', () => {
-  const msg = $('recoveryImportMsg');
-  const decoded = recoveryKeyDecode($('recoveryKeyInput').value);
-  if (!decoded) {
-    msg.textContent =
-      'That does not read as a recovery key — copy the whole key and try again.';
-    return;
-  }
-  // The page's labels belong to the key only when it names the
-  // page's own package; another assignment's key imports
-  // unlabelled and its row falls back to the package name.
-  const labels = decoded.pkg === cfg.pkg
-    ? { course: cfg.course, asg: cfg.asg } : null;
-  const merged = mergeRecoveryImport(loadJobEntries(), decoded, labels);
-  if (!merged.added) {
-    msg.textContent = 'That job is already in your list below.';
-    return;
-  }
-  saveJobEntries(merged.entries);
-  $('recoveryKeyInput').value = '';
-  msg.textContent = decoded.worker === cfg.worker
-    ? 'Recovery key imported — its row is in your list below.'
-    : 'Recovery key imported. It belongs to a different grading ' +
-      'service, so its row is listed below but not checked from ' +
-      'this page — open that service’s assignment link to follow it.';
-  renderJobs();
-});
-
 // --- Retrieval: jobs list, grades reveal, ZIP download ---
 function jobKey(pkg, code) { return pkg + '|' + code; }
 
 // Live status for the ZIP build (2.4.6): a labelled native
 // progress element placed directly after the button that started
 // the step. The jobs refresh is paused while the step runs
-// (zipBusyCount), so the element is never rebuilt out from under the
+// (zipBusy), so the element is never rebuilt out from under the
 // student. When the step finishes the element is removed: the
 // outcome is the downloaded file plus the brief completion line
 // above the jobs list.
@@ -2068,20 +1874,11 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
   else if (statusInfo.status === 'ready') statusText = 'ready';
   else if (statusInfo.status === 'claimed') statusText = 'being graded now';
   else if (statusInfo.status === 'queued') {
-    // The liveness cue (2.10.0, A2): when the Worker reported
-    // the job's queue position, the row says where the job
-    // stands and whether the grader has been seen lately. An
-    // older Worker reports neither, the cue is null, and the
-    // queue_ahead wording below stands exactly as before.
-    const cue = queueCueText(statusInfo, lastGraderSeenS);
-    if (cue) statusText = cue;
-    else {
-      const ahead = statusInfo.queue_ahead;
-      statusText = typeof ahead === 'number'
-        ? (ahead === 0 ? 'waiting — next in the grading queue'
-          : 'waiting — ' + ahead + (ahead === 1 ? ' job' : ' jobs') + ' ahead')
-        : 'waiting';
-    }
+    const ahead = statusInfo.queue_ahead;
+    statusText = typeof ahead === 'number'
+      ? (ahead === 0 ? 'waiting — next in the grading queue'
+        : 'waiting — ' + ahead + (ahead === 1 ? ' job' : ' jobs') + ' ahead')
+      : 'waiting';
   } else statusText = statusInfo.status;
   // One table row per job (2.6.16): Job | Grades | YouTube link |
   // Actions. No Practice/Final label: a job is a job, and a row
@@ -2232,7 +2029,7 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
       // while it does not. No check runs on typing.
       const parsed = parseYouTubeVideoId(input.value);
       const zb = row.querySelector('[data-act="zipgen"]');
-      if (parsed && !zb && pkgBaseName(entry.pkg) === pkgBaseName(cfg.pkg)) {
+      if (parsed && !zb && entry.pkg === cfg.pkg) {
         const actions = row.querySelector('.jobactions');
         const forget = row.querySelector('[data-act="remove"]');
         if (actions) {
@@ -2270,30 +2067,12 @@ function renderJobRow(tbody, entry, statusInfo, unreachable) {
   detailBtn.dataset.act = 'grades';
   detailBtn.textContent = expandedJobs.has(key) ? 'Hide details' : 'Show details';
   actions.append(detailBtn);
-  // The row's recovery key (2.10.0, A1): the same one-click
-  // copy the send confirmation offers, on every row — the key
-  // names the entry's own grading service (the page's, for an
-  // entry that names none), so a foreign row's key is still
-  // the right key for that service's page.
-  const copyKeyBtn = document.createElement('button');
-  copyKeyBtn.dataset.act = 'copykey';
-  copyKeyBtn.className = 'quiet';
-  copyKeyBtn.textContent = 'Copy recovery key';
-  copyKeyBtn.addEventListener('click', () => {
-    copyRecoveryKey(recoveryKeyEncode(entry, cfg.worker), copyKeyBtn);
-  });
-  actions.append(copyKeyBtn);
-  if (bundle && pkgBaseName(entry.pkg) !== pkgBaseName(cfg.pkg)) {
+  if (bundle && entry.pkg !== cfg.pkg) {
     // Guard (2.6.2): the jobs list is browser-wide, but a submission
     // ZIP is built only from the link of the job's own assignment.
     // From another assignment's page the row says so instead of
     // offering the button, so one homework's ZIP is not downloaded
-    // here and uploaded to the wrong Canvas assignment. The
-    // comparison is on package base names (2.9.13): since Worker
-    // 2.13.0 a link resolves to the newest open version of its
-    // package, so a job graded under an earlier version of THIS
-    // assignment is this assignment's job — an exact-name
-    // comparison hid its ZIP button after a version upgrade.
+    // here and uploaded to the wrong Canvas assignment.
     const other = document.createElement('span');
     other.className = 'guardnote';
     other.textContent = 'To build this job’s submission ZIP, ' +
@@ -2381,14 +2160,6 @@ async function renderJobsOnce() {
   // an entry is dropped only when the Worker reports the job expired
   // (or the list is saved back with the corrected expiry, below).
   const entries = loadJobEntries();
-  // The keys this poll started from, and the ones the Worker
-  // reports expired during it (2.9.13): the save at the end
-  // merges the poll's deltas onto a fresh read of the stored
-  // list (mergePolledEntries in jobs.js), so a submission, link
-  // edit, finalise or removal that lands while the fetches are
-  // in flight is never overwritten by this poll's stale snapshot.
-  const polledKeys = new Set(entries.map((e) => jobKey(e.pkg, e.retrieval_code)));
-  const expiredKeys = new Set();
   if (!entries.length) {
     if (lastJobsFingerprint !== '') {
       box.textContent = 'No jobs sent from this browser yet.';
@@ -2434,7 +2205,6 @@ async function renderJobsOnce() {
     if (res && res.status === 'expired') {
       // The Worker has deleted the job; drop the entry and its row.
       entriesDirty = true;
-      expiredKeys.add(key);
       readyBundles.delete(key);
       readyExtras.delete(key);
       jobStates.delete(key);
@@ -2483,19 +2253,9 @@ async function renderJobsOnce() {
             res.data.expires_at).catch(() => {});
         }
       }
-      // The liveness pair (2.10.0, A2; Worker 2.15.0): every
-      // answer from this page's Worker carries the database's
-      // grader heartbeat, so any entry's answer refreshes it.
-      // The field's presence is the test — a number or an
-      // explicit null both count as reported; an older Worker
-      // sends neither field and the last known value stands.
-      if (res.data && 'last_grader_seen_s' in res.data) {
-        lastGraderSeenS = res.data.last_grader_seen_s;
-      }
       jobStates.set(key, {
         status: res.status,
         queue_ahead: res.data ? res.data.queue_ahead : undefined,
-        queue_position: res.data ? res.data.queue_position : undefined,
       });
     }
     const bundle = readyBundles.get(key);
@@ -2531,28 +2291,14 @@ async function renderJobsOnce() {
     }
   }
   const survivors = kept.map(({ entry }) => entry);
-  // Persist the poll's bookkeeping (expiry corrections, the
-  // same-job collapse) WITHOUT overwriting fresher local state
-  // (2.9.13): re-read the stored list at save time and apply
-  // only the deltas (mergePolledEntries in jobs.js).
-  const persistPolled = () => {
-    if (!entriesDirty) return;
-    saveJobEntries(mergePolledEntries(loadJobEntries(), survivors,
-      { polledKeys, expiredKeys }));
-  };
   // Poll rebuild skip (2.7.0): when the fetched states match the
   // rendered states — the per-entry status/grades fingerprint
   // below — the table is not rebuilt at all, so a poll with
   // nothing changed causes no focus churn. Entry bookkeeping
   // (expiry, collapse) above has already run and is persisted.
-  const renderedFp = jobsRenderFingerprint(survivors, {
-    cfgPkg: cfg.pkg || '',
-    highlightedKey: highlightedJobKey || '',
-    graderSeenS: lastGraderSeenS,
-    states: jobStates, bundles: readyBundles, failures: statusFailures,
-  });
+  const renderedFp = jobsRenderFingerprint(survivors);
   if (renderedFp === lastJobsFingerprint) {
-    persistPolled();
+    if (entriesDirty) saveJobEntries(survivors);
     return;
   }
   // The jobs list is a table (2.6.16): Job | Grades | YouTube link |
@@ -2603,19 +2349,41 @@ async function renderJobsOnce() {
     }
   }
   lastJobsFingerprint = renderedFp;
-  persistPolled();
+  if (entriesDirty) saveJobEntries(survivors);
 }
 
-// The fingerprint of what the jobs table last rendered (the pure
-// computation is jobsRenderFingerprint in jobs.js, 2.9.13): a
-// poll whose fingerprint matches it skips the rebuild.
+// The fingerprint of what the jobs table renders for these
+// entries: per entry, its label fields, its kept link, its
+// finalised flag, its last-seen status and queue position, its
+// unreachable flag, and its ready bundle's grades, critique and
+// receipt. Draft text typed in a row is excluded: the input
+// handler paints those changes in place.
 let lastJobsFingerprint = null;
+function jobsRenderFingerprint(survivors) {
+  // The highlighted job (2.9.4) is part of what the table renders:
+  // without it here, a refusal that changed nothing else would
+  // hit the poll rebuild skip above and the highlight would
+  // never paint.
+  const hl = highlightedJobKey || '';
+  return hl + '§' + survivors.map((entry) => {
+    const key = jobKey(entry.pkg, entry.retrieval_code);
+    const st = jobStates.get(key);
+    const b = readyBundles.get(key);
+    return [
+      key, entry.course || '', entry.asg || '',
+      entry.youtube_link || '', entry.finalised ? '1' : '0',
+      st ? st.status : '', st && st.queue_ahead != null ? st.queue_ahead : '',
+      (statusFailures.get(key) || 0) >= 3 ? 'unreachable' : '',
+      b ? [b.completeness, b.accuracy, b.critique || '', b.receipt || ''].join('/') : '',
+    ].join('|');
+  }).join('\n');
+}
 
 // The jobs list refreshes itself every 5 seconds while the page is
 // open, so a waiting student sees the queue move and the grade arrive
 // without reloading — no notification is needed. A poll is skipped
 // while the tab is hidden or while a ZIP verification or download
-// is running (zipBusyCount). Since 2.7.0 there is no review panel to
+// is running (zipBusy). Since 2.7.0 there is no review panel to
 // protect, and a poll whose fetched states match the rendered
 // states skips the rebuild entirely (see jobsRenderFingerprint).
 // Focus inside the list no longer skips a poll (2.6.6): a clicked
@@ -2625,14 +2393,10 @@ let lastJobsFingerprint = null;
 // safe for a focused student instead: the swap is synchronous, and
 // renderJobsOnce restores the focus to the same control in the
 // rebuilt row, with the grades panel kept as it was.
-// A count, not a boolean (2.9.14): two rows can build their
-// ZIPs at once, and each build holds one count from its start
-// to its finally, so the first build to finish cannot unpause
-// the poll while the other's element is still on the page.
-let zipBusyCount = 0;
+let zipBusy = false;
 async function refreshJobs() {
   if (document.hidden) return;
-  if (zipBusyCount > 0) return;
+  if (zipBusy) return;
   try { await renderJobs(); } catch { /* the next tick retries */ }
 }
 if (chromeOk) setInterval(refreshJobs, 5000);
@@ -2645,31 +2409,11 @@ if (chromeOk) setInterval(refreshJobs, 5000);
 // separated block, line breaks preserved. A failed load leaves
 // the section hidden and states the failure in its status line,
 // so a student is never shown the wrong homework in its place.
-// Latest-version adoption (2.9.11, Worker 2.13.0): the response
-// names the newest open package version and its content hash.
-// When they differ from the link's, the page adopts them as its
-// configuration (cfg.pkg / cfg.ph) and re-renders the
-// configuration line, so the display, the chain binding, the
-// submission payload and the stored job entry all name the
-// latest version. Adoption happens only on a successful load:
-// a failed load throws before this point and leaves cfg as the
-// link named it, and setup mode returns above without fetching
-// at all, so neither path adopts.
 async function loadHomework() {
   if (!cfg.worker || !cfg.pkg || !cfg.ph || cfg.setup) return;
   $('homeworkStatus').textContent = 'Loading the homework questions…';
   try {
-    const result = await fetchHomework(cfg.worker, cfg.pkg, cfg.ph);
-    const homework = result.homework;
-    if (result.pkg && (result.pkg !== cfg.pkg || result.content_sha256 !== cfg.ph)) {
-      cfg.pkg = result.pkg;
-      if (result.content_sha256) cfg.ph = result.content_sha256;
-      renderConfig();
-      // The jobs table renders against cfg.pkg (the ZIP guard,
-      // and the render fingerprint since 2.9.13): re-render it
-      // under the adopted version at once, not at the next poll.
-      renderJobs();
-    }
+    const homework = await fetchHomework(cfg.worker, cfg.pkg, cfg.ph);
     const box = $('homeworkBox');
     box.textContent = '';
     for (const block of homework.split(/\n\s*\n/)) {
@@ -2692,20 +2436,13 @@ if (chromeOk) loadHomework();
 
 // The chain's difficulty (2.9.0): read the Worker's served
 // per-chunk value once at load. A failed read leaves the
-// calibrated fallback, which is the Worker's own constant, and
-// a chain built later takes the served value. A chain already
-// building when the served value arrives at a DIFFERENT
-// difficulty restarts at it (2.9.13): links solved at the
-// fallback difficulty would be rejected at Send, so the chain
-// is rebuilt from the chunks in hand at the served value.
+// calibrated fallback, which is the Worker's own constant; a
+// chain already building keeps the difficulty it started at,
+// and a chain built later takes the served value.
 if (chromeOk && cfg.worker) {
   fetchWorkerInfo(cfg.worker).then((info) => {
     if (info && info.pow && Number.isInteger(info.pow.chain_difficulty_bits)) {
-      const bits = info.pow.chain_difficulty_bits;
-      if (bits !== chainBits) {
-        chainBits = bits;
-        if (chainState) startChain(null);
-      }
+      chainBits = info.pow.chain_difficulty_bits;
     }
   }).catch(() => {});
 }

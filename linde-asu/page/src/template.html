@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Linde Air Separation Unit: Process, Model and Economics</title>
+<title>Linde Air Separation Unit — Process, Model and Economics</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: Georgia, "Times New Roman", serif; font-size: 16px; line-height: 1.5; color: #111; background: #fff; margin: 0; }
@@ -101,12 +101,13 @@
   <progress id="boot-progress" max="100" value="15"></progress>
   <section id="landing">
     <h2 id="landing-introduction">Introduction</h2>
-    <p>An air separation unit (ASU) separates air into oxygen, nitrogen and crude argon by cryogenic distillation below −170 °C in coupled columns. Industrial plants operate continuously to deliver oxygen and nitrogen at 99 mol % purity or above and crude argon at 90 mol %.</p>
+    <p>An air separation unit separates air into oxygen, nitrogen and crude argon by cryogenic distillation, cooling the air to below −170 degrees Celsius for distillation in coupled columns. The engineering problem the plant solves is delivering that separation at industrial scale and at product purities of 99 mol percent and above for oxygen and nitrogen, and 90 mol percent for crude argon, continuously.</p>
     <p>Air separation is the standard route to oxygen and nitrogen at large scale and high purity, and the plant repays study because its design is decided by a small number of quantities that a balance model can compute. The products are gases that are expensive to transport relative to their value, so a plant is sized to its market. Electricity is the largest single operating cost, because the air must be compressed and refrigerated by machinery the plant itself drives. Capital cost rises more slowly than capacity, so the capital cost per tonne of product falls as the plant grows. The Economics panel gives both quantities in full; the outline here is the motivation for the calculation that follows.</p>
     <p>One hazard governs the design before any other. Oxygen enrichment makes materials that burn slowly, or not at all, in ordinary air burn readily, and a leak or a product stream can create an oxygen-rich atmosphere around equipment that was never intended for it. That single fact decides the materials of construction, the cleaning standard for every part that touches oxygen, and much of the layout. The Safety panel treats the hazard in full, with the codes that govern it; it is stated here because a reader who knows it reads the equipment choices of the Process panel differently.</p>
     <p>The whole process has five steps. Air is compressed and cooled back toward ordinary temperature against cooling water. Water and carbon dioxide are removed, because both would freeze solid in the cold section. The purified air is cooled far below ordinary temperature in one large heat exchanger, against the cold products leaving the plant, and a part of it is expanded in a turbine to manufacture the refrigeration the process needs. The cold air is distilled in two coupled columns, with a third, smaller column recovering crude argon. The gaseous products leave through the same large heat exchanger, giving up their cold to the incoming air on the way out; the liquid products leave cold, without passing through the main heat exchanger.</p>
-    <p>On the design basis of 1000 kmol/h of feed air, the App model gives a contained oxygen production rate (pure O<sub>2</sub> in the oxygen product) of 151.8 t/d, a total power of 1582 kW, a specific power of 250.2 kWh/t of contained O<sub>2</sub>, and a unit cost of 61.8 USD/t (2018 USD). Because the model fixes compressor power by feed flow rate alone (independent of recovery), raising oxygen recovery from 0.943 to 0.97 increases contained oxygen production to 156.1 t/d and lowers specific power to 243.3 kWh/t. <a href="#app" data-tab-link="app">Open the App panel</a> to test this change, or continue to the <a href="#process">Process panel</a> for the unit-by-unit flowsheet.</p>
-      </section>
+    <p>A first look at the calculation needs nothing beyond this introduction. On the design basis of this page, a feed flow rate of 1000 kmol/h, where kmol/h denotes kilomoles per hour, the model of the App panel gives a contained oxygen production rate (the rate of the oxygen component alone within the oxygen product) of 151.8 t/d, where t/d denotes tonnes per day, a total power of 1582 kW, where kW denotes kilowatts, a specific power of 250.2 kWh/t, where kWh/t denotes kilowatt-hours per tonne of contained oxygen, and a unit cost of 61.8 USD/t in 2018 United States dollars. Open the App panel and change one input: the oxygen recovery, the fraction of the feed oxygen that leaves in the oxygen product, from 0.943 to 0.97. The contained oxygen rate rises to 156.1 t/d and the specific power falls to 243.3 kWh/t, because in the model the same compressor power is divided by a larger product rate (the model holds compressor power independent of the recovery; the Theory panel states that limit). <a href="#app" data-tab-link="app">Open the App panel</a>.</p>
+    <p>The tab bar is an index, not the reading order: any panel can be opened directly, and the reading sequence of the page is the one the transitions state. The Process panel follows this introduction. The landing has stated what the plant is, why it matters, what it costs in outline and what its governing hazard is; the Process panel then shows the arrangement unit by unit on the sheet, the Theory panel derives the balances and relations the model computes, and the App panel, when it is reached in depth, is read as a calculation the reader can already interpret.</p>
+  </section>
 </div>
 <div class="wrap">
   <nav class="tabs" id="tabnav">
@@ -124,8 +125,8 @@
       <div class="tocside"><div class="toc"><strong>Contents</strong>@@TOC_PROCESS@@</div></div>
       <div class="tocbody">
         <h2 id="process-pfd">Process flow diagram</h2>
-        <p>Fig. P0 maps the full unit; the sections below follow the air path in diagram order from filtration to battery-limit products.</p>
-        <p>Linde nitrogen–oxygen air separation unit with crude argon recovery, drawn under specification PFD-SPEC-001 with symbols from the traced symbol library. Stream values on the drawing are rounded sample values on a basis of 1000&#8239;kmol/h of feed air (kilomoles per hour); displayed component balances close to within 0.15&#8239;kmol/h on every unit (rounding of streams 19 and 29 accounts for the residual). Hovering over a stream line on the diagram (on a touch screen, tapping it) shows that stream's flow rate, temperature, pressure, phase and composition; the same applies to the sheet at the front of the Theory panel and to the cropped diagrams in the sections below.</p>
+        <p>The task of this panel is to show how the plant is arranged: read the sheet below as the map of the whole unit, then follow the sections in diagram order, one per unit, from the air filter to the products at the battery limits.</p>
+        <p>Linde nitrogen–oxygen air separation unit with crude argon recovery, drawn under specification PFD-SPEC-001 with symbols from the traced symbol library. Stream values on the drawing are sample values on a basis of 1000 kmol/h of feed air, where kmol/h denotes kilomoles per hour; the balances of the displayed values close on every unit. Hovering over a stream line on the diagram (on a touch screen, tapping it) shows that stream's flow rate, temperature, pressure, phase and composition; the same applies to the sheet at the front of the Theory panel and to the cropped diagrams in the sections below.</p>
         <figure class="sheetwide sheetfig0"><div class="sheetbox">@@PFD_SVG@@</div>
         <figcaption>Fig. P0 | The full sheet: compression, purification and cooling prepare the air, the coupled columns at the centre separate it, and the returning products give up their cold in the main heat exchanger. A legend on the sheet, below the equipment summary, lists every numbered stream by its phase, and the Stream phases section below groups them. Full sheet (Revision 10, the sheet drawn above): <a href="linde-asu-pfd-v10.pdf">PDF at A3 size</a> · <a href="linde-asu-pfd-v10.png">PNG image</a> · <a href="linde-asu-pfd-v10.svg">SVG file</a>.</figcaption></figure>
         @@PROCESS_HTML@@
@@ -147,14 +148,14 @@
         @@INPUT_FIELDS@@
         <button id="run-btn" disabled>Run calculation</button>
         <p class="note" id="stale-note" style="display:none">Inputs have changed since the displayed run; the calculation re-runs automatically when the Python runtime is ready.</p>
-        <p class="note">Input ranges: recoveries are fractions between 0 and 1; purities are between 50 and 100 mol %; the isothermal efficiency must lie in (0, 1] and the electricity price cannot be negative; the discharge pressure must exceed the suction pressure of 101 kPa. Definitions of every input are in the Theory section.</p>
+        <p class="note">Input ranges: recoveries are fractions between 0 and 1; purities are between 50 and 100 mol percent; the discharge pressure must exceed the suction pressure of 101 kPa. Definitions of every input are in the Theory section.</p>
         <p class="err" id="app-error" style="display:none"></p>
       </div>
       <div class="main">
         <h2 id="app-task">Task</h2>
         <p>The guided first look of the Introduction used only the design basis and one input, the oxygen recovery. This panel is the second pass over the same model, in depth: every input range, the capacity sweep, and the feasibility interpretation are here, and the Theory panel has supplied the balances and relations that the results are read with.</p>
         <p>Size and cost a cryogenic air separation unit for a stated oxygen duty. Set the feed flow rate, the recoveries and purities of the three products, the compressor discharge pressure and efficiency, and the electricity price; the model returns the product rates, the power, the specific power against the reported commercial range of 200 to 260 kWh per tonne of oxygen, the minimum work and second-law efficiency for the product slate, and the unit cost in 2018 United States dollars with all cost allocated to the oxygen product. Two questions organise the exploration: how far the actual specific power stands above the minimum work of separation, and how the unit cost falls with capacity while the specific power does not.</p>
-        <p>Definitions of contained oxygen, specific power, minimum work and second-law efficiency are given in the Theory panel.</p>
+        <p>Contained oxygen is the rate of the oxygen component alone within the oxygen product. Specific power is the total power divided by the contained oxygen production rate. The minimum work of separation is the least work input that can produce the specified products from the feed at the ambient temperature, and the second-law efficiency is that minimum work divided by the total power.</p>
         <h2 id="app-results">Results of the displayed run</h2>
         <p class="note" id="run-label">Precomputed run, computed when this page was built (default inputs).</p>
         <div class="cards" id="metric-cards"></div>
@@ -166,7 +167,8 @@
         <h3 id="app-sweep-chart">Unit cost against capacity</h3>
         <p class="note">Read the chart as the capital scaling of the Theory section: the specific power is constant along the curve, and the decline of the unit cost is the dilution of the scaled capital cost. Below a contained oxygen capacity of approximately 500 t/d, pressure swing adsorption (a cyclic adsorption separation, treated in the Economics panel) is the competing technology.</p>
         <div class="chart" id="chart-sweep"></div>
-              </div>
+        <p>The Economics panel follows. The App has shown what the balances, power and cost become when the inputs move; the Economics panel states the production scale, energy consumption and cost of the unit in full, with the basis year and capacity basis of each figure.</p>
+      </div>
     </div>
   </section>
 
@@ -189,9 +191,9 @@
       <div class="tocside"><div class="toc"><strong>Contents</strong>@@TOC_CODE@@</div></div>
       <div class="tocbody">
         <h2 id="code-listings">Listings</h2>
-        <h3 id="code-model">Listing 1: asu_model.py (calculation module)</h3>
+        <h3 id="code-model">Listing 1 — asu_model.py (calculation module)</h3>
         <pre class="hl">@@MODEL_LISTING@@</pre>
-        <h3 id="code-walkthrough-source">Listing 2: walkthrough.py (breakdown cells)</h3>
+        <h3 id="code-walkthrough-source">Listing 2 — walkthrough.py (breakdown cells)</h3>
         <pre class="hl">@@WALKTHROUGH_LISTING@@</pre>
         <h2 id="code-walkthrough">Walkthrough</h2>
         <p>The walkthrough results in this panel were computed when this page was built, from the listings in this panel. The editable notebook version is linked under Editable notebook.</p>
@@ -200,7 +202,8 @@
         <p>The MoLab notebook is editable; run all cells once after opening. The pre-run read-only walkthrough is the panel in this tab.</p>
         <p>MoLab link: <a href="@@MOLAB_URL@@">Open the editable notebook on MoLab</a></p>
         <p>Notebook file: <a href="walkthrough_molab.py">walkthrough_molab.py</a> (download; served with this page).</p>
-              </div>
+        <p>The References panel follows. The Code panel has shown how every number on the page is computed; the References panel lists the published source behind each cited fact, relation and datum, so that any claim of the earlier panels can be checked at its source.</p>
+      </div>
     </div>
   </section>
 
@@ -230,7 +233,7 @@
       "Temperature: " + d.temp + " &#176;C<br>" +
       "Pressure: " + d.pressure + " kPa<br>" +
       "Phase: " + d.phase + "<br>" +
-      "Composition: N<sub>2</sub> " + d.n2 + " mol %, O<sub>2</sub> " + d.o2 + " mol %, Ar " + d.ar + " mol %";
+      "Composition: N2 " + d.n2 + " mol %, O2 " + d.o2 + " mol %, Ar " + d.ar + " mol %";
     if (d.vapfrac) html += "<br>Vapour mole fraction: " + d.vapfrac;
     tip.innerHTML = html;
     tip.style.display = "block";

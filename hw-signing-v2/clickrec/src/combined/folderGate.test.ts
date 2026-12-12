@@ -8,8 +8,9 @@ import {
 
 /**
  * The gate is assessed once, in App.startRecording, on the single path
- * every recording start shares, so every refusal below applies to
- * every recording.
+ * both recording modes share (Clip-per-Click and Continuous alike —
+ * the clicker trigger calls the same function), so every refusal
+ * below applies to both modes.
  */
 const ready: FolderGateInput = {
   fsAccessSupported: true,

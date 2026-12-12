@@ -147,29 +147,6 @@ export async function cachePutChunk(audioSha256, index, item) {
   });
 }
 
-// Replace a record's chunk list outright (2.9.13): the
-// mid-window resume trim (trimChunksFromWindow in cachekey.js)
-// drops the interrupted window's chunks from the record, so the
-// stored list is the trimmed prefix the resume continues from.
-// The stored chain is truncated to the same prefix — its nonces
-// are aligned by chunk index, and a nonce past the trim names a
-// chunk that no longer stands.
-export async function cacheReplaceChunks(audioSha256, cachedChunks) {
-  await withStore('readwrite', async (store) => {
-    const record = await requestToPromise(store.get(audioSha256));
-    if (!record) return;
-    record.chunks = [...(cachedChunks || [])];
-    if (record.pow_chain && Array.isArray(record.pow_chain.nonces) &&
-        record.pow_chain.nonces.length > record.chunks.length) {
-      record.pow_chain = {
-        ...record.pow_chain,
-        nonces: record.pow_chain.nonces.slice(0, record.chunks.length),
-      };
-    }
-    store.put(record);
-  });
-}
-
 // Record that the first n transcription windows are done, so an
 // interrupted run resumes at window n instead of starting over. A
 // window that produced no chunk still counts as done.

@@ -42,12 +42,12 @@ PFD_SVG = next((p for p in PFD_SVG_CANDIDATES if os.path.exists(p)), PFD_SVG_CAN
 DESIGN_MD = os.path.join(EXAMPLES_DIR, "DESIGN.md")
 KATEX_DIR = os.path.join(HERE, ".buildtools", "katex_pkg", "dist")
 PLOTLY_JS = os.path.join(HERE, ".buildtools", "plotly.min.js")
-VERSION = 13
+VERSION = 12
 OUT = os.path.join(HERE, "dist", f"crude-distillation-unit-v{VERSION}.html")
 MOLAB_LINK = ("https://molab.marimo.io/github/chetools/muse/blob/gh-pages/"
               "crude-distillation-unit/walkthrough_molab.py")
 WASM_LINK = "crude-distillation-unit-walkthrough.html"
-NOTEBOOK_FILE = "walkthrough_molab.py"
+NOTEBOOK_FILE = "crude-distillation-unit/walkthrough_molab.py"
 
 EQUIPMENT = [
     ("P-301", "Crude feed pump"), ("E-301", "Preheater 1"), ("E-302", "Preheater 2"),
@@ -58,7 +58,6 @@ EQUIPMENT = [
     ("T-304", "Light gas oil stripper"), ("P-303", "Pumparound pump"),
     ("E-306", "Pumparound cooler"), ("E-307", "Residue cooler"), ("P-304", "Residue pump"),
     ("E-308", "Heavy naphtha cooler"), ("P-305", "Heavy naphtha pump"),
-    ("P-308", "Reflux pump"),
     ("E-309", "Kerosene cooler"), ("P-306", "Kerosene pump"),
     ("E-310", "Light gas oil cooler"), ("P-307", "Light gas oil pump"),
 ]
@@ -73,7 +72,6 @@ EQUIP_SECTION = {
     "F-301": "process-fired-furnace", "T-301": "process-atmospheric-column",
     "E-305": "process-overhead-system-and-corrosion-control",
     "V-302": "process-overhead-system-and-corrosion-control",
-    "P-308": "process-overhead-system-and-corrosion-control",
     "T-302": "process-side-strippers", "T-303": "process-side-strippers",
     "T-304": "process-side-strippers",
     "P-303": "process-pumparound", "E-306": "process-pumparound",
@@ -332,7 +330,7 @@ def main():
     trows = "".join(
         f"<tr><td>{r['name']}</td><td>{r['yield_pct']:.2f}</td><td>{r['flow_kg_h']:,.1f}</td></tr>"
         for r in default["rows"])
-    prestart_table = ("<table><tr><th>Product</th><th>Yield (wt%)</th>"
+    prestart_table = ("<table><tr><th>Product</th><th>Yield (mass per cent)</th>"
                       f"<th>Flow rate (kg/h)</th></tr>{trows}</table>")
     pfd_svg = open(PFD_SVG, encoding="utf-8").read()
     print(f"[build] PFD sheet embedded: {PFD_SVG}")
@@ -364,14 +362,14 @@ def main():
     SUBDIAGRAMS = [
         ("process-preheat-train", "30 400 1450 330",
          "Sub-process flow diagram: crude feed, preheat train, desalter "
-         "and fired furnace: the feed section of the full sheet in the "
+         "and fired furnace — the feed section of the full sheet in the "
          "Process panel, from the battery-limit feed through the desalted "
          "crude pump and the second preheat stage to the furnace, whose "
          "outlet stream 12 continues to the atmospheric column in "
          "Fig. P2."),
         ("process-atmospheric-column", "850 30 1620 700",
          "Sub-process flow diagram: second-stage preheat, fired furnace, "
-         "atmospheric column and overhead condensing: the column section "
+         "atmospheric column and overhead condensing — the column section "
          "of the full sheet in the Process panel, entered at the left "
          "boundary by the desalted crude from the desalter section of "
          "Fig. P1; the pumparound return stream 34 "
@@ -384,7 +382,7 @@ def main():
          "overhead product streams 17 and 16 leave at the right boundary "
          "to their product terminals."),
         ("process-side-strippers", "1500 260 1060 560",
-         "Sub-process flow diagram: side strippers and product rundown: "
+         "Sub-process flow diagram: side strippers and product rundown — "
          "the side-draw section of the full sheet in the Process panel."),
     ]
     for _n, (_hid, _vb, _cap) in enumerate(SUBDIAGRAMS, 1):

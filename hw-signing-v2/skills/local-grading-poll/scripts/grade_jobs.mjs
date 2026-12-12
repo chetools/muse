@@ -76,23 +76,11 @@ async function call(method, path, body) {
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(30000),
     });
   } catch (e) {
     fail("Could not reach the grading worker: " + e.message);
   }
   const data = await res.json().catch(() => null);
-  if (res.ok && (data === null || typeof data !== "object")) {
-    // A 200 without a JSON object/array body is not a usable
-    // answer (an intermediary's empty or plain-text reply, say);
-    // treating it as a result would write a claim file of "null"
-    // or print "null" as the pending list.
-    fail(
-      "The grading worker answered HTTP " +
-        res.status +
-        " without a JSON body; the answer was discarded.",
-    );
-  }
   return { status: res.status, ok: res.ok, data };
 }
 
@@ -122,9 +110,7 @@ if (cmd === "list") {
   const jobId = rest[0];
   const outIdx = rest.indexOf("--out");
   const out = outIdx >= 0 ? rest[outIdx + 1] : null;
-  // A flag in the job_id position (claim --out <file>) is a usage
-  // error, not a job id to send to the worker.
-  if (!jobId || jobId.startsWith("--") || !out) fail(USAGE);
+  if (!jobId || !out) fail(USAGE);
   const r = await call("POST", "/grading/claim", { job_id: jobId });
   if (r.status === 409) {
     fail(
@@ -133,18 +119,6 @@ if (cmd === "list") {
     );
   }
   if (!r.ok) refuse("Claiming job " + jobId, r);
-  if (r.data.job_id !== jobId) {
-    // The claim answer must name the job that was requested;
-    // writing a claim file for a different job would bind later
-    // results to the wrong claim.
-    fail(
-      "The grading worker's claim answer names job " +
-        (r.data.job_id || "(none)") +
-        ", not the requested " +
-        jobId +
-        "; no claim file was written.",
-    );
-  }
   writeFileSync(out, JSON.stringify(r.data, null, 2) + "\n", "utf8");
   console.log(
     JSON.stringify({ job_id: jobId, claimed: true, claim_file: out }),
@@ -153,15 +127,7 @@ if (cmd === "list") {
   const [jobId, file] = rest;
   const claimIdx = rest.indexOf("--claim");
   const claimFile = claimIdx >= 0 ? rest[claimIdx + 1] : null;
-  if (
-    !jobId ||
-    jobId.startsWith("--") ||
-    !file ||
-    file.startsWith("--") ||
-    !claimFile
-  ) {
-    fail(USAGE);
-  }
+  if (!jobId || !file || !claimFile) fail(USAGE);
   let result;
   try {
     result = JSON.parse(readFileSync(file, "utf8"));
@@ -173,19 +139,6 @@ if (cmd === "list") {
     claim = JSON.parse(readFileSync(claimFile, "utf8"));
   } catch {
     fail("Cannot read or parse the claim file: " + claimFile);
-  }
-  if (claim && claim.job_id !== undefined && claim.job_id !== jobId) {
-    // The claim file belongs to a different job: its claimed_at
-    // binding must not be attached to this job's result.
-    fail(
-      "The claim file " +
-        claimFile +
-        " is for job " +
-        claim.job_id +
-        ", not " +
-        jobId +
-        "; the result was not posted.",
-    );
   }
   const postBody = { ...result, job_id: jobId };
   if (claim && typeof claim.claimed_at === "string") {
