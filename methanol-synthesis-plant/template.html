@@ -6,73 +6,163 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Methanol Synthesis and Purification Plant</title>
 <style>
-:root{--ink:#1b1b1b;--ink2:#5a5a5a;--rule:#d6d6d6;--paper:#fff;--tint:#f4f6f8;--accent:#0072B2;--err:#a4262c}
+:root{
+  --ink:#1b1b1b;--ink2:#555a60;--rule:#d4d8de;--paper:#ffffff;--tint:#f4f6f9;
+  --accent:#0072B2;--accent-soft:#e8f3fa;--err:#b42318;--err-bg:#fef3f2;
+  --ok:#067647;--ok-bg:#ecfdf3;--warn:#b54708;--warn-bg:#fffaeb;
+  --radius:6px;
+}
 *{box-sizing:border-box}
-body{background:var(--paper);color:var(--ink);font:16.5px/1.5 Georgia,"Times New Roman",serif;margin:0}
-h1,h2,h3,.sans{font-family:Arial,Helvetica,sans-serif}
-.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
-.hwrap{max-width:1100px;margin:0 auto;padding:0 16px}
-header{padding:28px 0 8px}
+body{background:var(--paper);color:var(--ink);font:16px/1.52 Georgia,"Times New Roman",serif;margin:0}
+h1,h2,h3,h4,.sans{font-family:Arial,Helvetica,sans-serif}
+.wrap,.hwrap{max-width:1180px;margin:0 auto;padding:0 16px}
+header{padding:24px 0 8px}
 h1{font-size:1.65rem;line-height:1.2;margin:0 0 8px}
-.subtitle{color:var(--ink2);margin:0 0 12px}
-#bootbar{height:8px;background:#e6e8ec;border-radius:4px;overflow:hidden;margin:8px 0}
-#bootbar>div{height:100%;width:0%;background:var(--accent)}
-#bootstatus{font-size:.92rem;color:var(--ink2)}
-nav.tabs{display:flex;gap:4px;border-bottom:2px solid var(--ink);margin:18px 0 0;flex-wrap:wrap;position:sticky;top:0;z-index:60;background:var(--paper);padding-top:6px}
-nav.tabs button{font-family:Arial,Helvetica,sans-serif;font-size:1rem;background:none;border:1px solid var(--rule);border-bottom:none;padding:8px 18px;cursor:pointer;border-radius:4px 4px 0 0}
-nav.tabs button[aria-selected="true"]{background:var(--ink);color:#fff}
+.subtitle{color:var(--ink2);margin:0 0 10px;max-width:960px}
+#bootbar{height:7px;background:#e6e8ec;border-radius:4px;overflow:hidden;margin:8px 0}
+#bootbar>div{height:100%;width:0%;background:var(--accent);transition:width .25s ease}
+#bootstatus{font:13.5px/1.3 Arial,Helvetica,sans-serif;color:var(--ink2);margin:4px 0 0}
+nav.tabs{display:flex;gap:4px;border-bottom:2px solid var(--ink);margin:16px 0 0;flex-wrap:wrap;position:sticky;top:0;z-index:60;background:var(--paper);padding-top:6px}
+nav.tabs button{font-family:Arial,Helvetica,sans-serif;font-size:.96rem;background:none;border:1px solid var(--rule);border-bottom:none;padding:8px 16px;cursor:pointer;border-radius:4px 4px 0 0;color:var(--ink)}
+nav.tabs button[aria-selected="true"]{background:var(--ink);color:#fff;font-weight:bold}
 .panel{display:none;padding:18px 0 40px}
 .panel.active{display:block}
-.diagram{border:1px solid var(--rule);padding:8px;overflow-x:auto}
+.diagram{border:1px solid var(--rule);padding:8px;overflow-x:auto;position:relative;background:#fff;border-radius:var(--radius)}
 .diagram svg{width:100%;height:auto;display:block}
-figcaption{font:14px/1.4 Arial,Helvetica,sans-serif;color:var(--ink2);margin:8px 0 20px}
-table{border-collapse:collapse;margin:12px 0;font-size:.95rem}
-th,td{border:1px solid var(--rule);padding:5px 9px;text-align:left;font-variant-numeric:tabular-nums}
-th{font-family:Arial,Helvetica,sans-serif;font-size:.88rem;background:var(--tint)}
+figcaption{font:13.5px/1.4 Arial,Helvetica,sans-serif;color:var(--ink2);margin:8px 0 20px}
+table{border-collapse:collapse;margin:12px 0;font-size:.92rem}
+th,td{border:1px solid var(--rule);padding:5px 8px;text-align:left;font-variant-numeric:tabular-nums}
+th{font-family:Arial,Helvetica,sans-serif;font-size:.84rem;background:var(--tint)}
 .grid{display:grid;grid-template-columns:300px 1fr;gap:28px}
-@media(max-width:800px){.grid{grid-template-columns:1fr}}
-label{display:block;font-family:Arial,Helvetica,sans-serif;font-size:.88rem;margin:10px 0 3px}
-input{width:100%;padding:6px 8px;font-size:1rem;border:1px solid var(--ink2);border-radius:4px}
-#btn-run{background:var(--accent);color:#fff;border:none;border-radius:4px;padding:10px 16px;font-size:1rem;cursor:pointer;width:100%;margin-top:14px;font-family:Arial,Helvetica,sans-serif}
-#btn-run:disabled{opacity:.5;cursor:wait}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+label{display:block;font-family:Arial,Helvetica,sans-serif;font-size:.86rem;margin:8px 0 3px}
+input[type="number"],select{width:100%;padding:6px 8px;font-size:.95rem;border:1px solid var(--ink2);border-radius:4px;background:#fff;color:var(--ink)}
+input[type="range"]{width:100%;accent-color:var(--accent);cursor:pointer}
+#btn-run,.btn-primary{background:var(--accent);color:#fff;border:none;border-radius:4px;padding:9px 15px;font-size:.94rem;cursor:pointer;font-family:Arial,Helvetica,sans-serif;font-weight:bold}
+#btn-run{width:100%;margin-top:14px}
+#btn-run:disabled,.btn-primary:disabled{opacity:.5;cursor:wait}
+.btn-secondary{background:#fff;color:var(--ink);border:1px solid var(--ink2);border-radius:4px;padding:7px 12px;font-size:.86rem;cursor:pointer;font-family:Arial,Helvetica,sans-serif}
+.btn-secondary:hover{background:var(--tint)}
+.btn-sm{padding:4px 9px;font-size:.8rem}
 #runbar{height:8px;background:#e6e8ec;border-radius:4px;overflow:hidden;margin:10px 0;display:none}
 #runbar>div{height:100%;width:40%;background:var(--accent)}
-#stale-note{color:#a05a00;display:none;margin-top:6px;font-size:.92rem}
-#run-error{color:var(--err);display:none;margin-top:8px}
-#boot-error{color:var(--err);display:none;margin-top:8px}
-.toc{font-family:Arial,Helvetica,sans-serif;font-size:.9rem}
-@media(min-width:801px){.toc{position:sticky;top:64px;max-height:calc(100vh - 74px);overflow:auto}}
+#stale-note{color:#a05a00;display:none;margin-top:6px;font-size:.9rem}
+#run-error,#boot-error{color:var(--err);display:none;margin-top:8px;font-family:Arial,Helvetica,sans-serif;font-size:.9rem}
+.toc{font-family:Arial,Helvetica,sans-serif;font-size:.88rem}
+@media(min-width:821px){.toc{position:sticky;top:64px;max-height:calc(100vh - 74px);overflow:auto}}
 .toc a{display:block;color:var(--ink);text-decoration:none;padding:3px 8px;border-left:3px solid transparent}
 .toc a.current{border-left-color:var(--accent);background:var(--tint)}
 .toc .toc-title{font-weight:bold;padding:3px 8px}
-.with-toc{display:grid;grid-template-columns:250px 1fr;gap:28px}
+.with-toc{display:grid;grid-template-columns:240px 1fr;gap:26px}
 .with-toc>div,.with-toc>nav,.grid>div{min-width:0}
-@media(max-width:800px){.with-toc{grid-template-columns:1fr}.toc{border:1px solid var(--rule);padding:8px}}
+@media(max-width:820px){.with-toc{grid-template-columns:1fr}.toc{border:1px solid var(--rule);padding:8px}}
 section,h2,h3{scroll-margin-top:64px}
 pre{background:var(--tint);border:1px solid var(--rule);padding:12px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:break-word;font-size:.82rem;line-height:1.45}
 .equip-table{width:100%}
-@media(max-width:800px){.diagram-main svg{min-width:720px}}
+@media(max-width:820px){.diagram-main svg{min-width:760px}}
 code{font-family:Consolas,"DejaVu Sans Mono",monospace}
-.subtabs{display:flex;gap:4px;margin-bottom:14px}
-.subtabs button{font-family:Arial,Helvetica,sans-serif;padding:7px 14px;border:1px solid var(--rule);background:none;cursor:pointer;border-radius:4px}
-.subtabs button[aria-selected="true"]{background:var(--ink);color:#fff}
+.subtabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+@media(max-width:540px){.subtabs{display:grid;grid-template-columns:1fr 1fr;gap:5px}.subtabs button{padding:6px 8px;font-size:.82rem;text-align:center}}
+.subtabs button{font-family:Arial,Helvetica,sans-serif;font-size:.9rem;padding:7px 14px;border:1px solid var(--rule);background:#fff;cursor:pointer;border-radius:4px;color:var(--ink)}
+.subtabs button[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:bold}
 .wt-output{background:#fff;border:1px solid var(--rule);padding:8px 12px;white-space:pre-wrap;font-family:Consolas,monospace;font-size:.85rem}
 .katex{font-size:1.04em}
 .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
 .theory p,.theory li{overflow-wrap:break-word}
 .theory a{overflow-wrap:anywhere}
 a{color:var(--accent)}
-.metric{font-size:1.15rem}
-footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);font-size:.9rem}
+.metric{font-size:1.08rem}
+footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);font-size:.88rem}
+
+/* Interactive PFD stream overlays & popover */
+.pfd-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:var(--accent-soft);border:1px solid #b9dbf0;border-radius:var(--radius);padding:8px 12px;margin:10px 0 10px;font:13.5px/1.35 Arial,Helvetica,sans-serif}
+.pfd-stream-hit{cursor:pointer;outline:none}
+.pfd-hit-area{fill:transparent;stroke:none}
+.pfd-hit-ring{fill:rgba(0,114,178,0.0);stroke:rgba(0,114,178,0.0);stroke-width:3;transition:all .15s ease}
+.pfd-stream-hit.is-dof .pfd-hit-ring{stroke:rgba(0,114,178,0.45);stroke-dasharray:4 3}
+.pfd-stream-hit:hover .pfd-hit-ring,.pfd-stream-hit:focus .pfd-hit-ring,.pfd-stream-hit.pinned .pfd-hit-ring{fill:rgba(0,114,178,0.16);stroke:#0072B2;stroke-width:3.5;stroke-dasharray:none}
+#stream-popover{position:fixed;z-index:200;display:none;width:330px;max-width:calc(100vw - 20px);background:#fff;border:1px solid var(--ink);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,0.18);padding:12px 14px;font:13px/1.4 Arial,Helvetica,sans-serif;color:var(--ink)}
+@media(max-width:680px){#stream-popover{left:10px!important;right:10px!important;top:auto!important;bottom:10px!important;width:auto;max-height:58vh;overflow-y:auto}}
+.sp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:1px solid var(--rule);padding-bottom:6px;margin-bottom:8px}
+.sp-title{font-weight:bold;font-size:.96rem}
+.sp-close{background:none;border:1px solid var(--rule);border-radius:4px;cursor:pointer;font-size:.85rem;padding:2px 7px;color:var(--ink2)}
+.badge{display:inline-block;padding:2px 7px;border-radius:99px;font:11.5px/1.2 Arial,Helvetica,sans-serif;font-weight:bold}
+.badge-dof{background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd}
+.badge-spec{background:#fef3c7;color:#92400e;border:1px solid #fde68a}
+.badge-calc{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
+.badge-green{background:var(--ok-bg);color:var(--ok);border:1px solid #abefc6}
+.badge-amber{background:var(--warn-bg);color:var(--warn);border:1px solid #fedf89}
+.badge-red{background:var(--err-bg);color:var(--err);border:1px solid #fecdca}
+.sp-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.sp-kv{background:var(--tint);padding:5px 7px;border-radius:4px}
+.sp-k{font-size:.74rem;color:var(--ink2);text-transform:uppercase}
+.sp-v{font-weight:bold;font-size:.9rem;font-variant-numeric:tabular-nums}
+.comp-pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.comp-pill{background:#f8fafc;border:1px solid var(--rule);border-radius:4px;padding:2px 6px;font-size:.78rem;font-variant-numeric:tabular-nums}
+
+/* Explorer KPI & Safety Strip */
+.kpi-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:10px 0 12px}
+@media(max-width:980px){.kpi-strip{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:540px){.kpi-strip{grid-template-columns:repeat(2,1fr)}}
+.kpi-card{background:var(--tint);border:1px solid var(--rule);border-radius:var(--radius);padding:8px 10px;font-family:Arial,Helvetica,sans-serif}
+.kpi-label{font-size:.74rem;color:var(--ink2);display:flex;justify-content:space-between;align-items:center}
+.kpi-val{font-size:1.08rem;font-weight:bold;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi-delta{font-size:.76rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.delta-pos{color:var(--ok)}.delta-neg{color:var(--err)}
+.safety-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;padding:8px 10px;border:1px solid var(--rule);border-radius:var(--radius);background:#fff;font-family:Arial,Helvetica,sans-serif;font-size:.82rem}
+.safety-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:99px;font-weight:bold;cursor:help}
+.alarm-box{display:none;background:var(--err-bg);border:1px solid #fecdca;color:var(--err);border-radius:var(--radius);padding:8px 12px;margin:0 0 12px;font:13px/1.4 Arial,Helvetica,sans-serif}
+.alarm-box.amber{background:var(--warn-bg);border-color:#fedf89;color:var(--warn)}
+.alarm-box ul{margin:4px 0 0 18px;padding:0}
+
+/* Preset cards & DOF sliders */
+.preset-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 16px}
+@media(max-width:960px){.preset-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.preset-grid{grid-template-columns:1fr}}
+.preset-card{border:1px solid var(--rule);border-radius:var(--radius);padding:10px 12px;background:#fff;cursor:pointer;transition:border-color .15s,box-shadow .15s;font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;justify-content:space-between}
+.preset-card:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(0,114,178,.12)}
+.preset-card.active{border:2px solid var(--accent);background:var(--accent-soft)}
+.preset-title{font-weight:bold;font-size:.9rem;margin:4px 0}
+.preset-sum{font-size:.8rem;color:var(--ink2);line-height:1.35}
+.preset-rat{font-size:.78rem;color:var(--ink);margin-top:6px;padding-top:6px;border-top:1px dashed var(--rule)}
+.mode-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--tint);border:1px solid var(--rule);border-radius:var(--radius);margin:10px 0 14px;font-family:Arial,Helvetica,sans-serif;font-size:.86rem}
+.spec-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);width:100%}
+.spec-item{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--rule);padding:5px 8px;border-radius:4px}
+.spec-item input[type="number"]{width:84px;padding:3px 6px;font-size:.84rem}
+.dof-groups{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:960px){.dof-groups{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.dof-groups{grid-template-columns:1fr}}
+.dof-group{border:1px solid var(--rule);border-radius:var(--radius);padding:10px 12px;background:#fff}
+.dof-group h4{margin:0 0 8px;font-size:.88rem;color:var(--accent);border-bottom:1px solid var(--rule);padding-bottom:4px}
+.dof-ctrl{margin-bottom:11px;padding:6px 8px;border-radius:4px;border:1px solid transparent;transition:background .2s}
+.dof-ctrl.highlight{background:#fff8db;border-color:#f59e0b}
+.dof-ctrl.locked{background:#f8fafc;opacity:.82}
+.dof-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-family:Arial,Helvetica,sans-serif;font-size:.82rem}
+.dof-inputs{display:grid;grid-template-columns:1fr 86px;gap:8px;align-items:center;margin-top:4px}
+.dof-inputs input[type="number"]{padding:4px 6px;font-size:.84rem}
+.dof-bounds{display:flex;justify-content:space-between;font-family:Arial,Helvetica,sans-serif;font-size:.72rem;color:var(--ink2);margin-top:2px}
+.tip{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#e2e8f0;color:#334155;font:11px/1 Arial,Helvetica,sans-serif;font-weight:bold;cursor:help;margin-left:4px}
+
+/* What-If Table & Sensitivity Controls */
+.chip-bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{border:1px solid var(--rule);background:#fff;border-radius:99px;padding:4px 10px;font:12px/1.2 Arial,Helvetica,sans-serif;cursor:pointer;color:var(--ink)}
+.chip.selected{background:var(--accent);color:#fff;border-color:var(--accent)}
+.table-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:var(--radius)}
+.table-wrap table{margin:0;width:100%;font-size:.84rem}
+.sweep-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--tint);border:1px solid var(--rule);border-radius:var(--radius);padding:12px;margin:10px 0;font-family:Arial,Helvetica,sans-serif}
+.sweep-controls>div{flex:1 1 190px;min-width:170px}
+.cam-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0;font-family:Arial,Helvetica,sans-serif;font-size:.82rem}
+.plot-box{width:100%;height:460px;border:1px solid var(--rule);border-radius:var(--radius);background:#fff}
+@media(max-width:640px){.plot-box{height:360px}}
 </style>
 @@KATEX_CSS@@
 </head>
 <body>
 <div class="hwrap"><header>
 <h1>Methanol synthesis and purification plant</h1>
-<p class="subtitle">The process flow diagram with a live synthesis loop and purification balance model. Syngas from combined steam and autothermal reforming of natural gas is converted over a copper/zinc oxide/alumina catalyst, and the crude methanol is purified in a two-column train.</p>
+<p class="subtitle">Interactive process flow diagram and coupled 46-stream WebAssembly explorer. Hover or tap any stream on the diagram to inspect live properties, adjust degrees of freedom across curated presets or expert what-if tables, and explore 1D, contour, and 3D sensitivity surfaces.</p>
 <div id="bootbar"><div></div></div>
-<p id="bootstatus">Python runtime: loading.</p>
+<p id="bootstatus">Python runtime: loading (precomputed explorer ready for instant interaction).</p>
 <p id="boot-error"></p>
 </header></div>
 <div class="wrap">
@@ -87,8 +177,122 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 </nav>
 
 <div class="panel" id="panel-app">
+<div class="subtabs" role="tablist" aria-label="Explorer sections">
+  <button id="exptab-controls" aria-selected="true" data-exp="controls">1. Presets &amp; DOF Controls</button>
+  <button id="exptab-whatif" aria-selected="false" data-exp="whatif">2. What-If Table &amp; Export</button>
+  <button id="exptab-plots" aria-selected="false" data-exp="plots">3. Sensitivity Plots (1D &rarr; Contour &rarr; 3D)</button>
+  <button id="exptab-legacy" aria-selected="false" data-exp="legacy">4. Simple Loop Balance</button>
+</div>
+
+<!-- Persistent Live KPI + Safety Strip for Coupled Explorer -->
+<div id="exp-live-header">
+  <div class="kpi-strip" id="exp-kpi-strip"></div>
+  <div class="safety-bar" id="exp-safety-bar"></div>
+  <div class="alarm-box" id="exp-alarm-box"></div>
+</div>
+
+<!-- SUB-TAB 1: Presets & DOF Controls -->
+<div id="exp-panel-controls">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <h2 id="app-explorer" style="margin:4px 0">Curated operating scenarios</h2>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span id="exp-solve-badge" class="badge badge-calc">Precomputed base</span>
+      <button class="btn-secondary btn-sm" id="btn-reset-base">Reset to Base Case</button>
+      <button class="btn-secondary btn-sm" id="btn-jump-pfd">Inspect on the diagram &rarr;</button>
+    </div>
+  </div>
+  <div class="preset-grid" id="exp-preset-grid"></div>
+
+  <div class="mode-bar">
+    <div>
+      <strong>Operating Mode (N<sub>DOF</sub> = 8):</strong>
+      <label style="display:inline;margin:0 10px 0 8px"><input type="radio" name="exp-mode" value="forward" checked style="width:auto"> Forward (manipulate all 8 DOFs)</label>
+      <label style="display:inline;margin:0 4px"><input type="radio" name="exp-mode" value="design_spec" style="width:auto"> Design-Spec (hold targets, lock paired DOF)</label>
+      <span class="tip" title="Process Degrees of Freedom stays fixed at 8. Enabling a Design-Spec target (e.g., hold Grade AA purity at 99.85 wt%) locks its paired manipulated variable (T-402 reflux ratio) and solves it automatically in Python.">?</span>
+    </div>
+    <div id="exp-spec-controls" class="spec-row" style="display:none"></div>
+  </div>
+
+  <div class="dof-groups" id="exp-dof-groups"></div>
+</div>
+
+<!-- SUB-TAB 2: Expert What-If Stream Table & Export -->
+<div id="exp-panel-whatif" style="display:none">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+    <h2 style="margin:4px 0">Expert What-If Stream Dashboard</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn-secondary btn-sm" id="btn-pin-snap">Pin Current as Comparison</button>
+      <button class="btn-primary btn-sm" id="btn-exp-csv">Export CSV (.csv)</button>
+      <button class="btn-primary btn-sm" id="btn-exp-xls">Export Excel (.xls)</button>
+    </div>
+  </div>
+  <p class="sans" style="font-size:.86rem;color:var(--ink2);margin:0 0 8px">Select any subset of the 46 process streams to compare live properties against the Base Case (or a pinned snapshot). All values and export files are generated in Python.</p>
+  <div class="chip-bar" id="whatif-presets">
+    <button class="chip selected" data-sgroup="key">Key Anchor Streams (10)</button>
+    <button class="chip" data-sgroup="A">Section A: Reforming (1&ndash;15)</button>
+    <button class="chip" data-sgroup="B">Section B: Synthesis Loop (16&ndash;28)</button>
+    <button class="chip" data-sgroup="C">Section C: Purification (29&ndash;46)</button>
+    <button class="chip" data-sgroup="all">All 46 Streams</button>
+  </div>
+  <div class="chip-bar" id="whatif-stream-pills" style="max-height:96px;overflow-y:auto;padding:4px 0"></div>
+  <div class="table-wrap" id="whatif-table-wrap"></div>
+</div>
+
+<!-- SUB-TAB 3: Progressive Sensitivity Plots (1D -> Contour -> 3D) -->
+<div id="exp-panel-plots" style="display:none">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+    <h2 style="margin:4px 0">Progressive Sensitivity Explorer</h2>
+    <div class="subtabs" style="margin:0">
+      <button id="plottab-1d" aria-selected="true" data-pmode="1d">1D Curve (Start Here)</button>
+      <button id="plottab-2d" aria-selected="false" data-pmode="2d">2D Contour (Zero Occlusion)</button>
+      <button id="plottab-3d" aria-selected="false" data-pmode="3d">3D Surface (Expert)</button>
+    </div>
+  </div>
+  <div class="sweep-controls" id="sweep-controls">
+    <div>
+      <label for="sw-px">X-axis DOF parameter</label>
+      <select id="sw-px"></select>
+    </div>
+    <div id="sw-py-wrap" style="display:none">
+      <label for="sw-py">Y-axis DOF parameter</label>
+      <select id="sw-py"></select>
+    </div>
+    <div>
+      <label for="sw-metric">Primary Z / Y output metric</label>
+      <select id="sw-metric">
+        <option value="ebitda_musd_yr">EBITDA (M USD/yr)</option>
+        <option value="nacf_musd_yr">Net Annual Cash Flow (M USD/yr)</option>
+        <option value="refined_meoh_kg_h">Refined Methanol (kg/h)</option>
+        <option value="meoh_purity_wt_pct">Methanol Purity (wt%)</option>
+        <option value="total_comp_kw">Total Compressor Power (kW)</option>
+        <option value="q_reb_t402_kw">T-402 Reboiler Duty (kW)</option>
+        <option value="max_safety_index">Max Safety Index (S_max)</option>
+      </select>
+    </div>
+    <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:6px">
+      <div style="display:flex;gap:6px">
+        <button class="btn-primary btn-sm" id="btn-run-sweep" style="flex:1">Run Python Sweep</button>
+        <button class="btn-secondary btn-sm" id="btn-sweep-csv">CSV</button>
+      </div>
+      <span id="sweep-status" style="font-size:.76rem;color:var(--ink2)">Showing precomputed sweep.</span>
+    </div>
+  </div>
+  <div id="cam-bar" class="cam-bar" style="display:none">
+    <strong>3D Camera Presets:</strong>
+    <button class="btn-secondary btn-sm" data-cam="iso">Isometric</button>
+    <button class="btn-secondary btn-sm" data-cam="top">Top-Down</button>
+    <button class="btn-secondary btn-sm" data-cam="front">Front (X-Z)</button>
+    <button class="btn-secondary btn-sm" data-cam="side">Side (Y-Z)</button>
+    <span style="color:var(--ink2);margin-left:6px">Unconverged/infeasible regions render as masked holes (never fabricated).</span>
+  </div>
+  <div id="contour-hint" class="sans" style="display:none;font-size:.82rem;color:var(--accent);margin:0 0 6px">Tip: Click or tap any point on the 2D contour plot to load that operating point directly into the live flowsheet and diagram.</div>
+  <div id="exp-plot-box" class="plot-box"></div>
+</div>
+
+<!-- SUB-TAB 4: Legacy 5-input Mass Balance (preserves balance.py + verify_page.py) -->
+<div id="exp-panel-legacy" style="display:none">
 <h2 id="app-model">Synthesis loop and purification balance model</h2>
-<p>All rates are mass flow rates (kg/h). Part 1, synthesis loop balance: the inputs are the fresh synthesis gas feed rate, the purge rate withdrawn from the separator vapour, and the circulation rate (the separator vapour returned to the converter inlet); the crude methanol rate is the closing product of the loop balance, and the outputs are the converter feed rate, the separator vapour rate, the recycle ratio (circulation divided by fresh feed, dimensionless) and the methanol formation per pass (crude methanol divided by converter feed, in mass per cent). Part 2, purification balance: the inputs are the light ends rate removed in the topping column T-401 and the aqueous bottoms rate of the refining column T-402, both model-level splits of the crude methanol; the refined methanol rate is the closing product; the purification balance closes to the crude methanol feed exactly. The model definitions are stated in full in the Balance model section of the Theory panel. The default circulation rate of 350,000 kg/h is a prescribed model input; the diagram's recycle stream is 260,000 kg/h, and the difference between the two bases is stated in that section. On load, the precomputed default run is displayed; a live run replaces the displayed values.</p>
+<p>All rates are mass flow rates (kg/h). Part 1, synthesis loop balance: the inputs are the fresh synthesis gas feed rate, the purge rate withdrawn from the separator vapour, and the circulation rate; the crude methanol rate is the closing product. Part 2, purification balance: the inputs are the light ends rate removed in T-401 and the aqueous bottoms rate of T-402; the refined methanol rate is the closing product.</p>
 <div class="grid">
 <div>
 <label for="in-fresh">Fresh synthesis gas feed rate (kg/h)</label><input id="in-fresh" type="number" step="any" value="90000">
@@ -111,12 +315,17 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 </div>
 </div>
 </div>
+</div>
 
 <div class="panel active" id="panel-process">
 <h2 id="process-pfd">Process flow diagram</h2>
-<p>The diagram covers feed compression and combined reforming, heat recovery and condensate separation, carbon dioxide addition, synthesis gas compression and synthesis loop, and two-column purification, on the design basis of 38,000 kg/h of natural gas, 30,000 kg/h of steam, 22,000 kg/h of oxygen and 12,000 kg/h of carbon dioxide. Stream values on the drawing are sample design values.</p>
+<p>The diagram covers feed compression and combined reforming, heat recovery and condensate separation, carbon dioxide addition, synthesis gas compression and synthesis loop, and two-column purification, on the design basis of 38,000 kg/h of natural gas, 30,000 kg/h of steam, 22,000 kg/h of oxygen and 12,000 kg/h of carbon dioxide. Stream values on the drawing are sample design values; hovering or tapping any numbered stream diamond displays the live state from the coupled Python explorer.</p>
+<div class="pfd-banner">
+  <div><strong>Interactive diagram:</strong> Hover (desktop) or tap (iPad/iPhone) any numbered stream diamond (1&ndash;46) to inspect live flow, T, P, composition, and DOF role. Blue-ringed diamonds are adjustable parameters.</div>
+  <button class="btn-primary btn-sm" id="btn-open-explorer">Open Live Explorer &rarr;</button>
+</div>
 <figure>
-<div class="diagram diagram-main">@@PFD_SVG@@</div>
+<div class="diagram diagram-main" id="pfd-main-container">@@PFD_SVG@@</div>
 <figcaption>Fig. 1 | Process flow diagram of the combined-reforming plant. Read the sheet from left to right: trace the gas from the natural gas feed through Section A (reforming), Section B (compression and the synthesis loop) and Section C (purification) to the refined methanol product, and locate each item of the equipment index on the sheet before reading the subunit sections below, which follow the same order.</figcaption>
 </figure>
 <h2 id="process-equipment-index">Equipment index</h2>
@@ -177,15 +386,21 @@ footer{border-top:1px solid var(--rule);padding:14px 0 30px;color:var(--ink2);fo
 </div>
 
 <footer>
-<p>Standalone page. Calculations are performed in Python (Pyodide) only; no JavaScript calculation is used. The diagram shows sample design values. Sources are cited in the References panel.</p>
+<p>Standalone page. Calculations are performed in Python (Pyodide) only; no JavaScript calculation is used. The diagram shows sample design values alongside live Python explorer overlays. Sources are cited in the References panel.</p>
 </footer>
 </div>
+
+<!-- Floating Stream Popover / Mobile Drawer -->
+<div id="stream-popover" role="dialog" aria-label="Stream properties"></div>
+
 <script id="prestart-data" type="application/json">@@PRESTART_JSON@@</script>
 <script id="model-b64" type="application/json">@@MODEL_B64@@</script>
+<script id="explorer-b64" type="application/json">@@EXPLORER_B64@@</script>
+<script id="explorer-prestart" type="application/json">@@EXPLORER_PRESTART_JSON@@</script>
 @@PLOTLY_JS@@
 <script>
 var displayedParams = null;
-function fmt(x){return x.toLocaleString("en-US",{maximumFractionDigits:1});}
+function fmt(x){return Number(x).toLocaleString("en-US",{maximumFractionDigits:1});}
 function renderResult(r, note){
   var L = r.loop, P = r.purification;
   document.getElementById("out-loop").textContent = "Synthesis loop: converter feed " + fmt(L.converter_feed_kg_h) + " kg/h; crude methanol " + fmt(L.crude_methanol_kg_h) + " kg/h; separator vapour " + fmt(L.separator_vapour_kg_h) + " kg/h; recycle ratio " + L.recycle_ratio.toFixed(2) + "; methanol formation per pass " + L.formation_per_pass_pct.toFixed(1) + " mass per cent";
@@ -197,7 +412,7 @@ function renderResult(r, note){
   document.getElementById("out-note").textContent = note;
   var palette = ["#0072B2", "#D55E00", "#009E73"];
   var traces = P.rows.map(function(row,i){ return {type:"bar", x:["Purification slate"], y:[row.flow_kg_h], name:row.name, marker:{color:palette[i % palette.length]}}; });
-  Plotly.react("chart", traces, {yaxis:{title:"Flow (kg/h)"}, legend:{x:1.02, y:1.0, xanchor:"left", yanchor:"top"}, margin:{r:230}}, {responsive:true});
+  if(window.Plotly){ Plotly.react("chart", traces, {yaxis:{title:"Flow (kg/h)"}, legend:{x:1.02, y:1.0, xanchor:"left", yanchor:"top"}, margin:{r:230}}, {responsive:true}); }
   displayedParams = currentInputs();
 }
 function currentInputs(){
@@ -208,13 +423,17 @@ function checkStale(){
   document.getElementById("stale-note").style.display = (currentInputs() !== displayedParams) ? "block" : "none";
 }
 ["in-fresh","in-purge","in-recycle","in-le","in-aq"].forEach(function(id){ document.getElementById(id).addEventListener("input", checkStale); });
+
 var PANELS = ["process","theory","app","economics","safety","code","references"];
 function showPanel(name, push){
   PANELS.forEach(function(p){
     document.getElementById("panel-" + p).classList.toggle("active", p === name);
     document.getElementById("tabbtn-" + p).setAttribute("aria-selected", p === name ? "true" : "false");
   });
-  if(name === "app" && window.Plotly){ Plotly.Plots.resize("chart"); }
+  if(name === "app" && window.Plotly){
+    try{ Plotly.Plots.resize("chart"); }catch(e){}
+    try{ Plotly.Plots.resize("exp-plot-box"); }catch(e){}
+  }
   if(push){ history.replaceState(null, "", "#" + name); }
 }
 PANELS.forEach(function(p){ document.getElementById("tabbtn-" + p).addEventListener("click", function(){ showPanel(p, true); }); });
@@ -231,7 +450,7 @@ var wtRendered = false;
 function renderWalkthroughCharts(){
   if(wtRendered) return; wtRendered = true;
   var data = JSON.parse(document.getElementById("walkthrough-data").textContent);
-  Object.keys(data).forEach(function(k){ Plotly.newPlot(k, data[k].data, data[k].layout, {responsive:true}); });
+  Object.keys(data).forEach(function(k){ if(window.Plotly){ Plotly.newPlot(k, data[k].data, data[k].layout, {responsive:true}); } });
 }
 document.querySelectorAll(".toc a").forEach(function(a){
   a.addEventListener("click", function(){
@@ -263,19 +482,552 @@ function route(){
 window.addEventListener("hashchange", route);
 var prestart = JSON.parse(document.getElementById("prestart-data").textContent);
 renderResult(prestart.result, "Displayed results: precomputed default run.");
+
+/* =========================================================================
+   Coupled 46-Stream Explorer UI (display/wiring only; ALL math in Python)
+   ========================================================================= */
+var EXP = JSON.parse(document.getElementById("explorer-prestart").textContent);
+var expState = {
+  inputs: Object.assign({}, EXP.base.inputs),
+  mode: "forward",
+  specs: {},
+  activePreset: "base",
+  currentResult: EXP.base,
+  compareResult: EXP.base,
+  compareLabel: "Base Case",
+  selectedStreams: [1, 4, 9, 14, 15, 20, 24, 26, 28, 43],
+  plotMode: "1d",
+  lastSweep1d: EXP.sweep_1d,
+  lastSweep2d: EXP.sweep_2d,
+  pyReady: false,
+  reqId: 0,
+  pinnedStream: null
+};
+
+var STREAM_GROUPS = {
+  key: [1, 4, 9, 14, 15, 20, 24, 26, 28, 43],
+  A: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],
+  B: [16,17,18,19,20,21,22,23,24,25,26,27,28],
+  C: [29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46],
+  all: Array.from({length:46}, function(_,i){return i+1;})
+};
+
+function escHtml(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+function showExpSub(name){
+  ["controls","whatif","plots","legacy"].forEach(function(k){
+    document.getElementById("exp-panel-" + k).style.display = (k === name) ? "block" : "none";
+    document.getElementById("exptab-" + k).setAttribute("aria-selected", k === name ? "true" : "false");
+  });
+  document.getElementById("exp-live-header").style.display = (name === "legacy") ? "none" : "block";
+  if(name === "plots"){ renderActiveSweepPlot(); }
+  if(name === "legacy" && window.Plotly){ try{ Plotly.Plots.resize("chart"); }catch(e){} }
+}
+["controls","whatif","plots","legacy"].forEach(function(k){
+  document.getElementById("exptab-" + k).addEventListener("click", function(){ showExpSub(k); });
+});
+
+function renderKpiAndSafety(res){
+  var k = res.kpis, bk = EXP.base.kpis;
+  function dBadge(cur, base, unit, invert){
+    var d = cur - base;
+    if(Math.abs(d) < 1e-6) return '<div class="kpi-delta">vs base: 0</div>';
+    var good = invert ? (d < 0) : (d > 0);
+    var cls = good ? "delta-pos" : "delta-neg";
+    var sign = d > 0 ? "+" : "";
+    return '<div class="kpi-delta ' + cls + '">' + sign + d.toFixed(1) + ' ' + unit + '</div>';
+  }
+  var cards = [
+    {l:"Refined MeOH (S43)", v:fmt(k.refined_meoh_kg_h) + " kg/h", d:dBadge(k.refined_meoh_kg_h, bk.refined_meoh_kg_h, "kg/h", false), tip:"Stream 43 refined methanol product flow rate."},
+    {l:"Purity (Grade AA)", v:k.meoh_purity_wt_pct.toFixed(3) + "%", d:(k.grade_aa_pass ? '<span class="badge badge-green">PASS &ge;99.85%</span>' : '<span class="badge badge-red">OFF-SPEC ($0.22/kg)</span>'), tip:"IMPCA Grade AA requires >= 99.85 wt% methanol; off-spec triggers a revenue cliff."},
+    {l:"EBITDA", v:"$" + k.ebitda_musd_yr.toFixed(1) + "M/yr", d:dBadge(k.ebitda_musd_yr, bk.ebitda_musd_yr, "M/yr", false), tip:"Annualized operating margin (8,000 h/yr)."},
+    {l:"Net Cash Flow", v:"$" + k.nacf_musd_yr.toFixed(1) + "M/yr", d:dBadge(k.nacf_musd_yr, bk.nacf_musd_yr, "M/yr", false), tip:"EBITDA minus annualized capital charge (including pressure-wall and reflux scaling)."},
+    {l:"Comp. Power", v:(k.total_comp_kw / 1000).toFixed(2) + " MW", d:dBadge(k.total_comp_kw/1000, bk.total_comp_kw/1000, "MW", true), tip:"Total shaft work across C-401, C-402, C-403, and C-404."},
+    {l:"T-402 Reboiler", v:(k.q_reb_t402_kw / 1000).toFixed(2) + " MW", d:dBadge(k.q_reb_t402_kw/1000, bk.q_reb_t402_kw/1000, "MW", true), tip:"Refining column E-410 reboiler heat duty."}
+  ];
+  document.getElementById("exp-kpi-strip").innerHTML = cards.map(function(c){
+    return '<div class="kpi-card" title="' + escHtml(c.tip) + '"><div class="kpi-label"><span>' + c.l + '</span><span class="tip">?</span></div><div class="kpi-val">' + c.v + '</div>' + c.d + '</div>';
+  }).join("");
+
+  var sf = res.safety;
+  var chips = ['<strong>Safety Envelope:</strong>'];
+  Object.keys(sf.indices).forEach(function(key){
+    var item = sf.indices[key];
+    var cls = item.band === "red" ? "badge-red" : (item.band === "amber" ? "badge-amber" : "badge-green");
+    chips.push('<span class="safety-chip ' + cls + '" title="' + escHtml(item.label + " (" + item.unit_op + "): <=0.85 Green, 0.85-1.00 Amber, >1.00 Red") + '">' + escHtml(key) + ': ' + item.value.toFixed(2) + '</span>');
+  });
+  document.getElementById("exp-safety-bar").innerHTML = chips.join("");
+
+  var abox = document.getElementById("exp-alarm-box");
+  if(sf.alarms && sf.alarms.length){
+    abox.style.display = "block";
+    abox.className = "alarm-box" + (sf.overall_status === "amber" && k.grade_aa_pass ? " amber" : "");
+    abox.innerHTML = '<strong>Operating Alerts (' + sf.alarms.length + '):</strong><ul>' + sf.alarms.map(function(a){ return '<li>' + escHtml(a) + '</li>'; }).join("") + '</ul>';
+  } else {
+    abox.style.display = "none";
+  }
+}
+
+function buildPresetsUI(){
+  var grid = document.getElementById("exp-preset-grid");
+  grid.innerHTML = EXP.presets.map(function(p){
+    var st = p.result.safety.overall_status;
+    var bcls = st === "red" ? "badge-red" : (st === "amber" ? "badge-amber" : "badge-green");
+    return '<div class="preset-card' + (p.id === expState.activePreset ? ' active' : '') + '" data-preset="' + p.id + '">' +
+      '<div><div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><span class="badge badge-calc">' + escHtml(p.level) + '</span><span class="badge ' + bcls + '">S=' + p.result.safety.max_index.toFixed(2) + '</span></div>' +
+      '<div class="preset-title">' + escHtml(p.name) + '</div>' +
+      '<div class="preset-sum">' + escHtml(p.summary) + '</div></div>' +
+      '<details class="preset-rat" onclick="event.stopPropagation()"><summary style="cursor:pointer;font-weight:bold;color:var(--accent)">Why this matters</summary><div style="margin-top:4px">' + escHtml(p.rationale) + '</div></details>' +
+      '</div>';
+  }).join("");
+  grid.querySelectorAll(".preset-card").forEach(function(el){
+    el.addEventListener("click", function(){
+      var pid = el.getAttribute("data-preset");
+      var found = EXP.presets.find(function(x){ return x.id === pid; });
+      if(!found) return;
+      expState.activePreset = pid;
+      expState.mode = "forward";
+      expState.specs = {};
+      document.querySelector('input[name="exp-mode"][value="forward"]').checked = true;
+      document.getElementById("exp-spec-controls").style.display = "none";
+      expState.inputs = Object.assign({}, found.inputs);
+      applyExplorerResult(found.result, "Preset: " + found.name);
+      updatePresetHighlight();
+      syncDofControls();
+    });
+  });
+}
+function updatePresetHighlight(){
+  document.querySelectorAll(".preset-card").forEach(function(el){
+    el.classList.toggle("active", el.getAttribute("data-preset") === expState.activePreset);
+  });
+}
+
+function buildDesignSpecControls(){
+  var wrap = document.getElementById("exp-spec-controls");
+  wrap.innerHTML = Object.keys(EXP.design_specs).map(function(sk){
+    var sp = EXP.design_specs[sk];
+    return '<div class="spec-item" title="' + escHtml(sp.rationale) + '">' +
+      '<input type="checkbox" id="spec-chk-' + sk + '" style="width:auto">' +
+      '<label for="spec-chk-' + sk + '" style="margin:0;cursor:pointer"><strong>' + escHtml(sp.label) + '</strong></label>' +
+      '<input type="number" id="spec-val-' + sk + '" value="' + sp.default_target + '" min="' + sp.min_target + '" max="' + sp.max_target + '" step="any">' +
+      '<span style="font-size:.78rem;color:var(--ink2)">' + escHtml(sp.unit) + '</span>' +
+      '</div>';
+  }).join("");
+  Object.keys(EXP.design_specs).forEach(function(sk){
+    document.getElementById("spec-chk-" + sk).addEventListener("change", triggerSpecSolve);
+    document.getElementById("spec-val-" + sk).addEventListener("change", triggerSpecSolve);
+  });
+}
+function triggerSpecSolve(){
+  expState.specs = {};
+  Object.keys(EXP.design_specs).forEach(function(sk){
+    if(document.getElementById("spec-chk-" + sk).checked){
+      expState.specs[sk] = parseFloat(document.getElementById("spec-val-" + sk).value);
+    }
+  });
+  expState.activePreset = null;
+  updatePresetHighlight();
+  requestExplorerSolve();
+}
+document.querySelectorAll('input[name="exp-mode"]').forEach(function(rad){
+  rad.addEventListener("change", function(){
+    expState.mode = rad.value;
+    document.getElementById("exp-spec-controls").style.display = (expState.mode === "design_spec") ? "flex" : "none";
+    if(expState.mode === "forward"){ expState.specs = {}; }
+    else { triggerSpecSolve(); return; }
+    syncDofControls();
+    requestExplorerSolve();
+  });
+});
+
+function buildDofControls(){
+  var groups = [
+    {title:"Section A: Syngas Generation", keys:["ng_kg_h","sc_ratio","o2_kg_h","co2_kg_h"]},
+    {title:"Section B: Synthesis Loop", keys:["p_syn_kpa","t_syn_c","purge_frac"]},
+    {title:"Section C: Purification", keys:["reflux_ratio"]}
+  ];
+  var byKey = {};
+  EXP.dof_specs.forEach(function(d){ byKey[d.key] = d; });
+  document.getElementById("exp-dof-groups").innerHTML = groups.map(function(g){
+    return '<div class="dof-group"><h4>' + g.title + '</h4>' + g.keys.map(function(k){
+      var d = byKey[k];
+      return '<div class="dof-ctrl" id="dof-box-' + k + '">' +
+        '<div class="dof-top"><span><strong>' + escHtml(d.label) + '</strong> (' + escHtml(d.unit) + ')<span class="tip" title="' + escHtml(d.rationale + ' | Streams: ' + d.streams.join(', ')) + '">?</span></span><span id="dof-lock-' + k + '" class="badge badge-spec" style="display:none">Solved by Spec</span></div>' +
+        '<div class="dof-inputs">' +
+        '<input type="range" id="dof-rng-' + k + '" min="' + d.hard_min + '" max="' + d.hard_max + '" step="' + d.step + '" value="' + d.base + '">' +
+        '<input type="number" id="dof-num-' + k + '" min="' + d.hard_min + '" max="' + d.hard_max + '" step="' + d.step + '" value="' + d.base + '">' +
+        '</div>' +
+        '<div class="dof-bounds"><span>Hard: ' + d.hard_min + '</span><span>Safe: ' + d.safe_min + '&ndash;' + d.safe_max + '</span><span>Hard: ' + d.hard_max + '</span></div>' +
+        '</div>';
+    }).join("") + '</div>';
+  }).join("");
+
+  EXP.dof_specs.forEach(function(d){
+    var k = d.key;
+    var rng = document.getElementById("dof-rng-" + k);
+    var num = document.getElementById("dof-num-" + k);
+    rng.addEventListener("input", function(){
+      num.value = rng.value;
+      expState.inputs[k] = parseFloat(rng.value);
+      expState.activePreset = null;
+      updatePresetHighlight();
+      scheduleExplorerSolve();
+    });
+    num.addEventListener("change", function(){
+      var v = Math.max(d.hard_min, Math.min(d.hard_max, parseFloat(num.value) || d.base));
+      num.value = v; rng.value = v;
+      expState.inputs[k] = v;
+      expState.activePreset = null;
+      updatePresetHighlight();
+      requestExplorerSolve();
+    });
+  });
+}
+
+function syncDofControls(){
+  var locked = (expState.currentResult && expState.currentResult.locked_inputs) || [];
+  EXP.dof_specs.forEach(function(d){
+    var k = d.key;
+    var v = expState.inputs[k];
+    var isLocked = locked.indexOf(k) >= 0;
+    var rng = document.getElementById("dof-rng-" + k);
+    var num = document.getElementById("dof-num-" + k);
+    rng.value = v; num.value = v;
+    rng.disabled = isLocked; num.disabled = isLocked;
+    document.getElementById("dof-box-" + k).classList.toggle("locked", isLocked);
+    document.getElementById("dof-lock-" + k).style.display = isLocked ? "inline-block" : "none";
+  });
+}
+
+var solveTimer = null;
+function scheduleExplorerSolve(){
+  clearTimeout(solveTimer);
+  solveTimer = setTimeout(requestExplorerSolve, 65);
+}
+function requestExplorerSolve(){
+  if(!worker || !expState.pyReady){
+    document.getElementById("exp-solve-badge").textContent = "Waiting for Python...";
+    return;
+  }
+  expState.reqId += 1;
+  document.getElementById("exp-solve-badge").textContent = "Solving in Python...";
+  worker.postMessage({
+    type: "exp_solve",
+    reqId: expState.reqId,
+    payload: JSON.stringify({inputs: expState.inputs, mode: expState.mode, specs: expState.specs})
+  });
+}
+
+function applyExplorerResult(res, badgeText){
+  expState.currentResult = res;
+  expState.inputs = Object.assign({}, res.inputs);
+  document.getElementById("exp-solve-badge").textContent = badgeText || ("Python solved (" + res.elapsed_ms + " ms)");
+  renderKpiAndSafety(res);
+  syncDofControls();
+  renderWhatIfTable();
+  if(expState.pinnedStream){ showStreamPopover(expState.pinnedStream, null, true); }
+}
+
+/* ---- Interactive PFD-104 Stream Hover / Tap Popover ---- */
+var popover = document.getElementById("stream-popover");
+function showStreamPopover(sid, evt, pinned){
+  var st = expState.currentResult.streams[String(sid)];
+  var bst = EXP.base.streams[String(sid)];
+  if(!st) return;
+  var roleCls = st.dof_role === "Independent Input" ? "badge-dof" : (st.dof_role === "Mapped Unit Spec" ? "badge-spec" : "badge-calc");
+  var df = st.flow_kg_h - bst.flow_kg_h;
+  var dfPct = bst.flow_kg_h > 0 ? (100 * df / bst.flow_kg_h) : 0;
+  var compKeys = Object.keys(st.mol_pct || {});
+  var compHtml = compKeys.length ? '<div style="margin-top:6px"><div class="sp-k">Composition (mol% / wt%)</div><div class="comp-pills">' + compKeys.map(function(sp){
+    return '<span class="comp-pill"><strong>' + sp + '</strong> ' + st.mol_pct[sp].toFixed(1) + '% <span style="color:var(--ink2)">(' + (st.wt_pct[sp]||0).toFixed(1) + ' wt%)</span></span>';
+  }).join("") + '</div></div>' : '';
+  var editBtn = st.dof_key ? '<div style="margin-top:10px;display:flex;justify-content:flex-end"><button class="btn-primary btn-sm" id="sp-edit-dof" data-dof="' + st.dof_key + '">Adjust ' + escHtml(st.dof_key) + ' in Explorer &rarr;</button></div>' : '';
+  popover.innerHTML =
+    '<div class="sp-head"><div><div class="sp-title">Stream ' + sid + ': ' + escHtml(st.name) + '</div>' +
+    '<div style="margin-top:3px"><span class="badge ' + roleCls + '">' + escHtml(st.dof_role) + '</span> <span class="badge badge-calc">Sec ' + st.section + ' &middot; ' + escHtml(st.phase) + '</span></div></div>' +
+    '<button class="sp-close" id="sp-close-btn" aria-label="Close">&times;</button></div>' +
+    '<div class="sp-grid">' +
+      '<div class="sp-kv"><div class="sp-k">Mass Flow</div><div class="sp-v">' + fmt(st.flow_kg_h) + ' kg/h <span style="font-size:.74rem;color:var(--ink2)">(' + (df>=0?'+':'') + dfPct.toFixed(1) + '%)</span></div></div>' +
+      '<div class="sp-kv"><div class="sp-k">Molar Flow / MW</div><div class="sp-v">' + fmt(st.molar_kmol_h) + ' kmol/h &middot; ' + st.mw.toFixed(1) + '</div></div>' +
+      '<div class="sp-kv"><div class="sp-k">Temperature</div><div class="sp-v">' + st.T_c.toFixed(1) + ' &deg;C</div></div>' +
+      '<div class="sp-kv"><div class="sp-k">Pressure</div><div class="sp-v">' + fmt(st.P_kpa) + ' kPa</div></div>' +
+    '</div>' + compHtml + editBtn;
+  popover.style.display = "block";
+  if(evt && window.innerWidth > 680){
+    var px = Math.min(window.innerWidth - 350, Math.max(12, evt.clientX + 16));
+    var py = Math.min(window.innerHeight - 280, Math.max(12, evt.clientY - 20));
+    popover.style.left = px + "px";
+    popover.style.top = py + "px";
+  }
+  document.getElementById("sp-close-btn").addEventListener("click", closeStreamPopover);
+  var eb = document.getElementById("sp-edit-dof");
+  if(eb){
+    eb.addEventListener("click", function(){
+      var dk = eb.getAttribute("data-dof");
+      closeStreamPopover();
+      showPanel("app", true);
+      showExpSub("controls");
+      var box = document.getElementById("dof-box-" + dk);
+      if(box){
+        box.scrollIntoView({behavior:"smooth", block:"center"});
+        box.classList.add("highlight");
+        setTimeout(function(){ box.classList.remove("highlight"); }, 2200);
+        var num = document.getElementById("dof-num-" + dk);
+        if(num && !num.disabled){ num.focus(); }
+      }
+    });
+  }
+}
+function closeStreamPopover(){
+  popover.style.display = "none";
+  expState.pinnedStream = null;
+  document.querySelectorAll(".pfd-stream-hit.pinned").forEach(function(el){ el.classList.remove("pinned"); });
+}
+function wirePfdStreamHits(){
+  document.querySelectorAll("#pfd-main-container .pfd-stream-hit").forEach(function(el){
+    var sid = parseInt(el.getAttribute("data-stream"), 10);
+    el.addEventListener("mouseenter", function(evt){ if(!expState.pinnedStream){ showStreamPopover(sid, evt, false); } });
+    el.addEventListener("mouseleave", function(){ if(!expState.pinnedStream){ popover.style.display = "none"; } });
+    el.addEventListener("click", function(evt){
+      evt.stopPropagation();
+      document.querySelectorAll(".pfd-stream-hit.pinned").forEach(function(x){ x.classList.remove("pinned"); });
+      expState.pinnedStream = sid;
+      el.classList.add("pinned");
+      showStreamPopover(sid, evt, true);
+    });
+    el.addEventListener("keydown", function(evt){
+      if(evt.key === "Enter" || evt.key === " "){ evt.preventDefault(); el.click(); }
+    });
+  });
+  document.addEventListener("click", function(evt){
+    if(expState.pinnedStream && !popover.contains(evt.target) && !evt.target.closest(".pfd-stream-hit")){
+      closeStreamPopover();
+    }
+  });
+}
+
+/* ---- Expert What-If Stream Table & Export ---- */
+function buildWhatIfControls(){
+  document.querySelectorAll("#whatif-presets .chip").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      document.querySelectorAll("#whatif-presets .chip").forEach(function(b){ b.classList.remove("selected"); });
+      btn.classList.add("selected");
+      expState.selectedStreams = STREAM_GROUPS[btn.getAttribute("data-sgroup")].slice();
+      renderStreamPills();
+      renderWhatIfTable();
+    });
+  });
+  renderStreamPills();
+}
+function renderStreamPills(){
+  var wrap = document.getElementById("whatif-stream-pills");
+  var html = "";
+  for(var i = 1; i <= 46; i++){
+    var on = expState.selectedStreams.indexOf(i) >= 0;
+    html += '<button class="chip' + (on ? ' selected' : '') + '" data-sid="' + i + '">S' + i + '</button>';
+  }
+  wrap.innerHTML = html;
+  wrap.querySelectorAll(".chip").forEach(function(b){
+    b.addEventListener("click", function(){
+      var sid = parseInt(b.getAttribute("data-sid"), 10);
+      var idx = expState.selectedStreams.indexOf(sid);
+      if(idx >= 0){ expState.selectedStreams.splice(idx, 1); }
+      else { expState.selectedStreams.push(sid); expState.selectedStreams.sort(function(a,b){return a-b;}); }
+      b.classList.toggle("selected");
+      renderWhatIfTable();
+    });
+  });
+}
+function renderWhatIfTable(){
+  var cur = expState.currentResult, cmp = expState.compareResult;
+  var rows = expState.selectedStreams.map(function(sid){
+    var s = cur.streams[String(sid)], c = cmp.streams[String(sid)];
+    var df = s.flow_kg_h - c.flow_kg_h;
+    var dfp = c.flow_kg_h > 0 ? (100 * df / c.flow_kg_h) : 0;
+    var dt = s.T_c - c.T_c;
+    var topComp = Object.keys(s.mol_pct || {}).sort(function(a,b){return s.mol_pct[b]-s.mol_pct[a];}).slice(0,3).map(function(k){return k + " " + s.mol_pct[k].toFixed(1) + "%";}).join(", ");
+    return '<tr><td><strong>S' + sid + '</strong></td><td>' + escHtml(s.name) + '</td><td>' + s.section + '</td><td>' + escHtml(s.dof_role) + '</td>' +
+      '<td>' + fmt(s.flow_kg_h) + '</td><td>' + fmt(c.flow_kg_h) + '</td><td class="' + (Math.abs(dfp)<0.05?'':(dfp>0?'delta-pos':'delta-neg')) + '">' + (dfp>=0?'+':'') + dfp.toFixed(1) + '%</td>' +
+      '<td>' + s.T_c.toFixed(1) + '</td><td>' + (dt>=0?'+':'') + dt.toFixed(1) + '</td><td>' + fmt(s.P_kpa) + '</td><td style="font-size:.76rem">' + escHtml(topComp) + '</td></tr>';
+  }).join("");
+  document.getElementById("whatif-table-wrap").innerHTML =
+    '<table><thead><tr><th>Stream</th><th>Name</th><th>Sec</th><th>DOF Role</th><th>Flow (kg/h)</th><th>' + escHtml(expState.compareLabel) + '</th><th>&Delta;%</th><th>T (&deg;C)</th><th>&Delta;T</th><th>P (kPa)</th><th>Top Species (mol%)</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+/* ---- Progressive Sensitivity Plots (1D -> 2D Contour -> 3D Surface) ---- */
+function buildSweepControls(){
+  var opts = EXP.dof_specs.map(function(d){ return '<option value="' + d.key + '">' + escHtml(d.label) + ' (' + escHtml(d.unit) + ')</option>'; }).join("");
+  document.getElementById("sw-px").innerHTML = opts;
+  document.getElementById("sw-py").innerHTML = opts;
+  document.getElementById("sw-px").value = "t_syn_c";
+  document.getElementById("sw-py").value = "p_syn_kpa";
+
+  ["1d","2d","3d"].forEach(function(pm){
+    document.getElementById("plottab-" + pm).addEventListener("click", function(){
+      expState.plotMode = pm;
+      ["1d","2d","3d"].forEach(function(k){ document.getElementById("plottab-" + k).setAttribute("aria-selected", k === pm ? "true" : "false"); });
+      document.getElementById("sw-py-wrap").style.display = (pm === "1d") ? "none" : "block";
+      document.getElementById("cam-bar").style.display = (pm === "3d") ? "flex" : "none";
+      document.getElementById("contour-hint").style.display = (pm === "2d") ? "block" : "none";
+      renderActiveSweepPlot();
+    });
+  });
+  document.getElementById("sw-metric").addEventListener("change", renderActiveSweepPlot);
+  document.querySelectorAll("#cam-bar button[data-cam]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var cams = {
+        iso:{x:1.55,y:1.55,z:1.05}, top:{x:0.01,y:0.01,z:2.4},
+        front:{x:0.01,y:-2.2,z:0.35}, side:{x:2.2,y:0.01,z:0.35}
+      };
+      if(window.Plotly){ Plotly.relayout("exp-plot-box", {"scene.camera.eye": cams[b.getAttribute("data-cam")]}); }
+    });
+  });
+  document.getElementById("btn-run-sweep").addEventListener("click", function(){
+    if(!worker || !expState.pyReady){
+      document.getElementById("sweep-status").textContent = "Python runtime still loading...";
+      return;
+    }
+    var px = document.getElementById("sw-px").value;
+    var py = document.getElementById("sw-py").value;
+    var dx = EXP.dof_specs.find(function(d){return d.key===px;});
+    var dy = EXP.dof_specs.find(function(d){return d.key===py;});
+    document.getElementById("sweep-status").textContent = "Running Python sweep...";
+    if(expState.plotMode === "1d"){
+      worker.postMessage({type:"exp_sweep_1d", payload: JSON.stringify({
+        inputs: expState.inputs, param_x: px, x_min: dx.safe_min, x_max: dx.safe_max, n_pts: 21, mode: expState.mode, specs: expState.specs
+      })});
+    } else {
+      if(px === py){ document.getElementById("sweep-status").textContent = "Choose two distinct X and Y parameters."; return; }
+      worker.postMessage({type:"exp_sweep_2d", payload: JSON.stringify({
+        inputs: expState.inputs, param_x: px, x_min: dx.safe_min, x_max: dx.safe_max, nx: 13,
+        param_y: py, y_min: dy.safe_min, y_max: dy.safe_max, ny: 13, mode: expState.mode, specs: expState.specs
+      })});
+    }
+  });
+}
+
+function renderActiveSweepPlot(){
+  if(!window.Plotly) return;
+  var mk = document.getElementById("sw-metric").value;
+  var mLabel = document.getElementById("sw-metric").selectedOptions[0].textContent;
+  var box = document.getElementById("exp-plot-box");
+  if(expState.plotMode === "1d"){
+    var sw = expState.lastSweep1d;
+    var y1 = sw.series[mk] || sw.series.ebitda_musd_yr;
+    var y2 = sw.series.max_safety_index;
+    var traces = [
+      {type:"scatter", mode:"lines+markers", x:sw.xs, y:y1, name:mLabel, line:{color:"#0072B2", width:2.5}},
+      {type:"scatter", mode:"lines", x:sw.xs, y:y2, name:"Max Safety Index (S_max)", yaxis:"y2", line:{color:"#D55E00", dash:"dot", width:2}}
+    ];
+    Plotly.newPlot(box, traces, {
+      margin:{t:34,r:65,b:52,l:65},
+      title:{text:"1D Sensitivity: " + mLabel + " vs " + sw.x_label, font:{size:14}},
+      xaxis:{title:sw.x_label},
+      yaxis:{title:mLabel},
+      yaxis2:{title:"Safety Index S_max", overlaying:"y", side:"right", range:[0,1.5]},
+      legend:{orientation:"h", y:-0.2}
+    }, {responsive:true});
+  } else if(expState.plotMode === "2d"){
+    var s2 = expState.lastSweep2d;
+    var z = s2.grids[mk] || s2.grids.ebitda_musd_yr;
+    Plotly.newPlot(box, [{
+      type:"contour", x:s2.xs, y:s2.ys, z:z, colorscale:"Viridis",
+      contours:{coloring:"heatmap", showlabels:true, labelfont:{size:11, color:"#fff"}},
+      colorbar:{title:mLabel}, hovertemplate: s2.x_label + ": %{x}<br>" + s2.y_label + ": %{y}<br>" + mLabel + ": %{z:.2f}<extra></extra>"
+    }], {
+      margin:{t:34,r:20,b:55,l:68},
+      title:{text:"2D Contour: " + mLabel + " (" + s2.converged_count + "/" + s2.total_points + " converged)", font:{size:14}},
+      xaxis:{title:s2.x_label}, yaxis:{title:s2.y_label}
+    }, {responsive:true});
+    box.on("plotly_click", function(ev){
+      if(!ev || !ev.points || !ev.points.length) return;
+      var pt = ev.points[0];
+      expState.inputs[s2.param_x] = Number(pt.x);
+      expState.inputs[s2.param_y] = Number(pt.y);
+      expState.activePreset = null;
+      updatePresetHighlight();
+      syncDofControls();
+      requestExplorerSolve();
+      document.getElementById("sweep-status").textContent = "Loaded (" + s2.param_x + "=" + pt.x + ", " + s2.param_y + "=" + pt.y + ") onto live plant!";
+    });
+  } else {
+    var s3 = expState.lastSweep2d;
+    var z3 = s3.grids[mk] || s3.grids.ebitda_musd_yr;
+    Plotly.newPlot(box, [{
+      type:"surface", x:s3.xs, y:s3.ys, z:z3, colorscale:"Viridis",
+      contours:{z:{show:true, usecolormap:true, project:{z:true}}},
+      colorbar:{title:mLabel}
+    }], {
+      margin:{t:34,r:10,b:10,l:10},
+      title:{text:"3D Surface: " + mLabel, font:{size:14}},
+      scene:{xaxis:{title:s3.x_label}, yaxis:{title:s3.y_label}, zaxis:{title:mLabel}, camera:{eye:{x:1.55,y:1.55,z:1.05}}}
+    }, {responsive:true});
+  }
+}
+
+function downloadBlob(text, filename, mime){
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type:mime}));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+/* ---- Buttons wiring ---- */
+document.getElementById("btn-open-explorer").addEventListener("click", function(){ showPanel("app", true); showExpSub("controls"); });
+document.getElementById("btn-jump-pfd").addEventListener("click", function(){ showPanel("process", true); document.getElementById("process-pfd").scrollIntoView(); });
+document.getElementById("btn-reset-base").addEventListener("click", function(){
+  expState.activePreset = "base"; expState.mode = "forward"; expState.specs = {};
+  document.querySelector('input[name="exp-mode"][value="forward"]').checked = true;
+  document.getElementById("exp-spec-controls").style.display = "none";
+  expState.inputs = Object.assign({}, EXP.base.inputs);
+  applyExplorerResult(EXP.base, "Base Case restored");
+  updatePresetHighlight();
+});
+document.getElementById("btn-pin-snap").addEventListener("click", function(){
+  expState.compareResult = expState.currentResult;
+  expState.compareLabel = "Pinned";
+  renderWhatIfTable();
+});
+document.getElementById("btn-exp-csv").addEventListener("click", function(){
+  if(worker && expState.pyReady){
+    worker.postMessage({type:"exp_export", fmt:"csv", payload: JSON.stringify({result: expState.currentResult, stream_ids: expState.selectedStreams, base_result: expState.compareResult})});
+  }
+});
+document.getElementById("btn-exp-xls").addEventListener("click", function(){
+  if(worker && expState.pyReady){
+    worker.postMessage({type:"exp_export", fmt:"xls", payload: JSON.stringify({result: expState.currentResult, stream_ids: expState.selectedStreams, base_result: expState.compareResult})});
+  }
+});
+document.getElementById("btn-sweep-csv").addEventListener("click", function(){
+  if(worker && expState.pyReady){
+    var sw = expState.plotMode === "1d" ? expState.lastSweep1d : expState.lastSweep2d;
+    worker.postMessage({type:"exp_export_sweep", payload: JSON.stringify({sweep: sw, metric: document.getElementById("sw-metric").value})});
+  }
+});
+
+/* Initial render at 0 ms from precomputed Python bundle */
+buildPresetsUI();
+buildDesignSpecControls();
+buildDofControls();
+buildWhatIfControls();
+buildSweepControls();
+wirePfdStreamHits();
+applyExplorerResult(EXP.base, "Precomputed base (0 ms)");
 route();
-window.addEventListener("load", function(){ if(window.Plotly){ Plotly.Plots.resize("chart"); } });
+window.addEventListener("load", function(){ if(window.Plotly){ try{ Plotly.Plots.resize("chart"); }catch(e){} } });
 </script>
+
 <script type="text/worker" id="worker-src">
 importScripts("https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js");
-var initPromise = new Promise(function(res){ self.addEventListener("message", function h(e){ if(e.data.type === "init"){ self.removeEventListener("message", h); res(e.data.b64); } }); });
+var initPromise = new Promise(function(res){ self.addEventListener("message", function h(e){ if(e.data.type === "init"){ self.removeEventListener("message", h); res(e.data); } }); });
 var ready = (async function(){
   self.pyodide = await loadPyodide();
-  var b64 = await initPromise;
-  var src = atob(b64);
-  self.pyodide.FS.writeFile("balance.py", src);
+  var initData = await initPromise;
+  self.pyodide.FS.writeFile("balance.py", atob(initData.b64));
+  self.pyodide.FS.writeFile("explorer_model.py", atob(initData.exp_b64));
   var lines = [
-    "import balance, json",
+    "import balance, explorer_model, json",
     "def run(fresh, purge, recycle, le, aq):",
     "    try:",
     "        r = balance.run_model(float(fresh), float(purge), float(recycle), float(le), float(aq))",
@@ -284,25 +1036,86 @@ var ready = (async function(){
     "        return json.dumps({'ok': False, 'error': str(e)})",
     "    except Exception as e:",
     "        import traceback",
-    "        return json.dumps({'ok': False, 'error': 'The model could not be run with the supplied inputs.', 'detail': traceback.format_exc()})"
+    "        return json.dumps({'ok': False, 'error': 'The model could not be run with the supplied inputs.', 'detail': traceback.format_exc()})",
+    "def exp_solve(payload_str):",
+    "    try:",
+    "        p = json.loads(payload_str)",
+    "        r = explorer_model.solve_plant(p.get('inputs'), mode=p.get('mode', 'forward'), specs=p.get('specs'))",
+    "        return json.dumps({'ok': True, 'result': r})",
+    "    except ValueError as e:",
+    "        return json.dumps({'ok': False, 'error': str(e)})",
+    "    except Exception as e:",
+    "        return json.dumps({'ok': False, 'error': 'Explorer solve failed: ' + str(e)})",
+    "def exp_sweep_1d(payload_str):",
+    "    p = json.loads(payload_str)",
+    "    r = explorer_model.run_sweep_1d(p['inputs'], p['param_x'], p['x_min'], p['x_max'], p.get('n_pts', 21), mode=p.get('mode', 'forward'), specs=p.get('specs'))",
+    "    return json.dumps({'ok': True, 'sweep': r})",
+    "def exp_sweep_2d(payload_str):",
+    "    p = json.loads(payload_str)",
+    "    r = explorer_model.run_sweep_2d(p['inputs'], p['param_x'], p['x_min'], p['x_max'], p.get('nx', 13), p['param_y'], p['y_min'], p['y_max'], p.get('ny', 13), mode=p.get('mode', 'forward'), specs=p.get('specs'))",
+    "    return json.dumps({'ok': True, 'sweep': r})",
+    "def exp_export(payload_str, fmt):",
+    "    p = json.loads(payload_str)",
+    "    if fmt == 'xls':",
+    "        txt = explorer_model.export_streams_excel_xml(p['result'], p.get('stream_ids'), p.get('base_result'))",
+    "    else:",
+    "        txt = explorer_model.export_streams_csv(p['result'], p.get('stream_ids'), p.get('base_result'))",
+    "    return json.dumps({'ok': True, 'fmt': fmt, 'text': txt})",
+    "def exp_export_sweep(payload_str):",
+    "    p = json.loads(payload_str)",
+    "    txt = explorer_model.export_sweep_csv(p['sweep'], p.get('metric'))",
+    "    return json.dumps({'ok': True, 'text': txt})"
   ];
   self.pyodide.runPython(lines.join(String.fromCharCode(10)));
   self.postMessage({ready: true});
   return true;
 })();
 self.addEventListener("message", async function(e){
-  if(e.data.type !== "run") return;
+  var d = e.data || {};
   try{
-    await ready;
-    self.pyodide.globals.set("fresh_in", e.data.fresh);
-    self.pyodide.globals.set("purge_in", e.data.purge);
-    self.pyodide.globals.set("recycle_in", e.data.recycle);
-    self.pyodide.globals.set("le_in", e.data.le);
-    self.pyodide.globals.set("aq_in", e.data.aq);
-    var out = self.pyodide.runPython("run(fresh_in, purge_in, recycle_in, le_in, aq_in)");
-    self.postMessage(JSON.parse(out));
+    if(d.type === "run"){
+      await ready;
+      self.pyodide.globals.set("fresh_in", d.fresh);
+      self.pyodide.globals.set("purge_in", d.purge);
+      self.pyodide.globals.set("recycle_in", d.recycle);
+      self.pyodide.globals.set("le_in", d.le);
+      self.pyodide.globals.set("aq_in", d.aq);
+      var out = self.pyodide.runPython("run(fresh_in, purge_in, recycle_in, le_in, aq_in)");
+      self.postMessage(JSON.parse(out));
+    } else if(d.type === "exp_solve"){
+      await ready;
+      self.pyodide.globals.set("exp_payload", d.payload);
+      var res = JSON.parse(self.pyodide.runPython("exp_solve(exp_payload)"));
+      res.kind = "exp_solve"; res.reqId = d.reqId;
+      self.postMessage(res);
+    } else if(d.type === "exp_sweep_1d"){
+      await ready;
+      self.pyodide.globals.set("exp_payload", d.payload);
+      var r1 = JSON.parse(self.pyodide.runPython("exp_sweep_1d(exp_payload)"));
+      r1.kind = "exp_sweep_1d";
+      self.postMessage(r1);
+    } else if(d.type === "exp_sweep_2d"){
+      await ready;
+      self.pyodide.globals.set("exp_payload", d.payload);
+      var r2 = JSON.parse(self.pyodide.runPython("exp_sweep_2d(exp_payload)"));
+      r2.kind = "exp_sweep_2d";
+      self.postMessage(r2);
+    } else if(d.type === "exp_export"){
+      await ready;
+      self.pyodide.globals.set("exp_payload", d.payload);
+      self.pyodide.globals.set("exp_fmt", d.fmt);
+      var rx = JSON.parse(self.pyodide.runPython("exp_export(exp_payload, exp_fmt)"));
+      rx.kind = "exp_export";
+      self.postMessage(rx);
+    } else if(d.type === "exp_export_sweep"){
+      await ready;
+      self.pyodide.globals.set("exp_payload", d.payload);
+      var rs = JSON.parse(self.pyodide.runPython("exp_export_sweep(exp_payload)"));
+      rs.kind = "exp_export_sweep";
+      self.postMessage(rs);
+    }
   }catch(err){
-    self.postMessage({ok:false, error:"The Python runtime could not complete the run.", detail:String(err)});
+    self.postMessage({ok:false, kind:d.type, error:"The Python runtime could not complete the run.", detail:String(err)});
   }
 });
 </script>
@@ -311,43 +1124,83 @@ var worker = null;
 var bootBar = document.querySelector("#bootbar>div");
 var bootStatus = document.getElementById("bootstatus");
 function bootFail(msg){
-  bootStatus.textContent = "Python runtime: failed to load.";
+  document.getElementById("bootbar").style.display = "none";
+  bootStatus.textContent = "Python runtime: failed to load (precomputed scenarios remain interactive).";
   var el = document.getElementById("boot-error");
   el.style.display = "block";
-  el.textContent = msg + " The precomputed default run remains displayed.";
+  el.textContent = msg + " The precomputed default run and 6 presets remain displayed.";
 }
 try{
   var wsrc = document.getElementById("worker-src").textContent;
   worker = new Worker(URL.createObjectURL(new Blob([wsrc], {type:"text/javascript"})));
   bootBar.style.width = "35%";
-  var initMsg = {type:"init", b64: JSON.parse(document.getElementById("model-b64").textContent)};
+  var initMsg = {
+    type:"init",
+    b64: JSON.parse(document.getElementById("model-b64").textContent),
+    exp_b64: JSON.parse(document.getElementById("explorer-b64").textContent)
+  };
   var readyTimer = setTimeout(function(){ bootFail("The Python runtime did not become ready."); }, 120000);
   var initSent = false;
   worker.addEventListener("message", function(e){
-    if(e.data && e.data.ready){
+    var m = e.data;
+    if(m && m.ready){
       clearTimeout(readyTimer);
+      expState.pyReady = true;
       document.getElementById("bootbar").style.display = "none";
-      bootStatus.textContent = "Python runtime: ready.";
+      bootStatus.textContent = "Python runtime: ready (live Pyodide recalculation active).";
       document.getElementById("btn-run").disabled = false;
       return;
     }
-    if(e.data && typeof e.data.ok === "boolean"){
+    if(m && m.kind === "exp_solve"){
+      if(m.reqId !== expState.reqId) return; // latest-wins
+      if(m.ok && m.result && m.result.converged){
+        applyExplorerResult(m.result);
+      } else {
+        var msg = (m.result && m.result.error) || m.error || "Solver did not converge.";
+        document.getElementById("exp-solve-badge").textContent = "Unconverged";
+        var abox = document.getElementById("exp-alarm-box");
+        abox.style.display = "block"; abox.className = "alarm-box";
+        abox.innerHTML = "<strong>Solver Guard:</strong> " + escHtml(msg);
+      }
+      return;
+    }
+    if(m && m.kind === "exp_sweep_1d" && m.ok){
+      expState.lastSweep1d = m.sweep;
+      document.getElementById("sweep-status").textContent = "1D sweep complete (" + m.sweep.xs.length + " pts).";
+      renderActiveSweepPlot();
+      return;
+    }
+    if(m && m.kind === "exp_sweep_2d" && m.ok){
+      expState.lastSweep2d = m.sweep;
+      document.getElementById("sweep-status").textContent = "2D sweep complete (" + m.sweep.converged_count + "/" + m.sweep.total_points + " converged).";
+      renderActiveSweepPlot();
+      return;
+    }
+    if(m && m.kind === "exp_export" && m.ok){
+      if(m.fmt === "xls"){ downloadBlob(m.text, "methanol_plant_streams.xls", "application/vnd.ms-excel"); }
+      else { downloadBlob(m.text, "methanol_plant_streams.csv", "text/csv;charset=utf-8"); }
+      return;
+    }
+    if(m && m.kind === "exp_export_sweep" && m.ok){
+      downloadBlob(m.text, "methanol_plant_sweep.csv", "text/csv;charset=utf-8");
+      return;
+    }
+    if(m && typeof m.ok === "boolean"){
       document.getElementById("runbar").style.display = "none";
       document.getElementById("btn-run").disabled = false;
-      if(e.data.ok){ renderResult(e.data.result, "Displayed results: live Python run."); document.getElementById("run-error").style.display = "none"; }
+      if(m.ok){ renderResult(m.result, "Displayed results: live Python run."); document.getElementById("run-error").style.display = "none"; }
       else{
-        if(e.data.detail){ console.error(e.data.detail); }
+        if(m.detail){ console.error(m.detail); }
         var er = document.getElementById("run-error");
         er.style.display = "block";
-        er.textContent = e.data.error;
+        er.textContent = m.error;
       }
     }
   });
-  worker.addEventListener("error", function(e){ bootFail("The Python runtime failed to load."); });
+  worker.addEventListener("error", function(){ bootFail("The Python runtime failed to load."); });
   var poll = setInterval(function(){
     if(!initSent){ worker.postMessage(initMsg); initSent = true; bootBar.style.width = "60%"; clearInterval(poll); }
   }, 300);
-  setTimeout(function(){ if(worker){ worker.postMessage({type:"ping"}); } }, 4000);
 }catch(err){
   bootFail("The Python runtime failed to load.");
 }
