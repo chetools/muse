@@ -37,6 +37,11 @@ fi
 
 WORKER="$(jq -r '.worker // ""' "$CONFIG")"
 GRADING_TOKEN="$(jq -r '.gradingToken // ""' "$CONFIG")"
+if [ "$GRADING_TOKEN" = "REDACTED" ]; then
+  log "grading poll: config holds REDACTED placeholder; grading blocked" '{}'
+  silent "config.json holds the REDACTED placeholder; grading is blocked" '{}'
+  exit 0
+fi
 if [ -z "$WORKER" ] || [ -z "$GRADING_TOKEN" ]; then
   log "grading poll: config incomplete" '{}'
   silent "config.json lacks worker or gradingToken" '{}'
@@ -46,8 +51,11 @@ WORKER="${WORKER%/}"
 
 BODY="$(mktemp)"
 trap 'rm -f "$BODY"' EXIT
-CODE="$(curl --silent --max-time 10 -o "$BODY" -w '%{http_code}' \
-  -H "X-Grading-Token: $GRADING_TOKEN" "$WORKER/grading/pending" || echo 000)"
+# Token hygiene: the grading token is passed to curl through a
+# --config file on stdin, never as a -H argument (argv is visible in
+# the process list) and never in a URL.
+CODE="$(printf 'header = "X-Grading-Token: %s"\n' "$GRADING_TOKEN" | curl --config - --silent --max-time 10 -o "$BODY" -w '%{http_code}' \
+  "$WORKER/grading/pending" || echo 000)"
 
 if [ "$CODE" = "401" ]; then
   if [ ! -f "$FLAG_401" ]; then

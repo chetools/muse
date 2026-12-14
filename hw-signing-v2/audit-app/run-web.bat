@@ -46,5 +46,13 @@ echo Starting Teacher Audit at http://127.0.0.1:8766
 echo The browser opens by itself once the app is ready
 echo (Chrome, with its own profile, when it is installed).
 echo Keep this window open while you work. Close it to stop the app.
+:run_app
 ".venv\Scripts\python.exe" web.py --port 8766
+if errorlevel 43 goto app_done
+if errorlevel 42 goto restart_app
+goto app_done
+:restart_app
+echo Update applied - restarting Teacher Audit...
+goto run_app
+:app_done
 pause

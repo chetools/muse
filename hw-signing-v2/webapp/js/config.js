@@ -94,3 +94,23 @@ export function buildConfigLink(baseUrl, cfg) {
   if (cfg.asg) u.searchParams.set('asg', cfg.asg);
   return u.href;
 }
+
+// BT-3: capability detection replaces the Chrome-only user-agent gate.
+// The app needs these platform features, in any modern browser; a
+// missing feature is reported by name so the student gets a reason,
+// not a browser brand requirement. (Pure: the environment is passed in.)
+export function detectCapabilities(env) {
+  const e = env || {};
+  const g = e.globalThis || globalThis;
+  const caps = {
+    webAssembly: typeof (g.WebAssembly) === 'object' || typeof e.WebAssembly === 'object',
+    worker: typeof g.Worker === 'function',
+    fetch: typeof g.fetch === 'function',
+    abortController: typeof g.AbortController === 'function',
+    localStorage: (() => { try { const s = g.localStorage; const k='__bt3_probe__'; s.setItem(k,'1'); s.removeItem(k); return true; } catch { return false; } })(),
+    cryptoRandom: !!(g.crypto && typeof g.crypto.getRandomValues === 'function'),
+  };
+  const missing = Object.keys(caps).filter((k) => !caps[k]);
+  return { ok: missing.length === 0, caps, missing };
+}
+export function hasRequiredCapabilities(env) { return detectCapabilities(env).ok; }

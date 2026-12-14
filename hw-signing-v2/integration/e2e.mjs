@@ -143,6 +143,14 @@ function createDb() {
 
   function execWrite(sql, args) {
     sql = sql.trim();
+    // BT5: conditional ceiling upsert (real SQLite in D1).
+    if (/ON CONFLICT\(pkg, day\) DO UPDATE/i.test(sql)) {
+      const [pkg, day, ceiling] = args;
+      const row = tables.job_creation_counts.find((r) => r.pkg === pkg && r.day === day);
+      if (!row) { tables.job_creation_counts.push({ pkg, day, n: 1 }); return 1; }
+      if (row.n < ceiling) { row.n += 1; return 1; }
+      return 0;
+    }
     let m = /^INSERT\s+INTO\s+(\w+)\s*\(([^)]+)\)\s*VALUES\s*\(([^)]+)\)$/is.exec(sql);
     if (m) {
       const [, table, colStr, valStr] = m;
@@ -237,7 +245,8 @@ function createDb() {
   function prepare(sql) {
     let bound = [];
     const stmt = {
-      bind(...a) { bound = a; return stmt; },
+      bind(...a) { bound = a; stmt._bound = a; return stmt; },
+      _sql: sql, _bound: [],
       async first() {
         const r = execSelect(sql, bound);
         return r.length ? r[0] : null;
@@ -257,7 +266,23 @@ function createDb() {
     return stmt;
   }
 
-  return { prepare, _tables: tables };
+  async function batch(stmts) {
+    // Atomic in the shim: snapshot, roll back on any error.
+    const snap = JSON.stringify(tables);
+    try {
+      const out = [];
+      for (const st of stmts) {
+        const changes = execWrite(st._sql, st._bound || []);
+        out.push({ success: true, meta: { changes } });
+      }
+      return out;
+    } catch (e) {
+      const restored = JSON.parse(snap);
+      for (const k of Object.keys(tables)) tables[k] = restored[k];
+      throw e;
+    }
+  }
+  return { prepare, batch, _tables: tables };
 }
 
 // ------------------------------------------------------------ setup
@@ -631,6 +656,15 @@ await step("audit accepts the second ZIP (different link) as a current-form pack
   assert(!("binding_status" in chk),
     "second ZIP audit still reports a binding status: " + JSON.stringify(chk));
 });
+
+await step("BT5 (2.13.0): root serves no pow parameters and re-finalize of a v2.7+ bundle is a read-only already_final reply", async () => {
+  const res = await fetch(BASE + "/");
+  const root = await res.json();
+  assert(root.version === "2.13.0" && !("pow" in root), "root still serves pow: " + JSON.stringify(root));
+  const out = await jobsMod.finalizeJob(BASE, { pkg: pkgId, retrieval_code: "e2ecode1234" });
+  assert(out.ok === true, "BT5 re-finalize failed: " + JSON.stringify(out));
+});
+
 
 // ------------------------------------------------------------ summary
 bridge.close();

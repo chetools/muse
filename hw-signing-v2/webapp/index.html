@@ -65,6 +65,10 @@
     .jobactions { flex-direction: row; flex-wrap: wrap; }
   }
   .rmhl { background: #f8d7da; border-radius: 2px; }
+  .diffbtn { font-size: 0.75em; margin-left: 0.25em; }
+  .diffpop { display: block; background: #fff8e1; border: 1px solid #d6c98a; border-radius: 4px; padding: 0.35em 0.5em; margin: 0.25em 0; }
+  .diffpop del { background: #f8d7da; }
+  .diffpop ins { background: #d4edda; text-decoration: none; }
   .note { color: #555; font-size: 0.88rem; }
   .fine { font-size: 0.78rem; color: #666; }
   label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.95rem; }
@@ -98,18 +102,15 @@
 </head>
 <body>
 <div class="wrap">
-  <section id="chromeGate" hidden>
-    <h1>Best Take</h1>
-    <p>This app works only in Google Chrome, like the recording and editing
-    apps. Open this page in Google Chrome instead. If Chrome is not on this
-    computer, use a computer that has it. This browser cannot transcribe or
-    send your homework here, and seeing this message has not changed
-    anything on this computer.</p>
-  </section>
   <h1>Best Take — graded feedback on practice recordings for Canvas submission</h1>
   <p class="note" id="appVersion"></p>
   <p class="status" id="cfgLine">Configuration: reading the link…</p>
   <div class="err" id="errBox"></div>
+
+  <section id="capabilityGate" hidden>
+    <h2>This browser is missing a feature this app needs</h2>
+    <p class="note" id="capabilityGateDetail">Please try a current browser on this device; iPad, iPhone, Safari, Edge and Chrome are all supported when the required features are present.</p>
+  </section>
 
   <section id="homeworkSection" hidden>
     <h2>Your homework — check this is the homework you recorded</h2>

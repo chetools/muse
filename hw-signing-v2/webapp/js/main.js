@@ -26,7 +26,7 @@
 //   appearance ordinals only (persist.js). The
 //   transcript and the grades are never written to localStorage.
 
-import { parseConfig, buildConfigLink, isGoogleChrome } from './config.js';
+import { parseConfig, buildConfigLink, detectCapabilities } from './config.js';
 import { sha256Hex } from './hash.js';
 import {
   parseScrubWords, scrubChunks, scrubChunksSelective, scrubMetadata,
@@ -49,6 +49,7 @@ import {
 } from './package.js';
 import { encodeWavPcm16, pcmFromWavBytes, decodeFileTo16kMono, SAMPLE_RATE } from './media.js';
 import { loadModel, transcribePcm, FILE_WINDOW_S } from './transcribe.js';
+import { diffWords, hasDiff } from './diff.js';
 import {
   cacheGet, cacheInit, cachePutChunk, cacheWindowDone, cacheComplete,
   cacheList, cacheDelete, cachePutChainLink,
@@ -77,22 +78,8 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const cfg = parseConfig(window.location.search);
-
-// Chrome only, stated before anything else (2.9.10) — the same
-// gate as the ClickRec / ClickCut recording and editing app. A
-// non-Chrome browser sees only the gate screen in index.html:
-// every other element of the page is hidden, and every page
-// start-up step below (the model load, the homework fetch, the
-// Worker-info fetch, the jobs poll and the boot renders) runs
-// only when chromeOk holds.
-const chromeOk = isGoogleChrome(navigator.userAgent);
-if (!chromeOk) {
-  const gate = $('chromeGate');
-  for (const el of document.querySelectorAll('.wrap > *')) {
-    if (el !== gate) el.style.display = 'none';
-  }
-  if (gate) gate.hidden = false;
-}
+const capsOk = detectCapabilities(window).ok;
+if (!capsOk) { const g=document.getElementById('capabilityGate'); if (g) g.hidden=false; }
 
 let model = null;
 let pcm = null;
@@ -920,6 +907,34 @@ function renderTranscriptBox() {
         s.textContent = seg.text;
         box.append(s);
       }
+    }
+    // BT-5 Phase C: inline raw-vs-corrected diff popover. When the
+    // glossary correction changed this chunk, a small button beside
+    // the chunk toggles a popover showing the word-level diff:
+    // deleted words struck through, inserted words underlined.
+    const src = chunks[i];
+    if (src && hasDiff(src.raw, src.corrected)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'diffbtn';
+      btn.textContent = 'diff';
+      btn.addEventListener('click', () => {
+        const next = btn.nextElementSibling;
+        if (next && next.className === 'diffpop') { next.remove(); return; }
+        const pop = document.createElement('span');
+        pop.className = 'diffpop';
+        for (const part of diffWords(src.raw, src.corrected)) {
+          if (part.type === 'same') {
+            pop.append(document.createTextNode(part.text + ' '));
+          } else {
+            const el = document.createElement(part.type === 'del' ? 'del' : 'ins');
+            el.textContent = part.text;
+            pop.append(el, document.createTextNode(' '));
+          }
+        }
+        btn.after(pop);
+      });
+      box.append(document.createTextNode(' '), btn);
     }
   });
 }
@@ -2399,7 +2414,7 @@ async function refreshJobs() {
   if (zipBusy) return;
   try { await renderJobs(); } catch { /* the next tick retries */ }
 }
-if (chromeOk) setInterval(refreshJobs, 5000);
+if (capsOk) setInterval(refreshJobs, 5000);
 
 // The homework questions at the top of the page (2.9.9): fetched
 // from the Worker (POST /package/homework, Worker 2.12.0), which
@@ -2432,14 +2447,14 @@ async function loadHomework() {
       'Check the course and assignment above before you send.';
   }
 }
-if (chromeOk) loadHomework();
+if (capsOk) loadHomework();
 
 // The chain's difficulty (2.9.0): read the Worker's served
 // per-chunk value once at load. A failed read leaves the
 // calibrated fallback, which is the Worker's own constant; a
 // chain already building keeps the difficulty it started at,
 // and a chain built later takes the served value.
-if (chromeOk && cfg.worker) {
+if (capsOk && cfg.worker) {
   fetchWorkerInfo(cfg.worker).then((info) => {
     if (info && info.pow && Number.isInteger(info.pow.chain_difficulty_bits)) {
       chainBits = info.pow.chain_difficulty_bits;
@@ -2450,19 +2465,19 @@ if (chromeOk && cfg.worker) {
 // The saved removal list is restored before anything derives
 // from it (2.8.2), so the picker, the transcript view and the
 // scrub status all reflect it exactly as if it had been typed.
-if (chromeOk) {
+{
   const savedList = loadScrubList();
   if (savedList) $('scrubField').value = savedList;
 }
 
-if (chromeOk) {
+if (capsOk) {
   renderConfig();
-  refreshDerived();
-  renderCacheList();
-  renderJobs();
-  if (cfg.setup) {
-    $('loadBtn').hidden = false;
-  } else {
-    startModelLoad();
-  }
+refreshDerived();
+renderCacheList();
+renderJobs();
+if (cfg.setup) {
+  $('loadBtn').hidden = false;
+} else {
+  startModelLoad();
+}
 }
