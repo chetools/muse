@@ -144,18 +144,18 @@ await test('config: Chrome gate admits Google Chrome only, as in ClickRec/ClickC
   assert.equal(isGoogleChrome(undefined), false, 'missing user agent excluded');
 });
 
-await test('wiring: the Chrome gate is the first screen and start-up is gated (2.9.10)', () => {
+await test('wiring: the capability gate is the first screen and start-up is gated (BT-3)', () => {
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(index.includes('id="chromeGate"'), 'gate section present in the page');
-  assert.ok(index.includes('This app works only in Google Chrome'), 'gate states the Chrome requirement');
-  assert.ok(index.indexOf('id="chromeGate"') < index.indexOf('id="homeworkSection"'),
+  assert.ok(index.includes('id="capabilityGate"'), 'gate section present in the page');
+  assert.ok(index.includes('missing a feature this app needs'), 'gate states the missing-capability reason (BT-3)');
+  assert.ok(index.indexOf('id="capabilityGate"') < index.indexOf('id="homeworkSection"'),
     'gate section stands before the app sections');
   const main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  assert.ok(main.includes('isGoogleChrome(navigator.userAgent)'), 'main.js applies the gate to the browser user agent');
-  assert.ok(main.includes('if (chromeOk) setInterval(refreshJobs, 5000)'), 'jobs poll runs only in Chrome');
-  assert.ok(main.includes('if (chromeOk) loadHomework()'), 'homework fetch runs only in Chrome');
-  assert.ok(main.includes('if (chromeOk && cfg.worker)'), 'Worker-info fetch runs only in Chrome');
-  assert.ok(main.includes('if (chromeOk) {\n  renderConfig();'), 'boot renders and the model load run only in Chrome');
+  assert.ok(main.includes('detectCapabilities(window).ok'), 'main.js applies capability detection (BT-3)');
+  assert.ok(main.includes('if (capsOk) setInterval(refreshJobs, 5000)'), 'jobs poll runs only when capabilities pass');
+  assert.ok(main.includes('if (capsOk) loadHomework()'), 'homework fetch runs only when capabilities pass');
+  assert.ok(main.includes('if (capsOk && cfg.worker)'), 'Worker-info fetch runs only when capabilities pass');
+  assert.ok(main.includes('if (capsOk) {\n  renderConfig();'), 'boot renders and the model load run only when capabilities pass');
 });
 
 await test('job entries: polled only against their creating Worker (2.6.12)', () => {
@@ -3386,10 +3386,10 @@ await test('wiring (2.9.5): record-state resume, Worker-scoped sketches, per-job
    (phrase "catalyst sintering" 5 + adjacent "catalyst" 3 + topic
    "catalyst" 1 = 9, ordinary at -4), as the reference does. */
 
-await test('corrections (2.9.7): pair and rule counts — 379 total, 281 certain, 98 slash, 98 rules', () => {
-  assert.equal(PAIRS.length, 379);
+await test('corrections (2.9.7): pair and rule counts — 377 total, 281 certain, 96 slash, 98 rules', () => {
+  assert.equal(PAIRS.length, 377);
   assert.equal(PAIRS.filter((p) => p.cls === 'certain').length, 281);
-  assert.equal(PAIRS.filter((p) => p.cls === 'slash').length, 98);
+  assert.equal(PAIRS.filter((p) => p.cls === 'slash').length, 96);
   assert.equal(Object.keys(RULES).length, 98);
   for (const p of PAIRS.filter((x) => x.cls === 'slash')) {
     assert.ok(RULES[p.heard], 'every slash pair carries its rule: ' + p.heard);
@@ -3427,7 +3427,7 @@ await test('corrections (2.9.7): the scored engine chooses inside a chunk on loc
   // same sentence abstains and stands as its slash form, exactly
   // as the reference scores it (Gibbs 0, ordinary 3, below the bar).
   assert.equal(correctText('The pointing vector gives the electromagnetic energy flux'),
-    'The Poynting vector gives/Gibbs free energy the electromagnetic energy flux');
+    'The Poynting vector gives the electromagnetic energy flux'); // BT-3: gives/Gibbs slash pollution pruned
 });
 
 await test('corrections (2.9.7): the scored engine abstains without cues and keeps ordinary winners', () => {

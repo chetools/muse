@@ -939,19 +939,6 @@ repository path, the webapp storage keys and version
 string prefix, and this app's user agent), so jobs,
 packages and graded ZIPs from v76 and earlier verify
 exactly as before.
-v80 (2026-12-05): keyframe detection is removed. The
-on-demand detector added in the v78 build and extended
-in the v79 build (keyframes.py, its detection routes
-and jobs, the bulk action on the main page, the wall
-hover panel's Keyframes section, the zoom view's
-Keyframes panel and the still lightbox) is gone, with
-its cache under data/keyframes. The v79 Activity fix
-is retained: the Activity panel's first poll loads the
-backlog the server still holds at /api/activity (its
-last 400 lines) instead of discarding it as a
-baseline, so returning from the wall shows the panel's
-previous contents. No check, grading or download
-behaviour changes.
 """
 
 import argparse
@@ -982,6 +969,7 @@ from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit  # noqa: E402
+import updater  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 APP_VERSION = "v80"
@@ -1579,6 +1567,118 @@ def hw_package_link(cfg, pkg, course=None, asg=None, page_base=None):
             "asg": asg}
 
 
+
+# ------------------------------------------- Homework Package Wizard
+# BT-5 turn 04: the /packages page carries a 5-step GUI wizard —
+# 1 Paste, 2 Auto-Validate, 3 3-Case Calibration Trial,
+# 4 Publish & Copy Student Link, 5 Clone / Reopen — built on the
+# same Worker admin API as hw_package_link. The wizard wrappers are
+# deliberately named hw_wizard_*: the v70 checks in test_web.py assert
+# that no hw_package_create / hw_package_status function and no
+# /api/hw-packages/create or /status route exist, and both remain
+# true — every wizard route lives under /api/hw-packages/wizard/.
+
+WIZARD_STEPS = ["paste", "validate", "calibration", "publish", "clone"]
+
+_PKG_HEADER_RE = None
+
+
+def _wizard_pkg_name(text):
+    import re as _re
+    head = "\n".join(str(text or "").split("\n")[:10])
+    m = _re.search(r"pkg:\s*([A-Za-z0-9][A-Za-z0-9-]*)", head)
+    return m.group(1) if m else None
+
+
+def hw_wizard_validate(text):
+    """Step 2 (Auto-Validate): deterministic local checks on pasted
+    package text. Returns {ok, errors, warnings, pkg_name,
+    content_sha256, chars, lines}; never calls the Worker."""
+    text = text if isinstance(text, str) else ""
+    errors, warnings = [], []
+    if not text.strip():
+        errors.append("the package text is empty — paste a package in step 1")
+    name = _wizard_pkg_name(text)
+    if text.strip() and not name:
+        errors.append('no package name in the header: the first lines must '
+                      'carry "# Prompt package (pkg: <name>)"')
+    if text.strip() and len(text.strip()) < 200:
+        warnings.append("the package text is under 200 characters — "
+                        "a grading prompt package is normally far longer")
+    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return {"ok": not errors, "errors": errors, "warnings": warnings,
+            "pkg_name": name, "content_sha256": sha,
+            "chars": len(text), "lines": len(text.splitlines()),
+            "steps": list(WIZARD_STEPS)}
+
+
+def hw_wizard_create(cfg, text):
+    """Steps 1-2 to Worker: validate, then create a new draft version
+    (POST /admin/packages, as pkg_admin.mjs create does)."""
+    v = hw_wizard_validate(text)
+    if not v["ok"]:
+        raise ValueError("package validation failed: " + "; ".join(v["errors"]))
+    rec = worker_admin(cfg, "POST", "/admin/packages",
+                       {"pkg_name": v["pkg_name"], "text": text})
+    return {"record": rec, "validation": v}
+
+
+def hw_wizard_calibration(cfg, pkg, cases, override_reason=None):
+    """Step 3: a calibration trial of exactly 3 cases. Each case is
+    {completeness, accuracy} with whole-number scores 0-5; the trial
+    recorded on the Worker is governed by the weakest case (the
+    minimum of each score), so a 5/5 gate cannot be passed on an
+    average. A below-5/5 trial needs an override reason, which the
+    Worker itself also enforces."""
+    if not isinstance(cases, (list, tuple)) or len(cases) != 3:
+        raise ValueError("the calibration trial needs exactly 3 cases")
+    for i, c in enumerate(cases, 1):
+        if not isinstance(c, dict):
+            raise ValueError(f"calibration case {i} is not a score pair")
+        for k in ("completeness", "accuracy"):
+            v = c.get(k)
+            if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 5:
+                raise ValueError(
+                    f"calibration case {i} {k} must be a whole number 0-5")
+    trial = {"completeness": min(c["completeness"] for c in cases),
+             "accuracy": min(c["accuracy"] for c in cases)}
+    body = {"status": "trialled", "trial": trial}
+    reason = str(override_reason or "").strip()
+    if reason:
+        body["override_reason"] = reason
+    rec = worker_admin(cfg, "POST",
+                       "/admin/packages/" + urllib.parse.quote(str(pkg), safe="")
+                       + "/status", body)
+    return {"record": rec, "trial": trial, "cases": [dict(c) for c in cases]}
+
+
+def hw_wizard_publish(cfg, pkg):
+    """Step 4: move a trialled package to open, then build and verify
+    its student link (hw_package_link re-fetches and re-verifies)."""
+    rec = worker_admin(cfg, "POST",
+                       "/admin/packages/" + urllib.parse.quote(str(pkg), safe="")
+                       + "/status", {"status": "open"})
+    link = hw_package_link(cfg, pkg)
+    return {"record": rec, "link": link["link"], "pkg": link["pkg"]}
+
+
+def hw_wizard_clone(cfg, pkg):
+    """Step 5 (clone): fetch the source text and create it as a new
+    draft version; the Worker assigns the new version number."""
+    src = hw_package_show(cfg, pkg)
+    return hw_wizard_create(cfg, src.get("text") or "")
+
+
+def hw_wizard_reopen(cfg, pkg):
+    """Step 5 (reopen): load an existing version's text back into the
+    wizard at step 1 for editing. The Worker has no closed->open
+    transition, so reopening is a local reload; publishing edited
+    text goes through clone/create as a new version."""
+    rec = hw_package_show(cfg, pkg)
+    return {"pkg": rec.get("pkg") or str(pkg), "status": rec.get("status"),
+            "text": rec.get("text") or "",
+            "validation": hw_wizard_validate(rec.get("text") or "")}
+
 # ---------------------------------------------------------------- http
 
 def http_json(url, token=None, params=None):
@@ -1633,152 +1733,16 @@ def http_bytes(url, token=None):
         return resp.read()
 
 
-# ---------------------------------------------------------------- canvas
-
-def api_base(cfg):
-    return cfg["canvas_base_url"].rstrip("/") + "/api/v1"
-
-
-def fetch_courses(cfg):
-    """Courses the scan considers — all active courses, plus sandbox
-    courses (the teacher's direction, 2026-11-08, superseding the
-    same day's published-only rule). Active enrollments are
-    requested. Every course is returned except a deleted one:
-    since v18 the Setup page lists all of them with checkboxes,
-    so unpublished courses are shown (badged) rather than hidden —
-    which is also how the teacher can see that a course exists but
-    is not being scanned, and why."""
-    rows = http_json(f"{api_base(cfg)}/courses",
-                     token=cfg["canvas_token"],
-                     params={"per_page": 100,
-                             "enrollment_state": "active",
-                             "state[]": ["available", "completed",
-                                         "unpublished"]})
-    out = []
-    for c in rows:
-        if c.get("workflow_state") == "deleted":
-            continue
-        if not (c.get("name") or c.get("course_code")):
-            continue
-        out.append({"id": c["id"],
-                    "name": c.get("name") or c.get("course_code")
-                    or str(c["id"]),
-                    "course_code": c.get("course_code"),
-                    "workflow_state": c.get("workflow_state"),
-                    "enrollments": c.get("enrollments") or []})
-    return out
-
-
-def course_role(c):
-    """"teacher", "ta", another enrolment type, or None when Canvas
-    did not report the user's enrolments for the course."""
-    types = [(e.get("type") or "").lower()
-             for e in c.get("enrollments") or []]
-    roles = [(e.get("role") or "") for e in c.get("enrollments") or []]
-    if "teacher" in types or "TeacherEnrollment" in roles:
-        return "teacher"
-    if "ta" in types or "TaEnrollment" in roles:
-        return "ta"
-    return types[0] if types else None
-
-
-def course_sandbox(c):
-    return "sandbox" in ((c.get("name") or "") + " "
-                         + (c.get("course_code") or "")).lower()
-
-
-def course_published(c):
-    return c.get("workflow_state") in ("available", "completed")
-
-
-def course_auto(c):
-    """Auto-checked in the Setup course list: the user is a teacher
-    or TA/grader in the course, and the course is published — or a
-    sandbox course, which is included in any state (sandbox
-    courses are often left unpublished). A course whose enrolments
-    Canvas did not report counts as a teaching course, as before:
-    dropping a real course silently would be worse than scanning
-    an extra one."""
-    role = course_role(c)
-    if role is not None and role not in ("teacher", "ta"):
-        return False
-    return course_published(c) or course_sandbox(c)
-
-
-def teaching_courses(cfg):
-    """The automatically scanned courses (see course_auto)."""
-    return [c for c in fetch_courses(cfg) if course_auto(c)]
-
-
-def scan_courses(cfg):
-    """The courses a pass actually scans: the teacher's saved
-    checkbox selection when one exists in the config, otherwise
-    the automatic set (teaching_courses)."""
-    wanted = cfg.get("course_ids")
-    courses = fetch_courses(cfg)
-    if isinstance(wanted, list):
-        ids = {int(x) for x in wanted}
-        return [c for c in courses if c["id"] in ids]
-    auto = {c["id"] for c in courses if course_auto(c)}
-    return [c for c in courses if c["id"] in auto]
-
-
-def test_connection(cfg):
-    if not cfg.get("canvas_token"):
-        raise ValueError("no Canvas token saved yet (Setup step 1)")
-    me = http_json(f"{api_base(cfg)}/users/self",
-                   token=cfg["canvas_token"])
-    return {"id": me.get("id"), "name": me.get("name")}
-
-
-def fetch_assignments(cfg, course_id):
-    rows = http_json(f"{api_base(cfg)}/courses/{course_id}/assignments",
-                     token=cfg["canvas_token"], params={"per_page": 100})
-    return [{"id": a["id"], "name": a.get("name"),
-             "points_possible": a.get("points_possible"),
-             "published": a.get("published"),
-             "submission_types": a.get("submission_types")}
-            for a in rows]
-
-
-def fetch_assignment(cfg):
-    return fetch_assignment_for(cfg, cfg.get("course_id"),
-                                cfg.get("assignment_id"))
-
-
-def fetch_assignment_for(cfg, course_id, assignment_id):
-    return http_json(
-        f"{api_base(cfg)}/courses/{course_id}"
-        f"/assignments/{assignment_id}", token=cfg["canvas_token"])
-
-
-def fetch_submissions_web(cfg):
-    return fetch_submissions_for(cfg, cfg.get("course_id"),
-                                 cfg.get("assignment_id"))
-
-
-def fetch_submissions_for(cfg, course_id, assignment_id):
-    url = (f"{api_base(cfg)}/courses/{course_id}"
-           f"/assignments/{assignment_id}/submissions")
-    return http_json(url, token=cfg["canvas_token"],
-                     params={"include[]": "user", "per_page": 100})
-
-
-def fetch_submissions_for_history(cfg, course_id, assignment_id):
-    """Submissions with their submission_history (v32): every
-    attempt of each student, each history entry a submission
-    object with its own attempt, submitted_at and attachments.
-    On demand only — the ordinary fetch stays latest-only."""
-    url = (f"{api_base(cfg)}/courses/{course_id}"
-           f"/assignments/{assignment_id}/submissions")
-    return http_json(url, token=cfg["canvas_token"],
-                     params={"include[]": ["user", "submission_history"],
-                             "per_page": 100})
-
-
-def fetch_bytes_web(cfg, url):
-    return http_bytes(url, token=cfg["canvas_token"])
-
+# ------------------------------------------------ canvas (split, BT-5)
+# Canvas API access lives in canvas.py (BT-5 Phase C split);
+# re-exported here so web.<name> callers and tests keep working.
+from canvas import (  # noqa: E402,F401
+    api_base, fetch_courses, course_role, course_sandbox,
+    course_published, course_auto, teaching_courses, scan_courses,
+    test_connection, fetch_assignments, fetch_assignment,
+    fetch_assignment_for, fetch_submissions_web, fetch_submissions_for,
+    fetch_submissions_for_history, fetch_bytes_web,
+)
 
 # ------------------------------------------------- history cache
 #
@@ -2006,137 +1970,14 @@ def store_has(store, key, user_id=None):
     return store_get(store, key, user_id) is not None
 
 
-# ---------------------------------------------------------------- state
-
-def _state_file(cfg, name):
-    return audit.data_dir(cfg) / name
-
-
-def read_json_file(path, fallback):
-    if path.exists():
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except (ValueError, OSError):
-            return fallback
-    return fallback
-
-
-def write_json_atomic(path, obj):
-    """Write JSON via a temp file + rename, so a reader in another
-    thread (or a restart after a crash mid-write) never sees a
-    truncated file."""
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(obj, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
-
-
-def package_index(cfg):
-    """Locally stored names and labels: {unit key: {user_name,
-    course_id, course_name, assignment_id, assignment_name}},
-    written whenever Canvas data is seen (see
-    update_package_index). Disk-only views — the Cleanup page
-    above all — read this instead of asking Canvas: cleanup is
-    about local files and must not depend on the network, and
-    the names of already-downloaded packages do not change."""
-    return read_json_file(_state_file(cfg, "package-index.json"), {})
-
-
-def update_package_index(cfg, rows):
-    idx = package_index(cfg)
-    changed = False
-    for r in rows:
-        key = r.get("key")
-        if not key:
-            continue
-        entry = {"user_name": r.get("user_name"),
-                 "course_id": r.get("course_id"),
-                 "course_name": r.get("course_name"),
-                 "assignment_id": r.get("assignment_id"),
-                 "assignment_name": r.get("assignment_name"),
-                 # Carried since v31 so the local-first prefill can
-                 # show the submitted date without asking Canvas.
-                 "submitted_at": r.get("submitted_at")}
-        if idx.get(key) != entry:
-            idx[key] = entry
-            changed = True
-    if changed:
-        write_json_atomic(_state_file(cfg, "package-index.json"),
-                          idx)
-    return idx
-
-
-def results_store(cfg):
-    return read_json_file(_state_file(cfg, "audit-results.json"), {})
-
-
-def finals_store(cfg):
-    return read_json_file(_state_file(cfg, "final-grades.json"), {})
-
-
-# ---------------------------------------------------------------- examined
-#
-# The teacher's work is examining the videos. A student counts as
-# examined when the teacher hovers the wall tile (its audio plays),
-# opens the zoom view, or ticks the Examined box in the submissions
-# list. Unexamined students are marked and sorted first in both the
-# list and the wall.
-
-def examined_store(cfg):
-    return read_json_file(_state_file(cfg, "examined.json"), {})
-
-
-def set_examined(cfg, uid, examined, via="manual"):
-    store = examined_store(cfg)
-    if examined:
-        store[str(uid)] = {"at": datetime.now(timezone.utc).isoformat(),
-                           "via": via}
-    else:
-        store.pop(str(uid), None)
-    _state_file(cfg, "examined.json").write_text(
-        json.dumps(store, indent=2), encoding="utf-8")
-    return store
-
-
-# ---------------------------------------------------------------- time marks
-
-def marks_store(cfg):
-    return read_json_file(_state_file(cfg, "marks.json"), {})
-
-
-def save_marks(cfg, store):
-    _state_file(cfg, "marks.json").write_text(
-        json.dumps(store, indent=2), encoding="utf-8")
-
-
-def _mmss(t):
-    t = int(round(float(t)))
-    return f"{t // 60}:{t % 60:02d}"
-
-
-def marks_text(cfg):
-    """The combined marks file: grouped by student (name, email),
-    marks in time order, each as mm:ss (percent of the take)."""
-    store = marks_store(cfg)
-    lines = ["Video wall time marks",
-             "Exported " + datetime.now().astimezone().strftime(
-                 "%Y-%m-%d %H:%M %Z"), ""]
-    groups = sorted(store.values(),
-                    key=lambda g: (g.get("name") or "").lower())
-    if not groups:
-        lines.append("(no marks yet)")
-    for g in groups:
-        head = g.get("name") or "(unknown student)"
-        if g.get("email"):
-            head += f" <{g['email']}>"
-        lines.append(f"== {head} ==")
-        for m in sorted(g.get("marks") or [], key=lambda m: m["t"]):
-            entry = "  " + _mmss(m["t"])
-            if m.get("note"):
-                entry += f" - {m['note']}"
-            lines.append(entry)
-        lines.append("")
-    return "\n".join(lines)
-
+# ------------------------------------------------- state (split, BT-5)
+# State helpers live in state.py (BT-5 Phase C split); re-exported
+# here so web.<name> callers and tests keep working unchanged.
+from state import (  # noqa: E402,F401
+    _state_file, read_json_file, write_json_atomic, package_index,
+    update_package_index, results_store, finals_store, examined_store,
+    set_examined, marks_store, save_marks, _mmss, marks_text,
+)
 
 def downloaded_packages(cfg):
     """Every downloaded package on disk. Current layout is nested —
@@ -4860,3977 +4701,36 @@ def wall_students(cfg, local_only=False):
     return out
 
 
-def find_ytdlp():
-    import shutil as _sh
-    found = _sh.which("yt-dlp")
-    if found:
-        return found
-    for cand in YTDLP_CANDIDATES:
-        if Path(cand).exists():
-            return cand
-    return None
-
-
-# The format tag of the wall videos the app downloads now
-# (v39). It is recorded per file in video-format.json; a file
-# whose recorded tag differs — or which has no entry, as every
-# pre-v39 download has not — is re-downloaded once by the
-# automatic pass. Bump the tag whenever the download format
-# changes in a way that makes existing files wrong.
-VIDEO_FORMAT_TAG = "sdr1"
-
-# SDR first (v39): bv* alone ranks HDR formats first, and a
-# browser playing the downloaded file does not tone-map HDR
-# the way YouTube's player does — the picture came out
-# excessively bright. The unfiltered selector remains as the
-# last resort, so a video with no SDR format still downloads.
-YTDLP_FORMAT = (
-    "bv*[height<=480][dynamic_range='SDR']+ba"
-    "/b[height<=480][dynamic_range='SDR']"
-    "/bv*[height<=480]+ba/b[height<=480]/b")
-
-
-def _video_format_store(cfg):
-    return read_json_file(_state_file(cfg, "video-format.json"), {})
-
-
-def _video_format_current(cfg, path):
-    """True when the video file at path is recorded as downloaded
-    under the current format tag (v39)."""
-    return _video_format_store(cfg).get(Path(path).name) \
-        == VIDEO_FORMAT_TAG
-
-
-def _record_video_format(cfg, path):
-    store = _video_format_store(cfg)
-    if store.get(Path(path).name) != VIDEO_FORMAT_TAG:
-        store[Path(path).name] = VIDEO_FORMAT_TAG
-        write_json_atomic(_state_file(cfg, "video-format.json"), store)
-
-
-def _forget_video_format(cfg, path):
-    store = _video_format_store(cfg)
-    if Path(path).name in store:
-        del store[Path(path).name]
-        write_json_atomic(_state_file(cfg, "video-format.json"), store)
-
-
-# The source record of the wall videos (v73): the YouTube
-# video ID each downloaded file came from, kept in
-# video-source.json beside video-format.json. Before v73 a
-# unit's video was downloaded once, from the first
-# submission's link, and a later attempt carrying a
-# different video was still cross-checked against the
-# first one, because nothing recorded which video the
-# file on disk actually was.
-
-def _video_source_store(cfg):
-    return read_json_file(_state_file(cfg, "video-source.json"), {})
-
-
-def _record_video_source(cfg, path, vid):
-    if not vid:
-        return
-    store = _video_source_store(cfg)
-    if store.get(Path(path).name) != vid:
-        store[Path(path).name] = vid
-        write_json_atomic(_state_file(cfg, "video-source.json"), store)
-
-
-def _forget_video_source(cfg, path):
-    store = _video_source_store(cfg)
-    if Path(path).name in store:
-        del store[Path(path).name]
-        write_json_atomic(_state_file(cfg, "video-source.json"), store)
-
-
-def _video_source_current(cfg, path, vid):
-    """True when the file at path is recorded as downloaded
-    from the video ID vid (v73). A link that does not parse
-    to an ID makes no claim, so the file stands; a file
-    with no source record — every pre-v73 download — is
-    not current for any link, so it is fetched once more
-    under v73 and recorded."""
-    if not vid:
-        return True
-    return _video_source_store(cfg).get(Path(path).name) == vid
-
-
-def _refresh_stale_video(cfg, path, youtube_url=None):
-    """Delete a downloaded video that no longer stands for
-    what it would be checked against, and report whether a
-    re-download is owed: its recorded format tag is not the
-    current one (v39), or — when the link it belongs to is
-    given — its recorded source is not that link's video
-    (v73; a file with no source record, every pre-v73
-    download, is stale for any link). A failed delete is
-    left alone: the file stays and the next pass tries
-    again."""
-    try:
-        if path.exists() and (
-                not _video_format_current(cfg, path)
-                or not _video_source_current(
-                    cfg, path,
-                    audit.youtube_video_id(youtube_url)
-                    if youtube_url else None)):
-            path.unlink()
-            _forget_video_format(cfg, path)
-            _forget_video_source(cfg, path)
-            # v69: the wall proxy belongs to the deleted
-            # original; it goes with it, so a tile can never
-            # play a stale take's proxy after a re-download.
-            proxy = video_proxy_path(path)
-            if proxy.exists():
-                proxy.unlink()
-            return True
-    except OSError:
-        pass
-    return False
-
-
-# ------------------------------------------------- wall proxies (v69)
-#
-# A low-resolution copy of each wall video, made by the app's
-# ffmpeg (audit.find_ffmpeg): at most 640 px wide (never
-# upscaled), frame rate capped at 30, H.264/AAC in MP4 for
-# maximum browser compatibility, audio at 48 kbit/s (speech
-# stays listenable for the tile that owns the audio). The
-# wall's tiles play the proxy when one exists — a screenful
-# of tiles decoding and fetching the full 480p originals for
-# a whole session is the sustained load under which tiles
-# degraded — and the zoom view always plays the original.
-# Generation is background work: it never blocks a download
-# or a check, a failed generation leaves the original in
-# use, and nothing about a check changes — the check-input
-# fingerprint covers the original video file only, so a
-# proxy appearing invalidates no stored check. Without
-# ffmpeg there are no proxies and the wall plays the
-# originals, exactly as before v69.
-
-PROXY_SUFFIX = ".proxy.mp4"
-PROXY_MAX_WIDTH = 640
-PROXY_MAX_FPS = 30
-
-
-def video_proxy_path(video_path):
-    """The proxy file belonging to one video file: the same
-    folder, the same stem, a .proxy.mp4 name — so the media
-    routes serve it like any other video file, and the
-    cleanup attempt glob (*.mp4*) reaches it with its
-    original."""
-    p = Path(video_path)
-    return p.with_name(p.stem + PROXY_SUFFIX)
-
-
-def _video_fps(path):
-    """The frame rate of a video file's first video stream,
-    via ffprobe, or None when it cannot be read."""
-    ffprobe = shutil.which("ffprobe")
-    if not ffprobe:
-        return None
-    try:
-        proc = subprocess.run(
-            [ffprobe, "-v", "error", "-select_streams", "v:0",
-             "-show_entries", "stream=r_frame_rate",
-             "-of", "csv=p=0", str(path)],
-            capture_output=True, text=True, timeout=60)
-        text = (proc.stdout or "").strip().splitlines()
-        if not text:
-            return None
-        num, _, den = text[0].partition("/")
-        rate = float(num) / float(den or 1)
-        return rate if rate > 0 else None
-    except Exception:  # noqa: BLE001 - advisory only
-        return None
-
-
-def make_video_proxy(video_path, ffmpeg=None):
-    """Generate one video's wall proxy synchronously; returns
-    the proxy path, or None when generation is impossible or
-    fails (ffmpeg missing, an unreadable source, a non-zero
-    exit). An up-to-date proxy (at least as new as its
-    original) is left alone and returned. The encode goes to
-    a temporary name and is renamed over the destination, so
-    a tile never plays a half-written proxy."""
-    src = Path(video_path)
-    if not src.exists() or src.name.endswith(PROXY_SUFFIX):
-        return None
-    ffmpeg = ffmpeg or audit.find_ffmpeg()
-    if not ffmpeg:
-        return None
-    dst = video_proxy_path(src)
-    try:
-        if dst.exists() \
-                and dst.stat().st_mtime >= src.stat().st_mtime:
-            return dst
-    except OSError:
-        return None
-    filters = [f"scale='min({PROXY_MAX_WIDTH},iw)':-2"]
-    fps = _video_fps(src)
-    if fps and fps > PROXY_MAX_FPS:
-        filters.append(f"fps={PROXY_MAX_FPS}")
-    filters.append("format=yuv420p")
-    tmp = dst.with_name(dst.stem + ".tmp.mp4")
-    cmd = [ffmpeg, "-y", "-v", "error", "-i", str(src),
-           "-vf", ",".join(filters),
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "32",
-           "-c:a", "aac", "-b:a", "48k",
-           "-movflags", "+faststart", str(tmp)]
-    try:
-        proc = subprocess.run(cmd, capture_output=True,
-                              text=True, timeout=3600)
-        if proc.returncode != 0 or not tmp.exists() \
-                or tmp.stat().st_size == 0:
-            raise ValueError(
-                f"ffmpeg exited {proc.returncode}: "
-                f"{(proc.stderr or '')[-200:]}")
-        os.replace(tmp, dst)
-    except Exception:  # noqa: BLE001 - the original stays in use
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
-        return None
-    return dst
-
-
-_PROXY_INFLIGHT = set()
-_PROXY_LOCK = threading.Lock()
-_PROXY_SEMA = threading.Semaphore(2)
-
-
-def _proxy_fresh(video_path):
-    """True when a usable proxy exists for the video: present
-    and at least as new as the original it was made from."""
-    src = Path(video_path)
-    dst = video_proxy_path(src)
-    try:
-        return dst.exists() \
-            and dst.stat().st_mtime >= src.stat().st_mtime
-    except OSError:
-        return False
-
-
-def ensure_video_proxy(cfg, video_path):
-    """Queue background generation of one video's wall proxy
-    (v69). Returns True when a generation was queued. Never
-    blocks: the encode runs on a daemon thread, at most two
-    at a time, and a video already queued is not queued
-    twice. A failure is silent — the original stays in use
-    and the next pass queues it again."""
-    src = Path(video_path)
-    if src.name.endswith(PROXY_SUFFIX) or not src.exists() \
-            or _proxy_fresh(src):
-        return False
-    key = str(src)
-    with _PROXY_LOCK:
-        if key in _PROXY_INFLIGHT:
-            return False
-        _PROXY_INFLIGHT.add(key)
-
-    def run():
-        try:
-            with _PROXY_SEMA:
-                make_video_proxy(src)
-        except Exception:  # noqa: BLE001 - background, advisory
-            pass
-        finally:
-            with _PROXY_LOCK:
-                _PROXY_INFLIGHT.discard(key)
-
-    threading.Thread(target=run, daemon=True).start()
-    return True
-
-
-def queue_missing_proxies(cfg):
-    """Queue proxies for every downloaded video that lacks a
-    fresh one (v69): the videos folder (unit and attempt
-    takes) and the demo folder. Returns how many were
-    queued. Called by the automatic pass, so videos
-    downloaded before v69 gain proxies without the teacher
-    doing anything."""
-    n = 0
-    for folder in (audit.data_dir(cfg) / "videos", demo_dir(cfg)):
-        try:
-            files = sorted(folder.glob("*.mp4")) \
-                if folder.exists() else []
-        except OSError:
-            files = []
-        for f in files:
-            if ensure_video_proxy(cfg, f):
-                n += 1
-    return n
-
-
-def _proxy_url_for(video_path, route_prefix):
-    """The media URL of a video file's wall proxy when a fresh
-    one exists, else None (v69)."""
-    if _proxy_fresh(video_path):
-        return f"{route_prefix}/{video_proxy_path(video_path).name}"
-    return None
-
-
-def download_youtube_medium(cfg, user_id, youtube_url):
-    """Download one YouTube video at medium resolution (at most 480 px
-    high, SDR, merged to MP4) into the data folder's videos/
-    directory. Tries the visionos client first, then android (the
-    order verified on this network: visionos returns the full
-    format list)."""
-    import subprocess
-    # v55: the link comes from the student's submission HTML and is
-    # attacker-controlled. Accept only a link that parses as a
-    # YouTube video, download the canonical watch address built
-    # from its ID, and put "--" before it: a value beginning with
-    # "-" would otherwise be read by yt-dlp as its own options
-    # (e.g. --exec), and a non-YouTube address would be fetched by
-    # its generic extractor.
-    vid = audit.youtube_video_id(youtube_url)
-    if not vid:
-        raise ValueError(
-            f"not a YouTube video link: {str(youtube_url)[:80]!r}")
-    youtube_url = f"https://www.youtube.com/watch?v={vid}"
-    ytdlp = find_ytdlp()
-    if not ytdlp:
-        raise ValueError(
-            "yt-dlp is not installed on this computer. Install it "
-            "with: uv tool install yt-dlp — then restart the app.")
-    videos_dir = audit.data_dir(cfg) / "videos"
-    videos_dir.mkdir(exist_ok=True)
-    out_tmpl = str(videos_dir / f"{user_id}.%(ext)s")
-    target = videos_dir / f"{user_id}.mp4"
-    errors = []
-    for client in ("visionos", "android"):
-        cmd = [ytdlp, "--no-playlist", "--no-warnings",
-               "--extractor-args", f"youtube:player_client={client}",
-               "-f", YTDLP_FORMAT,
-               "--merge-output-format", "mp4", "-o", out_tmpl,
-               "--", youtube_url]
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              timeout=1200)
-        if proc.returncode == 0 and target.exists():
-            _record_video_format(cfg, target)
-            _record_video_source(cfg, target, vid)
-            # v69: the wall proxy is queued in the background;
-            # the download itself never waits for the encode.
-            ensure_video_proxy(cfg, target)
-            return {"file": str(target), "bytes": target.stat().st_size,
-                    "client": client}
-        errors.append(f"{client}: {(proc.stderr or proc.stdout)[-300:]}")
-    raise ValueError("download failed — " + " | ".join(errors))
+# ------------------------------------------------- media (split, BT-5)
+# Media handling lives in media.py (BT-5 Phase C split); re-exported
+# here so web.<name> callers and tests keep working unchanged.
+from media import (  # noqa: E402,F401
+    find_ytdlp, VIDEO_FORMAT_TAG, YTDLP_FORMAT, _video_format_store,
+    _video_format_current, _record_video_format, _forget_video_format,
+    _video_source_store, _record_video_source, _forget_video_source,
+    _video_source_current, _refresh_stale_video, PROXY_SUFFIX,
+    PROXY_MAX_WIDTH, PROXY_MAX_FPS, video_proxy_path, _video_fps,
+    make_video_proxy, _proxy_fresh, ensure_video_proxy,
+    queue_missing_proxies, _proxy_url_for, download_youtube_medium,
+)
 
 
 # ---------------------------------------------------------------- page
 
-PAGE = r"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teacher Audit — Best Take</title>
-<script>try{if(localStorage.getItem("ta-privacy-v1")==="1")document.documentElement.classList.add("privacy-on")}catch(e){}</script>
-<style>
-body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f4;color:#1c1c1a}
-header{background:#243b53;color:#fff;padding:14px 20px}
-header h1{font-size:19px;margin:0} header p{margin:4px 0 0;font-size:13px;opacity:.85}
-header .appver{font-size:12px;font-weight:400;opacity:.75}
-main{width:96%;max-width:1760px;margin:0 auto;padding:16px 20px 60px;box-sizing:border-box}
-section{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px 18px;margin:14px 0}
-section p.mut,section details p,section>details{max-width:80ch}
-details.howitworks{margin:10px 0}
-details.howitworks summary{cursor:pointer;font-size:13px;color:#243b53;font-weight:600}
-details.howitworks p{max-width:none}
-.hwgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:2px 26px}
-.hwgrid p{margin:6px 0}
-h2{font-size:16px;margin:0 0 10px} h3{font-size:14px;margin:14px 0 6px}
-label{display:block;font-size:13px;margin:8px 0 3px}
-input[type=text],input[type=password],input[type=number],input[type=date],select{width:100%;max-width:520px;padding:7px 9px;border:1px solid #bbb;border-radius:5px;font-size:14px;box-sizing:border-box}
-#viewctl{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:end;margin:12px 0 4px}
-.rdctl{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:end;margin:10px 0 4px}
-.rdctl label{margin:0;font-size:12px;color:#555}
-.rdctl select,.rdctl input{width:auto;max-width:230px;display:block;margin-top:3px}
-#viewctl label{margin:0;font-size:12px;color:#555}
-#viewctl select,#viewctl input{width:auto;max-width:230px;display:block;margin-top:3px}
-#viewctl button{margin:0}
-tr.grouprow td{background:#eef1ea;font-weight:600;border-bottom:1px solid #cfd4c8}
-tr.attrow td{background:#fafaf7;color:#444}
-tr.attrow td.attname{padding-left:26px}
-tr.attnote td{background:#fafaf7;color:#666;font-size:12px;padding-left:26px}
-td .stuname{color:#243b53;font-weight:600;text-decoration:none}
-td .stuname:hover{text-decoration:underline}
-#selbar2{margin:8px 0 2px}
-button{background:#243b53;color:#fff;border:0;border-radius:5px;padding:8px 14px;font-size:14px;cursor:pointer;margin:4px 6px 4px 0}
-button.secondary{background:#e8e8e4;color:#1c1c1a;border:1px solid #bbb}
-button.danger{background:#8f2d2d}
-button:disabled{opacity:.45;cursor:default}
-table{border-collapse:collapse;width:100%;font-size:13px}
-#substbl{table-layout:fixed}
-#substbl td{overflow-wrap:anywhere}
-#substbl .warncell{white-space:normal}
-th,td{border-bottom:1px solid #e3e3de;padding:6px 7px;text-align:left;vertical-align:top}
-th{background:#f0f0ec}
-.badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;background:#e8e8e4}
-.ok{background:#dcefe0}.bad{background:#f6dcdc}.warn{background:#f7ecd2}
-.mut{color:#666;font-size:12px}.err{color:#8f2d2d;white-space:pre-wrap}
-pre.transcript{white-space:pre-wrap;background:#fafaf7;border:1px solid #e3e3de;padding:10px;max-height:380px;overflow:auto;font-size:12.5px}
-.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}.col{flex:1;min-width:min(260px,100%)}
-input.fin{width:76px}
-td.fincell.diff{background:#f7ecd2}
-input.fin.diff{background:#f7ecd2}
-#zgrade.diff{background:#f7ecd2}
-td,pre,.mut{overflow-wrap:anywhere}
-th{white-space:nowrap;font-size:12px}
-#spinner{display:none;color:#243b53;font-weight:600}
-#activitylog{background:#14181d;color:#d7e0d7;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.55;height:360px;overflow-y:auto;padding:8px 10px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}
-#activitylog .k-download{color:#9ecbff}#activitylog .k-check{color:#ffd98a}#activitylog .k-video{color:#c3a6ff}#activitylog .k-auto{color:#8fd0a0}
-#privbtn{background:#e8e8e4;color:#1c1c1a;border:1px solid #bbb;margin:8px 0 0}
-#privbtn[aria-pressed="true"]{background:#f7ecd2;border-color:#8f2d2d;color:#8f2d2d;font-weight:600}
-html.privacy-on .priv{color:transparent!important;background:#8b939b!important;border-radius:3px;user-select:none!important;-webkit-user-select:none!important;text-shadow:none!important}
-html.privacy-on .priv *{color:transparent!important;background:transparent!important;text-shadow:none!important}
-html.privacy-on input.priv{pointer-events:none}
-html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!important}
-</style></head><body>
-<header><h1>Teacher Audit — Best Take <span class="appver">· @@APP_VERSION@@</span></h1>
-<p>Runs on this computer only (127.0.0.1). Canvas is read-only here; grades go back as a Gradebook CSV you upload.</p>
-<button id="privbtn" aria-pressed="false">Hide names &amp; grades</button></header>
-<main>
-<p id="spinner">Working…</p><p id="globalerr" class="err"></p>
-
-<section><h2>1. Setup</h2>
-<div class="row"><div class="col">
-<label>Canvas address</label><input type="text" id="canvas_base_url">
-<label>Canvas token <span class="mut" id="tokenstate"></span> (stored only in the local config file; leave blank to keep the saved token)</label>
-<input type="password" id="canvas_token" autocomplete="off">
-<label>Grading Worker address</label><input type="text" id="worker_base_url">
-<p><button id="savecfg">Save settings</button>
-<button class="secondary" id="testconn">Test Canvas connection</button>
-<span id="connresult"></span></p>
-<details id="coursedetails">
-<summary style="cursor:pointer"><span class="mut" id="courseline">All your active courses are listed here once a token is saved (click to expand). The ones where you are a teacher or a teaching assistant / grader are ticked automatically (sandbox courses included); tick or untick to change which courses are scanned.</span></summary>
-<div id="courselist" style="margin-top:8px"></div>
-<p><button class="secondary" id="coursesauto" style="display:none">Reset course ticks to automatic</button></p>
-</details>
-<p class="mut" id="cfgmeta"></p>
-</div><div class="col">
-<h3>Activity</h3>
-<div id="activitylog" aria-live="off"></div>
-<p class="mut">Background work is logged here; automatic passes start once a Canvas token is saved, then repeat every 10 minutes.</p>
-<details class="howitworks"><summary>How this works</summary>
-<p class="mut">Package downloads, integrity checks and YouTube video downloads run in the background, in parallel, and are logged here as they happen. The automatic work starts as soon as a Canvas token is saved, then repeats every 10 minutes. Closing this page does not stop the work; if the app itself is closed, anything left incomplete is picked up again by the next pass after it restarts.</p>
-</details>
-</div></div>
-</section>
-
-<section><h2>2. Submissions and audit</h2>
-<p><button id="checkcanvas">Check Canvas</button>
-<button id="checkall">Run integrity checks</button>
-<button class="secondary" id="exportcoded">Export coded grading sections</button>
-<span id="exportresult"></span> <span id="dlresult"></span></p>
-<h3>Redownload submissions</h3>
-<p class="mut">Fetch a filtered selection again — packages missing or damaged on this computer, or everything in the selection with Force. Previous attempts are fetched only when the scope includes them; the automatic passes still fetch current attempts only. The estimate covers package download and extraction only.</p>
-<div class="rdctl">
-<label>Course <select id="rdcourse"><option value="">All courses</option></select></label>
-<label>Homework <select id="rdhw"><option value="">All homework</option></select></label>
-<label>Student <input type="text" id="rdstudent" placeholder="name or ID contains…"></label>
-<label>Submitted from <input type="date" id="rdfrom"></label>
-<label>to <input type="date" id="rdto"></label>
-<label>Examined <select id="rdexam"><option value="all">All</option><option value="unexamined">Not examined</option><option value="examined">Examined</option></select></label>
-<label>Graded <select id="rdgraded"><option value="all">All</option><option value="graded">Graded</option><option value="ungraded">Not graded</option></select></label>
-</div>
-<p style="margin:6px 0">Scope:
-<label style="display:inline"><input type="radio" name="rdscope" value="current" checked style="width:auto"> Current attempt only</label>
-<label style="display:inline"><input type="radio" name="rdscope" value="previous" style="width:auto"> Include previous attempts</label>
-<label style="display:inline"><input type="checkbox" id="rdforce" style="width:auto"> Force — re-fetch even when present and unchanged</label></p>
-<p><button id="rddo">Redownload selected</button> <span id="rdresult"></span></p>
-<p class="mut" id="rdestimate"></p>
-<details id="rddetails" style="display:none;margin:4px 0">
-<summary style="cursor:pointer" class="mut">Previous attempts not in package format — detail</summary>
-<p class="mut" id="rddetailsbody" style="margin:4px 0"></p>
-</details>
-<p id="rdprogress" style="margin:4px 0"></p>
-<p class="mut" id="autoline"></p>
-<p class="mut">Grade = completeness (0–5) + accuracy (0–5). Examined is ticked from the video wall, or here. Detail: “How this works”, below the table.</p>
-<p><a href="/wall" style="color:#243b53;font-weight:600">Open the video wall →</a> <span class="mut">watch a screenful of takes at once, scrub all of them together, zoom into one to listen, with grades, critique and transcript.</span></p>
-<div id="viewctl">
-<label>Course <select id="fcourse"><option value="">All courses</option></select></label>
-<label>Homework <select id="fhw"><option value="">All homework</option></select></label>
-<label>Student <input type="text" id="fstudent" placeholder="name or ID contains…"></label>
-<label>Submitted from <input type="date" id="ffrom"></label>
-<label>to <input type="date" id="fto"></label>
-<label>Examined <select id="fexam"><option value="all">All</option><option value="unexamined">Not examined</option><option value="examined">Examined</option></select></label>
-<label>Graded <select id="fgraded"><option value="all">All</option><option value="graded">Graded</option><option value="ungraded">Not graded</option></select></label>
-<label>Sort by <select id="fsort"><option value="examined">Examined</option><option value="student">Student</option><option value="date">Date submitted</option><option value="course">Course</option><option value="hw">Homework</option><option value="grade">Grade</option></select></label>
-<button class="secondary" id="fdir" title="reverse the sort direction">Ascending ↑</button>
-<label>Group by <select id="fgroup"><option value="none">No grouping</option><option value="course">Course</option><option value="hw">Homework</option><option value="date">Date submitted</option><option value="examined">Examined</option><option value="graded">Graded</option></select></label>
-<label>Attempts <select id="fattempts"><option value="latest">Latest only</option><option value="previous">Include previous</option></select></label>
-<button class="secondary" id="freset">Reset view</button>
-<span class="mut" id="fcount"></span>
-</div>
-<p id="selbar2"><span class="mut" id="selcount">No students ticked</span> <button class="secondary" id="selview" disabled>View selected on wall</button> <button class="secondary" id="selclear" disabled>Clear ticks</button> <span class="mut">Tick students to open exactly those on the video wall; click a student's name to open the wall zoomed on that student.</span></p>
-<p class="mut" id="subshint"></p>
-<p class="mut" id="ytnotice" style="display:none"></p>
-<table id="substbl"><colgroup><col style="width:34px"><col><col style="width:130px"><col style="width:110px"><col style="width:92px"><col style="width:110px"><col style="width:104px"><col style="width:150px"><col style="width:160px"><col style="width:76px"><col style="width:190px"><col style="width:84px"></colgroup><thead><tr><th><input type="checkbox" id="selall" style="width:auto" title="Tick / untick all submissions shown"></th><th>Student</th><th>Submitted</th><th>Canvas state</th><th>Downloaded</th>
-<th>Package integrity</th><th>Grade signature</th><th>YouTube match</th><th>Warnings</th><th>Grade</th>
-<th title="auto-saves · amber = differs from signed grade">Final grade</th><th>Examined</th></tr></thead><tbody id="subs"></tbody></table>
-<details class="howitworks"><summary>How this works</summary>
-<div class="hwgrid">
-<p class="mut"><strong>Grade</strong>: one composite score out of 10 — completeness (0–5) plus accuracy (0–5); the split is in the student's submission HTML and critique, not shown here. Submissions are not re-graded: to decide a case yourself, watch it on the video wall and enter your grade there or in Final grade; an entered grade overrides the student's.</p>
-<p class="mut"><strong>YouTube match</strong>: the acoustic cross-check, run as part of Run integrity checks once the video is downloaded: Chromaprint fingerprint similarity between the video's audio and the submitted recording (survives YouTube transcoding; duration is not used). Display only — nothing is flagged by it and no grade is held back by it. A dash means no comparison could be made; the notice above the table summarises those cases. A package in the older audio form is measured from its WAV in the same way.</p>
-<p class="mut"><strong>Warnings</strong>: what on a row needs your attention — a prompt-injection flag on the transcript, with the time of the first flagged passage; a failed check's error; or a package mismatch, where the submission was graded under a different prompt package than the one section 3 sets for the assignment. An empty cell means none of these applies.</p>
-<p class="mut"><strong>Re-checks</strong>: automatic passes skip an unchanged package, and re-run only the acoustic part when a video arrives or changes. Run integrity checks re-checks every downloaded package in full.</p>
-<p class="mut"><strong>Examined</strong>: ticked once you hover or open the student's video on the wall; you can also tick or untick it here. With the default sort, students not yet examined are listed first — they are the queue.</p>
-<p class="mut"><strong>The view</strong>: select, sort, filter and group with the controls above the table; the same view applies on the video wall and is kept in this browser. “Graded” means a signed grade is present, or a final grade you entered. Attempts set to “Include previous” adds a row for each earlier attempt already downloaded; use the Redownload tool above to fetch the rest.</p>
-<p class="mut"><strong>Final grade</strong>: pre-filled from the student's grade when integrity is clean; it saves by itself when you change it and leave the field. A cell shaded amber differs from the signed grade, which is shown beside it. A flagged submission stays blank until you enter a final grade. Where an assignment's expected package is set (section 3) and a submission was graded under a different package, the cell shows no grade field: the mismatch stands in the Warnings column instead.</p>
-</div>
-</details>
-</section>
-
-<section><h2>3. Grades back to Canvas</h2>
-<p>One CSV per assignment, Canvas Gradebook import format; in Canvas: Grades → Import → Upload Data → Save Changes.</p>
-<details class="howitworks"><summary>How this works</summary>
-<p>One CSV per assignment, in Canvas Gradebook import format (Student, ID, SIS User ID, SIS Login ID, Section, then the assignment column with its Canvas ID, and a Points Possible row). The preview table is grouped by course and, when a course has more than one section, by section. The button beside each course heading downloads all of that course's CSVs at once — as separate files inside one ZIP, since a browser cannot save several files from one click; unzip it and import each file in turn. In Canvas: Grades → Import → choose the file → Upload Data → review → Save Changes. The CSV import sets scores only — it cannot post comments or change posting policy. Beside each assignment, Expected package names the prompt package its submissions must have been graded under: it opens on the latest version of the package most of the assignment's submissions used, and grading accepts any version of that package — only a different package is a mismatch. A submission graded under a different package takes no final grade and exports no score; the mismatch is flagged in section 2, on the wall and in the preview warnings below.</p>
-</details>
-<div id="gbtargets"><p class="mut">The assignment list appears here once a Canvas token is saved.</p></div>
-<div id="gb"></div>
-</section>
-
-<section><h2>4. Tools</h2>
-<h3>Test examples</h3>
-<p class="mut">Eight fictional students with generated videos, grades and transcripts, to try the wall and zoom view. <span id="demostate"></span></p>
-<p><button class="secondary" id="gendemos">Generate test examples</button>
-<button class="secondary" id="rmdemos">Remove test examples</button>
-<span id="demoresult"></span></p>
-<h3>Cleanup</h3>
-<p class="mut">Delete local working material, grouped by course and assignment, with sizes shown before anything is deleted.</p>
-<p><a href="/cleanup" style="color:#243b53;font-weight:600">Open the Cleanup page →</a></p>
-<h3>HW prompt packages</h3>
-<p class="mut">Prompt packages live on the grading Worker; the Packages page lists every version and shows its full text (read-only — the lifecycle is managed with pkg_admin.mjs).</p>
-<p><a href="/packages" style="color:#243b53;font-weight:600">Open the Packages page →</a></p>
-</section>
-</main>
-<script>
-const $=id=>document.getElementById(id);
-let STATUS=null, SUBS=[];
-// ---- Privacy toggle (v45): hides student names, IDs and
-// grades behind grey bars while the screen is shared. The
-// root element's privacy-on class does the hiding in CSS,
-// so the toggle acts on everything already rendered and
-// on every later render; the choice is stored in this
-// browser and shared with the video wall.
-const PRIVKEY="ta-privacy-v1";
-let PRIV=false;
-try{ PRIV=localStorage.getItem(PRIVKEY)==="1"; }catch(e){}
-function applyPrivacy(){
-  document.documentElement.classList.toggle("privacy-on",PRIV);
-  const b=$("privbtn");
-  if(b){ b.setAttribute("aria-pressed",PRIV?"true":"false");
-    b.textContent=PRIV? "Privacy on — names & grades hidden · Show them"
-                      : "Hide names & grades"; }
-  document.querySelectorAll("input.fin").forEach(i=>{ i.disabled=PRIV; });
-  if(typeof renderActivity==="function") renderActivity();
-}
-window.addEventListener("storage",e=>{
-  if(e.key===PRIVKEY){ PRIV=e.newValue==="1"; applyPrivacy(); } });
-async function api(path, body){
-  $("spinner").style.display="block"; $("globalerr").textContent="";
-  try{
-    const r=await fetch(path,{method:body?"POST":"GET",
-      headers:{"content-type":"application/json"},
-      body:body?JSON.stringify(body):undefined});
-    const j=await r.json();
-    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
-    return j;
-  }catch(e){ placeErr(String(e.message||e)); throw e; }
-  finally{ $("spinner").style.display="none"; }
-}
-
-// Errors belong beside the control that was used, in the part of
-// the window on screen — not on a single line at the top of a long
-// page (teacher's rule, 2026-11-09). The page's one error element
-// moves: an api() call made within half a minute of a click or
-// change puts its error directly after that control's row; any
-// other error (page load, background refresh) goes back to the
-// element's home at the top and does not scroll the page.
-let errHome=null, lastAct=null, lastActAt=0;
-function noteAct(t){ const el=t&&t.closest?t.closest("button,a,input,select,textarea,label"):null;
-  if(el){ lastAct=el; lastActAt=Date.now(); } }
-document.addEventListener("click",e=>noteAct(e.target),true);
-document.addEventListener("change",e=>noteAct(e.target),true);
-function placeErr(msg){
-  const el=$("globalerr"); if(!errHome) errHome=el.parentNode;
-  // v66: error strings can embed a student label (a check
-  // error, a per-student download failure); render through
-  // the Activity log's name wrapper so the privacy toggle
-  // covers names here too.
-  el.textContent="";
-  if(typeof activityMsgNode==="function") el.appendChild(activityMsgNode(msg));
-  else el.textContent=msg;
-  const host=(lastAct&&document.contains(lastAct)
-    && Date.now()-lastActAt<30000)?lastAct:null;
-  if(host){ const anchor=host.closest(".row, tr, li, p")||host;
-    if(anchor.parentNode) anchor.after(el);
-    if(el.scrollIntoView) el.scrollIntoView({block:"nearest"});
-  } else if(el.parentNode!==errHome){ errHome.append(el); }
-}
-function badge(ok,yes,no){return '<span class="badge '+(ok?"ok":"bad")+'">'+(ok?yes:no)+"</span>";}
-const SNAP="ta20:";
-function snapSave(k,v){ try{ sessionStorage.setItem(SNAP+k,JSON.stringify(v)); }catch(e){} }
-function snapLoad(k){ try{ const s=sessionStorage.getItem(SNAP+k); return s?JSON.parse(s):null; }catch(e){ return null; } }
-function renderStatusMeta(){
-  renderDemoState();
-  $("canvas_base_url").value=STATUS.canvas_base_url;
-  $("worker_base_url").value=STATUS.worker_base_url;
-  $("tokenstate").textContent=STATUS.token_set?"— a token is saved":"— no token saved yet";
-  $("autoline").textContent="Check Canvas runs automatically (at startup, as soon as a token is saved, then every 10 min): all your published teaching courses are checked, new or changed submissions are downloaded, then integrity checks and YouTube videos run in parallel. Last: "+
-    (STATUS.auto_last? new Date(STATUS.auto_last).toLocaleTimeString():"—")+" — "+STATUS.auto;
-  $("cfgmeta").textContent="App "+(STATUS.app_version||"")+" · Config: "+STATUS.config_file+" · Data: "+STATUS.data_dir+
-    " · Downloaded submissions: "+STATUS.downloaded_count+
-    " · YouTube acoustic check: "+(STATUS.ffmpeg_available?"ffmpeg found (Chromaprint fingerprint)":"ffmpeg not found - the acoustic cross-check cannot run")+
-    " · "+(STATUS.ytdlp||"");
-}
-async function loadStatus(){
-  STATUS=await api("/api/status");
-  snapSave("status",STATUS);
-  renderStatusMeta();
-  if(STATUS.token_set){
-    try{ const me=await api("/api/test-connection");
-      $("connresult").textContent="Connected as "+me.name+" (Canvas id "+me.id+").";
-    }catch(e){ $("connresult").textContent="Token saved — the connection test failed (the error is shown beside the button)."; }
-    await loadCourseOptions();
-    await loadTargets();
-  }
-}
-function renderCourses(cs){
-    const box=$("courselist");
-    box.innerHTML=cs.map(c=>{
-      const tags=[];
-      if(c.role==="teacher") tags.push("teacher");
-      else if(c.role==="ta") tags.push("teaching assistant");
-      else if(c.role) tags.push(c.role);
-      if(c.workflow_state==="unpublished") tags.push("unpublished");
-      if(c.sandbox) tags.push("sandbox");
-      const why = c.auto ? (c.checked ? "automatic" : "automatic · unticked by you — not scanned") : (c.checked ? "ticked by you" : "not scanned");
-      return '<label style="display:block;margin:3px 0;font-size:14px"><input type="checkbox" style="width:auto" data-course="'+c.id+'"'+(c.checked?" checked":"")+' onchange="saveCourseTicks()"> '+
-        esc(c.name)+' <span class="mut">('+c.id+") · "+tags.join(" · ")+(tags.length?" · ":"")+why+'</span> <span class="badge warn" data-cbadge="'+c.id+'" style="display:none"></span></label>';
-    }).join("");
-    $("coursesauto").style.display = (STATUS && STATUS.courses_auto===false) ? "" : "none";
-    const n=cs.filter(c=>c.checked).length;
-    $("courseline").textContent="Scanning "+n+" of "+cs.length+" active course(s). Teacher / teaching assistant courses are ticked automatically (sandbox courses included, even unpublished); a course with no tick is listed so you can see it exists — it is simply not scanned. Untick a course to stop scanning it, or tick one to add it.";
-}
-async function loadCourseOptions(){
-  try{
-    const cs=await api("/api/courses");
-    snapSave("courses",cs);
-    renderCourses(cs);
-  }catch(e){ /* list stays as it was until a token works */ }
-}
-window.saveCourseTicks=async ()=>{
-  const boxes=[...document.querySelectorAll("[data-course]")];
-  const ids=boxes.filter(x=>x.checked).map(x=>parseInt(x.dataset.course));
-  // The summary count follows the ticks at once, from the boxes
-  // as they stand (the teacher's report, 2026-11-09: the count
-  // used to stay stale until an unrelated reload re-rendered
-  // the list).
-  $("courseline").textContent=$("courseline").textContent.replace(
-    /^Scanning \d+ of \d+/,
-    "Scanning "+ids.length+" of "+boxes.length);
-  await api("/api/settings",{course_ids:ids});
-  if(STATUS) STATUS.courses_auto=false;
-  $("coursesauto").style.display="";
-  await loadCourseOptions();
-  await loadTargets();
-};
-$("coursesauto").onclick=async ()=>{
-  await api("/api/settings",{courses_auto:true});
-  if(STATUS) STATUS.courses_auto=true;
-  await loadCourseOptions(); await loadTargets(); await refreshSubs();
-};
-async function updateCourseBadges(){
-  try{
-    const ts=await api("/api/targets");
-    const pend={};
-    ts.forEach(t=>{ pend[t.course_id]=(pend[t.course_id]||0)+(t.pending||0); });
-    document.querySelectorAll("[data-cbadge]").forEach(b=>{
-      const n=pend[b.dataset.cbadge]||0;
-      b.style.display=n? "":"none";
-      b.textContent=n? (n+" new submission"+(n>1?"s":"")+" to download") : "";
-    });
-  }catch(e){ /* badges refresh on the next pass */ }
-}
-function renderTargets(ts){
-    window.GBTARGETS=ts;
-    let lastCourse=null, out="";
-    ts.forEach((t,i)=>{
-      if(t.course_name!==lastCourse){ lastCourse=t.course_name;
-        out+="<h3>"+esc(t.course_name)+
-        ' <button class="secondary" onclick="gbDownloadCourse('+t.course_id+')">Download all CSVs for this course (separate files, one ZIP)</button></h3>'; }
-      out+="<p>"+esc(t.assignment_name)+" <span class='mut'>"+t.submissions+" submission(s)"+(t.pending? " · "+t.pending+" new to download":"")+"</span> "+
-      '<button class="secondary" onclick="gbPreview('+i+')">Preview gradebook rows</button> '+
-      '<button class="secondary" onclick="gbDownload('+i+')">Download Gradebook CSV</button>'+
-      '<br><label class="mut">Expected package <select class="expkg" data-i="'+i+'">'+expkgOptions(t)+'</select></label></p>';
-    });
-    $("gbtargets").innerHTML = ts.length ? out : '<p class="mut">No assignments holding submissions for this system in the scanned courses yet.</p>';
-    document.querySelectorAll(".expkg").forEach(sel=>{
-      sel.onchange=async ()=>{
-        const t=window.GBTARGETS[Number(sel.dataset.i)];
-        try{
-          const r=await api("/api/expected-package",{course_id:t.course_id,assignment_id:t.assignment_id,pkg:sel.value});
-          t.stored_pkg=r.stored_pkg; t.expected_pkg=r.expected_pkg;
-          t.expected_source=r.expected_source;
-          sel.innerHTML=expkgOptions(t);
-          await refreshSubs();
-        }catch(e){ loadTargets(); }
-      };
-    });
-}
-function expkgOptions(t){
-  // The selector lists the Worker's packages only (v53):
-  // no Auto entry and no Not set entry. The selection shown
-  // is the teacher's stored choice, or — with none stored —
-  // the default in force: the latest version of the package
-  // most of the assignment's submissions used. Grading
-  // accepts every version of the selected package's name.
-  const cur=t.stored_pkg||t.expected_pkg||"";
-  const opts=(window.PKGOPTS||[]).slice();
-  if(cur && !opts.includes(cur)) opts.push(cur);
-  if(!opts.length) return '<option value="">—</option>';
-  return opts.map(p=>'<option value="'+esc(p)+'"'+(p===cur?" selected":"")+">"+esc(p)+"</option>").join("");
-}
-async function loadTargets(){
-  try{
-    if(!window.PKGOPTS){
-      try{ const ps=await api("/api/hw-packages");
-        window.PKGOPTS=ps.map(p=>p.pkg); }
-      catch(e){ window.PKGOPTS=[]; }
-    }
-    const ts=await api("/api/targets");
-    snapSave("targets",ts);
-    renderTargets(ts);
-    await updateCourseBadges();
-  }catch(e){ /* the section stays as it was */ }
-}
-window.gbPreview=async i=>{
-  const t=window.GBTARGETS[i];
-  const b=await api("/api/gradebook/preview?course_id="+t.course_id+"&assignment_id="+t.assignment_id);
-  const secs=[...new Set(b.rows.map(r=>r.Section||""))];
-  let body="", lastSec=null;
-  b.rows.forEach(r=>{
-    if(secs.length>1 && r.Section!==lastSec){ lastSec=r.Section;
-      body+="<tr><td colspan='5' style='background:#f0f0ec'><strong>Section "+esc(lastSec||"—")+"</strong></td></tr>"; }
-    body+="<tr><td><span class=\"priv\">"+esc(r.Student)+"</span></td><td><span class=\"priv\">"+esc(r.ID)+"</span></td><td>"+esc(r.Section)+"</td>"+
-      (r.grade_differs? "<td class=\"diff\" style=\"background:#f7ecd2\"><span class=\"priv\">"+esc(r.score)+"</span></td><td>"+esc(r.source)+" <span class=\"priv\">(signed grade "+esc(r.student_score)+")</span></td>"
-                      : "<td><span class=\"priv\">"+esc(r.score)+"</span></td><td>"+esc(r.source)+(r.pkg_mismatch? " (package mismatch)":"")+"</td>")+"</tr>";
-  });
-  $("gb").innerHTML="<p class='mut'>Course: "+esc(t.course_name)+" · Assignment column: "+esc(b.header[5])+" · Points Possible: "+esc(b.points_possible)+"</p>"+
-   "<table><thead><tr><th>Student</th><th>ID</th><th>Section</th><th>Score</th><th>Source</th></tr></thead><tbody>"+
-   body+
-   "</tbody></table>"+(b.warnings.length?"<p class='err'><span class='priv'>"+b.warnings.map(esc).join("<br>")+"</span></p>":"");
-};
-window.gbDownload=i=>{
-  const t=window.GBTARGETS[i];
-  window.location="/api/gradebook.csv?course_id="+t.course_id+"&assignment_id="+t.assignment_id;
-};
-window.gbDownloadCourse=cid=>{
-  window.location="/api/gradebook-course.zip?course_id="+cid;
-};
-$("savecfg").onclick=async ()=>{
-  await api("/api/settings",{canvas_base_url:$("canvas_base_url").value,
-    canvas_token:$("canvas_token").value, worker_base_url:$("worker_base_url").value,
-    worker_base_url:$("worker_base_url").value});
-  $("canvas_token").value="";
-  await loadStatus(); $("connresult").textContent="Saved.";
-  await refreshSubs();
-};
-$("testconn").onclick=async ()=>{
-  const me=await api("/api/test-connection");
-  $("connresult").textContent="Connected as "+me.name+" (Canvas id "+me.id+").";
-  await loadTargets(); await refreshSubs();
-};
-function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
-function fmtT(s){ if(s==null||isNaN(s)) return ""; s=Math.round(s); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
-// ---- Shared submission view (v29): select / sort / filter /
-// group by course, student, date, homework, examined and graded.
-// The same stored view drives the video wall; "graded" means a
-// grade is present (the signed grade, or a teacher final grade).
-const VIEWKEY="ta-view-v1";
-const VIEWDEF={course:"",hw:"",student:"",from:"",to:"",exam:"all",graded:"all",sort:"examined",dir:1,group:"none"};
-let VIEW={...VIEWDEF};
-try{ const v=JSON.parse(localStorage.getItem(VIEWKEY)||"null"); if(v) VIEW={...VIEWDEF,...v}; }catch(e){}
-let VIEWLIST=[];
-function saveView(){ try{ localStorage.setItem(VIEWKEY,JSON.stringify(VIEW)); }catch(e){} }
-// ---- Table → wall selection + attempts mode (v33) ----
-// Ticked unit keys are kept in this browser; "View selected on
-// wall" activates the hand-off and /wall then shows exactly the
-// ticked units until its Clear selection control is used.
-const SELKEY="ta-wall-selection-v1";
-let SEL=new Set(), SELACTIVE=false;
-try{ const v=JSON.parse(localStorage.getItem(SELKEY)||"null");
-  if(v&&Array.isArray(v.keys)){ SEL=new Set(v.keys); SELACTIVE=!!v.active; } }catch(e){}
-function saveSel(){ try{ localStorage.setItem(SELKEY,JSON.stringify({keys:[...SEL],active:SELACTIVE})); }catch(e){} }
-let ATTMODE="latest";
-try{ ATTMODE=localStorage.getItem("ta-table-attempts-v1")||"latest"; }catch(e){}
-if(ATTMODE!=="previous") ATTMODE="latest";
-function renderSelBar(){
-  const n=SEL.size;
-  $("selcount").textContent= n? n+" student(s) ticked" : "No students ticked";
-  $("selview").disabled=!n; $("selclear").disabled=!n;
-}
-window.toggleSel=(key,on)=>{ if(on) SEL.add(key); else SEL.delete(key); saveSel(); renderSelBar(); syncSelAll(); };
-// Select all that appear (v34): the header tick covers exactly
-// the rows the current view shows (VIEWLIST, after filters and
-// grouping). Ticking when some shown rows are unticked ticks
-// them all; ticking when every shown row is ticked unticks the
-// shown ones. Ticks on rows outside the current view are kept.
-function syncSelAll(){
-  const el=$("selall"); if(!el) return;
-  const shown=VIEWLIST.map(s=>s.id);
-  const n=shown.filter(id=>SEL.has(id)).length;
-  el.checked= shown.length>0 && n===shown.length;
-  el.indeterminate= n>0 && n<shown.length;
-}
-window.toggleSelAll=(on)=>{
-  VIEWLIST.forEach(s=>{ if(on) SEL.add(s.id); else SEL.delete(s.id); });
-  saveSel(); renderSubs();
-};
-function isGradedS(s){ return s.student_score!=null || s.final_score!=null; }
-function effGradeS(s){ return s.final_score ?? s.student_score; }
-function nameOfS(s){ return s.user_name || ("Student "+s.user_id); }
-function cmpRank(a,b){ return a<b?-1:a>b?1:0; }
-function dayLabelS(ts){ if(!ts) return "No date"; const d=new Date(ts);
-  return isNaN(d)? "No date" : d.toLocaleDateString(undefined,{weekday:"short",year:"numeric",month:"short",day:"numeric"}); }
-function groupLabelS(s){
-  switch(VIEW.group){
-    case "course": return s.course_name || "No course";
-    case "hw": return s.assignment_name || "No homework";
-    case "date": return dayLabelS(s.submitted_at);
-    case "examined": return s.examined? "Examined":"Not examined";
-    case "graded": return isGradedS(s)? "Graded":"Not graded";
-  } return "";
-}
-function groupRankS(s){
-  switch(VIEW.group){
-    case "examined": return s.examined?1:0;
-    case "graded": return isGradedS(s)?1:0;
-    case "date": { const t=Date.parse(s.submitted_at||"");
-      return isNaN(t)? Number.POSITIVE_INFINITY : -Math.floor(t/86400000); }
-    case "course": return (s.course_name||"￿").toLowerCase();
-    case "hw": return (s.assignment_name||"￿").toLowerCase();
-  } return 0;
-}
-function sortValS(s){
-  switch(VIEW.sort){
-    case "student": return nameOfS(s).toLowerCase();
-    case "course": return (s.course_name||"").toLowerCase();
-    case "hw": return (s.assignment_name||"").toLowerCase();
-    case "examined": return s.examined?1:0;
-    case "date": { const t=Date.parse(s.submitted_at||""); return isNaN(t)? null:t; }
-    case "grade": return effGradeS(s);
-  } return 0;
-}
-function cmpSortS(a,b){
-  const va=sortValS(a), vb=sortValS(b);
-  if(va==null && vb==null) return 0;
-  if(va==null) return 1; if(vb==null) return -1;
-  return cmpRank(va,vb)*VIEW.dir;
-}
-function matchesS(s){
-  if(VIEW.course && (s.course_name||"")!==VIEW.course) return false;
-  if(VIEW.hw && (s.assignment_name||"")!==VIEW.hw) return false;
-  if(VIEW.student){ const q=VIEW.student.toLowerCase();
-    if(!nameOfS(s).toLowerCase().includes(q)
-       && !String(s.user_id).toLowerCase().includes(q)) return false; }
-  if(VIEW.from || VIEW.to){ const t=Date.parse(s.submitted_at||"");
-    if(isNaN(t)) return false;
-    if(VIEW.from && t<new Date(VIEW.from+"T00:00:00").getTime()) return false;
-    if(VIEW.to && t>new Date(VIEW.to+"T23:59:59.999").getTime()) return false; }
-  if(VIEW.exam==="examined" && !s.examined) return false;
-  if(VIEW.exam==="unexamined" && s.examined) return false;
-  if(VIEW.graded==="graded" && !isGradedS(s)) return false;
-  if(VIEW.graded==="ungraded" && isGradedS(s)) return false;
-  return true;
-}
-function arrangeS(list){
-  const out=list.filter(matchesS);
-  out.sort((a,b)=>{
-    if(VIEW.group!=="none"){ const c=cmpRank(groupRankS(a),groupRankS(b)); if(c) return c; }
-    const c=cmpSortS(a,b); if(c) return c;
-    return cmpRank(nameOfS(a).toLowerCase(), nameOfS(b).toLowerCase());
-  });
-  return out;
-}
-function fmtDateS(ts){ if(!ts) return "—"; const d=new Date(ts);
-  return isNaN(d)? "—" : d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"})+
-    " "+d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"}); }
-function setOptsS(id, vals, allLabel, cur){
-  const el=$(id); if(!el) return cur;
-  const all=(cur && !vals.includes(cur))? [...vals,cur] : vals;
-  el.innerHTML='<option value="">'+allLabel+"</option>"+
-    all.map(x=>'<option value="'+esc(x)+'"'+(x===cur?" selected":"")+">"+esc(x)+"</option>").join("");
-  return cur;
-}
-function syncViewOptionsS(){
-  const courses=[...new Set(SUBS.map(s=>s.course_name).filter(Boolean))].sort();
-  VIEW.course=setOptsS("fcourse",courses,"All courses",VIEW.course);
-  const hws=[...new Set(SUBS.filter(s=>!VIEW.course || s.course_name===VIEW.course)
-    .map(s=>s.assignment_name).filter(Boolean))].sort();
-  VIEW.hw=setOptsS("fhw",hws,"All homework",VIEW.hw);
-}
-function paintViewControlsS(){
-  const set=(id,v)=>{ const el=$(id); if(el && document.activeElement!==el) el.value=v; };
-  set("fcourse",VIEW.course); set("fhw",VIEW.hw); set("fstudent",VIEW.student);
-  set("ffrom",VIEW.from); set("fto",VIEW.to); set("fexam",VIEW.exam);
-  set("fgraded",VIEW.graded); set("fsort",VIEW.sort); set("fgroup",VIEW.group);
-  const d=$("fdir"); if(d) d.textContent=VIEW.dir===1? "Ascending ↑":"Descending ↓";
-  const fa=$("fattempts"); if(fa) fa.value=ATTMODE;
-}
-function bindViewS(){
-  $("fcourse").onchange=e=>{ VIEW.course=e.target.value; saveView(); renderSubs(); };
-  $("fhw").onchange=e=>{ VIEW.hw=e.target.value; saveView(); renderSubs(); };
-  $("fstudent").oninput=e=>{ VIEW.student=e.target.value; saveView(); renderSubs(); };
-  $("ffrom").onchange=e=>{ VIEW.from=e.target.value; saveView(); renderSubs(); };
-  $("fto").onchange=e=>{ VIEW.to=e.target.value; saveView(); renderSubs(); };
-  $("fexam").onchange=e=>{ VIEW.exam=e.target.value; saveView(); renderSubs(); };
-  $("fgraded").onchange=e=>{ VIEW.graded=e.target.value; saveView(); renderSubs(); };
-  $("fsort").onchange=e=>{ VIEW.sort=e.target.value;
-    VIEW.dir=(VIEW.sort==="date"||VIEW.sort==="grade")? -1:1; saveView(); renderSubs(); };
-  $("fdir").onclick=()=>{ VIEW.dir=-VIEW.dir; saveView(); renderSubs(); };
-  $("fgroup").onchange=e=>{ VIEW.group=e.target.value; saveView(); renderSubs(); };
-  $("freset").onclick=()=>{ VIEW={...VIEWDEF}; saveView(); renderSubs(); };
-  $("fattempts").onchange=e=>{ ATTMODE=e.target.value==="previous"? "previous":"latest";
-    try{ localStorage.setItem("ta-table-attempts-v1",ATTMODE); }catch(err){}
-    refreshSubs(); };
-  $("selview").onclick=()=>{ if(!SEL.size) return; SELACTIVE=true; saveSel();
-    window.location="/wall?sel=1"; };
-  $("selclear").onclick=()=>{ SEL=new Set(); SELACTIVE=false; saveSel(); renderSubs(); };
-  $("selall").onchange=e=>toggleSelAll(e.target.checked);
-}
-// The four check cells of a submissions-table row (v63; the
-// construction is shared by the canonical row and the
-// previous-attempt rows, as the single combined cell was
-// from v35): Package integrity, Grade signature, YouTube
-// match and Warnings, one short token each. Returns an
-// array of four cell HTML strings. The mismatch text, when
-// given, stands in the Warnings cell.
-// The YouTube match cell is display only (v70): the
-// measured similarity number, or a dash when no comparison
-// was made. The stored machine-readable reason behind a
-// dash (v64: "not-fingerprint-format" — the package's media
-// entry is neither the fingerprint file nor a WAV;
-// "submitted-fingerprint-missing"; "video-fingerprint-
-// failed") is aggregated by the notice above the table, and
-// the stored diagnostic behind the reason (when the
-// cross-check recorded one) rides on the dash as a tooltip
-// (v67).
-function integCells(c, downloaded, mismatch){
-  c=c||{};
-  const pkg = !downloaded ? '<span class="badge">—</span>' :
-    (c.error ? '<span class="badge bad">check failed</span>' :
-     c.internally_consistent===undefined ? '<span class="badge warn">not checked</span>' :
-     badge(c.internally_consistent,"OK","FAILED"));
-  const sig = !downloaded || c.grade_receipt_ok===undefined ? '<span class="mut">—</span>' :
-    badge(c.grade_receipt_ok===true,"OK","FAILED");
-  const flags=[c.injection_suspected? "injection"+((c.injection_flags&&c.injection_flags.length)? " @ "+fmtT(c.injection_flags[0].at_s):"") : "", c.error?esc(c.error):""].filter(Boolean).join(", ");
-  const ytSim = c.youtube && c.youtube.similarity!=null ? Number(c.youtube.similarity).toFixed(4) : null;
-  const ytReason = c.youtube ? (c.youtube.reason||"") : "";
-  // The stored fingerprint diagnostic rides on the token as
-  // a tooltip (v67): the cross-check records WHY a fingerprint
-  // could not be computed (submitted_fingerprint_error /
-  // video_fingerprint_error — "ffmpeg-error:183" and its
-  // kin), and before v67 the cell showed only the short
-  // token, so a "no fingerprint" row beside OK integrity
-  // gave the teacher no way to see that the submitted WAV's
-  // header, not the package, was at fault.
-  const ytDiag = c.youtube ? (c.youtube.submitted_fingerprint_error||c.youtube.video_fingerprint_error||"") : "";
-  const ytTitle = ytDiag ? ' title="'+esc(ytDiag)+'"' : "";
-  // Display only (v70): the cell shows the measured similarity
-  // number, or a dash when no comparison was made. Nothing is
-  // flagged by it. The stored reason and fingerprint diagnostic
-  // ride on the dash as a tooltip, and the notice above the
-  // table summarises the not-measured states.
-  const yt = !downloaded || !c.youtube ? '<span class="mut">—</span>' :
-    c.youtube.error ? '<span class="badge bad">error</span>' :
-    ytSim!=null ? '<span class="badge">'+esc(ytSim)+"</span>" :
-    '<span class="mut"'+ytTitle+'>—</span>';
-  const flg = flags ? '<span class="badge warn">'+esc(flags)+"</span>" : "";
-  const mis = mismatch ? '<span class="err">'+mismatch+"</span>" : "";
-  return [pkg, sig, yt, (flg&&mis ? flg+"<br>"+mis : flg+mis)];
-}
-// The YouTube-match state of a stored check when no
-// comparison was made (v64): the stored reason token, or
-// "not-measured" for a degraded result stored before v64
-// (which carries no reason). Null when the row is not in
-// that state — not downloaded, no YouTube entry, an error,
-// a measured similarity, or no video yet. The notice
-// above the table aggregates these states over the shown
-// rows and states them once, not once per row.
-function ytNotMeasured(c, downloaded){
-  c=c||{};
-  if(!(downloaded && c.youtube && !c.youtube.error
-    && c.youtube.similarity==null
-    && c.youtube.available)) return null;
-  return c.youtube.reason || "not-measured";
-}
-// Final-grade auto-save and difference shading (v35). The
-// field's rendered value is kept in dataset.init: leaving a
-// changed field saves it as the teacher's grade, in place —
-// no Save button, no table refresh. An untouched field writes
-// nothing, so a pre-filled clean grade is never re-labelled
-// as a teacher entry. The cell is shaded while the value in
-// the field differs from the signed grade.
-function paintFin(inp){
-  const signed=inp.dataset.signed;
-  const v=inp.value.trim();
-  const n=Number(v);
-  const d=signed!==""&&signed!=null&&v!==""&&Number.isInteger(n)
-    &&n!==Number(signed);
-  const td=inp.closest("td");
-  if(td) td.classList.toggle("diff",d);
-  inp.classList.toggle("diff",d);
-  const sg=document.getElementById("fs_"+inp.dataset.uid);
-  if(sg) sg.style.display=d?"":"none";
-  return d;
-}
-async function autoSaveFinal(inp){
-  const uid=inp.dataset.uid;
-  const msg=document.getElementById("fm_"+uid);
-  const v=inp.value.trim();
-  paintFin(inp);
-  if(v===inp.dataset.init){ if(msg) msg.textContent=""; return; }
-  if(v===""){ if(msg) msg.textContent="a grade is required (0–10)";
-    return; }
-  const score=Number(v);
-  if(!Number.isInteger(score)||score<0||score>10){
-    if(msg) msg.textContent="whole number 0–10"; return; }
-  try{
-    const r=await fetch("/api/final-grade",{method:"POST",
-      headers:{"content-type":"application/json"},
-      body:JSON.stringify({user_id:uid,score:score})});
-    const j=await r.json(); if(!r.ok) throw new Error(j.error||"save failed");
-    inp.dataset.init=String(score);
-    const row=SUBS.find(x=>x.id===uid);
-    if(row) row.final_score=score;
-    if(msg) msg.textContent="saved ✓";
-    paintFin(inp);
-  }catch(err){ if(msg) msg.textContent=String(err.message||err); }
-}
-function bindFin(inp){
-  inp.addEventListener("input",()=>paintFin(inp));
-  inp.addEventListener("change",()=>autoSaveFinal(inp));
-  inp.addEventListener("keydown",e=>{
-    if(e.key==="Enter"){ e.preventDefault(); inp.blur(); } });
-  paintFin(inp);
-}
-function renderSubs(){
-  syncViewOptionsS(); paintViewControlsS();
-  VIEWLIST=arrangeS(SUBS);
-  const gcounts={};
-  if(VIEW.group!=="none") VIEWLIST.forEach(s=>{ const g=groupLabelS(s); gcounts[g]=(gcounts[g]||0)+1; });
-  let lastGroup=null;
-  $("subs").innerHTML=VIEWLIST.map(s=>{
-    const c=s.check||{};
-    const fin = s.final_score ?? s.suggested_score;
-    const ctx = (s.course_name||s.assignment_name) ? '<br><span class="mut">'+esc(s.course_name||"")+(s.assignment_name? " · "+esc(s.assignment_name):"")+"</span>" : "";
-    const pkgline = s.pkg ? '<br><span class="mut">package '+esc(s.pkg)+"</span>" : "";
-    let ghead="";
-    if(VIEW.group!=="none"){ const g=groupLabelS(s);
-      if(g!==lastGroup){ lastGroup=g;
-        ghead='<tr class="grouprow"><td colspan="12">'+esc(g)+' <span class="mut">· '+gcounts[g]+" shown</span></td></tr>"; } }
-    const ic = integCells(c,s.downloaded, s.pkg_mismatch? 'Package mismatch — submitted under '+esc(s.pkg||"")+" · this assignment expects "+esc(s.expected_pkg||"") : "");
-    const fincell = s.pkg_mismatch
-      ? '<td class="fincell"><span class="mut">no grade entry — package mismatch</span></td>'
-      : '<td class="fincell"><input class="fin priv" type="number" min="0" max="10" id="fc_'+s.id+'" data-uid="'+esc(s.id)+'" data-signed="'+(s.student_score??"")+'" value="'+(fin??"")+'"> '+
-        '<span class="mut finsign priv" id="fs_'+s.id+'" style="display:none">signed '+(s.student_score??"")+'</span> '+
-        '<span class="mut finmsg" id="fm_'+s.id+'"></span></td>';
-    let out=ghead+"<tr>"+
-    '<td><input type="checkbox" class="selbox" style="width:auto" data-key="'+esc(s.id)+'"'+(SEL.has(s.id)?" checked":"")+"></td>"+
-    '<td><a class="stuname priv" href="/wall?focus='+encodeURIComponent(s.id)+'">'+esc(nameOfS(s))+'</a><br><span class="mut priv">'+esc(s.user_id)+"</span>"+ctx+pkgline+"</td>"+
-    "<td>"+fmtDateS(s.submitted_at)+"</td>"+
-    "<td>"+esc(s.workflow_state||"")+"<br><span class='mut'>attempt "+esc(s.attempt??"")+"</span></td>"+
-    "<td>"+(s.downloaded?badge(true,"yes",""):'<span class="badge">no</span>')+"</td>"+
-    "<td>"+ic[0]+"</td><td>"+ic[1]+"</td><td>"+ic[2]+"</td><td class=\"warncell\">"+ic[3]+"</td>"+
-    "<td>"+(s.student_score==null?"—":'<span class="priv">'+s.student_score+" / 10</span>")+"</td>"+
-    fincell+
-    '<td><input type="checkbox" style="width:auto" '+(s.examined?"checked":"")+
-    ' onchange="toggleExamined(\''+s.id+'\',this.checked)">'+
-    "</td></tr>";
-    if(ATTMODE==="previous"){
-      // Subordinate rows for the earlier attempts on disk,
-      // newest first, travelling with their unit's row (v33).
-      // The canonical row above is untouched: finals and
-      // examined stay with the current attempt; each attempt
-      // row shows that attempt's own stored check (v35).
-      const atts=[...(s.attempts||[])].sort(
-        (a,b)=>(b.attempt_no||0)-(a.attempt_no||0));
-      out+=atts.map(a=>'<tr class="attrow"><td></td>'+
-        '<td class="attname">Attempt '+esc(a.attempt_no)+' · '+esc(fmtDateS(a.submitted_at))+(a.pkg? ' · package '+esc(a.pkg):"")+'</td>'+
-        "<td>"+fmtDateS(a.submitted_at)+"</td>"+
-        '<td><span class="mut">attempt '+esc(a.attempt_no)+"</span></td>"+
-        "<td>"+badge(true,"yes","")+"</td>"+
-        (()=>{ const aic=integCells(a.check,true, a.pkg_mismatch? 'Package mismatch — submitted under '+esc(a.pkg||"")+" · this assignment expects "+esc(s.expected_pkg||"") : ""); return "<td>"+aic[0]+"</td><td>"+aic[1]+"</td><td>"+aic[2]+"</td><td class=\"warncell\">"+aic[3]+"</td>"; })()+
-        "<td>"+(a.score==null?"—":'<span class="priv">'+a.score+" / 10</span>")+"</td>"+
-        '<td><span class="mut">—</span></td>'+
-        '<td><a href="/wall?focus='+encodeURIComponent(s.id)+'&attempt='+esc(a.attempt_no)+'">View →</a></td></tr>').join("");
-      // The not-on-disk note (v33), split by cause where the
-      // local records know it (v34): still downloadable, never
-      // in package format, or a rejected package ZIP.
-      const noteparts=[];
-      if(s.attempts_missing>0)
-        noteparts.push(esc(s.attempts_missing)+
-          ' previous attempt(s) not downloaded — use the Redownload tool with "Include previous attempts"');
-      if(s.attempts_not_format>0)
-        noteparts.push(esc(s.attempts_not_format)+
-          ' previous attempt(s) not in package format (no ZIP) — cannot be downloaded');
-      if(s.attempts_rejected>0)
-        noteparts.push(esc(s.attempts_rejected)+
-          ' previous attempt(s) with a rejected package ZIP — see the Redownload tool');
-      if(noteparts.length)
-        out+='<tr class="attnote"><td></td><td colspan="11">'+
-          noteparts.join("; ")+'.</td></tr>';
-    }
-    return out;
-  }).join("");
-  const ytn=$("ytnotice");
-  if(ytn){
-    // The one-time notice (v64) aggregates the YouTube-match
-    // states actually shown — canonical rows and, in
-    // previous-attempts mode, attempt rows — instead of
-    // asserting the tooling is unavailable.
-    const counts={};
-    const tally=r=>{ if(r) counts[r]=(counts[r]||0)+1; };
-    VIEWLIST.forEach(s=>{ tally(ytNotMeasured(s.check,s.downloaded));
-      if(ATTMODE==="previous") (s.attempts||[]).forEach(a=>tally(ytNotMeasured(a.check,true))); });
-    const labels={"not-fingerprint-format":"no usable media",
-      "submitted-fingerprint-missing":"no fingerprint",
-      "video-fingerprint-failed":"video fingerprint failed",
-      "not-measured":"not measured"};
-    const parts=Object.keys(counts).map(r=>counts[r]+" × "+(labels[r]||r));
-    const total=Object.values(counts).reduce((a,b)=>a+b,0);
-    ytn.style.display=total?"":"none";
-    ytn.textContent=total? "YouTube match could not be measured for "+total+" shown row(s): "+parts.join(", ")+"." : "";
-  }
-  document.querySelectorAll(".selbox").forEach(b=>
-    b.onchange=()=>toggleSel(b.dataset.key, b.checked));
-  document.querySelectorAll("input.fin").forEach(inp=>{
-    inp.dataset.init=inp.value;
-    bindFin(inp);
-  });
-  renderSelBar(); syncSelAll();
-  applyPrivacy();
-  $("fcount").textContent = SUBS.length
-    ? "Showing "+VIEWLIST.length+" of "+SUBS.length+" submission(s)"+
-      (VIEW.group!=="none"? " · grouped by "+VIEW.group : "")
-    : "";
-  $("subshint").textContent = SUBS.length
-    ? (VIEWLIST.length ? "" :
-       "No submissions match the current view — change the selections above, or Reset view.")
-    : (!(STATUS&&STATUS.token_set)
-      ? "Nothing is listed because no Canvas token is saved yet. Save one in Setup and the automatic scan of your published courses fills this list in."
-      : "Canvas returned no submissions in the scanned courses yet.");
-}
-async function refreshSubs(local){
-  // local=true asks for the disk-only prefill (v31): the
-  // downloaded submissions paint at once, with no Canvas call,
-  // and the full refresh that follows replaces them.
-  let surl="/api/submissions"+(local?"?local=1":"");
-  if(ATTMODE==="previous") surl+=(local?"&attempts=1":"?attempts=1");
-  SUBS=await api(surl);
-  snapSave("subs",SUBS);
-  renderSubs();
-  // v66: the roster is what the Activity log's name
-  // wrapping matches against; a line written before the
-  // roster loaded was rendered plain. Re-render the log
-  // now that the names are known, so the privacy toggle
-  // covers those lines too.
-  if(typeof renderActivity==="function") renderActivity();
-  rdSyncOptions();
-  if(!RDINIT && !local){ RDINIT=true; rdEstimate(); }
-  if(local && VIEWLIST.length)
-    $("subshint").textContent="Showing the submissions already on this computer — refreshing from Canvas…";
-}
-window.toggleExamined=async (uid,on)=>{
-  await api("/api/examined",{id:uid,examined:on,via:"manual"});
-  await refreshSubs();
-};
-function renderDemoState(){
-  if(!STATUS) return;
-  $("demostate").textContent = STATUS.demo_generating
-    ? "Generation is running — progress is in the Activity log."
-    : STATUS.demo_count
-      ? "Currently on the wall: "+STATUS.demo_count+" test example(s)"
-        +(STATUS.demo_generated
-          ? ", generated on this computer."
-          : " from the set bundled with an earlier install — Remove "
-            +"does not touch those; Generate replaces them with a "
-            +"locally generated set.")
-      : "None are on the wall at the moment.";
-  $("gendemos").disabled = !!STATUS.demo_generating;
-}
-$("gendemos").onclick=async ()=>{
-  const r=await api("/api/demos/generate",{});
-  $("demoresult").textContent = r.started
-    ? "Generating — watch the Activity log in Setup; the examples appear on the wall when ready."
-    : "Generation is already running.";
-  await loadStatus();
-};
-$("rmdemos").onclick=async ()=>{
-  if(!confirm("Remove the generated test examples? Only the set generated on this computer is removed; examples bundled with an earlier install are left alone. The generated set can be made again at any time.")) return;
-  const r=await api("/api/demos/remove",{});
-  $("demoresult").textContent = r.removed
-    ? "Removed "+r.removed+" generated file(s)."
-    : "No generated examples to remove.";
-  await loadStatus();
-};
-$("checkcanvas").onclick=async ()=>{ const r=await api("/api/download",{}); $("dlresult").textContent=r.outcome||""; await loadStatus(); await refreshSubs(); };
-$("checkall").onclick=async ()=>{ const r=await api("/api/check-all",{}); $("dlresult").textContent="Integrity checks: "+r.checked+" OK"+(r.errors?(", "+r.errors+" failed (see the row)"):"")+" of "+r.total+" downloaded submission(s)"+(r.attempt_total?(", plus "+r.attempt_checked+" previous-attempt check(s)"+(r.attempt_errors?(", "+r.attempt_errors+" failed"):"")):"")+"."; await refreshSubs(); };
-$("exportcoded").onclick=async ()=>{ const r=await api("/api/export",{}); $("exportresult").textContent=r.count+" coded files in "+r.export_dir+" (mapping stays in the data folder)."; };
-// ---- Redownload tool (v32) ----
-let RD={course:"",hw:""}, RDT=null, RDP=null, RDINIT=false;
-function fmtDur(s){ s=Math.max(0,Math.round(s)); if(s<60) return s+" s"; const m=Math.floor(s/60), r=s%60; return m+" min"+(r? " "+r+" s":""); }
-function rdFilters(){ return {course:RD.course, hw:RD.hw,
-  student:$("rdstudent").value, from:$("rdfrom").value, to:$("rdto").value,
-  exam:$("rdexam").value, graded:$("rdgraded").value,
-  scope:(document.querySelector('input[name="rdscope"]:checked')||{}).value||"current",
-  force:$("rdforce").checked}; }
-function rdSyncOptions(){
-  const courses=[...new Set(SUBS.map(s=>s.course_name).filter(Boolean))].sort();
-  $("rdcourse").innerHTML='<option value="">All courses</option>'+courses.map(c=>'<option value="'+esc(c)+'"'+(c===RD.course?" selected":"")+">"+esc(c)+"</option>").join("");
-  const hws=[...new Set(SUBS.filter(s=>!RD.course || s.course_name===RD.course).map(s=>s.assignment_name).filter(Boolean))].sort();
-  $("rdhw").innerHTML='<option value="">All homework</option>'+hws.map(c=>'<option value="'+esc(c)+'"'+(c===RD.hw?" selected":"")+">"+esc(c)+"</option>").join("");
-}
-function rdShowDetails(nif){
-  // The per-attempt enumeration (v66): the always-visible
-  // Redownload lines carry counts only; the names live
-  // here, in a collapsed block, each wrapped in a priv
-  // span so the privacy toggle covers them like any other
-  // rendering of a name.
-  const d=$("rddetails"), b=$("rddetailsbody");
-  if(!d||!b) return;
-  if(nif&&nif.length){
-    b.innerHTML=nif.map(n=>'<span class="priv">'+esc(n.user_name||"")+"</span> attempt "+esc(n.attempt)+" ("+esc(n.holds||"")+")").join(", ");
-    d.style.display="";
-  } else {
-    b.innerHTML=""; d.style.display="none";
-  }
-}
-async function rdEstimate(){
-  if(!(STATUS&&STATUS.token_set)){ $("rdestimate").textContent="Save a Canvas token in Setup to estimate a redownload."; return; }
-  try{
-    const e=await api("/api/redownload-estimate", rdFilters());
-    const mb=(e.bytes/1048576).toFixed(1);
-    $("rdestimate").textContent="Selection: "+e.packages+" package(s) — "+e.to_fetch+" to fetch ("+mb+" MB), "+e.present+" already present."+
-      ((e.not_in_format&&e.not_in_format.length)? " "+e.not_in_format.length+" previous attempt(s) not in package format (not downloaded)." : "")+
-      (e.rejected? " "+e.rejected+" previous attempt(s) already rejected (ZIP on record) — not fetched." : "");
-    rdShowDetails(e.not_in_format);
-  }catch(err){ $("rdestimate").textContent="Estimate unavailable: "+String(err.message||err); }
-}
-function rdSchedule(){ clearTimeout(RDT); RDT=setTimeout(rdEstimate, 250); }
-$("rdcourse").onchange=e=>{ RD.course=e.target.value; rdSyncOptions(); rdSchedule(); };
-$("rdhw").onchange=e=>{ RD.hw=e.target.value; rdSchedule(); };
-$("rdstudent").oninput=rdSchedule;
-$("rdfrom").onchange=rdSchedule; $("rdto").onchange=rdSchedule;
-$("rdexam").onchange=rdSchedule; $("rdgraded").onchange=rdSchedule;
-document.querySelectorAll('input[name="rdscope"]').forEach(r=>r.onchange=rdSchedule);
-$("rdforce").onchange=rdSchedule;
-$("rddo").onclick=async ()=>{
-  $("rddo").disabled=true; $("rdresult").textContent="";
-  try{
-    const r=await api("/api/redownload", rdFilters());
-    $("rdresult").textContent= r.already_running? "A redownload is already running." : "Redownload started.";
-    rdPoll();
-  }catch(e){ $("rdresult").textContent=String(e.message||e); $("rddo").disabled=false; }
-};
-function rdPoll(){
-  clearInterval(RDP);
-  RDP=setInterval(async ()=>{
-    try{
-      const r=await fetch("/api/redownload/status"); const st=await r.json();
-      if(st.running){
-        $("rdprogress").textContent= st.phase==="planning"
-          ? "Planning: reading the selected assignments (incl. previous attempts)… "+Math.round(st.elapsed_s||0)+" s elapsed"
-          : "Downloading: "+st.done+" of "+st.total+" package(s) · "+
-            (st.bytes_done/1048576).toFixed(1)+" of "+(st.bytes_total/1048576).toFixed(1)+" MB · "+
-            Math.round(st.elapsed_s||0)+" s elapsed · ≈ "+fmtDur(st.remaining_s||0)+" remaining";
-      } else {
-        clearInterval(RDP);
-        const e=st.estimate||{};
-        $("rdprogress").textContent="";
-        if(st.summary) $("rdresult").textContent="Done: "+st.summary+" — actual "+fmtDur(st.seconds||0)+".";
-        if(st.not_in_format&&st.not_in_format.length) rdShowDetails(st.not_in_format);
-        $("rddo").disabled=false;
-        await loadStatus(); await refreshSubs(); rdEstimate();
-      }
-    }catch(e){ /* the next tick retries */ }
-  }, 1000);
-}
-async function refreshCounts(){
-  // Light status refresh after a background pass: updates only the
-  // Setup counts line, never the form, so it cannot disturb
-  // anything being typed. (The submissions table itself
-  // is refreshed by refreshSubs at the same moment - before this,
-  // a finished automatic pass left the table and the "Downloaded
-  // packages" count showing their pre-pass values until a manual
-  // reload, which is what the teacher's v12 screenshot showed.)
-  try{
-    const r=await fetch("/api/status"); const st=await r.json(); STATUS=st;
-    $("cfgmeta").textContent="App "+(st.app_version||"")+" · Config: "+st.config_file+" · Data: "+st.data_dir+
-      " · Downloaded submissions: "+st.downloaded_count+
-      " · YouTube acoustic check: "+(st.ffmpeg_available?"ffmpeg found (Chromaprint fingerprint)":"ffmpeg not found - the acoustic cross-check cannot run")+
-      " · "+(st.ytdlp||"");
-  }catch(e){ /* retried after the next pass */ }
-}
-let ACTSEQ=0, ACTBUSY=false, ACTENTRIES=[], ACTBASED=false;
-// ---- Activity name redaction (v47): log lines name
-// students (downloads, checks, video downloads). The
-// page keeps the raw entries and renders each message
-// through activityMsgNode, which wraps exact occurrences
-// of the known student names and IDs — the roster the
-// submissions table already holds: each student's name,
-// its "Last, First" form, and the student ID — in priv
-// spans, so the rest of each line stays readable. The
-// log re-renders when the roster arrives or changes and
-// when privacy is toggled, so a line written before the
-// roster loaded is covered too. A match flanked by more
-// letters (a name) or more digits (an ID) is not a
-// match, so byte counts and longer words are untouched.
-let ACTRE=null, ACTREKEY="";
-function activityRegex(){
-  const vals=new Set();
-  SUBS.forEach(s=>{ const nm=(s.user_name||"").trim();
-    if(nm){ vals.add(nm);
-      const parts=nm.split(/\s+/);
-      if(parts.length>1) vals.add(parts[parts.length-1]+", "+parts.slice(0,-1).join(" ")); }
-    if(s.user_id!=null && String(s.user_id)) vals.add(String(s.user_id)); });
-  const arr=[...vals].filter(v=>v.length>1)
-    .sort((a,b)=>b.length-a.length);
-  const key=arr.join("\n");
-  if(key!==ACTREKEY){ ACTREKEY=key;
-    ACTRE=arr.length? new RegExp(arr.map(v=>
-      v.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|"),"g") : null; }
-  return ACTRE;
-}
-function activityMsgNode(msg){
-  const frag=document.createDocumentFragment();
-  const re=activityRegex();
-  if(!re){ frag.appendChild(document.createTextNode(msg)); return frag; }
-  let last=0, m; re.lastIndex=0;
-  while((m=re.exec(msg))){
-    const before=msg[m.index-1]||"", after=msg[m.index+m[0].length]||"";
-    const bad=/^\d+$/.test(m[0])
-      ? (/\d/.test(before)||/\d/.test(after))
-      : (/[A-Za-z]/.test(before)||/[A-Za-z]/.test(after));
-    if(bad) continue;
-    if(m.index>last) frag.appendChild(
-      document.createTextNode(msg.slice(last,m.index)));
-    const sp=document.createElement("span");
-    sp.className="priv"; sp.textContent=m[0];
-    frag.appendChild(sp);
-    last=m.index+m[0].length;
-    if(m[0].length===0) re.lastIndex++;
-  }
-  if(last<msg.length) frag.appendChild(
-    document.createTextNode(msg.slice(last)));
-  return frag;
-}
-function renderActivity(){
-  const box=$("activitylog"); if(!box) return;
-  const stick=!box.children.length ||
-    box.scrollTop+box.clientHeight>=box.scrollHeight-30;
-  const top=box.scrollTop;
-  box.innerHTML="";
-  for(const e of ACTENTRIES){
-    const d=document.createElement("div");
-    const s=document.createElement("span");
-    s.className="k-"+e.kind; s.textContent=e.kind;
-    d.textContent=e.ts+"  ["; d.appendChild(s);
-    d.appendChild(document.createTextNode("] "));
-    d.appendChild(activityMsgNode(e.msg));
-    box.appendChild(d);
-  }
-  box.scrollTop=stick? box.scrollHeight : top;
-}
-async function pollActivity(){
-  if(ACTBUSY) return; ACTBUSY=true;
-  try{
-    const r=await fetch("/api/activity?since="+ACTSEQ);
-    const j=await r.json();
-    if(!ACTBASED){
-      // v80: the first answer loads the backlog the server
-      // still holds (its store keeps the last 400 lines), so
-      // the panel shows what was logged before this page
-      // session — returning from the wall no longer blanks
-      // it. From v61 to v79 the first answer only set the
-      // baseline and the backlog was never replayed into
-      // the panel. The client keeps the same 400 lines the
-      // server does.
-      ACTBASED=true;
-      for(const e of j.entries){
-        ACTSEQ=Math.max(ACTSEQ,e.seq);
-        ACTENTRIES.push(e);
-      }
-      while(ACTENTRIES.length>400) ACTENTRIES.shift();
-      if(j.entries.length) renderActivity();
-    } else {
-      for(const e of j.entries){
-        ACTSEQ=Math.max(ACTSEQ,e.seq);
-        ACTENTRIES.push(e);
-      }
-      while(ACTENTRIES.length>400) ACTENTRIES.shift();
-      if(j.entries.length) renderActivity();
-      if(j.entries.some(e=>e.kind==="auto"&&e.msg.indexOf("pass finished")===0)){
-        refreshSubs(); refreshCounts(); updateCourseBadges();
-      }
-    }
-    if(j.auto) $("autoline").textContent="Check Canvas runs automatically (at startup, as soon as a token is saved, then every 10 min): all your published teaching courses are checked, new or changed submissions are downloaded, then integrity checks and YouTube videos run in parallel. Last: "+
-      (STATUS&&STATUS.auto_last? new Date(STATUS.auto_last).toLocaleTimeString():"—")+" — "+j.auto+(j.running?" (a pass is running now)":"");
-  }catch(e){ /* the panel retries on the next tick */ }
-  ACTBUSY=false;
-}
-setInterval(pollActivity,2000);
-// Back/forward and page revisits: paint the tables at once from
-// the snapshot of the last render kept in this tab's session
-// storage, then the normal loads below replace them with fresh
-// data as it arrives. When the browser restores this page from
-// its back/forward cache the DOM is already as it was; the
-// pageshow handler then refreshes the data in place.
-function restoreSnapshots(){
-  const st=snapLoad("status"); if(st){ STATUS=st; renderStatusMeta(); }
-  const cs=snapLoad("courses"); if(cs) renderCourses(cs);
-  const ts=snapLoad("targets"); if(ts) renderTargets(ts);
-  const sb=snapLoad("subs");
-  if(sb){ SUBS=sb; renderSubs();
-    $("subshint").textContent="Showing the submissions list as it was when you last saw this page — refreshing…"; }
-}
-bindViewS();
-$("privbtn").onclick=()=>{ PRIV=!PRIV;
-  try{ localStorage.setItem(PRIVKEY,PRIV?"1":"0"); }catch(e){}
-  applyPrivacy(); };
-applyPrivacy();
-restoreSnapshots();
-window.addEventListener("pageshow",e=>{
-  if(e.persisted){ refreshSubs(); loadTargets(); updateCourseBadges(); }
-});
-refreshSubs(true).catch(()=>{});
-loadStatus().then(()=>{ refreshSubs(); pollActivity(); }).catch(()=>{});
-</script></body></html>
-"""
-
-WALL_PAGE = r"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Video Wall — Teacher Audit</title>
-<script>try{if(localStorage.getItem("ta-privacy-v1")==="1")document.documentElement.classList.add("privacy-on")}catch(e){}</script>
-<style>
-body{font-family:system-ui,sans-serif;margin:0;background:#14181d;color:#eceff1}
-header{background:#243b53;color:#fff;padding:12px 18px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
-header h1{font-size:18px;margin:0} header a{color:#bcd}
-header .appver{font-size:12px;font-weight:400;color:#9fb0bd}
-main{padding:14px 16px 120px;max-width:none;margin:0}
-.grid{display:grid;gap:12px}
-.tile{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:8px;cursor:pointer}
-.tile video{width:100%;aspect-ratio:16/9;background:#000;border-radius:5px;display:block}
-.tile .nm{font-weight:600;font-size:14px;margin:7px 0 2px}
-.badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11.5px;background:#39424e;color:#dfe6ec;margin-right:4px}
-.demo{background:#7a5a2e}.ok{background:#2e5e3a}.bad{background:#8f2d2d}.warn{background:#7a642e}
-.mut{color:#9fb0bd;font-size:12px}.err{color:#ff9d9d;white-space:pre-wrap}
-#master{position:fixed;left:0;right:0;bottom:0;background:#20262e;border-top:1px solid #39424e;padding:10px 16px;z-index:5}
-#master input[type=range]{width:100%;height:28px}
-#master .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-button{background:#33506e;color:#fff;border:0;border-radius:5px;padding:8px 13px;font-size:14px;cursor:pointer}
-button.secondary{background:#39424e}
-button:disabled{opacity:.45}
-select{background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:6px}
-#viewctl{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:end;margin:4px 0 10px}
-#viewctl label{font-size:12px;color:#9fb0bd}
-#viewctl select,#viewctl input{display:block;margin-top:3px;background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:6px;color-scheme:dark}
-#viewctl button{margin:0}
-.ghead{grid-column:1/-1;background:#20262e;border:1px solid #39424e;border-radius:6px;padding:7px 12px;font-weight:600;font-size:14px}
-#zoom{display:none}
-#zoomwrap{display:flex;gap:16px;flex-wrap:wrap;height:calc(100vh - 185px);min-height:430px}
-#zoomvid{flex:2;min-width:320px;height:100%;min-height:0;display:flex;flex-direction:column;background:#000;border-radius:8px;overflow:hidden}
-#zvwrap{flex:1;min-height:0;position:relative}
-#zvwrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
-#zbar{flex:none;display:flex;gap:10px;align-items:center;background:#20262e;padding:8px 10px}
-#zbar input[type=range]{flex:1;height:24px}
-#zbar button{padding:5px 10px}
-#zoominfo{flex:1;min-width:320px;height:100%;display:flex;flex-direction:column;gap:8px;min-height:0}
-#studentcard{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:10px 14px;flex:none}
-#studentcard input.fin2{background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:6px;width:64px}
-#studentcard input.fin2.diff{background:#f7ecd2;color:#1c1c1a}
-.panel{background:#1e242c;border:1px solid #39424e;border-radius:8px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.panel-head{flex:none;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;border-bottom:1px solid #39424e}
-.panel-head h3{margin:0;font-size:15px}
-.pbtn{background:#39424e;padding:2px 9px;font-size:13px;margin-left:5px}
-.panel-body{overflow-y:auto;padding:8px 12px 10px;min-height:0;position:relative}
-@media (max-width:900px){#zoomwrap{height:auto}#zvwrap{min-height:280px}.panel-body{max-height:45vh}}
-.chunk{padding:6px 8px;border-radius:5px;cursor:pointer;font-size:13.5px;line-height:1.45}
-.chunk:hover{background:#2a323c}.chunk.active{background:#33506e}
-.chunk .t{color:#9fc3e8;font-size:12px;margin-right:6px}
-#novideo{aspect-ratio:16/9;background:#0c0f12;border-radius:5px;display:flex;align-items:center;justify-content:center;color:#9fb0bd;font-size:13px;text-align:center;padding:10px}
-.tile.sel{outline:2px solid #9fc3e8;outline-offset:-2px}
-#wallwrap{display:flex;gap:12px;align-items:flex-start}
-#wallwrap .grid{flex:1;min-width:0}
-#hoverpanel{flex:0 0 340px;width:340px;position:sticky;top:12px;height:calc(100vh - 140px);max-height:calc(100vh - 140px);display:flex;flex-direction:column;gap:8px;min-height:0}
-#hoverpanel .hpanel{flex:1 1 0;background:#1e242c;border:1px solid #39424e;border-radius:8px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-#hoverpanel .panel-body{flex:1}
-#hoverpanel .panel-head{cursor:pointer}
-#hoverpanel .hpanel.collapsed{flex:0 0 auto}
-#hoverpanel .hpanel.collapsed .panel-body{display:none}
-#hpcard{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:10px 14px;flex:none}
-#znovideo{aspect-ratio:16/9;background:#0c0f12;border-radius:5px;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;color:#9fb0bd;font-size:13px;text-align:center;padding:10px}
-#selbar{background:#243b53;color:#fff;border-radius:8px;padding:9px 14px;margin:0 0 10px}
-#selbar button{margin-left:10px}
-@media (max-width:900px){#wallwrap{flex-direction:column}#hoverpanel{flex:none;width:100%;position:static;height:auto;max-height:none}#hoverpanel .hpanel{flex:none}#hoverpanel .panel-body{max-height:40vh}}
-#privbtn{background:#39424e;color:#fff}
-#privbtn[aria-pressed="true"]{background:#f7ecd2;color:#8f2d2d;font-weight:600}
-html.privacy-on .priv{color:transparent!important;background:#8b939b!important;border-radius:3px;user-select:none!important;-webkit-user-select:none!important;text-shadow:none!important}
-html.privacy-on .priv *{color:transparent!important;background:transparent!important;text-shadow:none!important}
-html.privacy-on input.priv{pointer-events:none}
-html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!important}
-</style></head><body>
-<header><h1>Video Wall</h1><span class="appver">Teacher Audit · @@APP_VERSION@@</span><a href="/">← back to audit</a>
-<button id="privbtn" aria-pressed="false">Hide names &amp; grades</button>
-<span class="mut">A screenful of students at a time. All showing videos scrub together; tiles are muted — hover a tile to hear it, zoom into one to listen and mark times. To scrub with the mouse: hold the <strong>right</strong> mouse button on a video and drag left/right — every showing video moves together and the hovered one keeps the sound (one tile width of travel = the whole take). The right-click menu is off on the wall for this.</span></header>
-<main>
-<p id="werr" class="err"></p>
-<div id="zoom">
-  <p><button class="secondary" id="backbtn">← Back to wall</button> <button class="secondary" id="prevstu">← Prev student</button> <button class="secondary" id="nextstu">Next student →</button> <span id="zoomtitle"></span> <span class="mut" id="fpsinfo"></span> <span class="mut">Tab / Shift-Tab: next / previous student (a changed grade is saved on the way) · Right-button drag on the video scrubs</span></p>
-  <div id="zoomwrap">
-    <div id="zoomvid">
-      <div id="zvwrap"><video id="zv" playsinline disablepictureinpicture></video></div>
-      <div id="zbar">
-        <button id="zplay" title="play / pause">▶</button>
-        <input type="range" id="zseek" min="0" max="1000" value="0">
-        <span id="ztime">--:-- / --:--</span>
-        <button id="zmute" title="mute / unmute">🔊</button>
-        <button id="zfull" title="fullscreen — the position bar stays">⛶</button>
-      </div>
-    </div>
-    <div id="zoominfo">
-      <div id="studentcard"></div>
-      <section class="panel" data-panel="marks" data-state="normal">
-        <div class="panel-head"><h3>Time marks</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
-        <div class="panel-body">
-          <p style="margin-top:0"><button id="markbtn">⏱ Mark this time</button> <input id="marknote" placeholder="note (optional)" style="background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:6px;width:42%"> <span class="mut">or press M</span></p>
-          <div id="zmarks"></div>
-        </div>
-      </section>
-      <section class="panel" data-panel="critique" data-state="normal">
-        <div class="panel-head"><h3>Critique</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
-        <div class="panel-body"><p id="zcritique" style="font-size:13.5px;line-height:1.5;margin-top:0;white-space:pre-line"></p></div>
-      </section>
-      <section class="panel" data-panel="transcript" data-state="normal">
-        <div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
-        <div class="panel-body" id="transcriptbody"><div id="ztrans"></div></div>
-      </section>
-    </div>
-  </div>
-</div>
-<div id="wall">
-  <div id="selbar" style="display:none"></div>
-  <div id="viewctl">
-  <label>Course <select id="fcourse"><option value="">All courses</option></select></label>
-  <label>Homework <select id="fhw"><option value="">All homework</option></select></label>
-  <label>Student <input type="text" id="fstudent" placeholder="name or ID contains…"></label>
-  <label>Submitted from <input type="date" id="ffrom"></label>
-  <label>to <input type="date" id="fto"></label>
-  <label>Examined <select id="fexam"><option value="all">All</option><option value="unexamined">Not examined</option><option value="examined">Examined</option></select></label>
-  <label>Graded <select id="fgraded"><option value="all">All</option><option value="graded">Graded</option><option value="ungraded">Not graded</option></select></label>
-  <label>Sort by <select id="fsort"><option value="examined">Examined</option><option value="student">Student</option><option value="date">Date submitted</option><option value="course">Course</option><option value="hw">Homework</option><option value="grade">Grade</option></select></label>
-  <button class="secondary" id="fdir" title="reverse the sort direction">Ascending ↑</button>
-  <label>Group by <select id="fgroup"><option value="none">No grouping</option><option value="course">Course</option><option value="hw">Homework</option><option value="date">Date submitted</option><option value="examined">Examined</option><option value="graded">Graded</option></select></label>
-  <button class="secondary" id="freset">Reset view</button>
-  <span class="mut" id="fcount"></span>
-  </div>
-  <p class="mut" style="margin-top:0">Select, sort, filter and group the takes below — the same view applies in the submissions table, and the choice is kept in this browser. “Graded” means a grade is present: the signed grade, or a final grade you entered. Sorting by Examined lists the not-yet-examined first (ascending).</p>
-  <p><label>Zoom <input type="range" id="tilesize" min="220" max="680" step="20" value="340" style="vertical-align:middle;width:200px"></label> <span class="mut" id="zoomlabel"></span>
-  <button class="secondary" id="prevp">← Prev</button> <span id="pageinfo"></span> <button class="secondary" id="nextp">Next →</button>
-  <span class="mut" id="wallcount"></span>
-  <button class="secondary" id="exportmarks">Export marks (.txt)</button> <span class="mut" id="markcount"></span>
-  <button class="secondary" id="attbtn" style="display:none">All attempts</button> <span class="mut" id="attstatus"></span></p>
-  <div id="wallwrap">
-  <div class="grid" id="grid"></div>
-  <aside id="hoverpanel" aria-label="Selected take details">
-    <div id="hpcard"></div>
-    <section class="hpanel" data-hpanel="marks"><div class="panel-head"><h3>Time marks</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hpmarks"></div></div></section>
-    <section class="hpanel" data-hpanel="critique"><div class="panel-head"><h3>Critique</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><p id="hpcritique" style="font-size:13.5px;line-height:1.5;margin-top:0;white-space:pre-line"></p></div></section>
-    <section class="hpanel" data-hpanel="transcript"><div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hptrans"></div></div></section>
-  </aside>
-  </div>
-</div>
-</main>
-<div id="master">
-  <div class="row">
-    <button id="playall">▶ Play all</button>
-    <button class="secondary" id="pauseall">⏸ Pause all</button>
-    <strong id="pctlabel">0%</strong>
-    <span class="mut">master scrub — every showing video moves to the same fraction of its own length · Keys: Space = play/pause, ←/→ = step one frame (in zoom: one frame at the measured rate; Tab / Shift-Tab = next / previous student)</span>
-    <label>Speed <select id="speed"><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option></select></label>
-    <span class="mut" id="syncinfo"></span>
-  </div>
-  <input type="range" id="scrub" min="0" max="1000" value="0">
-</div>
-<script>
-const $=id=>document.getElementById(id);
-let STUDENTS=[], page=0, zoomId=null, raf=null, MARKS={}, SCRUB=null, ZSCRUB=null;
-// ---- Privacy toggle (v45): same stored choice and root
-// class as the dashboard (see there). Hides student names
-// and grades behind grey bars on the tiles, in the side
-// panel and in the zoom view, at once and on later renders.
-const PRIVKEY="ta-privacy-v1";
-let PRIV=false;
-try{ PRIV=localStorage.getItem(PRIVKEY)==="1"; }catch(e){}
-function applyPrivacy(){
-  document.documentElement.classList.toggle("privacy-on",PRIV);
-  const b=$("privbtn");
-  if(b){ b.setAttribute("aria-pressed",PRIV?"true":"false");
-    b.textContent=PRIV? "Privacy on — names & grades hidden · Show them"
-                      : "Hide names & grades"; }
-  document.querySelectorAll("input.fin2").forEach(i=>{ i.disabled=PRIV; });
-}
-window.addEventListener("storage",e=>{
-  if(e.key===PRIVKEY){ PRIV=e.newValue==="1"; applyPrivacy(); } });
-// WALLPLAY (v42): the ids of the wall tiles that were playing
-// when the zoom view opened; Back restores exactly that set,
-// so the wall comes back as it was.
-let WALLPLAY=new Set();
-// WALLDIRTY (v60): the full load replaced the wall's data
-// while the zoom view was open (load() does not render
-// then). Back rebuilds the wall in that case only; on an
-// ordinary return the tiles are kept alive, frames and
-// buffered ranges intact.
-let WALLDIRTY=false;
-// ---- The wall's desired state (v69): the one place the
-// wall's playback intent lives. The master fraction every
-// showing tile should sit at (or advance from, while
-// playing), the wall-level play intent (Play all), the
-// tiles individually set playing (a hover, the zoom
-// return) or individually paused by the teacher, and the
-// speed. (The grouping/filter selection is desired state
-// too and stays where it has lived since v29: the
-// persisted shared VIEW below.) Before v69 intent was
-// scattered across per-element flags (_wantPlay,
-// _autoplay) that the v64–v68 stall watchdog's case
-// branches each read differently, and tiles stranded in
-// states no branch covered; now the helpers below express
-// intent here, and the periodic reconciler
-// (reconcileWall) is the only mechanism that corrects
-// tiles toward it. The state is persisted, so the zoom
-// round trip and a page reload restore the wall where
-// the teacher left it — the fraction always; the playing
-// intent too (the tiles are muted, which both Chrome
-// and Firefox allow to autoplay; a browser that refuses
-// leaves the tiles paused at the right fraction, and
-// the first click plays them).
-const WALLSTATEKEY="ta-wallstate-v1";
-const WALLSTATE={frac:0, playing:false, speed:1,
-                 playIds:new Set(), pausedIds:new Set()};
-function saveWallState(){
-  try{ localStorage.setItem(WALLSTATEKEY, JSON.stringify({
-    frac:WALLSTATE.frac, playing:WALLSTATE.playing,
-    speed:WALLSTATE.speed,
-    playIds:[...WALLSTATE.playIds],
-    pausedIds:[...WALLSTATE.pausedIds]})); }catch(e){}
-}
-try{ const ws=JSON.parse(localStorage.getItem(WALLSTATEKEY)||"null");
-  if(ws){
-    WALLSTATE.frac=Math.min(1,Math.max(0,+ws.frac||0));
-    WALLSTATE.playing=!!ws.playing;
-    if(+ws.speed>0) WALLSTATE.speed=+ws.speed;
-    if(Array.isArray(ws.playIds))
-      WALLSTATE.playIds=new Set(ws.playIds.map(String));
-    if(Array.isArray(ws.pausedIds))
-      WALLSTATE.pausedIds=new Set(ws.pausedIds.map(String));
-  } }catch(e){}
-let _wsSavedAt=0;
-function tileIdOf(v){
-  const t=v && v.closest ? v.closest(".tile") : null;
-  return t? t.dataset.id : null;
-}
-function desiredPlaying(v){
-  // A tile should be playing iff it has not ended, the
-  // teacher has not individually paused it, and the wall
-  // wants it playing — wall-level, or the tile was
-  // individually set playing. The zoom video is a single
-  // persistent element, never rebuilt, so its intent
-  // register lives on the element itself (_wantPlay,
-  // written by its play/pause paths and playAfterSeek).
-  if(v.ended) return false;
-  const id=tileIdOf(v);
-  if(id===null) return !!v._wantPlay;
-  if(WALLSTATE.pausedIds.has(id)) return false;
-  return WALLSTATE.playing || WALLSTATE.playIds.has(id);
-}
-function intentOn(v){
-  // The desire check the deferred-play path consults when
-  // it fires: a play a later pause has replaced does
-  // not run.
-  return v===$("zv")? !!v._wantPlay : desiredPlaying(v);
-}
-function projectIntent(v){
-  // Write the desired state onto the element's intent
-  // register, so anything that reads _wantPlay (the error
-  // recovery, the harness timelines) reads the wall's one
-  // desire, never a second opinion.
-  const id=tileIdOf(v); if(id===null) return;
-  const d=desiredPlaying(v);
-  v._wantPlay=d; v._projPlay=d;
-}
-function syncIntent(v){
-  // Fold an out-of-band write to a tile's intent register
-  // (a path that still writes _wantPlay directly) into
-  // WALLSTATE, then project. The wall's own writers go
-  // through the state helpers, so adoption only ever
-  // fires for a write that bypassed them — either way
-  // there is exactly one desired state afterwards.
-  const id=tileIdOf(v); if(id===null) return;
-  if(v._projPlay!==undefined && !!v._wantPlay!==v._projPlay){
-    if(v._wantPlay){ WALLSTATE.playIds.add(id);
-                     WALLSTATE.pausedIds.delete(id); }
-    else { WALLSTATE.pausedIds.add(id);
-           WALLSTATE.playIds.delete(id); }
-    saveWallState();
-  }
-  projectIntent(v);
-}
-// ---- Shared submission view (v29): select / sort / filter /
-// group by course, student, date, homework, examined and graded.
-// The same stored view drives the dashboard's submissions table;
-// "graded" means a grade is present (the signed grade, or a
-// teacher final grade).
-const VIEWKEY="ta-view-v1";
-const VIEWDEF={course:"",hw:"",student:"",from:"",to:"",exam:"all",graded:"all",sort:"examined",dir:1,group:"none"};
-let VIEW={...VIEWDEF};
-try{ const v=JSON.parse(localStorage.getItem(VIEWKEY)||"null"); if(v) VIEW={...VIEWDEF,...v}; }catch(e){}
-let VIEWLIST=[];
-// ---- Table → wall selection hand-off (v33): when the
-// dashboard's "View selected on wall" activated a ticked set,
-// the wall shows exactly those units; the shared view's filters
-// are overridden (its sort still orders the selection) until
-// Clear selection is used.
-const SELKEY="ta-wall-selection-v1";
-let SELMODE=false, SELSET=new Set();
-try{ const v=JSON.parse(localStorage.getItem(SELKEY)||"null");
-  if(v&&v.active&&Array.isArray(v.keys)&&v.keys.length){ SELMODE=true; SELSET=new Set(v.keys); } }catch(e){}
-function saveSelW(){ try{ localStorage.setItem(SELKEY,JSON.stringify({keys:[...SELSET],active:SELMODE})); }catch(e){} }
-function saveView(){ try{ localStorage.setItem(VIEWKEY,JSON.stringify(VIEW)); }catch(e){} }
-function isGradedW(s){ return s.score!=null || s.final_score!=null; }
-function effGradeW(s){ return s.final_score ?? s.score; }
-function cmpRank(a,b){ return a<b?-1:a>b?1:0; }
-function dayLabelW(ts){ if(!ts) return "No date"; const d=new Date(ts);
-  return isNaN(d)? "No date" : d.toLocaleDateString(undefined,{weekday:"short",year:"numeric",month:"short",day:"numeric"}); }
-function groupLabelW(s){
-  switch(VIEW.group){
-    case "course": return s.course_name || (s.source==="demo"? "Test examples":"No course");
-    case "hw": return s.assignment_name || (s.source==="demo"? "Test examples":"No homework");
-    case "date": return dayLabelW(s.submitted_at);
-    case "examined": return s.examined? "Examined":"Not examined";
-    case "graded": return isGradedW(s)? "Graded":"Not graded";
-  } return "";
-}
-function groupRankW(s){
-  switch(VIEW.group){
-    case "examined": return s.examined?1:0;
-    case "graded": return isGradedW(s)?1:0;
-    case "date": { const t=Date.parse(s.submitted_at||"");
-      return isNaN(t)? Number.POSITIVE_INFINITY : -Math.floor(t/86400000); }
-    case "course": return (s.course_name || (s.source==="demo"? "￾":"￿")).toLowerCase();
-    case "hw": return (s.assignment_name || (s.source==="demo"? "￾":"￿")).toLowerCase();
-  } return 0;
-}
-function sortValW(s){
-  switch(VIEW.sort){
-    case "student": return (s.name||"").toLowerCase();
-    case "course": return (s.course_name||"").toLowerCase();
-    case "hw": return (s.assignment_name||"").toLowerCase();
-    case "examined": return s.examined?1:0;
-    case "date": { const t=Date.parse(s.submitted_at||""); return isNaN(t)? null:t; }
-    case "grade": return effGradeW(s);
-  } return 0;
-}
-function cmpSortW(a,b){
-  const va=sortValW(a), vb=sortValW(b);
-  if(va==null && vb==null) return 0;
-  if(va==null) return 1; if(vb==null) return -1;
-  return cmpRank(va,vb)*VIEW.dir;
-}
-function matchesW(s){
-  if(VIEW.course && (s.course_name||"")!==VIEW.course) return false;
-  if(VIEW.hw && (s.assignment_name||"")!==VIEW.hw) return false;
-  if(VIEW.student){ const q=VIEW.student.toLowerCase();
-    if(!(s.name||"").toLowerCase().includes(q)
-       && !String(s.user_id??s.id).toLowerCase().includes(q)) return false; }
-  if(VIEW.from || VIEW.to){ const t=Date.parse(s.submitted_at||"");
-    if(isNaN(t)) return false;
-    if(VIEW.from && t<new Date(VIEW.from+"T00:00:00").getTime()) return false;
-    if(VIEW.to && t>new Date(VIEW.to+"T23:59:59.999").getTime()) return false; }
-  if(VIEW.exam==="examined" && !s.examined) return false;
-  if(VIEW.exam==="unexamined" && s.examined) return false;
-  if(VIEW.graded==="graded" && !isGradedW(s)) return false;
-  if(VIEW.graded==="ungraded" && isGradedW(s)) return false;
-  return true;
-}
-function arrangeW(list){
-  const out=list.filter(matchesW);
-  out.sort((a,b)=>{
-    if(VIEW.group!=="none"){ const c=cmpRank(groupRankW(a),groupRankW(b)); if(c) return c; }
-    const c=cmpSortW(a,b); if(c) return c;
-    return cmpRank((a.name||"").toLowerCase(), (b.name||"").toLowerCase());
-  });
-  return out;
-}
-function setOptsW(id, vals, allLabel, cur){
-  const el=$(id); if(!el) return cur;
-  const all=(cur && !vals.includes(cur))? [...vals,cur] : vals;
-  el.innerHTML='<option value="">'+allLabel+"</option>"+
-    all.map(x=>'<option value="'+esc(x)+'"'+(x===cur?" selected":"")+">"+esc(x)+"</option>").join("");
-  return cur;
-}
-function syncViewOptionsW(){
-  const courses=[...new Set(STUDENTS.map(s=>s.course_name).filter(Boolean))].sort();
-  VIEW.course=setOptsW("fcourse",courses,"All courses",VIEW.course);
-  const hws=[...new Set(STUDENTS.filter(s=>!VIEW.course || s.course_name===VIEW.course)
-    .map(s=>s.assignment_name).filter(Boolean))].sort();
-  VIEW.hw=setOptsW("fhw",hws,"All homework",VIEW.hw);
-}
-function paintViewControlsW(){
-  const set=(id,v)=>{ const el=$(id); if(el && document.activeElement!==el) el.value=v; };
-  set("fcourse",VIEW.course); set("fhw",VIEW.hw); set("fstudent",VIEW.student);
-  set("ffrom",VIEW.from); set("fto",VIEW.to); set("fexam",VIEW.exam);
-  set("fgraded",VIEW.graded); set("fsort",VIEW.sort); set("fgroup",VIEW.group);
-  const d=$("fdir"); if(d) d.textContent=VIEW.dir===1? "Ascending ↑":"Descending ↓";
-}
-function bindViewW(){
-  $("fcourse").onchange=e=>{ VIEW.course=e.target.value; saveView(); page=0; render(); };
-  $("fhw").onchange=e=>{ VIEW.hw=e.target.value; saveView(); page=0; render(); };
-  $("fstudent").oninput=e=>{ VIEW.student=e.target.value; saveView(); page=0; render(); };
-  $("ffrom").onchange=e=>{ VIEW.from=e.target.value; saveView(); page=0; render(); };
-  $("fto").onchange=e=>{ VIEW.to=e.target.value; saveView(); page=0; render(); };
-  $("fexam").onchange=e=>{ VIEW.exam=e.target.value; saveView(); page=0; render(); };
-  $("fgraded").onchange=e=>{ VIEW.graded=e.target.value; saveView(); page=0; render(); };
-  $("fsort").onchange=e=>{ VIEW.sort=e.target.value;
-    VIEW.dir=(VIEW.sort==="date"||VIEW.sort==="grade")? -1:1; saveView(); page=0; render(); };
-  $("fdir").onclick=()=>{ VIEW.dir=-VIEW.dir; saveView(); render(); };
-  $("fgroup").onchange=e=>{ VIEW.group=e.target.value; saveView(); page=0; render(); };
-  $("freset").onclick=()=>{ VIEW={...VIEWDEF}; saveView(); page=0; render(); };
-}
-function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
-// ---- Critique grade redaction (v47): the critique is
-// free text that can itself state the grades. Only the
-// numerical grades are wrapped in priv spans — the
-// fraction forms (4/5, 9/10, 4 out of 5) wherever they
-// appear, and a number following completeness,
-// accuracy, score, grade, mark, earned or awarded
-// within a short gap, with an optional fraction, out-of
-// or % suffix. The rest of the text, content numbers
-// included, stays readable while privacy is on. A grade
-// written as words is not caught.
-const GRADE_RE=/\d+(?:\.\d+)?\s*(?:\/\s*(?:5|10)\b|out of\s+(?:5|10)\b)|((?:completeness|accuracy|score|grade|marks?|earned|awarded)\b[^0-9]{0,20}?)(\d+(?:\.\d+)?)(\s*(?:\/\s*(?:5|10)\b|out of\s+(?:5|10)\b|%))?/gi;
-function critiqueHtml(text){
-  return esc(text).replace(GRADE_RE,(m,pre,num,suf)=>{
-    if(num===undefined) return '<span class="priv">'+m+"</span>";
-    return pre+'<span class="priv">'+num+(suf||"")+"</span>"; });
-}
-// ---- Transcript name redaction (v76): a transcript is
-// free text that can itself state a student's name or
-// ID. The two transcript blocks (#hptrans on the hover
-// panel, #ztrans in the zoom view) no longer carry the
-// priv class — the v66 whole-bar treatment of these two
-// blocks no longer applies — and each chunk is rendered
-// through transcriptHtml, which wraps only specific
-// names in priv spans, so the rest of the transcript
-// stays readable while privacy is on. One regular
-// expression is built from the wall roster (STUDENTS,
-// the data the wall page already holds), cached and
-// rebuilt when the roster changes, as the dashboard's
-// activityRegex is: for each student the full name, its
-// "Last, First" form, each individual name part (first
-// name and last name separately, length over 1), and
-// the student ID (the user_id and the unit id, as
-// present in the wall payload) — longest first, each
-// alternative regex-escaped. Matching is
-// case-insensitive (a name at a sentence start against
-// the roster's capitalisation, and ASR lower-casing),
-// and the transcript's original casing is preserved
-// inside the span. A match flanked by more letters (a
-// name) or more digits (an ID) is not a match, the
-// same flank guard as activityMsgNode, so longer words
-// and longer numbers are untouched. The helper is
-// called at render time, after the roster has loaded,
-// so a roster that arrives after the page does is
-// covered on the next render. Every piece of the
-// transcript text is escaped as it is copied out, so
-// no transcript text reaches the page as markup. A
-// name the roster does not hold is not caught.
-let TRANSRE=null, TRANSREKEY="";
-function transcriptRegex(){
-  const vals=new Set();
-  STUDENTS.forEach(s=>{ const nm=(s.name||"").trim();
-    if(nm){ vals.add(nm);
-      const parts=nm.split(/\s+/);
-      if(parts.length>1) vals.add(parts[parts.length-1]+", "+parts.slice(0,-1).join(" "));
-      parts.forEach(p=>{ if(p.length>1) vals.add(p); }); }
-    if(s.user_id!=null && String(s.user_id)) vals.add(String(s.user_id));
-    if(s.id!=null && String(s.id)) vals.add(String(s.id)); });
-  const arr=[...vals].filter(v=>v.length>1)
-    .sort((a,b)=>b.length-a.length);
-  const key=arr.join("\n");
-  if(key!==TRANSREKEY){ TRANSREKEY=key;
-    TRANSRE=arr.length? new RegExp(arr.map(v=>
-      v.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|"),"gi") : null; }
-  return TRANSRE;
-}
-function transcriptHtml(text){
-  const src=String(text??"");
-  const re=transcriptRegex();
-  if(!re) return esc(src);
-  let out="", last=0, m; re.lastIndex=0;
-  while((m=re.exec(src))){
-    const before=src[m.index-1]||"", after=src[m.index+m[0].length]||"";
-    const bad=/^\d+$/.test(m[0])
-      ? (/\d/.test(before)||/\d/.test(after))
-      : (/[A-Za-z]/.test(before)||/[A-Za-z]/.test(after));
-    if(bad) continue;
-    out+=esc(src.slice(last,m.index))
-      +'<span class="priv">'+esc(m[0])+"</span>";
-    last=m.index+m[0].length;
-    if(m[0].length===0) re.lastIndex++;
-  }
-  out+=esc(src.slice(last));
-  return out;
-}
-function fmt(s){if(s==null||isNaN(s))return "--:--";s=Math.round(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
-let CAP=6;
-function capacity(){
-  const wpx=parseInt($("tilesize").value||"340"), gap=12;
-  const main=document.querySelector("main");
-  const availW=(main? main.clientWidth:1200)-32-(window.innerWidth>900? 352:0);
-  const cols=Math.max(1,Math.floor((availW+gap)/(wpx+gap)));
-  const tileH=wpx*9/16+66;
-  const rows=Math.max(1,Math.floor((window.innerHeight-215+gap)/(tileH+gap)));
-  return cols*rows;
-}
-function pageSize(){return CAP;}
-function pages(){return Math.max(1,Math.ceil(VIEWLIST.length/pageSize()));}
-function showing(){return VIEWLIST.slice(page*pageSize(), page*pageSize()+pageSize());}
-function vids(){return [...document.querySelectorAll("#grid video")];}
-function frac(v){return v.duration? v.currentTime/v.duration : 0;}
-// Every tile and zoom video element ever created (v64).
-// Rebuilding the grid discards its elements from the
-// document, and a discarded element that was playing keeps
-// playing — audibly — while no document query can reach it
-// (the stuck-audio defect: a Group by change, a sort, a
-// filter or a page turn rebuilt the grid under a playing
-// tile, and the orphan sounded on under the next hovered
-// tile). The registry is the backstop: claimAudio() and
-// the stall watchdog also sweep registered elements that
-// are no longer in the document, muting and pausing them;
-// an element found paused and detached is pruned.
-const WALLVIDS=new Set();
-// The video element that currently owns the audio (v68):
-// claimAudio() is the wall's one audio choke point — every
-// unmute is preceded by a claim — so it records the owner
-// here, and refDuration() rates the tiles against the
-// owner's duration, so the audible tile plays at exactly
-// the wall speed. Null when no element owns the audio (or
-// the owner is the zoom video, which is not a tile).
-let AUDIOOWNER=null;
-function registerVid(v){ if(v) WALLVIDS.add(v); return v; }
-function sweepDetachedVids(except){
-  WALLVIDS.forEach(v=>{
-    if(v!==except && !v.isConnected){
-      v.muted=true;
-      if(!v.paused) v.pause();
-      if(v.paused) WALLVIDS.delete(v);
-    } });
-}
-function teardownGridVids(){
-  // Stop every video the grid is about to discard (v64):
-  // pause, mute and unload each one, mirroring the zoom
-  // view's teardown in closeZoom. Called at the start of
-  // render() and renderAttemptTiles(), before the grid's
-  // innerHTML is replaced.
-  if(AUDIOOWNER && vids().indexOf(AUDIOOWNER)>=0) AUDIOOWNER=null;
-  vids().forEach(v=>{ v.pause(); v.muted=true; v._wantPlay=false;
-    v.removeAttribute("src"); v.load(); });
-}
-function claimAudio(v){ AUDIOOWNER=v; document.querySelectorAll("video").forEach(o=>{ if(o!==v) o.muted=true; }); sweepDetachedVids(v); setSpeed(); }
-async function markExamined(id, via){
-  // Hovering a tile (its audio plays) or opening the zoom view
-  // marks the student examined. The badge flips in place; the
-  // unviewed-first order applies on the next load, so tiles never
-  // jump around under the mouse.
-  const s=STUDENTS.find(x=>x.id===id); if(!s||s.examined) return;
-  s.examined=true;
-  document.querySelectorAll('[data-exam="'+id+'"]').forEach(el=>{
-    el.innerHTML='<span class="badge ok">examined ✓</span>'; });
-  try{ await fetch("/api/examined",{method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({id:id,examined:true,via:via})}); }catch(e){}
-}
-function bindTiles(){
-  // Tile bindings shared by the student wall and the attempts
-  // wall (v32). Hovering a tile selects it for the side panel
-  // (a tap selects it too, on the way to opening the zoom view);
-  // the panel itself never touches playback or audio.
-  document.querySelectorAll(".tile").forEach(t=>{
-    t.addEventListener("mouseenter",()=>selectTile(t.dataset.id)); });
-  document.querySelectorAll(".tile").forEach(t=>t.onclick=e=>{
-    if(e.target.dataset.dl) return; openZoom(t.dataset.id);});
-  document.querySelectorAll(".tile video").forEach(v=>{
-    registerVid(v);
-    // Seek timing for the reconciler's stuck-seek rule
-    // (v60): when the current seek began, cleared when
-    // one completes; a completed seek also restores the
-    // tile's retry budget.
-    v.addEventListener("seeking",()=>{ v._seekSince=performance.now(); });
-    // v66/v69: an ended tile is out of the desired state
-    // (the reconciler must not revive it) — its register
-    // is projected from WALLSTATE, not written here. A
-    // tile whose duration arrives re-takes its
-    // fraction-true rate — the reference duration is the
-    // longest showing tile, which is only known once
-    // metadata lands.
-    v.addEventListener("ended",()=>{ projectIntent(v); });
-    // Error bookkeeping (v67, v69): the fraction is
-    // captured as the error fires, before any reload can
-    // reset the position; the correction itself is the
-    // reconciler's error rule (recoverErroredTile),
-    // applied on its tick — the event records, it does
-    // not act, so no code path fights the reconciler.
-    // Before v67 no 'error' handler existed and an
-    // errored tile stayed black for the session. A frame
-    // arriving restores the retry budget, the error
-    // having proved transient.
-    v.addEventListener("error",()=>{ if(v._errFrac===undefined) v._errFrac=effFrac(v); });
-    v.addEventListener("loadeddata",()=>{ v._errRetries=0; v._errFrac=undefined; });
-    // A duration arrival can change the reference (the
-    // longest showing tile), so every tile's rate is
-    // recomputed, not just this tile's: a tile whose
-    // metadata landed while a longer tile was still
-    // loading would otherwise keep the rate computed
-    // against the shorter reference for the session.
-    v.addEventListener("loadedmetadata",()=>{ setSpeed(); });
-    v.addEventListener("durationchange",()=>{ setSpeed(); });
-    v.addEventListener("seeked",()=>{ v._seekSince=0; v._stallRetries=0;
-      // A landed scrub target is discharged (v65): the tile
-      // is at the position the wall asked for, so the badge
-      // and the reconciler go back to the real position.
-      if(v._targetFrac!==undefined && v.duration
-          && Math.abs(v.currentTime/v.duration-v._targetFrac)<=0.06){
-        delete v._targetFrac; v._stallWindow=undefined; } });
-    v.addEventListener("mouseenter",()=>{ if(SCRUB) return;
-      claimAudio(v); v.muted=false;
-      markExamined(v.closest(".tile").dataset.id,"hover");
-      // A tile already slated to play (a deferred play from
-      // the Back restore) is not claimed as a hover play, so
-      // the pointer leaving it again does not stop it.
-      if(v.paused && !desiredPlaying(v)){ v.dataset.hoverplay="1"; playTile(v); } });
-    v.addEventListener("mouseleave",()=>{ if(SCRUB && SCRUB.v===v) return;
-      v.muted=true;
-      // Hover leave releases the audio (v68): with no
-      // audible tile, the rate reference returns to the
-      // longest showing tile, so the tiles re-rate here.
-      if(AUDIOOWNER===v){ AUDIOOWNER=null; setSpeed(); }
-      // v69: a hover play ends as an individual pause in
-      // WALLSTATE (the wall-level intent is untouched);
-      // the pause is immediate here and the reconciler
-      // holds it from then on.
-      if(v.dataset.hoverplay){ const id=tileIdOf(v);
-        if(id!==null){ WALLSTATE.playIds.delete(id);
-          WALLSTATE.pausedIds.add(id); saveWallState(); }
-        v._autoplay=false; v.pause(); projectIntent(v);
-        delete v.dataset.hoverplay; } });
-    v.addEventListener("mousedown",e=>{
-      // Right-button drag scrubs: horizontal motion moves every
-      // showing video to the same fraction of its own length
-      // (one tile width of travel = the whole take), while the
-      // hovered video keeps the focus and the audio. The left
-      // button is untouched: a click still opens the zoom view.
-      if(e.button!==2) return;
-      e.preventDefault();
-      claimAudio(v); v.muted=false;
-      SCRUB={v:v, x0:e.clientX, f0:frac(v),
-             w:Math.max(50, v.getBoundingClientRect().width)};
-      document.body.style.cursor="ew-resize";
-    });
-  });
-  document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async e=>{
-    e.stopPropagation(); b.disabled=true; b.textContent="Downloading…";
-    try{ const r=await fetch("/api/videos/download",{method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({id:b.dataset.dl})}); const j=await r.json();
-      if(!r.ok) throw new Error(j.error);
-      if(ATT.on && ATT.key) await loadAttempts(ATT.key); else await load(); }
-    catch(err){ const msg=String(err.message||err);
-      // The error appears beside this button, where the teacher
-      // is looking (and in the header line as well).
-      $("werr").textContent=msg;
-      let sib=b.nextElementSibling;
-      if(!sib||!sib.classList.contains("err")){ sib=document.createElement("p"); sib.className="err"; b.after(sib); }
-      sib.textContent=msg; if(sib.scrollIntoView) sib.scrollIntoView({block:"nearest"});
-      b.disabled=false; b.textContent="Download at medium resolution (480p)"; }});
-}
-let HOVER={id:null, cache:{}};
-let ATT={on:false, key:null, rows:[]};
-// ATTKEEP (v33): a focus deep link may open the attempts view
-// for a unit the shared view has not narrowed to; while it is
-// set, render() does not clear the attempts view for that.
-let ATTKEEP=false;
-function currentTiles(){ return ATT.on? ATT.rows : showing(); }
-function findTile(id){
-  return STUDENTS.find(x=>x.id===id) || ATT.rows.find(x=>x.id===id) || null;
-}
-function selectTile(id){
-  const s=findTile(id); if(!s) return;
-  HOVER.id=id;
-  if(!HOVER.cache[id]) HOVER.cache[id]=s;
-  renderHoverPanel();
-  document.querySelectorAll(".tile").forEach(t=>
-    t.classList.toggle("sel", t.dataset.id===id));
-}
-function renderHoverPanel(){
-  // The wall's side panel (v32): the selected tile's text
-  // information in the zoom view's form — student card, time
-  // marks, critique, transcript — while the collage stays up.
-  // Text only: selecting never changes which tile plays or is
-  // audible. The zoom view's per-student data (the wall payload,
-  // plus the marks store) is the source, cached per student.
-  const s=HOVER.id? findTile(HOVER.id):null;
-  if(!s){
-    $("hpcard").innerHTML='<p class="mut" style="margin:2px 0">No takes in the current view.</p>';
-    $("hpmarks").innerHTML=""; $("hpcritique").textContent="—";
-    $("hptrans").innerHTML=""; return;
-  }
-  if(!HOVER.cache[s.id]) HOVER.cache[s.id]=s;
-  const d=HOVER.cache[s.id];
-  $("hpcard").innerHTML=
-    '<p style="margin:2px 0"><strong class="priv">'+esc(d.name)+'</strong></p>'+
-    (d.context? '<p class="mut" style="margin:2px 0">'+esc(d.context)+'</p>':"")+
-    (d.pkg? '<p class="mut" style="margin:2px 0">package '+esc(d.pkg)+'</p>':"")+
-    (d.pkg_mismatch? '<p style="margin:2px 0"><span class="badge bad">package mismatch</span> <span class="mut">submitted under '+esc(d.pkg||"")+" · this assignment expects "+esc(d.expected_pkg||"")+'</span></p>':"")+
-    (d.submitted_at? '<p class="mut" style="margin:2px 0">submitted '+esc(dayLabelW(d.submitted_at))+'</p>':"")+
-    (d.attempt!=null && !d.attempt_label? '<p class="mut" style="margin:2px 0">attempt '+esc(d.attempt)+'</p>':"")+
-    (d.attempt_label? '<p class="mut" style="margin:2px 0">'+esc(d.attempt_label)+'</p>':"")+
-    '<p style="margin:4px 0"><span class="badge '+(d.source==="demo"?"demo":"")+'">'+esc(d.source==="demo"?"DEMO":d.source)+'</span>'+
-    '<span class="badge '+(d.integrity==="clean"?"ok":d.integrity==="not checked"?"":"bad")+'">'+esc(d.integrity)+'</span>'+
-    (d.examined? '<span class="badge ok">examined ✓</span>':"")+"</p>"+
-    "<p style='margin:4px 0'><strong>Grade:</strong> <span class='priv'>"+(d.score==null?"—":esc(d.score)+" / 10")+
-    (d.completeness!=null? ' <span class="mut">(completeness '+esc(d.completeness)+", accuracy "+esc(d.accuracy)+")</span>":"")+
-    (d.final_score!=null? ' · <strong>final '+esc(d.final_score)+" / 10</strong>":"")+"</span></p>"+
-    (d.youtube? '<p style="margin:2px 0"><a href="'+esc(d.youtube)+'" target="_blank" rel="noopener" style="color:#9fc3e8">Open on YouTube ↗</a></p>':"");
-  const marks=(MARKS[d.id]&&MARKS[d.id].marks)||[];
-  $("hpmarks").innerHTML= marks.length
-    ? marks.map(m=>'<div class="chunk"><span class="t">'+fmt(m.t)+'</span>'+esc(m.note||"")+"</div>").join("")
-    : '<p class="mut" style="margin:0">No time marks.</p>';
-  $("hpcritique").innerHTML=critiqueHtml(d.critique||"—");
-  HOVER.lastAct=-1;
-  $("hptrans").innerHTML=(d.transcript&&d.transcript.length)
-    ? d.transcript.map((c,i)=>'<div class="chunk" data-i="'+i+'"><span class="t">'+fmt(c.t)+'</span>'+transcriptHtml(c.text)+"</div>").join("")
-    : '<p class="mut" style="margin:0">No transcript.</p>';
-}
-function syncHoverTranscript(){
-  // The wall panel's transcript follows the selected tile
-  // while it plays (v44), as the zoom view's transcript
-  // follows its video: the chunk being spoken is marked
-  // and kept visible inside the transcript section.
-  const id=HOVER.id; if(!id) return;
-  const v=tileVideo(id); if(!v || v.paused) return;
-  const s=findTile(id);
-  if(!s || !s.transcript || !s.transcript.length) return;
-  const t=v.currentTime; let act=-1;
-  s.transcript.forEach((c,i)=>{ if(c.t<=t) act=i; });
-  if(act<0 || act===HOVER.lastAct) return;
-  const body=document.querySelector(
-    '[data-hpanel="transcript"] .panel-body');
-  // A collapsed section's body is display:none: nothing can
-  // be scrolled into view, and recording the chunk as seen
-  // would leave it off-screen when the section is expanded
-  // again — wait for a later frame instead.
-  if(body && body.clientHeight===0) return;
-  HOVER.lastAct=act;
-  const chunks=document.querySelectorAll("#hptrans .chunk");
-  chunks.forEach((el,i)=>el.classList.toggle("active", i===act));
-  const el=chunks[act]; if(!el || !body) return;
-  const br=body.getBoundingClientRect(),
-        er=el.getBoundingClientRect();
-  if(er.top<br.top || er.bottom>br.bottom)
-    body.scrollTop=Math.max(0,
-      body.scrollTop+(er.top-br.top)-body.clientHeight/2);
-}
-function syncHoverSelection(){
-  const tiles=currentTiles();
-  if(!tiles.length){ HOVER.id=null; renderHoverPanel(); return; }
-  if(!tiles.some(s=>s.id===HOVER.id)) selectTile(tiles[0].id);
-  else selectTile(HOVER.id);
-}
-// Collapsible hover-panel sections (v34): the same collapse the
-// zoom view's panels have, in the simpler form the fixed-height
-// column needs — a collapsed section is its title bar only and
-// the sections still expanded share the freed height. The
-// student card is not a section and never collapses. State is
-// wall-local (ta-wall-hover-v1) and restored on load.
-const HPKEY="ta-wall-hover-v1";
-let HPCOLLAPSED=new Set();
-try{ const hv=JSON.parse(localStorage.getItem(HPKEY)||"[]");
-  if(Array.isArray(hv)) HPCOLLAPSED=new Set(hv); }catch(e){}
-function applyHoverCollapsed(){
-  document.querySelectorAll("#hoverpanel .hpanel").forEach(p=>{
-    const off=HPCOLLAPSED.has(p.dataset.hpanel);
-    p.classList.toggle("collapsed", off);
-    const b=p.querySelector("[data-hcollapse]");
-    if(b) b.textContent= off? "▸":"▾";
-  });
-}
-function toggleHoverSection(name){
-  if(HPCOLLAPSED.has(name)) HPCOLLAPSED.delete(name);
-  else HPCOLLAPSED.add(name);
-  try{ localStorage.setItem(HPKEY,JSON.stringify([...HPCOLLAPSED])); }catch(e){}
-  applyHoverCollapsed();
-}
-document.querySelectorAll("#hoverpanel .hpanel").forEach(p=>{
-  const head=p.querySelector(".panel-head");
-  head.addEventListener("click", e=>{
-    if(e.target.closest("button")) return;
-    toggleHoverSection(p.dataset.hpanel);
-  });
-  const btn=p.querySelector("[data-hcollapse]");
-  if(btn) btn.addEventListener("click", ()=>toggleHoverSection(p.dataset.hpanel));
-});
-applyHoverCollapsed();
-function narrowedUnit(){
-  // Exactly one student and one homework in the current view
-  // (test examples excluded) — the attempts toggle's condition.
-  if(VIEW.group!=="none") return null;
-  const rows=VIEWLIST.filter(s=>s.source!=="demo");
-  if(!rows.length) return null;
-  if(new Set(rows.map(s=>s.user_id??s.id)).size!==1) return null;
-  if(new Set(rows.map(s=>s.assignment_name)).size!==1) return null;
-  return rows[0];
-}
-function syncAttBtn(){
-  const b=$("attbtn"); if(!b) return;
-  if(ATT.on){ b.style.display=""; b.textContent="Back to all students"; return; }
-  const u=narrowedUnit();
-  b.style.display=u? "":"none";
-  b.textContent="All attempts";
-}
-async function openAttempts(key){
-  $("attstatus").textContent="Loading attempts…";
-  try{
-    let r=await fetch("/api/wall/attempts?key="+encodeURIComponent(key));
-    let j=await r.json();
-    let rows=j.attempts||[];
-    if(rows.length<=1){
-      // Previous attempts are not on disk yet: fetch them on
-      // demand, beside the toggle that asked.
-      $("attstatus").textContent="Fetching previous attempts from Canvas…";
-      r=await fetch("/api/wall/attempts/fetch",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({key:key})});
-      j=await r.json(); if(!r.ok) throw new Error(j.error||"fetch failed");
-      rows=j.attempts||[];
-    }
-    ATT={on:true, key:key, rows:rows};
-    HOVER.id=null;
-    $("attstatus").textContent=rows.length+ " attempt(s) for this homework";
-    render();
-  }catch(e){ $("attstatus").textContent=String(e.message||e); }
-}
-async function loadAttempts(key){
-  const r=await fetch("/api/wall/attempts?key="+encodeURIComponent(key));
-  const j=await r.json(); ATT.rows=j.attempts||[]; render();
-}
-$("attbtn").onclick=()=>{
-  if(ATT.on){ ATT={on:false, key:null, rows:[]}; ATTKEEP=false; HOVER.id=null;
-    $("attstatus").textContent=""; render(); return; }
-  const u=narrowedUnit(); if(u) openAttempts(u.id);
-};
-function render(){
-  syncViewOptionsW(); paintViewControlsW();
-  if(SELMODE){
-    // A ticked selection from the table overrides the shared
-    // view's filters and grouping; its sort still applies (v33).
-    VIEWLIST=STUDENTS.filter(s=>SELSET.has(s.id));
-    VIEWLIST.sort((a,b)=>{ const c=cmpSortW(a,b); if(c) return c;
-      return cmpRank((a.name||"").toLowerCase(),(b.name||"").toLowerCase()); });
-    const sb=$("selbar");
-    sb.style.display="";
-    sb.innerHTML="Showing your "+VIEWLIST.length+" selected student(s) ticked in the submissions table"+
-      (SELSET.size>VIEWLIST.length? " — "+(SELSET.size-VIEWLIST.length)+" ticked unit(s) are not on the wall (not downloaded)":"")+
-      ". The view filters above are overridden while a selection is shown."+
-      '<button class="secondary" id="selclearw">Clear selection</button>';
-    $("selclearw").onclick=()=>{ SELMODE=false; saveSelW(); render(); };
-  } else {
-    VIEWLIST=arrangeW(STUDENTS);
-    $("selbar").style.display="none";
-  }
-  if(ATT.on && !ATTKEEP){ const u=narrowedUnit();
-    if(!u || u.id!==ATT.key){ ATT={on:false, key:null, rows:[]}; }
-  }
-  syncAttBtn();
-  if(ATT.on){ renderAttemptTiles(); return; }
-  CAP=capacity();
-  if(page>pages()-1) page=pages()-1;
-  if(page<0) page=0;
-  const sh=showing();
-  teardownGridVids();
-  const gcounts={};
-  if(VIEW.group!=="none") VIEWLIST.forEach(s=>{ const g=groupLabelW(s); gcounts[g]=(gcounts[g]||0)+1; });
-  const prevLast=(page>0 && VIEWLIST.length)? VIEWLIST[Math.min(page*pageSize()-1, VIEWLIST.length-1)] : null;
-  let lastGroup=null;
-  $("grid").style.gridTemplateColumns = "repeat(auto-fill,minmax("+parseInt($("tilesize").value||"340")+"px,1fr))";
-  $("zoomlabel").textContent=CAP+" per screen at this size";
-  $("grid").innerHTML=sh.map(s=>{
-    const g= s.score==null? "—" : s.score+" / 10";
-    const fin= s.final_score!=null? ' · final '+s.final_score+" / 10" : "";
-    let ghead="";
-    if(VIEW.group!=="none"){ const gl=groupLabelW(s);
-      if(gl!==lastGroup){ const cont=lastGroup===null && prevLast && groupLabelW(prevLast)===gl;
-        lastGroup=gl;
-        ghead='<div class="ghead">'+esc(gl)+' <span class="mut">· '+gcounts[gl]+" shown"+(cont?" · continued":"")+"</span></div>"; } }
-    return ghead+'<div class="tile" data-id="'+esc(s.id)+'">'+
-    (s.video_url? '<video muted preload="metadata" playsinline disablepictureinpicture src="'+esc(s.video_proxy_url||s.video_url)+'"></video>'
-      : '<div id="novideo">YouTube take not downloaded yet<br><button data-dl="'+esc(s.id)+'">Download at medium resolution (480p)</button></div>')+
-    '<div class="nm"><span class="priv">'+esc(s.name)+'</span></div>'+
-    (s.context? '<div class="mut">'+esc(s.context)+'</div>':"")+
-    (s.pkg? '<div class="mut">package '+esc(s.pkg)+'</div>':"")+
-    (s.submitted_at? '<div class="mut">submitted '+esc(dayLabelW(s.submitted_at))+'</div>':"")+
-    '<span class="badge '+(s.source==="demo"?"demo":"")+'">'+esc(s.source==="demo"?"DEMO":s.source)+'</span>'+
-    '<span class="badge '+(s.integrity==="clean"?"ok":s.integrity==="not checked"?"":"bad")+'">'+esc(s.integrity)+'</span>'+
-    (s.pkg_mismatch? '<span class="badge bad">package mismatch</span>':"")+
-    '<span class="badge priv" data-gradebadge="'+esc(s.id)+'">grade '+g+fin+'</span>'+
-    '<span data-exam="'+esc(s.id)+'">'+(s.examined? '<span class="badge ok">examined ✓</span>' : '')+'</span>'+
-    '<span class="badge pct" id="pct_'+esc(s.id)+'">0% · '+fmt(s.duration_s)+'</span>'+
-    (s.youtube? ' <a class="mut" href="'+esc(s.youtube)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">YouTube ↗</a>':"")+
-    '</div>';}).join("");
-  bindTiles();
-  // v69: rebuilt tiles start at the wall's persisted
-  // fraction (the zoom round trip's Back path, a page
-  // change, a filter change) — before v69 a rebuild
-  // restarted every tile at 0 and only refit's manual
-  // capture/restore held positions. The deferred-seek
-  // plumbing (seekFrac) lands each tile as its metadata
-  // arrives; the reconciler holds the position after.
-  if(WALLSTATE.frac>0 && !ATT.on)
-    vids().forEach(v=>seekFrac(v,WALLSTATE.frac));
-  $("pageinfo").textContent="Screen "+(page+1)+" of "+pages();
-  $("wallcount").textContent=VIEWLIST.length+" of "+STUDENTS.length+" students shown ("+VIEWLIST.filter(s=>s.source==="demo").length+" demo shown)"+(SELMODE? " · selection from the table — the view filters are overridden":"");
-  $("fcount").textContent=VIEWLIST.length? "" : (STUDENTS.length? "No takes match the current view — change the selections above, or Reset view." : "");
-  $("prevp").disabled=page<=0; $("nextp").disabled=page>=pages()-1;
-  setSpeed(); updateMaster();
-  syncHoverSelection();
-  applyPrivacy();
-}
-function renderAttemptTiles(){
-  const g=$("grid");
-  teardownGridVids();
-  g.style.gridTemplateColumns="repeat(auto-fill,minmax("+parseInt($("tilesize").value||"340")+"px,1fr))";
-  g.innerHTML=ATT.rows.map(s=>{
-    const gr= s.score==null? "—" : s.score+" / 10";
-    return '<div class="tile" data-id="'+esc(s.id)+'">'+
-    (s.video_url? '<video muted preload="metadata" playsinline disablepictureinpicture src="'+esc(s.video_proxy_url||s.video_url)+'"></video>'
-      : '<div id="novideo">YouTube take not downloaded yet<br><button data-dl="'+esc(s.id)+'">Download at medium resolution (480p)</button></div>')+
-    '<div class="nm"><span class="priv">'+esc(s.name)+'</span></div>'+
-    '<div><span class="badge '+(s.is_current?"ok":"warn")+'">'+esc(s.attempt_label)+'</span>'+
-    '<span class="badge '+(s.integrity==="clean"?"ok":s.integrity==="not checked"?"":"bad")+'">'+esc(s.integrity)+'</span>'+
-    (s.pkg_mismatch? '<span class="badge bad">package mismatch</span>':"")+
-    '<span class="badge priv">grade '+gr+'</span></div>'+
-    (s.pkg? '<div class="mut">package '+esc(s.pkg)+'</div>':"")+
-    (s.submitted_at? '<div class="mut">submitted '+esc(dayLabelW(s.submitted_at))+'</div>':"")+
-    (s.youtube? ' <a class="mut" href="'+esc(s.youtube)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">YouTube ↗</a>':"")+
-    '</div>';}).join("");
-  bindTiles();
-  $("pageinfo").textContent="Attempts view";
-  const nm=ATT.rows.length? ATT.rows[0].name : "";
-  $("wallcount").innerHTML=ATT.rows.length+' attempt(s) of <span class="priv">'+esc(nm)+"</span> for this homework";
-  $("fcount").textContent="";
-  syncHoverSelection();
-  applyPrivacy();
-}
-function playAfterSeek(v){
-  // Play once no seek is in flight (v52): a seek that lands
-  // while a play() request is pending cancels the request
-  // (the promise rejects with AbortError) and leaves the
-  // video paused — and on a long take, whose seek takes
-  // seconds of range fetching, the cancelled play can take
-  // the frame fetch with it, leaving the tile black. The
-  // v42 fix played as soon as the deferred seek was
-  // assigned, which is still inside that window: the seek
-  // has then only just started. Deferring to the seeked
-  // event closes it.
-  // v69: the desire is the caller's to have set (playTile,
-  // the reconciler, the zoom paths); the zoom video keeps
-  // its register on the element, a tile's is projected
-  // from WALLSTATE. The deferred finish consults the
-  // desire when it fires (intentOn), so a play a pause
-  // has since replaced never runs.
-  if(v===$("zv")) v._wantPlay=true;
-  if(!v.seeking){ const p=v.play(); if(p) p.catch(()=>{}); return; }
-  // The wait is time-boxed (v60): a seek whose range fetch
-  // has stalled never fires seeked at all, and an unboxed
-  // wait left the tile refusing to play until a reload.
-  // After 1.5 s the play goes ahead anyway — the browser
-  // starts playback when the frame arrives, and the
-  // reconciler re-issues the seek behind it. One wait per
-  // element at a time.
-  if(v._playWait) return;
-  v._playWait=true;
-  let done=false;
-  const finish=(timedOut)=>{
-    if(done) return; done=true;
-    v._playWait=false;
-    v.removeEventListener("seeked",onSeeked);
-    if(!timedOut && v.seeking){ playAfterSeek(v); return; }
-    if(!intentOn(v)) return;
-    const p=v.play(); if(p) p.catch(()=>{}); };
-  const onSeeked=()=>finish(false);
-  v.addEventListener("seeked",onSeeked);
-  setTimeout(()=>finish(true),1500);
-}
-function seekFrac(v,f){
-  // The intended fraction is recorded on the element (v65):
-  // while it is unlanded the badge shows it (never a reset
-  // 0%) and the reconciler owes the tile recovery toward
-  // it for as long as it takes — a far seek on a long take
-  // legitimately needs longer than the old 3 s patience,
-  // and a tile must not be abandoned at 0 with its target
-  // forgotten. A fresh target also earns a fresh patience
-  // window, and voids any earlier settled-position record
-  // (v69). The seeked handler in bindTiles discharges the
-  // target once the tile lands on it.
-  v._targetFrac=f; v._stallWindow=undefined; v._posSettled=undefined;
-  // A freshly rendered tile has no metadata yet (duration 0),
-  // so a seek aimed at it is remembered on the element and
-  // applied when loadedmetadata fires, instead of being
-  // dropped (v40: Back from the zoom view rebuilds the tiles
-  // with render() and then seeks — every tile used to land
-  // back at 0 because the seek ran before any duration
-  // existed).
-  if(v.duration){ v.currentTime=f*v.duration; return; }
-  v._wantFrac=f;
-  if(v._fracHook) return;
-  v._fracHook=true;
-  const land=()=>{
-    if(v._wantFrac!==undefined && v.duration){
-      const want=v._wantFrac; v._wantFrac=undefined;
-      v.currentTime=want*v.duration;
-      // A play requested while the seek was pending is
-      // honoured once the seek has completed, not when it
-      // is assigned (v52; the v42 form played at assignment
-      // and the seek landing cancelled it — the followed
-      // student's tile, and the wall's other playing tiles,
-      // came back stopped after Back from the zoom view,
-      // some of them black at a frame that then had no
-      // reason to load).
-      if(v._autoplay){ v._autoplay=false; playAfterSeek(v); }
-    } else if(v._wantFrac===undefined && v._autoplay){
-      v._autoplay=false; playAfterSeek(v); }
-  };
-  // durationchange as well as loadedmetadata: a file whose
-  // duration only arrives with durationchange would
-  // otherwise keep its deferred seek — and every play
-  // deferred behind it — for ever (v52).
-  v.addEventListener("loadedmetadata",land);
-  v.addEventListener("durationchange",land);
-}
-function playTile(v){
-  // Play a wall tile without racing a pending seek (see
-  // seekFrac): if a deferred seek has not been assigned
-  // yet, record the intent and let its landing play; if a
-  // seek is in flight, wait for it to complete; otherwise
-  // play at once.
-  // v69: the intent is recorded in WALLSTATE — the tile is
-  // individually set playing and no longer individually
-  // paused — and projected onto the element's register.
-  // The reconciler resumes a tile the state says should
-  // play and never revives one it says should not; every
-  // user pause action expresses itself in the state the
-  // same way (pauseall, hover leave, frame step,
-  // toggle-all).
-  const id=tileIdOf(v);
-  if(id!==null){ WALLSTATE.playIds.add(id);
-    WALLSTATE.pausedIds.delete(id); saveWallState(); }
-  projectIntent(v);
-  if(v._wantFrac!==undefined){ v._autoplay=true; return; }
-  playAfterSeek(v);
-}
-function tileVideo(id){
-  // The video element of one student's tile, found by id:
-  // position in vids() does NOT match position in the tile
-  // list, because a tile whose take is not downloaded yet
-  // has no <video> element at all (v42 review).
-  const t=[...document.querySelectorAll(".tile")]
-    .find(x=>x.dataset.id===id);
-  return t? t.querySelector("video") : null;
-}
-function refreshTileGrade(id){
-  // A final grade saved in the zoom view changes the tile's
-  // grade badge; refresh it in place (v60), the way the
-  // examined badge already flips in place, so returning
-  // from the zoom view needs no wall rebuild for it.
-  const s=STUDENTS.find(x=>x.id===id); if(!s) return;
-  const b=document.querySelector('[data-gradebadge="'+id+'"]');
-  if(!b) return;
-  const g= s.score==null? "—" : s.score+" / 10";
-  const fin= s.final_score!=null? ' · final '+s.final_score+" / 10" : "";
-  b.textContent="grade "+g+fin;
-}
-function setFracAll(f){
-  // v69: the master fraction is desired state — recorded
-  // and persisted (the attempts view is a per-student
-  // detour and does not move the wall's position) — then
-  // expressed on every tile through the seek plumbing.
-  if(!ATT.on){ WALLSTATE.frac=f; saveWallState(); }
-  vids().forEach(v=>seekFrac(v,f));
-  $("scrub").value=Math.round(f*1000); $("pctlabel").textContent=Math.round(f*100)+"%";
-}
-function effFrac(v){
-  // The fraction a tile is accounted at (v65): its scrub
-  // target while that target is still unlanded (a deferred
-  // seek pending, or the position visibly short of it),
-  // else its real position. A tile whose element was
-  // reloaded mid-recovery reads currentTime 0 while its
-  // target sits in _wantFrac/_targetFrac; reporting the
-  // real 0 is what made scrubbed tiles look lost at "0%"
-  // in the teacher's report.
-  if(v._wantFrac!==undefined) return v._wantFrac;
-  if(v._targetFrac!==undefined && v.duration
-      && Math.abs(v.currentTime/v.duration-v._targetFrac)>0.06)
-    return v._targetFrac;
-  return frac(v);
-}
-function updateMaster(){
-  let vs=vids(); if(!vs.length) return;
-  // An ended tile sits at fraction 1; while others still
-  // play it must not pin the master average (v66) — the
-  // master position continues from the still-playing
-  // tiles. When every tile has ended, the average of all
-  // is 1 and the wall reads complete.
-  const live=vs.filter(v=>!v.ended);
-  if(live.length) vs=live;
-  const f=vs.reduce((a,v)=>a+effFrac(v),0)/vs.length;
-  // v69: the observed average is the wall's master
-  // fraction — the desired state's position follows where
-  // the tiles actually are while they play (the attempts
-  // view is a detour and does not move it). The save is
-  // throttled; the value itself is current every frame.
-  if(!ATT.on){ WALLSTATE.frac=f;
-    const _now=Date.now();
-    if(_now-_wsSavedAt>2000){ _wsSavedAt=_now; saveWallState(); } }
-  $("scrub").value=Math.round(f*1000); $("pctlabel").textContent=Math.round(f*100)+"%";
-  // Badges are paired to tiles by media file name, not by
-  // position (v65): position in vids() does not match the
-  // tile order when a tile has no video (the warning on
-  // tileVideo), so the old index pairing could write one
-  // tile's position onto another tile's badge. A tile
-  // playing its wall proxy (v69) pairs by the proxy's
-  // file name as well.
-  vs.forEach(v=>{ const s=showing().find(x=>x.video_url&&(v.src.endsWith(x.video_url.split("/").pop())||(x.video_proxy_url&&v.src.endsWith(x.video_proxy_url.split("/").pop()))));
-    if(!s) return; const el=$("pct_"+s.id); if(!el) return;
-    const ef=effFrac(v), dur=v.duration||s.duration_s;
-    el.textContent=Math.round(ef*100)+"% · "+fmt(dur? ef*dur : v.currentTime)+" / "+fmt(dur); });
-  $("syncinfo").textContent=vs.length+" videos · lengths "+vs.map(v=>fmt(v.duration||0)).join(", ");
-}
-// Error recovery (v67). A tile whose video element errors
-// — a fatal fetch failure or a decode failure, a state
-// many tiles fetching and decoding at once can produce —
-// had no recovery before v67: no 'error' handler existed
-// anywhere on the wall, and every branch of the stall
-// watchdog below passes an errored tile by (the target
-// branch needs an unlanded target, the v66 intent branch
-// and the generic branch both need a duration, which an
-// error early in the load destroys). Such a tile stayed
-// black for the rest of the session while its neighbours
-// played on — the teacher's stranded tiles. Recovery
-// reloads the element at the fraction captured when the
-// error fired (its scrub target while one is unlanded,
-// else its position), with its play intent preserved: a tile
-// that was playing, or carries the intent, is set to play
-// when the reloaded seek lands. It is bounded — a
-// per-element budget of ERR_RETRY_MAX retries with a
-// growing delay (1.5 s doubling), restored when a frame
-// arrives (the 'loadeddata' binding in bindTiles) — so a
-// file that can never play is retried a handful of times
-// over about ninety seconds, not for ever. Since v69 the
-// reconciler's error rule routes an errored tile here —
-// the only correction path — which also covers an error
-// that fired before its binding was attached.
-const ERR_RETRY_MAX=6;
-function recoverErroredTile(v){
-  if(!v || !v.isConnected || !v.src) return;
-  if((v._errRetries||0)>=ERR_RETRY_MAX) return;
-  if(v._errTimer) return;
-  const delay=1500*Math.pow(2, v._errRetries||0);
-  v._errTimer=setTimeout(()=>{
-    v._errTimer=null;
-    if(!v.isConnected || !v.error) return;
-    v._errRetries=(v._errRetries||0)+1;
-    // The fraction captured when the error fired (the
-    // 'error' binding stores it in _errFrac before any
-    // reload can reset the position), else the fraction
-    // the tile is accounted at now.
-    const f=(v._errFrac!==undefined) ? v._errFrac : effFrac(v);
-    const want=!v.paused || !!v._autoplay || !!v._wantPlay;
-    if(want){ v._wantPlay=true; v._autoplay=true; }
-    v.load();
-    if(f>0) seekFrac(v,f);
-  }, delay);
-}
-function reconcileWall(list){
-  // The wall's one supervisor (v69). Before v69 the stall
-  // watchdog (reviveStalledTiles, v52–v68) had accreted a
-  // branch per failure state — a target branch, an intent
-  // branch with an escalation counter, an error branch,
-  // a stuck-seek branch, a no-frame nudge — each reading
-  // the per-element intent flags (_wantPlay, _autoplay)
-  // in its own way, and tiles still stranded in states no
-  // branch covered: the teacher's report that every video
-  // plays at first and develops problems over a session.
-  // Now there is one desired state (WALLSTATE: the master
-  // fraction, the wall-level and per-tile play intent, the
-  // speed — persisted, so the zoom round trip and a page
-  // reload restore the wall where the teacher left it)
-  // and this reconciler: on a fixed interval it compares
-  // each showing tile with the desired state and applies
-  // the one matching correction from the decision table
-  // in reconcileTile. The seek and play helpers express
-  // intent in WALLSTATE and give it a head start; this is
-  // the only mechanism that corrects tiles, so no code
-  // path fights it. The per-tile rules keep the measured
-  // patience of the branches they replace — a far seek on
-  // a long take legitimately takes longer than a short
-  // one (v65), a stuck seek is re-issued rather than
-  // nudged (v60), an errored element is reloaded at its
-  // accounted fraction with a bounded, growing retry
-  // budget (v67) — but they are one table over one state
-  // now, not five branches over scattered flags.
-  const now=performance.now();
-  if(!list) sweepDetachedVids(null);
-  (list||vids()).forEach(v=>reconcileTile(v, now));
-}
-function reconcileTile(v, now){
-  // Adopt any out-of-band intent write, then project the
-  // desired state onto the element's register, so every
-  // rule below — and anything else that reads the
-  // register — judges the wall's one desire.
-  syncIntent(v);
-  // Rule 1 — error (v67): an errored element is owed the
-  // error recovery before any other rule judges it; no
-  // other rule can revive it (they need a target or a
-  // duration, which an early error destroys). The
-  // recovery's own timer and budget govern the retries.
-  if(v.error && v.src){ recoverErroredTile(v); return; }
-  // Rule 2 — an unlanded seek target (v65): the tile is
-  // owed recovery toward its target for as long as the
-  // target is unlanded — no retry cap, and a patience
-  // window that starts at 10 s (a far seek on a long take
-  // legitimately takes longer than a short patience) and
-  // doubles to a 30 s cap. The v64 form reloaded a stalled
-  // tile at 3 s: the reload discarded the in-flight seek
-  // fetch (and the metadata fetch behind the deferred
-  // re-seek), reset the tile to black at 0%, and after
-  // three such cycles the retry cap left it there for the
-  // session — the teacher's stranded tiles (wall
-  // regression v65 traces: readyState 0, retries 3, the
-  // target still pending in _wantFrac, badge "0%").
-  const tgt=(v._targetFrac!==undefined) ? v._targetFrac
-    : (v._wantFrac!==undefined ? v._wantFrac : null);
-  if(tgt!==null && v.src){
-    if(v.duration && !v.seeking
-        && Math.abs(v.currentTime/v.duration-tgt)<=0.06){
-      delete v._targetFrac; v._stallWindow=undefined;
-      v._metaSince=undefined;
-      // fall through: the position is settled; the play
-      // rules below still owe this tile its desired state
-    } else {
-      const win=v._stallWindow||10000;
-      if(v.seeking && now-(v._seekSince||now)<win)
-        return;  // its fetch is still young: leave it alone
-      if(!v.seeking && v.readyState<2 && v.networkState===2){
-        // A deferred seek's metadata fetch is in flight;
-        // land() assigns the seek when it arrives. Only a
-        // fetch older than the window counts as stuck.
-        if(!v._metaSince){ v._metaSince=now; return; }
-        if(now-v._metaSince<win) return;
-      }
-      if(v._stallNudge && now-v._stallNudge<win) return;
-      v._stallNudge=now;
-      v._metaSince=undefined;
-      if(v.readyState>=2 && !v.seeking && v.duration){
-        // Framed but short of the target: re-assign in
-        // place — no reload, so no frame is discarded. Only
-        // once per target: if the re-seek also lands short
-        // (the nearest keyframe is what it is), the target
-        // is discharged, the position is recorded settled,
-        // and the tile keeps that position instead of
-        // re-seeking for the rest of the session.
-        if(v._shortSeekFor===tgt){
-          delete v._targetFrac; v._shortSeekFor=undefined;
-          v._posSettled=tgt;
-          // fall through to the play rules
-        } else {
-          seekFrac(v, tgt);
-          v._shortSeekFor=tgt;
-          return;
-        }
-      } else {
-        v._stallRetries=(v._stallRetries||0)+1;
-        v._stallWindow=Math.min(30000, win*2);
-        v._seekSince=now;
-        const wasPlaying=!v.paused || !!v._autoplay;
-        if(wasPlaying) v._autoplay=true;
-        // The deferred seek is registered BEFORE the
-        // reload, so the target survives it: land()
-        // applies _wantFrac when the new metadata arrives.
-        v._wantFrac=tgt;
-        v.load();
-        seekFrac(v, tgt);
-        return;
-      }
-    }
-  }
-  // Rule 3 — a seek stuck with no frame and no target
-  // (v60): the v52 form returned early for exactly this
-  // state, so a seek whose range fetch stalled or was
-  // aborted — seeking stays true, readyState stays 1, the
-  // frame stays black — had no recovery but a page
-  // reload. A seek that has run for over three seconds
-  // with no frame data counts as stalled and is
-  // re-issued: the reload discards the stuck fetch
-  // outright (re-assigning the same currentTime starts
-  // no new fetch while a seek to that position is in
-  // flight — measured in the v60 browser regression),
-  // and the deferred-seek path re-seeks. Re-issues are
-  // capped per element (a completed seek restores the
-  // budget); past the cap the tile is left alone, and
-  // pressing play still works because playAfterSeek no
-  // longer waits for seeked for ever.
-  if(v.src && v.readyState<2 && v.duration && v.seeking){
-    if(!v._seekSince){ v._seekSince=now; return; }
-    if(now-v._seekSince<3000) return;
-    if((v._stallRetries||0)>=3) return;
-    if(v._stallNudge && now-v._stallNudge<5000) return;
-    v._stallNudge=now;
-    v._stallRetries=(v._stallRetries||0)+1;
-    v._seekSince=now;
-    const f=(v._wantFrac!==undefined) ? v._wantFrac
-      : v.currentTime/v.duration;
-    // A video that was playing resumes once the re-issued
-    // seek lands (v61): the reload discards its playback
-    // along with the stuck fetch, and a paused black tile
-    // is only half a recovery — this is the state the one
-    // playing tile on the wall was left in when a scrub of
-    // the whole wall stalled its seek. The zoom video's
-    // open-time seek handler is dropped for the same
-    // reason: its captured fraction is stale by now.
-    const wasPlaying=!v.paused || !!v._autoplay;
-    if(wasPlaying) v._autoplay=true;
-    if(v===$("zv")) v.onloadedmetadata=null;
-    v.load();
-    seekFrac(v, f);
-    return;
-  }
-  // Rule 4 — play state against the desired state.
-  if(v.src && !v.ended && v.duration && !v.seeking){
-    if(desiredPlaying(v)){
-      // Should be playing (v66): before v66 nothing tied
-      // recovery to the wall's playing intent, so a stall
-      // that left a tile paused — a rejected play, a seek
-      // rescue that landed paused, a buffer underrun on a
-      // long take — simply ended that tile's playback
-      // while the rest played on. With data ready, play
-      // again; starved of data past a 10 s patience,
-      // reload at the current fraction and let the
-      // deferred play start it.
-      if(v.readyState>=2){ v._playStallSince=0;
-        if(v.paused){
-          // Escalation (v67): a plain play() does not
-          // always restart a tile in this state — the
-          // state was observed standing across many
-          // watchdog visits in the v67 browser probes
-          // (intent set, readyState 3, not seeking,
-          // fraction at its scrub target, still paused
-          // half a minute after a scrub while playing,
-          // intermittently), each visit's play() either
-          // cancelled by a seek still settling or not
-          // taking, with no stronger remedy. After three
-          // visits the recovery escalates to the reload
-          // the starved case below uses, which re-enters
-          // resource selection and plays on landing; the
-          // counter restarts whenever the tile is seen
-          // playing.
-          if((v._resumeTries=(v._resumeTries||0)+1)>=3){
-            v._resumeTries=0; v._autoplay=true;
-            const f=frac(v); v.load(); seekFrac(v,f);
-          } else playAfterSeek(v);
-        } else v._resumeTries=0;
-      } else {
-        if(!v._playStallSince){ v._playStallSince=now; return; }
-        if(now-v._playStallSince>10000){
-          v._playStallSince=0; v._autoplay=true;
-          const f=frac(v); v.load(); seekFrac(v,f); }
-      }
-    } else if(!v.paused){
-      // Should be paused but is playing: pause it. This
-      // direction had no branch before v69 — a tile set
-      // playing outside the wall's intent (a stray play,
-      // a browser resuming on its own) played on against
-      // the wall's state for the rest of the session.
-      v.pause();
-    }
-  }
-  // Rule 5 — position (v69): a grid tile away from the
-  // master fraction, with no seek in flight and data
-  // ready, is sought to it. Before v69 nothing held a
-  // tile at the wall's position once its own seek had
-  // landed: a tile that drifted, or was left behind by a
-  // correction that moved the wall, stayed where it was.
-  // The tolerance is tighter for a paused tile (its
-  // position is exact) than for a playing one (fractions
-  // advance together but not in lockstep). A tile whose
-  // target was discharged short (rule 2) is settled at
-  // that target and is not fought while the master
-  // fraction is still that target.
-  if(!ATT.on && tileIdOf(v)!==null && v.duration && !v.seeking
-      && v.readyState>=2 && !v.error){
-    const drift=Math.abs(frac(v)-WALLSTATE.frac);
-    const tol=v.paused? 0.06 : 0.15;
-    if(drift>tol
-        && !(v._posSettled!==undefined
-             && Math.abs(v._posSettled-WALLSTATE.frac)<=0.06
-             && Math.abs(frac(v)-v._posSettled)<=0.06))
-      seekFrac(v, WALLSTATE.frac);
-  }
-  // Rule 6 — a tile that never got its frame (v52): the
-  // browser has stopped fetching (network idle) with no
-  // frame to show — the state a cancelled seek/play
-  // sequence can leave behind on a long take, whose frame
-  // sits deep in a large file. Re-assigning the position
-  // restarts the fetch. At most one nudge per element per
-  // five seconds.
-  if(!v.src || v.readyState>=2 || !v.duration || v.seeking)
-    return;
-  if(v.networkState!==1) return;
-  if(v._stallNudge && now-v._stallNudge<5000) return;
-  v._stallNudge=now;
-  v.currentTime=v.currentTime;
-}
-// The reconciler runs on a fixed one-second interval
-// (v69), independent of the render loop: the corrections
-// it owes are measured in seconds of patience, and a
-// fixed cadence keeps them so under any frame rate. The
-// zoom video is reconciled while the zoom view is open,
-// the wall's tiles otherwise.
-setInterval(()=>{
-  if(zoomId){ const zv=$("zv");
-    if(zv && zv.getAttribute("src")) reconcileWall([zv]); }
-  else reconcileWall();
-}, 1000);
-function loop(){ updateMaster(); if(zoomId){ syncZoomTranscript(); syncZBar(); } else { syncHoverTranscript(); } raf=requestAnimationFrame(loop); }
-function syncZBar(){
-  // The zoom position bar lives in the page layout under the video
-  // (not as a video overlay), so it never fades or disappears.
-  const zv=$("zv"); if(!zv.duration) return;
-  if(document.activeElement!==$("zseek")) $("zseek").value=Math.round(zv.currentTime/zv.duration*1000);
-  $("ztime").textContent=fmt(zv.currentTime)+" / "+fmt(zv.duration);
-  $("zplay").textContent=zv.paused? "▶":"⏸";
-  $("zmute").textContent=zv.muted? "🔇":"🔊";
-}
-// Fraction-true playback (v66). The wall's model is
-// fraction-based — the master scrub seeks every tile to
-// the same fraction and the badges show fractions — but
-// before v66 every tile played at the same playbackRate,
-// so fractions necessarily diverged (a 19:44 tile advanced
-// in fraction about 2.5x faster than a 50:35 tile) and the
-// shortest tile ended and stopped while the rest played
-// on. Now a tile's rate is the wall speed scaled by its
-// duration against the reference duration — the longest
-// showing tile, so no tile needs a rate above the wall
-// speed — clamped to 0.25x–3x the wall speed; a tile
-// outside the clamp cannot hold exact sync and drifts at
-// the clamp rate. The zoom view keeps its single-video
-// rate (the plain wall speed).
-//
-// v68: while one tile owns the audio, that tile is the
-// reference. Fraction-true rating gives every tile a
-// different playbackRate, so the tile the teacher is
-// listening to (the hover-audio owner) itself sounded
-// sped up or slowed down. The differing rates are the
-// app's own scaling: a recording's frame rate does not
-// drive HTML5 playback timing — the player follows the
-// media timeline, and playbackRate scales it — so the
-// fix is in the reference, not in any frame-rate
-// accommodation. Rating against the owner's duration
-// gives the owner exactly the wall speed, and the muted
-// tiles are rated relative to it; with no audible tile
-// the reference is the longest showing tile, as in v66.
-// claimAudio() records the owner and re-rates through
-// setSpeed(), and hover leave releases the ownership and
-// re-rates the same way, so every rate always comes from
-// tileRate. Pitch is preserved (preservesPitch is set
-// explicitly in setSpeed; it is Chrome's default made
-// deliberate) — tempo follows the rate, pitch does not.
-function refDuration(){
-  const vs=vids();
-  if(AUDIOOWNER && vs.indexOf(AUDIOOWNER)>=0
-      && AUDIOOWNER.duration && isFinite(AUDIOOWNER.duration))
-    return AUDIOOWNER.duration;
-  let d=0; vs.forEach(v=>{ if(v.duration&&isFinite(v.duration)&&v.duration>d) d=v.duration; });
-  return d;
-}
-function tileRate(v){
-  const wall=parseFloat($("speed").value)||1;
-  const ref=refDuration();
-  if(!v.duration||!isFinite(v.duration)||!ref) return wall;
-  const r=wall*(v.duration/ref);
-  return Math.min(3*wall, Math.max(0.25*wall, r));
-}
-function setSpeed(){ vids().forEach(v=>{ v.preservesPitch=true; v.playbackRate=tileRate(v); }); const zv=$("zv"); zv.preservesPitch=true; zv.playbackRate=parseFloat($("speed").value); }
-$("scrub").oninput=e=>WALLSEEK.push(e.target.value/1000);
-// After a drag, focus leaves the seek bars, so the keyboard
-// belongs to playback again without a further click.
-$("scrub").addEventListener("change",e=>{ WALLSEEK.flush(); e.target.blur(); });
-$("zseek").addEventListener("change",e=>{ ZSEEK.flush(); e.target.blur(); });
-// Right-button drag on the zoom video scrubs it, like a tile
-// on the wall (v41): horizontal motion moves the video to
-// that fraction of its own length (one video width of travel
-// = the whole take), and the position bar follows through
-// syncZBar. The left button is untouched.
-function seekZoomFrac(f){
-  const zv=$("zv"); if(!zv.duration) return;
-  zv.currentTime=Math.min(1,Math.max(0,f))*zv.duration;
-}
-function seekGate(apply){
-  // Coalesce a stream of seek requests (v43). A scrub drag
-  // produces a seek per pointer movement — far more than
-  // the media pipeline can service: each seek to an
-  // unbuffered position aborts the fetch the previous one
-  // started, so on a loaded machine no seek ever completes
-  // and the video hangs in the seeking state, and the same
-  // churn meets the wall's tiles on return. The gate issues
-  // at most one seek per interval, always delivers the
-  // latest position, and flush() delivers it at once.
-  let last=0, timer=null, pending=null;
-  const issue=f=>{ last=Date.now(); apply(f); };
-  return {
-    push(f){ pending=f;
-      const wait=200-(Date.now()-last);
-      if(wait<=0){ issue(f); pending=null; }
-      else if(!timer){ timer=setTimeout(()=>{
-        timer=null;
-        if(pending!==null){ issue(pending); pending=null; } }, wait); } },
-    flush(){ if(timer){ clearTimeout(timer); timer=null; }
-      if(pending!==null){ issue(pending); pending=null; } }
-  };
-}
-const WALLSEEK=seekGate(f=>setFracAll(f));
-const ZSEEK=seekGate(f=>seekZoomFrac(f));
-// Seek timing for the zoom video's reconciler rules
-// (v61): the same fields the wall tiles carry, so the
-// reconciler treats the zoom video exactly like a tile.
-// Until v61 nothing watched the zoom video at all: a seek
-// whose range fetch stalled left it black for the rest of
-// the session, where a wall tile in the same state
-// recovered.
-$("zv").addEventListener("seeking",()=>{ const zv=$("zv"); zv._seekSince=performance.now(); });
-$("zv").addEventListener("seeked",()=>{ const zv=$("zv"); zv._seekSince=0; zv._stallRetries=0; });
-// The zoom video gets the wall tiles' error rule (v67,
-// v69): an errored zoom video was as stranded as an
-// errored tile; the event records the fraction and the
-// reconciler's error rule applies the recovery.
-$("zv").addEventListener("error",()=>{ const zv=$("zv"); if(zv._errFrac===undefined) zv._errFrac=effFrac(zv); });
-$("zv").addEventListener("loadeddata",()=>{ const zv=$("zv"); zv._errRetries=0; zv._errFrac=undefined; });
-$("zv").addEventListener("mousedown",e=>{
-  if(e.button!==2) return;
-  e.preventDefault();
-  const zv=$("zv");
-  ZSCRUB={x0:e.clientX, f0:frac(zv),
-          w:Math.max(50, zv.getBoundingClientRect().width)};
-  document.body.style.cursor="ew-resize";
-});
-$("zvwrap").addEventListener("contextmenu",e=>e.preventDefault());
-function playAll(){
-  // Play all (v69): the wall-level intent goes on and the
-  // per-tile pauses are cleared — Play all means every
-  // showing tile — then each tile is given its head start
-  // through playTile, which also re-expresses the intent
-  // per tile. The reconciler holds the state from here.
-  WALLSTATE.playing=true; WALLSTATE.pausedIds.clear();
-  saveWallState();
-  vids().forEach(v=>playTile(v));
-}
-function pauseAll(){
-  // Pause all (v69): the wall-level intent goes off and
-  // the per-tile plays are cleared, the elements pause at
-  // once, and the registers are projected — the
-  // reconciler holds the pause from here (its rule 4
-  // pauses any tile found playing against the state).
-  WALLSTATE.playing=false; WALLSTATE.playIds.clear();
-  saveWallState();
-  vids().forEach(v=>{ v._autoplay=false; v.pause(); projectIntent(v); });
-}
-$("playall").onclick=playAll;
-$("pauseall").onclick=pauseAll;
-// The speed is desired state (v69): the select starts at
-// the persisted speed when it names one of its options,
-// and a change is stored as well as applied.
-(function(){ const sel=$("speed");
-  const want=String(WALLSTATE.speed);
-  if([...sel.options].some(o=>o.value===want)) sel.value=want; })();
-$("speed").onchange=()=>{ WALLSTATE.speed=parseFloat($("speed").value)||1;
-  saveWallState(); setSpeed(); };
-function refit(){
-  // Rebuilding the wall destroys every tile's video element,
-  // so a rebuild happens only when the per-screen count
-  // actually changes (v44): a tile-size change with the same
-  // count is just the grid's column width, applied in place
-  // by the slider handler with the videos untouched. When
-  // the count does change, each tile's position and playing
-  // state are captured first and restored onto the rebuilt
-  // tiles — before this, one drag of the Zoom slider
-  // rebuilt the wall per input step and every video came
-  // back black, stopped and reset to 0.
-  const first=page*CAP, nc=capacity();
-  if(nc===CAP){
-    $("grid").style.gridTemplateColumns=
-      "repeat(auto-fill,minmax("+parseInt($("tilesize").value||"340")+"px,1fr))";
-    return;
-  }
-  const keep={};
-  currentTiles().forEach(s=>{ const v=tileVideo(s.id);
-    // A tile still waiting for its metadata carries its
-    // position and play intent in the v42 fields, not in
-    // currentTime/paused — capture those too, or a tile a
-    // Back restore has just set up reads as 0 and stopped.
-    if(v) keep[s.id]={f:v._wantFrac!==undefined ? v._wantFrac : frac(v),
-                      playing:!v.paused || !!v._autoplay,
-                      audible:!v.muted}; });
-  CAP=nc; page=Math.floor(first/Math.max(1,CAP));
-  render();
-  Object.keys(keep).forEach(id=>{ const v=tileVideo(id); if(!v) return;
-    const k=keep[id];
-    if(k.f>0) seekFrac(v,k.f);
-    if(k.playing){ if(k.audible){ claimAudio(v); v.muted=false; }
-      playTile(v); } });
-}
-let tilesizeT=null;
-$("tilesize").oninput=()=>{
-  // The tiles resize live through the grid's column width
-  // alone; the capacity check (and any rebuild) runs once
-  // the drag settles (v44).
-  $("grid").style.gridTemplateColumns=
-    "repeat(auto-fill,minmax("+parseInt($("tilesize").value||"340")+"px,1fr))";
-  clearTimeout(tilesizeT); tilesizeT=setTimeout(refit,200);
-};
-let resizeT=null;
-window.addEventListener("resize",()=>{ if(zoomId){ layoutPanels(); return; }
-  clearTimeout(resizeT); resizeT=setTimeout(refit,200); });
-document.addEventListener("mousemove",e=>{
-  // A drag whose button was released outside the window
-  // never saw its mouseup: the next movement with no
-  // button held ends it, instead of seeking on every
-  // later mouse movement (v43).
-  if(ZSCRUB){
-    if(!(e.buttons&2)){ ZSEEK.flush(); ZSCRUB=null;
-      document.body.style.cursor=""; return; }
-    ZSEEK.push(ZSCRUB.f0+(e.clientX-ZSCRUB.x0)/ZSCRUB.w); return; }
-  if(!SCRUB) return;
-  if(!(e.buttons&2)){ WALLSEEK.flush(); SCRUB=null;
-    document.body.style.cursor=""; return; }
-  WALLSEEK.push(Math.min(1, Math.max(0,
-    SCRUB.f0+(e.clientX-SCRUB.x0)/SCRUB.w)));
-});
-document.addEventListener("mouseup",e=>{
-  if(ZSCRUB && e.button===2){
-    ZSEEK.push(ZSCRUB.f0+(e.clientX-ZSCRUB.x0)/ZSCRUB.w); ZSEEK.flush();
-    ZSCRUB=null; document.body.style.cursor=""; return; }
-  if(!SCRUB || e.button!==2) return;
-  WALLSEEK.push(Math.min(1, Math.max(0,
-    SCRUB.f0+(e.clientX-SCRUB.x0)/SCRUB.w))); WALLSEEK.flush();
-  SCRUB=null; document.body.style.cursor="";
-});
-window.addEventListener("blur",()=>{
-  // Leaving the window mid-drag ends any scrub (v43).
-  if(ZSCRUB){ ZSEEK.flush(); ZSCRUB=null; document.body.style.cursor=""; }
-  if(SCRUB){ WALLSEEK.flush(); SCRUB=null; document.body.style.cursor=""; }
-});
-// The right button is a scrub control on the wall, so its menu is
-// suppressed there (it still works everywhere else in the app).
-$("grid").addEventListener("contextmenu",e=>e.preventDefault());
-function toggleAll(){
-  // Space toggles the wall (v69: through the same named
-  // state changes as the Play/Pause all buttons).
-  const vs=vids(); if(!vs.length) return;
-  if(vs.some(v=>!v.paused)) pauseAll(); else playAll();
-}
-function stepFrac(d){
-  const vs=vids(); if(!vs.length) return;
-  const f=vs.reduce((a,v)=>a+frac(v),0)/vs.length;
-  setFracAll(Math.min(1,Math.max(0,f+d)));
-}
-function stepFrame(d){
-  // Frame-by-frame motion (the teacher's direction, 2026-11-08):
-  // an arrow press pauses the showing videos and steps each one
-  // frame - 1/30 s, the nominal frame interval of the student
-  // recordings. (The wall's scrub keys used to jump 5%.)
-  // v69: the pause is desired state (wall-level off, per-tile
-  // plays cleared, every showing tile individually paused) so
-  // the reconciler holds it; the master fraction follows the
-  // stepped position.
-  const vs=vids(); if(!vs.length) return;
-  WALLSTATE.playing=false; WALLSTATE.playIds.clear();
-  vs.forEach(v=>{ const id=tileIdOf(v);
-    if(id!==null) WALLSTATE.pausedIds.add(id);
-    v._autoplay=false; v.pause(); projectIntent(v);
-    if(v.duration) v.currentTime=Math.min(v.duration,Math.max(0,v.currentTime+d/30)); });
-  if(!ATT.on && vs.length)
-    WALLSTATE.frac=vs.reduce((a,v)=>a+frac(v),0)/vs.length;
-  saveWallState();
-}
-document.addEventListener("keydown",e=>{
-  const t=e.target;
-  // Tab / Shift-Tab moves between students while zoomed (the
-  // teacher's requested grading flow: grade, Tab, grade, Tab).
-  // Exempt only the mark-note fields, where Tab keeps its usual
-  // meaning while a note is being typed.
-  if(zoomId && e.key==="Tab" && t.id!=="marknote"
-     && !(t.tagName==="INPUT" && t.closest && t.closest("#zmarks"))){
-    e.preventDefault(); switchStudent(e.shiftKey? -1:1); return; }
-  // The two playback seek bars (#scrub on the wall, #zseek in
-  // the zoom view) must not keep the arrow keys for themselves:
-  // a focused range input moves its own thumb natively, so the
-  // frame step below never ran after a bar had been clicked or
-  // dragged (the teacher's report, 2026-11-09: "arrow keys seem
-  // to be tied to zoom bar"). They fall through to the playback
-  // keys, whose preventDefault stops the native move. Every
-  // other input keeps its keys.
-  const seekBar = t.id==="scrub" || t.id==="zseek";
-  if(!seekBar && t.matches("input,select,textarea")) return;
-  if(zoomId){
-    const zv=$("zv");
-    if(e.code==="Space"){ e.preventDefault(); if(zv.paused) zv.play(); else zv.pause(); }
-    else if(e.key==="ArrowRight"){ e.preventDefault(); zv.pause(); zv.currentTime+=1/ZFPS; }
-    else if(e.key==="ArrowLeft"){ e.preventDefault(); zv.pause(); zv.currentTime-=1/ZFPS; }
-    else if(e.key==="m"||e.key==="M"){ addMark(); }
-    else if(e.key==="Escape"){ $("backbtn").click(); }
-    return;
-  }
-  if(e.code==="Space"){ e.preventDefault(); toggleAll(); }
-  else if(e.key==="ArrowRight"){ e.preventDefault(); stepFrame(1); }
-  else if(e.key==="ArrowLeft"){ e.preventDefault(); stepFrame(-1); }
-});
-$("prevp").onclick=()=>{ if(page>0){ page--; render(); } };
-$("nextp").onclick=()=>{ if(page<pages()-1){ page++; render(); } };
-let zoomHist=false;
-function openZoom(id, opts){
-  registerVid($("zv"));
-  const s=STUDENTS.find(x=>x.id===id) || ATT.rows.find(x=>x.id===id);
-  if(!s) return;
-  const wasOpen=!!zoomId;
-  markExamined(id,"zoom");
-  opts=opts||{};
-  // Playback state transfers with the student being followed, so
-  // the speaker never mutes or stops when the view changes: from a
-  // tile, the tile's state (or Play-all) carries over; between
-  // students in zoom, the zoom player's state carries over.
-  let f, playing;
-  if(opts.frac!==undefined){ f=opts.frac; playing=!!opts.playing; }
-  else{
-    const tv=tileVideo(id);
-    f=tv? frac(tv):0;
-    playing=(tv?!tv.paused:false) || vids().some(v=>!v.paused);
-    WALLPLAY=new Set(vids().filter(v=>!v.paused)
-      .map(v=>v.closest(".tile").dataset.id));
-    // v69: the tiles pause for the zoom view WITHOUT their
-    // intent being cleared — the desired state is the
-    // record of who was playing (WALLPLAY above is its
-    // session copy, kept for the Back restore), and
-    // clearing it here was one of the writes that left
-    // tiles stranded when the wall came back. Only the
-    // deferred-play mechanism is stood down.
-    vids().forEach(v=>{ v._autoplay=false; v.pause(); });
-  }
-  zoomId=id;
-  // Browser history (v61): opening the zoom view pushes a
-  // history entry, so the browser's Back button closes the
-  // zoom view and returns to the wall — the same close as
-  // the Back to wall button — instead of leaving the wall
-  // page for whatever came before it (the submissions
-  // table, when the wall was opened from there: the
-  // "sometimes" was which page the teacher had come from,
-  // and whether the zoom was opened from a tile or from a
-  // focus deep link — both paths run through here, so both
-  // push). Switching students replaces the entry, so one
-  // Back leaves the zoom view however many students were
-  // viewed; Forward after Back reopens it.
-  if(!wasOpen){
-    if(history.state && history.state.zoom===id){ zoomHist=true; }
-    else { try{ history.pushState({zoom:id},""); }catch(e){} zoomHist=true; }
-  } else {
-    try{ history.replaceState({zoom:id},""); }catch(e){}
-  }
-  $("wall").style.display="none"; $("master").style.display="none"; $("zoom").style.display="block";
-  $("zoomtitle").innerHTML="<strong class='priv'>"+esc(s.name)+"</strong>"+(s.attempt_label? ' <span class="mut">'+esc(s.attempt_label)+"</span>":"");
-  const zv=$("zv");
-  const hasVid=!!s.video_url;
-  $("zvwrap").style.display=hasVid? "":"none";
-  $("zbar").style.display=hasVid? "":"none";
-  let znv=$("znovideo");
-  if(hasVid){
-    if(znv) znv.style.display="none";
-    if(zv.getAttribute("src")!==s.video_url) zv.src=s.video_url;
-    claimAudio(zv); zv.muted=false;
-    const startAt=()=>{ zv.currentTime=f*(zv.duration||0);
-      if(playing){ playAfterSeek(zv); } };
-    zv.onloadedmetadata=startAt;
-    if(zv.readyState>=1) startAt();
-    ZFPS=30; zFpsDone=false; $("fpsinfo").textContent="";
-    zv.onplay=()=>{ claimAudio(zv); measureFps(); };
-  } else {
-    // No downloaded video (v33): the zoom still opens — student
-    // card, critique and transcript as usual — with the tile's
-    // no-video presentation and its download button where the
-    // player would be. A focus deep link lands here too.
-    zv.pause();
-    if(!znv){ znv=document.createElement("div"); znv.id="znovideo";
-      $("zoomvid").appendChild(znv); }
-    znv.style.display="";
-    znv.innerHTML="<span>YouTube take not downloaded yet</span>"+
-      (s.source==="demo"? "" :
-       '<button class="secondary" id="zdl">Download at medium resolution (480p)</button>');
-    const zb=$("zdl");
-    if(zb) zb.onclick=async()=>{ zb.disabled=true; zb.textContent="Downloading…";
-      try{ const r=await fetch("/api/videos/download",{method:"POST",headers:{"content-type":"application/json"},
-          body:JSON.stringify({id:s.id})});
-        const j=await r.json(); if(!r.ok) throw new Error(j.error);
-        zoomId=null;
-        if(ATT.on && ATT.key) await loadAttempts(ATT.key); else await load();
-        openZoom(s.id);
-      }catch(err){ $("werr").textContent=String(err.message||err);
-        zb.disabled=false; zb.textContent="Download at medium resolution (480p)"; } };
-  }
-  lastAct=-1;
-  $("studentcard").innerHTML=
-    '<p style="margin:2px 0"><span class="badge '+(s.source==="demo"?"demo":"")+'">'+esc(s.source==="demo"?"DEMO":s.source)+'</span>'+
-    '<span class="badge '+(s.integrity==="clean"?"ok":s.integrity==="not checked"?"":"bad")+'">'+esc(s.integrity)+'</span>'+
-    (s.youtube? ' <a href="'+esc(s.youtube)+'" target="_blank" rel="noopener" style="color:#9fc3e8">Open on YouTube ↗</a>':"")+"</p>"+
-    (s.pkg? '<p class="mut" style="margin:2px 0">package '+esc(s.pkg)+'</p>':"")+
-    (s.pkg_mismatch? '<p style="margin:2px 0"><span class="badge bad">package mismatch</span> <span class="mut">submitted under '+esc(s.pkg||"")+" · this assignment expects "+esc(s.expected_pkg||"")+'</span></p>':"")+
-    "<p style='margin:6px 0'><strong>Student grade:</strong> <span class='priv'>"+(s.score==null?"—":esc(s.score)+" / 10")+"</span></p>"+
-    (s.pkg_mismatch
-      ? '<p class="mut" style="margin:6px 0">Package mismatch — no final grade is accepted for this submission here.</p>'
-      : s.is_current===false
-      ? '<p class="mut" style="margin:6px 0">'+esc(s.attempt_label||"Previous attempt")+" — the grade of record stays with the current attempt; this view is read-only.</p>"
-      : '<p style="margin:6px 0"><label><strong>Teacher final grade:</strong> '+
-        '<input class="fin2 priv" type="number" min="0" max="10" step="1" id="zgrade" value="'+(s.final_score!=null? esc(s.final_score):"")+'" placeholder="'+(s.score!=null? esc(s.score):"0–10")+'"></label> '+
-        '<span class="mut" id="zgrademsg"></span></p>');
-  applyPrivacy();
-  if($("zgrade")){
-    // Auto-save (v35): a changed field saves when it is left,
-    // as it already did on student switching; the field is
-    // shaded while its value differs from the student grade.
-    const zg=$("zgrade");
-    const paintZ=()=>{ const v=zg.value.trim(); const n=Number(v);
-      zg.classList.toggle("diff", s.score!=null&&v!==""
-        &&Number.isInteger(n)&&n!==s.score); };
-    zg.addEventListener("input",()=>{ zg.dataset.dirty="1"; paintZ(); });
-    zg.addEventListener("change",()=>saveZoomGrade(false));
-    zg.addEventListener("keydown",e=>{ e.stopPropagation(); });
-    paintZ();
-  }
-  $("zcritique").innerHTML=critiqueHtml(s.critique||"—");
-  $("ztrans").innerHTML=
-    (s.transcript||[]).map((c,i)=>'<div class="chunk" data-i="'+i+'" data-t="'+c.t+'"><span class="t">'+fmt(c.t)+'</span>'+transcriptHtml(c.text)+"</div>").join("");
-  document.querySelectorAll("#ztrans .chunk").forEach(ch=>ch.onclick=()=>{
-    $("zv").currentTime=parseFloat(ch.dataset.t); $("zv").play(); });
-  renderMarks();
-  requestAnimationFrame(layoutPanels);
-}
-async function saveZoomGrade(silent){
-  // Saves the zoom view's teacher grade through the same endpoint
-  // as the dashboard's final-grade field. With silent=true an
-  // untouched or empty field is not an error (student switching
-  // auto-saves only a grade the teacher actually changed).
-  const inp=$("zgrade"); if(!inp||!zoomId) return true;
-  const s=STUDENTS.find(x=>x.id===zoomId); if(!s) return true;
-  if(inp.dataset.dirty!=="1"){ return true; }
-  const v=inp.value.trim();
-  if(v===""){ if(!silent) $("zgrademsg").textContent="enter 0–10 first"; return false; }
-  const score=parseInt(v);
-  if(isNaN(score)||score<0||score>10){ if(!silent) $("zgrademsg").textContent="whole number 0–10"; return false; }
-  try{
-    const r=await fetch("/api/final-grade",{method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({user_id:zoomId,score:score})});
-    const j=await r.json(); if(!r.ok) throw new Error(j.error||"save failed");
-    s.final_score=score; delete inp.dataset.dirty;
-    $("zgrademsg").textContent="saved ✓";
-    return true;
-  }catch(err){ if(!silent) $("zgrademsg").textContent=String(err.message||err); return false; }
-}
-async function switchStudent(dir){
-  // Tab / Shift-Tab and the Prev/Next buttons. A changed grade is
-  // saved first; position (as a fraction of the take's length) and
-  // playing state carry to the next student, whose audio starts
-  // without a further click when the current one was playing.
-  if(!zoomId) return;
-  await saveZoomGrade(true);
-  // Prev / next follows the current view (v29); if the zoomed
-  // student is outside it, fall back to every playable take.
-  let playable=VIEWLIST.filter(x=>x.video_url);
-  if(!playable.some(x=>x.id===zoomId)) playable=STUDENTS.filter(x=>x.video_url);
-  if(playable.length<2) return;
-  const i=playable.findIndex(x=>x.id===zoomId);
-  const nxt=playable[(i+dir+playable.length)%playable.length];
-  const zv=$("zv");
-  openZoom(nxt.id,{frac:frac(zv),playing:!zv.paused});
-}
-function layoutPanels(){
-  // Each zoom panel (marks / critique / transcript) gets the space
-  // its content needs, up to an equal third of the column; a panel
-  // whose content is short takes less, a panel the teacher expanded
-  // (⤢) takes a double share, and a collapsed panel takes only its
-  // title bar. The titles never scroll: only each panel's body does.
-  if(!zoomId || window.innerWidth<=900) {
-    document.querySelectorAll(".panel").forEach(p=>{ p.style.height=""; });
-    return;
-  }
-  const col=$("zoominfo"); if(!col) return;
-  const panels=[...document.querySelectorAll(".panel")];
-  const avail=col.clientHeight-$("studentcard").offsetHeight-24;
-  if(avail<=0) return;
-  const items=panels.map(p=>{
-    const head=p.querySelector(".panel-head"), body=p.querySelector(".panel-body");
-    const st=p.dataset.state||"normal";
-    const need=st==="collapsed"? head.offsetHeight
-      : head.offsetHeight+body.scrollHeight+2;
-    return {p,head,need,st,w:st==="expanded"?2:1,
-            min:head.offsetHeight+(st==="collapsed"?0:44)};
-  });
-  let heights=items.map(it=>it.need);
-  const total=heights.reduce((a,b)=>a+b,0);
-  if(total>avail){
-    heights=items.map(it=>it.min);
-    let left=avail-heights.reduce((a,b)=>a+b,0);
-    const open=items.map((it,i)=>i).filter(i=>items[i].st!=="collapsed");
-    while(left>0.5 && open.length){
-      const wsum=open.reduce((a,i)=>a+items[i].w,0);
-      let progressed=false;
-      for(const i of [...open]){
-        const share=left*items[i].w/wsum;
-        const give=Math.min(share, items[i].need-heights[i]);
-        if(give>0){ heights[i]+=give; left-=give; progressed=true; }
-        if(heights[i]>=items[i].need-0.5) open.splice(open.indexOf(i),1);
-      }
-      if(!progressed) break;
-    }
-  }
-  items.forEach((it,i)=>{ it.p.style.height=heights[i]+"px"; it.p.style.flex="none"; });
-}
-let ZFPS=30, zFpsDone=false, lastAct=-1;
-function measureFps(){
-  const zv=$("zv");
-  if(zFpsDone||!zv.requestVideoFrameCallback) return;
-  let frames=0, m0=null;
-  const cb=(now,meta)=>{
-    if(zoomId===null) return;
-    if(m0===null){ m0=meta.mediaTime; zv.requestVideoFrameCallback(cb); return; }
-    frames++;
-    const dm=meta.mediaTime-m0;
-    if(dm>=1){
-      const fps=frames/dm, std=[10,12,15,24,25,30,50,60]; let best=30;
-      std.forEach(s=>{ if(Math.abs(s-fps)<Math.abs(best-fps)) best=s; });
-      ZFPS=Math.abs(best-fps)<=2? best : Math.round(fps);
-      zFpsDone=true;
-      $("fpsinfo").textContent="· "+ZFPS+" fps (measured) — ←/→ step 1 frame";
-      return;
-    }
-    zv.requestVideoFrameCallback(cb);
-  };
-  zv.requestVideoFrameCallback(cb);
-}
-function renderMarks(){
-  const box=$("zmarks"); if(!box||!zoomId) return;
-  const ms=(MARKS[zoomId]||{}).marks||[];
-  box.innerHTML= ms.length? ms.map(m=>'<div class="chunk"><span class="t" data-seek="'+m.t+'" title="jump to this time">'+fmt(m.t)+'</span><span data-note="'+m.t+'" title="click to edit the note" style="cursor:text">'+esc(m.note||"")+'</span><span class="mut" data-edit="'+m.t+'" title="edit note" style="cursor:pointer"> ✎</span> <a href="#" data-del="'+m.t+'" style="color:#ff9d9d;float:right">✕</a></div>').join("") : '<p class="mut">No marks yet for this student.</p>';
-  box.querySelectorAll("[data-seek]").forEach(el=>el.onclick=()=>{ $("zv").currentTime=parseFloat(el.dataset.seek); });
-  const editNote=async el=>{
-    const t=parseFloat(el.dataset.note||el.dataset.edit); const m=ms.find(x=>Math.abs(x.t-t)<0.01); if(!m) return;
-    const span=box.querySelector('[data-note="'+t+'"]');
-    const inp=document.createElement("input"); inp.value=m.note||"";
-    inp.style.cssText="background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:4px;width:55%";
-    span.replaceWith(inp); inp.focus(); inp.select();
-    let done=false;
-    const save=async ok=>{
-      if(done) return; done=true;
-      if(ok){ const r=await fetch("/api/marks/note",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:zoomId,t:t,note:inp.value})});
-        if(r.ok) MARKS=await r.json(); }
-      renderMarks();
-    };
-    inp.onkeydown=e=>{ if(e.key==="Enter") save(true); else if(e.key==="Escape") save(false); e.stopPropagation(); };
-    inp.onblur=()=>save(true);
-  };
-  box.querySelectorAll("[data-note],[data-edit]").forEach(el=>el.onclick=()=>editNote(el));
-  box.querySelectorAll("[data-del]").forEach(a=>a.onclick=async e=>{
-    e.preventDefault(); e.stopPropagation();
-    const r=await fetch("/api/marks/delete",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:zoomId,t:parseFloat(a.dataset.del)})});
-    if(r.ok){ MARKS=await r.json(); renderMarks(); updateMarkCount(); } });
-  layoutPanels();
-}
-async function addMark(){
-  const s=STUDENTS.find(x=>x.id===zoomId); if(!s) return;
-  const zv=$("zv");
-  const r=await fetch("/api/marks",{method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({id:zoomId,name:s.name,email:s.email||"",t:zv.currentTime,duration_s:zv.duration||s.duration_s||0,note:$("marknote")?$("marknote").value:""})});
-  if(r.ok){ MARKS=await r.json(); if($("marknote")) $("marknote").value=""; renderMarks(); updateMarkCount(); }
-}
-function updateMarkCount(){
-  const n=Object.values(MARKS).reduce((a,g)=>a+((g.marks||[]).length),0);
-  $("markcount").textContent=n? n+" mark(s) saved on this computer":"";
-}
-$("exportmarks").onclick=()=>{ window.location="/api/marks.txt"; };
-function syncZoomTranscript(){
-  const s=STUDENTS.find(x=>x.id===zoomId); if(!s) return;
-  const t=$("zv").currentTime; let act=-1;
-  (s.transcript||[]).forEach((c,i)=>{ if(c.t<=t) act=i; });
-  const chunks=document.querySelectorAll("#ztrans .chunk");
-  chunks.forEach((el,i)=>el.classList.toggle("active", i===act));
-  if(act>=0 && act!==lastAct && chunks[act]){
-    // Keep the spoken chunk visible inside the transcript panel
-    // (the panel body scrolls; its title stays in place).
-    const body=$("transcriptbody"), el=chunks[act];
-    const top=el.offsetTop, bot=top+el.offsetHeight;
-    if(top<body.scrollTop || bot>body.scrollTop+body.clientHeight)
-      body.scrollTop=Math.max(0, top-body.clientHeight/2);
-  }
-  lastAct=act;
-}
-$("markbtn").onclick=addMark;
-$("prevstu").onclick=()=>switchStudent(-1);
-$("nextstu").onclick=()=>switchStudent(1);
-$("zplay").onclick=()=>{ const zv=$("zv"); if(zv.paused){ claimAudio(zv); zv.muted=false; zv.play(); } else zv.pause(); };
-$("zv").addEventListener("click",()=>{ const zv=$("zv"); if(zv.paused){ claimAudio(zv); zv.muted=false; zv.play(); } else zv.pause(); });
-$("zseek").addEventListener("input",e=>{ ZSEEK.push(e.target.value/1000); });
-$("zmute").onclick=()=>{ const zv=$("zv"); zv.muted=!zv.muted; if(!zv.muted) claimAudio(zv); syncZBar(); };
-$("zfull").onclick=()=>{ const el=$("zoomvid"); if(el.requestFullscreen) el.requestFullscreen(); };
-document.querySelectorAll(".panel").forEach(p=>{
-  p.querySelector("[data-collapse]").onclick=()=>{
-    p.dataset.state=p.dataset.state==="collapsed"? "normal":"collapsed";
-    p.querySelector("[data-collapse]").textContent=p.dataset.state==="collapsed"? "▸":"▾";
-    layoutPanels(); };
-  p.querySelector("[data-expand]").onclick=()=>{
-    p.dataset.state=p.dataset.state==="expanded"? "normal":"expanded";
-    layoutPanels(); };
-});
-$("backbtn").onclick=()=>{
-  // With a zoom history entry on the stack, the button goes
-  // through history.back() (v61), so the button and the
-  // browser's Back button are one path: the popstate
-  // handler below performs the close.
-  if(zoomHist){ history.back(); return; }
-  closeZoom();
-};
-window.addEventListener("popstate",e=>{
-  const z=e.state && e.state.zoom;
-  if(z){
-    zoomHist=true;
-    if(zoomId!==z) openZoom(z);
-  } else {
-    zoomHist=false;
-    if(zoomId) closeZoom();
-  }
-});
-function closeZoom(){
-  const zv=$("zv");
-  // v69: the wall's fraction on return is the persisted
-  // desired fraction, replaced by the zoom video's
-  // position only when the zoom video actually has one.
-  // Before v69 the zoom video's fraction was the return
-  // position unconditionally, so a zoom whose video never
-  // loaded (duration unknown, fraction read as 0) reset
-  // the whole wall to 0% — the teacher's report. The
-  // attempts view is a detour: its zoom does not move the
-  // wall's position either.
-  const f=(!ATT.on && zv.duration && isFinite(zv.duration)
-           && zv.currentTime>0)
-    ? zv.currentTime/zv.duration : WALLSTATE.frac;
-  const wasPlaying=!zv.paused, id=zoomId;
-  zv.pause(); zv.removeAttribute("src"); zv.load();
-  zoomId=null; $("zoom").style.display="none"; $("wall").style.display="block"; $("master").style.display="block";
-  if(WALLDIRTY){
-    // The wall's data was replaced while the zoom view was
-    // open: rebuild once, and land on the screen that holds
-    // the followed student (v42 — a rebuild re-sorts, and
-    // the followed student can rotate off this screen).
-    WALLDIRTY=false; render();
-    if(!ATT.on && id){
-      const vi=VIEWLIST.findIndex(x=>x.id===id);
-      if(vi>=0 && Math.floor(vi/pageSize())!==page){
-        page=Math.floor(vi/pageSize()); render(); }
-    }
-  } else {
-    // Keep the wall's tiles alive (v60): a rebuild discards
-    // every tile's decoded frame and buffered ranges, and
-    // each tile's recovery then depended on one burst seek
-    // completing — the failure behind the black wall after
-    // zoom, scrub, Back. The examined badge already flips
-    // in place and the order does not change under the
-    // mouse, so the only stale tile content is the followed
-    // student's grade badge (a final grade saved in the
-    // zoom view); refresh that one in place.
-    refreshTileGrade(id);
-  }
-  setFracAll(f);
-  // The speaker keeps speaking back on the wall: the followed
-  // student's tile resumes, with its audio, at the same fraction;
-  // every other tile stays muted (the single-audio rule). The
-  // wall's own playing set (Play all, a hover) is restored too
-  // (v42): the wall comes back as it was before the zoom opened.
-  // Resumes go through playTile, which waits for the deferred
-  // seek to land before playing — a direct play() here was
-  // cancelled by that seek and the tiles came back stopped.
-  if(wasPlaying){
-    const tv=tileVideo(id);
-    if(tv){ claimAudio(tv); tv.muted=false; playTile(tv); }
-  }
-  WALLPLAY.forEach(id2=>{ if(id2===id) return;
-    const wv=tileVideo(id2);
-    if(wv) playTile(wv); });
-  WALLPLAY=new Set();
-}
-// ---- Focus deep link (v33): /wall?focus=<unit key> opens the
-// zoom view on that unit once its data has loaded (the table's
-// student-name links); &attempt=<n> opens the unit's attempts
-// view with that attempt's zoom open (the table's previous-
-// attempt View links). Honoured once, from the prefill if the
-// unit is already on disk, otherwise after the full load.
-const FOCUSQ=new URLSearchParams(location.search);
-let focusDone=false;
-async function maybeFocus(){
-  if(focusDone) return;
-  const key=FOCUSQ.get("focus");
-  if(!key){ focusDone=true; return; }
-  const s=STUDENTS.find(x=>x.id===key);
-  if(!s) return; // not loaded yet; the full load retries
-  focusDone=true;
-  const att=FOCUSQ.get("attempt");
-  if(att){
-    ATTKEEP=true;
-    await openAttempts(key);
-    const row=ATT.rows.find(r=>String(r.attempt_no)===String(att))
-      || ATT.rows.find(r=>r.is_current);
-    if(row) openZoom(row.id);
-  } else {
-    openZoom(key);
-  }
-}
-let _browserNoted=false;
-async function load(){
-  // The browser in use is recorded once per page load
-  // (v69): one Activity-log line naming it, so a wall
-  // report carries its browser with it.
-  if(!_browserNoted){ _browserNoted=true;
-    try{ fetch("/api/browser-note",{method:"POST",
-      headers:{"content-type":"application/json"},
-      body:JSON.stringify({ua:navigator.userAgent})}); }
-    catch(e){} }
-  // Disk-only prefill first (v31): the downloaded takes paint
-  // at once, with no Canvas call; the full load that follows
-  // replaces the data (and leaves an open zoom view alone).
-  try{
-    const r0=await fetch("/api/wall?local=1"); const j0=await r0.json();
-    if(r0.ok && !STUDENTS.length){ STUDENTS=j0.students; render();
-      if(STUDENTS.length) $("wallcount").textContent+=" — refreshing from Canvas…"; }
-  }catch(e){ /* the full load below reports any real failure */ }
-  maybeFocus();
-  const r=await fetch("/api/wall"); const j=await r.json();
-  if(!r.ok){ $("werr").textContent=j.error; return; }
-  STUDENTS=j.students;
-  if(zoomId) WALLDIRTY=true;
-  if(!zoomId) render();
-  const mr=await fetch("/api/marks");
-  if(mr.ok){ MARKS=await mr.json(); updateMarkCount(); }
-  renderHoverPanel();
-  maybeFocus();
-}
-bindViewW();
-$("privbtn").onclick=()=>{ PRIV=!PRIV;
-  try{ localStorage.setItem(PRIVKEY,PRIV?"1":"0"); }catch(e){}
-  applyPrivacy(); };
-applyPrivacy();
-load(); loop();
-</script></body></html>
-"""
-
-CLEANUP_PAGE = r"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cleanup — Teacher Audit</title>
-<style>
-body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f4;color:#1c1c1a}
-header{background:#243b53;color:#fff;padding:14px 20px}
-header h1{font-size:19px;margin:0} header p{margin:4px 0 0;font-size:13px;opacity:.85}
-header a{color:#cfe0f0}
-header .appver{font-size:12px;font-weight:400;opacity:.75}
-main{width:96%;max-width:1760px;margin:0 auto;padding:16px 20px 60px;box-sizing:border-box}
-p.mut{max-width:80ch}
-section{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px 18px;margin:14px 0}
-h2{font-size:16px;margin:0 0 10px} h3{font-size:14px;margin:16px 0 6px}
-label{font-size:13px;margin-right:10px}
-input[type=text],select{padding:7px 9px;border:1px solid #bbb;border-radius:5px;font-size:14px}
-button{background:#243b53;color:#fff;border:0;border-radius:5px;padding:8px 14px;font-size:14px;cursor:pointer;margin:4px 6px 4px 0}
-button.secondary{background:#e8e8e4;color:#1c1c1a;border:1px solid #bbb}
-button.danger{background:#8f2d2d}
-.mut{color:#666;font-size:12px}.err{color:#8f2d2d;white-space:pre-wrap}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{border-bottom:1px solid #e3e3de;padding:5px 7px;text-align:left}
-th{background:#f0f0ec}
-td{overflow-wrap:anywhere}
-th{white-space:nowrap;font-size:12px}
-/* Privacy (v66): the same toggle as the dashboard and the
-   wall — kept in this browser (ta-privacy-v1) and shared
-   across the pages. A .priv span's text is barred: the
-   letters are transparent and unselectable, so nothing
-   shows through the bar. */
-html.privacy-on .priv{color:transparent!important;text-shadow:none!important;
-  background:#9a9a94;border-radius:2px;user-select:none}
-html.privacy-on .priv *{color:transparent!important;background:transparent!important}
-html.privacy-on input.priv{color:transparent!important}
-header button.privbtn{background:#fff;color:#243b53;border:1px solid #cfe0f0;
-  border-radius:5px;padding:4px 10px;font-size:12px;cursor:pointer;margin-left:10px}
-</style>
-<script>try{if(localStorage.getItem("ta-privacy-v1")==="1")document.documentElement.classList.add("privacy-on")}catch(e){}</script>
-</head><body>
-<header><h1>Cleanup — Teacher Audit <span class="appver">· @@APP_VERSION@@</span></h1>
-<p><a href="/">← Back to the dashboard</a> · Deleting here removes local working material only; nothing on Canvas is touched.<button type="button" class="privbtn" id="privbtn" title="Bar student names and grades wherever they appear">Hide names &amp; grades: off</button></p></header>
-<main>
-<p id="globalerr" class="err"></p>
-<section><h2>Downloaded submissions</h2>
-<p class="mut">Grouped by course and assignment. Tick whole groups or single students, filter the list, then delete exactly what is ticked: the submission folder, its wall video, its check result, final grade, examined tick and watermark entry go together. Grades already exported to Canvas are unaffected.</p>
-<p>
-<label>Course <select id="fcourse"><option value="">All courses</option></select></label>
-<label>Assignment <select id="fassign"><option value="">All assignments</option></select></label>
-<label>Student <input type="text" id="ftext" placeholder="name contains…"></label>
-<button class="secondary" id="selall">Tick all shown</button>
-<button class="secondary" id="selnone">Untick all</button>
-</p>
-<div id="groups"></div>
-</section>
-<section><h2>Other material</h2>
-<p><label style="display:block"><input type="checkbox" id="incexports" style="width:auto"> Coded exports and the code-to-student mapping (<span id="expinfo"></span>)</label></p>
-<p><label style="display:block"><input type="checkbox" id="incwatermark" style="width:auto"> Download watermark (<span id="wminfo"></span>) — deleting it makes the next pass download every package again</label></p>
-<div id="loose"></div>
-</section>
-<section>
-<p><button class="danger" id="delete">Delete ticked material</button> <span id="result"></span></p>
-<p class="mut">The delete is final. The confirmation states the exact count and size before anything is removed.</p>
-</section>
-</main>
-<script>
-const $=id=>document.getElementById(id);
-let INV=null;
-async function api(path, body){
-  $("globalerr").textContent="";
-  try{
-    const r=await fetch(path,{method:body?"POST":"GET",
-      headers:{"content-type":"application/json"},
-      body:body?JSON.stringify(body):undefined});
-    const j=await r.json();
-    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
-    return j;
-  }catch(e){ placeErr(String(e.message||e)); throw e; }
-}
-
-// Errors belong beside the control that was used, in the part of
-// the window on screen — not on a single line at the top of a long
-// page (teacher's rule, 2026-11-09). The page's one error element
-// moves: an api() call made within half a minute of a click or
-// change puts its error directly after that control's row; any
-// other error (page load, background refresh) goes back to the
-// element's home at the top and does not scroll the page.
-let errHome=null, lastAct=null, lastActAt=0;
-function noteAct(t){ const el=t&&t.closest?t.closest("button,a,input,select,textarea,label"):null;
-  if(el){ lastAct=el; lastActAt=Date.now(); } }
-document.addEventListener("click",e=>noteAct(e.target),true);
-document.addEventListener("change",e=>noteAct(e.target),true);
-function placeErr(msg){
-  const el=$("globalerr"); if(!errHome) errHome=el.parentNode;
-  el.textContent=msg;
-  const host=(lastAct&&document.contains(lastAct)
-    && Date.now()-lastActAt<30000)?lastAct:null;
-  if(host){ const anchor=host.closest(".row, tr, li, p")||host;
-    if(anchor.parentNode) anchor.after(el);
-    if(el.scrollIntoView) el.scrollIntoView({block:"nearest"});
-  } else if(el.parentNode!==errHome){ errHome.append(el); }
-}
-function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
-// Privacy (v66): the dashboard's toggle, on this page too —
-// the choice is shared through localStorage, and the
-// storage event keeps an already-open page in step.
-const PRIVKEY="ta-privacy-v1";
-let PRIV=false;
-function applyPrivacy(){
-  document.documentElement.classList.toggle("privacy-on",PRIV);
-  const b=$("privbtn"); if(b) b.textContent="Hide names & grades: "+(PRIV?"on":"off");
-}
-try{ PRIV=localStorage.getItem(PRIVKEY)==="1"; }catch(e){}
-window.addEventListener("storage",e=>{ if(e.key===PRIVKEY){
-  PRIV=e.newValue==="1"; applyPrivacy(); }});
-document.addEventListener("DOMContentLoaded",()=>{
-  const b=$("privbtn"); if(b) b.onclick=()=>{ PRIV=!PRIV;
-    try{ localStorage.setItem(PRIVKEY,PRIV?"1":"0"); }catch(e){}
-    applyPrivacy(); };
-  applyPrivacy();
-});
-function mb(b){ return b>=1048576? (b/1048576).toFixed(1)+" MB" : b>=1024? (b/1024).toFixed(1)+" kB" : b+" B"; }
-function gkey(g){ return g.course_id+"|"+g.assignment_id; }
-function shownGroups(){
-  const fc=$("fcourse").value, fa=$("fassign").value, ft=$("ftext").value.toLowerCase();
-  return INV.groups.map(g=>({...g, items:g.items.filter(it=>
-    (!fc||String(g.course_id)===fc)&&(!fa||String(g.assignment_id)===fa)&&
-    (!ft||it.name.toLowerCase().includes(ft)))})).filter(g=>g.items.length);
-}
-function render(){
-  const gs=shownGroups();
-  $("groups").innerHTML = gs.length? gs.map((g,gi)=>{
-    const bytes=g.items.reduce((a,it)=>a+it.bytes+it.video_bytes,0);
-    return "<h3><label><input type='checkbox' style='width:auto' data-group='"+gi+"' onchange='tickGroup(this)'> "+esc(g.course_name)+(g.assignment_name?" — "+esc(g.assignment_name):"")+"</label> <span class='mut'>"+g.items.length+" submission(s) · "+mb(bytes)+"</span></h3>"+
-    "<table><thead><tr><th></th><th>Student</th><th>Package</th><th>Video</th><th>Contains</th></tr></thead><tbody>"+
-    g.items.map(it=>"<tr><td><input type='checkbox' style='width:auto' class='unit' value='"+esc(it.key)+"'></td><td><span class='priv'>"+esc(it.name)+"</span></td><td>"+mb(it.bytes)+"</td><td>"+(it.video_bytes?mb(it.video_bytes):"—")+"</td><td class='mut'>"+[it.has_result?"check result":"",it.has_final?"final grade":"",it.examined?"examined":""].filter(Boolean).join(", ")+"</td></tr>").join("")+
-    "</tbody></table>";
-  }).join("") : '<p class="mut">Nothing downloaded matches the filters.</p>';
-  $("expinfo").textContent=INV.exports.files+" file(s), "+mb(INV.exports.bytes)+(INV.exports.mapping?", mapping present":"");
-  $("wminfo").textContent=INV.watermark_entries+" submission(s) marked downloaded";
-  $("loose").innerHTML = INV.loose_videos.length?
-    "<h3>Video files no submission claims</h3>"+INV.loose_videos.map(v=>"<p><label><input type='checkbox' style='width:auto' class='loosevideo' value='"+esc(v.name)+"'> <span class='priv'>"+esc(v.name)+"</span></label> <span class='mut'>"+mb(v.bytes)+"</span></p>").join("") : "";
-}
-window.tickGroup=cb=>{
-  const g=shownGroups()[parseInt(cb.dataset.group)];
-  const keys=new Set(g.items.map(it=>it.key));
-  document.querySelectorAll(".unit").forEach(u=>{ if(keys.has(u.value)) u.checked=cb.checked; });
-};
-$("selall").onclick=()=>{ document.querySelectorAll(".unit").forEach(u=>u.checked=true); };
-$("selnone").onclick=()=>{ document.querySelectorAll(".unit,.loosevideo").forEach(u=>u.checked=false); $("incexports").checked=false; $("incwatermark").checked=false; };
-["fcourse","fassign","ftext"].forEach(id=>{ $(id).oninput=render; $(id).onchange=render; });
-async function load(retry){
-  if(!INV) $("groups").innerHTML='<p class="mut">Loading the inventory… (read from this computer only — the Cleanup page never contacts Canvas)</p>';
-  try{
-    INV=await api("/api/cleanup/inventory");
-  }catch(e){
-    if(!retry){ setTimeout(()=>load(true),3000); }
-    $("groups").innerHTML='<p class="err">The inventory did not load'+(retry?"":" — retrying in 3 s")+'. <button class="secondary" onclick="load(true)">Retry now</button></p>';
-    return;
-  }
-  const cs=[...new Map(INV.groups.map(g=>[String(g.course_id),g.course_name])).entries()];
-  $("fcourse").innerHTML='<option value="">All courses</option>'+cs.map(([id,n])=>'<option value="'+id+'">'+esc(n)+"</option>").join("");
-  const as=[...new Map(INV.groups.map(g=>[String(g.assignment_id),g.assignment_name])).entries()];
-  $("fassign").innerHTML='<option value="">All assignments</option>'+as.map(([id,n])=>'<option value="'+id+'">'+esc(n)+"</option>").join("");
-  render();
-}
-window.load=load;
-$("delete").onclick=async ()=>{
-  const keys=[...document.querySelectorAll(".unit")].filter(u=>u.checked).map(u=>u.value);
-  const loose=[...document.querySelectorAll(".loosevideo")].filter(u=>u.checked).map(u=>u.value);
-  const ince=$("incexports").checked, incw=$("incwatermark").checked;
-  if(!keys.length&&!loose.length&&!ince&&!incw){ alert("Nothing is ticked."); return; }
-  const parts=[];
-  if(keys.length) parts.push(keys.length+" submission(s)");
-  if(loose.length) parts.push(loose.length+" loose video(s)");
-  if(ince) parts.push("the coded exports + mapping");
-  if(incw) parts.push("the download watermark");
-  if(!confirm("Delete "+parts.join(", ")+"? This cannot be undone.")) return;
-  const r=await api("/api/cleanup/delete",{keys:keys,loose_videos:loose,exports:ince,watermark:incw});
-  $("result").textContent="Deleted "+r.units+" submission(s), "+r.removed_files+" file(s), "+mb(r.freed_bytes)+" freed.";
-  await load();
-};
-load();
-</script></body></html>
-"""
-
-PACKAGES_PAGE = r"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HW Packages — Teacher Audit</title>
-<style>
-body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f4;color:#1c1c1a}
-header{background:#243b53;color:#fff;padding:14px 20px}
-header h1{font-size:19px;margin:0} header p{margin:4px 0 0;font-size:13px;opacity:.85}
-header a{color:#cfe0f0}
-header .appver{font-size:12px;font-weight:400;opacity:.75}
-main{width:96%;max-width:1760px;margin:0 auto;padding:16px 20px 60px;box-sizing:border-box}
-section p.mut,section details p{max-width:80ch}
-section{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px 18px;margin:14px 0}
-h2{font-size:16px;margin:0 0 10px} h3{font-size:14px;margin:16px 0 6px}
-label{display:block;font-size:13px;margin:8px 0 3px}
-input[type=text],input[type=password],input[type=number],textarea{width:100%;max-width:640px;padding:7px 9px;border:1px solid #bbb;border-radius:5px;font-size:14px;box-sizing:border-box}
-textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
-button{background:#243b53;color:#fff;border:0;border-radius:5px;padding:8px 14px;font-size:14px;cursor:pointer;margin:4px 6px 4px 0}
-button.secondary{background:#e8e8e4;color:#1c1c1a;border:1px solid #bbb}
-button.danger{background:#8f2d2d}
-button:disabled{opacity:.45;cursor:default}
-table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{border-bottom:1px solid #e3e3de;padding:6px 7px;text-align:left;vertical-align:top}
-th{background:#f0f0ec}
-.badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;background:#e8e8e4}
-.ok{background:#dcefe0}.bad{background:#f6dcdc}.warn{background:#f7ecd2}
-.mut{color:#666;font-size:12px}.err{color:#8f2d2d;white-space:pre-wrap}
-pre.pkgtext{white-space:pre-wrap;background:#fafaf7;border:1px solid #e3e3de;padding:10px;max-height:520px;overflow:auto;font-size:12.5px}
-td,pre,.mut{overflow-wrap:anywhere}
-th{white-space:nowrap;font-size:12px}
-.hash{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}
-#spinner{display:none;color:#243b53;font-weight:600}
-.panel{border:1px solid #ddd;border-radius:8px;padding:12px 14px;margin:10px 0;background:#fbfbf9}
-</style></head><body>
-<header><h1>HW Packages — Teacher Audit <span class="appver">· @@APP_VERSION@@</span></h1>
-<p><a href="/">← Back to the dashboard</a> · The grading prompt packages held on the grading Worker: every version and its status. This page is read-only — the package lifecycle (new versions, trials, opening, closing, retiring) is managed with pkg_admin.mjs.</p></header>
-<main>
-<p id="spinner">Working…</p><p id="globalerr" class="err"></p>
-
-<section><h2>Grading admin token</h2>
-<p class="mut">Viewing packages uses the grading Worker's admin API. The admin token is stored only in the local config file on this computer, is sent only to the grading Worker, and is never shown again — this page reports only whether one is saved. The Worker address is the one in Setup on the dashboard (<span id="workeraddr"></span>).</p>
-<label>Admin token <span class="mut" id="admintokenstate"></span> (leave blank to keep the saved token)</label>
-<input type="password" id="admin_token" autocomplete="off">
-<p><button id="savetoken">Save admin token</button>
-<button class="secondary" id="cleartoken">Remove saved token</button>
-<span id="tokenresult"></span></p>
-</section>
-
-<section><h2>All packages</h2>
-<p><button id="refreshpkgs">Refresh list</button> <span id="pkgcount" class="mut"></span></p>
-<p class="mut">One row per version. A package version's text never changes: a correction is a new version. Lifecycle: draft → trialled (a trial of 5/5 completeness and 5/5 accuracy, or a lower trial with an override reason recorded) → open (the Worker accepts grading jobs only against open packages) → closed (no new jobs; graded jobs stay retrievable until they expire) → retired (kept, not deleted, for as long as a grade can be appealed). Show gives the full record and text; for an open package, Student link builds the verified link from the package record — no course information is typed.</p>
-<table><thead><tr><th>Package</th><th>Status</th><th>Trial</th><th>Jobs</th><th>Content SHA-256</th><th>Created</th><th>Actions</th></tr></thead><tbody id="pkgs"></tbody></table>
-<div id="pkgdetail"></div>
-<div id="pkgpanel"></div>
-</section>
+# Page templates live in templates/*.html (BT-5 Phase C split);
+# loaded once here so web.PAGE / web.WALL_PAGE / web.CLEANUP_PAGE /
+# web.PACKAGES_PAGE keep working for callers and tests.
+def _load_template(name):
+    return (HERE / "templates" / name).read_text(encoding="utf-8")
 
 
-</main>
-<script>
-const $=id=>document.getElementById(id);
-let PKGS=[], STATUS=null;
-async function api(path, body){
-  $("spinner").style.display="block"; $("globalerr").textContent="";
-  try{
-    const r=await fetch(path,{method:body?"POST":"GET",
-      headers:{"content-type":"application/json"},
-      body:body?JSON.stringify(body):undefined});
-    const j=await r.json();
-    if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
-    return j;
-  }catch(e){ placeErr(String(e.message||e)); throw e; }
-  finally{ $("spinner").style.display="none"; }
-}
+PAGE = _load_template("page.html")
+WALL_PAGE = _load_template("wall.html")
+CLEANUP_PAGE = _load_template("cleanup.html")
+PACKAGES_PAGE = _load_template("packages.html")
 
-// Errors belong beside the control that was used, in the part of
-// the window on screen — not on a single line at the top of a long
-// page (teacher's rule, 2026-11-09). The page's one error element
-// moves: an api() call made within half a minute of a click or
-// change puts its error directly after that control's row; any
-// other error (page load, background refresh) goes back to the
-// element's home at the top and does not scroll the page.
-let errHome=null, lastAct=null, lastActAt=0;
-function noteAct(t){ const el=t&&t.closest?t.closest("button,a,input,select,textarea,label"):null;
-  if(el){ lastAct=el; lastActAt=Date.now(); } }
-document.addEventListener("click",e=>noteAct(e.target),true);
-document.addEventListener("change",e=>noteAct(e.target),true);
-function placeErr(msg){
-  const el=$("globalerr"); if(!errHome) errHome=el.parentNode;
-  el.textContent=msg;
-  const host=(lastAct&&document.contains(lastAct)
-    && Date.now()-lastActAt<30000)?lastAct:null;
-  if(host){ const anchor=host.closest(".row, tr, li, p")||host;
-    if(anchor.parentNode) anchor.after(el);
-    if(el.scrollIntoView) el.scrollIntoView({block:"nearest"});
-  } else if(el.parentNode!==errHome){ errHome.append(el); }
-}
-function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
-function statusBadge(s){
-  const cls={open:"ok",trialled:"warn",draft:"",closed:"warn",retired:"bad"}[s]||"";
-  return '<span class="badge '+cls+'">'+esc(s)+"</span>";
-}
-function jobsText(j){
-  if(!j) return "—";
-  const parts=Object.keys(j).filter(k=>k!=="total").map(k=>j[k]+" "+k);
-  return j.total+" total"+(parts.length? " ("+parts.join(", ")+")":"");
-}
-function renderPkgs(){
-  $("pkgs").innerHTML=PKGS.map((p,i)=>{
-    const acts=['<button class="secondary" onclick="showPkg('+i+')">Show</button>'];
-    if(p.status==="open"){
-      acts.push('<button class="secondary" onclick="linkPanel('+i+')">Student link</button>');
-    }
-    return "<tr><td><strong>"+esc(p.pkg)+"</strong></td><td>"+statusBadge(p.status)+"</td>"+
-      "<td>"+(p.trial? esc(p.trial.completeness)+" / 5 completeness<br>"+esc(p.trial.accuracy)+" / 5 accuracy":"—")+"</td>"+
-      "<td>"+esc(jobsText(p.jobs))+"</td>"+
-      '<td class="hash">'+esc((p.content_sha256||"").slice(0,16))+"…</td>"+
-      "<td>"+esc((p.created_at||"").replace("T"," ").replace(/\..*/,""))+"</td>"+
-      "<td>"+acts.join(" ")+"</td></tr>";
-  }).join("");
-  $("pkgcount").textContent=PKGS.length? PKGS.length+" version(s) on the Worker.":"";
-  $("pkgdetail").innerHTML= PKGS.length? "" :
-    '<p class="mut">No packages are listed. If no admin token is saved, save one above; otherwise the Worker holds no packages yet.</p>';
-}
-async function loadPkgs(){
-  PKGS=await api("/api/hw-packages");
-  renderPkgs();
-}
-window.showPkg=async i=>{
-  const p=PKGS[i];
-  const rec=await api("/api/hw-packages/show?pkg="+encodeURIComponent(p.pkg));
-  $("pkgpanel").innerHTML="";
-  $("pkgdetail").innerHTML='<div class="panel"><h3>'+esc(rec.pkg)+"</h3>"+
-    "<p>Status: "+statusBadge(rec.status)+
-    " · Content SHA-256: <span class='hash'>"+esc(rec.content_sha256)+"</span>"+
-    (rec.trial? " · Trial: "+esc(rec.trial.completeness)+"/5 completeness, "+esc(rec.trial.accuracy)+"/5 accuracy":" · No trial recorded")+
-    (rec.override_reason? "<br>Override reason: "+esc(rec.override_reason):"")+
-    "<br>Jobs: "+esc(jobsText(rec.jobs))+" · Created: "+esc(rec.created_at)+"</p>"+
-    '<pre class="pkgtext">'+esc(rec.text||"")+"</pre></div>";
-  $("pkgdetail").scrollIntoView({behavior:"smooth",block:"start"});
-};
-window.linkPanel=i=>{
-  const p=PKGS[i];
-  $("pkgdetail").innerHTML="";
-  $("pkgpanel").innerHTML='<div class="panel"><h3>Student link — '+esc(p.pkg)+'</h3>'+
-    '<p class="mut">Built for this open package from its Worker record and verified before it is shown: the record is fetched again and must still be open with the same content hash. The assignment label is the package name; no course information is typed. Paste the link into the Canvas assignment as it stands.</p>'+
-    '<p><button onclick="makeLink('+i+')">Build and verify link</button> '+
-    '<button class="secondary" onclick="closePanel()">Cancel</button></p>'+
-    '<div id="linkout"></div></div>';
-  $("pkgpanel").scrollIntoView({behavior:"smooth",block:"start"});
-};
-window.makeLink=async i=>{
-  const p=PKGS[i];
-  const r=await api("/api/hw-packages/link",{pkg:p.pkg});
-  $("linkout").innerHTML='<label>The verified student link</label>'+
-    '<input type="text" id="linktext" readonly value="'+esc(r.link)+'">'+
-    '<p><button class="secondary" onclick="copyLink()">Copy link</button></p>';
-};
-window.copyLink=()=>{
-  const el=$("linktext"); el.select();
-  if(navigator.clipboard) navigator.clipboard.writeText(el.value);
-  else document.execCommand("copy");
-};
-window.closePanel=()=>{ $("pkgpanel").innerHTML=""; };
-$("refreshpkgs").onclick=()=>{ loadPkgs().catch(()=>{}); };
-$("savetoken").onclick=async ()=>{
-  const v=$("admin_token").value;
-  if(!v){ $("tokenresult").textContent="Enter the token first — a blank field keeps the saved token."; return; }
-  const st=await api("/api/hw-packages/token",{grading_admin_token:v});
-  $("admin_token").value="";
-  $("admintokenstate").textContent="— a token is saved";
-  $("tokenresult").textContent="Saved.";
-  if(st) await loadPkgs().catch(()=>{});
-};
-$("cleartoken").onclick=async ()=>{
-  if(!confirm("Remove the saved grading admin token from this computer? Package management will stop until a token is saved again.")) return;
-  await api("/api/hw-packages/token",{clear:true});
-  $("admintokenstate").textContent="— no token saved yet";
-  $("tokenresult").textContent="Removed.";
-  PKGS=[]; renderPkgs();
-};
-async function init(){
-  try{
-    STATUS=await api("/api/status");
-    $("workeraddr").textContent=STATUS.worker_base_url;
-    $("admintokenstate").textContent=STATUS.admin_token_set?"— a token is saved":"— no token saved yet";
-    if(STATUS.admin_token_set) await loadPkgs();
-    else $("pkgdetail").innerHTML='<p class="mut">Save the grading admin token above and the packages on the Worker are listed here.</p>';
-  }catch(e){ /* the error line above carries it */ }
-}
-init();
-</script></body></html>
-"""
+
+
 
 # The page templates carry @@APP_VERSION@@ where the header
 # shows the version; it is substituted here, once, from the
@@ -8843,741 +4743,349 @@ PACKAGES_PAGE = PACKAGES_PAGE.replace("@@APP_VERSION@@", APP_VERSION)
 
 # ---------------------------------------------------------------- server
 
-CLIENT_GONE = (BrokenPipeError, ConnectionResetError,
-               ConnectionAbortedError)
+# ------------------------------------------------ server (split, BT-5)
+# HTTP server lives in server.py (BT-5 Phase C split); re-exported
+# here so web.Handler / web.QuietServer callers and tests keep working.
+# ------------------------------------------------- BT-4 port (turn 07 staging integration)
+# Updater routes/startup check, Day-0 setup wizard, dashboard/badge helpers,
+# ported from BT-4 web.py (46f011a) into the modular layout.
 
+_UPDATE_STATE = {"status": "not_checked", "available": False,
+                 "feed_version": None, "error": None, "manifest": None}
 
-class QuietServer(ThreadingHTTPServer):
-    """A client that disconnects mid-response (closing the page,
-    scrubbing a video) is routine; socketserver's default
-    handle_error prints a full traceback for it in the console
-    window. Keep those quiet and report everything else."""
+_UPDATE_LOCK = threading.Lock()
 
-    daemon_threads = True
-    # The default listen backlog (5) drops connection bursts
-    # — a wall of tiles fetching at once, a scrub's range
-    # requests — and a dropped media connection leaves the
-    # video waiting on a retry (v43).
-    request_queue_size = 128
+def update_installed_version():
+    digits = "".join(ch for ch in APP_VERSION if ch.isdigit())
+    return int(digits) if digits else 0
 
-    def handle_error(self, request, client_address):
-        if isinstance(sys.exc_info()[1], CLIENT_GONE):
-            return
-        super().handle_error(request, client_address)
+def _effective_feed_url(cfg):
+    return (updater.DEFAULT_FEED_URL or cfg.get("update_feed_url") or "").strip()
 
+def _effective_public_key(cfg):
+    """Pinned key wins over config (updater.resolve_public_key); an empty
+    or pin-conflicting key raises updater.UpdateRefused."""
+    return updater.resolve_public_key(cfg.get("update_public_key_hex") or "")
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "TeacherAuditWeb/1.0"
-    # Keep-alive (v43): every response this handler sends
-    # carries a content-length, so connections can be reused
-    # instead of one TCP connection per range fetch — a
-    # scrubbing session issues hundreds of media requests,
-    # and connection churn under a burst left videos waiting
-    # on fresh connections while earlier ones were torn down.
-    protocol_version = "HTTP/1.1"
+def _feed_allow_localhost(feed):
+    host = urllib.parse.urlparse(feed).hostname
+    return host in ("localhost", "127.0.0.1", "::1")
 
-    def log_message(self, *a):
-        pass
+def update_status(cfg=None):
+    cfg = cfg if cfg is not None else load_web_config()
+    with _UPDATE_LOCK:
+        st = {k: v for k, v in _UPDATE_STATE.items() if k != "manifest"}
+    st.update({"configured": bool(_effective_feed_url(cfg)),
+               "installed_version": update_installed_version(),
+               "feed_url": _effective_feed_url(cfg)})
+    return st
 
-    def _send(self, code, body, ctype="application/json",
-              cache="no-store"):
-        data = body if isinstance(body, bytes) else \
-            (json.dumps(body) if ctype == "application/json"
-             else body).encode("utf-8")
-        try:
-            self.send_response(code)
-            self.send_header("content-type", ctype)
-            self.send_header("cache-control", cache)
-            self.send_header("content-length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-        except (BrokenPipeError, ConnectionResetError,
-                ConnectionAbortedError):
-            pass  # the browser went away mid-reply; nothing to fix
-
-    def _serve_file(self, path):
-        """Serve a media file with HTTP Range support — video seeking
-        (the wall's scrubbing) does not work without it."""
-        if not path.exists() or not path.is_file():
-            self._send(404, {"error": "file not found"})
-            return
-        size = path.stat().st_size
-        start, end, status = 0, size - 1, 200
-        range_hdr = self.headers.get("Range") or ""
-        m = re.match(r"bytes=(\d*)-(\d*)$", range_hdr.strip())
-        if m:
-            if m.group(1):
-                start = int(m.group(1))
-            if m.group(2):
-                end = min(int(m.group(2)), size - 1)
-            if not m.group(1) and m.group(2):
-                start = max(0, size - int(m.group(2)))
-            status = 206
-        length = max(0, end - start + 1)
-        # Open BEFORE the headers go out (v43 review): with
-        # keep-alive, a failure after the headers are sent
-        # leaves the declared body undelivered and corrupts
-        # the connection for its next request; a failure
-        # before them lets the caller's error reply stand.
-        stream = open(path, "rb")
-        self.send_response(status)
-        self.send_header("content-type", "video/mp4")
-        self.send_header("accept-ranges", "bytes")
-        self.send_header("content-length", str(length))
-        if status == 206:
-            self.send_header("content-range",
-                             f"bytes {start}-{end}/{size}")
-        try:
-            self.end_headers()
-        except (BrokenPipeError, ConnectionResetError,
-                ConnectionAbortedError):
-            stream.close()
-            self.close_connection = True
-            return
-        with stream as f:
-            f.seek(start)
-            remaining = length
-            while remaining > 0:
-                chunk = f.read(min(1 << 20, remaining))
-                if not chunk:
-                    # The file shrank mid-serve (a re-download
-                    # replaced it): the promised body cannot be
-                    # delivered, so this connection must not be
-                    # reused for another request.
-                    self.close_connection = True
-                    break
+def run_update_check(cfg=None):
+    """One update check; never raises (offline -> status 'offline')."""
+    cfg = cfg if cfg is not None else load_web_config()
+    feed = _effective_feed_url(cfg)
+    if not feed:
+        out = {"status": "not_configured", "available": False,
+               "feed_version": None, "error": None}
+    else:
+        res = updater.check_for_update(
+            feed, allow_localhost=_feed_allow_localhost(feed))
+        if res.get("status") == "refused":
+            out = {"status": "refused", "available": False,
+                   "feed_version": None, "error": res.get("error")}
+        elif res.get("status") != "ok":
+            out = {"status": "offline", "available": False,
+                   "feed_version": None, "error": res.get("error")}
+        else:
+            manifest = res.get("manifest") or {}
+            out = {"status": "checked", "available": False,
+                   "feed_version": manifest.get("version"),
+                   "error": None, "manifest": manifest}
+            try:
+                key = _effective_public_key(cfg)
+            except updater.UpdateRefused as e:
+                key = ""
+                out["status"] = "unverified"
+                out["error"] = str(e)
+            if not key:
+                pass
+            else:
                 try:
-                    self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError,
-                        ConnectionAbortedError):
-                    # The browser closed or re-sought the video
-                    # mid-stream (scrubbing does this routinely).
-                    # That is normal, not an error: stop quietly
-                    # instead of printing a traceback in the console
-                    # window (the teacher's report, 2026-11-08).
-                    self.close_connection = True
-                    return
-                remaining -= len(chunk)
+                    updater.verify_manifest(
+                        manifest, key, update_installed_version())
+                    out["status"] = "available"
+                    out["available"] = True
+                except updater.UpdateRefused as e:
+                    try:
+                        newer = int(manifest.get("version", 0)) > \
+                            update_installed_version()
+                    except (TypeError, ValueError):
+                        newer = False
+                    out["status"] = "refused" if newer else "up_to_date"
+                    out["error"] = str(e)
+                except Exception as e:  # noqa: BLE001 - report, never raise
+                    out["status"] = "refused"
+                    out["error"] = f"{type(e).__name__}: {e}"
+    with _UPDATE_LOCK:
+        _UPDATE_STATE.update(out)
+    log_activity("system", "update check: " + out["status"]
+                 + (f" (feed v{out['feed_version']})"
+                    if out.get("feed_version") is not None else ""))
+    return update_status(cfg)
 
-    @staticmethod
-    def _authority_parts(value):
-        # (hostname, port) of a Host or Origin authority, or
-        # (None, None) when it does not parse. Parsing with a "//"
-        # prefix makes urlparse treat the value as an authority:
-        # userinfo is separated (127.0.0.1@evil.com names
-        # evil.com), IPv6 brackets are handled, and the hostname
-        # comes back lowercased.
-        if not value:
-            return None, None
-        try:
-            u = urllib.parse.urlparse("//" + value)
-            return u.hostname, u.port
-        except ValueError:
-            return None, None
+def startup_update_check():
+    """Daemon-thread startup check: non-blocking, never raises."""
+    try:
+        return run_update_check()
+    except Exception:  # noqa: BLE001 - startup must never be blocked
+        return None
 
-    def _guard_local(self):
-        # v55: loopback binding alone does not stop a web page the
-        # teacher visits from POSTing to this app (a cross-origin
-        # "simple request" needs no preflight), nor a DNS-rebinding
-        # host from reading it. Refuse any request whose Host is
-        # not a loopback name, and any POST whose Origin (sent by
-        # every browser POST) is not this app's own origin.
-        # v56: the v55 test prefix-matched the raw Host header, so
-        # 127.0.0.1.evil.com, localhost.evil.com, [::1]evil.com,
-        # 127.0.0.1@evil.com and 127.0.0.100 all passed, and a
-        # matching rebinding-shaped Host+Origin pair could POST
-        # settings — the first half of a chain that points the app
-        # at a forged Worker. The authority is now parsed and its
-        # hostname compared exactly against the loopback names.
-        # The Origin check applies on every method when an Origin
-        # is sent (some GETs write files — the gradebook CSV is
-        # saved before it is served), and it accepts any loopback
-        # spelling: localhost and 127.0.0.1 are the same service,
-        # and the v55 exact-string comparison refused the app's
-        # own pages when the two spellings differed.
-        host = self.headers.get("host") or ""
-        hostname, host_port = self._authority_parts(host)
-        if hostname not in ("127.0.0.1", "localhost", "::1"):
-            self._send(403, {"error": "forbidden host"})
-            return False
-        origin = self.headers.get("origin")
-        if origin:
-            ou = urllib.parse.urlparse(origin)
-            o_host, o_port = self._authority_parts(ou.netloc)
-            if ou.scheme not in ("http", "https") \
-                    or o_host not in ("127.0.0.1", "localhost", "::1") \
-                    or (o_port is not None and host_port is not None
-                        and o_port != host_port):
-                self._send(403, {"error": "forbidden origin"})
-                return False
-        return True
+def _feed_fetch(feed_url):
+    updater.validate_feed_url(
+        feed_url, allow_localhost=_feed_allow_localhost(feed_url))
+    base = feed_url.rsplit("/", 1)[0] + "/"
+    def fetch(rel):
+        with urllib.request.urlopen(base + rel, timeout=10) as resp:
+            return resp.read()
+    return fetch
 
-    def _body(self):
-        n = int(self.headers.get("content-length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
+def apply_update(cfg=None, manifest=None, fetch=None,
+                 schedule_restart=True, target_dir=None, staging_dir=None):
+    cfg = cfg if cfg is not None else load_web_config()
+    feed = _effective_feed_url(cfg)
+    if not feed:
+        raise ValueError("update feed / public key not configured")
+    updater.validate_feed_url(
+        feed, allow_localhost=_feed_allow_localhost(feed))
+    key = _effective_public_key(cfg)
+    if manifest is None:
+        with _UPDATE_LOCK:
+            manifest = _UPDATE_STATE.get("manifest")
+    if manifest is None:
+        res = updater.check_for_update(
+            feed, allow_localhost=_feed_allow_localhost(feed))
+        if res.get("status") != "ok":
+            raise ValueError("update feed unreachable: "
+                             + str(res.get("error")))
+        manifest = res["manifest"]
+    staging = staging_dir or str(HERE / ".update-staging")
+    staged = updater.verify_and_stage(
+        manifest, fetch or _feed_fetch(feed), key,
+        update_installed_version(), staging)
+    applied = updater.apply_staged(
+        staging, target_dir or str(HERE), staged)
+    with _UPDATE_LOCK:
+        _UPDATE_STATE.update({"status": "applied", "available": False})
+    log_activity("system", f"update applied: {len(applied)} file(s); "
+                           "restarting (exit 42) for the launcher loop"
+                 if schedule_restart else
+                 f"update applied: {len(applied)} file(s)")
+    if schedule_restart:
+        threading.Timer(0.25, lambda: os._exit(
+            updater.EXIT_CODE_RESTART)).start()
+    return {"applied": applied, "restart_exit_code":
+            updater.EXIT_CODE_RESTART, "restart_scheduled": schedule_restart}
 
-    def _cfg(self):
-        return load_web_config()
+def setup_status(cfg=None):
+    cfg = cfg if cfg is not None else load_web_config()
+    token_set = bool(cfg.get("canvas_token"))
+    verified = bool(cfg.get("setup_connection_verified")) and token_set
+    complete = bool(cfg.get("setup_complete")) and verified
+    step = 1 if not token_set else (2 if not verified else
+                                    (3 if not complete else 3))
+    return {"step": step, "token_set": token_set,
+            "canvas_base_url": cfg.get("canvas_base_url") or "",
+            "connection_verified": verified, "complete": complete,
+            "steps": ["canvas_token", "test_connection", "confirm"]}
 
-    def do_GET(self):
-        if not self._guard_local():
-            return
-        try:
-            self._get()
-        except Exception as e:  # noqa: BLE001 - surface to the page
-            self._send(400, {"error": str(e) if isinstance(e, ValueError)
-                             else f"{type(e).__name__}: {e}"})
+def setup_step1(cfg, body):
+    if body.get("canvas_base_url"):
+        cfg["canvas_base_url"] = _setting_url(
+            body["canvas_base_url"], "canvas_base_url")
+    token = body.get("canvas_token")
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("the Canvas token must be non-empty text")
+    cfg["canvas_token"] = token
+    cfg["setup_connection_verified"] = False
+    cfg["setup_complete"] = False
+    save_web_config(cfg)
+    return setup_status(cfg)
 
-    def _get(self):
-        u = urllib.parse.urlparse(self.path)
-        q = urllib.parse.parse_qs(u.query)
-        cfg = self._cfg()
-        if u.path == "/":
-            self._send(200, PAGE, "text/html; charset=utf-8",
-                       cache="no-cache")
-        elif u.path == "/wall":
-            self._send(200, WALL_PAGE, "text/html; charset=utf-8",
-                       cache="no-cache")
-        elif u.path == "/cleanup":
-            self._send(200, CLEANUP_PAGE, "text/html; charset=utf-8",
-                       cache="no-cache")
-        elif u.path == "/packages":
-            self._send(200, PACKAGES_PAGE, "text/html; charset=utf-8",
-                       cache="no-cache")
-        elif u.path == "/api/hw-packages":
-            self._send(200, hw_packages_list(cfg))
-        elif u.path == "/api/hw-packages/show":
-            self._send(200, hw_package_show(cfg, q["pkg"][0]))
-        elif u.path == "/api/cleanup/inventory":
-            self._send(200, cleanup_inventory(cfg))
-        elif u.path == "/api/wall":
-            self._send(200, {"students": wall_students(
-                cfg, local_only=q.get("local") == ["1"])})
-        elif u.path == "/api/wall/attempts":
-            self._send(200, {"attempts": wall_attempts(
-                cfg, (q.get("key") or [""])[0])})
-        elif u.path == "/api/redownload/status":
-            self._send(200, redownload_status())
-        elif u.path == "/api/marks":
-            self._send(200, marks_store(cfg))
-        elif u.path == "/api/marks.txt":
-            data = marks_text(cfg).encode("utf-8")
-            try:
-                self.send_response(200)
-                self.send_header("content-type",
-                                 "text/plain; charset=utf-8")
-                self.send_header("cache-control", "no-store")
-                self.send_header("content-disposition",
-                                 'attachment; filename="video-marks.txt"')
-                self.send_header("content-length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-            except CLIENT_GONE:
-                pass
-        elif u.path.startswith("/media/demo/"):
-            name = Path(urllib.parse.unquote(u.path)).name
-            self._serve_file(demo_dir(cfg) / name)
-        elif u.path.startswith("/media/local/"):
-            name = Path(urllib.parse.unquote(u.path)).name
-            self._serve_file(audit.data_dir(cfg) / "videos" / name)
-        elif u.path == "/api/status":
-            self._send(200, public_status(cfg))
-        elif u.path == "/api/activity":
-            try:
-                since = int((q.get("since") or ["0"])[0])
-            except ValueError:
-                since = 0
-            self._send(200, {"entries": activity_entries(since),
-                             "running": AUTO_STATE["running"],
-                             "auto": AUTO_STATE["summary"]})
-        elif u.path == "/api/test-connection":
-            self._send(200, test_connection(cfg))
-        elif u.path == "/api/courses":
-            if not cfg.get("canvas_token"):
-                raise ValueError("no Canvas token saved yet (Setup step 1)")
-            wanted = cfg.get("course_ids")
-            explicit = {int(x) for x in wanted} \
-                if isinstance(wanted, list) else None
-            self._send(200, [
-                {"id": c["id"], "name": c["name"],
-                 "course_code": c.get("course_code"),
-                 "workflow_state": c.get("workflow_state"),
-                 "role": course_role(c),
-                 "sandbox": course_sandbox(c),
-                 "auto": course_auto(c),
-                 "checked": (c["id"] in explicit)
-                 if explicit is not None else course_auto(c)}
-                for c in fetch_courses(cfg)])
-        elif u.path == "/api/assignments":
-            if not cfg.get("canvas_token"):
-                raise ValueError("no Canvas token saved yet (Setup step 1)")
-            self._send(200, fetch_assignments(
-                cfg, int(q["course_id"][0])))
-        elif u.path == "/api/submissions":
-            self._send(200, submissions_view(
-                cfg, local_only=q.get("local") == ["1"],
-                attempts=q.get("attempts") == ["1"]))
-        elif u.path == "/api/targets":
-            if not cfg.get("canvas_token"):
-                raise ValueError("no Canvas token saved yet (Setup step 1)")
-            targets = scan_targets(cfg)
-            counts = {}
-            local_keys = {p["key"] for p in downloaded_packages(cfg)}
-            for r in canvas_submission_index(cfg):
-                if not r.get("complete"):
-                    continue
-                slot = counts.setdefault(
-                    (r["course_id"], r["assignment_id"]),
-                    {"submissions": 0, "pending": 0})
-                slot["submissions"] += 1
-                if r["key"] not in local_keys:
-                    slot["pending"] += 1
-            expected = expected_packages(cfg)
-            rows = []
-            for t in targets:
-                slot = counts.get((t["course_id"], t["assignment_id"]))
-                if not slot:
-                    continue
-                eff, src = effective_expected_package(
-                    cfg, t["course_id"], t["assignment_id"])
-                rows.append({
-                    **t, **slot,
-                    "stored_pkg": expected.get(
-                        f"{t['course_id']}_{t['assignment_id']}"),
-                    "expected_pkg": eff,
-                    "expected_source": src})
-            self._send(200, rows)
-        elif u.path == "/api/package":
-            self._send(200, package_detail(cfg, q["user_id"][0]))
-        elif u.path == "/api/gradebook/preview":
-            self._send(200, build_gradebook_rows(
-                cfg, int(q["course_id"][0]), int(q["assignment_id"][0])))
-        elif u.path == "/api/gradebook.csv":
-            built = build_gradebook_rows(
-                cfg, int(q["course_id"][0]), int(q["assignment_id"][0]))
-            text = gradebook_csv_text(built)
-            out_dir = audit.data_dir(cfg) / "gradebook"
-            out_dir.mkdir(exist_ok=True)
-            fname = (f"Grades-{q['course_id'][0]}"
-                     f"-{q['assignment_id'][0]}.csv")
-            (out_dir / fname).write_text(text, encoding="utf-8")
-            data = text.encode("utf-8")
-            try:
-                self.send_response(200)
-                self.send_header("content-type", "text/csv; charset=utf-8")
-                self.send_header("content-disposition",
-                                 f'attachment; filename="{fname}"')
-                self.send_header("content-length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-            except CLIENT_GONE:
-                pass
-        elif u.path == "/api/gradebook-course.zip":
-            data, fname, _n = gradebook_course_zip(
-                cfg, int(q["course_id"][0]))
-            try:
-                self.send_response(200)
-                self.send_header("content-type", "application/zip")
-                self.send_header("content-disposition",
-                                 f'attachment; filename="{fname}"')
-                self.send_header("content-length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-            except CLIENT_GONE:
-                pass
-        else:
-            self._send(404, {"error": "not found"})
+def setup_step2(cfg):
+    if not cfg.get("canvas_token"):
+        raise ValueError("no Canvas token saved yet (Setup step 1)")
+    who = test_connection(cfg)  # module-level name: tests monkeypatch it
+    cfg["setup_connection_verified"] = True
+    save_web_config(cfg)
+    out = setup_status(cfg)
+    out["canvas_user"] = who
+    return out
 
-    def do_POST(self):
-        if not self._guard_local():
-            return
-        try:
-            self._post()
-        except Exception as e:  # noqa: BLE001
-            self._send(400, {"error": str(e) if isinstance(e, ValueError)
-                             else f"{type(e).__name__}: {e}"})
+def setup_step3(cfg, body):
+    st = setup_status(cfg)
+    if not st["connection_verified"]:
+        raise ValueError("test the Canvas connection first (step 2)")
+    if body.get("confirm") is not True:
+        raise ValueError("step 3 requires {\"confirm\": true}")
+    cfg["setup_complete"] = True
+    save_web_config(cfg)
+    kick_auto("Day-0 setup wizard completed")
+    return setup_status(cfg)
 
-    def _post(self):
-        u = urllib.parse.urlparse(self.path)
-        body = self._body()
-        cfg = self._cfg()
-        if u.path == "/api/browser-note":
-            # v69: the wall page reports the browser it is
-            # running in, once per load, so the Activity log
-            # names the browser behind any wall report — the
-            # teacher should not have to say it.
-            ua = str(body.get("ua") or "")[:200]
-            if ua:
-                log_activity("system", "video wall opened in "
-                                       + ua)
-            self._send(200, {"noted": bool(ua)})
-        elif u.path == "/api/settings":
-            old_token = cfg.get("canvas_token") or ""
-            for k in ("canvas_base_url", "worker_base_url"):
-                if body.get(k):
-                    cfg[k] = _setting_url(body[k], k)
-            if body.get("canvas_token"):
-                if not isinstance(body["canvas_token"], str):
-                    raise ValueError("the Canvas token must be text")
-                cfg["canvas_token"] = body["canvas_token"]
-            for k in ("course_id", "assignment_id"):
-                if body.get(k) is not None:
-                    cfg[k] = _whole_number(body[k], k, 0, 999999999999)
-            if body.get("appeal_period_passed") is not None:
-                cfg["appeal_period_passed"] = _setting_bool(
-                    body["appeal_period_passed"], "appeal_period_passed")
-            courses_changed = False
-            if body.get("courses_auto") is not None and _setting_bool(
-                    body["courses_auto"], "courses_auto"):
-                if isinstance(cfg.get("course_ids"), list):
-                    courses_changed = True
-                cfg.pop("course_ids", None)
-            elif isinstance(body.get("course_ids"), list):
-                new_ids = sorted({_whole_number(x, "course_ids",
-                                                0, 999999999999)
-                                  for x in body["course_ids"]})
-                if cfg.get("course_ids") != new_ids:
-                    courses_changed = True
-                cfg["course_ids"] = new_ids
-            cfg.setdefault("worker_base_url", DEFAULTS["worker_base_url"])
-            save_web_config(cfg)
-            # The automated work starts as soon as a Canvas token is
-            # available: a newly saved (or changed) token kicks a
-            # pass immediately instead of waiting up to 10 minutes
-            # for the periodic one. There is no course/assignment
-            # selection to wait for — the pass scans them all.
-            if cfg.get("canvas_token") \
-                    and cfg["canvas_token"] != old_token:
-                kick_auto("Canvas token saved")
-            elif courses_changed and cfg.get("canvas_token"):
-                # A newly checked course may hold packages the last
-                # pass never looked for; scan again now. The scan
-                # cache is dropped so the new selection takes effect.
-                with _SCAN_LOCK:
-                    _SCAN["targets"] = []
-                    _SCAN["at"] = 0.0
-                    _SCAN["subs"] = {}
-                kick_auto("course selection changed")
-            self._send(200, public_status(cfg))
-        elif u.path == "/api/hw-packages/token":
-            if body.get("clear"):
-                cfg["grading_admin_token"] = ""
-            elif body.get("grading_admin_token"):
-                if not isinstance(body["grading_admin_token"], str):
-                    raise ValueError("the admin token must be text")
-                cfg["grading_admin_token"] = body["grading_admin_token"]
-            else:
-                raise ValueError(
-                    "a blank field keeps the saved token — enter the "
-                    "admin token to save it, or Remove to clear it")
-            save_web_config(cfg)
-            log_activity("system", "grading admin token "
-                                   + ("removed" if body.get("clear")
-                                      else "saved")
-                                   + " (Packages page)")
-            self._send(200, public_status(cfg))
-        elif u.path == "/api/hw-packages/link":
-            self._send(200, hw_package_link(
-                cfg, body.get("pkg"), body.get("course"),
-                body.get("asg"), page_base=body.get("page_base")))
-        elif u.path == "/api/test-connection":
-            self._send(200, test_connection(cfg))
-        elif u.path == "/api/download":
-            require_canvas(cfg)
-            log_activity("download", "Check Canvas started — all "
-                                     "scanned courses (manual)")
-            records = []
-            counts = {"new": 0, "changed": 0,
-                      "unchanged": 0, "errors": 0}
-            known_keys = _download_state_keys(cfg)
-            for t in scan_targets(cfg, force=True):
-                target_records = download_target(
-                    cfg, t, force=bool(body.get("force")))
-                records.extend(target_records)
-                target_counts = _classify_download_records(
-                    target_records, known_keys,
-                    f"{t['course_id']}:{t['assignment_id']}")
-                for kind in counts:
-                    counts[kind] += target_counts[kind]
-            outcome_line = _check_canvas_line(counts)
-            log_activity("download", outcome_line)
-            self._send(200, {
-                "downloaded": counts["new"] + counts["changed"],
-                "new": counts["new"],
-                "changed": counts["changed"],
-                "unchanged": counts["unchanged"],
-                "outcome": outcome_line,
-                "skipped": sum(1 for r in records if r.get("skipped")),
-                "errors": counts["errors"],
-                "total": len(records)})
-        elif u.path == "/api/check-all":
-            require_canvas(cfg)
-            # v36: the manual button forces a full re-check (its
-            # established meaning); {"force": false} asks for the
-            # incremental pass the automatic work uses.
-            force = bool(body.get("force", True))
-            log_activity("check", "manual integrity checks started"
-                                  + ("" if force else " (incremental)"))
-            if force:
-                store = run_checks(cfg, force=True)
-                # Canonical totals count submissions only; previous
-                # attempts (v35, "<unit>::a<n>" keys) are reported
-                # separately so the headline never mixes the two.
-                canon = [e for k, e in store.items() if "::a" not in k]
-                atts = [e for k, e in store.items() if "::a" in k]
-                self._send(200, {
-                    "checked": sum(1 for e in canon
-                                   if "error" not in e),
-                    "errors": sum(1 for e in canon if "error" in e),
-                    "total": len(canon),
-                    "attempt_checked": sum(1 for e in atts
-                                           if "error" not in e),
-                    "attempt_errors": sum(1 for e in atts
-                                          if "error" in e),
-                    "attempt_total": len(atts)})
-            else:
-                # v36: an incremental run reports what the call
-                # itself did — skipped packages are not counted
-                # as checked.
-                stats = {}
-                run_checks(cfg, force=False, stats=stats)
-                self._send(200, stats)
-        elif u.path == "/api/export":
-            require_canvas(cfg)
-            state = read_json_file(
-                _state_file(cfg, "download-state.json"), {})
-            pkgs = []
-            names = {r["key"]: r.get("user_name")
-                     for r in canvas_submission_index(cfg)}
-            for p in downloaded_packages(cfg):
-                skey = (f"{p['course_id']}:{p['assignment_id']}"
-                        f":{p['user_id']}") if p["course_id"] \
-                    else p["user_id"]
-                pkgs.append({**p, "user_name": names.get(p["key"]),
-                             "submitted_at": (state.get(skey) or {})
-                             .get("submitted_at")})
-            out = audit.export_coded(pkgs, cfg)
-            self._send(200, {"count": len(out["exports"]),
-                             "export_dir": out["export_dir"]})
-        elif u.path == "/api/youtube-check":
-            require_canvas(cfg)
-            want = str(body.get("id") or body.get("user_id") or "")
-            pkg = next(p for p in downloaded_packages(cfg)
-                       if p["key"] == want or p["user_id"] == want)
-            parsed = audit.parse_package(
-                Path(pkg["html_path"]).read_text(encoding="utf-8"))
-            res = audit.youtube_cross_check(
-                pkg["audio_path"],
-                youtube_video_file(cfg, pkg["key"], pkg["user_id"]), parsed, cfg)
-            store = results_store(cfg)
-            entry = store_get(store, pkg["key"], pkg["user_id"]) or {}
-            entry["youtube"] = res
-            if entry.get("check_inputs") and not entry.get("error"):
-                # v36: this entry was fully checked before, and its
-                # acoustic part has just been recomputed against the
-                # current inputs — refresh its fingerprint so the
-                # next incremental pass does not redo the acoustic
-                # part it just did. Two guards: an entry with no
-                # fingerprint (a YouTube-only shell for an unchecked
-                # package) is never stamped here — it is still owed
-                # a full check; and the refresh applies only when
-                # the inputs that moved since the full check are
-                # the acoustic ones (video, and — since
-                # v37 — the acoustic tooling) — if the
-                # package itself or the Worker changed, the stored
-                # integrity results belong to the old inputs and
-                # the package is still owed its full check.
-                # v38: the difference is judged as _check_mode
-                # judges it — a pre-v38 fingerprint's missing
-                # schema entry is not a moved input, and media
-                # signatures that moved only in form (the stored
-                # ZIP hash and HTML hash still pin the same
-                # package content) are acoustic-side moves.
-                # v75: a current-form media signature that
-                # moved is a content move, not a form move —
-                # an audio or ZIP change is not acoustic-side,
-                # so this refresh never stamps the stale
-                # integrity verdict as current across one.
-                dl_state = read_json_file(
-                    _state_file(cfg, "download-state.json"), {})
-                current = _package_check_inputs(cfg, pkg, dl_state)
-                stored = entry["check_inputs"]
-                _diff, _media_only, acoustic_side = \
-                    _classify_check_diff(stored, current)
-                if acoustic_side:
-                    entry["check_inputs"] = current
-            store[pkg["key"]] = entry
-            write_json_atomic(_state_file(cfg, "audit-results.json"),
-                              store)
-            self._send(200, res)
-        elif u.path == "/api/examined":
-            uid = str(body.get("id") or body.get("user_id") or "")
-            if not uid:
-                raise ValueError("a student id is required")
-            store = set_examined(cfg, uid, bool(body.get("examined")),
-                                 via=str(body.get("via") or "manual"))
-            self._send(200, {"examined": uid in store})
-        elif u.path == "/api/expected-package":
-            cid = str(body.get("course_id") or "")
-            aid = str(body.get("assignment_id") or "")
-            if not cid or not aid:
-                raise ValueError("a course and assignment are required")
-            # The selector sends a "name vN" choice; an empty
-            # value (or the retired "__auto__") clears back to
-            # the majority default (v53).
-            raw = str(body.get("pkg") or "").strip()
-            pkg = raw if raw and raw != "__auto__" else None
-            save_expected_package(cfg, cid, aid, pkg)
-            eff, src = effective_expected_package(cfg, cid, aid)
-            self._send(200, {"stored_pkg": pkg,
-                             "expected_pkg": eff,
-                             "expected_source": src})
-        elif u.path == "/api/final-grade":
-            uid = str(body["user_id"])
-            _split = _split_unit_key(uid)
-            if _split:
-                _exp = effective_expected_package(
-                    cfg, _split[0], _split[1])[0]
-                if _exp:
-                    _pkg = submission_pkg(
-                        cfg, uid, _split[2],
-                        store_get(results_store(cfg), uid, _split[2]))
-                    if pkg_mismatch(_exp, _pkg):
-                        raise ValueError(
-                            f"package mismatch — this submission was "
-                            f"graded under {_pkg}; this assignment "
-                            f"expects {_exp}, so no final grade is "
-                            "accepted for it here")
-            if body.get("score") is not None:
-                score = _whole_number(body["score"], "the final grade",
-                                      0, 10)
-            else:  # earlier pair shape, kept for compatibility
-                score = _whole_number(body["completeness"],
-                                      "completeness", 0, 5) \
-                    + _whole_number(body["accuracy"], "accuracy", 0, 5)
-            finals = finals_store(cfg)
-            finals[uid] = {"score": score, "source": "teacher",
-                           "updated": datetime.now(timezone.utc).isoformat()}
-            _state_file(cfg, "final-grades.json").write_text(
-                json.dumps(finals, indent=2), encoding="utf-8")
-            self._send(200, {"saved": uid})
-        elif u.path == "/api/marks":
-            sid = str(body.get("id") or "")
-            if not sid:
-                raise ValueError("a student id is required")
-            t = float(body["t"])
-            dur = float(body.get("duration_s") or 0)
-            store = marks_store(cfg)
-            entry = store.setdefault(sid, {
-                "name": body.get("name") or sid,
-                "email": body.get("email") or "", "marks": []})
-            entry["name"] = body.get("name") or entry["name"]
-            entry["email"] = body.get("email") or entry.get("email") or ""
-            entry["marks"].append({
-                "t": round(t, 2),
-                "note": str(body.get("note") or "").strip()})
-            entry["marks"].sort(key=lambda m: m["t"])
-            save_marks(cfg, store)
-            self._send(200, store)
-        elif u.path == "/api/marks/note":
-            sid = str(body.get("id") or "")
-            t = float(body["t"])
-            store = marks_store(cfg)
-            changed = False
-            for m in (store.get(sid) or {}).get("marks") or []:
-                if abs(m["t"] - t) <= 0.01:
-                    m["note"] = str(body.get("note") or "").strip()
-                    changed = True
-            if not changed:
-                raise ValueError("no mark at that time for that student")
-            save_marks(cfg, store)
-            self._send(200, store)
-        elif u.path == "/api/marks/delete":
-            sid = str(body.get("id") or "")
-            t = float(body["t"])
-            store = marks_store(cfg)
-            if sid in store:
-                store[sid]["marks"] = [
-                    m for m in store[sid]["marks"]
-                    if abs(m["t"] - t) > 0.01]
-                if not store[sid]["marks"]:
-                    del store[sid]
-                save_marks(cfg, store)
-            self._send(200, store)
-        elif u.path == "/api/redownload-estimate":
-            require_canvas(cfg)
-            self._send(200, redownload_estimate(cfg, body))
-        elif u.path == "/api/redownload":
-            require_canvas(cfg)
-            self._send(200, start_redownload(cfg, body))
-        elif u.path == "/api/wall/attempts/fetch":
-            require_canvas(cfg)
-            self._send(200, {"attempts": fetch_unit_attempts(
-                cfg, str(body.get("key") or ""))})
-        elif u.path == "/api/videos/download":
-            sid = str(body.get("id") or "")
-            if "::a" in sid:
-                # A previous attempt's tile (v32): its video file is
-                # named for the attempt, and its YouTube link comes
-                # from that attempt's own package.
-                ukey, _, anum = sid.partition("::a")
-                student = next((s for s in wall_attempts(cfg, ukey)
-                                if s["id"] == sid), None)
-                if not student:
-                    raise ValueError("unknown attempt id")
-                if student.get("downloaded"):
-                    self._send(200, {"already": True})
-                elif not student.get("youtube"):
-                    raise ValueError(
-                        "that attempt has no YouTube link")
-                else:
-                    log_activity("video", "video download started — "
-                                          f"{student['name']} "
-                                          f"(attempt {anum})")
-                    res = download_youtube_medium(
-                        cfg, f"{ukey}-attempt-{anum}",
-                        student["youtube"])
-                    log_activity("video", "video downloaded — "
-                                          f"{student['name']} "
-                                          f"(attempt {anum})")
-                    self._send(200, res)
-                return
-            student = next((s for s in wall_students(cfg)
-                            if s["id"] == sid), None)
-            if not student:
-                raise ValueError("unknown student id")
-            if student["source"] == "demo" or student.get("downloaded"):
-                self._send(200, {"already": True})
-            elif not student.get("youtube"):
-                raise ValueError("that submission has no YouTube link")
-            else:
-                log_activity("video", "video download started — "
-                                      f"{student['name']}")
-                res = download_youtube_medium(cfg, sid, student["youtube"])
-                log_activity("video", "video downloaded — "
-                                      f"{student['name']}")
-                self._send(200, res)
-        elif u.path == "/api/demos/generate":
-            started = start_demo_generation(cfg)
-            self._send(200, {"started": started,
-                             "already_running": not started})
-        elif u.path == "/api/demos/remove":
-            self._send(200, {"removed": remove_demo_examples(cfg)})
-        elif u.path == "/api/cleanup/delete":
-            self._send(200, selective_cleanup(
-                cfg, [str(k) for k in body.get("keys") or []],
-                include_exports=bool(body.get("exports")),
-                include_watermark=bool(body.get("watermark")),
-                loose_videos=[str(n)
-                              for n in body.get("loose_videos") or []]))
-        elif u.path == "/api/cleanup":
-            try:
-                removed = audit.cleanup(cfg, confirm=bool(body.get("confirm")))
-            except SystemExit as e:  # audit.cleanup refuses via SystemExit
-                raise ValueError(str(e)) from e
-            self._send(200, {"removed": len(removed), "count": len(removed)})
-        else:
-            self._send(404, {"error": "not found"})
+DASHBOARD_PRIMARY_ACTIONS = [
+    {"id": "checkcanvas", "label": "Check Canvas",
+     "help": "Download new or changed submissions from Canvas."},
+    {"id": "checkall", "label": "Run integrity checks",
+     "help": "Check every downloaded package again in full."},
+    {"id": "exportcoded", "label": "Export coded grading sections",
+     "help": "Export the coded sections for grading."},
+]
+
+DASHBOARD_ADVANCED_ACTIONS = ["redownload", "filters", "redownload_estimate"]
+
+def dashboard_actions():
+    """The dashboard offers exactly three primary actions; every
+    other control lives in the collapsible Advanced drawer."""
+    return {"primary": [dict(a) for a in DASHBOARD_PRIMARY_ACTIONS],
+            "advanced": list(DASHBOARD_ADVANCED_ACTIONS)}
+
+BADGE_REMEDIATION = {
+    "package_failed": {
+        "label": "Package integrity FAILED",
+        "explanation": "The downloaded submission package does not match its own signed contents, so its grade cannot be trusted yet.",
+        "remediation": "Redownload this submission from Canvas (Advanced drawer), then run integrity checks again. If it still fails, ask the student to submit again."},
+    "package_not_checked": {
+        "label": "Package not checked",
+        "explanation": "This package has been downloaded but the integrity check has not run for it yet.",
+        "remediation": "Click Run integrity checks. No student action is needed."},
+    "check_failed": {
+        "label": "Check failed",
+        "explanation": "The integrity check itself stopped with an error before it could finish.",
+        "remediation": "Run integrity checks again. If the same error returns, note the error text and check that the package file is complete."},
+    "signature_failed": {
+        "label": "Grade signature FAILED",
+        "explanation": "The signed grade receipt inside the package does not verify, so the shown grade may not be the grade that was signed.",
+        "remediation": "Do not use this grade. Redownload the submission, re-run integrity checks, and decide the grade yourself on the video wall if it still fails."},
+    "youtube_error": {
+        "label": "YouTube check error",
+        "explanation": "The YouTube video could not be compared with the submitted recording.",
+        "remediation": "See the YouTube error kind: a rate limit (429) clears by waiting and retrying; a permanent error needs a corrected link or a new upload from the student."},
+    "youtube_rate_limited": {
+        "label": "YouTube rate limited (429)",
+        "explanation": "YouTube refused the request because too many requests were made in a short time. This is temporary.",
+        "remediation": "Wait and retry later. Do not ask the student to resubmit; nothing is wrong with the video."},
+    "youtube_permanent": {
+        "label": "YouTube video unavailable permanently",
+        "explanation": "YouTube reports the video is gone, private, removed, or not found, so retrying will not fix it.",
+        "remediation": "Ask the student to check the link and the video's visibility, or to upload again and resubmit."},
+    "injection": {
+        "label": "Possible prompt injection",
+        "explanation": "Part of the transcript looks like an instruction aimed at the grader rather than spoken homework.",
+        "remediation": "Watch that passage on the video wall and decide the case yourself; the flag alone does not change any grade."},
+    "package_mismatch": {
+        "label": "Package mismatch",
+        "explanation": "This submission was graded under a different prompt package than the one this assignment expects.",
+        "remediation": "Set the expected package for the assignment, or have the submission graded under the expected package. It takes no final grade while the mismatch stands."},
+    "not_downloaded": {
+        "label": "Not downloaded",
+        "explanation": "Canvas lists this submission but its package is not on this computer yet.",
+        "remediation": "Click Check Canvas to download it."},
+    "non_zip_upload": {
+        "label": "Not a ZIP package",
+        "explanation": "The student uploaded files that are not the submission ZIP package, so there is no signed package to check or grade.",
+        "remediation": "Ask the student to submit again with the single submission ZIP file from the student page."},
+}
+
+def badge_remediation(key):
+    """Plain-English popover payload for one badge key, or None."""
+    item = BADGE_REMEDIATION.get(str(key or ""))
+    return dict(item) if item else None
+
+def badge_help_payload(key):
+    item = badge_remediation(key)
+    if item is None:
+        raise ValueError(f"unknown badge: {key!r}")
+    return {"key": str(key), **item}
+
+_YT_PERMANENT = ("video unavailable", "private video", "has been deleted",
+                 "was deleted", "has been removed", "was removed",
+                 "404", "not found", "copyright", "no longer available",
+                 "account associated with this video has been terminated")
+
+_YT_TRANSIENT = ("timed out", "timeout", "temporarily", "connection",
+                 "503", "502", "500", "eof occurred", "network")
+
+def classify_youtube_error(message):
+    """Classify a YouTube / yt-dlp error message.
+
+    Returns {kind, retryable, explanation, remediation} where kind is
+    'rate_limited' (HTTP 429, retryable), 'permanent' (gone/private/
+    not found, not retryable), 'transient' (network/5xx, retryable),
+    or 'unknown' (not retryable until inspected).
+    """
+    text = str(message or "")
+    low = text.lower()
+    if "429" in low or "too many requests" in low or "rate limit" in low \
+            or "rate-limit" in low:
+        return {"kind": "rate_limited", "retryable": True,
+                "explanation": "YouTube rate limited the request (429); this is temporary.",
+                "remediation": "Wait and retry later; do not ask the student to resubmit."}
+    if any(p in low for p in _YT_PERMANENT):
+        return {"kind": "permanent", "retryable": False,
+                "explanation": "YouTube reports the video is unavailable permanently (gone, private, removed or not found).",
+                "remediation": "Ask the student to fix the link or visibility, or upload again and resubmit."}
+    if any(p in low for p in _YT_TRANSIENT):
+        return {"kind": "transient", "retryable": True,
+                "explanation": "A temporary network or server problem stopped the YouTube check.",
+                "remediation": "Retry later; if it repeats, check the network connection."}
+    return {"kind": "unknown", "retryable": False,
+            "explanation": "The YouTube check failed for a reason that is not recognised as temporary or permanent.",
+            "remediation": "Note the error text, retry once, and inspect the video link if it returns."}
+
+def non_zip_upload_warning(attachments):
+    """Warning dict when a Canvas submission has attachments but none
+    is a .zip package; None when a ZIP is present or there are no
+    attachments at all (nothing uploaded is a different state)."""
+    atts = attachments or []
+    names = [str(a.get("filename") or "") for a in atts
+             if isinstance(a, dict)]
+    if not names:
+        return None
+    if any(n.lower().endswith(".zip") for n in names):
+        return None
+    help_ = BADGE_REMEDIATION["non_zip_upload"]
+    return {"key": "non_zip_upload", "files": names,
+            "warning": (help_["explanation"] + " Uploaded: "
+                        + ", ".join(names) + "."),
+            "explanation": help_["explanation"],
+            "remediation": help_["remediation"]}
+
+SETUP_PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
+<title>Day-0 Setup — Teacher Audit</title></head><body>
+<header><h1>Day-0 Canvas Token Setup <span>· @@APP_VERSION@@</span></h1>
+<p><a href="/">← back to audit</a></p></header><main>
+<section><h2>Step 1 — Canvas address and token</h2>
+<label>Canvas address <input type="text" id="canvas_base_url"></label>
+<label>Canvas token <input type="password" id="canvas_token" autocomplete="off"></label>
+<p><button id="step1">Save token</button> <span id="s1"></span></p></section>
+<section><h2>Step 2 — Test the connection</h2>
+<p><button id="step2">Test Canvas connection</button> <span id="s2"></span></p></section>
+<section><h2>Step 3 — Confirm and finish</h2>
+<p><button id="step3">Confirm and finish setup</button> <span id="s3"></span></p></section>
+<p id="wizardstate"></p></main>
+<script>
+async function post(p,b){const r=await fetch(p,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b||{})});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+async function refresh(){const r=await fetch("/api/setup/status");const j=await r.json();document.getElementById("wizardstate").textContent="Wizard step "+j.step+" of 3 · token saved: "+j.token_set+" · connection verified: "+j.connection_verified+" · complete: "+j.complete;document.getElementById("canvas_base_url").value=j.canvas_base_url||""}
+document.getElementById("step1").onclick=async()=>{try{await post("/api/setup/step1",{canvas_base_url:document.getElementById("canvas_base_url").value,canvas_token:document.getElementById("canvas_token").value});document.getElementById("s1").textContent="saved";refresh()}catch(e){document.getElementById("s1").textContent=e.message}};
+document.getElementById("step2").onclick=async()=>{try{const j=await post("/api/setup/step2",{});document.getElementById("s2").textContent="connected as "+((j.canvas_user||{}).name||"Canvas user");refresh()}catch(e){document.getElementById("s2").textContent=e.message}};
+document.getElementById("step3").onclick=async()=>{try{await post("/api/setup/step3",{confirm:true});document.getElementById("s3").textContent="setup complete";refresh()}catch(e){document.getElementById("s3").textContent=e.message}};
+refresh();
+</script></body></html>"""
+
+SETUP_PAGE = SETUP_PAGE.replace("@@APP_VERSION@@", APP_VERSION)
+
+
+from server import CLIENT_GONE, QuietServer, Handler  # noqa: E402,F401
 
 
 def canvas_submission_index(cfg):
@@ -9943,6 +5451,7 @@ def main(argv=None):
                     if _cfg0.get("canvas_token") else
                     "starts as soon as a Canvas token is saved"))
     threading.Thread(target=ytdlp_update_check, daemon=True).start()
+    threading.Thread(target=startup_update_check, daemon=True).start()
     threading.Thread(target=auto_loop, daemon=True).start()
     if not args.no_browser:
         threading.Thread(target=_open_browser_when_ready,

@@ -415,15 +415,35 @@ export function collapseSameJobEntries(items) {
 
 /* ---------------- Worker calls (fetch injectable) ---------------- */
 
+export const FETCH_TIMEOUT_MS = 18000; // BT-3: 15-20 s bound on every Worker call
+export const TERMINAL_JOB_STATUSES = new Set(['ready','graded','complete','completed','failed','error','expired','forbidden']);
+export function shouldPollJob(entry) { return !(entry && TERMINAL_JOB_STATUSES.has(String(entry.status||'').toLowerCase())); }
+export async function fetchWithTimeout(url, opts, fetchFn, timeoutMs) {
+  const doFetch = fetchFn || globalThis.fetch;
+  const ms = timeoutMs || FETCH_TIMEOUT_MS;
+  if (typeof globalThis.AbortController !== 'function') return doFetch(url, opts);
+  const ctl = new globalThis.AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try { return await doFetch(url, { ...(opts||{}), signal: ctl.signal }); }
+  catch (e) { if (e && e.name === 'AbortError') throw new Error('request timed out after ' + Math.round(ms/1000) + ' seconds'); throw e; }
+  finally { clearTimeout(timer); }
+}
+// BT-3: persist the retrieval code BEFORE the /jobs fetch, so a crash,
+// navigation or timeout after the Worker creates the job never loses
+// the only credential that can retrieve its grade.
+export function prePersistRetrievalCode(payload, storage) {
+  const s = storage || defaultStorage(); if (!s || !payload) return false;
+  try { const entries = loadJobEntries(s); const e = { pkg: payload.pkg, retrieval_code: payload.retrieval_code, finalised: false, status: 'submitting', created_at: new Date().toISOString() };
+    const rest = entries.filter((x) => !(x.pkg===e.pkg && x.retrieval_code===e.retrieval_code)); rest.push(e); saveJobEntries(rest, s); return true; } catch { return false; }
+}
 async function postJson(workerBase, path, body, fetchFn) {
   const base = normaliseWorkerBase(workerBase);
   if (!base) throw new Error('no grading service address configured');
-  const doFetch = fetchFn || globalThis.fetch;
-  const res = await doFetch(base + path, {
+  const res = await fetchWithTimeout(base + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
-  });
+  }, fetchFn);
   let data = null;
   try { data = await res.json(); } catch { /* non-JSON error body */ }
   return { status: res.status, ok: res.ok, data };
@@ -433,8 +453,7 @@ async function postJson(workerBase, path, body, fetchFn) {
 export async function fetchWorkerInfo(workerBase, fetchFn) {
   const base = normaliseWorkerBase(workerBase);
   if (!base) throw new Error('no grading service address configured');
-  const doFetch = fetchFn || globalThis.fetch;
-  const res = await doFetch(base + '/');
+  const res = await fetchWithTimeout(base + '/', {}, fetchFn);
   if (!res.ok) throw new Error('the grading service answered HTTP ' + res.status);
   return res.json();
 }
@@ -467,6 +486,7 @@ export async function requestYouTubeCheck(workerBase, url, fetchFn) {
 // carries job_id and duplicate:true, and the caller shows the
 // existing job through the normal jobs-list path.
 export async function submitJob(workerBase, payload, fetchFn) {
+  prePersistRetrievalCode(payload);
   const { status, ok, data } = await postJson(workerBase, '/jobs', payload, fetchFn);
   if (data && data.duplicate) return data;
   if (!ok || !data || !data.job_id) {

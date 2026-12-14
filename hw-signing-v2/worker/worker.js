@@ -169,64 +169,24 @@
 // primary database (binding DB). Other semester databases are not
 // queried.
 
-const SERVICE_VERSION = "2.12.0";
+const SERVICE_VERSION = "2.13.0";
 const FORMAT_V = "2";
 const CLAIM_MINUTES = 15;
-// Proof of work (2.9.0, replaced in 2.10.0). The 2.9.0 form was
-// a single-shot token: a nonce over a seed of the audio hash,
-// the transcript hash, the run identifier and a 30-minute time
-// bucket, at 23 bits of difficulty. It is gone entirely — the
-// teacher's decision of 2026-11-28, recorded in the changelog
-// above — and nothing of it is verified or served here.
-// Proof of work as a chain (2.10.0): the page finds one small
-// proof per transcription chunk, chained — link i's seed is
-// "chain:<audio_sha256>:<run_id>:<i>:<chunk_text_sha256>:<prev>",
-// where <prev> is link (i-1)'s digest in hex (the genesis value,
-// 64 zeroes, for link 0), and a link is a nonce whose SHA-256
-// over "<seed>:<nonce>" has at least POW_CHAIN_DIFFICULTY_BITS
-// leading zero bits. The chunk text hashes are over the corrected
-// (pre-scrub) chunk texts, so removal-list and picker edits after
-// transcription do not invalidate the chain. There is no time
-// bucket in the chain seeds: the old token needed one because a
-// bare token could be stockpiled and replayed at leisure, but a
-// chain is bound to one transcription run (the run identifier is
-// in every seed) and its final digest is recorded in the
-// spent_tokens store on creation, so a chain is single-use — the
-// run binding plus the spent record do the bucket's work.
-// Calibration: the per-chunk difficulty is constant, so the
-// total price scales with the recording's length, like the
-// transcription itself. The page's synchronous SHA-256 runs at
-// 8.9e4-9.6e4 hashes/s in a worker on this project's sandbox VM
-// over the ~243-byte chain input (measured 2026-11-28); 16 bits
-// is an expected 2^16 hashes per link (~0.7 s at that rate), and
-// a typical 40-minute recording (~96 chunks) totals ~2^22.6
-// hashes — roughly the replaced token's 2^23. As with the token
-// difficulty, the value is served in the root response, so it is
-// changed here only. Verification is one hash per link, so no
-// schema change is needed: the spent store is reused as-is.
-// Binding link (2.11.0): the presented nonces carry one extra
-// final element, the binding nonce, for one more link after the
-// last chunk link. Its seed is the chunk-link seed construction
-// with index = the chunk count, the Worker's transcript SHA-256
-// (recomputed from the payload transcript) in the chunk-hash
-// position, the final chunk digest as prev, and the resolved
-// canonical package label appended after a further colon:
-// "chain:<audio>:<run>:<count>:<transcript sha256>:<prev>:<pkg>".
-// The binding nonce must meet the same per-chunk difficulty,
-// and the binding link's digest — not the final chunk digest —
-// is the spent-store key, so the proof's price is bound to the
-// package and the transcript actually graded.
-// A job creation may carry the chain (pow_chain) or — in the
-// permissive phase — no proof at all; there is no second form.
-const POW_CHAIN_DIFFICULTY_BITS = 16;
-const POW_CHAIN_MAX_LINKS = 10000;
-// The bucket value stored with a spent chain's spent digest:
-// the spent_tokens table's bucket column is a legacy of the
-// store's first (2.9.0 token) use, and a chain has no bucket, so
-// chains store a sentinel far beyond any real bucket number.
-// Spent records are retired by the sweep's age rule, past the
-// longest job horizon.
-const POW_CHAIN_SPENT_BUCKET = 999999999999;
+// 2.13.0 (BT5): proof of work is removed entirely. The asymmetric
+// per-chunk PoW chain (2.10.0/2.11.0) cost the page ~2^16 hashes
+// per transcription chunk and the Worker one hash per link, for
+// friction the per-package daily creation ceiling already
+// provides symmetrically. Creation now carries no proof field:
+// pow_chain / pow_bucket / pow_nonce are not read, POW_REQUIRED
+// and POW_CHAIN_DIFFICULTY_BITS are not consulted, and no
+// spent_tokens row is written. The ceiling is enforced
+// atomically with the job INSERT in one db.batch() (below), so
+// a failed INSERT never consumes a ceiling slot and a ceiling
+// row is never incremented without a job.
+// Finalize (2.13.0): for v2.7+ bundles (carrying
+// chromaprint_sha256) that are already final, finalize is a
+// read-only idempotent reply -- no UPDATE and no re-signing
+// round-trip. Older bundles keep the legacy re-signing path.
 // Minimum transcript (2.9.0): fewer than this many
 // whitespace-separated tokens in the canonical transcript is not
 // accepted for grading.
@@ -700,22 +660,6 @@ async function sweep(db, nowIso) {
   )
     .bind("queued", "claimed", nowIso)
     .run();
-  // Spent proof-of-work records: a spent chain's spent digest
-  // (2.10.0; spent rows left from the 2.9.0 token form share the
-  // table and the same rule) is retired by age: rows older than
-  // the graded horizon plus a margin are dead weight, because no
-  // live job can still be standing against them. The statement
-  // is guarded: a database whose 2.9.0 migration has not run yet
-  // has no spent_tokens table, and the sweep must not fail for
-  // that.
-  try {
-    const spentCutoff = new Date(
-      Date.parse(nowIso) - GRADED_TTL_MS - 10 * 24 * 60 * 60 * 1000,
-    ).toISOString();
-    await db.prepare("DELETE FROM spent_tokens WHERE created_at <= ?")
-      .bind(spentCutoff)
-      .run();
-  } catch { /* table not present yet (pre-migration database) */ }
   // Creation-ceiling rows (2.9.0): one row per package and day;
   // rows older than 31 days are deleted under the same guard.
   try {
@@ -762,184 +706,41 @@ async function handleRoot(env) {
     version: SERVICE_VERSION,
     storage: "d1",
     databases: env.DB ? 1 : 0,
-    // The page takes its proof-of-work difficulty from here:
-    // since 2.10.0 the chain's per-chunk difficulty only (the
-    // 2.9.0 token's difficulty and bucket are no longer served).
-    // server_time stays for freshness checks.
     server_time: new Date().toISOString(),
-    pow: {
-      chain_difficulty_bits: powChainDifficultyBits(env),
-    },
   });
 }
 
-// -------------------------------------------------- proof of work
-// (2.10.0; see the constants block). The 2.9.0 token form's
-// verification is removed with the form itself (the teacher's
-// decision of 2026-11-28): nothing below verifies, spends or
-// serves a single-shot token.
-
-// Leading zero bits of a digest byte array.
-function leadingZeroBits(digest) {
-  let n = 0;
-  for (const byte of digest) {
-    if (byte === 0) { n += 8; continue; }
-    n += Math.clz32(byte) - 24;
-    break;
+// The per-package daily creation ceiling, enforced atomically:
+// the job INSERT and the ceiling increment are submitted as one
+// db.batch(), which D1 executes as a single transaction -- both
+// succeed or neither does. The ceiling statement is a conditional
+// upsert: it inserts n=1 for a new (pkg, day), or increments only
+// while n < ceiling. Returns the batch results, or null on error.
+// Callers pre-check ceilingReached() read-only, so a batch whose
+// ceiling statement changes 0 rows is a lost race and the caller
+// must treat the whole creation as refused (the job row in that
+// batch is rolled back by delete in handleJobCreate -- see there;
+// in practice the pre-check plus D1 serialisation make this rare).
+function ceilingUpsertStmt(db, pkgFull, day, ceiling) {
+  return db.prepare(
+    "INSERT INTO job_creation_counts (pkg, day, n) VALUES (?, ?, 1) " +
+      "ON CONFLICT(pkg, day) DO UPDATE SET n = n + 1 " +
+      "WHERE job_creation_counts.n < ?",
+  ).bind(pkgFull, day, ceiling);
+}
+async function createJobAtomically(db, jobStmt, pkgFull, day, ceiling) {
+  const ceilStmt = ceilingUpsertStmt(db, pkgFull, day, ceiling);
+  if (typeof db.batch === "function") {
+    const results = await db.batch([jobStmt, ceilStmt]);
+    const ceilRes = results && results[1];
+    const changes = ceilRes && ceilRes.meta ? ceilRes.meta.changes : undefined;
+    return { ok: true, ceilingChanges: changes };
   }
-  return n;
-}
-
-// The per-chunk difficulty a deployment enforces: the
-// POW_CHAIN_DIFFICULTY_BITS environment value when it names a
-// sane integer (tests use this to solve quickly), else the
-// calibrated constant.
-function powChainDifficultyBits(env) {
-  const n = Number(env && env.POW_CHAIN_DIFFICULTY_BITS);
-  return Number.isInteger(n) && n >= 0 && n <= 40
-    ? n
-    : POW_CHAIN_DIFFICULTY_BITS;
-}
-
-const CHAIN_GENESIS = "0".repeat(64);
-
-function chainLinkSeed(audioSha256, runId, index, chunkTextSha256, prevDigestHex) {
-  return `chain:${audioSha256}:${runId}:${index}:${chunkTextSha256}:${prevDigestHex}`;
-}
-
-// The binding link's seed (2.11.0): the chunk-link seed
-// construction with the binding index and hash, and the
-// resolved canonical package label appended.
-function chainBindingSeed(audioSha256, runId, count, transcriptSha256, prevDigestHex, pkgFull) {
-  return chainLinkSeed(audioSha256, runId, count, transcriptSha256, prevDigestHex) +
-    ":" + pkgFull;
-}
-
-// Verify one presented chain: recompute every chunk link (one
-// hash per chunk), check each meets the per-chunk difficulty
-// and the chain is unbroken, then recompute the binding link
-// (2.11.0 — see the constants block). Returns { key } — the
-// binding link's digest, its spent-store key — or null when the
-// chain does not verify. The body shape is { count,
-// chunk_hashes, nonces }: the chunk text hashes are the page's
-// hashes of the corrected pre-scrub chunk texts; the Worker
-// cannot recompute them (it never holds the pre-scrub texts),
-// and does not need to — the price is in the links, and each
-// link binds its chunk hash into the chain. The nonces carry
-// count + 1 elements: one per chunk link and the binding nonce
-// last; a chain without the binding nonce does not verify.
-async function verifyPowChain(env, audioSha256, runId, chain, pkgFull, transcriptSha256) {
-  if (!chain || typeof chain !== "object") return null;
-  const count = chain.count;
-  const hashes = chain.chunk_hashes;
-  const nonces = chain.nonces;
-  if (!Number.isInteger(count) || count < 1 ||
-      count > POW_CHAIN_MAX_LINKS) {
-    return null;
-  }
-  if (!Array.isArray(hashes) || hashes.length !== count ||
-      !Array.isArray(nonces) || nonces.length !== count + 1) {
-    return null;
-  }
-  const bits = powChainDifficultyBits(env);
-  const solve = async (seed, rawNonce) => {
-    const nonce = typeof rawNonce === "number"
-      ? String(rawNonce) : rawNonce;
-    if (typeof nonce !== "string" || !/^\d{1,12}$/.test(nonce)) {
-      return null;
-    }
-    const digest = new Uint8Array(
-      await crypto.subtle.digest("SHA-256", enc(`${seed}:${nonce}`)));
-    if (leadingZeroBits(digest) < bits) return null;
-    return bytesToHex(digest);
-  };
-  let prev = CHAIN_GENESIS;
-  for (let i = 0; i < count; i++) {
-    const chunkHash = hashes[i];
-    if (typeof chunkHash !== "string" ||
-        !SHA256_HEX.test(chunkHash.toLowerCase())) {
-      return null;
-    }
-    const seed = chainLinkSeed(
-      audioSha256, runId, i, chunkHash.toLowerCase(), prev);
-    prev = await solve(seed, nonces[i]);
-    if (prev === null) return null;
-  }
-  const bindingSeed = chainBindingSeed(
-    audioSha256, runId, count, transcriptSha256, prev, pkgFull);
-  const bindingDigest = await solve(bindingSeed, nonces[count]);
-  if (bindingDigest === null) return null;
-  return { key: bindingDigest };
-}
-
-// Record a verified chain as spent, under its binding link's
-// digest (2.11.0; before, the final chunk digest). The insert
-// is the atomic step: spent_tokens' primary key is the digest,
-// so a chain presented a second time fails the insert and is
-// refused. The sentinel bucket keeps the record until the
-// sweep's age rule retires it (see POW_CHAIN_SPENT_BUCKET).
-async function spendPowChain(db, key, nowIso) {
-  try {
-    await db.prepare(
-      "INSERT INTO spent_tokens (token_key, bucket, created_at) " +
-        "VALUES (?, ?, ?)",
-    )
-      .bind(key, POW_CHAIN_SPENT_BUCKET, nowIso)
-      .run();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Undo a spend (2.11.0): creation spends a verified chain only
-// after the job INSERT has succeeded, and rolls the spend back
-// if the creation then fails at the ceiling, so a failed
-// creation leaves the chain exactly as unspent as it found it.
-async function unspendPowChain(db, key) {
-  try {
-    await db.prepare("DELETE FROM spent_tokens WHERE token_key = ?")
-      .bind(key)
-      .run();
-  } catch { /* store not present yet (pre-migration database) */ }
-}
-
-// The per-package daily creation ceiling: conditionally
-// incremented, one row per (package, day). Returns true when the
-// creation may proceed (and has been counted), false when the
-// package is already at today's ceiling (nothing is counted).
-async function consumeCreationCeiling(db, pkgFull, day, ceiling) {
-  const upd = await db.prepare(
-    "UPDATE job_creation_counts SET n = n + 1 " +
-      "WHERE pkg = ? AND day = ? AND n < ?",
-  )
-    .bind(pkgFull, day, ceiling)
-    .run();
-  if (upd && upd.meta && upd.meta.changes === 1) return true;
-  const row = await db.prepare(
-    "SELECT n FROM job_creation_counts WHERE pkg = ? AND day = ?",
-  )
-    .bind(pkgFull, day)
-    .first();
-  if (row) return false; // the row exists and is at the ceiling
-  try {
-    await db.prepare(
-      "INSERT INTO job_creation_counts (pkg, day, n) VALUES (?, ?, ?)",
-    )
-      .bind(pkgFull, day, 1)
-      .run();
-    return true;
-  } catch {
-    // A concurrent creation inserted the row first; retry the
-    // conditional increment once.
-    const retry = await db.prepare(
-      "UPDATE job_creation_counts SET n = n + 1 " +
-        "WHERE pkg = ? AND day = ? AND n < ?",
-    )
-      .bind(pkgFull, day, ceiling)
-      .run();
-    return !!(retry && retry.meta && retry.meta.changes === 1);
-  }
+  // Fallback for a binding without batch (tests' legacy shims):
+  // sequential, with the job delete handled by the caller on error.
+  await jobStmt.run();
+  const r = await ceilStmt.run();
+  return { ok: true, ceilingChanges: r && r.meta ? r.meta.changes : undefined };
 }
 
 function creationCeiling(env) {
@@ -1227,72 +1028,22 @@ async function handleJobCreate(request, env) {
     return json({ error: "retrieval code already used for this package" }, 409);
   }
 
-  // Proof of work: verified only now, when a new job will
-  // actually be created — and SPENT only after the job exists
-  // (2.11.0, below). The only form is the chain (pow_chain),
-  // which the current page builds during the transcription; the
-  // 2.9.0 token fields (pow_bucket/pow_nonce) are not read — a
-  // creation carrying only them is treated exactly like one
-  // carrying no proof (the teacher's decision of 2026-11-28:
-  // the old proof is eliminated, not dual-accepted). In the
-  // rollout's permissive phase (POW_REQUIRED unset) an absent
-  // proof does not refuse creation, but a presented chain is
-  // still verified and spent, so a replay is refused in every
-  // phase. A chain bound to a different recording, run, package
-  // or transcript does not verify (the binding link, 2.11.0).
-  const powRefusal = () => json({
-    error: "This submission could not be checked. " +
-      "Reload the page and send again.",
-  }, 400);
+  // 2.13.0: no proof of work. Any pow_* fields an older page
+  // still sends are ignored, exactly as kind/youtube_* fields are.
   const ceilingRefusal = () => json({
     error: "This homework has reached today's limit for new " +
       "submissions. Please try again tomorrow.",
   }, 429);
-  const hasChain = body.pow_chain !== undefined && body.pow_chain !== null;
-  let powKey = null;
-  if (hasChain) {
-    const verified = await verifyPowChain(
-      env,
-      body.audio_sha256.toLowerCase(),
-      runId,
-      body.pow_chain,
-      resolvedFull,
-      transcriptHash,
-    );
-    if (!verified) return powRefusal();
-    powKey = verified.key;
-  } else if (env.POW_REQUIRED === "1") {
-    return powRefusal();
-  }
-
-  // Per-package daily creation ceiling (2.9.0), pre-checked
-  // read-only (2.11.0): a package already at today's ceiling
-  // refuses here, before the INSERT and before any spend, so
-  // the refusal consumes nothing — the chain stays unspent and
-  // the same transcription retried tomorrow succeeds. The
-  // conditional consume still runs after the INSERT (below) and
-  // is the race-safe count of record; duplicates and refused
-  // proofs above never reach either check.
+  // Daily ceiling pre-check (read-only): a package already at
+  // today's ceiling refuses here, consuming nothing.
   const day = nowIso.slice(0, 10);
   const ceiling = creationCeiling(env);
   if (await ceilingReached(db, resolvedFull, day, ceiling)) {
     return ceilingRefusal();
   }
-
   const jobId = crypto.randomUUID();
   const expiresIso = new Date(now.getTime() + UNGRADED_TTL_MS).toISOString();
-  // INSERT compatibility: the column list carries the inert
-  // columns live databases hold (retrieval_name, code_salt,
-  // code_hash, youtube_status, youtube_video_sha256, push_json,
-  // retrieved_at), which receive constant values ("", NULL or
-  // "none"); no salted code hash, push subscription or video hash
-  // is stored. 2.9.0 adds run_id at the end: this Worker version
-  // requires the 2.9.0 migration (migrate_290.sql, applied to
-  // both semester databases) to have run first — the migration
-  // adds the column, the two new tables and the replacement
-  // dedup index.
-  try {
-    await db.prepare(
+  const jobStmt = db.prepare(
       "INSERT INTO jobs (job_id, pkg, retrieval_name, code_lookup, code_salt, code_hash, " +
         "kind, status, transcript, audio_sha256, transcript_sha256, chromaprint, " +
         "versions_json, youtube_status, youtube_video_sha256, completeness, " +
@@ -1334,59 +1085,25 @@ async function handleJobCreate(request, env) {
         expiresIso,
         runId,
       )
-      .run();
+  try {
+    const atomic = await createJobAtomically(db, jobStmt, resolvedFull, day, ceiling);
+    if (atomic.ceilingChanges === 0) {
+      // Lost a ceiling race between the pre-check and the batch:
+      // remove the just-created job so the refusal leaves nothing.
+      await db.prepare("DELETE FROM jobs WHERE job_id = ?").bind(jobId).run();
+      return ceilingRefusal();
+    }
   } catch {
-    // A UNIQUE constraint fired despite the checks above: a concurrent
-    // create won the race. Re-check the dedup rule — the
-    // jobs_one_per_recording partial index (one live job per
-    // package, audio fingerprint, transcript hash and run
-    // identifier) or the jobs_code_lookup index (one job per
-    // retrieval code per package). A dedup match is returned as
-    // the duplicate. (Review fix F2, extended.)
     const raced = await findLiveDuplicate(
-      db,
-      resolvedFull,
-      body.audio_sha256.toLowerCase(),
-      body.transcript_sha256.toLowerCase(),
-      runId,
-    );
+      db, resolvedFull, body.audio_sha256.toLowerCase(),
+      body.transcript_sha256.toLowerCase(), runId);
     if (raced) {
       await persistChromaprintIfMissing(db, raced, storedChromaprint);
       return duplicateResponse(db, raced);
     }
     return json({ error: "retrieval code already used for this package" }, 409);
   }
-
-  // The job exists. Only now are the chain spent and the
-  // ceiling consumed (2.11.0): before this point every refusal
-  // — ceiling, proof, INSERT race — left both untouched, so a
-  // failed creation burns neither the run's proof nor a ceiling
-  // slot. If either step now fails against a race (the chain
-  // was already spent by an earlier creation whose job has
-  // since expired, or a concurrent creation took the last
-  // ceiling slot after the pre-check), the just-created job is
-  // deleted again — and the spend rolled back with it — so the
-  // refusal still leaves nothing behind.
-  const undoJob = async () => {
-    await db.prepare("DELETE FROM jobs WHERE job_id = ?")
-      .bind(jobId)
-      .run();
-  };
-  if (powKey !== null && !(await spendPowChain(db, powKey, nowIso))) {
-    await undoJob();
-    return powRefusal();
-  }
-  if (!(await consumeCreationCeiling(db, resolvedFull, day, ceiling))) {
-    if (powKey !== null) await unspendPowChain(db, powKey);
-    await undoJob();
-    return ceilingRefusal();
-  }
-  return json({
-    job_id: jobId,
-    created_at: nowIso,
-    expires_at: expiresIso,
-    pkg: resolvedFull,
-  });
+  return json({ job_id: jobId, created_at: nowIso, expires_at: expiresIso, pkg: resolvedFull });
 }
 
 // Shared auth for /jobs/status and /jobs/finalize. Retrieval is
@@ -1527,6 +1244,17 @@ async function handleJobFinalize(request, env) {
   const row = found.row;
   if (row.status === "expired") {
     return json({ error: "job expired" }, 410);
+  }
+  // 2.13.0: v2.7+ bundles (chromaprint_sha256 present) that are
+  // already final need no round-trip: no re-sign, no UPDATE.
+  // Older bundles fall through to the legacy path below.
+  if (row.kind === "final" && row.result_json) {
+    try {
+      const b = JSON.parse(row.result_json);
+      if (typeof b.chromaprint_sha256 === "string") {
+        return json({ ok: true, receipt: row.receipt, already_final: true });
+      }
+    } catch { /* fall through to legacy path */ }
   }
   let receipt = row.receipt;
   let resultJson = row.result_json;

@@ -29,7 +29,8 @@
 // names a different config file to read instead: the test suite sets
 // it to a temporary config so a test run never touches the live one.
 // Exit code 0 on success, 1 on any failure (message on stderr).
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, rmSync, statSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 const USAGE =
   "usage: grade_jobs.mjs list | claim <job_id> --out <claim-file> | " +
@@ -59,6 +60,20 @@ try {
 }
 const worker = String(config.worker || "").replace(/\/+$/, "");
 const token = config.gradingToken;
+if (token === "REDACTED") {
+  fail(
+    "config.json holds the REDACTED placeholder, not a live grading " +
+      "token. Grading is blocked; do not poll or claim. See SKILL.md " +
+      "(Credential route) for the rotation repair.",
+  );
+}
+const TIMEOUT_MS = (() => {
+  const fromConfig = Number(config.timeoutMs);
+  if (Number.isFinite(fromConfig) && fromConfig > 0) return fromConfig;
+  const fromEnv = Number(process.env.GRADE_JOBS_TIMEOUT_MS);
+  if (Number.isFinite(fromEnv) && fromEnv > 0) return fromEnv;
+  return 15000;
+})();
 if (!worker || !token) {
   fail(
     'config.json is incomplete: it needs "worker" and "gradingToken". ' +
@@ -70,6 +85,7 @@ async function call(method, path, body) {
   let res;
   try {
     res = await fetch(worker + path, {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
       method,
       headers: {
         "X-Grading-Token": token,
@@ -78,6 +94,14 @@ async function call(method, path, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
+    if (e && (e.name === "TimeoutError" || e.name === "AbortError")) {
+      fail(
+        "The grading worker did not answer within " +
+          TIMEOUT_MS +
+          " ms (timeout). The job, if any, was not claimed or posted " +
+          "by this call; check the pending list before retrying.",
+      );
+    }
     fail("Could not reach the grading worker: " + e.message);
   }
   const data = await res.json().catch(() => null);
@@ -102,9 +126,74 @@ function refuse(what, r) {
   );
 }
 
+
+// --- Schema validation (fail closed, before any network post) ---
+function isScore(v) { return Number.isInteger(v) && v >= 0 && v <= 5; }
+function validateResult(r) {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return "result is not a JSON object";
+  if (!isScore(r.completeness)) return "completeness must be a whole number 0-5";
+  if (!isScore(r.accuracy)) return "accuracy must be a whole number 0-5";
+  if (typeof r.critique !== "string" || r.critique.length < 1) return "critique must be a non-empty string";
+  if (!Array.isArray(r.injection_flags)) return "injection_flags must be an array";
+  for (const f of r.injection_flags) {
+    if (!f || typeof f.pattern !== "string" || typeof f.at !== "string") return "each injection_flag needs string pattern and at";
+  }
+  return null;
+}
+function validateClaim(c, jobId) {
+  if (!c || typeof c !== "object") return "claim response is not a JSON object";
+  if (c.job_id !== jobId) return "claim response job_id does not match the requested job";
+  if (typeof c.claimed_at !== "string" || !c.claimed_at) return "claim response lacks claimed_at";
+  if (typeof c.transcript !== "string") return "claim response lacks a string transcript";
+  if (!c.package || typeof c.package.text !== "string") return "claim response lacks package.text";
+  return null;
+}
+function validatePending(list) {
+  if (!Array.isArray(list)) return "pending response is not a JSON array";
+  for (const j of list) {
+    if (!j || typeof j.job_id !== "string" || typeof j.pkg !== "string" || typeof j.transcript_chars !== "number") return "a pending entry lacks job_id/pkg/transcript_chars";
+  }
+  return null;
+}
+// --- Claim lock + ledger (alongside the claim file) ---
+// Ledger file: grading-active.json in the claim file's directory;
+// lock: grading-claim.lock directory beside it, stale after 120 s.
+function ledgerPaths(anchorFile) {
+  const dir = dirname(anchorFile);
+  return { dir, lock: join(dir, "grading-claim.lock"), ledger: join(dir, "grading-active.json") };
+}
+async function acquireLock(anchorFile) {
+  const { dir, lock } = ledgerPaths(anchorFile);
+  mkdirSync(dir, { recursive: true });
+  for (let i = 0; i < 50; i++) {
+    try { mkdirSync(lock); return lock; } catch {
+      try { if (Date.now() - statSync(lock).mtimeMs > 120000) { rmSync(lock, { recursive: true, force: true }); continue; } } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  fail("Could not take the claim lock within 5 s: " + lock);
+}
+function readLedger(path) { try { const v = JSON.parse(readFileSync(path, "utf8")); return Array.isArray(v) ? v : []; } catch { return []; } }
+async function ledgerAdd(anchorFile, entry) {
+  const lock = await acquireLock(anchorFile);
+  try { const { ledger } = ledgerPaths(anchorFile); const now = Math.floor(Date.now() / 1000);
+    const kept = readLedger(ledger).filter((e) => now - Number(e.claimed_at || 0) <= 900);
+    kept.push(entry); writeFileSync(ledger, JSON.stringify(kept, null, 2) + "\n", "utf8");
+  } finally { rmSync(lock, { recursive: true, force: true }); }
+}
+async function ledgerRemove(anchorFile, jobId) {
+  if (!existsSync(ledgerPaths(anchorFile).ledger)) return;
+  const lock = await acquireLock(anchorFile);
+  try { const { ledger } = ledgerPaths(anchorFile);
+    writeFileSync(ledger, JSON.stringify(readLedger(ledger).filter((e) => e.job_id !== jobId), null, 2) + "\n", "utf8");
+  } finally { rmSync(lock, { recursive: true, force: true }); }
+}
+
 if (cmd === "list") {
   const r = await call("GET", "/grading/pending");
   if (!r.ok) refuse("Listing pending jobs", r);
+  const perr = validatePending(r.data);
+  if (perr) fail("Pending list failed schema validation: " + perr + ". Nothing was claimed.");
   console.log(JSON.stringify(r.data));
 } else if (cmd === "claim") {
   const jobId = rest[0];
@@ -119,7 +208,10 @@ if (cmd === "list") {
     );
   }
   if (!r.ok) refuse("Claiming job " + jobId, r);
+  const cerr = validateClaim(r.data, jobId);
+  if (cerr) fail("Claim response failed schema validation: " + cerr + ". No claim file was written.");
   writeFileSync(out, JSON.stringify(r.data, null, 2) + "\n", "utf8");
+  await ledgerAdd(out, { job_id: jobId, claimed_at: Math.floor(Date.now() / 1000), claim_file: out });
   console.log(
     JSON.stringify({ job_id: jobId, claimed: true, claim_file: out }),
   );
@@ -140,12 +232,15 @@ if (cmd === "list") {
   } catch {
     fail("Cannot read or parse the claim file: " + claimFile);
   }
+  const rerr = validateResult(result);
+  if (rerr) fail("Result file failed schema validation: " + rerr + ". Nothing was posted.");
   const postBody = { ...result, job_id: jobId };
   if (claim && typeof claim.claimed_at === "string") {
     postBody.claimed_at = claim.claimed_at;
   }
   const r = await call("POST", "/grading/result", postBody);
   if (!r.ok) refuse("Posting the result for job " + jobId, r);
+  await ledgerRemove(claimFile, jobId);
   console.log(JSON.stringify(r.data));
 } else {
   fail(USAGE);

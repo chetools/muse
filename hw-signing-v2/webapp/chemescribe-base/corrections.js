@@ -361,7 +361,6 @@ export const PAIRS = [
   {"heard":"bait-a","term":"beta","cls":"certain"},
   {"heard":"bee-oh","term":"Biot","cls":"certain"},
   {"heard":"buy-ot","term":"Biot","cls":"certain"},
-  {"heard":"cannot","alts":["Carnot cycle","engine","efficiency"],"cls":"slash"},
   {"heard":"car-no","alts":["Carnot cycle","engine","efficiency"],"cls":"slash"},
   {"heard":"feenol","term":"phenol","cls":"certain"},
   {"heard":"flucks","term":"flux","cls":"certain"},
@@ -385,7 +384,6 @@ export const PAIRS = [
   {"heard":"euler","alts":["Euler number","equation"],"cls":"slash"},
   {"heard":"fraud","alts":["Froude number"],"cls":"slash"},
   {"heard":"frood","term":"Froude","cls":"certain"},
-  {"heard":"gives","alts":["Gibbs free energy"],"cls":"slash"},
   {"heard":"gsm 5","term":"ZSM-5","cls":"certain"},
   {"heard":"ideas","alts":["Gibbs free energy"],"cls":"slash"},
   {"heard":"jacob","alts":["Jakob number"],"cls":"slash"},
@@ -1165,7 +1163,9 @@ function decideJS(opts, capitalised) {
   return { outcome: 'slash', repl: null, cands, best };
 }
 
+const CONFUSABLE_LOCKED = new Set(['cannot','gives']); // BT-3: common-English words that are also ChemE confusables (cannot/Carnot, gives/Gibbs) are never silently rewritten by dictPass; they surface as uncertain instead.
 function dictPass(parts, entries, uncertain) {
+  if (entries && typeof entries.forEach === 'function') { const drop=[]; entries.forEach((v,k)=>{ if (CONFUSABLE_LOCKED.has(String(k).toLowerCase())) drop.push(k); }); for (const k of drop) { if (uncertain) uncertain.push({ heard: k, reason: 'confusable-locked' }); if (typeof entries.delete==='function') entries.delete(k); } }
   const flat = parts.map((p) => p.text).join('');
   const toks = [];
   let base = 0;
