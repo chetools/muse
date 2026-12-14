@@ -1304,26 +1304,45 @@ def update_installed_version():
     return int(digits) if digits else 0
 
 
+def _effective_feed_url(cfg):
+    return (updater.DEFAULT_FEED_URL or cfg.get("update_feed_url") or "").strip()
+
+
+def _effective_public_key(cfg):
+    """Pinned key wins over config (updater.resolve_public_key); an empty
+    or pin-conflicting key raises updater.UpdateRefused."""
+    return updater.resolve_public_key(cfg.get("update_public_key_hex") or "")
+
+
+def _feed_allow_localhost(feed):
+    host = urllib.parse.urlparse(feed).hostname
+    return host in ("localhost", "127.0.0.1", "::1")
+
+
 def update_status(cfg=None):
     cfg = cfg if cfg is not None else load_web_config()
     with _UPDATE_LOCK:
         st = {k: v for k, v in _UPDATE_STATE.items() if k != "manifest"}
-    st.update({"configured": bool(cfg.get("update_feed_url")),
+    st.update({"configured": bool(_effective_feed_url(cfg)),
                "installed_version": update_installed_version(),
-               "feed_url": cfg.get("update_feed_url") or ""})
+               "feed_url": _effective_feed_url(cfg)})
     return st
 
 
 def run_update_check(cfg=None):
     """One update check; never raises (offline -> status 'offline')."""
     cfg = cfg if cfg is not None else load_web_config()
-    feed = (cfg.get("update_feed_url") or "").strip()
+    feed = _effective_feed_url(cfg)
     if not feed:
         out = {"status": "not_configured", "available": False,
                "feed_version": None, "error": None}
     else:
-        res = updater.check_for_update(feed)
-        if res.get("status") != "ok":
+        res = updater.check_for_update(
+            feed, allow_localhost=_feed_allow_localhost(feed))
+        if res.get("status") == "refused":
+            out = {"status": "refused", "available": False,
+                   "feed_version": None, "error": res.get("error")}
+        elif res.get("status") != "ok":
             out = {"status": "offline", "available": False,
                    "feed_version": None, "error": res.get("error")}
         else:
@@ -1331,10 +1350,14 @@ def run_update_check(cfg=None):
             out = {"status": "checked", "available": False,
                    "feed_version": manifest.get("version"),
                    "error": None, "manifest": manifest}
-            key = (cfg.get("update_public_key_hex") or "").strip()
-            if not key:
+            try:
+                key = _effective_public_key(cfg)
+            except updater.UpdateRefused as e:
+                key = ""
                 out["status"] = "unverified"
-                out["error"] = "no update public key configured"
+                out["error"] = str(e)
+            if not key:
+                pass
             else:
                 try:
                     updater.verify_manifest(
@@ -1369,6 +1392,8 @@ def startup_update_check():
 
 
 def _feed_fetch(feed_url):
+    updater.validate_feed_url(
+        feed_url, allow_localhost=_feed_allow_localhost(feed_url))
     base = feed_url.rsplit("/", 1)[0] + "/"
     def fetch(rel):
         with urllib.request.urlopen(base + rel, timeout=10) as resp:
@@ -1379,15 +1404,18 @@ def _feed_fetch(feed_url):
 def apply_update(cfg=None, manifest=None, fetch=None,
                  schedule_restart=True, target_dir=None, staging_dir=None):
     cfg = cfg if cfg is not None else load_web_config()
-    feed = (cfg.get("update_feed_url") or "").strip()
-    key = (cfg.get("update_public_key_hex") or "").strip()
-    if not feed or not key:
+    feed = _effective_feed_url(cfg)
+    if not feed:
         raise ValueError("update feed / public key not configured")
+    updater.validate_feed_url(
+        feed, allow_localhost=_feed_allow_localhost(feed))
+    key = _effective_public_key(cfg)
     if manifest is None:
         with _UPDATE_LOCK:
             manifest = _UPDATE_STATE.get("manifest")
     if manifest is None:
-        res = updater.check_for_update(feed)
+        res = updater.check_for_update(
+            feed, allow_localhost=_feed_allow_localhost(feed))
         if res.get("status") != "ok":
             raise ValueError("update feed unreachable: "
                              + str(res.get("error")))

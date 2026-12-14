@@ -29,9 +29,71 @@ import json
 import os
 import shutil
 import tempfile
+import urllib.parse
 import urllib.request
 
 EXIT_CODE_RESTART = 42
+
+# --- Pinned trust root (BT-4 turn 06, red-team P1-1) -----------------------
+# The feed origin and Ed25519 public key are pinned in code, not trusted
+# from mutable local config alone. DEFAULT_FEED_URL / PINNED_PUBLIC_KEY_HEX
+# are empty in this source tree because no production feed has been
+# provisioned yet: while PINNED_PUBLIC_KEY_HEX is empty, resolve_public_key()
+# falls back to the configured key but refuses an empty one; once a
+# production key is pinned here, a configured key that differs from it is
+# refused outright. Feed URLs must be https:// (validate_feed_url), except
+# http to localhost/127.0.0.1/::1 when a caller passes the explicit
+# allow_localhost test override.
+DEFAULT_FEED_URL = ""
+PINNED_PUBLIC_KEY_HEX = ""
+_LOCALHOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def validate_feed_url(feed_url, allow_localhost=False):
+    """Fail closed on any non-HTTPS feed URL. Returns True when valid,
+    raises UpdateRefused otherwise."""
+    url = (feed_url or "").strip()
+    parts = urllib.parse.urlparse(url)
+    if parts.scheme == "https" and parts.hostname:
+        return True
+    if (allow_localhost and parts.scheme == "http"
+            and parts.hostname in _LOCALHOSTS):
+        return True
+    raise UpdateRefused(
+        "feed URL refused: HTTPS required (got %r)" % (url or "<empty>"))
+
+
+def resolve_public_key(configured_hex):
+    """Effective Ed25519 public key: the pinned key wins; a configured
+    key conflicting with the pinned key, or no key at all, is refused."""
+    configured = (configured_hex or "").strip().lower()
+    pinned = (PINNED_PUBLIC_KEY_HEX or "").strip().lower()
+    if pinned:
+        if configured and configured != pinned:
+            raise UpdateRefused(
+                "configured public key does not match the pinned key")
+        return pinned
+    if not configured:
+        raise UpdateRefused("no update public key configured")
+    return configured
+
+
+def _resolve_inside(root, rel):
+    """Resolve rel strictly inside root (fail closed). Rejects absolute
+    paths, '..' segments, backslash traversal, and any path whose final
+    resolved location (following symlinks) escapes root. Returns the
+    resolved absolute destination path."""
+    rel_norm = (rel or "").replace("\\", "/")
+    parts = rel_norm.split("/")
+    if (not rel_norm or rel_norm.startswith("/") or ".." in parts
+            or "" in parts or ":" in parts[0]):
+        raise UpdateRefused("unsafe path: %s" % rel)
+    root_resolved = os.path.realpath(root)
+    dest_resolved = os.path.realpath(os.path.join(root_resolved, rel_norm))
+    if dest_resolved != root_resolved and not dest_resolved.startswith(
+            root_resolved + os.sep):
+        raise UpdateRefused("path escapes install root: %s" % rel)
+    return dest_resolved
 
 # --- Pure-Python Ed25519 (RFC 8032), verify + sign (tooling) -------------
 _b = 256
@@ -206,12 +268,10 @@ def verify_and_stage(manifest, fetch, public_key_hex, installed_version, staging
     os.makedirs(staging_dir, exist_ok=True)
     staged = []
     for rel, want in sorted(manifest["files"].items()):
-        if rel.startswith("/") or ".." in rel.split("/"):
-            raise UpdateRefused("unsafe path in manifest: %s" % rel)
+        dest = _resolve_inside(staging_dir, rel)
         data = fetch(rel)
         if sha256_hex(data) != want:
             raise UpdateRefused("SHA-256 mismatch for %s" % rel)
-        dest = os.path.join(staging_dir, rel)
         os.makedirs(os.path.dirname(dest) or staging_dir, exist_ok=True)
         with open(dest, "wb") as fh:
             fh.write(data)
@@ -222,12 +282,20 @@ def verify_and_stage(manifest, fetch, public_key_hex, installed_version, staging
 def apply_staged(staging_dir, target_dir, relpaths):
     """Atomically swap staged files into target_dir (os.replace per
     file, backups kept); roll back all swapped files on any failure."""
+    # Fail-closed re-check (red-team P1-2): validate EVERY relpath before
+    # any swap -- staged source must resolve inside staging_dir and the
+    # destination must resolve strictly inside target_dir, following
+    # symlinks on both sides. A traversal or symlink escape refuses the
+    # whole apply with nothing swapped.
+    resolved = []
+    for rel in relpaths:
+        src = _resolve_inside(staging_dir, rel)
+        dest = _resolve_inside(target_dir, rel)
+        resolved.append((rel, src, dest))
     backups = {}
     swapped = []
     try:
-        for rel in relpaths:
-            src = os.path.join(staging_dir, rel)
-            dest = os.path.join(target_dir, rel)
+        for rel, src, dest in resolved:
             os.makedirs(os.path.dirname(dest) or target_dir, exist_ok=True)
             if os.path.exists(dest):
                 fd, bak = tempfile.mkstemp(dir=target_dir)
@@ -250,10 +318,15 @@ def apply_staged(staging_dir, target_dir, relpaths):
     return swapped
 
 
-def check_for_update(feed_url, timeout=3):
+def check_for_update(feed_url, timeout=3, allow_localhost=False):
     """Non-blocking offline behaviour: any network error returns
     {"status": "offline", ...} instead of raising, so app startup is
-    never blocked by an unreachable feed."""
+    never blocked by an unreachable feed. A non-HTTPS feed URL is
+    refused ({"status": "refused", ...}), never fetched."""
+    try:
+        validate_feed_url(feed_url, allow_localhost=allow_localhost)
+    except UpdateRefused as exc:
+        return {"status": "refused", "error": str(exc)}
     try:
         with urllib.request.urlopen(feed_url, timeout=timeout) as resp:
             return {"status": "ok", "manifest": json.loads(resp.read().decode("utf-8"))}

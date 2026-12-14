@@ -75,7 +75,7 @@ class UpdaterFaults(unittest.TestCase):
                 self.assertEqual(fh.read(), b"original")  # rolled back
 
     def test_offline_check_never_raises(self):
-        out = updater.check_for_update("http://127.0.0.1:9/feed/manifest.json", timeout=1)
+        out = updater.check_for_update("http://127.0.0.1:9/feed/manifest.json", timeout=1, allow_localhost=True)
         self.assertEqual(out["status"], "offline")
 
     def test_restart_exit_code_is_42(self):
@@ -84,3 +84,81 @@ class UpdaterFaults(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HttpsAndPinning(unittest.TestCase):
+    def test_http_feed_rejected(self):
+        with self.assertRaises(updater.UpdateRefused):
+            updater.validate_feed_url("http://example.com/feed/manifest.json")
+        out = updater.check_for_update("http://example.com/feed/manifest.json", timeout=1)
+        self.assertEqual(out["status"], "refused")
+
+    def test_https_feed_accepted_by_validation(self):
+        self.assertTrue(updater.validate_feed_url("https://example.com/feed/manifest.json"))
+
+    def test_http_localhost_only_with_explicit_override(self):
+        with self.assertRaises(updater.UpdateRefused):
+            updater.validate_feed_url("http://127.0.0.1:9/feed/manifest.json")
+        self.assertTrue(updater.validate_feed_url(
+            "http://127.0.0.1:9/feed/manifest.json", allow_localhost=True))
+        self.assertTrue(updater.validate_feed_url(
+            "http://localhost:9/feed/manifest.json", allow_localhost=True))
+        with self.assertRaises(updater.UpdateRefused):
+            updater.validate_feed_url("http://example.com/feed.json", allow_localhost=True)
+
+    def test_pinned_key_resolution(self):
+        _sig, pk = updater.ed25519_sign(SEED, b"probe")
+        old = updater.PINNED_PUBLIC_KEY_HEX
+        try:
+            updater.PINNED_PUBLIC_KEY_HEX = pk.hex()
+            self.assertEqual(updater.resolve_public_key(""), pk.hex())
+            self.assertEqual(updater.resolve_public_key(pk.hex()), pk.hex())
+            with self.assertRaises(updater.UpdateRefused):
+                updater.resolve_public_key("00" * 32)
+        finally:
+            updater.PINNED_PUBLIC_KEY_HEX = old
+        with self.assertRaises(updater.UpdateRefused):
+            updater.resolve_public_key("")
+
+
+class ApplyStagedTraversal(unittest.TestCase):
+    def _stage(self, td, files=None):
+        staging = os.path.join(td, "st"); live = os.path.join(td, "live")
+        os.makedirs(staging); os.makedirs(live)
+        for rel, data in (files or {"web.py": b"v2"}).items():
+            dest = os.path.join(staging, rel); os.makedirs(os.path.dirname(dest) or staging, exist_ok=True)
+            with open(dest, "wb") as fh: fh.write(data)
+        return staging, live
+
+    def test_traversal_relpaths_refused_before_any_swap(self):
+        import tempfile
+        for bad in ("../evil.txt", "/abs.txt", "a/../../evil.txt", "..\\evil.txt"):
+            with tempfile.TemporaryDirectory() as td:
+                staging, live = self._stage(td)
+                with self.assertRaises(updater.UpdateRefused, msg=bad):
+                    updater.apply_staged(staging, live, ["web.py", bad])
+                self.assertFalse(os.path.exists(os.path.join(td, "evil.txt")))
+                self.assertFalse(os.path.exists(os.path.join(live, "web.py")), bad)
+
+    def test_staged_symlink_pointing_outside_refused(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            staging, live = self._stage(td)
+            outside = os.path.join(td, "outside.txt")
+            with open(outside, "wb") as fh: fh.write(b"secret")
+            os.remove(os.path.join(staging, "web.py"))
+            os.symlink(outside, os.path.join(staging, "web.py"))
+            with self.assertRaises(updater.UpdateRefused):
+                updater.apply_staged(staging, live, ["web.py"])
+            self.assertFalse(os.path.exists(os.path.join(live, "web.py")))
+
+    def test_dest_symlink_pointing_outside_refused(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            staging, live = self._stage(td)
+            outside = os.path.join(td, "outside.txt")
+            with open(outside, "wb") as fh: fh.write(b"original-outside")
+            os.symlink(outside, os.path.join(live, "web.py"))
+            with self.assertRaises(updater.UpdateRefused):
+                updater.apply_staged(staging, live, ["web.py"])
+            with open(outside, "rb") as fh: self.assertEqual(fh.read(), b"original-outside")
