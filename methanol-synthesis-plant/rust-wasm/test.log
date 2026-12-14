@@ -1,0 +1,10 @@
+phaseA identical_repeat n=51 rc_ok=51 pages_init=25 pages_after_first=30 pages_final=30 flat=true base_median_ms=23.411
+progress jumps_done=500 segment_ok=100 nonconv=0 err=0 elapsed_s=23.4 pages=39
+progress jumps_done=600 segment_ok=200 nonconv=0 err=0 elapsed_s=42.4 pages=39
+progress jumps_done=700 segment_ok=300 nonconv=0 err=0 elapsed_s=64.5 pages=39
+progress jumps_done=800 segment_ok=400 nonconv=0 err=0 elapsed_s=87.0 pages=39
+progress jumps_done=900 segment_ok=500 nonconv=0 err=0 elapsed_s=111.7 pages=39
+progress jumps_done=1000 segment_ok=600 nonconv=0 err=0 elapsed_s=133.8 pages=39
+FINAL {"wasm_bytes":140296,"cmd3_segment":{"range":"401-1000","n":600,"converged":600,"nonconverged":0,"errors":0,"max_resid_t401":1.4187427517197261e-12,"max_resid_t402":7.798025211817691e-12,"elapsed_s":133.85,"pages_after":39,"failures":[]},"base_median_ms":23.411,"identical_repeat_pages":30}
+
+turn38: reused Turn37 wasm artifact (140296 bytes, no rebuild); segment cap 300s; cmd3 jumps 401-1000 (RNG fast-forwarded through 1-400 to cover exactly the remaining vectors): 600/600 converged, 0 nonconv, 0 err, max resid 1.42e-12/7.80e-12 (<1e-8), pages=39 (<=80); cumulative with Turn37 400/400 = 1000/1000; base-case median (51 repeats) 23.411 ms (<30 ms); identical-repeat memory test flat at 30 pages after first solve (initial 25). cmd6 and vendor scan not re-run per brief.

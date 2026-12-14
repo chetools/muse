@@ -1,0 +1,16 @@
+{
+ "task_slug": "methanol-rust-wasm-mesh",
+ "turn": 38,
+ "mode": "stage_and_test",
+ "status": "NEEDS_REVIEW",
+ "branch": "feat/methanol-rust-wasm-mesh",
+ "base_commit": "20649fa618fb8950b64413ccce7e497d86f9e0f5",
+ "at": "2026-12-14 03:29:14 EST",
+ "note": "Turn 38 completes the items left open by Turn 37. The Turn 37 verified wasm32 release artifact at HEAD was reused (140296 bytes, no cargo rebuild, no cmd6 re-run, no vendor scan re-run). cmd3 stress jumps 401-1000 were run in one segment (cap 300 s, actual 133.85 s) with the bench_node.mjs RNG sequence fast-forwarded through jumps 1-400 so the segment covers exactly the remaining jump vectors; combined with Turn 37 (400/400) the cumulative cmd3 result is 1000/1000 converged. Base-case median latency and the identical-repeat memory test were run on a fresh instance in the same session.",
+ "wasm_artifact": {"target": "wasm32-unknown-unknown --release", "bytes": 140296, "reused_from_turn": 37, "rebuild": "skipped per brief (artifact present at HEAD)"},
+ "cmd3_segment_401_1000": {"segment_cap_s": 300, "n": 600, "converged": 600, "nonconverged": 0, "errors": 0, "max_resid_t401": 1.4187427517197261e-12, "max_resid_t402": 7.798025211817691e-12, "all_resid_lt_1e-8": true, "elapsed_s": 133.85, "pages_after": 39, "pages_le_80": true},
+ "cmd3_cumulative": {"n": 1000, "converged": 1000, "nonconverged": 0, "errors": 0, "all_resid_lt_1e-8": true, "prior_segment_turn37": "400/400 converged, 0 nonconv, 0 err, pages=68"},
+ "base_case_latency": {"repeats": 51, "median_ms": 23.411, "lt_30_ms": true},
+ "identical_repeat_memory": {"repeats": 51, "pages_initial": 25, "pages_after_first": 30, "pages_final": 30, "flat_at_30_pages": true},
+ "not_rerun_per_brief": ["cmd6 225/225 sweep (Turn 37)", "vendor scan (Turn 37, 0 hits)"]
+}
