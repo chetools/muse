@@ -1,0 +1,1 @@
+{"task_slug":"methanol-rust-wasm-mesh","turn":5,"status":"CHECKPOINT_NEEDS_REVIEW","cargo_test_single_threaded":"9 passed, 0 failed","t402_best_resid":7.7e-11,"t402_canonical_resid":6.5e-5,"t401_converged":false,"vendor_hits":0,"wasm32_build":"not run","payload_upload":"not done"}

@@ -1,0 +1,35 @@
+{
+ "task_slug": "methanol-rust-wasm-mesh",
+ "turn": 17,
+ "mode": "stage_and_test",
+ "status": "NEEDS_REVIEW_CHECKPOINT",
+ "branch": "feat/methanol-rust-wasm-mesh",
+ "base_commit": "032bd3650a7d515b056fa0ecd1e1afab2c9b597f",
+ "root_cause": "Differential native-vs-wasm32 newton_polish residual trace: no cfg(target_arch=wasm32)/no_std transcendental branches exist in src/ (exp/ln/powf are plain f64 libm calls in dual.rs, column.rs, plant.rs, lib.rs; eos.rs not thermo.rs). The plant-feed T-401 polish trajectory is chaotically sensitive to libm-scale native/wasm differences: native converges in ~11 iterations of the successful polish, the wasm32 trajectory takes a longer path and the old max_iter cap (30/40) truncated it at resid 4.6414625e-5; every fallback tier then also ended above 1e-8. Stream 25 feed (n_crude) was bit-identical between native and wasm32.",
+ "fix": "newton_polish max_iter raised 30/40 -> 80 at all 9 call sites in column.rs solve_state (Tier-4 first polish, Tier-2/3 re-polishes, R-continuation up/down, N-continuation).",
+ "node_wasm32_cmd3_base": {
+  "rc": 0,
+  "resid_t401": 1.9984014443252818e-15,
+  "resid_t402": 1.3926827624372406e-12,
+  "purity_wt_pct": 99.95343759722792,
+  "meoh_kg_h": 56156.00289068169,
+  "latency_ms_single_solve_approx": 632
+ },
+ "cargo_test_release_serial": "20 passed, 0 failed",
+ "wasm_build": {
+  "target": "wasm32-unknown-unknown",
+  "release": true,
+  "bytes": 104579,
+  "cargo_build_jobs": 2
+ },
+ "vendor_name_scan": {
+  "src_hits": 0,
+  "wasm_bytes_hits": 0
+ },
+ "acceptance_remaining": [
+  "Node cmd 3 single-solve latency is ~632 ms, NOT yet < 30 ms: the fallback cascade (Wang-Henke tiers + repeated dense-Jacobian polishes) still dominates; hot-path optimisation is Turn 18 work.",
+  "bench_node.mjs (cmd 3 1,000-jump stress + cmd 6 15x15 sweep) NOT run this turn per brief step 5 fallback: commit the verified cmd 3 fix and return NEEDS_REVIEW so Turn 18 runs bench_node.mjs cleanly. At ~0.63 s/call the 1,000-jump stress alone needs ~10 min, exceeding one worker segment."
+ ],
+ "no_deploy": true,
+ "no_push_to_main": true
+}
