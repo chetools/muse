@@ -1461,6 +1461,145 @@ def setup_step3(cfg, body):
     return setup_status(cfg)
 
 
+# ------------------------------------------------- BT-4 turn 05, Slice B
+# Simplified dashboard, badge remediation popovers, non-ZIP upload
+# warnings and YouTube error classification. Pure helpers first so
+# they are unit-testable without a server.
+
+DASHBOARD_PRIMARY_ACTIONS = [
+    {"id": "checkcanvas", "label": "Check Canvas",
+     "help": "Download new or changed submissions from Canvas."},
+    {"id": "checkall", "label": "Run integrity checks",
+     "help": "Check every downloaded package again in full."},
+    {"id": "exportcoded", "label": "Export coded grading sections",
+     "help": "Export the coded sections for grading."},
+]
+DASHBOARD_ADVANCED_ACTIONS = ["redownload", "filters", "redownload_estimate"]
+
+
+def dashboard_actions():
+    """The dashboard offers exactly three primary actions; every
+    other control lives in the collapsible Advanced drawer."""
+    return {"primary": [dict(a) for a in DASHBOARD_PRIMARY_ACTIONS],
+            "advanced": list(DASHBOARD_ADVANCED_ACTIONS)}
+
+
+BADGE_REMEDIATION = {
+    "package_failed": {
+        "label": "Package integrity FAILED",
+        "explanation": "The downloaded submission package does not match its own signed contents, so its grade cannot be trusted yet.",
+        "remediation": "Redownload this submission from Canvas (Advanced drawer), then run integrity checks again. If it still fails, ask the student to submit again."},
+    "package_not_checked": {
+        "label": "Package not checked",
+        "explanation": "This package has been downloaded but the integrity check has not run for it yet.",
+        "remediation": "Click Run integrity checks. No student action is needed."},
+    "check_failed": {
+        "label": "Check failed",
+        "explanation": "The integrity check itself stopped with an error before it could finish.",
+        "remediation": "Run integrity checks again. If the same error returns, note the error text and check that the package file is complete."},
+    "signature_failed": {
+        "label": "Grade signature FAILED",
+        "explanation": "The signed grade receipt inside the package does not verify, so the shown grade may not be the grade that was signed.",
+        "remediation": "Do not use this grade. Redownload the submission, re-run integrity checks, and decide the grade yourself on the video wall if it still fails."},
+    "youtube_error": {
+        "label": "YouTube check error",
+        "explanation": "The YouTube video could not be compared with the submitted recording.",
+        "remediation": "See the YouTube error kind: a rate limit (429) clears by waiting and retrying; a permanent error needs a corrected link or a new upload from the student."},
+    "youtube_rate_limited": {
+        "label": "YouTube rate limited (429)",
+        "explanation": "YouTube refused the request because too many requests were made in a short time. This is temporary.",
+        "remediation": "Wait and retry later. Do not ask the student to resubmit; nothing is wrong with the video."},
+    "youtube_permanent": {
+        "label": "YouTube video unavailable permanently",
+        "explanation": "YouTube reports the video is gone, private, removed, or not found, so retrying will not fix it.",
+        "remediation": "Ask the student to check the link and the video's visibility, or to upload again and resubmit."},
+    "injection": {
+        "label": "Possible prompt injection",
+        "explanation": "Part of the transcript looks like an instruction aimed at the grader rather than spoken homework.",
+        "remediation": "Watch that passage on the video wall and decide the case yourself; the flag alone does not change any grade."},
+    "package_mismatch": {
+        "label": "Package mismatch",
+        "explanation": "This submission was graded under a different prompt package than the one this assignment expects.",
+        "remediation": "Set the expected package for the assignment, or have the submission graded under the expected package. It takes no final grade while the mismatch stands."},
+    "not_downloaded": {
+        "label": "Not downloaded",
+        "explanation": "Canvas lists this submission but its package is not on this computer yet.",
+        "remediation": "Click Check Canvas to download it."},
+    "non_zip_upload": {
+        "label": "Not a ZIP package",
+        "explanation": "The student uploaded files that are not the submission ZIP package, so there is no signed package to check or grade.",
+        "remediation": "Ask the student to submit again with the single submission ZIP file from the student page."},
+}
+
+
+def badge_remediation(key):
+    """Plain-English popover payload for one badge key, or None."""
+    item = BADGE_REMEDIATION.get(str(key or ""))
+    return dict(item) if item else None
+
+
+def badge_help_payload(key):
+    item = badge_remediation(key)
+    if item is None:
+        raise ValueError(f"unknown badge: {key!r}")
+    return {"key": str(key), **item}
+
+
+_YT_PERMANENT = ("video unavailable", "private video", "has been deleted",
+                 "was deleted", "has been removed", "was removed",
+                 "404", "not found", "copyright", "no longer available",
+                 "account associated with this video has been terminated")
+_YT_TRANSIENT = ("timed out", "timeout", "temporarily", "connection",
+                 "503", "502", "500", "eof occurred", "network")
+
+
+def classify_youtube_error(message):
+    """Classify a YouTube / yt-dlp error message.
+
+    Returns {kind, retryable, explanation, remediation} where kind is
+    'rate_limited' (HTTP 429, retryable), 'permanent' (gone/private/
+    not found, not retryable), 'transient' (network/5xx, retryable),
+    or 'unknown' (not retryable until inspected).
+    """
+    text = str(message or "")
+    low = text.lower()
+    if "429" in low or "too many requests" in low or "rate limit" in low \
+            or "rate-limit" in low:
+        return {"kind": "rate_limited", "retryable": True,
+                "explanation": "YouTube rate limited the request (429); this is temporary.",
+                "remediation": "Wait and retry later; do not ask the student to resubmit."}
+    if any(p in low for p in _YT_PERMANENT):
+        return {"kind": "permanent", "retryable": False,
+                "explanation": "YouTube reports the video is unavailable permanently (gone, private, removed or not found).",
+                "remediation": "Ask the student to fix the link or visibility, or upload again and resubmit."}
+    if any(p in low for p in _YT_TRANSIENT):
+        return {"kind": "transient", "retryable": True,
+                "explanation": "A temporary network or server problem stopped the YouTube check.",
+                "remediation": "Retry later; if it repeats, check the network connection."}
+    return {"kind": "unknown", "retryable": False,
+            "explanation": "The YouTube check failed for a reason that is not recognised as temporary or permanent.",
+            "remediation": "Note the error text, retry once, and inspect the video link if it returns."}
+
+
+def non_zip_upload_warning(attachments):
+    """Warning dict when a Canvas submission has attachments but none
+    is a .zip package; None when a ZIP is present or there are no
+    attachments at all (nothing uploaded is a different state)."""
+    atts = attachments or []
+    names = [str(a.get("filename") or "") for a in atts
+             if isinstance(a, dict)]
+    if not names:
+        return None
+    if any(n.lower().endswith(".zip") for n in names):
+        return None
+    help_ = BADGE_REMEDIATION["non_zip_upload"]
+    return {"key": "non_zip_upload", "files": names,
+            "warning": (help_["explanation"] + " Uploaded: "
+                        + ", ".join(names) + "."),
+            "explanation": help_["explanation"],
+            "remediation": help_["remediation"]}
+
+
 SETUP_PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
 <title>Day-0 Setup — Teacher Audit</title></head><body>
 <header><h1>Day-0 Canvas Token Setup <span>· @@APP_VERSION@@</span></h1>
@@ -5405,7 +5544,10 @@ def download_youtube_medium(cfg, user_id, youtube_url):
             return {"file": str(target), "bytes": target.stat().st_size,
                     "client": client}
         errors.append(f"{client}: {(proc.stderr or proc.stdout)[-300:]}")
-    raise ValueError("download failed — " + " | ".join(errors))
+    _yt = classify_youtube_error(" | ".join(errors))
+    raise ValueError(f"download failed [{_yt['kind']}"
+                     f"{'; retryable' if _yt['retryable'] else ''}] — "
+                     + " | ".join(errors))
 
 
 # ---------------------------------------------------------------- page
@@ -5456,6 +5598,9 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border-bottom:1px solid #e3e3de;padding:6px 7px;text-align:left;vertical-align:top}
 th{background:#f0f0ec}
 .badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;background:#e8e8e4}
+.badge[data-badge]{cursor:pointer;text-decoration:underline dotted}
+#badgepop{position:fixed;z-index:50;max-width:340px;background:#fff;border:1px solid #243b53;border-radius:8px;padding:12px 14px;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px}
+#advanceddrawer{margin:10px 0}#advanceddrawer>summary{cursor:pointer;font-weight:600;color:#243b53}
 .ok{background:#dcefe0}.bad{background:#f6dcdc}.warn{background:#f7ecd2}
 .mut{color:#666;font-size:12px}.err{color:#8f2d2d;white-space:pre-wrap}
 pre.transcript{white-space:pre-wrap;background:#fafaf7;border:1px solid #e3e3de;padding:10px;max-height:380px;overflow:auto;font-size:12.5px}
@@ -5481,6 +5626,21 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 <button id="privbtn" aria-pressed="false">Hide names &amp; grades</button></header>
 <main>
 <p id="spinner">Working…</p><p id="globalerr" class="err"></p>
+<div id="badgepop" hidden role="dialog" aria-live="polite"><strong id="badgepop-title"></strong><p id="badgepop-what"></p><p id="badgepop-fix"></p><button class="secondary" id="badgepop-close">Close</button></div>
+<script>
+const BADGE_KEYS={"FAILED":"package_failed","check failed":"check_failed","not checked":"package_not_checked","error":"youtube_error"};
+document.addEventListener("click",async e=>{
+  const b=e.target.closest?e.target.closest(".badge"):null;
+  if(b&&BADGE_KEYS[b.textContent.trim()]){
+    try{const r=await fetch("/api/badge-help?key="+encodeURIComponent(BADGE_KEYS[b.textContent.trim()]));const j=await r.json();
+      document.getElementById("badgepop-title").textContent=j.label;
+      document.getElementById("badgepop-what").textContent=j.explanation;
+      document.getElementById("badgepop-fix").textContent="What to do: "+j.remediation;
+      const p=document.getElementById("badgepop");p.hidden=false;p.style.left=Math.min(e.clientX,innerWidth-360)+"px";p.style.top=(e.clientY+12)+"px";
+    }catch(err){}}
+  if(e.target.id==="badgepop-close")document.getElementById("badgepop").hidden=true;
+});
+</script>
 
 <section><h2>1. Setup</h2>
 <div class="row"><div class="col">
@@ -5512,6 +5672,7 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 <button id="checkall">Run integrity checks</button>
 <button class="secondary" id="exportcoded">Export coded grading sections</button>
 <span id="exportresult"></span> <span id="dlresult"></span></p>
+<details id="advanceddrawer"><summary>Advanced</summary>
 <h3>Redownload submissions</h3>
 <p class="mut">Fetch a filtered selection again — packages missing or damaged on this computer, or everything in the selection with Force. Previous attempts are fetched only when the scope includes them; the automatic passes still fetch current attempts only. The estimate covers package download and extraction only.</p>
 <div class="rdctl">
@@ -5552,6 +5713,7 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 <button class="secondary" id="freset">Reset view</button>
 <span class="mut" id="fcount"></span>
 </div>
+</details>
 <p id="selbar2"><span class="mut" id="selcount">No students ticked</span> <button class="secondary" id="selview" disabled>View selected on wall</button> <button class="secondary" id="selclear" disabled>Clear ticks</button> <span class="mut">Tick students to open exactly those on the video wall; click a student's name to open the wall zoomed on that student.</span></p>
 <p class="mut" id="subshint"></p>
 <p class="mut" id="ytnotice" style="display:none"></p>
@@ -9231,6 +9393,10 @@ class Handler(BaseHTTPRequestHandler):
                        cache="no-cache")
         elif u.path == "/api/setup/status":
             self._send(200, setup_status(cfg))
+        elif u.path == "/api/badge-help":
+            self._send(200, badge_help_payload((q.get("key") or [""])[0]))
+        elif u.path == "/api/dashboard-actions":
+            self._send(200, dashboard_actions())
         elif u.path == "/api/update/status":
             self._send(200, update_status(cfg))
         elif u.path == "/api/update/check":
@@ -9806,6 +9972,7 @@ def canvas_submission_index(cfg):
             complete = any(a["filename"].lower().endswith(".zip")
                            for a in atts)
             out.append({
+                "upload_warning": non_zip_upload_warning(atts),
                 "user_id": uid,
                 "key": unit_key(t["course_id"], t["assignment_id"], uid),
                 "course_id": t["course_id"],
