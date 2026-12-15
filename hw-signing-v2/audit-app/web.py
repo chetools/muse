@@ -968,6 +968,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+if __name__ == "__main__":
+    # Split helper modules (canvas.py, media.py, server.py) do `import web as _web`.
+    # Aliasing `__main__` into `sys.modules["web"]` prevents a second import of
+    # web.py and the resulting circular ImportError when launched via `python web.py`.
+    sys.modules.setdefault("web", sys.modules[__name__])
 import audit  # noqa: E402
 import updater  # noqa: E402
 
