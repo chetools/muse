@@ -5,9 +5,11 @@
 <script>try{if(localStorage.getItem("ta-privacy-v1")==="1")document.documentElement.classList.add("privacy-on")}catch(e){}</script>
 <style>
 body{font-family:system-ui,sans-serif;margin:0;background:#14181d;color:#eceff1}
-header{background:#243b53;color:#fff;padding:12px 18px;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
-header h1{font-size:18px;margin:0} header a{color:#bcd}
-header .appver{font-size:12px;font-weight:400;color:#9fb0bd}
+header{background:#243b53;color:#fff;padding:10px 18px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.wh-left{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+header h1{font-size:18px;margin:0} header a{color:#cde0f5;text-decoration:none;font-size:13.5px}
+header a:hover{text-decoration:underline}
+header .appver{font-size:12px;font-weight:400;color:#b8c7d4}
 main{padding:14px 16px 120px;max-width:none;margin:0}
 .grid{display:grid;gap:12px}
 .tile{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:8px;cursor:pointer}
@@ -23,43 +25,55 @@ button{background:#33506e;color:#fff;border:0;border-radius:5px;padding:8px 13px
 button.secondary{background:#39424e}
 button:disabled{opacity:.45}
 select{background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:6px}
-#viewctl{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:end;margin:4px 0 10px}
-#viewctl label{font-size:12px;color:#9fb0bd}
+.wall-topbar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px;margin:4px 0 10px}
+#viewctl{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:end;margin:0}
+#viewctl label{font-size:12px;color:#b8c7d4}
 #viewctl select,#viewctl input{display:block;margin-top:3px;background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:6px;color-scheme:dark}
 #viewctl button{margin:0}
+.wall-hints{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#1d242d;border:1px solid #354150;border-radius:7px;padding:6px 10px;font-size:12px;color:#dce6ef}
+.wall-hints .wh-chip{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.wall-hints kbd{background:#2d3846;border:1px solid #4d5d70;border-radius:4px;padding:1px 5px;font-family:inherit;font-size:11.5px;font-weight:600;color:#fff}
+.wall-hints .wh-sep{color:#5d6e82}
 .ghead{grid-column:1/-1;background:#20262e;border:1px solid #39424e;border-radius:6px;padding:7px 12px;font-weight:600;font-size:14px}
 #zoom{display:none}
-#zoomwrap{display:flex;gap:16px;flex-wrap:wrap;height:calc(100vh - 185px);min-height:430px}
-#zoomvid{flex:2;min-width:320px;height:100%;min-height:0;display:flex;flex-direction:column;background:#000;border-radius:8px;overflow:hidden}
+#zoomwrap{display:flex;gap:0;flex-wrap:nowrap;height:calc(100vh - 140px);min-height:430px;align-items:stretch}
+#zoomvid{flex:1 1 0;min-width:320px;height:100%;min-height:0;display:flex;flex-direction:column;background:#000;border-radius:8px;overflow:hidden}
 #zvwrap{flex:1;min-height:0;position:relative}
 #zvwrap video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 #zbar{flex:none;display:flex;gap:10px;align-items:center;background:#20262e;padding:8px 10px}
 #zbar input[type=range]{flex:1;height:24px}
 #zbar button{padding:5px 10px}
-#zoominfo{flex:1;min-width:320px;height:100%;display:flex;flex-direction:column;gap:8px;min-height:0}
-#studentcard{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:10px 14px;flex:none}
+#zoominfo{flex:0 0 460px;width:460px;min-width:260px;height:100%;display:flex;flex-direction:column;gap:0;min-height:0}
+#studentcard{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:10px 14px;flex:0 0 auto;min-height:60px;overflow-y:auto;box-sizing:border-box}
 #studentcard input.fin2{background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:6px;width:64px}
 #studentcard input.fin2.diff{background:#f7ecd2;color:#1c1c1a}
-.panel{background:#1e242c;border:1px solid #39424e;border-radius:8px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.panel-head{flex:none;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;border-bottom:1px solid #39424e}
+.panel{background:#1e242c;border:1px solid #39424e;border-radius:8px;display:flex;flex-direction:column;min-height:0;overflow:hidden;box-sizing:border-box}
+.panel[data-state="collapsed"] .panel-body{display:none}
+.panel-head{flex:none;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;border-bottom:1px solid #39424e;cursor:pointer}
 .panel-head h3{margin:0;font-size:15px}
 .pbtn{background:#39424e;padding:2px 9px;font-size:13px;margin-left:5px}
-.panel-body{overflow-y:auto;padding:8px 12px 10px;min-height:0;position:relative}
-@media (max-width:900px){#zoomwrap{height:auto}#zvwrap{min-height:280px}.panel-body{max-height:45vh}}
+.panel-body{overflow-y:auto;padding:8px 12px 10px;min-height:0;position:relative;flex:1}
+.w-vsplit{flex:0 0 12px;width:12px;cursor:col-resize;position:relative;user-select:none;touch-action:none;align-self:stretch}
+.w-vsplit::after{content:"";position:absolute;top:4px;bottom:4px;left:5px;width:2px;border-radius:2px;background:#2d3642;transition:background .12s}
+.w-vsplit:hover::after,.w-vsplit.dragging::after{background:#9fc3e8}
+.w-hsplit{flex:0 0 10px;height:10px;cursor:row-resize;position:relative;user-select:none;touch-action:none}
+.w-hsplit::after{content:"";position:absolute;left:12px;right:12px;top:4px;height:2px;border-radius:2px;background:#2d3642;transition:background .12s}
+.w-hsplit:hover::after,.w-hsplit.dragging::after{background:#9fc3e8}
+@media (max-width:900px){#zoomwrap{height:auto;flex-direction:column;gap:12px}#zoominfo{flex:none;width:100%}#zvwrap{min-height:280px}.panel-body{max-height:45vh}.w-vsplit,.w-hsplit{display:none}}
 .chunk{padding:6px 8px;border-radius:5px;cursor:pointer;font-size:13.5px;line-height:1.45}
 .chunk:hover{background:#2a323c}.chunk.active{background:#33506e}
 .chunk .t{color:#9fc3e8;font-size:12px;margin-right:6px}
 #novideo{aspect-ratio:16/9;background:#0c0f12;border-radius:5px;display:flex;align-items:center;justify-content:center;color:#9fb0bd;font-size:13px;text-align:center;padding:10px}
 .tile.sel{outline:2px solid #9fc3e8;outline-offset:-2px}
-#wallwrap{display:flex;gap:12px;align-items:flex-start}
+#wallwrap{display:flex;gap:0;align-items:flex-start}
 #wallwrap .grid{flex:1;min-width:0}
-#hoverpanel{flex:0 0 340px;width:340px;position:sticky;top:12px;height:calc(100vh - 140px);max-height:calc(100vh - 140px);display:flex;flex-direction:column;gap:8px;min-height:0}
-#hoverpanel .hpanel{flex:1 1 0;background:#1e242c;border:1px solid #39424e;border-radius:8px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#hoverpanel{flex:0 0 380px;width:380px;position:sticky;top:12px;height:calc(100vh - 140px);max-height:calc(100vh - 140px);display:flex;flex-direction:column;gap:0;min-height:0}
+#hoverpanel .hpanel{flex:1 1 0;background:#1e242c;border:1px solid #39424e;border-radius:8px;display:flex;flex-direction:column;min-height:0;overflow:hidden;box-sizing:border-box}
 #hoverpanel .panel-body{flex:1}
 #hoverpanel .panel-head{cursor:pointer}
 #hoverpanel .hpanel.collapsed{flex:0 0 auto}
 #hoverpanel .hpanel.collapsed .panel-body{display:none}
-#hpcard{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:10px 14px;flex:none}
+#hpcard{background:#1e242c;border:1px solid #39424e;border-radius:8px;padding:10px 14px;flex:0 0 auto;min-height:60px;overflow-y:auto;box-sizing:border-box}
 #znovideo{aspect-ratio:16/9;background:#0c0f12;border-radius:5px;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;color:#9fb0bd;font-size:13px;text-align:center;padding:10px}
 #selbar{background:#243b53;color:#fff;border-radius:8px;padding:9px 14px;margin:0 0 10px}
 #selbar button{margin-left:10px}
@@ -71,9 +85,8 @@ html.privacy-on .priv *{color:transparent!important;background:transparent!impor
 html.privacy-on input.priv{pointer-events:none}
 html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!important}
 </style></head><body>
-<header><h1>Video Wall</h1><span class="appver">Teacher Audit · @@APP_VERSION@@</span><a href="/">← back to audit</a>
-<button id="privbtn" aria-pressed="false">Hide names &amp; grades</button>
-<span class="mut">A screenful of students at a time. All showing videos scrub together; tiles are muted — hover a tile to hear it, zoom into one to listen and mark times. To scrub with the mouse: hold the <strong>right</strong> mouse button on a video and drag left/right — every showing video moves together and the hovered one keeps the sound (one tile width of travel = the whole take). The right-click menu is off on the wall for this.</span></header>
+<header><div class="wh-left"><h1>Video Wall</h1><span class="appver">Teacher Audit · @@APP_VERSION@@</span><a href="/">← Back to audit</a></div>
+<button id="privbtn" aria-pressed="false">Hide names &amp; grades</button></header>
 <main>
 <p id="werr" class="err"></p>
 <div id="zoom">
@@ -89,19 +102,23 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
         <button id="zfull" title="fullscreen — the position bar stays">⛶</button>
       </div>
     </div>
+    <div class="w-vsplit" id="zoomsplit" role="separator" aria-orientation="vertical" title="Drag to resize video vs. inspector · double-click to reset"></div>
     <div id="zoominfo">
       <div id="studentcard"></div>
-      <section class="panel" data-panel="marks" data-state="normal">
-        <div class="panel-head"><h3>Time marks</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
+      <div class="w-hsplit" data-zsplit="0" role="separator" aria-orientation="horizontal" title="Drag to resize · double-click to reset"></div>
+      <section class="panel" data-panel="marks" data-state="collapsed">
+        <div class="panel-head"><h3 id="zmarks-title">Time marks</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▸</button></span></div>
         <div class="panel-body">
           <p style="margin-top:0"><button id="markbtn">⏱ Mark this time</button> <input id="marknote" placeholder="note (optional)" style="background:#39424e;color:#fff;border:1px solid #55606c;border-radius:5px;padding:6px;width:42%"> <span class="mut">or press M</span></p>
           <div id="zmarks"></div>
         </div>
       </section>
+      <div class="w-hsplit" data-zsplit="1" role="separator" aria-orientation="horizontal" title="Drag to resize · double-click to reset"></div>
       <section class="panel" data-panel="critique" data-state="normal">
         <div class="panel-head"><h3>Critique</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
         <div class="panel-body"><p id="zcritique" style="font-size:13.5px;line-height:1.5;margin-top:0;white-space:pre-line"></p></div>
       </section>
+      <div class="w-hsplit" data-zsplit="2" role="separator" aria-orientation="horizontal" title="Drag to resize · double-click to reset"></div>
       <section class="panel" data-panel="transcript" data-state="normal">
         <div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-expand title="expand / restore this panel">⤢</button><button class="pbtn" data-collapse title="collapse / expand this panel">▾</button></span></div>
         <div class="panel-body" id="transcriptbody"><div id="ztrans"></div></div>
@@ -111,6 +128,7 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
 </div>
 <div id="wall">
   <div id="selbar" style="display:none"></div>
+  <div class="wall-topbar">
   <div id="viewctl">
   <label>Course <select id="fcourse"><option value="">All courses</option></select></label>
   <label>Homework <select id="fhw"><option value="">All homework</option></select></label>
@@ -125,18 +143,29 @@ html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!im
   <button class="secondary" id="freset">Reset view</button>
   <span class="mut" id="fcount"></span>
   </div>
-  <p class="mut" style="margin-top:0">Select, sort, filter and group the takes below — the same view applies in the submissions table, and the choice is kept in this browser. “Graded” means a grade is present: the signed grade, or a final grade you entered. Sorting by Examined lists the not-yet-examined first (ascending).</p>
-  <p><label>Zoom <input type="range" id="tilesize" min="220" max="680" step="20" value="340" style="vertical-align:middle;width:200px"></label> <span class="mut" id="zoomlabel"></span>
+  <div class="wall-hints" aria-label="Controls">
+    <span class="wh-chip"><kbd>Hover</kbd> hear audio</span><span class="wh-sep">·</span>
+    <span class="wh-chip"><kbd>Right-drag</kbd> scrub all</span><span class="wh-sep">·</span>
+    <span class="wh-chip"><kbd>Click</kbd> zoom</span><span class="wh-sep">·</span>
+    <span class="wh-chip"><kbd>Space</kbd> play/pause</span><span class="wh-sep">·</span>
+    <span class="wh-chip"><kbd>←/→</kbd> frame</span>
+  </div>
+  </div>
+  <p style="margin:6px 0 8px"><label>Zoom <input type="range" id="tilesize" min="220" max="680" step="20" value="340" style="vertical-align:middle;width:200px"></label> <span class="mut" id="zoomlabel"></span>
   <button class="secondary" id="prevp">← Prev</button> <span id="pageinfo"></span> <button class="secondary" id="nextp">Next →</button>
   <span class="mut" id="wallcount"></span>
   <button class="secondary" id="exportmarks">Export marks (.txt)</button> <span class="mut" id="markcount"></span>
   <button class="secondary" id="attbtn" style="display:none">All attempts</button> <span class="mut" id="attstatus"></span></p>
   <div id="wallwrap">
   <div class="grid" id="grid"></div>
+  <div class="w-vsplit" id="wallsplit" role="separator" aria-orientation="vertical" title="Drag to resize right panel · double-click to reset"></div>
   <aside id="hoverpanel" aria-label="Selected take details">
     <div id="hpcard"></div>
-    <section class="hpanel" data-hpanel="marks"><div class="panel-head"><h3>Time marks</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hpmarks"></div></div></section>
+    <div class="w-hsplit" data-hsplit="0" role="separator" aria-orientation="horizontal" title="Drag to resize · double-click to reset"></div>
+    <section class="hpanel" data-hpanel="marks"><div class="panel-head"><h3 id="hpmarks-title">Time marks</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▸</button></span></div><div class="panel-body"><div id="hpmarks"></div></div></section>
+    <div class="w-hsplit" data-hsplit="1" role="separator" aria-orientation="horizontal" title="Drag to resize · double-click to reset"></div>
     <section class="hpanel" data-hpanel="critique"><div class="panel-head"><h3>Critique</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><p id="hpcritique" style="font-size:13.5px;line-height:1.5;margin-top:0;white-space:pre-line"></p></div></section>
+    <div class="w-hsplit" data-hsplit="2" role="separator" aria-orientation="horizontal" title="Drag to resize · double-click to reset"></div>
     <section class="hpanel" data-hpanel="transcript"><div class="panel-head"><h3>Transcript</h3><span><button class="pbtn" data-hcollapse title="collapse / expand this section">▾</button></span></div><div class="panel-body"><div id="hptrans"></div></div></section>
   </aside>
   </div>
@@ -701,6 +730,12 @@ function renderHoverPanel(){
     (d.final_score!=null? ' · <strong>final '+esc(d.final_score)+" / 10</strong>":"")+"</span></p>"+
     (d.youtube? '<p style="margin:2px 0"><a href="'+esc(d.youtube)+'" target="_blank" rel="noopener" style="color:#9fc3e8">Open on YouTube ↗</a></p>':"");
   const marks=(MARKS[d.id]&&MARKS[d.id].marks)||[];
+  if($("hpmarks-title")) $("hpmarks-title").textContent=marks.length? "Time marks ("+marks.length+")" : "Time marks";
+  if(hpMarksManualId!==d.id){
+    if(marks.length>0) HPCOLLAPSED.delete("marks");
+    else HPCOLLAPSED.add("marks");
+    applyHoverCollapsed();
+  }
   $("hpmarks").innerHTML= marks.length
     ? marks.map(m=>'<div class="chunk"><span class="t">'+fmt(m.t)+'</span>'+esc(m.note||"")+"</div>").join("")
     : '<p class="mut" style="margin:0">No time marks.</p>';
@@ -751,22 +786,71 @@ function syncHoverSelection(){
 // the sections still expanded share the freed height. The
 // student card is not a section and never collapses. State is
 // wall-local (ta-wall-hover-v1) and restored on load.
+const WLAYOUTKEY="ta-wall-layout-v1";
+const WLAYOUT_DEF=()=>({
+  wallPanelW: Math.round(Math.max(340, Math.min(460, window.innerWidth*0.22))),
+  hpCardH: null,
+  hpWeights: {marks:0.6, critique:1, transcript:1},
+  zoomPanelW: Math.round(Math.max(360, Math.min(620, window.innerWidth*0.34))),
+  zCardH: null,
+  zWeights: {marks:0.6, critique:1, transcript:1},
+});
+let WLAYOUT=WLAYOUT_DEF();
+try{
+  const wl=JSON.parse(localStorage.getItem(WLAYOUTKEY)||"null");
+  if(wl && typeof wl==="object"){
+    if(+wl.wallPanelW>0) WLAYOUT.wallPanelW=+wl.wallPanelW;
+    if(+wl.hpCardH>0) WLAYOUT.hpCardH=+wl.hpCardH;
+    if(wl.hpWeights && typeof wl.hpWeights==="object") WLAYOUT.hpWeights={...WLAYOUT.hpWeights,...wl.hpWeights};
+    if(+wl.zoomPanelW>0) WLAYOUT.zoomPanelW=+wl.zoomPanelW;
+    if(+wl.zCardH>0) WLAYOUT.zCardH=+wl.zCardH;
+    if(wl.zWeights && typeof wl.zWeights==="object") WLAYOUT.zWeights={...WLAYOUT.zWeights,...wl.zWeights};
+  }
+}catch(e){}
+function saveWallLayout(){ try{ localStorage.setItem(WLAYOUTKEY,JSON.stringify(WLAYOUT)); }catch(e){} }
 const HPKEY="ta-wall-hover-v1";
-let HPCOLLAPSED=new Set();
-try{ const hv=JSON.parse(localStorage.getItem(HPKEY)||"[]");
-  if(Array.isArray(hv)) HPCOLLAPSED=new Set(hv); }catch(e){}
-function applyHoverCollapsed(){
+let HPCOLLAPSED=new Set(["marks"]);
+let hpMarksManualId=null;
+try{ const hv=JSON.parse(localStorage.getItem(HPKEY)||"null");
+  if(Array.isArray(hv)) HPCOLLAPSED=new Set(hv.filter(x=>x!=="marks").concat(["marks"])); }catch(e){}
+function applyHoverLayout(){
+  const hp=$("hoverpanel"); if(!hp) return;
+  if(window.innerWidth>900){
+    const wrap=$("wallwrap");
+    const maxW=wrap&&wrap.clientWidth? Math.max(300, Math.round(wrap.clientWidth*0.55)) : 700;
+    const w=Math.round(Math.max(260, Math.min(maxW, WLAYOUT.wallPanelW)));
+    hp.style.flex="0 0 "+w+"px"; hp.style.width=w+"px";
+  } else {
+    hp.style.flex=""; hp.style.width="";
+  }
+  const card=$("hpcard");
+  if(card){
+    if(window.innerWidth>900 && WLAYOUT.hpCardH){
+      card.style.height=Math.round(WLAYOUT.hpCardH)+"px";
+      card.style.flex="0 0 auto";
+    } else {
+      card.style.height=""; card.style.flex="0 0 auto";
+    }
+  }
   document.querySelectorAll("#hoverpanel .hpanel").forEach(p=>{
-    const off=HPCOLLAPSED.has(p.dataset.hpanel);
+    const name=p.dataset.hpanel;
+    const off=HPCOLLAPSED.has(name);
     p.classList.toggle("collapsed", off);
+    if(off){ p.style.flex="0 0 auto"; }
+    else {
+      const wt=Math.max(0.15, Number(WLAYOUT.hpWeights[name])||1);
+      p.style.flex=wt+" 1 0";
+    }
     const b=p.querySelector("[data-hcollapse]");
     if(b) b.textContent= off? "▸":"▾";
   });
 }
+function applyHoverCollapsed(){ applyHoverLayout(); }
 function toggleHoverSection(name){
+  if(name==="marks") hpMarksManualId=HOVER.id;
   if(HPCOLLAPSED.has(name)) HPCOLLAPSED.delete(name);
   else HPCOLLAPSED.add(name);
-  try{ localStorage.setItem(HPKEY,JSON.stringify([...HPCOLLAPSED])); }catch(e){}
+  try{ localStorage.setItem(HPKEY,JSON.stringify([...HPCOLLAPSED].filter(x=>x!=="marks"))); }catch(e){}
   applyHoverCollapsed();
 }
 document.querySelectorAll("#hoverpanel .hpanel").forEach(p=>{
@@ -778,7 +862,7 @@ document.querySelectorAll("#hoverpanel .hpanel").forEach(p=>{
   const btn=p.querySelector("[data-hcollapse]");
   if(btn) btn.addEventListener("click", ()=>toggleHoverSection(p.dataset.hpanel));
 });
-applyHoverCollapsed();
+applyHoverLayout();
 function narrowedUnit(){
   // Exactly one student and one homework in the current view
   // (test examples excluded) — the attempts toggle's condition.
@@ -1823,6 +1907,13 @@ function openZoom(id, opts){
     (s.transcript||[]).map((c,i)=>'<div class="chunk" data-i="'+i+'" data-t="'+c.t+'"><span class="t">'+fmt(c.t)+'</span>'+transcriptHtml(c.text)+"</div>").join("");
   document.querySelectorAll("#ztrans .chunk").forEach(ch=>ch.onclick=()=>{
     $("zv").currentTime=parseFloat(ch.dataset.t); $("zv").play(); });
+  const zms=(MARKS[s.id]&&MARKS[s.id].marks)||[];
+  const mp=document.querySelector('#zoominfo .panel[data-panel="marks"]');
+  if(mp){
+    mp.dataset.state=zms.length>0? "normal":"collapsed";
+    const mb=mp.querySelector("[data-collapse]");
+    if(mb) mb.textContent=mp.dataset.state==="collapsed"? "▸":"▾";
+  }
   renderMarks();
   requestAnimationFrame(layoutPanels);
 }
@@ -1865,46 +1956,52 @@ async function switchStudent(dir){
   openZoom(nxt.id,{frac:frac(zv),playing:!zv.paused});
 }
 function layoutPanels(){
-  // Each zoom panel (marks / critique / transcript) gets the space
-  // its content needs, up to an equal third of the column; a panel
-  // whose content is short takes less, a panel the teacher expanded
-  // (⤢) takes a double share, and a collapsed panel takes only its
-  // title bar. The titles never scroll: only each panel's body does.
+  // Each zoom panel (marks / critique / transcript) shares the
+  // vertical space below #studentcard by its adjustable weight
+  // (default 50/50 between critique and transcript when time
+  // marks is collapsed). Collapsed panels take only their title
+  // bar; #studentcard uses its dragged height or natural height.
+  const col=$("zoominfo");
+  const card=$("studentcard");
   if(!zoomId || window.innerWidth<=900) {
-    document.querySelectorAll(".panel").forEach(p=>{ p.style.height=""; });
+    if(col){ col.style.flex=""; col.style.width=""; }
+    if(card){ card.style.height=""; }
+    document.querySelectorAll(".panel").forEach(p=>{ p.style.height=""; p.style.flex=""; });
     return;
   }
-  const col=$("zoominfo"); if(!col) return;
-  const panels=[...document.querySelectorAll(".panel")];
-  const avail=col.clientHeight-$("studentcard").offsetHeight-24;
-  if(avail<=0) return;
-  const items=panels.map(p=>{
-    const head=p.querySelector(".panel-head"), body=p.querySelector(".panel-body");
-    const st=p.dataset.state||"normal";
-    const need=st==="collapsed"? head.offsetHeight
-      : head.offsetHeight+body.scrollHeight+2;
-    return {p,head,need,st,w:st==="expanded"?2:1,
-            min:head.offsetHeight+(st==="collapsed"?0:44)};
-  });
-  let heights=items.map(it=>it.need);
-  const total=heights.reduce((a,b)=>a+b,0);
-  if(total>avail){
-    heights=items.map(it=>it.min);
-    let left=avail-heights.reduce((a,b)=>a+b,0);
-    const open=items.map((it,i)=>i).filter(i=>items[i].st!=="collapsed");
-    while(left>0.5 && open.length){
-      const wsum=open.reduce((a,i)=>a+items[i].w,0);
-      let progressed=false;
-      for(const i of [...open]){
-        const share=left*items[i].w/wsum;
-        const give=Math.min(share, items[i].need-heights[i]);
-        if(give>0){ heights[i]+=give; left-=give; progressed=true; }
-        if(heights[i]>=items[i].need-0.5) open.splice(open.indexOf(i),1);
-      }
-      if(!progressed) break;
+  if(!col) return;
+  const zw=$("zoomwrap");
+  const maxW=zw&&zw.clientWidth? Math.max(320, Math.round(zw.clientWidth*0.65)) : 800;
+  const cw=Math.round(Math.max(260, Math.min(maxW, WLAYOUT.zoomPanelW)));
+  col.style.flex="0 0 "+cw+"px"; col.style.width=cw+"px";
+  if(card){
+    if(WLAYOUT.zCardH){
+      const maxCard=Math.max(90, Math.round(col.clientHeight*0.45));
+      card.style.height=Math.round(Math.max(60, Math.min(maxCard, WLAYOUT.zCardH)))+"px";
+    } else {
+      card.style.height="";
     }
   }
-  items.forEach((it,i)=>{ it.p.style.height=heights[i]+"px"; it.p.style.flex="none"; });
+  const panels=[...document.querySelectorAll("#zoominfo .panel")];
+  const splitH=[...col.querySelectorAll(".w-hsplit")].reduce((a,s)=>a+s.offsetHeight,0);
+  const avail=col.clientHeight-(card?card.offsetHeight:0)-splitH;
+  if(avail<=0) return;
+  const items=panels.map(p=>{
+    const head=p.querySelector(".panel-head");
+    const st=p.dataset.state||"normal";
+    const name=p.dataset.panel;
+    const baseW=Math.max(0.15, Number(WLAYOUT.zWeights[name])||1);
+    const w=st==="expanded"? baseW*2 : baseW;
+    return {p,head,st,name,w,min:head.offsetHeight+(st==="collapsed"?0:44)};
+  });
+  const heights=items.map(it=>it.st==="collapsed"? it.head.offsetHeight : it.min);
+  const open=items.map((it,i)=>i).filter(i=>items[i].st!=="collapsed");
+  const left=Math.max(0, avail-heights.reduce((a,b)=>a+b,0));
+  if(open.length){
+    const wsum=open.reduce((a,i)=>a+items[i].w,0)||1;
+    open.forEach(i=>{ heights[i]+=left*items[i].w/wsum; });
+  }
+  items.forEach((it,i)=>{ it.p.style.height=Math.round(heights[i])+"px"; it.p.style.flex="none"; });
 }
 let ZFPS=30, zFpsDone=false, lastAct=-1;
 function measureFps(){
@@ -1931,6 +2028,7 @@ function measureFps(){
 function renderMarks(){
   const box=$("zmarks"); if(!box||!zoomId) return;
   const ms=(MARKS[zoomId]||{}).marks||[];
+  if($("zmarks-title")) $("zmarks-title").textContent=ms.length? "Time marks ("+ms.length+")" : "Time marks";
   box.innerHTML= ms.length? ms.map(m=>'<div class="chunk"><span class="t" data-seek="'+m.t+'" title="jump to this time">'+fmt(m.t)+'</span><span data-note="'+m.t+'" title="click to edit the note" style="cursor:text">'+esc(m.note||"")+'</span><span class="mut" data-edit="'+m.t+'" title="edit note" style="cursor:pointer"> ✎</span> <a href="#" data-del="'+m.t+'" style="color:#ff9d9d;float:right">✕</a></div>').join("") : '<p class="mut">No marks yet for this student.</p>';
   box.querySelectorAll("[data-seek]").forEach(el=>el.onclick=()=>{ $("zv").currentTime=parseFloat(el.dataset.seek); });
   const editNote=async el=>{
@@ -1961,7 +2059,17 @@ async function addMark(){
   const zv=$("zv");
   const r=await fetch("/api/marks",{method:"POST",headers:{"content-type":"application/json"},
     body:JSON.stringify({id:zoomId,name:s.name,email:s.email||"",t:zv.currentTime,duration_s:zv.duration||s.duration_s||0,note:$("marknote")?$("marknote").value:""})});
-  if(r.ok){ MARKS=await r.json(); if($("marknote")) $("marknote").value=""; renderMarks(); updateMarkCount(); }
+  if(r.ok){
+    MARKS=await r.json();
+    if($("marknote")) $("marknote").value="";
+    const mp=document.querySelector('#zoominfo .panel[data-panel="marks"]');
+    if(mp && mp.dataset.state==="collapsed"){
+      mp.dataset.state="normal";
+      const mb=mp.querySelector("[data-collapse]");
+      if(mb) mb.textContent="▾";
+    }
+    renderMarks(); updateMarkCount();
+  }
 }
 function updateMarkCount(){
   const n=Object.values(MARKS).reduce((a,g)=>a+((g.marks||[]).length),0);
@@ -1992,15 +2100,155 @@ $("zv").addEventListener("click",()=>{ const zv=$("zv"); if(zv.paused){ claimAud
 $("zseek").addEventListener("input",e=>{ ZSEEK.push(e.target.value/1000); });
 $("zmute").onclick=()=>{ const zv=$("zv"); zv.muted=!zv.muted; if(!zv.muted) claimAudio(zv); syncZBar(); };
 $("zfull").onclick=()=>{ const el=$("zoomvid"); if(el.requestFullscreen) el.requestFullscreen(); };
-document.querySelectorAll(".panel").forEach(p=>{
-  p.querySelector("[data-collapse]").onclick=()=>{
+document.querySelectorAll("#zoominfo .panel").forEach(p=>{
+  const toggleCol=()=>{
     p.dataset.state=p.dataset.state==="collapsed"? "normal":"collapsed";
     p.querySelector("[data-collapse]").textContent=p.dataset.state==="collapsed"? "▸":"▾";
-    layoutPanels(); };
+    layoutPanels();
+  };
+  p.querySelector(".panel-head").addEventListener("click",e=>{
+    if(e.target.closest("button")) return;
+    toggleCol();
+  });
+  p.querySelector("[data-collapse]").onclick=toggleCol;
   p.querySelector("[data-expand]").onclick=()=>{
     p.dataset.state=p.dataset.state==="expanded"? "normal":"expanded";
     layoutPanels(); };
 });
+function initWallResizers(){
+  const bindVSplit=(el, getStartW, onDrag, onDone, onReset)=>{
+    if(!el) return;
+    el.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+      el.classList.add("dragging");
+      el.setPointerCapture(e.pointerId);
+      const startX=e.clientX, startW=getStartW();
+      const onMove=ev=>{ onDrag(startW-(ev.clientX-startX)); };
+      const onUp=()=>{
+        el.classList.remove("dragging");
+        el.removeEventListener("pointermove",onMove);
+        el.removeEventListener("pointerup",onUp);
+        el.removeEventListener("pointercancel",onUp);
+        onDone();
+      };
+      el.addEventListener("pointermove",onMove);
+      el.addEventListener("pointerup",onUp);
+      el.addEventListener("pointercancel",onUp);
+    });
+    el.addEventListener("dblclick",onReset);
+  };
+  let wallRefitT=null;
+  bindVSplit(
+    $("wallsplit"),
+    ()=>$("hoverpanel").getBoundingClientRect().width,
+    w=>{
+      WLAYOUT.wallPanelW=w;
+      applyHoverLayout();
+      clearTimeout(wallRefitT);
+      wallRefitT=setTimeout(()=>{ if(typeof refit==="function") refit(); }, 120);
+    },
+    ()=>{ saveWallLayout(); if(typeof refit==="function") refit(); },
+    ()=>{ WLAYOUT.wallPanelW=WLAYOUT_DEF().wallPanelW; applyHoverLayout(); saveWallLayout(); if(typeof refit==="function") refit(); }
+  );
+  bindVSplit(
+    $("zoomsplit"),
+    ()=>$("zoominfo").getBoundingClientRect().width,
+    w=>{ WLAYOUT.zoomPanelW=w; layoutPanels(); },
+    ()=>{ saveWallLayout(); },
+    ()=>{ WLAYOUT.zoomPanelW=WLAYOUT_DEF().zoomPanelW; layoutPanels(); saveWallLayout(); }
+  );
+  const bindHSplit=(containerSel, splitAttr, cardEl, panelSel, isCollapsed, getName, getCardH, setCardH, getWeights, applyFn, resetFn)=>{
+    const cont=document.querySelector(containerSel); if(!cont) return;
+    cont.querySelectorAll("["+splitAttr+"]").forEach(sp=>{
+      const idx=parseInt(sp.getAttribute(splitAttr),10);
+      sp.addEventListener("pointerdown",e=>{
+        e.preventDefault();
+        sp.classList.add("dragging");
+        sp.setPointerCapture(e.pointerId);
+        const startY=e.clientY;
+        const panels=[...cont.querySelectorAll(panelSel)];
+        if(idx===0){
+          const startH=cardEl.getBoundingClientRect().height;
+          const maxH=Math.max(90, Math.round(cont.clientHeight*0.45));
+          const onMove=ev=>{
+            const nh=Math.round(Math.max(60, Math.min(maxH, startH+(ev.clientY-startY))));
+            setCardH(nh); applyFn();
+          };
+          const onUp=()=>{
+            sp.classList.remove("dragging");
+            sp.removeEventListener("pointermove",onMove);
+            sp.removeEventListener("pointerup",onUp);
+            sp.removeEventListener("pointercancel",onUp);
+            saveWallLayout();
+          };
+          sp.addEventListener("pointermove",onMove);
+          sp.addEventListener("pointerup",onUp);
+          sp.addEventListener("pointercancel",onUp);
+          return;
+        }
+        // Find nearest expanded panel above (<= idx-1) and below (>= idx).
+        let upIdx=-1, dnIdx=-1;
+        for(let i=idx-1;i>=0;i--) if(!isCollapsed(panels[i])){ upIdx=i; break; }
+        for(let i=idx;i<panels.length;i++) if(!isCollapsed(panels[i])){ dnIdx=i; break; }
+        if(upIdx<0 || dnIdx<0){
+          sp.classList.remove("dragging");
+          return;
+        }
+        const openPanels=panels.filter(p=>!isCollapsed(p));
+        const startHs=new Map(openPanels.map(p=>[p, p.getBoundingClientRect().height]));
+        const upP=panels[upIdx], dnP=panels[dnIdx];
+        const upStart=startHs.get(upP), dnStart=startHs.get(dnP);
+        const minP=76;
+        const totalOpenH=[...startHs.values()].reduce((a,b)=>a+b,0)||1;
+        const onMove=ev=>{
+          const dy=ev.clientY-startY;
+          const pair=upStart+dnStart;
+          const h1=Math.max(minP, Math.min(pair-minP, upStart+dy));
+          const h2=pair-h1;
+          const wts=getWeights();
+          openPanels.forEach(p=>{
+            const h= p===upP? h1 : p===dnP? h2 : startHs.get(p);
+            wts[getName(p)]=Math.max(0.15, (h/totalOpenH)*openPanels.length);
+          });
+          applyFn();
+        };
+        const onUp=()=>{
+          sp.classList.remove("dragging");
+          sp.removeEventListener("pointermove",onMove);
+          sp.removeEventListener("pointerup",onUp);
+          sp.removeEventListener("pointercancel",onUp);
+          saveWallLayout();
+        };
+        sp.addEventListener("pointermove",onMove);
+        sp.addEventListener("pointerup",onUp);
+        sp.addEventListener("pointercancel",onUp);
+      });
+      sp.addEventListener("dblclick",()=>{ resetFn(); applyFn(); saveWallLayout(); });
+    });
+  };
+  bindHSplit(
+    "#hoverpanel","data-hsplit",$("hpcard"),".hpanel",
+    p=>p.classList.contains("collapsed"),
+    p=>p.dataset.hpanel,
+    ()=>WLAYOUT.hpCardH,
+    h=>{ WLAYOUT.hpCardH=h; },
+    ()=>WLAYOUT.hpWeights,
+    applyHoverLayout,
+    ()=>{ WLAYOUT.hpCardH=null; WLAYOUT.hpWeights={marks:0.6,critique:1,transcript:1}; }
+  );
+  bindHSplit(
+    "#zoominfo","data-zsplit",$("studentcard"),".panel",
+    p=>p.dataset.state==="collapsed",
+    p=>p.dataset.panel,
+    ()=>WLAYOUT.zCardH,
+    h=>{ WLAYOUT.zCardH=h; },
+    ()=>WLAYOUT.zWeights,
+    layoutPanels,
+    ()=>{ WLAYOUT.zCardH=null; WLAYOUT.zWeights={marks:0.6,critique:1,transcript:1}; }
+  );
+  window.addEventListener("resize",()=>{ applyHoverLayout(); layoutPanels(); });
+}
+initWallResizers();
 $("backbtn").onclick=()=>{
   // With a zoom history entry on the stack, the button goes
   // through history.back() (v61), so the button and the

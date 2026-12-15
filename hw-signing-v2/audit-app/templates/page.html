@@ -5,8 +5,9 @@
 <script>try{if(localStorage.getItem("ta-privacy-v1")==="1")document.documentElement.classList.add("privacy-on")}catch(e){}</script>
 <style>
 body{font-family:system-ui,sans-serif;margin:0;background:#f6f6f4;color:#1c1c1a}
-header{background:#243b53;color:#fff;padding:14px 20px}
-header h1{font-size:19px;margin:0} header p{margin:4px 0 0;font-size:13px;opacity:.85}
+header{background:#243b53;color:#fff;padding:10px 0}
+.header-inner{width:96%;max-width:1760px;margin:0 auto;padding:0 20px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;line-height:1.25}
 header .appver{font-size:12px;font-weight:400;opacity:.75}
 main{width:96%;max-width:1760px;margin:0 auto;padding:16px 20px 60px;box-sizing:border-box}
 section{background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px 18px;margin:14px 0}
@@ -18,7 +19,14 @@ a.btn{display:inline-flex;align-items:center;gap:5px;background:#243b53;color:#f
 a.btn:hover{background:#1b2e42}
 a.btn.wallcta{background:#1d5b4c}
 a.btn.wallcta:hover{background:#16473b}
-.audit-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:18px;align-items:start;margin-top:12px}
+.audit-layout{display:grid;grid-template-columns:var(--sidebar-w,260px) 10px minmax(0,1fr);gap:0 4px;align-items:start;margin-top:12px}
+.vsplitter{align-self:stretch;cursor:col-resize;position:relative;user-select:none;touch-action:none}
+.vsplitter::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;border-radius:2px;background:transparent;transition:background .12s}
+.vsplitter:hover::after,.vsplitter.dragging::after{background:#243b53}
+#substbl th{position:relative;overflow:hidden;text-overflow:ellipsis}
+.col-resizer{position:absolute;top:0;right:0;bottom:0;width:7px;cursor:col-resize;user-select:none;touch-action:none}
+.col-resizer::after{content:"";position:absolute;top:5px;bottom:5px;right:2px;width:2px;border-radius:1px;background:transparent;transition:background .12s}
+.col-resizer:hover::after,.col-resizer.dragging::after{background:#243b53}
 .filter-panel{position:sticky;top:12px;background:#f8f8f5;border:1px solid #e2e2dc;border-radius:7px;padding:12px 13px}
 .filter-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .filter-panel-head h3{margin:0;font-size:12.5px;text-transform:uppercase;letter-spacing:.03em;color:#243b53}
@@ -51,7 +59,8 @@ input[type=text],input[type=password],input[type=number],input[type=date],select
 #viewctl #fcount{display:block;font-size:12px;color:#555;margin-top:2px}
 @media (max-width:1200px){
   .audit-layout{grid-template-columns:1fr}
-  .filter-panel{position:static}
+  .vsplitter{display:none}
+  .filter-panel{position:static;margin-bottom:12px}
   #viewctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px 12px;align-items:end}
   #viewctl .filter-pair{display:contents}
   #viewctl #freset{width:auto}
@@ -91,16 +100,15 @@ th{white-space:nowrap;font-size:12px}
 #spinner{display:none;color:#243b53;font-weight:600}
 #activitylog{background:#14181d;color:#d7e0d7;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.55;height:360px;overflow-y:auto;padding:8px 10px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}
 #activitylog .k-download{color:#9ecbff}#activitylog .k-check{color:#ffd98a}#activitylog .k-video{color:#c3a6ff}#activitylog .k-auto{color:#8fd0a0}
-#privbtn{background:#e8e8e4;color:#1c1c1a;border:1px solid #bbb;margin:8px 0 0}
+#privbtn{background:#e8e8e4;color:#1c1c1a;border:1px solid #bbb;margin:0;padding:6px 12px;font-size:13px}
 #privbtn[aria-pressed="true"]{background:#f7ecd2;border-color:#8f2d2d;color:#8f2d2d;font-weight:600}
 html.privacy-on .priv{color:transparent!important;background:#8b939b!important;border-radius:3px;user-select:none!important;-webkit-user-select:none!important;text-shadow:none!important}
 html.privacy-on .priv *{color:transparent!important;background:transparent!important;text-shadow:none!important}
 html.privacy-on input.priv{pointer-events:none}
 html.privacy-on input.priv::placeholder{color:transparent!important;opacity:0!important}
 </style></head><body>
-<header><h1>Teacher Audit — Best Take <span class="appver">· @@APP_VERSION@@</span></h1>
-<p>Runs on this computer only (127.0.0.1). Canvas is read-only here; grades go back as a Gradebook CSV you upload.</p>
-<button id="privbtn" aria-pressed="false">Hide names &amp; grades</button></header>
+<header><div class="header-inner"><h1>Teacher Audit — Best Take <span class="appver">· @@APP_VERSION@@</span></h1>
+<button id="privbtn" aria-pressed="false">Hide names &amp; grades</button></div></header>
 <main>
 <p id="spinner">Working…</p>
 <div id="badgepop" hidden role="dialog" aria-live="polite"><strong id="badgepop-title"></strong><p id="badgepop-what"></p><p id="badgepop-fix"></p><button class="secondary" id="badgepop-close">Close</button></div>
@@ -201,6 +209,7 @@ document.addEventListener("click",async e=>{
 <span class="mut" id="fcount"></span>
 </div>
 </aside>
+<div class="vsplitter" id="dashsplit" role="separator" aria-orientation="vertical" title="Drag to resize filter sidebar · double-click to reset"></div>
 <div class="audit-main">
 <div id="selbar2"><span class="mut" id="selcount">No students ticked</span> <button class="secondary" id="selview" disabled>View selected on wall</button> <button class="secondary" id="selclear" disabled>Clear ticks</button> <span class="mut">Tick students to open on the wall, or click a name to zoom directly.</span></div>
 <p class="mut" id="subshint"></p>
@@ -1140,6 +1149,107 @@ function restoreSnapshots(){
   if(sb){ SUBS=sb; renderSubs();
     $("subshint").textContent="Showing the submissions list as it was when you last saw this page — refreshing…"; }
 }
+function initDashboardResizers(){
+  const LKEY="ta-dash-layout-v1";
+  const layout=document.querySelector(".audit-layout");
+  const split=$("dashsplit");
+  const tbl=$("substbl");
+  const cols=tbl? [...tbl.querySelectorAll("colgroup col")] : [];
+  const defaultSidebar=()=>window.innerWidth>=1600? 260 : 230;
+  const defaultCols=["32px","","175px","205px","210px","165px","76px"];
+  const minPx=[32,140,120,145,100,125,64];
+  let saved={};
+  try{ saved=JSON.parse(localStorage.getItem(LKEY)||"{}")||{}; }catch(e){}
+  const persist=()=>{ try{ localStorage.setItem(LKEY,JSON.stringify(saved)); }catch(e){} };
+  const setSidebar=w=>{
+    if(!layout) return;
+    const maxW=Math.max(260, Math.min(520, Math.round(layout.clientWidth*0.45)));
+    const cw=Math.round(Math.max(190, Math.min(maxW, w)));
+    layout.style.setProperty("--sidebar-w", cw+"px");
+    return cw;
+  };
+  if(saved.sidebarW) setSidebar(saved.sidebarW);
+  else setSidebar(defaultSidebar());
+  if(split && layout){
+    split.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+      split.classList.add("dragging");
+      split.setPointerCapture(e.pointerId);
+      const startX=e.clientX;
+      const startW=layout.querySelector(".filter-panel").getBoundingClientRect().width;
+      const onMove=ev=>{
+        const cw=setSidebar(startW+(ev.clientX-startX));
+        saved.sidebarW=cw;
+      };
+      const onUp=()=>{
+        split.classList.remove("dragging");
+        split.removeEventListener("pointermove",onMove);
+        split.removeEventListener("pointerup",onUp);
+        split.removeEventListener("pointercancel",onUp);
+        persist();
+      };
+      split.addEventListener("pointermove",onMove);
+      split.addEventListener("pointerup",onUp);
+      split.addEventListener("pointercancel",onUp);
+    });
+    split.addEventListener("dblclick",()=>{
+      delete saved.sidebarW;
+      setSidebar(defaultSidebar());
+      persist();
+    });
+  }
+  const applyColPcts=pcts=>{
+    if(!pcts || pcts.length!==cols.length) return;
+    cols[0].style.width="32px";
+    for(let i=1;i<cols.length;i++) cols[i].style.width=pcts[i].toFixed(3)+"%";
+  };
+  const resetCols=()=>{
+    delete saved.colPcts;
+    cols.forEach((c,i)=>{ c.style.width=defaultCols[i]; });
+    persist();
+  };
+  if(Array.isArray(saved.colPcts) && saved.colPcts.length===cols.length) applyColPcts(saved.colPcts);
+  if(tbl && cols.length===7){
+    const ths=[...tbl.querySelectorAll("thead th")];
+    for(let i=1;i<ths.length-1;i++){
+      const handle=document.createElement("span");
+      handle.className="col-resizer";
+      handle.title="Drag to resize column · double-click to reset";
+      ths[i].appendChild(handle);
+      handle.addEventListener("pointerdown",e=>{
+        e.preventDefault(); e.stopPropagation();
+        handle.classList.add("dragging");
+        handle.setPointerCapture(e.pointerId);
+        const startX=e.clientX;
+        const widths=ths.map(th=>th.getBoundingClientRect().width);
+        const totalFlex=widths.slice(1).reduce((a,b)=>a+b,0)||1;
+        const onMove=ev=>{
+          const dx=ev.clientX-startX;
+          const pair=widths[i]+widths[i+1];
+          const w1=Math.max(minPx[i], Math.min(pair-minPx[i+1], widths[i]+dx));
+          const w2=pair-w1;
+          const next=widths.slice();
+          next[i]=w1; next[i+1]=w2;
+          const pcts=next.map((w,idx)=> idx===0? 0 : (w/totalFlex)*100);
+          applyColPcts(pcts);
+          saved.colPcts=pcts;
+        };
+        const onUp=()=>{
+          handle.classList.remove("dragging");
+          handle.removeEventListener("pointermove",onMove);
+          handle.removeEventListener("pointerup",onUp);
+          handle.removeEventListener("pointercancel",onUp);
+          persist();
+        };
+        handle.addEventListener("pointermove",onMove);
+        handle.addEventListener("pointerup",onUp);
+        handle.addEventListener("pointercancel",onUp);
+      });
+      handle.addEventListener("dblclick",e=>{ e.stopPropagation(); resetCols(); });
+    }
+  }
+}
+initDashboardResizers();
 bindViewS();
 $("privbtn").onclick=()=>{ PRIV=!PRIV;
   try{ localStorage.setItem(PRIVKEY,PRIV?"1":"0"); }catch(e){}

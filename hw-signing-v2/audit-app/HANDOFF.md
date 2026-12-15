@@ -27,6 +27,12 @@
   - Consolidated the submissions table from 12 columns to 7 (`[✓]`, `Student`,
     `Submission`, `Checks`, `Warnings`, `Grade`, `Examined`) with aligned label-value
     badges and signed/final grade pairing.
+  - Compacted the dashboard and wall headers onto a single row, added draggable
+    sidebar/column resizers on the dashboard, replaced verbose wall instructions with
+    high-contrast quick-hint chips beside the filters, and added draggable vertical
+    and horizontal splitters in both the wall and zoom views (with Time marks
+    auto-minimized unless existing marks are present and Critique/Transcript
+    defaulting 50/50).
 
 ## Verification commands
 
