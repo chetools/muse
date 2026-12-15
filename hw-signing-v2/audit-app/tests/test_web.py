@@ -473,9 +473,9 @@ def main():
                b"fexam", b"fgraded", b"fsort", b"fdir", b"fgroup",
                b"freset", b"fcount"))
           and b"function arrangeS" in dash_v29
-          and b"<th>Submitted</th>" in dash_v29,
+          and b"<th>Submission</th>" in dash_v29,
           "dashboard carries the v29 select/sort/filter/group "
-          "controls and a Submitted column")
+          "controls and a Submission column")
     chk = subs[0]["check"]
     check(chk["internally_consistent"] and chk["grade_receipt_ok"]
           and "receipt_ok" not in chk
@@ -492,11 +492,12 @@ def main():
           "check result records the v2 grade receipt and signed "
           "grades (v62: no youtube_id_ok, no grades_match)")
     status, main_page2 = call("GET", "/", raw=True)
-    check(b"<th>Grade signature</th>" in main_page2
-          and b"function integCells" in main_page2,
-          "dashboard carries the grade signature in its own "
-          "Grade signature column (v64; Signature in v63, the "
-          "v22 badge in the single Integrity cell before it)")
+    check(b"<th>Checks</th>" in main_page2
+          and b"function integCells" in main_page2
+          and b"function renderChecksCell" in main_page2
+          and b">Signature<" in main_page2,
+          "dashboard renders the grade signature in the consolidated "
+          "Checks column")
     check("listen" not in chk and "youtube" in chk
           and chk["youtube"]["available"] is False
           and chk["youtube"]["passed"] is None,
@@ -1535,10 +1536,10 @@ def main():
     status, main_page = call("GET", "/", raw=True)
     check(b"display only" in main_page
           and b"acoustic cross-check" in main_page
-          and b"<th>YouTube match</th>" in main_page,
+          and b"<th>Checks</th>" in main_page
+          and b">YouTube<" in main_page,
           "dashboard renders the YouTube cross-check result in "
-          "the row (v64: the YouTube match column; v70: the "
-          "similarity number is display only, built by "
+          "the consolidated Checks column (display only, built by "
           "integCells)")
     (data_dir / "videos" / "111.mp4").unlink()
 
@@ -4222,21 +4223,16 @@ def main():
               f"v76: {_path63} header shows the app version")
     status, dash63 = call("GET", "/", raw=True)
     check(all(b"<th>" + h + b"</th>" in dash63 for h in
-              (b"Package integrity", b"Grade signature",
-               b"YouTube match", b"Warnings"))
+              (b"Student", b"Submission", b"Checks", b"Warnings",
+               b"Examined"))
           and b"<th>Integrity</th>" not in dash63
-          and b"<th>Package</th>" not in dash63
-          and b"<th>Signature</th>" not in dash63
-          and b"<th>YouTube</th>" not in dash63
           and b"<th>Flags</th>" not in dash63
           and b'<th title="auto-saves \xc2\xb7 amber = differs '
-              b'from signed grade">Final grade</th>' in dash63
+              b'from signed grade">Grade</th>' in dash63
           and b"thsub" not in dash63.split(b"</style>")[0],
-          "v64: the submissions table has Package integrity, "
-          "Grade signature, YouTube match and Warnings "
-          "columns (no old short headers, no Integrity "
-          "column), and the Final grade header carries the "
-          "explanation as a title tooltip, not a sub-label")
+          "submissions table has consolidated 7-column headers "
+          "(Student, Submission, Checks, Warnings, Grade, Examined) "
+          "and the Grade header carries the tooltip")
     check(b"fingerprints + critique OK" not in dash63
           and b"YouTube: acoustic check not available" not in dash63
           and b"YouTube acoustic check unavailable" not in dash63
@@ -4249,15 +4245,14 @@ def main():
           and b"max-width:1760px" in web.PACKAGES_PAGE.encode(),
           "v63: dashboard, Cleanup and Packages widen to "
           "96% / 1760px")
-    check(b'colspan="12"' in dash63 and b'colspan="11"' in dash63,
-          "v64: group rows span all 12 columns and the "
-          "attempt-note rows span 11 beside their empty cell")
+    check(b'colspan="7"' in dash63 and b'colspan="6"' in dash63,
+          "group rows span all 7 columns and attempt-note rows "
+          "span 6 beside their empty cell")
     check(b"<colgroup>" in dash63
           and b"#substbl{table-layout:fixed}" in dash63
-          and dash63.count(b"<col ") + dash63.count(b"<col>") == 12,
-          "v64: the submissions table carries a 12-column "
-          "colgroup with fixed layout, so the check columns "
-          "stay compact and the Student column takes the slack")
+          and dash63.count(b"<col ") + dash63.count(b"<col>") == 7,
+          "submissions table carries a 7-column colgroup with "
+          "fixed layout beside the filter sidebar")
     _gi = dash63.find(b"one composite score out of 10")
     check(_gi != -1
           and dash63.rfind(b"<details", 0, _gi) != -1

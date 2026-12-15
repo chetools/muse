@@ -4938,6 +4938,8 @@ def setup_step3(cfg, body):
     return setup_status(cfg)
 
 DASHBOARD_PRIMARY_ACTIONS = [
+    {"id": "openwall", "label": "Open video wall",
+     "help": "Watch, scrub, and grade submissions on the video wall."},
     {"id": "checkcanvas", "label": "Check Canvas",
      "help": "Download new or changed submissions from Canvas."},
     {"id": "checkall", "label": "Run integrity checks",
@@ -4946,11 +4948,12 @@ DASHBOARD_PRIMARY_ACTIONS = [
      "help": "Export the coded sections for grading."},
 ]
 
-DASHBOARD_ADVANCED_ACTIONS = ["redownload", "filters", "redownload_estimate"]
+DASHBOARD_ADVANCED_ACTIONS = ["redownload", "redownload_estimate"]
 
 def dashboard_actions():
-    """The dashboard offers exactly three primary actions; every
-    other control lives in the collapsible Advanced drawer."""
+    """Primary dashboard actions stay visible in the top bar (with
+    table filters in the sidebar); Redownload lives in the
+    collapsible Advanced drawer."""
     return {"primary": [dict(a) for a in DASHBOARD_PRIMARY_ACTIONS],
             "advanced": list(DASHBOARD_ADVANCED_ACTIONS)}
 

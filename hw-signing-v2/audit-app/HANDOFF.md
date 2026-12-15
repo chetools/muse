@@ -18,6 +18,15 @@
   - Added subprocess regression test `tests/test_web_main_entry.py` covering
     `python web.py --help` and live startup polling `GET /api/status` with a temporary
     `TEACHER_AUDIT_CONFIG`.
+- **Desktop 1920×1080 dashboard layout (Updated):**
+  - Promoted **Open video wall →** (`#openwall`) to the primary action bar beside
+    `Check Canvas`, `Run integrity checks`, and `Export coded grading sections`.
+  - Moved table filters (`#viewctl`) out of `#advanceddrawer` into a sticky 260 px
+    left sidebar (collapsing to single-column below 1200 px) and kept only
+    **Redownload submissions** inside the full-width collapsible `#advanceddrawer`.
+  - Consolidated the submissions table from 12 columns to 7 (`[✓]`, `Student`,
+    `Submission`, `Checks`, `Warnings`, `Grade`, `Examined`) with aligned label-value
+    badges and signed/final grade pairing.
 
 ## Verification commands
 

@@ -30,20 +30,23 @@ def call(path):
 
 
 class Helpers(unittest.TestCase):
-    def test_dashboard_exactly_three_primary_actions(self):
+    def test_dashboard_primary_actions_and_advanced_redownload(self):
         d = web.dashboard_actions()
         self.assertEqual([a["id"] for a in d["primary"]],
-                         ["checkcanvas", "checkall", "exportcoded"])
+                         ["openwall", "checkcanvas", "checkall", "exportcoded"])
         self.assertIn("redownload", d["advanced"])
+        self.assertNotIn("filters", d["advanced"])
 
-    def test_page_dashboard_three_actions_then_advanced_drawer(self):
+    def test_page_dashboard_actions_sidebar_and_advanced_drawer(self):
         page = web.PAGE
         adv = page.index('id="advanceddrawer"')
-        for bid in ("checkcanvas", "checkall", "exportcoded"):
+        adv_end = page.index("</details>", page.index('id="rdprogress"'))
+        for bid in ("openwall", "checkcanvas", "checkall", "exportcoded"):
             self.assertLess(page.index(f'id="{bid}"'), adv, bid)
-        drawer = page[adv:page.index('id="selbar2"')]
+        drawer = page[adv:adv_end]
         self.assertIn('id="rddo"', drawer)
-        self.assertIn('id="viewctl"', drawer)
+        self.assertNotIn('id="viewctl"', drawer)
+        self.assertGreater(page.index('id="viewctl"'), adv_end)
         self.assertIn("badgepop", page)
         self.assertIn("/api/badge-help?key=", page)
 
@@ -125,7 +128,7 @@ class Endpoints(unittest.TestCase):
     def test_dashboard_actions_endpoint(self):
         status, body = call("/api/dashboard-actions")
         self.assertEqual(status, 200)
-        self.assertEqual(len(body["primary"]), 3)
+        self.assertEqual(len(body["primary"]), 4)
 
 
 if __name__ == "__main__":
