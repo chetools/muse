@@ -12,3 +12,6 @@ data/raw/
 
 # Rust build artifacts
 twin-cstr/solver/target/
+
+# Local browser profiles / session data
+**/browser-profile/
