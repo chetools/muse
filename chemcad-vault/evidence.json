@@ -1,0 +1,34 @@
+{
+ "task_slug": "chemcad-vault-extractor",
+ "turn": "31",
+ "mode": "stage_and_test",
+ "status": "NEEDS_REVIEW",
+ "branch": "feat/chemcad-vault-extractor",
+ "commit": "185477f",
+ "base_commit": "a10ffee",
+ "at": "2026-12-13 18:14:12 EST",
+ "suites": [
+  {
+   "suite": "test_vault.py",
+   "exit_code": 0,
+   "passed": "5/5"
+  },
+  {
+   "suite": "test_extract.py",
+   "exit_code": 0,
+   "passed": "3/3"
+  }
+ ],
+ "completed": [
+  "Brief snapshot verified (brief_verified=true, sha 0a97ebd6...); claim run-1b7feb4c47304ff499831a122046c5d2",
+  "Authored and committed chemcad-vault/vault/host_extract_batch.py (head 185477f, py_compile OK): ready-to-run Session-1 host extractor for any list of ChemCAD component IDs using ppdb_schema.json + ccdb_schema.json, ADODB Microsoft.ACE.OLEDB.12.0 (MAINDATA/LIBRARY via GUID_TRANSLATION, BIPs from CCDB.mdb), ICompPPData.GetDataInInternalUnit live parity source, oracle tolerances pure 0.5% / K 1.0%, explicit cap max_wall_secs default 170, plaintext JSON ONLY to an explicit --out scratch path outside git (refused inside git)",
+  "Local suites pass 8/8 (test_vault.py 5/5, test_extract.py 3/3) with PATH including ~/.local/bin, TMPDIR=~/workspace/.tmp-hooks",
+  "ZERO decrypted property files in git (extractor code only)"
+ ],
+ "remaining": [
+  "ccdb_schema.json NOT produced: Session-1 schema probe could not run - SSH to nvidia4060 failed on 4 consecutive attempts (ssh rc 255, 'Connection closed by UNKNOWN port 65535' via Tailscale proxy, 2026-12-13 18:12-18:14 EST) although the same route worked earlier today (turn 29). Probe script staged locally at /tmp/ccdb_schema_probe_t31.py (win32com ADODB ACE OLEDB 12.0, OpenSchema tables/columns + COUNT(*) only, zero property values, CCDB.mdb + Databases/ppdb.mdb). The ChemCAD-Vault-T31 scheduled task was never created (SSH failed before creation), so no host cleanup is outstanding. Next turn: re-run that ONE probe when host SSH recovers and write chemcad-vault/vault/ccdb_schema.json",
+  "Then execute host_extract_batch.py + seal batch-0001.json.zst.age + upload to shards/ in <180s as planned"
+ ],
+ "checkpoint_reason": "Host SSH outage (4 consecutive rc 255 proxy connection closures) blocks the single Session-1 probe; all locally completable spec items done and committed. Checkpointed as NEEDS_REVIEW per skill soft-checkpoint rule.",
+ "decrypted_property_files_in_git": 0
+}

@@ -1,0 +1,1670 @@
+{
+ "source": "hydrated 10-component .ppdb (Standard Jet DB) from Session-1 ChemCAD-Vault-T26 pass, nvidia4060",
+ "component_ids": [
+  1,
+  2,
+  3,
+  4,
+  46,
+  47,
+  48,
+  49,
+  62,
+  98
+ ],
+ "session": 1,
+ "loadsim_rc": 0,
+ "save_rc": 0,
+ "ppdb_bytes": 1118208,
+ "working_driver": "ADODB.Connection Provider=Microsoft.ACE.OLEDB.12.0",
+ "drivers_probed": {
+  "pyodbc": "absent (No module named 'pyodbc')",
+  "Microsoft.Jet.OLEDB.4.0": "provider cannot be found / not installed",
+  "Microsoft.ACE.OLEDB.12.0": "WORKING",
+  "Microsoft.ACE.OLEDB.16.0": "not reached (12.0 succeeded first)"
+ },
+ "enumeration": "table names, column names + ADODB field types, and row counts ONLY; zero numeric property values",
+ "table_count": 32,
+ "tables": [
+  {
+   "name": "ATOMS",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "ATOMIC_NUMBER",
+     "adodb_type": 2
+    },
+    {
+     "name": "ATOM_COUNT",
+     "adodb_type": 5
+    }
+   ],
+   "row_count": 16
+  },
+  {
+   "name": "BIP_LABELS",
+   "columns": [
+    {
+     "name": "THERMO_METHOD",
+     "adodb_type": 3
+    },
+    {
+     "name": "METHOD_NAME",
+     "adodb_type": 202
+    },
+    {
+     "name": "DAT_Filename",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_1_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_2_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_3_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_4_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_5_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_6_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_7_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_8_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_9_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_10_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_11_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_12_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_13_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_14_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_15_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_16_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_17_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_18_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_19_LABEL",
+     "adodb_type": 202
+    },
+    {
+     "name": "FIELD_20_LABEL",
+     "adodb_type": 202
+    }
+   ],
+   "row_count": 17
+  },
+  {
+   "name": "BIPS",
+   "columns": [
+    {
+     "name": "GUID_COMPONENT1",
+     "adodb_type": 72
+    },
+    {
+     "name": "GUID_COMPONENT2",
+     "adodb_type": 72
+    },
+    {
+     "name": "BIPSET_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "THERMO_METHOD",
+     "adodb_type": 3
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "adodb_type": 7
+    },
+    {
+     "name": "FIELD_1",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_2",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_3",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_4",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_5",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_6",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_7",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_8",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_9",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_10",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_11",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_12",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_13",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_14",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_15",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_16",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_17",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_18",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_19",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_20",
+     "adodb_type": 5
+    },
+    {
+     "name": "REFERENCE_NOTES",
+     "adodb_type": 203
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "CONFIG",
+   "columns": [
+    {
+     "name": "CFG_SETTING",
+     "adodb_type": 202
+    },
+    {
+     "name": "CFG_VALUE",
+     "adodb_type": 3
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "EBIPS",
+   "columns": [
+    {
+     "name": "GUID_COMPONENT",
+     "adodb_type": 72
+    },
+    {
+     "name": "EBIPSET_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "PROPERTY",
+     "adodb_type": 2
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "adodb_type": 7
+    },
+    {
+     "name": "FIELD_1",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_2",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_3",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_4",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_5",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_6",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_7",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_8",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_9",
+     "adodb_type": 5
+    },
+    {
+     "name": "FIELD_10",
+     "adodb_type": 5
+    },
+    {
+     "name": "PRIORITY",
+     "adodb_type": 2
+    },
+    {
+     "name": "REFERENCE_NOTES",
+     "adodb_type": 203
+    }
+   ],
+   "row_count": 2
+  },
+  {
+   "name": "ELEMENT_LOOKUP",
+   "columns": [
+    {
+     "name": "FORMULA_ORDER",
+     "adodb_type": 3
+    },
+    {
+     "name": "ATOMIC_NUMBER",
+     "adodb_type": 3
+    },
+    {
+     "name": "ATOMIC_SYMBOL",
+     "adodb_type": 202
+    },
+    {
+     "name": "ATOMIC_WEIGHT",
+     "adodb_type": 5
+    }
+   ],
+   "row_count": 120
+  },
+  {
+   "name": "EMAP",
+   "columns": [
+    {
+     "name": "COMPONENT_GUID1",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMPONENT_GUID2",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE1",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE2",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE3",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE4",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE5",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE6",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE7",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE8",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELE9",
+     "adodb_type": 72
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "EQUATIONS",
+   "columns": [
+    {
+     "name": "EQN_INDEX",
+     "adodb_type": 2
+    },
+    {
+     "name": "NOTES",
+     "adodb_type": 203
+    },
+    {
+     "name": "EQUATION_GUID",
+     "adodb_type": 72
+    }
+   ],
+   "row_count": 14
+  },
+  {
+   "name": "ERBANK",
+   "columns": [
+    {
+     "name": "RXN_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "RXN_A",
+     "adodb_type": 4
+    },
+    {
+     "name": "RXN_B",
+     "adodb_type": 4
+    },
+    {
+     "name": "RXN_C",
+     "adodb_type": 4
+    },
+    {
+     "name": "RXN_D",
+     "adodb_type": 4
+    },
+    {
+     "name": "RXN_E",
+     "adodb_type": 4
+    },
+    {
+     "name": "RXN_BASIS",
+     "adodb_type": 2
+    },
+    {
+     "name": "COMP1_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP1_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP2_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP2_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP3_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP3_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP4_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP4_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP5_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP5_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP6_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP6_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP7_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP7_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP8_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP8_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP9_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP9_STOIC",
+     "adodb_type": 4
+    },
+    {
+     "name": "COMP10_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMP10_STOIC",
+     "adodb_type": 4
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "GROUP_DATA",
+   "columns": [
+    {
+     "name": "GROUP_ID",
+     "adodb_type": 72
+    },
+    {
+     "name": "GROUP_NAME",
+     "adodb_type": 202
+    },
+    {
+     "name": "GROUP_FORMULA",
+     "adodb_type": 202
+    },
+    {
+     "name": "MAIN_GROUP",
+     "adodb_type": 72
+    },
+    {
+     "name": "UNIFAC_ID",
+     "adodb_type": 202
+    },
+    {
+     "name": "MOL_WT",
+     "adodb_type": 4
+    },
+    {
+     "name": "SURFACE_PARAM",
+     "adodb_type": 4
+    },
+    {
+     "name": "VOLUME_PARAM",
+     "adodb_type": 4
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "GROUP_DATA_TYPE",
+   "columns": [
+    {
+     "name": "TYPE_ID",
+     "adodb_type": 3
+    },
+    {
+     "name": "TYPE_NAME",
+     "adodb_type": 202
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "GROUP_TYPE",
+   "columns": [
+    {
+     "name": "TYPE_ID",
+     "adodb_type": 3
+    },
+    {
+     "name": "GROUP_TYPE",
+     "adodb_type": 202
+    }
+   ],
+   "row_count": 2
+  },
+  {
+   "name": "GUID_TRANSLATION",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "OLD_CHEMCAD_ID",
+     "adodb_type": 3
+    }
+   ],
+   "row_count": 10
+  },
+  {
+   "name": "LIBRARY",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "PROPERTY",
+     "adodb_type": 3
+    },
+    {
+     "name": "EQUATION",
+     "adodb_type": 2
+    },
+    {
+     "name": "MIN_TEMP",
+     "adodb_type": 5
+    },
+    {
+     "name": "MAX_TEMP",
+     "adodb_type": 5
+    },
+    {
+     "name": "MIN_VALUE",
+     "adodb_type": 5
+    },
+    {
+     "name": "MAX_VALUE",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_A",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_B",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_C",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_D",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_E",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_F",
+     "adodb_type": 5
+    },
+    {
+     "name": "REFERENCE_NOTES",
+     "adodb_type": 202
+    },
+    {
+     "name": "REGRESSION_SET",
+     "adodb_type": 72
+    },
+    {
+     "name": "PARAMETER_G",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_H",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_I",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_J",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_K",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_L",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_M",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_N",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_O",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_P",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_Q",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_R",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_S",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_T",
+     "adodb_type": 5
+    }
+   ],
+   "row_count": 172
+  },
+  {
+   "name": "MAIN_GROUP",
+   "columns": [
+    {
+     "name": "MAIN_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "MAIN_NAME",
+     "adodb_type": 202
+    },
+    {
+     "name": "GHMELING_ID",
+     "adodb_type": 3
+    },
+    {
+     "name": "CHEMCAD_ID",
+     "adodb_type": 3
+    },
+    {
+     "name": "GROUP_TYPE",
+     "adodb_type": 3
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "MAIN_GROUP_BIP",
+   "columns": [
+    {
+     "name": "MAIN_GROUP_I",
+     "adodb_type": 72
+    },
+    {
+     "name": "MAIN_GROUP_J",
+     "adodb_type": 72
+    },
+    {
+     "name": "A_IJ",
+     "adodb_type": 4
+    },
+    {
+     "name": "B_IJ",
+     "adodb_type": 4
+    },
+    {
+     "name": "C_IJ",
+     "adodb_type": 4
+    },
+    {
+     "name": "A_JI",
+     "adodb_type": 4
+    },
+    {
+     "name": "B_JI",
+     "adodb_type": 4
+    },
+    {
+     "name": "C_JI",
+     "adodb_type": 4
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "MAINDATA",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "COMPONENT_NAME",
+     "adodb_type": 202
+    },
+    {
+     "name": "CAS_NUMBER",
+     "adodb_type": 202
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "adodb_type": 7
+    },
+    {
+     "name": "FORMULA",
+     "adodb_type": 202
+    },
+    {
+     "name": "CRITICAL_TEMP",
+     "adodb_type": 5
+    },
+    {
+     "name": "CRITICAL_PRES",
+     "adodb_type": 5
+    },
+    {
+     "name": "CRITICAL_VOL",
+     "adodb_type": 5
+    },
+    {
+     "name": "MOLECULAR_WT",
+     "adodb_type": 5
+    },
+    {
+     "name": "MELTING_PT",
+     "adodb_type": 5
+    },
+    {
+     "name": "NORMAL_BOILING_POINT",
+     "adodb_type": 5
+    },
+    {
+     "name": "IDEAL_GAS_HEAT_FORMATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "SOLID_HEAT_FORMATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "IDEAL_GAS_GIBBS_FORMATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "SOLID_GIBBS_FORMATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "ACCENTRIC_FACTOR",
+     "adodb_type": 5
+    },
+    {
+     "name": "MODIFIED_ACCENTRIC_FACTOR",
+     "adodb_type": 5
+    },
+    {
+     "name": "SOLUBILITY_PARAMETER",
+     "adodb_type": 5
+    },
+    {
+     "name": "DIPOLE_MOMENT",
+     "adodb_type": 5
+    },
+    {
+     "name": "MEAN_AVG_BOILING_POINT",
+     "adodb_type": 5
+    },
+    {
+     "name": "HEAT_OF_VAPORIZATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "HEAT_OF_FUSION",
+     "adodb_type": 5
+    },
+    {
+     "name": "API_NET_HEATING_VALUE",
+     "adodb_type": 5
+    },
+    {
+     "name": "API_GROSS_HEATING_VALUE",
+     "adodb_type": 5
+    },
+    {
+     "name": "LIQUID_VOLUME_CONSTANT",
+     "adodb_type": 5
+    },
+    {
+     "name": "MOLECULAR_DIAMETER",
+     "adodb_type": 5
+    },
+    {
+     "name": "UNIQUAC_AREA_PARAMETER",
+     "adodb_type": 5
+    },
+    {
+     "name": "UNIQUAC_VOLUME_PARAMETER",
+     "adodb_type": 5
+    },
+    {
+     "name": "WILSON_MOLAR_VOLUME",
+     "adodb_type": 5
+    },
+    {
+     "name": "WILSON_C_FACTOR",
+     "adodb_type": 5
+    },
+    {
+     "name": "STIEHL_POLAR_FACTOR",
+     "adodb_type": 5
+    },
+    {
+     "name": "RACKETT_CONSTANT",
+     "adodb_type": 5
+    },
+    {
+     "name": "POLAR_PARAMETER",
+     "adodb_type": 5
+    },
+    {
+     "name": "EPS_K",
+     "adodb_type": 5
+    },
+    {
+     "name": "WATSON_FACTOR",
+     "adodb_type": 5
+    },
+    {
+     "name": "API_GRAVITY",
+     "adodb_type": 5
+    },
+    {
+     "name": "MSRK_M",
+     "adodb_type": 5
+    },
+    {
+     "name": "MSRK_N",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_B",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_C",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_E",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_NL",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_KL",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_HL",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_NB",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_KB",
+     "adodb_type": 5
+    },
+    {
+     "name": "ESD_HB",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_B",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_C",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_E",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_NL",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_KL",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_HL",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_NB",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_KB",
+     "adodb_type": 5
+    },
+    {
+     "name": "SAFT_HB",
+     "adodb_type": 5
+    },
+    {
+     "name": "SPECIFIC_GRAVITY_AT_60F",
+     "adodb_type": 5
+    },
+    {
+     "name": "ELECTROLYTE_STATE",
+     "adodb_type": 3
+    },
+    {
+     "name": "ELECTROLYTE_TYPE",
+     "adodb_type": 3
+    },
+    {
+     "name": "ELECTROLYTE_CHARGE",
+     "adodb_type": 5
+    },
+    {
+     "name": "ELE_STD_HEAT_FORMATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "ELE_STD_GIBBS_FORMATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "ELE_STD_ENTROPY",
+     "adodb_type": 5
+    },
+    {
+     "name": "ELE_STD_HEATCAP",
+     "adodb_type": 5
+    },
+    {
+     "name": "VIS_100",
+     "adodb_type": 5
+    },
+    {
+     "name": "VIS_210",
+     "adodb_type": 5
+    },
+    {
+     "name": "VC_LK",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_NOTE",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_EEAQ",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_EETER",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_ODP",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_GWP",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_SFP",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_ARP",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_HTA",
+     "adodb_type": 5
+    },
+    {
+     "name": "WAR_HTW",
+     "adodb_type": 5
+    },
+    {
+     "name": "CLASS1",
+     "adodb_type": 17
+    },
+    {
+     "name": "CLASS2",
+     "adodb_type": 17
+    },
+    {
+     "name": "CLASS3",
+     "adodb_type": 17
+    },
+    {
+     "name": "CLASS4",
+     "adodb_type": 17
+    },
+    {
+     "name": "COMMENT",
+     "adodb_type": 203
+    },
+    {
+     "name": "IDG_ENTROPY_OF_FORMATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "ELE_SOLID",
+     "adodb_type": 11
+    },
+    {
+     "name": "ELE_SOLID_TMIN",
+     "adodb_type": 5
+    },
+    {
+     "name": "ELE_SOLID_TMAX",
+     "adodb_type": 5
+    },
+    {
+     "name": "RADIUS_OF_GYRATION",
+     "adodb_type": 5
+    },
+    {
+     "name": "VTPR_C",
+     "adodb_type": 5
+    },
+    {
+     "name": "MC_ALPHA_C1",
+     "adodb_type": 5
+    },
+    {
+     "name": "MC_ALPHA_C2",
+     "adodb_type": 5
+    },
+    {
+     "name": "MC_ALPHA_C3",
+     "adodb_type": 5
+    },
+    {
+     "name": "TWU_ALPHA_L",
+     "adodb_type": 5
+    },
+    {
+     "name": "TWU_ALPHA_M",
+     "adodb_type": 5
+    },
+    {
+     "name": "TWU_ALPHA_N",
+     "adodb_type": 5
+    },
+    {
+     "name": "TSAI_CHEN_N",
+     "adodb_type": 5
+    },
+    {
+     "name": "TSAI_CHEN_K3",
+     "adodb_type": 5
+    }
+   ],
+   "row_count": 10
+  },
+  {
+   "name": "MERGE",
+   "columns": [
+    {
+     "name": "OLD_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "NEW_GUID",
+     "adodb_type": 72
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "MNRTL_ELECTROLYTES",
+   "columns": [
+    {
+     "name": "GUID_M",
+     "adodb_type": 72
+    },
+    {
+     "name": "GUID_C",
+     "adodb_type": 72
+    },
+    {
+     "name": "GUID_A",
+     "adodb_type": 72
+    },
+    {
+     "name": "ELEC_METHOD",
+     "adodb_type": 2
+    },
+    {
+     "name": "T_MCA_A",
+     "adodb_type": 4
+    },
+    {
+     "name": "T_MCA_B",
+     "adodb_type": 4
+    },
+    {
+     "name": "T_MCA_C",
+     "adodb_type": 4
+    },
+    {
+     "name": "T_CAM_A",
+     "adodb_type": 4
+    },
+    {
+     "name": "T_CAM_B",
+     "adodb_type": 4
+    },
+    {
+     "name": "T_CAM_C",
+     "adodb_type": 4
+    },
+    {
+     "name": "ALPHA",
+     "adodb_type": 4
+    },
+    {
+     "name": "GUID_SET",
+     "adodb_type": 72
+    },
+    {
+     "name": "PRIORITY",
+     "adodb_type": 5
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "adodb_type": 7
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "NOTES",
+   "columns": [
+    {
+     "name": "ID",
+     "adodb_type": 3
+    },
+    {
+     "name": "LinkedTable",
+     "adodb_type": 202
+    },
+    {
+     "name": "LinkedGUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "Added",
+     "adodb_type": 7
+    },
+    {
+     "name": "Notes",
+     "adodb_type": 203
+    },
+    {
+     "name": "ID_GUID",
+     "adodb_type": 72
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "OLD_COMPONENT_GROUP_DATA",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "UNIFAC_GROUP",
+     "adodb_type": 3
+    },
+    {
+     "name": "CONTRIBUTION",
+     "adodb_type": 3
+    },
+    {
+     "name": "GROUP_TYPE",
+     "adodb_type": 2
+    }
+   ],
+   "row_count": 15
+  },
+  {
+   "name": "Paste Errors",
+   "columns": [
+    {
+     "name": "PROPERTY",
+     "adodb_type": 3
+    },
+    {
+     "name": "EQUATION",
+     "adodb_type": 2
+    },
+    {
+     "name": "MIN_TEMP",
+     "adodb_type": 5
+    },
+    {
+     "name": "MAX_TEMP",
+     "adodb_type": 5
+    },
+    {
+     "name": "MIN_VALUE",
+     "adodb_type": 5
+    },
+    {
+     "name": "MAX_VALUE",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_A",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_B",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_C",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_D",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_E",
+     "adodb_type": 5
+    },
+    {
+     "name": "PARAMETER_F",
+     "adodb_type": 5
+    },
+    {
+     "name": "REFERENCE_NOTES",
+     "adodb_type": 202
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "PITZER_ELECTROLYTES",
+   "columns": [
+    {
+     "name": "GUID_1",
+     "adodb_type": 72
+    },
+    {
+     "name": "GUID_2",
+     "adodb_type": 72
+    },
+    {
+     "name": "GUID_3",
+     "adodb_type": 72
+    },
+    {
+     "name": "EQN_FORM",
+     "adodb_type": 2
+    },
+    {
+     "name": "Bo_A",
+     "adodb_type": 4
+    },
+    {
+     "name": "B0_B",
+     "adodb_type": 4
+    },
+    {
+     "name": "B0_C",
+     "adodb_type": 4
+    },
+    {
+     "name": "B1",
+     "adodb_type": 4
+    },
+    {
+     "name": "B2",
+     "adodb_type": 4
+    },
+    {
+     "name": "C",
+     "adodb_type": 4
+    },
+    {
+     "name": "MAX_M",
+     "adodb_type": 4
+    },
+    {
+     "name": "DEV",
+     "adodb_type": 4
+    },
+    {
+     "name": "TIP",
+     "adodb_type": 4
+    },
+    {
+     "name": "GUID_SET",
+     "adodb_type": 72
+    },
+    {
+     "name": "PRIORITY",
+     "adodb_type": 5
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "adodb_type": 7
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "Properties and Units",
+   "columns": [
+    {
+     "name": "ID",
+     "adodb_type": 3
+    },
+    {
+     "name": "PropertyName",
+     "adodb_type": 202
+    },
+    {
+     "name": "EngUnits",
+     "adodb_type": 202
+    },
+    {
+     "name": "Property Description",
+     "adodb_type": 202
+    }
+   ],
+   "row_count": 11
+  },
+  {
+   "name": "PROPERTY_LABEL",
+   "columns": [
+    {
+     "name": "PROPERTY_ID",
+     "adodb_type": 3
+    },
+    {
+     "name": "PROPERTY_NAME",
+     "adodb_type": 202
+    }
+   ],
+   "row_count": 21
+  },
+  {
+   "name": "REACTION_COMPS",
+   "columns": [
+    {
+     "name": "Reaction_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "Comp_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "Stoichiometry",
+     "adodb_type": 5
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "REACTIONS",
+   "columns": [
+    {
+     "name": "Reaction_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "Reaction_Splat",
+     "adodb_type": 203
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "REGRESS_DATA",
+   "columns": [
+    {
+     "name": "Set_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "Idx",
+     "adodb_type": 3
+    },
+    {
+     "name": "x",
+     "adodb_type": 5
+    },
+    {
+     "name": "xl",
+     "adodb_type": 5
+    },
+    {
+     "name": "xu",
+     "adodb_type": 5
+    },
+    {
+     "name": "xname",
+     "adodb_type": 202
+    },
+    {
+     "name": "p",
+     "adodb_type": 5
+    },
+    {
+     "name": "weight",
+     "adodb_type": 5
+    },
+    {
+     "name": "temp",
+     "adodb_type": 5
+    },
+    {
+     "name": "dvalue",
+     "adodb_type": 5
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "REGRESS_SET",
+   "columns": [
+    {
+     "name": "Set_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "Comp_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "Regress_Type",
+     "adodb_type": 3
+    },
+    {
+     "name": "Name",
+     "adodb_type": 202
+    },
+    {
+     "name": "Notes",
+     "adodb_type": 203
+    },
+    {
+     "name": "nx",
+     "adodb_type": 3
+    },
+    {
+     "name": "n_rows",
+     "adodb_type": 3
+    },
+    {
+     "name": "n_cols",
+     "adodb_type": 3
+    },
+    {
+     "name": "ny",
+     "adodb_type": 3
+    },
+    {
+     "name": "ni",
+     "adodb_type": 3
+    },
+    {
+     "name": "np",
+     "adodb_type": 3
+    },
+    {
+     "name": "maxit",
+     "adodb_type": 3
+    },
+    {
+     "name": "rel_err",
+     "adodb_type": 5
+    },
+    {
+     "name": "abs_err",
+     "adodb_type": 5
+    },
+    {
+     "name": "EQUATION_GUID",
+     "adodb_type": 72
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "SCHEMA",
+   "columns": [
+    {
+     "name": "VERSION",
+     "adodb_type": 2
+    }
+   ],
+   "row_count": 1
+  },
+  {
+   "name": "SPECIES_TRANSLATION",
+   "columns": [
+    {
+     "name": "SPECIES_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "SPECIES_ID",
+     "adodb_type": 3
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "SYNONYM",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "adodb_type": 72
+    },
+    {
+     "name": "SYNONYM",
+     "adodb_type": 202
+    }
+   ],
+   "row_count": 22
+  }
+ ]
+}
