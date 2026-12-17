@@ -401,13 +401,13 @@ pub fn extraction<G: Fn(&[f64]) -> Vec<f64>>(
     }
     let last = ns - 1;
     let rf_last = sol[idx(last, 4)] * f_tot;
-    let xr_last = vec![
+    let xr_last = [
         sol[idx(last, 0)],
         sol[idx(last, 1)],
         1.0 - sol[idx(last, 0)] - sol[idx(last, 1)],
     ];
     let ef_first = sol[idx(0, 5)] * f_tot;
-    let xe_first = vec![
+    let xe_first = [
         sol[idx(0, 2)],
         sol[idx(0, 3)],
         1.0 - sol[idx(0, 2)] - sol[idx(0, 3)],

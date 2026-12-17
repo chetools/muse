@@ -21,3 +21,4 @@ pub mod units2;
 pub mod unifac;
 pub mod units;
 pub mod round3;
+pub mod solver_error;
