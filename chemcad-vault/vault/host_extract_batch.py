@@ -2,11 +2,16 @@
 
 Runs ON nvidia4060 under Session-1 miniconda3 python (win32com). For any
 list of ChemCAD component IDs it:
-  1. Opens the hydrated sim .ppdb and the central databank CCDB.mdb via
-     ADODB (Provider=Microsoft.ACE.OLEDB.12.0), guided by the committed
+  1. Opens the hydrated sim .ppdb via ADODB
+     (Provider=Microsoft.ACE.OLEDB.12.0), guided by the committed
      schema maps ppdb_schema.json + ccdb_schema.json (same directory):
      MAINDATA pure-component rows and LIBRARY correlation rows are read
      by component GUID (GUID_TRANSLATION maps ChemCAD ID -> GUID).
+     BIPS come from the central databank (--ccdb, CCDB.mdb on the
+     legacy install) when it exists and opens; on ChemCAD NXT 8.2.1
+     there is no CCDB.mdb and the System Components .PPDB is
+     password-protected, so BIPS fall back to the sim .ppdb's own BIPS
+     table and the output records the source in "bips_source".
   2. Cross-checks pure scalars against the live COM databank plane
      ICompPPData.GetDataInInternalUnit (CHEMCAD.VBServer, copy-only
      scratch .ccsim passed as --master).
@@ -57,13 +62,20 @@ def rows(conn, sql):
     return out
 
 def guid_map(ppdb_conn):
-    """ChemCAD component ID -> GUID from GUID_TRANSLATION (per ppdb_schema)."""
-    return {int(r["COMPONENT_ID"]): str(r["THE_GUID"])
-            for r in rows(ppdb_conn, "SELECT * FROM GUID_TRANSLATION")}
+    """ChemCAD component ID -> GUID from GUID_TRANSLATION (per ppdb_schema).
 
-def extract_db(ppdb_conn, ccdb_conn, ids):
-    """MAINDATA + LIBRARY rows per component GUID; BIPs from CCDB.mdb
-    (the sim .ppdb BIPS table is empty — turn 27 finding)."""
+    The ID column is OLD_CHEMCAD_ID in the enumerated PPDB schema
+    (ppdb_schema.json, T26); COMPONENT_ID is accepted for older files.
+    """
+    out = {}
+    for r in rows(ppdb_conn, "SELECT * FROM GUID_TRANSLATION"):
+        cid = r.get("OLD_CHEMCAD_ID", r.get("COMPONENT_ID"))
+        if cid is not None:
+            out[int(cid)] = str(r["THE_GUID"])
+    return out
+
+def extract_db(ppdb_conn, ids):
+    """MAINDATA + LIBRARY rows per component GUID."""
     gmap = guid_map(ppdb_conn)
     comps = {}
     for cid in ids:
@@ -75,8 +87,32 @@ def extract_db(ppdb_conn, ccdb_conn, ids):
         lib = rows(ppdb_conn,
                    "SELECT * FROM LIBRARY WHERE THE_GUID='%s'" % guid)
         comps[str(cid)] = {"guid": guid, "maindata": main, "library": lib}
-    bips = rows(ccdb_conn, "SELECT * FROM BIPS") if ccdb_conn else []
-    return comps, bips
+    return comps
+
+def open_bip_source(ppdb_conn, ccdb_path, ppdb_path):
+    """Resolve the BIPS source; returns (rows, source_label).
+
+    Preference: the central databank named by --ccdb when the file
+    exists and opens (CCDB.mdb on the legacy install). On ChemCAD NXT
+    8.2.1 (lg-laptop) there is no CCDB.mdb, and the System Components
+    .PPDB is database-password protected, so an unopenable --ccdb falls
+    back to the BIPS table of the hydrated sim .ppdb itself (empty in
+    the turn 27 finding); the label records which source supplied the
+    rows so an empty fallback is never mistaken for central data.
+    """
+    if ccdb_path and Path(ccdb_path).exists():
+        try:
+            conn = adodb_open(ccdb_path)
+            try:
+                return rows(conn, "SELECT * FROM BIPS"), "ccdb:%s" % ccdb_path
+            finally:
+                conn.Close()
+        except Exception:
+            pass  # unopenable (e.g. password-protected NXT databank): fall back
+    try:
+        return rows(ppdb_conn, "SELECT * FROM BIPS"), "ppdb:%s" % ppdb_path
+    except Exception:
+        return [], "none"
 
 def live_pure(master, ids):
     """ICompPPData.GetDataInInternalUnit parity source (live COM)."""
@@ -124,11 +160,11 @@ def main(argv=None):
     ids = [int(x) for x in args.ids.split(",") if x.strip()]
     load_schema("ppdb_schema.json"); load_schema("ccdb_schema.json")
     ppdb = adodb_open(args.ppdb)
-    ccdb = adodb_open(args.ccdb)
     try:
-        comps, bips = extract_db(ppdb, ccdb, ids)
+        comps = extract_db(ppdb, ids)
+        bips, bips_source = open_bip_source(ppdb, args.ccdb, args.ppdb)
     finally:
-        ppdb.Close(); ccdb.Close()
+        ppdb.Close()
     print(json.dumps({"stage": "db_extract", "ids": ids,
                       "elapsed_s": round(time.time() - t0, 1)}), flush=True)
     live = live_pure(args.master, ids)
@@ -139,7 +175,7 @@ def main(argv=None):
     if time.time() - t0 > args.max_wall_secs:
         raise RuntimeError("max_wall_secs exceeded before write")
     payload = {"batch": "batch-0001", "component_ids": ids,
-               "components": comps, "bips": bips,
+               "components": comps, "bips": bips, "bips_source": bips_source,
                "oracle": {"pure_tol": PURE_TOL, "k_tol": K_TOL,
                           "worst_rel": worst, "status": "passed"}}
     out.parent.mkdir(parents=True, exist_ok=True)

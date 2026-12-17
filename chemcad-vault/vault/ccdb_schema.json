@@ -1,0 +1,2035 @@
+{
+ "schema_for": "ChemCAD NXT .PPDB databank schema (System Components layout)",
+ "source": {
+  "probed_file": "C:\\Users\\carlo\\Documents\\My Simulations\\User Components.ppdb",
+  "provider": "Microsoft.ACE.OLEDB.12.0",
+  "host": "lg-laptop",
+  "probed_on": "2026-12-17",
+  "method": "ADODB OpenSchema (adSchemaTables/adSchemaColumns) + per-table COUNT(*); schema metadata only, no data values",
+  "note": "User Components.ppdb shares the 32-table PPDB databank schema with the System Components databases and the hydrated sim .ppdb (cf. ppdb_schema.json, the T26 enumeration of a hydrated sim .ppdb). This file enumerates that shared schema."
+ },
+ "system_components_databases": {
+  "7.1.0": {
+   "path": "C:\\ProgramData\\Chemstations\\CHEMCAD NXT\\7.1.0 System Components Database.PPDB",
+   "bytes": 25595904,
+   "adodb_open": "fails - database password protected (ChemCAD-internal password; not enumerable via ADODB)"
+  },
+  "8.2.1": {
+   "path": "C:\\ProgramData\\Chemstations\\CHEMCAD NXT\\8.2.1 System Components Database.PPDB",
+   "bytes": 25927680,
+   "adodb_open": "fails - database password protected (ChemCAD-internal password; not enumerable via ADODB)"
+  }
+ },
+ "ccdb_mdb": "absent on lg-laptop (ChemCAD NXT 8.2.1 install); the legacy CCDB.mdb layout exists only on the older install (nvidia4060)",
+ "bip_tables": [
+  "BIPS",
+  "BIP_LABELS",
+  "EBIPS",
+  "MAIN_GROUP_BIP"
+ ],
+ "bip_note": "BIPS rows are keyed by GUID_COMPONENT1/GUID_COMPONENT2 + THERMO_METHOD with parameters in FIELD_1..FIELD_20; BIP_LABELS (17 rows) maps each THERMO_METHOD code and FIELD_n slot to its named parameter (NRTL, UNIQUAC, Wilson, SRK, PR, Henry, ...). Populated BIPS rows exist only inside the password-protected System Components databases.",
+ "tables": [
+  {
+   "name": "ATOMS",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "ATOMIC_NUMBER",
+     "ordinal": 2,
+     "data_type": 2
+    },
+    {
+     "name": "ATOM_COUNT",
+     "ordinal": 3,
+     "data_type": 5
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "BIPS",
+   "columns": [
+    {
+     "name": "GUID_COMPONENT1",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "GUID_COMPONENT2",
+     "ordinal": 2,
+     "data_type": 72
+    },
+    {
+     "name": "BIPSET_GUID",
+     "ordinal": 3,
+     "data_type": 72
+    },
+    {
+     "name": "THERMO_METHOD",
+     "ordinal": 4,
+     "data_type": 3
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "ordinal": 5,
+     "data_type": 7
+    },
+    {
+     "name": "FIELD_1",
+     "ordinal": 6,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_2",
+     "ordinal": 7,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_3",
+     "ordinal": 8,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_4",
+     "ordinal": 9,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_5",
+     "ordinal": 10,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_6",
+     "ordinal": 11,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_7",
+     "ordinal": 12,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_8",
+     "ordinal": 13,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_9",
+     "ordinal": 14,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_10",
+     "ordinal": 15,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_11",
+     "ordinal": 16,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_12",
+     "ordinal": 17,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_13",
+     "ordinal": 18,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_14",
+     "ordinal": 19,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_15",
+     "ordinal": 20,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_16",
+     "ordinal": 21,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_17",
+     "ordinal": 22,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_18",
+     "ordinal": 23,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_19",
+     "ordinal": 24,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_20",
+     "ordinal": 25,
+     "data_type": 5
+    },
+    {
+     "name": "REFERENCE_NOTES",
+     "ordinal": 26,
+     "data_type": 130
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "BIP_LABELS",
+   "columns": [
+    {
+     "name": "THERMO_METHOD",
+     "ordinal": 1,
+     "data_type": 3
+    },
+    {
+     "name": "METHOD_NAME",
+     "ordinal": 2,
+     "data_type": 130
+    },
+    {
+     "name": "DAT_Filename",
+     "ordinal": 3,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_1_LABEL",
+     "ordinal": 4,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_2_LABEL",
+     "ordinal": 5,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_3_LABEL",
+     "ordinal": 6,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_4_LABEL",
+     "ordinal": 7,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_5_LABEL",
+     "ordinal": 8,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_6_LABEL",
+     "ordinal": 9,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_7_LABEL",
+     "ordinal": 10,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_8_LABEL",
+     "ordinal": 11,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_9_LABEL",
+     "ordinal": 12,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_10_LABEL",
+     "ordinal": 13,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_11_LABEL",
+     "ordinal": 14,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_12_LABEL",
+     "ordinal": 15,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_13_LABEL",
+     "ordinal": 16,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_14_LABEL",
+     "ordinal": 17,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_15_LABEL",
+     "ordinal": 18,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_16_LABEL",
+     "ordinal": 19,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_17_LABEL",
+     "ordinal": 20,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_18_LABEL",
+     "ordinal": 21,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_19_LABEL",
+     "ordinal": 22,
+     "data_type": 130
+    },
+    {
+     "name": "FIELD_20_LABEL",
+     "ordinal": 23,
+     "data_type": 130
+    }
+   ],
+   "row_count": 17
+  },
+  {
+   "name": "CONFIG",
+   "columns": [
+    {
+     "name": "CFG_SETTING",
+     "ordinal": 1,
+     "data_type": 130
+    },
+    {
+     "name": "CFG_VALUE",
+     "ordinal": 2,
+     "data_type": 3
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "EBIPS",
+   "columns": [
+    {
+     "name": "GUID_COMPONENT",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "EBIPSET_GUID",
+     "ordinal": 2,
+     "data_type": 72
+    },
+    {
+     "name": "PROPERTY",
+     "ordinal": 3,
+     "data_type": 2
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "ordinal": 4,
+     "data_type": 7
+    },
+    {
+     "name": "FIELD_1",
+     "ordinal": 5,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_2",
+     "ordinal": 6,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_3",
+     "ordinal": 7,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_4",
+     "ordinal": 8,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_5",
+     "ordinal": 9,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_6",
+     "ordinal": 10,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_7",
+     "ordinal": 11,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_8",
+     "ordinal": 12,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_9",
+     "ordinal": 13,
+     "data_type": 5
+    },
+    {
+     "name": "FIELD_10",
+     "ordinal": 14,
+     "data_type": 5
+    },
+    {
+     "name": "PRIORITY",
+     "ordinal": 15,
+     "data_type": 2
+    },
+    {
+     "name": "REFERENCE_NOTES",
+     "ordinal": 16,
+     "data_type": 130
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "ELEMENT_LOOKUP",
+   "columns": [
+    {
+     "name": "FORMULA_ORDER",
+     "ordinal": 1,
+     "data_type": 3
+    },
+    {
+     "name": "ATOMIC_NUMBER",
+     "ordinal": 2,
+     "data_type": 3
+    },
+    {
+     "name": "ATOMIC_SYMBOL",
+     "ordinal": 3,
+     "data_type": 130
+    },
+    {
+     "name": "ATOMIC_WEIGHT",
+     "ordinal": 4,
+     "data_type": 5
+    }
+   ],
+   "row_count": 120
+  },
+  {
+   "name": "EMAP",
+   "columns": [
+    {
+     "name": "COMPONENT_GUID1",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "COMPONENT_GUID2",
+     "ordinal": 2,
+     "data_type": 72
+    },
+    {
+     "name": "ELE1",
+     "ordinal": 3,
+     "data_type": 72
+    },
+    {
+     "name": "ELE2",
+     "ordinal": 4,
+     "data_type": 72
+    },
+    {
+     "name": "ELE3",
+     "ordinal": 5,
+     "data_type": 72
+    },
+    {
+     "name": "ELE4",
+     "ordinal": 6,
+     "data_type": 72
+    },
+    {
+     "name": "ELE5",
+     "ordinal": 7,
+     "data_type": 72
+    },
+    {
+     "name": "ELE6",
+     "ordinal": 8,
+     "data_type": 72
+    },
+    {
+     "name": "ELE7",
+     "ordinal": 9,
+     "data_type": 72
+    },
+    {
+     "name": "ELE8",
+     "ordinal": 10,
+     "data_type": 72
+    },
+    {
+     "name": "ELE9",
+     "ordinal": 11,
+     "data_type": 72
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "EQUATIONS",
+   "columns": [
+    {
+     "name": "EQN_INDEX",
+     "ordinal": 1,
+     "data_type": 2
+    },
+    {
+     "name": "NOTES",
+     "ordinal": 2,
+     "data_type": 130
+    },
+    {
+     "name": "EQUATION_GUID",
+     "ordinal": 3,
+     "data_type": 72
+    }
+   ],
+   "row_count": 14
+  },
+  {
+   "name": "ERBANK",
+   "columns": [
+    {
+     "name": "RXN_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "RXN_A",
+     "ordinal": 2,
+     "data_type": 4
+    },
+    {
+     "name": "RXN_B",
+     "ordinal": 3,
+     "data_type": 4
+    },
+    {
+     "name": "RXN_C",
+     "ordinal": 4,
+     "data_type": 4
+    },
+    {
+     "name": "RXN_D",
+     "ordinal": 5,
+     "data_type": 4
+    },
+    {
+     "name": "RXN_E",
+     "ordinal": 6,
+     "data_type": 4
+    },
+    {
+     "name": "RXN_BASIS",
+     "ordinal": 7,
+     "data_type": 2
+    },
+    {
+     "name": "COMP1_GUID",
+     "ordinal": 8,
+     "data_type": 72
+    },
+    {
+     "name": "COMP1_STOIC",
+     "ordinal": 9,
+     "data_type": 4
+    },
+    {
+     "name": "COMP2_GUID",
+     "ordinal": 10,
+     "data_type": 72
+    },
+    {
+     "name": "COMP2_STOIC",
+     "ordinal": 11,
+     "data_type": 4
+    },
+    {
+     "name": "COMP3_GUID",
+     "ordinal": 12,
+     "data_type": 72
+    },
+    {
+     "name": "COMP3_STOIC",
+     "ordinal": 13,
+     "data_type": 4
+    },
+    {
+     "name": "COMP4_GUID",
+     "ordinal": 14,
+     "data_type": 72
+    },
+    {
+     "name": "COMP4_STOIC",
+     "ordinal": 15,
+     "data_type": 4
+    },
+    {
+     "name": "COMP5_GUID",
+     "ordinal": 16,
+     "data_type": 72
+    },
+    {
+     "name": "COMP5_STOIC",
+     "ordinal": 17,
+     "data_type": 4
+    },
+    {
+     "name": "COMP6_GUID",
+     "ordinal": 18,
+     "data_type": 72
+    },
+    {
+     "name": "COMP6_STOIC",
+     "ordinal": 19,
+     "data_type": 4
+    },
+    {
+     "name": "COMP7_GUID",
+     "ordinal": 20,
+     "data_type": 72
+    },
+    {
+     "name": "COMP7_STOIC",
+     "ordinal": 21,
+     "data_type": 4
+    },
+    {
+     "name": "COMP8_GUID",
+     "ordinal": 22,
+     "data_type": 72
+    },
+    {
+     "name": "COMP8_STOIC",
+     "ordinal": 23,
+     "data_type": 4
+    },
+    {
+     "name": "COMP9_GUID",
+     "ordinal": 24,
+     "data_type": 72
+    },
+    {
+     "name": "COMP9_STOIC",
+     "ordinal": 25,
+     "data_type": 4
+    },
+    {
+     "name": "COMP10_GUID",
+     "ordinal": 26,
+     "data_type": 72
+    },
+    {
+     "name": "COMP10_STOIC",
+     "ordinal": 27,
+     "data_type": 4
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "GROUP_DATA",
+   "columns": [
+    {
+     "name": "GROUP_ID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "GROUP_NAME",
+     "ordinal": 2,
+     "data_type": 130
+    },
+    {
+     "name": "GROUP_FORMULA",
+     "ordinal": 3,
+     "data_type": 130
+    },
+    {
+     "name": "MAIN_GROUP",
+     "ordinal": 4,
+     "data_type": 72
+    },
+    {
+     "name": "UNIFAC_ID",
+     "ordinal": 5,
+     "data_type": 130
+    },
+    {
+     "name": "MOL_WT",
+     "ordinal": 6,
+     "data_type": 4
+    },
+    {
+     "name": "SURFACE_PARAM",
+     "ordinal": 7,
+     "data_type": 4
+    },
+    {
+     "name": "VOLUME_PARAM",
+     "ordinal": 8,
+     "data_type": 4
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "GROUP_DATA_TYPE",
+   "columns": [
+    {
+     "name": "TYPE_ID",
+     "ordinal": 1,
+     "data_type": 3
+    },
+    {
+     "name": "TYPE_NAME",
+     "ordinal": 2,
+     "data_type": 130
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "GROUP_TYPE",
+   "columns": [
+    {
+     "name": "TYPE_ID",
+     "ordinal": 1,
+     "data_type": 3
+    },
+    {
+     "name": "GROUP_TYPE",
+     "ordinal": 2,
+     "data_type": 130
+    }
+   ],
+   "row_count": 2
+  },
+  {
+   "name": "GUID_TRANSLATION",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "OLD_CHEMCAD_ID",
+     "ordinal": 2,
+     "data_type": 3
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "LIBRARY",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "PROPERTY",
+     "ordinal": 2,
+     "data_type": 3
+    },
+    {
+     "name": "EQUATION",
+     "ordinal": 3,
+     "data_type": 2
+    },
+    {
+     "name": "MIN_TEMP",
+     "ordinal": 4,
+     "data_type": 5
+    },
+    {
+     "name": "MAX_TEMP",
+     "ordinal": 5,
+     "data_type": 5
+    },
+    {
+     "name": "MIN_VALUE",
+     "ordinal": 6,
+     "data_type": 5
+    },
+    {
+     "name": "MAX_VALUE",
+     "ordinal": 7,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_A",
+     "ordinal": 8,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_B",
+     "ordinal": 9,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_C",
+     "ordinal": 10,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_D",
+     "ordinal": 11,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_E",
+     "ordinal": 12,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_F",
+     "ordinal": 13,
+     "data_type": 5
+    },
+    {
+     "name": "REFERENCE_NOTES",
+     "ordinal": 14,
+     "data_type": 130
+    },
+    {
+     "name": "REGRESSION_SET",
+     "ordinal": 15,
+     "data_type": 72
+    },
+    {
+     "name": "PARAMETER_G",
+     "ordinal": 16,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_H",
+     "ordinal": 17,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_I",
+     "ordinal": 18,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_J",
+     "ordinal": 19,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_K",
+     "ordinal": 20,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_L",
+     "ordinal": 21,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_M",
+     "ordinal": 22,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_N",
+     "ordinal": 23,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_O",
+     "ordinal": 24,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_P",
+     "ordinal": 25,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_Q",
+     "ordinal": 26,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_R",
+     "ordinal": 27,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_S",
+     "ordinal": 28,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_T",
+     "ordinal": 29,
+     "data_type": 5
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "MAINDATA",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "COMPONENT_NAME",
+     "ordinal": 2,
+     "data_type": 130
+    },
+    {
+     "name": "CAS_NUMBER",
+     "ordinal": 3,
+     "data_type": 130
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "ordinal": 4,
+     "data_type": 7
+    },
+    {
+     "name": "FORMULA",
+     "ordinal": 5,
+     "data_type": 130
+    },
+    {
+     "name": "CRITICAL_TEMP",
+     "ordinal": 6,
+     "data_type": 5
+    },
+    {
+     "name": "CRITICAL_PRES",
+     "ordinal": 7,
+     "data_type": 5
+    },
+    {
+     "name": "CRITICAL_VOL",
+     "ordinal": 8,
+     "data_type": 5
+    },
+    {
+     "name": "MOLECULAR_WT",
+     "ordinal": 9,
+     "data_type": 5
+    },
+    {
+     "name": "MELTING_PT",
+     "ordinal": 10,
+     "data_type": 5
+    },
+    {
+     "name": "NORMAL_BOILING_POINT",
+     "ordinal": 11,
+     "data_type": 5
+    },
+    {
+     "name": "IDEAL_GAS_HEAT_FORMATION",
+     "ordinal": 12,
+     "data_type": 5
+    },
+    {
+     "name": "SOLID_HEAT_FORMATION",
+     "ordinal": 13,
+     "data_type": 5
+    },
+    {
+     "name": "IDEAL_GAS_GIBBS_FORMATION",
+     "ordinal": 14,
+     "data_type": 5
+    },
+    {
+     "name": "SOLID_GIBBS_FORMATION",
+     "ordinal": 15,
+     "data_type": 5
+    },
+    {
+     "name": "ACCENTRIC_FACTOR",
+     "ordinal": 16,
+     "data_type": 5
+    },
+    {
+     "name": "MODIFIED_ACCENTRIC_FACTOR",
+     "ordinal": 17,
+     "data_type": 5
+    },
+    {
+     "name": "SOLUBILITY_PARAMETER",
+     "ordinal": 18,
+     "data_type": 5
+    },
+    {
+     "name": "DIPOLE_MOMENT",
+     "ordinal": 19,
+     "data_type": 5
+    },
+    {
+     "name": "MEAN_AVG_BOILING_POINT",
+     "ordinal": 20,
+     "data_type": 5
+    },
+    {
+     "name": "HEAT_OF_VAPORIZATION",
+     "ordinal": 21,
+     "data_type": 5
+    },
+    {
+     "name": "HEAT_OF_FUSION",
+     "ordinal": 22,
+     "data_type": 5
+    },
+    {
+     "name": "API_NET_HEATING_VALUE",
+     "ordinal": 23,
+     "data_type": 5
+    },
+    {
+     "name": "API_GROSS_HEATING_VALUE",
+     "ordinal": 24,
+     "data_type": 5
+    },
+    {
+     "name": "LIQUID_VOLUME_CONSTANT",
+     "ordinal": 25,
+     "data_type": 5
+    },
+    {
+     "name": "MOLECULAR_DIAMETER",
+     "ordinal": 26,
+     "data_type": 5
+    },
+    {
+     "name": "UNIQUAC_AREA_PARAMETER",
+     "ordinal": 27,
+     "data_type": 5
+    },
+    {
+     "name": "UNIQUAC_VOLUME_PARAMETER",
+     "ordinal": 28,
+     "data_type": 5
+    },
+    {
+     "name": "WILSON_MOLAR_VOLUME",
+     "ordinal": 29,
+     "data_type": 5
+    },
+    {
+     "name": "WILSON_C_FACTOR",
+     "ordinal": 30,
+     "data_type": 5
+    },
+    {
+     "name": "STIEHL_POLAR_FACTOR",
+     "ordinal": 31,
+     "data_type": 5
+    },
+    {
+     "name": "RACKETT_CONSTANT",
+     "ordinal": 32,
+     "data_type": 5
+    },
+    {
+     "name": "POLAR_PARAMETER",
+     "ordinal": 33,
+     "data_type": 5
+    },
+    {
+     "name": "EPS_K",
+     "ordinal": 34,
+     "data_type": 5
+    },
+    {
+     "name": "WATSON_FACTOR",
+     "ordinal": 35,
+     "data_type": 5
+    },
+    {
+     "name": "API_GRAVITY",
+     "ordinal": 36,
+     "data_type": 5
+    },
+    {
+     "name": "MSRK_M",
+     "ordinal": 37,
+     "data_type": 5
+    },
+    {
+     "name": "MSRK_N",
+     "ordinal": 38,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_B",
+     "ordinal": 39,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_C",
+     "ordinal": 40,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_E",
+     "ordinal": 41,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_NL",
+     "ordinal": 42,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_KL",
+     "ordinal": 43,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_HL",
+     "ordinal": 44,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_NB",
+     "ordinal": 45,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_KB",
+     "ordinal": 46,
+     "data_type": 5
+    },
+    {
+     "name": "ESD_HB",
+     "ordinal": 47,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_B",
+     "ordinal": 48,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_C",
+     "ordinal": 49,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_E",
+     "ordinal": 50,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_NL",
+     "ordinal": 51,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_KL",
+     "ordinal": 52,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_HL",
+     "ordinal": 53,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_NB",
+     "ordinal": 54,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_KB",
+     "ordinal": 55,
+     "data_type": 5
+    },
+    {
+     "name": "SAFT_HB",
+     "ordinal": 56,
+     "data_type": 5
+    },
+    {
+     "name": "SPECIFIC_GRAVITY_AT_60F",
+     "ordinal": 57,
+     "data_type": 5
+    },
+    {
+     "name": "ELECTROLYTE_STATE",
+     "ordinal": 58,
+     "data_type": 3
+    },
+    {
+     "name": "ELECTROLYTE_TYPE",
+     "ordinal": 59,
+     "data_type": 3
+    },
+    {
+     "name": "ELECTROLYTE_CHARGE",
+     "ordinal": 60,
+     "data_type": 5
+    },
+    {
+     "name": "ELE_STD_HEAT_FORMATION",
+     "ordinal": 61,
+     "data_type": 5
+    },
+    {
+     "name": "ELE_STD_GIBBS_FORMATION",
+     "ordinal": 62,
+     "data_type": 5
+    },
+    {
+     "name": "ELE_STD_ENTROPY",
+     "ordinal": 63,
+     "data_type": 5
+    },
+    {
+     "name": "ELE_STD_HEATCAP",
+     "ordinal": 64,
+     "data_type": 5
+    },
+    {
+     "name": "VIS_100",
+     "ordinal": 65,
+     "data_type": 5
+    },
+    {
+     "name": "VIS_210",
+     "ordinal": 66,
+     "data_type": 5
+    },
+    {
+     "name": "VC_LK",
+     "ordinal": 67,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_NOTE",
+     "ordinal": 68,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_EEAQ",
+     "ordinal": 69,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_EETER",
+     "ordinal": 70,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_ODP",
+     "ordinal": 71,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_GWP",
+     "ordinal": 72,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_SFP",
+     "ordinal": 73,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_ARP",
+     "ordinal": 74,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_HTA",
+     "ordinal": 75,
+     "data_type": 5
+    },
+    {
+     "name": "WAR_HTW",
+     "ordinal": 76,
+     "data_type": 5
+    },
+    {
+     "name": "CLASS1",
+     "ordinal": 77,
+     "data_type": 17
+    },
+    {
+     "name": "CLASS2",
+     "ordinal": 78,
+     "data_type": 17
+    },
+    {
+     "name": "CLASS3",
+     "ordinal": 79,
+     "data_type": 17
+    },
+    {
+     "name": "CLASS4",
+     "ordinal": 80,
+     "data_type": 17
+    },
+    {
+     "name": "COMMENT",
+     "ordinal": 81,
+     "data_type": 130
+    },
+    {
+     "name": "IDG_ENTROPY_OF_FORMATION",
+     "ordinal": 82,
+     "data_type": 5
+    },
+    {
+     "name": "ELE_SOLID",
+     "ordinal": 83,
+     "data_type": 11
+    },
+    {
+     "name": "ELE_SOLID_TMIN",
+     "ordinal": 84,
+     "data_type": 5
+    },
+    {
+     "name": "ELE_SOLID_TMAX",
+     "ordinal": 85,
+     "data_type": 5
+    },
+    {
+     "name": "RADIUS_OF_GYRATION",
+     "ordinal": 86,
+     "data_type": 5
+    },
+    {
+     "name": "VTPR_C",
+     "ordinal": 87,
+     "data_type": 5
+    },
+    {
+     "name": "MC_ALPHA_C1",
+     "ordinal": 88,
+     "data_type": 5
+    },
+    {
+     "name": "MC_ALPHA_C2",
+     "ordinal": 89,
+     "data_type": 5
+    },
+    {
+     "name": "MC_ALPHA_C3",
+     "ordinal": 90,
+     "data_type": 5
+    },
+    {
+     "name": "TWU_ALPHA_L",
+     "ordinal": 91,
+     "data_type": 5
+    },
+    {
+     "name": "TWU_ALPHA_M",
+     "ordinal": 92,
+     "data_type": 5
+    },
+    {
+     "name": "TWU_ALPHA_N",
+     "ordinal": 93,
+     "data_type": 5
+    },
+    {
+     "name": "TSAI_CHEN_N",
+     "ordinal": 94,
+     "data_type": 5
+    },
+    {
+     "name": "TSAI_CHEN_K3",
+     "ordinal": 95,
+     "data_type": 5
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "MAIN_GROUP",
+   "columns": [
+    {
+     "name": "MAIN_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "MAIN_NAME",
+     "ordinal": 2,
+     "data_type": 130
+    },
+    {
+     "name": "GHMELING_ID",
+     "ordinal": 3,
+     "data_type": 3
+    },
+    {
+     "name": "CHEMCAD_ID",
+     "ordinal": 4,
+     "data_type": 3
+    },
+    {
+     "name": "GROUP_TYPE",
+     "ordinal": 5,
+     "data_type": 3
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "MAIN_GROUP_BIP",
+   "columns": [
+    {
+     "name": "MAIN_GROUP_I",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "MAIN_GROUP_J",
+     "ordinal": 2,
+     "data_type": 72
+    },
+    {
+     "name": "A_IJ",
+     "ordinal": 3,
+     "data_type": 4
+    },
+    {
+     "name": "B_IJ",
+     "ordinal": 4,
+     "data_type": 4
+    },
+    {
+     "name": "C_IJ",
+     "ordinal": 5,
+     "data_type": 4
+    },
+    {
+     "name": "A_JI",
+     "ordinal": 6,
+     "data_type": 4
+    },
+    {
+     "name": "B_JI",
+     "ordinal": 7,
+     "data_type": 4
+    },
+    {
+     "name": "C_JI",
+     "ordinal": 8,
+     "data_type": 4
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "MERGE",
+   "columns": [
+    {
+     "name": "OLD_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "NEW_GUID",
+     "ordinal": 2,
+     "data_type": 72
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "MNRTL_ELECTROLYTES",
+   "columns": [
+    {
+     "name": "GUID_M",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "GUID_C",
+     "ordinal": 2,
+     "data_type": 72
+    },
+    {
+     "name": "GUID_A",
+     "ordinal": 3,
+     "data_type": 72
+    },
+    {
+     "name": "ELEC_METHOD",
+     "ordinal": 4,
+     "data_type": 2
+    },
+    {
+     "name": "T_MCA_A",
+     "ordinal": 5,
+     "data_type": 4
+    },
+    {
+     "name": "T_MCA_B",
+     "ordinal": 6,
+     "data_type": 4
+    },
+    {
+     "name": "T_MCA_C",
+     "ordinal": 7,
+     "data_type": 4
+    },
+    {
+     "name": "T_CAM_A",
+     "ordinal": 8,
+     "data_type": 4
+    },
+    {
+     "name": "T_CAM_B",
+     "ordinal": 9,
+     "data_type": 4
+    },
+    {
+     "name": "T_CAM_C",
+     "ordinal": 10,
+     "data_type": 4
+    },
+    {
+     "name": "ALPHA",
+     "ordinal": 11,
+     "data_type": 4
+    },
+    {
+     "name": "GUID_SET",
+     "ordinal": 12,
+     "data_type": 72
+    },
+    {
+     "name": "PRIORITY",
+     "ordinal": 13,
+     "data_type": 5
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "ordinal": 14,
+     "data_type": 7
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "NOTES",
+   "columns": [
+    {
+     "name": "ID",
+     "ordinal": 1,
+     "data_type": 3
+    },
+    {
+     "name": "LinkedTable",
+     "ordinal": 2,
+     "data_type": 130
+    },
+    {
+     "name": "LinkedGUID",
+     "ordinal": 3,
+     "data_type": 72
+    },
+    {
+     "name": "Added",
+     "ordinal": 4,
+     "data_type": 7
+    },
+    {
+     "name": "Notes",
+     "ordinal": 5,
+     "data_type": 130
+    },
+    {
+     "name": "ID_GUID",
+     "ordinal": 6,
+     "data_type": 72
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "OLD_COMPONENT_GROUP_DATA",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "UNIFAC_GROUP",
+     "ordinal": 2,
+     "data_type": 3
+    },
+    {
+     "name": "CONTRIBUTION",
+     "ordinal": 3,
+     "data_type": 3
+    },
+    {
+     "name": "GROUP_TYPE",
+     "ordinal": 4,
+     "data_type": 2
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "PITZER_ELECTROLYTES",
+   "columns": [
+    {
+     "name": "GUID_1",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "GUID_2",
+     "ordinal": 2,
+     "data_type": 72
+    },
+    {
+     "name": "GUID_3",
+     "ordinal": 3,
+     "data_type": 72
+    },
+    {
+     "name": "EQN_FORM",
+     "ordinal": 4,
+     "data_type": 2
+    },
+    {
+     "name": "Bo_A",
+     "ordinal": 5,
+     "data_type": 4
+    },
+    {
+     "name": "B0_B",
+     "ordinal": 6,
+     "data_type": 4
+    },
+    {
+     "name": "B0_C",
+     "ordinal": 7,
+     "data_type": 4
+    },
+    {
+     "name": "B1",
+     "ordinal": 8,
+     "data_type": 4
+    },
+    {
+     "name": "B2",
+     "ordinal": 9,
+     "data_type": 4
+    },
+    {
+     "name": "C",
+     "ordinal": 10,
+     "data_type": 4
+    },
+    {
+     "name": "MAX_M",
+     "ordinal": 11,
+     "data_type": 4
+    },
+    {
+     "name": "DEV",
+     "ordinal": 12,
+     "data_type": 4
+    },
+    {
+     "name": "TIP",
+     "ordinal": 13,
+     "data_type": 4
+    },
+    {
+     "name": "GUID_SET",
+     "ordinal": 14,
+     "data_type": 72
+    },
+    {
+     "name": "PRIORITY",
+     "ordinal": 15,
+     "data_type": 5
+    },
+    {
+     "name": "LAST_MODIFIED",
+     "ordinal": 16,
+     "data_type": 7
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "PROPERTY_LABEL",
+   "columns": [
+    {
+     "name": "PROPERTY_ID",
+     "ordinal": 1,
+     "data_type": 3
+    },
+    {
+     "name": "PROPERTY_NAME",
+     "ordinal": 2,
+     "data_type": 130
+    }
+   ],
+   "row_count": 21
+  },
+  {
+   "name": "Paste Errors",
+   "columns": [
+    {
+     "name": "PROPERTY",
+     "ordinal": 1,
+     "data_type": 3
+    },
+    {
+     "name": "EQUATION",
+     "ordinal": 2,
+     "data_type": 2
+    },
+    {
+     "name": "MIN_TEMP",
+     "ordinal": 3,
+     "data_type": 5
+    },
+    {
+     "name": "MAX_TEMP",
+     "ordinal": 4,
+     "data_type": 5
+    },
+    {
+     "name": "MIN_VALUE",
+     "ordinal": 5,
+     "data_type": 5
+    },
+    {
+     "name": "MAX_VALUE",
+     "ordinal": 6,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_A",
+     "ordinal": 7,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_B",
+     "ordinal": 8,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_C",
+     "ordinal": 9,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_D",
+     "ordinal": 10,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_E",
+     "ordinal": 11,
+     "data_type": 5
+    },
+    {
+     "name": "PARAMETER_F",
+     "ordinal": 12,
+     "data_type": 5
+    },
+    {
+     "name": "REFERENCE_NOTES",
+     "ordinal": 13,
+     "data_type": 130
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "Properties and Units",
+   "columns": [
+    {
+     "name": "ID",
+     "ordinal": 1,
+     "data_type": 3
+    },
+    {
+     "name": "PropertyName",
+     "ordinal": 2,
+     "data_type": 130
+    },
+    {
+     "name": "EngUnits",
+     "ordinal": 3,
+     "data_type": 130
+    },
+    {
+     "name": "Property Description",
+     "ordinal": 4,
+     "data_type": 130
+    }
+   ],
+   "row_count": 11
+  },
+  {
+   "name": "REACTIONS",
+   "columns": [
+    {
+     "name": "Reaction_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "Reaction_Splat",
+     "ordinal": 2,
+     "data_type": 130
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "REACTION_COMPS",
+   "columns": [
+    {
+     "name": "Reaction_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "Comp_GUID",
+     "ordinal": 2,
+     "data_type": 72
+    },
+    {
+     "name": "Stoichiometry",
+     "ordinal": 3,
+     "data_type": 5
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "REGRESS_DATA",
+   "columns": [
+    {
+     "name": "Set_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "Idx",
+     "ordinal": 2,
+     "data_type": 3
+    },
+    {
+     "name": "x",
+     "ordinal": 3,
+     "data_type": 5
+    },
+    {
+     "name": "xl",
+     "ordinal": 4,
+     "data_type": 5
+    },
+    {
+     "name": "xu",
+     "ordinal": 5,
+     "data_type": 5
+    },
+    {
+     "name": "xname",
+     "ordinal": 6,
+     "data_type": 130
+    },
+    {
+     "name": "p",
+     "ordinal": 7,
+     "data_type": 5
+    },
+    {
+     "name": "weight",
+     "ordinal": 8,
+     "data_type": 5
+    },
+    {
+     "name": "temp",
+     "ordinal": 9,
+     "data_type": 5
+    },
+    {
+     "name": "dvalue",
+     "ordinal": 10,
+     "data_type": 5
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "REGRESS_SET",
+   "columns": [
+    {
+     "name": "Set_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "Comp_GUID",
+     "ordinal": 2,
+     "data_type": 72
+    },
+    {
+     "name": "Regress_Type",
+     "ordinal": 3,
+     "data_type": 3
+    },
+    {
+     "name": "Name",
+     "ordinal": 4,
+     "data_type": 130
+    },
+    {
+     "name": "Notes",
+     "ordinal": 5,
+     "data_type": 130
+    },
+    {
+     "name": "nx",
+     "ordinal": 6,
+     "data_type": 3
+    },
+    {
+     "name": "n_rows",
+     "ordinal": 7,
+     "data_type": 3
+    },
+    {
+     "name": "n_cols",
+     "ordinal": 8,
+     "data_type": 3
+    },
+    {
+     "name": "ny",
+     "ordinal": 9,
+     "data_type": 3
+    },
+    {
+     "name": "ni",
+     "ordinal": 10,
+     "data_type": 3
+    },
+    {
+     "name": "np",
+     "ordinal": 11,
+     "data_type": 3
+    },
+    {
+     "name": "maxit",
+     "ordinal": 12,
+     "data_type": 3
+    },
+    {
+     "name": "rel_err",
+     "ordinal": 13,
+     "data_type": 5
+    },
+    {
+     "name": "abs_err",
+     "ordinal": 14,
+     "data_type": 5
+    },
+    {
+     "name": "EQUATION_GUID",
+     "ordinal": 15,
+     "data_type": 72
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "SCHEMA",
+   "columns": [
+    {
+     "name": "VERSION",
+     "ordinal": 1,
+     "data_type": 2
+    }
+   ],
+   "row_count": 1
+  },
+  {
+   "name": "SPECIES_TRANSLATION",
+   "columns": [
+    {
+     "name": "SPECIES_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "SPECIES_ID",
+     "ordinal": 2,
+     "data_type": 3
+    }
+   ],
+   "row_count": 0
+  },
+  {
+   "name": "SYNONYM",
+   "columns": [
+    {
+     "name": "THE_GUID",
+     "ordinal": 1,
+     "data_type": 72
+    },
+    {
+     "name": "SYNONYM",
+     "ordinal": 2,
+     "data_type": 130
+    }
+   ],
+   "row_count": 0
+  }
+ ]
+}
