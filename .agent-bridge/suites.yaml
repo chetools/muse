@@ -9,9 +9,9 @@ suites:
     argv: ["python3", "-m", "pytest", "chemcad-vault/tests", "-q"]
     timeout_sec: 600
   chemcad_vault_extract:
-    description: "ChemCAD databank batch extraction on the ChemCAD host (Session 1 COM). Host follows the brief's spec.chemcad_host; the current host is lg-ssh.stemunleashed.org. Precondition: chemcad-vault/ from this repo is staged on the host under the user profile (as in the vault-extractor turns). Serialized by the chemcad_host_leases machinery — never run two extractions against one host concurrently."
+    description: "ChemCAD databank batch extraction on the ChemCAD host (Session 1 COM). Host follows the brief's spec.chemcad_host; the current host is lg-ssh.stemunleashed.org. The wrapper chemcad-vault/run_extract_remote.sh ensures the host staging dirs exist, stages the vault package from this checkout, and resolves the host Python by a win32com import test (miniconda3, C:\\Python312-32, anaconda3, C:\\Python312, then py launcher). CHEMCAD_MASTER / CHEMCAD_PPDB env name the turn's host scratch copies. Serialized by the chemcad_host_leases machinery — never run two extractions against one host concurrently."
     cwd: "."
-    argv: ["ssh", "-o", "BatchMode=yes", "carlo@lg-ssh.stemunleashed.org", "C:\\Users\\carlo\\miniconda3\\python.exe chemcad-vault\\host_extract_batch.py --ids 1,2,46,47,48,49,62,98,117 --out C:\\Users\\carlo\\chemcad-vault-scratch\\batch-suite.json"]
+    argv: ["bash", "chemcad-vault/run_extract_remote.sh", "carlo@lg-ssh.stemunleashed.org", "1,2,46,47,48,49,62,98,117"]
     timeout_sec: 1200
   chemcad_rust_test:
     description: "cargo test for the chemcad-python_rust crate (crate root: chemcad-python_rust/rust)."
