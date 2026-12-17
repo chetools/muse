@@ -23,3 +23,8 @@ suites:
     cwd: "chemcad-python_rust/rust"
     argv: ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"]
     timeout_sec: 1200
+  methanol_ui_verify:
+    description: "Build Methanol Synthesis Phase 1 page, run verify_page.py + Python solver tests, and execute 5-viewport Playwright UX audit."
+    cwd: "."
+    argv: ["python3", "methanol-synthesis-plant/ux_audit_phase1.py"]
+    timeout_sec: 600
