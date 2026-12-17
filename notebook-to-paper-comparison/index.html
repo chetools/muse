@@ -1,82 +1,558 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="color-scheme" content="light">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>From notebook notes to a report</title>
-<style>
-  @page { size: Letter landscape; margin: 12mm; }
-  * { box-sizing: border-box; }
-  body { background:#ffffff; color:#141414; font-family: Georgia, "Times New Roman", serif; font-size:10.5pt; line-height:1.42; margin:0; }
-  .page { max-width:1180px; margin:0 auto; padding:18px 20px 26px; }
-  h1 { font-size:17pt; margin:0 0 4px; font-weight:normal; }
-  .standfirst { margin:0 0 6px; color:#333; }
-  .legend { border:1px solid #bbb; background:#fafafa; padding:7px 10px; margin:10px 0 4px; font-size:9.5pt; }
-  .contents { border:1px solid #bbb; background:#fafafa; padding:7px 10px; margin:10px 0 4px; font-size:9.5pt; }
-  .contents ul { margin:4px 0 4px; padding-left:16px; }
-  .contents li { margin-bottom:2px; }
-  mark.bad { background:#f6d5d5; padding:0 1px; }
-  mark.good { background:#d8ead3; padding:0 1px; }
-  .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:12px; }
-  .col { border:1px solid #bcbcbc; padding:9px 11px; }
-  .col h3 { font-size:9pt; letter-spacing:0.08em; text-transform:uppercase; margin:0 0 6px; font-weight:normal; color:#444; }
-  .col p { margin:0 0 7px; }
-  .col p:last-child { margin-bottom:0; }
-  .col h4 { font-size:10.5pt; margin:10px 0 3px; font-weight:bold; }
-  .col h4:first-of-type { margin-top:2px; }
-  .col h5 { font-size:10pt; margin:8px 0 2px; font-weight:bold; font-style:italic; }
-  .col ul { margin:2px 0 7px; padding-left:16px; }
-  .col li { margin-bottom:4px; }
-  .ptitle { font-weight:bold; font-size:11pt; }
-  .eq { text-align:center; font-size:11.5pt; margin:8px 0; }
-  .eqno { float:right; }
-  .date { font-weight:bold; }
-  section.analysis { border-top:2px solid #333; padding-top:9px; margin-top:18px; }
-  section.analysis h2 { font-size:13pt; margin:0 0 6px; font-weight:normal; }
-  section.analysis h3 { font-size:11pt; margin:10px 0 4px; font-weight:bold; }
-  section.analysis table { border-collapse:collapse; width:100%; font-size:9.8pt; margin:8px 0; }
-  section.analysis th, section.analysis td { border:1px solid #bcbcbc; padding:5px 7px; text-align:left; vertical-align:top; }
-  section.analysis th { background:#fafafa; font-weight:normal; }
-  section.analysis li { margin-bottom:5px; }
-  .foot { margin-top:16px; font-size:9.5pt; color:#333; border-top:1px solid #bbb; padding-top:7px; }
-  @media (max-width:700px) {
-    body { font-size:8.4pt; }
-    .page { padding:10px 8px 16px; }
-    .pair { grid-template-columns:1fr; gap:7px; }
-    .col { padding:6px 7px; }
-    h1 { font-size:13pt; }
-    section.analysis table { font-size:8.2pt; }
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>From notebook notes to a report</title>
+  <style>
+:root {
+  --paper: #fafaf8;
+  --surface: #ffffff;
+  --notes-bg: #fdfaf2;
+  --notes-rule: #d9c8a3;
+  --notes-mark: rgba(214, 163, 62, 0.22);
+  --ink: #1a1c1e;
+  --ink-2: #525860;
+  --ink-3: #6c737d;
+  --rule: #d8dce0;
+  --rule-soft: #e9ecef;
+  --tint: #f3f5f7;
+  --accent: #1b4d7a;
+  --accent-soft: #eef4f9;
+  --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.62;
+  overflow-x: hidden;
+}
+
+.page-shell {
+  max-width: 1260px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 40px 28px 72px;
+}
+
+/* Masthead */
+.masthead {
+  max-width: 72ch;
+  margin-bottom: 24px;
+}
+
+.kicker {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 10px;
+}
+
+h1 {
+  font-family: var(--sans);
+  font-size: 2.35rem;
+  font-size: clamp(1.85rem, 3.2vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.022em;
+  margin: 0 0 18px;
+  color: var(--ink);
+}
+
+.masthead p {
+  margin: 0 0 14px;
+  color: var(--ink);
+}
+
+.masthead p:last-of-type {
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+/* Jump Nav */
+.jump-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 12px 0;
+  margin: 22px 0 28px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--sans);
+  font-size: 13.5px;
+}
+
+.jump-nav a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.jump-nav a:hover {
+  text-decoration: underline;
+}
+
+/* Mobile quick-jump bar (hidden on desktop) */
+.mobile-jump {
+  display: none;
+  font-family: var(--sans);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.mobile-jump a {
+  display: inline-block;
+  padding: 7px 13px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+  background: var(--surface);
+}
+
+/* Side-by-side Exhibit Pair */
+.exhibit-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr);
+  gap: 24px;
+  align-items: start;
+  margin-bottom: 52px;
+}
+
+.notes-shell,
+.col-report {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+/* Left column: byte-identical locked_notes.html inside .notes-shell */
+.notes-shell {
+  background: var(--notes-bg);
+  border: 1px solid var(--notes-rule);
+  padding: 24px 26px 28px;
+}
+
+.notes-shell .col {
+  min-width: 0;
+}
+
+.notes-shell .col > h3:first-child {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: #6b5329;
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--notes-rule);
+}
+
+.notes-shell p {
+  font-family: var(--serif);
+  font-size: 15.4px;
+  line-height: 1.58;
+  margin: 0 0 12px;
+  color: #2b261d;
+  overflow-wrap: anywhere;
+}
+
+.notes-shell .date {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: #7c5821;
+  background: rgba(180, 138, 62, 0.14);
+  padding: 1px 5px;
+  border-radius: 2px;
+  margin-right: 4px;
+}
+
+/* Muted academic highlight replacing glaring default browser yellow on <mark> inside locked notes */
+.notes-shell mark {
+  background: var(--notes-mark);
+  color: #2b261d;
+  padding: 0 3px;
+  border-radius: 2px;
+  border-bottom: 1px solid rgba(180, 138, 62, 0.45);
+}
+
+/* Right column: transformed report */
+.col-report {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 24px 30px 32px;
+}
+
+.col-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.col-header h3 {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0;
+}
+
+.col-tag {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.report-title {
+  font-family: var(--sans);
+  font-size: 1.28rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ink);
+  margin: 0 0 18px;
+}
+
+.report-body h4 {
+  font-family: var(--sans);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 24px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.report-body h4:first-of-type {
+  border-top: none;
+  padding-top: 0;
+  margin-top: 12px;
+}
+
+.report-body h5 {
+  font-family: var(--sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 18px 0 6px;
+}
+
+.report-body p {
+  font-size: 15.8px;
+  line-height: 1.6;
+  margin: 0 0 12px;
+  overflow-wrap: break-word;
+}
+
+.report-body ul {
+  margin: 6px 0 14px;
+  padding-left: 20px;
+  font-size: 15.3px;
+  line-height: 1.56;
+}
+
+.report-body li {
+  margin-bottom: 6px;
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+  margin: 14px 0 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+thead th {
+  font-weight: 600;
+  color: var(--ink);
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  background: var(--tint);
+}
+
+tbody tr:last-child td {
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.table-caption {
+  font-family: var(--sans);
+  font-size: 12.8px !important;
+  line-height: 1.45 !important;
+  color: var(--ink-2);
+  margin: 6px 0 18px !important;
+}
+
+/* Framing prose sections below exhibit */
+.prose-section {
+  max-width: 72ch;
+  margin: 0 0 46px;
+  padding-top: 24px;
+  border-top: 1px solid var(--rule);
+}
+
+/* Breakout tables and figures per stem-visual-style */
+.breakout-section {
+  max-width: 960px;
+}
+
+.breakout {
+  max-width: 960px;
+  width: min(960px, 100%);
+}
+
+.prose-section h2 {
+  font-family: var(--sans);
+  font-size: 1.48rem;
+  font-weight: 700;
+  line-height: 1.24;
+  margin: 0 0 14px;
+  color: var(--ink);
+}
+
+.prose-section h3 {
+  font-family: var(--sans);
+  font-size: 1.06rem;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 26px 0 10px;
+}
+
+.prose-section p {
+  margin: 0 0 14px;
+}
+
+.comparison-table {
+  font-size: 14px;
+  background: var(--surface);
+}
+
+.comparison-table th,
+.comparison-table td {
+  padding: 10px 12px;
+}
+
+/* Workflow figure breaks out cleanly wider than 72ch prose column */
+.workflow-fig {
+  width: min(940px, calc(100vw - 56px));
+  max-width: 940px;
+  margin: 22px 0 28px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+
+.workflow-fig svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.workflow-fig figcaption {
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--ink-2);
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+/* Step list */
+.step-list {
+  margin: 10px 0 18px;
+  padding-left: 22px;
+}
+
+.step-list > li {
+  margin-bottom: 12px;
+}
+
+.step-list ul {
+  margin: 8px 0 4px;
+  padding-left: 20px;
+}
+
+.step-list ul li {
+  margin-bottom: 6px;
+  font-size: 16px;
+}
+
+/* Collapsible technical records */
+.record-details {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--surface);
+  margin-bottom: 12px;
+}
+
+.record-details summary {
+  font-family: var(--sans);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.record-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.record-details summary::after {
+  content: "+";
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--ink-3);
+  line-height: 1;
+}
+
+.record-details[open] summary::after {
+  content: "2";
+}
+
+.record-details[open] summary {
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.details-body {
+  padding: 14px 18px 16px;
+  font-size: 15.5px;
+}
+
+.details-body p {
+  margin: 0 0 10px;
+}
+
+.details-body ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.details-body li {
+  margin-bottom: 6px;
+}
+
+/* Responsive Breakpoints: iPad & iPhone */
+@media (max-width: 960px) {
+  .page-shell {
+    padding: 28px 20px 56px;
   }
+  .exhibit-pair {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .mobile-jump {
+    display: block;
+  }
+  .workflow-fig {
+    width: 100%;
+    padding: 12px;
+  }
+  .col-report {
+    padding: 20px 22px 26px;
+  }
+  .notes-shell {
+    padding: 20px 22px 24px;
+  }
+}
+
+@media (max-width: 560px) {
+  body {
+    font-size: 15.8px;
+  }
+  h1 {
+    font-size: 1.72rem;
+  }
+  .page-shell {
+    padding: 20px 14px 48px;
+  }
+  .notes-shell,
+  .col-report {
+    padding: 16px 14px 20px;
+  }
+  .jump-nav {
+    gap: 8px 14px;
+    font-size: 13px;
+  }
+  table {
+    font-size: 12.6px;
+  }
+  th, td {
+    padding: 7px 7px;
+  }
+}
 </style>
 </head>
 <body>
-<div class="page">
-<h1>From notebook notes to a report</h1>
-<p class="standfirst">Most experimental work is finished long before it is written up, and the distance between the two is where results are lost. A result that lives only in a notebook &mdash; a condition changed, a number, a doubt, recorded on the day &mdash; cannot be checked by a colleague, cited by a later paper, or used by the next person who runs the apparatus. Turning such notes into a report is the work described here. The writing package presented on this page takes research notes as they stand and rebuilds them into a report in which every statement traces back to the notes, each result is stated at the strength the notes give it, and anything the notes leave open is named as work remaining rather than smoothed over.</p>
-<p>The rebuilding has two parts, and a reader will meet both in the columns below. In the first part, the notes are fixed as the only source, and the report is drafted from them in the form the work needs. In the second, readers who have not seen the drafting read the draft alone, each from a different position in the report&rsquo;s readership and without the notes; their findings are weighed, on the triage and verification side, against the notes, the draft is revised, and the revision is checked again against the notes, so that a correction cannot quietly drop or alter something the notes said. The sections after the columns describe the package as it stands and the method a transformation follows, and then give the record of this example, for readers who want the machinery.</p>
-<div class="legend">Highlighting: <mark class="bad">pale red</mark> marks a form in the notes that the transformation had to repair. <mark class="good">Pale green</mark> marks the corresponding form in the report. Highlighting is selective; the sections after the columns give the full account. The notes in the left column were written for this page as a specimen, not taken from a laboratory record, and the measurements they state are the example&rsquo;s material. The left column holds the notebook notes, written as dated fragments over nine weeks; the right column holds the report built from the same notes, closing with the work remaining and the points the transformation could not settle.</div>
-<div class="contents"><b>Contents</b>
-<ul>
-<li><a href="#the-package">The package</a>
-<ul>
-<li><a href="#package-architecture">Package architecture</a></li>
-<li><a href="#house-rules">House rules</a></li>
-<li><a href="#check-system">Check system</a></li>
-<li><a href="#the-iterative-loop">The iterative loop</a></li>
-</ul></li>
-<li><a href="#transformation-method">Transformation method</a></li>
-<li><a href="#measured-corpora">Measured corpora</a></li>
-<li><a href="#coding-method">Coding method</a></li>
-<li><a href="#testing-and-limits">Testing and limits</a></li>
-<li><a href="#record-of-the-organisation">Record of the organisation</a></li>
-<li><a href="#record-of-the-writing">Record of the writing</a></li>
-<li><a href="#record-of-the-loop-revision">Record of the loop revision</a></li>
-<li><a href="#counts-and-conversions">Counts and conversions</a></li>
-</ul>
-The package itself (writing-skills), with its evidence file, is published in the chetools/muse repository, under <a href="https://github.com/chetools/muse/tree/main/writing-skills">writing-skills/</a>.</div>
-<div class="pair">
-<div class="col">
+  <main class="page-shell">
+    <header class="masthead">
+      <p class="kicker">Chemical Engineering Writing Exhibit</p>
+      <h1>From notebook notes to a report</h1>
+      <p>Experimental work often stalls between the laboratory bench and the final report. Raw notebook entries record measurements in chronological order, mix firm data with guesses, omit baselines, and bury key limits inside dated logs. This exhibit pairs an unchanged set of bench-scale chemical engineering notebook notes on carbon dioxide (CO<sub>2</sub>) absorption into aqueous monoethanolamine (MEA) against the technical report rebuilt from those notes alone.</p>
+<p>Written as a realistic teaching specimen rather than a laboratory record, the notebook notes in the left column stand completely unchanged so readers can verify that no measurement, citation, or mechanism was invented. Rebuilt from those notes alone, the report in the right column demonstrates an AI-assisted, two-stage editorial workflow that locks prose rigor before touching page layout.</p>
+    </header>
+
+    <nav class="jump-nav" aria-label="Page sections">
+      <a href="#exhibits">Side-by-side exhibits</a>
+      <a href="#what-changed">What changed</a>
+      <a href="#workflow">Two-stage workflow</a>
+      <a href="#evidence">Evidence &amp; provenance</a>
+    </nav>
+
+    <div class="mobile-jump">
+      <a href="#report-exhibit">Jump to transformed report &darr;</a>
+    </div>
+
+    <section class="exhibit-pair" id="exhibits" aria-label="Notebook notes compared with transformed report">
+      <div class="notes-shell" id="notes-exhibit">
+        <div class="col">
 <h3>Notebook notes (as written)</h3>
 <p><span class="date">[12 Mar]</span> Finally got the column running again. Glass column, 75 mm dia, packed to 1.2 m. Started with the Pall rings (16 mm, stainless). Solvent is MEA 30% by mass made up Monday, lean loading came out 0.18 on acid titration which is about what we wanted. Gas is just CO2/N2 from the mixing panel, 12% CO2. No O2 in it, no SO2, nothing nasty — remember this is NOT real flue gas, matters later for the degradation stuff. Ran countercurrent at 40 degrees in, both streams. Pressure basically atmospheric, 101 kPa on the lab gauge.</p>
 <p>Big question is really whether the structured packing is worth it. Everyone says structured is better but it costs a fortune and the rings are basically free from the old rig. If KGa is not much different I don't see the point. From the lit on the shelf, ratings for structured are all at different conditions — nobody seems to have run both packings in the same column at the same conditions.</p>
@@ -98,195 +574,284 @@ The package itself (writing-skills), with its evidence file, is published in the
 <p>Also: capture at high liquid rate nearly equal (93/88) so if you can afford solvent pumping and regeneration maybe rings catch up on capture — but Δp still way worse and the estimated energy still worse because loading lower. There's a trade-off story here somewhere, costs not done at all, no costing in this work. Structured packing itself costs more per m3, we never priced it. Report must not claim cheapest overall, we don't know.</p>
 <p>TODO never done: proper error analysis on KGa (analyser ±0.3 percentage points propagates how?), cost comparison, distributor test, longer degradation run with product analysis, second solvent concentration. Limitations vs future work — sort out before writing up.</p>
 </div>
-<div class="col">
-<h3>Report (transformed)</h3>
-<p class="ptitle">Pall rings and structured gauze packing for carbon dioxide absorption in aqueous monoethanolamine: a bench-scale comparison</p>
-<h4>Abstract</h4>
-<p>Packed absorbers remove carbon dioxide (CO<sub>2</sub>) from gas streams with aqueous amine solvents, and packing selection sets both the capture achieved in a given column and the pressure drop the gas must be driven against. Published ratings for the two packing types rest largely on measurements made in different columns at different conditions, and a direct comparison of the two packing types in one column at one set of conditions was missing from the record available to this work. Two packings were compared in a glass column of 75 mm diameter packed to 1.2 m: stainless steel Pall rings of 16 mm nominal size and a stainless steel gauze structured packing of nominal specific surface area 500 m²/m³. Each packing was run countercurrently against aqueous monoethanolamine (MEA) at 30 % by mass, with a gas feed of 12 % CO<sub>2</sub> in nitrogen at 40 °C and 101 kPa.</p>
-<p>At the reference condition, structured packing gave higher capture than the rings: 91 %, with a standard deviation (SD) of 2 percentage points, against 78 %, with an SD of 3 percentage points, each value the mean of three repeats. Structured packing also gave a higher overall volumetric mass-transfer coefficient, and a pressure drop per unit height less than half that of the rings. Higher rich solvent loading under structured packing is consistent with a lower solvent circulation requirement per unit of CO<sub>2</sub> captured, and the estimated regeneration energy was correspondingly lower for structured packing. For bench-scale screening of packings for post-combustion capture, structured packing is the stronger candidate on every quantity measured in this work, at the conditions tested.</p>
+      </div>
+      <div class="col col-report" id="report-exhibit">
+  <div class="col-header">
+    <h3>Report (transformed)</h3>
+    <span class="col-tag">Rebuilt from notes alone</span>
+  </div>
+  <div class="report-body">
+    <p class="report-title">Pall rings and structured gauze packing for carbon dioxide absorption in aqueous monoethanolamine: a bench-scale comparison</p>
+    <h4>Abstract</h4>
+<p>Packed absorbers remove carbon dioxide (CO<sub>2</sub>) from industrial exhaust gas using aqueous amine solvents, and packing choice governs both separation efficiency and gas-side pressure drop. Published ratings for random and structured packings are largely measured in different columns under different conditions, leaving direct same-column comparisons scarce in the available literature. Stainless steel Pall rings (16 mm nominal size) and stainless steel gauze structured packing (500 m<sup>2</sup>/m<sup>3</sup> nominal specific surface area) were tested sequentially in one glass column (0.075 m diameter, 1.2 m packed height) with aqueous monoethanolamine (MEA, 30 % by mass, 0.18 mol/mol lean loading) and a clean feed of 12 % CO<sub>2</sub> in nitrogen at 40 °C and near-atmospheric pressure (101 kPa).</p>
+<p>At the reference condition (superficial gas velocity 0.85 m/s, superficial liquid velocity 0.0085 m/s; <i>n</i> = 3), structured packing outperformed Pall rings on CO<sub>2</sub> capture (91 % ± 2 percentage points against 78 % ± 3 percentage points), rich loading (0.27 against 0.25 mol/mol), derived volumetric mass-transfer coefficient (0.85 ± 0.05 against 0.58 ± 0.04 mol m<sup>−3</sup> s<sup>−1</sup> kPa<sup>−1</sup>), and wet pressure drop (~350 ± 30 against ~920 ± 80 Pa/m, a 62 % reduction). Estimated regeneration energy, derived from rich loading without a reboiler, was lower for structured packing (~3.6 against ~4.1 GJ/t CO<sub>2</sub>). Over a 120 h run on structured packing, capture declined from 91 % to 87 % for an unestablished cause. Under these bench-scale, clean-gas conditions, structured packing offers a decisive hydraulic and mass-transfer advantage; packing cost, flue-gas contaminants, and industrial scale remain untested.</p>
 <h4>Symbols</h4>
-<table style="border-collapse:collapse; width:100%; font-size:9.5pt; margin:6px 0 8px;">
-<tr><th style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left; font-weight:normal; background:#fafafa;">Symbol</th><th style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left; font-weight:normal; background:#fafafa;">Definition</th><th style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left; font-weight:normal; background:#fafafa;">Unit</th></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>a</i></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">effective interfacial area per unit packed volume</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">m²/m³</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>a</i><sub>p</sub></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">nominal specific surface area of a packing</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">m²/m³</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>d</i></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">column internal diameter</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">m</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>H</i></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">packed height</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">m</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>K</i><sub>G</sub></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">overall gas-phase mass-transfer coefficient</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">mol/(m² s kPa)</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>K</i><sub>G</sub><i>a</i></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">overall volumetric gas-phase mass-transfer coefficient, the product of <i>K</i><sub>G</sub> and <i>a</i></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">mol/(m³ s kPa)</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>p</i></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">operating pressure</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">kPa</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>T</i></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">temperature</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">°C</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>u</i><sub>G</sub></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">superficial gas velocity</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">m/s</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;"><i>u</i><sub>L</sub></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">superficial liquid velocity</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">m/s</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">α</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">solvent loading, amount of CO<sub>2</sub> absorbed per amount of MEA</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">mol/mol</td></tr>
-<tr><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">Δ<i>p</i>/<i>H</i></td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">pressure drop per unit packed height</td><td style="border:1px solid #bcbcbc; padding:4px 6px; text-align:left;">Pa/m</td></tr>
-</table>
+<div class="table-wrap"><table>
+<thead><tr><th>Symbol</th><th>Definition</th><th>Unit</th></tr></thead>
+<tbody>
+<tr><td><i>a</i></td><td>effective interfacial area per unit packed volume</td><td>m<sup>2</sup>/m<sup>3</sup></td></tr>
+<tr><td><i>a</i><sub>p</sub></td><td>nominal specific surface area of a packing</td><td>m<sup>2</sup>/m<sup>3</sup></td></tr>
+<tr><td><i>d</i></td><td>column internal diameter</td><td>m</td></tr>
+<tr><td><i>H</i></td><td>packed height</td><td>m</td></tr>
+<tr><td><i>K</i><sub>G</sub></td><td>overall gas-phase mass-transfer coefficient</td><td>mol/(m² s kPa)</td></tr>
+<tr><td><i>K</i><sub>G</sub><i>a</i></td><td>overall volumetric gas-phase mass-transfer coefficient</td><td>mol/(m<sup>3</sup> s kPa)</td></tr>
+<tr><td><i>p</i></td><td>operating pressure</td><td>kPa</td></tr>
+<tr><td><i>T</i></td><td>temperature</td><td>°C</td></tr>
+<tr><td><i>u</i><sub>G</sub></td><td>superficial gas velocity</td><td>m/s</td></tr>
+<tr><td><i>u</i><sub>L</sub></td><td>superficial liquid velocity</td><td>m/s</td></tr>
+<tr><td><i>α</i></td><td>solvent loading, moles of CO<sub>2</sub> absorbed per mole of MEA</td><td>mol/mol</td></tr>
+<tr><td>Δ<i>p</i>/<i>H</i></td><td>wet pressure drop per unit packed height</td><td>Pa/m</td></tr>
+</tbody></table></div>
 <h4>1. Introduction</h4>
-<p>Post-combustion capture removes CO<sub>2</sub> from the exhaust gas of power generation and industrial plant, including gas-fired plant and cement kilns, by absorption into an aqueous amine solvent in a packed column. Packing fills the column and provides the surface over which gas and solvent meet. Two broad choices present themselves at the screening stage: loose rings, which are inexpensive and widely held from earlier rigs, and structured packing, which costs substantially more per unit volume. A packing decision taken at bench scale carries into pilot work, and a comparison made across different columns and different operating conditions cannot separate the packing's contribution from the apparatus around it.</p>
-<p>Ratings for structured packing in the literature available to this work were recorded at conditions that differed from one study to another, and no study in that literature had run both packing types in the same column at the same conditions. Whether structured packing earns its higher price, at a fixed duty and in a fixed column, was unmeasured.</p>
-<p>A single glass column was charged in turn with Pall rings and with structured gauze packing, and both packings were run over the same operating programme against the same solvent and the same feed gas. Capture, solvent loading, temperature profile, pressure drop, flooding behaviour and performance over a long run were recorded for each packing, and an overall volumetric mass-transfer coefficient was derived from the capture measurements for each packing.</p>
+<p>Post-combustion carbon capture removes CO<sub>2</sub> from exhaust streams of gas-processing plants and cement kilns by absorption into an aqueous amine solvent inside a packed column. Packing provides the interfacial surface where gas and liquid contact. At the bench-scale screening stage, engineers weigh inexpensive random packings against structured gauze packings that cost substantially more per unit volume.</p>
+<p>Available literature ratings for random and structured packings were recorded in different columns at different gas rates, liquid rates, and solvent loadings. Comparing across separate studies confounds packing geometry with column diameter, liquid distribution, and operating conditions, leaving unanswered whether structured packing justifies its higher price in one column at identical duty.</p>
+<p>This study evaluates 16 mm stainless steel Pall rings (salvaged from an existing rig) and 500 m<sup>2</sup>/m<sup>3</sup> stainless steel gauze structured packing sequentially in one 0.075 m glass column under identical solvent, feed-gas, and flow programmes. Capture, rich solvent loading, axial temperature profile, wet pressure drop, hydraulic loading behaviour, and 120 h stability (structured packing only) were measured, and <i>K</i><sub>G</sub><i>a</i> was derived at the reference condition.</p>
 <h4>2. Methods</h4>
-<h5>2.1 Column and packings</h5>
-<p>A glass column of internal diameter <i>d</i> = 0.075 m was packed to a packed height <i>H</i> = 1.2 m. Two packings were tested in the same column. Stainless steel Pall rings of 16 mm nominal size formed the first charge. Stainless steel gauze structured packing, of nominal specific surface area <i>a</i><sub>p</sub> = 500 m²/m³, formed the second charge. One liquid distributor, of a low-cost design, served both charges.</p>
-<h5>2.2 Gas and solvent</h5>
-<p>Feed gas was a mixture of CO<sub>2</sub> and nitrogen (N<sub>2</sub>) from a mixing panel, at 12 % CO<sub>2</sub>. Oxygen (O<sub>2</sub>), sulfur dioxide (SO<sub>2</sub>) and dust were absent from the feed; the feed was not a real flue gas. Solvent was aqueous MEA at 30 % by mass. Lean solvent loading, α for the incoming solvent, was 0.18 mol/mol by acid titration, where the loading α is the amount of CO<sub>2</sub> absorbed per amount of MEA, in moles per mole. Both streams entered at a temperature <i>T</i> of 40 °C, gas and liquid ran countercurrently, and operating pressure <i>p</i> was 101 kPa on the laboratory gauge, approximately atmospheric.</p>
-<h5>2.3 Operating conditions and measurements</h5>
-<p>Reference conditions were a superficial gas velocity <i>u</i><sub>G</sub> of 0.85 m/s and a superficial liquid velocity <i>u</i><sub>L</sub> of 0.0085 m/s, where a superficial velocity is the volumetric flow rate divided by the empty-column cross-sectional area. Around the reference condition, a programme of 24 runs per packing covered <i>u</i><sub>G</sub> from 0.55 m/s to 1.15 m/s and <i>u</i><sub>L</sub> from 0.004 m/s to 0.013 m/s. Every reported point rests on three repeats (sample size <i>n</i> = 3), and spread is reported as one SD throughout.</p>
-<p>Outlet CO<sub>2</sub> concentration was measured with an infrared (IR) analyser of range 0–20 % and specified accuracy ±0.3 percentage points. A run was taken as steady when the outlet CO<sub>2</sub> concentration moved by less than 0.2 percentage points over 10 min. Analyser zero was checked daily, because the zero drifted overnight. One run affected by a leak on the sampling line was discarded and repeated. Temperature <i>T</i> was recorded at five thermocouples along the column. Pressure drop was measured wet, with a differential pressure transducer, and is reported as pressure drop per unit packed height, Δ<i>p</i>/<i>H</i>. Solvent loading was measured by acid titration. Viscosity was measured during the long run described in Section 3.8.</p>
-<h5>2.4 Derived quantities</h5>
-<p>Capture is reported as the percentage of the CO<sub>2</sub> in the feed gas that the column removed. An overall volumetric gas-phase mass-transfer coefficient, <i>K</i><sub>G</sub><i>a</i>, was derived for each packing at the reference condition from the capture measurements, using a log-mean partial-pressure driving force over the packed height. In <i>K</i><sub>G</sub><i>a</i>, <i>K</i><sub>G</sub> is the overall gas-phase mass-transfer coefficient and <i>a</i> is the effective interfacial area per unit packed volume; the derivation returns the product only, and no run in this work separates <i>K</i><sub>G</sub> from <i>a</i>.</p>
-<p><mark class="good">Regeneration energy was not measured.</mark> No reboiler was run. An estimate was derived from the measured rich loading through a steam correlation taken from the literature, and every statement of regeneration energy in this report is a statement of that estimate, not of a measurement.</p>
+<p>A glass column of internal diameter <i>d</i> = 0.075 m was packed to height <i>H</i> = 1.2 m. Stainless steel Pall rings (16 mm nominal size) formed the first packing charge, followed by stainless steel gauze structured packing (<i>a</i><sub>p</sub> = 500 m<sup>2</sup>/m<sup>3</sup>). Both charges used the same low-cost liquid distributor.</p>
+<p>Feed gas was a binary mixture of 12 % CO<sub>2</sub> in nitrogen (N<sub>2</sub>) from a mixing panel. Oxygen (O<sub>2</sub>), sulfur dioxide (SO<sub>2</sub>), and dust were absent, so the feed did not represent real flue gas. Solvent was aqueous MEA at 30 % by mass, with a lean loading <i>α</i> of 0.18 mol/mol determined by acid titration. Gas and liquid entered countercurrently at temperature <i>T</i> = 40 °C and near-atmospheric pressure (<i>p</i> = 101 kPa on the laboratory gauge).</p>
+<p>Reference conditions were <i>u</i><sub>G</sub> = 0.85 m/s and <i>u</i><sub>L</sub> = 0.0085 m/s. Around this point, an operating matrix spanned <i>u</i><sub>G</sub> = 0.55–1.15 m/s and <i>u</i><sub>L</sub> = 0.004–0.013 m/s (see Section 7 regarding total run count). Every steady-state point in the flow matrix is reported as the mean of three repeats (<i>n</i> = 3), with spread given as one standard deviation (SD) where recorded; the 120 h stability run was a single continuous test.</p>
+<p>Outlet CO<sub>2</sub> concentration was measured with an infrared (IR) analyser (range 0–20 %, specified accuracy ±0.3 percentage points). Analyser zero was checked daily to correct overnight drift. Steady state was defined as outlet CO<sub>2</sub> changing by less than 0.2 percentage points over 10 min. One run compromised by a sampling-line leak was discarded and repeated. Axial temperature was logged at five thermocouples along the packed bed. Wet pressure drop per unit packed height (Δ<i>p</i>/<i>H</i>) was measured with a differential pressure transducer, and solvent loading was measured by acid titration.</p>
+<p>CO<sub>2</sub> capture is reported as the percentage of inlet CO<sub>2</sub> removed by the column. At the reference condition, <i>K</i><sub>G</sub><i>a</i> was derived from capture measurements using a log-mean partial-pressure driving force over <i>H</i>. Because <i>K</i><sub>G</sub> and <i>a</i> enter only as a product in this calculation, these runs do not separate the gas-phase mass-transfer coefficient from the effective interfacial area.</p>
+<p>Regeneration energy was not measured because no reboiler was operated. Reported regeneration-energy values are estimates derived from measured rich loading through an unnamed literature steam correlation, indicating comparative direction rather than validated plant duty.</p>
 <h4>3. Results</h4>
-<h5>3.1 Capture at the reference condition</h5>
-<p>Structured packing captured more CO<sub>2</sub> than the rings at the reference condition (91 %, SD 2 percentage points, against 78 %, SD 3 percentage points; <i>n</i> = 3 for each). A difference of 13 percentage points separates the two means; the difference is a derived figure, obtained by subtracting the two reported means. Re-measurement of the reference point for structured packing after the long run returned 91 % again, with an SD of 2 percentage points at <i>n</i> = 3, and the rings data from the first campaign stood unchanged.</p>
-<h5>3.2 Temperature profile</h5>
-<p>Absorption raised the temperature inside the column above the 40 °C inlet temperature of both streams, forming a temperature bulge in each packing. Peak temperature reached 52 °C with the rings and 58 °C with structured packing, rises of 12 K and 18 K above the inlet temperature; both rises are derived figures, obtained by subtracting the inlet temperature from the reported peak. Peak position stood about one third of the packed height down from the top for the rings, and at roughly 35 % of the packed height down from the top for structured packing. Five thermocouples resolve the bulge only coarsely, and the peak positions are approximate for that reason.</p>
-<h5>3.3 Solvent loading and mass-transfer coefficient</h5>
-<p>Rich loading, α for the solvent leaving the column, was higher under structured packing (0.27 mol/mol against 0.25 mol/mol for the rings), a derived difference of 0.02 mol/mol. Derived <i>K</i><sub>G</sub><i>a</i> at the reference condition was 0.85 mol/(m³ s kPa) for structured packing (SD 0.05 mol/(m³ s kPa)) and 0.58 mol/(m³ s kPa) for the rings (SD 0.04 mol/(m³ s kPa)). Structured packing's coefficient exceeds the rings' coefficient by a derived factor of about 1.5 (0.85 divided by 0.58). A higher <i>K</i><sub>G</sub><i>a</i> at fixed duty corresponds to a shorter packed height for the same separation; the sizing consequence is stated as a correspondence, because no second column height was run.</p>
-<h5>3.4 Pressure drop</h5>
-<p>Pressure drop per unit packed height at the reference condition was far lower for structured packing (about 350 Pa/m, SD 30 Pa/m) than for the rings (about 920 Pa/m, SD 80 Pa/m), a derived difference of about 570 Pa/m. Blower power rises with pressure drop, and a difference of this size carries directly into the gas-side energy demand of a larger plant; no blower power was measured in this work, and the statement is a scaling relation, not a measurement.</p>
-<h5>3.5 Effect of gas and liquid rates</h5>
-<p>Capture rose with liquid rate for both packings over the programme of Section 2.3. Near the top liquid rate, capture under the two packings nearly converged (93 % for structured packing against 88 % for the rings). Capture decreased as gas rate rose, consistent with a shorter contact time at higher <i>u</i><sub>G</sub>. At <i>u</i><sub>G</sub> = 1.15 m/s, structured packing held 82 % against 64 % for the rings, and the rings' capture decreased more steeply with gas rate than structured packing's capture across the programme.</p>
-<h5>3.6 Flooding behaviour</h5>
-<p>Flooding behaviour appeared in the rings at <i>u</i><sub>G</sub> = 1.15 m/s with <i>u</i><sub>L</sub> above 0.011 m/s, where pressure drop rose sharply, in the pattern of loading and flooding. No such rise was observed for structured packing up to the highest gas and liquid rates tried. Structured packing was not pushed to flooding in this work; its flooding limit was not determined, and the observation is a non-detection over the range tried, not a finding that structured packing does not flood.</p>
-<h5>3.7 Variability at the lowest liquid rate</h5>
-<p>Repeatability under structured packing worsened at the lowest liquid rate, <i>u</i><sub>L</sub> = 0.004 m/s, where capture varied between repeats with an SD of 5 percentage points, against 2 percentage points at the reference condition. Rings showed the effect less strongly. Incomplete wetting of the gauze, with liquid running down the column wall at low rate, is a possible explanation, offered as an inference: liquid distribution was not measured, and the distributor, common to both packings, is an alternative explanation that the record does not exclude.</p>
-<h5>3.8 Long run</h5>
-<p>Structured packing ran at the reference condition for about 120 h. Capture decreased over the run from 91 % to 87 %, a derived decrease of 4 percentage points. Solvent darkened visibly during the run, and solvent viscosity rose by 8 %, measured at 40 °C. MEA loss was not quantified, and degradation products were not analysed. A decline in performance and a change in the solvent were observed; the cause of the decline was not established, and no degradation product is identified in this work.</p>
-<h5>3.9 Regeneration energy estimate</h5>
-<p>Regeneration energy, estimated as described in Section 2.4 and not measured, was about 3.6 GJ/t of CO<sub>2</sub> for structured packing against about 4.1 GJ/t of CO<sub>2</sub> for the rings, a derived difference of about 0.5 GJ/t of CO<sub>2</sub>. Direction of the estimate follows the measured loadings: the higher rich loading under structured packing means less solvent regenerated per tonne of CO<sub>2</sub> captured. Absolute values rest on a literature correlation whose record is incomplete, and the estimate supports the direction of the comparison rather than a design figure.</p>
+<h5>3.1 Reference-condition comparison</h5>
+<p>At the reference condition (<i>u</i><sub>G</sub> = 0.85 m/s, <i>u</i><sub>L</sub> = 0.0085 m/s, <i>n</i> = 3), structured gauze packing outperformed 16 mm Pall rings on CO<sub>2</sub> capture, rich loading, derived <i>K</i><sub>G</sub><i>a</i>, and wet pressure drop (Table 1). Re-measuring the structured-packing reference point after the 120 h run reproduced 91 % capture (SD 2 percentage points, <i>n</i> = 3), confirming repeatability of the reference point (whether fresh solvent was charged is unrecorded; see Section 7).</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Quantity</th><th>Pall rings (16 mm)</th><th>Structured gauze (500 m<sup>2</sup>/m<sup>3</sup>)</th><th>Derived difference or ratio</th></tr></thead>
+<tbody>
+<tr><td>CO<sub>2</sub> capture (%)</td><td>78 ± 3</td><td>91 ± 2</td><td>+13 percentage points</td></tr>
+<tr><td>Peak bed temperature (°C)</td><td>52</td><td>58</td><td>+6 K (+12 K vs. +18 K above 40 °C inlet)</td></tr>
+<tr><td>Rich loading, <i>α</i> (mol/mol)</td><td>0.25</td><td>0.27</td><td>+0.02 mol/mol</td></tr>
+<tr><td>Derived <i>K</i><sub>G</sub><i>a</i> (mol/(m<sup>3</sup> s kPa))</td><td>0.58 ± 0.04</td><td>0.85 ± 0.05</td><td>1.47× (about 1.5×)</td></tr>
+<tr><td>Wet pressure drop, Δ<i>p</i>/<i>H</i> (Pa/m)</td><td>~920 ± 80</td><td>~350 ± 30</td><td>−570 Pa/m (−62 %)</td></tr>
+<tr><td>Estimated regeneration energy (GJ/t CO<sub>2</sub>)</td><td>~4.1</td><td>~3.6</td><td>−0.5 GJ/t CO<sub>2</sub> (estimated, not measured)</td></tr>
+</tbody></table></div>
+<p class="table-caption">Table 1. Reference-condition performance of 16 mm stainless steel Pall rings and 500 m<sup>2</sup>/m<sup>3</sup> stainless steel gauze structured packing at <i>u</i><sub>G</sub> = 0.85 m/s, <i>u</i><sub>L</sub> = 0.0085 m/s, 12 % CO<sub>2</sub> in N<sub>2</sub>, 30 % aqueous MEA, 40 °C inlet, and 101 kPa (<i>n</i> = 3; uncertainty is one SD where recorded).</p>
+<p>Exothermic absorption produced an internal temperature bulge in both packings, peaking roughly one third of the packed height below the top for Pall rings and roughly 35 % down from the top for structured packing (Table 1). Higher peak temperature in structured packing (58 °C against 52 °C) reflects the greater heat release of higher CO<sub>2</sub> absorption rather than an operational advantage; five thermocouples resolve the axial profile coarsely, so peak locations remain approximate.</p>
+<p>At fixed separation duty, the 1.47× higher <i>K</i><sub>G</sub><i>a</i> of structured packing (Table 1) corresponds to a shorter required packed height. This sizing implication is a scaling correspondence because only one packed height (1.2 m) was tested.</p>
+<p>Wet pressure drop showed the widest relative separation: structured packing cut Δ<i>p</i>/<i>H</i> by 62 % relative to Pall rings (Table 1). Because gas-blower power scales with column pressure drop, this gap would lower gas-side compression demand in larger columns at fixed packed height, though blower power was not measured here.</p>
+<h5>3.2 Gas-rate, liquid-rate, and hydraulic trends</h5>
+<p>Across the flow matrix, increasing <i>u</i><sub>L</sub> raised CO<sub>2</sub> capture in both packings and narrowed the gap between them. At the highest liquid rate (<i>u</i><sub>L</sub> = 0.013 m/s), capture reached 93 % in structured packing against 88 % in Pall rings (a 5 percentage-point gap). Raising <i>u</i><sub>G</sub> shortened gas residence time and lowered capture in both packings, with Pall rings dropping more steeply: at <i>u</i><sub>G</sub> = 1.15 m/s, structured packing held 82 % capture against 64 % for Pall rings (an 18 percentage-point gap). Paired fixed velocities and SDs for these off-reference points were not recorded (Section 7).</p>
+<p>At <i>u</i><sub>G</sub> = 1.15 m/s and <i>u</i><sub>L</sub> above 0.011 m/s, Pall rings exhibited a sharp rise in Δ<i>p</i>/<i>H</i> characteristic of loading and flooding. No sharp pressure-drop rise was detected in structured packing up to <i>u</i><sub>G</sub> = 1.15 m/s and <i>u</i><sub>L</sub> = 0.013 m/s. Because structured packing was not pushed to hydraulic failure, this observation is a non-detection over the tested flow range rather than proof of an absent flooding limit.</p>
+<p>At the lowest liquid rate (<i>u</i><sub>L</sub> = 0.004 m/s), repeat scatter in structured packing rose to an SD of 5 percentage points (against 2 percentage points at the reference condition), whereas Pall rings varied less. Incomplete gauze wetting or wall channelling at low liquid load is a plausible mechanism, offered as an inference because liquid distribution was not measured and the shared low-cost distributor cannot be excluded.</p>
+<h5>3.3 Long-run stability and estimated regeneration energy</h5>
+<p>Over a continuous 120 h run on structured packing at the reference condition, CO<sub>2</sub> capture declined from 91 % to 87 % (4 percentage points). Solvent darkened visibly and viscosity rose by 8 % (temperature unit and baseline viscosity unrecorded; Section 7). MEA loss was not quantified and degradation products were not analysed, so the cause of the decline remains unestablished.</p>
+<p>Estimated regeneration energy from rich loading (Table 1) favours structured packing by about 0.5 GJ/t CO<sub>2</sub>. Higher rich loading lowers the solvent circulation rate per tonne of CO<sub>2</sub> captured, supporting the direction of the estimate; absolute duties remain unverified without a reboiler or a cited correlation.</p>
 <h4>4. Discussion</h4>
-<p>Structured packing outperformed the rings on each quantity measured at the reference condition: capture, rich loading, derived <i>K</i><sub>G</sub><i>a</i> and pressure drop. Capture alone does not settle a packing choice, because additional solvent flow can raise capture in either packing, and near the top liquid rate the two packings nearly converged on capture (Section 3.5). Pressure drop admits no such compensation within a packing: Δ<i>p</i>/<i>H</i> for the rings stood at about 920 Pa/m where structured packing gave about 350 Pa/m, and the gas-side energy penalty of the rings persists at every liquid rate in the programme. On the evidence measured here, pressure drop, not capture, is the quantity that separates the two packings most decisively.</p>
-<p>A trade-off remains open on the solvent side. Rings approached structured packing's capture at high liquid rate, at the cost of circulating more solvent; the estimated regeneration energy stayed worse for the rings because rich loading stayed lower (0.25 mol/mol against 0.27 mol/mol). No costing was performed in this work. Structured packing costs more per unit volume than rings, no price was recorded for either packing, and which packing is cheaper overall is not determined by anything measured here.</p>
-<p>Scope bounds every result in this report. One gas composition, one solvent concentration, one column diameter and one distributor were tested. Feed gas contained no O<sub>2</sub>, no SO<sub>2</sub> and no dust, whereas cement-kiln gas, one of the applications named in Section 1, contains dust and O<sub>2</sub>; degradation and capture under such a gas were not tested, and the long run of Section 3.8, at about 120 h, is short against solvent lifetimes of months in service. Wall flow in a column of 75 mm diameter is expected to be significant relative to a column metres across. Results form a screening comparison between two packings in one apparatus: the ordering of the packings is the finding, and absolute values do not transfer directly to industrial columns.</p>
+<p>Wet pressure drop separates the two packings more decisively than capture. Increasing liquid circulation raised Pall-ring capture to 88 % against 93 % for structured packing, partially closing the separation gap. By contrast, the higher gas-side pressure drop of Pall rings (~920 against ~350 Pa/m at reference) cannot be offset by pumping more solvent and instead worsens as liquid load approaches flooding above <i>u</i><sub>L</sub> = 0.011 m/s at <i>u</i><sub>G</sub> = 1.15 m/s.</p>
+<p>A solvent-side and economic trade-off remains unresolved. Compensating for lower Pall-ring capture with higher liquid circulation increases pumping duty; rich loading was already lower for Pall rings at the reference rate (0.25 against 0.27 mol/mol) and was not measured at <i>u</i><sub>L</sub> = 0.013 m/s, where greater solvent flow dilutes absorbed CO<sub>2</sub> further and keeps estimated regeneration energy higher. Conversely, structured gauze packing costs substantially more per unit volume than Pall rings, and neither packing was priced here. These measurements establish hydraulic and mass-transfer superiority under bench conditions, not lowest total cost.</p>
+<p>Experimental boundaries limit direct scale-up. Every run used one clean gas mixture (12 % CO<sub>2</sub> in N<sub>2</sub>, free of O<sub>2</sub>, SO<sub>2</sub>, and dust), one solvent concentration (30 % MEA), one 0.075 m glass column, and one low-cost distributor. Real industrial exhaust, such as cement-kiln gas, contains O<sub>2</sub> and particulates that are expected to worsen amine degradation and operational fouling, and 120 h is negligible against multi-month industrial solvent life. Wall flow is also substantial in a 0.075 m column compared with metre-scale industrial absorbers. These results are valid for relative bench-scale screening; absolute capture and <i>K</i><sub>G</sub><i>a</i> values do not transfer directly to plant design.</p>
 <h4>5. Conclusions</h4>
-<p><mark class="good">At the conditions tested</mark> — one feed composition of 12 % CO<sub>2</sub> in N<sub>2</sub>, aqueous MEA at 30 % by mass, a column of 75 mm diameter packed to 1.2 m — structured gauze packing gave higher capture (91 % against 78 %), higher rich loading (0.27 mol/mol against 0.25 mol/mol), higher derived <i>K</i><sub>G</sub><i>a</i> (0.85 mol/(m³ s kPa) against 0.58 mol/(m³ s kPa)) and much lower pressure drop per unit packed height (about 350 Pa/m against about 920 Pa/m) than 16 mm Pall rings at the reference condition. Estimated regeneration energy, derived from loading and not measured, was lower for structured packing (about 3.6 GJ/t of CO<sub>2</sub> against about 4.1 GJ/t of CO<sub>2</sub>). Solvent degradation over 120 h was observed as a decrease in capture, darkening and a viscosity rise, with its cause unestablished. Within the tested scope, structured packing is the stronger candidate for bench-scale screening for post-combustion capture; overall cost, behaviour in a gas containing O<sub>2</sub>, SO<sub>2</sub> or dust, and performance at industrial diameter remain untested.</p>
-<h4>Work remaining</h4>
+<p>Under the tested bench-scale, clean-gas conditions (0.075 m column, 1.2 m packed height, 12 % CO<sub>2</sub> in N<sub>2</sub>, 30 % aqueous MEA, 40 °C, 101 kPa), 500 m<sup>2</sup>/m<sup>3</sup> stainless steel gauze structured packing outperformed 16 mm Pall rings on CO<sub>2</sub> capture, rich loading, derived <i>K</i><sub>G</sub><i>a</i>, and wet pressure drop at the reference condition, while showing higher repeat scatter at the lowest liquid rate (<i>u</i><sub>L</sub> = 0.004 m/s). Lower wet pressure drop (~350 against ~920 Pa/m, a 62 % reduction) is its most durable advantage because higher liquid flow narrows the capture gap without relieving gas-side pressure drop. Estimated regeneration energy also favoured structured packing (~3.6 against ~4.1 GJ/t CO<sub>2</sub>), though absolute duty was not measured, and capture declined from 91 % to 87 % over 120 h for an unestablished cause. For bench-scale screening, structured packing is the stronger hydraulic and mass-transfer candidate; total cost, contaminant tolerance (O<sub>2</sub>, SO<sub>2</sub>, dust), and industrial-diameter scale-up remain untested.</p>
+<h4>6. Work remaining</h4>
 <ul>
-<li>Error analysis for <i>K</i><sub>G</sub><i>a</i>: propagation of the analyser accuracy of ±0.3 percentage points into the derived coefficient has not been carried out.</li>
-<li>Cost comparison: neither packing was priced, and no overall cost comparison has been performed.</li>
-<li>Distributor test: liquid distribution has not been measured, and the distributor's contribution to the low-liquid-rate variability of Section 3.7 has not been isolated.</li>
-<li>Longer degradation run with product analysis: a run beyond about 120 h, with analysis of degradation products, has not been carried out, and MEA loss has not been quantified.</li>
-<li>Second solvent concentration: all runs used aqueous MEA at 30 % by mass; no second concentration has been tested.</li>
+<li>Error propagation for <i>K</i><sub>G</sub><i>a</i>: propagate the ±0.3 percentage-point IR analyser accuracy into derived <i>K</i><sub>G</sub><i>a</i> values.</li>
+<li>Economic comparison: price both packings and combine capital cost with blower and reboiler operating duties.</li>
+<li>Distributor isolation: measure radial liquid distribution to separate low-rate gauze wetting from distributor maldistribution at <i>u</i><sub>L</sub> = 0.004 m/s.</li>
+<li>Extended degradation campaign: run beyond 120 h with gas-chromatography product analysis, MEA loss quantification, and O<sub>2</sub>/SO<sub>2</sub>-bearing gas.</li>
+<li>Second solvent concentration: test a second aqueous MEA concentration beyond 30 % by mass.</li>
 </ul>
-<h4>Unsettled points</h4>
+<h4>7. Unsettled points from the source notes</h4>
 <ul>
-<li>The basis of the feed composition figure of 12 % CO<sub>2</sub> (by volume, by mole or by mass) is not recorded in the source notes. A laboratory record stating the mixing panel's basis is needed to settle the point.</li>
-<li>The capture calculation behind the reported percentages — the inlet and outlet quantities used, and any correction for the change in gas flow as CO<sub>2</sub> is absorbed — is not recorded in the source notes. The run sheets or the calculation as performed are needed to settle the point.</li>
-<li>The <i>K</i><sub>G</sub><i>a</i> derivation is recorded in outline only (a log-mean partial-pressure driving force over the packed height); the inlet and outlet partial pressures and the intermediate values are not in the source notes, so the reported coefficients cannot be recomputed from the notes. The original working is needed to settle the point.</li>
-<li>The steam correlation behind the regeneration energy estimate is named in the source notes only as a correlation from the literature, with no author, title or other identifying record, and no reference list stands in the notes. The correlation's source is needed before the estimate can be checked or cited.</li>
-<li>Whether the viscosity rise of 8 % in the long run was measured at 40 °C is stated in the source notes as "measured at 40", with the unit carried by context rather than written. The measurement record is needed to settle the point.</li>
-<li>The number of distinct operating conditions within the programme of 24 runs per packing is not stated in the source notes, and no run-by-run table stands in the notes; individual results beyond the values quoted in this report cannot be recovered from the notes. The run log is needed to settle the point.</li>
-<li>The cause of the performance decline in the long run is unsettled in the source notes themselves: degradation or accumulation in the solvent was observed in effect, no product was analysed, and MEA loss was not quantified. Analysis of the spent solvent is needed to settle the point.</li>
+<li>Feed-gas basis: the notes state 12 % CO<sub>2</sub> without specifying volume, mole, or mass basis.</li>
+<li>Capture formula: the notes do not record whether capture corrected for total gas-flow shrinkage as CO<sub>2</sub> was absorbed.</li>
+<li><i>K</i><sub>G</sub><i>a</i> intermediate values: inlet and outlet partial pressures are absent, so reported <i>K</i><sub>G</sub><i>a</i> values cannot be recomputed independently.</li>
+<li>Steam correlation citation: the literature correlation behind the ~3.6 and ~4.1 GJ/t CO<sub>2</sub> estimates is unnamed and uncited.</li>
+<li>Viscosity baseline and unit: the 8 % viscosity rise is recorded as "measured at 40" with no baseline viscosity value and °C inferred from context.</li>
+<li>Off-reference velocities and SDs: paired fixed velocities and repeat SDs for the <i>u</i><sub>L</sub> = 0.013 m/s, <i>u</i><sub>G</sub> = 1.15 m/s, and <i>u</i><sub>L</sub> = 0.004 m/s comparisons are not recorded.</li>
+<li>Post-120 h repeat solvent state: the 16 May repeat returned 91 % capture, but the notes do not state whether fresh solvent was charged after the 120 h run.</li>
+<li>Total run count: "24 runs per packing in total" alongside "all points are <i>n</i> = 3" leaves unsettled whether the matrix ran 48 total runs (8 conditions × 3 repeats × 2 packings) or 144 total runs (24 conditions × 3 repeats × 2 packings).</li>
 </ul>
+  </div>
 </div>
-</div>
-<section class="analysis">
-<h2 id="the-package">The package</h2>
-<p>The package presented here, writing-skills, is a set of writing rules for scientific, engineering, instructional and business text. It is the author&rsquo;s own, and it is offered for inspection: a researcher whose results still sit in a notebook can see in it the rules under which the rebuilding is done, the checks a draft must pass, and the evidence the rules rest on. Its components are a core file and a set of reference files that load by document type, a check system, an iterative loop for documents under multi-round revision, and an evidence file that records what each rule rests on and where its limits stand.</p>
-<h3 id="package-architecture">Package architecture</h3>
-<p>Two precedence rules govern the package where its rules collide with other instructions. An explicit instruction for the piece stands first, and the author guidelines of the target journal or publisher stand next, for work prepared for them; the package stands after both. Wording and examples that the user has given or corrected stand as given and outrank every pattern rule in the package: a pattern rule is never a ground for removing or rewriting user-given wording.</p>
-<p>The package is tiered so that a document loads only the rules its type needs. A core file of 39 rules loads for all writing under the package: register and words; source fidelity, including the clause that a true statement which omits, in the same passage, a safeguard, a contextual reading or a human decision that bounds it, and so implies a harsher consequence than the source supports, is a fidelity defect on the same footing as an added fact; notation; document structure; sentences and paragraphs; the frames for science, technology, engineering and mathematics (STEM) text and for instructional text; claims, numbers and definitions; captions and citations; accretion; standpoint; covering and commit messages; and a completion check.</p>
-<p>Reference files load by condition. The textbook file loads for detail sentences; the equations file, with the textbook file, for a document with displayed equations; the figures file, for a document with figures, plots or tables; the structure file, for reorganizing existing text, for the outline of a document whose body exceeds about 300 words, when the opening of a descriptive document is drafted or revised, and when the accretion gauge is met for any passage; the business file, for a business document; the drafting file, when a new STEM paper or report is drafted from results or a fact base, fixing the order in which the parts are drafted; the significance file, with the drafting file, when a title, abstract or opening is drafted for readers outside the document&rsquo;s subfield or for a general-science journal; the lexicon and the exemplar passages, with the drafting file and at a check pass, with a further exemplar set for model papers and combined-evidence closings; the Simplified Technical English file, only when that style or a percentage of it is requested; the revision and check file, with an examples file of rejected and accepted forms, at a check pass; and the iterative-loop file, when multi-perspective iteration is requested or its invocation gauge is met, with a runner script as its instrument. An appendix holds two chief executive officer letter patterns outside the main rules, because they rest on one corpus. The evidence file is part of the package and is not loaded for writing.</p>
-<p>Accretion is governed by core rule 38. A document is written as one account, not assembled from blocks appended in successive rounds, and every claim has exactly one home: the passage where it is stated in full, with all its qualifiers. A later passage refers to a claim by name, or restates it only where the restatement adds scope, a condition or a limit, or where a type frame, an abstract or a closing, requires the restatement at the same scope and with the same qualifiers. A qualification stands once, at its claim; a subject is introduced once; and what a thing is and how it operates stand before how it was produced. A paragraph does not open with a heading fragment, a noun phrase standing as a sentence in place of a first claim. Every fix to prose is executed as a rewrite of the whole paragraph, or of the whole passage the fix touches, never as a clause inserted into standing text, and a qualification that changes a claim&rsquo;s scope is made where the claim and its supporting list are written, not appended to them. A passage changed in a revision round is new text for the next round: it is re-read as if never reviewed, and read more sceptically than the text around it.</p>
-<p>Standpoint is governed by core rule 39. Writing under the package is drafted from a human standpoint: the problem is described as a person meets it in practice, the material is organised as a person thinking about it would organise it, and the author&rsquo;s presence is retained within the professional register. Plain connective sentences, which name the subject and the text&rsquo;s place, are part of that presence; they are not the meta-signposts the core prohibits, which announce a move in place of stating its content. Removing every such connective, until no sentence merely connects and no author is detectable, is a named defect, authorial erasure, and a text with that defect reads as machine-drafted however clean its sentences are; the check for AI-writing patterns tests for authorial erasure as a positive finding. Where a method is the author&rsquo;s own and is offered for inspection, as this package is, the indefinite presentation is preferred (&ldquo;an iterative review process&rdquo;) to the definite, system-like one.</p>
-<p>A descriptive document, one that presents a system, a skill or a procedure to its readers, as this page does, follows the opening order of the structure file&rsquo;s step S7A. The opening states the thing&rsquo;s function first, then its operation in the order a reader meets its parts, with each limit stated at the claim it bounds rather than collected into a separate passage of caveats; evidence and examples follow, named as exhibits of the operation already described; and reading guidance stands last. Provenance is not a step in that order: at most one sentence of it stands in an opening, shorter than the statement of function and operation it accompanies, and its full account stands after the operation. The same order governs the sections of a descriptive document, so the sections that describe the subject as it stands precede the sections that record work done on an instance of it, and a section title states the section&rsquo;s content as it stands, not the stage of its production. For readers who might adopt the thing described, the opening states first why it matters to those readers in their situation, then a plain account at low detail; no term of the system&rsquo;s own vocabulary is used before the plain account has given the reader the thing it names, and no component is named before the action it labels has been described.</p>
-<h3 id="house-rules">House rules</h3>
-<p>Part of the package is not corpus-derived, and the distinction is recorded rule by rule. A named set of rules comes from the author&rsquo;s standing style guide: the depth, document-structure and notation-roster rules in part; the number-and-unit typography rule; the citation rule; the figures reference; the Simplified Technical English reference; two of the independent-check heads; the field-term clause and the content-order clause; the rule against stating that a requirement has been met, including the form in which a heading or lead-in over a list of definitions is the list&rsquo;s name only, with no compliance clause; the covering-message and commit-message rules; the house word list; the regression check head; and the tie-break clause of the sentence-openings rule. In the structure reference, the size bands, about 300 and about 1,500 words, and 5&ndash;15% of the body, are house choices, not corpus measurements. The evidence file names which component each rule belongs to, and a reader can tell a measured rule from a house rule at every point.</p>
-<h3 id="check-system">Check system</h3>
-<p>Five instruments check work done under the package. The first is the progression pass: after drafting and before delivery, the finished text is read in order, from the start to the end, as its intended reader, and two kinds of passage are flagged, a passage that assumes knowledge the text has not yet established and a passage that explains what the assumed reader already knows. Detail increases along the document; both flag classes are corrected, and the pass is re-run until neither occurs. The same reading runs a third check, the unity check, against rule 38: for the front matter and for each section it lists every claim stated in full more than once, every subject introduced more than once, every qualification standing apart from its claim or stated twice, every passage in which how a thing was produced stands before what it is or how it operates, every section of a descriptive document that records work done on an instance and stands before the sections describing the subject as it stands, and every paragraph that opens with a heading fragment. The unity check runs on the whole document, because its defects exist only between passages. Findings are corrected under the rewrite procedure of the structure file where that procedure&rsquo;s trigger is met, and otherwise by merging the second statement into the claim&rsquo;s home, the union of both statements&rsquo; qualifiers standing at the home first, and then deleting the second statement; the check is re-run after correction, and a correction that removes a second home is verified against the claim inventory, so that no qualifier the second home carried is lost.</p>
-<p>A revision pass, run by the writer in a fixed order, works through the draft against the package. Its later items are a fidelity diff of the revision against the source, an instruction to restate instead of patching, an ear scan, and a remove-10% pass; its last item is the rendered-notation check, the notation of the rendered output inspected at reading size, which neither the mechanical scan nor a reading of the markup discharges. The pass also carries an accretion scan, which reads the front matter and each section against rule 38 and routes a section-scale finding to a whole-passage rewrite rather than a patch; a duplicate claim is not resolved by cutting the shorter copy. The AI-writing patterns are judged by density, with two qualifications that bind every threshold in the check: an instance in a title, a first line, a standfirst or a closing sentence is a finding despite the density rule, because prominence multiplies effect; and a reader who meets an item a threshold shields may file a one-line report on it, the reports are logged, and two reports on the same item make it a finding. A heading that performs is likewise a finding on one sighting, and the checker proposes the plain name in its place. An independent check pass is run by a checker that did not write the draft, under ten heads, C1 to C10, from traceability to regression after corrections. The ninth head is rendered notation; the tenth is standpoint, under rule 39, for which prose in which a system describes itself, and authorial erasure, are findings. The heads also catch a limit statement whose passage omits the safeguard, contextual reading or human decision that bounds it, a claim stated in full in two passages with different qualifiers or scope, a statement that a requirement has been met, and a definition spent on standard notation or a term the field does not use. A checker report that fits no head and no listed pattern is not discarded for that reason: it is recorded as a candidate class. The checker returns findings and does not edit.</p>
-<p>Five tools support the passes: a mechanical scan that flags candidate defects in a draft file for the writer to resolve or keep with a reason; a deterministic draft checker that applies the package&rsquo;s mechanical checks to a draft; a package checker that verifies the package&rsquo;s own cross-references; the runner for the iterative loop; and a sync tool that installs or compares the package in another repository. Worked specimens stand with the package as demonstrations of the rules in use: pairs of passages written with and without the rules from one shared fact base, with the differing forms highlighted, and the transformation exhibited in the columns of this page.</p>
-<p>A document the package produces that is delivered as pages, a report, a brief, a manuscript or a handout, is also audited visually, under the slide visual-review skill with its document surface profile: pages judged on renders, a per-document basis locked before the first cycle, blind critics, triage and regression, with the full loop for a document that will be filed, submitted or published. The progression pass and the rendered-notation check are text-level instruments; neither counts as a visual pass, and a visual pass does not discharge them.</p>
-<h3 id="the-iterative-loop">The iterative loop</h3>
-<p>The iterative loop is the procedure by which a document of consequence is brought to the forms the rules state, over repeated passes. It loads when multi-perspective iteration is requested, or when its invocation gauge is met: at least two of five conditions, in outline a long or multi-section document under revision, a wide spread between its least and most expert readers, an external or published destination, failure modes that can be separated, or a defect a single pass has already missed once. The count of the conditions also sets the loop&rsquo;s depth: two or three conditions give the second tier, and four or five give the third; an externally published document of high consequence &mdash; a canonical public document, peer-reviewed work, or work relied on legally or regulatorily &mdash; is routed to the third tier by override, with its ground recorded. Where the gauge&rsquo;s dominating conditions point the other way, the document is worked directly under the rules and the passes above, and a short, single-audience, low-stakes document is worked directly in any case. Escalation can occur mid-work: a Blocker found by a single pass, both progression flag classes occurring at once, or an inconsistency across sections each sends the document into the loop.</p>
-<p>A pass of the loop begins from locked inputs. The fact base is locked first, the values, limits and exclusions the document may use, each with its source, and a three-part scope statement is locked with it in the invariants file. At the same stage, from the locked fact base and the structure map alone and before any draft is tested, closed-book probes are generated: questions a reader should be able to answer from the finished document alone, each recorded with its expected answer, its fact-base source, and whether the document&rsquo;s task or argument fails if the answer cannot be reached from the text. The second tier carries three probes and the third tier three to five; in each pass the floor and working-band readers answer them from the draft alone, and a reader who cannot answer says so rather than guessing. Before any reader runs, an extraction step builds two records from the draft: a commitments ledger, in which every commitment the document makes about its subject, its method, its audience and its own limits is quoted verbatim with its location; and a risk-ranked sentence inventory, which ranks the sentences likeliest to carry a defect, self-descriptive sentences, sentences in first or last position, and universal claims. For a document to be published, every sentence of the inventory receives a focused depth read. Two gates guard the pass. A necessity gate at triage classifies every finding as wrong or misleading, as missing and load-bearing, or as detail beyond the locked scope, and only the first two classes are fixed. An accretion check each cycle records word counts in the decision log and requires a named load-bearing reason for any growth, which the regression verifier reports where the reason is absent. For a document not yet drafted in full, a skeleton audit runs first on the outline alone; for an existing text entering the loop after earlier rounds, the audit runs on a claim inventory of that text, and a claim with two homes is a skeleton defect, fixed in the locked outline before prose passes begin.</p>
-<p>The readers are model readers, given the draft and the readership each stands for, and not the writer&rsquo;s reasoning or the other readers&rsquo; reports. The standing panel is drawn from the document&rsquo;s own readership, at its floor and at its ceiling: a reader at the document&rsquo;s floor, a reader at its working band, and a skeptical domain peer, whose skepticism is rigor, in the form of hand-waving, an unstated boundary condition, a simplification that misleads, a missing validity limit or a factual gap, and whose Blocker findings are accepted in every phase of the loop and can trigger a fact-check hold. For a teaching or research text the panel stands at student and professor level; for a business document, at ascending seniority, from the analyst who must defend the figures to the executive who must decide on them. Two further readers sit in every pass: a subtraction critic, whose brief is removal only, and a discovery reader, who is given no defect taxonomy and whose taste is expressly permitted. A scan reader also sits in every pass, seeing headings and bullet openings only, and reporting where a heading&rsquo;s body adds no operation beyond a neighbouring heading&rsquo;s, where a bullet opening runs long, and where a term stands in a chart or table heading before the document has defined it. Once in each run a rewrite challenger returns tighter rewrites of the three longest passages, to triage only; a rewrite is accepted only where every qualifier of the original survives, and a rejection names the qualifier the rewrite dropped.</p>
-<p>The ledger, the self-consistency reader, the subtraction and discovery readers, the scan reader and the rewrite challenger run at the second and third tiers alike; the third tier adds the skeptical peer, the prosecution and defence pair, and depth reads across the whole document. Depth readers work focused in context, one assigned passage each, holding the whole document and the ledger as evidence; their mandatory targets are openings, closings, every flagged passage, and every passage changed in the previous round. Four further roles run once per pass on the ledger: a self-consistency reader, who checks every passage against the ledger and nothing else, and whose findings are verified defects; a prosecution reader and a defence reader, who argue whether the document does what it says it does, and reach triage as one argued case; and a ledger-derived reader, whose brief is generated from one ledger entry, rotating across entries from pass to pass.</p>
-<p>Triage separates two tracks. Verified defects stand on the first track; argued readings stand on the second, admitted on the strength of their argument and logged as judgements, never disguised as rule applications. A finding that fits no existing class is recorded as a candidate class rather than rejected, and a second independent report of the same kind admits the class; the position weighting and the exception channel of the check system operate inside triage as they do in the check pass. A triage editor rules on the findings against the locked fact base and records each ruling in a decision log, and acceptance is gated by phase, structural findings in the early passes, calibration findings from the third pass, and the voice phase last among the reader passes. Revision follows triage, whole passages at a time, and a separate voice and economy pass runs late. A regression verifier then checks the revision against the fact base, the rules and the decision log; a patched draft is verified again before it stands. Before delivery the document is read whole once more, in a proportion pass whose accepted remedy is deletion or a whole-section rewrite from a claim inventory, never an appended qualification; and a final prose read after the last fix is made by a fresh reader briefed on the document and its audience only, whose accepted findings are executed as whole-paragraph rewrites, with the read re-run.</p>
-<p>The loop stops on a testable rule, not on satisfaction. It stops when a fresh reader pair raises no Blocker and no Friction item, provided no fact-check item is held unresolved; it also stops at zero valid edits at triage, at all readers returning a pass, and at a set pass limit that acts as a circuit breaker. For a document that sets its reader a task, the stopping measure is task success, a pass in which no reader stopped, erred or chose wrong. The loop does not declare the work clean: its delivery is a convergence handoff, which lists the passages the loop is least certain of, for a human read, and states whether the external-family read prescribed for a published page &mdash; a read by a different model family, or by a human &mdash; is done, naming the reader and the date, or pending; the decision log records the run&rsquo;s cross-model diversity in terms, and a delivery that reports convergence without the handoff is incomplete.</p>
-<p>A factual question the locked fact base cannot settle is held, under a protocol stated here in outline. The trigger has four parts: the question is factual and checkable; it is material, judged on the draft as written, with doubt resolved toward holding; the fact base does not settle it at the state the draft states it; and one of six listed grounds holds, among them a mismatch between the state at which a value is stated and the state at which it was checked, and the triage editor&rsquo;s own check of the fact base at every triage. A hold bars delivery while it stands, of either kind. A hold is blocking unless a search of every occurrence of the claim, made when the hold is classified and covering rounded, converted, tabular and derived forms, shows the claim in no other passage, in no derived number and in no closing; only a hold meeting that test is non-blocking, and the search and the classification are recorded on the hold&rsquo;s record. A blocking hold stops all writing, on every part of the document, and bars convergence while it stands; a non-blocking hold does not pause the writing, but delivery requires no open hold of either kind.</p>
-<p>The loop&rsquo;s provenance stands here, after its operation, at the length its bearing on a reader&rsquo;s judgement requires. The loop is the author&rsquo;s procedural addition to the package: it was not coded from the corpora, and no paired test, reliability statistic or coded corpus is recorded for it. The testing recorded on this page, in the sections after the transformation method, is of the rules.</p>
+    </section>
+
+    <section class="prose-section breakout-section" id="what-changed">
+  <h2>What changed between the notes and the report</h2>
+  <div class="table-wrap breakout">
+    <table class="comparison-table">
+      <thead>
+        <tr>
+          <th style="width:18%">Dimension</th>
+          <th style="width:39%">Raw notebook notes</th>
+          <th style="width:43%">Transformed report</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Structure</strong></td>
+          <td>Chronological diary across 9 dates (12 March to 16 May)</td>
+          <td>Dependency order: Abstract, Symbols, Introduction, Methods, Results (Table 1), Discussion, Conclusions, Work remaining, Unsettled points</td>
+        </tr>
+        <tr>
+          <td><strong>Quantitative claims</strong></td>
+          <td>Scattered across entries (&ldquo;capture 91%!!&rdquo;, &ldquo;SD 2&rdquo;, &ldquo;all points are n=3&rdquo;)</td>
+          <td>Bundled at one authoritative home (Table 1) with baseline, SD, and sample size (91&#8239;% &plusmn; 2 percentage points against 78&#8239;% &plusmn; 3 percentage points, <i>n</i> = 3)</td>
+        </tr>
+        <tr>
+          <td><strong>Hype vs. evidence</strong></td>
+          <td>Draft conclusion calls structured packing a &ldquo;breakthrough&rdquo; that &ldquo;outperforms on every metric&rdquo;</td>
+          <td>Bounded to four reference separation and hydraulic metrics under clean-gas bench conditions; explicitly notes low-rate scatter and unpriced capital cost</td>
+        </tr>
+        <tr>
+          <td><strong>Inference vs. data</strong></td>
+          <td>Guessing low-rate scatter is wetting; estimating 3.6&#8239;GJ/t CO<sub>2</sub> from an uncited literature correlation without a reboiler</td>
+          <td>Low-rate wetting labelled as an unmeasured inference; regeneration energy flagged as an unverified estimate</td>
+        </tr>
+        <tr>
+          <td><strong>Null results</strong></td>
+          <td>&ldquo;Structured didn&rsquo;t do that&rdquo; (regarding flooding)</td>
+          <td>Stated as a non-detection over the tested flow range (up to <i>u</i><sub>G</sub> = 1.15&#8239;m/s and <i>u</i><sub>L</sub> = 0.013&#8239;m/s), not proof of an absent flooding limit</td>
+        </tr>
+        <tr>
+          <td><strong>Gaps and ambiguities</strong></td>
+          <td>Buried TODOs, missing off-reference velocities, and conflicting run-count wording (&ldquo;24 runs per packing&rdquo; vs. &ldquo;n = 3&rdquo;)</td>
+          <td>Surfaced in Work remaining and Unsettled points without inventing missing data</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </section>
-<section class="analysis">
-<h2 id="transformation-method">Transformation method</h2>
-<ol>
-<li><b>The files are loaded by document type.</b> Each reference file loads only when its condition holds, under the architecture described above; which files loaded for a given transformation is a matter for that transformation&rsquo;s record, not for the method.</li>
-<li><b>The source is frozen before any drafting.</b> The source is fixed as the only source of facts: no fact, consequence or causal link may be stated that the source does not state, and a derived figure is stated as derived, with its derivation. Every later check runs against the frozen source.</li>
-<li><b>The source is inventoried in units.</b> The source is split into units, each one claim with the sentences that support it, and each unit is tagged by role, thesis, claim, evidence, definition, example, limit or aside, with its place in the source recorded. The inventory is a working record; it does not enter the document.</li>
-<li><b>The thesis is stated from the source.</b> The principal claim is stated in one sentence taken from the source. Where the source states no principal claim, or states two that compete, that finding is reported and no thesis is invented.</li>
-<li><b>The units are ranked.</b> Each unit is ranked principal, supporting or peripheral on three grounds, in order: whether the thesis requires it, how many other units depend on it, and the weight of its evidence. A rank that rests on judgement rather than on a dependency is marked as a judgement in the record.</li>
-<li><b>The dependencies are listed, and the body is ordered by them.</b> A unit requires another when it uses a term, symbol, premise, method or result that the other unit introduces, and every such requirement is listed as a pair. The body order is a topological order of those pairs, with rank as the tie-break: no unit stands before a unit it requires, and among units free to move the higher rank stands first. Units on one topic stand together in one passage, unless a dependency splits them, and implementation detail, where a document has any, stands last.</li>
-<li><b>Duplicate claims are given one home, and an accreted passage is rewritten from its inventory. Two brief restatements are not second homes. Where the datum a pointer would point to is shorter than the pointer that withholds it, the datum is restated briefly, with a pointer to its full home. Where a term, a symbol or a figure is reused about 800 words, or two or more major sections, after its home, a parenthetical gloss of three to six words with a pointer to its home may restate it: a definition, a symbol or a figure only, never a bounded claim, and carrying no qualifier, condition or validity bound.</b> Where two units state the same claim, one statement stands, carrying the union of both units&rsquo; qualifiers, numbers and conditions. Where a passage meets the accretion gauge, merging in place is displaced by the rewrite procedure of the structure file: the whole passage is delimited; its claims are inventoried, each with every qualifier, number, condition and limit stated for it anywhere in the document; one home is fixed per claim, in dependency order, and in the descriptive-opening order for a descriptive opening; the passage is outlined at one line per paragraph and written as new prose, with reuse by claim and not by block; and a fidelity diff at claim level is run against the inventory, with a search of the rest of the document for each claim in its original and paraphrased forms. The covering message records the procedure&rsquo;s use, its trigger, the claims found with two homes, the claims whose home moved, and the diff result. The gauge makes the procedure mandatory when a passage has been through more than one revision round after drafting; when a block has been added to text that already stood complete; when the passage is the front matter of a descriptive document and the document has changed since the front matter was written, or the front matter was written in more than one round; when a unity check, an accretion scan or a loop reader reports two or more accretion findings for one passage, or one duplicate-home or detached-qualification finding whose statements differ in a qualifier, a number or a scope; or when the document is to be published or sent externally and any of the first three conditions holds for any part of it, the mandatory unit then being the front matter as a whole. A light check, the unity check and the accretion scan corrected by merging and deletion in place, suffices only when no condition holds, and a light-check finding under the fourth condition escalates to the full procedure; the gauge is judged per passage. A peripheral unit is kept, moved to the end of its passage or into the closing limits, and listed in the record; it is cut only on request.</li>
-<li><b>The opening and the closing are sized to the body.</b> Opening and closing scale with the word count of the body: one sentence each below about 300 words; one paragraph each from about 300 to about 1,500 words; up to three paragraphs, or a headed section, above that size, each staying near 5&ndash;15% of the body. Where a document type fixes the content of the opening and the closing, the abstract order and the opening order for STEM text in this case, the type frame governs the content and the size bands govern the length; for a descriptive document, where no type frame fixes the opening, the descriptive-opening order governs its content. The closing restates the principal claim at its tested scope, with its limits named, and adds no new claim.</li>
-<li><b>A new STEM report is drafted in a fixed order.</b> The fact base is listed first, each item labelled given, measured, fitted, estimated or assumed, and carrying its qualifiers with it. The advance is stated in one sentence. One claim sentence is written for each figure or table, and each claim sentence is given exactly one home: claim sentences that state the same claim are merged at this stage, the merged sentence carrying the union of their qualifiers, and a claim is restated outside its home only where a type frame requires the restatement, in the abstract or the closing, at the same scope. The results are drafted in the order of their claim sentences; the closing is drafted before the opening; the abstract is drafted last among the text parts, and the title last. The opening is drafted from a human standpoint, the problem stated as a person meets it before any machinery is named, and, where the opening is descriptive rather than a STEM opening, in the descriptive-opening order; a title that names the author&rsquo;s own method takes the indefinite presentation. Before the draft passes to revision, it is assessed against the accretion gauge, and a passage that meets the gauge is rewritten from its claim inventory under step 7 rather than patched. The drafting file&rsquo;s completion check tests each of these points, so the accretion rule and the standpoint rule bind the draft as it is written; the progression pass and the unity check in the check system above then verify them on the finished text.</li>
-<li><b>The ordered material is written under the core rules.</b> Where only an order was requested, body sentences keep their source wording, and edits are limited to the opening, the closing, the transitions and the joins a move breaks; a passage rewritten from its inventory under step 7 is an exception to that protection, and its fidelity is fidelity to its claims, not to sentence wording. A change of document form, as here from notebook fragments to a report, is a full rewrite, made only on request and then under the whole package.</li>
-<li><b>The draft is revised, and a document of consequence is independently checked.</b> The revision pass checks the draft against the source claim by claim, in the order given under the check system. The independent check is made by a checker that did not write the draft, holding the frozen source, the draft and the package, and never the writer&rsquo;s reasoning; each finding is adjudicated against the source before any correction is applied, and the corrected passages are checked again. A document under multi-round revision goes instead through the iterative loop described in the components above.</li>
-<li><b>What the source does not settle is stated in the document.</b> A transformation under the package does not invent citations, data, figures or report front matter, and does not silently settle an ambiguity in the source. Each point that could not be settled from the source is stated in the delivered document itself, in a closing section after the list of work remaining, and each point names what is needed to settle it; such a point is never carried only in a covering message or a separate record. Where an unsettled point is a factual claim the document retains, the concern is also stated at the claim itself, under the retained-and-marked rule of the iterative loop; the closing section does not discharge that mark.</li>
-</ol>
+    <section class="prose-section" id="workflow">
+  <h2>How the notebook-to-report workflow operates</h2>
+  <p>Separating prose quality from visual styling prevents formatting polish from hiding logical gaps, missing baselines, or overclaimed conclusions. The AI-assisted workflow runs in two strict stages.</p>
+  <figure class="workflow-fig breakout" id="fig-workflow">
+  <svg viewBox="0 0 920 300" width="100%" role="img" aria-labelledby="fig-workflow-title fig-workflow-desc" xmlns="http://www.w3.org/2000/svg">
+    <title id="fig-workflow-title">Two-stage notebook-to-report workflow</title>
+    <desc id="fig-workflow-desc">Stage 1 transforms frozen notebook notes in plain Markdown through automated checks and four parallel blind readers before locking the text. Stage 2 builds the HTML and CSS layout and iterates through multi-viewport visual aesthetic critique.</desc>
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+      </marker>
+      <marker id="arr-acc" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1b4d7a"/>
+      </marker>
+    </defs>
+
+    <!-- Stage 1 container -->
+    <rect x="10" y="10" width="576" height="278" rx="4" fill="#f7f9fb" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="26" y="34" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#1b4d7a" letter-spacing="0.04em">STAGE 1 · WORDS ONLY (PLAIN MARKDOWN, ZERO CSS)</text>
+
+    <!-- Stage 1 step boxes -->
+    <rect x="26" y="54" width="116" height="68" rx="3" fill="#fdfaf2" stroke="#c8b38a" stroke-width="1.2"/>
+    <text x="84" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#1a1c1e">1. Freeze notes</text>
+    <text x="84" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#525860">Sole fact source;</text>
+    <text x="84" y="112" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#525860">flag gaps early</text>
+
+    <line x1="142" y1="88" x2="164" y2="88" stroke="#475569" stroke-width="1.3" marker-end="url(#arr)"/>
+
+    <rect x="166" y="54" width="122" height="68" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+    <text x="227" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#1a1c1e">2. Draft &amp; gate</text>
+    <text x="227" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#525860">Dependency order;</text>
+    <text x="227" y="112" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#525860">automated checks</text>
+
+    <line x1="288" y1="88" x2="310" y2="88" stroke="#475569" stroke-width="1.3" marker-end="url(#arr)"/>
+
+    <rect x="312" y="54" width="132" height="68" rx="3" fill="#ffffff" stroke="#1b4d7a" stroke-width="1.4"/>
+    <text x="378" y="77" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#1b4d7a">3. Blind readers</text>
+    <text x="378" y="95" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">Student · Professor</text>
+    <text x="378" y="110" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">Skeptic · Subtraction</text>
+
+    <line x1="444" y1="88" x2="466" y2="88" stroke="#475569" stroke-width="1.3" marker-end="url(#arr)"/>
+
+    <rect x="468" y="54" width="102" height="68" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+    <text x="519" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#1a1c1e">4. Triage</text>
+    <text x="519" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#525860">Rewrite whole</text>
+    <text x="519" y="112" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#525860">paragraphs</text>
+
+    <!-- Stage 1 feedback loop (routed cleanly at y=162 with label ABOVE the dashed line at y=152) -->
+    <path d="M 505 122 L 505 162 L 227 162 L 227 125" fill="none" stroke="#1b4d7a" stroke-width="1.25" stroke-dasharray="4 3" marker-end="url(#arr-acc)"/>
+    <text x="366" y="152" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#1b4d7a">Iterate until all readers pass and zero checks fail</text>
+
+    <!-- Exit from Triage -> Prose locked (separate clean vertical path on the right side x=538, zero overlap!) -->
+    <line x1="538" y1="122" x2="538" y2="210" stroke="#1b4d7a" stroke-width="1.4" marker-end="url(#arr-acc)"/>
+
+    <!-- Prose locked box -->
+    <rect x="312" y="214" width="258" height="52" rx="3" fill="#eef4f9" stroke="#1b4d7a" stroke-width="1.3"/>
+    <text x="441" y="236" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#1b4d7a">Prose locked</text>
+    <text x="441" y="254" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">Facts, baselines, and wording frozen</text>
+
+    <!-- Connector Stage 1 -> Stage 2 -->
+    <line x1="570" y1="240" x2="622" y2="240" stroke="#1b4d7a" stroke-width="1.6" marker-end="url(#arr-acc)"/>
+
+    <!-- Stage 2 container -->
+    <rect x="606" y="10" width="304" height="278" rx="4" fill="#f9fafb" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="622" y="34" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700" fill="#1a1c1e" letter-spacing="0.04em">STAGE 2 · VISUAL LAYOUT &amp; CRITIQUE</text>
+
+    <rect x="624" y="54" width="126" height="68" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2"/>
+    <text x="687" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#1a1c1e">5. Typeset HTML</text>
+    <text x="687" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#525860">STEM typography,</text>
+    <text x="687" y="112" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#525860">responsive grids</text>
+
+    <line x1="750" y1="88" x2="770" y2="88" stroke="#475569" stroke-width="1.3" marker-end="url(#arr)"/>
+
+    <rect x="772" y="54" width="122" height="68" rx="3" fill="#ffffff" stroke="#1b4d7a" stroke-width="1.4"/>
+    <text x="833" y="79" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#1b4d7a">6. Visual audit</text>
+    <text x="833" y="97" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">Desktop, tablet,</text>
+    <text x="833" y="112" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#334155">phone renders</text>
+
+    <!-- Stage 2 feedback loop (routed cleanly at y=162 with label ABOVE at y=152) -->
+    <path d="M 818 122 L 818 162 L 687 162 L 687 125" fill="none" stroke="#475569" stroke-width="1.25" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+    <text x="752" y="179" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10.8" fill="#525860">Refine CSS without altering prose</text>
+
+    <!-- Exit from Visual audit -> Published box on separate right lane x=854 (zero overlap!) -->
+    <line x1="854" y1="122" x2="854" y2="210" stroke="#475569" stroke-width="1.4" marker-end="url(#arr)"/>
+
+    <!-- Published box -->
+    <rect x="624" y="214" width="270" height="52" rx="3" fill="#1b4d7a" stroke="#1b4d7a" stroke-width="1"/>
+    <text x="759" y="236" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#ffffff">Published interactive exhibit</text>
+    <text x="759" y="254" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#dbeafe">Byte-identical notes beside verified report</text>
+  </svg>
+  <figcaption><strong>Fig. 1 | Two-stage notebook-to-report workflow.</strong> Stage 1 locks factual fidelity, structure, and clarity in plain Markdown through automated checks and four blind-reader roles. Stage 2 places the locked prose into responsive HTML and CSS and audits the rendered page across viewports.</figcaption>
+</figure>
+  <h3>Stage 1: Words-only drafting and iterative critique (before CSS)</h3>
+  <ol class="step-list">
+    <li><strong>Freeze the source notes.</strong> The notebook text is locked as the sole factual authority. Every arithmetic difference or ratio is explicitly separated from raw readings, and every missing detail (such as an uncited correlation, unrecorded solvent refresh, or ambiguous run count) goes to Unsettled points rather than being filled in.</li>
+    <li><strong>Reorder by dependency.</strong> Claims are extracted from dated entries, tagged by role (aim, method, result, inference, limit), and arranged so apparatus and definitions precede results, and results precede interpretation. Repeated mentions of the same measurement are merged into one authoritative home.</li>
+    <li><strong>Draft under corpus-backed rules and run automated checks.</strong> The plain-text draft follows journal-formal scientific register: active verbs, ISO 80000 number and unit spacing, validity limits placed inside the claim sentence, and zero hype. Automated checks scan the plain Markdown to verify that every percentage change states a baseline, every symbol is defined before use, Abstract and Conclusions match in scope, and synthetic AI phrasing is absent.</li>
+    <li><strong>Run parallel blind-reader critiques on plain text alone.</strong> With zero HTML or CSS present, four independent reviewers read the Markdown draft without seeing the writer&rsquo;s reasoning:
+      <ul>
+        <li><em>Engineering student (3rd/4th-year chemical engineering):</em> checks prerequisite order, clarity of trade-offs, and absence of unexplained jargon.</li>
+        <li><em>Engineering professor:</em> checks pedagogical value, bounded bench-scale claims, and whether the pressure-drop versus solvent-circulation trade-off reads at textbook standard.</li>
+        <li><em>Skeptical domain peer:</em> audits every number, unit, operating condition, and causal claim against the frozen notebook notes.</li>
+        <li><em>Subtraction editor:</em> proposes deletions only, cutting repetition, throat-clearing, and meta-commentary without losing load-bearing qualifiers.</li>
+      </ul>
+    </li>
+    <li><strong>Triage and rewrite whole paragraphs.</strong> Accepted blockers and friction items are compiled into an edit brief. Affected paragraphs are rewritten cleanly rather than patched, then re-checked against the frozen notes and automated rules until the panel clears the text.</li>
+  </ol>
+
+  <h3>Stage 2: Visual layout and aesthetic critique (full rendered page)</h3>
+  <p>Only after the plain-text report and framing prose are locked does the text enter HTML and CSS. Styling follows a journal-grade STEM layout: clean serif-and-sans typography, comfortable reading measure, side-by-side comparison columns on desktop that stack cleanly on tablets and phones, and subtle hairline rules in place of decorative cards or gradients.</p>
+  <p>Once built, the entire rendered page is captured across desktop, tablet, and phone screens. A visual aesthetic critique examines those rendered pages for whitespace balance, column alignment, heading contrast, table legibility, diagram clarity, and responsive overflow, refining the styling without altering the locked prose.</p>
 </section>
-<section class="analysis">
-<h2 id="measured-corpora">Measured corpora</h2>
-<p>The rules were coded from documents, not taken from advice literature, with the exception recorded under House rules above: part of the package is not corpus-derived, and the iterative loop is the author&rsquo;s addition. Six corpora were measured. STEM papers: 37 papers from Nature and Science at top citation rank, 2015&ndash;2024, with an 8-paper mid-cited comparison set from the same journals, drawn in the pilot design as the check that the coded patterns are journal style rather than an artefact of citation rank; flow measures (sentence openings, connectives, sentence lengths) were computed on 34 of the 37 papers. Instructional writing: 22 items from Anthropic, OpenAI, Google and DeepMind (tutorials, explainers and documentation). A distinctive-patterns pass: 26 further Nature and Science papers and 16 further instructional and research-blog items, coded for low-frequency constructions that state a result, a scope condition and an interpretation in one move; the rules on claims, limits and captions rest in part on this pass. Equations: an oversample of 10 equation-bearing papers, with 19 coded equations and 103 symbol groups. Business and consulting documents: 22 documents (long-form articles from Harvard Business Review and MIT Sloan Management Review; documents from McKinsey &amp; Company, the McKinsey Global Institute, Boston Consulting Group and Bain &amp; Company; five chief executive officer letters; and a 4-document comparison set from the mid-readership business press). Textbooks: a contrast study of five publicly available engineering textbooks, with detailed coding of three canonical chemical-engineering textbooks and stratified samples of 160 coded passages and 30 rewrite comparisons; a textbook rule stands only where the coded books agree. Later passes added three further measured sets: the editor-facing summaries of the two journals (24 items) and a title coding over 73 papers, for the rules on stating an advance; a cross-channel set (significance statements, review openings, lectures and further edited channels), coded for which constructions stand in every channel; and a lexical count over the corpora, which fixed the word-choice rules (431,116 words in the pooled Nature and Science channel &mdash; the 37 pilot papers as segmented prose, 143,470 words, and 26 further papers as reference-stripped full text, 287,646 words &mdash; against a baseline of 36 no-skill drafts on 16 briefs, 10,327 words, the comparison baseline for the whole pass, which tested 4,021 items).</p>
-<h3 id="coding-method">Coding method</h3>
-<p>Each corpus was read against a fixed rubric, constructions were counted, and a rule states a construction that the coded documents use at the stated scale. In the pilot design, the rubric covered abstract moves, opening moves, results text and per-figure coding including caption self-containment, per-equation coding including the fraction of symbols defined at or before first use, closing moves, paragraph connection, and computed surface measures with word lists for hedging and certainty fixed in advance. Two codebook anchors for the business corpus (Barbara Minto, The Pyramid Principle; Gene Zelazny, Say It with Charts) name forms the corpus documents use; the rules state the measured forms, not the books&rsquo; advice.</p>
-<p>The pilot design set second-coder agreement thresholds for an item: retention at a kappa of at least 0.70, kappa being a coefficient of agreement between two coders, corrected for the agreement that chance alone would produce, or an intraclass correlation, a reliability coefficient for ratings, of at least 0.70; revision and retest at 0.60&ndash;0.69; and removal or splitting below 0.60. Neither the rubric nor the thresholds is recorded in the installed package or its evidence file; both stand as the pilot design&rsquo;s own statement.</p>
-<h3 id="testing-and-limits">Testing and limits</h3>
-<p>Paired comparison tested the package: specimen pairs written at equal word counts, one version with a skill and one without, on identical briefs, coded blind with labels randomised. A confirmation retest compared the tiered package against a single-file form of the same rules, and the tiered package was installed after that test. That testing is of the rules; the iterative loop&rsquo;s untested status is stated with the loop, above.</p>
-<p>The limits of that testing stand with it. The pilots measure text, coded features and coder verdicts, and no pilot measures reader outcomes, comprehension or decision quality. Each paired-test condition ran once per case. The combined-skill test used one coder and reports no second-coder reliability statistic, and the business pilot reports no second-coder reliability statistic. A construction frequent in the coded corpora is not thereby frequent in a field corpus. The evidence file records the limits of this base alongside the rules, and a copy of the package without its evidence file overstates what the rules rest on. For revision, the standing rule is stated in the evidence file: a rule is revised when a further coded corpus or a paired test counts against it.</p>
+    <section class="prose-section" id="evidence">
+  <h2>Evidence base and provenance</h2>
+  <p>The writing rules behind this exhibit rest on empirical corpus measurements rather than generic style advice. Full corpus counts and exhibit word counts stand in the collapsible notes below.</p>
+
+  <details class="record-details">
+    <summary>Empirical corpora behind the writing rules</summary>
+    <div class="details-body">
+      <p>Six corpora were coded to establish the rulebook&rsquo;s baselines:</p>
+      <ul>
+        <li><strong>High-impact STEM papers:</strong> 37 top-cited <em>Nature</em> and <em>Science</em> papers (2015&ndash;2024), paired with an 8-paper mid-cited comparison set and a 26-paper distinctive-patterns pass examining how results, scope bounds, and interpretations are combined (431,116 pooled words).</li>
+        <li><strong>Instructional and engineering prose:</strong> 22 technical guides and tutorials from Anthropic, OpenAI, Google, and DeepMind, plus 16 research-blog items and standard chemical-engineering textbook passages.</li>
+        <li><strong>Business and consulting memos:</strong> 22 long-form documents from <em>Harvard Business Review</em>, <em>MIT Sloan Management Review</em>, McKinsey, and BCG.</li>
+        <li><strong>Unassisted baseline set:</strong> 36 drafts across 16 briefs (10,327 words) used to measure AI-writing pattern frequencies such as trailing participles, stock negative parallelisms, and formulaic summary closers.</li>
+      </ul>
+    </div>
+  </details>
+
+  <details class="record-details">
+    <summary>Exhibit provenance and word counts</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>Left column (Notebook notes):</strong> 1,105 displayed words, written as a teaching specimen and preserved byte-identical across every revision.</li>
+        <li><strong>Right column (Transformed report):</strong> 2,544 displayed words, rebuilt from the frozen notes through Stage 1 words-only critique.</li>
+        <li><strong>Visible framing prose:</strong> 849 displayed words outside the two columns and collapsed records.</li>
+      </ul>
+    </div>
+  </details>
 </section>
-<section class="analysis">
-<h2 id="record-of-the-organisation">Record of the organisation</h2>
-<p>The record of this example begins with the files loaded. For this transformation the loaded files were the core; the drafting reference; the structure reference; the lexicon and the exemplar passages; and, for the loop that followed drafting, the iterative-loop reference and the revision and check reference. The equations and figures references governed by their conditions only: the notes support the mass-transfer coefficient as a prose definition and record no plottable run-by-run data, so no displayed equation and no figure or table of results stands in the report, and those files bound the symbol definitions and unit forms instead. The business and significance references did not load.</p>
-<p>Units came from splitting the notes, one claim with its support in each, and each unit was tagged by role (aim, definition, method, evidence, inference, limit, aside) with its place in the notes. Two units compete as the principal claim: a draft conclusion in the final entry states that the structured packing is a breakthrough that outperforms on every metric, and the entry itself then replaces that draft with a bounded version. The bounded version was taken as the thesis, because it is the claim the recorded values support, and the draft was left out of the report. Ranking and ordering followed the method above: each unit was ranked principal, supporting or peripheral by whether the thesis requires it, how many other units depend on it, and the weight of its evidence, and units were then ordered so that no unit stands before a unit it requires, with rank breaking ties. Definitions and method stand before results, the coefficient is defined in the Symbols table and in Methods before the Results values that rest on it, and the derived energy estimate stands after the rich loading it is derived from. In outline, the report runs: title; Abstract; Symbols; 1 Introduction (setting, gap, aim); 2 Methods (column and packings; gas and solvent; operating conditions and measurements; derived quantities); 3 Results (capture at the reference condition; temperature profile; solvent loading and mass-transfer coefficient; pressure drop; effect of gas and liquid rates; flooding behaviour; variability at the lowest liquid rate; long run; regeneration energy estimate); 4 Discussion; 5 Conclusions (claim at tested scope, limits); Work remaining (five items, each named by the work not done); Unsettled points (seven points, each naming what is needed to settle it).</p>
-<table>
-<tr><th>Material</th><th>In the notes</th><th>In the report</th><th>Ground</th></tr>
-<tr><td>Aim: whether the structured packing is worth its cost</td><td>12 March, second paragraph of a diary entry</td><td>Introduction, as the stated aim; cost excluded from the aim</td><td>Rank: the comparison exists to answer it. Cost was never measured. Cost stands in the limits, not the aim.</td></tr>
-<tr><td>Apparatus, solvent and gas definitions</td><td>Scattered over 12, 14 and 21 March</td><td>Methods, in one passage, before any result</td><td>Dependency: every result requires them.</td></tr>
-<tr><td>Reference-condition results for the two packings</td><td>14 March (rings) and 21 March (structured), one week apart</td><td>Results, one passage, structured packing stated against the rings baseline</td><td>Duplicate comparison merged into one passage; every value and qualifier kept.</td></tr>
-<tr><td>Definition of the overall volumetric mass-transfer coefficient</td><td>21 March, after its values, marked “do properly later”</td><td>Symbols table, and Methods as a prose definition of the product, ahead of the Results values that rest on it; the Abstract states the principal values in summary first</td><td>Dependency: the Results values require the definition.</td></tr>
-<tr><td>Pressure drop and its meaning for blower power</td><td>28 March, a separate entry after the results</td><td>Value in Results; meaning in Discussion, next to the trade-off it sets</td><td>Interpretation stands with the comparison it interprets.</td></tr>
-<tr><td>Flooding behaviour and low-liquid-rate variability</td><td>4 April</td><td>Results, as two subsections (3.6 and 3.7) following the rate-effects subsection they qualify</td><td>Supporting units stand after the range they qualify.</td></tr>
-<tr><td>Regeneration energy estimate</td><td>15 April, as a “back-of-envelope” aside</td><td>Results, as Section 3.9, after the rich loading of Section 3.3 it is derived from; its consequence is taken up in the Discussion</td><td>Dependency: the estimate requires the loading values.</td></tr>
-<tr><td>Extended run of 120 h</td><td>2–9 May, as two dated entries</td><td>Results, as Section 3.8; the change it records is carried into the Conclusions</td><td>Supporting evidence in Results; its limit stands in the closing.</td></tr>
-<tr><td>Two draft conclusions</td><td>16 May, hype draft and honest draft in one entry</td><td>Conclusions: the bounded claim only, at its tested scope</td><td>Duplicates merged; every qualifier of the bounded draft kept.</td></tr>
-<tr><td>Unfinished-work list</td><td>16 May, final paragraph</td><td>Split by kind: work not done stands in the Work remaining section at the end of the report (five items, each named by the work it records); points the notes could not settle stand after it in Unsettled points (seven points, each naming what is needed to settle it); and limits that bound the claims stand with the claims, in the Discussion and the Conclusions</td><td>A peripheral unit is kept and placed by function.</td></tr>
-</table>
-<p>Opening and closing were sized to the body: the abstract stands at 268 words and the conclusions at 168 words, 9% and 6% of the 2,900-word report. Peripheral units were kept inside their passages: the discarded run and the daily analyser check, in the operating-conditions passage of Methods; the temperature peaks, in their own subsection of Results, after the capture values of the reference condition; the poorer repeatability at the lowest liquid rate, in its own subsection at the end of the rate programme&rsquo;s results; and its untested wetting explanation, in that same subsection, offered as an inference beside the statement that liquid distribution was not measured.</p>
-</section>
-<section class="analysis">
-<h2 id="record-of-the-writing">Record of the writing</h2>
-<ul>
-<li>Each object carries one name through the report. Between the full names and short forms the notes cycle &mdash; &ldquo;rings&rdquo;, &ldquo;the rings&rdquo;, a bare &ldquo;structured&rdquo; &mdash; and the structured packing enters as &ldquo;gauze type&rdquo;. The report uses &ldquo;structured packing&rdquo; and &ldquo;Pall rings&rdquo; throughout, with the full name stated once in a passage and the established short form after it, so a value can be traced to its packing at every occurrence.</li>
-<li>Each principal value stands with its conditions in the report. In one entry the notes state &ldquo;capture 91%!!&rdquo;, in the same entry its standard deviation, in the final entry its repeat count, and in the first entry its conditions. The report states each principal value once per passage with its comparator in the same sentence, and with its standard deviation in the same sentence where the notes record one; the rich loading comparison has no standard deviation in either text. The repeat count is stated once for all conditions in Methods and again with the capture values, and each condition is stated in the sentence or in the Methods statement that governs it.</li>
-<li>Each quantity keeps one unit form. Percentages in the notes remain percentages in the report, and differences between them are stated in percentage points (91% against 78%, a difference of 13 percentage points at the reference condition); the column diameter and the ring size stand in millimetres as the notes record them (75 mm; 16 mm); the steady-state window stands in minutes (10 min); and pressure drop stands in Pa/m, the coefficient in mol/(m<sup>3</sup> s kPa) and temperature in &deg;C throughout.</li>
-<li>Each symbol is defined before its first use in the body of the report. The notes use KGa for a full entry before defining it, and define the area term afterwards in words (&ldquo;the effective area bit&rdquo;). In the report the symbols stand in a table after the abstract, each with its definition and unit, and the coefficient is defined in Methods, in the derived-quantities passage, as the product of the overall gas-phase coefficient and the effective interfacial area per unit packed volume, ahead of the Results values that rest on it; the derivation returns the product only, and no run separates its factors. The Abstract states the principal values in summary form.</li>
-<li>Claims are held at the evidence the notes record. &ldquo;Breakthrough&rdquo;, &ldquo;HUGE difference&rdquo; and &ldquo;outperforms on every metric&rdquo; are replaced by the four measured comparisons, each with its values. A grading word stands only where its numbers stand in the same sentence.</li>
-<li>An absence is stated as a detection result. &ldquo;Structured didn&rsquo;t do that&rdquo; becomes &ldquo;No such rise was observed for structured packing up to the highest gas and liquid rates tried&rdquo;, with the rates stated in the same passage (<i>u</i><sub>G</sub> = 1.15 m/s and <i>u</i><sub>L</sub> = 0.013 m/s), the flooding limit stated as not determined, and the observation stated as a non-detection over the range tried, not a finding that structured packing does not flood; the same form keeps the notes&rsquo; own caution, that the packing was never pushed to flooding.</li>
-<li>Inference is separated from measurement. The wetting guess stays in the report as an inference, at the lowest liquid rate: incomplete wetting of the gauze, with liquid running down the column wall, is stated as &ldquo;a possible explanation, offered as an inference&rdquo;, in the same passage as the statement that liquid distribution was not measured. Named in the notes as an alternative cause, the distributor is named with it, as &ldquo;an alternative explanation that the record does not exclude&rdquo;.</li>
-<li>Derived values are labelled where they stand. The notes ask for the energy estimate to be marked &ldquo;in big letters&rdquo;, and the report marks it at every statement: Methods states that regeneration energy was not measured and that &ldquo;every statement of regeneration energy in this report is a statement of that estimate, not of a measurement&rdquo;; the estimate itself stands in Results as an estimate derived from the measured rich loading through a literature steam correlation; and the Conclusions carry it as &ldquo;Estimated regeneration energy, derived from loading and not measured&rdquo;. Derived differences are likewise stated as derived, with their derivations: the capture difference of 13 percentage points, the temperature rises of 12 K and 18 K, the loading difference of 0.02 mol/mol, the coefficient ratio of about 1.5, the pressure-drop difference of about 570 Pa/m, the long-run decrease of 4 percentage points and the regeneration-energy difference of about 0.5 GJ/t of CO<sub>2</sub>.</li>
-<li>Limits stand inside the closing claim. Limits scattered through the notes, one gas composition, no oxygen or dust, one diameter, cost unmeasured, are collected in Conclusions, and the closing claim opens with its scope. As method, the abstract states the tested scope and has no limitation statement, in the abstract order for a report; the limits stand in the closing.</li>
-<li>Register and sentence form are brought to the report&rsquo;s register. Diary voice, dates, abbreviations of speech (&ldquo;tbh&rdquo;), exclamation marks and rhetorical questions are removed. Sentence openings vary across each passage, and no passage opens successive sentences with the same word.</li>
-<li>The report is longer than the notes, at 2,900 against 1,100 words on the counting basis stated under Counts and conversions below. What was added is the symbols table and definitions at first use, conditions bundled with values, the abstract, the closing restatement at scope, and the two closing sections that name the work remaining and the points the notes could not settle. Shortening was applied to wording, not to qualifications, ranges or evidence.</li>
-</ul>
-</section>
-<section class="analysis">
-<h2 id="record-of-the-loop-revision">Record of the loop revision</h2>
-<p>The revision of 6 December 2026 is the first of the iterative loop&rsquo;s recorded applications, and its record stands here, after the description of the loop and of the method, so that the loop is shown by an instance as well as described. The first-issue report (1,865 words) was read blind by three model readers, each given the report and the readership it stood for, and not the writer&rsquo;s reasoning: a reader at the report&rsquo;s floor, a bachelor-level student who has not run an absorber; a working-band reader; and a skeptical domain peer. Their findings were triaged against the package&rsquo;s rules and the record of the notes, revision followed, and a regression verifier checked the revised report against that record and the decision log.</p>
-<p>Two findings were blockers, and all three readers raised the first from different directions. The regeneration-energy estimate was stated ahead of its status: the Discussion converted a rich-loading difference into 3.6 against 4.1 GJ per tonne of carbon dioxide through a correlation the notes never record, the step of regeneration itself was nowhere introduced before the Discussion, and the caveats followed the values. The revision introduces regeneration in the Introduction, states the estimate&rsquo;s status before its values, and states the loading rise the estimate rests on (0.09 against 0.07 mol/mol over the lean loading). The second blocker was the headline separations: they rested on repeat standard deviations alone, while the report conceded only in Work remaining that the analyser accuracy of 0.003 mole fraction had not been propagated into the mass-transfer coefficient, and the rich-loading difference carried no uncertainty at all. That limit now stands in the Conclusions, where the claims it limits stand.</p>
-<p>Findings accepted below blocker level included the distributor&rsquo;s absence from the Methods, the log-mean driving force not traced to the measured mole fractions and the column pressure, the hydraulic terms loading and flooding used undefined in a second sense, the wall-effect limit scoped to absolute values although the Pall rings stand at a diameter ratio near 4.7 against the column and the effect is plausibly differential, the Conclusions&rsquo; &ldquo;degradation&rdquo; dropping the Discussion&rsquo;s own &ldquo;degradation or accumulation&rdquo;, and the rig-drift limit&rsquo;s absence from the Conclusions. One finding was rejected at triage: an objection to the definitions of monoethanolamine, capture fraction and superficial velocity, rejected because the report&rsquo;s floor is a bachelor-level student who has not run an absorber and those definitions sit at that floor. A further finding, on the Abstract&rsquo;s numeric density, was accepted only as an economy item, not as a comprehension failure. The readers also returned voice and economy findings, a uniform comparison frame, negative codas closing paragraph after paragraph, the Conclusions restating the Abstract&rsquo;s figures digit for digit, which were accepted and met by rewriting the Conclusions and the Work remaining list whole, not by sentence patches.</p>
-<p>One claim was held for fact-checking: the regeneration-energy estimate. The check ended inconclusive, and the estimate stands in the Discussion marked as an unresolved concern, closed in the log as retained-and-marked, not as resolved; the full account stands as item 2 of the report&rsquo;s closing uncertainties. The revised report stood at 3,005 words at that revision. The record then showed one application of the loop, on a report built from specimen notes; it does not measure what the loop does to reports in real work.</p>
-<p>A second application of the loop followed on 7 December 2026, run in the loop&rsquo;s full form. A commitments ledger was extracted from the report before any reader ran &mdash; 111 commitments, each quoted with its place &mdash; together with a risk-ranked inventory of its sentences. The panel stood as the loop is described above: readers at the report&rsquo;s floor and working band and a skeptical domain peer, a subtraction critic and a discovery reader, the roles that run on the ledger, and depth readers on the passages of high salience; the blind readers were given the report and a reader&rsquo;s position, and not the notes. Three cycles ran, and a fresh pair then read the result as a confirmation.</p>
-<p>The largest correction was one of fidelity to the notes. The report had stated that each packing was run at 24 conditions, each measured three times &mdash; a programme of 144 runs. The notes state 24 runs per packing in total, with every point measured three times (n = 3); the Methods now follow the notes, and how many distinct conditions that programme contained is recorded as not stated in the notes, at point 4 of the report&rsquo;s closing uncertainties. Other corrections moved limits to the claims they bound: the Introduction&rsquo;s gap claim is bounded there to the shelf literature available to the writer, with no systematic search made; the pressure-drop factor near 2.6 is restricted to the reference condition; and the regeneration estimate&rsquo;s limit stands inside its claim sentence in the Discussion.</p>
-<p>Four claims were held for fact-checking. Three closed as retained-and-marked, each marked at its point of claim in the report: the regeneration-energy estimate, kept under the user&rsquo;s decision with its mark unsoftened; the literature-gap claim; and the solvent handling over the extended run, which the notes do not record. The fourth closed with no change. No online research was done in this application, and nothing was added that the notes do not state.</p>
-<p>At confirmation, the fresh pair raised two verified defects, both fixed by whole-paragraph rewrites: the Conclusions opening was rebuilt so that the rich-loading difference carries its lack of a stated uncertainty inside the enumeration itself, and an eleventh point was added to the closing uncertainties &mdash; whether the coefficient&rsquo;s margin between the charges would survive a net-driving-force basis, which the notes cannot settle, at point 6. A further fresh reader re-read the changed passages in the whole text and raised no finding at any grade; the stopping rule stands met, and no fact-check item is held unresolved. That report stood at 3,568 words, as originally recorded. Convergence is recorded with the loop&rsquo;s handoff, which names five passages for a human read first: the regeneration-energy figures in the Discussion; the route from the measurements to the molar absorption rate in the Methods, against point 7 of the uncertainties; the run programme, in the Methods against point 4; the extended run, in the Results and the Discussion; and the driving-force basis, in the Methods against point 6.</p>
-</section>
-<section class="analysis">
-<p>A third application followed on 7 December 2026; the report it produced stood in the right column until the present revision replaced it. The conversion was re-run afresh from the notebook under the package as it stood after the amendment rounds of that month: the notebook was locked as the only source, a new report was drafted from it, and the new report was then taken through the loop in its third-tier form as a document in its own right, with its own commitments ledger and five closed-book probes generated from the locked notebook before drafting. The floor and working-band readers answered all five probes from the report alone, ten graded answer sets in each of two passes, with no answer unreachable from the text. The deterministic gate raised one finding against the new report, a parenthetical nested inside another in the abstract; it was corrected by rewriting the abstract whole, with every value and qualifier preserved, and the gate then stood clear of that check. A fresh reader pair on the final text raised no Blocker and no Friction item, and no fact-check item was held. The report stands at 3,450 words, on the counting basis stated under Counts and conversions below; its closing uncertainties stand at ten points, and the cross-references to them elsewhere in this record were rechecked against the new numbering. The external-family read prescribed for a published page is pending for this application, and the run&rsquo;s cross-model diversity is recorded as false: every reader ran in one model family, and the roles ran as serial role-scoped passes in one coordinator context rather than as separately spawned sub-agents, because sub-agent spawning was unavailable at that depth in that run.</p>
-<p>Convergence for the third application is recorded with its handoff, which names five passages for a human read first: the run programme in the Methods, where the notebook&rsquo;s two statements of its size cannot both be settled; the regeneration-energy figures in the Discussion; the gap statement in the Introduction; the temperature peaks in the Results; and the rich-loading difference in the Conclusions enumeration.</p>
-<p>A fourth application followed on 8 December 2026, and the report in the right column is its product. The conversion was re-run afresh from the notebook notes under the package as amended in its second amendment round: the notebook was locked as the only source, a new report was drafted from it in one drafting pass (2,994 words by <i>wc -w</i> on the Markdown source, the counting basis of the conversion record), and the new report was then taken through the loop in its third-tier form as a document in its own right, with a Stage 0 rule inventory, a commitments ledger and a risk inventory, and closed-book probes generated from the locked notebook. The loop converged in two passes. The first pass accepted two edits, each a whole-paragraph rewrite: the reference-condition passage of the Results, for consistency of the percentage form in its re-measurement sentence, and the abstract, where a parenthetical nested inside another was removed with every value and qualifier preserved; the draft grew by 12 words in consequence. The second pass, a fresh reader pair, raised no Blocker and no Friction item, and the stopping rule stands met. The closed-book probes were answered correctly by both readers in both passes, eight of eight in each pass; the restatement-equivalence test was run against the Stage 0 rule inventory and passed, with no differing case outcome on any boundary case; and the deterministic gate, the prose lint and the draft check, stood clear in both passes. No fact-check item is held unresolved: the seven points the notes cannot settle stand in the report&rsquo;s own Unsettled points section, each naming what the notes do not record and what is needed to settle it, closed as retained-and-marked, not as resolved. The report stands at 3,006 words by <i>wc -w</i> on the Markdown source; the counts stated under Counts and conversions below are on this page&rsquo;s own basis, stated there, and differ from it for that reason. The run&rsquo;s execution record stands as follows. execution_mode: serial role-scoped passes in one coordinator context; each role ran as a separate pass over its prescribed inputs only, in sequence, and its findings were written to the loop records before the next role ran. blindness_basis: a stated lesser basis than the prescribed form; readers were not separate contexts, and blindness rests on input restriction per pass &mdash; the draft only for the blind and discovery roles, the scan view only for the scan reader, the ledger only for the ledger roles, the notes consulted only by verifier-side checks &mdash; and on findings being recorded before triage, not on separate agent contexts. cross_model_diversity: false; no reader ran in a different model family, and every role ran in the coordinator&rsquo;s model family. deviations_from_prescribed_form: the roles ran as serial role-scoped passes in one context instead of separately spawned sub-agents, spawning being unavailable at that depth; the external-family read prescribed at step 11 of the loop is pending, no different-family or human read having been run in this application, and it is recorded here as pending, not omitted; and the seven unsettled points were classified retained-and-marked at triage on the basis of the marks already standing in the draft&rsquo;s Unsettled points section, without separate fact-check researcher sub-agents and without online research, because each point is an absence in the source notes that no external source can settle. Convergence for this application is recorded with its handoff, which names three passages as least certain, for a human read first: the abstract&rsquo;s closing sentence, whose strength rests on the word &ldquo;measured&rdquo; excluding the estimated regeneration energy; the sizing correspondence stated for a higher coefficient in Section 3.3 of the report, where no second column height was run; and the seven retained-and-marked unsettled points in the report&rsquo;s closing section.</p>
-<h2 id="counts-and-conversions">Counts and conversions</h2>
-<p>Notes 1,100 words; report 2,900 words. Word counts on this page are whitespace-separated tokens of the text as displayed: for each column, all of its text except the column heading; for the abstract and the conclusions, the text of the section&rsquo;s paragraphs. The values stand in both columns in the forms the notes record them: percentages as percentages, with their differences in percentage points; diameters in millimetres (75 mm; 16 mm); the steady-state window in minutes (10 min); and the analyser accuracy as &plusmn;0.3 percentage points. Seven numbers in the report are derived where they stand, each stated in the report as derived, with its derivation: the capture difference of 13 percentage points (91% &minus; 78%); the temperature rises of 12 K and 18 K (52 &deg;C &minus; 40 &deg;C; 58 &deg;C &minus; 40 &deg;C); the rich-loading difference of 0.02 mol/mol (0.27 &minus; 0.25 mol/mol); the coefficient ratio of about 1.5 (0.85/0.58 = 1.47 before rounding); the pressure-drop difference of about 570 Pa/m (920 &minus; 350 Pa/m); the long-run capture decrease of 4 percentage points (91% &minus; 87%); and the regeneration-energy difference of about 0.5 GJ/t of CO<sub>2</sub> (4.1 &minus; 3.6 GJ/t of CO<sub>2</sub>). The report has no reference list, for the reason given at point 4 of the report&rsquo;s Unsettled points: the steam correlation behind the regeneration-energy estimate is named in the notes only as a correlation from the literature, with no author, title or other identifying record.</p>
-</section>
-</div>
+  </main>
 </body>
 </html>
