@@ -8,11 +8,17 @@ per-turn artefacts host_extract_batch.py consumes:
   --ppdb-out   the hydrated .ppdb ChemCAD regenerates for that list.
 
 Method (databank.py TURN16 format notes): a .ccsim is a ZIP; its main
-XML member is <stem>_run.xml and carries
-<TLK><GeneralInfo NumberOfComponents="N"/><ComponentIDs>...  Seeding
-copies a shipped example .ccsim (the donor), rewrites
-NumberOfComponents and the ComponentIDs list in that XML, omits the
-.ppdb member, and rezips to --master. Hydration then runs
+XML member carries
+<TLK><GeneralInfo NumberOfComponents="N"/><ComponentIDs>...  The main
+member is <stem>_run.xml in the documented NXT format, but the shipped
+NXT 8.2.1 examples name it plain <stem>.xml and add a <stem>_Last.xml
+shadow twin plus economics.xml; seed_master selects the main member by
+excluding economics.xml and any *_Last.xml twin, preferring a
+*_run.xml candidate when one exists, and fails loudly when the choice
+is not unique. Seeding copies a shipped example .ccsim (the donor),
+rewrites NumberOfComponents and the ComponentIDs list in that XML,
+drops the _Last.xml twin, omits the .ppdb member, and rezips to
+--master. Hydration then runs
 CHEMCAD.VBServer LoadSim(--master, 0) + SaveSimulation() under the
 named mutex Global\\ChemCAD_COM_Mutex (the same mutex the host's
 chemcad_mutex_run.py serializes on), after which the regenerated .ppdb
@@ -42,21 +48,50 @@ DEFAULT_DONOR = (r"C:\ProgramData\Chemstations\CHEMCAD NXT\Examples"
 def stage(name, **kw):
     print(json.dumps({"stage": name, **kw}), flush=True)
 
+def _is_last_twin(name):
+    """True for a <stem>_Last.xml shadow member (stale run-state copy)."""
+    base = name.lower().rsplit("/", 1)[-1]
+    return base.endswith(".xml") and base[:-4].endswith("_last")
+
+def _main_xml_candidates(names):
+    """XML members eligible as the main sim XML: every .xml member
+    except economics.xml and the *_Last.xml shadow twins."""
+    out = []
+    for n in names:
+        base = n.lower().rsplit("/", 1)[-1]
+        if not base.endswith(".xml") or base == "economics.xml":
+            continue
+        if _is_last_twin(n):
+            continue
+        out.append(n)
+    return out
+
 def seed_master(donor, master, ids):
     """Copy the donor .ccsim to master with the batch's component IDs.
 
-    Rewrites NumberOfComponents and the <ComponentIDs> list in the
-    *_run.xml member and omits any .ppdb member (ChemCAD regenerates
-    it on LoadSim + Save). Fails loudly when the donor does not carry
-    the documented XML shape.
+    Rewrites NumberOfComponents and the <ComponentIDs> list in the main
+    XML member, drops any *_Last.xml twin, and omits any .ppdb member
+    (ChemCAD regenerates it on LoadSim + Save). The main member is the
+    unique *_run.xml candidate when one exists, else the single
+    remaining XML candidate (the NXT 8.2.1 shipped-example shape);
+    anything else fails loudly.
     """
     zin = zipfile.ZipFile(donor)
     names = zin.namelist()
-    run_xml = [n for n in names if n.lower().endswith("_run.xml")]
-    if len(run_xml) != 1:
-        raise RuntimeError(f"donor has {len(run_xml)} *_run.xml members: {names}")
-    run_xml = run_xml[0]
-    xml = zin.read(run_xml).decode("utf-8")
+    candidates = _main_xml_candidates(names)
+    run_xml = [n for n in candidates if n.lower().endswith("_run.xml")]
+    if run_xml:
+        if len(run_xml) != 1:
+            raise RuntimeError(
+                f"donor has {len(run_xml)} *_run.xml members: {names}")
+        main_xml = run_xml[0]
+    elif len(candidates) == 1:
+        main_xml = candidates[0]
+    else:
+        raise RuntimeError(
+            f"donor main-XML selection is ambiguous: "
+            f"{len(candidates)} candidates {candidates} among members: {names}")
+    xml = zin.read(main_xml).decode("utf-8")
     if "NumberOfComponents" not in xml or "<ComponentIDs>" not in xml:
         raise RuntimeError("donor run XML lacks NumberOfComponents/ComponentIDs")
     xml = re.sub(r'NumberOfComponents="\d+"',
@@ -72,11 +107,13 @@ def seed_master(donor, master, ids):
         for item in zin.infolist():
             if item.filename.lower().endswith(".ppdb"):
                 continue  # omitted: ChemCAD regenerates it on Save
-            data = xml.encode("utf-8") if item.filename == run_xml \
+            if _is_last_twin(item.filename):
+                continue  # stale shadow of the run state; dropped
+            data = xml.encode("utf-8") if item.filename == main_xml \
                 else zin.read(item.filename)
             zout.writestr(item, data)
     zin.close()
-    stage("seeded", master=str(master), ids=ids)
+    stage("seeded", master=str(master), member=main_xml, ids=ids)
 
 def hydrate(master, ppdb_out, mutex_timeout_s):
     """LoadSim + SaveSimulation under the COM mutex; extract the .ppdb."""
