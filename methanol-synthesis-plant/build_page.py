@@ -38,6 +38,7 @@ SHEET_DIR = os.path.join(WORKSPACE_DIR, "your_files", os.path.basename(EXAMPLES_
 # only (see the sheet handling in main()).
 PFD_SVG_CANDIDATES = [
     os.environ.get("METHANOL_PFD_SVG", ""),
+    os.path.join(HERE, "assets", "methanol-pfd104-v7.svg"),
     os.path.join(WORKSPACE_DIR, "workspace", "methanol-pfd-loop-2026-12-06",
                  "work", "methanol-pfd104-v7.svg"),
     os.path.join(os.path.dirname(os.path.dirname(HERE)), "methanol-pfd104-v7.svg"),
@@ -221,6 +222,28 @@ def instrument_pfd_svg(pfd_svg):
             f'</g>'
         )
     overlay_parts.append('</g>')
+    # Also instrument all 28 equipment tags for the Pan/Zoom PFD Picker & Cause-and-Effect Topology Overlay
+    eq_map = dict(EQUIPMENT)
+    unit_coords = {}
+    for el in root.iter():
+        if el.tag.split("}")[-1] == "text":
+            txt = "".join(el.itertext()).strip()
+            if txt in eq_map:
+                ux = float(el.attrib.get("x", "0"))
+                uy = float(el.attrib.get("y", "9999"))
+                if uy < 860:
+                    unit_coords[txt] = (ux, uy)
+    overlay_parts.append('<g id="pfd-unit-overlays">')
+    for tag in sorted(unit_coords):
+        ux, uy = unit_coords[tag]
+        uaria = html.escape(f"UnitOp {tag}: {eq_map[tag]}", quote=True)
+        overlay_parts.append(
+            f'<g class="pfd-unit-hit" data-unit="{tag}" tabindex="0" role="button" aria-label="{uaria}">'
+            f'<rect class="pfd-unit-ring" x="{ux - 36:.1f}" y="{uy - 24:.1f}" width="72" height="34" rx="8"/>'
+            f'<rect class="pfd-unit-area" x="{ux - 42:.1f}" y="{uy - 30:.1f}" width="84" height="46" rx="10"/>'
+            f'</g>'
+        )
+    overlay_parts.append('</g><g id="pfd-topology-arcs"></g>')
     overlay = "".join(overlay_parts)
     idx = pfd_svg.rfind("</svg>")
     if idx < 0:
@@ -484,13 +507,21 @@ def main():
     exp_sweep_2d = explorer_model.run_sweep_2d(
         explorer_model.BASE_INPUTS, "t_syn_c", 220.0, 295.0, 11, "p_syn_kpa", 4800.0, 9000.0, 11
     )
+    exp_sweep_2d_row1 = explorer_model.run_sweep_2d(
+        explorer_model.BASE_INPUTS, "reflux_ratio", 0.95, 3.50, 11, "purge_frac", 0.025, 0.150, 11
+    )
+    exp_sweep_2d_row2 = explorer_model.run_sweep_2d(
+        explorer_model.BASE_INPUTS, "sc_ratio", 0.60, 1.50, 11, "o2_kg_h", 16000.0, 25000.0, 11
+    )
     explorer_prestart = {
         "base": exp_base,
         "presets": exp_presets,
         "dof_specs": explorer_model.DOF_SPECS,
         "design_specs": explorer_model.DESIGN_SPECS,
+        "equipment": [{"tag": t, "name": n} for t, n in EQUIPMENT],
         "sweep_1d": exp_sweep_1d,
         "sweep_2d": exp_sweep_2d,
+        "sweep_2d_rows": [exp_sweep_2d, exp_sweep_2d_row1, exp_sweep_2d_row2],
     }
     print(f"[build] explorer prestart computed: base={exp_base['kpis']['refined_meoh_kg_h']:.0f} kg/h, "
           f"6 presets, 1D (19 pts), 2D (11x11={exp_sweep_2d['converged_count']}/121)")
