@@ -114,15 +114,59 @@ def open_bip_source(ppdb_conn, ccdb_path, ppdb_path):
     except Exception:
         return [], "none"
 
+TLB_GUID = "{ABAAAA0C-28CD-446B-9F9D-DC26A85B4F51}"  # chemcad.tlb (databank.py)
+TLB_PATH = r"C:\Program Files (x86)\Chemstations\CHEMCAD NXT\chemcad.tlb"
+PPID_SCAN = range(1, 9)  # ppids 1-8: the proven scalar plane (turns 15/21/24)
+
+def _early_bound_module():
+    """gen_py early-bound chemcad.tlb wrapper module (turn 15 route).
+
+    GetModuleForTypelib raises when makepy has not generated the module
+    yet on this host/profile; generate it with the same interpreter and
+    retry once.
+    """
+    import subprocess
+    from win32com.client import gencache
+    try:
+        return gencache.GetModuleForTypelib(TLB_GUID, 0, 1, 0)
+    except Exception:
+        subprocess.run([sys.executable, "-m", "win32com.client.makepy",
+                        TLB_PATH], check=True, capture_output=True)
+        return gencache.GetModuleForTypelib(TLB_GUID, 0, 1, 0)
+
 def live_pure(master, ids):
-    """ICompPPData.GetDataInInternalUnit parity source (live COM)."""
-    srv = win32com.client.Dispatch("CHEMCAD.VBServer")
+    """ICompPPData.GetDataInInternalUnit parity source (live COM).
+
+    Early-bound route (databank.py turns 15-16): instantiate the
+    makepy-generated VBServer CoClass and re-wrap the sub-objects in
+    the generated StreamInfo / CompPPData classes so the by-ref value
+    of GetDataInInternalUnit marshals back as an (rc, value) tuple.
+    Component IDs resolve from sim-local positions via
+    IStreamInfo.GetComponentIDByPosBaseOne (1-based); ppid 1 is
+    molecular weight, the oracle's anchor against MAINDATA.MOLECULAR_WT.
+    Returns {cid: {"MOLECULAR_WT": mw, "ppid_scan": {ppid: val}}}.
+    """
+    mod = _early_bound_module()
+    srv = mod.VBServer()
     rc = srv.LoadSim(master, 0)
     if rc != 0:
         raise RuntimeError(f"LoadSim rc={rc}")
     try:
-        db = srv.GetDatabank()  # ICompPPData plane (turn 11-19 finding)
-        return {str(cid): db.GetDataInInternalUnit(cid) for cid in ids}
+        si = mod.StreamInfo(srv.GetStreamInfo()._oleobj_)
+        db = mod.CompPPData(srv.GetDatabank()._oleobj_)
+        scan = {}
+        for pos in range(1, si.GetNoOfComponents() + 1):
+            cid = si.GetComponentIDByPosBaseOne(pos)
+            props, mw = {}, None
+            for ppid in PPID_SCAN:
+                rc, val = db.GetDataInInternalUnit(pos, ppid, 0.0)
+                if rc != 0 or val:
+                    props[str(ppid)] = val
+                if ppid == 1:
+                    mw = val
+            scan[str(cid)] = {"MOLECULAR_WT": mw, "ppid_scan": props}
+        print(json.dumps({"stage": "live_scan", "scan": scan}), flush=True)
+        return scan
     finally:
         srv.CloseSimulation()
 
