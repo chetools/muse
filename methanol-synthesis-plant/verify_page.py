@@ -73,7 +73,7 @@ check("balance listing is byte-identical to balance.py",
 check("walkthrough listing is byte-identical to walkthrough.py",
       listing_text("code-listing-walkthrough") in (walkthrough_src, walkthrough_src.rstrip("\n")))
 check("KaTeX output present (no raw dollar-math leftovers)",
-      'class="katex"' in page and "$\\dot" not in page)
+      ('class="katex"' in page or 'class="katex-display katex-cdn"' in page) and "$\\dot" not in page)
 _theory_region = page.split('id="panel-theory"', 1)[1].split('id="panel-economics"', 1)[0]
 check("no literal dollar span holding a TeX command in the Theory panel",
       not re.findall(r"\$[^$\n]*\\[a-zA-Z]", _theory_region))

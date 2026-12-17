@@ -38,6 +38,7 @@ SHEET_DIR = os.path.join(WORKSPACE_DIR, "your_files", os.path.basename(EXAMPLES_
 # only (see the sheet handling in main()).
 PFD_SVG_CANDIDATES = [
     os.environ.get("METHANOL_PFD_SVG", ""),
+    os.path.join(HERE, "assets", "methanol-pfd104-v7.svg"),
     os.path.join(WORKSPACE_DIR, "workspace", "methanol-pfd-loop-2026-12-06",
                  "work", "methanol-pfd104-v7.svg"),
     os.path.join(os.path.dirname(os.path.dirname(HERE)), "methanol-pfd104-v7.svg"),
