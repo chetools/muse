@@ -35,7 +35,6 @@ Usage (host, Session 1):
 import argparse, json, re, sys, time, zipfile
 from pathlib import Path
 
-import win32com.client
 import win32event
 
 MUTEX_NAME = r"Global\ChemCAD_COM_Mutex"
@@ -115,6 +114,24 @@ def seed_master(donor, master, ids):
     zin.close()
     stage("seeded", master=str(master), member=main_xml, ids=ids)
 
+def _early_bound_module():
+    """gen_py early-bound chemcad.tlb module, shared with the extractor.
+
+    Delegates to host_extract_batch._early_bound_module (the proven
+    databank.py turn 15-16 route). Dynamic Dispatch("CHEMCAD.VBServer")
+    must NOT be used here: unflagged dynamic dispatch resolves VBServer
+    methods to int properties (the _FlagAsMethod problem, databank.py
+    turn 14), so srv.LoadSim fails with "'int' object is not callable".
+    The import is lazy so the win32-stubbed unit tests and seed_master
+    never touch it, and so this file works both as a package module
+    (vault.host_seed_hydrate) and as a directly-run host script.
+    """
+    try:
+        from vault.host_extract_batch import _early_bound_module as _mod
+    except ImportError:
+        from host_extract_batch import _early_bound_module as _mod
+    return _mod()
+
 def hydrate(master, ppdb_out, mutex_timeout_s):
     """LoadSim + SaveSimulation under the COM mutex; extract the .ppdb."""
     mutex = win32event.CreateMutex(None, False, MUTEX_NAME)
@@ -123,7 +140,7 @@ def hydrate(master, ppdb_out, mutex_timeout_s):
         if rc not in (WAIT_OBJECT_0, WAIT_ABANDONED):
             raise RuntimeError(f"COM mutex wait failed rc={rc}")
         try:
-            srv = win32com.client.Dispatch("CHEMCAD.VBServer")
+            srv = _early_bound_module().VBServer()
             rc = srv.LoadSim(str(master), 0)
             if rc != 0:
                 raise RuntimeError(f"LoadSim rc={rc}")

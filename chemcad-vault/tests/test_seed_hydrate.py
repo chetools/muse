@@ -10,6 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 for _name in ("win32com", "win32com.client", "win32event"):
     sys.modules.setdefault(_name, types.ModuleType(_name))
 
+import inspect
+
+import vault.host_seed_hydrate as hsh
 from vault.host_seed_hydrate import seed_master
 
 TLK = ('<TLK><GeneralInfo NumberOfComponents="2"/>'
@@ -87,6 +90,65 @@ def test_ambiguous_donor_fails_closed():
             raise SystemExit("should have raised")
         except RuntimeError as e:
             assert "a.xml" in str(e) and "b.xml" in str(e)
+
+def test_hydrate_uses_early_bound_server():
+    """Regression for the Run-2 failure: hydrate() built its server by
+    dynamic Dispatch("CHEMCAD.VBServer"), whose methods resolve to int
+    properties ('int' object is not callable at LoadSim). hydrate must
+    go through the early-bound module factory: VBServer() -> LoadSim(
+    master, 0) == 0 -> SaveSimulation() -> CloseSimulation(), and the
+    regenerated .ppdb member must land at ppdb_out."""
+    import win32event  # the stub module installed above
+
+    class _Handle:
+        def close(self): pass
+
+    class _Srv:
+        def __init__(self): self.calls = []
+        def LoadSim(self, path, flag):
+            self.calls.append(("LoadSim", path, flag)); return 0
+        def SaveSimulation(self):
+            self.calls.append(("SaveSimulation",))
+            with zipfile.ZipFile(self._master, "a") as z:
+                z.writestr("sim.ppdb", b"PPDB-BYTES")
+        def CloseSimulation(self): self.calls.append(("CloseSimulation",))
+
+    srv = _Srv()
+    class _Mod:
+        def VBServer(self): return srv
+
+    names = ("CreateMutex", "WaitForSingleObject", "ReleaseMutex")
+    saved = (hsh._early_bound_module,
+             {n: getattr(win32event, n, None) for n in names})
+    hsh._early_bound_module = lambda: _Mod()
+    win32event.CreateMutex = lambda *a: _Handle()
+    win32event.WaitForSingleObject = lambda h, ms: 0
+    win32event.ReleaseMutex = lambda h: None
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            donor = _donor(td / "donor.ccsim", {"sim.xml": TLK})
+            master = td / "master.ccsim"
+            seed_master(donor, master, [62, 117])
+            srv._master = str(master)
+            ppdb_out = td / "master.ppdb"
+            hsh.hydrate(master, ppdb_out, 5)
+            assert ppdb_out.read_bytes() == b"PPDB-BYTES"
+    finally:
+        hsh._early_bound_module = saved[0]
+        for n, v in saved[1].items():
+            if v is None:
+                vars(win32event).pop(n, None)
+            else:
+                setattr(win32event, n, v)
+    assert srv.calls == [("LoadSim", str(master), 0), ("SaveSimulation",),
+                         ("CloseSimulation",)], srv.calls
+
+def test_hydrate_source_has_no_dynamic_dispatch():
+    """Source-level guard: the dynamic-dispatch call that caused the
+    Run-2 TypeError must not reappear in hydrate's code path."""
+    assert 'Dispatch("CHEMCAD.VBServer")' not in inspect.getsource(hsh.hydrate)
+    assert "_early_bound_module" in inspect.getsource(hsh.hydrate)
 
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
