@@ -392,8 +392,9 @@ mod tests {
         // dY/dT via the chain rule on s(u) = u/sinh u, r(v) = v/cosh v
         // with u = C/T, v = E/T:
         // Y' = 2 B s s'(u) (-u/T) + 2 D r r'(v) (-v/T).
-        let t = 400.0;
-        let (b, c, d, e) = (26798.0, 2609.300048828125, 8888.0, 1167.5999755859375);
+        let t: f64 = 400.0;
+        let (b, c, d, e): (f64, f64, f64, f64) =
+            (26798.0, 2609.300048828125, 8888.0, 1167.5999755859375);
         let u = c / t;
         let v = e / t;
         let s = u / u.sinh();
