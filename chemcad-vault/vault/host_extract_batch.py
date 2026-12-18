@@ -29,7 +29,7 @@ Usage (host, Session 1):
       --ppdb C:\\ChemCAD-scratch\\<copy>.ppdb \
       --out C:\\ChemCAD-scratch\\batch-0001.json
 """
-import argparse, json, math, sys, time
+import argparse, datetime, json, math, sys, time
 from pathlib import Path
 
 import win32com.client
@@ -39,6 +39,13 @@ PURE_TOL = 0.005   # 0.5% pure-component parity
 K_TOL = 0.01       # 1.0% binary/K parity
 ORACLE_STATES = [  # (T_K, P_bar) sparse oracle states
     (298.15, 1.01325), (373.15, 1.01325), (473.15, 5.0)]
+
+def _json_default(obj):
+    """json.dumps fallback for ADODB row values: datetime/date render
+    as ISO 8601; any other non-serializable value falls back to str()."""
+    if isinstance(obj, (datetime.datetime, datetime.date)):
+        return obj.isoformat()
+    return str(obj)
 
 def load_schema(name):
     p = HERE / name
@@ -223,7 +230,7 @@ def main(argv=None):
                "oracle": {"pure_tol": PURE_TOL, "k_tol": K_TOL,
                           "worst_rel": worst, "status": "passed"}}
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload))
+    out.write_text(json.dumps(payload, default=_json_default))
     print(json.dumps({"stage": "written", "out": str(out),
                       "elapsed_s": round(time.time() - t0, 1)}), flush=True)
     return 0
