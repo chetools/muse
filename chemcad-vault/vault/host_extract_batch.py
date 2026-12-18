@@ -153,7 +153,7 @@ def live_pure(master, ids):
         raise RuntimeError(f"LoadSim rc={rc}")
     try:
         si = mod.StreamInfo(srv.GetStreamInfo()._oleobj_)
-        db = mod.CompPPData(srv.GetDatabank()._oleobj_)
+        db = mod.CompPPData(srv.GetCompPPData()._oleobj_)
         scan = {}
         for pos in range(1, si.GetNoOfComponents() + 1):
             cid = si.GetComponentIDByPosBaseOne(pos)
