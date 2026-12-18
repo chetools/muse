@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Original UNIFAC: Rust port of python/unifac.py.
 //! nu[i][k]: number of groups k in component i; r_g/q_g: group
 //! volume/surface parameters; a[m][n]: group interaction parameters
@@ -33,8 +35,8 @@ pub fn gamma_unifac(
         xg[k] = s;
         tot += s;
     }
-    for k in 0..ng {
-        xg[k] /= tot;
+    for v in xg.iter_mut() {
+        *v /= tot;
     }
     let ln_group = |xg: &[f64]| -> Vec<f64> {
         let theta: Vec<f64> = {

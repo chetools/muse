@@ -107,6 +107,7 @@ pub fn batch_y_d(x_pot: f64, alpha_rel: f64, n_stages: usize, r_r: f64) -> f64 {
 /// of component 0 falls to x_stop or t reaches t_max. The
 /// cumulative distillate is accumulated with the start-of-step
 /// y_D, as in the Python.
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn batch_rectification(
     x0: f64,
     w0: f64,
@@ -208,7 +209,7 @@ pub fn speciation(n0: &[f64], nu: &[Vec<f64>], ln_k: &[f64]) -> (Vec<f64>, Vec<f
             .collect()
     };
     let x0 = vec![0.0; m];
-    let xi = least_squares(&resid, &x0, &lo_b, &hi_b, 500);
+    let xi = least_squares(resid, &x0, &lo_b, &hi_b, 500);
     let mut n_eq = n0.to_vec();
     for r in 0..m {
         for i in 0..nsp {
@@ -288,9 +289,9 @@ pub fn rigorous_tower_pa(
             1 <= d_st && d_st < r_st && r_st <= n_trays,
             "pumparound stages out of range"
         );
-        for j in d_st..r_st {
-            l_out[j] -= rate;
-            assert!(l_out[j] > 0.0, "pumparound rate exceeds liquid rate");
+        for v in &mut l_out[d_st..r_st] {
+            *v -= rate;
+            assert!(*v > 0.0, "pumparound rate exceeds liquid rate");
         }
         pa_duty += duty;
     }
@@ -335,12 +336,12 @@ pub fn rigorous_tower_pa(
                 x_new[j][c] = sol[j];
             }
         }
-        for j in 0..nst {
-            for v in x_new[j].iter_mut() {
+        for row in x_new.iter_mut() {
+            for v in row.iter_mut() {
                 *v = v.max(0.0);
             }
-            let s: f64 = x_new[j].iter().sum();
-            for v in x_new[j].iter_mut() {
+            let s: f64 = row.iter().sum();
+            for v in row.iter_mut() {
                 *v /= s;
             }
         }

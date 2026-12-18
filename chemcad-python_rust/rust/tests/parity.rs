@@ -248,8 +248,8 @@ fn flowsheet_parity() {
         vec![r.flows[0], r.flows[1], r.flows[2], r.t, r.p]
     };
     let x0 = vec![50.0, 0.0, 0.0, 350.0, 2.0e6];
-    let (sol, iters) = solve_tears(&evaluate, &x0, true, 1e-10, 500);
-    let (_s2, iters_direct) = solve_tears(&evaluate, &x0, false, 1e-10, 3000);
+    let (sol, iters) = solve_tears(evaluate, &x0, true, 1e-10, 500);
+    let (_s2, iters_direct) = solve_tears(evaluate, &x0, false, 1e-10, 3000);
     assert!(iters < iters_direct, "wegstein {iters} vs direct {iters_direct}");
     let sm = streams.borrow();
     let prod = &sm["product"];

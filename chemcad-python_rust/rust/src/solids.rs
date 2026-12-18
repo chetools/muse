@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Solids units: Rust port of python/solids.py. All empirical
 //! constants caller-supplied, as in the Python.
 
@@ -13,6 +15,7 @@ pub fn hydrocyclone_d50(c1: f64, d_c: f64, mu: f64, q: f64, drho: f64) -> f64 {
     c1 * (d_c.powi(3) * mu / (q * drho)).sqrt()
 }
 
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn filter_time(
     v: f64,
     a: f64,
@@ -49,6 +52,7 @@ pub struct DryerResult {
     pub q_need: f64,
 }
 
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn dryer_balance(
     feed: f64,
     x_in: f64,

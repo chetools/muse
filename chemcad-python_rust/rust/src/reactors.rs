@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Reactors: Rust port of python/reactors.py. ThermoRx adds
 //! formation enthalpies/Gibbs energies (caller-supplied, J/mol) to
 //! the stream thermo context. Modes and scope limits match the
@@ -50,7 +52,11 @@ impl ThermoRx {
         let h_in = f_in * self.h_abs(in_stream);
         match mode {
             "isothermal" => {
-                let out = Stream::new(flows, t_spec.unwrap(), in_stream.p);
+                let t = match t_spec {
+                    Some(t) => t,
+                    None => panic!("isothermal mode requires t_spec"),
+                };
+                let out = Stream::new(flows, t, in_stream.p);
                 let duty = f_out * self.h_abs(&out) - h_in;
                 (out, duty)
             }
@@ -59,7 +65,10 @@ impl ThermoRx {
                 (Stream::new(flows, t, in_stream.p), 0.0)
             }
             "duty" => {
-                let q = duty_spec.unwrap();
+                let q = match duty_spec {
+                    Some(q) => q,
+                    None => panic!("duty mode requires duty_spec"),
+                };
                 let t = self.outlet_t(&flows, in_stream.p, (h_in + q) / f_out);
                 (Stream::new(flows, t, in_stream.p), q)
             }
@@ -68,6 +77,7 @@ impl ThermoRx {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn reactor_stoich(
     th: &ThermoRx,
     stream: &Stream,
@@ -160,7 +170,10 @@ pub fn reactor_equilibrium(
         flows
     };
     if mode == "isothermal" {
-        let t = t_spec.unwrap();
+        let t = match t_spec {
+            Some(t) => t,
+            None => panic!("isothermal mode requires t_spec"),
+        };
         let flows = solve_extents(t);
         return th.finish(stream, flows, mode, t_spec, duty_spec);
     }
@@ -194,8 +207,8 @@ fn reaction_basis(elements: &[Vec<f64>]) -> Vec<Vec<f64>> {
             break;
         }
         let mut piv = None;
-        for r in row..ne {
-            if a[r][col].abs() > 1e-12 {
+        for (r, arow) in a.iter().enumerate().take(ne).skip(row) {
+            if arow[col].abs() > 1e-12 {
                 piv = Some(r);
                 break;
             }
@@ -203,8 +216,8 @@ fn reaction_basis(elements: &[Vec<f64>]) -> Vec<Vec<f64>> {
         if let Some(pr) = piv {
             a.swap(row, pr);
             let d = a[row][col];
-            for c in 0..nc {
-                a[row][c] /= d;
+            for v in a[row].iter_mut() {
+                *v /= d;
             }
             for r in 0..ne {
                 if r != row && a[r][col].abs() > 0.0 {
@@ -413,6 +426,7 @@ pub fn reactor_pfr<F: Fn(&[f64], f64, f64) -> Vec<f64>>(
     (out, duty)
 }
 
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn reactor_batch<F: Fn(&[f64], f64, f64) -> Vec<f64>>(
     th: &ThermoRx,
     amounts0: &[f64],

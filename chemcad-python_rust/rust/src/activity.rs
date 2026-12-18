@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Activity-coefficient models: Rust port of python/activity.py.
 //! NRTL and UNIQUAC are multicomponent; Wilson multicomponent;
 //! van Laar and three-suffix Margules are binary (as in Python).

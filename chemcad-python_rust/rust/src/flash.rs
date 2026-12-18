@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! TP flash: Rust port of python/flash.py (Rachford-Rice with the
 //! guarded boundary evaluation, successive substitution on K).
 

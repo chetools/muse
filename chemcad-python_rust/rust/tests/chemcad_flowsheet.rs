@@ -24,7 +24,7 @@ fn linde_compressor_enthalpy_rise() {
                             vec![3.39e6, 5.043e6, 4.898e6],
                             vec![0.037, 0.022, -0.004]);
     let th = ThermoEOS::new(eos, vec![vec![29.1, 0.0, 0.0, 0.0]; 3]);
-    let z = vec![0.78112, 0.20952, 0.00930];
+    let z = [0.78112, 0.20952, 0.00930];
     let f = 1000.0;
     let flows: Vec<f64> = z.iter().map(|v| v * f).collect();
     let s1 = Stream::new(flows.clone(), 298.15, 101325.0);
@@ -66,7 +66,7 @@ fn nh3_converter_gibbs() {
     let gf = vec![0.0, 0.0, -16450.0, -50800.0, 0.0];
     let rx = ThermoRx { th: ThermoEOS::new(eos, cp),
                         hf: hf.clone(), gf: gf.clone() };
-    let raw = vec![48345.227, 20082.684, 7537.3545, 6881.0503,
+    let raw = [48345.227, 20082.684, 7537.3545, 6881.0503,
                    1325.5677];
     let tot: f64 = raw.iter().sum();
     let feed = Stream::new(raw.iter().map(|v| v / tot * 1000.0).collect(),
@@ -105,7 +105,7 @@ fn nh3_separator_documented_gap() {
                                  4.898e6],
                             vec![-0.216, 0.037, 0.253, 0.011, -0.004]);
     let th = ThermoEOS::new(eos, vec![vec![29.0, 0.0, 0.0, 0.0]; 5]);
-    let raw = vec![36299.102, 16067.309, 15568.106, 6881.0503,
+    let raw = [36299.102, 16067.309, 15568.106, 6881.0503,
                    1325.5677];
     let tot: f64 = raw.iter().sum();
     let z: Vec<f64> = raw.iter().map(|v| v / tot).collect();

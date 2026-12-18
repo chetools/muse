@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Round-2 units: Rust port of the Python wrappers in
 //! thermo_gamma.py (decanter, vessel) and units_round2.py
 //! (fired heater, Rayleigh batch distillation). Streams are

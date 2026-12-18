@@ -63,6 +63,7 @@ pub struct ShortcutResult {
     pub alpha: Vec<f64>,
 }
 
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn shortcut(
     z: &[f64],
     f: f64,
@@ -152,6 +153,7 @@ pub struct TowerResult {
     pub q_condenser: f64,
 }
 
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn rigorous_tower(
     z_feed: &[f64],
     f: f64,

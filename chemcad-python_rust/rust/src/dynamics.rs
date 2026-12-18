@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Dynamics utilities: Rust port of python/dynamics.py. Same
 //! scope statement applies: explicit-integration signal / stream
 //! dynamics utilities, not coupled to the steady flowsheet solver.

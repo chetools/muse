@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Flowsheet tear-stream solver: Rust port of the convergence core
 //! of python/flowsheet.py. The caller supplies one-pass evaluation:
 //! given the current tear vector (flattened stream values: component

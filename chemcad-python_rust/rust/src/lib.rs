@@ -13,6 +13,7 @@ pub mod flash;
 pub mod flash3;
 pub mod flowsheet;
 pub mod linalg;
+pub mod library_eval;
 pub mod reactors;
 pub mod solids;
 pub mod thermo;

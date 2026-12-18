@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Small dense linear algebra and a Levenberg-Marquardt least-squares
 //! solver (numerical Jacobian, Gaussian elimination). Zero external
 //! dependencies, mirroring the scipy routines the Python library uses.

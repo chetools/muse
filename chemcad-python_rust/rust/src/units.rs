@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Simple unit operations: Rust port of python/units_simple.py.
 //! Streams are (flows mol/s, T K, P Pa).
 
@@ -122,6 +124,7 @@ pub fn expander(th: &ThermoEOS, stream: &Stream, p_out: f64, eff: f64) -> (Strea
 
 /// Pipe pressure drop, friction + minor losses (Darcy-Weisbach,
 /// Haaland; laminar f = 64/Re). mw: component molar masses kg/mol.
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn pipe_dp(
     th: &ThermoEOS,
     stream: &Stream,

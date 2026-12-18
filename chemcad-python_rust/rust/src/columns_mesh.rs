@@ -93,6 +93,7 @@ struct CmoResult {
     q_reboiler: f64,
 }
 
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 fn cmo_tower(
     feeds: &[(usize, f64, Vec<f64>)],
     n_trays: usize,
@@ -122,8 +123,8 @@ fn cmo_tower(
     }
     l_out[0] = b_flow;
     for &(d_st, r_st, rate, _duty) in pumparounds {
-        for j in d_st..r_st {
-            l_out[j] -= rate;
+        for v in &mut l_out[d_st..r_st] {
+            *v -= rate;
         }
     }
     let mut v_up = vec![0.0; nst];
@@ -300,12 +301,12 @@ pub fn mesh_tower(
         .collect();
     let cmo = cmo_tower(&feeds, n, d_flow, l_r, p_mean, th, &cmo_draws, pumparounds);
     let mut x0: Vec<Vec<f64>> = cmo.x.clone();
-    for j in 0..nst {
-        for v in x0[j].iter_mut() {
+    for row in x0.iter_mut() {
+        for v in row.iter_mut() {
             *v = v.max(1e-9);
         }
-        let s: f64 = x0[j].iter().sum();
-        for v in x0[j].iter_mut() {
+        let s: f64 = row.iter().sum();
+        for v in row.iter_mut() {
             *v /= s;
         }
     }
@@ -425,8 +426,8 @@ pub fn mesh_tower(
     };
 
     let mut v0: Vec<f64> = Vec::new();
-    for j in 0..nst {
-        v0.extend_from_slice(&x0[j]);
+    for row in &x0 {
+        v0.extend_from_slice(row);
     }
     v0.extend_from_slice(&t0);
     v0.extend(l0g.iter().map(|v| v.max(0.01)));
@@ -456,8 +457,8 @@ pub fn mesh_tower(
             x[j][i] = sol[j * nc + i].max(0.0);
         }
         let s: f64 = x[j].iter().sum();
-        for i in 0..nc {
-            x[j][i] /= s;
+        for v in x[j].iter_mut() {
+            *v /= s;
         }
     }
     let t: Vec<f64> = sol[nx..nx + nst].to_vec();
@@ -695,6 +696,7 @@ pub struct StripperResult {
 /// `efficiency` is a slice of length 1 (scalar) or n_trays + 1
 /// (entry 0 ignored). Pressures are in pascal (Pa), the profile
 /// linear between p_bottom (default p_top) and p_top.
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn mesh_stripper(
     z_feed: &[f64],
     f: f64,
@@ -785,8 +787,8 @@ pub fn mesh_stripper(
         let (_y, mat, enth) = balances(&x, &t, &l, &vv, v[v.len() - 1]);
         let mut res: Vec<f64> = Vec::with_capacity(nst * (nc + 3));
         for j in 0..nst {
-            for i in 0..nc {
-                res.push(mat[j][i] / f);
+            for v in mat[j].iter() {
+                res.push(*v / f);
             }
             res.push(x[j].iter().sum::<f64>() - 1.0);
             res.push(_y[j].iter().sum::<f64>() - 1.0);
@@ -827,8 +829,8 @@ pub fn mesh_stripper(
             x[j][i] = sol[j * nc + i].max(0.0);
         }
         let s: f64 = x[j].iter().sum();
-        for i in 0..nc {
-            x[j][i] /= s;
+        for v in x[j].iter_mut() {
+            *v /= s;
         }
     }
     let t: Vec<f64> = sol[nx..nx + nst].to_vec();
@@ -1000,8 +1002,8 @@ pub fn mesh_absorber(
         let (y, mat, enth) = balances(&x, &t, &l, &vv);
         let mut res: Vec<f64> = Vec::with_capacity(n * (nc + 3));
         for j in 0..n {
-            for i in 0..nc {
-                res.push(mat[j][i] / f_tot);
+            for v in mat[j].iter() {
+                res.push(*v / f_tot);
             }
             res.push(x[j].iter().sum::<f64>() - 1.0);
             res.push(y[j].iter().sum::<f64>() - 1.0);
@@ -1037,8 +1039,8 @@ pub fn mesh_absorber(
             x[j][i] = sol[j * nc + i].max(0.0);
         }
         let s: f64 = x[j].iter().sum();
-        for i in 0..nc {
-            x[j][i] /= s;
+        for v in x[j].iter_mut() {
+            *v /= s;
         }
     }
     let t: Vec<f64> = sol[nx..nx + n].to_vec();

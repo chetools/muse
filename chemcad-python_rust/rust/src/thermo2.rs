@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Round-2 thermodynamic models: Rust port of
 //! python/thermo_round2.py (Flory-Huggins binary form, BWRS,
 //! reduced PC-SAFT with no association term, extended
@@ -103,8 +105,12 @@ pub fn bwrs_density(p: &BwrsParams, t: f64, press: f64, vapour: bool) -> f64 {
     if roots.is_empty() {
         panic!("BWRS: no density root bracketed");
     }
-    let v = if vapour { *roots.iter().max_by(|a, b| a.partial_cmp(b).unwrap()).unwrap() }
-        else { *roots.iter().min_by(|a, b| a.partial_cmp(b).unwrap()).unwrap() };
+    let v = if vapour {
+        roots.iter().copied().reduce(f64::max)
+    } else {
+        roots.iter().copied().reduce(f64::min)
+    }
+    .unwrap_or(f64::NAN);
     1.0 / v
 }
 
@@ -147,8 +153,8 @@ fn pcsaft_i(m_bar: f64, eta: f64) -> (f64, f64) {
 }
 
 /// Residual Helmholtz energy per molecule divided by k_B T,
-/// A_res / (N k_B T) (dimensionless), reduced PC-SAFT (hard chain
-/// + dispersion, no association) at molar density rho_n in mol/m3.
+/// A_res / (N k_B T) (dimensionless), reduced PC-SAFT (hard chain +
+/// dispersion, no association) at molar density rho_n in mol/m3.
 /// Assembly (Gross & Sadowski 2001): m_bar * a_hs (BMCSL hard
 /// sphere, per segment) - sum_i x_i (m_i - 1) ln g_ii + a_disp,
 /// where m_bar (dimensionless) is the mean segment number, a_hs
@@ -170,7 +176,7 @@ pub fn pcsaft_a_res(x: &[f64], m: &[f64], sigma: &[f64], eps_k: &[f64], t: f64, 
     let zeta: Vec<f64> = (0..4)
         .map(|k| {
             (std::f64::consts::PI / 6.0) * rn
-                * (0..n).map(|i| x[i] * m[i] * d[i].powi(k as i32)).sum::<f64>()
+                * (0..n).map(|i| x[i] * m[i] * d[i].powi(k)).sum::<f64>()
         })
         .collect();
     let (z0, z1, z2, z3) = (zeta[0], zeta[1], zeta[2], zeta[3]);
@@ -233,6 +239,7 @@ pub fn debye_huckel_ln_gamma(z_i: f64, i_m: f64, a_gamma: f64, b_param: f64) -> 
     -a_gamma * z_i * z_i * s / (1.0 + b_param * s)
 }
 
+#[allow(clippy::too_many_arguments)] // signature mirrors the Python reference API; see SOLVER-BUGS.md entry 4
 pub fn pitzer_mean_gamma(
     nu_plus: f64,
     nu_minus: f64,

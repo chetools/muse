@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Peng-Robinson / Soave-Redlich-Kwong mixture EOS: Rust port of
 //! python/eos.py. All quantities SI: T in K, P in Pa, compositions
 //! as mole fractions. Critical properties, acentric factors and
@@ -154,14 +156,14 @@ impl CubicEOS {
             .into_iter()
             .filter(|r| *r > big_b + 1e-12)
             .collect();
-        roots.sort_by(|x, y| x.partial_cmp(y).unwrap());
+        roots.sort_by(|x, y| x.total_cmp(y));
         roots
     }
 
     pub fn z_root(&self, z: &[f64], t: f64, p: f64, vapour: bool) -> f64 {
         let roots = self.z_factors(z, t, p);
         if vapour {
-            *roots.last().unwrap()
+            roots.last().copied().unwrap_or(f64::NAN)
         } else {
             roots[0]
         }

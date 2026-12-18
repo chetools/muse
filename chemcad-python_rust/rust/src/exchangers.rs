@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Heat exchangers: Rust port of python/exchangers.py.
 
 pub fn lmtd(dt1: f64, dt2: f64) -> f64 {

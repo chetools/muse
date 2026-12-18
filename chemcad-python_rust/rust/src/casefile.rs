@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Data-driven case files (JSON), Antoine, Henry, regular-solution
 //! and Chao-Seader / Grayson-Streed correlations, and Arrhenius
 //! kinetics as data. Mirror of the Python modules casefile.py and
@@ -123,7 +125,8 @@ impl<'a> Parser<'a> {
                     self.i += 1;
                 }
                 Json::Num(std::str::from_utf8(&self.b[start..self.i])
-                    .unwrap().parse().unwrap_or(0.0))
+                    .map(|s| s.parse().unwrap_or(0.0))
+                    .unwrap_or(0.0))
             }
         }
     }
@@ -254,7 +257,7 @@ impl Case {
             hf: comps.iter().map(|c| getv(c, "Hf")).collect(),
             gf: comps.iter().map(|c| getv(c, "Gf")).collect(),
             lam_ref: comps.iter().map(|c| getv(c, "lam_ref")).collect(),
-            t_ref_lam: comps.iter().enumerate().map(|(i, c)| {
+            t_ref_lam: comps.iter().map(|c| {
                 c.get("T_ref_lam").map(|v| v.as_f64())
                     .unwrap_or_else(|| getv(c, "Tc"))
             }).collect(),

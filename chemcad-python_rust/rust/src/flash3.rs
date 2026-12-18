@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Three-phase VLLE flash and LLE extraction: Rust port of
 //! python/flash3.py and python/extraction.py (ternary scope, as in
 //! the Python). gamma closures are caller-supplied.
@@ -99,7 +101,7 @@ pub fn flash3_tp<G: Fn(&[f64]) -> Vec<f64>>(
         r
     };
     let v0 = vec![z[0], z[1], x2_0[0], x2_0[1], 0.25, 0.25];
-    let sol = least_squares(resid, &v0, &vec![0.0; 6], &vec![1.0; 6], 500);
+    let sol = least_squares(resid, &v0, &[0.0; 6], &[1.0; 6], 500);
     let x1 = vec![sol[0], sol[1], 1.0 - sol[0] - sol[1]];
     let x2 = vec![sol[2], sol[3], 1.0 - sol[2] - sol[3]];
     let bv = sol[4];
@@ -179,13 +181,13 @@ pub fn lle_split<G: Fn(&[f64]) -> Vec<f64>>(
     let mut fallback: Option<(f64, Vec<f64>)> = None;
     for (a, b) in &starts {
         let v0 = vec![a[0], a[1], b[0], b[1], 0.5];
-        let mut cand = least_squares(&resid, &v0, &vec![0.0; 5], &vec![1.0; 5], 500);
+        let mut cand = least_squares(resid, &v0, &[0.0; 5], &[1.0; 5], 500);
         let mut cost: f64 = resid(&cand).iter().map(|v| v * v).sum();
         for _ in 0..3 {
             if cost < 1e-20 {
                 break;
             }
-            let c2 = least_squares(&resid, &cand, &vec![0.0; 5], &vec![1.0; 5], 500);
+            let c2 = least_squares(resid, &cand, &[0.0; 5], &[1.0; 5], 500);
             let cost2: f64 = resid(&c2).iter().map(|v| v * v).sum();
             if cost2 < cost {
                 cand = c2;
@@ -194,13 +196,13 @@ pub fn lle_split<G: Fn(&[f64]) -> Vec<f64>>(
                 break;
             }
         }
-        let cxr = vec![cand[0], cand[1], 1.0 - cand[0] - cand[1]];
-        let cxe = vec![cand[2], cand[3], 1.0 - cand[2] - cand[3]];
+        let cxr = [cand[0], cand[1], 1.0 - cand[0] - cand[1]];
+        let cxe = [cand[2], cand[3], 1.0 - cand[2] - cand[3]];
         let distinct = (0..3)
             .map(|i| (cxr[i] - cxe[i]).abs())
             .fold(0.0, f64::max)
             > 1e-6;
-        if distinct && (best.is_none() || cost < best.as_ref().unwrap().0) {
+        if distinct && best.as_ref().map_or(true, |b| cost < b.0) {
             best = Some((cost, cand.clone()));
             if cost < 1e-14 {
                 break;
@@ -211,13 +213,16 @@ pub fn lle_split<G: Fn(&[f64]) -> Vec<f64>>(
         // split, and the correct cascade behaviour is to pass the
         // material through unsplit (the Python returns the solver's
         // solution in that case too).
-        if fallback.is_none() || cost < fallback.as_ref().unwrap().0 {
+        if fallback.as_ref().map_or(true, |b| cost < b.0) {
             fallback = Some((cost, cand));
         }
     }
     let sol = match best {
         Some((_, cand)) => cand,
-        None => fallback.expect("lle_split: solver failed").1,
+        None => match fallback {
+            Some((_, cand)) => cand,
+            None => panic!("lle_split: solver failed"),
+        },
     };
     let mut xr = vec![sol[0], sol[1], 1.0 - sol[0] - sol[1]];
     let mut xe = vec![sol[2], sol[3], 1.0 - sol[2] - sol[3]];
@@ -347,25 +352,21 @@ pub fn extraction<G: Fn(&[f64]) -> Vec<f64>>(
             let ef = v[idx(j, 5)] * f_tot;
             // Inlets: raffinate side from stage j-1 (or the feed),
             // extract side from stage j+1 (or the solvent).
-            let (in_r, fr): (Vec<f64>, f64) = if j == 0 {
+            let (in_r, _fr): (Vec<f64>, f64) = if j == 0 {
                 (feed.to_vec(), f_tot)
             } else {
-                let pr = vec![
-                    v[idx(j - 1, 0)],
+                let pr = [v[idx(j - 1, 0)],
                     v[idx(j - 1, 1)],
-                    1.0 - v[idx(j - 1, 0)] - v[idx(j - 1, 1)],
-                ];
+                    1.0 - v[idx(j - 1, 0)] - v[idx(j - 1, 1)]];
                 let fpr = v[idx(j - 1, 4)] * f_tot;
                 ((0..3).map(|i| pr[i] * fpr).collect(), fpr)
             };
             let (in_e, fe): (Vec<f64>, f64) = if j == ns - 1 {
                 (solvent.to_vec(), s_tot)
             } else {
-                let pe = vec![
-                    v[idx(j + 1, 2)],
+                let pe = [v[idx(j + 1, 2)],
                     v[idx(j + 1, 3)],
-                    1.0 - v[idx(j + 1, 2)] - v[idx(j + 1, 3)],
-                ];
+                    1.0 - v[idx(j + 1, 2)] - v[idx(j + 1, 3)]];
                 let fpe = v[idx(j + 1, 5)] * f_tot;
                 ((0..3).map(|i| pe[i] * fpe).collect(), fpe)
             };
@@ -384,13 +385,13 @@ pub fn extraction<G: Fn(&[f64]) -> Vec<f64>>(
         }
         r
     };
-    let mut sol = least_squares(&resid, &v0, &lo, &hi, 2000);
+    let mut sol = least_squares(resid, &v0, &lo, &hi, 2000);
     let mut cost: f64 = resid(&sol).iter().map(|v| v * v).sum();
     for _ in 0..6 {
         if cost < 1e-18 {
             break;
         }
-        let s2 = least_squares(&resid, &sol, &lo, &hi, 2000);
+        let s2 = least_squares(resid, &sol, &lo, &hi, 2000);
         let c2: f64 = resid(&s2).iter().map(|v| v * v).sum();
         if c2 < cost {
             sol = s2;

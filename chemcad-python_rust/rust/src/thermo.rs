@@ -1,3 +1,5 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 //! Enthalpy, entropy and the stream thermo context: Rust port of
 //! python/enthalpy.py (EOS residual enthalpy), python/entropy.py,
 //! python/psflash.py and the ThermoEOS part of python/units_simple.py.
