@@ -202,7 +202,7 @@ pub fn lle_split<G: Fn(&[f64]) -> Vec<f64>>(
             .map(|i| (cxr[i] - cxe[i]).abs())
             .fold(0.0, f64::max)
             > 1e-6;
-        if distinct && best.as_ref().map_or(true, |b| cost < b.0) {
+        if distinct && best.as_ref().is_none_or(|b| cost < b.0) {
             best = Some((cost, cand.clone()));
             if cost < 1e-14 {
                 break;
@@ -213,7 +213,7 @@ pub fn lle_split<G: Fn(&[f64]) -> Vec<f64>>(
         // split, and the correct cascade behaviour is to pass the
         // material through unsplit (the Python returns the solver's
         // solution in that case too).
-        if fallback.as_ref().map_or(true, |b| cost < b.0) {
+        if fallback.as_ref().is_none_or(|b| cost < b.0) {
             fallback = Some((cost, cand));
         }
     }

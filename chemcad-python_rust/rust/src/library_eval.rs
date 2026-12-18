@@ -308,7 +308,7 @@ mod tests {
         assert!(rel(val(&corr, 373.15), 101_333.0) < 1e-3);
         assert!(rel(val(&corr, 300.0), 3_552.3) < 1e-3);
         // dY/dT = Y (-B/T^2 + C/T + D E T^(E-1)) = 3612 Pa/K at 373.15 K.
-        let (a, b, c, d, e) = (72.55, -7206.7001953125, -7.138500213623047, 4.045999958179891e-06, 2.0);
+        let (_a, b, c, d, e) = (72.55, -7206.7001953125, -7.138500213623047, 4.045999958179891e-06, 2.0);
         let t = 373.15;
         let dy = val(&corr, t) * (-b / (t * t) + c / t + d * e * t.powf(e - 1.0));
         assert!(rel(fd(&corr, t), dy) < 1e-4, "fd {} vs analytic {}", fd(&corr, t), dy);
@@ -329,7 +329,7 @@ mod tests {
         assert!(rel(val(&corr, 273.15), 55.5827) < 1e-3);
         assert!(rel(val(&corr, 300.0), 55.2046) < 1e-3);
         // dY/dT = Y ln(B) (D/C) (1 - T/C)^(D-1).
-        let (b, c, d) = (0.30542001128196716, 647.1300048828125, 0.08100000023841858);
+        let (b, c, d): (f64, f64, f64) = (0.30542001128196716, 647.1300048828125, 0.08100000023841858);
         let t = 300.0;
         let dy = val(&corr, t) * b.ln() * (d / c) * (1.0 - t / c).powf(d - 1.0);
         assert!(rel(fd(&corr, t), dy) < 1e-4);
