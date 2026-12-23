@@ -153,6 +153,7 @@ def md_to_html(md_text, math_map):
     html_text = md.render(md_text)
     for key, rendered in math_map.items():
         html_text = html_text.replace(key, rendered)
+    html_text = html_text.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
     return html_text
 
 
