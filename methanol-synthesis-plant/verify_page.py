@@ -102,5 +102,15 @@ _visible = html.unescape(re.sub(r"<[^>]+>", " ", _visible))
 check("no drawing number or revision in the visible text",
       not re.search(r"PFD-10\d", _visible) and not re.search(r"revision", _visible, re.I))
 check("precomputed data embedded", '"prestart-data"' in page and "65000" in page)
+
+import lint_style
+_lint_errors, _lint_warnings = lint_style.run_lint()
+for _f in _lint_errors:
+    print(f"  LINT ERROR [{_f.rule}] {_f.file}:{_f.line}: {_f.snippet}")
+for _f in _lint_warnings:
+    print(f"  LINT WARN  [{_f.rule}] {_f.file}:{_f.line}: {_f.snippet}")
+check(f"prose style linter clean ({len(_lint_errors)} errors, {len(_lint_warnings)} advisory warnings)",
+      len(_lint_errors) == 0)
+
 print("RESULT:", "FAIL" if fails else "ALL PASS")
 sys.exit(1 if fails else 0)

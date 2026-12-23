@@ -10,7 +10,8 @@ Primary workstream: improve site writing and user interactivity so the page read
 - **Subtitle:** State the chemical process and plant basis only, removing runtime and software-stack labels.
   - Draft target: `Combined-reforming plant producing 65,000 kg/h of refined methanol (design basis, PFD-104).`
 - **Boot / runtime indicator:** Remove `Python runtime: loading (precomputed 3x3 studio ready at 0 ms)` from prominent landing chrome. Replace with a quiet status indicator or display it only inside `Plant Explorer` or on load failure.
-- **Landing copy cleanup:** Remove `WebAssembly`, `46-stream studio`, and `coupled Python model` from the header and `PFD` banner.
+- **Landing copy cleanup:** Remove internal UI and software-stack jargon across user-facing copy in `template.html` and `theory.md`: replace `Boundary Coach`, `exact RegimeDiagnostic contract`, `Solver-truth-only diagnostics`, `Design-Spec Pin & Release (ΔDOF = 0)`, `DOF role / DOF handle`, `Cause-and-Effect Topology`, `Matrix Array`, `3D: 0/3`, `precomputed 3x3 studio ready at 0 ms`, `Legacy 5-Input Loop Balance`, `WebAssembly`, `46-stream studio`, and `coupled Python model` with plain process language (`Operating limits`, `Target specification mode`, `Upstream/downstream links`, `5-input loop balance`).
+- **First-use plant anchoring:** Do not define standard undergraduate ChemE terms, but anchor methanol-plant terms in one short clause on first use: combined reforming (`R-401` tubular steam reformer followed by `R-402` oxygen-blown autothermal reformer), overall plant $S/C$ (`0.703`) vs. local reformer $S/C$ (`~1.8`), stoichiometric number $S_N = (n_{\mathrm{H_2}} - n_{\mathrm{CO_2}})/(n_{\mathrm{CO}} + n_{\mathrm{CO_2}})$ before KPI/target use, and one consistent Grade AA purity standard across `template.html` and `theory.md` (reconciling current IMPCA Grade AA vs. O-M-232K Grade AA split). Pair every equipment tag with its physical role on first mention in each view (e.g., `Refining column T-402 reflux ratio`).
 
 ## 2. Site Architecture: Four Progressive Zoom Layers
 
@@ -47,22 +48,29 @@ Each section opens with the governing constraint, states verified design-basis v
 6. **Compression and Synthesis Loop (C-403, R-403, V-402, C-404):** Per-pass equilibrium ceiling vs. recycle ratio (`~2.9` design basis), converter heat-removal options, purge rate vs. inert accumulation vs. $\mathrm{H_2}$ loss, sintering/poisoning limits.
 7. **Two-Column Purification (VLV-401, T-401, T-402):** Light-ends stripping in `T-401`, ethanol/fusel-oil draw and Grade AA purity in `T-402`, reflux ratio vs. reboiler duty and the binary $R_{\min}$ caveat.
 
-## 4. `Plant Explorer` Interactivity Outline
+## 4. `Plant Explorer` Interactivity and Hover/Tap Glossary Outline
 
-- Default view uses plain physical labels grouped by section (`A`, `B`, `C`): natural gas feed, $S/C$, oxygen feed, $\mathrm{CO_2}$ make-up, converter $P$ and $T$, purge fraction, and `T-402` reflux ratio.
+### `Plant Explorer`
+- Default view uses plain physical labels grouped by section (`A`, `B`, `C`): natural gas feed, $S/C$, oxygen feed, $\mathrm{CO_2}$ make-up, converter $P$ and $T$, purge fraction, and refining column `T-402` reflux ratio.
 - Optional collapsible guided study strip with 3 to 4 concrete engineering prompts tied to presets/sliders (e.g., effect of purge fraction on inert buildup and $\mathrm{H_2}$ loss; effect of dropping $R_{\mathrm{T\text{-}402}}$ below $R_{\min} \approx 1.24$).
 - Basis transparency link pointing directly to `Theory & Calibration` for the two differences between static PFD labels and the coupled model (`R-403` equilibrium/kinetic approach and `T-402` binary NRTL reflux).
 
-## 5. Section Status
+### Curiosity-Driven Hover/Tap Term Pop-Ups (25 to 40 Terms)
+- Concise `35`- to `60`-word pop-up notes pairing (1) what the term means in this plant with (2) a short history or physical hook so 3rd- and 4th-year students do not have to leave the page to look it up.
+- Starter term list: `syngas` (19th-century coal/water gas history), `fusel oil` (German "bad liquor", middle-boiling alcohols), `metal dusting` (`450 to 800 °C` carburising corrosion window), `stoichiometric number / module`, `combined reforming`, `autothermal reforming`, `Boudouard coking`, `sulfur/chloride guard beds`, `methane slip`, `approach to equilibrium`, `quench vs. tube-cooled vs. boiling-water converters`, `light ends`, `Grade AA methanol`, `saturator water`, `compressor surge`, `carbonyl methanation`, and `ICI low-pressure copper catalyst`.
+- Implementation guardrails: single data file (`methanol-synthesis-plant/python/term_notes.py`) injected by `build_page.py` and checked by `lint_style.py`; subtle dotted underline on first occurrence per section only; accessible `<button type="button" class="term-tip">` opening on hover (desktop), tap (iPad/iPhone), and keyboard focus, closing on `Esc` or outside tap, and viewport-clamped so `0px` horizontal overflow holds across all 5 audited viewports (`1440x900` down to `390x664`).
 
-| Section / File | Status | Notes |
-| :--- | :--- | :--- |
-| Header & Chrome (`template.html`) | Outline agreed | Remove software-showcase wording and boot status banner prominence. |
-| `PFD` Landing Intro (`template.html`) | Outline agreed | Replace feed-rate catalog with constraint-first 40 to 60 word summary. |
-| `PFD` Process Narrative (`theory.md` lines 1 to 67) | Outline agreed | Break line 26 into summary table; apply `WRITING_STYLE.md`. |
-| `Plant Explorer` Study Prompts & Copy (`template.html`) | Outline agreed | Plain physical labels + collapsible prompts + `Model basis` link. |
-| `Theory & Calibration`, `Economics`, `Safety`, `Code`, `References` | Not started | Keep full technical detail; audit numbers and run style lint pass. |
-| Automated Prose Linter (`lint_style.py` / `verify_page.py`) | Planned | Check em-dashes, pronouns, banned words, meta-signposts, and vendor strings. |
+## 5. Iterative Pass Plan and Section Status
+
+| Pass | Scope | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| Step 0 | Style/outline update + deterministic prose linter (`lint_style.py` wired into `verify_page.py`) | Done | `lint_style.py` wired into `verify_page.py` (0 hard errors, 25 advisory warnings baselined: 12 word equations, 1 meta-signpost, 12 internal-jargon flags). |
+| Pass 1 | Header, chrome cleanup, `PFD` 40- to 60-word intro (`template.html`), hover/tap glossary (`python/term_notes.py` + `build_page.py` + `template.html`) | Planned | Remove software-showcase wording and boot status banner prominence; wire 25 to 40 term pop-ups. |
+| Pass 2 | `PFD` Process Overview and Synthesis Reactions (`theory.md` lines 1 to 26) | Planned | KaTeX reactions with $\Delta H^\circ$, remove meta-signpost, replace line-26 run-on paragraph with compact Sections A/B/C table. |
+| Pass 3 | Section A unit narratives (`theory.md`: desulfurisation, `R-401`, `R-402`, `E-402`/`E-403`/`V-401`, $\mathrm{CO_2}$ addition) | Planned | Constraint-first opening, verified basis/units, real failure modes, first-use anchoring. |
+| Pass 4 | Sections B & C unit narratives (`theory.md`: synthesis loop, crude methanol separation, `T-401`, `T-402`, loop behaviour) | Planned | Pair equipment tags with roles; reconcile Grade AA standard. |
+| Pass 5 | `Plant Explorer` copy cleanup, A/B/C grouping, collapsible 3- to 4-prompt study strip, `Model basis` link (`template.html`) | Planned | Strip internal solver/UI jargon (`Boundary Coach`, `RegimeDiagnostic`, `DOF handle`, etc.). |
+| Pass 6 | Cross-tab audit (`Theory & Calibration`, `Economics`, `Safety`, `Code`, `References`) | Planned | Verify cross-tab number consistency and full `lint_style.py` compliance. |
 
 ## 6. Consistency, Workflow, and Anti-Rot Rules
 
@@ -79,3 +87,4 @@ Each section opens with the governing constraint, states verified design-basis v
 | 2026-12-23 | Keep Git `STATE.md` as SSoT + Drive `Program State` split mirror (Part 1 Git, Part 2 Web Notes) + dedicated Child Doc for outline/writing. | Putting full outline or duplicated prose inside `STATE.md`. | Prevents `STATE.md` bloat and avoids silent overwrites between Antigravity and Gemini Web. |
 | 2026-12-23 | Frame landing experience as an educational ChemE reference; move Python/Rust/WASM internals to `Code` and `Theory & Calibration`. | Showcasing WebAssembly, Python runtime loading, and studio tech on the landing screen. | Primary purpose is student and faculty education, keeping all technical depth accessible without hype. |
 | 2026-12-23 | Lock `WRITING_STYLE.md` (impersonal, active-subject, proof-first, zero pronouns, zero em-dashes, strict anti-AI bans). | Generic explanatory prose or first/second-person walkthrough tone. | Matches target audience of a skeptical chemical engineering professor. |
+| 2026-12-23 | Strip internal UI jargon, anchor methanol-plant terms on first use, and add 25 to 40 curiosity-driven hover/tap term pop-ups (`python/term_notes.py`). | Bloating body text with student definitions or leaving internal solver/UI labels exposed. | Keeps primary prose crisp for faculty while rewarding 3rd/4th-year student curiosity on desktop and mobile. |
