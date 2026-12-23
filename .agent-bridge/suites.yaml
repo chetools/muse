@@ -28,3 +28,8 @@ suites:
     cwd: "."
     argv: ["python3", "methanol-synthesis-plant/ux_audit_phase1.py"]
     timeout_sec: 600
+  methanol_chemcad_hero3x3:
+    description: "Run Methanol Synthesis Hero 3x3 ChemCAD NXT COM parity sweeps (R-403 SRK 3x3 + T-402 NRTL 3x3) in Session 1 under Global\\ChemCAD_COM_Mutex on lg-laptop."
+    cwd: "."
+    argv: ["python3", "methanol-synthesis-plant/python/run_chemcad_hero3x3.py"]
+    timeout_sec: 1200
