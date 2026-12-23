@@ -1,13 +1,13 @@
 # Methanol Synthesis & ChemCAD Vault - Living Project State
 
-Last updated: 2026-12-22 EST | Single-Writer SSoT: Git `STATE.md` (<800 words)
+Last updated: 2026-12-22 22:45 EST | Single-Writer SSoT: Git `STATE.md` (<800 words)
 
 ## Goal & Audience
 Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol-synthesis-plant/`) pairing an interactive PFD-104 flowsheet, fast verified balance and Plant Explorer calculations, and Rust-WASM MESH simulation against offline ChemCAD NXT reference runs (`ChemCAD-Property-Vault`, strictly personal/academic offline only).
 
 ## Active Artifacts (Pointers)
 - **Repo:** `chetools/muse` (checkout at `~/workspace/muse`; `methanol-synthesis-plant/` merged from `feat/methanol-uc-showcase-stage1-3` @ `270d99386e34`)
-- **Live Pages URL:** `https://methanol-synthesis-plant-chetools.pages.dev/` (HTTP 200 live; fresh `v16` deploy pending local `wrangler` auth)
+- **Live Pages URL:** `https://methanol-synthesis-plant-chetools.pages.dev/` (HTTP 200 live, `v16` deployed 2026-12-22 via deployment `0d844872`, 1,289,223 bytes)
 - **Built Bundle:** `methanol-synthesis-plant/dist/methanol-synthesis-plant-v16.html` (1,288,816 bytes; zero vendor strings, zero em-dashes)
 - **Verification Suite:** `build_page.py`, `verify_page.py`, `python/test_balance.py`, `python/test_simulator_reference.py`, `python/test_explorer_model.py`, `ux_audit_phase1.py` (venv: `~/.cache/methanol-venv/`)
 - **Repo Protocols:** `AGENTS.md` (single-directory ownership and explicit-path staging) and `CLAUDE.md`
@@ -22,7 +22,7 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
    - `test_explorer_model.py`: `225/225` 2D sweep convergence in `0.659 s`.
    - `ux_audit_phase1.py`: `5/5` viewports PASS (`1440x900`, `1024x768`, `768x1024`, `390x844`, `390x664`, `0px` overflow).
 3. **ChemCAD Property Vault Boundary:** `ChemCAD-Property-Vault` Batches 2-3 remain strictly personal/academic offline reference data. Never probe `ICompPPData.GetData`/`GetBIP` (use 1-shot `.ccsim` hydration + `ACE OLEDB 12.0` on `.ppdb`, serialized via D1 lease and `Global\ChemCAD_COM_Mutex`), and never leak vendor names into public source, HTML, or `.wasm`.
-4. **Live Deploy Gate:** `https://methanol-synthesis-plant-chetools.pages.dev/` returns HTTP 200; deploying the newly built `dist/methanol-synthesis-plant-v16.html` from WSL2 requires authenticating `wrangler login` (local WSL2 `wrangler 4.176.2` is currently logged out).
+4. **Live Deploy Gate (GREEN, 2026-12-22):** `dist/methanol-synthesis-plant-v16.html` deployed to `https://methanol-synthesis-plant-chetools.pages.dev/` (deployment `0d844872`, verified HTTP 200).
 
 ## Explicitly Rejected
 - Exposing ChemCAD / vendor names in public source, HTML, docs, or `.wasm` outputs.
@@ -30,5 +30,5 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 - `git add -A` or `git add .` from the `chetools/muse` repo root (violates `AGENTS.md`).
 
 ## Next Action
-1. Authenticate `wrangler login` on WSL2 and deploy `methanol-synthesis-plant/dist/methanol-synthesis-plant-v16.html` (as `index.html`) to `methanol-synthesis-plant-chetools`, then confirm HTTP 200 live.
-2. Complete remaining `.ccsim` Hero 3x3 parity verification against ChemCAD Vault Batches 2-3 offline, then proceed to UC UI/UX polish and demo video.
+1. Complete remaining `.ccsim` Hero 3x3 parity verification against ChemCAD Vault Batches 2-3 offline, then proceed to final UC UI/UX polish and demo video.
+2. Once Hero 3x3 + demo video are ready, unblock BestTake Teacher Presentation P2/P4/P5.
