@@ -191,10 +191,10 @@ TERM_NOTES = {
         "section": "B",
         "note": (
             "Measures how closely effluent leaving the methanol converter (R-403) reaches "
-            "thermodynamic equilibrium. Plant engineers track temperature approach ΔT_app "
-            "(10 to 25 °C above equilibrium temperature), which widens as catalyst ages and "
-            "serves as a direct thermometer of deactivation. This site's thermodynamic model "
-            "expresses the same kinetic limit as a fractional approach factor."
+            "thermodynamic equilibrium. Plant engineers track temperature approach ΔT_app = "
+            "T_eq - T_out (typically 10 to 25 °C, meaning outlet composition matches "
+            "equilibrium evaluated 10 to 25 °C above actual outlet temperature), which widens "
+            "as catalyst ages; the loop model uses a fractional approach factor."
         ),
     },
     "thermal-sintering": {
@@ -214,11 +214,11 @@ TERM_NOTES = {
         "aliases": ["carbonyl methanation", "iron carbonyl", "nickel carbonyl"],
         "section": "B",
         "note": (
-            "Carbon monoxide attacks steel piping at high pressure to form volatile Fe(CO)₅ and "
-            "Ni(CO)₄, which decompose onto copper pellets inside the methanol converter (R-403). "
-            "Deposited iron and nickel catalyze methanation above 250 °C, releasing roughly twice "
-            "the heat of methanol synthesis and risking rapid temperature runaway unless carbon "
-            "steel surfaces are protected."
+            "Carbon monoxide attacks steel piping at 7.2 MPa loop pressure to form volatile "
+            "Fe(CO)₅ and Ni(CO)₄, which decompose onto copper pellets inside the methanol "
+            "converter (R-403). Deposited iron and nickel catalyze methanation above 250 °C, "
+            "releasing more than twice the heat of methanol synthesis and risking rapid "
+            "temperature runaway unless carbon steel surfaces are protected."
         ),
     },
     "compressor-surge": {

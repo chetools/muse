@@ -70,7 +70,7 @@ Each section opens with the governing constraint, states verified design-basis v
 | Pass 3 | Section A unit narratives (`theory.md`: desulfurisation, `R-401`, `R-402`, `E-402`/`E-403`/`V-401`, $\mathrm{CO_2}$ addition) | Done | Adaptive 3-reviewer blind pass complete (`L-14`..`L-15`): `0` remaining `theory.md` linter warnings (`8` total warnings left, all in `Plant Explorer` `template.html`); `ux_audit_phase1.py` 5/5 PASS. |
 | Pass 4 | Sections B & C unit narratives (`theory.md`: synthesis loop, crude methanol separation, `T-401`, `T-402`, loop behaviour) | Done | Adaptive 3-reviewer blind pass complete (`L-16`..`L-17`): vapor-phase `R-403`, $\Delta T_{\mathrm{app}}$ sign, `VLV-401`->`T-401` continuity, `T-402` fusel-oil split & NRTL `145 kPa` pinch, unified Grade AA; `ux_audit_phase1.py` 5/5 PASS. |
 | Pass 5 | `Plant Explorer` copy cleanup, A/B/C grouping, collapsible 3- to 4-prompt study strip, `Model basis` link (`template.html`) | Done | Adaptive 2-reviewer blind pass complete (`L-18`): `lint_style.py --strict` `0` errors / `0` warnings; collapsible 4-prompt study strip + `Model basis` jump wired; 5/5 UX audit PASS. |
-| Pass 6 | Cross-tab audit (`Theory & Calibration`, `Economics`, `Safety`, `Code`, `References`) | Planned | Verify cross-tab number consistency and full `lint_style.py` compliance. |
+| Pass 6 | Cross-tab audit (`Theory & Calibration`, `Economics`, `Safety`, `Code`, `References`) | Done | Whole-document continuity pass complete (`L-19`): aligned `term_notes.py`, unified Grade AA in `Safety -> Product grades`, updated stale tab names, removed Economics meta-diary notes, expanded bare tags; `lint_style.py --strict` `0` errors / `0` warnings; full gate + 5/5 UX audit PASS. |
 
 ## 6. Consistency, Workflow, and Anti-Rot Rules
 

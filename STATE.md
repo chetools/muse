@@ -1,6 +1,6 @@
 # Methanol Synthesis & ChemCAD Vault - Living Project State
 
-Last updated: 2026-12-23 08:22 EST | Single-Writer SSoT: Git `STATE.md` (<800 words)
+Last updated: 2026-12-23 08:52 EST | Single-Writer SSoT: Git `STATE.md` (<800 words)
 
 ## Goal & Audience
 Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol-synthesis-plant/`) pairing an interactive PFD-104 flowsheet, fast verified balance and Plant Explorer calculations, and Rust-WASM MESH simulation against offline ChemCAD NXT reference runs (`ChemCAD-Property-Vault`, strictly personal/academic offline only).
@@ -14,7 +14,7 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 - **Drive Mirror (Gemini Web):** [Methanol Synthesis Program State](https://docs.google.com/document/d/1588MU0tPKzfcR4shPPrZxxqDNi6WM8Qs1gFad8Cqylk/edit) (folder: [Methanol Synthesis State](https://drive.google.com/drive/folders/1k4nGvleZ6pTW7fBXoAPZSYruCfF90Eol); split layout: Antigravity refreshes Part 1 from Git, Gemini Web writes Part 2)
 - **Writing Style Guide:** `methanol-synthesis-plant/WRITING_STYLE.md` (impersonal, active-subject, proof-first engineering prose for a skeptical ChemE professor; zero personal pronouns, zero em-dashes, strict anti-AI bans, KaTeX notation, grounded units/trade-offs)
 - **Content & Writing Outline:** `methanol-synthesis-plant/CONTENT_OUTLINE.md` (Child Doc: [Methanol Synthesis Content & Writing State](https://docs.google.com/document/d/18_1mnLWvISQaYhM7_19sVivWYpcLQ7gYhChCB_m9ebo/edit); educational-first restructure, mass-flow PFD outline, Plant Explorer prompts, Dual-View PFD unit locators, section status, anti-rot rules, decisions log)
-- **Writing Orchestration & Decision Ledger:** `methanol-synthesis-plant/WRITING_LEDGER.md` (multi-audience craft rules, 2-Layer Routing Rule, adaptive 2/3-reviewer blind pipeline, append-only `Do-Not-Reopen` decisions ledger `L-01`..`L-13`)
+- **Writing Orchestration & Decision Ledger:** `methanol-synthesis-plant/WRITING_LEDGER.md` (multi-audience craft rules, 2-Layer Routing Rule, adaptive 2/3-reviewer blind pipeline, append-only `Do-Not-Reopen` decisions ledger `L-01`..`L-19`)
 
 ## Locked State
 1. **Stage 1-3 UC Showcase Merged (`270d99386e34`):** UC palette and Inter font (Viridis removed), PFD-first tab order (PFD, Plant Explorer, Supporting Theory & Calibration), 7 tabs present, 89 KaTeX formulas rendered strictly, 23 citations checked, zero em-dashes, and zero ChemCAD vendor strings in public HTML/theory.
@@ -28,7 +28,7 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 3. **ChemCAD Property Vault Boundary:** `ChemCAD-Property-Vault` Batches 2-3 remain strictly personal/academic offline reference data. Never probe `ICompPPData.GetData`/`GetBIP` (use 1-shot `.ccsim` hydration + `ACE OLEDB 12.0` on `.ppdb`, serialized via D1 lease and `Global\ChemCAD_COM_Mutex`), and never leak vendor names into public source, HTML, or `.wasm`.
 4. **Hero 3x3 ChemCAD NXT Parity Verified (`2026-12-23`, `LG-LAPTOP` via Agent Bridge):** 18/18 reference points converged (`SSRunAllUnits rc=0`, reload persistence verified): `sim_ab_srk.ccsim` R-403 SRK 3x3 (`230/270/290 C` x `47/71.5/85 bar`, 9/9; recalibrated `_srk_phi_ratio` to `1.0` -> max `CH3OH` error `0.0002%`, down from `+7.69%`) and `sim_c_nrtl.ccsim` T-402 NRTL 3x3 (`1.45/3.0/5.0 bar` x `R=1.45/3.5/7.5`, 9/9; closure `<= 1.57e-4 lbmol/h`, `Q_reb` within `0.7%-6.6%`). Recorded in `simulator_reference.py` and gated in `test_simulator_reference.py`.
 5. **Live Deploy Gate (GREEN, 2026-12-22):** `dist/methanol-synthesis-plant-v16.html` deployed to `https://methanol-synthesis-plant-chetools.pages.dev/` (deployment `0d844872`, verified HTTP 200).
-6. **Writing & Glossary Step 0 + Passes 1-2 Complete (2026-12-23):** `lint_style.py` wired into `verify_page.py`; Pass 1 cleaned header/subtitle/footer/PFD intro (`59` words), quieted landing boot status, and added `python/term_notes.py` (`28` glossary notes -> `94` pop-ups; `28` Dual-View SVG unit locators -> `91` inline + `28` index). Pass 2 rewrote `## Process description` via adaptive 2-reviewer blind pipeline (`WRITING_LEDGER.md` `L-11`..`L-13`: Hess's-law-consistent 298 K gas-phase KaTeX reactions, $S_N$ rearrangement + SMR/ATR causes, compact 3-section summary table, `.table-wrap` mobile fix in `build_page.py`). Verification GREEN: `lint_style.py` `0` errors / `16` warnings (down from `25`), 62 verify checks, `126` KaTeX formulas, `225/225` sweep, and 5/5 UX audit (`0px` overflow) PASS.
+6. **Writing, Glossary & PFD Locator Overhaul Complete (Step 0 + Passes 1-6, 2026-12-23):** Executed all 6 passes under the adaptive 2/3-reviewer blind pipeline (`WRITING_LEDGER.md` `L-01`..`L-19`). Added `lint_style.py` wired into `verify_page.py`; cleaned header/subtitle/footer/PFD intro (`59` words); added `python/term_notes.py` (`28` glossary notes + `28` Dual-View Local Zoom + Global Minimap SVG unit locators); rewrote `Process description`, Section A, Sections B & C, and `Synthesis loop behaviour` in `theory.md` (Hess-consistent 298 K reactions, `.table-wrap` mobile fix, physical-role-first equipment naming, unified `O-M-232K / IMPCA Grade AA`); cleaned `Plant Explorer` copy and added the collapsible 4-prompt Guided Study Strip + `Model basis` jump; completed Pass 6 whole-document continuity audit. Verification GREEN: `lint_style.py --strict` `0` errors / `0` warnings (down from `25`), 62 verify checks, `220+` KaTeX formulas, `23/23` citations, `225/225` sweep, 5/5 Playwright viewports (`0px` overflow), and interactive popover + study-strip checks PASS.
 
 ## Explicitly Rejected
 - Exposing ChemCAD / vendor names in public source, HTML, docs, or `.wasm` outputs.
@@ -36,6 +36,6 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 - `git add -A` or `git add .` from the `chetools/muse` repo root (violates `AGENTS.md`).
 
 ## Next Action
-1. Execute Pass 3 from `methanol-synthesis-plant/CONTENT_OUTLINE.md` using the adaptive 3-reviewer blind pipeline in `WRITING_LEDGER.md`: Section A unit narratives (`theory.md`: Feed desulfurisation, Steam reforming `R-401`, Autothermal reforming `R-402`, Heat recovery/condensate `E-402`/`E-403`/`V-401`, $\mathrm{CO_2}$ addition).
-2. Continue section-scoped Passes 4 through 6 (Sections B & C, `Plant Explorer` copy/study strip, cross-tab continuity audit) until `lint_style.py --strict` is clean (`0` errors, `0` warnings).
-3. Proceed to final UC UI/UX polish and demo video, then unblock BestTake Teacher Presentation P2/P4/P5.
+1. Deploy the newly rebuilt `dist/methanol-synthesis-plant-v16.html` (Step 0 + Passes 1-6 complete, `lint_style.py --strict` 0/0) to `https://methanol-synthesis-plant-chetools.pages.dev/` (confirm before live Pages deploy) and spot-check on desktop and mobile.
+2. Record final UC UI/UX walkthrough / demo video.
+3. Unblock BestTake Teacher Presentation P2/P4/P5.
