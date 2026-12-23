@@ -2,6 +2,8 @@ r"""Windows-side ChemCAD NXT COM worker for Methanol Synthesis Hero 3x3 parity.
 
 Runs inside interactive Session 1 on the ChemCAD host (serialized via
 Global\ChemCAD_COM_Mutex by chemcad_mutex_run.py).
+Uses the battle-tested late-bound VARIANT VT_BYREF pattern from
+chemcad-python_rust/capture/cc_chain.py.
 Never mutates master .ccsim files in C:\ChemCAD-scratch\methanol-masters\.
 """
 import ctypes
@@ -13,9 +15,9 @@ import time
 import traceback
 
 import pythoncom
-from win32com.client import gencache
+import win32com.client
+from win32com.client import VARIANT
 
-TYPELIB_GUID = "{ABAAAA0C-28CD-446B-9F9D-DC26A85B4F51}"
 MASTERS_DIR = r"C:\ChemCAD-scratch\methanol-masters"
 SCRATCH_DIR = r"C:\ChemCAD-scratch\methanol-parity"
 RESULT_PATH = os.path.join(SCRATCH_DIR, "hero3x3_result.json")
@@ -36,18 +38,24 @@ def progress(done, total, step):
     print(f"@@PROGRESS {json.dumps({'done': done, 'total': total, 'step': step})}", flush=True)
 
 
+def flag(obj, *names):
+    for n in names:
+        try:
+            obj._FlagAsMethod(n)
+        except Exception:
+            pass
+
+
+def c_to_r(tc):
+    return (tc + 273.15) * 9.0 / 5.0
+
+
+def r_to_c(tr):
+    return tr * 5.0 / 9.0 - 273.15
+
+
 def c_to_f(tc):
     return tc * 9.0 / 5.0 + 32.0
-
-
-def f_to_c(tf):
-    return (tf - 32.0) * 5.0 / 9.0
-
-
-def unpack_par(val):
-    if isinstance(val, tuple):
-        return float(val[-1])
-    return float(val)
 
 
 def comp_symbol(cid, name):
@@ -81,55 +89,77 @@ def comp_symbol(cid, name):
     return f"C{cid}"
 
 
-def get_components(si):
-    n = si.GetNoOfComponents()
+def get_interfaces(cc):
+    sinfo = cc.GetStreamInfo()
+    uinfo = cc.GetUnitOpInfo()
+    flag(
+        sinfo,
+        "GetNoOfComponents",
+        "GetComponentIDByPosBaseOne",
+        "GetComponentNameByPosBaseOne",
+        "GetStreamByID",
+        "PutStreamByID",
+        "ReflashStream",
+    )
+    flag(uinfo, "GetUnitOpPar", "PutUnitOpPar", "GetUnitOpRunTimeErrorStr")
+    return sinfo, uinfo
+
+
+def get_components(sinfo):
+    n = int(sinfo.GetNoOfComponents())
     comps = []
     for p in range(1, n + 1):
-        cid = int(si.GetComponentIDByPosBaseOne(p))
-        nm = str(si.GetComponentNameByPosBaseOne(p))
+        cid = int(sinfo.GetComponentIDByPosBaseOne(p))
+        nm = str(sinfo.GetComponentNameByPosBaseOne(p))
         comps.append({"pos": p, "id": cid, "name": nm, "sym": comp_symbol(cid, nm)})
     return comps
 
 
-def read_stream(si, sid, comps):
-    n = len(comps)
-    out = si.GetStreamByID(sid, 0.0, 0.0, 0.0, 0.0, [0.0] * n)
-    if isinstance(out, tuple):
-        if len(out) == 6:
-            _, tf, psia, vf, enth, flows = out
-        elif len(out) == 5:
-            tf, psia, vf, enth, flows = out
-        else:
-            raise RuntimeError(f"Unexpected GetStreamByID tuple len={len(out)}: {out!r}")
-    else:
-        raise RuntimeError(f"Unexpected GetStreamByID return: {out!r}")
+def read_stream(sinfo, sid, comps):
+    nc = len(comps)
+    t = VARIANT(pythoncom.VT_R4 | pythoncom.VT_BYREF, 0.0)
+    p = VARIANT(pythoncom.VT_R4 | pythoncom.VT_BYREF, 0.0)
+    vf = VARIANT(pythoncom.VT_R4 | pythoncom.VT_BYREF, 0.0)
+    h = VARIANT(pythoncom.VT_R4 | pythoncom.VT_BYREF, 0.0)
+    f = VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_R4 | pythoncom.VT_BYREF, [0.0] * (nc + 2))
+    grc = sinfo.GetStreamByID(sid, t, p, vf, h, f)
+    raw_arr = list(f.value) if f.value else [0.0] * (nc + 2)
+    flows = [float(x) for x in raw_arr[1 : nc + 1]]
     comp_map = {}
     tot = 0.0
     for c, fl in zip(comps, flows):
-        v = float(fl)
-        tot += v
-        if abs(v) > 1e-9 or c["sym"] in ("H2", "CO", "CO2", "CH4", "N2", "CH3OH", "H2O"):
-            comp_map[c["sym"]] = round(v, 6)
+        tot += fl
+        if abs(fl) > 1e-9 or c["sym"] in ("H2", "CO", "CO2", "CH4", "N2", "CH3OH", "H2O"):
+            comp_map[c["sym"]] = round(fl, 6)
+    tr = float(t.value)
+    psia = float(p.value)
     return {
-        "T_F": round(float(tf), 4),
-        "T_C": round(f_to_c(float(tf)), 4),
-        "P_psia": round(float(psia), 4),
-        "P_bar": round(float(psia) / BAR_TO_PSIA, 5),
-        "vap_frac": round(float(vf), 6),
-        "H_BTU_h": round(float(enth), 2),
+        "rc": int(grc),
+        "T_R": round(tr, 4),
+        "T_C": round(r_to_c(tr), 4),
+        "P_psia": round(psia, 4),
+        "P_bar": round(psia / BAR_TO_PSIA, 5),
+        "vap_frac": round(float(vf.value), 6),
+        "H_BTU_h": round(float(h.value), 2),
         "total_lbmol_h": round(tot, 6),
         "components_lbmol_h": comp_map,
-        "raw_flows": [float(x) for x in flows],
+        "raw_arr": [float(x) for x in raw_arr],
     }
 
 
-def dump_unit_pars(ui, uid, max_pid=140):
+def get_unit_par(uinfo, uid, pid):
+    v = VARIANT(pythoncom.VT_R4 | pythoncom.VT_BYREF, 0.0)
+    uinfo.GetUnitOpPar(v, pid, uid)
+    return float(v.value)
+
+
+def dump_unit_pars(uinfo, uid, max_pid=140):
     pars = {}
     for pid in range(1, max_pid + 1):
         try:
-            v = unpack_par(ui.GetUnitOpPar(0.0, pid, uid))
+            v = get_unit_par(uinfo, uid, pid)
             if abs(v) > 1e-12:
-                pars[pid] = v
+                pars[pid] = round(v, 6)
         except Exception:
             pass
     return pars
@@ -149,7 +179,7 @@ def elemental_closure_r403(s_in, s_out):
     return max(abs(C_in - C_out), abs(H_in - H_out), abs(O_in - O_out), abs(N_in - N_out))
 
 
-def run_r403_grid(mod, cc, done_offset, total_steps):
+def run_r403_grid(cc, done_offset, total_steps):
     master = os.path.join(MASTERS_DIR, "sim_ab_srk.ccsim")
     base_scratch = os.path.join(SCRATCH_DIR, "scratch_ab_base.ccsim")
     shutil.copyfile(master, base_scratch)
@@ -160,12 +190,13 @@ def run_r403_grid(mod, cc, done_offset, total_steps):
         rrc = cc.SSRunAllUnits()
         if rrc != 0:
             raise RuntimeError(f"sim_ab_srk baseline SSRunAllUnits failed rc={rrc}")
-        si = mod.StreamInfo(cc.GetStreamInfo()._oleobj_)
-        ui = mod.UnitOpInfo(cc.GetUnitOpInfo()._oleobj_)
+        si, ui = get_interfaces(cc)
         comps = get_components(si)
         pars = dump_unit_pars(ui, 1, 80)
+        s1_base = read_stream(si, 1, comps)
         s2_base = read_stream(si, 2, comps)
         log(f"R-403 baseline pars: {pars}")
+        log(f"R-403 baseline S1: T={s1_base['T_C']} C, P={s1_base['P_bar']} bar, tot={s1_base['total_lbmol_h']}")
         log(f"R-403 baseline S2: T={s2_base['T_C']} C, P={s2_base['P_bar']} bar, CH3OH={s2_base['components_lbmol_h'].get('CH3OH')}")
         del si, ui
         cc.CloseSimulation()
@@ -174,11 +205,16 @@ def run_r403_grid(mod, cc, done_offset, total_steps):
             os.remove(base_scratch)
 
     t_pid = None
+    t_scale = None
     p_pid = None
     p_mode = None
     for pid, v in pars.items():
-        if abs(v - 518.0) < 2.0:
+        if abs(v - 977.67) < 2.0:
             t_pid = pid
+            t_scale = "R"
+        elif abs(v - 518.0) < 2.0 and t_pid is None:
+            t_pid = pid
+            t_scale = "F"
         elif abs(v - 681.678) < 3.0:
             p_pid = pid
             p_mode = "P_out_psia"
@@ -187,7 +223,7 @@ def run_r403_grid(mod, cc, done_offset, total_steps):
             p_mode = "dP_psia"
     if t_pid is None:
         raise RuntimeError(f"Could not auto-discover R-403 T_pid from pars={pars}")
-    log(f"R-403 discovered t_pid={t_pid}, p_pid={p_pid}, p_mode={p_mode}")
+    log(f"R-403 discovered t_pid={t_pid} ({t_scale}), p_pid={p_pid} ({p_mode})")
 
     points = []
     idx = 0
@@ -202,18 +238,19 @@ def run_r403_grid(mod, cc, done_offset, total_steps):
                 rc = cc.LoadSim(scratch, 0)
                 if rc != 0:
                     raise RuntimeError(f"LoadSim rc={rc}")
-                si = mod.StreamInfo(cc.GetStreamInfo()._oleobj_)
-                ui = mod.UnitOpInfo(cc.GetUnitOpInfo()._oleobj_)
+                si, ui = get_interfaces(cc)
                 comps = get_components(si)
-                ui.PutUnitOpPar(1, t_pid, float(c_to_f(tc)))
+                t_val = c_to_r(tc) if t_scale == "R" else c_to_f(tc)
+                ui.PutUnitOpPar(1, t_pid, float(t_val))
                 p_psia = pbar * BAR_TO_PSIA
                 s1 = read_stream(si, 1, comps)
+                feed_var = VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_R4, s1["raw_arr"])
                 if p_mode == "P_out_psia" and p_pid is not None:
                     ui.PutUnitOpPar(1, p_pid, float(p_psia))
-                    si.PutStreamByID(1, float(s1["T_F"]), float((pbar + 3.0) * BAR_TO_PSIA), float(s1["vap_frac"]), float(s1["H_BTU_h"]), s1["raw_flows"])
+                    si.PutStreamByID(1, float(s1["T_R"]), float((pbar + 3.0) * BAR_TO_PSIA), float(s1["vap_frac"]), float(s1["H_BTU_h"]), feed_var)
                 else:
                     dp_psia = abs(pars[p_pid]) if p_pid is not None else (3.0 * BAR_TO_PSIA)
-                    si.PutStreamByID(1, float(s1["T_F"]), float(p_psia + dp_psia), float(s1["vap_frac"]), float(s1["H_BTU_h"]), s1["raw_flows"])
+                    si.PutStreamByID(1, float(s1["T_R"]), float(p_psia + dp_psia), float(s1["vap_frac"]), float(s1["H_BTU_h"]), feed_var)
                 rrc = cc.SSRunAllUnits()
                 if rrc != 0:
                     raise RuntimeError(f"SSRunAllUnits rc={rrc}")
@@ -230,7 +267,7 @@ def run_r403_grid(mod, cc, done_offset, total_steps):
                 rrc2 = cc.SSRunAllUnits()
                 if rrc2 != 0:
                     raise RuntimeError(f"Reload SSRunAllUnits rc={rrc2}")
-                si2 = mod.StreamInfo(cc.GetStreamInfo()._oleobj_)
+                si2, _ = get_interfaces(cc)
                 s2_reload = read_stream(si2, 2, comps)
                 reload_diff = max(
                     abs(s2_reload["components_lbmol_h"].get(k, 0.0) - s2_after["components_lbmol_h"].get(k, 0.0))
@@ -239,7 +276,7 @@ def run_r403_grid(mod, cc, done_offset, total_steps):
                 del si2
                 cc.CloseSimulation()
 
-                s2_clean = {k: v for k, v in s2_after.items() if k != "raw_flows"}
+                s2_clean = {k: v for k, v in s2_after.items() if k != "raw_arr"}
                 pt.update({
                     "ss_run_rc": rrc,
                     "reload_rc": rrc2,
@@ -271,10 +308,10 @@ def run_r403_grid(mod, cc, done_offset, total_steps):
                     except Exception:
                         pass
             points.append(pt)
-    return {"discovered": {"t_pid": t_pid, "p_pid": p_pid, "p_mode": p_mode, "base_pars": pars}, "points": points}
+    return {"discovered": {"t_pid": t_pid, "t_scale": t_scale, "p_pid": p_pid, "p_mode": p_mode, "base_pars": pars}, "points": points}
 
 
-def run_t402_grid(mod, cc, done_offset, total_steps):
+def run_t402_grid(cc, done_offset, total_steps):
     master = os.path.join(MASTERS_DIR, "sim_c_nrtl.ccsim")
     base_scratch = os.path.join(SCRATCH_DIR, "scratch_c_base.ccsim")
     shutil.copyfile(master, base_scratch)
@@ -285,8 +322,7 @@ def run_t402_grid(mod, cc, done_offset, total_steps):
         rrc = cc.SSRunAllUnits()
         if rrc != 0:
             raise RuntimeError(f"sim_c_nrtl baseline SSRunAllUnits failed rc={rrc}")
-        si = mod.StreamInfo(cc.GetStreamInfo()._oleobj_)
-        ui = mod.UnitOpInfo(cc.GetUnitOpInfo()._oleobj_)
+        si, ui = get_interfaces(cc)
         comps = get_components(si)
         pars = dump_unit_pars(ui, 1, 140)
         s2_base = read_stream(si, 2, comps)
@@ -329,8 +365,7 @@ def run_t402_grid(mod, cc, done_offset, total_steps):
                 rc = cc.LoadSim(scratch, 0)
                 if rc != 0:
                     raise RuntimeError(f"LoadSim rc={rc}")
-                si = mod.StreamInfo(cc.GetStreamInfo()._oleobj_)
-                ui = mod.UnitOpInfo(cc.GetUnitOpInfo()._oleobj_)
+                si, ui = get_interfaces(cc)
                 comps = get_components(si)
                 ui.PutUnitOpPar(1, p_top_pid, float(pbar * BAR_TO_PSIA))
                 ui.PutUnitOpPar(1, r_pid, float(R))
@@ -340,8 +375,8 @@ def run_t402_grid(mod, cc, done_offset, total_steps):
                 s1 = read_stream(si, 1, comps)
                 s2 = read_stream(si, 2, comps)
                 s3 = read_stream(si, 3, comps)
-                q_cond = unpack_par(ui.GetUnitOpPar(0.0, q_cond_pid, 1)) if q_cond_pid else None
-                q_reb = unpack_par(ui.GetUnitOpPar(0.0, q_reb_pid, 1)) if q_reb_pid else None
+                q_cond = get_unit_par(ui, 1, q_cond_pid) if q_cond_pid else None
+                q_reb = get_unit_par(ui, 1, q_reb_pid) if q_reb_pid else None
                 closure = max(
                     abs(s2["components_lbmol_h"].get(k, 0.0) + s3["components_lbmol_h"].get(k, 0.0) - s1["components_lbmol_h"].get(k, 0.0))
                     for k in ("CH3OH", "H2O")
@@ -356,7 +391,7 @@ def run_t402_grid(mod, cc, done_offset, total_steps):
                 rrc2 = cc.SSRunAllUnits()
                 if rrc2 != 0:
                     raise RuntimeError(f"Reload SSRunAllUnits rc={rrc2}")
-                si2 = mod.StreamInfo(cc.GetStreamInfo()._oleobj_)
+                si2, _ = get_interfaces(cc)
                 s2_rel = read_stream(si2, 2, comps)
                 reload_diff = max(
                     abs(s2_rel["components_lbmol_h"].get(k, 0.0) - s2["components_lbmol_h"].get(k, 0.0))
@@ -377,8 +412,8 @@ def run_t402_grid(mod, cc, done_offset, total_steps):
                     "Q_cond_BTU_h": round(q_cond, 1) if q_cond is not None else None,
                     "Q_reb_BTU_h": round(q_reb, 1) if q_reb is not None else None,
                     "Q_reb_kW": round(q_reb * 0.00029307107, 3) if q_reb is not None else None,
-                    "distillate_stream": {k: v for k, v in s2.items() if k != "raw_flows"},
-                    "bottoms_stream": {k: v for k, v in s3.items() if k != "raw_flows"},
+                    "distillate_stream": {k: v for k, v in s2.items() if k != "raw_arr"},
+                    "bottoms_stream": {k: v for k, v in s3.items() if k != "raw_arr"},
                     "pass": (rrc == 0 and rrc2 == 0 and closure <= 1e-3 and reload_diff <= 1e-3),
                 })
                 log(f"  T-402 ({pbar:.2f}bar, R={R:.2f}): x_D={x_D:.6f}, x_B_H2O={x_B_h2o:.6f}, Q_reb={pt['Q_reb_kW']} kW, closure={closure:.2e}, pass={pt['pass']}")
@@ -415,12 +450,12 @@ def main():
     pythoncom.CoInitialize()
     cc = None
     try:
-        mod = gencache.EnsureModule(TYPELIB_GUID, 0, 1, 0)
         progress(0, 18, "Starting ChemCAD VBServer")
-        cc = mod.VBServer()
+        cc = win32com.client.Dispatch("CHEMCAD.VBServer")
+        flag(cc, "LoadSim", "CloseSimulation", "SSRunAllUnits", "SaveSimulation", "GetAppVersion", "GetStreamInfo", "GetUnitOpInfo")
         result["chemcad_version"] = cc.GetAppVersion()
-        result["r403_srk_3x3"] = run_r403_grid(mod, cc, 0, 18)
-        result["t402_nrtl_3x3"] = run_t402_grid(mod, cc, 9, 18)
+        result["r403_srk_3x3"] = run_r403_grid(cc, 0, 18)
+        result["t402_nrtl_3x3"] = run_t402_grid(cc, 9, 18)
         r403_pass = sum(1 for p in result["r403_srk_3x3"]["points"] if p.get("pass"))
         t402_pass = sum(1 for p in result["t402_nrtl_3x3"]["points"] if p.get("pass"))
         result["summary"] = {
