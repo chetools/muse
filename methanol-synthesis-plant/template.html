@@ -523,8 +523,8 @@ body.explorer-active #bootbar{display:block}
 <div class="story-bar" id="landing-story-bar" role="region" aria-label="Guided 3x3 engineering stories">
   <span class="story-bar-label">Guided 3&times;3 Plant Stories:</span>
   <button class="story-btn" data-launch-story="0">1. Converter temperature and pressure</button>
-  <button class="story-btn" data-launch-story="1">2. Grade AA Purity Cliff &amp; Inert Trap</button>
-  <button class="story-btn" data-launch-story="2">3. Safety-Pinned Reforming Optimum</button>
+  <button class="story-btn" data-launch-story="1">2. Refining reflux and loop purge</button>
+  <button class="story-btn" data-launch-story="2">3. Reformer steam and oxygen feed</button>
   <span style="font-size:11.5px;color:#475569;margin-left:auto">Hover any stream or unit on the diagram above for live composition &amp; role.</span>
 </div>
 <h2 id="process-equipment-index">Equipment index</h2>
@@ -555,8 +555,8 @@ body.explorer-active #bootbar{display:block}
     <div class="story-bar" id="exp-story-bar" role="region" aria-label="Guided 3x3 engineering stories">
   <span class="story-bar-label">Guided 3&times;3 Stories:</span>
   <button class="story-btn" data-launch-story="0">1. Converter temperature and pressure</button>
-  <button class="story-btn" data-launch-story="1">2. Purity Cliff &amp; Inert Trap</button>
-  <button class="story-btn" data-launch-story="2">3. Safety-Pinned Reforming</button>
+  <button class="story-btn" data-launch-story="1">2. Refining reflux and loop purge</button>
+  <button class="story-btn" data-launch-story="2">3. Reformer steam and oxygen feed</button>
   <span style="font-size:11px;color:#475569;margin-left:auto">Arrows step &bull; Space pauses &bull; 1&times; / 2&times; / 5&times; video speed</span>
 </div>
 <div class="preset-strip" id="exp-preset-strip" role="group" aria-label="Operating presets"></div>
@@ -901,7 +901,7 @@ body.explorer-active #bootbar{display:block}
 var displayedParams = null;
 function fmt(x){return Number(x).toLocaleString("en-US",{maximumFractionDigits:1});}
 function escHtml(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
-var GLOSS_TERMS = ["T_syn","P_syn","EBITDA","C_GR","NACF","S_runaway","S_psv","S_max","S_coke","S_atr","S_flood","EoR","R-403","C-403","T-401","T-402"];
+var GLOSS_TERMS = ["T_syn","P_syn","EBITDA","C_GR","NACF","S_runaway","S_psv","S_max","S_coke","S_atr","S_flood","EoR","R-403","C-403","T-401","T-402","R_T402","phi_purge","S/C","m_O2","m_CO2","T_ATR","R_min","C-404","R-401","R-402","V-402","Grade AA","IMPCA","NRTL","ATR","CH4","N2","CO2","O2"];
 function glossSpan(term,label){
   return '<span class="gloss-term" data-term="' + escHtml(term) + '" tabindex="0" role="button" aria-label="Definition of ' + escHtml(term) + '">' + escHtml(label || term) + '</span>';
 }
@@ -2731,19 +2731,19 @@ window.addEventListener("load", function(){ setTimeout(function(){ renderMatrix(
       used: "Standard industry index published monthly in Chemical Engineering magazine for updating historical CAPEX estimates."
     },
     "Grade AA": {
-      stands: "IMPCA Grade AA Chemical-Grade Methanol Specification",
-      rel: "Requires >=99.90 wt% MeOH (<=0.100 wt% water) on our binary basis; failing this drops price from $380/t to $220/t.",
-      used: "Global commercial trading specification for chemical-grade methanol used in formaldehyde, acetic acid, and MTO plants."
+      stands: "Grade AA chemical-grade methanol specification",
+      loc: "Refining column T-402 product in stream 43, Section C.",
+      rel: "The model specification requires at least 99.90 weight percent methanol, so water stays at or below 0.100 weight percent. Meeting the specification earns 380 United States dollars per tonne; off-specification product earns 220 dollars per tonne, so a small purity loss causes a large revenue loss."
     },
     "IMPCA": {
       stands: "International Methanol Producers and Consumers Association",
-      rel: "Sets the Grade AA water (<=0.100 wt%) and trace-impurity ceilings that define the T-402 revenue cliff.",
-      used: "Reference specification cited in methanol off-take contracts and quality-assurance certificates worldwide."
+      loc: "Product specification for refined methanol leaving T-402 in stream 43, Section C.",
+      rel: "This industry association publishes the Grade AA methanol specification, including the water limit. Buyers use the specification in sales contracts, so product that misses the water limit cannot be sold at the Grade AA price."
     },
     "ATR": {
-      stands: "Autothermal Reformer (Unit R-402)",
-      rel: "Combines substoichiometric O2 combustion and catalytic steam reforming inside one refractory vessel to finish CH4 conversion.",
-      used: "Paired with tubular SMR in large (>1,500 tpd) combined-reforming methanol plants to cut furnace size and tune S_N."
+      stands: "Autothermal reformer, unit R-402",
+      loc: "Section A; primary reformer effluent and oxygen feed enter, and hot synthesis gas leaves in stream 9.",
+      rel: "Oxygen burns part of the gas inside this refractory-lined vessel, and the heat released drives steam reforming of the rest. More oxygen raises outlet temperature and methane conversion, but oxygen purchase and compression cost money and high temperature stresses the refractory lining."
     },
     "SMR": {
       stands: "Steam Methane Reforming (Unit R-401)",
@@ -2771,9 +2771,9 @@ window.addEventListener("load", function(){ setTimeout(function(){ renderMatrix(
       used: "Workhorse vapor-phase property package in process simulators for hydrocarbon and syngas systems."
     },
     "NRTL": {
-      stands: "Non-Random Two-Liquid Activity Coefficient Model",
-      rel: "Captures strong liquid-phase non-ideality in polar MeOH/H2O mixtures that creates the T-402 tangent pinch near R_min.",
-      used: "Standard liquid-phase VLE model for polar, hydrogen-bonding chemical separations."
+      stands: "Non-Random Two-Liquid activity coefficient model",
+      loc: "Methanol and water liquid mixture inside refining column T-402, Section C.",
+      rel: "This model describes how strongly methanol and water attract each other in the liquid, which sets how easily they separate by distillation. Near pure methanol the separation becomes difficult, so a minimum reflux ratio is needed to reach Grade AA purity."
     },
     "HTHA": {
       stands: "High-Temperature Hydrogen Attack (API RP 941)",
@@ -2814,7 +2814,82 @@ window.addEventListener("load", function(){ setTimeout(function(){ renderMatrix(
       stands: "Operating Expenditure (Variable + Fixed)",
       rel: "Ongoing annual cost of natural gas, O2, CO2, electricity, steam, cooling water, plus 6%/yr fixed maintenance and labor.",
       used: "Combined with annualized CAPEX to determine levelized production cost ($/tonne methanol)."
-    }
+    },
+    "R_T402": {
+      stands: "Refining column reflux ratio, dimensionless, in moles of reflux per mole of distillate product",
+      loc: "Refining column T-402 in Section C; reflux returns in streams 38 and 46 and product leaves in stream 43.",
+      rel: "Higher reflux washes more water down the column and raises methanol purity, but the reboiler must boil more liquid, so steam use and column vapor traffic rise. Below the minimum reflux ratio, the column cannot reach Grade AA purity."
+    },
+    "phi_purge": {
+      stands: "Loop purge fraction, dimensionless, the fraction of separator vapor withdrawn as purge",
+      loc: "Methanol separator V-402 vapor split in Section B; purge leaves in stream 26 and recycle gas returns in streams 27 and 28.",
+      rel: "Purge removes methane and nitrogen that do not react, so they cannot build up without limit in the recycle loop. A larger purge wastes hydrogen and carbon oxides to fuel, while a smaller purge dilutes the reactants and raises recycle compression cost."
+    },
+    "S/C": {
+      stands: "Steam-to-carbon molar ratio, in moles of steam per mole of hydrocarbon carbon",
+      loc: "Reformer feed streams 4 and 5 in Section A, ahead of primary reformer R-401 and autothermal reformer R-402.",
+      rel: "Steam reacts with methane to make synthesis gas and keeps solid carbon off the nickel reforming catalyst. More steam protects the catalyst and tubes but costs boiler duty, so the ratio is set high enough for safety and no higher than needed."
+    },
+    "m_O2": {
+      stands: "Oxygen feed rate to the autothermal reformer, in kilograms per hour",
+      loc: "Oxygen compressor C-402 and autothermal reformer R-402 in Section A; oxygen enters in streams 7 and 8.",
+      rel: "Oxygen burns part of the gas inside R-402 and supplies the heat for reforming. More oxygen raises outlet temperature and methane conversion, but oxygen is purchased and compressed, and excessive temperature stresses the refractory lining."
+    },
+    "m_CO2": {
+      stands: "Carbon dioxide make-up feed rate, in kilograms per hour",
+      loc: "Carbon dioxide trim stream 14 in Section A, joining conditioned synthesis gas in stream 15 before compressor C-403.",
+      rel: "Added carbon dioxide adjusts the hydrogen-to-carbon balance of the synthesis gas and supplies extra carbon for methanol. Each mole of carbon dioxide converted also forms a mole of water, which increases the purification load in T-402."
+    },
+    "T_ATR": {
+      stands: "Autothermal reformer outlet temperature, in degrees Celsius",
+      loc: "Autothermal reformer R-402 outlet, stream 9, in Section A.",
+      rel: "Higher outlet temperature converts more methane and leaves less inert methane for the synthesis loop. The model ceiling is 1,100 degrees Celsius, above which the refractory lining and burner face unacceptable thermal stress."
+    },
+    "R_min": {
+      stands: "Minimum reflux ratio for the refining column, dimensionless",
+      loc: "Refining column T-402 in Section C, separating methanol overhead from water in the bottoms.",
+      rel: "Below this reflux ratio, about 1.24 in the model, the column cannot reach Grade AA purity no matter how many trays it has, because the methanol and water equilibrium curve pinches near pure methanol. Operating reflux must stay above this value with a safety margin."
+    },
+    "C-404": {
+      stands: "Recycle gas compressor",
+      loc: "Section B; separator vapor enters in stream 27 and compressed recycle gas leaves in stream 28 toward converter R-403.",
+      rel: "This compressor returns unconverted gas to the methanol converter. When inerts build up in the loop, it must circulate more gas for the same methanol production, so its power and required size rise sharply."
+    },
+    "R-401": {
+      stands: "Primary steam reformer",
+      loc: "Section A; natural gas and steam feed enters in stream 5 and partly reformed gas leaves in stream 6 toward R-402.",
+      rel: "Fired alloy tubes hold nickel catalyst that reacts methane with steam to make synthesis gas. Too little steam lets solid carbon form on the catalyst and inside the tubes, which blocks flow and creates hot spots that can rupture tubes."
+    },
+    "R-402": {
+      stands: "Autothermal reformer",
+      loc: "Section A; primary reformer effluent in stream 6 and oxygen in stream 8 enter, and hot synthesis gas leaves in stream 9.",
+      rel: "Oxygen burns part of the gas inside this refractory-lined vessel, and the released heat finishes reforming the methane. Outlet temperature is held near 1,050 degrees Celsius at the base case, below the 1,100 degree ceiling for the lining."
+    },
+    "V-402": {
+      stands: "Methanol separator",
+      loc: "Section B; cooled converter effluent enters in stream 22, crude methanol liquid leaves in stream 24, and vapor leaves toward purge and recycle.",
+      rel: "Cooling and separation condense crude methanol out of the loop gas. The remaining vapor splits into purge, which rejects inerts, and recycle, which returns unconverted reactants to the converter."
+    },
+    "CH4": {
+      stands: "Methane, the main component of natural gas feed",
+      loc: "Natural gas feed stream 1 in Section A; unconverted methane passes through reforming into the synthesis loop and leaves in purge stream 26.",
+      rel: "Methane that slips through the reformers does not react in the methanol converter, so it acts as an inert gas in the loop. Purge flow must remove it, or it dilutes the reactants and raises recycle compression cost."
+    },
+    "N2": {
+      stands: "Nitrogen, an inert gas impurity",
+      loc: "Synthesis loop vapor in Section B, leaving with purge stream 26.",
+      rel: "Nitrogen does not react in the methanol converter, so it accumulates in the recycle loop unless purge gas removes it. Accumulated nitrogen lowers reactant partial pressures and conversion in each pass through the converter."
+    },
+    "CO2": {
+      stands: "Carbon dioxide",
+      loc: "Make-up feed stream 14 in Section A and a reactant in methanol converter R-403 in Section B.",
+      rel: "Carbon dioxide reacts with hydrogen over the copper catalyst to form methanol and water. A moderate level supports catalyst activity and carbon use, but excess carbon dioxide consumes extra hydrogen and adds water that purification must remove."
+    },
+    "O2": {
+      stands: "Oxygen",
+      loc: "Oxygen feed streams 7 and 8 to autothermal reformer R-402 in Section A.",
+      rel: "Oxygen burns part of the reformer feed gas and supplies heat inside R-402 without fired tubes. Oxygen is purchased and compressed, so its feed rate is an operating cost as well as a temperature control handle."
+    },
   };
 
   var jp = document.getElementById("jargon-popover");
@@ -2945,82 +3020,82 @@ window.addEventListener("load", function(){ setTimeout(function(){ renderMatrix(
       ]
     },
     {
-      title: "Story 2: Purity Cliff & Inert Trap (Row 2: Reflux vs. Purge)",
+      title: "Tutorial 2: Refining reflux and loop purge",
       steps: [
         {
-          kicker: "Story 2 | Step 1 of 5 | Problem & Goal",
-          title: "Can we save reboiler steam and stop venting syngas?",
-          body: "Row 2 sweeps T-402 reflux ratio (0.90 to 2.80) against loop purge fraction (1.2% to 12%). Every new engineer asks: why burn 52 MW of reboiler steam and purge 3.6% of our valuable syngas?",
-          tileIdx: 3, preset: "base",
-          liveFn: function(r){ return ["R_T402: " + r.inputs.reflux_ratio.toFixed(2), "Purge: " + (r.inputs.purge_frac*100).toFixed(1) + "%", "Purity: " + r.kpis.meoh_purity_wt_pct.toFixed(3) + " wt%", "Grade AA: PASS"]; }
+          kicker: "Tutorial 2 | Step 1 of 5 | Base case",
+          title: "Start at the base reflux ratio and purge fraction",
+          body: "The second plot row varies the refining column (T-402) reflux ratio (R_T402) from 0.90 to 2.80 and the loop purge fraction (phi_purge) from 1.2 to 12 percent. The base case sets R_T402 to 1.55 and phi_purge to 3.6 percent. Reflux returns condensed methanol to the top of T-402 to wash water down, and purge removes methane (CH4) and nitrogen (N2), which do not react in the converter.",
+          tileIdx: 3, preset: "base", pointTo: "kpi",
+          liveFn: function(r){ return ["Refining reflux ratio (R_T402): " + r.inputs.reflux_ratio.toFixed(2), "Loop purge fraction (phi_purge): " + (r.inputs.purge_frac*100).toFixed(1) + " percent", "Methanol purity: " + r.kpis.meoh_purity_wt_pct.toFixed(3) + " weight percent", "Refining reboiler duty: " + (r.kpis.q_reb_t402_kw/1000).toFixed(1) + " MW"]; }
         },
         {
-          kicker: "Story 2 | Step 2 of 5 | Common-Sense Trap #1",
-          title: "Cut purge to 1.2% -> the recycle loop chokes on inerts!",
-          body: "Load Low-Purge (1.2%): instead of saving money, CH4 and N2 accumulate in the loop, recycle ratio jumps dramatically, C-404 compressor power spikes, and Pre-Tax Annualized Margin drops!",
-          tileIdx: 4, preset: "low_purge",
-          liveFn: function(r){ return ["Purge: " + (r.inputs.purge_frac*100).toFixed(1) + "%", "Recycle ratio: " + r.kpis.recycle_ratio.toFixed(1) + "x", "Comp Power: " + Math.round(r.kpis.total_comp_kw).toLocaleString() + " kW", "Pre-Tax Margin: $" + r.kpis.nacf_musd_yr.toFixed(1) + "M/yr"]; }
+          kicker: "Tutorial 2 | Step 2 of 5 | Lower purge",
+          title: "Lower purge saves feed gas and raises recycle cost",
+          body: "The low-purge preset lowers the loop purge fraction (phi_purge) to 1.2 percent, with all other inputs at base values. Methane (CH4) and nitrogen (N2) then build up in the loop, reactant partial pressures fall, and conversion in one pass drops. The recycle compressor (C-404) circulates far more gas, so total compressor power and equipment size rise, and net annual cash flow before tax (NACF) falls even though less feed gas leaves in the purge.",
+          tileIdx: 5, preset: "low_purge", pointTo: "preset",
+          liveFn: function(r){ return ["Loop purge fraction (phi_purge): " + (r.inputs.purge_frac*100).toFixed(1) + " percent", "Recycle ratio: " + r.kpis.recycle_ratio.toFixed(1), "Total compressor power: " + Math.round(r.kpis.total_comp_kw).toLocaleString("en-US") + " kW", "Net annual cash flow before tax (NACF): $" + r.kpis.nacf_musd_yr.toFixed(1) + "M per year"]; }
         },
         {
-          kicker: "Story 2 | Step 3 of 5 | Common-Sense Trap #2",
-          title: "Cut T-402 reflux -> fall off a vertical revenue cliff!",
-          body: "Load Dual-Cliff (R = 0.75): below R ~ 1.50, the McCabe-Thiele rectifying line pinches against the non-ideal NRTL MeOH/H2O VLE curve. Water exceeds 0.100 wt% (IMPCA Grade AA), price plunges from $380/t to $220/t, and margin collapses.",
-          tileIdx: 3, preset: "dual_cliff",
-          liveFn: function(r){ return ["R_T402: " + r.inputs.reflux_ratio.toFixed(2), "Purity: " + r.kpis.meoh_purity_wt_pct.toFixed(2) + " wt% (OFF-SPEC)", "Price: $" + (r.economics.selling_price_usd_kg*1000).toFixed(0) + "/t", "Pre-Tax Margin: $" + r.kpis.nacf_musd_yr.toFixed(1) + "M/yr"]; }
+          kicker: "Tutorial 2 | Step 3 of 5 | Lower reflux",
+          title: "Lower reflux saves steam and loses the product specification",
+          body: "This preset lowers the refining reflux ratio (R_T402) to 0.75, below the minimum reflux ratio (R_min) of about 1.24, and also lowers the steam-to-carbon ratio (S/C) and raises the oxygen feed rate (m_O2), so it is not a reflux-only test. Below R_min the refining column (T-402) cannot reach Grade AA purity, because the methanol and water equilibrium described by the Non-Random Two-Liquid model (NRTL) pinches near pure methanol. Water passes the 0.100 weight percent limit in the International Methanol Producers and Consumers Association (IMPCA) specification, the selling price falls from 380 to 220 dollars per tonne, and net annual cash flow before tax (NACF) turns negative despite lower reboiler duty.",
+          tileIdx: 3, preset: "dual_cliff", pointTo: "tile",
+          liveFn: function(r){ return ["Refining reflux ratio (R_T402): " + r.inputs.reflux_ratio.toFixed(2), "Methanol purity: " + r.kpis.meoh_purity_wt_pct.toFixed(3) + " weight percent", "Selling price: $" + (r.economics.selling_price_usd_kg*1000).toFixed(0) + " per tonne", "Refining reboiler duty: " + (r.kpis.q_reb_t402_kw/1000).toFixed(1) + " MW", "Net annual cash flow before tax (NACF): $" + r.kpis.nacf_musd_yr.toFixed(1) + "M per year"]; }
         },
         {
-          kicker: "Story 2 | Step 4 of 5 | Coupling with CO2 Feed",
-          title: "Adding CO2 makes water, shifting the T-402 bottleneck",
-          body: "In CO2-Rich mode, every mole of CO2 hydrogenated creates a mole of water. T-402 reboiler duty rises and tray vapor traffic pushes S_flood toward amber, showing how upstream chemistry couples directly to downstream hydraulics.",
-          tileIdx: 5, preset: "co2_rich",
-          liveFn: function(r){ return ["CO2 Feed: " + Math.round(r.inputs.co2_kg_h).toLocaleString() + " kg/h", "Q_reb T-402: " + (r.kpis.q_reb_t402_kw/1000).toFixed(1) + " MW", "S_flood: " + r.safety.indices.S_flood.value.toFixed(2)]; }
+          kicker: "Tutorial 2 | Step 4 of 5 | More carbon dioxide feed",
+          title: "More carbon dioxide feed adds water to purification",
+          body: "The carbon dioxide rich preset raises the carbon dioxide make-up feed rate (m_CO2) to 19,000 kg per hour from 12,000 kg per hour, and also changes steam-to-carbon ratio (S/C), loop pressure, converter temperature, and reflux ratio, so it is not a carbon dioxide only test. Each mole of carbon dioxide (CO2) converted forms a mole of water, so crude methanol carries more water into the refining column (T-402). Reboiler duty rises even at the higher reflux ratio, the column flooding safety index (S_flood) rises but stays in the green range, and purity still meets the Grade AA specification.",
+          tileIdx: 4, preset: "co2_rich", pointTo: "preset",
+          liveFn: function(r){ return ["Carbon dioxide feed rate (m_CO2): " + Math.round(r.inputs.co2_kg_h).toLocaleString("en-US") + " kg per hour", "Refining reflux ratio (R_T402): " + r.inputs.reflux_ratio.toFixed(2), "Refining reboiler duty: " + (r.kpis.q_reb_t402_kw/1000).toFixed(1) + " MW", "Column flooding safety index (S_flood): " + r.safety.indices.S_flood.value.toFixed(2) + " (" + r.safety.indices.S_flood.band + ")", "Methanol purity: " + r.kpis.meoh_purity_wt_pct.toFixed(3) + " weight percent"]; }
         },
         {
-          kicker: "Story 2 | Step 5 of 5 | Engineering Takeaway",
-          title: "Row 2 exposes sharp commercial cliffs invisible to 1D rules",
-          body: "Profit does not degrade smoothly when you trim reflux: it falls off a vertical cliff right at the IMPCA water spec, while purge must balance syngas loss against C-404 inert buildup and R-401 furnace fuel.",
-          tileIdx: 3, preset: "base",
-          liveFn: function(r){ return ["Safe R_T402: " + r.inputs.reflux_ratio.toFixed(2), "Purge->R-401: " + r.economics.purge_to_furnace_mw.toFixed(1) + " MW", "Grade AA: PASS"]; }
+          kicker: "Tutorial 2 | Step 5 of 5 | Reading the second row",
+          title: "Read purity, steam use, and cash flow together",
+          body: "The second plot row places methanol purity, refining reboiler duty, and net annual cash flow before tax (NACF) side by side for the same reflux ratio (R_T402) and purge fraction (phi_purge). A sound operating point holds purity at or above the Grade AA specification with margin, keeps purge high enough to limit inerts, and uses no more reflux than purity requires, because extra reflux burns steam and raises the column flooding safety index (S_flood).",
+          tileIdx: 5, preset: "base", pointTo: "tile",
+          liveFn: function(r){ return ["Methanol purity: " + r.kpis.meoh_purity_wt_pct.toFixed(3) + " weight percent", "Refining reboiler duty: " + (r.kpis.q_reb_t402_kw/1000).toFixed(1) + " MW", "Net annual cash flow before tax (NACF): $" + r.kpis.nacf_musd_yr.toFixed(1) + "M per year", "Largest safety index (S_max): " + r.kpis.max_safety_index.toFixed(2)]; }
         }
       ]
     },
     {
-      title: "Story 3: Safety-Pinned Reforming (Row 3: S/C vs. ATR O2)",
+      title: "Tutorial 3: Reformer steam and oxygen feed",
       steps: [
         {
-          kicker: "Story 3 | Step 1 of 5 | Problem & Goal",
-          title: "Where is the true optimum in the reforming front end?",
-          body: "Row 3 sweeps overall steam-to-carbon ratio S/C (0.45 to 1.35) against ATR oxygen feed (16,000 to 26,000 kg/h). Remember: 38% of NG plus 100% of steam feeds tubular R-401, so local R-401 S/C = 1.85 at base case.",
-          tileIdx: 6, preset: "base",
-          liveFn: function(r){ return ["Overall S/C: " + r.inputs.sc_ratio.toFixed(3), "Local R-401 S/C: " + r.kpis.sc_local_r401.toFixed(2), "T_ATR: " + r.kpis.t_atr_c.toFixed(0) + " °C", "S_coke: " + r.safety.indices.S_coke.value.toFixed(2)]; }
+          kicker: "Tutorial 3 | Step 1 of 5 | Base case",
+          title: "Start at the base steam-to-carbon ratio and oxygen feed",
+          body: "The third plot row varies the overall steam-to-carbon molar ratio (S/C) from 0.45 to 1.35 and the oxygen feed rate (m_O2) to the autothermal reformer (R-402) from 16,000 to 26,000 kg per hour. The base case sets overall S/C to 0.703 and m_O2 to 22,000 kg per hour. All reformer steam and 38 percent of the natural gas enter the primary reformer (R-401), so the local S/C inside R-401 is 1.85, above the 1.50 floor that keeps solid carbon off the nickel catalyst.",
+          tileIdx: 6, preset: "base", pointTo: "kpi",
+          liveFn: function(r){ return ["Overall steam-to-carbon ratio (S/C): " + r.inputs.sc_ratio.toFixed(3), "Local primary reformer steam-to-carbon ratio (S/C): " + r.kpis.sc_local_r401.toFixed(2), "Oxygen feed rate (m_O2): " + Math.round(r.inputs.o2_kg_h).toLocaleString("en-US") + " kg per hour", "Autothermal reformer outlet temperature (T_ATR): " + r.kpis.t_atr_c.toFixed(0) + " °C", "Reformer carbon deposition safety index (S_coke): " + r.safety.indices.S_coke.value.toFixed(2) + " (" + r.safety.indices.S_coke.band + ")"]; }
         },
         {
-          kicker: "Story 3 | Step 2 of 5 | Common-Sense Instinct",
-          title: "Cut steam and push O2 -> higher profit on paper!",
-          body: "Look at the unconstrained economic contour in Row 3: cutting steam saves boiler duty and raising O2 drives methane conversion higher. A naive optimizer races straight toward the low-S/C, high-O2 corner.",
-          tileIdx: 6, preset: "dual_cliff",
-          liveFn: function(r){ return ["Overall S/C: " + r.inputs.sc_ratio.toFixed(2), "Local R-401 S/C: " + r.kpis.sc_local_r401.toFixed(2) + " (<1.50!)", "O2 Feed: " + Math.round(r.inputs.o2_kg_h).toLocaleString() + " kg/h"]; }
+          kicker: "Tutorial 3 | Step 2 of 5 | Less steam, more oxygen",
+          title: "Less steam and more oxygen look cheaper before safety is read",
+          body: "This preset lowers the overall steam-to-carbon ratio (S/C) to 0.50 and raises the oxygen feed rate (m_O2) to 23,800 kg per hour, and also lowers the refining reflux ratio (R_T402) to 0.75, so it is not a reforming-only test. Less steam saves boiler duty and more oxygen (O2) converts more methane (CH4) in the autothermal reformer (R-402), which can raise operating profit on the third row sweep. Those savings are bought with safety margin in both reformers, as the next step shows.",
+          tileIdx: 6, preset: "dual_cliff", pointTo: "preset",
+          liveFn: function(r){ return ["Overall steam-to-carbon ratio (S/C): " + r.inputs.sc_ratio.toFixed(2), "Local primary reformer steam-to-carbon ratio (S/C): " + r.kpis.sc_local_r401.toFixed(2), "Oxygen feed rate (m_O2): " + Math.round(r.inputs.o2_kg_h).toLocaleString("en-US") + " kg per hour", "Autothermal reformer outlet temperature (T_ATR): " + r.kpis.t_atr_c.toFixed(0) + " °C"]; }
         },
         {
-          kicker: "Story 3 | Step 3 of 5 | The Red-Zone Surprise",
-          title: "That profit corner sits deep inside TWO red trips!",
-          body: "Look across Row 3 to the Safety tile: local R-401 S/C drops to 1.32 (< 1.50 Ni Boudouard coking floor, S_coke = 1.14 RED) while ATR exit exceeds 1,100 °C refractory limits (S_atr = 1.06 RED).",
-          tileIdx: 8, preset: "dual_cliff",
-          liveFn: function(r){ return ["S_coke: " + r.safety.indices.S_coke.value.toFixed(2) + " (RED)", "S_atr: " + r.safety.indices.S_atr.value.toFixed(2) + " (RED)", "T_ATR: " + r.kpis.t_atr_c.toFixed(0) + " °C"]; }
+          kicker: "Tutorial 3 | Step 3 of 5 | Safety limits",
+          title: "That operating point passes two safety limits",
+          body: "At this preset the local steam-to-carbon ratio (S/C) in the primary reformer (R-401) falls to 1.32, below the 1.50 carbon deposition floor, so the reformer carbon deposition safety index (S_coke) enters the red range and solid carbon can block catalyst and tubes. The autothermal reformer outlet temperature (T_ATR) also passes the 1,100 °C refractory ceiling, so the autothermal reformer ceiling safety index (S_atr) enters the red range. The low reflux ratio in the same preset also makes the methanol product miss the Grade AA specification, so the selling price falls as well.",
+          tileIdx: 8, preset: "dual_cliff", pointTo: "tile",
+          liveFn: function(r){ return ["Reformer carbon deposition safety index (S_coke): " + r.safety.indices.S_coke.value.toFixed(2) + " (" + r.safety.indices.S_coke.band + ")", "Autothermal reformer ceiling safety index (S_atr): " + r.safety.indices.S_atr.value.toFixed(2) + " (" + r.safety.indices.S_atr.band + ")", "Autothermal reformer outlet temperature (T_ATR): " + r.kpis.t_atr_c.toFixed(0) + " °C", "Methanol purity: " + r.kpis.meoh_purity_wt_pct.toFixed(3) + " weight percent"]; }
         },
         {
-          kicker: "Story 3 | Step 4 of 5 | Boundary-Pinned Optimum",
-          title: "Real plant optimization rides the safety fence",
-          body: "Unlike Row 1's interior volcano peak, Row 3 is a constrained-boundary optimum: the best legal operating point sits pressed directly against the coking and refractory safety contours (S <= 0.85 green margin).",
-          tileIdx: 8, preset: "base",
-          liveFn: function(r){ return ["Base S_coke: " + r.safety.indices.S_coke.value.toFixed(2) + " (green)", "Base S_atr: " + r.safety.indices.S_atr.value.toFixed(2) + " (green)", "EBITDA: $" + r.kpis.ebitda_musd_yr.toFixed(1) + "M/yr"]; }
+          kicker: "Tutorial 3 | Step 4 of 5 | Operating near the limits",
+          title: "The base case sits near the safety limits, not at a corner",
+          body: "The base preset loads again. The reformer carbon deposition safety index (S_coke) and the autothermal reformer ceiling safety index (S_atr) are both in the green range, at or below 0.85, but close to that limit. Values above 0.85 to 1.00 are amber and values above 1.00 are red. The best legal operating point in this row therefore sits near the safety boundary, because moving toward lower steam or higher oxygen saves money until a safety index reaches its limit.",
+          tileIdx: 8, preset: "base", pointTo: "tile",
+          liveFn: function(r){ return ["Reformer carbon deposition safety index (S_coke): " + r.safety.indices.S_coke.value.toFixed(2) + " (" + r.safety.indices.S_coke.band + ")", "Autothermal reformer ceiling safety index (S_atr): " + r.safety.indices.S_atr.value.toFixed(2) + " (" + r.safety.indices.S_atr.band + ")", "Operating profit before interest, taxes, depreciation, and amortization (EBITDA): $" + r.kpis.ebitda_musd_yr.toFixed(1) + "M per year"]; }
         },
         {
-          kicker: "Story 3 | Step 5 of 5 | Why the 3x3 Array Matters",
-          title: "Three different real-world constraint geometries at one glance",
-          body: "Across one 3x3 grid you see all three classes of real chemical plant optima: an interior thermo-kinetic peak (Row 1), a discontinuous spec cliff + recycle trap (Row 2), and a safety-boundary-pinned optimum (Row 3).",
-          tileIdx: 6, preset: "base",
-          liveFn: function(r){ return ["Grassroots C_GR: $" + r.kpis.c_gr_musd.toFixed(1) + "M", "Prod Cost: $" + r.kpis.prod_cost_usd_t.toFixed(1) + "/t", "All 5 Safety: GREEN"]; }
+          kicker: "Tutorial 3 | Step 5 of 5 | Reading all three rows",
+          title: "Read the three rows as three kinds of limit",
+          body: "The first row peaks inside its ranges, where reaction rate and equilibrium balance. The second row changes sharply at the Grade AA purity specification and trades purge loss against recycle cost. The third row is limited by safety boundaries in the two reformers. In every row, operating profit before interest, taxes, depreciation, and amortization (EBITDA) must be read with output, purity, and the largest safety index (S_max), and net annual cash flow before tax (NACF) shows whether operating profit also covers the annual charge on the grassroots capital cost (C_GR).",
+          tileIdx: 6, preset: "base", pointTo: "kpi",
+          liveFn: function(r){ return ["Grassroots capital cost (C_GR): $" + r.kpis.c_gr_musd.toFixed(1) + "M", "Production cost: $" + r.kpis.prod_cost_usd_t.toFixed(1) + " per tonne", "Net annual cash flow before tax (NACF): $" + r.kpis.nacf_musd_yr.toFixed(1) + "M per year", "Largest safety index (S_max): " + r.kpis.max_safety_index.toFixed(2)]; }
         }
       ]
     }
