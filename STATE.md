@@ -13,6 +13,7 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 - **Repo Protocols:** `AGENTS.md` (single-directory ownership and explicit-path staging) and `CLAUDE.md`
 - **Drive Mirror (Gemini Web):** [Methanol Synthesis Program State](https://docs.google.com/document/d/1588MU0tPKzfcR4shPPrZxxqDNi6WM8Qs1gFad8Cqylk/edit) (folder: [Methanol Synthesis State](https://drive.google.com/drive/folders/1k4nGvleZ6pTW7fBXoAPZSYruCfF90Eol); split layout: Antigravity refreshes Part 1 from Git, Gemini Web writes Part 2)
 - **Writing Style Guide:** `methanol-synthesis-plant/WRITING_STYLE.md` (impersonal, active-subject, proof-first engineering prose for a skeptical ChemE professor; zero personal pronouns, zero em-dashes, strict anti-AI bans, KaTeX notation, grounded units/trade-offs)
+- **Content & Writing Outline:** `methanol-synthesis-plant/CONTENT_OUTLINE.md` (Child Doc: [Methanol Synthesis Content & Writing State](https://docs.google.com/document/d/18_1mnLWvISQaYhM7_19sVivWYpcLQ7gYhChCB_m9ebo/edit); educational-first restructure, mass-flow PFD outline, Plant Explorer prompts, section status, anti-rot rules, decisions log)
 
 ## Locked State
 1. **Stage 1-3 UC Showcase Merged (`270d99386e34`):** UC palette and Inter font (Viridis removed), PFD-first tab order (PFD, Plant Explorer, Supporting Theory & Calibration), 7 tabs present, 89 KaTeX formulas rendered strictly, 23 citations checked, zero em-dashes, and zero ChemCAD vendor strings in public HTML/theory.
@@ -32,5 +33,6 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 - `git add -A` or `git add .` from the `chetools/muse` repo root (violates `AGENTS.md`).
 
 ## Next Action
-1. Complete remaining `.ccsim` Hero 3x3 parity verification against ChemCAD Vault Batches 2-3 offline, then proceed to final UC UI/UX polish and demo video.
-2. Once Hero 3x3 + demo video are ready, unblock BestTake Teacher Presentation P2/P4/P5.
+1. Apply the educational-first rewrite from `methanol-synthesis-plant/CONTENT_OUTLINE.md` section by section (header + `PFD` landing intro, mass-flow process narrative in `theory.md`, `Plant Explorer` study prompts), adhering to `WRITING_STYLE.md`, and add an automated prose linter check.
+2. Complete remaining `.ccsim` Hero 3x3 parity verification against ChemCAD Vault Batches 2-3 offline, then proceed to final UC UI/UX polish and demo video.
+3. Once Hero 3x3 + demo video are ready, unblock BestTake Teacher Presentation P2/P4/P5.

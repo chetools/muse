@@ -1,0 +1,81 @@
+# Methanol Synthesis Content and Writing Outline
+
+Status: Active working outline (2026-12-23) | Style authority: [WRITING_STYLE.md](./WRITING_STYLE.md) | Parent state: [STATE.md](../STATE.md)
+
+Primary workstream: improve site writing and user interactivity so the page reads as an educational chemical engineering reference rather than a software showcase. Equivalent Python code, Rust MESH solver listings, equations, and calibration data remain complete in supporting layers.
+
+## 1. Header and Chrome
+
+- **Title:** `Methanol Synthesis and Purification (PFD-104)`
+- **Subtitle:** State the chemical process and plant basis only, removing runtime and software-stack labels.
+  - Draft target: `Combined-reforming plant producing 65,000 kg/h of refined methanol (design basis, PFD-104).`
+- **Boot / runtime indicator:** Remove `Python runtime: loading (precomputed 3x3 studio ready at 0 ms)` from prominent landing chrome. Replace with a quiet status indicator or display it only inside `Plant Explorer` or on load failure.
+- **Landing copy cleanup:** Remove `WebAssembly`, `46-stream studio`, and `coupled Python model` from the header and `PFD` banner.
+
+## 2. Site Architecture: Four Progressive Zoom Layers
+
+All 7 tabs stay in place, ordered from plant overview to interactive experiments to reproducibility:
+
+| Layer | Tab | Educational Role | Software / Implementation Visibility |
+| :--- | :--- | :--- | :--- |
+| 1. Map and Flow Narrative | `PFD` *(landing)* | Plant purpose, governing reactions and limits, interactive PFD-104, equipment index, and mass-flow narrative. | No runtime jargon. Hover/tap label states `Design basis vs. calculated state`. |
+| 2. Interactive Experiments | `Plant Explorer` | Parameter manipulation, $N_{\mathrm{DOF}} = 8$ forward vs. design-spec modes, presets, and trade-off sweeps. | Compact control rail and stream/unit inspector. Solver internals move to a collapsible `Model basis` link. |
+| 3. Quantitative Basis | `Theory & Calibration` | Loop balance equations, $N_{\mathrm{DOF}}$ derivation, equilibrium/kinetics limits, NRTL column model, and reference calibration tables. | Full mathematical disclosure and basis differences with parity numbers against offline reference runs. |
+| 4. Plant Realism | `Economics` | Energy consumption, capital/production cost drivers, and purity-spec impact ($w_{\mathrm{MeOH}} \ge 99.85\text{ wt\%}$) on margin. | Cost model equations and assumptions sit beside outputs. |
+| 4. Plant Realism | `Safety` | Toxicity, $\mathrm{H_2}$/pressure hazards, reforming hazards, emissions, catalyst poisons, product grades, codes, and envelope indices. | Limits appear inline next to the units governed (`R-401`, `R-402`, `R-403`, `T-401`, `T-402`). |
+| 5. Reproducibility | `Code` | Full Python balance/explorer listings, Rust MESH solver listing, reference test scripts, and paired runnable notebooks. | Complete technical detail framed as reproducible calculation listings. |
+| 5. Provenance | `References` | Numbered primary literature, standards, and design-basis citations. | Plain bibliography with source dates and scope notes. |
+
+## 3. `PFD` Landing Tab Outline (Mass-Flow Order, Constraint Before Plumbing)
+
+### Above Fig. 1 (40 to 60 words)
+1. One sentence stating the core synthesis constraint: methanol formation from $\mathrm{CO}$, $\mathrm{CO_2}$, and $\mathrm{H_2}$ reduces gas moles, so equilibrium favors high pressure and low temperature while catalyst kinetics require elevated temperature.
+2. One sentence stating the three-section layout (Section A: syngas generation; Section B: compression and synthesis loop; Section C: two-column purification) and the design-basis product rate (`65,000 kg/h` refined methanol).
+3. One plain interaction cue: `Hover or tap any numbered stream diamond (1 to 46) to compare design-basis labels against calculated states; red-ringed diamonds mark adjustable operating inputs.`
+
+### Fig. 1 (PFD-104) and Equipment Index
+- Plain caption explaining left-to-right flow order and diamond/ring meanings.
+
+### Below Fig. 1 (Plain Nominal Headings)
+Each section opens with the governing constraint, states verified design-basis values with units and basis, and closes with real trade-offs or failure modes:
+
+1. **Synthesis Reactions and Stoichiometric Number:** KaTeX equations for $\mathrm{CO}$ hydrogenation, $\mathrm{CO_2}$ hydrogenation, and RWGS with $\Delta H^\circ$ values in kJ/mol; $S_N = (n_{\mathrm{H_2}} - n_{\mathrm{CO_2}})/(n_{\mathrm{CO}} + n_{\mathrm{CO_2}})$ target range (`2.0` to `2.1`) and excess-$\mathrm{H_2}$ vs. carbon-oxide-excess trade-off; compact table summarizing Sections A, B, and C (replacing the current ~300-word run-on paragraph in `theory.md` line 26).
+2. **Feed Desulfurisation:** Poisoning constraint (`< 0.1 ppmv` sulfur as $\mathrm{H_2S}$), hydrogenation + ZnO guard bed, chloride guard requirement.
+3. **Steam Reforming (R-401):** Endothermic equilibrium, tube wall temperature/creep limit, $S/C$ vs. carbon formation and reformer size.
+4. **Autothermal Reforming (R-402):** Internal combustion heat supply, burner soot prevention, $\mathrm{O_2}$/ASU capital trade-off.
+5. **Heat Recovery, Condensation, and $\mathrm{CO_2}$ Addition (E-402, E-403, V-401):** Metal dusting window (`450 to 800 °C`), condensate knockout, $\mathrm{CO_2}$ trim vs. water formation and catalyst deactivation.
+6. **Compression and Synthesis Loop (C-403, R-403, V-402, C-404):** Per-pass equilibrium ceiling vs. recycle ratio (`~2.9` design basis), converter heat-removal options, purge rate vs. inert accumulation vs. $\mathrm{H_2}$ loss, sintering/poisoning limits.
+7. **Two-Column Purification (VLV-401, T-401, T-402):** Light-ends stripping in `T-401`, ethanol/fusel-oil draw and Grade AA purity in `T-402`, reflux ratio vs. reboiler duty and the binary $R_{\min}$ caveat.
+
+## 4. `Plant Explorer` Interactivity Outline
+
+- Default view uses plain physical labels grouped by section (`A`, `B`, `C`): natural gas feed, $S/C$, oxygen feed, $\mathrm{CO_2}$ make-up, converter $P$ and $T$, purge fraction, and `T-402` reflux ratio.
+- Optional collapsible guided study strip with 3 to 4 concrete engineering prompts tied to presets/sliders (e.g., effect of purge fraction on inert buildup and $\mathrm{H_2}$ loss; effect of dropping $R_{\mathrm{T\text{-}402}}$ below $R_{\min} \approx 1.24$).
+- Basis transparency link pointing directly to `Theory & Calibration` for the two differences between static PFD labels and the coupled model (`R-403` equilibrium/kinetic approach and `T-402` binary NRTL reflux).
+
+## 5. Section Status
+
+| Section / File | Status | Notes |
+| :--- | :--- | :--- |
+| Header & Chrome (`template.html`) | Outline agreed | Remove software-showcase wording and boot status banner prominence. |
+| `PFD` Landing Intro (`template.html`) | Outline agreed | Replace feed-rate catalog with constraint-first 40 to 60 word summary. |
+| `PFD` Process Narrative (`theory.md` lines 1 to 67) | Outline agreed | Break line 26 into summary table; apply `WRITING_STYLE.md`. |
+| `Plant Explorer` Study Prompts & Copy (`template.html`) | Outline agreed | Plain physical labels + collapsible prompts + `Model basis` link. |
+| `Theory & Calibration`, `Economics`, `Safety`, `Code`, `References` | Not started | Keep full technical detail; audit numbers and run style lint pass. |
+| Automated Prose Linter (`lint_style.py` / `verify_page.py`) | Planned | Check em-dashes, pronouns, banned words, meta-signposts, and vendor strings. |
+
+## 6. Consistency, Workflow, and Anti-Rot Rules
+
+- **Single prose copy:** Full site text lives only in Git (`template.html`, `theory.md`). The Drive Child Doc holds outline, priorities, targeted feedback, and short replacement snippets rather than a duplicate full draft.
+- **Separate concerns:** `WRITING_STYLE.md` (voice rules), verified Python/reference data (numbers and units), `CONTENT_OUTLINE.md` (structure and status), and `template.html` / `theory.md` (prose).
+- **Section-scoped sessions:** Work one tab or 1 to 2 sections per chat to prevent context rot; commit before rotating.
+- **Deterministic linting:** Run automated checks for `WRITING_STYLE.md` bans on every rebuild.
+- **Model pairing note:** Use Gemini Neon (`High` or `Extra`) for prose drafting, restructuring, and ChemE rigor checks; use Gemini Helium (or Orchestrator) for applying approved edits, builds, and verification runs.
+
+## 7. Decisions and Reversals Log
+
+| Date | Decision | Rejected Alternative | Reason |
+| :--- | :--- | :--- | :--- |
+| 2026-12-23 | Keep Git `STATE.md` as SSoT + Drive `Program State` split mirror (Part 1 Git, Part 2 Web Notes) + dedicated Child Doc for outline/writing. | Putting full outline or duplicated prose inside `STATE.md`. | Prevents `STATE.md` bloat and avoids silent overwrites between Antigravity and Gemini Web. |
+| 2026-12-23 | Frame landing experience as an educational ChemE reference; move Python/Rust/WASM internals to `Code` and `Theory & Calibration`. | Showcasing WebAssembly, Python runtime loading, and studio tech on the landing screen. | Primary purpose is student and faculty education, keeping all technical depth accessible without hype. |
+| 2026-12-23 | Lock `WRITING_STYLE.md` (impersonal, active-subject, proof-first, zero pronouns, zero em-dashes, strict anti-AI bans). | Generic explanatory prose or first/second-person walkthrough tone. | Matches target audience of a skeptical chemical engineering professor. |
