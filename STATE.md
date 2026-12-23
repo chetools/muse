@@ -11,6 +11,7 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 - **Built Bundle:** `methanol-synthesis-plant/dist/methanol-synthesis-plant-v16.html` (1,288,816 bytes; zero vendor strings, zero em-dashes)
 - **Verification Suite:** `build_page.py`, `verify_page.py`, `python/test_balance.py`, `python/test_simulator_reference.py`, `python/test_explorer_model.py`, `ux_audit_phase1.py` (venv: `~/.cache/methanol-venv/`)
 - **Repo Protocols:** `AGENTS.md` (single-directory ownership and explicit-path staging) and `CLAUDE.md`
+- **Drive Mirror (Gemini Web):** [Methanol Synthesis Program State](https://docs.google.com/document/d/1588MU0tPKzfcR4shPPrZxxqDNi6WM8Qs1gFad8Cqylk/edit) (folder: [Methanol Synthesis State](https://drive.google.com/drive/folders/1k4nGvleZ6pTW7fBXoAPZSYruCfF90Eol); split layout: Antigravity refreshes Part 1 from Git, Gemini Web writes Part 2)
 
 ## Locked State
 1. **Stage 1-3 UC Showcase Merged (`270d99386e34`):** UC palette and Inter font (Viridis removed), PFD-first tab order (PFD, Plant Explorer, Supporting Theory & Calibration), 7 tabs present, 89 KaTeX formulas rendered strictly, 23 citations checked, zero em-dashes, and zero ChemCAD vendor strings in public HTML/theory.
