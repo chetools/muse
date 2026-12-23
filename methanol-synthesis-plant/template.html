@@ -399,6 +399,13 @@ body.explorer-active #bootbar{display:block}
 .unit-pop-zoom svg,.unit-pop-mini svg{width:100%;height:100%;display:block}
 .unit-pop-mini{width:100%;aspect-ratio:2560/920;border:1px solid var(--rule);border-radius:5px;overflow:hidden;background:#F8FAFC;margin-bottom:7px}
 .unit-pop-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px}
+/* Collapsible Guided Study Strip in Plant Explorer */
+.study-strip{margin:0 0 8px 0;border:1px solid var(--rule);border-radius:8px;background:#F8FAFC;font-family:Inter,Arial,Helvetica,sans-serif;font-size:.78rem}
+.study-strip>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;font-weight:600;color:#0F172A}
+.study-strip>summary::-webkit-details-marker{display:none}
+.study-strip-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;padding:0 10px 10px;border-top:1px solid var(--rule);padding-top:8px}
+.study-card{background:#fff;border:1px solid var(--rule);border-radius:6px;padding:7px 9px;line-height:1.4;color:var(--ink)}
+.study-card strong{display:block;font-size:.76rem;color:#000;margin-bottom:2px}
 .pfd-unit-pulse{animation:unitPulse 1.6s ease-out}
 @keyframes unitPulse{0%{stroke:#E00122;stroke-width:10;fill:rgba(224,1,34,.22)}100%{stroke:#E00122;stroke-width:3;fill:rgba(224,1,34,0)}}
 </style>
@@ -483,29 +490,30 @@ body.explorer-active #bootbar{display:block}
       <div id="insp-pane-unitops">
         <div class="pin-release-box" id="pin-release-box">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <strong>Design-Spec Pin &amp; Release (&Delta;DOF = 0)</strong>
-            <span class="badge st-locked">N<sub>DOF</sub> = 8</span>
+            <strong>Target Specification Mode</strong>
+            <span class="badge st-locked">8 degrees of freedom</span>
           </div>
-          <div style="color:var(--ink2);font-size:.69rem;margin-top:2px">Pinning a target automatically locks its paired manipulated DOF.</div>
+          <div style="color:var(--ink2);font-size:.69rem;margin-top:2px">Fixing a plant target releases its paired operating input to solve automatically.</div>
           <div id="exp-spec-controls"></div>
         </div>
         <div id="exp-dof-groups"></div>
       </div>
       <div id="insp-pane-streams" style="display:none">
-        <div style="font-size:.7rem;color:var(--ink2);margin-bottom:4px">46 coupled streams. Click to inspect &amp; highlight topology on PFD.</div>
+        <div style="font-size:.7rem;color:var(--ink2);margin-bottom:4px">46 process streams. Select any stream to inspect its state and trace upstream and downstream links on the PFD.</div>
         <div id="insp-streams-list"></div>
       </div>
       <div id="insp-pane-physics" style="display:none">
         <div style="font-size:.74rem;line-height:1.4">
-          <div class="dof-sec-hdr">Thermodynamic &amp; Spec Basis</div>
-          <p style="margin:4px 0"><strong>Reforming &amp; Loop (Sec A/B):</strong> SRK equilibrium converter R-403 calibrated to 270 &deg;C, 47 bar; analytical inert pinning (CH<sub>4</sub>, N<sub>2</sub>).</p>
-          <p style="margin:4px 0"><strong>Purification (Sec C):</strong> NRTL binary distillation T-402 (60 stages, feed stage 40, 500 kPa); IMPCA Grade AA &ge; 99.85 wt% MeOH.</p>
-          <p style="margin:4px 0"><strong>Boundary Coach:</strong> Solver-truth-only diagnostics (zero JS approximations); exact <code>RegimeDiagnostic</code> contract.</p>
+          <div class="dof-sec-hdr">Model &amp; Specification Basis</div>
+          <p style="margin:4px 0"><strong>Reforming &amp; Loop (Sections A and B):</strong> Partial-pressure equilibrium methanol converter (R-403) with copper-catalyst kinetic approach at 7,150 kPa base (7.2 MPa nominal; calibrated against the SRK reference grid across 230 to 290 &deg;C and 4,700 to 8,500 kPa) and analytical CH<sub>4</sub>/N<sub>2</sub> recycle balance (design-basis mass recycle ratio ~2.9).</p>
+          <p style="margin:4px 0"><strong>Purification (Section C):</strong> Binary NRTL refining column (T-402, 60 stages, feed stage 40, operating R = 1.45 vs. R<sub>min</sub> &approx; 1.24 at 145 kPa top pressure; 20,000 kg/h drawing-basis reflux) targeting O-M-232K / IMPCA Grade AA methanol (&ge; 99.85 wt% CH<sub>3</sub>OH; &le; 0.10 wt% H<sub>2</sub>O industrial spec).</p>
+          <p style="margin:4px 0"><strong>Operating limits:</strong> Five plant envelopes (reformer coking, ATR refractory ceiling, converter runaway and copper sintering, loop pressure margin, and column flooding) evaluate directly from the converged plant balance.</p>
           <div class="dof-sec-hdr">Secondary Tools</div>
           <div style="display:flex;flex-direction:column;gap:5px;margin-top:6px">
+            <button class="btn-secondary btn-sm" id="btn-jump-theory">Model basis &amp; calibration &rarr;</button>
             <button class="btn-secondary btn-sm" id="btn-open-whatif-side">Open What-If Stream Table &amp; Export</button>
-            <button class="btn-secondary btn-sm" id="btn-open-legacy-side">Open Legacy 5-Input Loop Balance</button>
-            <button class="btn-secondary btn-sm" id="btn-jump-pfd">Full Process Tab &amp; Equipment Index &rarr;</button>
+            <button class="btn-secondary btn-sm" id="btn-open-legacy-side">Open Loop-Only 5-Input Balance</button>
+            <button class="btn-secondary btn-sm" id="btn-jump-pfd">Open PFD &amp; Equipment Index &rarr;</button>
           </div>
         </div>
       </div>
@@ -547,11 +555,25 @@ body.explorer-active #bootbar{display:block}
       <div class="pfd-dock-body">
         <div id="studio-pfd-stage"><div id="studio-pfd-inner"></div></div>
         <div class="pfd-dock-card" id="pfd-dock-card">
-          <strong>Cause-and-Effect Topology</strong>
-          <p style="margin:4px 0;color:var(--ink2)">Click any stream diamond or UnitOp tag on the PFD to highlight coupled upstream/downstream paths and jump directly to its DOF handle. Scroll to zoom, drag to pan.</p>
+          <strong>Upstream &amp; Downstream Links</strong>
+          <p style="margin:4px 0;color:var(--ink2)">Select any stream diamond or equipment tag on the PFD to trace linked upstream and downstream paths and jump to its operating control; scroll to zoom and drag to pan.</p>
         </div>
       </div>
     </div>
+
+    <!-- Collapsible Guided Study Strip -->
+    <details class="study-strip" id="exp-study-strip">
+      <summary>
+        <span>Guided process experiments (4 prompts)</span>
+        <button type="button" class="btn-secondary btn-sm" id="btn-study-model-basis">Model basis &rarr;</button>
+      </summary>
+      <div class="study-strip-body">
+        <div class="study-card"><strong>1. Purge vs. inert buildup</strong>Lower loop purge fraction below the 0.036 base value to observe CH<sub>4</sub> and N<sub>2</sub> accumulation depress reactant partial pressures in the methanol converter (R-403) and raise recycle compression power, then raise purge to track rising H<sub>2</sub> and CO fuel losses.</div>
+        <div class="study-card"><strong>2. Refining pinch (R<sub>min</sub> &approx; 1.24)</strong>Lower refining column (T-402) reflux ratio below R<sub>min</sub> &approx; 1.24 (at 145 kPa operating pressure; base R = 1.45) to observe Grade AA purity (&ge; 99.85 wt% CH<sub>3</sub>OH) collapse at the rectifying pinch, then raise R above 1.45 to trade purity margin against reboiler steam duty and tray flooding.</div>
+        <div class="study-card"><strong>3. Converter temperature volcano</strong>Sweep methanol converter (R-403) temperature across 220 to 295 &deg;C at 7,150 kPa to map the conversion volcano: slow kinetics below 235 &deg;C rise to a peak before exothermic equilibrium caps per-pass conversion and thermal runaway or copper sintering approaches 300 &deg;C.</div>
+        <div class="study-card"><strong>4. Reforming S/C and CO<sub>2</sub> trim</strong>Adjust overall plant steam-to-carbon ratio (0.703 base) and CO<sub>2</sub> make-up to hold stoichiometric number S<sub>N</sub> = (n<sub>H2</sub> &minus; n<sub>CO2</sub>)/(n<sub>CO</sub> + n<sub>CO2</sub>) between 2.0 and 2.1, then push CO<sub>2</sub> higher to track extra synthesis water (via CO<sub>2</sub> hydrogenation and RWGS) entering the refining column (T-402).</div>
+      </div>
+    </details>
 
     <!-- Height-Locked Fit-to-Screen Matrix Viewport -->
     <div class="matrix-viewport" id="matrix-viewport">
@@ -560,9 +582,9 @@ body.explorer-active #bootbar{display:block}
   </section>
 
   <!-- RIGHT UTILITY RAIL (198px Desktop / Slide-over Mobile) -->
-  <aside class="studio-rail" id="rail-right" aria-label="KPIs, Matrix Controls, and Boundary Coach">
+  <aside class="studio-rail" id="rail-right" aria-label="Live Plant Metrics, Plot Grid Controls, and Operating Limits">
     <div class="rail-hdr">
-      <span>Live Plant &amp; Matrix</span>
+      <span>Live Plant &amp; Plots</span>
       <button class="btn-secondary btn-sm mob-only" id="btn-close-right" aria-label="Close Controls">&times;</button>
     </div>
     <div class="rail-body">
@@ -570,7 +592,7 @@ body.explorer-active #bootbar{display:block}
       <div class="safety-mini" id="exp-safety-bar"></div>
 
       <div class="rail-sec">
-        <div class="rail-sec-t"><span>Matrix Array</span><span id="webgl-count-badge" class="badge badge-calc">3D: 0/3</span></div>
+        <div class="rail-sec-t"><span>Plot Grid</span><span id="webgl-count-badge" class="badge badge-calc">3D plots: 0/3</span></div>
         <div class="seg-row" id="matrix-layout-btns">
           <button data-grid="1x2">1&times;2</button>
           <button data-grid="2x2">2&times;2</button>
@@ -1446,7 +1468,7 @@ function setTileMode(idx, mode){
   }
   t.mode = mode;
   updateTileModeButtons(idx);
-  document.getElementById("webgl-count-badge").textContent = "3D: " + expState.webglOrder.length + "/3";
+  document.getElementById("webgl-count-badge").textContent = "3D plots: " + expState.webglOrder.length + "/3";
   renderSingleTile(idx);
 }
 function updateTileModeButtons(idx){
@@ -2209,6 +2231,10 @@ document.getElementById("btn-open-legacy-side").addEventListener("click", functi
 document.getElementById("btn-close-legacy").addEventListener("click", closeAllModals);
 document.getElementById("btn-open-explorer").addEventListener("click", function(){ showPanel("app", true); });
 document.getElementById("btn-jump-pfd").addEventListener("click", function(){ closeDrawers(); showPanel("process", true); document.getElementById("process-pfd").scrollIntoView(); });
+var _btnJumpTheory = document.getElementById("btn-jump-theory");
+if(_btnJumpTheory){ _btnJumpTheory.addEventListener("click", function(){ closeDrawers(); showPanel("theory", true); }); }
+var _btnStudyBasis = document.getElementById("btn-study-model-basis");
+if(_btnStudyBasis){ _btnStudyBasis.addEventListener("click", function(ev){ ev.preventDefault(); ev.stopPropagation(); closeDrawers(); showPanel("theory", true); }); }
 document.getElementById("btn-reset-base").addEventListener("click", function(){
   expState.activePreset = "base"; expState.mode = "forward"; expState.specs = {};
   Object.keys(EXP.design_specs).forEach(function(sk){ var c = document.getElementById("spec-chk-" + sk); if(c) c.checked = false; });
