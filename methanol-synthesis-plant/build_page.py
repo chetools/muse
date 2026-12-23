@@ -254,6 +254,7 @@ def instrument_pfd_svg(pfd_svg):
 def main():
     balance_src = open(os.path.join(HERE, "python", "balance.py"), encoding="utf-8").read()
     explorer_src = open(os.path.join(HERE, "python", "explorer_model.py"), encoding="utf-8").read()
+    eq_econ_src = open(os.path.join(HERE, "python", "equipment_economics.py"), encoding="utf-8").read()
     walkthrough_src = open(os.path.join(HERE, "python", "walkthrough.py"), encoding="utf-8").read()
     theory_md = open(os.path.join(HERE, "theory.md"), encoding="utf-8").read()
     template = open(os.path.join(HERE, "template.html"), encoding="utf-8").read()
@@ -497,6 +498,7 @@ def main():
         plotly_js = '<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>'
     model_b64 = json.dumps(base64.b64encode(balance_src.encode()).decode())
     explorer_b64 = json.dumps(base64.b64encode(explorer_src.encode()).decode())
+    eq_econ_b64 = json.dumps(base64.b64encode(eq_econ_src.encode()).decode())
     pfd_svg_interactive = instrument_pfd_svg(pfd_svg)
     # Precompute explorer baseline, all 6 presets, and default 1D/2D sensitivity sweeps at build time
     exp_base = explorer_model.solve_plant(explorer_model.BASE_INPUTS)
@@ -508,10 +510,10 @@ def main():
         explorer_model.BASE_INPUTS, "t_syn_c", 220.0, 295.0, 11, "p_syn_kpa", 4800.0, 9000.0, 11
     )
     exp_sweep_2d_row1 = explorer_model.run_sweep_2d(
-        explorer_model.BASE_INPUTS, "reflux_ratio", 0.95, 3.50, 11, "purge_frac", 0.025, 0.150, 11
+        explorer_model.BASE_INPUTS, "reflux_ratio", 0.90, 2.80, 11, "purge_frac", 0.012, 0.120, 11
     )
     exp_sweep_2d_row2 = explorer_model.run_sweep_2d(
-        explorer_model.BASE_INPUTS, "sc_ratio", 0.60, 1.50, 11, "o2_kg_h", 16000.0, 25000.0, 11
+        explorer_model.BASE_INPUTS, "sc_ratio", 0.45, 1.35, 11, "o2_kg_h", 16000.0, 26000.0, 11
     )
     explorer_prestart = {
         "base": exp_base,
@@ -548,6 +550,7 @@ def main():
         "@@WALKTHROUGH_HTML@@": walkthrough_html,
         "@@MODEL_B64@@": model_b64,
         "@@EXPLORER_B64@@": explorer_b64,
+        "@@EQ_ECON_B64@@": eq_econ_b64,
         "@@EXPLORER_PRESTART_JSON@@": json.dumps(explorer_prestart),
         "@@PLOTLY_JS@@": plotly_js,
         "@@MOLAB_LINK@@": MOLAB_LINK,

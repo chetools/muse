@@ -378,6 +378,71 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
 .chip.selected{background:var(--accent);color:#fff;border-color:var(--accent)}
 .table-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:var(--radius)}
 .table-wrap table{margin:0;width:100%;font-size:.82rem}
+
+/* === Educational Layer: Equipment Sizing Tabs, PFD Hover Cards, Jargon Popovers & 3x3 Story Bubbles === */
+.econ-studio{margin-top:24px;padding-top:18px;border-top:2px solid #000}
+.econ-rollup-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0 18px}
+@media(max-width:900px){.econ-rollup-grid{grid-template-columns:1fr}}
+.econ-card{background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.econ-card h3{margin:0 0 8px;font-size:14px;font-weight:700;color:#000;display:flex;justify-content:space-between;align-items:center}
+.econ-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.econ-tbl th,.econ-tbl td{padding:4px 6px;border-bottom:1px solid #e5e7eb;text-align:left}
+.econ-tbl td.num,.econ-tbl th.num{text-align:right;font-variant-numeric:tabular-nums}
+.econ-tbl tr.subtotal td{font-weight:700;background:#f8fafc;border-top:1px solid #9ca3af}
+.econ-tbl tr.total td{font-weight:800;background:#fef2f2;color:#000;border-top:2px solid #E00122}
+.eq-filter-bar{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.eq-filter-btn{border:1px solid #d1d5db;background:#fff;color:#111;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.eq-filter-btn.active{background:#000;color:#fff;border-color:#000}
+.eq-tab-strip{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px}
+.eq-tab-btn{border:1px solid #cbd5e1;background:#f8fafc;color:#111;border-radius:6px;padding:4px 8px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.eq-tab-btn:hover{border-color:#E00122}
+.eq-tab-btn.active{background:#E00122;color:#fff;border-color:#E00122}
+.eq-detail-card{background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #E00122;border-radius:8px;padding:14px 16px;margin-bottom:14px}
+.eq-detail-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.eq-detail-head .tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;font-weight:800;background:#000;color:#fff;padding:2px 8px;border-radius:4px}
+.eq-detail-head .cost{font-size:16px;font-weight:800;color:#E00122}
+.eq-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12.5px}
+@media(max-width:800px){.eq-detail-grid{grid-template-columns:1fr}}
+.eq-kv-box{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:9px 11px}
+.eq-kv-box h4{margin:0 0 5px;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#475569}
+.eq-summary-wrap{max-height:340px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;background:#fff}
+.eq-summary-wrap tbody tr{cursor:pointer}
+.eq-summary-wrap tbody tr:hover{background:#fef2f2}
+#pfd-hover-card{position:fixed;z-index:9990;display:none;max-width:340px;background:#fff;color:#111;border:1.5px solid #000;border-top:4px solid #E00122;border-radius:8px;padding:10px 12px;box-shadow:0 10px 28px rgba(0,0,0,.18);pointer-events:none;font-size:12px;line-height:1.4}
+#pfd-hover-card .hc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
+#pfd-hover-card .hc-badge{background:#000;color:#fff;font-weight:700;font-size:11px;padding:1px 6px;border-radius:4px;font-family:ui-monospace,monospace}
+#pfd-hover-card .hc-name{font-weight:700;font-size:12.5px;color:#000}
+#pfd-hover-card .hc-metrics{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0;font-variant-numeric:tabular-nums;font-size:11.5px}
+#pfd-hover-card .hc-metrics span{background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px}
+#pfd-hover-card .hc-comps{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+#pfd-hover-card .hc-comp{background:#fef2f2;color:#991b1b;border:1px solid #fecaca;border-radius:4px;padding:1px 5px;font-size:11px;font-weight:600}
+#pfd-hover-card .hc-role{margin:5px 0 0;color:#334155;font-size:11.5px}
+.jargon-term{border-bottom:1.5px dotted #E00122;cursor:help;font-weight:inherit}
+#jargon-popover{position:fixed;z-index:9992;display:none;max-width:330px;background:#0f172a;color:#f8fafc;border-radius:8px;padding:10px 12px;box-shadow:0 12px 30px rgba(0,0,0,.28);pointer-events:none;font-size:12px;line-height:1.45}
+#jargon-popover .jp-title{font-weight:800;color:#fff;font-size:12.5px;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.15);padding-bottom:3px}
+#jargon-popover .jp-row{margin:3px 0}
+#jargon-popover .jp-k{color:#fca5a5;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+.story-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #E00122;border-radius:8px;padding:8px 12px;margin:0 0 10px}
+.story-bar-label{font-size:12px;font-weight:800;color:#000;margin-right:4px}
+.story-btn{border:1px solid #000;background:#fff;color:#000;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s}
+.story-btn:hover{background:#fef2f2;border-color:#E00122;color:#E00122}
+.story-btn.active{background:#E00122;color:#fff;border-color:#E00122}
+.story-tile-spotlight{outline:3px solid #E00122 !important;box-shadow:0 0 0 6px rgba(224,1,34,.18) !important;position:relative;z-index:10}
+#story-bubble{position:fixed;z-index:9995;display:none;width:390px;max-width:calc(100vw - 24px);background:#fff;color:#111;border:2px solid #000;border-top:5px solid #E00122;border-radius:10px;padding:13px 15px;box-shadow:0 16px 40px rgba(0,0,0,.24);font-size:12.5px;line-height:1.45}
+#story-bubble .sb-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+#story-bubble .sb-kicker{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#E00122}
+#story-bubble .sb-close{border:none;background:transparent;font-size:16px;font-weight:700;cursor:pointer;color:#475569;padding:0 4px}
+#story-bubble .sb-title{font-size:14.5px;font-weight:800;color:#000;margin:0 0 6px}
+#story-bubble .sb-body{margin:0 0 8px;color:#1e293b}
+#story-bubble .sb-live{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 9px;margin:0 0 10px;font-size:11.5px;font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:8px}
+#story-bubble .sb-prog{height:4px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-bottom:9px}
+#story-bubble .sb-prog>div{height:100%;background:#E00122;transition:width .2s}
+#story-bubble .sb-ctrls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+#story-bubble .sb-nav{display:flex;gap:5px;align-items:center}
+#story-bubble .sb-btn{border:1px solid #cbd5e1;background:#fff;color:#111;border-radius:6px;padding:4px 9px;font-size:11.5px;font-weight:700;cursor:pointer}
+#story-bubble .sb-btn.primary{background:#000;color:#fff;border-color:#000}
+#story-bubble .sb-btn.speed.active{background:#E00122;color:#fff;border-color:#E00122}
+
 </style>
 @@KATEX_CSS@@
 </head>
@@ -416,6 +481,13 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
 <div class="diagram diagram-main" id="pfd-main-container">@@PFD_SVG@@</div>
 <figcaption>Fig. 1 | Process flow diagram of the combined-reforming plant. Read the sheet from left to right: trace the gas from the natural gas feed through Section A (reforming), Section B (compression and the synthesis loop) and Section C (purification) to the refined methanol product, and locate each item of the equipment index on the sheet before reading the subunit sections below, which follow the same order.</figcaption>
 </figure>
+<div class="story-bar" id="landing-story-bar" role="region" aria-label="Guided 3x3 engineering stories">
+  <span class="story-bar-label">Guided 3&times;3 Plant Stories:</span>
+  <button class="story-btn" data-launch-story="0">1. Converter Volcano (T vs P)</button>
+  <button class="story-btn" data-launch-story="1">2. Grade AA Purity Cliff &amp; Inert Trap</button>
+  <button class="story-btn" data-launch-story="2">3. Safety-Pinned Reforming Optimum</button>
+  <span style="font-size:11.5px;color:#475569;margin-left:auto">Hover any stream or unit on the diagram above for live composition &amp; role.</span>
+</div>
 <h2 id="process-equipment-index">Equipment index</h2>
 @@EQUIPMENT_INDEX@@
 <div class="with-toc">
@@ -441,7 +513,14 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
       </div>
     </div>
     <!-- Compact 1-Row Preset Pill Strip -->
-    <div class="preset-strip" id="exp-preset-strip" role="group" aria-label="Operating presets"></div>
+    <div class="story-bar" id="exp-story-bar" role="region" aria-label="Guided 3x3 engineering stories">
+  <span class="story-bar-label">Guided 3&times;3 Stories:</span>
+  <button class="story-btn" data-launch-story="0">1. Converter Volcano</button>
+  <button class="story-btn" data-launch-story="1">2. Purity Cliff &amp; Inert Trap</button>
+  <button class="story-btn" data-launch-story="2">3. Safety-Pinned Reforming</button>
+  <span style="font-size:11px;color:#475569;margin-left:auto">Arrows step &bull; Space pauses &bull; 1&times; / 2&times; / 5&times; video speed</span>
+</div>
+<div class="preset-strip" id="exp-preset-strip" role="group" aria-label="Operating presets"></div>
     <!-- Sticky Active/Modified Tray + Fuzzy Search -->
     <div class="insp-sticky">
       <div class="mod-tray" id="insp-mod-tray"><span style="color:var(--ink2)">Base Case active (0 modified)</span></div>
@@ -476,8 +555,8 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
         <div style="font-size:.74rem;line-height:1.4">
           <div class="dof-sec-hdr">Thermodynamic &amp; Spec Basis</div>
           <p style="margin:4px 0"><strong>Reforming &amp; Loop (Sec A/B):</strong> SRK equilibrium converter R-403 calibrated to 270 &deg;C, 47 bar; analytical inert pinning (CH<sub>4</sub>, N<sub>2</sub>).</p>
-          <p style="margin:4px 0"><strong>Purification (Sec C):</strong> NRTL binary distillation T-402 (60 stages, feed stage 40, 500 kPa); IMPCA Grade AA &ge; 99.85 wt% MeOH.</p>
-          <p style="margin:4px 0"><strong>Boundary Coach:</strong> Solver-truth-only diagnostics (zero JS approximations); exact <code>RegimeDiagnostic</code> contract.</p>
+          <p style="margin:4px 0"><strong>Purification (Sec C):</strong> NRTL binary distillation T-402 (60 stages, feed stage 40, 145 kPa top); IMPCA Grade AA &ge; 99.85 wt% MeOH.</p>
+          <p style="margin:4px 0"><strong>Boundary Coach:</strong> Live physical-limit diagnostics driven directly by the coupled Python solver.</p>
           <div class="dof-sec-hdr">Secondary Tools</div>
           <div style="display:flex;flex-direction:column;gap:5px;margin-top:6px">
             <button class="btn-secondary btn-sm" id="btn-open-whatif-side">Open What-If Stream Table &amp; Export</button>
@@ -686,7 +765,23 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
 <div class="panel" id="panel-economics">
 <div class="with-toc">
 <nav class="toc" id="economics-toc"><div class="toc-title">Contents</div>@@ECONOMICS_TOC@@</nav>
-<div class="theory">@@ECONOMICS_HTML@@</div>
+<div class="theory">@@ECONOMICS_HTML@@
+<section id="economics-equipment-sizing" class="econ-studio">
+  <h2>Live Equipment Sizing &amp; CAPEX/OPEX Calculation Roll-Up (29 Units)</h2>
+  <p style="font-size:13px;color:#334155;margin:4px 0 10px">Every equipment unit below is sized directly from the active flowsheet state using Turton et al. (5th ed., CEPCI 2001 = 397 escalated to CEPCI 2024 = 800). Click any equipment tab to inspect its governing sizing equation, pressure/material factors, and installed bare-module cost.</p>
+  <div id="econ-rollup-root"></div>
+  <h3 style="margin:16px 0 6px;font-size:15px">Per-Equipment Sizing &amp; Costing Tabs</h3>
+  <div class="eq-filter-bar" id="eq-filter-bar">
+    <button class="eq-filter-btn active" data-sec="ALL">All (29)</button>
+    <button class="eq-filter-btn" data-sec="A">Sec A: Reforming (9)</button>
+    <button class="eq-filter-btn" data-sec="B">Sec B: Synthesis Loop (7)</button>
+    <button class="eq-filter-btn" data-sec="C">Sec C: Purification (13)</button>
+  </div>
+  <div class="eq-tab-strip" id="eq-tab-strip" role="tablist" aria-label="Equipment sizing tabs"></div>
+  <div id="eq-detail-root"></div>
+  <div class="eq-summary-wrap" id="eq-summary-root"></div>
+</section>
+</div>
 </div>
 </div>
 
@@ -733,9 +828,13 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
 <!-- Floating Stream Popover / Mobile Drawer -->
 <div id="stream-popover" role="dialog" aria-label="Stream properties"></div>
 <div id="studio-toast" role="status" aria-live="polite"></div>
+<div id="pfd-hover-card" role="tooltip" aria-hidden="true"></div>
+<div id="jargon-popover" role="tooltip" aria-hidden="true"></div>
+<div id="story-bubble" role="dialog" aria-label="Guided engineering story"></div>
 
 <script id="prestart-data" type="application/json">@@PRESTART_JSON@@</script>
 <script id="model-b64" type="application/json">@@MODEL_B64@@</script>
+<script id="eq-econ-b64" type="application/json">@@EQ_ECON_B64@@</script>
 <script id="explorer-b64" type="application/json">@@EXPLORER_B64@@</script>
 <script id="explorer-prestart" type="application/json">@@EXPLORER_PRESTART_JSON@@</script>
 @@PLOTLY_JS@@
@@ -931,9 +1030,9 @@ function buildPresetsUI(){
   var strip = document.getElementById("exp-preset-strip");
   var shortNames = {
     base: "Base Case",
-    high_pressure: "High-P",
-    low_reflux: "Low-R Cliff",
-    high_temp: "High-T",
+    high_p: "High-P",
+    eor_temp: "EoR Thermal",
+    low_purge: "Low-Purge",
     co2_rich: "CO2-Rich",
     dual_cliff: "Dual-Cliff"
   };
@@ -1219,9 +1318,9 @@ function renderKpiAndSafety(res){
 function extractSolverRegimeDiagnostic(res, solverErr){
   if(solverErr){
     return {
-      unit_id: "R-403", code: "SPEC_SAFETY_CLIFF", sev: "red",
+      unit_id: "R-403", code: "OPERATING_LIMIT", sev: "red",
       headline: "Solver boundary reached",
-      gibbs_note: "Fixed-dimension guard: solver stopped before singular Jacobian (det J = 0).",
+      gibbs_note: "Operating guard: requested inputs lie outside the converged physical envelope.",
       explanation: solverErr,
       svg_kind: "pt_env",
       recovery_label: "Snap to Base Operating Point",
@@ -1233,14 +1332,14 @@ function extractSolverRegimeDiagnostic(res, solverErr){
   // 1. Real T-402 Grade AA cliff from solver output
   if(!k.grade_aa_pass){
     var rec = Object.assign({}, inp);
-    rec.reflux_ratio = Math.max(1.45, Number(inp.reflux_ratio) || 1.45);
+    rec.reflux_ratio = Math.max(1.55, Number(inp.reflux_ratio) || 1.55);
     return {
-      unit_id: "T-402", code: "DISTILL_UNDERWOOD_PINCH", sev: "red",
+      unit_id: "T-402", code: "DISTILL_TANGENT_PINCH", sev: "red",
       headline: "T-402 below Grade AA (" + k.meoh_purity_wt_pct.toFixed(2) + "%)",
-      gibbs_note: "Gibbs F = C - P + 2: at fixed P & N, low reflux pinches the operating line against the MeOH/H2O VLE curve.",
-      explanation: "Product fell below 99.85 wt% IMPCA Grade AA, triggering the off-spec revenue cliff ($0.22/kg).",
+      gibbs_note: "McCabe-Thiele rectifying-line pinch: L/V = R/(R+1) pinches against the non-ideal NRTL MeOH/H2O VLE curve near R_min.",
+      explanation: "Product fell below 99.90 wt% MeOH (>0.100 wt% H2O binary IMPCA Grade AA limit), triggering the off-spec price drop ($0.22/kg).",
       svg_kind: "mccabe",
-      recovery_label: "Snap R_T402 to 1.45 (Grade AA)",
+      recovery_label: "Snap R_T402 to 1.55 (Grade AA)",
       recovery_inputs: rec
     };
   }
@@ -1256,13 +1355,13 @@ function extractSolverRegimeDiagnostic(res, solverErr){
     var recLabel = "Snap to Safe Envelope";
     if(worstKey === "S_coke"){ rec2.sc_ratio = Math.max(0.703, inp.sc_ratio); recLabel = "Raise S/C to 0.703"; }
     else if(worstKey === "S_atr"){ rec2.o2_kg_h = Math.min(22000, inp.o2_kg_h); recLabel = "Lower m_O2 to 22,000 kg/h"; }
-    else if(worstKey === "S_runaway"){ rec2.t_syn_c = Math.min(270, inp.t_syn_c); recLabel = "Lower T_syn to 270 C"; }
+    else if(worstKey === "S_runaway"){ rec2.t_syn_c = Math.min(255, inp.t_syn_c); recLabel = "Lower T_syn to 255 C"; }
     else if(worstKey === "S_psv"){ rec2.p_syn_kpa = Math.min(7150, inp.p_syn_kpa); recLabel = "Lower P_syn to 7,150 kPa"; }
     else if(worstKey === "S_flood"){ rec2.reflux_ratio = Math.min(3.0, inp.reflux_ratio); recLabel = "Lower R_T402 to 3.0"; }
     return {
-      unit_id: worstItem.unit_op, code: "SPEC_SAFETY_CLIFF", sev: "red",
+      unit_id: worstItem.unit_op, code: "SAFETY_LIMIT", sev: "red",
       headline: worstItem.unit_op + " limit exceeded (" + worstKey + "=" + worstVal.toFixed(2) + ")",
-      gibbs_note: "Fixed-dimension guard: unit crossed its physical/thermal design envelope (S >= 1.0).",
+      gibbs_note: "Process safety guard: unit crossed its thermal, mechanical, or hydraulic design ceiling (S > 1.0).",
       explanation: worstItem.label + " reached " + worstVal.toFixed(2) + " (red threshold > 1.00).",
       svg_kind: "pt_env",
       recovery_label: recLabel,
@@ -1821,7 +1920,7 @@ document.getElementById("btn-export-slide").addEventListener("click", async func
   ctx.fillStyle = "#000000"; ctx.font = "14px Arial, Helvetica, sans-serif";
   var l1 = "Fixed Basis (Sec A): m_NG=" + expState.inputs.ng_kg_h + " kg/h, S/C=" + expState.inputs.sc_ratio + ", m_O2=" + expState.inputs.o2_kg_h + " kg/h, m_CO2=" + expState.inputs.co2_kg_h + " kg/h";
   var l2 = "Fixed Basis (Sec B/C): P_syn=" + expState.inputs.p_syn_kpa + " kPa, T_syn=" + expState.inputs.t_syn_c + " C, phi_purge=" + expState.inputs.purge_frac + ", R_T402=" + expState.inputs.reflux_ratio;
-  var l3 = "Thermo & Spec Basis: SRK R-403 equilibrium + NRTL T-402 (60 stages, 500 kPa) | IMPCA Grade AA >= 99.85 wt% | Safety S_max=" + expState.currentResult.safety.max_index.toFixed(2);
+  var l3 = "Thermo & Spec Basis: R-403 Equilibrium-Kinetic + NRTL T-402 (60 stages, 145 kPa) | IMPCA Grade AA >= 99.90 wt% | Safety S_max=" + expState.currentResult.safety.max_index.toFixed(2);
   ctx.fillText(l1, 54, fy + 22);
   ctx.fillText(l2, 54, fy + 44);
   ctx.fillText(l3, 54, fy + 66);
@@ -2079,7 +2178,7 @@ function closeStreamPopover(){
 function wirePfdStreamHits(){
   document.querySelectorAll("#pfd-main-container .pfd-stream-hit").forEach(function(el){
     var sid = parseInt(el.getAttribute("data-stream"), 10);
-    el.addEventListener("mouseenter", function(evt){ if(!expState.pinnedStream){ showStreamPopover(sid, evt, false); } });
+/* hover handled by #pfd-hover-card */
     el.addEventListener("mouseleave", function(){ if(!expState.pinnedStream){ popover.style.display = "none"; } });
     el.addEventListener("click", function(evt){
       evt.stopPropagation();
@@ -2215,6 +2314,697 @@ buildMatrixSkeleton();
 applyExplorerResult(EXP.base, "Precomputed (0 ms)");
 route();
 window.addEventListener("load", function(){ setTimeout(function(){ renderMatrix(false); }, 60); });
+
+/* =========================================================================
+   9. Educational Layer: Live Economics Tabs, Always-On PFD Hover Cards,
+      Calibrated Senior-ChemE Jargon Popovers, and 3 Guided 3x3 Stories
+   ========================================================================= */
+(function(){
+  var eqState = { sec: "ALL", activeTag: "R-403" };
+
+  function fmtUsdM(v){ return "$" + (Number(v)/1e6).toFixed(2) + "M"; }
+  function fmtUsd(v){ return "$" + Math.round(Number(v)).toLocaleString("en-US"); }
+
+  function renderEconomicsStudio(res){
+    var rootRollup = document.getElementById("econ-rollup-root");
+    var tabStrip = document.getElementById("eq-tab-strip");
+    var detailRoot = document.getElementById("eq-detail-root");
+    var sumRoot = document.getElementById("eq-summary-root");
+    if(!rootRollup || !res || !res.economics || !res.economics.capex_summary) return;
+
+    var e = res.economics, cs = e.capex_summary, items = e.equipment_items || [];
+    var H = 8000.0;
+
+    rootRollup.innerHTML =
+      '<div class="econ-rollup-grid">' +
+        '<div class="econ-card">' +
+          '<h3><span>Grassroots CAPEX Roll-Up (Turton 5th ed.)</span><span style="font-size:11.5px;color:#475569">CEPCI ' + cs.cepci_base + ' &rarr; ' + cs.cepci_curr + ' (' + cs.cepci_year + ')</span></h3>' +
+          '<table class="econ-tbl"><tbody>' +
+            '<tr><td>Purchased Equipment Cost (&Sigma;C<sub>p</sub>&deg;, ' + cs.n_equipment + ' units, 2024)</td><td class="num">' + fmtUsdM(cs.sum_cp0_2024_usd) + '</td></tr>' +
+            '<tr><td>Total Bare Module Cost (&Sigma;C<sub>BM</sub>, incl. F<sub>M</sub>, F<sub>P</sub>, motors, trays)</td><td class="num">' + fmtUsdM(cs.sum_cbm_2024_usd) + '</td></tr>' +
+            '<tr><td>+ Contingency &amp; Contractor Fee (18% &times; &Sigma;C<sub>BM</sub>)</td><td class="num">' + fmtUsdM(cs.contingency_fee_usd) + '</td></tr>' +
+            '<tr class="subtotal"><td>Total Module Cost (C<sub>TM</sub> = 1.18 &Sigma;C<sub>BM</sub>)</td><td class="num">' + fmtUsdM(cs.c_tm_usd) + '</td></tr>' +
+            '<tr><td>+ Auxiliary Facilities / OSBL (50% &times; &Sigma;C<sub>BM</sub>&deg;)</td><td class="num">' + fmtUsdM(cs.aux_osbl_usd) + '</td></tr>' +
+            '<tr><td>+ Initial Catalyst Fills (direct FCI, zero OSBL markup)</td><td class="num">' + fmtUsdM(cs.sum_catalyst_2024_usd) + '</td></tr>' +
+            '<tr class="total"><td>Total Grassroots Capital Cost (C<sub>GR</sub> / FCI)</td><td class="num">' + fmtUsdM(cs.c_gr_usd) + '</td></tr>' +
+            '<tr><td>Working Capital (10% FCI, informational; O<sub>2</sub> over-the-fence)</td><td class="num">' + fmtUsdM(cs.working_cap_usd) + '</td></tr>' +
+            '<tr class="subtotal"><td>Annualized CAPEX (CRF = ' + cs.crf.toFixed(5) + ' at 10%, 15 yr)</td><td class="num">' + fmtUsdM(cs.capex_ann_usd_yr) + '/yr</td></tr>' +
+          '</tbody></table>' +
+        '</div>' +
+        '<div class="econ-card">' +
+          '<h3><span>Annual Operating &amp; Margin Waterfall</span><span style="font-size:11.5px;color:#475569">8,000 h/yr &bull; ' + (e.grade_aa_pass ? 'Grade AA ($380/t)' : 'Off-Spec ($220/t)') + '</span></h3>' +
+          '<table class="econ-tbl"><tbody>' +
+            '<tr><td>Methanol Product Revenue</td><td class="num">+' + fmtUsdM(e.rev_meoh_usd_h * H) + '</td></tr>' +
+            '<tr><td>Excess Purge Credit (after ' + e.purge_to_furnace_mw.toFixed(1) + ' MW to R-401 furnace)</td><td class="num">+' + fmtUsdM(e.rev_purge_usd_h * H) + '</td></tr>' +
+            '<tr><td>Net HP Steam Export Credit (E-402 + R-403)</td><td class="num">+' + fmtUsdM(e.rev_stm_usd_h * H) + '</td></tr>' +
+            '<tr><td>Natural Gas Feedstock ($4/MMBtu) &amp; Supp. Furnace Fuel</td><td class="num">&minus;' + fmtUsdM((e.cost_ng_usd_h + e.cost_furnace_fuel_usd_h) * H) + '</td></tr>' +
+            '<tr><td>Over-the-Fence O<sub>2</sub> ($65/t) &amp; CO<sub>2</sub> Make-Up ($30/t)</td><td class="num">&minus;' + fmtUsdM((e.cost_o2_usd_h + e.cost_co2_usd_h) * H) + '</td></tr>' +
+            '<tr><td>Electricity (Compressors + Pumps / 95% motor eff.)</td><td class="num">&minus;' + fmtUsdM(e.cost_elec_usd_h * H) + '</td></tr>' +
+            '<tr><td>LP Reboiler Steam &amp; 6-Cooler Cooling Water (' + (cs.total_cw_kw/1000).toFixed(1) + ' MW)</td><td class="num">&minus;' + fmtUsdM(e.cost_util_usd_h * H) + '</td></tr>' +
+            '<tr class="subtotal"><td>Variable Gross Margin (VGM)</td><td class="num">' + fmtUsdM(e.var_gross_margin_usd_yr) + '/yr</td></tr>' +
+            '<tr><td>&minus; Fixed OPEX (6%/yr of C<sub>GR</sub>: maint., labor, catalyst reserve)</td><td class="num">&minus;' + fmtUsdM(e.fixed_opex_usd_yr) + '/yr</td></tr>' +
+            '<tr class="subtotal"><td>EBITDA</td><td class="num">' + fmtUsdM(e.ebitda_usd_yr) + '/yr</td></tr>' +
+            '<tr><td>&minus; Annualized CAPEX (CRF &times; C<sub>GR</sub>)</td><td class="num">&minus;' + fmtUsdM(e.capex_ann_usd_yr) + '/yr</td></tr>' +
+            '<tr class="total"><td>Pre-Tax Annualized Margin (Levelized Cost: $' + e.prod_cost_usd_t.toFixed(1) + '/t)</td><td class="num">' + fmtUsdM(e.nacf_usd_yr) + '/yr</td></tr>' +
+          '</tbody></table>' +
+        '</div>' +
+      '</div>';
+
+    if(typeof annotateJargon === "function") annotateJargon(rootRollup);
+    if(!items.length) return;
+    var filtered = items.filter(function(it){ return eqState.sec === "ALL" || it.section === eqState.sec; });
+    if(!filtered.some(function(it){ return it.tag === eqState.activeTag; })){
+      eqState.activeTag = filtered[0] ? filtered[0].tag : items[0].tag;
+    }
+
+    tabStrip.innerHTML = filtered.map(function(it){
+      return '<button class="eq-tab-btn' + (it.tag === eqState.activeTag ? ' active' : '') + '" data-eq-tab="' + escHtml(it.tag) + '" title="' + escHtml(it.name) + '">' + escHtml(it.tag) + '</button>';
+    }).join("");
+
+    var cur = items.find(function(it){ return it.tag === eqState.activeTag; }) || items[0];
+    detailRoot.innerHTML =
+      '<div class="eq-detail-card">' +
+        '<div class="eq-detail-head">' +
+          '<div><span class="tag">' + escHtml(cur.tag) + '</span> <strong style="font-size:15px;margin-left:6px">' + escHtml(cur.name) + '</strong> <span style="font-size:12px;color:#475569">(Section ' + escHtml(cur.section) + ' &bull; ' + escHtml(cur.category) + ')</span></div>' +
+          '<div class="cost">Installed C<sub>BM</sub>: ' + fmtUsdM(cur.cbm_2024_usd) + '</div>' +
+        '</div>' +
+        '<div class="eq-detail-grid">' +
+          '<div class="eq-kv-box">' +
+            '<h4>1. Process Basis &amp; Sizing Calculation</h4>' +
+            '<div><strong>Operating Basis:</strong> ' + escHtml(cur.process_basis) + '</div>' +
+            '<div style="margin-top:4px"><strong>Sizing Equation:</strong> <code style="font-size:11.5px">' + escHtml(cur.sizing_eq) + '</code></div>' +
+            '<div style="margin-top:4px"><strong>Capacity (' + escHtml(cur.capacity_label) + '):</strong> ' + Number(cur.capacity_val).toLocaleString("en-US") + ' ' + escHtml(cur.capacity_unit) + ' (' + cur.n_units + ' unit/shell)</div>' +
+            '<div style="margin-top:4px"><strong>Design Envelope &amp; Metallurgy:</strong> ' + cur.design_p_bar + ' bar, ' + cur.design_t_c + ' &deg;C &bull; ' + escHtml(cur.material) + '</div>' +
+          '</div>' +
+          '<div class="eq-kv-box">' +
+            '<h4>2. Turton Bare-Module Cost Conversion</h4>' +
+            '<div><strong>Base Purchased Cost (2001):</strong> ' + fmtUsd(cur.cp0_2001_each_usd) + ' &times; ' + cur.n_units + '</div>' +
+            '<div style="margin-top:4px"><strong>CEPCI Escalation (800/397 = 2.015):</strong> ' + fmtUsd(cur.cp0_2024_tot_usd) + '</div>' +
+            '<div style="margin-top:4px"><strong>Factors:</strong> F<sub>M</sub> = ' + cur.fm.toFixed(2) + ', F<sub>P</sub> = ' + cur.fp.toFixed(2) + ' &rarr; F<sub>BM</sub> = ' + cur.fbm.toFixed(2) + '</div>' +
+            '<div style="margin-top:4px"><strong>Installed Bare Module (C<sub>BM</sub>):</strong> ' + fmtUsd(cur.cbm_2024_usd) + (cur.catalyst_2024_usd > 0 ? (' (+ ' + fmtUsdM(cur.catalyst_2024_usd) + ' catalyst direct to FCI)') : '') + '</div>' +
+            (cur.extra_note ? ('<div style="margin-top:4px;font-size:11.5px;color:#475569"><em>' + escHtml(cur.extra_note) + '</em></div>') : '') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    var sorted = filtered.slice().sort(function(a,b){ return b.cbm_2024_usd - a.cbm_2024_usd; });
+    sumRoot.innerHTML =
+      '<table class="econ-tbl"><thead><tr><th>Tag</th><th>Equipment</th><th>Sec</th><th class="num">Capacity</th><th class="num">Units</th><th class="num">F<sub>P</sub></th><th class="num">F<sub>BM</sub></th><th class="num">C<sub>BM</sub> (2024)</th></tr></thead><tbody>' +
+      sorted.map(function(it){
+        return '<tr data-eq-row="' + escHtml(it.tag) + '"' + (it.tag === eqState.activeTag ? ' style="background:#fef2f2;font-weight:700"' : '') + '>' +
+          '<td style="font-family:ui-monospace,monospace;font-weight:700">' + escHtml(it.tag) + '</td>' +
+          '<td>' + escHtml(it.name) + '</td>' +
+          '<td>' + escHtml(it.section) + '</td>' +
+          '<td class="num">' + Number(it.capacity_val).toLocaleString("en-US",{maximumFractionDigits:1}) + ' ' + escHtml(it.capacity_unit) + '</td>' +
+          '<td class="num">' + it.n_units + '</td>' +
+          '<td class="num">' + it.fp.toFixed(2) + '</td>' +
+          '<td class="num">' + it.fbm.toFixed(2) + '</td>' +
+          '<td class="num">' + fmtUsdM(it.cbm_2024_usd) + '</td>' +
+        '</tr>';
+      }).join("") + '</tbody></table>';
+
+    tabStrip.querySelectorAll("[data-eq-tab]").forEach(function(btn){
+      btn.addEventListener("click", function(){ eqState.activeTag = btn.getAttribute("data-eq-tab"); renderEconomicsStudio(expState.currentResult || EXP.base); });
+    });
+    sumRoot.querySelectorAll("[data-eq-row]").forEach(function(tr){
+      tr.addEventListener("click", function(){ eqState.activeTag = tr.getAttribute("data-eq-row"); renderEconomicsStudio(expState.currentResult || EXP.base); });
+    });
+  }
+
+  document.querySelectorAll("#eq-filter-bar .eq-filter-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      document.querySelectorAll("#eq-filter-bar .eq-filter-btn").forEach(function(b){ b.classList.remove("active"); });
+      btn.classList.add("active");
+      eqState.sec = btn.getAttribute("data-sec");
+      renderEconomicsStudio(expState.currentResult || EXP.base);
+    });
+  });
+
+  if(typeof applyExplorerResult === "function"){
+    var _origApply = applyExplorerResult;
+    applyExplorerResult = function(res, label){
+      _origApply(res, label);
+      renderEconomicsStudio(res);
+    };
+  }
+  renderEconomicsStudio(expState.currentResult || EXP.base);
+
+  var STREAM_ROLES = {
+    1:"Fresh pipeline natural gas entering the plant battery limits.",
+    2:"Natural gas boosted to reforming pressure in C-401.",
+    3:"Preheated natural gas entering sulfur guard beds and combined reforming.",
+    4:"Process steam metered by S/C ratio to drive SMR and suppress Ni coking.",
+    5:"Mixed steam and natural gas entering the tubular primary reformer R-401.",
+    6:"Partially reformed syngas leaving R-401 at 850 °C toward the ATR.",
+    7:"Over-the-fence oxygen entering C-402 suction for autothermal reforming.",
+    8:"Compressed high-pressure oxygen injected into the R-402 ATR burner.",
+    9:"Hot raw syngas leaving R-402 at ~1,050 °C after partial oxidation and reforming.",
+    10:"Syngas cooled to 300 °C in waste-heat boiler E-402 while raising 40 bar HP steam.",
+    11:"Two-phase wet syngas cooled to 40 °C in E-403 to knock out process water.",
+    12:"Dry raw syngas overhead from condensate separator V-401.",
+    13:"Process water condensate knocked out in V-401 for boiler feed water recovery.",
+    14:"External CO2 make-up trimming the syngas stoichiometric number S_N toward 2.02.",
+    15:"Conditioned fresh syngas ready for high-pressure synthesis compression.",
+    16:"High-pressure make-up syngas discharged from C-403 into the synthesis loop.",
+    17:"Aftercooled make-up syngas entering the recycle mixing tee.",
+    18:"Combined fresh plus recycle gas entering feed/effluent preheater E-405.",
+    19:"Preheated synthesis gas entering isothermal converter R-403 at ~220 °C.",
+    20:"Converter effluent carrying newly formed methanol vapor and unconverted syngas.",
+    21:"Effluent partially cooled against cold converter feed in E-405.",
+    22:"Cooled two-phase loop effluent entering high-pressure separator V-402 at 40 °C.",
+    23:"Liquid crude methanol condensed in V-402 before pressure let-down.",
+    24:"High-pressure unconverted gas overhead from V-402 before purge split.",
+    25:"Flashed crude methanol after pressure let-down across VLV-401 into T-401.",
+    26:"Loop purge gas rejecting CH4/N2 inerts and firing the R-401 reformer furnace.",
+    27:"Unconverted syngas returning to recycle circulator C-404.",
+    28:"Recompressed recycle gas closing the synthesis loop.",
+    29:"Dissolved light gases (CO2, CH4, CO, H2) stripped overhead in topping column T-401.",
+    30:"Degassed crude methanol bottoms from T-401 feeding refining column T-402.",
+    36:"Refining column T-402 overhead vapor entering condenser E-409.",
+    37:"Condensed overhead methanol collected in reflux drum V-404.",
+    38:"Refined methanol distillate leaving V-404 before product cooling.",
+    39:"Aqueous bottoms leaving T-402 reboiler loop.",
+    42:"Water-rich bottoms stream pumped out by P-402.",
+    43:"Final cooled Grade AA refined methanol product leaving E-411 at 40 °C.",
+    44:"Pressurized wastewater stream sent to biological treatment.",
+    45:"Pumped reflux stream returning to topping column T-401.",
+    46:"Pumped reflux stream returning to refining column T-402 (sets R_T402)."
+  };
+
+  var hoverCard = document.getElementById("pfd-hover-card");
+  function positionFloating(el, ev){
+    var pad = 14, w = el.offsetWidth || 320, h = el.offsetHeight || 140;
+    var x = ev.clientX + pad, y = ev.clientY + pad;
+    if(x + w > window.innerWidth - 10) x = Math.max(10, ev.clientX - w - pad);
+    if(y + h > window.innerHeight - 10) y = Math.max(10, ev.clientY - h - pad);
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+  }
+
+  function showStreamHover(sid, ev){
+    var res = expState.currentResult || EXP.base;
+    var st = res && res.streams ? res.streams[String(sid)] : null;
+    if(!st) return;
+    var comps = [];
+    if(st.mol_pct){
+      Object.keys(st.mol_pct).forEach(function(k){
+        var v = Number(st.mol_pct[k]);
+        if(v >= 0.2) comps.push({k:k, v:v});
+      });
+      comps.sort(function(a,b){ return b.v - a.v; });
+    }
+    var compHtml = comps.slice(0,5).map(function(c){
+      return '<span class="hc-comp">' + escHtml(c.k) + ' ' + c.v.toFixed(1) + '%</span>';
+    }).join("");
+    var role = STREAM_ROLES[Number(sid)] || (st.section ? ("Process stream in Section " + st.section + ".") : "Process stream.");
+    hoverCard.innerHTML =
+      '<div class="hc-head"><span class="hc-name">' + escHtml(st.name) + '</span><span class="hc-badge">Stream ' + escHtml(sid) + ' &bull; ' + escHtml(st.phase || "") + '</span></div>' +
+      '<div class="hc-metrics">' +
+        '<span><strong>T:</strong> ' + Number(st.T_c).toFixed(1) + ' &deg;C</span>' +
+        '<span><strong>P:</strong> ' + Math.round(st.P_kpa).toLocaleString("en-US") + ' kPa</span>' +
+        '<span><strong>Flow:</strong> ' + Math.round(st.flow_kg_h).toLocaleString("en-US") + ' kg/h</span>' +
+      '</div>' +
+      (compHtml ? ('<div class="hc-comps">' + compHtml + '</div>') : '') +
+      '<p class="hc-role">' + escHtml(role) + '</p>';
+    var oldPop = document.getElementById("stream-popover");
+    if(oldPop) oldPop.style.display = "none";
+    hoverCard.style.display = "block";
+    hoverCard.setAttribute("aria-hidden", "false");
+    positionFloating(hoverCard, ev);
+  }
+
+  function showEquipHover(tag, ev){
+    var res = expState.currentResult || EXP.base;
+    var items = (res && res.economics && res.economics.equipment_items) || [];
+    var it = items.find(function(x){ return x.tag === tag; });
+    if(!it) return;
+    hoverCard.innerHTML =
+      '<div class="hc-head"><span class="hc-name">' + escHtml(it.name) + '</span><span class="hc-badge">' + escHtml(it.tag) + '</span></div>' +
+      '<div class="hc-metrics">' +
+        '<span><strong>Size:</strong> ' + Number(it.capacity_val).toLocaleString("en-US",{maximumFractionDigits:1}) + ' ' + escHtml(it.capacity_unit) + '</span>' +
+        '<span><strong>C<sub>BM</sub>:</strong> ' + fmtUsdM(it.cbm_2024_usd) + '</span>' +
+        '<span><strong>Design:</strong> ' + it.design_p_bar + ' bar</span>' +
+      '</div>' +
+      '<p class="hc-role">' + escHtml(it.process_basis) + '</p>';
+    var oldPop = document.getElementById("stream-popover");
+    if(oldPop) oldPop.style.display = "none";
+    hoverCard.style.display = "block";
+    hoverCard.setAttribute("aria-hidden", "false");
+    positionFloating(hoverCard, ev);
+  }
+
+  function hideHoverCard(){
+    hoverCard.style.display = "none";
+    hoverCard.setAttribute("aria-hidden", "true");
+  }
+
+  document.addEventListener("mousemove", function(ev){
+    var el = ev.target && ev.target.closest ? ev.target.closest("[data-stream],[data-unit]") : null;
+    if(!el){ if(hoverCard.style.display === "block") hideHoverCard(); return; }
+    var sid = el.getAttribute("data-stream");
+    var tag = el.getAttribute("data-unit");
+    if(sid) showStreamHover(sid, ev);
+    else if(tag) showEquipHover(tag, ev);
+  });
+
+  var JARGON = {
+    "EBITDA": {
+      stands: "Earnings Before Interest, Taxes, Depreciation, and Amortization",
+      rel: "Measures annual plant operating cash profit after variable costs and 6%/yr fixed OPEX, before capital recovery.",
+      used: "Used in project finance and plant benchmarking to compare operating profitability independent of debt or tax structure."
+    },
+    "NACF": {
+      stands: "Net Annual Cash Flow (Pre-Tax Annualized Margin)",
+      rel: "Equals EBITDA minus Annualized CAPEX (CRF x C_GR); tells whether the plant earns above its 10% hurdle rate.",
+      used: "Used in conceptual process design to rank operating conditions and capital/energy trade-offs on one dollar scale."
+    },
+    "CRF": {
+      stands: "Capital Recovery Factor",
+      rel: "Converts lump-sum Grassroots CAPEX (C_GR) into an equivalent uniform annual charge (0.1315/yr at 10% over 15 yr).",
+      used: "Used in Total Annualized Cost (TAC) optimization to weigh equipment capital directly against hourly utility costs."
+    },
+    "CEPCI": {
+      stands: "Chemical Engineering Plant Cost Index",
+      rel: "Escalates Turton (5th ed.) 2001 equipment correlations (index 397) to 2024 dollars (index 800, factor 2.015).",
+      used: "Standard industry index published monthly in Chemical Engineering magazine for updating historical CAPEX estimates."
+    },
+    "Grade AA": {
+      stands: "IMPCA Grade AA Chemical-Grade Methanol Specification",
+      rel: "Requires >=99.90 wt% MeOH (<=0.100 wt% water) on our binary basis; failing this drops price from $380/t to $220/t.",
+      used: "Global commercial trading specification for chemical-grade methanol used in formaldehyde, acetic acid, and MTO plants."
+    },
+    "IMPCA": {
+      stands: "International Methanol Producers and Consumers Association",
+      rel: "Sets the Grade AA water (<=0.100 wt%) and trace-impurity ceilings that define the T-402 revenue cliff.",
+      used: "Reference specification cited in methanol off-take contracts and quality-assurance certificates worldwide."
+    },
+    "ATR": {
+      stands: "Autothermal Reformer (Unit R-402)",
+      rel: "Combines substoichiometric O2 combustion and catalytic steam reforming inside one refractory vessel to finish CH4 conversion.",
+      used: "Paired with tubular SMR in large (>1,500 tpd) combined-reforming methanol plants to cut furnace size and tune S_N."
+    },
+    "SMR": {
+      stands: "Steam Methane Reforming (Unit R-401)",
+      rel: "Endothermic reaction CH4 + H2O <-> CO + 3 H2 in alloy furnace tubes, heated by burning synthesis loop purge gas.",
+      used: "Primary industrial route for hydrogen and syngas generation from natural gas."
+    },
+    "RWGS": {
+      stands: "Reverse Water-Gas Shift Reaction",
+      rel: "Endothermic reaction CO2 + H2 <-> CO + H2O (+41.2 kJ/mol) that couples CO and CO2 hydrogenation over Cu/ZnO.",
+      used: "Tracked in syngas converters because it governs water byproduct formation and downstream T-402 distillation load."
+    },
+    "HDS": {
+      stands: "Hydrodesulfurization (Unit R-400)",
+      rel: "Converts organic sulfur in natural gas to H2S over CoMo before ZnO absorption (<0.1 ppmv) to protect Ni and Cu catalysts.",
+      used: "Mandatory front-end guard step in every natural-gas reforming and ammonia/methanol synthesis plant."
+    },
+    "LHHW": {
+      stands: "Langmuir-Hinshelwood-Hougen-Watson Kinetics",
+      rel: "Surface-adsorption rate law capturing H2/CO/CO2/H2O competition on Cu/ZnO/Al2O3 catalyst sites.",
+      used: "Standard mechanistic framework for industrial heterogeneous catalytic reactor design."
+    },
+    "SRK": {
+      stands: "Soave-Redlich-Kwong Equation of State",
+      rel: "Cubic equation of state used to calibrate non-ideal high-pressure fugacities in the 70-90 bar synthesis loop.",
+      used: "Workhorse vapor-phase property package in process simulators for hydrocarbon and syngas systems."
+    },
+    "NRTL": {
+      stands: "Non-Random Two-Liquid Activity Coefficient Model",
+      rel: "Captures strong liquid-phase non-ideality in polar MeOH/H2O mixtures that creates the T-402 tangent pinch near R_min.",
+      used: "Standard liquid-phase VLE model for polar, hydrogen-bonding chemical separations."
+    },
+    "HTHA": {
+      stands: "High-Temperature Hydrogen Attack (API RP 941)",
+      rel: "Internal decarburization and methane fissuring of carbon steel above 204 °C and 3.5 bar H2; mandates Cr-Mo alloys here.",
+      used: "Governs metallurgy selection on Nelson curves for reformers, hydrotreaters, and synthesis loops."
+    },
+    "SIL-3": {
+      stands: "Safety Integrity Level 3 (IEC 61511)",
+      rel: "High-reliability 2-out-of-3 voted interlock on R-402 O2/NG and H2O/O2 ratios to prevent burner flashback or O2 breakthrough.",
+      used: "Required for high-consequence combustion and runaway scenarios where basic process control is insufficient."
+    },
+    "MAWP": {
+      stands: "Maximum Allowable Working Pressure",
+      rel: "Mechanical pressure limit (9,000 kPa here) that sets the PSV relief set point and defines S_psv at C-403 discharge.",
+      used: "Stamped on ASME Sec VIII vessel nameplates; API 520 caps normal operation at <=90% MAWP to avoid spring-PSV simmer."
+    },
+    "PSV": {
+      stands: "Pressure Safety Valve",
+      rel: "Last mechanical relief layer on the synthesis loop (set at 9,000 kPa MAWP) discharging to the API 521 flare header.",
+      used: "Final overpressure protection device sized per API 520/521 for blocked-outlet, fire, and gas-blowby cases."
+    },
+    "OSBL": {
+      stands: "Outside Battery Limits (Auxiliary Facilities)",
+      rel: "Site preparation, utility headers, flare, tankage, and offsites (estimated as 50% of base bare-module cost in Turton).",
+      used: "Separates core process units (ISBL) from supporting plant infrastructure in Class 4/5 capital estimates."
+    },
+    "EoR": {
+      stands: "End-of-Run Catalyst Condition",
+      rel: "Operators raise R-403 temperature toward 290-300 °C late in catalyst life to offset deactivation, shrinking runaway margin.",
+      used: "Defines the upper thermal design envelope for catalytic converters and turnaround scheduling."
+    },
+    "CAPEX": {
+      stands: "Capital Expenditure (Grassroots Fixed Capital Investment)",
+      rel: "Upfront cost to buy and install all 29 plant units plus offsites and initial catalyst fills ($248M at base case).",
+      used: "Annualized via CRF to compare equipment investment against ongoing feedstock and utility expenses."
+    },
+    "OPEX": {
+      stands: "Operating Expenditure (Variable + Fixed)",
+      rel: "Ongoing annual cost of natural gas, O2, CO2, electricity, steam, cooling water, plus 6%/yr fixed maintenance and labor.",
+      used: "Combined with annualized CAPEX to determine levelized production cost ($/tonne methanol)."
+    }
+  };
+
+  var jp = document.getElementById("jargon-popover");
+  var jKeys = Object.keys(JARGON).sort(function(a,b){ return b.length - a.length; });
+  var jRegex = new RegExp("\\b(" + jKeys.map(function(k){ return k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }).join("|") + ")\\b", "g");
+
+  function annotateJargon(root){
+    if(!root || !jRegex) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    var n;
+    while((n = walker.nextNode())){
+      var pEl = n.parentElement;
+      if(!pEl) continue;
+      if(pEl.closest("script,style,svg,code,pre,button,a,.katex,.jargon-term,h1,h2,h3")) continue;
+      if(jRegex.test(n.nodeValue)) nodes.push(n);
+      jRegex.lastIndex = 0;
+    }
+    nodes.forEach(function(tn){
+      var frag = document.createDocumentFragment();
+      var text = tn.nodeValue, last = 0, m;
+      jRegex.lastIndex = 0;
+      while((m = jRegex.exec(text)) !== null){
+        if(m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+        var sp = document.createElement("span");
+        sp.className = "jargon-term";
+        sp.setAttribute("data-jargon", m[1]);
+        sp.setAttribute("tabindex", "0");
+        sp.textContent = m[1];
+        frag.appendChild(sp);
+        last = m.index + m[0].length;
+      }
+      if(last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+      tn.parentNode.replaceChild(frag, tn);
+    });
+  }
+
+  ["panel-process","panel-theory","panel-economics","panel-safety"].forEach(function(id){
+    annotateJargon(document.getElementById(id));
+  });
+
+  function showJargon(term, ev){
+    var info = JARGON[term];
+    if(!info) return;
+    jp.innerHTML =
+      '<div class="jp-title">' + escHtml(term) + '</div>' +
+      '<div class="jp-row"><span class="jp-k">Stands for: </span>' + escHtml(info.stands) + '</div>' +
+      '<div class="jp-row"><span class="jp-k">Relevance: </span>' + escHtml(info.rel) + '</div>' +
+      '<div class="jp-row"><span class="jp-k">Used for: </span>' + escHtml(info.used) + '</div>';
+    jp.style.display = "block";
+    jp.setAttribute("aria-hidden", "false");
+    positionFloating(jp, ev);
+  }
+  function hideJargon(){ jp.style.display = "none"; jp.setAttribute("aria-hidden", "true"); }
+
+  document.addEventListener("mousemove", function(ev){
+    var jt = ev.target && ev.target.closest ? ev.target.closest(".jargon-term") : null;
+    if(jt) showJargon(jt.getAttribute("data-jargon"), ev);
+    else if(jp.style.display === "block") hideJargon();
+  });
+  document.querySelectorAll("nav.tabs button").forEach(function(b){
+    b.addEventListener("click", function(){ hideHoverCard(); hideJargon(); });
+  });
+
+  var STORIES = [
+    {
+      title: "Story 1: Converter Volcano (Row 1: T_syn vs. P_syn)",
+      steps: [
+        {
+          kicker: "Story 1 | Step 1 of 5 | Problem & Goal",
+          title: "How do we maximize converter profit safely?",
+          body: "In Row 1 of the 3x3 array, we sweep converter temperature (220 to 295 °C) against synthesis pressure (4,800 to 9,000 kPa). Our goal is maximum annual margin without sintering the Cu/ZnO catalyst or blowing up compression cost.",
+          tileIdx: 0, preset: "base",
+          liveFn: function(r){ return ["Base T_syn: " + r.inputs.t_syn_c + " °C", "P_syn: " + r.inputs.p_syn_kpa + " kPa", "EBITDA: $" + r.kpis.ebitda_musd_yr.toFixed(1) + "M/yr", "S_runaway: " + r.safety.indices.S_runaway.value.toFixed(2)]; }
+        },
+        {
+          kicker: "Story 1 | Step 2 of 5 | Common-Sense Instinct",
+          title: "Intuition says: push pressure up for Le Chatelier!",
+          body: "CO + 2 H2 <-> CH3OH reduces moles from 3 to 1, so senior ChemE intuition says crank P_syn up to 8,600 kPa. Watch what happens when we load the High-P preset: single-pass conversion rises, but C-403 power and 82-bar vessel walls jump while S_psv hits amber.",
+          tileIdx: 1, preset: "high_p",
+          liveFn: function(r){ return ["P_syn: " + r.inputs.p_syn_kpa + " kPa", "Comp Power: " + Math.round(r.kpis.total_comp_kw).toLocaleString() + " kW", "C_GR: $" + r.kpis.c_gr_musd.toFixed(1) + "M", "S_psv: " + r.safety.indices.S_psv.value.toFixed(2) + " (" + r.safety.indices.S_psv.band + ")"]; }
+        },
+        {
+          kicker: "Story 1 | Step 3 of 5 | Hot-Side Trap",
+          title: "Intuition says: raise temperature for faster kinetics!",
+          body: "Now jump to the EoR Thermal preset (293 °C). Because synthesis is exothermic (-90.5 kJ/mol), equilibrium conversion collapses at high T, recycle traffic surges, and S_runaway trips RED as hot spots approach the 300 °C Cu sintering ceiling.",
+          tileIdx: 2, preset: "eor_temp",
+          liveFn: function(r){ return ["T_syn: " + r.inputs.t_syn_c + " °C", "Per-pass conv: " + r.kpis.per_pass_conv_pct.toFixed(1) + "%", "Pre-Tax Margin: $" + r.kpis.nacf_musd_yr.toFixed(1) + "M/yr", "S_runaway: " + r.safety.indices.S_runaway.value.toFixed(2) + " (RED)"]; }
+        },
+        {
+          kicker: "Story 1 | Step 4 of 5 | The 3x3 Surprise",
+          title: "The optimum is an interior volcano peak, not a corner",
+          body: "Without the 3x3 contour view, it is easy to keep nudging one slider at a time. The 2D contour reveals a clean interior ridge near 250-255 °C and 7,150-7,740 kPa boxed in by cold kinetic quench, hot equilibrium rollback, and high-P compression/CAPEX.",
+          tileIdx: 0, preset: "base",
+          liveFn: function(r){ return ["Optimum T_syn: " + r.inputs.t_syn_c + " °C", "EBITDA: $" + r.kpis.ebitda_musd_yr.toFixed(1) + "M/yr", "Prod Cost: $" + r.kpis.prod_cost_usd_t.toFixed(1) + "/t", "All 5 Safety: GREEN"]; }
+        },
+        {
+          kicker: "Story 1 | Step 5 of 5 | Engineering Takeaway",
+          title: "One plot shows kinetics, thermo, CAPEX, and safety together",
+          body: "Reading across Row 1 (Margin, Output/Conversion, and Safety Margin) lets an engineer see simultaneously why Lurgi MegaMethanol converters run isothermally near 250-260 °C and ~70-75 bar.",
+          tileIdx: 0, preset: "base",
+          liveFn: function(r){ return ["Refined MeOH: " + Math.round(r.kpis.refined_meoh_kg_h).toLocaleString() + " kg/h", "S_max: " + r.kpis.max_safety_index.toFixed(2), "Pre-Tax Margin: $" + r.kpis.nacf_musd_yr.toFixed(1) + "M/yr"]; }
+        }
+      ]
+    },
+    {
+      title: "Story 2: Purity Cliff & Inert Trap (Row 2: Reflux vs. Purge)",
+      steps: [
+        {
+          kicker: "Story 2 | Step 1 of 5 | Problem & Goal",
+          title: "Can we save reboiler steam and stop venting syngas?",
+          body: "Row 2 sweeps T-402 reflux ratio (0.90 to 2.80) against loop purge fraction (1.2% to 12%). Every new engineer asks: why burn 52 MW of reboiler steam and purge 3.6% of our valuable syngas?",
+          tileIdx: 3, preset: "base",
+          liveFn: function(r){ return ["R_T402: " + r.inputs.reflux_ratio.toFixed(2), "Purge: " + (r.inputs.purge_frac*100).toFixed(1) + "%", "Purity: " + r.kpis.meoh_purity_wt_pct.toFixed(3) + " wt%", "Grade AA: PASS"]; }
+        },
+        {
+          kicker: "Story 2 | Step 2 of 5 | Common-Sense Trap #1",
+          title: "Cut purge to 1.2% -> the recycle loop chokes on inerts!",
+          body: "Load Low-Purge (1.2%): instead of saving money, CH4 and N2 accumulate in the loop, recycle ratio jumps dramatically, C-404 compressor power spikes, and Pre-Tax Annualized Margin drops!",
+          tileIdx: 4, preset: "low_purge",
+          liveFn: function(r){ return ["Purge: " + (r.inputs.purge_frac*100).toFixed(1) + "%", "Recycle ratio: " + r.kpis.recycle_ratio.toFixed(1) + "x", "Comp Power: " + Math.round(r.kpis.total_comp_kw).toLocaleString() + " kW", "Pre-Tax Margin: $" + r.kpis.nacf_musd_yr.toFixed(1) + "M/yr"]; }
+        },
+        {
+          kicker: "Story 2 | Step 3 of 5 | Common-Sense Trap #2",
+          title: "Cut T-402 reflux -> fall off a vertical revenue cliff!",
+          body: "Load Dual-Cliff (R = 0.75): below R ~ 1.50, the McCabe-Thiele rectifying line pinches against the non-ideal NRTL MeOH/H2O VLE curve. Water exceeds 0.100 wt% (IMPCA Grade AA), price plunges from $380/t to $220/t, and margin collapses.",
+          tileIdx: 3, preset: "dual_cliff",
+          liveFn: function(r){ return ["R_T402: " + r.inputs.reflux_ratio.toFixed(2), "Purity: " + r.kpis.meoh_purity_wt_pct.toFixed(2) + " wt% (OFF-SPEC)", "Price: $" + (r.economics.selling_price_usd_kg*1000).toFixed(0) + "/t", "Pre-Tax Margin: $" + r.kpis.nacf_musd_yr.toFixed(1) + "M/yr"]; }
+        },
+        {
+          kicker: "Story 2 | Step 4 of 5 | Coupling with CO2 Feed",
+          title: "Adding CO2 makes water, shifting the T-402 bottleneck",
+          body: "In CO2-Rich mode, every mole of CO2 hydrogenated creates a mole of water. T-402 reboiler duty rises and tray vapor traffic pushes S_flood toward amber, showing how upstream chemistry couples directly to downstream hydraulics.",
+          tileIdx: 5, preset: "co2_rich",
+          liveFn: function(r){ return ["CO2 Feed: " + Math.round(r.inputs.co2_kg_h).toLocaleString() + " kg/h", "Q_reb T-402: " + (r.kpis.q_reb_t402_kw/1000).toFixed(1) + " MW", "S_flood: " + r.safety.indices.S_flood.value.toFixed(2)]; }
+        },
+        {
+          kicker: "Story 2 | Step 5 of 5 | Engineering Takeaway",
+          title: "Row 2 exposes sharp commercial cliffs invisible to 1D rules",
+          body: "Profit does not degrade smoothly when you trim reflux: it falls off a vertical cliff right at the IMPCA water spec, while purge must balance syngas loss against C-404 inert buildup and R-401 furnace fuel.",
+          tileIdx: 3, preset: "base",
+          liveFn: function(r){ return ["Safe R_T402: " + r.inputs.reflux_ratio.toFixed(2), "Purge->R-401: " + r.economics.purge_to_furnace_mw.toFixed(1) + " MW", "Grade AA: PASS"]; }
+        }
+      ]
+    },
+    {
+      title: "Story 3: Safety-Pinned Reforming (Row 3: S/C vs. ATR O2)",
+      steps: [
+        {
+          kicker: "Story 3 | Step 1 of 5 | Problem & Goal",
+          title: "Where is the true optimum in the reforming front end?",
+          body: "Row 3 sweeps overall steam-to-carbon ratio S/C (0.45 to 1.35) against ATR oxygen feed (16,000 to 26,000 kg/h). Remember: 38% of NG plus 100% of steam feeds tubular R-401, so local R-401 S/C = 1.85 at base case.",
+          tileIdx: 6, preset: "base",
+          liveFn: function(r){ return ["Overall S/C: " + r.inputs.sc_ratio.toFixed(3), "Local R-401 S/C: " + r.kpis.sc_local_r401.toFixed(2), "T_ATR: " + r.kpis.t_atr_c.toFixed(0) + " °C", "S_coke: " + r.safety.indices.S_coke.value.toFixed(2)]; }
+        },
+        {
+          kicker: "Story 3 | Step 2 of 5 | Common-Sense Instinct",
+          title: "Cut steam and push O2 -> higher profit on paper!",
+          body: "Look at the unconstrained economic contour in Row 3: cutting steam saves boiler duty and raising O2 drives methane conversion higher. A naive optimizer races straight toward the low-S/C, high-O2 corner.",
+          tileIdx: 6, preset: "dual_cliff",
+          liveFn: function(r){ return ["Overall S/C: " + r.inputs.sc_ratio.toFixed(2), "Local R-401 S/C: " + r.kpis.sc_local_r401.toFixed(2) + " (<1.50!)", "O2 Feed: " + Math.round(r.inputs.o2_kg_h).toLocaleString() + " kg/h"]; }
+        },
+        {
+          kicker: "Story 3 | Step 3 of 5 | The Red-Zone Surprise",
+          title: "That profit corner sits deep inside TWO red trips!",
+          body: "Look across Row 3 to the Safety tile: local R-401 S/C drops to 1.32 (< 1.50 Ni Boudouard coking floor, S_coke = 1.14 RED) while ATR exit exceeds 1,100 °C refractory limits (S_atr = 1.06 RED).",
+          tileIdx: 8, preset: "dual_cliff",
+          liveFn: function(r){ return ["S_coke: " + r.safety.indices.S_coke.value.toFixed(2) + " (RED)", "S_atr: " + r.safety.indices.S_atr.value.toFixed(2) + " (RED)", "T_ATR: " + r.kpis.t_atr_c.toFixed(0) + " °C"]; }
+        },
+        {
+          kicker: "Story 3 | Step 4 of 5 | Boundary-Pinned Optimum",
+          title: "Real plant optimization rides the safety fence",
+          body: "Unlike Row 1's interior volcano peak, Row 3 is a constrained-boundary optimum: the best legal operating point sits pressed directly against the coking and refractory safety contours (S <= 0.85 green margin).",
+          tileIdx: 8, preset: "base",
+          liveFn: function(r){ return ["Base S_coke: " + r.safety.indices.S_coke.value.toFixed(2) + " (green)", "Base S_atr: " + r.safety.indices.S_atr.value.toFixed(2) + " (green)", "EBITDA: $" + r.kpis.ebitda_musd_yr.toFixed(1) + "M/yr"]; }
+        },
+        {
+          kicker: "Story 3 | Step 5 of 5 | Why the 3x3 Array Matters",
+          title: "Three different real-world constraint geometries at one glance",
+          body: "Across one 3x3 grid you see all three classes of real chemical plant optima: an interior thermo-kinetic peak (Row 1), a discontinuous spec cliff + recycle trap (Row 2), and a safety-boundary-pinned optimum (Row 3).",
+          tileIdx: 6, preset: "base",
+          liveFn: function(r){ return ["Grassroots C_GR: $" + r.kpis.c_gr_musd.toFixed(1) + "M", "Prod Cost: $" + r.kpis.prod_cost_usd_t.toFixed(1) + "/t", "All 5 Safety: GREEN"]; }
+        }
+      ]
+    }
+  ];
+
+  var sb = document.getElementById("story-bubble");
+  var stState = { active: false, storyIdx: 0, stepIdx: 0, playing: false, speed: 1, timer: null };
+
+  function clearSpotlights(){
+    document.querySelectorAll(".story-tile-spotlight").forEach(function(el){ el.classList.remove("story-tile-spotlight"); });
+  }
+  function stopStoryTimer(){
+    if(stState.timer){ clearInterval(stState.timer); stState.timer = null; }
+  }
+  function startStoryTimer(){
+    stopStoryTimer();
+    if(!stState.playing) return;
+    var ms = Math.round(7000 / stState.speed);
+    stState.timer = setInterval(function(){
+      var story = STORIES[stState.storyIdx];
+      if(stState.stepIdx < story.steps.length - 1){
+        stState.stepIdx++;
+        renderStoryStep();
+      } else {
+        stState.playing = false;
+        stopStoryTimer();
+        renderStoryStep();
+      }
+    }, ms);
+  }
+
+  function closeStory(){
+    stState.active = false;
+    stState.playing = false;
+    stopStoryTimer();
+    clearSpotlights();
+    sb.style.display = "none";
+    document.querySelectorAll(".story-btn").forEach(function(b){ b.classList.remove("active"); });
+  }
+
+  function renderStoryStep(){
+    if(!stState.active) return;
+    var story = STORIES[stState.storyIdx];
+    var step = story.steps[stState.stepIdx];
+
+    var appBtn = document.getElementById("tabbtn-app");
+    var appPanel = document.getElementById("panel-app");
+    if(appPanel && !appPanel.classList.contains("active") && appBtn){ appBtn.click(); }
+
+    var pFound = (EXP.presets || []).find(function(x){ return x.id === step.preset; });
+    var res = pFound ? pFound.result : EXP.base;
+    if(pFound && typeof applyExplorerResult === "function"){
+      expState.activePreset = pFound.id;
+      applyExplorerResult(pFound.result, "Story: " + story.title);
+      if(typeof updatePresetHighlight === "function") updatePresetHighlight();
+    }
+
+    clearSpotlights();
+    var tiles = document.querySelectorAll("#exp-matrix-grid .matrix-tile");
+    var targetTile = tiles[step.tileIdx] || tiles[0];
+    if(targetTile){
+      targetTile.classList.add("story-tile-spotlight");
+      try{ targetTile.scrollIntoView({behavior:"smooth", block:"nearest"}); }catch(e){}
+    }
+
+    var liveItems = step.liveFn ? step.liveFn(res) : [];
+    var pct = Math.round(((stState.stepIdx + 1) / story.steps.length) * 100);
+    sb.innerHTML =
+      '<div class="sb-top">' +
+        '<span class="sb-kicker">' + escHtml(step.kicker) + '</span>' +
+        '<button class="sb-close" id="sb-close-btn" title="Close story (Esc)">&times;</button>' +
+      '</div>' +
+      '<h4 class="sb-title">' + escHtml(step.title) + '</h4>' +
+      '<p class="sb-body">' + escHtml(step.body) + '</p>' +
+      '<div class="sb-live">' + liveItems.map(function(x){ return '<span><strong>' + escHtml(x) + '</strong></span>'; }).join("") + '</div>' +
+      '<div class="sb-prog"><div style="width:' + pct + '%"></div></div>' +
+      '<div class="sb-ctrls">' +
+        '<div class="sb-nav">' +
+          '<button class="sb-btn" id="sb-prev"' + (stState.stepIdx === 0 ? ' disabled' : '') + '>&larr; Back</button>' +
+          '<button class="sb-btn primary" id="sb-play">' + (stState.playing ? '&#10074;&#10074; Pause' : '&#9654; Play') + '</button>' +
+          '<button class="sb-btn" id="sb-next">' + (stState.stepIdx === story.steps.length - 1 ? 'Done' : 'Next &rarr;') + '</button>' +
+        '</div>' +
+        '<div class="sb-nav">' +
+          '<button class="sb-btn speed' + (stState.speed===1?' active':'') + '" data-spd="1">1&times;</button>' +
+          '<button class="sb-btn speed' + (stState.speed===2?' active':'') + '" data-spd="2">2&times;</button>' +
+          '<button class="sb-btn speed' + (stState.speed===5?' active':'') + '" data-spd="5">5&times;</button>' +
+        '</div>' +
+      '</div>';
+
+    sb.style.display = "block";
+    sb.style.right = "18px";
+    sb.style.bottom = "18px";
+    sb.style.left = "auto";
+    sb.style.top = "auto";
+
+    document.getElementById("sb-close-btn").onclick = closeStory;
+    document.getElementById("sb-prev").onclick = function(){ if(stState.stepIdx > 0){ stState.stepIdx--; renderStoryStep(); } };
+    document.getElementById("sb-next").onclick = function(){
+      if(stState.stepIdx < story.steps.length - 1){ stState.stepIdx++; renderStoryStep(); }
+      else { closeStory(); }
+    };
+    document.getElementById("sb-play").onclick = function(){
+      stState.playing = !stState.playing;
+      if(stState.playing) startStoryTimer(); else stopStoryTimer();
+      renderStoryStep();
+    };
+    sb.querySelectorAll("[data-spd]").forEach(function(b){
+      b.onclick = function(){
+        stState.speed = Number(b.getAttribute("data-spd"));
+        if(stState.playing) startStoryTimer();
+        renderStoryStep();
+      };
+    });
+  }
+
+  function launchStory(idx){
+    stState.active = true;
+    stState.storyIdx = idx;
+    stState.stepIdx = 0;
+    stState.playing = false;
+    stopStoryTimer();
+    document.querySelectorAll(".story-btn").forEach(function(b){
+      b.classList.toggle("active", Number(b.getAttribute("data-launch-story")) === idx);
+    });
+    renderStoryStep();
+  }
+
+  document.querySelectorAll("[data-launch-story]").forEach(function(btn){
+    btn.addEventListener("click", function(){ launchStory(Number(btn.getAttribute("data-launch-story"))); });
+  });
+
+  document.addEventListener("keydown", function(ev){
+    if(!stState.active) return;
+    if(ev.key === "Escape"){ closeStory(); return; }
+    if(ev.key === "ArrowRight" || ev.key === "ArrowDown"){
+      ev.preventDefault();
+      var story = STORIES[stState.storyIdx];
+      if(stState.stepIdx < story.steps.length - 1){ stState.stepIdx++; renderStoryStep(); }
+    } else if(ev.key === "ArrowLeft" || ev.key === "ArrowUp"){
+      ev.preventDefault();
+      if(stState.stepIdx > 0){ stState.stepIdx--; renderStoryStep(); }
+    } else if(ev.key === " "){
+      ev.preventDefault();
+      stState.playing = !stState.playing;
+      if(stState.playing) startStoryTimer(); else stopStoryTimer();
+      renderStoryStep();
+    }
+  });
+})();
+
 </script>
 
 <script type="text/worker" id="worker-src">
@@ -2224,6 +3014,7 @@ var ready = (async function(){
   self.pyodide = await loadPyodide();
   var initData = await initPromise;
   self.pyodide.FS.writeFile("balance.py", atob(initData.b64));
+  self.pyodide.FS.writeFile("equipment_economics.py", atob(initData.eq_b64));
   self.pyodide.FS.writeFile("explorer_model.py", atob(initData.exp_b64));
   var lines = [
     "import balance, explorer_model, json",
@@ -2315,6 +3106,7 @@ try{
   var initMsg = {
     type:"init",
     b64: JSON.parse(document.getElementById("model-b64").textContent),
+    eq_b64: JSON.parse(document.getElementById("eq-econ-b64").textContent),
     exp_b64: JSON.parse(document.getElementById("explorer-b64").textContent)
   };
   var readyTimer = setTimeout(function(){ bootFail("The Python runtime did not become ready."); }, 120000);

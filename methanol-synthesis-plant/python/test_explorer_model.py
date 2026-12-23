@@ -62,11 +62,23 @@ def test_all_presets():
     b = results["base"]
     assert b["kpis"]["grade_aa_pass"] is True, f"Base case failed Grade AA: {b['kpis']['meoh_purity_wt_pct']}%"
     assert b["safety"]["overall_status"] == "green", f"Base case not green: {b['safety']}"
-    assert b["kpis"]["ebitda_musd_yr"] > 50.0, f"Base EBITDA unexpectedly low: {b['kpis']['ebitda_musd_yr']}"
+    assert b["kpis"]["ebitda_musd_yr"] > 35.0, f"Base EBITDA unexpectedly low: {b['kpis']['ebitda_musd_yr']}"
+
+
+    # Verify bottom-up 29-equipment Turton CAPEX & TEA accounting consistency
+    econ = b["economics"]
+    assert len(econ["equipment_items"]) == 29, f"Expected 29 equipment items, got {len(econ['equipment_items'])}"
+    cs = econ["capex_summary"]
+    assert abs(sum(it["cbm_2024_usd"] for it in econ["equipment_items"]) - cs["sum_cbm_2024_usd"]) < 5.0
+    assert abs(cs["c_tm_usd"] - 1.18 * cs["sum_cbm_2024_usd"]) < 5.0
+    assert abs(cs["c_gr_usd"] - (cs["c_tm_usd"] + 0.50 * cs["sum_cbm0_2024_usd"] + cs["sum_catalyst_2024_usd"])) < 5.0
+    assert abs(econ["ebitda_usd_yr"] - (econ["var_gross_margin_usd_yr"] - econ["fixed_opex_usd_yr"])) < 5.0
+    assert abs(econ["nacf_usd_yr"] - (econ["ebitda_usd_yr"] - econ["capex_ann_usd_yr"])) < 5.0
+    assert b["kpis"]["sc_local_r401"] >= 1.80, f"Local R-401 S/C too low: {b['kpis']['sc_local_r401']}"
 
     # Preset 2: High Pressure pushes S_press into amber/red and raises comp power
     hp = results["high_p"]
-    assert hp["safety"]["indices"]["S_press"]["band"] in ("amber", "red")
+    assert hp["safety"]["indices"]["S_psv"]["band"] in ("amber", "red")
     assert hp["kpis"]["total_comp_kw"] > b["kpis"]["total_comp_kw"]
 
     # Preset 3: EoR thermal ramp pushes S_runaway into red
@@ -95,13 +107,13 @@ def test_design_spec_mode():
     r = em.solve_plant(
         em.BASE_INPUTS,
         mode="design_spec",
-        specs={"t_atr_c": 1020.0, "sn_target": 2.08, "purity_target": 99.88},
+        specs={"t_atr_c": 1020.0, "sn_target": 2.08, "purity_target": 99.92},
     )
     assert r["converged"]
     assert set(r["locked_inputs"]) == {"o2_kg_h", "co2_kg_h", "reflux_ratio"}
     assert abs(r["kpis"]["t_atr_c"] - 1020.0) < 1.0
     assert abs(r["kpis"]["sn_module"] - 2.08) < 0.02
-    assert abs(r["kpis"]["meoh_purity_wt_pct"] - 99.88) < 0.02
+    assert abs(r["kpis"]["meoh_purity_wt_pct"] - 99.92) < 0.02
 
     # Unreachable spec clamps with warning instead of crashing
     r_clamp = em.solve_plant(em.BASE_INPUTS, mode="design_spec", specs={"sn_target": 3.50})

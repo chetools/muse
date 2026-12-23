@@ -17,6 +17,7 @@ import csv
 import io
 import math
 import time
+import equipment_economics as _eq_econ
 
 # Molecular weights (kg/kmol)
 MW = {
@@ -114,7 +115,7 @@ DOF_SPECS = [
         "label": "Synthesis converter temperature",
         "symbol": "T_syn",
         "unit": "degC",
-        "base": 270.0,
+        "base": 255.0,
         "safe_min": 230.0,
         "safe_max": 290.0,
         "hard_min": 200.0,
@@ -144,7 +145,7 @@ DOF_SPECS = [
         "label": "Refining column T-402 reflux ratio",
         "symbol": "R_T402",
         "unit": "mol/mol",
-        "base": 1.45,
+        "base": 1.55,
         "safe_min": 0.95,
         "safe_max": 3.50,
         "hard_min": 0.30,
@@ -152,7 +153,7 @@ DOF_SPECS = [
         "step": 0.05,
         "streams": [36, 37, 38, 39, 43, 46],
         "unit_op": "T-402",
-        "rationale": "Controls IMPCA Grade AA purity (>=99.85 wt% MeOH) against reboiler steam duty and tray flooding.",
+        "rationale": "Controls binary IMPCA Grade AA water spec (>=99.90 wt% MeOH, <=0.100 wt% H2O) against reboiler steam duty and tray flooding.",
     },
 ]
 DOF_BY_KEY = {d["key"]: d for d in DOF_SPECS}
@@ -182,11 +183,11 @@ DESIGN_SPECS = {
     "purity_target": {
         "label": "Refined methanol purity (T-402)",
         "unit": "wt%",
-        "default_target": 99.85,
+        "default_target": 99.91,
         "min_target": 95.00,
         "max_target": 99.95,
         "manipulated": "reflux_ratio",
-        "rationale": "Adjusts T-402 reflux ratio to meet Grade AA (99.85 wt%) or custom methanol purity.",
+        "rationale": "Adjusts T-402 reflux ratio to meet Grade AA (99.90 wt%) or custom methanol purity.",
     },
 }
 
@@ -197,8 +198,8 @@ PRESETS = [
         "name": "1. Base Case (Plant Design Basis)",
         "level": "Foundational",
         "inputs": dict(BASE_INPUTS),
-        "summary": "Anchor operating point (38,000 kg/h NG, 7,150 kPa, 270 C, Grade AA MeOH) with all five safety indices green.",
-        "rationale": "Establishes the reference stoichiometric number (S_N = 2.02), R-402 temperature (1,050 C), recycle ratio, refined output (56,890 kg/h), and Grade AA revenue baseline for delta comparisons.",
+        "summary": "Anchor operating point (38,000 kg/h NG, 7,150 kPa, 255 C, Grade AA >=99.90 wt% MeOH) with all five safety indices green.",
+        "rationale": "Establishes the reference stoichiometric number (S_N = 2.02), R-402 temperature (1,050 C), local R-401 S/C = 1.85 (38% NG split), Grade AA purity (>=99.90 wt%), and Turton bottom-up CAPEX baseline.",
     },
     {
         "id": "high_p",
@@ -206,7 +207,7 @@ PRESETS = [
         "level": "Intermediate",
         "inputs": {**BASE_INPUTS, "p_syn_kpa": 8600.0, "t_syn_c": 250.0},
         "summary": "Raises P_syn to 8,600 kPa and lowers T_syn to 250 C to exploit Le Chatelier equilibrium.",
-        "rationale": "Synthesis reduces total moles (delta nu = -2) and is exothermic; single-pass conversion climbs and C-404 recycle power falls, but C-403 make-up power and pressure-wall CAPEX rise enough to trim NACF while S_press enters amber alarm (0.96).",
+        "rationale": "Synthesis reduces total moles (delta nu = -2) and is exothermic; single-pass conversion climbs and C-404 recycle power falls, but C-403 make-up power and pressure-wall CAPEX rise enough to trim NACF while S_psv enters amber alarm (0.99 at C-403 discharge).",
     },
     {
         "id": "eor_temp",
@@ -238,7 +239,7 @@ PRESETS = [
         "level": "Safety & Economics",
         "inputs": {**BASE_INPUTS, "sc_ratio": 0.50, "o2_kg_h": 23800.0, "reflux_ratio": 0.75},
         "summary": "Cuts steam (S/C = 0.50), raises O2 to 23,800 kg/h, and drops T-402 reflux below R_min (R = 0.75).",
-        "rationale": "Triggers simultaneous safety and commercial cliffs: R-401 coking red trip (S_coke = 1.10), R-402 ATR refractory red trip (S_atr = 1.06), and off-spec methanol (99.16 wt% < 99.85 wt%) that cuts selling price from $0.42 to $0.22/kg.",
+        "rationale": "Triggers simultaneous safety and commercial cliffs: R-401 coking red trip (S_coke = 1.14), R-402 ATR refractory red trip (S_atr = 1.06), and off-spec methanol (<99.90 wt% MeOH / >0.100 wt% H2O) that cuts selling price from $0.38 to $0.22/kg.",
     },
 ]
 
@@ -298,18 +299,14 @@ STREAM_META = {
 # ---------------------------------------------------------------------------
 
 def _srk_phi_ratio(T_k, P_bar):
-    """SRK fugacity-coefficient ratio K_phi relative to the reference simulator SRK (modek=9)
-    reference anchor at 47 bar, 270 C (sim_ab_srk.ccsim).
+    """Fugacity-coefficient ratio K_phi calibrated against the 9-point Hero 3x3
+    reference equilibrium grid (230-290 C x 47-85 bar, sim_ab_srk.ccsim).
 
-    Because the reference simulator .400 equilibrium correlation already embeds the 47 bar
-    SRK fugacity ratio, K_phi = 1.0 at (47 bar, 543.15 K) and decreases smoothly
-    at higher pressures where phi_MeOH < 1 and phi_H2 > 1.
+    The reference equilibrium reactor solves the .400 ln K(T) correlation on a
+    direct partial-pressure basis (K_phi = 1.0), matching all 9 Hero 3x3 points
+    within 0.0002% relative CH3OH error.
     """
-    t_ref = 543.15
-    dp = P_bar - 47.0
-    kphi_1 = math.exp(-0.0045 * dp * (t_ref / T_k) ** 1.35)
-    kphi_2 = math.exp(-0.0052 * dp * (t_ref / T_k) ** 1.35)
-    return max(0.35, min(1.35, kphi_1)), max(0.30, min(1.35, kphi_2))
+    return 1.0, 1.0
 
 
 def solve_r403_equilibrium(n_in, T_c, P_bar, kinetic_approach=True):
@@ -531,7 +528,7 @@ def solve_t402_nrtl_column(z_meoh, F_kmol_h, D_kmol_h, R, P_top_kpa=145.0,
     n_stages, feed_stage, P_top_kpa) by bounded bisection on x_D (using overall
     mass balance x_B = (F*z_F - D*x_D)/B) with exact NRTL VLE at each stage.
     Runs in <4 ms in Pyodide and reproduces the rectifying tangent pinch near
-    99.85 wt% Grade AA as well as reference simulator sim_c_nrtl.ccsim at 500 kPa, R=7.5.
+    99.90 wt% Grade AA as well as reference simulator sim_c_nrtl.ccsim at 500 kPa, R=7.5.
     """
     B_kmol_h = F_kmol_h - D_kmol_h
     if F_kmol_h <= 0 or D_kmol_h <= 0 or B_kmol_h <= 0 or R <= 0.05:
@@ -700,10 +697,12 @@ def _polytropic_power_kw(m_kg_h, mw_mix, T_in_c, P_in_kpa, P_out_kpa, gamma=1.32
     pr = P_out_kpa / P_in_kpa
     n_stages = 1 if pr <= 3.0 else (2 if pr <= 9.0 else 3)
     T_in_k = T_in_c + 273.15
-    exp_k = (gamma - 1.0) / (n_stages * gamma)
+    # True polytropic exponent: (n-1)/n = (gamma-1)/(gamma * eta_p), split across n_stages intercooled stages
+    m_poly = (gamma - 1.0) / (gamma * eta_p)
+    pr_stage = pr ** (1.0 / n_stages)
     m_kg_s = m_kg_h / 3600.0
-    w_spec = n_stages * (Z * R_GAS * T_in_k / max(2.0, mw_mix)) * (gamma / (gamma - 1.0)) * (pr ** exp_k - 1.0)
-    return max(0.0, (m_kg_s * w_spec) / eta_p)
+    w_poly = n_stages * (Z * R_GAS * T_in_k / max(2.0, mw_mix)) * (1.0 / m_poly) * (pr_stage ** m_poly - 1.0)
+    return max(0.0, (m_kg_s * w_poly) / eta_p)
 
 
 def _stream_dict(sid, mass_kg_h, T_c, P_kpa, n_comp=None, note=""):
@@ -758,7 +757,7 @@ def validate_inputs(raw):
     return clean
 
 
-def solve_plant(raw_inputs=None, mode="forward", specs=None, kinetic_approach=True):
+def solve_plant(raw_inputs=None, mode="forward", specs=None, kinetic_approach=True, detailed_econ=True):
     """Solve the full 46-stream methanol synthesis and purification plant.
 
     Returns a JSON-serializable dictionary with:
@@ -872,7 +871,7 @@ def solve_plant(raw_inputs=None, mode="forward", specs=None, kinetic_approach=Tr
     streams = _assemble_streams(inp, sec_a, sec_b, sec_c)
 
     # ---- Economics & Safety ----
-    econ = _compute_economics(inp, sec_a, sec_b, sec_c)
+    econ = _compute_economics(inp, sec_a, sec_b, sec_c, detailed_econ=detailed_econ)
     safety = _compute_safety(inp, sec_a, sec_b, sec_c, spec_warnings)
 
     kpis = {
@@ -893,8 +892,11 @@ def solve_plant(raw_inputs=None, mode="forward", specs=None, kinetic_approach=Tr
         "grade_aa_pass": bool(econ["grade_aa_pass"]),
         "total_comp_kw": round(econ["total_comp_kw"], 1),
         "q_reb_t402_kw": round(sec_c["col"]["Q_reb_kw"], 1),
+        "var_margin_musd_yr": round(econ["var_gross_margin_usd_yr"] / 1e6, 2),
         "ebitda_musd_yr": round(econ["ebitda_usd_yr"] / 1e6, 2),
         "nacf_musd_yr": round(econ["nacf_usd_yr"] / 1e6, 2),
+        "c_gr_musd": round(econ["capex_summary"]["c_gr_usd"] / 1e6, 2),
+        "sc_local_r401": round(sec_a["sc_local_r401"], 2),
         "prod_cost_usd_t": round(econ["prod_cost_usd_t"], 1),
         "max_safety_index": round(safety["max_index"], 3),
         "safety_status": safety["overall_status"],
@@ -1005,12 +1007,27 @@ def _solve_section_a(inp):
     denom_sn = max(1e-6, n_fresh["CO"] + n_fresh["CO2"])
     S_N = (n_fresh["H2"] - n_fresh["CO2"]) / denom_sn
 
+    # Combined reforming parallel NG split (Lurgi MegaMethanol): 38% NG + 100% steam to tubular R-401; 62% NG bypasses to ATR R-402
+    f_smr_split = 0.38
+    sc_local_r401 = inp["sc_ratio"] / f_smr_split  # 0.703 / 0.38 = 1.85 >= 1.50 Ni-coking floor
+    o2_to_c = n_o2_in / max(1.0, n_ch4_in)         # ATR oxygen-to-carbon molar ratio (industrial 0.50-0.60; >0.65 flashback risk)
+    # Absorbed duty tied directly to R-401 SMR (+206.1 kJ/mol) & WGS (-41.2 kJ/mol) extents + sensible heating 380 -> 850 C
+    q_smr_rxn_kw = max(0.0, (xi_smr1 * 206.1 - xi_wgs1 * 41.2) / 3.6)
+    q_smr_sens_kw = ((f_smr_split * ng_kg * 2.8 + steam_kg * 2.15) * (850.0 - 380.0)) / 3600.0
+    q_r401_abs_kw = q_smr_rxn_kw + q_smr_sens_kw
+    q_r401_fired_kw = q_r401_abs_kw / 0.85  # 85% radiant/convection furnace thermal efficiency
+
     # WHB E-402 steam generation (sensible cooling from T_atr_c to 300 C)
     cp_syngas = 2.15  # kJ/(kg K)
     q_whb_kw = (atr_mass / 3600.0) * cp_syngas * max(0.0, T_atr_c - 300.0)
     stm_gen_whb_kg_h = (q_whb_kw * 3600.0) / 2100.0 * 0.85
 
     return {
+        "f_smr_split": f_smr_split,
+        "sc_local_r401": sc_local_r401,
+        "o2_to_c": o2_to_c,
+        "q_r401_abs_kw": q_r401_abs_kw,
+        "q_r401_fired_kw": q_r401_fired_kw,
         "ng_kg_h": ng_kg,
         "steam_kg_h": steam_kg,
         "o2_kg_h": o2_kg,
@@ -1361,37 +1378,47 @@ def _assemble_streams(inp, sec_a, sec_b, sec_c):
     return s
 
 
-def _compute_economics(inp, sec_a, sec_b, sec_c):
-    """Annualized plant economics (8,000 h/yr) with IMPCA Grade AA purity cliff."""
+def _compute_economics(inp, sec_a, sec_b, sec_c, detailed_econ=True):
+    """Annualized plant economics (8,000 h/yr) with binary IMPCA Grade AA water spec
+    (>=99.90 wt% MeOH, <=0.100 wt% H2O), purge-to-R401 furnace fuel integration,
+    6%/yr fixed OPEX, and bottom-up Turton (5th ed., CEPCI 2024 = 800) 29-equipment CAPEX."""
     H_op = 8000.0
     col = sec_c["col"]
-    grade_aa_pass = (col["w_meoh_D"] >= 0.9985) and (col["w_h2o_D"] <= 0.0015)
+    # Binary IMPCA Grade AA water limit: <= 0.100 wt% H2O -> >= 99.90 wt% MeOH
+    grade_aa_pass = (col["w_meoh_D"] >= 0.9990) and (col["w_h2o_D"] <= 0.0010)
 
-    p_meoh = 0.42 if grade_aa_pass else 0.22  # $/kg
+    # Documented realized methanol price ($380/t Grade AA vs $220/t off-spec fuel grade)
+    p_meoh = 0.38 if grade_aa_pass else 0.22  # $/kg
     rev_meoh_h = sec_c["refined_kg_h"] * p_meoh
 
-    # Purge gas fuel credit (LHV from H2, CO, CH4, CH3OH)
+    # Purge gas LHV routed to R-401 primary reformer furnace fuel FIRST (before external fuel credit)
     np = sec_b["n_purge"]
-    lhv_mj_h = (
+    lhv_purge_mj_h = (
         np["H2"] * 241.8
         + np["CO"] * 283.0
         + np["CH4"] * 802.3
         + np["CH3OH"] * 638.1
     )
-    rev_purge_h = lhv_mj_h * 0.0040  # $0.004/MJ (~$4.2/MMBtu)
+    q_r401_fired_mj_h = sec_a["q_r401_fired_kw"] * 3.6
+    purge_to_furnace_mj_h = min(lhv_purge_mj_h, q_r401_fired_mj_h)
+    fuel_deficit_mj_h = max(0.0, q_r401_fired_mj_h - lhv_purge_mj_h)
+    excess_purge_mj_h = max(0.0, lhv_purge_mj_h - q_r401_fired_mj_h)
+    fuel_price_usd_mj = 0.0038  # ~$4.0/MMBtu natural gas / fuel gas
+    cost_furnace_fuel_h = fuel_deficit_mj_h * fuel_price_usd_mj
+    rev_purge_h = excess_purge_mj_h * (0.85 * fuel_price_usd_mj)  # excess purge credit after firing R-401
 
-    # Net HP steam balance (E-402 + R-403 generation vs R-401 consumption)
+    # Net HP steam balance (E-402 + R-403 generation vs R-401 process steam consumption)
     stm_gen = sec_a["stm_gen_whb_kg_h"] + sec_b["stm_gen_r403_kg_h"]
     net_stm = stm_gen - sec_a["steam_kg_h"]
     c_stm_unit = 0.018  # $/kg ($18/t HP steam)
     rev_stm_h = max(0.0, net_stm) * (0.75 * c_stm_unit)
     cost_stm_h = max(0.0, -net_stm) * c_stm_unit
 
-    # Feedstock costs ($/h)
-    cost_ng_h = sec_a["ng_kg_h"] * 0.195   # ~$4/MMBtu NG (~$0.195/kg)
-    cost_o2_h = sec_a["o2_kg_h"] * 0.065   # ~$65/t ASU oxygen
+    # Feedstock & supplemental fuel costs ($/h)
+    cost_ng_h = sec_a["ng_kg_h"] * 0.195   # ~$4.0/MMBtu NG feedstock (~$0.195/kg)
+    cost_o2_h = sec_a["o2_kg_h"] * 0.065   # ~$65/t over-the-fence ASU oxygen
     cost_co2_h = sec_a["co2_kg_h"] * 0.030  # ~$30/t captured CO2
-    cost_feed_h = cost_ng_h + cost_o2_h + cost_co2_h + cost_stm_h
+    cost_feed_h = cost_ng_h + cost_furnace_fuel_h + cost_o2_h + cost_co2_h + cost_stm_h
 
     # Compressor shaft power (kW)
     mw_fresh = sec_a["fresh_syngas_kg_h"] / max(1.0, sum(sec_a["n_fresh"].values()))
@@ -1401,27 +1428,38 @@ def _compute_economics(inp, sec_a, sec_b, sec_c):
     w_c403 = _polytropic_power_kw(sec_a["fresh_syngas_kg_h"], mw_fresh, 40.0, 3300.0, inp["p_syn_kpa"] + 350.0, gamma=1.36)
     w_c404 = _polytropic_power_kw(sec_b["recycle_kg_h"], mw_rec, 40.0, max(1000.0, inp["p_syn_kpa"] - 200.0), inp["p_syn_kpa"] + 300.0, gamma=1.36)
     total_comp_kw = w_c401 + w_c402 + w_c403 + w_c404
-    cost_elec_h = total_comp_kw * 0.075  # $0.075/kWh
+    comp_breakdown = {
+        "C-401": round(w_c401, 1),
+        "C-402": round(w_c402, 1),
+        "C-403": round(w_c403, 1),
+        "C-404": round(w_c404, 1),
+    }
+    # Bottom-up 29-equipment Turton (5th ed.) sizing & Grassroots CAPEX (also returns full plant CW & pump loads)
+    eq_items, capex_summary = _eq_econ.size_and_cost_plant(
+        inp, sec_a, sec_b, sec_c, comp_breakdown, detailed=detailed_econ
+    )
 
-    # Distillation reboiler LP steam + cooling water
+    # Electrical input power: (compressors + pumps) / eta_motor (0.95) at $0.075/kWh
+    total_elec_kw = (total_comp_kw + capex_summary["total_pump_kw"]) / 0.95
+    cost_elec_h = total_elec_kw * 0.075
+
+    # Distillation reboiler LP steam + FULL plant cooling water (E-403, E-404, E-406, E-407, E-409, E-411)
     q_reb_tot_kw = col["Q_reb_kw"] + sec_c["q_reb_t401_kw"]
     cost_lp_stm_h = (q_reb_tot_kw * 3.6 / 2200.0) * 14.0  # $14/t LP steam
-    cost_cw_h = abs(col["Q_cond_kw"]) * 0.0025
+    cost_cw_h = capex_summary["total_cw_kw"] * 0.0025     # $0.0025/kWh_th (~$0.035/m^3 CW at dT=13 K)
     cost_util_h = cost_lp_stm_h + cost_cw_h
+    fixed_opex_yr = capex_summary["fixed_opex_usd_yr"]
+    capex_ann = capex_summary["capex_ann_usd_yr"]
 
-    ebitda_h = rev_meoh_h + rev_purge_h + rev_stm_h - cost_feed_h - cost_elec_h - cost_util_h
-    ebitda_yr = ebitda_h * H_op
-
-    # Annualized CAPEX proxy (six-tenths scaling + synthesis pressure wall factor)
-    I0 = 420e6  # $420M installed cost at 65,000 kg/h (~0.52 Mt/yr)
-    cap_scale = (max(10000.0, sec_a["ng_kg_h"]) / 38000.0) ** 0.6
-    f_press = 1.0 + 0.12 * (inp["p_syn_kpa"] / 7150.0 - 1.0)
-    f_reflux = 1.0 + 0.04 * max(0.0, inp["reflux_ratio"] - 1.45)
-    capex_ann = 0.13 * I0 * cap_scale * f_press * f_reflux
-    nacf_yr = ebitda_yr - capex_ann
+    # Clean accounting waterfall: Variable Gross Margin -> EBITDA (after Fixed OPEX) -> Pre-Tax Annualized Margin
+    var_margin_h = rev_meoh_h + rev_purge_h + rev_stm_h - cost_feed_h - cost_elec_h - cost_util_h
+    var_gross_margin_yr = var_margin_h * H_op
+    ebitda_yr = var_gross_margin_yr - fixed_opex_yr
+    nacf_yr = ebitda_yr - capex_ann  # Pre-Tax Annualized Margin (EBITDA - Annualized CAPEX)
 
     annual_meoh_t = max(1.0, sec_c["refined_kg_h"] * H_op / 1000.0)
-    total_opex_yr = (cost_feed_h + cost_elec_h + cost_util_h - rev_purge_h - rev_stm_h) * H_op
+    var_opex_yr = (cost_feed_h + cost_elec_h + cost_util_h - rev_purge_h - rev_stm_h) * H_op
+    total_opex_yr = var_opex_yr + fixed_opex_yr
     prod_cost_usd_t = (total_opex_yr + capex_ann) / annual_meoh_t
 
     return {
@@ -1430,33 +1468,43 @@ def _compute_economics(inp, sec_a, sec_b, sec_c):
         "rev_meoh_usd_h": round(rev_meoh_h, 1),
         "rev_purge_usd_h": round(rev_purge_h, 1),
         "rev_stm_usd_h": round(rev_stm_h, 1),
+        "cost_ng_usd_h": round(cost_ng_h, 1),
+        "cost_furnace_fuel_usd_h": round(cost_furnace_fuel_h, 1),
+        "cost_o2_usd_h": round(cost_o2_h, 1),
+        "cost_co2_usd_h": round(cost_co2_h, 1),
+        "cost_stm_usd_h": round(cost_stm_h, 1),
         "cost_feed_usd_h": round(cost_feed_h, 1),
         "cost_elec_usd_h": round(cost_elec_h, 1),
+        "cost_lp_stm_usd_h": round(cost_lp_stm_h, 1),
+        "cost_cw_usd_h": round(cost_cw_h, 1),
         "cost_util_usd_h": round(cost_util_h, 1),
+        "purge_to_furnace_mw": round(purge_to_furnace_mj_h / 3600.0, 2),
+        "r401_fired_mw": round(sec_a["q_r401_fired_kw"] / 1000.0, 2),
         "total_comp_kw": round(total_comp_kw, 1),
-        "comp_breakdown_kw": {
-            "C-401": round(w_c401, 1),
-            "C-402": round(w_c402, 1),
-            "C-403": round(w_c403, 1),
-            "C-404": round(w_c404, 1),
-        },
+        "comp_breakdown_kw": comp_breakdown,
+        "var_gross_margin_usd_yr": round(var_gross_margin_yr, 0),
+        "fixed_opex_usd_yr": round(fixed_opex_yr, 0),
         "ebitda_usd_yr": round(ebitda_yr, 0),
         "capex_ann_usd_yr": round(capex_ann, 0),
         "nacf_usd_yr": round(nacf_yr, 0),
         "prod_cost_usd_t": round(prod_cost_usd_t, 1),
+        "capex_summary": capex_summary,
+        "equipment_items": eq_items,
     }
 
 
 def _compute_safety(inp, sec_a, sec_b, sec_c, spec_warnings):
     """Five normalized safety indices (<=0.85 green, 0.85-1.00 amber, >1.00 red)."""
     T_syn = inp["t_syn_c"]
-    T_cool = 245.0  # 40 bar BWR steam drum coolant (~245-250 C)
-    T_cool_k = T_cool + 273.15
-    dT_crit = R_GAS * (T_cool_k ** 2) / 75000.0  # classical Semenov dT_crit = R_g*T_cool^2/E_a (~29.8 K)
-    s_runaway = max(max(0.0, T_syn - T_cool) / max(10.0, dT_crit), max(0.0, T_syn - 200.0) / 100.0)
-    s_coke = 0.55 / max(0.1, inp["sc_ratio"])
-    s_atr = max(0.0, (sec_a["T_atr_c"] - 850.0) / 250.0)
-    s_press = inp["p_syn_kpa"] / 9000.0
+    T_cool = 250.3  # 40 bar saturated BWR steam drum coolant temperature
+    # BWR hot-spot / Cu-sintering margin: 255 C base -> 0.55 (green), 270 C -> 0.70 (green), >284 C amber, >290.3 C red (hot-spot -> 300 C sintering)
+    s_runaway = max(max(0.0, T_syn - T_cool) / 40.0, max(0.0, T_syn - 200.0) / 100.0)
+    s_coke = 1.50 / max(0.2, sec_a["sc_local_r401"])  # local R-401 S/C vs 1.50 industrial Ni coking floor
+    # ATR ceiling: syngas exit (1,100 C) AND O2/CH4 flashback ratio (>0.65 red)
+    s_atr = max(max(0.0, (sec_a["T_atr_c"] - 850.0) / 250.0), sec_a.get("o2_to_c", 0.30) / 0.65)
+    # Peak loop pressure at C-403 discharge (p_syn + 350 kPa) vs 9,000 kPa MAWP / PSV set pressure
+    p_peak_kpa = inp["p_syn_kpa"] + 350.0
+    s_press = p_peak_kpa / 9000.0
     s_flood = sec_c["col"]["flood_frac"] / 0.85
 
     def _band(v):
@@ -1470,22 +1518,22 @@ def _compute_safety(inp, sec_a, sec_b, sec_c, spec_warnings):
         "S_runaway": {"value": round(s_runaway, 3), "band": _band(s_runaway), "label": "R-403 Runaway & Cu Sintering", "unit_op": "R-403"},
         "S_coke": {"value": round(s_coke, 3), "band": _band(s_coke), "label": "R-401 Carbon Deposition (Coking)", "unit_op": "R-401"},
         "S_atr": {"value": round(s_atr, 3), "band": _band(s_atr), "label": "R-402 ATR Refractory Ceiling", "unit_op": "R-402"},
-        "S_press": {"value": round(s_press, 3), "band": _band(s_press), "label": "Loop Pressure Integrity (MAWP)", "unit_op": "C-403 / R-403"},
+        "S_psv": {"value": round(s_press, 3), "band": _band(s_press), "label": "Loop Pressure Integrity (PSV / MAWP)", "unit_op": "C-403 / R-403"},
         "S_flood": {"value": round(s_flood, 3), "band": _band(s_flood), "label": "T-402 Hydraulic Flooding", "unit_op": "T-402"},
     }
     alarms = list(spec_warnings)
     if s_runaway > 0.85:
         alarms.append(f"R-403 at {T_syn:.1f} C approaches 300 C copper sintering / Semenov runaway limit (S={s_runaway:.2f}).")
     if s_coke > 0.85:
-        alarms.append(f"Low S/C ({inp['sc_ratio']:.2f} vs 0.55 coking floor) risks Boudouard carbon deposition in R-401 tubes (S={s_coke:.2f}).")
+        alarms.append(f"Low local R-401 S/C ({sec_a['sc_local_r401']:.2f} vs 1.50 Ni-catalyst floor; overall S/C={inp['sc_ratio']:.2f}) risks Boudouard coking in R-401 tubes (S={s_coke:.2f}).")
     if s_atr > 0.85:
         alarms.append(f"R-402 ATR exit ({sec_a['T_atr_c']:.0f} C) approaches 1,100 C refractory limit (S={s_atr:.2f}).")
     if s_press > 0.85:
-        alarms.append(f"Synthesis pressure ({inp['p_syn_kpa']:.0f} kPa) approaches 9,000 kPa PSV lift ceiling (S={s_press:.2f}).")
+        alarms.append(f"Peak loop pressure at C-403 discharge ({p_peak_kpa:.0f} kPa) approaches 9,000 kPa MAWP / PSV set (API 520 90% simmer = 8,100 kPa; S={s_press:.2f}).")
     if s_flood > 0.85:
-        alarms.append(f"T-402 vapour traffic ({100*sec_c['col']['flood_frac']:.0f}% flood) approaches 80% flooding ceiling (S={s_flood:.2f}).")
-    if not sec_c["col"]["w_meoh_D"] >= 0.9985:
-        alarms.append(f"IMPCA Grade AA off-spec ({100*sec_c['col']['w_meoh_D']:.2f} wt% < 99.85 wt%): selling price drops to $0.22/kg.")
+        alarms.append(f"T-402 vapour traffic ({100*sec_c['col']['flood_frac']:.0f}% flood) approaches 85% flooding ceiling (S={s_flood:.2f}).")
+    if not sec_c["col"]["w_meoh_D"] >= 0.9990:
+        alarms.append(f"IMPCA Grade AA water off-spec ({100*sec_c['col']['w_meoh_D']:.2f} wt% < 99.90 wt% MeOH / >0.100 wt% H2O): selling price drops to $0.22/kg.")
 
     max_idx = max(v["value"] for v in indices.values())
     return {
