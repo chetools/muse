@@ -66,6 +66,13 @@ check("no prompt meta-commentary markers", "as requested" not in page.lower())
 # The removed product name is assembled from parts so that this
 # source file itself carries no instance of the name.
 check("no product name anywhere in the page", ("chem" + "cad") not in page.lower())
+check("no Pyodide runtime anywhere in the page", "pyodide" not in page.lower())
+check("Rust WebAssembly kernel embedded for the worker",
+      'id="wasm-b64"' in page and "wasm_dispatch" in page
+      and "WebAssembly.instantiate" in page)
+check("no Python-source runtime payloads embedded",
+      'id="model-b64"' not in page and 'id="explorer-b64"' not in page
+      and 'id="eq-econ-b64"' not in page)
 
 
 def listing_text(section_id):

@@ -19,9 +19,9 @@ function stats(lat) { const s = [...lat].sort((a, b) => a - b); return { p50_ms:
 let seed = 123456789;
 const rnd = () => (seed = (1103515245 * seed + 12345) % 2147483648) / 2147483648;
 const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
-const base = [38000, 0.703, 22000, 12000, 7150, 270, 0.036, 1.45, 12, 2.0, 30, 1.45];
+const base = [38000, 0.703, 22000, 12000, 7150, 255, 0.036, 12, 2.0, 30, 1.55];
 const pages0 = pages();
-writeIn(base); ex.wasm_dispatch(3, 96);
+writeIn(base); ex.wasm_dispatch(3, 88);
 // cmd 6 first (turn 22 reordering so the sweep result is secured before the long jump segment)
 const n401 = Array.from({ length: 15 }, (_, i) => 6 + 2 * i);
 const r402 = Array.from({ length: 15 }, (_, i) => +(0.6 + 0.2 * i).toFixed(2));
@@ -44,12 +44,12 @@ const lat = []; let ok = 0, nonconv = 0, err = 0, maxR401 = 0, maxR402 = 0; cons
 const t0 = performance.now();
 for (let i = 0; i < 1000; i++) {
   const inp = [...base];
-  inp[8] = pick([8, 12, 16, 20]); inp[9] = pick([2.0, 2.5, 3.0]);
-  inp[10] = pick([30, 40, 50]); inp[11] = pick([1.45, 1.8, 2.2]);
-  inp[5] = pick([250, 270, 285]);
+  inp[7] = pick([8, 12, 16, 20]); inp[8] = pick([2.0, 2.5, 3.0]);
+  inp[9] = pick([30, 40, 50]); inp[10] = pick([1.55, 1.8, 2.2]);
+  inp[5] = pick([250, 255, 285]);
   writeIn(inp);
   const s = performance.now();
-  const rc = ex.wasm_dispatch(3, 96);
+  const rc = ex.wasm_dispatch(3, 88);
   const dt = performance.now() - s; lat.push(dt);
   const out = readOut(3); const r1 = out[1], r2 = out[2];
   if (r1 > maxR401) maxR401 = r1; if (r2 > maxR402) maxR402 = r2;

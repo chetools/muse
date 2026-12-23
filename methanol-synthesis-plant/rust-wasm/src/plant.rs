@@ -18,17 +18,20 @@ pub const CH4: usize = 3; pub const N2: usize = 4; pub const H2O: usize = 6; pub
 #[derive(Clone, Copy)]
 pub struct PlantInputs {
     pub ng_kg_h: f64, pub sc_ratio: f64, pub o2_kg_h: f64, pub co2_kg_h: f64,
-    pub p_syn_kpa: f64, pub t_syn_c: f64, pub purge_frac: f64, pub reflux_t402: f64,
+    pub p_syn_kpa: f64, pub t_syn_c: f64, pub purge_frac: f64,
     pub n_t401: usize, pub r_t401: f64, pub n_t402: usize, pub r_t402: f64,
 }
 impl PlantInputs {
     pub fn base() -> Self {
+        // Base case matches the page/Python reference exactly:
+        // T_syn = 255 C and T-402 reflux ratio 1.55 (r_t402, the single
+        // reflux slot; the former dead duplicate slot is removed).
         PlantInputs { ng_kg_h: 38000.0, sc_ratio: 0.703, o2_kg_h: 22000.0, co2_kg_h: 12000.0,
-            p_syn_kpa: 7150.0, t_syn_c: 270.0, purge_frac: 0.036, reflux_t402: 1.45,
+            p_syn_kpa: 7150.0, t_syn_c: 255.0, purge_frac: 0.036,
             // r_t401 base = 2.0: on the plant crude feed the verified T-401
             // solver converges for R >= ~2 at N >= 8 (probe, turn 8); low-R
             // plant-feed convergence is a recorded solver-robustness item.
-            n_t401: 12, r_t401: 2.0, n_t402: 30, r_t402: 1.45 }
+            n_t401: 12, r_t401: 2.0, n_t402: 30, r_t402: 1.55 }
     }
 }
 
@@ -103,9 +106,11 @@ pub fn solve_section_a(inp: &PlantInputs) -> SectionA {
         cond_kg_h: n_cond * MW[H2O], fresh_kg_h, atr_mass_kg_h }
 }
 
-fn srk_phi_ratio(t_k: f64, p_bar: f64) -> (f64, f64) {
-    let dp = p_bar - 47.0; let f = (543.15 / t_k).powf(1.35);
-    (((-0.0045 * dp * f).exp()).clamp(0.35, 1.35), ((-0.0052 * dp * f).exp()).clamp(0.30, 1.35))
+fn srk_phi_ratio(_t_k: f64, _p_bar: f64) -> (f64, f64) {
+    // Canonical basis shared with python/explorer_model.py: the reference
+    // equilibrium solves the ln K(T) correlation on a direct
+    // partial-pressure basis, so the fugacity-coefficient ratio is 1.
+    (1.0, 1.0)
 }
 
 /// R-403 equilibrium (alternating bisection on extents xi1, xi2), ported exactly.
@@ -294,12 +299,13 @@ mod tests {
     fn rel(got: f64, want: f64) -> f64 { (got - want).abs() / want.abs().max(1.0) }
     #[test]
     fn section_ab_base_matches_python() {
+        let _guard = crate::solver_test_guard();
         let inp = PlantInputs::base(); let a = solve_section_a(&inp); let b = solve_section_b(&inp, &a);
         assert!(b.converged, "iters={}", b.iterations);
         assert!(rel(a.s_n, 2.022444) < 1e-4, "SN={}", a.s_n);
         assert!(rel(a.fresh_kg_h, 95171.724) < 1e-4, "fresh={}", a.fresh_kg_h);
-        assert!(rel(b.crude_kg_h, 68188.640) < 1e-4, "crude={}", b.crude_kg_h);
-        assert!(rel(b.n_crude[MEOH], 1806.9600) < 1e-4, "meoh={}", b.n_crude[MEOH]);
+        assert!(rel(b.crude_kg_h, 68445.294) < 1e-4, "crude={}", b.crude_kg_h);
+        assert!(rel(b.n_crude[MEOH], 1815.2383) < 1e-4, "meoh={}", b.n_crude[MEOH]);
         // Elemental/mass closure: fresh + recycle = feed; crude + vapour = reactor out.
         let feed: f64 = (0..8).map(|i| a.n_fresh[i] + b.n_rec[i]).sum();
         assert!(rel(feed, total(&b.n_feed_r403)) < 1e-9);
@@ -308,9 +314,10 @@ mod tests {
     }
     #[test]
     fn section_ab_presets_match_python() {
+        let _guard = crate::solver_test_guard();
         for (p, crude, meoh) in [
-            (PlantInputs { p_syn_kpa: 8600.0, t_syn_c: 250.0, ..PlantInputs::base() }, 70096.009, 1825.2219),
-            (PlantInputs { purge_frac: 0.012, ..PlantInputs::base() }, 77321.422, 1842.7134),
+            (PlantInputs { p_syn_kpa: 8600.0, t_syn_c: 250.0, ..PlantInputs::base() }, 70006.586, 1822.3369),
+            (PlantInputs { purge_frac: 0.012, ..PlantInputs::base() }, 77445.282, 1847.6558),
         ] {
             let a = solve_section_a(&p); let b = solve_section_b(&p, &a);
             assert!(b.converged);
@@ -320,6 +327,7 @@ mod tests {
     }
     #[test]
     fn plant_t401_grid_converges() {
+        let _guard = crate::solver_test_guard();
         for &n in &[4usize, 12, 25, 40] { for &r in &[0.05f64, 0.80, 2.00, 5.00] {
             let inp = PlantInputs { n_t401: n, r_t401: r, ..PlantInputs::base() };
             let res = solve_plant(&inp);
@@ -330,6 +338,7 @@ mod tests {
 
     #[test]
     fn plant_t402_r22_large_n_probe_t35() {
+        let _guard = crate::solver_test_guard();
         // Turn 35: actual failing plant-feed case from probe_t34 i=0
         // (tsyn=270, N401=8, R401=2.5, N402=50, R402=2.2, resid402=5.779e-6).
         let inp = PlantInputs { t_syn_c: 270.0, n_t401: 8, r_t401: 2.5, n_t402: 50, r_t402: 2.2, ..PlantInputs::base() };
@@ -339,6 +348,7 @@ mod tests {
     }
     #[test]
     fn plant_base_columns_converge() {
+        let _guard = crate::solver_test_guard();
         let r = solve_plant(&PlantInputs::base());
         println!("plant base: resid401={:.3e} resid402={:.3e} Qreb401={:.1} Qreb402={:.1} purity={:.3} meoh_kg={:.1}",
             r.resid_t401, r.resid_t402, r.q_reb_t401_kw, r.q_reb_t402_kw, r.grade_aa_purity_wt_pct, r.meoh_production_kg_h);

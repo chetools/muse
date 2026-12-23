@@ -8,10 +8,22 @@ extern crate alloc;
 pub mod column;
 pub mod dual;
 pub mod eos;
+pub mod equipment;
+pub mod explorer;
+pub mod json;
 pub mod mesh;
 pub mod plant;
 
 pub const MAX_STAGES: usize = 100;
+
+/// Tests that solve columns/plants or dispatch share the static
+/// IN_BUF/OUT_BUF and mesh ARENA, so they must not run concurrently
+/// under the default parallel test harness.
+#[cfg(test)]
+pub(crate) fn solver_test_guard() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 pub const MAX_COMP: usize = 8;
 pub const MAX_BLOCK: usize = 10; // m = C + 2 for T-401 (C = 8)
 
@@ -45,6 +57,103 @@ fn out_f64(idx: usize, v: f64) {
         core::ptr::copy_nonoverlapping(v.to_le_bytes().as_ptr(), base.add(idx * 8), 8);
     }
 }
+fn out_bytes(bytes: &[u8]) -> i32 {
+    if bytes.len() > OUT_CAP { return -3; }
+    unsafe {
+        let base = core::ptr::addr_of_mut!(OUT_BUF) as *mut u8;
+        core::ptr::copy_nonoverlapping(bytes.as_ptr(), base, bytes.len());
+        OUT_LEN = bytes.len();
+    }
+    0
+}
+/// PlantInputs from the 11-slot ABI (dead duplicate reflux slot removed):
+/// [ng_kg_h, sc_ratio, o2_kg_h, co2_kg_h, p_syn_kpa, t_syn_c, purge_frac,
+/// n_t401, r_t401, n_t402, r_t402]; in_len 0 selects the base case
+/// (T_syn 255 C, r_t402 1.55, matching the page reference).
+fn parse_plant_inputs(in_len: usize) -> Option<plant::PlantInputs> {
+    let mut inp = plant::PlantInputs::base();
+    if in_len > 0 {
+        if in_len < 11 * 8 { return None; }
+        inp.ng_kg_h = in_f64(0); inp.sc_ratio = in_f64(1);
+        inp.o2_kg_h = in_f64(2); inp.co2_kg_h = in_f64(3);
+        inp.p_syn_kpa = in_f64(4); inp.t_syn_c = in_f64(5);
+        inp.purge_frac = in_f64(6);
+        inp.n_t401 = in_f64(7) as usize; inp.r_t401 = in_f64(8);
+        inp.n_t402 = in_f64(9) as usize; inp.r_t402 = in_f64(10);
+        if !(4..=40).contains(&inp.n_t401) || !(6..=100).contains(&inp.n_t402)
+            || !(0.05..=5.00).contains(&inp.r_t401) || !(0.30..=10.00).contains(&inp.r_t402)
+            || !(inp.ng_kg_h > 0.0 && inp.p_syn_kpa > 0.0) { return None; }
+    }
+    Some(inp)
+}
+fn spec_opt(idx: usize) -> Option<f64> {
+    let v = in_f64(idx);
+    if v.is_nan() { None } else { Some(v) }
+}
+fn explorer_inputs_at(idx0: usize) -> [f64; 8] {
+    core::array::from_fn(|i| in_f64(idx0 + i))
+}
+/// cmd 10 (full explorer payload): input f64 [8 DOF inputs in page order,
+/// mode (0 forward, 1 design_spec), t_atr_c target, sn_target,
+/// purity_target (NaN = inactive), detailed_econ (1/0)].
+/// Output: UTF-8 JSON {"ok":true,"result":{...46 streams, kpis,
+/// economics incl. equipment items, safety...}} or {"ok":false,"error":..}.
+fn dispatch_explorer_solve(in_len: usize) -> i32 {
+    if in_len < 13 * 8 { return -3; }
+    let inputs = explorer_inputs_at(0);
+    let design = in_f64(8) != 0.0;
+    let specs = [spec_opt(9), spec_opt(10), spec_opt(11)];
+    let detailed = in_f64(12) != 0.0;
+    let payload = match explorer::solve_plant(&inputs, design, specs, detailed) {
+        Ok(result) => json::obj(vec![("ok", json::b(true)), ("result", result)]),
+        Err(e) => json::obj(vec![("ok", json::b(false)), ("error", json::J::S(e))]),
+    };
+    out_bytes(payload.to_json().as_bytes())
+}
+/// cmd 11 (arbitrary 2D sweep): input f64 [nx, ny, axis_x_id, axis_y_id,
+/// 8 base DOF inputs, mode, 3 spec targets (NaN inactive),
+/// x_min, x_max, y_min, y_max]. Axis ids index the 8 page DOF in order.
+/// Output: UTF-8 JSON {"ok":true,"sweep":{xs, ys, grids (7 metrics),
+/// reasons, converged_count, total_points}}.
+fn dispatch_explorer_sweep(in_len: usize) -> i32 {
+    if in_len < 20 * 8 { return -3; }
+    let (nx, ny) = (in_f64(0) as i64, in_f64(1) as i64);
+    let (ax, ay) = (in_f64(2) as usize, in_f64(3) as usize);
+    if ax >= 8 || ay >= 8 { return -3; }
+    let inputs = explorer_inputs_at(4);
+    let design = in_f64(12) != 0.0;
+    let specs = [spec_opt(13), spec_opt(14), spec_opt(15)];
+    let sweep = explorer::run_sweep_2d(&inputs, ax, in_f64(16), in_f64(17), nx,
+        ay, in_f64(18), in_f64(19), ny, design, specs);
+    let payload = json::obj(vec![("ok", json::b(true)), ("sweep", sweep)]);
+    out_bytes(payload.to_json().as_bytes())
+}
+/// cmd 12 (legacy balance): input f64 [fresh, purge, recycle, light_ends,
+/// aqueous_bottoms]. Output UTF-8 JSON {"ok":..,"result"/"error":..}.
+fn dispatch_balance(in_len: usize) -> i32 {
+    if in_len < 5 * 8 { return -3; }
+    let payload = match explorer::run_balance(in_f64(0), in_f64(1), in_f64(2), in_f64(3), in_f64(4)) {
+        Ok(result) => json::obj(vec![("ok", json::b(true)), ("result", result)]),
+        Err(e) => json::obj(vec![("ok", json::b(false)), ("error", json::J::S(e))]),
+    };
+    out_bytes(payload.to_json().as_bytes())
+}
+/// cmd 13 (1D sweep): input f64 [axis_id, x_min, x_max, n_pts,
+/// 8 base DOF inputs, mode, 3 spec targets (NaN inactive)].
+/// Output UTF-8 JSON {"ok":true,"sweep":{xs, series, reasons}}.
+fn dispatch_explorer_sweep_1d(in_len: usize) -> i32 {
+    if in_len < 16 * 8 { return -3; }
+    let ax = in_f64(0) as usize;
+    if ax >= 8 { return -3; }
+    let inputs = explorer_inputs_at(4);
+    let design = in_f64(12) != 0.0;
+    let specs = [spec_opt(13), spec_opt(14), spec_opt(15)];
+    let sweep = explorer::run_sweep_1d(&inputs, ax, in_f64(1), in_f64(2),
+        in_f64(3) as i64, design, specs);
+    let payload = json::obj(vec![("ok", json::b(true)), ("sweep", sweep)]);
+    out_bytes(payload.to_json().as_bytes())
+}
+
 /// cmd 8 (SRK Z): input f64 array [n, Tc[0..n], Pc[0..n], omega[0..n],
 /// x[0..n], T_K, P_Pa, vapour_flag (1.0 vapour, 0.0 liquid)].
 /// Output f64 array [Z]; OUT_LEN=8. Returns 0, -3 on invalid input/NaN Z.
@@ -136,10 +245,10 @@ fn dispatch_column(cmd_id: u32, in_len: usize) -> i32 {
     if res.converged { 0 } else { -4 }
 }
 
-/// cmd 3 (full-plant solve, turn 9): input f64 array of 12 values in
+/// cmd 3 (full-plant MESH solve): input f64 array of 11 values in
 /// PlantInputs field order [ng_kg_h, sc_ratio, o2_kg_h, co2_kg_h,
-/// p_syn_kpa, t_syn_c, purge_frac, reflux_t402, n_t401, r_t401,
-/// n_t402, r_t402]; in_len 0 selects PlantInputs::base().
+/// p_syn_kpa, t_syn_c, purge_frac, n_t401, r_t401, n_t402, r_t402];
+/// in_len 0 selects PlantInputs::base() (255 C, reflux 1.55).
 /// Output f64 [solver_status (1/0), resid_t401, resid_t402,
 /// grade_aa_purity_wt_pct, meoh_production_kg_h, refined_kg_h,
 /// co2_conversion_pct, q_reb_t401_kw, q_reb_t402_kw, q_cond_t401_kw,
@@ -148,19 +257,7 @@ fn dispatch_column(cmd_id: u32, in_len: usize) -> i32 {
 /// OUT_LEN = 22*8 = 176. Returns 0 when solver_status, -4 when the
 /// plant solve did not converge, -3 on invalid input.
 fn dispatch_plant(in_len: usize) -> i32 {
-    let mut inp = plant::PlantInputs::base();
-    if in_len > 0 {
-        if in_len < 12 * 8 { return -3; }
-        inp.ng_kg_h = in_f64(0); inp.sc_ratio = in_f64(1);
-        inp.o2_kg_h = in_f64(2); inp.co2_kg_h = in_f64(3);
-        inp.p_syn_kpa = in_f64(4); inp.t_syn_c = in_f64(5);
-        inp.purge_frac = in_f64(6); inp.reflux_t402 = in_f64(7);
-        inp.n_t401 = in_f64(8) as usize; inp.r_t401 = in_f64(9);
-        inp.n_t402 = in_f64(10) as usize; inp.r_t402 = in_f64(11);
-        if !(4..=40).contains(&inp.n_t401) || !(6..=100).contains(&inp.n_t402)
-            || !(0.05..=5.00).contains(&inp.r_t401) || !(0.30..=5.00).contains(&inp.r_t402)
-            || !(inp.ng_kg_h > 0.0 && inp.p_syn_kpa > 0.0) { return -3; }
-    }
+    let inp = match parse_plant_inputs(in_len) { Some(v) => v, None => return -3 };
     let res = plant::solve_plant(&inp);
     out_f64(0, if res.solver_status { 1.0 } else { 0.0 });
     out_f64(1, res.resid_t401); out_f64(2, res.resid_t402);
@@ -230,7 +327,7 @@ fn dispatch_plant_sweep(in_len: usize) -> i32 {
     if k1 == 0 || k1 > 15 || k2 == 0 || k2 > 15 || in_len < (2 + k1 + k2) * 8 { return -3; }
     let mut ns = [0usize; 15]; let mut rs = [0.0f64; 15];
     for i in 0..k1 { ns[i] = in_f64(2 + i) as usize; if !(4..=40).contains(&ns[i]) { return -3; } }
-    for j in 0..k2 { rs[j] = in_f64(2 + k1 + j); if !(0.30..=5.00).contains(&rs[j]) { return -3; } }
+    for j in 0..k2 { rs[j] = in_f64(2 + k1 + j); if !(0.30..=10.00).contains(&rs[j]) { return -3; } }
     let mut all = true;
     out_f64(0, k1 as f64); out_f64(1, k2 as f64);
     let mut idx = 2usize;
@@ -247,7 +344,7 @@ fn dispatch_plant_sweep(in_len: usize) -> i32 {
     unsafe { OUT_LEN = idx * 8; }
     if all { 0 } else { -4 }
 }
-/// cmd 7 (stage profiles): input f64 = the 12 PlantInputs of cmd 3
+/// cmd 7 (stage profiles): input f64 = the 11 PlantInputs of cmd 3
 /// (in_len 0 = base case). Solves Sections A+B once, then re-solves
 /// T-401 (plant crude feed, as in plant::solve_plant) and T-402
 /// (binary bottoms feed) to obtain stage states. Output f64
@@ -257,19 +354,7 @@ fn dispatch_plant_sweep(in_len: usize) -> i32 {
 /// 0.0 for the binary T-402, whose x_MeOH/x_H2O are indices 0/1).
 /// Returns 0 when both columns converged, -4 otherwise, -3 invalid.
 fn dispatch_profiles(in_len: usize) -> i32 {
-    let mut inp = plant::PlantInputs::base();
-    if in_len > 0 {
-        if in_len < 12 * 8 { return -3; }
-        inp.ng_kg_h = in_f64(0); inp.sc_ratio = in_f64(1);
-        inp.o2_kg_h = in_f64(2); inp.co2_kg_h = in_f64(3);
-        inp.p_syn_kpa = in_f64(4); inp.t_syn_c = in_f64(5);
-        inp.purge_frac = in_f64(6); inp.reflux_t402 = in_f64(7);
-        inp.n_t401 = in_f64(8) as usize; inp.r_t401 = in_f64(9);
-        inp.n_t402 = in_f64(10) as usize; inp.r_t402 = in_f64(11);
-        if !(4..=40).contains(&inp.n_t401) || !(6..=100).contains(&inp.n_t402)
-            || !(0.05..=5.00).contains(&inp.r_t401) || !(0.30..=5.00).contains(&inp.r_t402)
-            || !(inp.ng_kg_h > 0.0 && inp.p_syn_kpa > 0.0) { return -3; }
-    }
+    let inp = match parse_plant_inputs(in_len) { Some(v) => v, None => return -3 };
     let a = plant::solve_section_a(&inp); let b = plant::solve_section_b(&inp, &a);
     let f1 = b.n_crude.iter().sum::<f64>().max(1e-9);
     let mut z1 = [0.0; MAX_COMP];
@@ -312,6 +397,10 @@ pub extern "C" fn wasm_dispatch(cmd_id: u32, in_len: usize) -> i32 {
         7 => dispatch_profiles(in_len),
         8 => dispatch_srk(in_len),
         9 => dispatch_block_thomas(in_len),
+        10 => dispatch_explorer_solve(in_len),
+        11 => dispatch_explorer_sweep(in_len),
+        12 => dispatch_balance(in_len),
+        13 => dispatch_explorer_sweep_1d(in_len),
         _ => -1,
     }
 }
@@ -344,6 +433,7 @@ pub fn gamma_nrtl(x: &[f64; MAX_COMP], n: usize,
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn nrtl_zero_tau_gives_unity() {
         let mut x = [0.0; MAX_COMP]; x[0] = 0.4; x[1] = 0.6;
@@ -355,12 +445,14 @@ mod tests {
     }
     #[test]
     fn dispatch_unimplemented_is_negative() {
+        let _guard = crate::solver_test_guard();
         assert_eq!(wasm_dispatch(1, 0), -3); assert_eq!(wasm_dispatch(42, 0), -1);
         assert_eq!(wasm_dispatch(4, 0), -3); assert_eq!(wasm_dispatch(5, 0), -3);
         assert_eq!(wasm_dispatch(6, 0), -3); assert_eq!(wasm_dispatch(7, 8), -3);
     }
     #[test]
     fn dispatch_sweeps_cmd4_cmd5() {
+        let _guard = crate::solver_test_guard();
         write_in(&[3.0, 30.0, 0.30, 1.60, 5.00]);
         assert_eq!(wasm_dispatch(4, 5 * 8), 0);
         assert_eq!(wasm_out_buf_len(), (2 + 30) * 8);
@@ -374,8 +466,9 @@ mod tests {
     }
     #[test]
     fn dispatch_plant_sweep_cmd6() {
+        let _guard = crate::solver_test_guard();
         write_in(&[1.0, 2.0, 12.0, 1.60, 1.80]);
-        let rc = wasm_dispatch(6, 6 * 8);
+        let rc = wasm_dispatch(6, 5 * 8);
         assert_eq!(rc, 0, "cmd6 rc");
         assert_eq!(wasm_out_buf_len(), (2 + 12) * 8);
         for j in 0..2 { assert_eq!(read_out(2 + 6 * j), 1.0, "cmd6 status j={j}"); assert!(read_out(2 + 6 * j + 3) > 99.0, "cmd6 purity j={j}"); }
@@ -383,6 +476,7 @@ mod tests {
     }
     #[test]
     fn dispatch_profiles_cmd7() {
+        let _guard = crate::solver_test_guard();
         assert_eq!(wasm_dispatch(7, 0), 0);
         let n1 = read_out(0) as usize; let n2 = read_out(1) as usize;
         assert_eq!(wasm_out_buf_len(), (2 + 6 * (n1 + n2)) * 8);
@@ -396,14 +490,57 @@ mod tests {
     }
     #[test]
     fn dispatch_plant_base_case() {
-        // cmd 3 with in_len 0 runs PlantInputs::base() (turn 8 verified values)
+        let _guard = crate::solver_test_guard();
+        // cmd 3 with in_len 0 runs PlantInputs::base() (255 C, reflux 1.55)
         assert_eq!(wasm_dispatch(3, 0), 0);
         assert_eq!(wasm_out_buf_len(), 22 * 8);
         assert_eq!(read_out(0), 1.0);
         assert!(read_out(1) < 1e-8 && read_out(2) < 1e-8, "resids {} {}", read_out(1), read_out(2));
-        assert!((read_out(3) - 99.953).abs() < 0.01, "purity {}", read_out(3));
-        assert!((read_out(4) - 56156.0).abs() < 10.0, "meoh {}", read_out(4));
+        assert!((read_out(3) - 99.943).abs() < 0.01, "purity {}", read_out(3));
+        assert!((read_out(4) - 56421.0).abs() < 10.0, "meoh {}", read_out(4));
         assert_eq!(wasm_dispatch(3, 8), -3);
+    }
+    fn read_out_json() -> String {
+        let len = wasm_out_buf_len();
+        let base = wasm_out_buf_ptr();
+        let bytes = unsafe { core::slice::from_raw_parts(base, len) };
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+    #[test]
+    fn dispatch_explorer_cmd10_full_payload() {
+        let _guard = crate::solver_test_guard();
+        write_in(&[38000.0, 0.703, 22000.0, 12000.0, 7150.0, 255.0, 0.036, 1.55,
+            0.0, f64::NAN, f64::NAN, f64::NAN, 1.0]);
+        assert_eq!(wasm_dispatch(10, 13 * 8), 0);
+        let txt = read_out_json();
+        for needle in ["\"ok\":true", "\"refined_meoh_kg_h\":57167.9",
+            "\"ebitda_musd_yr\":80.51", "\"c_gr_musd\":247.1",
+            "\"S_runaway\"", "\"S_psv\"", "\"equipment_items\"", "\"46\":{"] {
+            assert!(txt.contains(needle), "cmd10 payload missing {needle}");
+        }
+        assert_eq!(wasm_dispatch(10, 8), -3);
+    }
+    #[test]
+    fn dispatch_explorer_cmd11_arbitrary_sweep() {
+        let _guard = crate::solver_test_guard();
+        write_in(&[5.0, 5.0, 5.0, 7.0,
+            38000.0, 0.703, 22000.0, 12000.0, 7150.0, 255.0, 0.036, 1.55,
+            0.0, f64::NAN, f64::NAN, f64::NAN, 230.0, 290.0, 0.95, 3.50]);
+        assert_eq!(wasm_dispatch(11, 20 * 8), 0);
+        let txt = read_out_json();
+        assert!(txt.contains("\"converged_count\":25"), "cmd11 sweep head: {}", &txt[..200.min(txt.len())]);
+        assert!(txt.contains("\"param_x\":\"t_syn_c\""));
+        assert_eq!(wasm_dispatch(11, 8), -3);
+    }
+    #[test]
+    fn dispatch_balance_cmd12() {
+        let _guard = crate::solver_test_guard();
+        write_in(&[90000.0, 16000.0, 350000.0, 2000.0, 7000.0]);
+        assert_eq!(wasm_dispatch(12, 5 * 8), 0);
+        assert!(read_out_json().contains("\"refined_methanol_kg_h\":65000"));
+        write_in(&[-1.0, 16000.0, 350000.0, 2000.0, 7000.0]);
+        assert_eq!(wasm_dispatch(12, 5 * 8), 0);
+        assert!(read_out_json().contains("must be positive"));
     }
     fn write_in(vals: &[f64]) {
         let base = wasm_in_buf_ptr();
@@ -419,6 +556,7 @@ mod tests {
     }
     #[test]
     fn dispatch_srk_wired() {
+        let _guard = crate::solver_test_guard();
         // n=1 methane-like pure, T=300 K, P=1 atm, vapour
         write_in(&[1.0, 190.6, 4.599e6, 0.011, 1.0, 300.0, 101325.0, 1.0]);
         assert_eq!(wasm_dispatch(8, 8 * 8), 0);
@@ -429,6 +567,7 @@ mod tests {
     }
     #[test]
     fn dispatch_block_thomas_wired() {
+        let _guard = crate::solver_test_guard();
         // n=2, m=1: A=[0,-1], B=[2,2], C=[-1,0], D=[1,1] -> x=[0.75,0.875]? solve: 2x0-x1=1; -x0+2x1=1 => x0=1, x1=1
         write_in(&[2.0, 1.0, 0.0, -1.0, 2.0, 2.0, -1.0, 0.0, 1.0, 1.0]);
         assert_eq!(wasm_dispatch(9, 10 * 8), 0);

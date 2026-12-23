@@ -2,8 +2,9 @@
 for the Methanol Synthesis and Purification Plant (combined-reforming plant).
 
 Pure Python standard-library implementation designed to run identically in
-CPython (build time and unit tests) and Pyodide WebAssembly (in-browser
-Web Worker). Preserves strict zero-JavaScript-calculation discipline.
+CPython (build time and unit tests); the live in-browser worker runs
+the exact Rust WebAssembly port in rust-wasm/src/explorer.rs, checked
+field by field against this reference by rust-wasm/parity_check.py.
 
 Calibration anchors:
   - the process flow diagram design basis (38,000 kg/h NG, 30,000 kg/h steam, 22,000 kg/h O2,
@@ -527,7 +528,7 @@ def solve_t402_nrtl_column(z_meoh, F_kmol_h, D_kmol_h, R, P_top_kpa=145.0,
     Solves distillate purity x_D and bottoms purity x_B for fixed (F, z_F, D, R,
     n_stages, feed_stage, P_top_kpa) by bounded bisection on x_D (using overall
     mass balance x_B = (F*z_F - D*x_D)/B) with exact NRTL VLE at each stage.
-    Runs in <4 ms in Pyodide and reproduces the rectifying tangent pinch near
+    Runs in a few milliseconds and reproduces the rectifying tangent pinch near
     99.90 wt% Grade AA as well as reference simulator sim_c_nrtl.ccsim at 500 kPa, R=7.5.
     """
     B_kmol_h = F_kmol_h - D_kmol_h
@@ -1671,7 +1672,7 @@ def export_streams_excel_xml(result, stream_ids=None, base_result=None):
     """Generate Excel 2003 XML (SpreadsheetML .xls) with 3 sheets: Streams, KPIs, Safety.
 
     Opens natively in Microsoft Excel, LibreOffice Calc, and Apple Numbers with
-    zero external Python dependencies (pure stdlib for Pyodide compatibility).
+    zero external Python dependencies (pure stdlib).
     """
     def _esc(val):
         s = str(val)

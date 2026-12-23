@@ -888,9 +888,7 @@ body.explorer-active #bootbar{display:block}
 <div id="story-bubble" role="dialog" aria-label="Guided engineering story"></div>
 
 <script id="prestart-data" type="application/json">@@PRESTART_JSON@@</script>
-<script id="model-b64" type="application/json">@@MODEL_B64@@</script>
-<script id="eq-econ-b64" type="application/json">@@EQ_ECON_B64@@</script>
-<script id="explorer-b64" type="application/json">@@EXPLORER_B64@@</script>
+<script id="wasm-b64" type="application/json">@@WASM_B64@@</script>
 <script id="explorer-prestart" type="application/json">@@EXPLORER_PRESTART_JSON@@</script>
 <script id="term-notes-data" type="application/json">@@TERM_NOTES_JSON@@</script>
 @@PLOTLY_JS@@
@@ -1073,7 +1071,7 @@ var expState = {
   webglOrder: [],
   focusTileIdx: null,
   isDragging: false,
-  pyReady: false,
+  wasmReady: false,
   reqId: 0,
   pinnedStream: null,
   selectedUnit: null,
@@ -1819,8 +1817,8 @@ document.getElementById("btn-toggle-res").addEventListener("click", function(){
   this.textContent = (expState.sweepRes === 11) ? "15×15" : "11×11";
 });
 document.getElementById("btn-run-matrix-sweeps").addEventListener("click", function(){
-  if(!worker || !expState.pyReady){
-    showToast("Python runtime still loading...");
+  if(!worker || !expState.wasmReady){
+    showToast("Calculation engine still loading...");
     return;
   }
   var nRows = expState.gridMode === "1x2" ? 1 : (expState.gridMode === "2x2" ? 2 : 3);
@@ -1920,7 +1918,7 @@ document.querySelectorAll("#focus-cam-bar button[data-cam]").forEach(function(b)
   });
 });
 document.getElementById("btn-focus-resweep").addEventListener("click", function(){
-  if(!worker || !expState.pyReady){ showToast("Python runtime still loading..."); return; }
+  if(!worker || !expState.wasmReady){ showToast("Calculation engine still loading..."); return; }
   var px = document.getElementById("focus-px").value;
   var py = document.getElementById("focus-py").value;
   if(px === py){ showToast("Choose two distinct X and Y parameters."); return; }
@@ -2315,8 +2313,8 @@ function scheduleExplorerSolve(){
   solveTimer = setTimeout(requestExplorerSolve, 65);
 }
 function requestExplorerSolve(){
-  if(!worker || !expState.pyReady){
-    document.getElementById("exp-solve-badge").textContent = "Waiting for Python...";
+  if(!worker || !expState.wasmReady){
+    document.getElementById("exp-solve-badge").textContent = "Waiting for calculation engine...";
     return;
   }
   expState.reqId += 1;
@@ -2371,12 +2369,12 @@ document.getElementById("btn-pin-snap").addEventListener("click", function(){
   expState.compareResult = expState.currentResult; expState.compareLabel = "Pinned"; renderWhatIfTable();
 });
 document.getElementById("btn-exp-csv").addEventListener("click", function(){
-  if(worker && expState.pyReady){
+  if(worker && expState.wasmReady){
     worker.postMessage({type:"exp_export", fmt:"csv", payload: JSON.stringify({result: expState.currentResult, stream_ids: expState.selectedStreams, base_result: expState.compareResult})});
   }
 });
 document.getElementById("btn-exp-xls").addEventListener("click", function(){
-  if(worker && expState.pyReady){
+  if(worker && expState.wasmReady){
     worker.postMessage({type:"exp_export", fmt:"xls", payload: JSON.stringify({result: expState.currentResult, stream_ids: expState.selectedStreams, base_result: expState.compareResult})});
   }
 });
@@ -3268,84 +3266,198 @@ window.addEventListener("load", function(){ setTimeout(function(){ renderMatrix(
 </script>
 
 <script type="text/worker" id="worker-src">
-importScripts("https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js");
-var initPromise = new Promise(function(res){ self.addEventListener("message", function h(e){ if(e.data.type === "init"){ self.removeEventListener("message", h); res(e.data); } }); });
+/* Rust WebAssembly worker: cmd10 full explorer payload, cmd11 arbitrary
+   2D sweep, cmd12 legacy balance, cmd13 1D sweep. All calculation runs
+   in the Rust kernel (methanol_wasm_kernel); this script only marshals
+   f64 inputs, parses the JSON payload, and formats CSV/XLS exports. */
+var DOF_KEYS = ["ng_kg_h", "sc_ratio", "o2_kg_h", "co2_kg_h",
+  "p_syn_kpa", "t_syn_c", "purge_frac", "reflux_ratio"];
+var BASE_INPUTS = [38000.0, 0.703, 22000.0, 12000.0, 7150.0, 255.0, 0.036, 1.55];
+var wasmExports = null;
+var initPromise = new Promise(function(res){
+  self.addEventListener("message", function h(e){
+    if(e.data && e.data.type === "init"){
+      self.removeEventListener("message", h);
+      res(e.data);
+    }
+  });
+});
 var ready = (async function(){
-  self.pyodide = await loadPyodide();
   var initData = await initPromise;
-  self.pyodide.FS.writeFile("balance.py", atob(initData.b64));
-  self.pyodide.FS.writeFile("equipment_economics.py", atob(initData.eq_b64));
-  self.pyodide.FS.writeFile("explorer_model.py", atob(initData.exp_b64));
-  var lines = [
-    "import balance, explorer_model, json",
-    "def run(fresh, purge, recycle, le, aq):",
-    "    try:",
-    "        r = balance.run_model(float(fresh), float(purge), float(recycle), float(le), float(aq))",
-    "        return json.dumps({'ok': True, 'result': r})",
-    "    except ValueError as e:",
-    "        return json.dumps({'ok': False, 'error': str(e)})",
-    "    except Exception as e:",
-    "        import traceback",
-    "        return json.dumps({'ok': False, 'error': 'The model could not be run with the supplied inputs.', 'detail': traceback.format_exc()})",
-    "def exp_solve(payload_str):",
-    "    try:",
-    "        p = json.loads(payload_str)",
-    "        r = explorer_model.solve_plant(p.get('inputs'), mode=p.get('mode', 'forward'), specs=p.get('specs'))",
-    "        return json.dumps({'ok': True, 'result': r})",
-    "    except ValueError as e:",
-    "        return json.dumps({'ok': False, 'error': str(e)})",
-    "    except Exception as e:",
-    "        return json.dumps({'ok': False, 'error': 'Solver failed: ' + str(e)})",
-    "def exp_sweep_2d(payload_str):",
-    "    p = json.loads(payload_str)",
-    "    r = explorer_model.run_sweep_2d(p['inputs'], p['param_x'], p['x_min'], p['x_max'], p.get('nx', 11), p['param_y'], p['y_min'], p['y_max'], p.get('ny', 11), mode=p.get('mode', 'forward'), specs=p.get('specs'))",
-    "    return json.dumps({'ok': True, 'sweep': r})",
-    "def exp_export(payload_str, fmt):",
-    "    p = json.loads(payload_str)",
-    "    if fmt == 'xls':",
-    "        txt = explorer_model.export_streams_excel_xml(p['result'], p.get('stream_ids'), p.get('base_result'))",
-    "    else:",
-    "        txt = explorer_model.export_streams_csv(p['result'], p.get('stream_ids'), p.get('base_result'))",
-    "    return json.dumps({'ok': True, 'fmt': fmt, 'text': txt})"
-  ];
-  self.pyodide.runPython(lines.join(String.fromCharCode(10)));
+  var bin = atob(initData.wasm_b64);
+  var bytes = new Uint8Array(bin.length);
+  for(var i = 0; i < bin.length; i++){ bytes[i] = bin.charCodeAt(i); }
+  var instantiated = await WebAssembly.instantiate(bytes, {});
+  wasmExports = instantiated.instance.exports;
   self.postMessage({ready: true});
   return true;
 })();
+function callKernel(cmd, vals){
+  var mem = wasmExports.memory;
+  new Float64Array(mem.buffer, wasmExports.wasm_in_buf_ptr(), vals.length).set(vals);
+  var t0 = performance.now();
+  var rc = wasmExports.wasm_dispatch(cmd, vals.length * 8);
+  var ms = performance.now() - t0;
+  if(rc !== 0){ throw new Error("kernel cmd" + cmd + " returned " + rc); }
+  var len = wasmExports.wasm_out_buf_len();
+  var txt = new TextDecoder().decode(
+    new Uint8Array(mem.buffer, wasmExports.wasm_out_buf_ptr(), len));
+  return {obj: JSON.parse(txt), ms: ms};
+}
+function inputArray(inputs){
+  return DOF_KEYS.map(function(k, i){
+    var v = inputs ? Number(inputs[k]) : NaN;
+    return isFinite(v) ? v : BASE_INPUTS[i];
+  });
+}
+function specArray(specs){
+  specs = specs || {};
+  return ["t_atr_c", "sn_target", "purity_target"].map(function(k){
+    var v = specs[k];
+    return (v === null || v === undefined) ? NaN : Number(v);
+  });
+}
+function pyNum(v){
+  if(typeof v !== "number"){ return String(v); }
+  if(Number.isInteger(v)){ return v.toFixed(1); }
+  return String(v);
+}
+function csvCell(v){
+  var s = (typeof v === "number") ? pyNum(v) : String(v);
+  if(/[",\r\n]/.test(s)){ return '"' + s.replace(/"/g, '""') + '"'; }
+  return s;
+}
+function exportStreamsCsv(result, streamIds, baseResult){
+  var header = ["Stream", "Name", "Section", "Phase", "DOF Role",
+    "Flow (kg/h)", "Molar (kmol/h)", "T (C)", "P (kPa)"];
+  if(baseResult){
+    header = header.concat(["Base Flow (kg/h)", "Delta Flow (%)", "Base T (C)", "Delta T (C)"]);
+  }
+  var ids = (streamIds && streamIds.length)
+    ? streamIds.map(String)
+    : Object.keys(result.streams).sort(function(a, b){ return Number(a) - Number(b); });
+  var lines = [header.map(csvCell).join(",")];
+  ids.forEach(function(sid){
+    var st = result.streams[sid];
+    var row = [sid, st.name, st.section, st.phase, st.dof_role,
+      st.flow_kg_h, st.molar_kmol_h, st.T_c, st.P_kpa];
+    if(baseResult && baseResult.streams[sid]){
+      var bst = baseResult.streams[sid];
+      var dfPct = 100.0 * (st.flow_kg_h - bst.flow_kg_h) / Math.max(1e-6, bst.flow_kg_h);
+      row = row.concat([bst.flow_kg_h, Math.round(dfPct * 100) / 100,
+        bst.T_c, Math.round((st.T_c - bst.T_c) * 100) / 100]);
+    }
+    lines.push(row.map(csvCell).join(","));
+  });
+  return lines.join("\r\n") + "\r\n";
+}
+function xmlEsc(val){
+  return String(val).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function xmlCell(val){
+  if(typeof val === "boolean"){
+    return '<Cell><Data ss:Type="String">' + (val ? "YES" : "NO") + "</Data></Cell>";
+  }
+  if(typeof val === "number" && isFinite(val)){
+    return '<Cell><Data ss:Type="Number">' + pyNum(val) + "</Data></Cell>";
+  }
+  return '<Cell><Data ss:Type="String">' + xmlEsc(val) + "</Data></Cell>";
+}
+function xmlRow(vals, header){
+  return "<Row" + (header ? ' ss:StyleID="hdr"' : "") + ">"
+    + vals.map(xmlCell).join("") + "</Row>";
+}
+function exportStreamsExcelXml(result, streamIds, baseResult){
+  var ids = (streamIds && streamIds.length)
+    ? streamIds.map(String)
+    : Object.keys(result.streams).sort(function(a, b){ return Number(a) - Number(b); });
+  var sHeader = ["Stream", "Name", "Section", "Phase", "DOF Role",
+    "Flow (kg/h)", "Molar (kmol/h)", "T (C)", "P (kPa)"];
+  if(baseResult){
+    sHeader = sHeader.concat(["Base Flow (kg/h)", "Delta Flow (%)", "Base T (C)", "Delta T (C)"]);
+  }
+  var sRows = [xmlRow(sHeader, true)];
+  ids.forEach(function(sid){
+    var st = result.streams[sid];
+    var row = [Number(sid), st.name, st.section, st.phase, st.dof_role,
+      st.flow_kg_h, st.molar_kmol_h, st.T_c, st.P_kpa];
+    if(baseResult && baseResult.streams[sid]){
+      var bst = baseResult.streams[sid];
+      var dfPct = 100.0 * (st.flow_kg_h - bst.flow_kg_h) / Math.max(1e-6, bst.flow_kg_h);
+      row = row.concat([bst.flow_kg_h, Math.round(dfPct * 100) / 100,
+        bst.T_c, Math.round((st.T_c - bst.T_c) * 100) / 100]);
+    }
+    sRows.push(xmlRow(row, false));
+  });
+  var kRows = [xmlRow(["Metric", "Current", "Baseline", "Delta"], true)];
+  Object.keys(result.kpis).forEach(function(k){
+    var v = result.kpis[k];
+    var bv = baseResult ? baseResult.kpis[k] : "";
+    var dv = (typeof v === "number" && typeof bv === "number")
+      ? Math.round((v - bv) * 1000) / 1000 : "";
+    kRows.push(xmlRow([k, v, bv, dv], false));
+  });
+  var sfRows = [xmlRow(["Safety Index", "Unit", "Value", "Band", "Description"], true)];
+  Object.keys(result.safety.indices).forEach(function(sk){
+    var sv = result.safety.indices[sk];
+    sfRows.push(xmlRow([sk, sv.unit_op, sv.value, String(sv.band).toUpperCase(), sv.label], false));
+  });
+  return '<?xml version="1.0" encoding="UTF-8"?>'
+    + '<?mso-application progid="Excel.Sheet"?>'
+    + '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"'
+    + ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
+    + '<Styles><Style ss:ID="hdr"><Font ss:Bold="1"/></Style></Styles>'
+    + '<Worksheet ss:Name="Streams"><Table>' + sRows.join("") + "</Table></Worksheet>"
+    + '<Worksheet ss:Name="KPIs_Economics"><Table>' + kRows.join("") + "</Table></Worksheet>"
+    + '<Worksheet ss:Name="Safety_Indices"><Table>' + sfRows.join("") + "</Table></Worksheet>"
+    + "</Workbook>";
+}
 self.addEventListener("message", async function(e){
   var d = e.data || {};
   try{
     if(d.type === "run"){
       await ready;
-      self.pyodide.globals.set("fresh_in", d.fresh);
-      self.pyodide.globals.set("purge_in", d.purge);
-      self.pyodide.globals.set("recycle_in", d.recycle);
-      self.pyodide.globals.set("le_in", d.le);
-      self.pyodide.globals.set("aq_in", d.aq);
-      var out = self.pyodide.runPython("run(fresh_in, purge_in, recycle_in, le_in, aq_in)");
-      self.postMessage(JSON.parse(out));
+      var out = callKernel(12, [d.fresh, d.purge, d.recycle, d.le, d.aq]).obj;
+      self.postMessage(out);
     } else if(d.type === "exp_solve"){
       await ready;
-      self.pyodide.globals.set("exp_payload", d.payload);
-      var res = JSON.parse(self.pyodide.runPython("exp_solve(exp_payload)"));
+      var p = JSON.parse(d.payload);
+      var vals = inputArray(p.inputs)
+        .concat([p.mode === "design_spec" ? 1 : 0])
+        .concat(specArray(p.specs))
+        .concat([1]);
+      var solved = callKernel(10, vals);
+      var res = solved.obj;
+      if(res.ok && res.result){
+        res.result.elapsed_ms = Math.round(solved.ms * 100) / 100;
+      }
       res.kind = "exp_solve"; res.reqId = d.reqId;
       self.postMessage(res);
     } else if(d.type === "exp_sweep_2d"){
       await ready;
-      self.pyodide.globals.set("exp_payload", d.payload);
-      var r2 = JSON.parse(self.pyodide.runPython("exp_sweep_2d(exp_payload)"));
-      r2.kind = "exp_sweep_2d"; r2.rowIdx = d.rowIdx; r2.tileIdx = d.tileIdx;
-      self.postMessage(r2);
+      var q = JSON.parse(d.payload);
+      var sweepVals = [q.nx || 11, q.ny || 11,
+        DOF_KEYS.indexOf(q.param_x), DOF_KEYS.indexOf(q.param_y)]
+        .concat(inputArray(q.inputs))
+        .concat([q.mode === "design_spec" ? 1 : 0])
+        .concat(specArray(q.specs))
+        .concat([q.x_min, q.x_max, q.y_min, q.y_max]);
+      var swept = callKernel(11, sweepVals).obj;
+      swept.kind = "exp_sweep_2d"; swept.rowIdx = d.rowIdx; swept.tileIdx = d.tileIdx;
+      self.postMessage(swept);
     } else if(d.type === "exp_export"){
       await ready;
-      self.pyodide.globals.set("exp_payload", d.payload);
-      self.pyodide.globals.set("exp_fmt", d.fmt);
-      var rx = JSON.parse(self.pyodide.runPython("exp_export(exp_payload, exp_fmt)"));
-      rx.kind = "exp_export";
-      self.postMessage(rx);
+      var x = JSON.parse(d.payload);
+      var txt = (d.fmt === "xls")
+        ? exportStreamsExcelXml(x.result, x.stream_ids, x.base_result)
+        : exportStreamsCsv(x.result, x.stream_ids, x.base_result);
+      self.postMessage({ok: true, fmt: d.fmt, text: txt, kind: "exp_export"});
     }
   }catch(err){
-    self.postMessage({ok:false, kind:d.type, error:"The Python runtime could not complete the run.", detail:String(err)});
+    self.postMessage({ok: false, kind: d.type,
+      error: "The Rust WebAssembly solver could not complete the run.",
+      detail: String(err)});
   }
 });
 </script>
@@ -3355,7 +3467,7 @@ var bootBar = document.querySelector("#bootbar>div");
 var bootStatus = document.getElementById("bootstatus");
 function bootFail(msg){
   document.getElementById("bootbar").style.display = "none";
-  bootStatus.textContent = "Python runtime: offline (precomputed 3×3 studio & 6 presets remain active).";
+  bootStatus.textContent = "Calculation engine: offline (precomputed 3×3 studio & 6 presets remain active).";
   var el = document.getElementById("boot-error");
   el.style.display = "none";
 }
@@ -3365,19 +3477,17 @@ try{
   bootBar.style.width = "35%";
   var initMsg = {
     type:"init",
-    b64: JSON.parse(document.getElementById("model-b64").textContent),
-    eq_b64: JSON.parse(document.getElementById("eq-econ-b64").textContent),
-    exp_b64: JSON.parse(document.getElementById("explorer-b64").textContent)
+    wasm_b64: JSON.parse(document.getElementById("wasm-b64").textContent)
   };
-  var readyTimer = setTimeout(function(){ bootFail("The Python runtime did not become ready."); }, 120000);
+  var readyTimer = setTimeout(function(){ bootFail("The calculation engine did not become ready."); }, 30000);
   var initSent = false;
   worker.addEventListener("message", function(e){
     var m = e.data;
     if(m && m.ready){
       clearTimeout(readyTimer);
-      expState.pyReady = true;
+      expState.wasmReady = true;
       document.getElementById("bootbar").style.display = "none";
-      bootStatus.textContent = "Python runtime: ready (live Pyodide recalculation active).";
+      bootStatus.textContent = "Calculation engine: ready (live Rust WebAssembly recalculation active).";
       document.getElementById("btn-run").disabled = false;
       return;
     }
@@ -3416,7 +3526,7 @@ try{
     if(m && typeof m.ok === "boolean"){
       document.getElementById("runbar").style.display = "none";
       document.getElementById("btn-run").disabled = false;
-      if(m.ok){ renderResult(m.result, "Displayed results: live Python run."); document.getElementById("run-error").style.display = "none"; }
+      if(m.ok){ renderResult(m.result, "Displayed results: live Rust WebAssembly run."); document.getElementById("run-error").style.display = "none"; }
       else{
         if(m.detail){ console.error(m.detail); }
         var er = document.getElementById("run-error");
@@ -3425,12 +3535,12 @@ try{
       }
     }
   });
-  worker.addEventListener("error", function(){ bootFail("The Python runtime failed to load."); });
+  worker.addEventListener("error", function(){ bootFail("The calculation engine failed to load."); });
   var poll = setInterval(function(){
     if(!initSent){ worker.postMessage(initMsg); initSent = true; bootBar.style.width = "60%"; clearInterval(poll); }
   }, 300);
 }catch(err){
-  bootFail("The Python runtime failed to load.");
+  bootFail("The calculation engine failed to load.");
 }
 document.getElementById("btn-run").addEventListener("click", function(){
   if(!worker) return;

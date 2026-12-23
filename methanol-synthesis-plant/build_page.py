@@ -8,10 +8,11 @@ Pipeline: citation mechanical check on theory.md; KaTeX server-side
 rendering of every equation (one batched node call); markdown-it
 rendering of the text panels; walkthrough cells executed at build
 time through python/runner.py against the repository balance module;
-precomputed default run embedded as JSON; the balance module embedded
-base64 for the Pyodide worker; boot compile guard on the finished
-page (extract the worker Python lines, apply the template join, parse
-and execute against representative inputs).
+precomputed default run embedded as JSON; the Rust WebAssembly kernel
+(rust-wasm/, cargo release build for wasm32-unknown-unknown) embedded
+as base64 for the worker; kernel smoke guard on the finished page
+(embedded bytes identical to the built kernel, base solve and balance
+guard executed in Node, no Pyodide reference anywhere in the page).
 """
 import base64
 import html
@@ -335,6 +336,31 @@ def annotate_prose_html(panel_html):
     return "".join(out_parts)
 
 
+WASM_PATH = os.path.join(HERE, "rust-wasm", "target",
+                         "wasm32-unknown-unknown", "release",
+                         "methanol_wasm_kernel.wasm")
+
+
+def build_wasm_kernel():
+    """Cargo release build of the Rust kernel; fails loudly."""
+    import shutil
+    cargo = shutil.which("cargo") or os.path.expanduser("~/.cargo/bin/cargo")
+    if not os.path.exists(cargo):
+        raise SystemExit("cargo not found; cannot build the Rust WASM kernel")
+    proc = subprocess.run(
+        [cargo, "build", "--release", "--target", "wasm32-unknown-unknown"],
+        cwd=os.path.join(HERE, "rust-wasm"), capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise SystemExit("cargo WASM build failed:\n" + proc.stderr[-4000:])
+    if not os.path.exists(WASM_PATH):
+        raise SystemExit(f"cargo build produced no wasm at {WASM_PATH}")
+    with open(WASM_PATH, "rb") as f:
+        data = f.read()
+    if not data.startswith(b"\x00asm"):
+        raise SystemExit("built kernel is not a WebAssembly module")
+    return data
+
+
 def main():
     balance_src = open(os.path.join(HERE, "python", "balance.py"), encoding="utf-8").read()
     explorer_src = open(os.path.join(HERE, "python", "explorer_model.py"), encoding="utf-8").read()
@@ -586,9 +612,8 @@ def main():
     else:
         print("[build] WARNING: local .buildtools/plotly.min.js absent; using Plotly CDN for preview")
         plotly_js = '<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>'
-    model_b64 = json.dumps(base64.b64encode(balance_src.encode()).decode())
-    explorer_b64 = json.dumps(base64.b64encode(explorer_src.encode()).decode())
-    eq_econ_b64 = json.dumps(base64.b64encode(eq_econ_src.encode()).decode())
+    wasm_bytes = build_wasm_kernel()
+    wasm_b64 = json.dumps(base64.b64encode(wasm_bytes).decode())
     pfd_svg_interactive, unit_coords = instrument_pfd_svg(pfd_svg)
     sec_labels = {
         "A": "Section A: Syngas Generation",
@@ -656,9 +681,7 @@ def main():
         "@@CODE_TOC@@": code_toc,
         "@@LISTINGS_HTML@@": listings,
         "@@WALKTHROUGH_HTML@@": walkthrough_html,
-        "@@MODEL_B64@@": model_b64,
-        "@@EXPLORER_B64@@": explorer_b64,
-        "@@EQ_ECON_B64@@": eq_econ_b64,
+        "@@WASM_B64@@": wasm_b64,
         "@@EXPLORER_PRESTART_JSON@@": json.dumps(explorer_prestart),
         "@@TERM_NOTES_JSON@@": json.dumps(term_notes_payload, ensure_ascii=False),
         "@@PLOTLY_JS@@": plotly_js,
@@ -685,34 +708,46 @@ def main():
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(page)
     print(f"[build] page written: {OUT} ({len(page)} bytes)")
-    # ---- boot compile guard on the finished page ----
-    m = re.search(r'var lines = \[(.*?)\];', page, re.S)
-    if not m:
-        fail("boot guard: worker Python lines array not found in built page")
-    items = re.findall(r'"([^"]*)"', m.group(1))
-    if "\\" in "".join(items):
-        fail("boot guard: backslash found in embedded Python lines")
-    code = "\n".join(items)
-    try:
-        compile(code, "<worker-boot>", "exec")
-    except SyntaxError as e:
-        fail(f"boot guard: embedded Python does not parse: {e}")
-    ns = {}
-    sys.path.insert(0, os.path.join(HERE, "python"))
-    exec(compile(code, "<worker-boot>", "exec"), ns)
-    out_ok = json.loads(ns["run"](90000.0, 16000.0, 350000.0, 2000.0, 7000.0))
-    if not out_ok.get("ok"):
-        fail("boot guard: representative run failed")
-    out_bad = json.loads(ns["run"](-1.0, 16000.0, 350000.0, 2000.0, 7000.0))
-    if out_bad.get("ok") or "traceback" in out_bad.get("error", "").lower():
-        fail("boot guard: invalid input did not produce a plain-language error")
-    print("[build] boot compile guard PASS (parse + representative run + plain-language error path)")
-    # listing byte-identity: the embedded model base64 decodes to the file
-    if base64.b64decode(json.loads(model_b64)).decode() != balance_src:
-        fail("model base64 payload differs from balance.py")
-    if base64.b64decode(json.loads(explorer_b64)).decode() != explorer_src:
-        fail("explorer base64 payload differs from explorer_model.py")
-    print("[build] listing/payload byte-identity PASS")
+    # --- kernel smoke guard: the embedded bytes must be the built
+    # kernel, the page must carry no Pyodide runtime, and the kernel
+    # must solve the base case and reject a bad balance input in Node.
+    assert "pyodide" not in page.lower(), "page still references Pyodide"
+    m_wasm = re.search(r'<script id="wasm-b64"[^>]*>([^<]+)</script>', page)
+    assert m_wasm, "wasm-b64 payload missing from page"
+    embedded = base64.b64decode(json.loads(m_wasm.group(1)))
+    assert embedded == wasm_bytes, "embedded kernel differs from built kernel"
+    assert "wasm_dispatch" in page, "worker does not call the Rust kernel"
+    import shutil
+    node = shutil.which("node")
+    if not node:
+        raise SystemExit("node not found; cannot run the kernel smoke guard")
+    smoke = subprocess.run([node, "-e", """
+const fs = require("fs");
+(async () => {
+  const bytes = fs.readFileSync(process.argv[1]);
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const ex = instance.exports, mem = ex.memory;
+  function call(cmd, vals) {
+    new Float64Array(mem.buffer, ex.wasm_in_buf_ptr(), vals.length).set(vals);
+    const rc = ex.wasm_dispatch(cmd, vals.length * 8);
+    if (rc !== 0) throw new Error("cmd" + cmd + " rc=" + rc);
+    const len = ex.wasm_out_buf_len();
+    return JSON.parse(new TextDecoder().decode(
+      new Uint8Array(mem.buffer, ex.wasm_out_buf_ptr(), len)));
+  }
+  const solved = call(10, [38000, 0.703, 22000, 12000, 7150, 255, 0.036,
+    1.55, 0, NaN, NaN, NaN, 1]);
+  if (!solved.ok || Math.abs(solved.result.kpis.refined_meoh_kg_h - 57167.9) > 0.05)
+    throw new Error("base solve mismatch: " + JSON.stringify(solved).slice(0, 200));
+  const bad = call(12, [-1, 16000, 350000, 2000, 7000]);
+  if (bad.ok || !bad.error.includes("must be positive"))
+    throw new Error("balance guard mismatch");
+  console.log("kernel smoke OK");
+})();
+""", WASM_PATH], capture_output=True, text=True)
+    assert smoke.returncode == 0, "kernel smoke guard failed: " + smoke.stderr[-2000:]
+    print(f"kernel smoke guard OK: {len(wasm_bytes)} wasm bytes, base solve + balance guard")
+    print("[build] payload byte-identity PASS (embedded kernel == built kernel)")
 
 
 if __name__ == "__main__":

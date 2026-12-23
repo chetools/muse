@@ -1033,6 +1033,7 @@ mod tests {
     use super::*;
     #[test]
     fn ad_jacobian_matches_fd() {
+        let _guard = crate::solver_test_guard();
         // At the T-402 anchor state, AD column entries must match a central
         // FD reference to FD accuracy, and stencil-zero entries must be 0.
         let spec = t402_spec(6, 1.60); let comps = t402_comps(); let z = t402_feed();
@@ -1065,6 +1066,7 @@ mod tests {
     }
     #[test]
     fn cached_jacobian_matches_dual_columns() {
+        let _guard = crate::solver_test_guard();
         // Turn 19: the cache-assembled Jacobian must match the per-column
         // Dual assembly entry-for-entry, for both a total-condenser
         // (T-402) and a partial-condenser (T-401, non-local spec row) case.
@@ -1094,12 +1096,14 @@ mod tests {
     }
     #[test]
     fn t402_canonical_converges() {
+        let _guard = crate::solver_test_guard();
         let spec = t402_spec(30, 1.60); let res = solve_with_continuation(&spec, &t402_comps(), &t402_feed());
         println!("T402 canonical N=30 R=1.60 resid={:.3e} it={} xD={:.4}", res.resid, res.iters, res.x[0][0]);
         assert!(res.resid < 1e-8, "resid={}", res.resid);
     }
     #[test]
     fn t402_r22_large_n_converges() {
+        let _guard = crate::solver_test_guard();
         // Turn 34 pin: Turn 33 isolated all 101 cmd3 failures to
         // R402=2.2 with N402>=40 (N=50: 65/65, N=40: 36/53, N=30: 0/201),
         // resid402 plateau 3.6e-6..2.7e-5. Pin N=50 and N=40 at R=2.2.
@@ -1111,6 +1115,7 @@ mod tests {
     }
     #[test]
     fn t402_boundary_grid_converges() {
+        let _guard = crate::solver_test_guard();
         for &n in &[6usize, 15, 30, 60, 100] { for &r in &[0.30f64, 1.60, 5.00] {
             let spec = t402_spec(n, r); let res = solve_with_continuation(&spec, &t402_comps(), &t402_feed());
             println!("T402 N={} R={:.2} resid={:.3e}", n, r, res.resid);
@@ -1119,6 +1124,7 @@ mod tests {
     }
     #[test]
     fn t401_canonical_converges() {
+        let _guard = crate::solver_test_guard();
         let spec = t401_spec(12, 0.80); let res = solve_with_continuation(&spec, &t401_comps(), &t401_feed());
         println!("T401 canonical N=12 R=0.80 resid={:.3e} it={} T1={:.2} D={:.3} L1={:.3}", res.resid, res.iters, res.t_c[0], res.v[0], res.l[0]);
         assert!(res.resid < 1e-8, "resid={}", res.resid);
@@ -1127,6 +1133,7 @@ mod tests {
     }
     #[test]
     fn t401_boundary_grid_converges() {
+        let _guard = crate::solver_test_guard();
         for &n in &[4usize, 12, 25, 40] { for &r in &[0.05f64, 0.80, 5.00] {
             let spec = t401_spec(n, r); let res = solve_with_continuation(&spec, &t401_comps(), &t401_feed());
             println!("T401 N={} R={:.2} resid={:.3e} D={:.3}", n, r, res.resid, res.v[0]);
