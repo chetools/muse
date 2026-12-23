@@ -1,6 +1,6 @@
 # Methanol Synthesis & ChemCAD Vault - Living Project State
 
-Last updated: 2026-12-23 07:49 EST | Single-Writer SSoT: Git `STATE.md` (<800 words)
+Last updated: 2026-12-23 07:57 EST | Single-Writer SSoT: Git `STATE.md` (<800 words)
 
 ## Goal & Audience
 Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol-synthesis-plant/`) pairing an interactive PFD-104 flowsheet, fast verified balance and Plant Explorer calculations, and Rust-WASM MESH simulation against offline ChemCAD NXT reference runs (`ChemCAD-Property-Vault`, strictly personal/academic offline only).
@@ -13,7 +13,8 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 - **Repo Protocols:** `AGENTS.md` (single-directory ownership and explicit-path staging) and `CLAUDE.md`
 - **Drive Mirror (Gemini Web):** [Methanol Synthesis Program State](https://docs.google.com/document/d/1588MU0tPKzfcR4shPPrZxxqDNi6WM8Qs1gFad8Cqylk/edit) (folder: [Methanol Synthesis State](https://drive.google.com/drive/folders/1k4nGvleZ6pTW7fBXoAPZSYruCfF90Eol); split layout: Antigravity refreshes Part 1 from Git, Gemini Web writes Part 2)
 - **Writing Style Guide:** `methanol-synthesis-plant/WRITING_STYLE.md` (impersonal, active-subject, proof-first engineering prose for a skeptical ChemE professor; zero personal pronouns, zero em-dashes, strict anti-AI bans, KaTeX notation, grounded units/trade-offs)
-- **Content & Writing Outline:** `methanol-synthesis-plant/CONTENT_OUTLINE.md` (Child Doc: [Methanol Synthesis Content & Writing State](https://docs.google.com/document/d/18_1mnLWvISQaYhM7_19sVivWYpcLQ7gYhChCB_m9ebo/edit); educational-first restructure, mass-flow PFD outline, Plant Explorer prompts, section status, anti-rot rules, decisions log)
+- **Content & Writing Outline:** `methanol-synthesis-plant/CONTENT_OUTLINE.md` (Child Doc: [Methanol Synthesis Content & Writing State](https://docs.google.com/document/d/18_1mnLWvISQaYhM7_19sVivWYpcLQ7gYhChCB_m9ebo/edit); educational-first restructure, mass-flow PFD outline, Plant Explorer prompts, Dual-View PFD unit locators, section status, anti-rot rules, decisions log)
+- **Writing Orchestration & Decision Ledger:** `methanol-synthesis-plant/WRITING_LEDGER.md` (multi-audience craft rules, 2-Layer Routing Rule, 4-stage Writer -> 4 Blind Reviewers -> Revisor -> Gate pipeline, append-only `Do-Not-Reopen` decisions ledger `L-01`..`L-06`)
 
 ## Locked State
 1. **Stage 1-3 UC Showcase Merged (`270d99386e34`):** UC palette and Inter font (Viridis removed), PFD-first tab order (PFD, Plant Explorer, Supporting Theory & Calibration), 7 tabs present, 89 KaTeX formulas rendered strictly, 23 citations checked, zero em-dashes, and zero ChemCAD vendor strings in public HTML/theory.
@@ -35,6 +36,6 @@ Flagship UC Chemical Engineering educational web app (`chetools/muse`, `methanol
 - `git add -A` or `git add .` from the `chetools/muse` repo root (violates `AGENTS.md`).
 
 ## Next Action
-1. Execute Pass 1 from `methanol-synthesis-plant/CONTENT_OUTLINE.md`: header/chrome cleanup, 40- to 60-word constraint-first `PFD` landing intro (`template.html`), and hover/tap pop-up glossary (`python/term_notes.py` + `build_page.py` + `template.html`).
+1. Execute Pass 1 from `methanol-synthesis-plant/CONTENT_OUTLINE.md` using the protocol in `WRITING_LEDGER.md`: header/chrome cleanup, 40- to 60-word constraint-first `PFD` landing intro (`template.html`), hover/tap term glossary (`python/term_notes.py`), and Dual-View PFD unit tag locators (Local Zoom + Global Minimap from inline SVG).
 2. Continue section-scoped Passes 2 through 6 (`theory.md` overview/reactions, Section A, Sections B & C, `Plant Explorer` copy/study strip, cross-tab audit) until `lint_style.py --strict` is clean.
 3. Proceed to final UC UI/UX polish and demo video, then unblock BestTake Teacher Presentation P2/P4/P5.
