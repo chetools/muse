@@ -49,7 +49,17 @@ for _pn, _min in [("process", 12), ("theory", 3), ("economics", 4), ("safety", 9
     check(f"{_pn} panel sections carry fragment ids ({len(_heads)} found)", len(_heads) >= _min)
 check("all seven tab buttons present",
       all(f'id="tabbtn-{_tb}"' in page for _tb in
-          ["app", "process", "theory", "economics", "safety", "code", "references"]))
+          ["process", "app", "theory", "economics", "safety", "code", "references"]))
+_tab_labels = re.findall(r'id="tabbtn-[^"]+"[^>]*>([^<]+)</button>', page)
+check("tab order is PFD, Plant Explorer, Supporting Theory & Calibration first",
+      _tab_labels[:3] == ["PFD", "Plant Explorer", "Supporting Theory &amp; Calibration"])
+check("UC palette and Inter present, Viridis absent",
+      all(_tok in page for _tok in ["#FFFFFF", "#F8FAFC", "#000000", "#E00122", "Inter",
+                                     "ICE_TO_COBALT_NAVY", "CRIMSON_TO_WHITE_TO_EMERALD_TEAL"])
+      and "Viridis" not in page)
+check("no em-dashes in template.html or theory.md",
+      "\u2014" not in open(os.path.join(HERE, "template.html"), encoding="utf-8").read()
+      and "\u2014" not in open(os.path.join(HERE, "theory.md"), encoding="utf-8").read())
 check("no Compliance record text", "Compliance record" not in page)
 check("no unfilled placeholders", not re.findall(r"@@[A-Z0-9_]+@@", page))
 check("no prompt meta-commentary markers", "as requested" not in page.lower())
@@ -77,7 +87,7 @@ check("KaTeX output present (no raw dollar-math leftovers)",
 _theory_region = page.split('id="panel-theory"', 1)[1].split('id="panel-economics"', 1)[0]
 check("no literal dollar span holding a TeX command in the Theory panel",
       not re.findall(r"\$[^$\n]*\\[a-zA-Z]", _theory_region))
-_process_region = page.split('id="panel-process"', 1)[1].split('id="panel-theory"', 1)[0]
+_process_region = page.split('id="panel-process"', 1)[1].split('id="panel-app"', 1)[0]
 check("three sub-process flow diagrams embedded with Fig. P captions in the Process panel",
       _process_region.count("Sub-process flow diagram:") == 3
       and _process_region.count("<figcaption>Fig. P") == 3

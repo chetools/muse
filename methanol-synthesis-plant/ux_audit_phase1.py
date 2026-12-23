@@ -40,7 +40,7 @@ PROFILES = [
     ("iphone_chrome_reduced", 390, 664, 3),
 ]
 
-PANELS = ["app", "process", "theory", "economics", "safety", "code", "references"]
+PANELS = ["process", "app", "theory", "economics", "safety", "code", "references"]
 
 
 def run_step(label, argv):
@@ -90,9 +90,12 @@ async def run_playwright_audit(port):
                 )
                 pg = await ctx.new_page()
                 page_errors = []
+                console_errors = []
                 pg.on("pageerror", lambda err: page_errors.append(str(err)))
+                pg.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
 
                 await pg.goto(url, wait_until="domcontentloaded", timeout=30000)
+                await pg.wait_for_function("() => window.Plotly !== undefined", polling=100, timeout=30000)
                 await pg.wait_for_timeout(2500)
 
                 metrics = await pg.evaluate("""() => {
@@ -133,17 +136,29 @@ async def run_playwright_audit(port):
                     maxRatio: ratios.length ? Math.max(...ratios) : null,
                     mvpHeight: mvpRect ? Math.round(mvpRect.height) : null,
                     tabTexts,
+                    mainTabTexts: Array.from(document.querySelectorAll('nav.tabs button')).map(e => e.textContent.trim()),
                     presets,
                     hasBoundaryCoach: bcEl,
                   };
                 }""")
 
                 shot_path = os.path.join(SHOTS, f"phase1_{name}.png")
-                await pg.screenshot(path=shot_path, full_page=False)
+                for _attempt in range(2):
+                    try:
+                        await pg.screenshot(path=shot_path, full_page=False, animations="disabled", timeout=60000)
+                        break
+                    except Exception:
+                        if _attempt == 1:
+                            raise
+                        await pg.wait_for_timeout(1000)
 
                 prof_fails = []
                 if page_errors:
                     prof_fails.append(f"pageerrors: {page_errors[:3]}")
+                if console_errors:
+                    prof_fails.append(f"console errors: {console_errors[:3]}")
+                if metrics.get("mainTabTexts", [])[:3] != ["PFD", "Plant Explorer", "Supporting Theory & Calibration"]:
+                    prof_fails.append(f"unexpected main tab order: {metrics.get('mainTabTexts')}")
                 if metrics["title"] != "Methanol Synthesis":
                     prof_fails.append(f"unexpected title: {metrics['title']!r}")
                 if not metrics["hasViewportFitCover"]:
@@ -166,6 +181,8 @@ async def run_playwright_audit(port):
                 # On desktop, also test Docked Pan/Zoom PFD Picker + Cause-and-Effect overlay + 7-panel switch
                 extra = {}
                 if name == "desktop":
+                    await pg.click("#tabbtn-app")
+                    await pg.wait_for_timeout(400)
                     await pg.click("#btn-toggle-pfd-dock")
                     await pg.wait_for_timeout(400)
                     pfd_info = await pg.evaluate("""() => {
@@ -190,7 +207,7 @@ async def run_playwright_audit(port):
                     await pg.wait_for_timeout(300)
                     await pg.screenshot(
                         path=os.path.join(SHOTS, "phase1_desktop_pfd_picker.png"),
-                        full_page=False,
+                        full_page=False, animations="disabled", timeout=60000,
                     )
                     await pg.click("#btn-toggle-pfd-dock")
                     await pg.wait_for_timeout(200)
