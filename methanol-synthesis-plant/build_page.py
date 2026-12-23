@@ -27,6 +27,7 @@ import balance  # noqa: E402
 import runner  # noqa: E402
 import walkthrough  # noqa: E402
 import explorer_model  # noqa: E402
+import term_notes  # noqa: E402
 
 EXAMPLES_DIR = os.path.dirname(os.path.dirname(HERE))
 WORKSPACE_DIR = os.path.dirname(EXAMPLES_DIR)
@@ -248,7 +249,89 @@ def instrument_pfd_svg(pfd_svg):
     idx = pfd_svg.rfind("</svg>")
     if idx < 0:
         fail("PFD SVG missing closing </svg> tag")
-    return pfd_svg[:idx] + overlay + pfd_svg[idx:]
+    return pfd_svg[:idx] + overlay + pfd_svg[idx:], unit_coords
+
+
+_UNIT_TAG_RE = re.compile(
+    r"\b(" + "|".join(sorted((re.escape(t) for t, _ in EQUIPMENT), key=len, reverse=True)) + r")\b"
+)
+
+
+def _build_term_matcher():
+    pairs = []
+    for tid, item in term_notes.TERM_NOTES.items():
+        for alias in item.get("aliases", []):
+            pairs.append((alias, tid))
+    pairs.sort(key=lambda x: len(x[0]), reverse=True)
+    alias_to_id = {a.lower(): tid for a, tid in pairs}
+    pattern = re.compile(
+        r"(?<![A-Za-z0-9/])(" + "|".join(re.escape(a) for a, _ in pairs) + r")(?![A-Za-z0-9/])",
+        re.IGNORECASE,
+    )
+    return pattern, alias_to_id
+
+
+_TERM_RE, _ALIAS_TO_ID = _build_term_matcher()
+_SKIP_TAGS = {"svg", "h1", "h2", "h3", "a", "button", "code", "pre", "script", "style", "figcaption"}
+
+
+def annotate_prose_html(panel_html):
+    """Wrap equipment tags as Dual-View PFD locators and first-per-section glossary terms."""
+    parts = re.split(r"(<h2\b[^>]*>.*?</h2>)", panel_html, flags=re.S)
+    out_parts = []
+    token_re = re.compile(r"(<[^>]+>)")
+    for part in parts:
+        if not part or part.startswith("<h2"):
+            out_parts.append(part)
+            continue
+        seen_terms = set()
+        skip_stack = []
+        katex_depth = 0
+        tokens = token_re.split(part)
+        rebuilt = []
+        for tok in tokens:
+            if not tok:
+                continue
+            if tok.startswith("<"):
+                low = tok.lower()
+                m_close = re.match(r"</\s*([a-z0-9]+)", low)
+                m_open = re.match(r"<\s*([a-z0-9]+)", low)
+                if m_close:
+                    tname = m_close.group(1)
+                    if tname == "span" and katex_depth > 0:
+                        katex_depth -= 1
+                    elif skip_stack and skip_stack[-1] == tname:
+                        skip_stack.pop()
+                elif m_open and not tok.endswith("/>"):
+                    tname = m_open.group(1)
+                    if tname == "span" and (katex_depth > 0 or "katex" in low):
+                        katex_depth += 1
+                    elif tname in _SKIP_TAGS:
+                        skip_stack.append(tname)
+                rebuilt.append(tok)
+                continue
+            if skip_stack or katex_depth > 0:
+                rebuilt.append(tok)
+                continue
+            # Split text by equipment tags first so term matches never touch unit chips.
+            segs = _UNIT_TAG_RE.split(tok)
+            for idx_s, seg in enumerate(segs):
+                if not seg:
+                    continue
+                if idx_s % 2 == 1:
+                    rebuilt.append(
+                        f'<button type="button" class="unit-tip" data-unit="{seg}">{seg}</button>'
+                    )
+                else:
+                    def _term_repl(m):
+                        key = _ALIAS_TO_ID.get(m.group(1).lower())
+                        if not key or key in seen_terms:
+                            return m.group(0)
+                        seen_terms.add(key)
+                        return f'<button type="button" class="term-tip" data-term="{key}">{m.group(0)}</button>'
+                    rebuilt.append(_TERM_RE.sub(_term_repl, seg))
+        out_parts.append("".join(rebuilt))
+    return "".join(out_parts)
 
 
 def main():
@@ -360,6 +443,11 @@ def main():
         process_html = process_html[:pos] + fig + process_html[pos:]
     panels["process"] = process_html
     print(f"[build] sub-process flow diagrams embedded: {fig_no}")
+    for _pn_ann in ("process", "theory", "economics", "safety"):
+        panels[_pn_ann] = annotate_prose_html(panels[_pn_ann])
+    _term_cnt = sum(panels[p].count('class="term-tip"') for p in ("process", "theory", "economics", "safety"))
+    _unit_cnt = sum(panels[p].count('class="unit-tip"') for p in ("process", "theory", "economics", "safety"))
+    print(f"[build] inline affordances injected: {_term_cnt} term pop-ups, {_unit_cnt} unit locators")
     # ---- walkthrough execution (build time, repository module) ----
     cells = [dict(title="_setup", md="", code="import balance")] + walkthrough.CELLS
     results = runner.run_cells(cells)
@@ -456,7 +544,8 @@ def main():
     rows = ""
     for tag, name in EQUIPMENT:
         sid, stitle = SECTION_FOR[tag]
-        rows += (f'<tr><td>{tag}</td><td>{name}</td>'
+        rows += (f'<tr><td><button type="button" class="unit-tip" data-unit="{tag}">{tag}</button></td>'
+                 f'<td>{name}</td>'
                  f'<td><a href="#{sid}">{stitle}</a></td></tr>')
     equip_index = ("<table class=\"equip-table\"><tr><th>Designation</th><th>Service</th>"
                    f"<th>Section</th></tr>{rows}</table>")
@@ -497,7 +586,25 @@ def main():
         plotly_js = '<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>'
     model_b64 = json.dumps(base64.b64encode(balance_src.encode()).decode())
     explorer_b64 = json.dumps(base64.b64encode(explorer_src.encode()).decode())
-    pfd_svg_interactive = instrument_pfd_svg(pfd_svg)
+    pfd_svg_interactive, unit_coords = instrument_pfd_svg(pfd_svg)
+    sec_labels = {
+        "A": "Section A: Syngas Generation",
+        "B": "Section B: Compression & Synthesis Loop",
+        "C": "Section C: Two-Column Purification",
+    }
+    enriched_units = {}
+    for tag, uinfo in term_notes.UNIT_LOCATORS.items():
+        ux, uy = unit_coords.get(tag, (1280.0, 440.0))
+        enriched_units[tag] = {
+            **uinfo,
+            "section_label": sec_labels.get(uinfo["section"], uinfo["section"]),
+            "x": round(ux, 1),
+            "y": round(uy, 1),
+        }
+    term_notes_payload = {
+        "terms": term_notes.TERM_NOTES,
+        "units": enriched_units,
+    }
     # Precompute explorer baseline, all 6 presets, and default 1D/2D sensitivity sweeps at build time
     exp_base = explorer_model.solve_plant(explorer_model.BASE_INPUTS)
     exp_presets = []
@@ -549,6 +656,7 @@ def main():
         "@@MODEL_B64@@": model_b64,
         "@@EXPLORER_B64@@": explorer_b64,
         "@@EXPLORER_PRESTART_JSON@@": json.dumps(explorer_prestart),
+        "@@TERM_NOTES_JSON@@": json.dumps(term_notes_payload, ensure_ascii=False),
         "@@PLOTLY_JS@@": plotly_js,
         "@@MOLAB_LINK@@": MOLAB_LINK,
         "@@WASM_LINK@@": WASM_LINK,

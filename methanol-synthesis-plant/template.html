@@ -378,16 +378,39 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
 .chip.selected{background:var(--accent);color:#fff;border-color:var(--accent)}
 .table-wrap{overflow-x:auto;border:1px solid var(--rule);border-radius:var(--radius)}
 .table-wrap table{margin:0;width:100%;font-size:.82rem}
+/* Quiet boot status on landing chrome; shown inside Plant Explorer or on error */
+#bootstatus,#bootbar{display:none}
+body.explorer-active #bootstatus{display:block;font-size:.76rem;color:var(--ink2)}
+body.explorer-active #bootbar{display:block}
+/* Inline curiosity-driven term pop-ups & Dual-View PFD unit tag locators */
+.term-tip{appearance:none;-webkit-appearance:none;background:none;border:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;display:inline;text-align:left;border-bottom:1.5px dotted #94A3B8;border-radius:0;transition:border-color .15s,color .15s}
+.term-tip:hover,.term-tip:focus-visible{border-bottom-color:var(--accent);color:#000;outline:none}
+.unit-tip{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;font-family:Consolas,"DejaVu Sans Mono",monospace;font-size:.84em;font-weight:600;line-height:1.25;padding:0 5px;margin:0 1px;border-radius:4px;border:1px solid #CBD5E1;background:#F8FAFC;color:#0F172A;cursor:pointer;vertical-align:baseline;transition:border-color .15s,background .15s,color .15s}
+.unit-tip:hover,.unit-tip:focus-visible{border-color:var(--accent);background:#FDECEF;color:var(--accent);outline:none}
+#inline-popover{position:fixed;z-index:1200;display:none;width:min(368px,calc(100vw - 20px));max-width:calc(100vw - 20px);background:#fff;border:1px solid #CBD5E1;border-radius:10px;box-shadow:0 14px 34px rgba(15,23,42,.18);padding:12px 14px;font-family:Inter,Arial,Helvetica,sans-serif;font-size:.82rem;line-height:1.45;color:var(--ink);box-sizing:border-box}
+#inline-popover.open{display:block}
+.ipop-hdr{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px}
+.ipop-title{font-weight:700;font-size:.88rem;color:#000}
+.ipop-sub{font-size:.72rem;color:var(--ink2);margin-top:1px}
+.ipop-close{background:none;border:none;color:var(--ink2);font-size:1.1rem;line-height:1;cursor:pointer;padding:0 2px}
+.ipop-close:hover{color:#000}
+.ipop-body{margin:0;color:var(--ink)}
+.unit-pop-zoom{width:100%;aspect-ratio:16/9;border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:#fff;margin-bottom:6px}
+.unit-pop-zoom svg,.unit-pop-mini svg{width:100%;height:100%;display:block}
+.unit-pop-mini{width:100%;aspect-ratio:2560/920;border:1px solid var(--rule);border-radius:5px;overflow:hidden;background:#F8FAFC;margin-bottom:7px}
+.unit-pop-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px}
+.pfd-unit-pulse{animation:unitPulse 1.6s ease-out}
+@keyframes unitPulse{0%{stroke:#E00122;stroke-width:10;fill:rgba(224,1,34,.22)}100%{stroke:#E00122;stroke-width:3;fill:rgba(224,1,34,0)}}
 </style>
 @@KATEX_CSS@@
 </head>
 <body>
 <div class="hwrap"><header>
 <div class="hdr-row">
-  <h1>Methanol Synthesis</h1>
-  <div id="bootstatus">Python runtime: loading (precomputed 3&times;3 studio ready at 0 ms).</div>
+  <h1>Methanol Synthesis Plant</h1>
+  <div id="bootstatus">Loading calculation engine...</div>
 </div>
-<p class="subtitle">Interactive process flow diagram and coupled 46-stream WebAssembly studio for combined-reforming methanol synthesis and purification.</p>
+<p class="subtitle">Natural gas combined reforming, 7.2 MPa copper-catalyzed synthesis, and two-column distillation producing 65,000 kg/h of Grade AA methanol (&ge;99.85 wt%).</p>
 <div id="bootbar"><div></div></div>
 <p id="boot-error"></p>
 </header></div>
@@ -407,14 +430,14 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
      ======================================================================= -->
 <div class="panel active" id="panel-process">
 <h2 id="process-pfd">Process flow diagram</h2>
-<p>The diagram covers feed compression and combined reforming, heat recovery and condensate separation, carbon dioxide addition, synthesis gas compression and synthesis loop, and two-column purification, on the design basis of 38,000 kg/h of natural gas, 30,000 kg/h of steam, 22,000 kg/h of oxygen and 12,000 kg/h of carbon dioxide. Stream values on the drawing are sample design values; hovering or tapping any numbered stream diamond displays the live state from the coupled Python model.</p>
+<p>Methanol synthesis is exothermic and reduces gas moles: equilibrium favors high pressure and low temperature, while copper-catalyst kinetics require 220&ndash;270 &deg;C. Combined reforming (Section A), compression and synthesis (Section B), and two-column distillation (Section C) yield 65,000 kg/h Grade AA methanol. Hover or tap stream diamonds (1&ndash;46; red rings mark adjustable inputs) or equipment tags, or open Plant Explorer.</p>
 <div class="pfd-banner">
-  <div><strong>Interactive diagram:</strong> Hover (desktop) or tap (iPad/iPhone) any numbered stream diamond (1&ndash;46) to inspect live flow, T, P, composition, and DOF role. Red-ringed diamonds are adjustable parameters.</div>
+  <div><strong>Interactive diagram:</strong> Hover or tap any numbered stream diamond (1&ndash;46) to compare design-basis values with calculated flow, temperature, pressure, and composition. Red-ringed diamonds mark adjustable operating inputs; equipment tags open local unit views.</div>
   <button class="btn-primary btn-sm" id="btn-open-explorer">Open Plant Explorer &rarr;</button>
 </div>
 <figure>
 <div class="diagram diagram-main" id="pfd-main-container">@@PFD_SVG@@</div>
-<figcaption>Fig. 1 | Process flow diagram of the combined-reforming plant. Read the sheet from left to right: trace the gas from the natural gas feed through Section A (reforming), Section B (compression and the synthesis loop) and Section C (purification) to the refined methanol product, and locate each item of the equipment index on the sheet before reading the subunit sections below, which follow the same order.</figcaption>
+<figcaption>Fig. 1 | Combined-reforming methanol plant flowsheet (65,000 kg/h Grade AA methanol). Flow progresses left to right through Section A (natural gas compression and combined reforming), Section B (syngas compression, methanol synthesis (R-403), vapor-liquid separation (V-402), and recycle compression (C-404)), and Section C (two-column distillation). Numbered diamonds (1&ndash;46) show stream states; red rings mark adjustable operating inputs.</figcaption>
 </figure>
 <h2 id="process-equipment-index">Equipment index</h2>
 @@EQUIPMENT_INDEX@@
@@ -726,18 +749,20 @@ footer{border-top:1px solid var(--rule);padding:10px 0 18px;color:var(--ink2);fo
 </div>
 
 <footer>
-<p>Methanol Synthesis standalone page. Process calculations run in Python (Pyodide WebAssembly); no JavaScript physics approximations are used. Sources are cited in the References panel.</p>
+<p>Closed material and energy balance model for a 65,000 kg/h methanol plant; References lists primary literature and thermodynamic property sources.</p>
 </footer>
 </div>
 
 <!-- Floating Stream Popover / Mobile Drawer -->
 <div id="stream-popover" role="dialog" aria-label="Stream properties"></div>
+<div id="inline-popover" role="dialog" aria-label="Term or equipment detail"></div>
 <div id="studio-toast" role="status" aria-live="polite"></div>
 
 <script id="prestart-data" type="application/json">@@PRESTART_JSON@@</script>
 <script id="model-b64" type="application/json">@@MODEL_B64@@</script>
 <script id="explorer-b64" type="application/json">@@EXPLORER_B64@@</script>
 <script id="explorer-prestart" type="application/json">@@EXPLORER_PRESTART_JSON@@</script>
+<script id="term-notes-data" type="application/json">@@TERM_NOTES_JSON@@</script>
 @@PLOTLY_JS@@
 <script>
 /* =========================================================================
@@ -2386,6 +2411,191 @@ document.getElementById("btn-run").addEventListener("click", function(){
   document.getElementById("btn-run").disabled = true;
   worker.postMessage({type:"run", fresh: parseFloat(document.getElementById("in-fresh").value), purge: parseFloat(document.getElementById("in-purge").value), recycle: parseFloat(document.getElementById("in-recycle").value), le: parseFloat(document.getElementById("in-le").value), aq: parseFloat(document.getElementById("in-aq").value)});
 });
+
+/* =========================================================================
+   Inline Term Pop-Ups & Dual-View PFD Unit Tag Locators
+   ========================================================================= */
+(function initInlinePopovers(){
+  var dataEl = document.getElementById("term-notes-data");
+  var pop = document.getElementById("inline-popover");
+  if(!dataEl || !pop) return;
+  var DATA = JSON.parse(dataEl.textContent);
+  var TERMS = DATA.terms || {};
+  var UNITS = DATA.units || {};
+  var activeBtn = null;
+  var openedVia = null;
+  var hideTimer = null;
+  var baseSvgCache = null;
+
+  function syncExplorerBodyClass(){
+    var appPanel = document.getElementById("panel-app");
+    if(appPanel && appPanel.classList.contains("active")){
+      document.body.classList.add("explorer-active");
+    } else {
+      document.body.classList.remove("explorer-active");
+    }
+  }
+  document.querySelectorAll("nav.tabs button").forEach(function(b){
+    b.addEventListener("click", function(){ setTimeout(syncExplorerBodyClass, 0); });
+  });
+  syncExplorerBodyClass();
+
+  function getCleanPfdSvg(){
+    if(baseSvgCache) return baseSvgCache.cloneNode(true);
+    var src = document.querySelector("#pfd-main-container svg");
+    if(!src) return null;
+    var clone = src.cloneNode(true);
+    clone.removeAttribute("width");
+    clone.removeAttribute("height");
+    ["pfd-stream-overlays", "pfd-unit-overlays", "pfd-topology-arcs"].forEach(function(id){
+      var g = clone.querySelector("#" + id);
+      if(g) g.remove();
+    });
+    baseSvgCache = clone;
+    return clone.cloneNode(true);
+  }
+
+  function buildDualSvg(tag, u){
+    var svgZoom = getCleanPfdSvg();
+    var svgMini = getCleanPfdSvg();
+    if(!svgZoom || !svgMini) return "";
+    var ux = u.x || 1280, uy = u.y || 440;
+    var zw = 540, zh = 304;
+    var zx = Math.max(0, Math.min(2560 - zw, ux - zw / 2));
+    var zy = Math.max(40, Math.min(920 - zh, uy - zh / 2));
+    svgZoom.setAttribute("viewBox", zx.toFixed(1) + " " + zy.toFixed(1) + " " + zw + " " + zh);
+    var ns = "http://www.w3.org/2000/svg";
+    var hi = document.createElementNS(ns, "rect");
+    hi.setAttribute("x", (ux - 48).toFixed(1));
+    hi.setAttribute("y", (uy - 34).toFixed(1));
+    hi.setAttribute("width", "96");
+    hi.setAttribute("height", "56");
+    hi.setAttribute("rx", "10");
+    hi.setAttribute("fill", "rgba(224,1,34,0.14)");
+    hi.setAttribute("stroke", "#E00122");
+    hi.setAttribute("stroke-width", "5");
+    svgZoom.appendChild(hi);
+
+    svgMini.setAttribute("viewBox", "0 60 2560 860");
+    var box = document.createElementNS(ns, "rect");
+    box.setAttribute("x", zx.toFixed(1));
+    box.setAttribute("y", zy.toFixed(1));
+    box.setAttribute("width", String(zw));
+    box.setAttribute("height", String(zh));
+    box.setAttribute("rx", "14");
+    box.setAttribute("fill", "rgba(224,1,34,0.16)");
+    box.setAttribute("stroke", "#E00122");
+    box.setAttribute("stroke-width", "16");
+    svgMini.appendChild(box);
+
+    var wrap = document.createElement("div");
+    var d1 = document.createElement("div"); d1.className = "unit-pop-zoom"; d1.appendChild(svgZoom);
+    var d2 = document.createElement("div"); d2.className = "unit-pop-mini"; d2.appendChild(svgMini);
+    wrap.appendChild(d1); wrap.appendChild(d2);
+    return wrap.innerHTML;
+  }
+
+  function positionPopover(btn){
+    pop.style.left = "10px";
+    pop.style.top = "10px";
+    pop.classList.add("open");
+    var r = btn.getBoundingClientRect();
+    var pw = pop.offsetWidth || 340;
+    var ph = pop.offsetHeight || 180;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var left = Math.max(10, Math.min(vw - pw - 10, r.left + r.width / 2 - pw / 2));
+    var top = r.bottom + 8;
+    if(top + ph > vh - 10){ top = r.top - ph - 8; }
+    if(top < 10){ top = Math.max(10, Math.min(vh - ph - 10, 10)); }
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
+  function closePopover(){
+    pop.classList.remove("open");
+    activeBtn = null;
+    openedVia = null;
+  }
+
+  function jumpToUnitOnPfd(tag){
+    closePopover();
+    var pfdTab = document.getElementById("tabbtn-process");
+    if(pfdTab) pfdTab.click();
+    var pfdSec = document.getElementById("process-pfd");
+    if(pfdSec) pfdSec.scrollIntoView({behavior:"smooth", block:"start"});
+    var ring = document.querySelector('#pfd-main-container .pfd-unit-hit[data-unit="' + tag + '"] .pfd-unit-ring');
+    if(ring){
+      ring.classList.remove("pfd-unit-pulse");
+      void ring.offsetWidth;
+      ring.classList.add("pfd-unit-pulse");
+    }
+  }
+
+  function openForButton(btn, source){
+    clearTimeout(hideTimer);
+    activeBtn = btn;
+    openedVia = source || "click";
+    var termId = btn.getAttribute("data-term");
+    var unitTag = btn.getAttribute("data-unit");
+    if(termId && TERMS[termId]){
+      var t = TERMS[termId];
+      pop.innerHTML =
+        '<div class="ipop-hdr"><div><div class="ipop-title">' + escHtml(t.term) + '</div>' +
+        '<div class="ipop-sub">Glossary note</div></div>' +
+        '<button type="button" class="ipop-close" aria-label="Close">&times;</button></div>' +
+        '<p class="ipop-body">' + escHtml(t.note) + '</p>';
+    } else if(unitTag && UNITS[unitTag]){
+      var u = UNITS[unitTag];
+      pop.innerHTML =
+        '<div class="ipop-hdr"><div><div class="ipop-title">' + escHtml(unitTag + ": " + u.name) + '</div>' +
+        '<div class="ipop-sub">' + escHtml(u.section_label || ("Section " + u.section)) + '</div></div>' +
+        '<button type="button" class="ipop-close" aria-label="Close">&times;</button></div>' +
+        buildDualSvg(unitTag, u) +
+        '<p class="ipop-body">' + escHtml(u.summary) + '</p>' +
+        '<div class="unit-pop-foot"><span class="ipop-sub">Local zoom &amp; plant minimap</span>' +
+        '<button type="button" class="btn-secondary btn-sm" id="ipop-jump-pfd">Jump to PFD</button></div>';
+      var jb = document.getElementById("ipop-jump-pfd");
+      if(jb){ jb.addEventListener("click", function(){ jumpToUnitOnPfd(unitTag); }); }
+    } else {
+      return;
+    }
+    var cb = pop.querySelector(".ipop-close");
+    if(cb){ cb.addEventListener("click", closePopover); }
+    positionPopover(btn);
+  }
+
+  var isFinePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  document.addEventListener("click", function(ev){
+    var btn = ev.target.closest && ev.target.closest(".term-tip, .unit-tip");
+    if(btn){
+      ev.preventDefault();
+      ev.stopPropagation();
+      if(activeBtn === btn && pop.classList.contains("open") && openedVia === "click"){ closePopover(); }
+      else { openForButton(btn, "click"); }
+      return;
+    }
+    if(!pop.contains(ev.target)){ closePopover(); }
+  });
+  if(isFinePointer){
+    document.addEventListener("mouseover", function(ev){
+      var btn = ev.target.closest && ev.target.closest(".term-tip, .unit-tip");
+      if(btn && openedVia !== "click"){ openForButton(btn, "hover"); }
+    });
+    document.addEventListener("mouseout", function(ev){
+      var btn = ev.target.closest && ev.target.closest(".term-tip, .unit-tip");
+      if(btn && openedVia !== "click"){ hideTimer = setTimeout(closePopover, 260); }
+    });
+    pop.addEventListener("mouseenter", function(){ clearTimeout(hideTimer); });
+    pop.addEventListener("mouseleave", function(){ if(openedVia !== "click"){ hideTimer = setTimeout(closePopover, 200); } });
+  }
+  document.addEventListener("focusin", function(ev){
+    var btn = ev.target.closest && ev.target.closest(".term-tip, .unit-tip");
+    if(btn && openedVia !== "click"){ openForButton(btn, "focus"); }
+  });
+  document.addEventListener("keydown", function(ev){
+    if(ev.key === "Escape"){ closePopover(); }
+  });
+})();
 </script>
 </body>
 </html>
