@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "eo_physics"
+version = "0.1.0"
+
+[[package]]
 name = "methanol_wasm_kernel"
 version = "0.1.0"
+dependencies = [
+ "eo_physics",
+]

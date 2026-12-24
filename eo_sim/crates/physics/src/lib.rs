@@ -1,0 +1,480 @@
+//! Shared methanol physics, generic over a `Scalar` trait implemented for
+//! `f64` (values) and `Dual` (forward-mode automatic differentiation).
+//!
+//! Constants and correlations are copied without numerical change from the
+//! verified methanol kernel (`methanol-synthesis-plant/rust-wasm`, branch
+//! `feat/methanol-wasm-bridge` at 308e94f): species order and molar masses
+//! from `plant.rs`/`explorer.rs`, Antoine constants and flash split
+//! fractions from `plant.rs`, converter equilibrium (`ln K = A + B/T`,
+//! T in kelvin) and kinetic approach from `plant.rs`, SRK critical data
+//! from `plant.rs`, and the Dual arithmetic from `dual.rs`. The existing
+//! kernel takes its `Dual` and `Srk` types from this crate.
+//!
+//! Units: molar flow kmol/h, temperature K unless a name says `_c`
+//! (degrees Celsius), pressure kPa unless a name says `_pa` or `_bar`.
+
+use core::ops::{Add, Div, Mul, Neg, Sub};
+
+/// Number of components.
+pub const NC: usize = 8;
+/// Species names in plant order.
+pub const SPECIES: [&str; NC] = ["H2", "CO", "CO2", "CH4", "N2", "O2", "H2O", "CH3OH"];
+/// Molar mass of each species, kg/kmol.
+pub const MW: [f64; NC] = [2.01588, 28.0101, 44.0095, 16.0425, 28.0134, 31.9988, 18.01528, 32.04186];
+/// Critical temperature of each species, K.
+pub const TC_K: [f64; NC] = [33.2, 132.9, 304.2, 190.6, 126.2, 154.6, 647.1, 512.6];
+/// Critical pressure of each species, Pa.
+pub const PC_PA: [f64; NC] = [1.30e6, 3.50e6, 7.38e6, 4.60e6, 3.39e6, 5.04e6, 22.06e6, 8.09e6];
+/// Acentric factor of each species, dimensionless.
+pub const OMEGA: [f64; NC] = [-0.22, 0.048, 0.225, 0.011, 0.037, 0.022, 0.345, 0.565];
+/// Constant molar heat capacity of each species, J/(mol K). Phase 1
+/// sensible-enthalpy basis only; not part of the verified plant kernel.
+pub const CP_J_MOL_K: [f64; NC] = [28.8, 29.1, 37.1, 35.8, 29.0, 29.4, 33.6, 43.9];
+/// Gas constant, J/(mol K).
+pub const R_SI: f64 = 8.314462618;
+
+pub const H2: usize = 0;
+pub const CO: usize = 1;
+pub const CO2: usize = 2;
+pub const CH4: usize = 3;
+pub const N2: usize = 4;
+pub const O2: usize = 5;
+pub const H2O: usize = 6;
+pub const MEOH: usize = 7;
+
+/// Stoichiometric coefficients of CO + 2 H2 -> CH3OH, per species.
+pub const NU1: [f64; NC] = [-2.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+/// Stoichiometric coefficients of CO2 + 3 H2 -> CH3OH + H2O, per species.
+pub const NU2: [f64; NC] = [-3.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0, 1.0];
+
+/// A scalar that physics routines can evaluate at: a plain value (`f64`)
+/// or a value with one exact derivative seed (`Dual`).
+pub trait Scalar:
+    Copy
+    + Add<Output = Self>
+    + Sub<Output = Self>
+    + Mul<Output = Self>
+    + Div<Output = Self>
+    + Neg<Output = Self>
+{
+    /// Lift a constant into the scalar type.
+    fn c(v: f64) -> Self;
+    /// The plain value, dropping any derivative.
+    fn val(self) -> f64;
+    fn exp(self) -> Self;
+    fn ln(self) -> Self;
+    fn powi(self, n: i32) -> Self;
+    fn powf(self, p: f64) -> Self;
+    fn sqrt(self) -> Self {
+        self.powf(0.5)
+    }
+    fn abs(self) -> Self;
+    /// Clamp to `[lo, hi]`; outside the interval the derivative is zero.
+    fn clamp(self, lo: f64, hi: f64) -> Self;
+    /// The smaller of two scalars, by value.
+    fn min(self, o: Self) -> Self {
+        if self.val() <= o.val() { self } else { o }
+    }
+    /// The larger of two scalars, by value.
+    fn max(self, o: Self) -> Self {
+        if self.val() >= o.val() { self } else { o }
+    }
+}
+
+impl Scalar for f64 {
+    fn c(v: f64) -> Self {
+        v
+    }
+    fn val(self) -> f64 {
+        self
+    }
+    fn exp(self) -> Self {
+        f64::exp(self)
+    }
+    fn ln(self) -> Self {
+        f64::ln(self)
+    }
+    fn powi(self, n: i32) -> Self {
+        f64::powi(self, n)
+    }
+    fn powf(self, p: f64) -> Self {
+        f64::powf(self, p)
+    }
+    fn abs(self) -> Self {
+        f64::abs(self)
+    }
+    fn clamp(self, lo: f64, hi: f64) -> Self {
+        f64::clamp(self, lo, hi)
+    }
+}
+
+/// Forward-mode automatic differentiation, single derivative seed.
+/// Exact +, -, *, /, exp, ln, powi, powf arithmetic on `Dual { val, der }`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dual {
+    pub val: f64,
+    pub der: f64,
+}
+
+impl Dual {
+    pub fn constant(v: f64) -> Self {
+        Dual { val: v, der: 0.0 }
+    }
+    pub fn variable(v: f64) -> Self {
+        Dual { val: v, der: 1.0 }
+    }
+    pub fn exp(self) -> Self {
+        let e = self.val.exp();
+        Dual { val: e, der: e * self.der }
+    }
+    pub fn ln(self) -> Self {
+        Dual { val: self.val.ln(), der: self.der / self.val }
+    }
+    pub fn powi(self, n: i32) -> Self {
+        if n == 0 {
+            return Dual::constant(1.0);
+        }
+        Dual {
+            val: self.val.powi(n),
+            der: n as f64 * self.val.powi(n - 1) * self.der,
+        }
+    }
+    pub fn powf(self, p: f64) -> Self {
+        Dual {
+            val: self.val.powf(p),
+            der: p * self.val.powf(p - 1.0) * self.der,
+        }
+    }
+    pub fn sqrt(self) -> Self {
+        self.powf(0.5)
+    }
+    pub fn abs(self) -> Self {
+        Dual {
+            val: self.val.abs(),
+            der: if self.val < 0.0 { -self.der } else { self.der },
+        }
+    }
+}
+
+impl Scalar for Dual {
+    fn c(v: f64) -> Self {
+        Dual::constant(v)
+    }
+    fn val(self) -> f64 {
+        self.val
+    }
+    fn exp(self) -> Self {
+        Dual::exp(self)
+    }
+    fn ln(self) -> Self {
+        Dual::ln(self)
+    }
+    fn powi(self, n: i32) -> Self {
+        Dual::powi(self, n)
+    }
+    fn powf(self, p: f64) -> Self {
+        Dual::powf(self, p)
+    }
+    fn abs(self) -> Self {
+        Dual::abs(self)
+    }
+    fn clamp(self, lo: f64, hi: f64) -> Self {
+        if self.val < lo {
+            Dual::constant(lo)
+        } else if self.val > hi {
+            Dual::constant(hi)
+        } else {
+            self
+        }
+    }
+}
+
+impl Add for Dual {
+    type Output = Self;
+    fn add(self, o: Self) -> Self {
+        Dual { val: self.val + o.val, der: self.der + o.der }
+    }
+}
+impl Sub for Dual {
+    type Output = Self;
+    fn sub(self, o: Self) -> Self {
+        Dual { val: self.val - o.val, der: self.der - o.der }
+    }
+}
+impl Mul for Dual {
+    type Output = Self;
+    fn mul(self, o: Self) -> Self {
+        Dual {
+            val: self.val * o.val,
+            der: self.der * o.val + self.val * o.der,
+        }
+    }
+}
+impl Div for Dual {
+    type Output = Self;
+    fn div(self, o: Self) -> Self {
+        Dual {
+            val: self.val / o.val,
+            der: (self.der * o.val - self.val * o.der) / (o.val * o.val),
+        }
+    }
+}
+impl Neg for Dual {
+    type Output = Self;
+    fn neg(self) -> Self {
+        Dual { val: -self.val, der: -self.der }
+    }
+}
+impl Add<f64> for Dual {
+    type Output = Self;
+    fn add(self, o: f64) -> Self {
+        Dual { val: self.val + o, der: self.der }
+    }
+}
+impl Mul<f64> for Dual {
+    type Output = Self;
+    fn mul(self, o: f64) -> Self {
+        Dual { val: self.val * o, der: self.der * o }
+    }
+}
+impl Sub<f64> for Dual {
+    type Output = Self;
+    fn sub(self, o: f64) -> Self {
+        Dual { val: self.val - o, der: self.der }
+    }
+}
+impl Div<f64> for Dual {
+    type Output = Self;
+    fn div(self, o: f64) -> Self {
+        Dual { val: self.val / o, der: self.der / o }
+    }
+}
+
+/// Antoine saturation pressure, kPa, for water (`water = true`) or methanol.
+/// Correlation form `log10(P/bar) = A - B/(T_c + C)` with `T_c` in degrees
+/// Celsius, as in the verified kernel.
+pub fn antoine_psat_kpa<S: Scalar>(water: bool, t_k: S) -> S {
+    let (a, b, c) = if water {
+        (5.11564, 1687.537, 230.170)
+    } else {
+        (5.20409, 1581.341, 239.650)
+    };
+    let t_c = t_k - S::c(273.15);
+    let log10_p_bar = S::c(a) - S::c(b) / (t_c + S::c(c));
+    S::c(100.0) * (log10_p_bar * S::c(core::f64::consts::LN_10)).exp()
+}
+
+/// Natural logarithm of the dimensionless equilibrium constant of reaction
+/// `j` (1 or 2) at temperature `t_k` in kelvin: `ln K_j = A_j + B_j / T`.
+pub fn ln_k_eq<S: Scalar>(j: usize, t_k: S) -> S {
+    let (a, b) = if j == 1 {
+        (-29.07, 11840.0)
+    } else {
+        (-33.42, 7247.0)
+    };
+    S::c(a) + S::c(b) / t_k
+}
+
+/// Kinetic approach factor `eta` (dimensionless) at converter temperature
+/// `t_k` in kelvin, as in the verified kernel.
+pub fn eta_kinetic<S: Scalar>(t_k: S) -> S {
+    let t_c = t_k - S::c(273.15);
+    S::c(1.0) / (S::c(1.0) + (S::c(-0.085) * (t_c - S::c(226.0))).exp())
+}
+
+/// Equilibrium residuals of the two converter reactions. `n_in` holds inlet
+/// component molar flows (kmol/h); `xi_1` and `xi_2` are the equilibrium
+/// extents (kmol/h); `t_k` is temperature (K) and `p_kpa` is pressure (kPa).
+/// The residuals use the hypothetical equilibrium composition
+/// `n_eq,i = n_in,i + NU1[i] xi_1 + NU2[i] xi_2`, matching the verified
+/// kernel, which applies the kinetic approach factor after equilibrium.
+pub fn equilibrium_residuals<S: Scalar>(
+    n_in: &[S; NC],
+    xi_1: S,
+    xi_2: S,
+    t_k: S,
+    p_kpa: S,
+) -> [S; 2] {
+    let mut n_eq = [S::c(0.0); NC];
+    let mut n_tot = S::c(0.0);
+    for i in 0..NC {
+        n_eq[i] = n_in[i] + S::c(NU1[i]) * xi_1 + S::c(NU2[i]) * xi_2;
+        n_tot = n_tot + n_eq[i];
+    }
+    // Mole-fraction ratios, written with component flows and total flow so
+    // no division by a single small flow appears:
+    // r1 = (n_MeOH / n_tot) / ((n_CO / n_tot) (n_H2 / n_tot)^2)
+    //    = n_MeOH n_tot^2 / (n_CO n_H2^2)
+    // r2 = ((n_MeOH / n_tot) (n_H2O / n_tot)) /
+    //      ((n_CO2 / n_tot) (n_H2 / n_tot)^3)
+    //    = n_MeOH n_H2O n_tot^2 / (n_CO2 n_H2^3)
+    let p_atm = p_kpa / S::c(101.325);
+    let ln_ke1 = ln_k_eq(1, t_k) + S::c(2.0) * p_atm.ln();
+    let ln_ke2 = ln_k_eq(2, t_k) + S::c(2.0) * p_atm.ln();
+    let r1 = (n_eq[MEOH] * n_tot * n_tot) / (n_eq[CO] * n_eq[H2] * n_eq[H2]);
+    let r2 = (n_eq[MEOH] * n_eq[H2O] * n_tot * n_tot)
+        / (n_eq[CO2] * n_eq[H2] * n_eq[H2] * n_eq[H2]);
+    [r1.ln() - ln_ke1, r2.ln() - ln_ke2]
+}
+
+/// Calibrated flash vapour split fraction `s_i` (dimensionless) for species
+/// `i` at flash temperature `t_k` (K) and pressure `p_kpa` (kPa), as in the
+/// verified kernel at its base flash state (313.15 K, separator pressure).
+pub fn flash_split_fraction<S: Scalar>(i: usize, t_k: S, p_kpa: S) -> S {
+    match i {
+        MEOH => (antoine_psat_kpa(false, t_k) / p_kpa * S::c(1.15)).clamp(0.015, 0.25),
+        H2O => (antoine_psat_kpa(true, t_k) / p_kpa * S::c(1.05)).clamp(0.002, 0.08),
+        CO2 => S::c(1.0) - (S::c(0.018) * (p_kpa / S::c(7000.0))).min(S::c(0.08)),
+        CH4 | CO => S::c(1.0) - (S::c(0.0025) * (p_kpa / S::c(7000.0))).min(S::c(0.02)),
+        _ => S::c(1.0),
+    }
+}
+
+/// Sensible molar enthalpy of species `i` at `t_k` (K) relative to
+/// 298.15 K, J/mol, with the constant heat capacities in `CP_J_MOL_K`.
+pub fn molar_enthalpy_j_mol<S: Scalar>(i: usize, t_k: S) -> S {
+    S::c(CP_J_MOL_K[i]) * (t_k - S::c(298.15))
+}
+
+/// SRK cubic equation of state on fixed-size arrays (zero allocation).
+/// `Z^3 - Z^2 + (A - B - B^2) Z - A B = 0`, where `Z` is the compressibility
+/// factor (dimensionless) and `A`, `B` are the dimensionless SRK mixture
+/// parameters; the largest root is the vapour, the smallest the liquid.
+pub struct Srk<const N: usize> {
+    pub tc: [f64; N],
+    pub pc: [f64; N],
+    pub omega: [f64; N],
+    pub n: usize,
+}
+
+impl<const N: usize> Srk<N> {
+    /// Dimensionless SRK mixture parameters `(A, B)` at temperature `t`
+    /// (K), pressure `p` (Pa), and mole fractions `x`, generic over `Scalar`.
+    pub fn ab<S: Scalar>(&self, t: S, p: S, x: &[S; N]) -> (S, S) {
+        let mut a_mix = S::c(0.0);
+        let mut b_mix = S::c(0.0);
+        let mut ai = [S::c(0.0); N];
+        for i in 0..self.n.min(N) {
+            let tr = t / S::c(self.tc[i]);
+            let m = 0.480 + 1.574 * self.omega[i] - 0.176 * self.omega[i] * self.omega[i];
+            let alpha = (S::c(1.0) + S::c(m) * (S::c(1.0) - tr.sqrt())).powi(2);
+            ai[i] = S::c(0.42748 * (R_SI * self.tc[i]).powi(2) / self.pc[i]) * alpha;
+            b_mix = b_mix + x[i] * S::c(0.08664 * R_SI * self.tc[i] / self.pc[i]);
+        }
+        for i in 0..self.n.min(N) {
+            for j in 0..self.n.min(N) {
+                a_mix = a_mix + x[i] * x[j] * (ai[i] * ai[j]).sqrt();
+            }
+        }
+        let rt = S::c(R_SI) * t;
+        (a_mix * p / (rt * rt), b_mix * p / rt)
+    }
+
+    /// Compressibility factor `Z` (dimensionless) at temperature `t` (K),
+    /// pressure `p` (Pa), and mole fractions `x`.
+    pub fn z_factor(&self, t: f64, p: f64, x: &[f64; N], vapour: bool) -> f64 {
+        let (a, b) = self.ab(t, p, x);
+        let f = |z: f64| z.powi(3) - z.powi(2) + (a - b - b * b) * z - a * b;
+        let mut roots = [f64::NAN; 3];
+        let mut nr = 0usize;
+        let mut prev_z = 0.0;
+        let mut prev_f = f(0.0);
+        for k in 1..=2000usize {
+            let z = k as f64 * 0.002;
+            let fz = f(z);
+            if prev_f * fz <= 0.0 && (fz - prev_f).abs() > 0.0 {
+                let mut lo = prev_z;
+                let mut hi = z;
+                for _ in 0..80 {
+                    let mid = 0.5 * (lo + hi);
+                    if f(lo) * f(mid) <= 0.0 {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                    }
+                }
+                if let Some(slot) = roots.get_mut(nr) {
+                    *slot = 0.5 * (lo + hi);
+                }
+                nr += 1;
+                if nr == 3 {
+                    break;
+                }
+            }
+            prev_z = z;
+            prev_f = fz;
+        }
+        if nr == 0 {
+            return f64::NAN;
+        }
+        let found = &roots[..nr.min(3)];
+        if vapour {
+            found.iter().cloned().fold(f64::MIN_POSITIVE, f64::max)
+        } else {
+            found.iter().cloned().fold(f64::MAX, f64::min)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-12 * (1.0 + b.abs())
+    }
+
+    #[test]
+    fn dual_arithmetic_exact() {
+        let x = Dual::variable(2.0);
+        let y = (x * x + x.exp()) / x.ln();
+        let xv = 2.0f64;
+        let fv = (xv * xv + xv.exp()) / xv.ln();
+        let dv = ((2.0 * xv + xv.exp()) * xv.ln() - (xv * xv + xv.exp()) / xv)
+            / (xv.ln() * xv.ln());
+        assert!(close(y.val, fv) && close(y.der, dv), "val={} der={} want {} {}", y.val, y.der, fv, dv);
+        let z = Dual::variable(3.0).powi(3) + Dual::variable(3.0).powf(0.5);
+        assert!(close(z.val, 27.0 + 3.0f64.sqrt()));
+        assert!(close(z.der, 27.0 + 0.5 / 3.0f64.sqrt()), "pow der={}", z.der);
+        let w = -Dual::variable(4.0) - Dual::constant(1.0);
+        assert!(close(w.val, -5.0) && close(w.der, -1.0));
+    }
+
+    #[test]
+    fn srk_ideal_limit() {
+        let mut tc = [0.0; 8];
+        tc[0] = 190.6;
+        let mut pc = [0.0; 8];
+        pc[0] = 4.599e6;
+        let mut om = [0.0; 8];
+        om[0] = 0.011;
+        let s = Srk { tc, pc, omega: om, n: 1 };
+        let mut x = [0.0; 8];
+        x[0] = 1.0;
+        let z = s.z_factor(300.0, 101325.0, &x, true);
+        assert!(z > 0.9 && z < 1.1, "z={z}");
+    }
+
+    #[test]
+    fn scalar_physics_matches_f64_values() {
+        // Antoine at 40 C against the verified kernel formula.
+        let p_meoh = antoine_psat_kpa::<f64>(false, 313.15);
+        let want = 100.0 * 10f64.powf(5.20409 - 1581.341 / (40.0 + 239.650));
+        assert!(close(p_meoh, want), "{p_meoh} vs {want}");
+        // Dual derivative of psat with respect to T matches a central
+        // finite difference.
+        let d = antoine_psat_kpa::<Dual>(false, Dual::variable(313.15));
+        let h = 1e-5;
+        let fd = (antoine_psat_kpa::<f64>(false, 313.15 + h)
+            - antoine_psat_kpa::<f64>(false, 313.15 - h))
+            / (2.0 * h);
+        assert!((d.der - fd).abs() < 1e-6 * (1.0 + fd.abs()), "der={} fd={}", d.der, fd);
+        // Flash split fractions at the base flash state.
+        let s_meoh = flash_split_fraction::<f64>(MEOH, 313.15, 7000.0);
+        assert!(close(s_meoh, (want / 7000.0 * 1.15).clamp(0.015, 0.25)));
+        assert_eq!(flash_split_fraction::<f64>(H2, 313.15, 7000.0), 1.0);
+        // Equilibrium constants at 255 C.
+        let ln_k1 = ln_k_eq::<f64>(1, 528.15);
+        assert!(close(ln_k1, -29.07 + 11840.0 / 528.15));
+    }
+}
