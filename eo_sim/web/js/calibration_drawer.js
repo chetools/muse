@@ -100,42 +100,129 @@ function fmtElasticity(e) {
   return e.toExponential(2);
 }
 
+/* Plain-English labels, duplicated from the host application
+   because this module is standalone. Approved labels are exact;
+   the generic cleaner strips raw snake_case names and duplicated
+   unit parentheticals from any other kernel label. */
+const LABEL_BY_ID = {
+  "model.t402_murphree_eff": "Murphree vapor efficiency (E_MV)",
+  "model.t402_wash_water_frac": "Wash-water ratio",
+  "model.t402_distillate_recovery_frac":
+    "T-402 distillate recovery factor",
+  "model.flash_delta_p_kpa": "Flash drum pressure drop (Delta P)",
+  "model.compressor_eta_is":
+    "Compressor isentropic efficiency (eta_is)",
+  "model.exchanger_approach_k":
+    "Exchanger approach temperature (Delta T_app)",
+  "model.reactor_heat_loss_frac": "Reactor heat-loss fraction",
+  "model.t401_meoh_loss_frac": "T-401 methanol loss fraction",
+  "model.smr_conversion_coeff":
+    "Primary reformer steam-reforming conversion coefficient",
+  "model.wgs_extent_frac":
+    "Reformer water-gas-shift extent fraction",
+  "model.atr_co2_frac":
+    "Autothermal reformer (ATR) carbon dioxide fraction",
+  "model.converter_k_ref": "Converter kinetic reference rate ratio",
+  "model.converter_ea": "Converter apparent activation energy",
+  "model.converter_alpha": "Converter approach exponent",
+};
+function cleanLabelText(text, unit) {
+  const t = String(text || "").toLowerCase();
+  if (/murphree/.test(t)) return LABEL_BY_ID["model.t402_murphree_eff"];
+  if (/flash/.test(t) && /pressure drop/.test(t))
+    return LABEL_BY_ID["model.flash_delta_p_kpa"];
+  if (/compressor/.test(t) && /isentropic/.test(t))
+    return LABEL_BY_ID["model.compressor_eta_is"];
+  if (/exchanger/.test(t) && /approach/.test(t))
+    return LABEL_BY_ID["model.exchanger_approach_k"];
+  if (/reactor/.test(t) && /heat[- ]loss/.test(t))
+    return LABEL_BY_ID["model.reactor_heat_loss_frac"];
+  if (/wash[- ]water/.test(t) && /(ratio|factor)/.test(t))
+    return LABEL_BY_ID["model.t402_wash_water_frac"];
+  if (/distillate recovery/.test(t))
+    return LABEL_BY_ID["model.t402_distillate_recovery_frac"];
+  let out = String(text || "")
+    .replace(/\bvapour\b/g, "vapor").replace(/\bVapour\b/g, "Vapor")
+    .replace(/\bT_ref\b/g, "reference temperature")
+    .replace(/\bexponent alpha\b/g, "exponent")
+    .replace(/\benergy Ea\b/g, "energy")
+    .replace(/\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b/g, "")
+    .replace(/\b(flow) (?:L|V) (leaving)\b/g, "$1 $2");
+  const units = ["dimensionless", "kPa", "kmol/h", "J/mol", "bar",
+                 "MW", "K"];
+  if (unit) units.unshift(unit);
+  for (const u of units) out = out.split("(" + u + ")").join("");
+  const seen = new Set();
+  out = out.replace(/\(([^()]*)\)/g, (whole, inner) => {
+    const key = inner.trim().toLowerCase();
+    if (!key || seen.has(key)) return "";
+    seen.add(key);
+    return whole;
+  });
+  out = out.replace(/\s+/g, " ").replace(/\s+([,;:])/g, "$1")
+    .replace(/,\s*,/g, ",").trim().replace(/[,;:]$/, "").trim();
+  const dup = out.match(/^(.+?)\s*\(([^()]*)\)$/);
+  if (dup && dup[1].trim().toLowerCase() ===
+      dup[2].trim().toLowerCase()) out = dup[1].trim();
+  return out;
+}
+function cleanParamLabel(param) {
+  if (!param) return "Parameter";
+  if (LABEL_BY_ID[param.id]) return LABEL_BY_ID[param.id];
+  const cleaned = cleanLabelText(param.label || "", param.unit);
+  if (cleaned) return cleaned;
+  const tail = String(param.id || "").split(".").pop() || "";
+  const words = tail.replace(/_/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1)
+               : "Parameter";
+}
+
 const STYLE = `
-.calib-bar{display:flex;margin:10px 16px 0}
+.calib-bar{display:flex;flex-wrap:wrap;margin:10px 16px 0;max-width:100%}
 .calib-bar[hidden]{display:none}
 .calib-toggle{white-space:nowrap}
 .calib-badge{display:block;width:calc(100% - 32px);margin:10px 16px 0;
   padding:8px 14px;text-align:left;font:inherit;font-weight:650;
+  box-sizing:border-box;max-width:calc(100% - 32px);height:auto;
+  overflow-wrap:anywhere;white-space:normal;
   color:#7c4a03;background:#fdf0e0;border:1.5px solid #d97706;
   border-radius:var(--radius,8px);cursor:pointer}
 .calib-badge:hover{background:#fbe3c2}
 .calib-badge[hidden]{display:none}
-.calib-drawer{margin:12px 16px 0;padding:12px 14px;
+.calib-drawer{margin:12px 16px 0;padding:12px 14px;box-sizing:border-box;
+  max-width:calc(100% - 32px);height:auto;overflow:visible;
   background:var(--panel,#fff);border:1px solid var(--line,#c9d1dc);
   border-radius:var(--radius,8px);color:var(--ink,#23272e)}
 .calib-drawer[hidden]{display:none}
 .calib-drawer h2{font-size:15px;margin:2px 0 6px}
 .calib-help{font-size:13px;color:var(--muted,#5b6470);margin:0 0 10px;
-  max-width:110ch}
+  max-width:min(110ch,100%);overflow-wrap:anywhere}
 .calib-status{font-size:13px;min-height:18px;margin:0 0 8px;
-  color:var(--muted,#5b6470)}
+  color:var(--muted,#5b6470);max-width:100%;height:auto;
+  overflow-wrap:anywhere}
 .calib-status.error{color:var(--bad,#a11c1c)}
 .calib-row{display:grid;gap:6px 14px;align-items:center;
-  grid-template-columns:minmax(220px,2fr) minmax(160px,2fr) auto auto;
-  padding:9px 0;border-top:1px solid #e3e8ef}
+  grid-template-columns:minmax(0,2fr) minmax(0,1.6fr) auto auto;
+  padding:9px 0;border-top:1px solid #e3e8ef;box-sizing:border-box;
+  max-width:100%;height:auto;min-height:0}
 .calib-row:first-of-type{border-top:none}
-.calib-name{font-weight:650;font-size:14px}
+.calib-name{font-weight:650;font-size:14px;min-width:0;max-width:100%;
+  overflow-wrap:anywhere}
 .calib-meta{display:block;font-size:12.5px;font-weight:400;
-  color:var(--muted,#5b6470);font-variant-numeric:tabular-nums}
+  color:var(--muted,#5b6470);font-variant-numeric:tabular-nums;
+  min-width:0;max-width:100%;overflow-wrap:anywhere}
 .calib-meta .calib-offbase{color:#7c4a03;font-weight:650}
 .calib-slider{width:100%;min-width:0}
-.calib-entry{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.calib-entry input{width:130px;font:inherit;padding:4px 7px;
+.calib-entry{display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  min-width:0;max-width:100%}
+.calib-entry input{width:130px;max-width:100%;min-width:0;box-sizing:border-box;
+  font:inherit;padding:4px 7px;
   border:1px solid var(--line,#c9d1dc);border-radius:6px;
   font-variant-numeric:tabular-nums}
 .calib-unit{font-size:13px;color:var(--muted,#5b6470)}
 .calib-elast{font-size:12.5px;color:var(--muted,#5b6470);
-  white-space:nowrap;font-variant-numeric:tabular-nums;min-width:118px}
+  white-space:normal;overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;min-width:0;max-width:100%}
 .calib-empty{font-size:13.5px;color:var(--muted,#5b6470);margin:4px 0}
 .calib-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
   margin-top:10px}
@@ -145,8 +232,10 @@ const STYLE = `
 .calib-reset:disabled{opacity:.55;cursor:default}
 @media (max-width:767px){
   .calib-bar{margin:10px 10px 0}
-  .calib-badge{width:calc(100% - 20px);margin:10px 10px 0}
-  .calib-drawer{margin:12px 10px 0;padding:10px}
+  .calib-badge{width:calc(100% - 20px);max-width:calc(100% - 20px);
+    margin:10px 10px 0}
+  .calib-drawer{margin:12px 10px 0;padding:10px;
+    max-width:calc(100% - 20px)}
   .calib-row{grid-template-columns:minmax(0,1fr)}
   .calib-elast{min-width:0;white-space:normal}
   .calib-entry input{width:112px}
@@ -268,21 +357,21 @@ export function mountCalibrationDrawer(ctx) {
   function buildRow(param) {
     const b = boundsOf(param);
     const unit = param.unit || "dimensionless";
+    const name = cleanParamLabel(param);
     const row = document.createElement("div");
     row.className = "calib-row";
     row.dataset.paramId = param.id;
     row.innerHTML =
-      '<label class="calib-name">' + esc(param.label || param.id) +
-      ' <span class="calib-unit">(' + esc(unit) + ")</span>" +
+      '<label class="calib-name">' + esc(name) +
       '<span class="calib-meta"></span></label>' +
       '<input class="calib-slider" type="range" min="' + b.min +
       '" max="' + b.max + '" step="' + stepOf(param) + '"' +
-      ' aria-label="' + esc(param.label || param.id) +
+      ' aria-label="' + esc(name) +
       " slider, " + esc(unit) + '">' +
       '<span class="calib-entry">' +
       '<input class="calib-number" type="number" step="any"' +
       (b.hard ? ' min="' + b.min + '" max="' + b.max + '"' : "") +
-      ' aria-label="' + esc(param.label || param.id) +
+      ' aria-label="' + esc(name) +
       " value, " + esc(unit) + '">' +
       '<span class="calib-unit">' + esc(unit) + "</span></span>" +
       '<span class="calib-elast"></span>';
@@ -306,7 +395,7 @@ export function mountCalibrationDrawer(ctx) {
       const raw = els.number.value.trim();
       const v0 = Number(raw);
       if (raw === "" || !Number.isFinite(v0)) {
-        setStatus("Invalid value for " + (param.label || param.id) +
+        setStatus("Invalid value for " + name +
           ": enter a finite number in " + unit + ".", true);
         els.number.value = inputText(effectiveValue(param));
         return;
@@ -333,14 +422,15 @@ export function mountCalibrationDrawer(ctx) {
     const value = effectiveValue(param);
     const b = boundsOf(param);
     const off = isModified({ ...param, value }, seenBase);
-    let meta = "base " + fmtNum(base) + " " + unit +
-      " · current " + fmtNum(value) + " " + unit;
+    let meta = "base " + fmtNum(base) +
+      " · current " + fmtNum(value);
     if (b.hard) {
       meta += " · allowed " + fmtNum(b.min) + " to " +
-        fmtNum(b.max) + " " + unit;
+        fmtNum(b.max);
     } else {
       meta += " · allowed range not supplied by solver";
     }
+    meta += " (" + unit + ")";
     if (!param.pinned) {
       meta += " · released in a swap, not editable until pinned again";
     }
@@ -404,7 +494,7 @@ export function mountCalibrationDrawer(ctx) {
     if (!param) { preview.delete(id); return drain(); }
     if (!param.pinned) {
       preview.delete(id);
-      setStatus((param.label || id) + " is released in a swap and " +
+      setStatus(cleanParamLabel(param) + " is released in a swap and " +
         "cannot be set directly. Reset to the verified base or pin " +
         "it again first.", true);
       render();
@@ -417,7 +507,7 @@ export function mountCalibrationDrawer(ctx) {
       return;
     }
     busy = true;
-    setStatus("Solving with " + (param.label || id) + " set to " +
+    setStatus("Solving with " + cleanParamLabel(param) + " set to " +
       fmtNum(value) + " " + (param.unit || "dimensionless") + " ...");
     render();
     let ok = false;
@@ -429,7 +519,7 @@ export function mountCalibrationDrawer(ctx) {
     busy = false;
     preview.delete(id);
     if (ok) {
-      setStatus("Solved. " + (param.label || id) + " is " +
+      setStatus("Solved. " + cleanParamLabel(param) + " is " +
         fmtNum(value) + " " + (param.unit || "dimensionless") + ".");
     } else {
       setStatus("The solver did not accept that change; the " +

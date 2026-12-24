@@ -9,6 +9,29 @@ const esc = s => String(s).replace(/[&<>"]/g,
 const fmt = (v, d = 2) => Number(v).toLocaleString("en-US",
   { minimumFractionDigits: d, maximumFractionDigits: d });
 
+// Plain-English lever names: internal variable ids never render.
+const LEVER_LABELS = {
+  reflux_ratio: "T-402 reflux ratio (R)",
+  sc_ratio: "Steam-to-carbon ratio",
+  phi: "Recycle purge fraction",
+  psi_purge: "Loop purge ratio",
+  t_atr: "ATR outlet temperature T",
+  w_wash: "Wash-water make-up flow",
+  t401_reflux_ratio: "T-401 reflux ratio",
+  t401_boilup_ratio: "T-401 boilup ratio",
+};
+function leverLabel(id) {
+  if (LEVER_LABELS[id]) return LEVER_LABELS[id];
+  const s = String(id).match(/^s0?(\d+)\.(.+)$/);
+  if (s) return "Stream " + s[1] + " " + s[2].replace(/_/g, " ");
+  return String(id).replace(/_/g, " ");
+}
+function groupLabelText(g) {
+  return g === "unit_lever" ? "Unit lever"
+    : g === "stream_input" ? "Stream feed input"
+    : g === "model_parameter" ? "Model parameter" : String(g).replace(/_/g, " ");
+}
+
 export function mountScenario3(root, ctx) {
   const data = ctx.grounding.scenario3;
   const regimes = ctx.grounding.meta.basis.price_regimes;
@@ -200,7 +223,7 @@ export function mountScenario3(root, ctx) {
     `<table class="mini-table"><thead><tr><th>Lever</th>` +
     `<th>Group</th><th>S (dimensionless)</th></tr></thead><tbody>` +
     data.bottlenecks_top5.map(b =>
-      `<tr><td>${esc(b.var_id)}</td><td>${esc(b.group)}</td>` +
+      `<tr><td>${esc(leverLabel(b.var_id))}</td><td>${esc(groupLabelText(b.group))}</td>` +
       `<td>${b.elasticity.toExponential(2)}</td></tr>`).join("") +
     `</tbody></table><p class="note">Adjoint elasticity for product ` +
     `rate, unit levers first.</p>`;

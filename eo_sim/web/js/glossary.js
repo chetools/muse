@@ -110,6 +110,11 @@ export function initGlossary() {
     }
   });
   window.addEventListener("resize", hideGlossary);
+  // A hover tooltip anchored to a scrolled-away term is an orphan
+  // overlay; hide on scroll unless pinned open by click.
+  window.addEventListener("scroll", () => {
+    if (!pinnedOpen) hideGlossary();
+  }, { passive: true, capture: true });
   window.EOGlossary = { register: registerGlossary, registry,
                         show: showGlossary, hide: hideGlossary };
   return portal;

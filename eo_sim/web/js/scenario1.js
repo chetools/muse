@@ -8,6 +8,29 @@ const esc = s => String(s).replace(/[&<>"]/g,
 const fmt = (v, d = 2) => Number(v).toLocaleString("en-US",
   { minimumFractionDigits: d, maximumFractionDigits: d });
 
+// Plain-English lever names: internal variable ids never render.
+const LEVER_LABELS = {
+  reflux_ratio: "T-402 reflux ratio (R)",
+  sc_ratio: "Steam-to-carbon ratio",
+  phi: "Recycle purge fraction",
+  psi_purge: "Loop purge ratio",
+  t_atr: "ATR outlet temperature T",
+  w_wash: "Wash-water make-up flow",
+  t401_reflux_ratio: "T-401 reflux ratio",
+  t401_boilup_ratio: "T-401 boilup ratio",
+};
+function leverLabel(id) {
+  if (LEVER_LABELS[id]) return LEVER_LABELS[id];
+  const s = String(id).match(/^s0?(\d+)\.(.+)$/);
+  if (s) return "Stream " + s[1] + " " + s[2].replace(/_/g, " ");
+  return String(id).replace(/_/g, " ");
+}
+function groupLabelText(g) {
+  return g === "unit_lever" ? "Unit lever"
+    : g === "stream_input" ? "Stream feed input"
+    : g === "model_parameter" ? "Model parameter" : String(g).replace(/_/g, " ");
+}
+
 function interp(points, x, key) {
   if (x <= points[0].purity_mol_mol) return points[0][key];
   for (let i = 1; i < points.length; i++) {
@@ -134,7 +157,7 @@ function tornadoSvg(tornado) {
     const y = 40 + i * rowH;
     const w = Math.max(2, r.elasticity / max * 300);
     svg += `<text class="bar-label" x="8" y="${y + 16}">` +
-      `${esc(r.var_id)}</text>` +
+      `${esc(leverLabel(r.var_id))}</text>` +
       `<rect class="bar ${r.group === "unit_lever" ? "unit" : "stream"}" ` +
       `x="190" y="${y}" width="${w}" height="20"/>` +
       `<text class="bar-value" x="${196 + w}" y="${y + 16}">` +

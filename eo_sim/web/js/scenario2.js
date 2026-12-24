@@ -10,6 +10,29 @@ const esc = s => String(s).replace(/[&<>"]/g,
 const fmt = (v, d = 2) => Number(v).toLocaleString("en-US",
   { minimumFractionDigits: d, maximumFractionDigits: d });
 
+// Plain-English lever names: internal variable ids never render.
+const LEVER_LABELS = {
+  reflux_ratio: "T-402 reflux ratio (R)",
+  sc_ratio: "Steam-to-carbon ratio",
+  phi: "Recycle purge fraction",
+  psi_purge: "Loop purge ratio",
+  t_atr: "ATR outlet temperature T",
+  w_wash: "Wash-water make-up flow",
+  t401_reflux_ratio: "T-401 reflux ratio",
+  t401_boilup_ratio: "T-401 boilup ratio",
+};
+function leverLabel(id) {
+  if (LEVER_LABELS[id]) return LEVER_LABELS[id];
+  const s = String(id).match(/^s0?(\d+)\.(.+)$/);
+  if (s) return "Stream " + s[1] + " " + s[2].replace(/_/g, " ");
+  return String(id).replace(/_/g, " ");
+}
+function groupLabelText(g) {
+  return g === "unit_lever" ? "Unit lever"
+    : g === "stream_input" ? "Stream feed input"
+    : g === "model_parameter" ? "Model parameter" : String(g).replace(/_/g, " ");
+}
+
 const INERT_XS = [0.015, 0.025, 0.035, 0.045, 0.055, 0.065, 0.075];
 const LOAD_XS = [60, 70, 80, 90, 100, 105, 110];
 const PSI_YS = [0.012, 0.024, 0.036, 0.048, 0.060, 0.072, 0.084];
@@ -264,12 +287,12 @@ export function mountScenario2(root, ctx) {
       `elasticity S (dimensionless), target by lever</text>`;
     targets.forEach((t, j) => {
       svg += `<text class="axis" x="${190 + j * cellW + cellW / 2}" ` +
-        `y="42">${esc(t.target)}</text>`;
+        `y="42">${esc(leverLabel(t.target))}</text>`;
     });
     shown.forEach((lever, i) => {
       const y = 52 + i * cellH;
       svg += `<text class="bar-label" x="8" y="${y + 24}">` +
-        `${esc(lever)}</text>`;
+        `${esc(leverLabel(lever))}</text>`;
       targets.forEach((t, j) => {
         const cand = t.candidates.find(c => c.var_id === lever);
         const value = cand ? cand.elasticity : 0;

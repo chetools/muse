@@ -439,3 +439,68 @@ table.unit-table tr[data-select-owner]:focus-visible{
 .var-row .var-value{font-size:13.5px}
 .var-row .var-unit{font-size:11.5px}
 .var-row input{width:84px;padding:4px}
+
+/* P13: Clear focus pill and clipping guards. Text wraps inside
+   its card at every width; no fixed height clips a row. */
+.pfd-toolbar .clear-focus-pill{border-color:#e07b00;color:#7a4200;
+  background:#fff4e5;font-weight:650;max-width:100%;
+  white-space:normal;overflow-wrap:anywhere}
+.pfd-toolbar .clear-focus-pill:hover{border-color:#e07b00;
+  color:#7a4200;background:#ffe8cc}
+.pfd-toolbar .clear-focus-pill[hidden]{display:none}
+.pfd-toolbar .pill{max-width:100%;white-space:normal;
+  overflow-wrap:anywhere}
+.pfd-hint{max-width:100%;overflow-wrap:anywhere}
+.swap-banner,.message{box-sizing:border-box;max-width:calc(100% - 32px);
+  height:auto;overflow:visible;overflow-wrap:anywhere}
+.swap-banner .swap-title,.swap-banner .swap-note{max-width:100%;
+  overflow-wrap:anywhere}
+.candidate-grid{grid-template-columns:
+  repeat(auto-fill,minmax(min(290px,100%),1fr));
+  align-items:start;max-width:100%}
+.candidate-btn{box-sizing:border-box;min-width:0;max-width:100%;
+  height:auto;min-height:0;overflow:visible;overflow-wrap:anywhere;
+  align-self:start}
+.candidate-btn .cand-head{min-width:0;max-width:100%}
+.candidate-btn .cand-head>span:first-child{flex:1 1 auto;min-width:0;
+  overflow-wrap:anywhere}
+.candidate-btn .val{flex:0 1 auto;min-width:0;max-width:100%;
+  white-space:normal;overflow-wrap:anywhere;text-align:right}
+.candidate-btn .sens{min-width:0;max-width:100%;flex-wrap:wrap}
+.candidate-btn .sens-bar{min-width:0}
+.cand-reason{max-width:100%;overflow-wrap:anywhere}
+.group-head,.bucket-head{max-width:100%;overflow-wrap:anywhere;
+  flex-wrap:wrap}
+.inspector,.pfd-panel{box-sizing:border-box;max-width:100%;height:auto}
+.inspector h2,.inspector h3,.inspector .owner-kind{max-width:100%;
+  overflow-wrap:anywhere}
+.var-row{flex-wrap:wrap;box-sizing:border-box;max-width:100%;
+  height:auto;min-height:0}
+.var-row .var-label{flex:1 1 120px;min-width:0;max-width:100%;
+  overflow-wrap:anywhere}
+.var-row input{flex:0 1 96px;min-width:0;max-width:100%;
+  box-sizing:border-box}
+.var-row .var-value,.var-row .var-unit{flex:0 1 auto;min-width:0;
+  max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.var-row .pin-btn,.var-row .release-btn,.var-row .blocked-btn,
+.var-row .pinned-tag{flex:0 1 auto;min-width:0;max-width:100%;
+  white-space:normal;overflow-wrap:anywhere}
+.group-tag{white-space:normal;overflow-wrap:anywhere;text-align:center}
+.row-reason,.remainder-row{max-width:100%;height:auto;
+  overflow-wrap:anywhere}
+.summary-row{box-sizing:border-box;max-width:100%;height:auto}
+.summary-row>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.summary-row>span:first-child{flex:1 1 140px}
+.summary-row>span:last-child{flex:1 1 160px}
+.basis-toggle{max-width:100%}
+.basis-toggle button{min-width:0;overflow-wrap:anywhere}
+.popover{box-sizing:border-box;max-width:min(92vw,420px)}
+.popover .pin-item{flex-wrap:wrap;min-width:0;max-width:100%;
+  box-sizing:border-box}
+.popover .pin-item>span{min-width:0;overflow-wrap:anywhere}
+.popover .pin-item .val{white-space:normal;overflow-wrap:anywhere;
+  text-align:right}
+@media (max-width:900px){
+  .swap-banner,.message{max-width:calc(100% - 20px)}
+  .candidate-grid{grid-template-columns:minmax(0,1fr)}
+}

@@ -268,3 +268,27 @@
 }
 header.topbar{position:static}
 @media (max-width:1600px){.topbar .brand .subtitle{display:none}}
+
+/* P13 clipping guards: cards and readouts wrap, never clip. */
+.fact-grid,.live-readouts{grid-template-columns:
+  repeat(auto-fit,minmax(min(150px,100%),1fr));max-width:100%}
+.fact{box-sizing:border-box;min-width:0;max-width:100%;height:auto;
+  overflow:visible;overflow-wrap:anywhere}
+.fact-value,.fact-label,.kpi-value,.kpi-label{max-width:100%;
+  overflow-wrap:anywhere}
+.scenario-grid{grid-template-columns:minmax(0,58fr) minmax(0,42fr)}
+.scenario-main,.scenario-side,.studio-region{min-width:0;
+  max-width:100%;box-sizing:border-box;height:auto;overflow:visible}
+.controls label{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.controls input[type="range"]{min-width:0;max-width:100%}
+.guide-body{max-width:min(78ch,100%);overflow-wrap:anywhere}
+.guide-body .table-scroll{max-width:100%}
+.guide-tabs button{max-width:100%;white-space:normal;
+  overflow-wrap:anywhere;height:auto}
+.modal{box-sizing:border-box;max-width:min(760px,calc(100vw - 32px));
+  height:auto;overflow-wrap:anywhere}
+#studio-kpi-bar{flex-wrap:wrap;overflow-wrap:anywhere;
+  box-sizing:border-box;max-width:100%}
+@media (max-width:1100px){
+  .scenario-grid{grid-template-columns:minmax(0,1fr)}
+}

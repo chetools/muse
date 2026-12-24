@@ -399,12 +399,14 @@ function streamNum(s) {
   const m = String(s.id).match(/(\d+)$/);
   return m ? Number(m[1]) : 0;
 }
-function streamTitle(s) { return streamNum(s) + " · " + s.label; }
+function streamTitle(s) {
+  return streamNum(s) + " · " + cleanLabelText(s.label);
+}
 function ownerLabel(id) {
   const s = streamById(id);
   if (s) return streamTitle(s);
   const u = unitById(id);
-  if (u) return u.label;
+  if (u) return cleanLabelText(u.label);
   return id;
 }
 /* Stream composition accessors: z and comp are arrays in species order
@@ -457,6 +459,167 @@ function fmtVarValue(v) {
   return fmtGrouped(v.value, Math.abs(v.value) >= 100 ? 1 : 3);
 }
 function inputValue(v) { return Number(v.value.toPrecision(10)).toString(); }
+/* Plain-English display labels. Kernel labels carry raw variable
+   names and duplicated units; every visible surface (inspector,
+   swap banner, candidate cards, popover, tooltips, messages,
+   plotter) goes through cleanVarLabel or cleanLabelText so no raw
+   snake_case name reaches the page. Approved labels are exact. */
+const LABEL_BY_ID = {
+  "reflux_ratio": "T-402 reflux ratio (R)",
+  "model.t402_murphree_eff": "Murphree vapor efficiency (E_MV)",
+  "model.t402_wash_water_frac": "Wash-water ratio",
+  "model.t402_distillate_recovery_frac":
+    "T-402 distillate recovery factor",
+  "model.flash_delta_p_kpa": "Flash drum pressure drop (Delta P)",
+  "phi": "Recycle purge fraction",
+  "model.compressor_eta_is":
+    "Compressor isentropic efficiency (eta_is)",
+  "model.exchanger_approach_k":
+    "Exchanger approach temperature (Delta T_app)",
+  "model.reactor_heat_loss_frac": "Reactor heat-loss fraction",
+  "model.t401_meoh_loss_frac": "T-401 methanol loss fraction",
+  "model.smr_conversion_coeff":
+    "Primary reformer steam-reforming conversion coefficient",
+  "model.wgs_extent_frac":
+    "Reformer water-gas-shift extent fraction",
+  "model.atr_co2_frac":
+    "Autothermal reformer (ATR) carbon dioxide fraction",
+  "model.converter_k_ref": "Converter kinetic reference rate ratio",
+  "model.converter_ea": "Converter apparent activation energy",
+  "model.converter_alpha": "Converter approach exponent",
+  "sc_ratio": "Steam-to-carbon molar ratio",
+  "xi_smr": "Reformer steam-reforming extent",
+  "xi_wgs": "Reformer water-gas-shift extent",
+  "t_atr": "Autothermal reformer (ATR) outlet temperature",
+  "xi_1": "Converter extent (\u03be\u2081)",
+  "xi_2": "Converter extent (\u03be\u2082)",
+  "t401_reflux_ratio": "T-401 reflux ratio",
+  "t401_boilup_ratio": "T-401 boilup ratio",
+  "w_wash": "T-402 feed water make-up flow",
+};
+const DETAIL_BY_ID = {
+  "reflux_ratio": "reflux flow per unit distillate flow",
+  "model.t402_murphree_eff":
+    "actual tray composition change divided by the equilibrium " +
+    "change, on T-402 trays",
+  "model.t402_wash_water_frac":
+    "feed water make-up per unit feed methanol, before " +
+    "feed-water credit",
+  "model.t402_distillate_recovery_frac":
+    "distillate flow per unit feed methanol flow",
+  "model.flash_delta_p_kpa":
+    "converter outlet to separator vapor",
+  "model.t401_meoh_loss_frac": "fraction lost to light ends",
+  "model.smr_conversion_coeff": "at the base steam-to-carbon ratio",
+  "model.wgs_extent_frac":
+    "shift extent per unit steam-reforming extent",
+  "model.atr_co2_frac":
+    "fraction of oxidized carbon leaving as carbon dioxide " +
+    "at base conditions",
+  "model.converter_k_ref":
+    "rate ratio at the reference temperature 528.15 K",
+  "model.converter_ea":
+    "sets the temperature slope; no effect at the reference " +
+    "temperature 528.15 K",
+  "model.converter_alpha":
+    "scales the logarithm of the forward rate ratio",
+  "sc_ratio": "steam molar flow per unit methane molar flow in feed",
+  "xi_smr": "extent of CH\u2084 + H\u2082O \u2192 CO + 3 H\u2082",
+  "xi_wgs": "extent of CO + H\u2082O \u2192 CO\u2082 + H\u2082",
+  "xi_1": "extent of CO + 2 H\u2082 \u2192 CH\u2083OH",
+  "xi_2":
+    "extent of CO\u2082 + 3 H\u2082 \u2192 CH\u2083OH + H\u2082O",
+  "t401_reflux_ratio": "reflux flow per unit light-ends flow",
+  "t401_boilup_ratio": "boilup flow per unit bottoms flow",
+};
+function formulaSubscripts(text) {
+  return String(text || "")
+    .replace(/CH3OH/g, "CH\u2083OH").replace(/H2O/g, "H\u2082O")
+    .replace(/CO2/g, "CO\u2082").replace(/CH4/g, "CH\u2084")
+    .replace(/\bH2\b/g, "H\u2082").replace(/\bN2\b/g, "N\u2082")
+    .replace(/\bO2\b/g, "O\u2082").replace(/\s*->\s*/g, " \u2192 ");
+}
+function approvedPhraseLabel(text) {
+  const t = String(text || "").toLowerCase();
+  if (/murphree/.test(t)) return LABEL_BY_ID["model.t402_murphree_eff"];
+  if (/flash/.test(t) && /pressure drop/.test(t))
+    return LABEL_BY_ID["model.flash_delta_p_kpa"];
+  if (/compressor/.test(t) && /isentropic/.test(t))
+    return LABEL_BY_ID["model.compressor_eta_is"];
+  if (/exchanger/.test(t) && /approach/.test(t))
+    return LABEL_BY_ID["model.exchanger_approach_k"];
+  if (/reactor/.test(t) && /heat[- ]loss/.test(t))
+    return LABEL_BY_ID["model.reactor_heat_loss_frac"];
+  if (/wash[- ]water/.test(t) && /(ratio|factor)/.test(t))
+    return LABEL_BY_ID["model.t402_wash_water_frac"];
+  if (/distillate recovery/.test(t))
+    return LABEL_BY_ID["model.t402_distillate_recovery_frac"];
+  if (/purge fraction/.test(t)) return LABEL_BY_ID["phi"];
+  if (/t-402 reflux ratio/.test(t)) return LABEL_BY_ID["reflux_ratio"];
+  return null;
+}
+function cleanLabelText(text, unit) {
+  const approved = approvedPhraseLabel(text);
+  if (approved) return approved;
+  let out = formulaSubscripts(usEnglish(text));
+  out = out.replace(/\bT_ref\b/g, "reference temperature")
+    .replace(/\bexponent alpha\b/g, "exponent")
+    .replace(/\benergy Ea\b/g, "energy")
+    .replace(/\bfraction phi\b/g, "fraction")
+    .replace(/\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b/g, "")
+    .replace(/\b(flow) (?:L|V) (leaving)\b/g, "$1 $2")
+    .replace(/\bs\.([A-Za-z0-9]+)\b/g, "s($1)");
+  const units = ["dimensionless", "kPa", "kmol/h", "J/mol", "bar",
+                 "MW", "K"];
+  if (unit) units.unshift(unit);
+  for (const u of units) {
+    out = out.split("(" + u + ")").join("");
+  }
+  const seen = new Set();
+  out = out.replace(/\(([^()]*)\)/g, (whole, inner) => {
+    const key = inner.trim().toLowerCase();
+    if (!key || seen.has(key)) return "";
+    seen.add(key);
+    return whole;
+  });
+  out = out.replace(/\s+/g, " ").replace(/\s+([,;:])/g, "$1")
+    .replace(/,\s*,/g, ",").trim().replace(/[,;:]$/, "").trim();
+  const dup = out.match(/^(.+?)\s*\(([^()]*)\)$/);
+  if (dup && dup[1].trim().toLowerCase() ===
+      dup[2].trim().toLowerCase()) out = dup[1].trim();
+  out = out.replace(/\s+(F|T|P|x|y|z|Q|L|V)$/, "");
+  return out;
+}
+function cleanProse(text) {
+  const keep = ["E_MV", "eta_is", "T_app", "E_k"];
+  let out = formulaSubscripts(usEnglish(text));
+  keep.forEach((token, i) => {
+    out = out.split(token).join("\u0001" + i + "\u0002");
+  });
+  out = out
+    .replace(/\b([A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+)\b/g,
+             token => token.replace(/_/g, " "))
+    .replace(/\s+/g, " ").trim();
+  keep.forEach((token, i) => {
+    out = out.split("\u0001" + i + "\u0002").join(token);
+  });
+  return out;
+}
+function humanizeId(id) {
+  const tail = String(id || "").split(".").pop() || "";
+  const words = tail.replace(/_/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1)
+               : "Variable";
+}
+function cleanVarLabel(v) {
+  if (!v) return "Variable";
+  if (LABEL_BY_ID[v.id]) return LABEL_BY_ID[v.id];
+  if (v.id.includes(".stage"))
+    return cleanLabelText(v.label || "", v.unit) || humanizeId(v.id);
+  const sym = varSymbol(v.id);
+  if (sym !== v.id) return ownerLabel(v.owner) + " " + sym;
+  return cleanLabelText(v.label || "", v.unit) || humanizeId(v.id);
+}
 function varSymbol(id) {
   if (id.endsWith(".F")) return "F";
   if (id.endsWith(".T")) return "T";
@@ -472,6 +635,7 @@ function varSymbol(id) {
   return id;
 }
 function varDescription(v) {
+  if (DETAIL_BY_ID[v.id]) return DETAIL_BY_ID[v.id];
   if (v.id.endsWith(".F")) return "total molar flow";
   if (v.id.endsWith(".T")) return "temperature";
   if (v.id.endsWith(".P")) return "pressure";
@@ -479,23 +643,17 @@ function varDescription(v) {
   if (z && SPECIES_NAME[z[1]]) return SPECIES_NAME[z[1]] + " mole fraction";
   const s = v.id.match(/^s\.(\w+)$/);
   if (s && SPECIES_NAME[s[1]]) return SPECIES_NAME[s[1]] + " fraction in vapor";
-  if (v.id === "phi") return "purge fraction";
-  if (v.id === "reflux_ratio") return "reflux ratio of T-402";
-  if (v.id === "xi_1") return "extent of CO + 2 H₂ → CH₃OH";
-  if (v.id === "xi_2") return "extent of CO₂ + 3 H₂ → CH₃OH + H₂O";
-  return v.label || "";
+  if (v.id === "phi") return "fraction of separator vapor leaving as purge";
+  if (LABEL_BY_ID[v.id]) return "";
+  return cleanLabelText(v.label || "", v.unit);
 }
-function varDisplayLabel(v) {
-  const sym = varSymbol(v.id);
-  if (sym === v.id) return v.label || v.id;   // unit variable: kernel label names it
-  return ownerLabel(v.owner) + " " + sym;
-}
+function varDisplayLabel(v) { return cleanVarLabel(v); }
 function unitDisplay(unit) { return unit || "dimensionless"; }
 
 /* ---------- messages ---------- */
 function showMessage(text, kind) {
   const el = $("message");
-  el.textContent = text;
+  el.textContent = cleanProse(text);
   el.className = "message active" + (kind ? " " + kind : "");
 }
 function clearMessage() { $("message").className = "message"; $("message").textContent = ""; }
@@ -516,7 +674,8 @@ function activeOwners() {
 }
 function ownerClasses(owner) {
   let cls = "";
-  if (owner === selectedOwner) cls += " selected";
+  if (focusActive && !swapMode && owner === selectedOwner)
+    cls += " selected";
   if (swapMode) {
     const target = varById(swapMode.varId);
     if (target && owner === target.owner) cls += " target-owner";
@@ -579,6 +738,22 @@ function setActivePill(name) {
     btn.classList.toggle("active", on);
     btn.setAttribute("aria-pressed", on ? "true" : "false");
   });
+  updateClearFocusPill();
+}
+function updateClearFocusPill() {
+  const btn = $("clear-focus-btn");
+  if (btn) btn.hidden = !(focusActive || activeViewPill);
+}
+/* Clear PFD focus: full brightness, no halo or dimming, no active
+   section pill. The inspector keeps showing selectedOwner, and a
+   live swap is never cancelled by clearing focus. */
+function clearFocus() {
+  if (!focusActive && !activeViewPill) return false;
+  focusActive = false;
+  setActivePill(null);
+  if (currentState) renderAll();
+  else updateClearFocusPill();
+  return true;
 }
 function panToOwner(owner) {
   const bb = ownerBBox(owner, true);
@@ -790,6 +965,7 @@ function renderPfd() {
   }
   svg += "</svg>";
   $("pfd").innerHTML = svg;
+  updateClearFocusPill();
   document.fonts.ready.then(() => {
     for (const group of document.querySelectorAll(".pfd-callout")) {
       const rect = group.querySelector(".callout-box");
@@ -944,7 +1120,8 @@ function varRow(v, opts) {
       '" data-release="' + esc(v.id) + '">Release this pin</button>';
   } else if (bucket === "singular") {
     action = '<button class="blocked-btn" disabled title="' +
-      esc(cand.reason || "Cannot move the target at this operating point.") +
+      esc(cleanProse(cand.reason ||
+        "Cannot move the target at this operating point.")) +
       '">Blocked</button>';
   } else if (v.pinned) {
     action = '<span class="pinned-tag">' + PIN_SVG + " Pinned</span>";
@@ -953,18 +1130,27 @@ function varRow(v, opts) {
       (swapMode ? " disabled" : "") + ' aria-label="Pin ' +
       esc(varDisplayLabel(v)) + '">' + PIN_SVG + " Pin</button>";
   }
+  const rowTitle = opts.label ? cleanLabelText(opts.label, v.unit) ||
+      opts.label : varSymbol(v.id);
+  let rowDetail = varDescription(v);
+  const titleKey = rowTitle.toLowerCase();
+  const detailKey = rowDetail.toLowerCase();
+  if (rowDetail && (detailKey === titleKey ||
+      detailKey.includes(titleKey) || titleKey.includes(detailKey)))
+    rowDetail = "";
   let html = '<div class="var-row' + (v.pinned ? " pinned" : "") +
     (bucket === "active" ? " candidate-row" : bucket === "weak" ? " weak-row" : "") + '">' +
-    '<span class="var-label"><b>' + esc(opts.label || varSymbol(v.id)) + "</b>: " +
-    esc(varDescription(v)) + extra + "</span>" + valueHtml +
+    '<span class="var-label"><b>' + esc(rowTitle) + "</b>" +
+    (rowDetail ? ": " + esc(rowDetail) : "") + extra + "</span>" +
+    valueHtml +
     '<span class="var-unit">' + esc(unitDisplay(v.unit)) + "</span>" +
     (cand ? '<span class="group-tag">' + esc(groupLabel(candGroup(cand))) + "</span>" : "") +
     action + "</div>";
   if (bucket === "weak" || bucket === "singular") {
     html += '<div class="row-reason">' +
-      esc(cand.reason || (bucket === "weak"
+      esc(cleanProse(cand.reason || (bucket === "weak"
         ? "Low sensitivity at this operating point."
-        : "Cannot move the target at this operating point.")) +
+        : "Cannot move the target at this operating point."))) +
       " (E<sub>k</sub> = " + fmtElasticity(cand.elasticity) + ", dimensionless)</div>";
   }
   return html;
@@ -1047,14 +1233,15 @@ function streamSummaryRow(sid) {
 }
 function unitInspector(uid) {
   const unit = unitById(uid);
-  const label = unit ? unit.label : (UNIT_GEO[uid] ? UNIT_GEO[uid].lines.join(" ") : uid);
+  const label = unit ? cleanLabelText(unit.label)
+    : (UNIT_GEO[uid] ? UNIT_GEO[uid].lines.join(" ") : uid);
   let html = "<h2>" + esc(label) + "</h2>" +
     '<p class="owner-kind">Unit' + (unit && unit.section ? ": section " + esc(unit.section) : "") +
     "</p>";
   const unitVars = currentState.variables.filter(v => v.owner === uid);
   if (unitVars.length) {
     html += "<h3>Unit variables</h3>";
-    const row = v => varRow(v, { label: varSymbol(v.id) === v.id ? v.label : undefined });
+    const row = v => varRow(v, { label: cleanVarLabel(v) });
     const stageLike = v => /(^|[._-])(stage|tray)\d*([._-]|$)|\.(x|y)\.|_j\d|\.j\d/i
       .test(v.id) || /\bstage\b|\btray\b/i.test(v.label || "");
     if (unitVars.length > 14) {
@@ -1156,7 +1343,8 @@ function renderPopover() {
 function candidateCard(c, maxElasticity) {
   const v = varById(candId(c));
   const bucket = candBucket(c);
-  const label = v ? varDisplayLabel(v) : (c.label || candId(c));
+  const label = v ? varDisplayLabel(v)
+    : (cleanLabelText(c.label || "") || humanizeId(candId(c)));
   const value = v ? fmtVarValue(v) + " " + unitDisplay(v.unit)
                   : (Number.isFinite(c.value) ? fmtZ(c.value) : "");
   let html = '<button class="candidate-btn ' + bucket + '" data-release="' +
@@ -1174,9 +1362,9 @@ function candidateCard(c, maxElasticity) {
       fmtElasticity(c.elasticity) + "</span></span>";
   } else {
     html += '<span class="cand-reason">' +
-      esc(usEnglish(c.reason) || (bucket === "weak"
+      esc(cleanProse(c.reason || (bucket === "weak"
         ? "Low sensitivity at this operating point."
-        : "Cannot move the target at this operating point.")) +
+        : "Cannot move the target at this operating point."))) +
       " (E<sub>k</sub> = " + fmtElasticity(c.elasticity) + ", dimensionless)</span>";
   }
   return html + "</button>";
@@ -1227,9 +1415,14 @@ function renderSwapBanner() {
         singular.map(c => candidateCard(c, maxE)).join("") + "</div>";
     }
   }
-  html += '<button class="btn" id="swap-cancel">Cancel swap</button>';
+  html += '<button class="btn" id="swap-cancel">Cancel swap</button>' +
+    ' <button class="btn" id="eo-explainer-trigger" type="button">' +
+    "What is EO / E_k?</button>";
   banner.className = "swap-banner active";
   banner.innerHTML = html;
+  if (window.EoExplainer) {
+    window.EoExplainer.attachTrigger($("eo-explainer-trigger"));
+  }
 }
 function renderStreamTable() {
   $("drawer-basis-note").textContent = basis === "mole"
@@ -1256,7 +1449,7 @@ function renderStreamTable() {
       return !!(v && v.pinned);
     };
     html += '<tr data-select-owner="' + esc(s.id) + '"' +
-      (s.id === selectedOwner ? ' class="selected"' : "") +
+      (focusActive && s.id === selectedOwner ? ' class="selected"' : "") +
       '><td class="stream-name-cell">' + esc(streamTitle(s)) + "</td>" +
       "<td>" + esc(s.section || "") + "</td>" +
       cell(pinnedOf(".F"), fmtF(s.F)) +
@@ -1292,9 +1485,9 @@ function renderUnitTable() {
         .map(sid => sid.replace(/^s0?/, "")).join(", ");
       const tag = (UNIT_TAGS[u.id] || [u.id])[0];
       html += '<tr data-select-owner="' + esc(u.id) + '" tabindex="0"' +
-        (u.id === selectedOwner ? ' class="selected"' : "") +
+        (focusActive && u.id === selectedOwner ? ' class="selected"' : "") +
         '><td class="stream-name-cell">' + esc(tag) + " \u00b7 " +
-        esc(u.label) + "</td><td>" + esc(sec) + "</td><td>" +
+        esc(cleanLabelText(u.label)) + "</td><td>" + esc(sec) + "</td><td>" +
         esc(streams) + "</td><td>" + pinned + "</td><td>" +
         vars.length + "</td></tr>";
     }
@@ -1429,13 +1622,14 @@ function renderPlotChart() {
   }
   svg += '<rect x="' + mL + '" y="' + mT + '" width="' + (W - mL - mR) + '" height="' +
     (H - mT - mB) + '" fill="none" stroke="#b9c4d4"/>';
-  const xLabel = (xv ? varDisplayLabel(xv) : res.x_var_id) + " (" +
+  const xLabel = (xv ? varDisplayLabel(xv) : humanizeId(res.x_var_id)) + " (" +
     unitDisplay(xv ? xv.unit : "") + ")";
   svg += '<text x="' + ((mL + W - mR) / 2) + '" y="' + (H - 12) +
     '" text-anchor="middle" font-size="14">X: ' + esc(xLabel) + "</text>";
   traces.forEach((tr, ti) => {
     const v = varById(tr.id);
-    const label = "Y" + (ti + 1) + ": " + (v ? varDisplayLabel(v) : tr.id) +
+    const label = "Y" + (ti + 1) + ": " +
+      (v ? varDisplayLabel(v) : humanizeId(tr.id)) +
       " (" + unitDisplay(v ? v.unit : "") + ")";
     const tx = tr.axis === "left" ? 20 : W - 20;
     svg += '<text x="' + tx + '" y="' + (H / 2) + '" text-anchor="middle" font-size="14" ' +
@@ -1519,7 +1713,7 @@ function renderPlotChart() {
     const parts = ["X = " + fmtAxis(best.x) + " " + unitDisplay(xv ? xv.unit : "")];
     for (const tr of traces) {
       const v = varById(tr.id);
-      parts.push((v ? varDisplayLabel(v) : tr.id) + " = " +
+      parts.push((v ? varDisplayLabel(v) : humanizeId(tr.id)) + " = " +
         (best.converged && Number.isFinite(best.ys[tr.id])
           ? fmtAxis(best.ys[tr.id]) + " " + unitDisplay(v ? v.unit : "")
           : "infeasible"));
@@ -1965,7 +2159,7 @@ async function onRequestPin(varId) {
   weakOpen = false;
   singularOpen = true;
   swapMode = { varId,
-               label: varDisplayLabel(v) + " (" + varDescription(v) + ") = " +
+               label: varDisplayLabel(v) + " = " +
                       fmtVarValue(v) + " " + unitDisplay(v.unit),
                candidates: resp.candidates };
   renderAll();
@@ -1975,7 +2169,7 @@ async function onCommitSwap(unpinId) {
   if (!swapMode) return;
   const cand = candidateFor(unpinId);
   if (cand && candBucket(cand) === "singular") {
-    showMessage("Blocked: " + (cand.reason ||
+    showMessage("Blocked: " + cleanProse(cand.reason ||
       "that input cannot move the target at this operating point."), "error");
     return;
   }
@@ -1986,8 +2180,10 @@ async function onCommitSwap(unpinId) {
   swapMode = null;
   if (pinVar) selectedOwner = pinVar.owner;
   await mutate(request,
-    "Pinned " + (pinVar ? varDisplayLabel(pinVar) : request.pin_var_id) +
-    " and released " + (unpinVar ? varDisplayLabel(unpinVar) : unpinId) +
+    "Pinned " + (pinVar ? varDisplayLabel(pinVar)
+                          : humanizeId(request.pin_var_id)) +
+    " and released " + (unpinVar ? varDisplayLabel(unpinVar)
+                                  : humanizeId(unpinId)) +
     "; flowsheet re-solved at DOF = 0.");
 }
 function selectOwner(owner, opts) {
@@ -2224,6 +2420,9 @@ document.body.dataset.eoMode = workspaceMode;
 
 /* ---------- events ---------- */
 document.addEventListener("click", async event => {
+  if (event.target.closest("#clear-focus-btn")) {
+    clearFocus(); return;
+  }
   const viewBtn = event.target.closest("[data-view]");
   if (viewBtn) {
     focusActive = false;
@@ -2260,15 +2459,55 @@ document.addEventListener("click", async event => {
     return;
   }
   const pfdEl = event.target.closest("#pfd [data-owner]");
-  if (pfdEl) { selectOwner(pfdEl.dataset.owner); return; }
+  if (pfdEl) {
+    if (focusActive && !swapMode &&
+        pfdEl.dataset.owner === selectedOwner) clearFocus();
+    else selectOwner(pfdEl.dataset.owner);
+    return;
+  }
+  if (event.target.closest("#pfd")) {
+    /* Empty diagram space. Pan and pinch drags over 4 px never
+       reach here: initPanZoom swallows the click that ends them. */
+    if (popoverOpen) { popoverOpen = false; renderPopover(); }
+    clearFocus();
+    return;
+  }
   if (event.target.closest("#active-inputs-btn")) {
-    popoverOpen = !popoverOpen; renderPopover(); return;
+    popoverOpen = !popoverOpen; renderPopover();
+    if (popoverOpen) {
+      // Anchor must be on screen with its popover; nearest is a
+      // no-op when the button is already visible.
+      $("active-inputs-btn").scrollIntoView({ block: "nearest" });
+    }
+    return;
   }
   if (popoverOpen && !event.target.closest("#active-inputs-popover")) {
     popoverOpen = false; renderPopover();
   }
 });
+// The Active Inputs popover is anchored to the top bar; page
+// scroll strands it away from its anchor, so close on scroll
+// (scrolling inside the popover itself keeps it open).
+window.addEventListener("scroll", event => {
+  if (!popoverOpen) return;
+  const pop = $("active-inputs-popover");
+  if (pop && event.target instanceof Node && pop.contains(event.target)) return;
+  popoverOpen = false; renderPopover();
+}, { passive: true, capture: true });
 document.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    const t = event.target;
+    const tag = t && t.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
+        (t && t.isContentEditable)) return;
+    const parity = $("parity-backdrop");
+    const player = $("tutorial-player");
+    const gloss = $("glossary-tooltip");
+    if ((parity && !parity.hidden) || (player && !player.hidden) ||
+        (gloss && !gloss.hidden)) return;
+    if (clearFocus()) event.preventDefault();
+    return;
+  }
   if (event.key !== "Enter" && event.key !== " ") return;
   const row = event.target.closest &&
     event.target.closest("tr[data-select-owner]");
@@ -2431,6 +2670,7 @@ tutorialRef = tutorial;
 
 /* ---------- boot ---------- */
 window.__eo = { adapter: bridgeAdapter, getState: () => currentState, select: selectOwner,
+                clearFocus,
                 requestPin: onRequestPin, runSweep,
                 openPlotter: () => { drawerTab = "plotter"; drawerOpen = true; renderDrawer(); },
                 getPlot: () => plot,
