@@ -245,15 +245,27 @@ export function initTutorial({ modules, glossary, ctx }) {
   let started = false;
 
   function placeRing(scroll) {
-    if (player.hidden || !targetSelector) { ring.hidden = true; return; }
+    const modalOpen = !!document.querySelector(
+      "#parity-backdrop:not([hidden])");
+    if ((player.hidden && !modalOpen) || !targetSelector) {
+      ring.hidden = true; return;
+    }
     const el = document.querySelector(targetSelector);
-    if (!el) { ring.hidden = true; return; }
+    if (!el || el.closest("[hidden]")) { ring.hidden = true; return; }
     if (scroll) {
       el.scrollIntoView({ block: "center", inline: "center",
                           behavior: "instant" });
     }
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) { ring.hidden = true; return; }
+    if (window.innerWidth < 1280 && !player.hidden &&
+        !el.closest("#tutorial-player, #parity-backdrop")) {
+      const pr = player.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (cx >= pr.left && cx <= pr.right && cy >= pr.top && cy <= pr.bottom) {
+        ring.hidden = true; return;   // target behind the sheet
+      }
+    }
     const pad = 6;
     ring.style.left = Math.max(2, r.left - pad) + "px";
     ring.style.top = Math.max(2, r.top - pad) + "px";
@@ -263,6 +275,17 @@ export function initTutorial({ modules, glossary, ctx }) {
       r.height + pad * 2) + "px";
     ring.hidden = false;
   }
+  let ringRaf = 0;
+  function scheduleRing() {
+    if (ringRaf) return;
+    ringRaf = requestAnimationFrame(() => {
+      ringRaf = 0;
+      placeRing(false);
+      if (!player.hidden || document.querySelector(
+            "#parity-backdrop:not([hidden])")) scheduleRing();
+    });
+  }
+  function refresh() { scheduleRing(); }
 
   function renderStep() {
     player.dataset.module = moduleId;
@@ -310,19 +333,39 @@ export function initTutorial({ modules, glossary, ctx }) {
     }
   }
 
+  let lastFocused = null;
+  function applySheetMode() {
+    const sheet = window.innerWidth < 1280;
+    player.setAttribute("role", "dialog");
+    if (sheet) player.setAttribute("aria-modal", "true");
+    else player.removeAttribute("aria-modal");
+    return sheet;
+  }
+  function showPlayer() {
+    if (ctx.closeParity) ctx.closeParity(false);
+    lastFocused = document.activeElement;
+    player.hidden = false;
+    document.body.classList.add("coach-open");
+    if (applySheetMode()) {
+      player.querySelector("#tutorial-close").focus();
+    }
+    scheduleRing();
+  }
   async function open(module) {
     if (module && stepsByModule[module]) {
       moduleId = module;
       stepIndex = 0;
     }
-    player.hidden = false;
+    showPlayer();
     started = true;
     await runCurrent();
   }
   function close() {
     player.hidden = true;
     ring.hidden = true;
+    document.body.classList.remove("coach-open");
     if (ctx.hideGlossary) ctx.hideGlossary();
+    if (lastFocused && lastFocused.focus) lastFocused.focus();
   }
 
   player.querySelector("#tutorial-close")
@@ -356,16 +399,31 @@ export function initTutorial({ modules, glossary, ctx }) {
     "#tutorial-launcher-top, #tutorial-launcher-banner")
     .forEach(btn => btn.addEventListener("click", () => {
       if (player.hidden && started) {
-        player.hidden = false;
+        showPlayer();
         renderStep();
         placeRing(true);
+        scheduleRing();
       } else {
         open();
       }
     }));
-  window.addEventListener("resize", () => placeRing(false));
-  window.addEventListener("scroll", () => placeRing(false),
-    { passive: true });
+  window.addEventListener("resize", () => { applySheetMode(); scheduleRing(); });
+  document.addEventListener("scroll", scheduleRing,
+    { passive: true, capture: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", scheduleRing);
+    window.visualViewport.addEventListener("scroll", scheduleRing);
+  }
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(scheduleRing);
+    ro.observe(player);
+    ro.observe(document.documentElement);
+    const pfd = document.querySelector("#pfd");
+    if (pfd) ro.observe(pfd);
+  }
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !player.hidden) close();
+  });
   renderStep();
-  return { open, close, runCurrent };
+  return { open, close, runCurrent, refresh };
 }

@@ -55,3 +55,24 @@
   font-size:13.5px;color:var(--blue-dark)}
 .tutorial-player .chem,.guide-body .chem,.glossary-portal .chem{
   font-style:normal}
+
+/* P11 Guided Coach: docked beside content on wide screens,
+   exclusive bottom sheet below 1280 px. */
+.tutorial-player{top:calc(var(--topbar-h,52px) + 12px)}
+.tutorial-spotlight{z-index:330}
+#flowsheet-view,#studio-view{transition:margin-right .25s ease}
+header.topbar{transition:padding-right .25s ease}
+@media (min-width:1280px){
+  body.coach-open #flowsheet-view,
+  body.coach-open #studio-view{margin-right:472px}
+  body.coach-open header.topbar{padding-right:486px}
+}
+@media (max-width:1279px){
+  .tutorial-player{left:8px;right:8px;top:auto;bottom:8px;width:auto;
+    max-height:56dvh;padding:14px}
+  .tutorial-controls{bottom:-14px;padding-bottom:14px}
+  .tutorial-controls .btn{flex:1 1 30%;padding:6px 4px;font-size:13.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  #flowsheet-view,#studio-view,header.topbar{transition:none}
+}

@@ -38,14 +38,29 @@
 </header>
 
 <div id="flowsheet-view">
-  <div id="onboarding" class="onboarding" aria-label="Starter actions">
-    <span class="onb-label">Start here:</span>
-    <button class="onb-chip" id="tutorial-launcher-banner" type="button">Guided Tutorials: Modules 1 to 4, live step by step</button>
-    <button class="onb-chip" id="chip-ultrapure" type="button">Pin product purity to 0.9995 (Ultra-Pure)</button>
-    <button class="onb-chip" id="chip-adjoint" type="button">Screen levers for product purity</button>
-    <button class="onb-chip" id="chip-base" type="button">Reset to verified base case (0.9985, IMPCA Grade AA)</button>
-    <button class="onb-dismiss" id="onboarding-dismiss" type="button"
-            aria-label="Dismiss starter actions">&times;</button>
+  <div id="onboarding" class="onboarding start-here" aria-label="Start Here">
+    <div class="start-head">
+      <h2>Start Here: Methanol EO Simulator</h2>
+      <button class="onb-dismiss" id="onboarding-dismiss" type="button"
+              aria-label="Dismiss Start Here card">&times;</button>
+    </div>
+    <p>Traditional flowsheeting makes you guess recycle loops by trial and error. Here, we solve the whole plant at once using equation-oriented (EO) modeling, so you can flip inputs and outputs directly.</p>
+    <p>Why is the feed called syngas? Short for synthesis gas, this mixture of CO, H<sub>2</sub>, and CO<sub>2</sub> reacts over a catalyst to form liquid methanol (CH<sub>3</sub>OH).</p>
+    <ol class="start-steps">
+      <li>Click a stream badge or unit on the process flow diagram (PFD) to inspect the selection.</li>
+      <li>Pin an Inspector target value to solve backward for a released input.</li>
+      <li><button class="onb-chip" id="start-coach" type="button">Open Guided Coach</button> for a live step-by-step tour.</li>
+    </ol>
+    <div class="onb-actions">
+      <button class="onb-chip" id="tutorial-launcher-banner" type="button">Guided Tutorials: Modules 1 to 4, live step by step</button>
+      <button class="onb-chip" id="chip-ultrapure" type="button">Pin product purity to 0.9995 (Ultra-Pure)</button>
+      <button class="onb-chip" id="chip-adjoint" type="button">Screen levers for product purity</button>
+      <button class="onb-chip" id="chip-base" type="button">Reset to verified base case (0.9985, IMPCA Grade AA)</button>
+    </div>
+    <details class="start-layer2">
+      <summary>Go Deeper / Engineering Scope</summary>
+      <p>Scope: a 46-stream steady-state twin of a methanol synthesis plant. System size: 662 equations and 765 variables. Degrees of freedom (DOF), defined as variables minus equations, equal 103 before pinning and 0 after specification of 103 pinned inputs. Refining column T-402 uses a 60-stage model based on material balance, equilibrium, summation, and enthalpy (MESH) equations with non-random two-liquid (NRTL) activity coefficients, Murphree efficiency 0.7931, and base product methanol mole fraction 0.9985. Topping column T-401 uses an input-output representation with specified reflux and boilup ratios. Vapor-liquid equilibrium (VLE) and reaction kinetics remain coupled across reforming, synthesis, and refining sections.</p>
+    </details>
   </div>
   <details class="symbols-details">
     <summary>Symbols, pin legend, and sections A, B, C</summary>
@@ -83,6 +98,7 @@
       <button class="pill" data-view="synthesis">Synthesis Loop</button>
       <button class="pill" data-view="refining">Refining</button>
       <button class="pill" data-view="fit">Fit to view</button>
+      <button class="btn" id="start-here-toggle" type="button" aria-expanded="true" aria-controls="onboarding">Start Here</button>
       <span class="spacer"></span>
       <button class="btn zoom-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="btn zoom-btn" data-zoom="out" aria-label="Zoom out">−</button>
@@ -115,11 +131,13 @@
   </section>
 </main>
 
-<section id="drawer" class="drawer" aria-label="Stream table and plotter">
+<section id="drawer" class="drawer" aria-label="Stream table, unit operations table, and plotter">
   <div class="drawer-head">
     <div class="drawer-tabs" role="tablist" aria-label="Bottom drawer">
       <button class="drawer-tab active" data-drawer-tab="table" role="tab"
               aria-selected="true">Stream Table</button>
+      <button class="drawer-tab" data-drawer-tab="units" role="tab"
+              aria-selected="false">Unit Ops</button>
       <button class="drawer-tab" data-drawer-tab="plotter" role="tab"
               aria-selected="false">Plotter</button>
     </div>
@@ -129,6 +147,7 @@
   </div>
   <div class="drawer-body">
     <div class="table-scroll" id="stream-table"></div>
+    <div class="table-scroll" id="unit-table" hidden></div>
     <div id="plotter" hidden>
       <p class="plot-note">Sweep one pinned input (X) and record calculated
         variables (Y). Running a sweep does not change the plant state: pins
