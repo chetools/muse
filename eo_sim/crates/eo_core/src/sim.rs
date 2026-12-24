@@ -315,6 +315,7 @@ impl Sim {
                 }
             }
         }
+        
         self.solve_ms = (now_ms() - start).max(0.0);
         self.iterations = report.iterations;
         self.max_residual = report.max_residual;
@@ -577,7 +578,8 @@ impl Sim {
                         Some(var) => var.value,
                         None => 0.0,
                     };
-                    let palc_budget = budget.min(60);
+                    
+                    let palc_budget = budget.min(600);
                     let palc = solve_palc(
                         &trial_vars,
                         &current_values,
@@ -587,8 +589,35 @@ impl Sim {
                         palc_budget,
                     );
                     total_iterations += palc.iterations;
+                    
                     if palc.converged {
-                        report = Some(palc);
+                        // PALC holds every pin except its parameter
+                        // at the start values, which differ from the
+                        // trial values on a hub (via-base) retry.
+                        // Accept the endpoint only after walking the
+                        // remaining pinned values to their trial
+                        // values; a PALC point whose pins do not
+                        // match the trial is not a trial solution.
+                        let mut full_target = palc.values.clone();
+                        for (i, var) in trial_vars.iter().enumerate() {
+                            if var.pinned {
+                                if let Some(slot) = full_target.get_mut(i) {
+                                    *slot = var.value;
+                                }
+                            }
+                        }
+                        let cont = solve_path(
+                            &model,
+                            &trial_vars,
+                            &palc.values,
+                            &full_target,
+                            0,
+                            &mut budget,
+                        );
+                        total_iterations += cont.iterations;
+                        if cont.converged {
+                            report = Some(cont);
+                        }
                     }
                 }
             }

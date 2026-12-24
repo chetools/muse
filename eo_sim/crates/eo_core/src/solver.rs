@@ -451,7 +451,11 @@ pub fn solve_eo_model_capped(
     // P10: incidence-graph dirty-block BLT Newton first when the
     // structure is available and no gauge anchor is needed; the
     // dense solver below remains the verified fallback.
-    if gauge_col.is_none() && r_max >= RESIDUAL_TOL {
+    #[cfg(not(target_arch = "wasm32"))]
+    let no_blt = std::env::var_os("EO_NO_BLT").is_some();
+    #[cfg(target_arch = "wasm32")]
+    let no_blt = false;
+    if gauge_col.is_none() && r_max >= RESIDUAL_TOL && !no_blt {
         let (blt_report, blt_best) =
             solve_blt(vars, &x, model, &free, &scales, max_iterations);
         match blt_report {
@@ -475,6 +479,7 @@ pub fn solve_eo_model_capped(
     }
     profile_add(|p| p.dense_solves += 1);
     let mut iterations = 0usize;
+    let mut crawl_streak = 0usize;
     while r_max >= RESIDUAL_TOL {
         if iterations >= max_iterations {
             return SolveReport {
@@ -529,7 +534,7 @@ pub fn solve_eo_model_capped(
         if gauge_col.is_none() {
             if let Some(step) = solve_dense(&jac, &neg) {
                 tried_any = true;
-                for lambda in [1.0, 0.7, 0.5, 0.35, 0.25, 0.17, 0.12, 0.08, 0.05] {
+                for lambda in [1.0, 0.7, 0.5, 0.35, 0.25, 0.17, 0.12, 0.08, 0.05, 0.025, 0.012] {
                     let cand =
                         eval_step(vars, model, &x, &free, &scales, &step, lambda);
                     consider(cand, &mut best);
@@ -538,9 +543,9 @@ pub fn solve_eo_model_capped(
         }
         let decisive = match &best {
             // LM grid only on stall (P10): a Newton step cutting the
-            // merit by 30% or more is accepted without the grid,
-            // whose factorisations dominated the Ultra-Pure profile.
-            Some(cand) => cand.3 < 0.7 * current_merit || cand.2 < RESIDUAL_TOL,
+            // merit by 15% or more is accepted without the grid,
+            // whose factorisations dominate the stiff-corner profile.
+            Some(cand) => cand.3 < 0.85 * current_merit || cand.2 < RESIDUAL_TOL,
             None => false,
         };
         if !decisive {
@@ -554,7 +559,7 @@ pub fn solve_eo_model_capped(
             let mu_grid: &[f64] = if model.n_eqs < 300 {
                 &[1e-8, 1e-6, 1e-4, 1e-3, 1e-2, 0.1, 1.0, 10.0, 100.0]
             } else {
-                &[1e-6, 1e-4, 1e-3, 1e-2, 0.1, 1.0]
+                &[1e-8, 1e-5, 1e-3, 0.1]
             };
             for &mu_rel in mu_grid {
                 let step = match &normal {
@@ -563,10 +568,12 @@ pub fn solve_eo_model_capped(
                 };
                 if let Some(step) = step {
                     tried_any = true;
-                    consider(
-                        eval_step(vars, model, &x, &free, &scales, &step, 1.0),
-                        &mut best,
-                    );
+                    for lambda in [1.0, 0.3] {
+                        consider(
+                            eval_step(vars, model, &x, &free, &scales, &step, lambda),
+                            &mut best,
+                        );
+                    }
                     let decisive_now = match &best {
                         Some(cand) => {
                             cand.3 < 0.3 * current_merit
@@ -611,7 +618,7 @@ pub fn solve_eo_model_capped(
             };
         }
         match accepted {
-            Some((cand, cand_r, cand_max, _cand_merit)) => {
+            Some((cand, cand_r, cand_max, cand_merit)) => {
                 if cand_max > 1e12 {
                     return SolveReport {
                         converged: false,
@@ -624,6 +631,26 @@ pub fn solve_eo_model_capped(
                 x = cand;
                 r = cand_r;
                 r_max = cand_max;
+                // Crawl abort: many consecutive accepted steps each
+                // cutting the merit by under 1% sit on a fold floor;
+                // subdivided continuation from the last converged
+                // state is cheaper than crawling to the cap here.
+                if cand_merit > 0.99 * current_merit && r_max > 1e-10 {
+                    crawl_streak += 1;
+                    if crawl_streak >= 8 {
+                        return SolveReport {
+                            converged: false,
+                            iterations,
+                            max_residual: r_max,
+                            reason: Some(format!(
+                                "stagnation: crawl at max residual {r_max:.3e}"
+                            )),
+                            values: x,
+                        };
+                    }
+                } else {
+                    crawl_streak = 0;
+                }
             }
             None => {
                 return SolveReport {
@@ -1741,10 +1768,19 @@ pub fn solve_palc(
         }
     }
     let total_span = ((target - start_value) / param_scale).abs();
-    let mut ds = (total_span / 4.0).max(1e-6);
+    // When the branch tangent is shallow in the parameter (a fold in
+    // the parameter projection), an arclength step of total_span/4
+    // moves the parameter by only ds * |t_param|; size the step by
+    // the parameter progress it must deliver instead.
+    let t_param0 = match tangent.last() {
+        Some(v) => v.abs(),
+        None => 1.0,
+    };
+    let ds_cap = (total_span / t_param0.max(0.02)).min(2.0);
+    let mut ds = (total_span / 4.0 / t_param0.max(0.02)).max(1e-6).min(ds_cap);
     let mut iterations = 0usize;
     let mut prev_x = x.clone();
-    for _step in 0..200 {
+    for _step in 0..1000 {
         let current_param = match x.get(param) {
             Some(v) => *v,
             None => return fail("parameter outside registry", x, iterations),
@@ -1893,7 +1929,12 @@ pub fn solve_palc(
             }
             prev_x = x.clone();
             x = cand;
-            ds = (ds * 1.5).min(total_span.max(1e-6));
+            let t_param = match tangent.last() {
+                Some(v) => v.abs(),
+                None => 1.0,
+            };
+            let cap = (total_span / t_param.max(0.02)).min(2.0);
+            ds = (ds * 1.5).min(cap);
         } else {
             ds *= 0.5;
             if ds < 1e-9 {
@@ -1901,13 +1942,105 @@ pub fn solve_palc(
             }
         }
     }
-    // Final pinned solve at the exact target.
+    
+    // Final phase at the exact target: Newton on the bordered
+    // system with the arclength row replaced by the parameter row
+    // (param = target). The bordered Jacobian stays regular at the
+    // fold where the plain pinned Jacobian is singular, and the
+    // iteration starts from the arclength endpoint, which a fresh
+    // pinned solve (BLT + dense) tends to wander away from.
     let mut final_x = x.clone();
     if let Some(slot) = final_x.get_mut(param) {
         *slot = target;
     }
-    let remaining = iteration_budget.saturating_sub(iterations).max(20);
-    let mut report = solve_eo_model_capped(vars, &final_x, model, remaining);
+    let mut cand = final_x.clone();
+    let mut converged_final = false;
+    for _final_iter in 0..60 {
+        if iterations >= iteration_budget {
+            break;
+        }
+        iterations += 1;
+        profile_add(|p| p.newton_iterations += 1);
+        let r = (model.residuals_f64)(&cand);
+        let param_gap = match cand.get(param) {
+            Some(v) => (v - target) / param_scale,
+            None => 0.0,
+        };
+        if max_abs(&r) < RESIDUAL_TOL && param_gap.abs() < 1e-10 {
+            converged_final = true;
+            break;
+        }
+        let jac = jacobian_rows(&cand, &(0..model.n_eqs).collect::<Vec<_>>(), &cols, model);
+        let mut aug: Vec<Vec<f64>> = Vec::with_capacity(model.n_eqs + 1);
+        for row in jac.iter() {
+            let mut scaled_row: Vec<f64> = Vec::with_capacity(cols.len());
+            for (col, entry) in row.iter().enumerate() {
+                let s = match col_scales.get(col) {
+                    Some(v) => *v,
+                    None => 1.0,
+                };
+                scaled_row.push(entry * s);
+            }
+            aug.push(scaled_row);
+        }
+        let mut param_row = vec![0.0; cols.len()];
+        if let Some(slot) = param_row.last_mut() {
+            *slot = 1.0;
+        }
+        aug.push(param_row);
+        let mut neg: Vec<f64> = r.iter().map(|v| -*v).collect();
+        neg.push(-param_gap);
+        let step = match solve_dense(&aug, &neg) {
+            Some(step) => step,
+            None => {
+                
+                break;
+            }
+        };
+        
+        let lambda_cap =
+            fraction_to_boundary(vars, &cand, &cols, &col_scales, &step);
+        let mut improved = false;
+        for frac in [1.0, 0.5, 0.25] {
+            let lambda = lambda_cap * frac;
+            let mut trial = cand.clone();
+            for (col, &var) in cols.iter().enumerate() {
+                let dstep = match step.get(col) {
+                    Some(v) => *v,
+                    None => 0.0,
+                };
+                let s = match col_scales.get(col) {
+                    Some(v) => *v,
+                    None => 1.0,
+                };
+                if let Some(slot) = trial.get_mut(var) {
+                    *slot += lambda * dstep * s;
+                }
+            }
+            profile_add(|p| p.residual_evals += 1);
+            let trial_r = (model.residuals_f64)(&trial);
+            if merit(&trial_r) < merit(&r) || max_abs(&trial_r) < RESIDUAL_TOL {
+                cand = trial;
+                improved = true;
+                break;
+            }
+        }
+        if !improved {
+            
+            break;
+        }
+    }
+    if converged_final {
+        return SolveReport {
+            converged: true,
+            iterations,
+            max_residual: max_abs(&(model.residuals_f64)(&cand)),
+            reason: None,
+            values: cand,
+        };
+    }
+    let remaining = iteration_budget.saturating_sub(iterations).max(120);
+    let mut report = solve_eo_model_capped(vars, &cand, model, remaining);
     report.iterations += iterations;
     if report.converged {
         report
