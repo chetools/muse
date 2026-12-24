@@ -10,6 +10,7 @@ import { MODULES } from "./modules_data.js";
 import { mountScenario1 } from "./scenario1.js";
 import { mountScenario2 } from "./scenario2.js";
 import { mountScenario3 } from "./scenario3.js";
+import { initTutorial } from "./tutorial.js";
 import { unitGlyphSvg, glyphSvg, auxKind, UNIT_TAGS, pinBadge }
   from "./pfd_svg.js";
 
@@ -1603,6 +1604,21 @@ document.querySelectorAll("[data-guide-open]").forEach(btn => {
   });
 });
 showGuideModule("module1");
+const tutorial = initTutorial({
+  modules: MODULES,
+  glossary: GLOSSARY,
+  ctx: {
+    setMode, setScenario, select: selectOwner, pinPurity,
+    resetBase: chipBase, requestPin: onRequestPin,
+    cancelSwap: () => { swapMode = null; renderAll(); },
+    openPlotter: () => { drawerTab = "plotter"; drawerOpen = true;
+                         renderDrawer(); },
+    runSweep,
+    fitSection: name => fitRect(SECTION_RECTS[name] ||
+                                SECTION_RECTS.fit, false),
+    openParity, closeParity, hideGlossary,
+  },
+});
 
 /* ---------- boot ---------- */
 window.__eo = { adapter, getState: () => currentState, select: selectOwner,
@@ -1613,7 +1629,7 @@ window.__eo = { adapter, getState: () => currentState, select: selectOwner,
                 setMode, setScenario, openParity, closeParity,
                 registerGlossary,
                 getGrounding: () => grounding,
-                pinPurity, setPinned: setPinnedValue };
+                pinPurity, setPinned: setPinnedValue, tutorial };
 initPanZoom();
 (async () => {
   let resp;

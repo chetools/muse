@@ -6,6 +6,7 @@
 <title>Methanol synthesis: equation-oriented simulator</title>
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/studio.css">
+<link rel="stylesheet" href="css/tutorial.css">
 </head>
 <body>
 <header class="topbar">
@@ -19,6 +20,8 @@
     <button id="mode-studio" role="tab" aria-selected="false"
             data-mode="studio">What-If Studio</button>
   </nav>
+  <button id="tutorial-launcher-top" class="btn primary tutorial-launcher"
+          type="button">Guided Tutorials</button>
   <button id="vitals-pill" class="vitals-pill" type="button"
           aria-haspopup="dialog" title="Open Model and Parity details">
     <span class="dot" aria-hidden="true"></span><span id="vitals-text">EO | solving</span>
@@ -37,6 +40,7 @@
 <div id="flowsheet-view">
   <div id="onboarding" class="onboarding" aria-label="Starter actions">
     <span class="onb-label">Start here:</span>
+    <button class="onb-chip" id="tutorial-launcher-banner" type="button">Guided Tutorials: Modules 1 to 4, live step by step</button>
     <button class="onb-chip" id="chip-ultrapure" type="button">Pin product purity to 0.9995 (Ultra-Pure)</button>
     <button class="onb-chip" id="chip-adjoint" type="button">Screen levers for product purity</button>
     <button class="onb-chip" id="chip-base" type="button">Reset to verified base case (0.9985, IMPCA Grade AA)</button>
