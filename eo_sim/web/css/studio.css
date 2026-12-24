@@ -237,6 +237,8 @@
   .mode-switch button{flex:1 1 0;padding:6px 4px}
   .vitals-pill{order:3}
   .topbar .dof-pill{order:4}
+  .topbar .popover-wrap,.topbar .spacer,.topbar>.btn{order:5}
+  .topbar .spacer{display:none}
   .studio{padding:10px 10px 84px}
   .scenario-switch{display:grid;grid-template-columns:1fr 1fr 1fr;
     width:100%}

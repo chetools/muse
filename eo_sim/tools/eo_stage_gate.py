@@ -707,7 +707,7 @@ with sync_playwright() as pw:
             f"studio horizontal overflow at {width}x{height}"
         if width >= 768:
             ratio = page.eval_on_selector(
-                "#s1-chart .plot-box",
+                "#s1-chart.plot-box",
                 "e => { const r = e.getBoundingClientRect(); "
                 "return r.width / r.height; }")
             assert 0.95 <= ratio <= 1.30, \

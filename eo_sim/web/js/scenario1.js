@@ -88,7 +88,7 @@ function heroSvg(points, ceilings, selected) {
 
 function profileSvg(checkpoint) {
   const prof = checkpoint.profile;
-  const W = 560, H = 480, m = { l: 58, r: 18, t: 30, b: 46 };
+  const W = 560, H = 500, m = { l: 58, r: 18, t: 58, b: 46 };
   const X = stage => m.l + (stage - 1) / 59 * (W - m.l - m.r);
   const Y = x => H - m.b - x * (H - m.t - m.b);
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" ` +
