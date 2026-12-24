@@ -34,7 +34,7 @@ if (Math.abs(s43.z[7] - 0.9985114360884075) >= 1e-8)
   throw new Error(`base purity ${s43.z[7]} not within 1e-8 of verified 0.9985114360884075`);
 const stageVars = base.variables.filter((v) => v.owner === "t402" && v.id.startsWith("t402.stage"));
 console.log(`t402 stage variables in payload: ${stageVars.length}, state payload variables=${base.variables.length}`);
-if (!base.variables.every((v) => typeof v.span === "number" && (v.group === "unit_lever" || v.group === "stream_input")))
+if (!base.variables.every((v) => typeof v.span === "number" && (v.group === "unit_lever" || v.group === "stream_input" || v.group === "model_parameter")))
   throw new Error("variables payload missing span/group");
 
 const req = call({ cmd: "request_pin", var_id: "s43.z.CH3OH" }).response;
@@ -43,7 +43,7 @@ const byBucket = (bucket) => req.candidates.filter((c) => c.bucket === bucket);
 const active = byBucket("active"), weak = byBucket("weak"), singular = byBucket("singular");
 console.log(`request_pin s43.z.CH3OH: dof=${req.dof} candidates=${req.candidates.length} active=${active.length} weak=${weak.length} singular=${singular.length}`);
 console.log(`  top active: ${active.slice(0, 5).map((c) => `${c.var_id} E=${c.elasticity.toExponential(3)} ${c.group}`).join(", ")}`);
-const rank = (c) => c.bucket === "active" ? (c.group === "unit_lever" ? 0 : 1) : c.bucket === "weak" ? 2 : 3;
+const rank = (c) => c.bucket === "active" ? (c.group === "unit_lever" ? 0 : c.group === "stream_input" ? 1 : 2) : c.bucket === "weak" ? 3 : 4;
 for (let i = 1; i < req.candidates.length; i++) {
   const a = req.candidates[i - 1], b = req.candidates[i];
   if (rank(a) > rank(b) || (rank(a) === rank(b) && a.elasticity < b.elasticity))
@@ -88,6 +88,35 @@ if (JSON.stringify(call({ cmd: "get_state" }).response) !== stateBeforeSweep)
 const reset = call({ cmd: "reset_base" }).response;
 if (!reset.ok || reset.dof !== 0 || !reset.converged) throw new Error("reset_base failed");
 console.log(`reset_base: dof=${reset.dof} converged=${reset.converged} pins=${reset.pins.length}`);
+
+// P0b model parameters: 11 default-pinned, bounded, base-valued.
+const modelParams = reset.variables.filter((v) => v.group === "model_parameter");
+if (modelParams.length !== 11) throw new Error(`expected 11 model parameters, got ${modelParams.length}`);
+for (const v of modelParams) {
+  if (!v.pinned || typeof v.base_value !== "number" || typeof v.min !== "number" ||
+      typeof v.max !== "number" || v.value !== v.base_value || v.min >= v.base_value || v.max <= v.base_value)
+    throw new Error("model parameter contract wrong: " + JSON.stringify(v));
+}
+const murphree = modelParams.find((v) => v.id === "model.t402_murphree_eff");
+if (!murphree) throw new Error("model.t402_murphree_eff missing");
+const oob = call({ cmd: "set_pinned_value", var_id: murphree.id, value: 1.5 }).response;
+if (oob.ok) throw new Error("out-of-bounds model parameter value was accepted");
+console.log(`model parameters: ${modelParams.length} pinned at base, out-of-bounds rejected: ${oob.error}`);
+// Inverse calibration: pin purity at 0.9980, release Murphree efficiency.
+const inv = call({ cmd: "commit_swap", pin_var_id: "s43.z.CH3OH", unpin_var_id: murphree.id, value: 0.9980 }).response;
+if (!inv.ok || inv.dof !== 0 || !inv.converged) throw new Error("inverse calibration swap failed: " + JSON.stringify(inv).slice(0, 400));
+const effAfter = inv.variables.find((v) => v.id === murphree.id);
+if (effAfter.pinned || effAfter.value < murphree.min || effAfter.value > murphree.max ||
+    Math.abs(effAfter.value - murphree.base_value) < 1e-3)
+  throw new Error("inverse calibration efficiency wrong: " + JSON.stringify(effAfter));
+console.log(`inverse calibration purity=0.9980: Murphree efficiency ${murphree.base_value} -> ${effAfter.value}`);
+const reset2Call = call({ cmd: "reset_base" });
+const reset2 = reset2Call.response;
+const s43Base = reset2.streams.find((st) => st.id === "s43");
+const parityDiff = Math.abs(s43Base.z[7] - 0.9985114360884075);
+console.log(`base parity: s43.z.CH3OH=${s43Base.z[7]} diff=${parityDiff} reset_base_ms=${reset2Call.ms.toFixed(3)}`);
+if (parityDiff > 5e-10) throw new Error(`base parity diff ${parityDiff} exceeds 5e-10`);
+if (reset2Call.ms > 75) throw new Error(`base solve ${reset2Call.ms} ms exceeds 75 ms`);
 
 // Benchmark: 50 full-plant re-solves alternating the purge fraction.
 const times = [];

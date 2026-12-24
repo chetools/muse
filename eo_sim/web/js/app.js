@@ -3,6 +3,8 @@
 // Scenario dashboards, glossary portal, and glyph library live
 // in sibling modules under js/.
 import { adapter } from "./eo_client.js";
+/* P0b calibration drawer mount hook (1 of 4): import. */
+import { mountCalibrationDrawer } from "./calibration_drawer.js";
 import { registerGlossary, hideGlossary, initGlossary }
   from "./glossary.js";
 import { GLOSSARY } from "./glossary_data.js";
@@ -356,6 +358,8 @@ Object.defineProperty(window, "__EO_PORTS__",
 let selectedOwner = "s43";    // stream id or unit id shown in the inspector
 let basis = "mole";           // "mole" (z_i + F) or "component" (n_i)
 let swapMode = null;          // {varId, label, candidates:[{var_id,label,value,elasticity,bucket,reason}]}
+/* P0b calibration drawer mount hook (2 of 4): handle. */
+let calibrationDrawer = null;
 let history = [];             // stack of pin sets [{var_id, value}, ...]
 let popoverOpen = false;
 let drawerOpen = false;
@@ -375,11 +379,15 @@ const unitById = id => (currentState.units || []).find(u => u.id === id);
 const candId = c => c.var_id || c.id;
 const candBucket = c => (c.bucket === "weak" || c.bucket === "singular") ? c.bucket : "active";
 const candGroup = c => {
-  if (c.group === "unit_lever" || c.group === "stream_input") return c.group;
+  if (c.group === "unit_lever" || c.group === "stream_input" ||
+      c.group === "model_parameter") return c.group;
   const v = varById(candId(c));
-  return v && v.group === "stream_input" ? "stream_input" : "unit_lever";
+  return v && (v.group === "stream_input" || v.group === "model_parameter")
+    ? v.group : "unit_lever";
 };
-const groupLabel = g => g === "stream_input" ? "Stream Feed Inputs" : "Unit Operating Levers";
+const groupLabel = g => g === "stream_input" ? "Stream Feed Inputs"
+  : g === "model_parameter" ? "Model & Calibration Parameters"
+  : "Unit Operating Levers";
 function streamNum(s) {
   if (Number.isFinite(s.num)) return s.num;
   const m = String(s.id).match(/(\d+)$/);
@@ -1095,7 +1103,7 @@ function renderSwapBanner() {
     "dimensionless). Select one to complete the swap; the flowsheet re-solves " +
     "immediately at DOF = 0.</div>";
   if (active.length) {
-    for (const group of ["unit_lever", "stream_input"]) {
+    for (const group of ["unit_lever", "stream_input", "model_parameter"]) {
       const inGroup = active.filter(c => candGroup(c) === group);
       if (!inGroup.length) continue;
       html += '<div class="group-head">' + groupLabel(group) + "</div>" +
@@ -1454,6 +1462,11 @@ function renderDrawer() {
 }
 
 function renderAll() {
+  /* P0b calibration drawer mount hook (3 of 4): state update. */
+  if (calibrationDrawer) {
+    calibrationDrawer.update(currentState,
+      swapMode ? swapMode.candidates : null);
+  }
   renderStatus();
   renderPfd();
   renderInspector();
@@ -1992,7 +2005,7 @@ async function chipBase() {
    in js/glossary.js. */
 registerGlossary({
   "Degrees of Freedom": {
-    definition: "The number of independent values that must be fixed before every other value in the plant is determined. Here 765 variables minus 662 equations gives 103.",
+    definition: "The number of independent values that must be fixed before every other value in the plant is determined. Here 776 variables minus 662 equations gives 114.",
     location: "Plant-wide: the 103 pinned inputs are spread across feed, unit, and stream specifications inside the battery limits.",
     significance: "At zero degrees of freedom the plant is exactly specified. Pinning one more value requires releasing one pinned input, or the specification contradicts itself."
   },
@@ -2174,6 +2187,15 @@ const scenarioCtx = {
   setMode, select: selectOwner, pinPurity,
   setPinned: setPinnedValue,
 };
+/* P0b calibration drawer mount hook (4 of 4): mount. Edits go
+   through setPinnedValue (set_pinned_value) and chipBase
+   (reset_base), so history, snapshots, and messages match every
+   other pinned edit. */
+calibrationDrawer = mountCalibrationDrawer({
+  getState: () => currentState,
+  setPinned: setPinnedValue,
+  resetBase: chipBase,
+});
 function mountActiveScenario() {
   if (!grounding || workspaceMode !== "studio") return;
   const mounts = { grade: ["s1-root", mountScenario1],

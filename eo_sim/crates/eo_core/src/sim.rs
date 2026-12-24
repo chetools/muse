@@ -113,7 +113,15 @@ impl Sim {
             Ok(report) => (report.values, None),
             Err(reason) => (vec![0.0; plant::N_VARS], Some(reason)),
         };
-        let vars = plant::build_variables(&base_values);
+        let mut vars = plant::build_variables(&base_values);
+        for (i, var) in vars.iter_mut().enumerate() {
+            if var.group != "model_parameter" {
+                var.base_value = match base_values.get(i) {
+                    Some(v) => *v,
+                    None => 0.0,
+                };
+            }
+        }
         let (eqs, plant_kinds) = plant::build_equations(&base_values);
         let streams = plant::STREAM_META
             .iter()
@@ -188,9 +196,16 @@ impl Sim {
             section: "B".to_string(),
         })
         .collect();
+        let mut slice_vars = slice_variables();
+        for (i, var) in slice_vars.iter_mut().enumerate() {
+            var.base_value = match base_values.get(i) {
+                Some(v) => *v,
+                None => 0.0,
+            };
+        }
         let mut sim = Sim {
             kind: ModelKind::Slice,
-            vars: slice_variables(),
+            vars: slice_vars,
             eqs: slice_equations(),
             plant_kinds: Vec::new(),
             streams,
@@ -616,7 +631,14 @@ impl Sim {
                         .iter()
                         .copied()
                         .filter(|&var| {
-                            if var < plant::T402_STAGE_BASE {
+                            // Model parameters (P0b) sit after the
+                            // stage block; they are not stage
+                            // variables and stay in the window so
+                            // a released parameter keeps its exact
+                            // Jacobian column.
+                            if !(plant::T402_STAGE_BASE..plant::MODEL_PARAM_BASE)
+                                .contains(&var)
+                            {
                                 return true;
                             }
                             let var_stage = (var - plant::T402_STAGE_BASE)
@@ -691,8 +713,16 @@ impl Sim {
             if i > 0 {
                 out.push(',');
             }
+            let min_json = match var.min_value {
+                Some(v) => json::num(v),
+                None => "null".to_string(),
+            };
+            let max_json = match var.max_value {
+                Some(v) => json::num(v),
+                None => "null".to_string(),
+            };
             out.push_str(&format!(
-                "{{\"id\":{},\"label\":{},\"unit\":{},\"value\":{},\"pinned\":{},\"owner\":{},\"scale\":{},\"span\":{},\"group\":{}}}",
+                "{{\"id\":{},\"label\":{},\"unit\":{},\"value\":{},\"pinned\":{},\"owner\":{},\"scale\":{},\"span\":{},\"group\":{},\"base_value\":{},\"min\":{},\"max\":{}}}",
                 json::quoted(&var.id),
                 json::quoted(&var.label),
                 json::quoted(&var.unit),
@@ -702,6 +732,9 @@ impl Sim {
                 json::num(var.scale),
                 json::num(var.span),
                 json::quoted(&var.group),
+                json::num(var.base_value),
+                min_json,
+                max_json,
             ));
         }
         out.push(']');
@@ -863,6 +896,34 @@ impl Sim {
         }
     }
 
+    /// Hard-bound check (P0b): a model parameter value outside its
+    /// `[min, max]` bounds, in the parameter's own units, is
+    /// rejected with an error and no state change, never clamped.
+    /// Variables without hard bounds always pass. Existing bound
+    /// behaviour for other variables is unchanged: dispatch
+    /// accepts any finite pinned value and the solver applies
+    /// fraction-to-boundary damping to free variables.
+    fn bounds_error(&self, idx: usize, value: f64) -> Option<String> {
+        let var = self.vars.get(idx)?;
+        if let Some(min) = var.min_value {
+            if value < min {
+                return Some(format!(
+                    "value {value} for '{}' is below its hard lower bound min {min} {}; rejected, not clamped",
+                    var.id, var.unit
+                ));
+            }
+        }
+        if let Some(max) = var.max_value {
+            if value > max {
+                return Some(format!(
+                    "value {value} for '{}' is above its hard upper bound max {max} {}; rejected, not clamped",
+                    var.id, var.unit
+                ));
+            }
+        }
+        None
+    }
+
     fn cmd_set_pinned_value(&mut self, request: &Value) -> String {
         let idx = match self.lookup(request, "var_id") {
             Ok(idx) => idx,
@@ -885,6 +946,9 @@ impl Sim {
                 "variable '{id}' is calculated, not pinned; request a pin first"
             ));
         }
+        if let Some(reason) = self.bounds_error(idx, value) {
+            return Self::error_json(&reason);
+        }
         let pinned = self.pinned_flags();
         let mut trial_values = self.values();
         if let Some(slot) = trial_values.get_mut(idx) {
@@ -895,8 +959,11 @@ impl Sim {
     }
 
     /// DM-valid candidates for pinning `target`, classified by the
-    /// adjoint screen into active / weak / singular buckets, ordered
-    /// active (descending elasticity), then weak, then singular.
+    /// adjoint screen into active / weak / singular buckets.
+    /// Active order is unit levers, stream inputs, then model
+    /// parameters (P0b), descending elasticity within each group;
+    /// then weak, then singular, with weak committable and
+    /// singular refused as before.
     fn classified_candidates(&self, target: usize) -> Vec<ClassifiedCandidate> {
         let candidates = swap_candidates(
             &self.eqs,
@@ -993,14 +1060,24 @@ impl Sim {
                 group,
             });
         }
-        // Phase 3 order: active unit levers, active stream inputs,
-        // weak, singular; descending span elasticity within a rank.
+        // Order (Phase 3, extended in P0b): active unit levers,
+        // then active stream inputs, then active model
+        // parameters, then weak, then singular; descending span
+        // elasticity within a rank. Model parameters rank strictly
+        // below both operating groups in the active ordering, so a
+        // calibration parameter is never suggested ahead of an
+        // operating lever. Weak and singular handling is
+        // preserved: bucket classification is unchanged, weak
+        // candidates stay committable after every active
+        // candidate, and singular swaps stay refused, whatever
+        // group the candidate belongs to.
         let rank = |cand: &ClassifiedCandidate| -> usize {
             match cand.bucket.as_str() {
                 "active" if cand.group == "unit_lever" => 0,
-                "active" => 1,
-                "weak" => 2,
-                _ => 3,
+                "active" if cand.group == "stream_input" => 1,
+                "active" => 2,
+                "weak" => 3,
+                _ => 4,
             }
         };
         classified.sort_by(|a, b| {
@@ -1144,6 +1221,12 @@ impl Sim {
         };
         if !(x_max > x_min) {
             return Self::error_json("x_max must exceed x_min");
+        }
+        if let Some(reason) = self.bounds_error(x_idx, x_min) {
+            return Self::error_json(&reason);
+        }
+        if let Some(reason) = self.bounds_error(x_idx, x_max) {
+            return Self::error_json(&reason);
         }
         let n_points = match request.get("n_points").and_then(Value::as_f64) {
             Some(v) if v.fract() == 0.0 && (2.0..=101.0).contains(&v) => v as usize,
@@ -1422,6 +1505,9 @@ impl Sim {
                 None => 0.0,
             },
         };
+        if let Some(reason) = self.bounds_error(pin_idx, value) {
+            return Self::error_json(&reason);
+        }
         let mut trial_pinned = self.pinned_flags();
         if let Some(slot) = trial_pinned.get_mut(pin_idx) {
             *slot = true;
@@ -1457,6 +1543,9 @@ impl Sim {
                     )
                 }
             };
+            if let Some(reason) = self.bounds_error(idx, value) {
+                return Self::error_json(&reason);
+            }
             let already = match trial_pinned.get(idx) {
                 Some(p) => *p,
                 None => false,

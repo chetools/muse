@@ -557,13 +557,15 @@ fn plant_dispatch_contract_and_adjoint_purity() {
             refused.get("error").and_then(Value::as_str)
         );
     }
-    // Phase 3 ordering: active unit levers, active stream inputs,
-    // weak, singular; descending span elasticity within a rank.
+    // Phase 3 ordering extended in P0b: active unit levers,
+    // active stream inputs, active model parameters, weak,
+    // singular; descending span elasticity within a rank.
     let rank = |c: &Candidate| match c.bucket.as_str() {
         "active" if c.group == "unit_lever" => 0,
-        "active" => 1,
-        "weak" => 2,
-        _ => 3,
+        "active" if c.group == "stream_input" => 1,
+        "active" => 2,
+        "weak" => 3,
+        _ => 4,
     };
     for pair in cands.windows(2) {
         if let [a, b] = pair {
@@ -1057,4 +1059,335 @@ fn plant_colored_jacobian_matches_full_seeding() {
         "colored Jacobian audit: {mismatches} mismatched entries, worst {worst:.3e} at {worst_at}"
     );
     assert_eq!(mismatches, 0, "incidence misses derivatives: {worst_at}");
+}
+
+// ---- P0b: promoted model parameters ----
+
+fn state_var<'a>(response: &'a Value, id: &str) -> &'a Value {
+    let variables = must(
+        response.get("variables").and_then(Value::as_arr),
+        "variables array",
+    );
+    match variables
+        .iter()
+        .find(|v| v.get("id").and_then(Value::as_str) == Some(id))
+    {
+        Some(v) => v,
+        None => panic!("variable {id} missing from state"),
+    }
+}
+
+fn state_var_f64(response: &Value, id: &str, field: &str) -> f64 {
+    must(
+        state_var(response, id).get(field).and_then(Value::as_f64),
+        field,
+    )
+}
+
+#[test]
+fn model_parameters_registry_json_and_base_parity() {
+    let (vars, values) = plant_base();
+    // Counts: 776 variables, 662 equations, 114 base pins, DOF 0.
+    assert_eq!(vars.len(), 776);
+    assert_eq!(base_pin_indices().len(), 114);
+    let model_vars: Vec<&Variable> = vars
+        .iter()
+        .filter(|v| v.group == "model_parameter")
+        .collect();
+    assert_eq!(model_vars.len(), crate::plant::N_MODEL_PARAMS);
+    assert_eq!(model_vars.len(), 11);
+    for var in &model_vars {
+        assert!(var.pinned, "{} must be default-pinned", var.id);
+        let min = must(var.min_value, "model parameter min");
+        let max = must(var.max_value, "model parameter max");
+        assert!(min < var.base_value && var.base_value < max, "{}", var.id);
+        assert_eq!(var.value, var.base_value, "{} base value", var.id);
+        // Solver step bounds agree with the registry bounds.
+        assert_eq!(
+            crate::solver::var_bounds(&var.id),
+            Some((min, max)),
+            "{} solver bounds",
+            var.id
+        );
+    }
+    // Base parity: the sequential base state is unchanged, so the
+    // refined purity equals the sequential value exactly (diff
+    // 0.0) and stays within 5e-10 of the verified value.
+    let purity = val(&vars, &values, "s43.z.CH3OH");
+    println!("P0b base s43.z.CH3OH = {purity:.15}");
+    assert!((purity - 0.9985114360884075).abs() <= 5e-10, "purity {purity}");
+    // JSON contract for Track B: group, base_value, min, max,
+    // unit, label, value, pinned on every model parameter.
+    let mut sim = Sim::plant();
+    let state = parse(&sim.dispatch(r#"{"cmd":"get_state"}"#));
+    assert!(ok(&state));
+    assert_eq!(state.get("dof").and_then(Value::as_f64), Some(0.0));
+    assert_eq!(state.get("n_vars").and_then(Value::as_f64), Some(776.0));
+    assert_eq!(state.get("n_eqs").and_then(Value::as_f64), Some(662.0));
+    assert_eq!(state.get("n_pins").and_then(Value::as_f64), Some(114.0));
+    let state_purity = state_var_f64(&state, "s43.z.CH3OH", "value");
+    assert_eq!(state_purity, purity, "state purity parity diff must be 0.0");
+    for param in crate::plant::MODEL_PARAMETERS.iter() {
+        let entry = state_var(&state, param.id);
+        assert_eq!(
+            entry.get("group").and_then(Value::as_str),
+            Some("model_parameter"),
+            "{} group",
+            param.id
+        );
+        assert_eq!(
+            entry.get("pinned"),
+            Some(&Value::Bool(true)),
+            "{} pinned",
+            param.id
+        );
+        assert_eq!(
+            entry.get("unit").and_then(Value::as_str),
+            Some(param.unit),
+            "{} unit",
+            param.id
+        );
+        assert!(
+            entry.get("label").and_then(Value::as_str).is_some(),
+            "{} label",
+            param.id
+        );
+        assert_eq!(state_var_f64(&state, param.id, "base_value"), param.base);
+        assert_eq!(state_var_f64(&state, param.id, "value"), param.base);
+        assert_eq!(state_var_f64(&state, param.id, "min"), param.min);
+        assert_eq!(state_var_f64(&state, param.id, "max"), param.max);
+    }
+}
+
+#[test]
+fn model_parameter_bounds_rejected_not_clamped() {
+    let mut sim = Sim::plant();
+    // Above max: rejected, no state change.
+    let refused = parse(&sim.dispatch(
+        r#"{"cmd":"set_pinned_value","var_id":"model.t402_murphree_eff","value":1.2}"#,
+    ));
+    assert!(!ok(&refused), "out-of-bounds set accepted");
+    let state = parse(&sim.dispatch(r#"{"cmd":"get_state"}"#));
+    assert_eq!(
+        state_var_f64(&state, "model.t402_murphree_eff", "value"),
+        crate::plant::T402_MURPHREE_EFF
+    );
+    // Below min: rejected.
+    let refused = parse(&sim.dispatch(
+        r#"{"cmd":"set_pinned_value","var_id":"model.converter_k_ref","value":0.5}"#,
+    ));
+    assert!(!ok(&refused), "below-min set accepted");
+    // Sweep outside bounds: rejected.
+    let refused = parse(&sim.dispatch(
+        r#"{"cmd":"run_sweep","x_var_id":"model.t402_murphree_eff","x_min":0.7,"x_max":1.1,"n_points":3,"y_var_ids":["s43.z.CH3OH"]}"#,
+    ));
+    assert!(!ok(&refused), "out-of-bounds sweep accepted");
+    // Restore with an out-of-bounds pin value: rejected. The pin
+    // list is the current base pin set with one value moved out
+    // of bounds, built from the state payload.
+    let state = parse(&sim.dispatch(r#"{"cmd":"get_state"}"#));
+    let variables = must(
+        state.get("variables").and_then(Value::as_arr),
+        "variables array",
+    );
+    let mut pins_json = String::from(r#"{"cmd":"restore_pins","pins":["#);
+    let mut first = true;
+    for var in variables {
+        if var.get("pinned") == Some(&Value::Bool(true)) {
+            let id = must(var.get("id").and_then(Value::as_str), "pin id");
+            let mut value = must(var.get("value").and_then(Value::as_f64), "pin value");
+            if id == "model.converter_alpha" {
+                value = 2.0;
+            }
+            if !first {
+                pins_json.push(',');
+            }
+            first = false;
+            pins_json.push_str(&format!(
+                r#"{{"var_id":"{id}","value":{value:e}}}"#
+            ));
+        }
+    }
+    pins_json.push_str("]}");
+    let refused = parse(&sim.dispatch(&pins_json));
+    assert!(!ok(&refused), "out-of-bounds restore_pins accepted");
+}
+
+#[test]
+fn model_parameter_adjoint_ranking_below_operating_groups() {
+    let mut sim = Sim::plant();
+    let response = parse(
+        &sim.dispatch(r#"{"cmd":"request_pin","var_id":"s43.z.CH3OH"}"#),
+    );
+    assert!(ok(&response));
+    let cands = candidates(&response);
+    for cand in cands.iter().filter(|c| c.group == "model_parameter") {
+        println!(
+            "P0b adjoint s43.z.CH3OH model parameter: {:42} E={:.6e} {}",
+            cand.var_id, cand.elasticity, cand.bucket
+        );
+    }
+    let murphree = match cands
+        .iter()
+        .find(|c| c.var_id == "model.t402_murphree_eff")
+    {
+        Some(c) => c,
+        None => panic!("Murphree efficiency not a swap candidate for purity"),
+    };
+    assert_eq!(murphree.group, "model_parameter");
+    assert_eq!(murphree.bucket, "active", "Murphree elasticity {}", murphree.elasticity);
+    assert!(murphree.elasticity > 1e-6);
+    // Active ordering: every active unit lever and stream input
+    // precedes every active model parameter.
+    let rank = |c: &Candidate| match c.bucket.as_str() {
+        "active" if c.group == "unit_lever" => 0,
+        "active" if c.group == "stream_input" => 1,
+        "active" => 2,
+        "weak" => 3,
+        _ => 4,
+    };
+    for pair in cands.windows(2) {
+        if let [a, b] = pair {
+            assert!(rank(a) <= rank(b), "candidate order");
+            if rank(a) == rank(b) {
+                assert!(a.elasticity >= b.elasticity, "descending E");
+            }
+        }
+    }
+    let last_operating = cands
+        .iter()
+        .rposition(|c| {
+            c.bucket == "active"
+                && (c.group == "unit_lever" || c.group == "stream_input")
+        })
+        .unwrap_or(0);
+    let first_model = match cands
+        .iter()
+        .position(|c| c.bucket == "active" && c.group == "model_parameter")
+    {
+        Some(pos) => pos,
+        None => panic!("no active model parameter candidate"),
+    };
+    assert!(
+        first_model > last_operating,
+        "active model parameter at {first_model} ahead of operating candidate at {last_operating}"
+    );
+}
+
+#[test]
+fn inverse_calibration_murphree_efficiency_vs_purity() {
+    // Pin refined purity at a moved target and release the T-402
+    // Murphree efficiency: the solver recovers a changed
+    // efficiency inside its hard bounds. Then swap back, pinning
+    // the efficiency at its verified base value and releasing
+    // purity, which returns to the base purity.
+    let mut sim = Sim::plant();
+    let base_state = parse(&sim.dispatch(r#"{"cmd":"get_state"}"#));
+    let base_purity = state_var_f64(&base_state, "s43.z.CH3OH", "value");
+    let target = 0.9980;
+    let commit = format!(
+        r#"{{"cmd":"commit_swap","pin_var_id":"s43.z.CH3OH","unpin_var_id":"model.t402_murphree_eff","value":{target:e}}}"#
+    );
+    let response = parse(&sim.dispatch(&commit));
+    assert!(ok(&response), "inverse calibration refused: {response:?}");
+    assert_eq!(
+        response.get("converged"),
+        Some(&Value::Bool(true)),
+        "inverse calibration failed: {:?}",
+        response.get("error")
+    );
+    let purity = state_var_f64(&response, "s43.z.CH3OH", "value");
+    let eff = state_var_f64(&response, "model.t402_murphree_eff", "value");
+    println!(
+        "P0b inverse calibration: purity {base_purity:.9} -> {purity:.9}, E_MV {} -> {eff:.9}",
+        crate::plant::T402_MURPHREE_EFF
+    );
+    assert!((purity - target).abs() < 1e-9, "purity {purity}");
+    assert!(
+        eff < crate::plant::T402_MURPHREE_EFF - 0.005,
+        "recovered efficiency {eff} should fall for lower purity"
+    );
+    assert!((0.55..=0.98).contains(&eff), "efficiency {eff} out of bounds");
+    assert_eq!(
+        state_var(&response, "model.t402_murphree_eff").get("pinned"),
+        Some(&Value::Bool(false))
+    );
+    // Round trip: pin the efficiency back at base, release purity.
+    let commit = format!(
+        r#"{{"cmd":"commit_swap","pin_var_id":"model.t402_murphree_eff","unpin_var_id":"s43.z.CH3OH","value":{:e}}}"#,
+        crate::plant::T402_MURPHREE_EFF
+    );
+    let response = parse(&sim.dispatch(&commit));
+    assert!(ok(&response), "round-trip swap refused: {response:?}");
+    assert_eq!(
+        response.get("converged"),
+        Some(&Value::Bool(true)),
+        "round-trip failed: {:?}",
+        response.get("error")
+    );
+    let purity = state_var_f64(&response, "s43.z.CH3OH", "value");
+    println!("P0b inverse round trip: purity back to {purity:.12}");
+    assert!(
+        (purity - base_purity).abs() < 1e-8,
+        "round-trip purity {purity} vs base {base_purity}"
+    );
+}
+
+#[test]
+fn kinetic_parameter_continuation_move_and_reset_base() {
+    // Continuation move of a kinetic parameter through the
+    // existing subdivided-continuation machinery: k_ref from its
+    // base value down to 8.0 lowers the approach factor and the
+    // converter outlet methanol fraction. reset_base then
+    // restores every model parameter and the base purity.
+    let mut sim = Sim::plant();
+    let base_state = parse(&sim.dispatch(r#"{"cmd":"get_state"}"#));
+    let base_s20 = state_var_f64(&base_state, "s20.z.CH3OH", "value");
+    let base_purity = state_var_f64(&base_state, "s43.z.CH3OH", "value");
+    let response = parse(&sim.dispatch(
+        r#"{"cmd":"set_pinned_value","var_id":"model.converter_k_ref","value":8.0}"#,
+    ));
+    assert!(ok(&response), "k_ref move refused");
+    assert_eq!(
+        response.get("converged"),
+        Some(&Value::Bool(true)),
+        "k_ref continuation move failed: {:?}",
+        response.get("error")
+    );
+    let moved_s20 = state_var_f64(&response, "s20.z.CH3OH", "value");
+    println!(
+        "P0b k_ref move: s20.z.CH3OH {base_s20:.9} -> {moved_s20:.9}, iterations {:?}",
+        response.get("iterations").and_then(Value::as_f64)
+    );
+    assert!(
+        moved_s20 < base_s20 - 1e-4,
+        "lower k_ref should lower converter methanol: {moved_s20} vs {base_s20}"
+    );
+    // Alpha move in the same direction, then reset.
+    let response = parse(&sim.dispatch(
+        r#"{"cmd":"set_pinned_value","var_id":"model.converter_alpha","value":0.85}"#,
+    ));
+    assert_eq!(
+        response.get("converged"),
+        Some(&Value::Bool(true)),
+        "alpha move failed: {:?}",
+        response.get("error")
+    );
+    let state = parse(&sim.dispatch(r#"{"cmd":"reset_base"}"#));
+    assert!(ok(&state));
+    for param in crate::plant::MODEL_PARAMETERS.iter() {
+        assert_eq!(
+            state_var_f64(&state, param.id, "value"),
+            param.base,
+            "{} not restored by reset_base",
+            param.id
+        );
+        assert_eq!(
+            state_var(&state, param.id).get("pinned"),
+            Some(&Value::Bool(true)),
+            "{} not re-pinned by reset_base",
+            param.id
+        );
+    }
+    assert_eq!(state_var_f64(&state, "s43.z.CH3OH", "value"), base_purity);
 }
