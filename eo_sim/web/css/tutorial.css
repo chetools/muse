@@ -46,3 +46,12 @@
   .tutorial-controls{bottom:-14px;padding-bottom:14px}
   .tutorial-controls .btn{flex:1 1 30%;padding:6px 4px;font-size:13.5px}
 }
+
+.tutorial-card p{margin:8px 0;line-height:1.55}
+.tutorial-card .mini-table{width:100%}
+.tutorial-layer2{margin:14px 0 4px;border-top:1px solid var(--line);
+  padding-top:10px}
+.tutorial-layer2 summary{cursor:pointer;font-weight:650;
+  font-size:13.5px;color:var(--blue-dark)}
+.tutorial-player .chem,.guide-body .chem,.glossary-portal .chem{
+  font-style:normal}

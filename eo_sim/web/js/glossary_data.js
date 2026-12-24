@@ -88,7 +88,7 @@ export const GLOSSARY = {
  },
  "Overall carbon yield": {
   "definition": "Product methanol carbon divided by feed carbon",
-  "location": "Plant boundary, <span class=\"math\">Y<sub>C</sub></span>",
+  "location": "Plant boundary, <span class=\"math\">Y<sub><span class=\"chem\">C</span></sub></span>",
   "modules": [
    "module3"
   ],
@@ -168,7 +168,7 @@ export const GLOSSARY = {
   "modules": [
    "module4"
   ],
-  "significance": "Excluded from gross <span class=\"math\">E<sub>spec</sub></span>; net import sits lower at integrated sites"
+  "significance": "Excluded from gross <span class=\"math\">E<sub><span class=\"chem\">spec</span></sub></span>; net import sits lower at integrated sites"
  },
  "inert accumulation": {
   "definition": "Buildup of methane and nitrogen in a recycle loop",
@@ -228,7 +228,7 @@ export const GLOSSARY = {
  },
  "partial pressure": {
   "definition": "Component mole fraction multiplied by total pressure",
-  "location": "Converter feed stream s19 at <span class=\"math\">7,300 kPa</span>",
+  "location": "Converter feed stream s19 at <span class=\"math\">7,300 <span class=\"chem\">kPa</span></span>",
   "modules": [
    "module3"
   ],
@@ -316,7 +316,7 @@ export const GLOSSARY = {
  },
  "tangent condition": {
   "definition": "Slope balance where marginal yield value equals utility price",
-  "location": "(<span class=\"math\">E<sub>spec</sub></span>, <span class=\"math\">Y<sub>C</sub></span>) plane, Eq. (2)",
+  "location": "(<span class=\"math\">E<sub><span class=\"chem\">spec</span></sub></span>, <span class=\"math\">Y<sub><span class=\"chem\">C</span></sub></span>) plane, Eq. (2)",
   "modules": [
    "module4"
   ],
@@ -332,7 +332,7 @@ export const GLOSSARY = {
  },
  "turndown": {
   "definition": "Deliberate operation below nominal design throughput",
-  "location": "Whole plant, load factor <span class=\"math\">\u03c6<sub>load</sub></span>",
+  "location": "Whole plant, load factor <span class=\"math\">\u03c6<sub><span class=\"chem\">load</span></sub></span>",
   "modules": [
    "module3"
   ],

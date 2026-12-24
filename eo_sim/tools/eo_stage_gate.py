@@ -233,8 +233,16 @@ def math_to_html(tex):
                 math_to_html(match.group(2)) + ")")
 
     tex = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", frac, tex)
+    upright = []
+
+    def stash_upright(match):
+        upright.append(math_to_html(match.group(1)))
+        return f"\x03{len(upright) - 1}\x04"
+
+    # Chemical formulas and other \mathrm{...} text render upright,
+    # never in the italic math face.
     tex = re.sub(r"\\(?:mathrm|text|operatorname)\{([^{}]*)\}",
-                 r"\1", tex)
+                 stash_upright, tex)
     for name, glyph in GREEK.items():
         tex = tex.replace("\\" + name, glyph)
     tex = re.sub(r"_\{([^{}]+)\}",
@@ -247,13 +255,19 @@ def math_to_html(tex):
     tex = re.sub(r"\^([A-Za-z0-9+-])", r"<sup>\1</sup>", tex)
     tex = tex.replace("\\,", " ").replace("\\;", " ").replace("{", "")
     tex = tex.replace("}", "").replace("\\", "")
-    return html.escape(tex, quote=False).replace(
+    out = html.escape(tex, quote=False).replace(
         "&lt;sub&gt;", "<sub>").replace("&lt;/sub&gt;", "</sub>").replace(
         "&lt;sup&gt;", "<sup>").replace("&lt;/sup&gt;", "</sup>").replace(
         "\x00", "$")
+    for idx, inner in enumerate(upright):
+        out = out.replace(f"\x03{idx}\x04",
+                          f'<span class="chem">{inner}</span>')
+    return out
 
 
 def inline_to_html(text):
+    # Plain dollar amounts ($380/t, 65 $/t) are not math delimiters.
+    text = re.sub(r"(?<!\\)\$(?=\d[\d,.]*(?:/| per\b)|/)", r"\\$", text)
     text = text.replace("\\$", "\x00")
     maths = []
 

@@ -47,10 +47,15 @@ function heroSvg(points, ceilings, selected) {
       `y1="${m.t}" x2="${X(p.purity_mol_mol)}" y2="${H - m.b}"/>` +
       `<text class="axis" x="${X(p.purity_mol_mol)}" ` +
       `y="${H - m.b + 18 + stagger}">` +
-      `${(p.purity_mol_mol * 100).toFixed(2)}%</text>` +
-      `<text class="axis grade" x="${X(p.purity_mol_mol)}" ` +
-      `y="${H - m.b + 36 + stagger}">` +
-      `${esc(gradeShort[p.grade] || p.grade)}</text>`;
+      `${(p.purity_mol_mol * 100).toFixed(2)}%</text>`;
+    // Label a grade only where it first appears. Consecutive
+    // checkpoints in one grade (99.85% and 99.90% are both
+    // Grade AA) would otherwise repeat and crowd the axis.
+    if (i === 0 || points[i - 1].grade !== p.grade) {
+      svg += `<text class="axis grade" x="${X(p.purity_mol_mol)}" ` +
+        `y="${H - m.b + 36 + stagger}">` +
+        `${esc(gradeShort[p.grade] || p.grade)}</text>`;
+    }
   });
   svg += `<line class="ceiling" x1="${m.l}" ` +
     `y1="${Yq(ceilings.q_reb_t402_MW)}" x2="${W - m.r}" ` +

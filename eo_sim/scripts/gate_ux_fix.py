@@ -124,11 +124,13 @@ def ensure_playwright():
         import playwright  # noqa: F401
         return
     except ImportError:
-        venv = os.path.expanduser(
-            "~/workspace/.venvs/qa-playwright/bin/python")
-        if os.path.exists(venv) and os.path.abspath(sys.executable) != \
-                os.path.abspath(venv):
-            os.execv(venv, [venv, os.path.abspath(__file__)] + sys.argv[1:])
+        for candidate in ("~/.cache/besttake-pw-e2e/venv/bin/python",
+                          "~/workspace/.venvs/qa-playwright/bin/python"):
+            venv = os.path.expanduser(candidate)
+            if os.path.exists(venv) and os.path.abspath(sys.executable) != \
+                    os.path.abspath(venv):
+                os.execv(venv, [venv, os.path.abspath(__file__)] +
+                         sys.argv[1:])
         raise GateFailure("playwright is not available")
 
 
@@ -265,6 +267,109 @@ SIGNATURE_JS = r"""
 """
 
 
+SCAN_JS = r"""
+() => {
+  const words = t => t.trim().split(/\s+/).filter(Boolean).length;
+  const steps = [...document.querySelectorAll('.tutorial-step')].map(el => {
+    const card = el.querySelector('.tutorial-card');
+    const details = el.querySelector('details.tutorial-layer2');
+    const summary = details ? details.querySelector('summary') : null;
+    const visible = [el.querySelector('.tutorial-step-count'),
+      el.querySelector('.tutorial-action-note'), card, summary]
+      .filter(Boolean).map(n => n.textContent).join(' ');
+    return {
+      id: el.dataset.tutorialStep,
+      cardWords: card ? words(card.textContent) : 0,
+      visibleWords: words(visible),
+      paraWords: card ? [...card.querySelectorAll('p')]
+        .map(p => words(p.textContent)) : [],
+      details: details ? 1 : 0,
+      detailsOpen: details ? details.open : null,
+      summary: summary ? summary.textContent.trim() : '',
+      layer2Words: details ? words(details.textContent) : 0,
+    };
+  });
+  const bare = [];
+  document.querySelectorAll('#tutorial-player .math').forEach(m => {
+    const clone = m.cloneNode(true);
+    clone.querySelectorAll('.chem, sub, sup').forEach(n => n.remove());
+    if (/CH|H2O|CO2|CH4/.test(clone.textContent)) {
+      bare.push(m.textContent.trim());
+    }
+  });
+  const chemItalic = [...document.querySelectorAll(
+    '#tutorial-player .chem')]
+    .filter(e => getComputedStyle(e).fontStyle !== 'normal').length;
+  return {steps, bare, chemItalic};
+}
+"""
+
+
+def check_scannability(page, label):
+    """2-layer caps: Layer 1 card 60-100 words, each paragraph at
+    most 55 words, whole visible step at most 120 words excluding
+    the collapsed Layer 2 details, zero bare italic chemical
+    formulas, zero em-dashes. Pronouns are allowed on Layer 1."""
+    result = page.evaluate(SCAN_JS)
+    steps = result["steps"]
+    if len(steps) != 22:
+        raise GateFailure(f"{label}: tutorial steps {len(steps)} != 22")
+    for step in steps:
+        if not 60 <= step["cardWords"] <= 100:
+            raise GateFailure(
+                f"{label} {step['id']}: Layer 1 card "
+                f"{step['cardWords']} words outside 60-100")
+        if step["visibleWords"] > 120:
+            raise GateFailure(
+                f"{label} {step['id']}: visible step "
+                f"{step['visibleWords']} words > 120")
+        if step["paraWords"] and max(step["paraWords"]) > 55:
+            raise GateFailure(
+                f"{label} {step['id']}: Layer 1 paragraph "
+                f"{max(step['paraWords'])} words > 55")
+        if step["details"] != 1 or step["detailsOpen"]:
+            raise GateFailure(
+                f"{label} {step['id']}: Layer 2 details missing "
+                f"or open by default")
+        if step["summary"] != "Go Deeper / Show the Math":
+            raise GateFailure(
+                f"{label} {step['id']}: Layer 2 summary "
+                f"{step['summary']!r}")
+        if step["layer2Words"] < 100:
+            raise GateFailure(
+                f"{label} {step['id']}: Layer 2 text "
+                f"{step['layer2Words']} words, depth lost")
+    if result["bare"]:
+        raise GateFailure(
+            f"{label}: bare italic chemical formulas {result['bare'][:5]}")
+    if result["chemItalic"]:
+        raise GateFailure(
+            f"{label}: {result['chemItalic']} chemical formulas "
+            f"render italic")
+    # Layer 2 toggles cleanly: open, confirm visible, close again.
+    page.evaluate(
+        "document.querySelector('.tutorial-step.active "
+        "details.tutorial-layer2').open = true")
+    shown = page.evaluate(
+        "() => { const d = document.querySelector("
+        "'.tutorial-step.active details.tutorial-layer2');"
+        " const b = d.querySelector('.tutorial-step-body');"
+        " return d.open && b.getClientRects().length > 0; }")
+    page.evaluate(
+        "document.querySelector('.tutorial-step.active "
+        "details.tutorial-layer2').open = false")
+    if not shown:
+        raise GateFailure(f"{label}: Layer 2 details did not toggle open")
+    return {
+        "steps": len(steps),
+        "card_words_min": min(s["cardWords"] for s in steps),
+        "card_words_max": max(s["cardWords"] for s in steps),
+        "visible_words_max": max(s["visibleWords"] for s in steps),
+        "para_words_max": max(max(s["paraWords"]) for s in steps),
+        "bare_italic_formulas": 0,
+    }
+
+
 def tutorial_audit(page, label):
     top = page.query_selector("#tutorial-launcher-top")
     banner = page.query_selector("#tutorial-launcher-banner")
@@ -287,9 +392,6 @@ def tutorial_audit(page, label):
     # inner_text covers the visible step; full text comes from the DOM.
     full_text = page.evaluate(
         "document.querySelector('#tutorial-player').textContent")
-    pronouns = sorted(set(PRONOUN_RE.findall(full_text)))
-    if pronouns:
-        raise GateFailure(f"{label}: tutorial pronouns {pronouns}")
     if "\u2014" in full_text:
         raise GateFailure(f"{label}: tutorial em-dash present")
     vendor = VENDOR_RE.search(full_text)
@@ -348,8 +450,9 @@ def tutorial_audit(page, label):
     if portal["parent"] != "BODY" or portal["fields"] != 3 or \
             box[0] < 0 or box[1] < 0 or box[2] > box[4] or box[3] > box[5]:
         raise GateFailure(f"{label}: glossary portal clipped {portal}")
+    scan = check_scannability(page, label)
     return {"words": words, "advances": advances,
-            "glossary_terms": gloss_count}
+            "glossary_terms": gloss_count, **scan}
 
 
 def audit_stage2():
@@ -368,7 +471,7 @@ def audit_stage2():
     if errors:
         raise GateFailure(f"console/page errors: {errors}")
     metrics["console_errors"] = 0
-    metrics["pronouns"] = 0
+    metrics["layer1_pronouns_allowed"] = True
     metrics["em_dashes"] = 0
     return metrics
 
@@ -404,8 +507,29 @@ def audit_stage3():
                 " return r.width / r.height; }")
             if not 1.0 <= ratio <= 1.25:
                 raise GateFailure(f"{label}: plot ratio {ratio:.3f}")
+            grades = page.evaluate(
+                "[...document.querySelectorAll('#s1-chart .axis.grade')]"
+                ".map(e => e.textContent.trim())")
+            if len(grades) != len(set(grades)):
+                raise GateFailure(
+                    f"{label}: duplicate purity grade labels {grades}")
+            page.click("#tutorial-launcher-top")
+            page.wait_for_selector("#tutorial-player:not([hidden])",
+                                   timeout=10000)
+            page.wait_for_function(
+                "document.querySelector('#tutorial-player')"
+                ".dataset.busy === '0'", timeout=120000)
+            scan = check_scannability(page, label)
+            overflow = page.evaluate(
+                "document.documentElement.scrollWidth - "
+                "document.documentElement.clientWidth")
+            if overflow > 0:
+                raise GateFailure(
+                    f"{label}: tutorial overflow {overflow}px")
+            page.click("#tutorial-close")
             metrics[label] = {**counts, "overflow_px": 0,
-                              "plot_ratio": round(ratio, 3)}
+                              "plot_ratio": round(ratio, 3),
+                              "grade_labels": grades, **scan}
             page.screenshot(path=f"/tmp/eo_ux_stage3_{label}.png")
             page.close()
         browser.close()

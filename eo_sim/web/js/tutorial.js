@@ -1,9 +1,13 @@
 // Guided Tutorials player. Complete Module 1 to 4 text is split at
-// section headings into numbered steps. Each step runs a live plant
+// section headings into numbered steps. Each step shows a short
+// Layer 1 card first, with the complete section text in a collapsed
+// Layer 2 details block. Each step runs a live plant
 // action through callbacks supplied by app.js, then places a
 // spotlight ring on the affected unit, stream, banner, or plot.
 // Glossary terms render through the document.body portal in
 // glossary.js, so definitions never clip inside the player panel.
+import { TUTORIAL_CARDS } from "./tutorial_cards.js";
+
 const esc = s => String(s).replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;",
           "'": "&#39;" }[c]));
@@ -181,23 +185,27 @@ export function initTutorial({ modules, glossary, ctx }) {
       const body = document.createElement("div");
       step.nodes.forEach(node => body.appendChild(node.cloneNode(true)));
       const action = (ACTIONS[mod.id] || [])[index] || {};
+      const card = (TUTORIAL_CARDS[mod.id] || [])[index] || "";
       stepsHtml +=
         '<section class="tutorial-step" data-tutorial-step="' +
         mod.id + ":" + index + '" hidden>' +
         '<div class="tutorial-step-count">Step ' + (index + 1) +
-        " of " + steps.length + ": " + esc(mod.title) + "</div>" +
+        " of " + steps.length + ": " + esc(step.title) + "</div>" +
         '<p class="tutorial-action-note">' + esc(action.note || "") +
         "</p>" +
+        '<div class="tutorial-card guide-body">' + card + "</div>" +
+        '<details class="tutorial-layer2">' +
+        "<summary>Go Deeper / Show the Math</summary>" +
         '<div class="tutorial-step-body guide-body">' + body.innerHTML +
-        "</div></section>";
+        "</div></details></section>";
     });
   }
   const terms = Object.keys(glossary).sort((a, b) =>
     a.toLowerCase().localeCompare(b.toLowerCase()));
   player.innerHTML =
     '<div class="tutorial-head"><div><h2>Guided Tutorials</h2>' +
-    '<p>Modules 1 to 4: complete module text, live plant action at ' +
-    'each numbered step.</p></div>' +
+    '<p>Modules 1 to 4: a short card first, the full text under ' +
+    'Go Deeper, and a live plant action at each step.</p></div>' +
     '<button id="tutorial-close" class="btn" type="button">Close</button>' +
     "</div>" +
     '<div class="tutorial-tabs" role="tablist" aria-label="Tutorial module">' +
