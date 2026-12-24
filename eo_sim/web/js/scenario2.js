@@ -51,8 +51,12 @@ export function mountScenario2(root, ctx) {
         <h3>Feedstock Drift and Turndown</h3>
         <p>Product purity stays pinned at 0.9985 mol/mol while feed
           inert content or plant load moves against the loop purge
-          ratio. Each cell is a live converged solve; hatching
-          marks the
+          ratio. Columns show feed inert mole fraction,
+          y inert,feed (mol/mol), or plant load factor (percent of
+          base feed rate). Rows show loop purge ratio, psi purge
+          (dimensionless). Each cell number and colour read carbon
+          yield, Y C (percent of feed carbon to product). Each cell
+          is a live converged solve; hatching marks the
           <button class="gloss" type="button"
             data-glossary="iso-purity operating window">operating
             window</button> boundary.</p>
@@ -107,7 +111,7 @@ export function mountScenario2(root, ctx) {
     return `rgb(${r},${g},${b})`;
   }
   function renderGrid() {
-    const W = 640, H = 580, m = { l: 70, r: 24, t: 64, b: 58 };
+    const W = 640, H = 580, m = { l: 70, r: 24, t: 64, b: 74 };
     const gridW = W - m.l - m.r, gridH = H - m.t - m.b;
     const cw = gridW / 7, ch = gridH / 7;
     let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" ` +
@@ -120,8 +124,11 @@ export function mountScenario2(root, ctx) {
       `<text class="chart-title" x="${W / 2}" y="20">Iso-purity ` +
       `window at 0.9985 mol/mol: carbon yield (%)</text>`;
     xs().forEach((x, i) => {
-      svg += `<text class="axis" x="${m.l + (i + 0.5) * cw}" ` +
-        `y="${H - m.b + 20}">` +
+      const cx = m.l + (i + 0.5) * cw;
+      svg += `<line class="tick-mark" x1="${cx}" y1="${H - m.b}" ` +
+        `x2="${cx}" y2="${H - m.b + 6}"/>` +
+        `<text class="axis column-label" x="${cx}" ` +
+        `y="${H - m.b + 24}">` +
         `${axis === "inert" ? x.toFixed(3) : x + "%"}</text>`;
     });
     PSI_YS.forEach((psi, j) => {
@@ -163,12 +170,13 @@ export function mountScenario2(root, ctx) {
           `</title></g>`;
       });
     });
-    svg += `<text class="axis-title" x="${W / 2}" y="${H - 8}">` +
+    svg += `<text class="axis-title center" x="${W / 2}" ` +
+      `y="${H - 14}">` +
       (axis === "inert"
-        ? "y inert,feed (mol/mol, stream 1 nitrogen)"
-        : "phi load (%, proportional feed scale)") +
+        ? "Column: feed inert mole fraction, y inert,feed (mol/mol)"
+        : "Column: plant load factor (percent of base feed rate)") +
       `</text><text class="axis-title" x="${m.l}" y="${m.t - 12}">` +
-      `psi purge (dimensionless)</text></svg>`;
+      `Row: loop purge ratio, psi purge (dimensionless)</text></svg>`;
     chart.innerHTML = svg;
     chart.querySelectorAll(".s2-cell[data-x]").forEach(el => {
       el.addEventListener("click", () => {
@@ -245,29 +253,37 @@ export function mountScenario2(root, ctx) {
   }
   function waterfallSvg() {
     const rows = data.inert_levels;
-    const W = 560, rowH = 46, H = rows.length * rowH + 80;
+    const W = 640, rowH = 46, H = rows.length * rowH + 100;
+    const barX = 178, valueW = 92;
+    const maxTotal = Math.max(...rows.map(r =>
+      r.y_c_pct + r.purge_carbon_pct_feed));
+    const scale = (W - barX - valueW - 12) / maxTotal;
     let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" ` +
       `aria-label="Carbon fate across inert levels">` +
       `<text class="chart-title" x="${W / 2}" y="18">Carbon fate: ` +
       `product yield against purge loss (%)</text>`;
     rows.forEach((r, i) => {
       const y = 38 + i * rowH;
-      const prodW = r.y_c_pct * 3.4;
-      const purgeW = r.purge_carbon_pct_feed * 3.4;
-      svg += `<text class="bar-label" x="8" y="${y + 16}">` +
+      const prodW = r.y_c_pct * scale;
+      const purgeW = r.purge_carbon_pct_feed * scale;
+      svg += `<text class="bar-label" x="12" y="${y + 16}">` +
         `y ${r.y_inert_feed.toFixed(3)}, purge ` +
         `${r.psi_purge.toFixed(3)}</text>` +
-        `<rect class="bar pos" x="170" y="${y}" width="${prodW}" ` +
+        `<rect class="bar pos" x="${barX}" y="${y}" width="${prodW}" ` +
         `height="18"/>` +
-        `<rect class="bar neg" x="${170 + prodW}" y="${y}" ` +
+        `<rect class="bar neg" x="${barX + prodW}" y="${y}" ` +
         `width="${purgeW}" height="18"/>` +
-        `<text class="bar-value" x="${176 + prodW + purgeW}" ` +
+        `<text class="bar-value" x="${barX + prodW + purgeW + 6}" ` +
         `y="${y + 15}">${fmt(r.y_c_pct, 1)} / ` +
         `${fmt(r.purge_carbon_pct_feed, 1)}</text>`;
     });
-    svg += `<text class="axis" x="170" y="${H - 10}">Green: carbon ` +
-      `to product. Red: carbon to purge. Remainder leaves in light ` +
-      `ends and aqueous bottoms.</text></svg>`;
+    svg += `<text class="axis start" x="12" y="${H - 58}">Green: ` +
+      `carbon to product. Red: carbon to purge. Remainder leaves in` +
+      `</text><text class="axis start" x="12" y="${H - 38}">light ` +
+      `ends and aqueous bottoms. y is feed inert mole fraction ` +
+      `(mol/mol);</text><text class="axis start" x="12" ` +
+      `y="${H - 18}">purge is loop purge ratio (dimensionless).</text>` +
+      `</svg>`;
     return svg;
   }
   function heatmapSvg() {
@@ -279,34 +295,35 @@ export function mountScenario2(root, ctx) {
       }
     }
     const shown = levers.slice(0, 8);
-    const W = 560, cellW = 86, cellH = 40;
-    const H = shown.length * cellH + 90;
+    const W = 640, labelW = 178, cellH = 40;
+    const cellW = (W - labelW - 12) / targets.length;
+    const H = shown.length * cellH + 96;
     let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" ` +
       `aria-label="Adjoint disturbance rejection heatmap">` +
       `<text class="chart-title" x="${W / 2}" y="18">Adjoint ` +
       `elasticity S (dimensionless), target by lever</text>`;
     targets.forEach((t, j) => {
-      svg += `<text class="axis" x="${190 + j * cellW + cellW / 2}" ` +
+      svg += `<text class="axis" x="${labelW + j * cellW + cellW / 2}" ` +
         `y="42">${esc(leverLabel(t.target))}</text>`;
     });
     shown.forEach((lever, i) => {
       const y = 52 + i * cellH;
-      svg += `<text class="bar-label" x="8" y="${y + 24}">` +
+      svg += `<text class="bar-label" x="12" y="${y + 24}">` +
         `${esc(leverLabel(lever))}</text>`;
       targets.forEach((t, j) => {
         const cand = t.candidates.find(c => c.var_id === lever);
         const value = cand ? cand.elasticity : 0;
         const intensity = Math.min(1, Math.abs(value) * 6);
-        svg += `<rect x="${190 + j * cellW + 2}" y="${y + 2}" ` +
+        svg += `<rect x="${labelW + j * cellW + 2}" y="${y + 2}" ` +
           `width="${cellW - 4}" height="${cellH - 4}" ` +
           `fill="rgba(20,86,200,${0.08 + 0.85 * intensity})"/>` +
           `<text class="cell-value ${intensity > 0.45 ? "light" : ""}" ` +
-          `x="${190 + j * cellW + cellW / 2}" y="${y + 25}">` +
+          `x="${labelW + j * cellW + cellW / 2}" y="${y + 25}">` +
           `${value ? value.toExponential(1) : "-"}</text>`;
       });
     });
-    svg += `<text class="axis" x="190" y="${H - 10}">Darker cells ` +
-      `move the target more across the lever span.</text></svg>`;
+    svg += `<text class="axis start" x="12" y="${H - 16}">Darker ` +
+      `cells move the target more across the lever span.</text></svg>`;
     return svg;
   }
   root.querySelector("#s2-panel-waterfall").innerHTML =

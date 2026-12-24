@@ -292,3 +292,29 @@ header.topbar{position:static}
 @media (max-width:1100px){
   .scenario-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* P14c operating window: side panels and tabs never clip at edges. */
+.scenario-side,.plot-box,.plot-box.side,.tab-row,.controls{
+  box-sizing:border-box;min-width:0;max-width:100%}
+.plot-box.side{overflow:visible;padding:10px}
+.plot-box.side svg{display:block;width:100%;max-width:100%;height:auto}
+.tab-row{flex-wrap:wrap;overflow-x:visible;overflow-y:visible}
+.tab-row button{box-sizing:border-box;flex:1 1 0;min-width:0;
+  max-width:100%;white-space:normal;overflow-wrap:anywhere;
+  line-height:1.25;height:auto}
+.controls .tab-row{flex:1 1 260px;margin-bottom:0}
+#s2-inspect,#s3-inspect{box-sizing:border-box;min-width:0;
+  max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.axis.start,.bar-label,.bar-value{text-anchor:start}
+.axis-title.center{text-anchor:middle}
+.axis.column-label{font-size:13px;font-weight:700;fill:var(--ink)}
+.axis.tick-x{text-anchor:middle}
+.axis.tick-y{text-anchor:end}
+.tick-mark{stroke:var(--muted);stroke-width:1.2}
+.axis.point-label{fill:var(--ink);font-weight:650;
+  paint-order:stroke;stroke:#fbfcfe;stroke-width:3px;
+  stroke-linejoin:round}
+.axis.point-label.start{text-anchor:start}
+.axis.point-label.end{text-anchor:end}
+.axis.point-label.middle{text-anchor:middle}
+.leader{stroke:var(--muted);stroke-width:1.2}

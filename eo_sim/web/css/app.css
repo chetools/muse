@@ -32,7 +32,15 @@
   .btn{background:var(--panel);border:1px solid var(--line);border-radius:6px;
        padding:5px 12px;color:var(--ink)}
   .btn:hover:not(:disabled){border-color:var(--blue);color:var(--blue-dark)}
-  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;
+    font-weight:650}
+  .btn.primary:hover:not(:disabled){background:var(--blue-dark);
+    border-color:var(--blue-dark);color:#fff}
+  .btn.primary:focus-visible{background:var(--blue-dark);
+    border-color:var(--blue-dark);color:#fff;
+    outline:3px solid var(--blue-dark);outline-offset:2px}
+  .btn.primary:active:not(:disabled){background:#0a3578;
+    border-color:#0a3578;color:#fff}
   .definitions{margin-top:7px;font-size:12.5px;color:var(--muted);
                border-top:1px solid #e3e8ef;padding-top:6px}
   .definitions b{color:var(--ink);font-weight:600}

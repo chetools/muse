@@ -69,9 +69,13 @@ export function mountScenario3(root, ctx) {
         <p>At pinned
           <button class="gloss" type="button"
             data-glossary="IMPCA Grade AA">IMPCA Grade AA</button>
-          purity, the loop purge ratio trades specific energy
-          against carbon yield. Price sliders rotate the economic
-          tangent across the same converged frontier points.</p>
+          purity, the loop purge ratio trades specific energy,
+          E spec (GJ/t methanol), against carbon yield, Y C
+          (percent of feed carbon to product). Point labels give
+          loop purge ratio (dimensionless); labels marked S/C give
+          steam-to-carbon ratio (dimensionless). Price sliders
+          rotate the economic tangent across the same converged
+          frontier points.</p>
         <div id="s3-chart" class="plot-box"></div>
         <div class="controls sliders">
           <label>Natural gas ($/t)
@@ -110,7 +114,7 @@ export function mountScenario3(root, ctx) {
     </div>`;
   const chart = root.querySelector("#s3-chart");
   function chartSvg() {
-    const W = 640, H = 560, m = { l: 66, r: 26, t: 62, b: 56 };
+    const W = 640, H = 560, m = { l: 72, r: 30, t: 68, b: 64 };
     const xs = allPoints.map(p => p.e_spec_GJ_t);
     const ys = allPoints.map(p => p.y_c_pct);
     const x0 = Math.min(...xs) * 0.985, x1 = Math.max(...xs) * 1.015;
@@ -134,9 +138,33 @@ export function mountScenario3(root, ctx) {
       `aria-label="Specific energy against carbon yield frontier">` +
       `<text class="chart-title" x="${W / 2}" y="20">Iso-spec ` +
       `frontier at 0.9985 mol/mol</text>`;
+    const tickValues = (lo, hi, step) => {
+      const values = [];
+      for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9;
+           v += step) values.push(Number(v.toFixed(6)));
+      return values;
+    };
+    for (const v of tickValues(x0, x1, 0.2)) {
+      svg += `<line class="grid" x1="${X(v)}" y1="${m.t}" ` +
+        `x2="${X(v)}" y2="${H - m.b}"/>` +
+        `<line class="tick-mark" x1="${X(v)}" y1="${H - m.b}" ` +
+        `x2="${X(v)}" y2="${H - m.b + 6}"/>` +
+        `<text class="axis tick-x" x="${X(v)}" ` +
+        `y="${H - m.b + 22}">${v.toFixed(1)}</text>`;
+    }
+    for (const v of tickValues(y0, y1, 1)) {
+      svg += `<line class="grid" x1="${m.l}" y1="${Y(v)}" ` +
+        `x2="${W - m.r}" y2="${Y(v)}"/>` +
+        `<line class="tick-mark" x1="${m.l - 6}" y1="${Y(v)}" ` +
+        `x2="${m.l}" y2="${Y(v)}"/>` +
+        `<text class="axis tick-y" x="${m.l - 9}" ` +
+        `y="${Y(v) + 4}">${v.toFixed(0)}</text>`;
+    }
     svg += `<line class="tangent" x1="${X(tx0)}" y1="${Y(ty0)}" ` +
       `x2="${X(tx1)}" y2="${Y(ty1)}"/>`;
-    svg += `<path class="series-frontier" d="` + points.map((p, i) =>
+    const ordered = points.slice()
+      .sort((a, b) => a.psi_purge - b.psi_purge);
+    svg += `<path class="series-frontier" d="` + ordered.map((p, i) =>
       (i ? "L" : "M") + X(p.e_spec_GJ_t).toFixed(1) + "," +
       Y(p.y_c_pct).toFixed(1)).join(" ") + `"/>`;
     for (const p of allPoints) {
@@ -149,27 +177,63 @@ export function mountScenario3(root, ctx) {
         `${p.psi_purge.toFixed(3)}: E spec ${fmt(p.e_spec_GJ_t)} GJ/t, ` +
         `carbon yield ${fmt(p.y_c_pct, 1)}%, margin ` +
         `${fmt(margin(p))} $/t</title></circle>`;
-      svg += `<text class="axis" x="${X(p.e_spec_GJ_t)}" ` +
-        `y="${Y(p.y_c_pct) - 12}">${alt ?
-          "sc " + p.sc_ratio.toFixed(3) :
+      const place = alt
+        ? (p.sc_ratio < 0.7
+          ? { dx: 0, dy: -14, anchor: "middle" }
+          : { dx: 0, dy: 24, anchor: "middle" })
+        : ({
+          "0.012": { dx: 0, dy: -14, anchor: "middle" },
+          "0.018": { dx: 0, dy: -14, anchor: "middle" },
+          "0.024": { dx: 0, dy: -14, anchor: "middle" },
+          "0.030": { dx: -18, dy: -22, anchor: "end" },
+          "0.036": { dx: 14, dy: 4, anchor: "start" },
+          "0.045": { dx: -14, dy: 4, anchor: "end" },
+          "0.055": { dx: -14, dy: 4, anchor: "end" },
+          "0.070": { dx: -14, dy: 4, anchor: "end" },
+        }[p.psi_purge.toFixed(3)] ||
+          { dx: 0, dy: -14, anchor: "middle" });
+      const labelX = X(p.e_spec_GJ_t) + place.dx;
+      const labelY = Y(p.y_c_pct) + place.dy;
+      if (place.anchor !== "middle") {
+        const leaderEndX = labelX +
+          (place.anchor === "end" ? 3 : -3);
+        svg += `<line class="leader" x1="${X(p.e_spec_GJ_t)}" ` +
+          `y1="${Y(p.y_c_pct)}" x2="${leaderEndX}" ` +
+          `y2="${labelY - 4}"/>`;
+      }
+      svg += `<text class="axis point-label ${place.anchor}" ` +
+        `x="${labelX}" y="${labelY}">${alt ?
+          "S/C " + p.sc_ratio.toFixed(3) :
           p.psi_purge.toFixed(3)}</text>`;
     }
-    svg += `<text class="axis-title" x="${m.l}" y="${m.t - 10}">` +
-      `Y C, carbon yield (%)</text>` +
-      `<text class="axis-title" x="${W / 2}" y="${H - 6}">` +
-      `E spec (GJ/t CH3OH)</text>` +
-      `<text class="axis" x="${X(opt.e_spec_GJ_t)}" ` +
-      `y="${Y(opt.y_c_pct) + 26}">optimum purge ` +
+    const optOnRight = X(opt.e_spec_GJ_t) > W - 230;
+    const optLabelX = X(opt.e_spec_GJ_t) + (optOnRight ? 0 : 18);
+    const optLabelY = Y(opt.y_c_pct) + (optOnRight ? 38 : 32);
+    const optAnchor = optOnRight ? "middle" : "start";
+    svg += `<text class="axis-title" x="${m.l}" y="${m.t - 12}">` +
+      `Carbon yield, Y C (%)</text>` +
+      `<text class="axis-title center" x="${W / 2}" y="${H - 10}">` +
+      `Specific energy, E spec (GJ/t methanol)</text>` +
+      `<line class="leader" x1="${X(opt.e_spec_GJ_t)}" ` +
+      `y1="${Y(opt.y_c_pct)}" x2="${optLabelX + (optOnRight ? 0 : -3)}" ` +
+      `y2="${optLabelY - 4}"/>` +
+      `<text class="axis point-label ${optAnchor}" ` +
+      `x="${optLabelX}" y="${optLabelY}">optimum purge ` +
       `${opt.psi_purge.toFixed(3)}</text></svg>`;
     return svg;
   }
   function spark(el, key, label, unit, digits) {
-    const W = 520, H = 150, m = { l: 54, r: 16, t: 26, b: 30 };
-    const xs = points.map(p => p.psi_purge);
-    const ys = points.map(p => p[key]);
+    const W = 520, H = 168, m = { l: 62, r: 16, t: 44, b: 30 };
+    const ordered = points.slice()
+      .sort((a, b) => a.psi_purge - b.psi_purge);
+    const xs = ordered.map(p => p.psi_purge);
+    const ys = ordered.map(p => p[key]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs);
     const y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const pad = (y1 - y0) * 0.15 || 1;
+    const mean = ys.reduce((a, b) => a + b, 0) / ys.length;
+    const isConstant = (y1 - y0) <= Math.abs(mean) * 1e-9;
+    const pad = Math.max((y1 - y0) * 0.15,
+      Math.abs(mean) * 0.005, 1e-9);
     const X = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r);
     const Y = v => H - m.b - (v - y0 + pad) /
       (y1 - y0 + 2 * pad) * (H - m.t - m.b);
@@ -178,7 +242,15 @@ export function mountScenario3(root, ctx) {
       `aria-label="${esc(label)} across purge ratio">` +
       `<text class="chart-title small" x="${W / 2}" y="16">` +
       `${esc(label)} (${unit})</text>` +
-      `<path class="series-spark" d="` + points.map((p, i) =>
+      (isConstant
+        ? `<text class="axis" x="${W / 2}" y="34">Constant across ` +
+          `the frontier at ${fmt(mean, digits)} (${unit}).</text>`
+        : "") +
+      `<text class="axis tick-y" x="${m.l - 8}" ` +
+      `y="${Y(y1 + pad) + 4}">${fmt(y1 + pad, digits)}</text>` +
+      `<text class="axis tick-y" x="${m.l - 8}" ` +
+      `y="${Y(y0 - pad) + 4}">${fmt(y0 - pad, digits)}</text>` +
+      `<path class="series-spark" d="` + ordered.map((p, i) =>
         (i ? "L" : "M") + X(p.psi_purge).toFixed(1) + "," +
         Y(p[key]).toFixed(1)).join(" ") + `"/>` +
       `<circle class="pt-optimum" cx="${X(opt.psi_purge)}" ` +
