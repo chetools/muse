@@ -225,7 +225,10 @@ class Crawler:
         self.coverage = {}
         self.png_count = 0
         self.png_failures = 0
+        self.png_last_error = None
+        self._png_retry_after = 0.0
         self.page = None
+        self.page_open = False
         self.viewport_label = "%dx%d" % DEFAULT_VIEWPORT
         self._last_progress = 0.0
         self.done_items = 0
@@ -254,29 +257,57 @@ class Crawler:
                    "viewport": viewport or self.viewport_label,
                    "target": str(target), "detail": str(detail),
                    "rect": rect, "evidence": None}
-        if (rect and self.page is not None and self.png_count < MAX_PNG
-                and self.png_failures < 2):
+        # Evidence for the first MAX_PNG findings, rect or not.  A
+        # failed screenshot cools down for 10 s instead of disabling
+        # evidence for the rest of the shard, and total failures are
+        # capped so a hanging capture cannot eat the shard budget.
+        if (self.page_open and self.png_count < MAX_PNG
+                and self.png_failures < 6
+                and time.monotonic() >= self._png_retry_after):
             finding["evidence"] = self._screenshot(rect, category, target)
         self.findings.append(finding)
 
     def _screenshot(self, rect, category, target):
+        name = None
         try:
             vw, vh = self.page.viewport_size.values()
-            pad = 40
-            x = max(0, int(rect["x"]) - pad)
-            y = max(0, int(rect["y"]) - pad)
-            clip = {"x": x, "y": y,
-                    "width": max(10, min(vw - x, int(rect["width"]) + 2 * pad)),
-                    "height": max(10, min(vh - y, int(rect["height"]) + 2 * pad))}
+            if rect:
+                pad = 40
+                x0, y0 = rect["x"] - pad, rect["y"] - pad
+                x1 = rect["x"] + rect["width"] + pad
+                y1 = rect["y"] + rect["height"] + pad
+            else:  # no rect: crop the viewport centre as context
+                x0, y0, x1, y1 = vw / 2 - 160, vh / 2 - 120, vw / 2 + 160, vh / 2 + 120
+            # Clamp fully inside the viewport: Playwright rejects a
+            # clip that is empty or outside the image, and finding
+            # rects routinely sit partly or wholly off-screen.  A
+            # wholly off-screen rect collapses to the nearest edge,
+            # so widen that degenerate intersection back out.
+            x = min(max(int(x0), 0), vw - 10)
+            y = min(max(int(y0), 0), vh - 10)
+            width = min(max(int(x1) - x, 10), vw - x)
+            height = min(max(int(y1) - y, 10), vh - y)
+            if int(x1) <= 0 or int(x0) >= vw:
+                width = min(320, vw - x)
+            if int(y1) <= 0 or int(y0) >= vh:
+                height = min(240, vh - y)
+            clip = {"x": x, "y": y, "width": width, "height": height}
             slug = re.sub(r"[^A-Za-z0-9]+", "-", str(target))[:48].strip("-")
             name = "shard%d-%02d-%s-%s.png" % (
                 self.k, self.png_count, category, slug or "finding")
-            self.page.screenshot(path=str(self.args.out_dir / name), clip=clip,
-                                 scale="css", timeout=20000)
+            self.page.screenshot(path=str(self.args.out_dir / name),
+                                 clip=clip, scale="css", timeout=8000,
+                                 animations="disabled")
+            if (self.args.out_dir / name).stat().st_size == 0:
+                raise RuntimeError("screenshot wrote an empty file")
             self.png_count += 1
             return name
-        except Exception:
+        except Exception as exc:
             self.png_failures += 1
+            self.png_last_error = "%s: %s" % (type(exc).__name__, str(exc)[:300])
+            self._png_retry_after = time.monotonic() + 10
+            if name:
+                (self.args.out_dir / name).unlink(missing_ok=True)
             return None
 
     def audit(self, phase):
@@ -606,9 +637,17 @@ class Crawler:
             old.unlink(missing_ok=True)
         console_errors = []
         with sync_playwright() as pw:
-            browser = pw.chromium.launch()
+            # --disable-software-rasterizer: with SwiftShader the
+            # headless renderer stalls frame production (rAF) for
+            # tens of seconds after load on the WSL hosts, so every
+            # early screenshot timed out waiting for a stable frame
+            # and the shard recorded zero evidence PNGs.  Without
+            # it the same screenshot takes ~0.04 s.
+            browser = pw.chromium.launch(
+                args=["--disable-software-rasterizer"])
             self.page = browser.new_page(viewport={
                 "width": DEFAULT_VIEWPORT[0], "height": DEFAULT_VIEWPORT[1]})
+            self.page_open = True
             self.page.on("console", lambda m: console_errors.append(m.text)
                          if m.type == "error" else None)
             self.page.on("pageerror",
@@ -643,6 +682,7 @@ class Crawler:
             self.phase_pin_unpin()
             self.phase_glossary(inv["glossary"])
             self.phase_tutorial(inv["modules"], inv["tutorialSteps"])
+            self.page_open = False
             browser.close()
         for err in sorted(set(console_errors)):
             self.add("major", "console", "page", err[:300])
@@ -654,6 +694,8 @@ class Crawler:
             "inventory": {k: len(v) for k, v in inv.items()},
             "coverage": self.coverage,
             "png_count": self.png_count,
+            "png_failures": self.png_failures,
+            "png_last_error": self.png_last_error,
             "findings": self.findings,
         }
         shard_path = out / ("findings-shard%dof%d.json" % (self.k, self.n))
