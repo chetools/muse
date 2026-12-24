@@ -363,11 +363,11 @@ function renderPfd() {
   for (const glyph of GLYPHS) {
     svg += '<g class="unit' + ownerClasses(glyph.owner) + '" data-owner="' +
       esc(glyph.owner) + '">' +
-      '<rect class="glyph-box" x="' + glyph.x + '" y="' + glyph.y + '" width="' +
-      glyph.w + '" height="' + glyph.h + '" rx="8"><title>' +
-      esc(ownerLabel(glyph.owner)) + ": " + esc(glyph.label) + "</title></rect>" +
-      '<text class="unit-sub" x="' + (glyph.x + glyph.w / 2) + '" y="' +
-      (glyph.y + glyph.h / 2 + 4) + '">' + esc(glyph.label) + "</text></g>";
+      glyphSvg(auxKind(glyph.label), glyph,
+        ownerLabel(glyph.owner) + ": " + glyph.label) +
+      '<text class="unit-sub glyph-label" x="' + (glyph.x + glyph.w / 2) +
+      '" y="' + (glyph.y + glyph.h / 2 + 4) + '">' + esc(glyph.label) +
+      "</text></g>";
   }
   for (const [uid, u] of Object.entries(UNIT_GEO)) {
     const cy = u.column ? u.y + 52 : u.y + u.h / 2;
@@ -378,17 +378,14 @@ function renderPfd() {
     });
     texts += '<text class="unit-sub" x="' + (u.x + u.w / 2) + '" y="' +
       (cy + 17 + (u.lines.length - 1) * 9.5) + '">' + esc(u.sub) + "</text>";
-    let trays = "";
-    if (u.column) {
-      for (let ty = u.y + 95; ty < u.y + u.h - 25; ty += 34) {
-        trays += '<line class="tray-line" x1="' + (u.x + 14) + '" y1="' + ty +
-          '" x2="' + (u.x + u.w - 14) + '" y2="' + ty + '"/>';
-      }
-    }
+    const pinnedCount = currentState.variables.filter(
+      v => v.owner === uid && v.pinned).length;
+    const tag = (UNIT_TAGS[uid] || [uid])[0];
     svg += '<g class="unit' + ownerClasses(uid) + '" data-owner="' + esc(uid) + '">' +
-      '<rect class="unit-box" x="' + u.x + '" y="' + u.y + '" width="' + u.w +
-      '" height="' + u.h + '" rx="10"><title>' + esc(ownerLabel(uid)) +
-      "</title></rect>" + trays + texts + "</g>";
+      unitGlyphSvg(uid, u, ownerLabel(uid)) +
+      '<text class="unit-tag" x="' + (u.x + 10) + '" y="' + (u.y + 20) +
+      '">' + esc(tag) + "</text>" + texts +
+      pinBadge(u.x + u.w - 4, u.y + 4, pinnedCount) + "</g>";
   }
   svg += "</svg>";
   $("pfd").innerHTML = svg;
