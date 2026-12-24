@@ -1,602 +1,18 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Methanol synthesis: equation-oriented simulator</title>
-<style>
-  :root{
-    --blue:#1456c8; --blue-dark:#0d3f96; --blue-bg:#e8f0fd;
-    --ink:#23272e; --muted:#5b6470; --line:#c9d1dc; --panel:#ffffff;
-    --page:#eef1f5; --candidate:#b45f06; --candidate-bg:#fdf0e0;
-    --ok:#146c2e; --bad:#a11c1c; --radius:8px;
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0;padding:0}
-  body{font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-       background:var(--page);color:var(--ink);font-size:15px;line-height:1.45}
-  button{font:inherit;cursor:pointer}
-  button:disabled{cursor:default;opacity:.55}
-  :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+// Flowsheet application: PFD pin-and-swap workspace, inspector,
+// stream table, plotter, mode switch, vitals, and studio shell.
+// Scenario dashboards, glossary portal, and glyph library live
+// in sibling modules under js/.
+import { adapter } from "./eo_client.js";
+import { registerGlossary, hideGlossary, initGlossary }
+  from "./glossary.js";
+import { GLOSSARY } from "./glossary_data.js";
+import { MODULES } from "./modules_data.js";
+import { mountScenario1 } from "./scenario1.js";
+import { mountScenario2 } from "./scenario2.js";
+import { mountScenario3 } from "./scenario3.js";
+import { unitGlyphSvg, glyphSvg, auxKind, UNIT_TAGS, pinBadge }
+  from "./pfd_svg.js";
 
-  /* ---------- status bar ---------- */
-  header{background:var(--panel);border-bottom:1px solid var(--line);
-         padding:10px 16px 8px}
-  .status-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
-  h1{font-size:18px;margin:0;font-weight:650}
-  .subtitle{color:var(--muted);font-size:13px}
-  .dof-pill{font-weight:650;border-radius:999px;padding:3px 12px;font-size:14px;
-            border:1px solid var(--line);background:#f4f6f9;white-space:nowrap}
-  .dof-pill.solved{color:var(--ok);border-color:#9fc7ab;background:#eaf5ec}
-  .dof-pill.release{color:var(--candidate);border-color:#e3b57e;background:var(--candidate-bg)}
-  .dof-pill.failed{color:var(--bad);border-color:#e0a3a3;background:#fbecec}
-  .solve-info{color:var(--muted);font-size:13px}
-  .status-row>div:first-child{flex:1 1 400px;min-width:270px}
-  .status-row .btn{white-space:nowrap}
-  .spacer{flex:1 1 auto}
-  .btn{background:var(--panel);border:1px solid var(--line);border-radius:6px;
-       padding:5px 12px;color:var(--ink)}
-  .btn:hover:not(:disabled){border-color:var(--blue);color:var(--blue-dark)}
-  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
-  .definitions{margin-top:7px;font-size:12.5px;color:var(--muted);
-               border-top:1px solid #e3e8ef;padding-top:6px}
-  .definitions b{color:var(--ink);font-weight:600}
-  .legend-pin{color:var(--blue);font-weight:650}
-  .legend-calc{color:var(--ink);font-weight:650}
-  .pin-icon{display:inline-block;vertical-align:-2px}
-
-  .popover-wrap{position:relative}
-  .popover{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(92vw,420px);
-           max-height:70vh;overflow:auto;background:var(--panel);
-           border:1px solid var(--line);border-radius:var(--radius);
-           box-shadow:0 8px 28px rgba(20,30,50,.18);padding:10px 12px}
-  .popover h2{font-size:14px;margin:2px 0 8px}
-  .popover .pin-item{display:flex;justify-content:space-between;gap:10px;width:100%;
-           text-align:left;background:none;border:none;border-bottom:1px solid #e8edf3;
-           padding:6px 2px;color:var(--blue)}
-  .popover .pin-item:hover{background:var(--blue-bg)}
-  .popover .pin-item .val{color:var(--ink);white-space:nowrap}
-  .popover .pin-item.cand-active{background:var(--candidate-bg);
-           box-shadow:inset 3px 0 0 var(--candidate)}
-  .popover .pin-item.cand-weak{color:var(--muted)}
-  .popover .pin-item.cand-singular{color:var(--muted);text-decoration:line-through}
-
-  /* ---------- swap banner (adjoint buckets) ---------- */
-  .swap-banner{display:none;margin:12px 16px 0;padding:10px 14px;border-radius:var(--radius);
-           background:var(--candidate-bg);border:1px solid #e3b57e}
-  .swap-banner.active{display:block}
-  .swap-banner .swap-title{font-weight:650;margin-bottom:4px}
-  .swap-banner .swap-note{font-size:13.5px;margin-bottom:8px}
-  .candidate-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));
-           gap:8px;margin:6px 0}
-  .candidate-btn{background:var(--panel);border:1.5px solid var(--candidate);
-           border-radius:6px;padding:6px 10px;color:var(--ink);text-align:left;width:100%}
-  .candidate-btn:hover:not(:disabled){background:#fff7ec}
-  .candidate-btn .cand-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-  .candidate-btn .val{color:var(--blue);font-weight:600;white-space:nowrap}
-  .candidate-btn .sens{display:flex;align-items:center;gap:8px;margin-top:4px;
-           font-size:12.5px;color:var(--muted)}
-  .sens-bar{flex:1 1 auto;height:6px;background:#f0e2cf;border-radius:3px;overflow:hidden}
-  .sens-bar>span{display:block;height:100%;background:var(--candidate);border-radius:3px}
-  .bucket-head{display:flex;align-items:center;gap:10px;margin:10px 0 4px;
-           font-weight:650;font-size:14px}
-  .bucket-toggle{background:none;border:1px solid #d8b98c;border-radius:6px;
-           padding:3px 10px;color:var(--ink);font-size:13px}
-  .candidate-btn.weak{border-color:#c4cdd8;color:var(--muted)}
-  .candidate-btn.weak .val{color:var(--muted)}
-  .candidate-btn.singular{border-color:#c4cdd8;background:#f4f6f9;color:var(--muted)}
-  .candidate-btn.singular .val{color:var(--muted)}
-  .cand-reason{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
-  .message{display:none;margin:12px 16px 0;padding:9px 14px;border-radius:var(--radius);
-           border:1px solid var(--line);background:var(--panel)}
-  .message.active{display:block}
-  .message.error{border-color:#e0a3a3;background:#fbecec;color:var(--bad)}
-  .message.ok{border-color:#9fc7ab;background:#eaf5ec;color:var(--ok)}
-
-  /* ---------- layout ---------- */
-  main{display:flex;gap:14px;padding:14px 16px;align-items:flex-start}
-  .pfd-panel{flex:7 1 0;min-width:0;background:var(--panel);
-             border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
-  .inspector{flex:3 1 0;min-width:300px;background:var(--panel);
-             border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;
-             max-height:calc(100vh - 40px);overflow:auto;position:sticky;top:12px}
-  .pfd-panel h2,.inspector h2{font-size:15px;margin:2px 0 8px}
-  .pfd-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
-  .pfd-toolbar .pill{background:#f4f6f9;border:1px solid var(--line);border-radius:999px;
-           padding:4px 12px;font-size:13.5px;color:var(--ink)}
-  .pfd-toolbar .pill:hover{border-color:var(--blue);color:var(--blue-dark)}
-  .pfd-toolbar .zoom-btn{width:32px;padding:4px 0;text-align:center}
-  .pfd-hint{color:var(--muted);font-size:13px;margin:0 0 6px}
-  #pfd{height:min(74vh,860px);border:1px solid #e3e8ef;border-radius:6px;
-       overflow:hidden;background:#fbfcfe;touch-action:none;cursor:grab}
-  #pfd.dragging{cursor:grabbing}
-  svg.pfd{width:100%;height:100%;display:block}
-  svg.pfd .section-band{fill:#f2f5f9;stroke:#d5dde8;stroke-width:1.5}
-  svg.pfd .section-label{font-size:19px;font-weight:700;fill:#8494a9;pointer-events:none}
-  svg.pfd .stream-hit{stroke:transparent;stroke-width:22;fill:none;cursor:pointer}
-  svg.pfd .stream-line{stroke:#3a424e;stroke-width:2.6;fill:none;pointer-events:none}
-  svg.pfd .unit-box{fill:#f4f7fb;stroke:#3a424e;stroke-width:1.8;cursor:pointer}
-  svg.pfd .glyph-box{fill:#eef2f7;stroke:#6b7889;stroke-width:1.4;cursor:pointer}
-  svg.pfd .tray-line{stroke:#b9c4d3;stroke-width:1.2;pointer-events:none}
-  svg.pfd .unit-label{font-size:16px;font-weight:650;fill:var(--ink);
-                      text-anchor:middle;pointer-events:none}
-  svg.pfd .unit-sub{font-size:11.5px;fill:var(--muted);text-anchor:middle;pointer-events:none}
-  svg.pfd .badge-box{fill:#ffffff;stroke:#9aa7b8;stroke-width:1.2;cursor:pointer}
-  svg.pfd .badge-title{font-size:12.5px;font-weight:650;fill:var(--ink);pointer-events:none}
-  svg.pfd .badge-line{font-size:12px;fill:var(--ink);pointer-events:none}
-  svg.pfd .badge-line.pinned{fill:var(--blue);font-weight:650}
-  svg.pfd g.selected .unit-box,svg.pfd g.selected .glyph-box{stroke:var(--blue);stroke-width:3}
-  svg.pfd g.selected .badge-box{stroke:var(--blue);stroke-width:2.6}
-  svg.pfd g.selected .stream-line{stroke:var(--blue);stroke-width:3.6}
-  svg.pfd g.candidate-owner .unit-box,svg.pfd g.candidate-owner .glyph-box,
-  svg.pfd g.candidate-owner .badge-box{stroke:var(--candidate);stroke-width:3.4}
-  svg.pfd g.candidate-owner .stream-line{stroke:var(--candidate);stroke-width:3.4}
-  svg.pfd g.target-owner .unit-box,svg.pfd g.target-owner .glyph-box,
-  svg.pfd g.target-owner .badge-box{stroke:var(--blue);stroke-width:3;
-           stroke-dasharray:7 4}
-  svg.pfd g.dimmed{opacity:.25}
-
-  /* ---------- inspector ---------- */
-  .inspector .owner-kind{color:var(--muted);font-size:13px;margin:-4px 0 10px}
-  .basis-toggle{display:flex;gap:0;margin:8px 0 12px;border:1px solid var(--line);
-                border-radius:6px;overflow:hidden}
-  .basis-toggle button{flex:1;background:var(--panel);border:none;padding:6px 8px;
-                font-size:13px;color:var(--muted)}
-  .basis-toggle button.active{background:var(--blue);color:#fff;font-weight:650}
-  .inspector h3{font-size:13.5px;margin:14px 0 4px;
-                border-bottom:1px solid #e3e8ef;padding-bottom:3px}
-  .var-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px}
-  .var-row:nth-child(even){background:#f7f9fc}
-  .var-row.candidate-row{background:var(--candidate-bg);
-                box-shadow:inset 0 0 0 1.5px var(--candidate)}
-  .var-row.weak-row{box-shadow:inset 0 0 0 1px #c4cdd8}
-  .var-row .var-label{flex:1 1 auto;min-width:0}
-  .var-row .var-label .sub{display:block;color:var(--muted);font-size:12px}
-  .var-row .var-value{white-space:nowrap;font-variant-numeric:tabular-nums}
-  .var-row.pinned .var-value{color:var(--blue);font-weight:650}
-  .var-row .var-unit{color:var(--muted);font-size:12.5px;white-space:nowrap}
-  .var-row input{width:118px;padding:4px 6px;border:1px solid var(--blue);
-                border-radius:5px;color:var(--blue);font-weight:650;font:inherit;
-                font-variant-numeric:tabular-nums;background:var(--blue-bg)}
-  .pin-btn{background:var(--panel);border:1px solid var(--line);border-radius:5px;
-           padding:3px 9px;font-size:13px;white-space:nowrap}
-  .pin-btn:hover:not(:disabled){border-color:var(--blue);color:var(--blue-dark)}
-  .release-btn{background:var(--candidate);border:1px solid var(--candidate);
-           color:#fff;border-radius:5px;padding:3px 9px;font-size:13px;white-space:nowrap}
-  .release-btn.weak{background:var(--panel);border-color:#c4cdd8;color:var(--muted)}
-  .blocked-btn{background:#f4f6f9;border:1px solid #c4cdd8;color:var(--muted);
-           border-radius:5px;padding:3px 9px;font-size:13px;white-space:nowrap}
-  .row-reason{font-size:12.5px;color:var(--muted);padding:0 6px 6px}
-  .pinned-tag{color:var(--blue);font-size:12.5px;font-weight:650;white-space:nowrap}
-  .remainder-row{margin-top:6px;padding:7px 8px;border:1px dashed var(--line);
-                 border-radius:6px;background:#fbfcfe;font-size:13.5px}
-  .note{color:var(--muted);font-size:13px}
-  .summary-row{display:flex;justify-content:space-between;gap:10px;padding:5px 6px;
-               border-bottom:1px solid #e8edf3;width:100%;background:none;border-top:none;
-               border-left:none;border-right:none;text-align:left;color:var(--ink)}
-  button.summary-row:hover{background:var(--blue-bg)}
-  .summary-row>span:first-child{flex:0 0 42%}
-  .summary-row>span:last-child{text-align:right}
-
-  /* ---------- stream table drawer ---------- */
-  .drawer{margin:0 16px 16px;background:var(--panel);border:1px solid var(--line);
-          border-radius:var(--radius)}
-  .drawer-head{display:flex;align-items:center;gap:12px;padding:9px 14px;flex-wrap:wrap}
-  .drawer-head h2{font-size:15px;margin:0}
-  .drawer-body{display:none;padding:0 14px 14px}
-  .drawer.open .drawer-body{display:block}
-  .table-scroll{overflow-x:auto;max-height:70vh;overflow-y:auto}
-  table.stream-table{border-collapse:collapse;font-size:13px;
-                     font-variant-numeric:tabular-nums;white-space:nowrap}
-  table.stream-table th,table.stream-table td{border:1px solid #dde4ee;
-                     padding:4px 8px;text-align:right}
-  table.stream-table th{background:#f4f7fb;font-weight:650;position:sticky;top:0}
-  table.stream-table td.stream-name-cell,table.stream-table th:first-child{
-                     text-align:left;font-weight:600}
-  table.stream-table td.pinned{color:var(--blue);font-weight:650;background:var(--blue-bg)}
-  table.stream-table tr{cursor:pointer}
-  table.stream-table tr.selected td{background:#eef4fe}
-  table.stream-table tr.selected td.pinned{background:#dbe8fd}
-  footer{padding:0 16px 18px;color:var(--muted);font-size:12.5px}
-  .group-head{font-weight:650;margin:10px 0 6px;font-size:14px}
-  .group-tag{font-size:11.5px;color:var(--muted);border:1px solid var(--line);
-             border-radius:999px;padding:0 7px;white-space:nowrap}
-  .drawer-tabs{display:flex;gap:6px}
-  .drawer-tab{border:1px solid var(--line);background:var(--panel);border-radius:8px;
-              padding:5px 14px;font-size:14px;cursor:pointer;color:var(--ink)}
-  .drawer-tab.active{background:var(--blue-bg);border-color:var(--blue);
-                     color:var(--blue);font-weight:650}
-  .plotter-controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;
-                    margin:6px 0 10px}
-  .plotter-controls label{display:flex;flex-direction:column;gap:3px;
-                          font-size:13px;color:var(--muted);max-width:100%}
-  .plotter-controls select,.plotter-controls input{font-size:14px;padding:5px 7px;
-    border:1px solid var(--line);border-radius:7px;background:var(--panel);
-    color:var(--ink);max-width:min(340px,86vw)}
-  .plotter-controls input[type=number]{width:118px}
-  .plotter-controls input.narrow{width:76px}
-  .plot-note{font-size:13px;color:var(--muted);margin:4px 0}
-  .plot-error{color:var(--bad);font-size:13.5px;margin:6px 0}
-  .plot-readout{font-size:13.5px;min-height:20px;font-variant-numeric:tabular-nums}
-  .plot-chart{width:100%;max-width:1020px;margin:0 auto;overflow-x:auto}
-  .plot-chart svg{width:100%;height:auto;display:block;min-width:320px}
-  details.stage-vars{margin:8px 0}
-  details.stage-vars summary{cursor:pointer;font-size:13.5px;color:var(--muted);
-                             padding:4px 0}
-
-
-  /* ---------- P1 workspace: top bar, modes, onboarding, studio ---------- */
-  header.topbar{min-height:48px;padding:4px 14px;display:flex;align-items:center;
-    gap:10px 14px;flex-wrap:wrap;position:sticky;top:0;z-index:60}
-  .brand{display:flex;align-items:baseline;gap:10px;min-width:0}
-  .brand h1{font-size:16px;white-space:nowrap}
-  .brand .subtitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  @media (max-width:1180px){.brand .subtitle{display:none}}
-  .mode-switch{display:flex;border:1px solid var(--line);border-radius:999px;
-    overflow:hidden;background:#f4f6f9;flex:none}
-  .mode-switch button{border:none;background:transparent;padding:5px 16px;
-    color:var(--muted);font-weight:600;white-space:nowrap}
-  .mode-switch button.active{background:var(--blue);color:#fff}
-  .vitals-pill{display:inline-flex;align-items:center;gap:7px;border:1px solid #9fc7ab;
-    background:#eaf5ec;color:var(--ok);border-radius:999px;padding:4px 12px;
-    font-weight:650;font-size:13.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .vitals-pill:hover{border-color:var(--ok)}
-  .vitals-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
-  .vitals-pill.failed{border-color:#e0a3a3;background:#fbecec;color:var(--bad)}
-  .vitals-pill.failed .dot{background:var(--bad)}
-  .vitals-pill.release{border-color:#e3b57e;background:var(--candidate-bg);color:var(--candidate)}
-  .vitals-pill.release .dot{background:var(--candidate)}
-  .topbar .solve-info{display:none}
-  .onboarding{display:flex;flex-wrap:wrap;align-items:center;gap:8px;
-    margin:12px 16px 0;padding:9px 12px;background:var(--panel);
-    border:1px solid var(--line);border-radius:var(--radius)}
-  .onboarding .onb-label{font-weight:650;font-size:13.5px;color:var(--muted)}
-  .onb-chip{border:1px solid var(--blue);color:var(--blue-dark);background:var(--blue-bg);
-    border-radius:999px;padding:6px 14px;font-size:13.5px;font-weight:600;text-align:left}
-  .onb-chip:hover{background:#dbe8fd}
-  .onb-chip.active{background:var(--blue);color:#fff}
-  .onb-dismiss{margin-left:auto;border:none;background:none;color:var(--muted);
-    font-size:17px;line-height:1;padding:4px 8px}
-  .symbols-details{margin:10px 16px 0;background:var(--panel);border:1px solid var(--line);
-    border-radius:var(--radius);padding:7px 12px}
-  .symbols-details summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--muted)}
-  .symbols-details .definitions{border-top:none;margin-top:4px}
-  .gloss{border:none;background:none;padding:0;color:inherit;font:inherit;
-    border-bottom:1px dotted var(--blue);cursor:help;text-align:left}
-  .gloss:hover,.gloss:focus-visible{color:var(--blue-dark)}
-  .glossary-portal{position:fixed;z-index:320;width:min(340px,calc(100vw - 24px));
-    background:var(--panel);border:1px solid var(--line);border-radius:10px;
-    box-shadow:0 12px 36px rgba(20,30,50,.24);padding:12px 14px;font-size:13.5px}
-  .glossary-portal h3{margin:0 24px 8px 0;font-size:15px}
-  .glossary-portal .g-field{margin:0 0 8px}
-  .glossary-portal .g-field:last-child{margin-bottom:0}
-  .glossary-portal .g-name{display:block;font-size:11.5px;font-weight:700;
-    letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
-  .glossary-portal .g-close{position:absolute;top:6px;right:8px;border:none;background:none;
-    color:var(--muted);font-size:16px;padding:2px 6px}
-  .modal-backdrop{position:fixed;inset:0;z-index:300;background:rgba(24,32,44,.48);
-    display:flex;align-items:center;justify-content:center;padding:16px}
-  .modal-backdrop[hidden]{display:none}
-  .modal{background:var(--panel);border-radius:12px;max-width:680px;width:100%;
-    max-height:calc(100dvh - 32px);overflow:auto;padding:20px 22px;
-    box-shadow:0 18px 50px rgba(20,30,50,.32)}
-  .modal h2{margin:0 32px 6px 0;font-size:19px}
-  .modal h3{margin:16px 0 6px;font-size:14.5px}
-  .modal p{margin:6px 0}
-  .modal .modal-close{float:right;border:1px solid var(--line);background:var(--panel);
-    border-radius:6px;padding:4px 11px}
-  .fact-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
-  .fact{border:1px solid #e3e8ef;border-radius:8px;padding:9px 11px;background:#fbfcfe}
-  .fact .fact-value{display:block;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
-  .fact .fact-label{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
-  .inspector{top:60px}
-  .swap-banner,.message,.onboarding{scroll-margin-top:60px}
-  .onb-chip:disabled{opacity:.65;cursor:wait}
-  .studio{padding:14px 16px 20px}
-  .studio-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
-  .studio-head h2{margin:0;font-size:18px}
-  .scenario-switch{display:flex;flex-wrap:wrap;border:1px solid var(--line);
-    border-radius:999px;overflow:hidden;background:var(--panel)}
-  .scenario-switch button{border:none;background:transparent;padding:7px 15px;
-    color:var(--muted);font-weight:600}
-  .scenario-switch button.active{background:var(--blue);color:#fff}
-  .studio-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(280px,5fr);
-    gap:14px;align-items:start}
-  .studio-region{background:var(--panel);border:1px solid var(--line);
-    border-radius:var(--radius);padding:14px 16px;min-width:0}
-  .studio-region h3{margin:0 0 8px;font-size:15.5px}
-  .mount-note{border:1px dashed var(--line);border-radius:8px;padding:12px;
-    color:var(--muted);background:#fbfcfe;margin-top:12px}
-  .live-readouts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
-  @media (max-width:900px){
-    .studio-grid{grid-template-columns:1fr}
-    .onboarding,.symbols-details{margin-left:10px;margin-right:10px}
-    .studio{padding:10px}
-  }
-  @media (max-width:767px){
-    header.topbar{padding:8px 10px;gap:8px}
-    .brand{flex:1 1 100%}
-    .brand h1{white-space:normal}
-    .mode-switch{flex:1 1 auto}
-    .mode-switch button{flex:1;padding:7px 8px}
-    .scenario-switch{border-radius:12px;width:100%}
-    .scenario-switch button{flex:1 1 100%;text-align:left}
-    .onb-chip{flex:1 1 100%}
-    .live-readouts{grid-template-columns:1fr}
-  }
-
-  @media (max-width:900px){
-    main{flex-direction:column;padding:10px}
-    .pfd-panel,.inspector{flex:none;width:100%;min-width:0}
-    .inspector{position:static;max-height:none}
-    #pfd{height:48vh}
-    .swap-banner,.message{margin-left:10px;margin-right:10px}
-    .drawer{margin:0 10px 12px}
-    header{padding:10px}
-    h1{font-size:16px}
-    .solve-info{white-space:normal}
-    .var-row input{width:104px}
-    .candidate-grid{grid-template-columns:1fr}
-  }
-</style>
-</head>
-<body>
-<header class="topbar">
-  <div class="brand">
-    <h1>Methanol synthesis</h1>
-    <span class="subtitle">Equation-oriented simulator: full 46-stream plant</span>
-  </div>
-  <nav class="mode-switch" role="tablist" aria-label="Workspace mode">
-    <button id="mode-flowsheet" class="active" role="tab" aria-selected="true"
-            data-mode="flowsheet">Flowsheet</button>
-    <button id="mode-studio" role="tab" aria-selected="false"
-            data-mode="studio">What-If Studio</button>
-  </nav>
-  <button id="vitals-pill" class="vitals-pill" type="button"
-          aria-haspopup="dialog" title="Open Model and Parity details">
-    <span class="dot" aria-hidden="true"></span><span id="vitals-text">EO | solving</span>
-  </button>
-  <span id="dof-pill" class="dof-pill" role="status">DOF: …</span>
-  <span id="solve-info" class="solve-info"></span>
-  <span class="spacer"></span>
-  <span class="popover-wrap">
-    <button id="active-inputs-btn" class="btn" aria-haspopup="true" aria-expanded="false">Active Inputs</button>
-    <span id="active-inputs-popover" class="popover" hidden></span>
-  </span>
-  <button id="undo-btn" class="btn" disabled>Undo</button>
-  <button id="reset-btn" class="btn" title="Reset to Base Case">Reset</button>
-</header>
-
-<div id="flowsheet-view">
-  <div id="onboarding" class="onboarding" aria-label="Starter actions">
-    <span class="onb-label">Start here:</span>
-    <button class="onb-chip" id="chip-ultrapure" type="button">Pin product purity to 0.9995 (Ultra-Pure)</button>
-    <button class="onb-chip" id="chip-adjoint" type="button">Screen levers for product purity</button>
-    <button class="onb-chip" id="chip-base" type="button">Reset to verified base case (0.9985, IMPCA Grade AA)</button>
-    <button class="onb-dismiss" id="onboarding-dismiss" type="button"
-            aria-label="Dismiss starter actions">&times;</button>
-  </div>
-  <details class="symbols-details">
-    <summary>Symbols, pin legend, and sections A, B, C</summary>
-    <p class="note">Reformer and syngas preparation (A), synthesis loop (B),
-      refining distillation (C), with rigorous T-402 trays.</p>
-  <div class="definitions">
-    <b>F</b>: total molar flow (kmol/h) ·
-    <b>z<sub>i</sub></b>: mole fraction of species i (dimensionless), Σ<sub>i</sub> z<sub>i</sub> = 1 ·
-    <b>n<sub>i</sub></b>: component molar flow of species i (kmol/h), n<sub>i</sub> = F·z<sub>i</sub> ·
-    <b>T</b>: temperature (K; °C shown alongside) ·
-    <b>P</b>: pressure (kPa) ·
-    <b>φ</b>: purge fraction, fraction of separator vapour leaving as purge (dimensionless) ·
-    <b>R</b>: reflux ratio of refining column T-402 (dimensionless) ·
-    <b>ξ<sub>j</sub></b>: converter reaction extent of reaction j (kmol/h) ·
-    <b>s<sub>i</sub></b>: vapour split fraction of species i (dimensionless) ·
-    <b>E<sub>k</sub></b>: span-normalised elasticity of candidate k, the change in the
-    pin target (in units of its scale) when candidate k moves across its practical
-    operating span (dimensionless) ·
-    <b>DOF</b>: degrees of freedom.<br>
-    <span class="legend-pin">Blue with pin marker</span> = pinned input (editable);
-    <span class="legend-calc">dark grey</span> = calculated (read-only until pinned).
-    Pinning a calculated variable requires releasing one pinned input (swap), keeping DOF = 0.
-  </div>
-  </details>
-
-<div id="swap-banner" class="swap-banner" role="alert"></div>
-<div id="message" class="message" aria-live="polite"></div>
-
-<main>
-  <section class="pfd-panel" aria-label="Process flow diagram">
-    <h2>Process flow diagram: full plant (streams 1–46)</h2>
-    <div class="pfd-toolbar" role="group" aria-label="Diagram view">
-      <button class="pill" data-view="reformer">Reformer</button>
-      <button class="pill" data-view="synthesis">Synthesis Loop</button>
-      <button class="pill" data-view="refining">Refining</button>
-      <button class="pill" data-view="fit">Fit to view</button>
-      <span class="spacer"></span>
-      <button class="btn zoom-btn" data-zoom="in" aria-label="Zoom in">+</button>
-      <button class="btn zoom-btn" data-zoom="out" aria-label="Zoom out">−</button>
-    </div>
-    <p class="pfd-hint">Drag to pan, scroll or pinch to zoom. Select a stream badge,
-       stream line, or unit to inspect it. Badges show F (kmol/h), T (°C), and a key
-       mole fraction z<sub>i</sub> (dimensionless).</p>
-    <div id="pfd"></div>
-  </section>
-  <section class="inspector" aria-label="Context inspector">
-    <div id="inspector"></div>
-  </section>
-</main>
-
-<section id="drawer" class="drawer" aria-label="Stream table and plotter">
-  <div class="drawer-head">
-    <div class="drawer-tabs" role="tablist" aria-label="Bottom drawer">
-      <button class="drawer-tab active" data-drawer-tab="table" role="tab"
-              aria-selected="true">Stream Table</button>
-      <button class="drawer-tab" data-drawer-tab="plotter" role="tab"
-              aria-selected="false">Plotter</button>
-    </div>
-    <span class="note" id="drawer-basis-note"></span>
-    <span class="spacer"></span>
-    <button id="drawer-toggle" class="btn" aria-expanded="false">Show stream table</button>
-  </div>
-  <div class="drawer-body">
-    <div class="table-scroll" id="stream-table"></div>
-    <div id="plotter" hidden>
-      <p class="plot-note">Sweep one pinned input (X) and record calculated
-        variables (Y). Running a sweep does not change the plant state: pins
-        and values stay exactly as they are.</p>
-      <div class="plotter-controls">
-        <label>X: pinned input
-          <select id="plot-x" aria-label="Sweep variable X, pinned inputs only"></select></label>
-        <label>X minimum <span id="plot-xmin-unit"></span>
-          <input id="plot-xmin" type="number" step="any"></label>
-        <label>X maximum <span id="plot-xmax-unit"></span>
-          <input id="plot-xmax" type="number" step="any"></label>
-        <label>Points (2–101)
-          <input id="plot-n" class="narrow" type="number" min="2" max="101" step="1" value="21"></label>
-        <label>Y: calculated variable
-          <input id="plot-y-search" type="search" placeholder="Filter Y list…"
-                 aria-label="Filter calculated variables">
-          <select id="plot-y" aria-label="Recorded variable Y"></select></label>
-        <label>Second Y trace (optional, right axis)
-          <select id="plot-y2" aria-label="Optional second recorded variable"></select></label>
-        <button id="plot-run" class="btn">Run sweep</button>
-      </div>
-      <div id="plot-status" class="plot-note" aria-live="polite"></div>
-      <div id="plot-error" class="plot-error" role="alert"></div>
-      <div id="plot-chart" class="plot-chart"></div>
-      <div id="plot-readout" class="plot-readout"></div>
-    </div>
-  </div>
-</section>
-
-<footer>
-  Species order: H<sub>2</sub>, CO, CO<sub>2</sub>, CH<sub>4</sub>, N<sub>2</sub>, O<sub>2</sub>,
-  H<sub>2</sub>O, CH<sub>3</sub>OH. Stream numbers follow the plant stream numbering
-  (1–46); sections A, B, and C are reformer/syngas preparation, the synthesis loop,
-  and refining distillation. All model equations are solved simultaneously
-  (equation-oriented) at DOF = 0.
-</footer>
-
-</div>
-
-<section id="studio-view" class="studio" hidden aria-label="What-If Studio">
-  <div class="studio-head">
-    <h2>What-If Studio</h2>
-    <div class="scenario-switch" role="tablist" aria-label="Scenario">
-      <button class="active" role="tab" aria-selected="true" data-scenario="grade">Scenario 1: Grade Switching &amp; Purity Wall</button>
-      <button role="tab" aria-selected="false" data-scenario="feedstock">Scenario 2: Feedstock Drift &amp; Turndown</button>
-      <button role="tab" aria-selected="false" data-scenario="utility">Scenario 3: Utility &amp; Carbon Volatility</button>
-    </div>
-  </div>
-  <div class="studio-grid">
-    <section class="studio-region" data-studio-mount="controls" aria-label="Scenario controls">
-      <div data-scenario-panel="grade" data-module="P2">
-        <h3>Grade Switching &amp; Purity Wall</h3>
-        <p>Move the refined product between purity grades and watch the
-          T-402 reflux ratio, <button class="gloss" type="button" data-glossary="Murphree Efficiency">Murphree efficiency</button>,
-          and separation effort respond. The base product meets
-          <button class="gloss" type="button" data-glossary="IMPCA Grade AA">IMPCA Grade AA</button>
-          at a methanol mole fraction of 0.9985 in stream 43.</p>
-        <div class="mount-note">Scenario controls mount here. Until then, use the
-          Flowsheet starter chips to pin purity and release reflux live.</div>
-      </div>
-      <div data-scenario-panel="feedstock" data-module="P3" hidden>
-        <h3>Feedstock Drift &amp; Turndown</h3>
-        <p>Disturb the fresh feed and purge, then hold product purity by
-          <button class="gloss" type="button" data-glossary="Pin-and-Swap">pin-and-swap</button>
-          so the plant stays at zero
-          <button class="gloss" type="button" data-glossary="Degrees of Freedom">degrees of freedom</button>.</p>
-        <div class="mount-note">Scenario controls mount here. Feed and purge
-          inputs remain editable in the Flowsheet inspector meanwhile.</div>
-      </div>
-      <div data-scenario-panel="utility" data-module="P4" hidden>
-        <h3>Utility &amp; Carbon Volatility</h3>
-        <p>Rank operating levers by
-          <button class="gloss" type="button" data-glossary="Adjoint Elasticity">adjoint elasticity</button>
-          before pricing utility and carbon moves, so each economic step
-          starts from the lever that moves the target most.</p>
-        <div class="mount-note">Scenario controls mount here. Lever screening
-          is live now from the Flowsheet starter chips.</div>
-      </div>
-    </section>
-    <section class="studio-region" data-studio-mount="results" aria-label="Live results">
-      <h3>Live plant state</h3>
-      <p class="note">Readouts follow every solve in either mode.</p>
-      <div class="live-readouts">
-        <div class="fact"><span class="fact-value" id="studio-purity">…</span>
-          <span class="fact-label">Stream 43 methanol mole fraction (dimensionless)</span></div>
-        <div class="fact"><span class="fact-value" id="studio-reflux">…</span>
-          <span class="fact-label">R, T-402 reflux ratio (dimensionless)</span></div>
-        <div class="fact"><span class="fact-value" id="studio-dof">…</span>
-          <span class="fact-label">DOF, degrees of freedom</span></div>
-        <div class="fact"><span class="fact-value" id="studio-residual">…</span>
-          <span class="fact-label">Largest equation residual (scaled)</span></div>
-      </div>
-      <div class="mount-note" data-studio-mount="charts">Scenario charts and
-        comparison tables mount here, beside the controls, in this second
-        primary region.</div>
-    </section>
-  </div>
-</section>
-
-<div id="parity-backdrop" class="modal-backdrop" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="parity-title">
-    <button class="modal-close" id="parity-close" type="button">Close</button>
-    <h2 id="parity-title">Model &amp; Parity</h2>
-    <p id="parity-live" class="note">Live solve status appears here.</p>
-    <h3>System dimensions</h3>
-    <div class="fact-grid">
-      <div class="fact"><span class="fact-value">765</span><span class="fact-label">Variables: 506 stream, 19 unit, 240 stage</span></div>
-      <div class="fact"><span class="fact-value">662</span><span class="fact-label">Equations solved simultaneously</span></div>
-      <div class="fact"><span class="fact-value">103</span><span class="fact-label">Base pins, equal to 765 minus 662</span></div>
-      <div class="fact"><span class="fact-value">203</span><span class="fact-label">Blocks from <button class="gloss" type="button" data-glossary="BLT Decomposition">BLT decomposition</button>, largest block 250</span></div>
-    </div>
-    <h3>Verified steady-state parity</h3>
-    <div class="fact-grid">
-      <div class="fact"><span class="fact-value">4.9e-10</span><span class="fact-label">Base stream 43 methanol mole fraction difference from the verified value</span></div>
-      <div class="fact"><span class="fact-value">3.5e-14</span><span class="fact-label">Base largest scaled equation residual</span></div>
-      <div class="fact"><span class="fact-value">0.0</span><span class="fact-label">Swap round-trip error after pinning and releasing</span></div>
-    </div>
-    <h3>Model boundary</h3>
-    <p>This workspace is a steady-state, plant-specific equation-oriented
-      digital twin of the 46-stream methanol synthesis plant. It is not a
-      general-purpose flowsheet authoring tool: the equipment, stream
-      numbering, and battery limits are fixed to this plant.</p>
-    <p>Topping column T-401 is represented at input-output level. Refining
-      column T-402 is a 60-stage tray-level NRTL MESH column (material
-      balance, equilibrium, summation, and enthalpy equations on each tray)
-      with feed on stage 40 and calibrated
-      <button class="gloss" type="button" data-glossary="Murphree Efficiency">Murphree efficiency</button>
-      0.79308685 (dimensionless). Product purity is read in stream 43
-      against <button class="gloss" type="button" data-glossary="IMPCA Grade AA">IMPCA Grade AA</button>,
-      and every specification change keeps zero
-      <button class="gloss" type="button" data-glossary="Degrees of Freedom">degrees of freedom</button>
-      through <button class="gloss" type="button" data-glossary="Pin-and-Swap">pin-and-swap</button>.</p>
-  </div>
-</div>
-
-
-<script id="eo-adapter">
-/* BEGIN ADAPTER */
-// __EO_WASM_B64__
-// Adapter contract: adapter.call(requestObject) -> Promise<responseObject>,
-// with request/response following the JSON contract in eo_sim/DESIGN.md.
-// eo_sim/tools/build_page.py replaces this whole block with the compiled
-// WASM kernel binding when building the standalone web/index.html.
-// The page uses only adapter.call.
-const adapter = (() => {
-  "use strict";
-  async function call() {
-    return { ok: false,
-             error: "solver kernel not embedded in this template; " +
-                    "build web/index.html with eo_sim/tools/build_page.py" };
-  }
-  return { call };
-})();
-/* END ADAPTER */
-</script>
-
-<script>
-"use strict";
 /* Page logic. Talks to the solver only through adapter.call (DESIGN.md
    JSON contract): get_state, set_pinned_value, request_pin, commit_swap,
    reset_base, restore_pins, run_sweep. Variables carry span (practical
@@ -1860,6 +1276,14 @@ function renderVitals() {
   $("studio-dof").textContent = String(swapMode ? -1 : currentState.dof);
   $("studio-residual").textContent =
     fmtResidual(Number(currentState.max_residual));
+  const kpiBar = $("studio-kpi-bar");
+  if (kpiBar && purity && reflux) {
+    kpiBar.textContent = "Purity " +
+      Number(purity.value).toFixed(4) + " mol/mol | R " +
+      Number(reflux.value).toFixed(3) + " | DOF " +
+      (swapMode ? -1 : currentState.dof) + " | res " +
+      fmtResidual(Number(currentState.max_residual));
+  }
   $("chip-ultrapure").classList.toggle("active",
     !!(purity && purity.pinned && Math.abs(purity.value - 0.9995) < 1e-12));
 }
@@ -1873,7 +1297,9 @@ function setMode(mode) {
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
   document.body.dataset.eoMode = workspaceMode;
+  $("studio-kpi-bar").hidden = workspaceMode !== "studio";
   hideGlossary();
+  if (workspaceMode === "studio") mountActiveScenario();
 }
 function setScenario(name) {
   studioScenario = name;
@@ -1885,6 +1311,10 @@ function setScenario(name) {
   document.querySelectorAll("[data-scenario-panel]").forEach(panel => {
     panel.hidden = panel.dataset.scenarioPanel !== name;
   });
+  const guideModule = { grade: "module2", feedstock: "module3",
+                        utility: "module4" }[name];
+  if (guideModule) showGuideModule(guideModule);
+  mountActiveScenario();
 }
 function openParity() {
   renderVitals();
@@ -1949,17 +1379,9 @@ async function chipBase() {
    scrollable container and modal, so entries never clip. Modules 1 to 4
    register further terms through window.EOGlossary.register without
    touching this code. Each entry has definition, location, significance. */
-const glossaryRegistry = {};
-function registerGlossary(entries) {
-  for (const [term, entry] of Object.entries(entries || {})) {
-    glossaryRegistry[term] = {
-      definition: entry.definition || "",
-      location: entry.location || "",
-      significance: entry.significance || ""
-    };
-  }
-  return Object.keys(glossaryRegistry);
-}
+/* Glossary entries: built-ins first, then the compiled module
+   glossary overrides same-named terms. Portal behaviour lives
+   in js/glossary.js. */
 registerGlossary({
   "Degrees of Freedom": {
     definition: "The number of independent values that must be fixed before every other value in the plant is determined. Here 765 variables minus 662 equations gives 103.",
@@ -1992,79 +1414,8 @@ registerGlossary({
     significance: "It is the saleable purity target: falling below it downgrades the product, and exceeding it toward 0.9995 costs extra reflux and duty."
   }
 });
-const glossaryPortal = document.createElement("div");
-glossaryPortal.className = "glossary-portal";
-glossaryPortal.id = "glossary-portal";
-glossaryPortal.setAttribute("role", "tooltip");
-glossaryPortal.hidden = true;
-document.body.appendChild(glossaryPortal);
-let glossaryAnchor = null;
-let glossaryPinnedOpen = false;
-function hideGlossary() {
-  glossaryPortal.hidden = true;
-  glossaryAnchor = null;
-  glossaryPinnedOpen = false;
-}
-function showGlossary(anchor, pinnedOpen) {
-  const term = anchor.dataset.glossary;
-  const entry = glossaryRegistry[term];
-  if (!entry) return;
-  glossaryAnchor = anchor;
-  glossaryPinnedOpen = !!pinnedOpen;
-  glossaryPortal.innerHTML =
-    '<button class="g-close" type="button" aria-label="Close definition">&times;</button>' +
-    "<h3>" + esc(term) + "</h3>" +
-    '<p class="g-field"><span class="g-name">Definition</span>' + esc(entry.definition) + "</p>" +
-    '<p class="g-field"><span class="g-name">Plant location / economic boundary</span>' + esc(entry.location) + "</p>" +
-    '<p class="g-field"><span class="g-name">Operational significance</span>' + esc(entry.significance) + "</p>";
-  glossaryPortal.hidden = false;
-  const r = anchor.getBoundingClientRect();
-  const w = glossaryPortal.offsetWidth;
-  const h = glossaryPortal.offsetHeight;
-  let left = Math.min(Math.max(12, r.left), window.innerWidth - w - 12);
-  let top = r.bottom + 8;
-  if (top + h > window.innerHeight - 12) top = Math.max(12, r.top - h - 8);
-  glossaryPortal.style.left = left + "px";
-  glossaryPortal.style.top = top + "px";
-  glossaryPortal.querySelector(".g-close").addEventListener("click", hideGlossary);
-}
-document.addEventListener("mouseover", event => {
-  const anchor = event.target.closest("[data-glossary]");
-  if (anchor && window.matchMedia("(hover: hover)").matches) {
-    if (glossaryAnchor !== anchor) showGlossary(anchor, false);
-  }
-});
-document.addEventListener("mouseout", event => {
-  const anchor = event.target.closest("[data-glossary]");
-  if (anchor && !glossaryPinnedOpen && glossaryAnchor === anchor &&
-      !anchor.contains(event.relatedTarget)) hideGlossary();
-});
-document.addEventListener("focusin", event => {
-  const anchor = event.target.closest("[data-glossary]");
-  if (anchor) showGlossary(anchor, false);
-});
-document.addEventListener("click", event => {
-  const anchor = event.target.closest("[data-glossary]");
-  if (anchor) {
-    event.preventDefault();
-    if (glossaryAnchor === anchor && glossaryPinnedOpen) hideGlossary();
-    else showGlossary(anchor, true);
-    return;
-  }
-  if (!event.target.closest("#glossary-portal") && glossaryPinnedOpen) {
-    hideGlossary();
-  }
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape") {
-    if (!glossaryPortal.hidden) hideGlossary();
-    else if (!$("parity-backdrop").hidden) closeParity();
-  }
-});
-window.addEventListener("resize", hideGlossary);
-window.EOGlossary = { register: registerGlossary,
-                      registry: glossaryRegistry,
-                      show: showGlossary, hide: hideGlossary };
+registerGlossary(GLOSSARY);
+initGlossary();
 
 document.querySelectorAll("[data-mode]").forEach(btn => {
   btn.addEventListener("click", () => setMode(btn.dataset.mode));
@@ -2161,6 +1512,86 @@ $("plot-y-search").addEventListener("input", e => {
 });
 $("plot-run").addEventListener("click", runSweep);
 
+
+/* ---------- textbook guide drawer and scenario mounting ---------- */
+let grounding = null;
+const mountedScenarios = {};
+function showGuideModule(id) {
+  const mod = MODULES.find(m => m.id === id) || MODULES[0];
+  document.querySelectorAll("[data-guide-module]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.guideModule === mod.id);
+  });
+  $("guide-body").innerHTML = mod.html;
+  $("guide-drawer").dataset.module = mod.id;
+}
+async function pinPurity(value) {
+  if (!currentState || swapMode) return false;
+  const purity = varById("s43.z.CH3OH");
+  const reflux = varById("reflux_ratio");
+  selectedOwner = "s43";
+  if (purity.pinned) {
+    if (Math.abs(purity.value - value) < 1e-12) { renderAll(); return true; }
+    return mutate({ cmd: "set_pinned_value", var_id: "s43.z.CH3OH",
+                    value },
+      "Product purity pinned at " + value +
+      " mol/mol; T-402 reflux re-solved.");
+  }
+  if (reflux.pinned) {
+    return mutate({ cmd: "commit_swap", pin_var_id: "s43.z.CH3OH",
+                    unpin_var_id: "reflux_ratio", value },
+      "Product purity pinned at " + value +
+      " mol/mol and T-402 reflux released; flowsheet re-solved.");
+  }
+  const ok = await mutate({ cmd: "reset_base" },
+    "Reset to the verified base case before the purity swap.");
+  return ok ? pinPurity(value) : false;
+}
+async function setPinnedValue(id, value) {
+  const v = varById(id);
+  if (!v || !v.pinned) return false;
+  if (Math.abs(v.value - value) < 1e-12) return true;
+  return mutate({ cmd: "set_pinned_value", var_id: id, value },
+    "Set " + varDisplayLabel(v) + " to " + value + " " +
+    unitDisplay(v.unit) + "; flowsheet re-solved.");
+}
+const scenarioCtx = {
+  adapter,
+  get grounding() { return grounding; },
+  getState: () => currentState,
+  setMode, select: selectOwner, pinPurity,
+  setPinned: setPinnedValue,
+};
+function mountActiveScenario() {
+  if (!grounding || workspaceMode !== "studio") return;
+  const mounts = { grade: ["s1-root", mountScenario1],
+                   feedstock: ["s2-root", mountScenario2],
+                   utility: ["s3-root", mountScenario3] };
+  const entry = mounts[studioScenario];
+  if (!entry || mountedScenarios[studioScenario]) return;
+  mountedScenarios[studioScenario] = true;
+  entry[1]($(entry[0]), scenarioCtx);
+}
+$("guide-toggle").addEventListener("click", () => {
+  const drawer = $("guide-drawer");
+  drawer.hidden = !drawer.hidden;
+  $("guide-toggle").setAttribute("aria-expanded",
+    drawer.hidden ? "false" : "true");
+});
+document.querySelectorAll("[data-guide-module]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    $("guide-drawer").hidden = false;
+    showGuideModule(btn.dataset.guideModule);
+  });
+});
+document.querySelectorAll("[data-guide-open]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    setMode("studio");
+    $("guide-drawer").hidden = false;
+    showGuideModule(btn.dataset.guideOpen);
+  });
+});
+showGuideModule("module1");
+
 /* ---------- boot ---------- */
 window.__eo = { adapter, getState: () => currentState, select: selectOwner,
                 requestPin: onRequestPin, runSweep,
@@ -2168,7 +1599,9 @@ window.__eo = { adapter, getState: () => currentState, select: selectOwner,
                 getPlot: () => plot,
                 fitSection: name => fitRect(SECTION_RECTS[name] || SECTION_RECTS.fit, false),
                 setMode, setScenario, openParity, closeParity,
-                registerGlossary, glossaryRegistry };
+                registerGlossary,
+                getGrounding: () => grounding,
+                pinPurity, setPinned: setPinnedValue };
 initPanZoom();
 (async () => {
   let resp;
@@ -2183,9 +1616,11 @@ initPanZoom();
     selectedOwner = currentState.streams[currentState.streams.length - 1].id;
   }
   renderAll();
+  try {
+    const resp2 = await fetch("data/grounding.json");
+    if (resp2.ok) grounding = await resp2.json();
+  } catch (e) { grounding = null; }
+  mountActiveScenario();
   fitRect(SECTION_RECTS.fit, false);
   document.body.dataset.eoReady = "1";
 })();
-</script>
-</body>
-</html>

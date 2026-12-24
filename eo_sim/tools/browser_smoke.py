@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Headless browser smoke test for eo_sim/web/index.html (full plant).
+"""Headless browser smoke test for eo_sim/web/ (full plant, served
+over HTTP because ES modules and the grid worker require it).
 
 Boot -> inspect refined product s43 -> pin methanol purity -> unit lever
 (reflux) top of active, singular flow-scale candidate blocked ->
@@ -10,11 +11,26 @@ Screenshots: /tmp/eo_smoke_desktop.png, /tmp/eo_smoke_swap.png,
 /tmp/eo_smoke_phone.png. Run with the qa-playwright venv python."""
 import os
 import sys
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGE = os.path.join(os.path.dirname(HERE), "web", "index.html")
+WEB = os.path.join(os.path.dirname(HERE), "web")
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=WEB, **kwargs)
+
+    def log_message(self, *args):
+        pass
+
+
+_server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+threading.Thread(target=_server.serve_forever, daemon=True).start()
+PAGE = f"http://127.0.0.1:{_server.server_address[1]}/index.html"
 
 
 def main():
@@ -24,7 +40,7 @@ def main():
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto("file://" + PAGE)
+        page.goto(PAGE)
         page.wait_for_selector("body[data-eo-ready='1']", timeout=30000)
         assert page.get_attribute("body", "data-eo-dof") == "0"
         assert page.get_attribute("body", "data-eo-converged") == "1"
@@ -107,7 +123,7 @@ def main():
 
         phone = browser.new_page(viewport={"width": 390, "height": 844})
         phone.on("pageerror", lambda e: errors.append(str(e)))
-        phone.goto("file://" + PAGE)
+        phone.goto(PAGE)
         phone.wait_for_selector("body[data-eo-ready='1']", timeout=30000)
         overflow = phone.evaluate(
             "document.documentElement.scrollWidth - document.documentElement.clientWidth")

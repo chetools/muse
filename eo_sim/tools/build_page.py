@@ -1,86 +1,50 @@
 #!/usr/bin/env python3
-"""Build eo_sim/web/index.html: embed the compiled eo_core WASM kernel
-into web/app.html, replacing the development mock adapter block with the
-direct WASM binding. Fails loudly on any missing piece."""
-import base64
+"""Prepare eo_sim/web/ for serving: copy the verified compiled
+kernel beside the page as web/eo_core.wasm and check the shell
+references the module entry point. The kernel is never rebuilt
+here; rebuilding is a separate, explicit cargo step, and the stage
+gate hash-checks the served copy against the recorded kernel.
+Serve the folder over HTTP (ES modules and the grid worker do not
+load from file URLs):
+
+    python3 -m http.server --directory eo_sim/web 8000
+"""
 import os
-import re
-import subprocess
+import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EO_SIM = os.path.dirname(HERE)
-APP = os.path.join(EO_SIM, "web", "app.html")
-OUT = os.path.join(EO_SIM, "web", "index.html")
-
-ADAPTER_JS = r"""
-/* BEGIN ADAPTER */
-const EO_WASM_B64 = "__EO_WASM_B64__";
-const adapter = (() => {
-  let kernel = null;
-  async function init() {
-    if (kernel) return kernel;
-    const bin = atob(EO_WASM_B64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    kernel = instance.exports;
-    return kernel;
-  }
-  async function call(request) {
-    const ex = await init();
-    const payload = new TextEncoder().encode(JSON.stringify(request));
-    if (payload.length > ex.eo_in_buf_cap()) {
-      return { ok: false, error: "request exceeds kernel input buffer" };
-    }
-    new Uint8Array(ex.memory.buffer, ex.eo_in_buf_ptr(), payload.length).set(payload);
-    const t0 = performance.now();
-    const rc = ex.eo_dispatch(payload.length);
-    const ms = performance.now() - t0;
-    if (rc !== 0) return { ok: false, error: "kernel dispatch failed (" + rc + ")" };
-    const out = new Uint8Array(ex.memory.buffer, ex.eo_out_buf_ptr(), ex.eo_out_buf_len());
-    const response = JSON.parse(new TextDecoder().decode(out));
-    if (response && response.ok && (!response.solve_ms || response.solve_ms === 0)) {
-      response.solve_ms = ms;
-    }
-    return response;
-  }
-  return { call };
-})();
-/* END ADAPTER */
-"""
+WEB = os.path.join(EO_SIM, "web")
+KERNEL_SRC = os.path.join(
+    EO_SIM, "target", "wasm32-unknown-unknown", "release",
+    "eo_core.wasm")
+KERNEL_DST = os.path.join(WEB, "eo_core.wasm")
 
 
 def main():
-    env = dict(os.environ)
-    env.setdefault("HOME", "/home/hatch")
-    env["PATH"] = os.path.join(env["HOME"], ".cargo", "bin") + os.pathsep + env.get("PATH", "")
-    target_dir = env.get("CARGO_TARGET_DIR", os.path.join(EO_SIM, "target"))
-    env["CARGO_TARGET_DIR"] = target_dir
-    subprocess.run(
-        ["cargo", "build", "--release", "--target", "wasm32-unknown-unknown",
-         "-p", "eo_core"],
-        cwd=EO_SIM, env=env, check=True,
-    )
-    wasm_path = os.path.join(
-        target_dir, "wasm32-unknown-unknown", "release", "eo_core.wasm")
-    if not os.path.exists(wasm_path):
-        raise SystemExit(f"wasm not found after build: {wasm_path}")
-    with open(wasm_path, "rb") as fh:
-        wasm = fh.read()
-    with open(APP, encoding="utf-8") as fh:
-        app = fh.read()
-    pattern = re.compile(r"/\* BEGIN ADAPTER \*/.*?/\* END ADAPTER \*/", re.S)
-    if not pattern.search(app):
-        raise SystemExit("adapter block markers not found in web/app.html")
-    adapter = ADAPTER_JS.replace(
-        "__EO_WASM_B64__", base64.b64encode(wasm).decode("ascii"))
-    page = pattern.sub(lambda _m: adapter.strip(), app, count=1)
-    if "__EO_WASM_B64__" in page or "mock" in page.lower().split("begin adapter")[1].split("end adapter")[0]:
-        raise SystemExit("mock adapter or placeholder survived the build")
-    with open(OUT, "w", encoding="utf-8") as fh:
-        fh.write(page)
-    print(f"wasm {len(wasm)} bytes; page {len(page.encode('utf-8'))} bytes -> {OUT}")
+    if not os.path.exists(KERNEL_SRC):
+        raise SystemExit(
+            "compiled kernel missing: " + KERNEL_SRC +
+            "\nbuild it explicitly with: cargo build --release "
+            "--target wasm32-unknown-unknown -p eo_core")
+    index = os.path.join(WEB, "index.html")
+    with open(index, encoding="utf-8") as fh:
+        shell = fh.read()
+    if 'src="js/app.js"' not in shell:
+        raise SystemExit("web/index.html does not load js/app.js")
+    if "__EO_WASM_B64__" in shell:
+        raise SystemExit("placeholder survived in web/index.html")
+    for rel in ("js/app.js", "js/glossary.js", "js/modules_data.js",
+                "js/glossary_data.js", "data/grounding.json",
+                "css/app.css", "css/studio.css"):
+        if not os.path.exists(os.path.join(WEB, rel)):
+            raise SystemExit("missing web asset: " + rel)
+    shutil.copyfile(KERNEL_SRC, KERNEL_DST)
+    print(f"kernel {os.path.getsize(KERNEL_DST)} bytes -> "
+          f"{KERNEL_DST}")
+    print("serve with: python3 -m http.server --directory "
+          "eo_sim/web 8000")
 
 
 if __name__ == "__main__":
