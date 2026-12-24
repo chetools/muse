@@ -1051,6 +1051,7 @@ mod banded_tests {
     }
 
     #[test]
+    #[allow(clippy::expect_used)]
     fn bordered_banded_matches_dense() {
         // Banded core (bandwidth 6) plus border rows/columns 3 and 40,
         // diagonally dominant so both solves are well defined.
