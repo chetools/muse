@@ -213,7 +213,6 @@
 .glyph-internal-fill{fill:#c9d1dc;stroke:#5b6470;stroke-width:1.4}
 .glyph-liquid{fill:#bcd2f5;stroke:none;opacity:.75}
 .glyph-nozzle{stroke:#3a424e;stroke-width:2.2}
-.port-anchor{fill:#ffffff;stroke:#8494a9;stroke-width:1.2}
 .unit.selected .glyph-outline{stroke:var(--blue);stroke-width:3.6}
 .unit.candidate-owner .glyph-outline{stroke:var(--candidate);
   stroke-width:3.6}

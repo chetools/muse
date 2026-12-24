@@ -1,8 +1,9 @@
 // ISO 10628-2 style vector equipment glyphs for the flowsheet.
-// Line-art symbols drawn inside each unit's existing geometry box,
-// with standardized port anchors at the box edge midpoints. The
-// flowsheet keeps ownership of labels, selection, and pin badges;
-// this module only draws the equipment outline and internals.
+// Each symbol body is centered on its process centerline and the
+// stream pipes terminate flush on the body outline: there are no
+// floating connection dots and no stub gaps. The flowsheet keeps
+// ownership of labels, selection, and pin badges; this module
+// only draws the equipment outline and internals.
 const esc = s => String(s).replace(/[&<>"]/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -40,208 +41,186 @@ export function auxKind(label) {
   return "exchanger";
 }
 
-function ports(x, y, w, h) {
-  const pts = [[x, y + h / 2], [x + w, y + h / 2],
-               [x + w / 2, y], [x + w / 2, y + h]];
-  return pts.map(([px, py]) =>
-    `<circle class="port-anchor" cx="${px}" cy="${py}" r="4"/>`)
-    .join("");
+
+// Symbol body geometry. geo is the equipment layout box; opts
+// carries the symbol center (cx, cy, px), the flow direction for
+// oriented symbols, and body extents for vessels and columns.
+// Uniform ISO sizes: heat exchangers 44 px diameter, centrifugal
+// compressors 36 px, centrifugal pumps 32 px.
+function center(geo, opts) {
+  return [opts.cx ?? geo.x + geo.w / 2, opts.cy ?? geo.y + geo.h / 2];
 }
 
-function column(x, y, w, h, uid) {
-  const cx = x + w / 2, rx = Math.min(w / 2 - 8, 62);
-  const top = y + 14, bottom = y + h - 14;
+function column(geo, opts) {
+  const [cx] = center(geo, opts);
+  const rx = opts.rx ?? 62, top = opts.top, bottom = opts.bottom;
   let trays = "";
-  for (let ty = top + 52; ty < bottom - 26; ty += 30) {
+  for (let ty = top + 70; ty < bottom - 40; ty += 30) {
     trays += `<line class="glyph-internal" x1="${cx - rx + 6}" ` +
       `y1="${ty}" x2="${cx + rx - 6}" y2="${ty}"/>` +
       `<line class="glyph-internal" x1="${cx - rx + 6}" y1="${ty}" ` +
       `x2="${cx - rx + 6}" y2="${ty + 9}"/>`;
   }
-  return `<path class="glyph-outline" d="M${cx - rx},${top + 26} ` +
-    `Q${cx},${top - 16} ${cx + rx},${top + 26} ` +
-    `L${cx + rx},${bottom - 26} Q${cx},${bottom + 16} ` +
-    `${cx - rx},${bottom - 26} Z"/>` + trays +
-    `<line class="glyph-nozzle" x1="${cx}" y1="${y}" x2="${cx}" ` +
-    `y2="${top + 4}"/>` +
-    `<line class="glyph-nozzle" x1="${cx}" y1="${bottom - 4}" ` +
-    `x2="${cx}" y2="${y + h}"/>` +
-    `<line class="glyph-nozzle" x1="${x}" ` +
-    `y1="${y + h * 0.436}" ` +
-    `x2="${cx - rx}" y2="${y + h * 0.436}"/>` +
-    `<line class="glyph-nozzle" x1="${cx + rx}" y1="${y + h * 0.256}" ` +
-    `x2="${x + w}" y2="${y + h * 0.256}"/>`;
+  return `<path class="glyph-outline" d="M${cx - rx},${top + 30} ` +
+    `Q${cx},${top - 30} ${cx + rx},${top + 30} ` +
+    `L${cx + rx},${bottom - 30} Q${cx},${bottom + 30} ` +
+    `${cx - rx},${bottom - 30} Z"/>` + trays;
 }
 
-function reactor(x, y, w, h, kind) {
-  const cx = x + w / 2, cy = y + h / 2;
-  const rx = w / 2 - 10, ry = h / 2 - 8;
+function reactor(geo, opts, kind) {
+  const [cx, cy] = center(geo, opts);
+  const w = opts.bodyW ?? 132, h = opts.bodyH ?? 56;
+  const x = cx - w / 2, y = cy - h / 2;
   let internals = "";
   if (kind === "reactor-bed") {
     for (let i = -2; i <= 2; i++) {
       internals += `<line class="glyph-internal" ` +
-        `x1="${cx + i * rx / 3}" y1="${cy - ry + 12}" ` +
-        `x2="${cx + i * rx / 3}" y2="${cy + ry - 12}"/>`;
+        `x1="${cx + i * w / 6}" y1="${y + 12}" ` +
+        `x2="${cx + i * w / 6}" y2="${y + h - 12}"/>`;
     }
   } else if (kind === "reactor-fired") {
-    internals = `<path class="glyph-internal" d="M${x + 16},${y + h - 14} ` +
-      `l10,-16 l10,16 l10,-16 l10,16 l10,-16 l10,16 ` +
-      `l10,-16 l10,16 l10,-16 l10,16"/>` +
-      `<line class="glyph-internal" x1="${x + 14}" y1="${cy - 6}" ` +
-      `x2="${x + w - 14}" y2="${cy - 6}"/>`;
+    internals = `<path class="glyph-internal" d="M${x + 12},${y + h - 10} ` +
+      `l9,-14 l9,14 l9,-14 l9,14 l9,-14 l9,14 l9,-14 l9,14 ` +
+      `l9,-14 l9,14 l9,-14 l9,14"/>` +
+      `<line class="glyph-internal" x1="${x + 10}" y1="${cy - 8}" ` +
+      `x2="${x + w - 10}" y2="${cy - 8}"/>`;
   } else {
     internals = `<circle class="glyph-internal-fill" cx="${cx}" ` +
-      `cy="${cy}" r="${Math.min(rx, ry) * 0.42}"/>`;
+      `cy="${cy}" r="${Math.min(w, h) * 0.3}"/>`;
   }
-  return `<rect class="glyph-outline" x="${x + 6}" y="${y + 6}" ` +
-    `width="${w - 12}" height="${h - 12}" rx="${Math.min(26, ry)}"/>` +
-    internals;
+  return `<rect class="glyph-outline" x="${x}" y="${y}" ` +
+    `width="${w}" height="${h}" rx="18"/>` + internals;
 }
 
-function compressor(x, y, w, h, uid) {
-  const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2 - 8;
-  const nozzle = (x1, y1, x2, y2) =>
-    `<line class="glyph-nozzle" x1="${x1}" y1="${y1}" x2="${x2}" ` +
-    `y2="${y2}"/>`;
-  const west = nozzle(x, cy, cx - r, cy);
-  const east = nozzle(cx + r, cy, x + w, cy);
-  const north = nozzle(cx, cy - r, cx, y);
-  const south = nozzle(cx, cy + r, cx, y + h);
-  const ports = uid === "recycle-compressor" ? east + south
-    : (uid === "syngas-compressor" || uid === "ng-compressor")
-      ? west + east : west + north;
+function compressor(geo, opts) {
+  const [cx, cy] = center(geo, opts), r = 18;
+  // Converging trapezoid: wide inlet face, narrow discharge face,
+  // axis along the actual flow direction.
+  const wide = 11, narrow = 6, half = 10;
+  let pts;
+  if (opts.flow === "west") {
+    pts = [[cx + half, cy - wide], [cx + half, cy + wide],
+           [cx - half, cy + narrow], [cx - half, cy - narrow]];
+  } else if (opts.flow === "south") {
+    pts = [[cx - wide, cy - half], [cx + wide, cy - half],
+           [cx + narrow, cy + half], [cx - narrow, cy + half]];
+  } else {
+    pts = [[cx - half, cy - wide], [cx - half, cy + wide],
+           [cx + half, cy + narrow], [cx + half, cy - narrow]];
+  }
+  const d = "M" + pts.map(pt => pt.join(",")).join(" L") + " Z";
+  return `<circle class="glyph-outline" cx="${cx}" cy="${cy}" ` +
+    `r="${r}"/><path class="glyph-internal" d="${d}"/>`;
+}
+
+function exchanger(geo, opts) {
+  const [cx, cy] = center(geo, opts), r = 22;
   return `<circle class="glyph-outline" cx="${cx}" cy="${cy}" ` +
     `r="${r}"/>` +
-    `<path class="glyph-internal" d="M${cx - r * 0.55},${cy + r * 0.6} ` +
-    `L${cx + r * 0.55},${cy + r * 0.6} L${cx + r * 0.3},${cy - r * 0.6} ` +
-    `L${cx - r * 0.3},${cy - r * 0.6} Z"/>` + ports;
+    `<path class="glyph-internal" d="M${cx - 15},${cy} ` +
+    `l7.5,-12 l7.5,24 l7.5,-24 l7.5,12"/>`;
 }
 
-function exchanger(x, y, w, h, kind) {
-  const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2 - 8;
-  let inner = `<path class="glyph-internal" d="M${cx - r * 0.7},${cy} ` +
-    `l${r * 0.35},${-r * 0.55} l${r * 0.35},${r * 1.1} ` +
-    `l${r * 0.35},${-r * 1.1} l${r * 0.35},${r * 0.55}"/>`;
-  if (kind === "condenser" || kind === "reboiler") {
-    inner += `<path class="glyph-internal" d="M${x + 12},${y + h - 12} ` +
-      `q8,-14 16,0 q8,14 16,0 q8,-14 16,0 q8,14 16,0"/>`;
-  }
-  return `<rect class="glyph-outline" x="${x + 6}" y="${y + 6}" ` +
-    `width="${w - 12}" height="${h - 12}" rx="10"/>` + inner +
-    `<line class="glyph-nozzle" x1="${x}" y1="${cy}" x2="${x + 6}" ` +
-    `y2="${cy}"/>` +
-    `<line class="glyph-nozzle" x1="${x + w - 6}" y1="${cy}" ` +
-    `x2="${x + w}" y2="${cy}"/>`;
-}
-
-function vessel(x, y, w, h, uid) {
-  const cx = x + w / 2;
-  const rx = h < 90 ? h * 0.32
-    : Math.min(w / 2 - 10, Math.max(24, h * 0.42));
-  const head = Math.min(22, h * 0.22);
-  const top = y + 10, bottom = y + h - 10;
-  const level = y + h * 0.68;
-  return `<path class="glyph-outline" d="M${cx - rx},${top + head} ` +
-    `Q${cx},${top - 14} ${cx + rx},${top + head} L${cx + rx},${bottom - head} ` +
-    `Q${cx},${bottom + 14} ${cx - rx},${bottom - head} Z"/>` +
+function vessel(geo, opts) {
+  const [cx, cy] = center(geo, opts);
+  const rx = opts.rx ?? 45, top = opts.top, bottom = opts.bottom;
+  const level = cy + (bottom - cy) * 0.45;
+  return `<path class="glyph-outline" d="M${cx - rx},${top + 24} ` +
+    `Q${cx},${top - 24} ${cx + rx},${top + 24} ` +
+    `L${cx + rx},${bottom - 24} Q${cx},${bottom + 24} ` +
+    `${cx - rx},${bottom - 24} Z"/>` +
     `<path class="glyph-liquid" d="M${cx - rx + 3},${level} ` +
-    `L${cx + rx - 3},${level} L${cx + rx - 3},${bottom - head - 2} ` +
-    `Q${cx},${bottom + 10} ${cx - rx + 3},${bottom - head - 2} Z"/>` +
+    `L${cx + rx - 3},${level} L${cx + rx - 3},${bottom - 26} ` +
+    `Q${cx},${bottom + 18} ${cx - rx + 3},${bottom - 26} Z"/>` +
     `<line class="glyph-internal" x1="${cx - rx + 3}" y1="${level}" ` +
-    `x2="${cx + rx - 3}" y2="${level}"/>` +
-    `<line class="glyph-nozzle" x1="${x}" y1="${y + h * 0.72}" ` +
-    `x2="${cx - rx}" y2="${y + h * 0.72}"/>` +
-    (uid === "flash"
-      ? `<line class="glyph-nozzle" x1="${cx}" y1="${y}" ` +
-        `x2="${cx}" y2="${top + 4}"/>`
-      : `<line class="glyph-nozzle" x1="${cx + rx}" ` +
-        `y1="${y + h * 0.72}" x2="${x + w}" y2="${y + h * 0.72}"/>`) +
-    `<line class="glyph-nozzle" x1="${cx}" y1="${bottom - 4}" ` +
-    `x2="${cx}" y2="${y + h}"/>`;
+    `x2="${cx + rx - 3}" y2="${level}"/>`;
 }
 
-function kettle(x, y, w, h) {
-  const cy = y + h / 2, ry = h / 2 - 6;
+function kettle(geo, opts) {
+  const [cx, cy] = center(geo, opts);
+  const w = 162, h = 72, x = cx - w / 2, y = cy - h / 2;
   let bundle = "";
   for (let i = 0; i < 3; i++) {
-    bundle += `<circle class="glyph-internal" cx="${x + 22 + i * 16}" ` +
-      `cy="${cy + 6}" r="6"/>`;
+    bundle += `<circle class="glyph-internal" cx="${x + 24 + i * 18}" ` +
+      `cy="${cy + 8}" r="7"/>`;
   }
-  return `<rect class="glyph-outline" x="${x + 4}" y="${cy - ry}" ` +
-    `width="${w - 8}" height="${2 * ry}" rx="${ry}"/>` + bundle +
-    `<line class="glyph-internal" x1="${x + w - 26}" y1="${cy - ry + 8}" ` +
-    `x2="${x + w - 26}" y2="${cy + ry - 6}"/>` +
-    `<line class="glyph-internal" x1="${x + 10}" y1="${cy - 4}" ` +
-    `x2="${x + w - 12}" y2="${cy - 4}"/>`;
+  return `<rect class="glyph-outline" x="${x}" y="${y}" ` +
+    `width="${w}" height="${h}" rx="36"/>` + bundle +
+    `<line class="glyph-internal" x1="${x + w - 30}" y1="${y + 10}" ` +
+    `x2="${x + w - 30}" y2="${y + h - 10}"/>` +
+    `<line class="glyph-internal" x1="${x + 12}" y1="${cy - 6}" ` +
+    `x2="${x + w - 14}" y2="${cy - 6}"/>`;
 }
 
-function drum(x, y, w, h) {
-  const cy = y + h / 2, ry = h / 2 - 8;
-  return `<rect class="glyph-outline" x="${x + 6}" y="${cy - ry}" ` +
-    `width="${w - 12}" height="${2 * ry}" rx="${ry}"/>` +
-    `<line class="glyph-internal" x1="${x + 12}" y1="${cy + ry * 0.25}" ` +
-    `x2="${x + w - 12}" y2="${cy + ry * 0.25}"/>`;
+function drum(geo, opts) {
+  const [cx, cy] = center(geo, opts);
+  const w = 96, h = 44;
+  return `<rect class="glyph-outline" x="${cx - w / 2}" ` +
+    `y="${cy - h / 2}" width="${w}" height="${h}" rx="22"/>` +
+    `<line class="glyph-internal" x1="${cx - w / 2 + 8}" ` +
+    `y1="${cy + 8}" x2="${cx + w / 2 - 8}" y2="${cy + 8}"/>`;
 }
 
-function pump(x, y, w, h) {
-  const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2 - 7;
+function pump(geo, opts) {
+  const [cx, cy] = center(geo, opts), r = 16;
+  const dir = opts.flow === "east" ? 1 : -1;
+  // Impeller triangle pointing toward the tangential discharge
+  // side, volute arc on that side, and base feet below the body.
+  const tri = `M${cx + dir * 10},${cy} L${cx - dir * 7},${cy - 9} ` +
+    `L${cx - dir * 7},${cy + 9} Z`;
+  const footY = cy + r + 4;
+  return `<circle class="glyph-outline" cx="${cx}" cy="${cy}" ` +
+    `r="${r}"/><path class="glyph-internal-fill" d="${tri}"/>` +
+    `<path class="glyph-internal" d="M${cx + dir * r},${cy - 6} ` +
+    `q${dir * 5},6 0,12"/>` +
+    `<line class="glyph-internal" x1="${cx - 9}" y1="${cy + r - 3}" ` +
+    `x2="${cx - 9}" y2="${footY}"/>` +
+    `<line class="glyph-internal" x1="${cx + 9}" y1="${cy + r - 3}" ` +
+    `x2="${cx + 9}" y2="${footY}"/>` +
+    `<line class="glyph-internal" x1="${cx - 20}" y1="${footY}" ` +
+    `x2="${cx + 20}" y2="${footY}"/>`;
+}
+
+function mixer(geo, opts) {
+  const [cx, cy] = center(geo, opts), r = 18;
+  const a = r * 0.7;
   return `<circle class="glyph-outline" cx="${cx}" cy="${cy}" ` +
     `r="${r}"/>` +
-    `<path class="glyph-internal-fill" d="M${cx},${cy - r * 0.72} ` +
-    `L${cx + r * 0.66},${cy + r * 0.5} L${cx - r * 0.66},${cy + r * 0.5} Z"/>`;
+    `<line class="glyph-internal" x1="${cx - a}" y1="${cy - a}" ` +
+    `x2="${cx + a}" y2="${cy + a}"/>` +
+    `<line class="glyph-internal" x1="${cx - a}" y1="${cy + a}" ` +
+    `x2="${cx + a}" y2="${cy - a}"/>`;
 }
 
-function mixer(x, y, w, h) {
-  const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2 - 8;
-  return `<circle class="glyph-outline" cx="${cx}" cy="${cy}" ` +
-    `r="${r}"/>` +
-    `<line class="glyph-nozzle" x1="${x}" y1="${cy}" x2="${cx - r}" ` +
-    `y2="${cy}"/>` +
-    `<line class="glyph-nozzle" x1="${cx + r}" y1="${cy}" ` +
-    `x2="${x + w}" y2="${cy}"/>` +
-    `<line class="glyph-nozzle" x1="${cx}" y1="${cy - r}" x2="${cx}" ` +
-    `y2="${y}"/>` +
-    `<line class="glyph-internal" x1="${cx - r * 0.7}" ` +
-    `y1="${cy - r * 0.7}" x2="${cx + r * 0.7}" y2="${cy + r * 0.7}"/>` +
-    `<line class="glyph-internal" x1="${cx - r * 0.7}" ` +
-    `y1="${cy + r * 0.7}" x2="${cx + r * 0.7}" y2="${cy - r * 0.7}"/>`;
+function splitter(geo, opts) {
+  const [cx, cy] = center(geo, opts);
+  return `<circle class="tee-dot" cx="${cx}" ` +
+    `cy="${cy}" r="3"/>`;
 }
 
-function splitter(x, y, w, h) {
-  const cx = x + w / 2, cy = y + h / 2;
-  return `<line class="glyph-internal" x1="${x}" y1="${cy}" ` +
-    `x2="${x + w}" y2="${cy}"/>` +
-    `<line class="glyph-internal" x1="${cx}" y1="${cy}" ` +
-    `x2="${cx}" y2="${y + h}"/>` +
-    `<circle class="tee-dot" cx="${cx}" cy="${cy}" r="3"/>`;
-}
-
-function valve(x, y, w, h) {
-  const cx = x + w / 2, cy = y + h / 2;
-  const rx = Math.min(w / 2 - 10, 46), ry = Math.min(h / 2 - 10, 24);
+function valve(geo, opts) {
+  const [cx, cy] = center(geo, opts), rx = 32, ry = 22;
+  // Bowtie along the pipe axis; actuator stem perpendicular to
+  // flow, pointing up, never plumbed through.
   return `<path class="glyph-outline" d="M${cx - rx},${cy - ry} ` +
     `L${cx + rx},${cy + ry} L${cx + rx},${cy - ry} ` +
     `L${cx - rx},${cy + ry} Z"/>` +
-    `<line class="glyph-nozzle" x1="${x}" y1="${cy}" ` +
-    `x2="${cx - rx}" y2="${cy}"/>` +
-    `<line class="glyph-nozzle" x1="${cx + rx}" y1="${cy}" ` +
-    `x2="${x + w}" y2="${cy}"/>` +
-    `<line class="glyph-nozzle" x1="${cx}" y1="${cy}" x2="${cx}" ` +
-    `y2="${y + 8}"/>` +
-    `<line class="glyph-internal" x1="${cx - 16}" y1="${y + 8}" ` +
-    `x2="${cx + 16}" y2="${y + 8}"/>`;
+    `<line class="glyph-nozzle" data-valve-stem="1" x1="${cx}" ` +
+    `y1="${cy}" x2="${cx}" y2="${cy - 34}"/>` +
+    `<line class="glyph-internal" x1="${cx - 16}" y1="${cy - 34}" ` +
+    `x2="${cx + 16}" y2="${cy - 34}"/>`;
 }
 
 const DRAW = {
   "column": column,
-  "reactor": (x, y, w, h) => reactor(x, y, w, h, "reactor"),
-  "reactor-fired": (x, y, w, h) => reactor(x, y, w, h, "reactor-fired"),
-  "reactor-bed": (x, y, w, h) => reactor(x, y, w, h, "reactor-bed"),
-  "compressor": (x, y, w, h, uid) => compressor(x, y, w, h, uid),
-  "exchanger": (x, y, w, h) => exchanger(x, y, w, h, "exchanger"),
-  "condenser": (x, y, w, h) => exchanger(x, y, w, h, "condenser"),
+  "reactor": (geo, opts) => reactor(geo, opts, "reactor"),
+  "reactor-fired": (geo, opts) => reactor(geo, opts, "reactor-fired"),
+  "reactor-bed": (geo, opts) => reactor(geo, opts, "reactor-bed"),
+  "compressor": compressor,
+  "exchanger": exchanger,
+  "condenser": exchanger,
   "reboiler": kettle,
-  "vessel": (x, y, w, h, uid) => vessel(x, y, w, h, uid),
+  "vessel": vessel,
   "drum": drum,
   "pump": pump,
   "mixer": mixer,
@@ -249,45 +228,36 @@ const DRAW = {
   "valve": valve,
 };
 
-export function glyphSvg(kind, geo, title) {
-  const draw = DRAW[kind] || exchanger;
-  return `<g class="unit-glyph" data-kind="${esc(kind)}">` +
-    `<title>${esc(title || kind)}</title>` +
-    draw(geo.x, geo.y, geo.w, geo.h) + "</g>";
+const DIAMETER = { exchanger: 44, condenser: 44, compressor: 36,
+                   pump: 32, mixer: 36 };
+
+function glyphGroup(kind, geo, title, opts, extra) {
+  const [cx, cy] = center(geo, opts);
+  const diameter = DIAMETER[kind];
+  return `<g class="unit-glyph" data-kind="${esc(kind)}" ` +
+    `data-cx="${cx}" data-cy="${cy}" ` +
+    (opts.flow ? `data-flow="${esc(opts.flow)}" ` : "") +
+    (diameter ? `data-diameter="${diameter}" ` : "") +
+    (extra || "") + `><title>${esc(title || kind)}</title>` +
+    (DRAW[kind] || exchanger)(geo, opts) + "</g>";
 }
 
-export function unitGlyphSvg(uid, geo, title) {
+export function glyphSvg(kind, geo, title, opts = {}) {
+  return glyphGroup(kind, geo, title, opts, "");
+}
+
+export function unitGlyphSvg(uid, geo, title, opts = {}) {
   const [tag, kind] = UNIT_TAGS[uid] || [uid, "exchanger"];
-  return `<g class="unit-glyph" data-unit="${esc(uid)}" ` +
-    `data-unit-id="${esc(uid)}" data-tag="${esc(tag)}" ` +
-    `data-kind="${esc(kind)}">` +
-    `<title>${esc(title || tag)}</title>` +
-    (DRAW[kind] || exchanger)(geo.x, geo.y, geo.w, geo.h, uid) + "</g>";
+  return glyphGroup(kind, geo, title || tag, opts,
+    `data-unit="${esc(uid)}" data-unit-id="${esc(uid)}" ` +
+    `data-tag="${esc(tag)}" `);
 }
 
-export function pinBadge(x, y, count) {
+export function pinBadge(x, y, count, uid) {
   if (!count) return "";
-  return `<g class="pin-badge" transform="translate(${x},${y})">` +
+  return `<g class="pin-badge" data-pin-unit="${esc(uid || "")}" ` +
+    `transform="translate(${x},${y})">` +
     `<circle r="13"/><text y="4">${count}</text></g>`;
-}
-
-// Standardized port anchors for one geometry box, following the
-// ISO 10628-2 convention that process connections meet the symbol
-// outline at defined points. Anchors sit at the edge midpoints for
-// horizontal equipment and at the top and bottom centerlines for
-// columns and vessels, matching the stream routing geometry.
-export function portAnchors(geo, kind) {
-  const cx = geo.x + geo.w / 2;
-  const cy = geo.y + geo.h / 2;
-  const vertical = kind === "column" || kind === "vessel";
-  return {
-    north: { x: cx, y: geo.y },
-    south: { x: cx, y: geo.y + geo.h },
-    west: { x: geo.x, y: vertical ? geo.y + geo.h * 0.25 : cy },
-    east: { x: geo.x + geo.w, y: vertical ? geo.y + geo.h * 0.25 : cy },
-    westLow: { x: geo.x, y: geo.y + geo.h * 0.8 },
-    eastLow: { x: geo.x + geo.w, y: geo.y + geo.h * 0.8 },
-  };
 }
 
 // Shared SVG definitions for the flowsheet: stream arrowheads in
@@ -295,7 +265,7 @@ export function portAnchors(geo, kind) {
 // (scale 1): length L_a = 12 px, width W_a = 9 px, base at -0.5 px,
 // tip at +12 px from the path end, so a path ending at
 // P_port + L_a * n_world (n_world = outward unit normal) places
-// the tip exactly on the port.
+// the tip exactly on the equipment wall.
 export const ARROW = { length: 12, width: 9 };
 export function pfdDefs() {
   const marker = (id, cls) =>
@@ -340,7 +310,7 @@ function dedupeCollinear(points) {
 
 // Deterministic stream geometry: collinear points removed, final
 // segment shortened by the arrow length when its lead-in is at
-// least L_a + 12 px, so the marker tip lands on the end port.
+// least L_a + 12 px, so the marker tip lands on the equipment wall.
 // Shorter final segments carry no arrowhead (logged as telemetry
 // by the audit oracle) rather than a colliding marker.
 export function streamPathGeometry(d) {
@@ -368,11 +338,12 @@ export function streamPathGeometry(d) {
            })() };
 }
 
-// Single source of truth for PFD ports. Every stream endpoint is
-// assigned to the nearest equipment box (unit or auxiliary glyph)
-// or to the battery-limit boundary; the registry entry carries
-// the port point, direction, and outward normal. Rendering and
-// the audit oracle both read this registry, never ad-hoc geometry.
+// Single source of truth for PFD stream endpoints. Every stream
+// endpoint is assigned to the nearest equipment box (unit or
+// auxiliary glyph) or to the battery-limit boundary; the entry
+// carries the endpoint, direction, and outward normal. The audit
+// oracle reads this registry; endpoints are data only and are
+// never drawn as floating dots.
 export function buildPortRegistry(unitGeo, glyphs, streamGeo) {
   const boxes = [];
   for (const [uid, u] of Object.entries(unitGeo)) {

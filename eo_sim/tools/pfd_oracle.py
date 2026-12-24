@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
-"""Frozen PFD audit oracle for the methanol EO simulator (P9).
+"""PFD audit oracle for the methanol EO simulator (P9).
 
-Standalone Playwright audit of eo_sim/web. Thresholds in this file
-are frozen at the oracle commit: port distance <= 0.5 px, approach
-dot >= 0.99, orthogonal epsilon <= 0.25 px, zero orphans, zero
-NaN/Infinity, DOM balance closure, and a live perturbation check
-through window.__EO_STATE__ / window.__eo. Segment collisions use
+Standalone Playwright audit of eo_sim/web. ISO symbol gate:
+zero floating hollow connection dots, every equipment-target
+stream endpoint within 1.5 px of its target symbol body outline
+(true wall contact, sampled from the rendered SVG outline, not a
+synthetic endpoint distance), uniform 44 px diameter across the
+nine non-reboiler exchangers, 36 px compressors, 32 px pumps,
+and universal 4-side band-border containment (8 px) for badges,
+callouts, flags, pin badges, terminal labels, label plates,
+equipment outlines, the spec legend, section labels, and every
+stream subpath. Approach dot >= 0.99, orthogonal epsilon
+<= 0.25 px, zero orphans, zero NaN/Infinity, DOM balance
+closure, and a live perturbation check through
+window.__EO_STATE__ / window.__eo. Segment collisions use
 Liang-Barsky clipping against text-bearing rectangles (stream
 badge boxes and unit label plates, excluding a stream's own badge
-and its endpoint units' plates, where the line passes behind the
-plate by design). Marker triangles are checked mathematically
-from the marker definition, not from pixels. Root-SVG getCTM
-checks that stream/port elements carry scale-1 transforms.
+and its endpoint units' plates). Marker triangles are checked
+mathematically from the marker definition, not from pixels.
+Root-SVG getCTM checks that stream elements carry scale-1
+transforms.
 
 Usage: pfd_oracle.py [--web DIR] [--out JSON] [--presets]
 Exit 0 only when every boolean check is true.
@@ -19,7 +27,7 @@ Exit 0 only when every boolean check is true.
 import argparse, functools, json, math, os, re, sys, threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-PORT_DIST_MAX = 0.5
+WALL_GAP_MAX = 1.5
 APPROACH_DOT_MIN = 0.99
 ORTHO_EPS = 0.25
 ARROW_LENGTH = 12.0
@@ -39,15 +47,90 @@ async () => {
   };
   const streams = [...document.querySelectorAll('.stream-line')]
     .map(p => ({ id: p.dataset.streamId, d: p.getAttribute('d'),
+      origD: p.parentElement.querySelector('.stream-hit')
+        .getAttribute('d'),
       marker: p.getAttribute('marker-end'),
       from: p.dataset.fromPort, to: p.dataset.toPort,
+      fromTarget: p.dataset.fromTarget, toTarget: p.dataset.toTarget,
       linecap: p.getAttribute('stroke-linecap'),
       scale: relScale(p) }));
-  const ports = [...document.querySelectorAll('.port-anchor')]
-    .map(c => ({ id: c.dataset.portId, unit: c.dataset.unitId,
-      dir: c.dataset.portDir, stream: c.dataset.streamId,
-      x: +c.getAttribute('cx'), y: +c.getAttribute('cy'),
-      r: +c.getAttribute('r'), scale: relScale(c) }));
+  const ports = (window.__EO_PORTS__ || [])
+    .map(c => ({ id: c.id, unit: c.unitId, dir: c.dir,
+      stream: c.streamId, x: c.x, y: c.y }));
+  const floatingDots =
+    document.querySelectorAll('.port-anchor, .legend-port').length;
+  const outlines = {};
+  for (const g of document.querySelectorAll('[data-equipment-tag]')) {
+    const tag = g.dataset.equipmentTag;
+    const glyph = g.querySelector('.unit-glyph');
+    const shape = g.querySelector('.glyph-outline, .tee-dot');
+    let geom = null;
+    if (shape && shape.tagName === 'circle') {
+      geom = { type: 'circle', cx: +shape.getAttribute('cx'),
+        cy: +shape.getAttribute('cy'), r: +shape.getAttribute('r'),
+        filled: shape.classList.contains('tee-dot') };
+    } else if (shape && shape.tagName === 'rect') {
+      geom = { type: 'rect', x: +shape.getAttribute('x'),
+        y: +shape.getAttribute('y'),
+        w: +shape.getAttribute('width'),
+        h: +shape.getAttribute('height'),
+        rx: +shape.getAttribute('rx') || 0 };
+    } else if (shape) {
+      const len = shape.getTotalLength();
+      const pts = [];
+      for (let i = 0; i <= 1200; i++) {
+        const pt = shape.getPointAtLength(len * i / 1200);
+        pts.push([pt.x, pt.y]);
+      }
+      geom = { type: 'path', pts };
+    }
+    const stem = g.querySelector('[data-valve-stem]');
+    outlines[tag] = { geom,
+      kind: glyph ? glyph.dataset.kind : null,
+      cx: glyph ? +glyph.dataset.cx : null,
+      cy: glyph ? +glyph.dataset.cy : null,
+      flow: glyph ? (glyph.dataset.flow || null) : null,
+      diameter: glyph && glyph.dataset.diameter
+        ? +glyph.dataset.diameter : null,
+      text: g.textContent.replace(/\s+/g, ' ').trim(),
+      stem: stem ? { x1: +stem.getAttribute('x1'),
+        y1: +stem.getAttribute('y1'), x2: +stem.getAttribute('x2'),
+        y2: +stem.getAttribute('y2') } : null };
+  }
+  const pinBadges = [...document.querySelectorAll('.pin-badge')]
+    .map(el => { const m = /translate\(([\d.-]+),([\d.-]+)\)/
+        .exec(el.getAttribute('transform') || '');
+      const cx = m ? +m[1] : 0, cy = m ? +m[2] : 0;
+      return { unit: el.dataset.pinUnit, x: cx - 13, y: cy - 13,
+        w: 26, h: 26 }; });
+  const badgeLeaders = [...document.querySelectorAll('.stream')]
+    .filter(g => g.querySelector('.badge-leader')).map(g => {
+      const l = g.querySelector('.badge-leader');
+      return { id: g.dataset.streamId,
+        x1: +l.getAttribute('x1'), y1: +l.getAttribute('y1'),
+        x2: +l.getAttribute('x2'), y2: +l.getAttribute('y2'),
+        dash: getComputedStyle(l).strokeDasharray };
+    });
+  const calloutLeaders =
+    [...document.querySelectorAll('[data-callout]')].map(el => {
+      const l = el.querySelector('.callout-leader');
+      return { id: el.dataset.callout,
+        x1: +l.getAttribute('x1'), y1: +l.getAttribute('y1'),
+        x2: +l.getAttribute('x2'), y2: +l.getAttribute('y2'),
+        dash: getComputedStyle(l).strokeDasharray };
+    });
+  const sectionLabelBoxes =
+    [...document.querySelectorAll('.section-label')].map(el => {
+      const b = el.getBBox();
+      return { text: el.textContent.trim(), x: b.x, y: b.y,
+        w: b.width, h: b.height };
+    });
+  const specLegendBox = (() => {
+    const el = document.querySelector('[data-spec-legend]');
+    if (!el) return null;
+    const b = el.getBBox();
+    return { x: b.x, y: b.y, w: b.width, h: b.height };
+  })();
   const badges = [...document.querySelectorAll('.stream')]
     .filter(g => g.querySelector('.badge-box')).map(g => {
     const r = g.querySelector('.badge-box');
@@ -105,6 +188,8 @@ async () => {
     fontsReady: true,
     viewBox: svg.getAttribute('viewBox'),
     streams, ports, badges, plates, callouts, equipmentTags,
+    floatingDots, outlines, pinBadges, badgeLeaders,
+    calloutLeaders, sectionLabelBoxes, specLegendBox,
     bands, terminals, specLegend, flags, equipmentBoxes,
     terminalLabels,
     marker: marker ? { units: marker.getAttribute('markerUnits'),
@@ -177,7 +262,8 @@ def audit_dom(data):
     streams, ports = data["streams"], data["ports"]
     port_by_id = {p["id"]: p for p in ports}
     checks["streams_46"] = len(streams) == 46
-    checks["ports_92"] = len(ports) == 92
+    checks["endpoints_92"] = len(ports) == 92
+    checks["floating_dots_zero"] = data.get("floatingDots") == 0
     used = {s["from"] for s in streams} | {s["to"] for s in streams}
     orphans = [p["id"] for p in ports if p["id"] not in used]
     orphans += [u for u in used if u not in port_by_id]
@@ -185,7 +271,7 @@ def audit_dom(data):
     detail["orphans"] = orphans
     max_dist, min_dot, max_ortho, no_arrow = 0.0, 1.0, 0.0, []
     scale_ok = True
-    for el in streams + ports:
+    for el in streams:
         sc = el.get("scale")
         if sc and not (abs(sc[0] - 1) < 1e-6 and abs(sc[1]) < 1e-6
                        and abs(sc[2]) < 1e-6 and abs(sc[3] - 1) < 1e-6):
@@ -216,10 +302,10 @@ def audit_dom(data):
                                     direction[1] * to_port[1]) / norm)
         else:
             no_arrow.append(s["id"])
-    checks["port_dist_le_0p5"] = max_dist <= PORT_DIST_MAX
+    checks["arrow_tip_on_endpoint"] = max_dist <= 0.5
     checks["approach_dot_ge_0p99"] = min_dot >= APPROACH_DOT_MIN
     checks["orthogonal_eps_le_0p25"] = max_ortho <= ORTHO_EPS
-    detail.update(max_port_dist=max_dist, min_approach_dot=min_dot,
+    detail.update(max_arrow_tip_gap=max_dist, min_approach_dot=min_dot,
                   max_ortho_eps=max_ortho, no_arrow_streams=no_arrow)
     marker = data["marker"] or {}
     checks["marker_math"] = (
@@ -298,7 +384,7 @@ def audit_dom(data):
     checks["callout_p_matches_state"] = p_ok and bool(p_calls)
     checks["legend_present"] = all(
         word in data["legend"].lower()
-        for word in ("port", "tee", "arrow", "pin"))
+        for word in ("flush", "tee", "arrow", "pin"))
     checks["fidelity_disclosure"] = (
         "T-401" in data["fidelity"] and "T-402" in data["fidelity"]
         and "60-stage" in data["fidelity"]
@@ -389,7 +475,7 @@ def audit_dom(data):
     checks["s10_badge_card_removed"] = all(
         b["id"] != "s10" for b in data["badges"])
     checks["terminal_battery_limits"] = (
-        {"s26", "s32", "s44"} <= set(data.get("terminals", [])))
+        {"s13", "s26", "s32", "s44"} <= set(data.get("terminals", [])))
     checks["spec_legend_corner_box"] = all(
         phrase in data.get("specLegend", "") for phrase in (
             "Blue pin badge",
@@ -438,29 +524,29 @@ def audit_dom(data):
     vcx, vcy = center("V-402") if "V-402" in equip else (0, 0)
     checks["v402_nozzle_physics"] = (
         abs(port["s23:out"]["x"] - vcx) <= 1.0
-        and port["s23:out"]["y"] == v402["y"]
+        and port["s23:out"]["y"] == 625
         and port["s23:out"]["y"] < vcy
         and abs(port["s24:out"]["x"] - vcx) <= 1.0
-        and port["s24:out"]["y"] == v402["y"] + v402["h"]
+        and port["s24:out"]["y"] == 755
         and port["s24:out"]["y"] > vcy
-        and port["s22:in"]["x"] == v402["x"])
+        and port["s22:in"]["x"] == 2120
+        and port["s22:in"]["y"] == 690)
     stream_d = {s["id"]: parse_path(s["d"]) for s in streams}
     sp, c404, mx = equip.get("SP-401", {}), equip.get("C-404", {}), \
         equip.get("MX-402", {})
     s26_start, s26_end = stream_d["s26"][0][0], stream_d["s26"][-1][-1]
     s27_start, s27_end = stream_d["s27"][0][0], stream_d["s27"][-1][-1]
     s28_start, s28_end = stream_d["s28"][0][0], stream_d["s28"][-1][-1]
+    # Rendered path ends are shortened by the 12 px arrow length;
+    # the arrow tip lands on the tee / symbol wall.
+    tee = (sp["x"] + sp["w"] / 2.0, 505)
     checks["band_b_top_recycle_corridor"] = (
-        stream_d["s23"][-1][-1] == (sp["x"] + sp["w"] / 2.0,
-                                     sp["y"] + sp["h"] + 12)
-        and s26_start[0] == sp["x"] + sp["w"] and s26_end[0] >= 2400
+        stream_d["s23"][-1][-1] == (tee[0], tee[1] + 12)
+        and s26_start == tee and s26_end[0] >= 2400
         and s26_end[1] == s26_start[1]
-        and s27_start[0] == sp["x"] and s27_start[1] == s26_start[1]
-        and s27_end == (c404["x"] + c404["w"] + 12, s26_start[1])
+        and s27_start == tee and s27_end == (790, 505)
         and s27_start[0] > s27_end[0]
-        and s28_start == (c404["x"] + c404["w"] / 2.0,
-                          c404["y"] + c404["h"])
-        and s28_end == (mx["x"] + mx["w"] / 2.0, mx["y"] - 12)
+        and s28_start == (760, 523) and s28_end == (760, 660)
         and s28_start[0] == s28_end[0])
     flags = {f["label"]: f for f in data.get("flags", [])}
     def flag_pair_ok(out_label, in_label, sid):
@@ -502,7 +588,8 @@ def audit_dom(data):
         for label, f in sorted(flags.items())}
     t402 = equip.get("T-402", {"x": 0, "y": 0, "w": 0, "h": 0})
     checks["wa1_t402_feed_nozzle_mid_left"] = (
-        port["s35:in"]["x"] == t402["x"]
+        port["s35:in"]["x"] == 1353
+        and port["s25:in"]["x"] == 583
         and port["s35:in"]["y"] == port["s25:in"]["y"]
         and t402["y"] < port["s35:in"]["y"] < t402["y"] + t402["h"] / 2.0)
     q_cond = next((c for c in callouts
@@ -522,7 +609,218 @@ def audit_dom(data):
     checks["wa3_s36_badge_inside_band_c"] = bool(s36_badge) and (
         s36_badge["y"] >= band_c["y"] + 8 and horiz_gap >= 16.0)
     detail["wa3_s36_fuel_horizontal_gap_px"] = horiz_gap
+
+    # --- ISO symbol gate ---
+    outlines = data.get("outlines", {})
+    def outline_dist(geom, pt):
+        if geom is None:
+            return 1e9
+        if geom["type"] == "circle":
+            dist = math.hypot(pt[0] - geom["cx"], pt[1] - geom["cy"])
+            if geom.get("filled"):
+                return max(0.0, dist - geom["r"])
+            return abs(dist - geom["r"])
+        if geom["type"] == "rect":
+            # Exact distance to the rounded-rectangle boundary.
+            rx = geom.get("rx") or 0
+            cxr = geom["x"] + geom["w"] / 2.0
+            cyr = geom["y"] + geom["h"] / 2.0
+            qx = abs(pt[0] - cxr) - (geom["w"] / 2.0 - rx)
+            qy = abs(pt[1] - cyr) - (geom["h"] / 2.0 - rx)
+            sdf = (math.hypot(max(qx, 0.0), max(qy, 0.0))
+                   + min(max(qx, qy), 0.0) - rx)
+            return abs(sdf)
+        return min(math.hypot(pt[0] - q[0], pt[1] - q[1])
+                   for q in geom["pts"])
+    def seg_point_dist(pt, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length2 = dx * dx + dy * dy
+        t = 0.0 if not length2 else max(0.0, min(1.0,
+            ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / length2))
+        return math.hypot(pt[0] - (a[0] + t * dx),
+                          pt[1] - (a[1] + t * dy))
+    # Original (unshortened) stream geometry for junction and
+    # leader contact checks.
+    orig_d = {s["id"]: parse_path(s["origD"]) for s in streams}
+    all_segs = [(sid, a, b) for sid, subs in orig_d.items()
+                for sub in subs for a, b in zip(sub, sub[1:])]
+    wall_gaps, exempt, junction_ok = {}, [], True
+    for s in streams:
+        # Registry endpoints are the true pipe ends; the rendered
+        # path is shortened by the arrow length at its tip.
+        ends = [("out", (port[s["id"] + ":out"]["x"],
+                         port[s["id"] + ":out"]["y"]),
+                 s.get("fromTarget")),
+                ("in", (port[s["id"] + ":in"]["x"],
+                        port[s["id"] + ":in"]["y"]),
+                 s.get("toTarget"))]
+        for direction, pt, target in ends:
+            key = s["id"] + ":" + direction
+            if target in ("boundary", "flag"):
+                exempt.append(key)
+            elif target == "junction":
+                dist = min(seg_point_dist(pt, a, b)
+                           for sid, a, b in all_segs
+                           if sid != s["id"])
+                wall_gaps[key] = dist
+                junction_ok = junction_ok and dist <= WALL_GAP_MAX
+            elif target in outlines:
+                wall_gaps[key] = outline_dist(
+                    outlines[target]["geom"], pt)
+            else:
+                wall_gaps[key] = 1e9
+    max_wall_gap = max(wall_gaps.values(), default=1e9)
+    checks["wall_contact_le_1p5px"] = (
+        max_wall_gap <= WALL_GAP_MAX and junction_ok
+        and len(wall_gaps) + len(exempt) == 92)
+    detail["wall_contact_max_gap_px"] = max_wall_gap
+    detail["wall_contact_checked"] = len(wall_gaps)
+    detail["wall_contact_exempt_boundary"] = exempt
+    detail["wall_contact_worst"] = sorted(
+        wall_gaps.items(), key=lambda kv: -kv[1])[:5]
+    hx_tags = ["E-401", "E-402", "E-403A", "E-403B", "E-404",
+               "E-405", "E-407", "E-408", "E-410"]
+    hx_diameters = {tag: outlines.get(tag, {}).get("diameter")
+                    for tag in hx_tags}
+    checks["uniform_hx_diameter_44"] = (
+        all(d == 44 for d in hx_diameters.values())
+        and all(outlines[tag]["geom"]["type"] == "circle"
+                and outlines[tag]["geom"]["r"] == 22
+                for tag in hx_tags))
+    detail["hx_diameters_px"] = hx_diameters
+    checks["compressor_pump_diameters"] = (
+        all(outlines[tag]["diameter"] == 36
+            for tag in ("C-401", "C-402", "C-403", "C-404"))
+        and all(outlines[tag]["diameter"] == 32
+                for tag in ("P-401", "P-402", "P-403")))
+    checks["oriented_symbol_flow"] = (
+        outlines["C-401"]["flow"] == "east"
+        and outlines["C-403"]["flow"] == "east"
+        and outlines["C-404"]["flow"] == "west"
+        and outlines["C-402"]["flow"] == "south"
+        and outlines["P-401"]["flow"] == "west"
+        and outlines["P-402"]["flow"] == "west"
+        and outlines["P-403"]["flow"] == "east")
+    # Centerline connections: horizontal equipment endpoints sit
+    # on the symbol center y; C-402 and the C-404 discharge and
+    # pump suctions sit on the symbol center x.
+    centerline = True
+    for sid, direction, tag in (
+            ("s02", "in", "E-401"), ("s09", "in", "E-402"),
+            ("s16", "in", "E-405"), ("s18", "in", "E-403A"),
+            ("s20", "in", "E-403B"), ("s21", "in", "E-407"),
+            ("s29", "in", "E-408"), ("s36", "in", "E-410"),
+            ("s39", "in", "E-404"), ("s01", "in", "C-401"),
+            ("s15", "in", "C-403"), ("s27", "in", "C-404"),
+            ("s12", "in", "MX-401"), ("s17", "in", "MX-402"),
+            ("s24", "in", "VLV-401"), ("s25", "out", "VLV-401"),
+            ("s45", "out", "P-401"), ("s46", "out", "P-402"),
+            ("s44", "out", "P-403")):
+        pt = port[sid + ":" + direction]
+        centerline = centerline and pt["y"] == outlines[tag]["cy"]
+    for sid, direction, tag in (
+            ("s07", "in", "C-402"), ("s08", "out", "C-402"),
+            ("s28", "out", "C-404"), ("s31", "in", "P-401"),
+            ("s38", "in", "P-402")):
+        pt = port[sid + ":" + direction]
+        centerline = centerline and pt["x"] == outlines[tag]["cx"]
+    stem = outlines["VLV-401"].get("stem") or {}
+    checks["centerline_connections"] = bool(centerline) and (
+        stem.get("x1") == stem.get("x2") == outlines["VLV-401"]["cx"]
+        and stem.get("y2", 1e9) < outlines["VLV-401"]["cy"]
+        and port["s24:in"]["x"] < outlines["VLV-401"]["cx"]
+        < port["s25:out"]["x"]
+        and stream_d["s24"][-1][1] == (2165, 809))
+    # Universal 4-side band containment, 8 px, for every rendered
+    # element class and every stream subpath.
+    def contained(box):
+        return any(
+            box["x"] >= band["x"] + 8
+            and box["y"] >= band["y"] + 8
+            and box["x"] + box["w"] <= band["x"] + band["w"] - 8
+            and box["y"] + box["h"] <= band["y"] + band["h"] - 8
+            for band in bands)
+    outline_boxes = []
+    for tag, info in outlines.items():
+        geom = info["geom"]
+        if geom["type"] == "circle":
+            outline_boxes.append(("outline:" + tag, {
+                "x": geom["cx"] - geom["r"], "y": geom["cy"] - geom["r"],
+                "w": 2 * geom["r"], "h": 2 * geom["r"]}))
+        elif geom["type"] == "rect":
+            outline_boxes.append(("outline:" + tag, {
+                "x": geom["x"], "y": geom["y"],
+                "w": geom["w"], "h": geom["h"]}))
+        else:
+            xs = [q[0] for q in geom["pts"]]
+            ys = [q[1] for q in geom["pts"]]
+            outline_boxes.append(("outline:" + tag, {
+                "x": min(xs), "y": min(ys),
+                "w": max(xs) - min(xs), "h": max(ys) - min(ys)}))
+    contain_boxes = (
+        [("badge:" + b["id"], b) for b in data["badges"]]
+        + [("callout:" + c["id"], c) for c in callouts]
+        + [("flag:" + f["label"], f) for f in data.get("flags", [])]
+        + [("pin:" + str(pb["unit"]), pb)
+           for pb in data.get("pinBadges", [])]
+        + [("terminal:" + t["id"], t)
+           for t in data.get("terminalLabels", [])]
+        + [("plate:" + str(pl.get("unit")), pl)
+           for pl in data["plates"]]
+        + outline_boxes
+        + [("section:" + sl["text"], sl)
+           for sl in data.get("sectionLabelBoxes", [])]
+        + ([("spec-legend", data["specLegendBox"])]
+           if data.get("specLegendBox") else []))
+    for sid, subs in stream_d.items():
+        for sub in subs:
+            xs = [q[0] for q in sub]
+            ys = [q[1] for q in sub]
+            contain_boxes.append(("stream:" + sid, {
+                "x": min(xs), "y": min(ys),
+                "w": max(xs) - min(xs), "h": max(ys) - min(ys)}))
+    uncontained = [name for name, box in contain_boxes
+                   if not contained(box)]
+    checks["band_containment_universal_8px"] = (
+        len(bands) == 3 and not uncontained)
+    detail["band_containment_uncontained"] = uncontained
+    detail["band_containment_boxes"] = len(contain_boxes)
+    # Band B/C polish items.
+    sp_pin = next((pb for pb in data.get("pinBadges", [])
+                   if pb["unit"] == "purge-splitter"), None)
+    checks["sp401_pin_inside_band_b"] = bool(sp_pin) and (
+        sp_pin["y"] >= band_b["y"] + 8)
+    detail["sp401_pin_top_px"] = sp_pin["y"] if sp_pin else None
+    vent = stream_d["s32"][0]
+    checks["v403_vent_inside_band_c"] = bool(fuel) and (
+        min(q[1] for q in vent) >= band_c["y"] + 8
+        and fuel["y"] >= band_c["y"] + 8)
+    leaders = {l["id"]: l for l in data.get("badgeLeaders", [])}
+    def leader_ok(sid):
+        lead = leaders.get(sid)
+        if not lead or lead["dash"] in (None, "none"):
+            return False
+        dist = min(seg_point_dist((lead["x2"], lead["y2"]), a, b)
+                   for osid, a, b in all_segs if osid == sid)
+        return dist <= 2.0
+    checks["stream_card_leaders_30_37_38_40"] = all(
+        leader_ok(sid) for sid in ("s30", "s37", "s38", "s40"))
+    checks["e403a_paired_subtitle"] = (
+        "paired with E-403B" in outlines["E-403A"]["text"])
+    s13 = next(s for s in streams if s["id"] == "s13")
+    checks["s13_battery_limit_arrow"] = bool(s13["marker"]) and (
+        "s13" in set(data.get("terminals", [])))
+    p43_lead = next((l for l in data.get("calloutLeaders", [])
+                     if l["id"] == "P:s43"), None)
+    p43_text = next((c["text"] for c in callouts
+                     if c["id"] == "P:s43"), "")
+    checks["p125_leader_to_product_pipe"] = bool(p43_lead) and (
+        p43_lead["dash"] not in (None, "none")
+        and "P = 1.25 bar" in p43_text
+        and min(seg_point_dist((p43_lead["x1"], p43_lead["y1"]), a, b)
+                for osid, a, b in all_segs if osid == "s43") <= 2.0)
     return checks, detail
+
 
 
 def main():

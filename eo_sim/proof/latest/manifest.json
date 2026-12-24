@@ -1,12 +1,13 @@
 {
  "overall": true,
- "wave": "p9-waveB",
+ "wave": "p9-iso-symbols",
  "checks": {
   "streams_46": true,
-  "ports_92": true,
+  "endpoints_92": true,
+  "floating_dots_zero": true,
   "orphans_zero": true,
   "transform_scale_1": true,
-  "port_dist_le_0p5": true,
+  "arrow_tip_on_endpoint": true,
   "approach_dot_ge_0p99": true,
   "orthogonal_eps_le_0p25": true,
   "marker_math": true,
@@ -42,26 +43,42 @@
   "wa1_t402_feed_nozzle_mid_left": true,
   "wa2_e410_callout_inside_band_c": true,
   "wa3_s36_badge_inside_band_c": true,
+  "wall_contact_le_1p5px": true,
+  "uniform_hx_diameter_44": true,
+  "compressor_pump_diameters": true,
+  "oriented_symbol_flow": true,
+  "centerline_connections": true,
+  "band_containment_universal_8px": true,
+  "sp401_pin_inside_band_b": true,
+  "v403_vent_inside_band_c": true,
+  "stream_card_leaders_30_37_38_40": true,
+  "e403a_paired_subtitle": true,
+  "s13_battery_limit_arrow": true,
+  "p125_leader_to_product_pipe": true,
   "live_perturbation_moves_state": true,
   "purity_0.995": true,
   "purity_0.9995": true,
   "purity_restored": true
  },
+ "checks_per_viewport": 53,
+ "viewports": 5,
  "cargo_test_release": true,
  "node_check": true,
  "oracle_presets": true,
- "wave_b_scope": {
-  "band_b": "left-to-right spine C-403, E-405, MX-402, E-403A, R-403, E-403B, E-407, V-402; top recycle corridor SP-401 to C-404 to MX-402; purge right to battery limit",
-  "continuation_flags": "15 purple To B / From A; 25 teal To C / From B",
-  "wa1": "35 Topping bottoms feed nozzle raised to T-402 mid-left, level with 25 feed on T-401",
-  "wa2": "E-410 condenser Q callout inside Band C below the condenser",
-  "wa3": "36 T-402 overhead badge inside Band C, clear of the to-fuel label",
-  "halo": "zero stream crossings after the Band B unwind; oracle asserts halo count equals crossing count"
+ "iso_scope": {
+  "floating_dots": "zero hollow connection dots; pipes terminate flush on equipment body outlines",
+  "wall_contact": "83 equipment/junction endpoints checked against rendered body outlines; 9 boundary endpoints exempt",
+  "exchangers": "E-401, E-402, E-403A, E-403B, E-404, E-405, E-407, E-408, E-410 uniform 44 px circular shell-and-tube symbols; E-409/E-411 kettle reboilers",
+  "pumps": "P-401/P-402 discharge west, P-403 discharge east; 32 px circle, base feet, suction flush on center/top",
+  "compressors": "36 px; trapezoid wide inlet to narrow discharge: C-401/C-403 west to east, C-404 east to west, C-402 north to south",
+  "valve": "VLV-401 horizontal bowtie, 24 crude down from V-402 bottom head then east into the left face, exit right face to To C: 25, actuator stem up",
+  "band_polish": "SP-401 pin inside Band B; V-403 vent and to-fuel label inside Band C; leaders on 30, 37, 38, 40; E-403A paired subtitle; 13 condensate battery-limit arrow; P = 1.25 bar dashed leader to product pipe",
+  "containment": "universal 4-side 8 px band containment over 182 rendered boxes and stream subpaths"
  },
- "oracle_sha256": "823f3b166c433c7d20c7806c31ad87cace978e4852fcdb3ab82282cbee17e7cc",
+ "oracle_sha256": "82e1ca0514a2929a670b907f4b21aa3daf9902e3a55d19ea12bf66ec3221db37",
  "detail": {
   "orphans": [],
-  "max_port_dist": 0.0,
+  "max_arrow_tip_gap": 0.0,
   "min_approach_dot": 1.0,
   "max_ortho_eps": 0.0,
   "no_arrow_streams": [],
@@ -124,7 +141,7 @@
   },
   "band_border_min_clearance_px": [
    10.0,
-   "badge:s32"
+   "badge:s36"
   ],
   "band_b_spine_center_x": {
    "C-403": 245.0,
@@ -153,12 +170,61 @@
     "#6d28d9"
    ],
    "To C: 25": [
-    2285,
+    2295,
     795,
     "#0f766e"
    ]
   },
-  "wa3_s36_fuel_horizontal_gap_px": 56.46455383300781,
+  "wa3_s36_fuel_horizontal_gap_px": 23.464599609375,
+  "wall_contact_max_gap_px": 0.126708984375,
+  "wall_contact_checked": 83,
+  "wall_contact_exempt_boundary": [
+   "s01:out",
+   "s04:out",
+   "s07:out",
+   "s13:in",
+   "s14:out",
+   "s26:in",
+   "s32:in",
+   "s43:in",
+   "s44:in"
+  ],
+  "wall_contact_worst": [
+   [
+    "s25:in",
+    0.126708984375
+   ],
+   [
+    "s35:in",
+    0.126708984375
+   ],
+   [
+    "s22:in",
+    0.1256103515625
+   ],
+   [
+    "s23:out",
+    0.12548948354182224
+   ],
+   [
+    "s24:out",
+    0.12548948354182224
+   ]
+  ],
+  "hx_diameters_px": {
+   "E-401": 44,
+   "E-402": 44,
+   "E-403A": 44,
+   "E-403B": 44,
+   "E-404": 44,
+   "E-405": 44,
+   "E-407": 44,
+   "E-408": 44,
+   "E-410": 44
+  },
+  "band_containment_uncontained": [],
+  "band_containment_boxes": 182,
+  "sp401_pin_top_px": 466,
   "perturbation": {
    "s26_F_before": 2713.91914319477,
    "s26_F_after": 2720.967831302521,
@@ -171,7 +237,11 @@
   "03_tightest_junction.png",
   "04_widest_label_extreme.png",
   "05_diff_heatmap.png",
-  "06_header_boundary_narrow.png"
+  "06_header_boundary_narrow.png",
+  "after/p402.png",
+  "after/vlv401.png",
+  "after/e405.png",
+  "after/e407.png"
  ],
  "proof_folder_temporary": true,
  "remove_before_production": true
