@@ -215,3 +215,105 @@ top status bar with the live DOF pill, an active-inputs popover, undo, and
 reset; guided swap mode that dims non-swappable items and highlights only
 valid candidates; and a collapsible stream-table drawer, closed by default.
 Every symbol shown on the page is defined in place with its unit.
+
+## Phase 2: adjoint sensitivity screening in `request_pin`
+
+Phase 1 returned every DM-valid swap candidate unranked, including
+structurally valid candidates that cannot move the requested target
+(homogeneous flow scaling) or can barely move it (a split fraction at its
+clamp). Phase 2 classifies each candidate by how strongly it moves the
+target at the current operating point, with one adjoint solve for all
+candidates.
+
+Notation: `F(x_free, p) = 0` is the scaled residual vector (dimensionless),
+where `x_free` is the vector of currently unpinned variables and `p` is the
+vector of currently pinned variables. The target is the calculated variable
+`y` (the variable named in `request_pin`), which occupies row `r` of
+`x_free`; `e_r` is the unit vector selecting that row. `J_free` is the
+Jacobian of `F` with respect to `x_free` at the current operating point,
+assembled by the same Dual-AD seeding as the Newton solve (dimensionless
+after the registry scaling). The adjoint vector `v` (dimensionless) solves
+the single transposed system `J_free^T v = e_r`. For each DM-valid
+candidate `p_k` (a currently pinned variable that may be released), the
+target sensitivity is `dy/dp_k = -v^T (dF/dp_k)`, where `dF/dp_k` is the
+Dual-AD partial derivative of the residuals with respect to `p_k` with
+`x_free` held fixed. The scaled elasticity of candidate `k` is
+`E_k = |(scale(p_k) / scale(y)) (dy/dp_k)|` (dimensionless), where
+`scale(.)` is the registry Newton scale of the named variable; `E_k` reads
+as the fractional change in `y`, in units of its own scale, per fractional
+change in `p_k`, in units of its scale.
+
+Classification, applied to every DM-valid candidate:
+
+- `active`: `E_k > 1e-6`. Sorted descending by `E_k`, strongest physical
+  lever first. Only `active` candidates are highlighted on the PFD.
+- `weak`: `1e-12 < E_k <= 1e-6`, or the candidate's effect passes through a
+  split fraction or similar quantity sitting on an active clamp at the
+  operating point. Shown muted/collapsed with a reason; still committable.
+- `singular`: `E_k <= 1e-12`. Blocked in the page with a plain-English
+  reason (for example "Flow scale undetermined if released" when releasing
+  the last extensive flowrate while pinning an intensive composition);
+  `commit_swap` refuses a `singular` pair. The homogeneous-flow anchor of
+  Phase 1 remains as a solver guard behind this classification.
+
+Each candidate in the `request_pin` payload gains three fields:
+`elasticity` (`E_k`, dimensionless), `bucket` (`active`, `weak`, or
+`singular`), and `reason` (a one-line plain-English string, empty for
+`active`). Candidate order in the payload is `active` first (descending
+`E_k`), then `weak`, then `singular`. The classification is verified first
+on the Phase 1 four-unit loop: pinning `crude.z.CH3OH` marks `fresh.F`
+`singular`, clamped `vapour.T` `weak` or `singular`, and ranks purge
+fraction `phi` and converter temperature/pressure at the top of `active`.
+
+Large edits use subdivided continuation: `set_pinned_value` and
+`commit_swap` walk from the current converged state to the target value in
+recursive substeps, halving any substep whose Newton solve stalls, so a
+large feasible edit converges through intermediate states instead of
+failing abruptly. A truly infeasible target still fails with a structured
+report and the last converged state preserved, exactly as in Phase 1.
+
+## Phase 2: full-plant schema
+
+The registry grows from the four-unit loop to the full ChemCAD-verified
+46-stream Methanol Synthesis plant, mapped section by section onto
+`eo_core` and reusing the verified Rust thermo and MESH routines through
+`eo_physics`. The existing kernel's Antoine and equilibrium code stays
+untouched unless an extraction is backed by `0.0` parity tests. Stream
+numbering, names, and section letters follow the verified plant stream
+metadata (`STREAM_META` in the plant model): Section A, reformer and
+syngas preparation (streams 1-15: natural-gas feed, compression and
+preheat, reformer steam, primary reformer, oxygen feed and compression,
+autothermal reformer, waste-heat boiler and cooling, syngas separation,
+process condensate, carbon-dioxide make-up, conditioned fresh syngas);
+compression of fresh and recycle gas (streams 16, 28, with 17 the cooled
+make-up); Section B, the synthesis loop (streams 18-24 and 26-28: mixed
+loop gas, preheated converter feed, converter R-403 effluent, cooling,
+separator V-402 vapour and crude methanol, purge and recycle); flash and
+separation (streams 23-25, crude let-down into refining); Section C,
+refining distillation (streams 29-46: topping column T-401 with overhead,
+condenser, reflux, light ends, reboiler and bottoms; refining column T-402
+with overhead, condensed distillate, reflux, refined methanol product,
+reboiler, aqueous bottoms, and pumped refluxes); purge and recycle
+(streams 26-28) close the loop. Column internals enter through the
+verified MESH routines; where a full tray-by-tray EO registry would
+duplicate a verified routine without adding a pinnable degree of freedom,
+the column is represented by its verified input-output equations with
+reflux ratio and product purity as registry variables.
+
+The initial guess `x^(0)` (the full registry state vector at iteration
+zero) is the verified sequential Methanol Synthesis solver's base-case
+solution, so Layer 1 residuals start at the sequential state. Base pins
+are the plant base inputs (natural-gas, oxygen, and carbon-dioxide feeds,
+steam-to-carbon ratio, synthesis pressure and temperature, purge fraction,
+reflux ratio, and the remaining mapped unit specifications), giving DOF 0.
+Layer 1 requires maximum scaled residual below `1e-10` at that state;
+Layer 2 requires perturbed-guess parity against the sequential kernel
+below `1e-8` across all streams and units; Layer 3 requires at least ten
+full-plant pin-and-swap tests spanning reformer, synthesis loop, purge,
+and refining, including cross-section swaps such as pinning final refined
+methanol purity and releasing reflux or a feed, with `singular` and `weak`
+candidates classified and excluded from `active`, round-trip recovery
+below `1e-8`, and 2-5 % shifted targets cross-checked through the
+sequential solver below `1e-8`. The page shows the full-plant PFD with
+pan/zoom, fit-to-view, and section quick-jump pills, keeping the Phase 1
+canvas/inspector split and every Phase 1 interaction rule.

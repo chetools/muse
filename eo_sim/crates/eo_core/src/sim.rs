@@ -4,24 +4,74 @@
 //! last converged values and pin set, and reports `converged: false`
 //! with an `error` reason in the state payload. Refused commands return
 //! `{ok: false, error: "..."}` with no state change.
+//!
+//! Phase 2: the dispatch default is the full 46-stream plant
+//! ([`Sim::new`]); the Phase 1 four-unit slice remains available
+//! internally ([`Sim::slice`]) for its verification suite.
+//! `request_pin` classifies DM-valid swap candidates by adjoint
+//! sensitivity into `active` / `weak` / `singular` buckets, and
+//! `commit_swap` refuses a `singular` pair. Large edits walk to the
+//! target by subdivided continuation: stalled substeps halve
+//! recursively, and a truly infeasible target preserves the last
+//! converged state with a structured failure.
 
 use crate::json::{self, Value};
+use crate::plant::{self, EqKind};
 use crate::registry::{
-    base_pin_indices, build_equations, build_variables, f_idx, p_idx, residuals, t_idx,
-    var_index, z_idx, Equation, Variable, N_EQS, N_STREAMS, N_VARS, STREAM_IDS, STREAM_LABELS,
+    base_pin_indices as slice_base_pins, build_equations as slice_equations,
+    build_variables as slice_variables, f_idx as slice_f_idx, p_idx as slice_p_idx,
+    residuals as slice_residuals, t_idx as slice_t_idx, var_index, z_idx as slice_z_idx,
+    Equation, Variable, FRESH,
+    STREAM_IDS as SLICE_STREAM_IDS, STREAM_LABELS as SLICE_STREAM_LABELS,
 };
 use crate::sequential::{base_inputs, solve_sequential};
-use crate::solver::solve_eo;
+use crate::solver::{
+    adjoint_sensitivities, solve_eo_model, ResidualModel, SolveReport,
+};
 use crate::structural::{
     blt_blocks, has_perfect_matching, hopcroft_karp, pinned_adjacency, swap_candidates,
 };
-use eo_physics::{NC, SPECIES};
+use eo_physics::{flash_split_fraction, Dual, NC, SPECIES};
+
+/// Which registry the simulator holds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ModelKind {
+    /// Phase 1 four-unit recycle loop.
+    Slice,
+    /// Phase 2 full 46-stream plant.
+    Plant,
+}
+
+/// Stream metadata for the state payload.
+#[derive(Clone, Debug)]
+pub struct StreamMeta {
+    pub id: String,
+    pub num: usize,
+    pub label: String,
+    pub section: String,
+}
+
+/// Unit metadata for the state payload.
+#[derive(Clone, Debug)]
+pub struct UnitMeta {
+    pub id: String,
+    pub label: String,
+    pub section: String,
+}
 
 /// Simulator state: registry metadata, current (last converged) values,
 /// pin flags, and the last solve report fields.
 pub struct Sim {
+    kind: ModelKind,
     vars: Vec<Variable>,
     eqs: Vec<Equation>,
+    plant_kinds: Vec<EqKind>,
+    streams: Vec<StreamMeta>,
+    units: Vec<UnitMeta>,
+    base_pins: Vec<usize>,
+    base_values: Vec<f64>,
+    gauge_var: Option<usize>,
+    base_error: Option<String>,
     converged: bool,
     iterations: usize,
     max_residual: f64,
@@ -48,17 +98,111 @@ fn now_ms() -> f64 {
 }
 
 impl Sim {
-    /// Initial state: the sequential base case, solved, with the 13 base
-    /// pins applied at their sequential values.
+    /// Initial state: the full-plant sequential base case, solved,
+    /// with the base pins applied at their sequential values. This is
+    /// the dispatch default.
     pub fn new() -> Sim {
+        Sim::plant()
+    }
+
+    /// Full 46-stream plant simulator.
+    pub fn plant() -> Sim {
+        let report = plant::solve_plant_sequential(&plant::PlantInputs::base());
+        let (base_values, error) = match report {
+            Ok(report) => (report.values, None),
+            Err(reason) => (vec![0.0; plant::N_VARS], Some(reason)),
+        };
+        let vars = plant::build_variables(&base_values);
+        let (eqs, plant_kinds) = plant::build_equations(&base_values);
+        let streams = plant::STREAM_META
+            .iter()
+            .enumerate()
+            .map(|(s, (label, section))| StreamMeta {
+                id: plant::stream_id(s),
+                num: s + 1,
+                label: label.to_string(),
+                section: section.to_string(),
+            })
+            .collect();
+        let units = plant::UNITS
+            .iter()
+            .map(|(id, label, section)| UnitMeta {
+                id: id.to_string(),
+                label: label.to_string(),
+                section: section.to_string(),
+            })
+            .collect();
         let mut sim = Sim {
-            vars: build_variables(),
-            eqs: build_equations(),
+            kind: ModelKind::Plant,
+            vars,
+            eqs,
+            plant_kinds,
+            streams,
+            units,
+            base_pins: plant::base_pin_indices(),
+            base_values,
+            gauge_var: Some(plant::f_idx(0)),
+            base_error: error.clone(),
             converged: false,
             iterations: 0,
             max_residual: f64::INFINITY,
             solve_ms: 0.0,
-            error: None,
+            error,
+            blt_block_sizes: Vec::new(),
+        };
+        sim.reset_to_base();
+        sim
+    }
+
+    /// Phase 1 four-unit slice simulator (internal verification).
+    pub fn slice() -> Sim {
+        let report = solve_sequential(&base_inputs());
+        let (base_values, error) = match report {
+            Ok(report) => (report.values, None),
+            Err(reason) => (vec![0.0; crate::registry::N_VARS], Some(reason)),
+        };
+        let streams = SLICE_STREAM_IDS
+            .iter()
+            .enumerate()
+            .map(|(s, id)| StreamMeta {
+                id: id.to_string(),
+                num: s + 1,
+                label: match SLICE_STREAM_LABELS.get(s) {
+                    Some(label) => label.to_string(),
+                    None => "?".to_string(),
+                },
+                section: "B".to_string(),
+            })
+            .collect();
+        let units = [
+            ("mixer", "Fresh/recycle mixer"),
+            ("converter", "Methanol converter"),
+            ("flash", "Flash separator"),
+            ("splitter", "Purge/recycle splitter"),
+        ]
+        .iter()
+        .map(|(id, label)| UnitMeta {
+            id: id.to_string(),
+            label: label.to_string(),
+            section: "B".to_string(),
+        })
+        .collect();
+        let mut sim = Sim {
+            kind: ModelKind::Slice,
+            vars: slice_variables(),
+            eqs: slice_equations(),
+            plant_kinds: Vec::new(),
+            streams,
+            units,
+            base_pins: slice_base_pins(),
+            base_values,
+            gauge_var: Some(slice_f_idx(FRESH)),
+            base_error: error.clone(),
+            converged: false,
+            iterations: 0,
+            max_residual: f64::INFINITY,
+            solve_ms: 0.0,
+            error,
             blt_block_sizes: Vec::new(),
         };
         sim.reset_to_base();
@@ -75,50 +219,55 @@ impl Sim {
 
     fn dof(&self) -> i64 {
         let pins = self.vars.iter().filter(|v| v.pinned).count() as i64;
-        N_VARS as i64 - N_EQS as i64 - pins
+        self.vars.len() as i64 - self.eqs.len() as i64 - pins
     }
 
     fn refresh_blt(&mut self) {
         let adj = pinned_adjacency(&self.eqs, &self.pinned_flags());
-        let matching = hopcroft_karp(&adj, N_VARS);
+        let matching = hopcroft_karp(&adj, self.vars.len());
         self.blt_block_sizes = blt_blocks(&adj, &matching)
             .iter()
             .map(|block| block.len())
             .collect();
     }
 
+    /// Residual evaluation for this simulator's model.
+    fn residuals_f64(&self, x: &[f64]) -> Vec<f64> {
+        match self.kind {
+            ModelKind::Slice => slice_residuals::<f64>(x),
+            ModelKind::Plant => plant::residuals::<f64>(x, &self.plant_kinds),
+        }
+    }
+
     fn reset_to_base(&mut self) {
         let start = now_ms();
-        match solve_sequential(&base_inputs()) {
-            Ok(report) => {
-                let pins = base_pin_indices();
-                for (i, var) in self.vars.iter_mut().enumerate() {
-                    var.value = match report.values.get(i) {
-                        Some(v) => *v,
-                        None => 0.0,
-                    };
-                    var.pinned = pins.contains(&i);
-                }
-                let r = residuals::<f64>(&self.values());
-                self.max_residual = r.iter().fold(0.0f64, |acc, v| acc.max(v.abs()));
-                self.iterations = report.tear_iterations;
-                self.converged = true;
-                self.error = None;
+        if self.base_error.is_none() {
+            for (i, var) in self.vars.iter_mut().enumerate() {
+                var.value = match self.base_values.get(i) {
+                    Some(v) => *v,
+                    None => 0.0,
+                };
+                var.pinned = self.base_pins.contains(&i);
             }
-            Err(reason) => {
-                self.converged = false;
-                self.error = Some(reason);
-                self.max_residual = f64::INFINITY;
-            }
+            let r = self.residuals_f64(&self.values());
+            self.max_residual = r.iter().fold(0.0f64, |acc, v| acc.max(v.abs()));
+            self.iterations = 0;
+            self.converged = true;
+            self.error = None;
+        } else {
+            self.error = self.base_error.clone();
+            self.converged = false;
+            self.max_residual = f64::INFINITY;
         }
         self.solve_ms = (now_ms() - start).max(0.0);
         self.refresh_blt();
     }
 
-    /// Attempt a solve with a trial pin set and trial values. On success
-    /// the trial state is committed; on failure the last converged
-    /// values and pins stay in place and the report fields record the
-    /// failure.
+    /// Attempt a solve with a trial pin set and trial values, walking
+    /// from the current converged state to the trial pinned values by
+    /// subdivided continuation. On success the trial state is
+    /// committed; on failure the last converged values and pins stay
+    /// in place and the report fields record the failure.
     fn attempt(&mut self, trial_pinned: &[bool], trial_values: &[f64]) {
         let mut trial_vars = self.vars.clone();
         for (i, var) in trial_vars.iter_mut().enumerate() {
@@ -131,14 +280,9 @@ impl Sim {
                 None => 0.0,
             };
         }
-        // Continuation on the changed pinned values: stage the move
-        // from the current converged values to the trial pinned values
-        // in steps of about 1 % relative change, warm-starting each
-        // stage. Pin-and-swap targets a few percent away (a product
-        // flow released against the purge fraction is the stiff case)
-        // otherwise crawl along the merit valley and can exhaust the
-        // Newton iteration cap from the base guess.
         let current_values = self.values();
+        // Initial staging by the largest relative pinned move, then
+        // recursive halving of any stalled substep (see solve_path).
         let mut max_rel_change = 0.0f64;
         for (i, var) in trial_vars.iter().enumerate() {
             if var.pinned {
@@ -151,67 +295,104 @@ impl Sim {
             }
         }
         let stages = ((max_rel_change / 0.01).ceil() as usize).clamp(1, 10);
+        let kind = self.kind;
+        let plant_kinds = self.plant_kinds.clone();
+        let n_eqs = self.eqs.len();
+        let gauge_var = self.gauge_var;
         let start = now_ms();
-        let mut warm = current_values.clone();
-        let mut total_iterations = 0usize;
-        let mut report = None;
-        for stage in 1..=stages {
-            let frac = stage as f64 / stages as f64;
-            let mut stage_guess = warm.clone();
-            for (i, var) in trial_vars.iter().enumerate() {
-                if var.pinned {
-                    let old = match current_values.get(i) {
-                        Some(v) => *v,
-                        None => 0.0,
-                    };
-                    if let Some(slot) = stage_guess.get_mut(i) {
-                        *slot = old + frac * (var.value - old);
-                    }
+        let report = {
+            let f = |x: &[f64]| -> Vec<f64> {
+                match kind {
+                    ModelKind::Slice => slice_residuals::<f64>(x),
+                    ModelKind::Plant => plant::residuals::<f64>(x, &plant_kinds),
                 }
-            }
-            let stage_report = solve_eo(&trial_vars, &stage_guess);
-            total_iterations += stage_report.iterations;
-            let converged = stage_report.converged;
-            warm = stage_report.values.clone();
-            report = Some(stage_report);
-            if !converged {
-                break;
-            }
-        }
-        self.solve_ms = (now_ms() - start).max(0.0);
-        self.iterations = total_iterations;
-        match report {
-            Some(report) => {
-                self.max_residual = report.max_residual;
-                if report.converged {
-                    for (i, var) in self.vars.iter_mut().enumerate() {
-                        var.pinned = match trial_pinned.get(i) {
-                            Some(p) => *p,
-                            None => false,
-                        };
-                        var.value = match report.values.get(i) {
+            };
+            let d = |x: &[Dual]| -> Vec<Dual> {
+                match kind {
+                    ModelKind::Slice => slice_residuals::<Dual>(x),
+                    ModelKind::Plant => plant::residuals::<Dual>(x, &plant_kinds),
+                }
+            };
+            let model = ResidualModel {
+                n_eqs,
+                residuals_f64: &f,
+                residuals_dual: &d,
+                gauge_var,
+            };
+            let mut warm = current_values.clone();
+            let mut total_iterations = 0usize;
+            let mut report: Option<SolveReport> = None;
+            for stage in 1..=stages {
+                let frac = stage as f64 / stages as f64;
+                let mut stage_target = warm.clone();
+                for (i, var) in trial_vars.iter().enumerate() {
+                    if var.pinned {
+                        let old = match current_values.get(i) {
                             Some(v) => *v,
-                            None => var.value,
+                            None => 0.0,
                         };
+                        if let Some(slot) = stage_target.get_mut(i) {
+                            *slot = old + frac * (var.value - old);
+                        }
                     }
-                    self.converged = true;
-                    self.error = None;
-                    self.refresh_blt();
-                } else {
-                    self.converged = false;
-                    self.error = report.reason;
+                }
+                let stage_report =
+                    solve_path(&model, &trial_vars, &warm, &stage_target, 0);
+                total_iterations += stage_report.iterations;
+                let converged = stage_report.converged;
+                warm = stage_report.values.clone();
+                report = Some(stage_report);
+                if !converged {
+                    break;
                 }
             }
-            None => {
-                self.converged = false;
-                self.error = Some("no solve stage ran".to_string());
+            match report {
+                Some(mut report) => {
+                    report.iterations = total_iterations;
+                    report
+                }
+                None => SolveReport {
+                    converged: false,
+                    iterations: 0,
+                    max_residual: f64::INFINITY,
+                    reason: Some("no solve stage ran".to_string()),
+                    values: current_values.clone(),
+                },
             }
+        };
+        self.solve_ms = (now_ms() - start).max(0.0);
+        self.iterations = report.iterations;
+        self.max_residual = report.max_residual;
+        if report.converged {
+            for (i, var) in self.vars.iter_mut().enumerate() {
+                var.pinned = match trial_pinned.get(i) {
+                    Some(p) => *p,
+                    None => false,
+                };
+                var.value = match report.values.get(i) {
+                    Some(v) => *v,
+                    None => var.value,
+                };
+            }
+            self.converged = true;
+            self.error = None;
+            self.refresh_blt();
+        } else {
+            self.converged = false;
+            self.error = report.reason;
         }
     }
 
     fn state_json(&self) -> String {
-        let mut out = String::with_capacity(16_384);
+        let mut out = String::with_capacity(65_536);
         out.push_str("{\"ok\":true");
+        out.push_str(&format!(
+            ",\"model\":{}",
+            json::quoted(match self.kind {
+                ModelKind::Plant => "plant",
+                ModelKind::Slice => "slice",
+            })
+        ));
         out.push_str(&format!(",\"dof\":{}", self.dof()));
         out.push_str(&format!(
             ",\"converged\":{}",
@@ -229,12 +410,32 @@ impl Sim {
             }
             None => out.push_str(",\"error\":null"),
         }
+        out.push_str(&format!(
+            ",\"n_vars\":{},\"n_eqs\":{},\"n_pins\":{}",
+            self.vars.len(),
+            self.eqs.len(),
+            self.vars.iter().filter(|v| v.pinned).count()
+        ));
         out.push_str(",\"blt_blocks\":[");
         for (i, size) in self.blt_block_sizes.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
             out.push_str(&format!("{size}"));
+        }
+        out.push(']');
+        // Units.
+        out.push_str(",\"units\":[");
+        for (i, unit) in self.units.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!(
+                "{{\"id\":{},\"label\":{},\"section\":{}}}",
+                json::quoted(&unit.id),
+                json::quoted(&unit.label),
+                json::quoted(&unit.section),
+            ));
         }
         out.push(']');
         // Variables.
@@ -244,74 +445,114 @@ impl Sim {
                 out.push(',');
             }
             out.push_str(&format!(
-                "{{\"id\":{},\"label\":{},\"unit\":{},\"value\":{},\"pinned\":{},\"owner\":{}}}",
+                "{{\"id\":{},\"label\":{},\"unit\":{},\"value\":{},\"pinned\":{},\"owner\":{},\"scale\":{}}}",
                 json::quoted(&var.id),
                 json::quoted(&var.label),
                 json::quoted(&var.unit),
                 json::num(var.value),
                 if var.pinned { "true" } else { "false" },
                 json::quoted(&var.owner),
+                json::num(var.scale),
             ));
         }
         out.push(']');
         // Streams.
         out.push_str(",\"streams\":[");
-        for s in 0..N_STREAMS {
+        for (s, meta) in self.streams.iter().enumerate() {
             if s > 0 {
                 out.push(',');
             }
+            let (f_i, t_i, p_i) = match self.kind {
+                ModelKind::Plant => (plant::f_idx(s), plant::t_idx(s), plant::p_idx(s)),
+                ModelKind::Slice => (slice_f_idx(s), slice_t_idx(s), slice_p_idx(s)),
+            };
             let get = |idx: usize| -> f64 {
                 match self.vars.get(idx) {
                     Some(v) => v.value,
                     None => 0.0,
                 }
             };
-            let flow = get(f_idx(s));
-            out.push_str(&format!(
-                "{{\"id\":{},\"label\":{},\"F\":{}",
-                json::quoted(match STREAM_IDS.get(s) {
-                    Some(id) => id,
-                    None => "?",
-                }),
-                json::quoted(match STREAM_LABELS.get(s) {
-                    Some(label) => label,
-                    None => "?",
-                }),
-                json::num(flow),
-            ));
-            out.push_str(",\"z\":{");
-            for i in 0..NC {
-                if i > 0 {
-                    out.push(',');
+            let flow = get(f_i);
+            let z_of = |i: usize| -> f64 {
+                match self.kind {
+                    ModelKind::Plant => get(plant::z_idx(s, i)),
+                    ModelKind::Slice => get(slice_z_idx(s, i)),
                 }
-                out.push_str(&format!(
-                    "{}:{}",
-                    json::quoted(match SPECIES.get(i) {
-                        Some(name) => name,
-                        None => "?",
-                    }),
-                    json::num(get(z_idx(s, i)))
-                ));
-            }
-            out.push_str("},\"n\":{");
-            for i in 0..NC {
-                if i > 0 {
-                    out.push(',');
+            };
+            match self.kind {
+                ModelKind::Plant => {
+                    out.push_str(&format!(
+                        "{{\"id\":{},\"num\":{},\"label\":{},\"section\":{},\"F\":{}",
+                        json::quoted(&meta.id),
+                        meta.num,
+                        json::quoted(&meta.label),
+                        json::quoted(&meta.section),
+                        json::num(flow),
+                    ));
+                    out.push_str(",\"z\":[");
+                    for i in 0..NC {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        out.push_str(&json::num(z_of(i)));
+                    }
+                    out.push_str("],\"comp\":[");
+                    for i in 0..NC {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        out.push_str(&json::num(flow * z_of(i)));
+                    }
+                    out.push_str(&format!(
+                        "],\"T\":{},\"P\":{}}}",
+                        json::num(get(t_i)),
+                        json::num(get(p_i))
+                    ));
                 }
-                out.push_str(&format!(
-                    "{}:{}",
-                    json::quoted(match SPECIES.get(i) {
-                        Some(name) => name,
-                        None => "?",
-                    }),
-                    json::num(flow * get(z_idx(s, i)))
-                ));
+                ModelKind::Slice => {
+                    out.push_str(&format!(
+                        "{{\"id\":{},\"num\":{},\"label\":{},\"section\":{},\"F\":{}",
+                        json::quoted(&meta.id),
+                        meta.num,
+                        json::quoted(&meta.label),
+                        json::quoted(&meta.section),
+                        json::num(flow),
+                    ));
+                    out.push_str(",\"z\":{");
+                    for i in 0..NC {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        out.push_str(&format!(
+                            "{}:{}",
+                            json::quoted(match SPECIES.get(i) {
+                                Some(name) => name,
+                                None => "?",
+                            }),
+                            json::num(z_of(i))
+                        ));
+                    }
+                    out.push_str("},\"n\":{");
+                    for i in 0..NC {
+                        if i > 0 {
+                            out.push(',');
+                        }
+                        out.push_str(&format!(
+                            "{}:{}",
+                            json::quoted(match SPECIES.get(i) {
+                                Some(name) => name,
+                                None => "?",
+                            }),
+                            json::num(flow * z_of(i))
+                        ));
+                    }
+                    out.push_str(&format!(
+                        "}},\"T\":{},\"P\":{}}}",
+                        json::num(get(t_i)),
+                        json::num(get(p_i))
+                    ));
+                }
             }
-            out.push_str(&format!(
-                "}},\"T\":{},\"P\":{}}}",
-                json::num(get(t_idx(s))),
-                json::num(get(p_idx(s)))
-            ));
         }
         out.push(']');
         // Pins.
@@ -403,6 +644,155 @@ impl Sim {
         self.state_json()
     }
 
+    /// DM-valid candidates for pinning `target`, classified by the
+    /// adjoint screen into active / weak / singular buckets, ordered
+    /// active (descending elasticity), then weak, then singular.
+    fn classified_candidates(&self, target: usize) -> Vec<ClassifiedCandidate> {
+        let candidates = swap_candidates(
+            &self.eqs,
+            &self.pinned_flags(),
+            target,
+            self.vars.len(),
+        );
+        let values = self.values();
+        let kind = self.kind;
+        let plant_kinds = &self.plant_kinds;
+        let f = |x: &[f64]| -> Vec<f64> {
+            match kind {
+                ModelKind::Slice => slice_residuals::<f64>(x),
+                ModelKind::Plant => plant::residuals::<f64>(x, plant_kinds),
+            }
+        };
+        let d = |x: &[Dual]| -> Vec<Dual> {
+            match kind {
+                ModelKind::Slice => slice_residuals::<Dual>(x),
+                ModelKind::Plant => plant::residuals::<Dual>(x, plant_kinds),
+            }
+        };
+        let model = ResidualModel {
+            n_eqs: self.eqs.len(),
+            residuals_f64: &f,
+            residuals_dual: &d,
+            gauge_var: self.gauge_var,
+        };
+        let sensitivities =
+            adjoint_sensitivities(&self.vars, &values, &model, target, &candidates);
+        let target_id = match self.vars.get(target) {
+            Some(var) => var.id.clone(),
+            None => "?".to_string(),
+        };
+        let mut classified: Vec<ClassifiedCandidate> = Vec::new();
+        for (k, &candidate) in candidates.iter().enumerate() {
+            let elasticity = match &sensitivities {
+                Some(list) => match list.get(k) {
+                    Some(s) => s.elasticity,
+                    None => 0.0,
+                },
+                None => 0.0,
+            };
+            let cand_id = match self.vars.get(candidate) {
+                Some(var) => var.id.clone(),
+                None => "?".to_string(),
+            };
+            let clamp_reason = self.clamp_reason(candidate);
+            let (bucket, reason) = if elasticity > 1e-6 {
+                ("active", String::new())
+            } else if elasticity > 1e-12 {
+                (
+                    "weak",
+                    match clamp_reason {
+                        Some(reason) => reason,
+                        None => {
+                            "Very low sensitivity at the current operating point"
+                                .to_string()
+                        }
+                    },
+                )
+            } else if let Some(reason) = clamp_reason {
+                // On an active clamp the lever is weak, not singular:
+                // it is committable, but a shifted target will not move
+                // until the clamp releases.
+                ("weak", reason)
+            } else if is_extensive(&cand_id) && is_intensive(&target_id) {
+                (
+                    "singular",
+                    "Flow scale undetermined if released".to_string(),
+                )
+            } else {
+                (
+                    "singular",
+                    "This input does not move the target at the current operating point"
+                        .to_string(),
+                )
+            };
+            classified.push(ClassifiedCandidate {
+                var: candidate,
+                elasticity,
+                bucket: bucket.to_string(),
+                reason,
+            });
+        }
+        let rank = |bucket: &str| -> usize {
+            match bucket {
+                "active" => 0,
+                "weak" => 1,
+                _ => 2,
+            }
+        };
+        classified.sort_by(|a, b| {
+            rank(&a.bucket)
+                .cmp(&rank(&b.bucket))
+                .then_with(|| {
+                    b.elasticity
+                        .partial_cmp(&a.elasticity)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+        });
+        classified
+    }
+
+    /// Plain-English reason when the candidate's effect passes through
+    /// a quantity sitting on an active clamp at the operating point.
+    fn clamp_reason(&self, candidate: usize) -> Option<String> {
+        let cand_id = match self.vars.get(candidate) {
+            Some(var) => var.id.as_str(),
+            None => return None,
+        };
+        // Flash temperature: methanol and water split fractions sit on
+        // their lower clamps at the base flash state, so temperature
+        // barely moves compositions.
+        let flash_t_id = match self.kind {
+            ModelKind::Slice => "vapour.T",
+            ModelKind::Plant => "s23.T",
+        };
+        if cand_id == flash_t_id {
+            let values = self.values();
+            let (t_k, p_kpa) = match self.kind {
+                ModelKind::Slice => (
+                    values.get(slice_t_idx(crate::registry::VAPOUR)).copied(),
+                    values.get(slice_p_idx(crate::registry::VAPOUR)).copied(),
+                ),
+                ModelKind::Plant => (
+                    values.get(plant::t_idx(22)).copied(),
+                    values.get(plant::p_idx(22)).copied(),
+                ),
+            };
+            if let (Some(t_k), Some(p_kpa)) = (t_k, p_kpa) {
+                // Raw (unclamped) split fractions against their bounds.
+                let raw_meoh = eo_physics::antoine_psat_kpa(false, t_k) / p_kpa * 1.15;
+                let raw_h2o = eo_physics::antoine_psat_kpa(true, t_k) / p_kpa * 1.05;
+                let _ = flash_split_fraction::<f64>(eo_physics::MEOH, t_k, p_kpa);
+                if raw_meoh <= 0.015 || raw_h2o <= 0.002 {
+                    return Some(
+                        "Flash split fractions are on their clamp at this temperature, so this lever barely moves the target"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+        None
+    }
+
     fn cmd_request_pin(&mut self, request: &Value) -> String {
         let idx = match self.lookup(request, "var_id") {
             Ok(idx) => idx,
@@ -419,25 +809,36 @@ impl Sim {
                 self.dof()
             );
         }
-        let candidates = swap_candidates(&self.eqs, &self.pinned_flags(), idx, N_VARS);
+        let classified = self.classified_candidates(idx);
         let mut out = format!(
             "{{\"ok\":true,\"var_id\":{},\"dof\":{},\"candidates\":[",
             json::quoted(&id),
             self.dof() - 1
         );
-        for (k, cand) in candidates.iter().enumerate() {
+        for (k, cand) in classified.iter().enumerate() {
             if k > 0 {
                 out.push(',');
             }
-            let (cand_id, cand_label, cand_value) = match self.vars.get(*cand) {
-                Some(var) => (var.id.clone(), var.label.clone(), var.value),
-                None => ("?".to_string(), "?".to_string(), 0.0),
-            };
+            let (cand_id, cand_label, cand_value, cand_owner) =
+                match self.vars.get(cand.var) {
+                    Some(var) => (
+                        var.id.clone(),
+                        var.label.clone(),
+                        var.value,
+                        var.owner.clone(),
+                    ),
+                    None => ("?".to_string(), "?".to_string(), 0.0, "?".to_string()),
+                };
             out.push_str(&format!(
-                "{{\"id\":{},\"label\":{},\"value\":{}}}",
+                "{{\"var_id\":{},\"id\":{},\"label\":{},\"value\":{},\"owner\":{},\"elasticity\":{},\"bucket\":{},\"reason\":{}}}",
+                json::quoted(&cand_id),
                 json::quoted(&cand_id),
                 json::quoted(&cand_label),
-                json::num(cand_value)
+                json::num(cand_value),
+                json::quoted(&cand_owner),
+                json::num(cand.elasticity),
+                json::quoted(&cand.bucket),
+                json::quoted(&cand.reason),
             ));
         }
         out.push_str("]}");
@@ -467,19 +868,37 @@ impl Sim {
         if !unpin_is_pinned {
             return Self::error_json("unpin_var_id is not currently pinned");
         }
-        let candidates = swap_candidates(&self.eqs, &self.pinned_flags(), pin_idx, N_VARS);
-        if !candidates.contains(&unpin_idx) {
-            let pin_id = match self.vars.get(pin_idx) {
-                Some(var) => var.id.clone(),
-                None => "?".to_string(),
-            };
-            let unpin_id = match self.vars.get(unpin_idx) {
-                Some(var) => var.id.clone(),
-                None => "?".to_string(),
-            };
-            return Self::error_json(&format!(
-                "illegal swap: releasing '{unpin_id}' does not restore a perfect matching when '{pin_id}' is pinned"
-            ));
+        let classified = self.classified_candidates(pin_idx);
+        let entry = classified.iter().find(|c| c.var == unpin_idx);
+        match entry {
+            None => {
+                let pin_id = match self.vars.get(pin_idx) {
+                    Some(var) => var.id.clone(),
+                    None => "?".to_string(),
+                };
+                let unpin_id = match self.vars.get(unpin_idx) {
+                    Some(var) => var.id.clone(),
+                    None => "?".to_string(),
+                };
+                return Self::error_json(&format!(
+                    "illegal swap: releasing '{unpin_id}' does not restore a perfect matching when '{pin_id}' is pinned"
+                ));
+            }
+            Some(entry) if entry.bucket == "singular" => {
+                let pin_id = match self.vars.get(pin_idx) {
+                    Some(var) => var.id.clone(),
+                    None => "?".to_string(),
+                };
+                let unpin_id = match self.vars.get(unpin_idx) {
+                    Some(var) => var.id.clone(),
+                    None => "?".to_string(),
+                };
+                return Self::error_json(&format!(
+                    "singular swap refused: releasing '{unpin_id}' cannot move '{pin_id}' ({})",
+                    entry.reason
+                ));
+            }
+            Some(_) => {}
         }
         let value = match request.get("value") {
             Some(v) => match v.as_f64() {
@@ -511,7 +930,7 @@ impl Sim {
             Some(pins) => pins.to_vec(),
             None => return Self::error_json("missing array field 'pins'"),
         };
-        let mut trial_pinned = vec![false; N_VARS];
+        let mut trial_pinned = vec![false; self.vars.len()];
         let mut trial_values = self.values();
         for entry in &pins {
             let idx = match self.lookup(entry, "var_id") {
@@ -541,13 +960,13 @@ impl Sim {
             }
         }
         let pin_count = trial_pinned.iter().filter(|p| **p).count();
-        if N_VARS as i64 - N_EQS as i64 - pin_count as i64 != 0 {
+        let needed = self.vars.len() - self.eqs.len();
+        if pin_count != needed {
             return Self::error_json(&format!(
-                "restore_pins needs exactly {} pins for DOF 0, got {pin_count}",
-                N_VARS - N_EQS
+                "restore_pins needs exactly {needed} pins for DOF 0, got {pin_count}"
             ));
         }
-        if !has_perfect_matching(&self.eqs, &trial_pinned, N_VARS) {
+        if !has_perfect_matching(&self.eqs, &trial_pinned, self.vars.len()) {
             return Self::error_json(
                 "restore_pins pin set has no perfect matching (structurally singular)",
             );
@@ -555,6 +974,96 @@ impl Sim {
         self.attempt(&trial_pinned, &trial_values);
         self.state_json()
     }
+}
+
+/// One DM-valid swap candidate with its adjoint classification.
+#[derive(Clone, Debug)]
+pub struct ClassifiedCandidate {
+    pub var: usize,
+    pub elasticity: f64,
+    pub bucket: String,
+    pub reason: String,
+}
+
+fn is_extensive(id: &str) -> bool {
+    id.ends_with(".F") || id.starts_with("xi_") || id == "w_wash"
+}
+
+fn is_intensive(id: &str) -> bool {
+    id.contains(".z.")
+        || id.ends_with(".T")
+        || id.ends_with(".P")
+        || id == "phi"
+        || id == "sc_ratio"
+        || id.contains("reflux")
+        || id == "t_atr"
+}
+
+/// Subdivided continuation: solve from the converged `warm` state to
+/// the pinned values in `target`; when a substep stalls, halve it
+/// recursively (depth-capped) instead of failing abruptly. The final
+/// failure report keeps the last converged substep values.
+fn solve_path(
+    model: &ResidualModel<'_>,
+    trial_vars: &[Variable],
+    warm: &[f64],
+    target: &[f64],
+    depth: usize,
+) -> SolveReport {
+    let mut guess = warm.to_vec();
+    for (i, var) in trial_vars.iter().enumerate() {
+        if var.pinned {
+            if let (Some(slot), Some(&value)) = (guess.get_mut(i), target.get(i)) {
+                *slot = value;
+            }
+        }
+    }
+    let report = solve_eo_model(trial_vars, &guess, model);
+    if report.converged || depth >= 10 {
+        return report;
+    }
+    // Largest pinned move in this substep, relative to scale; stop
+    // subdividing when it is negligible (truly infeasible target).
+    let mut max_move = 0.0f64;
+    for (i, var) in trial_vars.iter().enumerate() {
+        if var.pinned {
+            let from = match warm.get(i) {
+                Some(v) => *v,
+                None => 0.0,
+            };
+            let to = match target.get(i) {
+                Some(v) => *v,
+                None => 0.0,
+            };
+            max_move = max_move.max((to - from).abs() / var.scale.max(1e-12));
+        }
+    }
+    if max_move < 1e-9 {
+        return report;
+    }
+    let mut midpoint = warm.to_vec();
+    for (i, var) in trial_vars.iter().enumerate() {
+        if var.pinned {
+            let from = match warm.get(i) {
+                Some(v) => *v,
+                None => 0.0,
+            };
+            let to = match target.get(i) {
+                Some(v) => *v,
+                None => 0.0,
+            };
+            if let Some(slot) = midpoint.get_mut(i) {
+                *slot = 0.5 * (from + to);
+            }
+        }
+    }
+    let first = solve_path(model, trial_vars, warm, &midpoint, depth + 1);
+    if !first.converged {
+        return first;
+    }
+    let mut second = solve_path(model, trial_vars, &first.values, target, depth + 1);
+    second.iterations += first.iterations;
+    second
 }
 
 impl Default for Sim {

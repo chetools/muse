@@ -1,8 +1,11 @@
-# Methanol EO simulator — Phase 1
+# Methanol EO simulator — Phase 2
 
-Equation-oriented (EO) four-unit recycle slice of the methanol synthesis
-plant (mixer, converter, flash separator, purge/recycle splitter) with a
-structural degrees-of-freedom engine and a pin-and-swap page. Design and
+Equation-oriented (EO) full 46-stream methanol synthesis plant (reformer
+and syngas preparation, compression, synthesis loop, flash/separation,
+refining distillation, purge/recycle) with a structural
+degrees-of-freedom engine, adjoint sensitivity screening of swap
+candidates (`active` / `weak` / `singular`), and a PFD-first
+pin-and-swap page. The Phase 1 four-unit slice remains in the test suite. Design and
 contract: `DESIGN.md`. Run record: `WORKFLOW.md`.
 
 ## Layout
@@ -13,9 +16,9 @@ contract: `DESIGN.md`. Run record: `WORKFLOW.md`.
 - `crates/eo_core` — registry, Hopcroft–Karp / Dulmage–Mendelsohn / BLT
   structural engine, sequential solver, damped Newton EO solver, JSON
   dispatch, WASM exports (`eo_dispatch` over static buffers).
-- `web/app.html` — page source template with a development mock adapter.
+- `web/app.html` — page source template (adapter placeholder, no mock).
 - `web/index.html` — standalone page with the compiled WASM kernel embedded
-  and the mock replaced by the direct binding. Open it in a browser.
+  bound directly to the kernel. Open it in a browser.
 - `tools/` — page builder, Node kernel check, headless browser smoke test.
 
 ## Build and verify

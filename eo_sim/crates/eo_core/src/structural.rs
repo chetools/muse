@@ -304,12 +304,12 @@ pub fn has_perfect_matching(eqs: &[Equation], pinned: &[bool], n_vars: usize) ->
     matching.size == adj.len()
 }
 
-/// Pin-and-swap candidates for pinning `requested` (currently unpinned):
-/// every currently pinned variable whose release, with `requested`
-/// pinned, restores a perfect matching. Computed exactly by re-running
-/// the matching for each pinned variable, the operational form of the DM
-/// alternating-path criterion at this size.
-pub fn swap_candidates(
+/// Pin-and-swap candidates by brute force: re-run the matching for
+/// every pinned variable with the swap applied. Kept as the reference
+/// the alternating-path form is verified against in tests; at
+/// full-plant size (101 pins, 525 variables) it is too slow for the
+/// interactive `request_pin` path.
+pub fn swap_candidates_bruteforce(
     eqs: &[Equation],
     pinned: &[bool],
     requested: usize,
@@ -425,4 +425,79 @@ pub fn blt_blocks(adj: &[Vec<usize>], matching: &Matching) -> Vec<Vec<usize>> {
     // depends on), which is exactly solve order for edges a -> b read
     // as "a depends on b".
     tarjan.components
+}
+
+/// Pin-and-swap candidates for pinning `requested` (currently unpinned):
+/// every currently pinned variable whose release, with `requested`
+/// pinned, restores a perfect matching.
+///
+/// Dulmage–Mendelsohn alternating-path form, one matching total. In the
+/// perfect matching of the pinned system, `requested` is matched to a
+/// model equation `e*`. Pinning `requested` and releasing a candidate
+/// `c` re-matches perfectly exactly when an alternating path
+/// `requested -[matched]- e* -[unmatched]- v1 -[matched]- e_v1
+/// -[unmatched]- ... -[unmatched]- c -[matched]- pin(c)` exists: flipping
+/// the path matches the new pin equation to `requested`, each equation
+/// on the path to the next variable, and drops `pin(c)`. The candidates
+/// are therefore the pinned variables reachable from `requested` by
+/// alternating paths that leave a variable on its matched edge and an
+/// equation on an unmatched edge. Verified against
+/// [`swap_candidates_bruteforce`] in tests on both models.
+pub fn swap_candidates(
+    eqs: &[Equation],
+    pinned: &[bool],
+    requested: usize,
+    n_vars: usize,
+) -> Vec<usize> {
+    let adj = pinned_adjacency(eqs, pinned);
+    let matching = hopcroft_karp(&adj, n_vars);
+    if matching.size != adj.len() {
+        // No perfect matching to alternate from; fall back to the exact
+        // per-candidate check so behaviour stays defined.
+        return swap_candidates_bruteforce(eqs, pinned, requested, n_vars);
+    }
+    let mut seen_var = vec![false; n_vars];
+    let mut seen_eq = vec![false; adj.len()];
+    let mut queue: VecDeque<usize> = VecDeque::new();
+    if let Some(slot) = seen_var.get_mut(requested) {
+        *slot = true;
+    }
+    queue.push_back(requested);
+    while let Some(var) = queue.pop_front() {
+        // Leave the variable on its matched edge.
+        let eq = match get_opt(&matching.var_to_eq, var) {
+            Some(eq) => eq,
+            None => continue,
+        };
+        if matches!(seen_eq.get(eq), Some(true)) {
+            continue;
+        }
+        if let Some(slot) = seen_eq.get_mut(eq) {
+            *slot = true;
+        }
+        // Leave the equation on unmatched edges.
+        if let Some(vars) = adj.get(eq) {
+            for &next in vars {
+                if get_opt(&matching.eq_to_var, eq) == Some(next) {
+                    continue;
+                }
+                if matches!(seen_var.get(next), Some(false)) {
+                    if let Some(slot) = seen_var.get_mut(next) {
+                        *slot = true;
+                    }
+                    queue.push_back(next);
+                }
+            }
+        }
+    }
+    let mut out: Vec<usize> = Vec::new();
+    for (candidate, is_pinned) in pinned.iter().enumerate() {
+        if *is_pinned
+            && candidate != requested
+            && matches!(seen_var.get(candidate), Some(true))
+        {
+            out.push(candidate);
+        }
+    }
+    out
 }

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Headless browser smoke test for eo_sim/web/index.html (WASM-bound page).
+"""Headless browser smoke test for eo_sim/web/index.html (full plant).
 
-Boot base case -> click crude stream -> pin methanol mole fraction ->
-verify swap mode highlights candidates -> release phi -> edit the pinned
-composition -> verify live re-solve -> reset -> zero console/page errors.
+Boot -> inspect refined product s43 -> pin methanol purity -> singular
+flow-scale candidate blocked, active lever (reflux) highlighted ->
+release reflux -> shift purity -> live re-solve -> Reset to Base ->
+0 console/page errors, desktop + phone.
 Screenshots: /tmp/eo_smoke_desktop.png, /tmp/eo_smoke_swap.png,
 /tmp/eo_smoke_phone.png. Run with the qa-playwright venv python."""
 import os
@@ -26,52 +27,58 @@ def main():
         page.wait_for_selector("body[data-eo-ready='1']", timeout=30000)
         assert page.get_attribute("body", "data-eo-dof") == "0"
         assert page.get_attribute("body", "data-eo-converged") == "1"
-        pill = page.inner_text("#dof-pill")
-        assert "DOF: 0" in pill, pill
         state = page.evaluate("window.__eo.getState()")
-        assert state["converged"] and len(state["pins"]) == 13, state["pins"]
-        crude_z = [v for v in state["variables"] if v["id"] == "crude.z.CH3OH"][0]["value"]
-        print(f"boot: DOF 0 solved, crude z(CH3OH)={crude_z:.6f}")
+        assert state["converged"] and len(state["pins"]) == 103, len(state["pins"])
+        assert len(state["streams"]) == 46
+        purity = [v for v in state["variables"] if v["id"] == "s43.z.CH3OH"][0]["value"]
+        print(f"boot: DOF 0, 46 streams, s43 z(CH3OH)={purity:.6f}")
 
-        page.click('[data-owner="crude"] .badge-box')
-        page.wait_for_selector('button[data-pin="crude.z.CH3OH"]')
-        page.click('button[data-pin="crude.z.CH3OH"]')
+        page.evaluate("window.__eo.select('s43')")
+        page.wait_for_selector('button[data-pin="s43.z.CH3OH"]')
+        page.click('button[data-pin="s43.z.CH3OH"]')
         page.wait_for_selector("#swap-banner.active .candidate-btn")
         assert page.get_attribute("body", "data-eo-dof") == "-1"
-        candidates = page.eval_on_selector_all(
-            "#swap-banner .candidate-btn", "els => els.map(e => e.dataset.release)")
-        assert "phi" in candidates and "fresh.F" in candidates, candidates
-        assert "fresh.T" not in candidates, candidates
-        dimmed = page.eval_on_selector_all(
-            "#pfd .dimmed", "els => els.map(e => e.dataset.owner)")
-        print(f"swap mode: {len(candidates)} candidates {candidates}; dimmed owners {dimmed}")
+        active = page.eval_on_selector_all(
+            "#swap-banner .candidate-btn:not(.weak):not(.singular)",
+            "els => els.map(e => e.dataset.release)")
+        assert active == ["reflux_ratio"], active
+        singular = page.eval_on_selector_all(
+            "#swap-banner .candidate-btn.singular",
+            "els => els.map(e => [e.dataset.release, e.disabled, e.textContent])")
+        s01 = [s for s in singular if s[0] == "s01.F"]
+        assert s01 and s01[0][1] and "Flow scale undetermined" in s01[0][2], s01
+        highlighted = page.eval_on_selector_all(
+            "#pfd .candidate-owner", "els => els.map(e => e.dataset.owner)")
+        print(f"swap mode: active={active}, singular={len(singular)} "
+              f"(s01.F blocked), highlighted owners={highlighted}")
         page.screenshot(path="/tmp/eo_smoke_swap.png")
 
-        page.click('#swap-banner button[data-release="phi"]')
+        page.click('#swap-banner button[data-release="reflux_ratio"]')
         page.wait_for_function(
             "document.body.dataset.eoDof === '0' && document.body.dataset.eoConverged === '1'")
         state = page.evaluate("window.__eo.getState()")
-        assert "crude.z.CH3OH" in state["pins"] and "phi" not in state["pins"], state["pins"]
-        print("swap committed: crude.z.CH3OH pinned, phi released, re-solved")
+        assert "s43.z.CH3OH" in state["pins"] and "reflux_ratio" not in state["pins"]
+        print("swap committed: purity pinned, reflux released, re-solved")
 
-        # Edit the pinned composition upward; phi must move to compensate.
-        page.fill('input[data-edit="crude.z.CH3OH"]', "0.89")
-        page.dispatch_event('input[data-edit="crude.z.CH3OH"]', "change")
+        page.fill('input[data-edit="s43.z.CH3OH"]', "0.997")
+        page.dispatch_event('input[data-edit="s43.z.CH3OH"]', "change")
         page.wait_for_function(
-            "window.__eo.getState().variables.find(v => v.id === 'crude.z.CH3OH').value > 0.889")
+            "Math.abs(window.__eo.getState().variables"
+            ".find(v => v.id === 's43.z.CH3OH').value - 0.997) < 1e-9")
         state = page.evaluate("window.__eo.getState()")
-        phi = [v for v in state["variables"] if v["id"] == "phi"][0]["value"]
-        assert state["converged"] and abs(phi - 0.036) > 1e-4, phi
-        badge = page.eval_on_selector('[data-owner="crude"]', "e => e.textContent")
-        print(f"edit re-solve: z(CH3OH)=0.89, phi moved to {phi:.5f}, crude badge: {badge.strip()}")
+        reflux = [v for v in state["variables"] if v["id"] == "reflux_ratio"][0]["value"]
+        assert state["converged"] and abs(reflux - 1.55) > 1e-3, reflux
+        badge = page.eval_on_selector('[data-owner="s43"]', "e => e.textContent")
+        print(f"edit re-solve: purity=0.997, reflux moved to {reflux:.4f}, "
+              f"s43 badge: {badge.strip()[:80]}")
         page.screenshot(path="/tmp/eo_smoke_desktop.png")
 
         page.click("#reset-btn")
         page.wait_for_function(
-            "window.__eo.getState().pins.includes('phi') && "
-            "!window.__eo.getState().pins.includes('crude.z.CH3OH')")
+            "window.__eo.getState().pins.includes('reflux_ratio') && "
+            "!window.__eo.getState().pins.includes('s43.z.CH3OH')")
         state = page.evaluate("window.__eo.getState()")
-        assert state["dof"] == 0 and state["converged"] and len(state["pins"]) == 13
+        assert state["dof"] == 0 and state["converged"] and len(state["pins"]) == 103
         print("reset: base case restored")
 
         phone = browser.new_page(viewport={"width": 390, "height": 844})

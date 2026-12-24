@@ -93,7 +93,7 @@ struct LoopState {
 /// damped Newton with a Dual-seeded Jacobian. `xi` is a warm start,
 /// sanitised so the hypothetical equilibrium composition stays positive
 /// in H2, CO, CO2, H2O, and CH3OH (the logarithm arguments).
-fn solve_extents(
+pub(crate) fn solve_extents(
     n_in: &[f64; NC],
     t_k: f64,
     p_kpa: f64,

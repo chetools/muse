@@ -1,0 +1,797 @@
+//! Phase 2 verification: adjoint sensitivity screen (slice and plant),
+//! full-plant Layer 1/2/3 suite, DM alternating-path candidates
+//! against brute force, dispatch contract, and subdivided
+//! continuation. Per `eo_sim/DESIGN.md` Phase 2 sections.
+
+use crate::json::{self, Value};
+use crate::plant::{
+    base_pin_indices, build_equations, build_variables, inputs_from_values, residuals,
+    solve_plant_sequential, PlantInputs, N_VARS,
+};
+use crate::registry::{
+    base_pin_indices as slice_pins, build_equations as slice_eqs,
+    build_variables as slice_vars, residuals as slice_residuals, var_index, Variable,
+};
+use crate::sequential::{base_inputs, solve_sequential};
+use crate::sim::Sim;
+use crate::solver::{adjoint_sensitivities, solve_eo_model, ResidualModel};
+use crate::structural::{
+    blt_blocks, has_perfect_matching, hopcroft_karp, pinned_adjacency, swap_candidates,
+    swap_candidates_bruteforce,
+};
+use eo_physics::Dual;
+
+fn must<T>(value: Option<T>, what: &str) -> T {
+    match value {
+        Some(v) => v,
+        None => panic!("missing {what}"),
+    }
+}
+
+fn parse(text: &str) -> Value {
+    match json::parse(text) {
+        Ok(v) => v,
+        Err(reason) => panic!("response is not JSON ({reason}): {text}"),
+    }
+}
+
+fn ok(response: &Value) -> bool {
+    matches!(response.get("ok"), Some(Value::Bool(true)))
+}
+
+fn state_values(response: &Value) -> Vec<f64> {
+    let variables = must(
+        response.get("variables").and_then(Value::as_arr),
+        "variables array",
+    );
+    variables
+        .iter()
+        .map(|v| must(v.get("value").and_then(Value::as_f64), "variable value"))
+        .collect()
+}
+
+#[derive(Clone, Debug)]
+struct Candidate {
+    var_id: String,
+    elasticity: f64,
+    bucket: String,
+    reason: String,
+}
+
+fn candidates(response: &Value) -> Vec<Candidate> {
+    let arr = must(
+        response.get("candidates").and_then(Value::as_arr),
+        "candidates array",
+    );
+    arr.iter()
+        .map(|c| Candidate {
+            var_id: must(c.get("var_id").and_then(Value::as_str), "var_id").to_string(),
+            elasticity: must(
+                c.get("elasticity").and_then(Value::as_f64),
+                "elasticity",
+            ),
+            bucket: must(c.get("bucket").and_then(Value::as_str), "bucket").to_string(),
+            reason: must(c.get("reason").and_then(Value::as_str), "reason").to_string(),
+        })
+        .collect()
+}
+
+fn plant_base() -> (Vec<Variable>, Vec<f64>) {
+    let report = match solve_plant_sequential(&PlantInputs::base()) {
+        Ok(r) => r,
+        Err(reason) => panic!("sequential plant base failed: {reason}"),
+    };
+    let pins = base_pin_indices();
+    let mut vars = build_variables(&report.values);
+    for (i, var) in vars.iter_mut().enumerate() {
+        var.pinned = pins.contains(&i);
+    }
+    (vars, report.values)
+}
+
+fn parity(vars: &[Variable], a: &[f64], b: &[f64]) -> (f64, String) {
+    let mut worst = 0.0f64;
+    let mut worst_id = String::new();
+    for (i, var) in vars.iter().enumerate() {
+        let av = must(a.get(i).copied(), "parity a");
+        let bv = must(b.get(i).copied(), "parity b");
+        let rel = (av - bv).abs() / bv.abs().max(1.0);
+        if rel > worst {
+            worst = rel;
+            worst_id = var.id.clone();
+        }
+    }
+    (worst, worst_id)
+}
+
+fn val(vars: &[Variable], values: &[f64], id: &str) -> f64 {
+    let i = must(var_index(vars, id), id);
+    must(values.get(i).copied(), id)
+}
+
+#[test]
+fn plant_registry_shape_and_structure() {
+    let (vars, values) = plant_base();
+    let (eqs, kinds) = build_equations(&values);
+    let pins = base_pin_indices();
+    println!(
+        "plant registry: vars={} eqs={} pins={} dof={}",
+        vars.len(),
+        eqs.len(),
+        pins.len(),
+        vars.len() as i64 - eqs.len() as i64 - pins.len() as i64
+    );
+    assert_eq!(vars.len(), N_VARS);
+    assert_eq!(eqs.len(), kinds.len());
+    {
+        let pinned0: Vec<bool> = vars.iter().map(|v| v.pinned).collect();
+        let adj0 = pinned_adjacency(&eqs, &pinned0);
+        let m0 = hopcroft_karp(&adj0, vars.len());
+        for (i, var) in vars.iter().enumerate() {
+            if m0.var_to_eq.get(i).copied().flatten().is_none() {
+                println!("unmatched variable: {} pinned={}", var.id, var.pinned);
+            }
+        }
+        for (e, eq) in eqs.iter().enumerate() {
+            if m0.eq_to_var.get(e).copied().flatten().is_none() {
+                println!("unmatched equation: {}", eq.id);
+            }
+        }
+    }
+    assert_eq!(
+        vars.len() - eqs.len(),
+        pins.len(),
+        "DOF must be 0 at base pins"
+    );
+    let mut ids: Vec<&str> = vars.iter().map(|v| v.id.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), vars.len(), "variable ids unique");
+    let mut eq_ids: Vec<&str> = eqs.iter().map(|e| e.id.as_str()).collect();
+    eq_ids.sort_unstable();
+    eq_ids.dedup();
+    assert_eq!(eq_ids.len(), eqs.len(), "equation ids unique");
+    for eq in &eqs {
+        assert!(!eq.vars.is_empty(), "{} empty incidence", eq.id);
+        for &v in &eq.vars {
+            assert!(v < vars.len(), "{} touches {v}", eq.id);
+        }
+    }
+    for id in [
+        "s01.F",
+        "s43.z.CH3OH",
+        "s20.T",
+        "sc_ratio",
+        "phi",
+        "reflux_ratio",
+        "w_wash",
+        "t_atr",
+    ] {
+        assert!(var_index(&vars, id).is_some(), "missing {id}");
+    }
+    let pinned: Vec<bool> = vars.iter().map(|v| v.pinned).collect();
+    assert!(
+        has_perfect_matching(&eqs, &pinned, vars.len()),
+        "base pin set must match perfectly"
+    );
+    let adj = pinned_adjacency(&eqs, &pinned);
+    let matching = hopcroft_karp(&adj, vars.len());
+    assert_eq!(matching.size, vars.len());
+    let blocks = blt_blocks(&adj, &matching);
+    let sizes: Vec<usize> = blocks.iter().map(|b| b.len()).collect();
+    assert_eq!(sizes.iter().sum::<usize>(), vars.len());
+    let largest = sizes.iter().copied().max().unwrap_or(0);
+    println!(
+        "plant BLT: {} blocks, largest {largest}, sizes {sizes:?}",
+        sizes.len()
+    );
+    assert!(largest > 10, "recycle loop should form a large BLT block");
+    // Base state spot values against the verified plant.
+    println!(
+        "base: s15.F={:.3} s24.F={:.3} s43.F={:.3} s43.z.CH3OH={:.6} s20.z.CH3OH={:.6}",
+        val(&vars, &values, "s15.F"),
+        val(&vars, &values, "s24.F"),
+        val(&vars, &values, "s43.F"),
+        val(&vars, &values, "s43.z.CH3OH"),
+        val(&vars, &values, "s20.z.CH3OH"),
+    );
+    assert!((val(&vars, &values, "s15.F") - 8400.723).abs() < 1.0);
+    assert!((val(&vars, &values, "s43.z.CH3OH") - 0.99851).abs() < 5e-4);
+}
+
+#[test]
+fn plant_layer1_residuals_at_sequential_state() {
+    let (_vars, values) = plant_base();
+    let (eqs, kinds) = build_equations(&values);
+    let r = residuals::<f64>(&values, &kinds);
+    assert_eq!(r.len(), eqs.len());
+    let mut worst = 0.0f64;
+    let mut worst_id = String::new();
+    let mut per_unit: Vec<(String, f64)> = Vec::new();
+    for (eq, residual) in eqs.iter().zip(r.iter()) {
+        if residual.abs() > worst {
+            worst = residual.abs();
+            worst_id = eq.id.clone();
+        }
+        match per_unit.iter_mut().find(|(unit, _)| *unit == eq.unit) {
+            Some(entry) => entry.1 = entry.1.max(residual.abs()),
+            None => per_unit.push((eq.unit.clone(), residual.abs())),
+        }
+    }
+    for (unit, unit_worst) in &per_unit {
+        println!("plant Layer 1 unit {unit}: max scaled residual {unit_worst:.3e}");
+    }
+    println!("plant Layer 1 overall max scaled residual {worst:.3e} at {worst_id}");
+    assert!(worst < 1e-10, "max residual {worst:.3e} at {worst_id}");
+}
+
+#[test]
+fn plant_layer2_perturbed_guess_recovers_baseline() {
+    let (vars, values) = plant_base();
+    let (_eqs, kinds) = build_equations(&values);
+    let mut guess = values.clone();
+    for (i, var) in vars.iter().enumerate() {
+        if var.pinned {
+            continue;
+        }
+        let delta = ((i * 37) % 11) as f64 * 0.008 - 0.04;
+        if let Some(slot) = guess.get_mut(i) {
+            if slot.abs() < 1e-4 {
+                *slot += var.scale * 0.01;
+            } else {
+                *slot *= 1.0 + delta;
+            }
+        }
+    }
+    let f = |x: &[f64]| residuals::<f64>(x, &kinds);
+    let d = |x: &[Dual]| residuals::<Dual>(x, &kinds);
+    let model = ResidualModel {
+        n_eqs: kinds.len(),
+        residuals_f64: &f,
+        residuals_dual: &d,
+        gauge_var: Some(crate::plant::f_idx(0)),
+    };
+    let report = solve_eo_model(&vars, &guess, &model);
+    assert!(
+        report.converged,
+        "plant EO solve failed: {:?} (max residual {:.3e}, {} iterations)",
+        report.reason, report.max_residual, report.iterations
+    );
+    let (worst, worst_id) = parity(&vars, &report.values, &values);
+    println!(
+        "plant Layer 2: iterations={} max_residual={:.3e} parity={:.3e} at {worst_id}",
+        report.iterations, report.max_residual, worst
+    );
+    assert!(worst < 1e-8, "parity {worst:.3e} at {worst_id}");
+}
+
+#[test]
+fn dm_alternating_path_matches_bruteforce() {
+    // Slice: every calculated variable.
+    let seq = match solve_sequential(&base_inputs()) {
+        Ok(r) => r,
+        Err(reason) => panic!("slice sequential: {reason}"),
+    };
+    let pins = slice_pins();
+    let mut vars = slice_vars();
+    for (i, var) in vars.iter_mut().enumerate() {
+        var.value = must(seq.values.get(i).copied(), "slice base");
+        var.pinned = pins.contains(&i);
+    }
+    let eqs = slice_eqs();
+    let pinned: Vec<bool> = vars.iter().map(|v| v.pinned).collect();
+    for (target, var) in vars.iter().enumerate() {
+        if var.pinned {
+            continue;
+        }
+        let fast = swap_candidates(&eqs, &pinned, target, vars.len());
+        let brute = swap_candidates_bruteforce(&eqs, &pinned, target, vars.len());
+        assert_eq!(fast, brute, "slice candidates differ for {}", var.id);
+    }
+    // Plant: representative targets across sections.
+    let (vars, values) = plant_base();
+    let (eqs, _kinds) = build_equations(&values);
+    let pinned: Vec<bool> = vars.iter().map(|v| v.pinned).collect();
+    for target_id in [
+        "s43.z.CH3OH",
+        "s24.F",
+        "s09.z.H2",
+        "s35.F",
+        "s18.z.CO2",
+        "s06.z.CH4",
+        "s43.F",
+        "s12.F",
+    ] {
+        let target = must(var_index(&vars, target_id), target_id);
+        let fast = swap_candidates(&eqs, &pinned, target, vars.len());
+        let brute = swap_candidates_bruteforce(&eqs, &pinned, target, vars.len());
+        assert_eq!(fast, brute, "plant candidates differ for {target_id}");
+        println!("DM candidates {target_id}: {} (fast == brute force)", fast.len());
+    }
+}
+
+#[test]
+fn adjoint_slice_crude_purity_buckets_and_fd() {
+    let mut sim = Sim::slice();
+    let response = parse(
+        &sim.dispatch(r#"{"cmd":"request_pin","var_id":"crude.z.CH3OH"}"#),
+    );
+    assert!(ok(&response));
+    assert_eq!(response.get("dof").and_then(Value::as_f64), Some(-1.0));
+    let cands = candidates(&response);
+    for cand in &cands {
+        println!(
+            "slice adjoint crude.z.CH3OH: {:16} E={:.6e} {} {}",
+            cand.var_id, cand.elasticity, cand.bucket, cand.reason
+        );
+    }
+    let find = |id: &str| -> &Candidate {
+        match cands.iter().find(|c| c.var_id == id) {
+            Some(c) => c,
+            None => panic!("candidate {id} missing from {cands:?}"),
+        }
+    };
+    assert_eq!(find("fresh.F").bucket, "singular", "fresh.F must be singular");
+    assert!(
+        find("fresh.F").elasticity <= 1e-12,
+        "fresh.F elasticity {}",
+        find("fresh.F").elasticity
+    );
+    let vapour_t = find("vapour.T");
+    assert!(
+        vapour_t.bucket == "weak" || vapour_t.bucket == "singular",
+        "vapour.T bucket {}",
+        vapour_t.bucket
+    );
+    // Active bucket first, descending elasticity; phi and converter
+    // temperature/pressure at the top of active.
+    let active: Vec<&Candidate> =
+        cands.iter().filter(|c| c.bucket == "active").collect();
+    assert!(!active.is_empty());
+    for pair in active.windows(2) {
+        if let [a, b] = pair {
+            assert!(a.elasticity >= b.elasticity, "active not descending");
+        }
+    }
+    let top_ids: Vec<&str> = active.iter().take(4).map(|c| c.var_id.as_str()).collect();
+    println!("slice adjoint top active: {top_ids:?}");
+    assert!(top_ids.contains(&"phi"), "phi not in top active {top_ids:?}");
+    // Feed compositions rank above converter T/P at the registry
+    // scales; both converter levers are active.
+    assert_eq!(find("converted.T").bucket, "active");
+    assert_eq!(find("fresh.P").bucket, "active");
+    // Singular commit is refused with no state change.
+    let refused = parse(&sim.dispatch(
+        r#"{"cmd":"commit_swap","pin_var_id":"crude.z.CH3OH","unpin_var_id":"fresh.F"}"#,
+    ));
+    assert!(!ok(&refused), "singular swap accepted");
+    println!(
+        "singular swap refused: {:?}",
+        refused.get("error").and_then(Value::as_str)
+    );
+
+    // Adjoint dy/dp against finite differences of full EO re-solves
+    // (transpose-solve correctness), three candidates.
+    let seq = match solve_sequential(&base_inputs()) {
+        Ok(r) => r,
+        Err(reason) => panic!("slice sequential: {reason}"),
+    };
+    let pins = slice_pins();
+    let mut vars = slice_vars();
+    for (i, var) in vars.iter_mut().enumerate() {
+        var.value = must(seq.values.get(i).copied(), "slice base");
+        var.pinned = pins.contains(&i);
+    }
+    let f = |x: &[f64]| slice_residuals::<f64>(x);
+    let d = |x: &[Dual]| slice_residuals::<Dual>(x);
+    let model = ResidualModel {
+        n_eqs: crate::registry::N_EQS,
+        residuals_f64: &f,
+        residuals_dual: &d,
+        gauge_var: Some(crate::registry::f_idx(crate::registry::FRESH)),
+    };
+    let target = must(var_index(&vars, "crude.z.CH3OH"), "target");
+    let cand_ids = ["phi", "converted.T", "fresh.P"];
+    let cand_idx: Vec<usize> = cand_ids
+        .iter()
+        .map(|id| must(var_index(&vars, id), id))
+        .collect();
+    let sensitivities = must(
+        adjoint_sensitivities(&vars, &seq.values, &model, target, &cand_idx),
+        "adjoint sensitivities",
+    );
+    for (k, id) in cand_ids.iter().enumerate() {
+        let idx = must(cand_idx.get(k).copied(), "candidate index");
+        let base_value = must(seq.values.get(idx).copied(), "candidate base");
+        let h = base_value.abs() * 1e-6;
+        let mut dy = [0.0f64; 2];
+        for (slot, sign) in dy.iter_mut().zip([1.0f64, -1.0]) {
+            let mut guess = seq.values.clone();
+            if let Some(v) = guess.get_mut(idx) {
+                *v = base_value + sign * h;
+            }
+            let report = crate::solver::solve_eo(&vars, &guess);
+            assert!(report.converged, "FD solve for {id} failed");
+            *slot = must(report.values.get(target).copied(), "FD target");
+        }
+        let fd = (dy.first().copied().unwrap_or(0.0)
+            - dy.get(1).copied().unwrap_or(0.0))
+            / (2.0 * h);
+        let adjoint = must(sensitivities.get(k), "sensitivity").dy_dp;
+        let rel = (adjoint - fd).abs() / fd.abs().max(1e-12);
+        println!(
+            "adjoint FD check {id}: dy/dp adjoint={adjoint:.8e} fd={fd:.8e} rel={rel:.3e}"
+        );
+        assert!(rel < 1e-4, "adjoint/FD mismatch for {id}: rel {rel:.3e}");
+    }
+}
+
+#[test]
+fn plant_dispatch_contract_and_adjoint_purity() {
+    let mut sim = Sim::plant();
+    let state = parse(&sim.dispatch(r#"{"cmd":"get_state"}"#));
+    assert!(ok(&state));
+    assert_eq!(state.get("dof").and_then(Value::as_f64), Some(0.0));
+    assert_eq!(state.get("converged"), Some(&Value::Bool(true)));
+    let streams = must(state.get("streams").and_then(Value::as_arr), "streams");
+    assert_eq!(streams.len(), 46);
+    let s43 = must(
+        streams
+            .iter()
+            .find(|s| s.get("id").and_then(Value::as_str) == Some("s43")),
+        "s43 stream",
+    );
+    assert_eq!(s43.get("num").and_then(Value::as_f64), Some(43.0));
+    assert_eq!(s43.get("section").and_then(Value::as_str), Some("C"));
+    let z = must(s43.get("z").and_then(Value::as_arr), "s43 z array");
+    assert_eq!(z.len(), 8);
+    let comp = must(s43.get("comp").and_then(Value::as_arr), "s43 comp array");
+    assert_eq!(comp.len(), 8);
+    let purity = must(z.get(7).and_then(Value::as_f64), "s43 z CH3OH");
+    assert!((purity - 0.99851).abs() < 5e-4, "purity {purity}");
+    assert!(s43.get("F").and_then(Value::as_f64).is_some());
+    assert!(s43.get("T").and_then(Value::as_f64).is_some());
+    assert!(s43.get("P").and_then(Value::as_f64).is_some());
+    let units = must(state.get("units").and_then(Value::as_arr), "units");
+    let unit_ids: Vec<&str> = units
+        .iter()
+        .filter_map(|u| u.get("id").and_then(Value::as_str))
+        .collect();
+    for id in [
+        "ng-compressor",
+        "feed-preheater",
+        "reformer",
+        "atr",
+        "whb-cooler",
+        "syngas-separator",
+        "co2-mixer",
+        "syngas-compressor",
+        "loop-mixer",
+        "converter",
+        "effluent-cooler",
+        "flash",
+        "purge-splitter",
+        "recycle-compressor",
+        "letdown",
+        "t401",
+        "t402",
+        "product-cooler",
+    ] {
+        assert!(unit_ids.contains(&id), "unit {id} missing");
+    }
+    // Adjoint screen on refined purity.
+    let response = parse(
+        &sim.dispatch(r#"{"cmd":"request_pin","var_id":"s43.z.CH3OH"}"#),
+    );
+    assert!(ok(&response));
+    assert_eq!(response.get("dof").and_then(Value::as_f64), Some(-1.0));
+    let cands = candidates(&response);
+    let mut shown = 0usize;
+    for cand in &cands {
+        if cand.bucket == "active" && shown < 12 {
+            println!(
+                "plant adjoint s43.z.CH3OH active: {:22} E={:.6e}",
+                cand.var_id, cand.elasticity
+            );
+            shown += 1;
+        }
+    }
+    for cand in cands.iter().filter(|c| c.bucket != "active").take(12) {
+        println!(
+            "plant adjoint s43.z.CH3OH {}: {:22} E={:.6e} {}",
+            cand.bucket, cand.var_id, cand.elasticity, cand.reason
+        );
+    }
+    let find = |id: &str| -> Option<&Candidate> {
+        cands.iter().find(|c| c.var_id == id)
+    };
+    let reflux = must(find("reflux_ratio"), "reflux candidate");
+    assert_eq!(reflux.bucket, "active", "reflux must be active");
+    if let Some(feed) = find("s01.F") {
+        assert_eq!(
+            feed.bucket, "singular",
+            "s01.F elasticity {} must be singular for purity",
+            feed.elasticity
+        );
+        let refused = parse(&sim.dispatch(
+            r#"{"cmd":"commit_swap","pin_var_id":"s43.z.CH3OH","unpin_var_id":"s01.F"}"#,
+        ));
+        assert!(!ok(&refused), "singular plant swap accepted");
+        println!(
+            "plant singular swap refused: {:?}",
+            refused.get("error").and_then(Value::as_str)
+        );
+    }
+    // Bucket ordering: active, then weak, then singular.
+    let rank = |bucket: &str| match bucket {
+        "active" => 0,
+        "weak" => 1,
+        _ => 2,
+    };
+    for pair in cands.windows(2) {
+        if let [a, b] = pair {
+            assert!(rank(&a.bucket) <= rank(&b.bucket), "bucket order");
+            if a.bucket == "active" && b.bucket == "active" {
+                assert!(a.elasticity >= b.elasticity, "active descending");
+            }
+        }
+    }
+}
+
+/// Sequential cross-check by bisection on the released input: find the
+/// sequential input value matching the EO target, then compare the
+/// full registry.
+fn sequential_cross_check(
+    vars: &[Variable],
+    eo_values: &[f64],
+    target_id: &str,
+    released_id: &str,
+) -> (f64, String) {
+    let target_idx = must(var_index(vars, target_id), target_id);
+    let target_value = must(eo_values.get(target_idx).copied(), "EO target");
+    let base_inputs = inputs_from_values(eo_values);
+    let set_input = |inp: &mut PlantInputs, value: f64| match released_id {
+        "s01.F" => inp.ng_kg_h = value,
+        "sc_ratio" => inp.sc_ratio = value,
+        "s07.F" => inp.o2_kg_h = value,
+        "s14.F" => inp.co2_kg_h = value,
+        "s20.P" => inp.p_syn_kpa = value,
+        "s20.T" => inp.t_syn_c = value,
+        "phi" => inp.purge_frac = value,
+        "reflux_ratio" => inp.reflux_ratio = value,
+        other => panic!("no sequential input mapping for {other}"),
+    };
+    let base_input = match released_id {
+        "s01.F" => base_inputs.ng_kg_h,
+        "sc_ratio" => base_inputs.sc_ratio,
+        "s07.F" => base_inputs.o2_kg_h,
+        "s14.F" => base_inputs.co2_kg_h,
+        "s20.P" => base_inputs.p_syn_kpa,
+        "s20.T" => base_inputs.t_syn_c,
+        "phi" => base_inputs.purge_frac,
+        "reflux_ratio" => base_inputs.reflux_ratio,
+        other => panic!("no sequential input mapping for {other}"),
+    };
+    let (mut lo, mut hi) = match released_id {
+        "s20.T" => (base_input - 40.0, base_input + 40.0),
+        "s20.P" => (base_input * 0.75, base_input * 1.25),
+        "phi" => (0.01, 0.15),
+        "reflux_ratio" => (0.5, 2.5),
+        "sc_ratio" => (0.5, 1.2),
+        _ => (base_input * 0.75, base_input * 1.35),
+    };
+    let eval = |value: f64| -> f64 {
+        let mut inp = base_inputs.clone();
+        set_input(&mut inp, value);
+        match solve_plant_sequential(&inp) {
+            Ok(report) => {
+                must(report.values.get(target_idx).copied(), "seq target")
+                    - target_value
+            }
+            // Outside the sequential solver's feasible region the
+            // scan simply skips the point.
+            Err(_) => f64::NAN,
+        }
+    };
+    // Scan for a sign-change interval nearest the base input (some
+    // targets are non-monotone in the released input over a wide
+    // bracket, e.g. loop CO2 fraction against purge fraction).
+    let samples = 48usize;
+    let mut points: Vec<(f64, f64)> = Vec::new();
+    for k in 0..=samples {
+        let value = if lo > 0.0 {
+            lo * (hi / lo).powf(k as f64 / samples as f64)
+        } else {
+            lo + (hi - lo) * k as f64 / samples as f64
+        };
+        points.push((value, eval(value)));
+    }
+    let mut bracket: Option<(f64, f64, f64)> = None;
+    for pair in points.windows(2) {
+        if let [a, b] = pair {
+            if a.1.is_finite()
+                && b.1.is_finite()
+                && (a.1 == 0.0 || (a.1 < 0.0) != (b.1 < 0.0))
+            {
+                let distance = (0.5 * (a.0 + b.0) - base_input).abs();
+                let better = match bracket {
+                    Some((_, _, best)) => distance < best,
+                    None => true,
+                };
+                if better {
+                    bracket = Some((a.0, b.0, distance));
+                }
+            }
+        }
+    }
+    let (blo, bhi, _) = match bracket {
+        Some(bracket) => bracket,
+        None => panic!(
+            "sequential bracket for {target_id} via {released_id}: no sign change in [{lo}, {hi}]"
+        ),
+    };
+    lo = blo;
+    hi = bhi;
+    let f_lo = eval(lo);
+    for _ in 0..100 {
+        let mid = 0.5 * (lo + hi);
+        let f_mid = eval(mid);
+        if (f_mid < 0.0) == (f_lo < 0.0) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+        if (hi - lo).abs() < 1e-13 * base_input.abs().max(1.0) {
+            break;
+        }
+    }
+    let mut inp = base_inputs.clone();
+    set_input(&mut inp, 0.5 * (lo + hi));
+    let report = match solve_plant_sequential(&inp) {
+        Ok(r) => r,
+        Err(reason) => panic!("sequential cross-check final: {reason}"),
+    };
+    parity(vars, eo_values, &report.values)
+}
+
+/// One full-plant Layer 3 case: round-trip at the current value, then
+/// a shifted target cross-checked through the sequential solver.
+fn plant_swap(target_id: &str, released_id: &str, shifted_target: f64) {
+    let (vars, base_values) = plant_base();
+    let base_target = val(&vars, &base_values, target_id);
+    let base_released = val(&vars, &base_values, released_id);
+    // Candidate classification.
+    let mut sim = Sim::plant();
+    let request = format!(r#"{{"cmd":"request_pin","var_id":"{target_id}"}}"#);
+    let response = parse(&sim.dispatch(&request));
+    assert!(ok(&response), "request_pin {target_id} refused");
+    let cands = candidates(&response);
+    let entry = match cands.iter().find(|c| c.var_id == released_id) {
+        Some(entry) => entry.clone(),
+        None => panic!(
+            "{released_id} not a candidate for {target_id}: {:?}",
+            cands.iter().map(|c| c.var_id.as_str()).collect::<Vec<_>>()
+        ),
+    };
+    assert_ne!(
+        entry.bucket, "singular",
+        "{released_id} singular for {target_id}"
+    );
+    // Round trip at the current value.
+    let commit = format!(
+        r#"{{"cmd":"commit_swap","pin_var_id":"{target_id}","unpin_var_id":"{released_id}","value":{base_target:e}}}"#
+    );
+    let response = parse(&sim.dispatch(&commit));
+    assert!(ok(&response), "round-trip commit {target_id} refused");
+    assert_eq!(
+        response.get("converged"),
+        Some(&Value::Bool(true)),
+        "round-trip {target_id} <- {released_id} failed: {:?}",
+        response.get("error")
+    );
+    let recovered = val(&vars, &state_values(&response), released_id);
+    let rel = (recovered - base_released).abs() / base_released.abs().max(1.0);
+    println!(
+        "plant L3 round-trip pin {target_id} release {released_id} (E={:.3e} {}): recovered rel err {rel:.3e}",
+        entry.elasticity, entry.bucket
+    );
+    assert!(rel < 1e-8, "round-trip recovery {rel:.3e}");
+    // Shifted target from a fresh base state.
+    let mut sim = Sim::plant();
+    let commit = format!(
+        r#"{{"cmd":"commit_swap","pin_var_id":"{target_id}","unpin_var_id":"{released_id}","value":{shifted_target:e}}}"#
+    );
+    let response = parse(&sim.dispatch(&commit));
+    assert!(ok(&response), "shifted commit {target_id} refused");
+    assert_eq!(
+        response.get("converged"),
+        Some(&Value::Bool(true)),
+        "shifted {target_id} <- {released_id} failed: {:?}",
+        response.get("error")
+    );
+    let eo_values = state_values(&response);
+    let pinned_value = val(&vars, &eo_values, target_id);
+    assert!(
+        (pinned_value - shifted_target).abs()
+            <= 1e-9 * shifted_target.abs().max(1.0),
+        "{target_id}={pinned_value} != {shifted_target}"
+    );
+    let (worst, worst_id) =
+        sequential_cross_check(&vars, &eo_values, target_id, released_id);
+    println!(
+        "plant L3 shifted pin {target_id} {base_target:.6e} -> {shifted_target:.6e} release {released_id}: EO-vs-sequential parity {worst:.3e} at {worst_id}, released {base_released:.6e} -> {:.6e}",
+        val(&vars, &eo_values, released_id)
+    );
+    assert!(worst < 1e-8, "shifted parity {worst:.3e} at {worst_id}");
+}
+
+#[test]
+fn plant_layer3_pin_and_swap_suite() {
+    let (vars, base_values) = plant_base();
+    let base = |id: &str| val(&vars, &base_values, id);
+    // Refining: purity (impurity +50 %; a relative purity shift of
+    // 2-5 % is infeasible above 0.9985) releasing reflux, and the
+    // cross-section product-flow swap releasing the natural-gas feed.
+    plant_swap(
+        "s43.z.CH3OH",
+        "reflux_ratio",
+        1.0 - 1.5 * (1.0 - base("s43.z.CH3OH")),
+    );
+    plant_swap("s39.z.H2O", "reflux_ratio", base("s39.z.H2O") * 1.05);
+    plant_swap("s43.F", "s01.F", base("s43.F") * 1.03);
+    // Synthesis loop and purge.
+    plant_swap("s24.F", "phi", base("s24.F") * 1.03);
+    plant_swap("s26.F", "phi", base("s26.F") * 1.04);
+    plant_swap("s18.z.CO2", "phi", base("s18.z.CO2") * 1.03);
+    plant_swap("s20.z.CH3OH", "s20.T", base("s20.z.CH3OH") * 0.97);
+    plant_swap("s23.P", "s20.P", base("s23.P") * 1.03);
+    // Reformer and syngas preparation.
+    plant_swap("s06.z.CH4", "sc_ratio", base("s06.z.CH4") * 0.97);
+    plant_swap("s05.z.H2O", "sc_ratio", base("s05.z.H2O") * 1.03);
+    plant_swap("s09.z.H2", "s07.F", base("s09.z.H2") * 1.02);
+    plant_swap("s15.z.H2", "s14.F", base("s15.z.H2") * 1.02);
+    // Refining feed releasing the natural-gas feed (cross-section).
+    plant_swap("s35.F", "s01.F", base("s35.F") * 1.03);
+}
+
+#[test]
+fn plant_continuation_large_edit_and_infeasible() {
+    let (vars, base_values) = plant_base();
+    let mut sim = Sim::plant();
+    // Large feasible edit: purge fraction more than doubled.
+    let state = parse(
+        &sim.dispatch(r#"{"cmd":"set_pinned_value","var_id":"phi","value":0.09}"#),
+    );
+    assert!(ok(&state));
+    assert_eq!(
+        state.get("converged"),
+        Some(&Value::Bool(true)),
+        "large phi edit failed: {:?}",
+        state.get("error")
+    );
+    println!(
+        "continuation phi 0.036 -> 0.09: iterations={} s24.F={:.1}",
+        state.get("iterations").and_then(Value::as_f64).unwrap_or(-1.0),
+        val(&vars, &state_values(&state), "s24.F")
+    );
+    // Reset, then an infeasible edit preserves the converged state.
+    let state = parse(&sim.dispatch(r#"{"cmd":"reset_base"}"#));
+    assert_eq!(state.get("converged"), Some(&Value::Bool(true)));
+    let state = parse(
+        &sim.dispatch(r#"{"cmd":"set_pinned_value","var_id":"phi","value":5}"#),
+    );
+    assert!(ok(&state));
+    if state.get("converged") == Some(&Value::Bool(false)) {
+        assert!(state.get("error").and_then(Value::as_str).is_some());
+        let (worst, worst_id) = parity(&vars, &state_values(&state), &base_values);
+        assert!(worst < 1e-12, "infeasible edit moved state {worst:.3e} at {worst_id}");
+        println!(
+            "infeasible phi=5 preserved state: {:?}",
+            state.get("error").and_then(Value::as_str)
+        );
+    } else {
+        println!("phi=5 converged mathematically (structured either way)");
+    }
+    let state = parse(&sim.dispatch(r#"{"cmd":"reset_base"}"#));
+    assert_eq!(state.get("converged"), Some(&Value::Bool(true)));
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Methanol synthesis — equation-oriented simulator (Phase 1)</title>
+<title>Methanol synthesis — equation-oriented simulator (Phase 2, full plant)</title>
 <style>
   :root{
     --blue:#1456c8; --blue-dark:#0d3f96; --blue-bg:#e8f0fd;
@@ -16,7 +16,7 @@
   body{font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
        background:var(--page);color:var(--ink);font-size:15px;line-height:1.45}
   button{font:inherit;cursor:pointer}
-  button:disabled{cursor:default;opacity:.45}
+  button:disabled{cursor:default;opacity:.55}
   :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 
   /* ---------- status bar ---------- */
@@ -30,13 +30,14 @@
   .dof-pill.solved{color:var(--ok);border-color:#9fc7ab;background:#eaf5ec}
   .dof-pill.release{color:var(--candidate);border-color:#e3b57e;background:var(--candidate-bg)}
   .dof-pill.failed{color:var(--bad);border-color:#e0a3a3;background:#fbecec}
-  .solve-info{color:var(--muted);font-size:13px;white-space:nowrap}
+  .solve-info{color:var(--muted);font-size:13px}
+  .status-row>div:first-child{flex:1 1 400px;min-width:270px}
+  .status-row .btn{white-space:nowrap}
   .spacer{flex:1 1 auto}
   .btn{background:var(--panel);border:1px solid var(--line);border-radius:6px;
        padding:5px 12px;color:var(--ink)}
   .btn:hover:not(:disabled){border-color:var(--blue);color:var(--blue-dark)}
   .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
-  .btn.primary:hover:not(:disabled){background:var(--blue-dark);color:#fff}
   .definitions{margin-top:7px;font-size:12.5px;color:var(--muted);
                border-top:1px solid #e3e8ef;padding-top:6px}
   .definitions b{color:var(--ink);font-weight:600}
@@ -45,7 +46,7 @@
   .pin-icon{display:inline-block;vertical-align:-2px}
 
   .popover-wrap{position:relative}
-  .popover{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(92vw,400px);
+  .popover{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(92vw,420px);
            max-height:70vh;overflow:auto;background:var(--panel);
            border:1px solid var(--line);border-radius:var(--radius);
            box-shadow:0 8px 28px rgba(20,30,50,.18);padding:10px 12px}
@@ -55,19 +56,37 @@
            padding:6px 2px;color:var(--blue)}
   .popover .pin-item:hover{background:var(--blue-bg)}
   .popover .pin-item .val{color:var(--ink);white-space:nowrap}
-  .popover .pin-item.candidate{background:var(--candidate-bg);
+  .popover .pin-item.cand-active{background:var(--candidate-bg);
            box-shadow:inset 3px 0 0 var(--candidate)}
+  .popover .pin-item.cand-weak{color:var(--muted)}
+  .popover .pin-item.cand-singular{color:var(--muted);text-decoration:line-through}
 
-  /* ---------- banners / messages ---------- */
+  /* ---------- swap banner (adjoint buckets) ---------- */
   .swap-banner{display:none;margin:12px 16px 0;padding:10px 14px;border-radius:var(--radius);
            background:var(--candidate-bg);border:1px solid #e3b57e}
   .swap-banner.active{display:block}
-  .swap-banner .swap-title{font-weight:650;margin-bottom:6px}
-  .candidate-list{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+  .swap-banner .swap-title{font-weight:650;margin-bottom:4px}
+  .swap-banner .swap-note{font-size:13.5px;margin-bottom:8px}
+  .candidate-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));
+           gap:8px;margin:6px 0}
   .candidate-btn{background:var(--panel);border:1.5px solid var(--candidate);
-           border-radius:6px;padding:5px 10px;color:var(--ink);text-align:left}
-  .candidate-btn:hover{background:#fff7ec}
-  .candidate-btn .val{color:var(--blue);font-weight:600}
+           border-radius:6px;padding:6px 10px;color:var(--ink);text-align:left;width:100%}
+  .candidate-btn:hover:not(:disabled){background:#fff7ec}
+  .candidate-btn .cand-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .candidate-btn .val{color:var(--blue);font-weight:600;white-space:nowrap}
+  .candidate-btn .sens{display:flex;align-items:center;gap:8px;margin-top:4px;
+           font-size:12.5px;color:var(--muted)}
+  .sens-bar{flex:1 1 auto;height:6px;background:#f0e2cf;border-radius:3px;overflow:hidden}
+  .sens-bar>span{display:block;height:100%;background:var(--candidate);border-radius:3px}
+  .bucket-head{display:flex;align-items:center;gap:10px;margin:10px 0 4px;
+           font-weight:650;font-size:14px}
+  .bucket-toggle{background:none;border:1px solid #d8b98c;border-radius:6px;
+           padding:3px 10px;color:var(--ink);font-size:13px}
+  .candidate-btn.weak{border-color:#c4cdd8;color:var(--muted)}
+  .candidate-btn.weak .val{color:var(--muted)}
+  .candidate-btn.singular{border-color:#c4cdd8;background:#f4f6f9;color:var(--muted)}
+  .candidate-btn.singular .val{color:var(--muted)}
+  .cand-reason{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
   .message{display:none;margin:12px 16px 0;padding:9px 14px;border-radius:var(--radius);
            border:1px solid var(--line);background:var(--panel)}
   .message.active{display:block}
@@ -79,27 +98,43 @@
   .pfd-panel{flex:7 1 0;min-width:0;background:var(--panel);
              border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
   .inspector{flex:3 1 0;min-width:300px;background:var(--panel);
-             border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+             border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;
+             max-height:calc(100vh - 40px);overflow:auto;position:sticky;top:12px}
   .pfd-panel h2,.inspector h2{font-size:15px;margin:2px 0 8px}
+  .pfd-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+  .pfd-toolbar .pill{background:#f4f6f9;border:1px solid var(--line);border-radius:999px;
+           padding:4px 12px;font-size:13.5px;color:var(--ink)}
+  .pfd-toolbar .pill:hover{border-color:var(--blue);color:var(--blue-dark)}
+  .pfd-toolbar .zoom-btn{width:32px;padding:4px 0;text-align:center}
   .pfd-hint{color:var(--muted);font-size:13px;margin:0 0 6px}
-  svg.pfd{width:100%;height:auto;display:block}
-  svg.pfd .stream-hit{stroke:transparent;stroke-width:20;fill:none;cursor:pointer}
+  #pfd{height:min(74vh,860px);border:1px solid #e3e8ef;border-radius:6px;
+       overflow:hidden;background:#fbfcfe;touch-action:none;cursor:grab}
+  #pfd.dragging{cursor:grabbing}
+  svg.pfd{width:100%;height:100%;display:block}
+  svg.pfd .section-band{fill:#f2f5f9;stroke:#d5dde8;stroke-width:1.5}
+  svg.pfd .section-label{font-size:19px;font-weight:700;fill:#8494a9;pointer-events:none}
+  svg.pfd .stream-hit{stroke:transparent;stroke-width:22;fill:none;cursor:pointer}
   svg.pfd .stream-line{stroke:#3a424e;stroke-width:2.6;fill:none;pointer-events:none}
   svg.pfd .unit-box{fill:#f4f7fb;stroke:#3a424e;stroke-width:1.8;cursor:pointer}
+  svg.pfd .glyph-box{fill:#eef2f7;stroke:#6b7889;stroke-width:1.4;cursor:pointer}
+  svg.pfd .tray-line{stroke:#b9c4d3;stroke-width:1.2;pointer-events:none}
   svg.pfd .unit-label{font-size:16px;font-weight:650;fill:var(--ink);
                       text-anchor:middle;pointer-events:none}
-  svg.pfd .unit-sub{font-size:12px;fill:var(--muted);text-anchor:middle;pointer-events:none}
-  svg.pfd .stream-name{font-size:13px;font-weight:600;fill:var(--ink);pointer-events:none}
+  svg.pfd .unit-sub{font-size:11.5px;fill:var(--muted);text-anchor:middle;pointer-events:none}
   svg.pfd .badge-box{fill:#ffffff;stroke:#9aa7b8;stroke-width:1.2;cursor:pointer}
   svg.pfd .badge-title{font-size:12.5px;font-weight:650;fill:var(--ink);pointer-events:none}
   svg.pfd .badge-line{font-size:12px;fill:var(--ink);pointer-events:none}
   svg.pfd .badge-line.pinned{fill:var(--blue);font-weight:650}
-  svg.pfd g.selected .unit-box{stroke:var(--blue);stroke-width:3}
+  svg.pfd g.selected .unit-box,svg.pfd g.selected .glyph-box{stroke:var(--blue);stroke-width:3}
   svg.pfd g.selected .badge-box{stroke:var(--blue);stroke-width:2.6}
   svg.pfd g.selected .stream-line{stroke:var(--blue);stroke-width:3.6}
-  svg.pfd g.candidate-owner .unit-box,
-  svg.pfd g.candidate-owner .badge-box{stroke:var(--candidate);stroke-width:3.2}
-  svg.pfd g.dimmed{opacity:.22}
+  svg.pfd g.candidate-owner .unit-box,svg.pfd g.candidate-owner .glyph-box,
+  svg.pfd g.candidate-owner .badge-box{stroke:var(--candidate);stroke-width:3.4}
+  svg.pfd g.candidate-owner .stream-line{stroke:var(--candidate);stroke-width:3.4}
+  svg.pfd g.target-owner .unit-box,svg.pfd g.target-owner .glyph-box,
+  svg.pfd g.target-owner .badge-box{stroke:var(--blue);stroke-width:3;
+           stroke-dasharray:7 4}
+  svg.pfd g.dimmed{opacity:.25}
 
   /* ---------- inspector ---------- */
   .inspector .owner-kind{color:var(--muted);font-size:13px;margin:-4px 0 10px}
@@ -108,12 +143,13 @@
   .basis-toggle button{flex:1;background:var(--panel);border:none;padding:6px 8px;
                 font-size:13px;color:var(--muted)}
   .basis-toggle button.active{background:var(--blue);color:#fff;font-weight:650}
-  .inspector h3{font-size:13.5px;margin:14px 0 4px;text-transform:none;
+  .inspector h3{font-size:13.5px;margin:14px 0 4px;
                 border-bottom:1px solid #e3e8ef;padding-bottom:3px}
   .var-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px}
   .var-row:nth-child(even){background:#f7f9fc}
   .var-row.candidate-row{background:var(--candidate-bg);
                 box-shadow:inset 0 0 0 1.5px var(--candidate)}
+  .var-row.weak-row{box-shadow:inset 0 0 0 1px #c4cdd8}
   .var-row .var-label{flex:1 1 auto;min-width:0}
   .var-row .var-label .sub{display:block;color:var(--muted);font-size:12px}
   .var-row .var-value{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -127,6 +163,10 @@
   .pin-btn:hover:not(:disabled){border-color:var(--blue);color:var(--blue-dark)}
   .release-btn{background:var(--candidate);border:1px solid var(--candidate);
            color:#fff;border-radius:5px;padding:3px 9px;font-size:13px;white-space:nowrap}
+  .release-btn.weak{background:var(--panel);border-color:#c4cdd8;color:var(--muted)}
+  .blocked-btn{background:#f4f6f9;border:1px solid #c4cdd8;color:var(--muted);
+           border-radius:5px;padding:3px 9px;font-size:13px;white-space:nowrap}
+  .row-reason{font-size:12.5px;color:var(--muted);padding:0 6px 6px}
   .pinned-tag{color:var(--blue);font-size:12.5px;font-weight:650;white-space:nowrap}
   .remainder-row{margin-top:6px;padding:7px 8px;border:1px dashed var(--line);
                  border-radius:6px;background:#fbfcfe;font-size:13.5px}
@@ -141,16 +181,16 @@
   /* ---------- stream table drawer ---------- */
   .drawer{margin:0 16px 16px;background:var(--panel);border:1px solid var(--line);
           border-radius:var(--radius)}
-  .drawer-head{display:flex;align-items:center;gap:12px;padding:9px 14px}
+  .drawer-head{display:flex;align-items:center;gap:12px;padding:9px 14px;flex-wrap:wrap}
   .drawer-head h2{font-size:15px;margin:0}
   .drawer-body{display:none;padding:0 14px 14px}
   .drawer.open .drawer-body{display:block}
-  .table-scroll{overflow-x:auto}
+  .table-scroll{overflow-x:auto;max-height:70vh;overflow-y:auto}
   table.stream-table{border-collapse:collapse;font-size:13px;
                      font-variant-numeric:tabular-nums;white-space:nowrap}
   table.stream-table th,table.stream-table td{border:1px solid #dde4ee;
                      padding:4px 8px;text-align:right}
-  table.stream-table th{background:#f4f7fb;font-weight:650}
+  table.stream-table th{background:#f4f7fb;font-weight:650;position:sticky;top:0}
   table.stream-table td.stream-name-cell,table.stream-table th:first-child{
                      text-align:left;font-weight:600}
   table.stream-table td.pinned{color:var(--blue);font-weight:650;background:var(--blue-bg)}
@@ -162,14 +202,15 @@
   @media (max-width:900px){
     main{flex-direction:column;padding:10px}
     .pfd-panel,.inspector{flex:none;width:100%;min-width:0}
+    .inspector{position:static;max-height:none}
+    #pfd{height:48vh}
     .swap-banner,.message{margin-left:10px;margin-right:10px}
     .drawer{margin:0 10px 12px}
     header{padding:10px}
     h1{font-size:16px}
     .solve-info{white-space:normal}
     .var-row input{width:104px}
-    #pfd{overflow-x:auto}
-    svg.pfd{min-width:680px}
+    .candidate-grid{grid-template-columns:1fr}
   }
 </style>
 </head>
@@ -178,7 +219,8 @@
   <div class="status-row">
     <div>
       <h1>Methanol synthesis — equation-oriented simulator</h1>
-      <div class="subtitle">Phase 1: mixer, converter, flash separator, purge/recycle splitter (one recycle loop)</div>
+      <div class="subtitle">Phase 2: full 46-stream plant — reformer and syngas preparation (A),
+        synthesis loop (B), refining distillation (C)</div>
     </div>
     <span id="dof-pill" class="dof-pill" role="status">DOF: …</span>
     <span id="solve-info" class="solve-info"></span>
@@ -196,9 +238,12 @@
     <b>n<sub>i</sub></b>: component molar flow of species i (kmol/h), n<sub>i</sub> = F·z<sub>i</sub> ·
     <b>T</b>: temperature (K; °C shown alongside) ·
     <b>P</b>: pressure (kPa) ·
-    <b>φ</b>: purge fraction, fraction of flash vapour leaving as purge (dimensionless) ·
-    <b>ξ<sub>1</sub>, ξ<sub>2</sub></b>: converter reaction extents (kmol/h) ·
-    <b>s<sub>i</sub></b>: flash vapour split fraction of species i (dimensionless) ·
+    <b>φ</b>: purge fraction, fraction of separator vapour leaving as purge (dimensionless) ·
+    <b>R</b>: reflux ratio of refining column T-402 (dimensionless) ·
+    <b>ξ<sub>j</sub></b>: converter reaction extent of reaction j (kmol/h) ·
+    <b>s<sub>i</sub></b>: vapour split fraction of species i (dimensionless) ·
+    <b>E<sub>k</sub></b>: scaled elasticity of candidate k, the fractional change in the
+    pin target per fractional change in candidate k (dimensionless) ·
     <b>DOF</b>: degrees of freedom.<br>
     <span class="legend-pin">Blue with pin marker</span> = pinned input (editable);
     <span class="legend-calc">dark grey</span> = calculated (read-only until pinned).
@@ -211,9 +256,19 @@
 
 <main>
   <section class="pfd-panel" aria-label="Process flow diagram">
-    <h2>Process flow diagram</h2>
-    <p class="pfd-hint">Select a stream arrow, stream badge, or unit to inspect it.
-       Badges show F (kmol/h), T (°C), and a key mole fraction z<sub>i</sub> (dimensionless).</p>
+    <h2>Process flow diagram — full plant (streams 1–46)</h2>
+    <div class="pfd-toolbar" role="group" aria-label="Diagram view">
+      <button class="pill" data-view="reformer">Reformer</button>
+      <button class="pill" data-view="synthesis">Synthesis Loop</button>
+      <button class="pill" data-view="refining">Refining</button>
+      <button class="pill" data-view="fit">Fit to view</button>
+      <span class="spacer"></span>
+      <button class="btn zoom-btn" data-zoom="in" aria-label="Zoom in">+</button>
+      <button class="btn zoom-btn" data-zoom="out" aria-label="Zoom out">−</button>
+    </div>
+    <p class="pfd-hint">Drag to pan, scroll or pinch to zoom. Select a stream badge,
+       stream line, or unit to inspect it. Badges show F (kmol/h), T (°C), and a key
+       mole fraction z<sub>i</sub> (dimensionless).</p>
     <div id="pfd"></div>
   </section>
   <section class="inspector" aria-label="Context inspector">
@@ -233,8 +288,10 @@
 
 <footer>
   Species order: H<sub>2</sub>, CO, CO<sub>2</sub>, CH<sub>4</sub>, N<sub>2</sub>, O<sub>2</sub>,
-  H<sub>2</sub>O, CH<sub>3</sub>OH. All model equations are solved simultaneously
-  (equation-oriented); the base case pins 13 inputs, so DOF = 0.
+  H<sub>2</sub>O, CH<sub>3</sub>OH. Stream numbers follow the plant stream numbering
+  (1–46); sections A, B, and C are reformer/syngas preparation, the synthesis loop,
+  and refining distillation. All model equations are solved simultaneously
+  (equation-oriented) at DOF = 0.
 </footer>
 
 <script id="eo-adapter">
@@ -242,142 +299,15 @@
 // __EO_WASM_B64__
 // Adapter contract: adapter.call(requestObject) -> Promise<responseObject>,
 // with request/response following the JSON contract in eo_sim/DESIGN.md.
-// This block is a mock for parallel development; the coordinator replaces
-// the whole block with the WASM binding. The page uses only adapter.call.
+// eo_sim/tools/build_page.py replaces this whole block with the compiled
+// WASM kernel binding when building the standalone web/index.html.
+// The page uses only adapter.call.
 const adapter = (() => {
   "use strict";
-  const SPECIES = ["H2", "CO", "CO2", "CH4", "N2", "O2", "H2O", "CH3OH"];
-  const STREAM_LABELS = {
-    fresh: "Fresh feed", recycle: "Recycle", mixed: "Mixed feed (converter feed)",
-    converted: "Converted gas (converter outlet)", vapour: "Flash vapour",
-    crude: "Crude product", purge: "Purge"
-  };
-  // Base-case component molar flows n_i (kmol/h), T (K), P (kPa).
-  const BASE_STREAMS = {
-    fresh:     { T: 318.15, P: 7150, n: { H2: 5767.643, CO: 1855.976, CO2: 666.360, CH4: 57.684, N2: 35.137, O2: 0, H2O: 17.923, CH3OH: 0 } },
-    recycle:   { T: 313.15, P: 7000, n: { H2: 57528.084, CO: 653.580, CO2: 12065.924, CH4: 1444.107, N2: 940.900, O2: 0, H2O: 0.008, CH3OH: 26.648 } },
-    converted: { T: 528.15, P: 7150, n: { H2: 59676.436, CO: 679.687, CO2: 12745.946, CH4: 1501.791, N2: 976.037, O2: 0, H2O: 4.276, CH3OH: 1842.882 } },
-    vapour:    { T: 313.15, P: 7000, n: { H2: 59676.436, CO: 677.988, CO2: 12516.519, CH4: 1498.036, N2: 976.037, O2: 0, H2O: 0.009, CH3OH: 27.643 } },
-    crude:     { T: 313.15, P: 7000, n: { H2: 0, CO: 1.699, CO2: 229.427, CH4: 3.754, N2: 0, O2: 0, H2O: 4.268, CH3OH: 1815.238 } },
-    purge:     { T: 313.15, P: 7000, n: { H2: 2148.352, CO: 24.408, CO2: 450.595, CH4: 53.929, N2: 35.137, O2: 0, H2O: 0.0003, CH3OH: 0.995 } }
-  };
-  BASE_STREAMS.mixed = { T: 314, P: 7150, n: {} };
-  for (const sp of SPECIES) {
-    BASE_STREAMS.mixed.n[sp] = BASE_STREAMS.fresh.n[sp] + BASE_STREAMS.recycle.n[sp];
-  }
-  const STREAM_ORDER = ["fresh", "recycle", "mixed", "converted", "vapour", "crude", "purge"];
-  const BASE_PINS = ["fresh.F", "fresh.z.H2", "fresh.z.CO", "fresh.z.CO2", "fresh.z.CH4",
-    "fresh.z.N2", "fresh.z.O2", "fresh.z.H2O", "fresh.T", "fresh.P",
-    "converted.T", "vapour.T", "phi"];
-
-  // Registry: id -> {id,label,unit,owner,value,pinned}
-  function buildRegistry() {
-    const vars = new Map();
-    const add = (id, label, unit, owner, value) =>
-      vars.set(id, { id, label, unit, owner, value, pinned: BASE_PINS.includes(id) });
-    for (const sid of STREAM_ORDER) {
-      const s = BASE_STREAMS[sid];
-      const F = SPECIES.reduce((acc, sp) => acc + s.n[sp], 0);
-      add(sid + ".F", STREAM_LABELS[sid] + " F", "kmol/h", sid, F);
-      for (const sp of SPECIES) {
-        add(sid + ".z." + sp, STREAM_LABELS[sid] + " z(" + sp + ")", "dimensionless", sid,
-            F > 0 ? s.n[sp] / F : 0);
-      }
-      add(sid + ".T", STREAM_LABELS[sid] + " T", "K", sid, s.T);
-      add(sid + ".P", STREAM_LABELS[sid] + " P", "kPa", sid, s.P);
-    }
-    add("xi_1", "Converter extent xi_1", "kmol/h", "converter", 1983);
-    add("xi_2", "Converter extent xi_2", "kmol/h", "converter", -14.8);
-    for (const sp of SPECIES) {
-      const conv = BASE_STREAMS.converted.n[sp];
-      const vap = BASE_STREAMS.vapour.n[sp];
-      add("s." + sp, "Flash vapour split s(" + sp + ")", "dimensionless", "flash",
-          conv > 0 ? vap / conv : 1);
-    }
-    add("phi", "Purge fraction phi", "dimensionless", "splitter", 0.036);
-    return vars;
-  }
-
-  let registry = buildRegistry();
-  const baseSnapshot = () => buildRegistry();
-
-  function state() {
-    const variables = [...registry.values()].map(v => ({ ...v }));
-    const streams = STREAM_ORDER.map(sid => {
-      const F = registry.get(sid + ".F").value;
-      const z = {}, n = {};
-      for (const sp of SPECIES) {
-        z[sp] = registry.get(sid + ".z." + sp).value;
-        n[sp] = F * z[sp];
-      }
-      return { id: sid, label: STREAM_LABELS[sid], F, z, n,
-               T: registry.get(sid + ".T").value, P: registry.get(sid + ".P").value };
-    });
-    const pins = variables.filter(v => v.pinned).map(v => v.id);
-    return { ok: true, dof: 13 - pins.length, converged: true, iterations: 1,
-             max_residual: 0, solve_ms: 0.1, blt_blocks: [75],
-             variables, streams, pins };
-  }
-  const err = error => ({ ok: false, error });
-  const clone = obj => JSON.parse(JSON.stringify(obj));
-
-  async function call(req) {
-    if (!req || typeof req.cmd !== "string") return err("request missing cmd");
-    switch (req.cmd) {
-      case "get_state":
-        return clone(state());
-      case "set_pinned_value": {
-        const v = registry.get(req.var_id);
-        if (!v) return err("unknown variable " + req.var_id);
-        if (!v.pinned) return err("variable " + req.var_id + " is not pinned");
-        if (!Number.isFinite(req.value)) return err("value must be a finite number");
-        v.value = req.value;
-        return clone(state());
-      }
-      case "request_pin": {
-        const v = registry.get(req.var_id);
-        if (!v) return err("unknown variable " + req.var_id);
-        if (v.pinned) return { ok: true, dof: 0, candidates: [] };
-        const candidates = [...registry.values()]
-          .filter(x => x.pinned && x.id !== req.var_id)
-          .map(x => ({ id: x.id, label: x.label, value: x.value }));
-        return { ok: true, dof: -1, candidates };
-      }
-      case "commit_swap": {
-        const pinVar = registry.get(req.pin_var_id);
-        const unpinVar = registry.get(req.unpin_var_id);
-        if (!pinVar) return err("unknown variable " + req.pin_var_id);
-        if (!unpinVar) return err("unknown variable " + req.unpin_var_id);
-        if (pinVar.pinned) return err("variable " + req.pin_var_id + " is already pinned");
-        if (!unpinVar.pinned) return err("variable " + req.unpin_var_id + " is not pinned");
-        if (req.value !== undefined && !Number.isFinite(req.value)) {
-          return err("value must be a finite number");
-        }
-        unpinVar.pinned = false;
-        pinVar.pinned = true;
-        if (req.value !== undefined) pinVar.value = req.value;
-        return clone(state());
-      }
-      case "reset_base":
-        registry = baseSnapshot();
-        return clone(state());
-      case "restore_pins": {
-        if (!Array.isArray(req.pins)) return err("restore_pins requires a pins array");
-        for (const p of req.pins) {
-          if (!registry.has(p.var_id)) return err("unknown variable " + p.var_id);
-          if (!Number.isFinite(p.value)) return err("value must be a finite number");
-        }
-        for (const v of registry.values()) v.pinned = false;
-        for (const p of req.pins) {
-          const v = registry.get(p.var_id);
-          v.pinned = true;
-          v.value = p.value;
-        }
-        return clone(state());
-      }
-      default:
-        return err("unknown cmd " + req.cmd);
-    }
+  async function call() {
+    return { ok: false,
+             error: "solver kernel not embedded in this template; " +
+                    "build web/index.html with eo_sim/tools/build_page.py" };
   }
   return { call };
 })();
@@ -388,37 +318,188 @@ const adapter = (() => {
 "use strict";
 /* Page logic. Talks to the solver only through adapter.call (DESIGN.md
    JSON contract): get_state, set_pinned_value, request_pin, commit_swap,
-   reset_base, restore_pins. */
+   reset_base, restore_pins. request_pin candidates carry var_id, label,
+   value, elasticity (E_k, dimensionless), bucket (active/weak/singular),
+   and reason, ordered active (descending E_k), weak, singular. */
 const SPECIES = ["H2", "CO", "CO2", "CH4", "N2", "O2", "H2O", "CH3OH"];
 const SPECIES_DISPLAY = { H2: "H₂", CO: "CO", CO2: "CO₂", CH4: "CH₄",
                           N2: "N₂", O2: "O₂", H2O: "H₂O", CH3OH: "CH₃OH" };
 const SPECIES_NAME = { H2: "hydrogen", CO: "carbon monoxide", CO2: "carbon dioxide",
                        CH4: "methane", N2: "nitrogen", O2: "oxygen",
                        H2O: "water", CH3OH: "methanol" };
-const STREAM_ORDER = ["fresh", "recycle", "mixed", "converted", "vapour", "crude", "purge"];
-const STREAM_LABELS = { fresh: "Fresh feed", recycle: "Recycle",
-  mixed: "Mixed feed", converted: "Converted gas", vapour: "Flash vapour",
-  crude: "Crude product", purge: "Purge" };
-const UNIT_LABELS = { mixer: "Mixer", converter: "Converter",
-                      flash: "Flash separator", splitter: "Purge/recycle splitter" };
 const PIN_SVG = '<svg class="pin-icon" width="11" height="11" viewBox="0 0 12 12" ' +
   'aria-hidden="true"><path d="M7.5 1 L11 4.5 L8.6 5.4 L7.6 8.4 L6.4 7.2 L3.2 10.4 ' +
   'L1.6 8.8 L4.8 5.6 L3.6 4.4 L6.6 3.4 Z" fill="currentColor"/></svg>';
+const CANVAS = { w: 2480, h: 1575 };
+const SECTION_RECTS = {
+  fit:       { x: 0, y: 0,   w: CANVAS.w, h: CANVAS.h },
+  /* Quick-jump rects centre on each section's main equipment at a
+     readable zoom; the rest of the section is a pan away. */
+  reformer:  { x: 480, y: 20,  w: 1420, h: 425 },
+  synthesis: { x: 330, y: 445, w: 1550, h: 470 },
+  refining:  { x: 430, y: 915, w: 1600, h: 645 }
+};
+
+/* PFD geometry. Stream path d, badge top-left b (badge is 138 x 68),
+   key species k for the badge mole fraction, short badge title.
+   Flow is serpentine: section A left to right, section B right to left
+   (recycle returns along the bottom of B), section C left to right. */
+const STREAM_GEO = {
+  s01: { d: "M40,250 L300,250", b: [45, 150], k: "CH4", short: "Natural gas" },
+  s02: { d: "M450,250 L610,250", b: [455, 150], k: "CH4", short: "Compressed NG" },
+  s03: { d: "M760,250 L880,250", b: [720, 140], k: "CH4", short: "Preheated NG" },
+  s04: { d: "M880,55 L880,250", b: [735, 60], k: "H2O", short: "Reformer steam" },
+  s05: { d: "M880,250 L920,250", b: [780, 290], k: "CH4", short: "Mixed feed" },
+  s06: { d: "M1080,250 L1240,250", b: [1090, 290], k: "H2", short: "Reformer effluent" },
+  s07: { d: "M1215,103 L1215,140", b: [1150, 35], k: "O2", short: "Oxygen feed" },
+  s08: { d: "M1215,192 L1215,250", b: [1272, 128], k: "O2", short: "Compressed O₂" },
+  s09: { d: "M1390,250 L1550,250", b: [1415, 145], k: "H2", short: "ATR effluent" },
+  s10: { d: "M1700,250 L1790,250", b: [1695, 140], k: "H2", short: "WHB syngas" },
+  s11: { d: "M1790,250 L1860,250", b: [1705, 290], k: "H2", short: "Wet syngas" },
+  s12: { d: "M2010,250 L2170,250", b: [2025, 140], k: "H2", short: "Separated syngas" },
+  s13: { d: "M1935,305 L1935,405", b: [1865, 335], k: "H2O", short: "Condensate" },
+  s14: { d: "M2240,80 L2240,212", b: [2255, 70], k: "CO2", short: "CO₂ make-up" },
+  s15: { d: "M2310,250 L2400,250 L2400,620 L2280,620", b: [2248, 340], k: "H2", short: "Fresh syngas" },
+  s16: { d: "M2130,620 L2045,620", b: [2000, 505], k: "H2", short: "Compr. fresh" },
+  s17: { d: "M1975,620 L1960,620", b: [1855, 505], k: "H2", short: "Cooled make-up" },
+  s18: { d: "M1820,620 L1680,620", b: [1685, 510], k: "H2", short: "Mixed loop gas" },
+  s19: { d: "M1540,620 L1400,620", b: [1405, 510], k: "H2", short: "Converter feed" },
+  s20: { d: "M1240,620 L1100,620", b: [1105, 510], k: "CH3OH", short: "R-403 effluent" },
+  s21: { d: "M960,620 L915,620", b: [825, 510], k: "CH3OH", short: "Partly cooled" },
+  s22: { d: "M845,620 L800,620", b: [640, 462], k: "CH3OH", short: "Separator feed" },
+  s23: { d: "M650,580 L520,580", b: [500, 470], k: "H2", short: "V-402 vapour" },
+  s24: { d: "M725,715 L725,760", b: [800, 700], k: "CH3OH", short: "Crude (HP)" },
+  s25: { d: "M725,824 L725,1170 L770,1170", b: [745, 935], k: "CH3OH", short: "Crude let-down" },
+  s26: { d: "M380,560 L60,560", b: [70, 640], k: "H2", short: "Purge gas" },
+  s27: { d: "M450,618 L450,800 L700,800 M750,800 L1890,800 L1890,776", b: [820, 812], k: "H2", short: "Recycle gas" },
+  s28: { d: "M1890,700 L1890,658", b: [1905, 690], k: "H2", short: "Compr. recycle" },
+  s29: { d: "M685,1050 L685,990 L560,990", b: [575, 905], k: "CH3OH", short: "T-401 overhead" },
+  s30: { d: "M420,990 L330,990", b: [340, 1045], k: "CH3OH", short: "Condensed OH" },
+  s31: { d: "M270,1025 L270,1100", b: [85, 1075], k: "CH3OH", short: "T-401 reflux" },
+  s32: { d: "M270,955 L270,900 L90,900", b: [60, 985], k: "CH4", short: "Light ends" },
+  s33: { d: "M685,1370 L685,1395", b: [450, 1385], k: "CH3OH", short: "T-401 bottoms" },
+  s34: { d: "M770,1423 L820,1423 L820,1320 L770,1320", b: [830, 1240], k: "CH3OH", short: "T-401 boilup" },
+  s35: { d: "M820,1423 L1180,1423 L1180,1280 L1330,1280", b: [960, 1335], k: "CH3OH", short: "Topping bottoms" },
+  s36: { d: "M1415,1050 L1415,990 L1540,990", b: [1305, 905], k: "CH3OH", short: "T-402 overhead" },
+  s37: { d: "M1680,990 L1770,990", b: [1655, 1045], k: "CH3OH", short: "Condensed dist." },
+  s38: { d: "M1830,1025 L1830,1100", b: [1860, 1145], k: "CH3OH", short: "T-402 reflux" },
+  s39: { d: "M1890,985 L1980,985", b: [1905, 1035], k: "CH3OH", short: "Refined (warm)" },
+  s40: { d: "M1415,1370 L1415,1395", b: [1145, 1385], k: "CH3OH", short: "T-402 bottoms" },
+  s41: { d: "M1500,1423 L1550,1423 L1550,1320 L1500,1320", b: [1565, 1240], k: "CH3OH", short: "T-402 boilup" },
+  s42: { d: "M1500,1440 L1620,1440", b: [1500, 1465], k: "H2O", short: "Aqueous bottoms" },
+  s43: { d: "M2130,985 L2400,985", b: [2145, 1035], k: "CH3OH", short: "Refined methanol" },
+  s44: { d: "M1690,1440 L1900,1440", b: [1700, 1465], k: "H2O", short: "Aqueous (pumped)" },
+  s45: { d: "M305,1122 L600,1122", b: [360, 1145], k: "CH3OH", short: "Pumped reflux" },
+  s46: { d: "M1800,1122 L1500,1122", b: [1560, 1145], k: "CH3OH", short: "Pumped reflux" }
+};
+/* Unit boxes: x, y, w, h, diagram label lines, sub-label. The inspector
+   title comes from the kernel unit label; these lines only fit the box. */
+const UNIT_GEO = {
+  "ng-compressor":       { x: 300, y: 212, w: 150, h: 76, lines: ["NG compressor"], sub: "natural gas" },
+  "feed-preheater":      { x: 610, y: 212, w: 150, h: 76, lines: ["Feed preheater"], sub: "NG preheat" },
+  "reformer":            { x: 920, y: 212, w: 160, h: 76, lines: ["Primary reformer"], sub: "steam reforming" },
+  "atr":                 { x: 1240, y: 212, w: 150, h: 76, lines: ["ATR"], sub: "autothermal reformer" },
+  "whb-cooler":          { x: 1550, y: 212, w: 150, h: 76, lines: ["WHB / cooler"], sub: "waste-heat boiler" },
+  "syngas-separator":    { x: 1860, y: 195, w: 150, h: 110, lines: ["Syngas", "separator"], sub: "gas / condensate" },
+  "co2-mixer":           { x: 2170, y: 212, w: 140, h: 76, lines: ["CO₂ mixer"], sub: "CO₂ make-up" },
+  "syngas-compressor":   { x: 2130, y: 582, w: 150, h: 76, lines: ["Syngas", "compressor"], sub: "fresh syngas" },
+  "loop-mixer":          { x: 1820, y: 582, w: 140, h: 76, lines: ["Loop mixer"], sub: "make-up + recycle" },
+  "converter":           { x: 1240, y: 560, w: 160, h: 120, lines: ["Converter", "R-403"], sub: "ξ₁, ξ₂ (kmol/h)" },
+  "effluent-cooler":     { x: 960, y: 582, w: 140, h: 76, lines: ["Effluent cooler"], sub: "heat recovery" },
+  "flash":               { x: 650, y: 545, w: 150, h: 170, lines: ["Flash", "separator V-402"], sub: "sᵢ (dimensionless)" },
+  "purge-splitter":      { x: 380, y: 542, w: 140, h: 76, lines: ["Purge splitter"], sub: "φ (dimensionless)" },
+  "recycle-compressor":  { x: 1815, y: 700, w: 150, h: 76, lines: ["Recycle", "compressor"], sub: "recycle gas" },
+  "letdown":             { x: 655, y: 760, w: 140, h: 64, lines: ["Crude let-down"], sub: "pressure let-down" },
+  "t401":                { x: 600, y: 1050, w: 170, h: 320, lines: ["T-401"], sub: "topping column", column: true },
+  "t402":                { x: 1330, y: 1050, w: 170, h: 320, lines: ["T-402"], sub: "R (dimensionless)", column: true },
+  "product-cooler":      { x: 1980, y: 947, w: 150, h: 76, lines: ["Product cooler"], sub: "refined methanol" }
+};
+/* Auxiliary equipment drawn as smaller glyphs; selecting one inspects the
+   owning unit (condensers, drums, pumps, and reboilers belong to their
+   column; the loop-gas preheater and make-up cooler are heat-recovery
+   exchangers of the effluent cooler / syngas compressor trains). */
+const GLYPHS = [
+  { owner: "atr", x: 1160, y: 140, w: 110, h: 52, label: "O₂ compressor" },
+  { owner: "syngas-compressor", x: 1975, y: 595, w: 70, h: 50, label: "Cooler" },
+  { owner: "effluent-cooler", x: 1540, y: 582, w: 140, h: 76, label: "Loop-gas preheater" },
+  { owner: "effluent-cooler", x: 845, y: 595, w: 70, h: 50, label: "Cooler" },
+  { owner: "t401", x: 420, y: 960, w: 140, h: 60, label: "T-401 condenser" },
+  { owner: "t401", x: 210, y: 955, w: 120, h: 70, label: "Reflux drum" },
+  { owner: "t401", x: 235, y: 1100, w: 70, h: 44, label: "Pump" },
+  { owner: "t401", x: 600, y: 1395, w: 170, h: 56, label: "T-401 reboiler" },
+  { owner: "t402", x: 1540, y: 960, w: 140, h: 60, label: "T-402 condenser" },
+  { owner: "t402", x: 1770, y: 955, w: 120, h: 70, label: "Reflux drum" },
+  { owner: "t402", x: 1800, y: 1100, w: 64, h: 44, label: "Pump" },
+  { owner: "t402", x: 1330, y: 1395, w: 170, h: 56, label: "T-402 reboiler" },
+  { owner: "t402", x: 1620, y: 1418, w: 70, h: 44, label: "Pump" }
+];
+/* Streams connected to each unit, for the unit inspector. */
+const UNIT_STREAMS = {
+  "ng-compressor": ["s01", "s02"],
+  "feed-preheater": ["s02", "s03"],
+  "reformer": ["s03", "s04", "s05", "s06"],
+  "atr": ["s06", "s07", "s08", "s09"],
+  "whb-cooler": ["s09", "s10", "s11"],
+  "syngas-separator": ["s11", "s12", "s13"],
+  "co2-mixer": ["s12", "s14", "s15"],
+  "syngas-compressor": ["s15", "s16", "s17"],
+  "loop-mixer": ["s17", "s28", "s18"],
+  "converter": ["s18", "s19", "s20"],
+  "effluent-cooler": ["s18", "s19", "s20", "s21", "s22"],
+  "flash": ["s22", "s23", "s24"],
+  "purge-splitter": ["s23", "s26", "s27"],
+  "recycle-compressor": ["s27", "s28"],
+  "letdown": ["s24", "s25"],
+  "t401": ["s25", "s29", "s30", "s31", "s32", "s33", "s34", "s35", "s45"],
+  "t402": ["s35", "s36", "s37", "s38", "s39", "s40", "s41", "s42", "s44", "s46"],
+  "product-cooler": ["s39", "s43"]
+};
 
 let currentState = null;      // last state payload from the adapter
-let selectedOwner = "crude";  // stream id or unit id shown in the inspector
+let selectedOwner = "s43";    // stream id or unit id shown in the inspector
 let basis = "mole";           // "mole" (z_i + F) or "component" (n_i)
-let swapMode = null;          // {varId, label, candidates:[{id,label,value}]}
+let swapMode = null;          // {varId, label, candidates:[{var_id,label,value,elasticity,bucket,reason}]}
 let history = [];             // stack of pin sets [{var_id, value}, ...]
 let popoverOpen = false;
 let drawerOpen = false;
+let weakOpen = false;         // "Low sensitivity here" expansion state
+let singularOpen = true;      // blocked-candidate list expansion state
+let view = { x: 0, y: 0, w: CANVAS.w, h: CANVAS.h };  // SVG viewBox, survives re-renders
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const varById = id => currentState.variables.find(v => v.id === id);
 const streamById = id => currentState.streams.find(s => s.id === id);
-const ownerLabel = id => STREAM_LABELS[id] || UNIT_LABELS[id] || id;
+const unitById = id => (currentState.units || []).find(u => u.id === id);
+const candId = c => c.var_id || c.id;
+const candBucket = c => (c.bucket === "weak" || c.bucket === "singular") ? c.bucket : "active";
+function streamNum(s) {
+  if (Number.isFinite(s.num)) return s.num;
+  const m = String(s.id).match(/(\d+)$/);
+  return m ? Number(m[1]) : 0;
+}
+function streamTitle(s) { return streamNum(s) + " · " + s.label; }
+function ownerLabel(id) {
+  const s = streamById(id);
+  if (s) return streamTitle(s);
+  const u = unitById(id);
+  if (u) return u.label;
+  return id;
+}
+/* Stream composition accessors: z and comp are arrays in species order
+   (object form tolerated for robustness). */
+function zOf(s, sp) {
+  if (Array.isArray(s.z)) return s.z[SPECIES.indexOf(sp)];
+  return s.z ? s.z[sp] : 0;
+}
+function nOf(s, sp) {
+  if (Array.isArray(s.comp)) return s.comp[SPECIES.indexOf(sp)];
+  if (s.comp) return s.comp[sp];
+  if (Array.isArray(s.n)) return s.n[SPECIES.indexOf(sp)];
+  if (s.n) return s.n[sp];
+  return s.F * zOf(s, sp);
+}
 
 /* ---------- formatting ---------- */
 function fmtGrouped(v, decimals) {
@@ -427,17 +508,26 @@ function fmtGrouped(v, decimals) {
 }
 function fmtF(v) { return fmtGrouped(v, Math.abs(v) >= 1000 ? 0 : 1); }
 function fmtZ(v) {
+  if (!Number.isFinite(v)) return String(v);
   if (Math.abs(v) < 5e-13) return "0";
   if (Math.abs(v) < 0.0001) return v.toExponential(3);
   return Number(v.toPrecision(5)).toString();
 }
 function fmtCelsius(kelvin) { return (kelvin - 273.15).toFixed(1); }
+function fmtElasticity(e) {
+  if (!Number.isFinite(e)) return "—";
+  if (e === 0) return "0";
+  if (e >= 0.01) return Number(e.toPrecision(3)).toString();
+  return e.toExponential(2);
+}
 function fmtVarValue(v) {
   if (v.id.endsWith(".F")) return fmtF(v.value);
-  if (v.id.includes(".z.") || v.id.startsWith("s.") || v.id === "phi") return fmtZ(v.value);
+  if (v.id.includes(".z.") || v.id.startsWith("s.") || v.id === "phi" ||
+      v.id === "reflux_ratio") return fmtZ(v.value);
   if (v.id.endsWith(".T")) return v.value.toFixed(2);
   if (v.id.endsWith(".P")) return fmtGrouped(v.value, 0);
-  return fmtGrouped(v.value, 1); // xi_1, xi_2 (kmol/h)
+  if (Math.abs(v.value) < 0.01 && v.value !== 0) return fmtZ(v.value);
+  return fmtGrouped(v.value, Math.abs(v.value) >= 100 ? 1 : 3);
 }
 function inputValue(v) { return Number(v.value.toPrecision(10)).toString(); }
 function varSymbol(id) {
@@ -445,33 +535,35 @@ function varSymbol(id) {
   if (id.endsWith(".T")) return "T";
   if (id.endsWith(".P")) return "P";
   const z = id.match(/\.z\.(\w+)$/);
-  if (z) return "z(" + SPECIES_DISPLAY[z[1]] + ")";
+  if (z && SPECIES_DISPLAY[z[1]]) return "z(" + SPECIES_DISPLAY[z[1]] + ")";
   const s = id.match(/^s\.(\w+)$/);
-  if (s) return "s(" + SPECIES_DISPLAY[s[1]] + ")";
+  if (s && SPECIES_DISPLAY[s[1]]) return "s(" + SPECIES_DISPLAY[s[1]] + ")";
   if (id === "phi") return "φ";
+  if (id === "reflux_ratio") return "R";
   if (id === "xi_1") return "ξ₁";
   if (id === "xi_2") return "ξ₂";
   return id;
 }
 function varDescription(v) {
-  const stream = STREAM_LABELS[v.owner];
   if (v.id.endsWith(".F")) return "total molar flow";
   if (v.id.endsWith(".T")) return "temperature";
   if (v.id.endsWith(".P")) return "pressure";
   const z = v.id.match(/\.z\.(\w+)$/);
-  if (z) return SPECIES_NAME[z[1]];
+  if (z && SPECIES_NAME[z[1]]) return SPECIES_NAME[z[1]] + " mole fraction";
   const s = v.id.match(/^s\.(\w+)$/);
-  if (s) return SPECIES_NAME[s[1]] + " fraction in vapour";
+  if (s && SPECIES_NAME[s[1]]) return SPECIES_NAME[s[1]] + " fraction in vapour";
   if (v.id === "phi") return "purge fraction";
+  if (v.id === "reflux_ratio") return "reflux ratio of T-402";
   if (v.id === "xi_1") return "extent of CO + 2 H₂ → CH₃OH";
   if (v.id === "xi_2") return "extent of CO₂ + 3 H₂ → CH₃OH + H₂O";
-  return stream || "";
+  return v.label || "";
 }
 function varDisplayLabel(v) {
-  const owner = STREAM_LABELS[v.owner] || UNIT_LABELS[v.owner] || "";
-  return (owner ? owner + " " : "") + varSymbol(v.id);
+  const sym = varSymbol(v.id);
+  if (sym === v.id) return v.label || v.id;   // unit variable: kernel label names it
+  return ownerLabel(v.owner) + " " + sym;
 }
-function unitDisplay(unit) { return unit === "dimensionless" ? "dimensionless" : unit; }
+function unitDisplay(unit) { return unit || "dimensionless"; }
 
 /* ---------- messages ---------- */
 function showMessage(text, kind) {
@@ -481,108 +573,230 @@ function showMessage(text, kind) {
 }
 function clearMessage() { $("message").className = "message"; $("message").textContent = ""; }
 
-/* ---------- PFD ---------- */
-// Stream geometry: path, badge box (x, y, width), key species for the badge.
-const PFD_STREAMS = {
-  fresh:     { d: "M30,195 L210,195", badge: [25, 95, 150], key: "H2" },
-  mixed:     { d: "M310,195 L455,195", badge: [313, 95, 140], key: "H2" },
-  converted: { d: "M565,195 L650,195", badge: [545, 285, 140], key: "CH3OH" },
-  vapour:    { d: "M695,135 L695,95 L815,95", badge: [665, 12, 142], key: "H2" },
-  crude:     { d: "M695,270 L695,380 L825,380", badge: [702, 395, 126], key: "CH3OH" },
-  purge:     { d: "M915,80 L985,80", badge: [848, 150, 142], key: "H2" },
-  recycle:   { d: "M835,135 L835,500 L260,500 L260,240", badge: [470, 412, 150], key: "H2" }
-};
-const PFD_UNITS = {
-  mixer:     { x: 210, y: 150, w: 100, h: 90, sub: "fresh + recycle" },
-  converter: { x: 455, y: 135, w: 110, h: 120, sub: "ξ₁, ξ₂ (kmol/h)" },
-  flash:     { x: 650, y: 135, w: 90, h: 135, sub: "sᵢ split" },
-  splitter:  { x: 815, y: 55, w: 100, h: 80, sub: "φ purge fraction" }
-};
-function candidateOwners() {
-  if (!swapMode) return new Set();
+/* ---------- PFD rendering ---------- */
+function candidateFor(id) {
+  return swapMode ? swapMode.candidates.find(c => candId(c) === id) : null;
+}
+function activeOwners() {
   const owners = new Set();
+  if (!swapMode) return owners;
   for (const c of swapMode.candidates) {
-    const v = varById(c.id);
-    if (!v) continue;
-    owners.add(v.owner);
-    if (v.owner === "converted" || v.owner === "converter") owners.add("converter");
-    if (v.owner === "vapour" || v.owner === "crude" || v.owner === "flash") owners.add("flash");
-    if (v.owner === "splitter") owners.add("splitter");
+    if (candBucket(c) !== "active") continue;
+    const v = varById(candId(c));
+    if (v) owners.add(v.owner);
   }
   return owners;
 }
 function ownerClasses(owner) {
-  const cand = candidateOwners();
   let cls = "";
   if (owner === selectedOwner) cls += " selected";
-  if (swapMode) cls += cand.has(owner) ? " candidate-owner" : " dimmed";
+  if (swapMode) {
+    const target = varById(swapMode.varId);
+    if (target && owner === target.owner) cls += " target-owner";
+    else if (activeOwners().has(owner)) cls += " candidate-owner";
+    else cls += " dimmed";
+  }
   return cls;
 }
+function pinMark(pinned, x, y) {
+  return pinned
+    ? '<g transform="translate(' + x + "," + (y - 10) + ') scale(0.9)">' +
+      '<path d="M7.5 1 L11 4.5 L8.6 5.4 L7.6 8.4 L6.4 7.2 L3.2 10.4 L1.6 8.8 ' +
+      'L4.8 5.6 L3.6 4.4 L6.6 3.4 Z" fill="#1456c8"/></g>' : "";
+}
 function renderPfd() {
-  let svg = '<svg class="pfd" viewBox="0 0 1000 545" role="group" ' +
-    'aria-label="Process flow diagram: fresh feed and recycle to mixer, converter, ' +
-    'flash separator, crude product, vapour to splitter, purge and recycle">' +
+  let svg = '<svg class="pfd" viewBox="' + view.x + " " + view.y + " " + view.w + " " +
+    view.h + '" preserveAspectRatio="xMidYMid meet" role="group" ' +
+    'aria-label="Full-plant process flow diagram, streams 1 to 46">' +
     '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" ' +
     'markerHeight="7" orient="auto-start-reverse">' +
     '<path d="M0,0 L10,5 L0,10 z" fill="#3a424e"/></marker></defs>';
-  for (const sid of STREAM_ORDER) {
-    const g = PFD_STREAMS[sid], s = streamById(sid);
-    const [bx, by, bw] = g.badge;
-    const fPinned = varById(sid + ".F").pinned;
-    const tPinned = varById(sid + ".T").pinned;
-    const zPinned = varById(sid + ".z." + g.key).pinned;
-    const pinMark = (pinned, x, y) => pinned
-      ? '<g transform="translate(' + x + "," + (y - 10) + ') scale(0.9)">' +
-        '<path d="M7.5 1 L11 4.5 L8.6 5.4 L7.6 8.4 L6.4 7.2 L3.2 10.4 L1.6 8.8 ' +
-        'L4.8 5.6 L3.6 4.4 L6.6 3.4 Z" fill="#1456c8"/></g>' : "";
-    svg += '<g class="stream' + ownerClasses(sid) + '" data-owner="' + sid + '">' +
+  const bands = [
+    { y: 30, h: 400, label: "A — Reformer / syngas preparation", lx: 50 },
+    { y: 455, h: 445, label: "B — Synthesis loop", lx: 50 },
+    { y: 925, h: 620, label: "C — Refining distillation", lx: 2050 }
+  ];
+  for (const band of bands) {
+    svg += '<rect class="section-band" x="20" y="' + band.y + '" width="' +
+      (CANVAS.w - 40) + '" height="' + band.h + '" rx="12"/>' +
+      '<text class="section-label" x="' + band.lx + '" y="' + (band.y + 30) + '">' +
+      esc(band.label) + "</text>";
+  }
+  const streams = [...currentState.streams].sort((a, b) => streamNum(a) - streamNum(b));
+  for (const s of streams) {
+    const g = STREAM_GEO[s.id];
+    if (!g) continue;
+    const [bx, by] = g.b, bw = 138;
+    const fVar = varById(s.id + ".F"), tVar = varById(s.id + ".T"),
+          zVar = varById(s.id + ".z." + g.k);
+    const fPinned = !!(fVar && fVar.pinned), tPinned = !!(tVar && tVar.pinned),
+          zPinned = !!(zVar && zVar.pinned);
+    svg += '<g class="stream' + ownerClasses(s.id) + '" data-owner="' + esc(s.id) + '">' +
       '<path class="stream-line" d="' + g.d + '" marker-end="url(#arrow)"/>' +
-      '<path class="stream-hit" d="' + g.d + '"><title>' + esc(STREAM_LABELS[sid]) +
+      '<path class="stream-hit" d="' + g.d + '"><title>' + esc(streamTitle(s)) +
       " stream</title></path>" +
       '<rect class="badge-box" x="' + bx + '" y="' + by + '" width="' + bw +
-      '" height="80" rx="6"><title>' + esc(STREAM_LABELS[sid]) + " stream</title></rect>" +
-      '<text class="badge-title" x="' + (bx + 8) + '" y="' + (by + 17) + '">' +
-      esc(STREAM_LABELS[sid]) + "</text>" +
+      '" height="68" rx="6"><title>' + esc(streamTitle(s)) + " stream</title></rect>" +
+      '<text class="badge-title" x="' + (bx + 8) + '" y="' + (by + 16) + '">' +
+      streamNum(s) + " " + esc(g.short) + "</text>" +
       '<text class="badge-line' + (fPinned ? " pinned" : "") + '" x="' + (bx + 8) +
-      '" y="' + (by + 34) + '">F = ' + fmtF(s.F) + " kmol/h</text>" + pinMark(fPinned, bx + bw - 16, by + 34) +
+      '" y="' + (by + 33) + '">F = ' + fmtF(s.F) + " kmol/h</text>" +
+      pinMark(fPinned, bx + bw - 16, by + 33) +
       '<text class="badge-line' + (tPinned ? " pinned" : "") + '" x="' + (bx + 8) +
-      '" y="' + (by + 50) + '">T = ' + fmtCelsius(s.T) + " °C</text>" +
-      pinMark(tPinned, bx + bw - 16, by + 50) +
+      '" y="' + (by + 49) + '">T = ' + fmtCelsius(s.T) + " °C</text>" +
+      pinMark(tPinned, bx + bw - 16, by + 49) +
       '<text class="badge-line' + (zPinned ? " pinned" : "") + '" x="' + (bx + 8) +
-      '" y="' + (by + 66) + '">z(' + SPECIES_DISPLAY[g.key] + ") = " +
-      fmtZ(s.z[g.key]) + "</text>" + pinMark(zPinned, bx + bw - 16, by + 66) +
+      '" y="' + (by + 64) + '">z(' + SPECIES_DISPLAY[g.k] + ") = " +
+      fmtZ(zOf(s, g.k)) + "</text>" + pinMark(zPinned, bx + bw - 16, by + 64) +
       "</g>";
   }
-  svg += '<text class="stream-name" x="920" y="65">Purge</text>' +
-         '<text class="stream-name" x="700" y="370">Crude product</text>' +
-         '<text class="stream-name" x="300" y="488">Recycle</text>';
-  for (const [uid, u] of Object.entries(PFD_UNITS)) {
-    const label = uid === "flash" ? ["Flash", "separator"]
-      : uid === "splitter" ? ["Splitter"] : [UNIT_LABELS[uid]];
-    const cy = u.y + u.h / 2;
+  for (const glyph of GLYPHS) {
+    svg += '<g class="unit' + ownerClasses(glyph.owner) + '" data-owner="' +
+      esc(glyph.owner) + '">' +
+      '<rect class="glyph-box" x="' + glyph.x + '" y="' + glyph.y + '" width="' +
+      glyph.w + '" height="' + glyph.h + '" rx="8"><title>' +
+      esc(ownerLabel(glyph.owner)) + " — " + esc(glyph.label) + "</title></rect>" +
+      '<text class="unit-sub" x="' + (glyph.x + glyph.w / 2) + '" y="' +
+      (glyph.y + glyph.h / 2 + 4) + '">' + esc(glyph.label) + "</text></g>";
+  }
+  for (const [uid, u] of Object.entries(UNIT_GEO)) {
+    const cy = u.column ? u.y + 52 : u.y + u.h / 2;
     let texts = "";
-    label.forEach((line, i) => {
+    u.lines.forEach((line, i) => {
       texts += '<text class="unit-label" x="' + (u.x + u.w / 2) + '" y="' +
-        (cy - 4 + i * 18 - (label.length - 1) * 9) + '">' + esc(line) + "</text>";
+        (cy - 2 + i * 19 - (u.lines.length - 1) * 9.5) + '">' + esc(line) + "</text>";
     });
     texts += '<text class="unit-sub" x="' + (u.x + u.w / 2) + '" y="' +
-      (cy + 16 + (label.length - 1) * 9) + '">' + esc(u.sub) + "</text>";
-    svg += '<g class="unit' + ownerClasses(uid) + '" data-owner="' + uid + '">' +
+      (cy + 17 + (u.lines.length - 1) * 9.5) + '">' + esc(u.sub) + "</text>";
+    let trays = "";
+    if (u.column) {
+      for (let ty = u.y + 95; ty < u.y + u.h - 25; ty += 34) {
+        trays += '<line class="tray-line" x1="' + (u.x + 14) + '" y1="' + ty +
+          '" x2="' + (u.x + u.w - 14) + '" y2="' + ty + '"/>';
+      }
+    }
+    svg += '<g class="unit' + ownerClasses(uid) + '" data-owner="' + esc(uid) + '">' +
       '<rect class="unit-box" x="' + u.x + '" y="' + u.y + '" width="' + u.w +
-      '" height="' + u.h + '" rx="10"><title>' + esc(UNIT_LABELS[uid]) + "</title></rect>" +
-      texts + "</g>";
+      '" height="' + u.h + '" rx="10"><title>' + esc(ownerLabel(uid)) +
+      "</title></rect>" + trays + texts + "</g>";
   }
   svg += "</svg>";
   $("pfd").innerHTML = svg;
 }
 
-/* ---------- inspector ---------- */
-function isCandidate(id) {
-  return !!swapMode && swapMode.candidates.some(c => c.id === id);
+/* ---------- pan / zoom ---------- */
+function applyView() {
+  const svg = $("pfd").querySelector("svg.pfd");
+  if (svg) svg.setAttribute("viewBox",
+    view.x + " " + view.y + " " + view.w + " " + view.h);
 }
+function clampView() {
+  view.w = Math.min(Math.max(view.w, 260), CANVAS.w * 1.15);
+  view.h = Math.min(Math.max(view.h, 160), CANVAS.h * 1.15);
+  view.x = Math.min(Math.max(view.x, -220), CANVAS.w - view.w + 220);
+  view.y = Math.min(Math.max(view.y, -160), CANVAS.h - view.h + 160);
+}
+function fitRect(rect, animate) {
+  const box = $("pfd").getBoundingClientRect();
+  const boxAspect = box.width > 0 && box.height > 0 ? box.width / box.height : 1.4;
+  const aspect = Math.min(Math.max(boxAspect, 1.1), 2.4);
+  let w = rect.w, h = rect.h;
+  if (rect !== SECTION_RECTS.fit) {
+    if (boxAspect < 1) {           // phone: crop to a readable width
+      w = Math.min(rect.w, 950); h = w / boxAspect;
+    } else if (w / h > aspect) h = w / aspect;
+    else w = h * aspect;
+  }
+  const target = { x: rect.x + rect.w / 2 - w / 2, y: rect.y + rect.h / 2 - h / 2, w, h };
+  if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    view = target; clampView(); applyView(); return;
+  }
+  const from = { ...view }, t0 = performance.now(), dur = 420;
+  const step = now => {
+    const t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
+    view = { x: from.x + (target.x - from.x) * e,
+             y: from.y + (target.y - from.y) * e,
+             w: from.w + (target.w - from.w) * e,
+             h: from.h + (target.h - from.h) * e };
+    applyView();
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function zoomAt(factor, clientX, clientY) {
+  const box = $("pfd").getBoundingClientRect();
+  const fx = clientX === undefined ? 0.5 : (clientX - box.left) / box.width;
+  const fy = clientY === undefined ? 0.5 : (clientY - box.top) / box.height;
+  const cx = view.x + fx * view.w, cy = view.y + fy * view.h;
+  view.w *= factor; view.h *= factor;
+  clampView();
+  view.x = cx - fx * view.w; view.y = cy - fy * view.h;
+  clampView(); applyView();
+}
+function initPanZoom() {
+  const el = $("pfd");
+  const pointers = new Map();
+  let dragStart = null, pinchDist = 0, moved = false;
+  el.addEventListener("wheel", event => {
+    event.preventDefault();
+    zoomAt(event.deltaY > 0 ? 1.14 : 1 / 1.14, event.clientX, event.clientY);
+  }, { passive: false });
+  el.addEventListener("pointerdown", event => {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 1) {
+      dragStart = { x: event.clientX, y: event.clientY, view: { ...view } };
+      moved = false;
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      dragStart = null;
+    }
+  });
+  el.addEventListener("pointermove", event => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const box = el.getBoundingClientRect();
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchDist > 0 && dist > 0) {
+        zoomAt(pinchDist / dist, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        moved = true;
+      }
+      pinchDist = dist;
+      return;
+    }
+    if (!dragStart) return;
+    const dx = event.clientX - dragStart.x, dy = event.clientY - dragStart.y;
+    if (Math.hypot(dx, dy) > 4) { moved = true; el.classList.add("dragging"); }
+    if (moved) {
+      view.x = dragStart.view.x - dx / box.width * dragStart.view.w;
+      view.y = dragStart.view.y - dy / box.height * dragStart.view.h;
+      clampView(); applyView();
+    }
+  });
+  const endPointer = event => {
+    pointers.delete(event.pointerId);
+    if (pointers.size === 0) {
+      dragStart = null;
+      el.classList.remove("dragging");
+      if (moved) {           // swallow the click that ends a pan/pinch
+        const swallow = e => { e.stopPropagation(); e.preventDefault(); };
+        el.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => el.removeEventListener("click", swallow, { capture: true }), 350);
+        moved = false;
+      }
+    }
+  };
+  el.addEventListener("pointerup", endPointer);
+  el.addEventListener("pointercancel", endPointer);
+}
+
+/* ---------- inspector ---------- */
 function varRow(v, opts) {
   opts = opts || {};
-  const candidate = isCandidate(v.id);
+  const cand = candidateFor(v.id);
+  const bucket = cand ? candBucket(cand) : null;
   let valueHtml;
   if (v.pinned) {
     valueHtml = '<input type="text" inputmode="decimal" data-edit="' + esc(v.id) +
@@ -596,9 +810,13 @@ function varRow(v, opts) {
     extra = '<span class="sub">= ' + fmtCelsius(v.value) + " °C</span>";
   }
   let action;
-  if (candidate) {
-    action = '<button class="release-btn" data-release="' + esc(v.id) +
-      '">Release this pin</button>';
+  if (bucket === "active" || bucket === "weak") {
+    action = '<button class="release-btn' + (bucket === "weak" ? " weak" : "") +
+      '" data-release="' + esc(v.id) + '">Release this pin</button>';
+  } else if (bucket === "singular") {
+    action = '<button class="blocked-btn" disabled title="' +
+      esc(cand.reason || "Cannot move the target at this operating point.") +
+      '">Blocked</button>';
   } else if (v.pinned) {
     action = '<span class="pinned-tag">' + PIN_SVG + " Pinned</span>";
   } else {
@@ -606,11 +824,19 @@ function varRow(v, opts) {
       (swapMode ? " disabled" : "") + ' aria-label="Pin ' +
       esc(varDisplayLabel(v)) + '">' + PIN_SVG + " Pin</button>";
   }
-  return '<div class="var-row' + (v.pinned ? " pinned" : "") +
-    (candidate ? " candidate-row" : "") + '">' +
+  let html = '<div class="var-row' + (v.pinned ? " pinned" : "") +
+    (bucket === "active" ? " candidate-row" : bucket === "weak" ? " weak-row" : "") + '">' +
     '<span class="var-label"><b>' + esc(opts.label || varSymbol(v.id)) + "</b> — " +
     esc(varDescription(v)) + extra + "</span>" + valueHtml +
     '<span class="var-unit">' + esc(unitDisplay(v.unit)) + "</span>" + action + "</div>";
+  if (bucket === "weak" || bucket === "singular") {
+    html += '<div class="row-reason">' +
+      esc(cand.reason || (bucket === "weak"
+        ? "Low sensitivity at this operating point."
+        : "Cannot move the target at this operating point.")) +
+      " (E<sub>k</sub> = " + fmtElasticity(cand.elasticity) + ", dimensionless)</div>";
+  }
+  return html;
 }
 function basisToggleHtml() {
   return '<div class="basis-toggle" role="group" aria-label="Composition basis">' +
@@ -621,25 +847,33 @@ function basisToggleHtml() {
 }
 function streamInspector(sid) {
   const s = streamById(sid);
-  let html = "<h2>" + esc(STREAM_LABELS[sid]) + " stream</h2>" +
-    '<p class="owner-kind">Stream state (F, z<sub>i</sub>, T, P) with Σ<sub>i</sub> z<sub>i</sub> = 1</p>' +
+  let html = "<h2>" + esc(streamTitle(s)) + " stream</h2>" +
+    '<p class="owner-kind">Section ' + esc(s.section || "") +
+    ' stream state (F, z<sub>i</sub>, T, P) with Σ<sub>i</sub> z<sub>i</sub> = 1</p>' +
     basisToggleHtml();
+  const fVar = varById(sid + ".F"), tVar = varById(sid + ".T"), pVar = varById(sid + ".P");
   if (basis === "mole") {
-    html += varRow(varById(sid + ".F")) + varRow(varById(sid + ".T")) +
-            varRow(varById(sid + ".P"));
+    if (fVar) html += varRow(fVar);
+    if (tVar) html += varRow(tVar);
+    if (pVar) html += varRow(pVar);
     html += "<h3>Composition — mole fractions z<sub>i</sub> (dimensionless)</h3>";
-    for (const sp of SPECIES) html += varRow(varById(sid + ".z." + sp));
-    // Auto-balance remainder: CH3OH if unpinned, else first unpinned species.
+    for (const sp of SPECIES) {
+      const v = varById(sid + ".z." + sp);
+      if (v) html += varRow(v);
+    }
     let remainder = null;
-    if (!varById(sid + ".z.CH3OH").pinned) remainder = "CH3OH";
-    else remainder = SPECIES.find(sp => !varById(sid + ".z." + sp).pinned) || null;
-    const sumZ = SPECIES.reduce((acc, sp) => acc + s.z[sp], 0);
+    const meoh = varById(sid + ".z.CH3OH");
+    if (meoh && !meoh.pinned) remainder = "CH3OH";
+    else remainder = SPECIES.find(sp => {
+      const v = varById(sid + ".z." + sp); return v && !v.pinned;
+    }) || null;
+    const sumZ = SPECIES.reduce((acc, sp) => acc + zOf(s, sp), 0);
     const pinnedSum = SPECIES
-      .filter(sp => varById(sid + ".z." + sp).pinned)
-      .reduce((acc, sp) => acc + s.z[sp], 0);
+      .filter(sp => { const v = varById(sid + ".z." + sp); return v && v.pinned; })
+      .reduce((acc, sp) => acc + zOf(s, sp), 0);
     if (remainder) {
       html += '<div class="remainder-row"><b>Auto-Balance (Remainder)</b> — z(' +
-        SPECIES_DISPLAY[remainder] + ") = " + fmtZ(s.z[remainder]) +
+        SPECIES_DISPLAY[remainder] + ") = " + fmtZ(zOf(s, remainder)) +
         " = 1 − Σ(other z<sub>i</sub>); Σ<sub>i</sub> z<sub>i</sub> = " +
         sumZ.toFixed(6) + ".</div>";
     } else {
@@ -648,81 +882,69 @@ function streamInspector(sid) {
         "; Σ<sub>i</sub> z<sub>i</sub> = " + sumZ.toFixed(6) + ".</div>";
     }
   } else {
-    html += varRow(varById(sid + ".T")) + varRow(varById(sid + ".P"));
+    if (tVar) html += varRow(tVar);
+    if (pVar) html += varRow(pVar);
     html += "<h3>Composition — component molar flows n<sub>i</sub> (kmol/h)</h3>" +
       '<p class="note">n<sub>i</sub> = F·z<sub>i</sub>. A component flow is shown blue ' +
       "when both F and z<sub>i</sub> are pinned. Switch to the mole-fraction basis " +
       "to pin z<sub>i</sub>.</p>";
-    const fPinned = varById(sid + ".F").pinned;
+    const fPinned = !!(fVar && fVar.pinned);
     for (const sp of SPECIES) {
-      const blue = fPinned && varById(sid + ".z." + sp).pinned;
+      const zVar = varById(sid + ".z." + sp);
+      const blue = fPinned && !!(zVar && zVar.pinned);
       html += '<div class="var-row' + (blue ? " pinned" : "") + '">' +
         '<span class="var-label"><b>n(' + SPECIES_DISPLAY[sp] + ")</b> — " +
         esc(SPECIES_NAME[sp]) + "</span>" +
-        '<span class="var-value">' + fmtF(s.n[sp]) + "</span>" +
+        '<span class="var-value">' + fmtF(nOf(s, sp)) + "</span>" +
         '<span class="var-unit">kmol/h</span>' +
         (blue ? '<span class="pinned-tag">' + PIN_SVG + " Pinned</span>" : "") + "</div>";
     }
-    html += varRow(varById(sid + ".F"));
-    const sumN = SPECIES.reduce((acc, sp) => acc + s.n[sp], 0);
+    if (fVar) html += varRow(fVar);
+    const sumN = SPECIES.reduce((acc, sp) => acc + nOf(s, sp), 0);
     html += '<div class="remainder-row"><b>Auto-Balance (Remainder)</b> — ' +
       "Σ<sub>i</sub> n<sub>i</sub> = " + fmtF(sumN) + " kmol/h = F; " +
       "Σ<sub>i</sub> z<sub>i</sub> = 1 by construction.</div>";
   }
   return html;
 }
-function streamSummaryRow(sid, note) {
+function streamSummaryRow(sid) {
   const s = streamById(sid);
-  return '<button class="summary-row" data-select-owner="' + sid + '"><span><b>' +
-    esc(STREAM_LABELS[sid]) + "</b>" + (note ? " — " + esc(note) : "") +
-    '</span><span>F = ' + fmtF(s.F) + " kmol/h · T = " + fmtCelsius(s.T) +
-    " °C · P = " + fmtGrouped(s.P, 0) + " kPa</span></button>";
+  if (!s) return "";
+  return '<button class="summary-row" data-select-owner="' + esc(sid) + '"><span><b>' +
+    esc(streamTitle(s)) + '</b></span><span>F = ' + fmtF(s.F) + " kmol/h · T = " +
+    fmtCelsius(s.T) + " °C · P = " + fmtGrouped(s.P, 0) + " kPa</span></button>";
 }
 function unitInspector(uid) {
-  let html = "<h2>" + esc(UNIT_LABELS[uid]) + "</h2>";
-  if (uid === "mixer") {
-    html += '<p class="owner-kind">Unit — joins fresh feed and recycle; no unit variables</p>' +
-      "<h3>Inlets and outlet</h3>" +
-      streamSummaryRow("fresh", "inlet") + streamSummaryRow("recycle", "inlet") +
-      streamSummaryRow("mixed", "outlet") +
-      '<p class="note">Component balances fix the mixed feed; its temperature follows ' +
-      "the sensible-enthalpy balance and P(mixed) = P(fresh). Select a stream to pin " +
+  const unit = unitById(uid);
+  const label = unit ? unit.label : (UNIT_GEO[uid] ? UNIT_GEO[uid].lines.join(" ") : uid);
+  let html = "<h2>" + esc(label) + "</h2>" +
+    '<p class="owner-kind">Unit' + (unit && unit.section ? " — section " + esc(unit.section) : "") +
+    "</p>";
+  const unitVars = currentState.variables.filter(v => v.owner === uid);
+  if (unitVars.length) {
+    html += "<h3>Unit variables</h3>";
+    for (const v of unitVars) html += varRow(v, { label: varSymbol(v.id) === v.id ? v.label : undefined });
+  } else {
+    html += '<p class="note">No unit variables; select a connected stream to pin ' +
       "its F, z<sub>i</sub>, T, or P.</p>";
-  } else if (uid === "converter") {
-    html += '<p class="owner-kind">Unit — equilibrium converter with kinetic approach</p>' +
-      "<h3>Reaction extents ξ<sub>1</sub>, ξ<sub>2</sub> (kmol/h)</h3>" +
-      varRow(varById("xi_1")) + varRow(varById("xi_2")) +
-      "<h3>Outlet temperature and pressure (converted gas stream)</h3>" +
-      varRow(varById("converted.T"), { label: "T (converted gas)" }) +
-      varRow(varById("converted.P"), { label: "P (converted gas)" }) +
-      "<h3>Feed</h3>" + streamSummaryRow("mixed", "converter feed") +
-      streamSummaryRow("converted", "converter outlet");
-  } else if (uid === "flash") {
-    html += '<p class="owner-kind">Unit — flash separator: crude liquid and vapour</p>' +
-      "<h3>Vapour split fractions s<sub>i</sub> (dimensionless)</h3>" +
-      '<p class="note">s<sub>i</sub> is the fraction of species i leaving in the vapour.</p>';
-    for (const sp of SPECIES) html += varRow(varById("s." + sp));
-    html += "<h3>Flash temperature and pressure (vapour stream)</h3>" +
-      varRow(varById("vapour.T"), { label: "T (flash vapour)" }) +
-      varRow(varById("vapour.P"), { label: "P (flash vapour)" }) +
-      "<h3>Streams</h3>" + streamSummaryRow("converted", "feed") +
-      streamSummaryRow("vapour", "vapour outlet") +
-      streamSummaryRow("crude", "liquid outlet (product)");
-  } else if (uid === "splitter") {
-    const vapour = streamById("vapour"), purge = streamById("purge"),
-          recycle = streamById("recycle");
-    html += '<p class="owner-kind">Unit — divides flash vapour into purge and recycle</p>' +
-      "<h3>Purge fraction φ (dimensionless)</h3>" + varRow(varById("phi")) +
-      "<h3>Streams</h3>" + streamSummaryRow("vapour", "feed") +
-      streamSummaryRow("purge", "purge outlet") +
-      streamSummaryRow("recycle", "recycle outlet") +
-      '<p class="note">F(purge) + F(recycle) = ' + fmtF(purge.F + recycle.F) +
-      " kmol/h = F(flash vapour) = " + fmtF(vapour.F) + " kmol/h.</p>";
+  }
+  const connected = UNIT_STREAMS[uid] || [];
+  if (connected.length) {
+    html += "<h3>Connected streams</h3>";
+    for (const sid of connected) html += streamSummaryRow(sid);
+  }
+  if (uid === "effluent-cooler") {
+    html += '<p class="note">Heat recovery: converter effluent (streams 20–22) ' +
+      "preheats the mixed loop gas (stream 18 to stream 19).</p>";
+  }
+  if (uid === "t401" || uid === "t402") {
+    html += '<p class="note">Condenser, reflux drum, reflux pump, and reboiler ' +
+      "are drawn beside the column and inspect as part of this unit.</p>";
   }
   return html;
 }
 function renderInspector() {
-  $("inspector").innerHTML = STREAM_LABELS[selectedOwner]
+  $("inspector").innerHTML = streamById(selectedOwner)
     ? streamInspector(selectedOwner) : unitInspector(selectedOwner);
 }
 
@@ -774,7 +996,8 @@ function renderPopover() {
   for (const id of currentState.pins) {
     const v = varById(id);
     if (!v) continue;
-    html += '<button class="pin-item' + (isCandidate(id) ? " candidate" : "") +
+    const cand = candidateFor(id);
+    html += '<button class="pin-item' + (cand ? " cand-" + candBucket(cand) : "") +
       '" data-select-owner="' + esc(v.owner) + '"><span>' + PIN_SVG + " " +
       esc(varDisplayLabel(v)) + '</span><span class="val">' + fmtVarValue(v) + " " +
       esc(unitDisplay(v.unit)) + "</span></button>";
@@ -782,22 +1005,75 @@ function renderPopover() {
   html += '<p class="note">Select an input to inspect its stream or unit.</p>';
   pop.innerHTML = html;
 }
+function candidateCard(c, maxElasticity) {
+  const v = varById(candId(c));
+  const bucket = candBucket(c);
+  const label = v ? varDisplayLabel(v) : (c.label || candId(c));
+  const value = v ? fmtVarValue(v) + " " + unitDisplay(v.unit)
+                  : (Number.isFinite(c.value) ? fmtZ(c.value) : "");
+  let html = '<button class="candidate-btn ' + bucket + '" data-release="' +
+    esc(candId(c)) + '"' + (bucket === "singular" ? " disabled" : "") + ">" +
+    '<span class="cand-head"><span>' + esc(label) + '</span><span class="val">= ' +
+    esc(value) + "</span></span>";
+  if (bucket === "active") {
+    /* Log-scaled bar: active E_k spans 1e-6 (floor) to the strongest lever. */
+    const e = Number.isFinite(c.elasticity) ? Math.max(c.elasticity, 1e-12) : 1e-12;
+    const top = Math.max(Math.log10(maxElasticity || e), -5.9);
+    const pct = Math.min(100, Math.max(6,
+      6 + 94 * (Math.log10(e) + 6) / (top + 6)));
+    html += '<span class="sens"><span class="sens-bar"><span style="width:' +
+      pct.toFixed(1) + '%"></span></span><span>E<sub>k</sub> = ' +
+      fmtElasticity(c.elasticity) + "</span></span>";
+  } else {
+    html += '<span class="cand-reason">' +
+      esc(c.reason || (bucket === "weak"
+        ? "Low sensitivity at this operating point."
+        : "Cannot move the target at this operating point.")) +
+      " (E<sub>k</sub> = " + fmtElasticity(c.elasticity) + ", dimensionless)</span>";
+  }
+  return html + "</button>";
+}
 function renderSwapBanner() {
   const banner = $("swap-banner");
   if (!swapMode) { banner.className = "swap-banner"; banner.innerHTML = ""; return; }
+  const active = swapMode.candidates.filter(c => candBucket(c) === "active");
+  const weak = swapMode.candidates.filter(c => candBucket(c) === "weak");
+  const singular = swapMode.candidates.filter(c => candBucket(c) === "singular");
+  const maxE = active.reduce((m, c) =>
+    Math.max(m, Number.isFinite(c.elasticity) ? c.elasticity : 0), 0);
   let html = '<div class="swap-title">Release 1 pin to fix ' + esc(swapMode.label) +
-    "</div><div>Only the highlighted pinned inputs can be released while keeping a " +
-    "solvable specification (DOF returns to 0). Select one to complete the swap; " +
-    "the flowsheet re-solves immediately.</div>" +
-    '<div class="candidate-list">';
-  for (const c of swapMode.candidates) {
-    const v = varById(c.id);
-    html += '<button class="candidate-btn" data-release="' + esc(c.id) + '">' +
-      esc(v ? varDisplayLabel(v) : c.label) + ' <span class="val">= ' +
-      (v ? fmtVarValue(v) + " " + esc(unitDisplay(v.unit)) : c.value) +
-      "</span></button>";
+    '</div><div class="swap-note">Highlighted inputs on the diagram can move this ' +
+    "target; they are listed strongest lever first by E<sub>k</sub> (scaled elasticity, " +
+    "dimensionless). Select one to complete the swap; the flowsheet re-solves " +
+    "immediately at DOF = 0.</div>";
+  if (active.length) {
+    html += '<div class="candidate-grid">' +
+      active.map(c => candidateCard(c, maxE)).join("") + "</div>";
+  } else {
+    html += '<p class="swap-note">No pinned input can move this target strongly ' +
+      "at this operating point.</p>";
   }
-  html += '</div><button class="btn" id="swap-cancel">Cancel swap</button>';
+  if (weak.length) {
+    html += '<div class="bucket-head"><button class="bucket-toggle" id="weak-toggle" ' +
+      'aria-expanded="' + (weakOpen ? "true" : "false") + '">' +
+      (weakOpen ? "▾" : "▸") + " Low sensitivity here (" + weak.length +
+      ")</button></div>";
+    if (weakOpen) {
+      html += '<div class="candidate-grid">' +
+        weak.map(c => candidateCard(c, maxE)).join("") + "</div>";
+    }
+  }
+  if (singular.length) {
+    html += '<div class="bucket-head"><button class="bucket-toggle" id="singular-toggle" ' +
+      'aria-expanded="' + (singularOpen ? "true" : "false") + '">' +
+      (singularOpen ? "▾" : "▸") + " Blocked — cannot move this target (" +
+      singular.length + ")</button></div>";
+    if (singularOpen) {
+      html += '<div class="candidate-grid">' +
+        singular.map(c => candidateCard(c, maxE)).join("") + "</div>";
+    }
+  }
+  html += '<button class="btn" id="swap-cancel">Cancel swap</button>';
   banner.className = "swap-banner active";
   banner.innerHTML = html;
 }
@@ -808,29 +1084,33 @@ function renderStreamTable() {
   $("drawer-toggle").textContent = drawerOpen ? "Hide stream table" : "Show stream table";
   $("drawer-toggle").setAttribute("aria-expanded", drawerOpen ? "true" : "false");
   $("drawer").className = "drawer" + (drawerOpen ? " open" : "");
-  let html = '<table class="stream-table"><thead><tr><th>Stream</th><th>F (kmol/h)</th>' +
-    "<th>T (°C)</th><th>P (kPa)</th>";
+  let html = '<table class="stream-table"><thead><tr><th>Stream</th><th>Section</th>' +
+    "<th>F (kmol/h)</th><th>T (°C)</th><th>P (kPa)</th>";
   for (const sp of SPECIES) {
     html += "<th>" + (basis === "mole" ? "z(" : "n(") + SPECIES_DISPLAY[sp] + ")" +
       (basis === "mole" ? "" : " (kmol/h)") + "</th>";
   }
   html += "</tr></thead><tbody>";
-  for (const sid of STREAM_ORDER) {
-    const s = streamById(sid);
+  const streams = [...currentState.streams].sort((a, b) => streamNum(a) - streamNum(b));
+  for (const s of streams) {
     const cell = (pinned, text) =>
       '<td class="' + (pinned ? "pinned" : "") + '">' + text + "</td>";
-    html += '<tr data-select-owner="' + sid + '"' +
-      (sid === selectedOwner ? ' class="selected"' : "") +
-      '><td class="stream-name-cell">' + esc(STREAM_LABELS[sid]) + "</td>" +
-      cell(varById(sid + ".F").pinned, fmtF(s.F)) +
-      cell(varById(sid + ".T").pinned, fmtCelsius(s.T)) +
-      cell(varById(sid + ".P").pinned, fmtGrouped(s.P, 0));
+    const pinnedOf = suffix => {
+      const v = varById(s.id + suffix);
+      return !!(v && v.pinned);
+    };
+    html += '<tr data-select-owner="' + esc(s.id) + '"' +
+      (s.id === selectedOwner ? ' class="selected"' : "") +
+      '><td class="stream-name-cell">' + esc(streamTitle(s)) + "</td>" +
+      "<td>" + esc(s.section || "") + "</td>" +
+      cell(pinnedOf(".F"), fmtF(s.F)) +
+      cell(pinnedOf(".T"), fmtCelsius(s.T)) +
+      cell(pinnedOf(".P"), fmtGrouped(s.P, 0));
     for (const sp of SPECIES) {
       if (basis === "mole") {
-        html += cell(varById(sid + ".z." + sp).pinned, fmtZ(s.z[sp]));
+        html += cell(pinnedOf(".z." + sp), fmtZ(zOf(s, sp)));
       } else {
-        const blue = varById(sid + ".F").pinned && varById(sid + ".z." + sp).pinned;
-        html += cell(blue, fmtF(s.n[sp]));
+        html += cell(pinnedOf(".F") && pinnedOf(".z." + sp), fmtF(nOf(s, sp)));
       }
     }
     html += "</tr>";
@@ -885,6 +1165,9 @@ function validatePinnedValue(v, raw) {
     return { error: "Invalid value: " + varSymbol(v.id) +
       " is a fraction (dimensionless) and must lie between 0 and 1." };
   }
+  if (v.id === "reflux_ratio" && value < 0) {
+    return { error: "Invalid value: R (reflux ratio, dimensionless) must not be negative." };
+  }
   if (v.id.endsWith(".T") && value <= 0) {
     return { error: "Invalid value: T (temperature, K) must be positive." };
   }
@@ -924,13 +1207,23 @@ async function onRequestPin(varId) {
     return;
   }
   clearMessage();
-  swapMode = { varId, label: varDisplayLabel(v) + " (" + varDescription(v) + ")",
+  weakOpen = false;
+  singularOpen = true;
+  swapMode = { varId,
+               label: varDisplayLabel(v) + " (" + varDescription(v) + ") = " +
+                      fmtVarValue(v) + " " + unitDisplay(v.unit),
                candidates: resp.candidates };
   renderAll();
   $("swap-banner").scrollIntoView({ block: "nearest" });
 }
 async function onCommitSwap(unpinId) {
   if (!swapMode) return;
+  const cand = candidateFor(unpinId);
+  if (cand && candBucket(cand) === "singular") {
+    showMessage("Blocked: " + (cand.reason ||
+      "that input cannot move the target at this operating point."), "error");
+    return;
+  }
   const pinVar = varById(swapMode.varId);
   const unpinVar = varById(unpinId);
   const request = { cmd: "commit_swap", pin_var_id: swapMode.varId,
@@ -943,17 +1236,29 @@ async function onCommitSwap(unpinId) {
     "; flowsheet re-solved at DOF = 0.");
 }
 function selectOwner(owner) {
-  if (!STREAM_LABELS[owner] && !UNIT_LABELS[owner]) return;
+  if (!streamById(owner) && !unitById(owner) && !UNIT_GEO[owner]) return;
   selectedOwner = owner;
   renderAll();
 }
 
 /* ---------- events ---------- */
 document.addEventListener("click", async event => {
+  const viewBtn = event.target.closest("[data-view]");
+  if (viewBtn) { fitRect(SECTION_RECTS[viewBtn.dataset.view], true); return; }
+  const zoomBtn = event.target.closest("[data-zoom]");
+  if (zoomBtn) { zoomAt(zoomBtn.dataset.zoom === "in" ? 1 / 1.3 : 1.3); return; }
+  if (event.target.closest("#weak-toggle")) {
+    weakOpen = !weakOpen; renderSwapBanner(); return;
+  }
+  if (event.target.closest("#singular-toggle")) {
+    singularOpen = !singularOpen; renderSwapBanner(); return;
+  }
   const pinBtn = event.target.closest("[data-pin]");
   if (pinBtn && !pinBtn.disabled) { await onRequestPin(pinBtn.dataset.pin); return; }
   const releaseBtn = event.target.closest("[data-release]");
-  if (releaseBtn) { await onCommitSwap(releaseBtn.dataset.release); return; }
+  if (releaseBtn && !releaseBtn.disabled) {
+    await onCommitSwap(releaseBtn.dataset.release); return;
+  }
   if (event.target.closest("#swap-cancel")) {
     swapMode = null; clearMessage(); renderAll(); return;
   }
@@ -986,14 +1291,17 @@ $("undo-btn").addEventListener("click", async () => {
 });
 $("reset-btn").addEventListener("click", async () => {
   swapMode = null; popoverOpen = false;
-  await mutate({ cmd: "reset_base" }, "Reset to the base case (13 pinned inputs, DOF = 0).");
+  await mutate({ cmd: "reset_base" }, "Reset to the base case (DOF = 0).");
 });
 $("drawer-toggle").addEventListener("click", () => {
   drawerOpen = !drawerOpen; renderStreamTable();
 });
 
 /* ---------- boot ---------- */
-window.__eo = { adapter, getState: () => currentState, select: selectOwner };
+window.__eo = { adapter, getState: () => currentState, select: selectOwner,
+                requestPin: onRequestPin,
+                fitSection: name => fitRect(SECTION_RECTS[name] || SECTION_RECTS.fit, false) };
+initPanZoom();
 (async () => {
   let resp;
   try { resp = await adapter.call({ cmd: "get_state" }); }
@@ -1003,7 +1311,11 @@ window.__eo = { adapter, getState: () => currentState, select: selectOwner };
     return;
   }
   currentState = resp;
+  if (!streamById(selectedOwner) && currentState.streams.length) {
+    selectedOwner = currentState.streams[currentState.streams.length - 1].id;
+  }
   renderAll();
+  fitRect(SECTION_RECTS.fit, false);
   document.body.dataset.eoReady = "1";
 })();
 </script>

@@ -396,7 +396,7 @@ fn layer3_request_pin_candidates() {
         .collect();
     println!("crude.z.CH3OH swap candidates: {names:?}");
     // Through the dispatch contract.
-    let mut sim = Sim::new();
+    let mut sim = Sim::slice();
     let response = parse_response(&sim.dispatch(r#"{"cmd":"request_pin","var_id":"crude.z.CH3OH"}"#));
     assert!(response_ok(&response));
     assert_eq!(
@@ -414,22 +414,34 @@ fn layer3_request_pin_candidates() {
 
 #[test]
 fn layer3_all_mole_fractions_pin_blocked() {
-    // Pin seven crude mole fractions one at a time through legal swaps
-    // (each at its current value, releasing a non-crude pin), then show
-    // the eighth has no candidate that keeps the other seven, and that
-    // commit_swap refuses such a pair.
-    let mut sim = Sim::new();
-    let species = ["CH3OH", "H2O", "CO2", "CO", "CH4", "H2", "N2"];
+    // Pin the five non-zero crude mole fractions one at a time through
+    // legal swaps (each at its current value, releasing a non-crude,
+    // non-singular pin), then add the two zero fractions (H2, N2,
+    // whose every candidate is singular under the Phase 2 adjoint
+    // screen because the flash split sends them entirely to vapour)
+    // through restore_pins, and show the eighth fraction has no
+    // candidate that keeps the other seven.
+    let mut sim = Sim::slice();
+    let species = ["CH3OH", "H2O", "CO2", "CO", "CH4"];
     for name in species {
         let var_id = format!("crude.z.{name}");
         let request = format!(r#"{{"cmd":"request_pin","var_id":"{var_id}"}}"#);
         let response = parse_response(&sim.dispatch(&request));
         assert!(response_ok(&response), "request_pin {var_id} refused");
         let candidates = candidate_ids(&response);
-        let unpin = candidates
+        let cand_arr = must(
+            response.get("candidates").and_then(Value::as_arr),
+            "candidates array",
+        );
+        let unpin = cand_arr
             .iter()
-            .find(|c| !c.starts_with("crude.z."))
-            .cloned();
+            .find(|c| {
+                let id = c.get("id").and_then(Value::as_str).unwrap_or("");
+                let bucket = c.get("bucket").and_then(Value::as_str).unwrap_or("");
+                !id.starts_with("crude.z.") && bucket != "singular"
+            })
+            .and_then(|c| c.get("id").and_then(Value::as_str))
+            .map(|id| id.to_string());
         let unpin = match unpin {
             Some(u) => u,
             None => panic!("no non-crude swap candidate for {var_id}: {candidates:?}"),
@@ -446,6 +458,57 @@ fn layer3_all_mole_fractions_pin_blocked() {
             response.get("error")
         );
     }
+    // Add crude.z.H2 and crude.z.N2 at their current (zero) values,
+    // releasing the last two non-crude pins, via restore_pins.
+    let state = parse_response(&sim.dispatch(r#"{"cmd":"get_state"}"#));
+    let variables = must(
+        state.get("variables").and_then(Value::as_arr),
+        "variables",
+    );
+    let value_of = |id: &str| -> f64 {
+        variables
+            .iter()
+            .find(|v| v.get("id").and_then(Value::as_str) == Some(id))
+            .and_then(|v| v.get("value").and_then(Value::as_f64))
+            .unwrap_or(0.0)
+    };
+    let pins = must(state.get("pins").and_then(Value::as_arr), "pins");
+    let mut pin_ids: Vec<String> = pins
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|p| p.to_string())
+        .collect();
+    let mut dropped = 0usize;
+    pin_ids.retain(|p| {
+        if dropped < 2 && !p.starts_with("crude.z.") {
+            dropped += 1;
+            false
+        } else {
+            true
+        }
+    });
+    assert_eq!(dropped, 2);
+    pin_ids.push("crude.z.H2".to_string());
+    pin_ids.push("crude.z.N2".to_string());
+    let mut restore = String::from(r#"{"cmd":"restore_pins","pins":["#);
+    for (k, id) in pin_ids.iter().enumerate() {
+        if k > 0 {
+            restore.push(',');
+        }
+        restore.push_str(&format!(
+            r#"{{"var_id":"{id}","value":{:e}}}"#,
+            value_of(id)
+        ));
+    }
+    restore.push_str("]}");
+    let response = parse_response(&sim.dispatch(&restore));
+    assert!(response_ok(&response), "restore_pins refused: {response:?}");
+    assert_eq!(
+        response.get("converged"),
+        Some(&Value::Bool(true)),
+        "seven crude z pinned state did not converge: {:?}",
+        response.get("error")
+    );
     // Seven crude mole fractions pinned; request the eighth (O2).
     let response =
         parse_response(&sim.dispatch(r#"{"cmd":"request_pin","var_id":"crude.z.O2"}"#));
@@ -531,7 +594,7 @@ fn perturbed_swap(pin_id: &str, unpin_id: &str, shift: f64) {
     let (vars, base_values) = base_vars();
     let base_value = val(&vars, &base_values, pin_id);
     let target = base_value * (1.0 + shift);
-    let mut sim = Sim::new();
+    let mut sim = Sim::slice();
     let request = format!(r#"{{"cmd":"request_pin","var_id":"{pin_id}"}}"#);
     let response = parse_response(&sim.dispatch(&request));
     assert!(response_ok(&response), "request_pin {pin_id} refused");
@@ -611,7 +674,7 @@ fn layer3_perturbed_swaps_cross_check() {
 #[test]
 fn dispatch_round_trip() {
     let (vars, base_values) = base_vars();
-    let mut sim = Sim::new();
+    let mut sim = Sim::slice();
     let state = parse_response(&sim.dispatch(r#"{"cmd":"get_state"}"#));
     assert!(response_ok(&state));
     assert_eq!(state.get("dof").and_then(Value::as_f64), Some(0.0));
@@ -712,7 +775,7 @@ fn dispatch_round_trip() {
 #[test]
 fn failed_solve_keeps_last_converged_state() {
     let (vars, base_values) = base_vars();
-    let mut sim = Sim::new();
+    let mut sim = Sim::slice();
     // An impossible purge fraction: phi > 1 drives recycle negative.
     let state = parse_response(
         &sim.dispatch(r#"{"cmd":"set_pinned_value","var_id":"phi","value":5}"#),

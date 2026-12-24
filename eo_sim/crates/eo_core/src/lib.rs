@@ -1,18 +1,23 @@
-//! Equation-oriented (EO) methanol recycle-loop simulator core,
-//! implemented against the frozen contract in `eo_sim/DESIGN.md`.
+//! Equation-oriented (EO) methanol process simulator core,
+//! implemented against the contract in `eo_sim/DESIGN.md`.
 //!
-//! Four units — fresh-feed and recycle mixer, equilibrium converter,
-//! flash separator, purge/recycle splitter — are solved simultaneously
-//! over a registry of 88 variables and 75 scaled residual equations,
-//! with a structural degrees-of-freedom (DOF) engine (Hopcroft–Karp
-//! matching, Dulmage–Mendelsohn decomposition, block lower triangular
-//! ordering) driving pin-and-swap specification changes. The sequential
-//! solver in [`sequential`] supplies the base case and parity reference
-//! from the same shared `eo_physics` routines.
+//! Phase 2 dispatch default is the full 46-stream Methanol Synthesis
+//! plant ([`plant`]): 525 registry variables, 422 scaled residual
+//! equations, 103 base pins (DOF 0), solved simultaneously with a
+//! structural degrees-of-freedom (DOF) engine (Hopcroft–Karp matching,
+//! Dulmage–Mendelsohn alternating-path swap candidates, block lower
+//! triangular ordering), an adjoint sensitivity screen classifying
+//! swap candidates `active` / `weak` / `singular`, and subdivided
+//! continuation for large edits. The Phase 1 four-unit recycle loop
+//! ([`registry`], [`sequential`]) remains available internally for
+//! its verification suite. Sequential solvers built from the same
+//! shared `eo_physics` routines supply base cases and parity
+//! references for both models.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 pub mod json;
+pub mod plant;
 pub mod linalg;
 pub mod registry;
 pub mod sequential;
@@ -24,5 +29,7 @@ pub mod wasm;
 pub use sim::Sim;
 pub use wasm::dispatch_json;
 
+#[cfg(test)]
+mod plant_tests;
 #[cfg(test)]
 mod tests;

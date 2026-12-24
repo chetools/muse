@@ -13,7 +13,23 @@
 //! Units: molar flow kmol/h, temperature K unless a name says `_c`
 //! (degrees Celsius), pressure kPa unless a name says `_pa` or `_bar`.
 
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
 use core::ops::{Add, Div, Mul, Neg, Sub};
+
+fn at_f64(a: &[f64], i: usize) -> f64 {
+    match a.get(i) {
+        Some(v) => *v,
+        None => 0.0,
+    }
+}
+
+fn at_scalar<S: Scalar>(a: &[S], i: usize) -> S {
+    match a.get(i) {
+        Some(v) => *v,
+        None => S::c(0.0),
+    }
+}
 
 /// Number of components.
 pub const NC: usize = 8;
@@ -298,8 +314,12 @@ pub fn equilibrium_residuals<S: Scalar>(
     let mut n_eq = [S::c(0.0); NC];
     let mut n_tot = S::c(0.0);
     for i in 0..NC {
-        n_eq[i] = n_in[i] + S::c(NU1[i]) * xi_1 + S::c(NU2[i]) * xi_2;
-        n_tot = n_tot + n_eq[i];
+        let value = at_scalar(n_in, i) + S::c(at_f64(&NU1, i)) * xi_1
+            + S::c(at_f64(&NU2, i)) * xi_2;
+        if let Some(slot) = n_eq.get_mut(i) {
+            *slot = value;
+        }
+        n_tot = n_tot + value;
     }
     // Mole-fraction ratios, written with component flows and total flow so
     // no division by a single small flow appears:
@@ -311,9 +331,13 @@ pub fn equilibrium_residuals<S: Scalar>(
     let p_atm = p_kpa / S::c(101.325);
     let ln_ke1 = ln_k_eq(1, t_k) + S::c(2.0) * p_atm.ln();
     let ln_ke2 = ln_k_eq(2, t_k) + S::c(2.0) * p_atm.ln();
-    let r1 = (n_eq[MEOH] * n_tot * n_tot) / (n_eq[CO] * n_eq[H2] * n_eq[H2]);
-    let r2 = (n_eq[MEOH] * n_eq[H2O] * n_tot * n_tot)
-        / (n_eq[CO2] * n_eq[H2] * n_eq[H2] * n_eq[H2]);
+    let r1 = (at_scalar(&n_eq, MEOH) * n_tot * n_tot)
+        / (at_scalar(&n_eq, CO) * at_scalar(&n_eq, H2) * at_scalar(&n_eq, H2));
+    let r2 = (at_scalar(&n_eq, MEOH) * at_scalar(&n_eq, H2O) * n_tot * n_tot)
+        / (at_scalar(&n_eq, CO2)
+            * at_scalar(&n_eq, H2)
+            * at_scalar(&n_eq, H2)
+            * at_scalar(&n_eq, H2));
     [r1.ln() - ln_ke1, r2.ln() - ln_ke2]
 }
 
@@ -333,7 +357,7 @@ pub fn flash_split_fraction<S: Scalar>(i: usize, t_k: S, p_kpa: S) -> S {
 /// Sensible molar enthalpy of species `i` at `t_k` (K) relative to
 /// 298.15 K, J/mol, with the constant heat capacities in `CP_J_MOL_K`.
 pub fn molar_enthalpy_j_mol<S: Scalar>(i: usize, t_k: S) -> S {
-    S::c(CP_J_MOL_K[i]) * (t_k - S::c(298.15))
+    S::c(at_f64(&CP_J_MOL_K, i)) * (t_k - S::c(298.15))
 }
 
 /// SRK cubic equation of state on fixed-size arrays (zero allocation).
@@ -355,15 +379,22 @@ impl<const N: usize> Srk<N> {
         let mut b_mix = S::c(0.0);
         let mut ai = [S::c(0.0); N];
         for i in 0..self.n.min(N) {
-            let tr = t / S::c(self.tc[i]);
-            let m = 0.480 + 1.574 * self.omega[i] - 0.176 * self.omega[i] * self.omega[i];
+            let tc_i = at_f64(&self.tc, i);
+            let pc_i = at_f64(&self.pc, i);
+            let omega_i = at_f64(&self.omega, i);
+            let tr = t / S::c(tc_i);
+            let m = 0.480 + 1.574 * omega_i - 0.176 * omega_i * omega_i;
             let alpha = (S::c(1.0) + S::c(m) * (S::c(1.0) - tr.sqrt())).powi(2);
-            ai[i] = S::c(0.42748 * (R_SI * self.tc[i]).powi(2) / self.pc[i]) * alpha;
-            b_mix = b_mix + x[i] * S::c(0.08664 * R_SI * self.tc[i] / self.pc[i]);
+            if let Some(slot) = ai.get_mut(i) {
+                *slot = S::c(0.42748 * (R_SI * tc_i).powi(2) / pc_i) * alpha;
+            }
+            b_mix = b_mix + at_scalar(x, i) * S::c(0.08664 * R_SI * tc_i / pc_i);
         }
         for i in 0..self.n.min(N) {
             for j in 0..self.n.min(N) {
-                a_mix = a_mix + x[i] * x[j] * (ai[i] * ai[j]).sqrt();
+                a_mix = a_mix
+                    + at_scalar(x, i) * at_scalar(x, j)
+                        * (at_scalar(&ai, i) * at_scalar(&ai, j)).sqrt();
             }
         }
         let rt = S::c(R_SI) * t;
@@ -407,7 +438,10 @@ impl<const N: usize> Srk<N> {
         if nr == 0 {
             return f64::NAN;
         }
-        let found = &roots[..nr.min(3)];
+        let found: &[f64] = match roots.get(..nr.min(3)) {
+            Some(slice) => slice,
+            None => &[],
+        };
         if vapour {
             found.iter().cloned().fold(f64::MIN_POSITIVE, f64::max)
         } else {
@@ -443,14 +477,22 @@ mod tests {
     #[test]
     fn srk_ideal_limit() {
         let mut tc = [0.0; 8];
-        tc[0] = 190.6;
+        if let Some(slot) = tc.get_mut(0) {
+            *slot = 190.6;
+        }
         let mut pc = [0.0; 8];
-        pc[0] = 4.599e6;
+        if let Some(slot) = pc.get_mut(0) {
+            *slot = 4.599e6;
+        }
         let mut om = [0.0; 8];
-        om[0] = 0.011;
+        if let Some(slot) = om.get_mut(0) {
+            *slot = 0.011;
+        }
         let s = Srk { tc, pc, omega: om, n: 1 };
         let mut x = [0.0; 8];
-        x[0] = 1.0;
+        if let Some(slot) = x.get_mut(0) {
+            *slot = 1.0;
+        }
         let z = s.z_factor(300.0, 101325.0, &x, true);
         assert!(z > 0.9 && z < 1.1, "z={z}");
     }
