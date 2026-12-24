@@ -139,6 +139,21 @@ function vessel(x, y, w, h) {
     `x2="${cx + rx - 3}" y2="${level}"/>`;
 }
 
+function kettle(x, y, w, h) {
+  const cy = y + h / 2, ry = h / 2 - 6;
+  let bundle = "";
+  for (let i = 0; i < 3; i++) {
+    bundle += `<circle class="glyph-internal" cx="${x + 22 + i * 16}" ` +
+      `cy="${cy + 6}" r="6"/>`;
+  }
+  return `<rect class="glyph-outline" x="${x + 4}" y="${cy - ry}" ` +
+    `width="${w - 8}" height="${2 * ry}" rx="${ry}"/>` + bundle +
+    `<line class="glyph-internal" x1="${x + w - 26}" y1="${cy - ry + 8}" ` +
+    `x2="${x + w - 26}" y2="${cy + ry - 6}"/>` +
+    `<line class="glyph-internal" x1="${x + 10}" y1="${cy - 4}" ` +
+    `x2="${x + w - 12}" y2="${cy - 4}"/>`;
+}
+
 function drum(x, y, w, h) {
   const cy = y + h / 2, ry = h / 2 - 8;
   return `<rect class="glyph-outline" x="${x + 6}" y="${cy - ry}" ` +
@@ -167,10 +182,11 @@ function mixer(x, y, w, h) {
 
 function splitter(x, y, w, h) {
   const cx = x + w / 2, cy = y + h / 2;
-  const rx = Math.min(w / 2 - 8, 52), ry = h / 2 - 8;
-  return `<path class="glyph-outline" d="M${cx - rx},${cy} ` +
-    `L${cx},${cy - ry} L${cx + rx},${cy} L${cx},${cy + ry} Z"/>` +
-    `<circle class="glyph-internal-fill" cx="${cx}" cy="${cy}" r="5"/>`;
+  return `<line class="glyph-internal" x1="${x}" y1="${cy}" ` +
+    `x2="${x + w}" y2="${cy}"/>` +
+    `<line class="glyph-internal" x1="${cx}" y1="${cy}" ` +
+    `x2="${cx}" y2="${y + h}"/>` +
+    `<circle class="tee-dot" cx="${cx}" cy="${cy}" r="3"/>`;
 }
 
 function valve(x, y, w, h) {
@@ -193,7 +209,7 @@ const DRAW = {
   "compressor": compressor,
   "exchanger": (x, y, w, h) => exchanger(x, y, w, h, "exchanger"),
   "condenser": (x, y, w, h) => exchanger(x, y, w, h, "condenser"),
-  "reboiler": (x, y, w, h) => exchanger(x, y, w, h, "reboiler"),
+  "reboiler": kettle,
   "vessel": vessel,
   "drum": drum,
   "pump": pump,
@@ -206,17 +222,16 @@ export function glyphSvg(kind, geo, title) {
   const draw = DRAW[kind] || exchanger;
   return `<g class="unit-glyph" data-kind="${esc(kind)}">` +
     `<title>${esc(title || kind)}</title>` +
-    draw(geo.x, geo.y, geo.w, geo.h) +
-    ports(geo.x, geo.y, geo.w, geo.h) + "</g>";
+    draw(geo.x, geo.y, geo.w, geo.h) + "</g>";
 }
 
 export function unitGlyphSvg(uid, geo, title) {
   const [tag, kind] = UNIT_TAGS[uid] || [uid, "exchanger"];
   return `<g class="unit-glyph" data-unit="${esc(uid)}" ` +
-    `data-tag="${esc(tag)}" data-kind="${esc(kind)}">` +
+    `data-unit-id="${esc(uid)}" data-tag="${esc(tag)}" ` +
+    `data-kind="${esc(kind)}">` +
     `<title>${esc(title || tag)}</title>` +
-    (DRAW[kind] || exchanger)(geo.x, geo.y, geo.w, geo.h) +
-    ports(geo.x, geo.y, geo.w, geo.h) + "</g>";
+    (DRAW[kind] || exchanger)(geo.x, geo.y, geo.w, geo.h) + "</g>";
 }
 
 export function pinBadge(x, y, count) {
@@ -245,16 +260,117 @@ export function portAnchors(geo, kind) {
 }
 
 // Shared SVG definitions for the flowsheet: stream arrowheads in
-// the normal and selected states. Kept in this module so every
-// symbol and line style on the diagram comes from one library.
+// the normal and selected states. Marker geometry is in user space
+// (scale 1): length L_a = 12 px, width W_a = 9 px, base at -0.5 px,
+// tip at +12 px from the path end, so a path ending at
+// P_port + L_a * n_world (n_world = outward unit normal) places
+// the tip exactly on the port.
+export const ARROW = { length: 12, width: 9 };
 export function pfdDefs() {
-  return `<defs>` +
-    `<marker id="pfd-arrow" viewBox="0 0 10 10" refX="9" refY="5" ` +
-    `markerWidth="7" markerHeight="7" orient="auto-start-reverse">` +
-    `<path d="M0,0 L10,5 L0,10 z" class="pfd-arrow-head"/></marker>` +
-    `<marker id="pfd-arrow-selected" viewBox="0 0 10 10" refX="9" ` +
-    `refY="5" markerWidth="7" markerHeight="7" ` +
-    `orient="auto-start-reverse">` +
-    `<path d="M0,0 L10,5 L0,10 z" ` +
-    `class="pfd-arrow-head selected"/></marker></defs>`;
+  const marker = (id, cls) =>
+    `<marker id="${id}" viewBox="-0.5 0 12.5 9" refX="0" refY="4.5" ` +
+    `markerWidth="12.5" markerHeight="9" markerUnits="userSpaceOnUse" ` +
+    `orient="auto"><path d="M-0.5,0 L12,4.5 L-0.5,9 z" ` +
+    `class="pfd-arrow-head${cls}"/></marker>`;
+  return "<defs>" + marker("arrow", "") +
+    marker("arrow-selected", " selected") + "</defs>";
+}
+
+// Parse an orthogonal M/L path into subpaths of [x, y] points.
+export function parsePathPoints(d) {
+  const subpaths = [];
+  let current = null;
+  for (const m of String(d).matchAll(/([ML])\s*(-?[\d.]+)[ ,](-?[\d.]+)/g)) {
+    const pt = [Number(m[2]), Number(m[3])];
+    if (m[1] === "M" || !current) { current = [pt]; subpaths.push(current); }
+    else current.push(pt);
+  }
+  return subpaths;
+}
+
+function dedupeCollinear(points) {
+  const out = [];
+  for (const pt of points) {
+    const prev = out[out.length - 1];
+    if (prev && prev[0] === pt[0] && prev[1] === pt[1]) continue;
+    out.push(pt);
+    while (out.length >= 3) {
+      const [a, b, c] = out.slice(-3);
+      const cross = (b[0] - a[0]) * (c[1] - b[1]) -
+        (b[1] - a[1]) * (c[0] - b[0]);
+      const dot = (b[0] - a[0]) * (c[0] - b[0]) +
+        (b[1] - a[1]) * (c[1] - b[1]);
+      if (cross === 0 && dot > 0) out.splice(out.length - 2, 1);
+      else break;
+    }
+  }
+  return out;
+}
+
+// Deterministic stream geometry: collinear points removed, final
+// segment shortened by the arrow length when its lead-in is at
+// least L_a + 12 px, so the marker tip lands on the end port.
+// Shorter final segments carry no arrowhead (logged as telemetry
+// by the audit oracle) rather than a colliding marker.
+export function streamPathGeometry(d) {
+  const subpaths = parsePathPoints(d).map(dedupeCollinear);
+  const last = subpaths[subpaths.length - 1];
+  const tip = last[last.length - 1];
+  const prev = last[last.length - 2] || tip;
+  const dx = tip[0] - prev[0], dy = tip[1] - prev[1];
+  const lead = Math.hypot(dx, dy);
+  const dir = lead > 0 ? [dx / lead, dy / lead] : [1, 0];
+  const arrow = lead >= ARROW.length + 12;
+  if (arrow) {
+    last[last.length - 1] = [tip[0] - ARROW.length * dir[0],
+                             tip[1] - ARROW.length * dir[1]];
+  }
+  const path = subpaths.map(pts =>
+    pts.map((pt, i) => (i ? "L" : "M") + pt[0] + "," + pt[1]).join(" ")
+  ).join(" ");
+  return { d: path, arrow, tip, dir, lead,
+           start: subpaths[0][0],
+           startDir: (() => {
+             const a = subpaths[0][0], b = subpaths[0][1] || a;
+             const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+             return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+           })() };
+}
+
+// Single source of truth for PFD ports. Every stream endpoint is
+// assigned to the nearest equipment box (unit or auxiliary glyph)
+// or to the battery-limit boundary; the registry entry carries
+// the port point, direction, and outward normal. Rendering and
+// the audit oracle both read this registry, never ad-hoc geometry.
+export function buildPortRegistry(unitGeo, glyphs, streamGeo) {
+  const boxes = [];
+  for (const [uid, u] of Object.entries(unitGeo)) {
+    boxes.push({ id: uid, x: u.x, y: u.y, w: u.w, h: u.h });
+  }
+  for (const g of glyphs) {
+    const slug = g.label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    boxes.push({ id: g.owner + ":" + slug, x: g.x, y: g.y,
+                 w: g.w, h: g.h });
+  }
+  const nearest = pt => {
+    let best = null, bestDist = Infinity;
+    for (const b of boxes) {
+      const cx = Math.min(Math.max(pt[0], b.x), b.x + b.w);
+      const cy = Math.min(Math.max(pt[1], b.y), b.y + b.h);
+      const dist = Math.hypot(pt[0] - cx, pt[1] - cy);
+      if (dist < bestDist) { bestDist = dist; best = b; }
+    }
+    return bestDist <= 60 ? best.id : "boundary";
+  };
+  const registry = [];
+  for (const [sid, g] of Object.entries(streamGeo)) {
+    const geo = streamPathGeometry(g.d);
+    registry.push({ id: sid + ":out", unitId: nearest(geo.start),
+      streamId: sid, dir: "out", x: geo.start[0], y: geo.start[1],
+      normal: geo.startDir });
+    registry.push({ id: sid + ":in", unitId: nearest(geo.tip),
+      streamId: sid, dir: "in", x: geo.tip[0], y: geo.tip[1],
+      normal: [-geo.dir[0], -geo.dir[1]] });
+  }
+  return registry;
 }

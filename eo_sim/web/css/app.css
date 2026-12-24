@@ -109,7 +109,11 @@
   svg.pfd .section-band{fill:#f2f5f9;stroke:#d5dde8;stroke-width:1.5}
   svg.pfd .section-label{font-size:19px;font-weight:700;fill:#8494a9;pointer-events:none;paint-order:stroke;stroke:#f2f5f9;stroke-width:5px;stroke-linejoin:round}
   svg.pfd .stream-hit{stroke:transparent;stroke-width:22;fill:none;cursor:pointer}
-  svg.pfd .stream-line{stroke:#3a424e;stroke-width:2.6;fill:none;pointer-events:none}
+  svg.pfd .stream-line{stroke:#3a424e;stroke-width:2.6;fill:none;pointer-events:none;stroke-linecap:butt}
+  svg.pfd .pfd-arrow-head{fill:#3a424e}
+  svg.pfd .pfd-arrow-head.selected{fill:var(--blue)}
+  svg.pfd .tee-dot{fill:#3a424e;stroke:none}
+  svg.pfd .badge-line{font-variant-numeric:tabular-nums}
   svg.pfd .unit-box{fill:#f4f7fb;stroke:#3a424e;stroke-width:1.8;cursor:pointer}
   svg.pfd .glyph-box{fill:#eef2f7;stroke:#6b7889;stroke-width:1.4;cursor:pointer}
   svg.pfd .tray-line{stroke:#b9c4d3;stroke-width:1.2;pointer-events:none}

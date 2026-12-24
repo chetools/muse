@@ -11,7 +11,8 @@ import { mountScenario1 } from "./scenario1.js";
 import { mountScenario2 } from "./scenario2.js";
 import { mountScenario3 } from "./scenario3.js";
 import { initTutorial } from "./tutorial.js";
-import { unitGlyphSvg, glyphSvg, auxKind, UNIT_TAGS, pinBadge }
+import { unitGlyphSvg, glyphSvg, auxKind, UNIT_TAGS, pinBadge,
+         pfdDefs, buildPortRegistry, streamPathGeometry }
   from "./pfd_svg.js";
 
 /* Page logic. Talks to the solver only through adapter.call (DESIGN.md
@@ -53,8 +54,8 @@ const STREAM_GEO = {
   s04: { d: "M880,55 L880,250", b: [735, 60], k: "H2O", short: "Reformer steam" },
   s05: { d: "M880,250 L920,250", b: [780, 290], k: "CH4", short: "Mixed feed" },
   s06: { d: "M1080,250 L1240,250", b: [1090, 290], k: "H2", short: "Reformer effluent" },
-  s07: { d: "M1215,103 L1215,140", b: [1150, 35], k: "O2", short: "Oxygen feed" },
-  s08: { d: "M1215,192 L1215,250", b: [1272, 128], k: "O2", short: "Compressed O₂" },
+  s07: { d: "M1215,103 L1215,140", b: [1045, 42], k: "O2", short: "Oxygen feed" },
+  s08: { d: "M1215,208 L1215,250", b: [1272, 128], k: "O2", short: "Compressed O₂" },
   s09: { d: "M1390,250 L1550,250", b: [1415, 138], k: "H2", short: "ATR effluent" },
   s10: { d: "M1700,250 L1790,250", b: [1695, 140], k: "H2", short: "WHB syngas" },
   s11: { d: "M1790,250 L1860,250", b: [1705, 290], k: "H2", short: "Wet syngas" },
@@ -69,11 +70,11 @@ const STREAM_GEO = {
   s20: { d: "M1240,620 L1100,620", b: [1085, 510], k: "CH3OH", short: "R-403 effluent" },
   s21: { d: "M960,620 L915,620", b: [825, 510], k: "CH3OH", short: "Partly cooled" },
   s22: { d: "M845,620 L800,620", b: [640, 462], k: "CH3OH", short: "Separator feed" },
-  s23: { d: "M650,580 L520,580", b: [500, 470], k: "H2", short: "V-402 vapour" },
+  s23: { d: "M650,618 L520,618", b: [500, 470], k: "H2", short: "V-402 vapour" },
   s24: { d: "M725,715 L725,742", b: [800, 700], k: "CH3OH", short: "Crude (HP)" },
   s25: { d: "M725,824 L725,1170 L770,1170", b: [745, 935], k: "CH3OH", short: "Crude let-down" },
-  s26: { d: "M380,560 L60,560", b: [70, 640], k: "H2", short: "Purge gas" },
-  s27: { d: "M450,618 L450,800 L700,800 M750,800 L1890,800 L1890,776", b: [820, 812], k: "H2", short: "Recycle gas" },
+  s26: { d: "M380,618 L60,618", b: [70, 640], k: "H2", short: "Purge gas" },
+  s27: { d: "M450,618 L450,830 L700,830 M750,830 L1890,830 L1890,776", b: [820, 845], k: "H2", short: "Recycle gas" },
   s28: { d: "M1890,696 L1890,658", b: [1980, 700], leader: [1980, 734, 1968, 730], k: "H2", short: "Compr. recycle" },
   s29: { d: "M685,1050 L685,990 L560,990", b: [575, 905], k: "CH3OH", short: "T-401 overhead" },
   s30: { d: "M420,990 L330,990", b: [340, 1045], k: "CH3OH", short: "Condensed OH" },
@@ -86,7 +87,7 @@ const STREAM_GEO = {
   s37: { d: "M1680,990 L1770,990", b: [1655, 1045], k: "CH3OH", short: "Condensed dist." },
   s38: { d: "M1830,1025 L1830,1100", b: [1875, 1145], k: "CH3OH", short: "T-402 reflux" },
   s39: { d: "M1890,985 L1980,985", b: [1905, 1075], k: "CH3OH", short: "Refined (warm)" },
-  s40: { d: "M1415,1370 L1415,1395", b: [1145, 1385], k: "CH3OH", short: "T-402 bottoms" },
+  s40: { d: "M1415,1370 L1415,1395", b: [1145, 1440], k: "CH3OH", short: "T-402 bottoms" },
   s41: { d: "M1500,1423 L1550,1423 L1550,1320 L1500,1320", b: [1565, 1240], k: "CH3OH", short: "T-402 boilup" },
   s42: { d: "M1500,1440 L1620,1440", b: [1470, 1465], k: "H2O", short: "Aqueous bottoms" },
   s43: { d: "M2130,985 L2400,985", b: [2145, 1035], k: "CH3OH", short: "Refined methanol" },
@@ -157,7 +158,30 @@ const UNIT_STREAMS = {
   "product-cooler": ["s39", "s43"]
 };
 
+/* Port registry: the single source of truth for stream endpoints,
+   shared by rendering and the audit oracle. */
+const PORT_REGISTRY = buildPortRegistry(UNIT_GEO, GLYPHS, STREAM_GEO);
+const PORT_BY_ID = Object.fromEntries(PORT_REGISTRY.map(p => [p.id, p]));
+/* Union bounding box of bands, badges, equipment, and stream points;
+   the fit view is this box, so headers and badges are never clipped
+   by a hand-set canvas rectangle. */
+function contentBBox() {
+  let x0 = 20, y0 = 30, x1 = CANVAS.w - 20, y1 = 1545;
+  for (const g of Object.values(STREAM_GEO)) {
+    x0 = Math.min(x0, g.b[0]); y0 = Math.min(y0, g.b[1]);
+    x1 = Math.max(x1, g.b[0] + 138); y1 = Math.max(y1, g.b[1] + 68);
+  }
+  const pad = 12;
+  return { x: x0 - pad, y: y0 - pad,
+           w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+}
+SECTION_RECTS.fit = contentBBox();
+
 let currentState = null;      // last state payload from the adapter
+Object.defineProperty(window, "__EO_STATE__",
+  { get: () => currentState, configurable: true });
+Object.defineProperty(window, "__EO_PORTS__",
+  { get: () => PORT_REGISTRY, configurable: true });
 let selectedOwner = "s43";    // stream id or unit id shown in the inspector
 let basis = "mole";           // "mole" (z_i + F) or "component" (n_i)
 let swapMode = null;          // {varId, label, candidates:[{var_id,label,value,elasticity,bucket,reason}]}
@@ -169,7 +193,7 @@ let singularOpen = true;      // blocked-candidate list expansion state
 let drawerTab = "table";      // "table" | "plotter"
 let plot = { xId: null, yId: null, y2Id: "", xmin: null, xmax: null, n: 21,
              result: null, error: "", busy: false, sig: "", yFilter: "" };
-let view = { x: 0, y: 0, w: CANVAS.w, h: CANVAS.h };  // SVG viewBox, survives re-renders
+let view = { ...SECTION_RECTS.fit };  // SVG viewBox, survives re-renders
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g,
@@ -223,6 +247,13 @@ function fmtZ(v) {
   if (Math.abs(v) < 5e-13) return "0";
   if (Math.abs(v) < 0.0001) return v.toExponential(3);
   return Number(v.toPrecision(5)).toString();
+}
+function fmtBadgeZ(v) {
+  if (!Number.isFinite(v)) return String(v);
+  if (v > 0.99) return v.toFixed(4);
+  if (v >= 0.01) return v.toFixed(3);
+  if (v >= 0.0005) return v.toFixed(3);
+  return v === 0 ? "0.000" : v.toExponential(1);
 }
 function fmtCelsius(kelvin) { return (kelvin - 273.15).toFixed(1); }
 function fmtElasticity(e) {
@@ -319,19 +350,23 @@ function renderPfd() {
   let svg = '<svg class="pfd" viewBox="' + view.x + " " + view.y + " " + view.w + " " +
     view.h + '" preserveAspectRatio="xMidYMid meet" role="group" ' +
     'aria-label="Full-plant process flow diagram, streams 1 to 46">' +
-    '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" ' +
-    'markerHeight="7" orient="auto-start-reverse">' +
-    '<path d="M0,0 L10,5 L0,10 z" fill="#3a424e"/></marker></defs>';
+    pfdDefs();
   const bands = [
     { y: 30, h: 400, label: "A: Reformer / syngas preparation", lx: 50 },
     { y: 455, h: 445, label: "B: Synthesis loop", lx: 50 },
-    { y: 925, h: 620, label: "C: Refining distillation", lx: 2050, ly: 1512 }
+    { y: 925, h: 620, label: "C: Purification", lx: 50, ly: 955 }
   ];
   for (const band of bands) {
     svg += '<rect class="section-band" x="20" y="' + band.y + '" width="' +
       (CANVAS.w - 40) + '" height="' + band.h + '" rx="12"/>' +
       '<text class="section-label" x="' + band.lx + '" y="' + (band.ly || band.y + 30) + '">' +
       esc(band.label) + "</text>";
+  }
+  for (const port of PORT_REGISTRY) {
+    svg += '<circle class="port-anchor" data-unit-id="' + esc(port.unitId) +
+      '" data-port-id="' + esc(port.id) + '" data-port-dir="' + port.dir +
+      '" data-stream-id="' + esc(port.streamId) + '" cx="' + port.x +
+      '" cy="' + port.y + '" r="3"/>';
   }
   const streams = [...currentState.streams].sort((a, b) => streamNum(a) - streamNum(b));
   for (const s of streams) {
@@ -342,8 +377,15 @@ function renderPfd() {
           zVar = varById(s.id + ".z." + g.k);
     const fPinned = !!(fVar && fVar.pinned), tPinned = !!(tVar && tVar.pinned),
           zPinned = !!(zVar && zVar.pinned);
-    svg += '<g class="stream' + ownerClasses(s.id) + '" data-owner="' + esc(s.id) + '">' +
-      '<path class="stream-line" d="' + g.d + '" marker-end="url(#arrow)"/>' +
+    const geo = streamPathGeometry(g.d);
+    const fromPort = PORT_BY_ID[s.id + ":out"];
+    const toPort = PORT_BY_ID[s.id + ":in"];
+    svg += '<g class="stream' + ownerClasses(s.id) + '" data-owner="' + esc(s.id) +
+      '" data-stream-id="' + esc(s.id) + '">' +
+      '<path class="stream-line" data-stream-id="' + esc(s.id) +
+      '" data-from-port="' + esc(fromPort.id) + '" data-to-port="' +
+      esc(toPort.id) + '" stroke-linecap="butt" d="' + geo.d + '"' +
+      (geo.arrow ? ' marker-end="url(#arrow)"' : "") + '/>' +
       '<path class="stream-hit" d="' + g.d + '"><title>' + esc(streamTitle(s)) +
       " stream</title></path>" +
       (g.leader ? '<line class="badge-leader" x1="' + g.leader[0] + '" y1="' + g.leader[1] +
@@ -360,7 +402,7 @@ function renderPfd() {
       pinMark(tPinned, bx + bw - 16, by + 49) +
       '<text class="badge-line' + (zPinned ? " pinned" : "") + '" x="' + (bx + 8) +
       '" y="' + (by + 64) + '">z(' + SPECIES_DISPLAY[g.k] + ") = " +
-      fmtZ(zOf(s, g.k)) + "</text>" + pinMark(zPinned, bx + bw - 16, by + 64) +
+      fmtBadgeZ(zOf(s, g.k)) + "</text>" + pinMark(zPinned, bx + bw - 16, by + 64) +
       "</g>";
   }
   const fitText = (text, width, perChar) => {
@@ -373,10 +415,11 @@ function renderPfd() {
     const glyphBox = { x: glyph.x + 8, y: glyph.y + 4,
                        w: glyph.w - 16, h: glyph.h - 40 };
     svg += '<g class="unit' + ownerClasses(glyph.owner) + '" data-owner="' +
-      esc(glyph.owner) + '">' +
+      esc(glyph.owner) + '" data-unit-id="' + esc(glyph.owner) + '">' +
       glyphSvg(auxKind(glyph.label), glyphBox,
         ownerLabel(glyph.owner) + ": " + glyph.label) +
-      '<rect class="unit-label-plate" x="' + glyph.x + '" y="' + plateY +
+      '<rect class="unit-label-plate" data-unit-id="' + esc(glyph.owner) +
+      '" x="' + glyph.x + '" y="' + plateY +
       '" width="' + glyph.w + '" height="28" rx="7"/>' +
       '<text class="unit-sub glyph-label" x="' + (glyph.x + glyph.w / 2) +
       '" y="' + (plateY + 18) + '"' +
@@ -387,13 +430,16 @@ function renderPfd() {
     const tag = (UNIT_TAGS[uid] || [uid])[0];
     const name = u.column ? tag : tag + " " + u.lines.join(" ");
     const plateY = u.y + u.h - 42;
-    const glyphBox = { x: u.x + 8, y: u.y + 4, w: u.w - 16,
-                       h: u.h - 54 };
+    const glyphBox = uid === "purge-splitter"
+      ? { x: u.x, y: u.y + 4, w: u.w, h: u.h - 54 }
+      : { x: u.x + 8, y: u.y + 4, w: u.w - 16, h: u.h - 54 };
     const pinnedCount = currentState.variables.filter(
       v => v.owner === uid && v.pinned).length;
-    svg += '<g class="unit' + ownerClasses(uid) + '" data-owner="' + esc(uid) + '">' +
+    svg += '<g class="unit' + ownerClasses(uid) + '" data-owner="' + esc(uid) +
+      '" data-unit-id="' + esc(uid) + '">' +
       unitGlyphSvg(uid, glyphBox, ownerLabel(uid)) +
-      '<rect class="unit-label-plate" x="' + u.x + '" y="' + plateY +
+      '<rect class="unit-label-plate" data-unit-id="' + esc(uid) +
+      '" x="' + u.x + '" y="' + plateY +
       '" width="' + u.w + '" height="40" rx="8"/>' +
       '<text class="unit-label" x="' + (u.x + u.w / 2) + '" y="' +
       (plateY + 17) + '"' + fitText(name, u.w - 12, 6.7) + '>' +
