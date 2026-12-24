@@ -21,7 +21,23 @@ mathematically from the marker definition, not from pixels.
 Root-SVG getCTM checks that stream elements carry scale-1
 transforms.
 
-Usage: pfd_oracle.py [--web DIR] [--out JSON] [--presets]
+P9b collision gate: zero pairwise bounding-box intersections
+with at least 4 px margin across unit bodies, unit label pills,
+stream badges, Q/P callouts, continuation flags, pin badges,
+the legend box, terminal labels, and section labels, plus zero
+dashed-leader segments passing through a unit body interior.
+All geometry is in SVG user-space px, the same coordinate space
+as every other check in this oracle; the rendered scale
+(screen px per user px) is reported per viewport as
+collision_audit.svg_scale_screen_px_per_user_px. No pair is
+excluded: text glyphs inside their own pill, badge, callout, or
+legend box are not separate elements in the audited list, so no
+parent-child containment pair exists to exclude, and a label
+pill or pin badge overlapping its own unit body is a violation
+by design (for example a reboiler label over its kettle shell).
+
+Usage: pfd_oracle.py [--web DIR] [--out JSON] [--port N]
+                     [--presets]
 Exit 0 only when every boolean check is true.
 """
 import argparse, functools, json, math, os, re, sys, threading
@@ -30,6 +46,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 WALL_GAP_MAX = 1.5
 APPROACH_DOT_MIN = 0.99
 ORTHO_EPS = 0.25
+COLLISION_MARGIN_PX = 4.0
 ARROW_LENGTH = 12.0
 VIEWPORTS = [(1440, 900), (1280, 720), (1024, 768), (768, 1024),
              (390, 844)]
@@ -103,20 +120,27 @@ async () => {
       const cx = m ? +m[1] : 0, cy = m ? +m[2] : 0;
       return { unit: el.dataset.pinUnit, x: cx - 13, y: cy - 13,
         w: 26, h: 26 }; });
+  const leaderPts = l => l.tagName === 'polyline'
+    ? l.getAttribute('points').trim().split(/\s+/)
+        .map(p => p.split(',').map(Number))
+    : [[+l.getAttribute('x1'), +l.getAttribute('y1')],
+       [+l.getAttribute('x2'), +l.getAttribute('y2')]];
   const badgeLeaders = [...document.querySelectorAll('.stream')]
     .filter(g => g.querySelector('.badge-leader')).map(g => {
       const l = g.querySelector('.badge-leader');
-      return { id: g.dataset.streamId,
-        x1: +l.getAttribute('x1'), y1: +l.getAttribute('y1'),
-        x2: +l.getAttribute('x2'), y2: +l.getAttribute('y2'),
+      const pts = leaderPts(l);
+      return { id: g.dataset.streamId, pts,
+        x1: pts[0][0], y1: pts[0][1],
+        x2: pts[pts.length - 1][0], y2: pts[pts.length - 1][1],
         dash: getComputedStyle(l).strokeDasharray };
     });
   const calloutLeaders =
     [...document.querySelectorAll('[data-callout]')].map(el => {
       const l = el.querySelector('.callout-leader');
-      return { id: el.dataset.callout,
-        x1: +l.getAttribute('x1'), y1: +l.getAttribute('y1'),
-        x2: +l.getAttribute('x2'), y2: +l.getAttribute('y2'),
+      const pts = leaderPts(l);
+      return { id: el.dataset.callout, pts,
+        x1: pts[0][0], y1: pts[0][1],
+        x2: pts[pts.length - 1][0], y2: pts[pts.length - 1][1],
         dash: getComputedStyle(l).strokeDasharray };
     });
   const sectionLabelBoxes =
@@ -134,13 +158,21 @@ async () => {
   const badges = [...document.querySelectorAll('.stream')]
     .filter(g => g.querySelector('.badge-box')).map(g => {
     const r = g.querySelector('.badge-box');
+    const title = g.querySelector('.badge-title');
     return { id: g.dataset.streamId, x: +r.getAttribute('x'),
       y: +r.getAttribute('y'), w: +r.getAttribute('width'),
-      h: +r.getAttribute('height') };
+      h: +r.getAttribute('height'),
+      text: title ? title.textContent.trim() : '' };
   });
   const plates = [...document.querySelectorAll('.unit-label-plate')]
-    .map(r => ({ unit: r.dataset.unitId, x: +r.getAttribute('x'),
-      y: +r.getAttribute('y'), w: +r.getAttribute('width'),
+    .map(r => ({ unit: r.dataset.unitId,
+      tag: r.dataset.plateTag || null,
+      text: (() => { const t = r.parentElement
+          ? r.parentElement.querySelector(
+              '.unit-label, .glyph-label') : null;
+        return t ? t.textContent.trim() : ''; })(),
+      x: +r.getAttribute('x'), y: +r.getAttribute('y'),
+      w: +r.getAttribute('width'),
       h: +r.getAttribute('height') }));
   const marker = document.querySelector('marker#arrow');
   const callouts = [...document.querySelectorAll('[data-callout]')]
@@ -183,6 +215,22 @@ async () => {
   const specLegend = document.querySelector('[data-spec-legend]')
     ? document.querySelector('[data-spec-legend]').textContent
         .replace(/\s+/g, ' ').trim() : '';
+  const legendRect = document.querySelector('.spec-legend-box');
+  const legendBox = legendRect
+    ? { x: +legendRect.getAttribute('x'),
+        y: +legendRect.getAttribute('y'),
+        w: +legendRect.getAttribute('width'),
+        h: +legendRect.getAttribute('height') } : null;
+  const vb = (svg.getAttribute('viewBox') || '').split(/[ ,]+/)
+    .map(Number);
+  const svgRect = svg.getBoundingClientRect();
+  const svgScale = vb.length === 4 && vb[2]
+    ? svgRect.width / vb[2] : null;
+  const dashedNonLeader = [...svg.querySelectorAll(
+      'line, polyline, path')]
+    .filter(el => !(el.getAttribute('class') || '')
+        .includes('leader')
+      && getComputedStyle(el).strokeDasharray !== 'none').length;
   const state = window.__EO_STATE__;
   return {
     fontsReady: true,
@@ -191,6 +239,7 @@ async () => {
     floatingDots, outlines, pinBadges, badgeLeaders,
     calloutLeaders, sectionLabelBoxes, specLegendBox,
     bands, terminals, specLegend, flags, equipmentBoxes,
+    legendBox, svgScale, dashedNonLeader,
     terminalLabels,
     marker: marker ? { units: marker.getAttribute('markerUnits'),
       refX: marker.getAttribute('refX'),
@@ -819,6 +868,161 @@ def audit_dom(data):
         and "P = 1.25 bar" in p43_text
         and min(seg_point_dist((p43_lead["x1"], p43_lead["y1"]), a, b)
                 for osid, a, b in all_segs if osid == "s43") <= 2.0)
+
+    # --- P9b collision gate ---
+    # Pair inclusion rule: every pair of distinct elements from
+    # the classes below is checked, with no exclusions. Text
+    # inside its own pill/badge/callout/legend is not a separate
+    # element here, so parent-child containment never appears as
+    # a pair. A pill or pin badge over its own unit body counts.
+    elements = (
+        [("unit-body", name.split(":", 1)[1], box)
+         for name, box in outline_boxes]
+        + [("unit-label-pill",
+            (pl.get("tag") or str(pl.get("unit")))
+            + " " + (pl.get("text") or ""), pl)
+           for pl in data["plates"]]
+        + [("stream-badge", b["id"] + " " + (b.get("text") or ""), b)
+           for b in data["badges"]]
+        + [("callout", c["id"] + " " + (c.get("text") or ""), c)
+           for c in callouts]
+        + [("continuation-flag", f["label"], f)
+           for f in data.get("flags", [])]
+        + [("pin-badge", str(pb["unit"]), pb)
+           for pb in data.get("pinBadges", [])]
+        + ([("legend-box", "spec legend",
+             data.get("legendBox") or data["specLegendBox"])]
+           if (data.get("legendBox")
+               or data.get("specLegendBox")) else [])
+        + [("terminal-label",
+            t["id"] + " " + (t.get("text") or ""), t)
+           for t in data.get("terminalLabels", [])]
+        + [("section-label", sl["text"], sl)
+           for sl in data.get("sectionLabelBoxes", [])])
+
+    def pair_gap(a, b):
+        # Signed Chebyshev gap in SVG user px: negative when the
+        # boxes overlap (minus the smaller overlap depth), else
+        # the larger axis separation. Boxes grown by 2 px each
+        # intersect exactly when this gap is below 4 px.
+        dx = max(b["x"] - (a["x"] + a["w"]),
+                 a["x"] - (b["x"] + b["w"]))
+        dy = max(b["y"] - (a["y"] + a["h"]),
+                 a["y"] - (b["y"] + b["h"]))
+        return max(dx, dy)
+
+    collisions_4px, pairs_examined, min_gap = [], 0, None
+    for i in range(len(elements)):
+        for j in range(i + 1, len(elements)):
+            cls_a, label_a, box_a = elements[i]
+            cls_b, label_b, box_b = elements[j]
+            pairs_examined += 1
+            gap = pair_gap(box_a, box_b)
+            min_gap = gap if min_gap is None else min(min_gap, gap)
+            if gap < COLLISION_MARGIN_PX:
+                collisions_4px.append({
+                    "a_class": cls_a, "a_label": label_a.strip(),
+                    "b_class": cls_b, "b_label": label_b.strip(),
+                    "gap_px": round(gap, 2),
+                    "a_box": [box_a["x"], box_a["y"],
+                              box_a["w"], box_a["h"]],
+                    "b_box": [box_b["x"], box_b["y"],
+                              box_b["w"], box_b["h"]]})
+    checks["pairwise_bbox_margin_4px_zero"] = not collisions_4px
+
+    # Dashed leaders: badge leaders and callout leaders are the
+    # only dashed leader classes in the PFD (dashed_non_leader
+    # counts any other dashed line/path so a new dashed class
+    # cannot slip past unexamined). A crossing is an interior run
+    # longer than 2 px inside a unit body outline (circle, rect,
+    # or sampled path polygon, shrunk 0.5 px), unless the run is
+    # only the anchor touch at a segment end (run touching an
+    # end and at most 6 px long).
+    def point_in_geom(geom, pt):
+        if geom is None:
+            return False
+        if geom["type"] == "circle":
+            return math.hypot(pt[0] - geom["cx"],
+                              pt[1] - geom["cy"]) < geom["r"] - 0.5
+        if geom["type"] == "rect":
+            return (geom["x"] + 0.5 < pt[0]
+                    < geom["x"] + geom["w"] - 0.5
+                    and geom["y"] + 0.5 < pt[1]
+                    < geom["y"] + geom["h"] - 0.5)
+        pts = geom["pts"][::10]
+        inside = False
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
+            if (y1 > pt[1]) != (y2 > pt[1]) and pt[0] < \
+                    (x2 - x1) * (pt[1] - y1) / (y2 - y1) + x1:
+                inside = not inside
+        return inside
+
+    outline_bbox = {name.split(":", 1)[1]: box
+                    for name, box in outline_boxes}
+    all_leaders = (
+        [("badge-leader", l) for l in data.get("badgeLeaders", [])]
+        + [("callout-leader", l)
+           for l in data.get("calloutLeaders", [])])
+    leader_crossings, leader_pairs = [], 0
+    for kind, lead in all_leaders:
+        if lead.get("dash") in (None, "none"):
+            continue
+        pts = lead.get("pts") or [[lead["x1"], lead["y1"]],
+                                   [lead["x2"], lead["y2"]]]
+        for seg_a, seg_b in zip(pts, pts[1:]):
+          a = (seg_a[0], seg_a[1])
+          b = (seg_b[0], seg_b[1])
+          length = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+          steps = max(2, int(length))
+          for tag, geom in outlines.items():
+              bb = outline_bbox[tag]
+              if (max(a[0], b[0]) < bb["x"]
+                      or min(a[0], b[0]) > bb["x"] + bb["w"]
+                      or max(a[1], b[1]) < bb["y"]
+                      or min(a[1], b[1]) > bb["y"] + bb["h"]):
+                  continue
+              leader_pairs += 1
+              flags_in = [point_in_geom(
+                  geom["geom"],
+                  (a[0] + (b[0] - a[0]) * k / steps,
+                   a[1] + (b[1] - a[1]) * k / steps))
+                  for k in range(steps + 1)]
+              run = 0
+              for k, inside in enumerate(flags_in + [False]):
+                  if inside:
+                      run += 1
+                      continue
+                  if run:
+                      run_px = run * length / steps
+                      touches_end = (k - run == 0
+                                     or k - 1 == steps)
+                      if run_px > 2.0 and not (
+                              touches_end and run_px <= 6.0):
+                          leader_crossings.append({
+                              "leader_class": kind,
+                              "leader_id": lead["id"],
+                              "unit": tag,
+                              "segment": [a[0], a[1], b[0], b[1]],
+                              "interior_px": round(run_px, 1)})
+                      run = 0
+    checks["leader_through_unit_zero"] = not leader_crossings
+    detail["collision_audit"] = {
+        "margin_px": COLLISION_MARGIN_PX,
+        "coordinate_space": "SVG user-space px",
+        "svg_scale_screen_px_per_user_px": data.get("svgScale"),
+        "element_counts": {
+            cls: sum(1 for e in elements if e[0] == cls)
+            for cls in sorted({e[0] for e in elements})},
+        "pairs_examined": pairs_examined,
+        "collision_count": len(collisions_4px),
+        "min_gap_px": None if min_gap is None
+            else round(min_gap, 2),
+        "collisions": collisions_4px,
+        "leaders_examined": len(all_leaders),
+        "leader_unit_pairs_examined": leader_pairs,
+        "dashed_non_leader_count": data.get("dashedNonLeader"),
+        "leader_crossing_count": len(leader_crossings),
+        "leader_crossings": leader_crossings}
     return checks, detail
 
 
@@ -828,16 +1032,19 @@ def main():
     parser.add_argument("--web", default=os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "..", "web"))
     parser.add_argument("--out", default="")
+    parser.add_argument("--port", type=int, default=0,
+                        help="local server port (0 = ephemeral)")
     parser.add_argument("--presets", action="store_true",
                         help="also run shifted purity/F/P presets")
     args = parser.parse_args()
     web = os.path.abspath(args.web)
     handler = functools.partial(SimpleHTTPRequestHandler, directory=web)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}/index.html"
     from playwright.sync_api import sync_playwright
     errors, per_viewport, detail = [], {}, {}
+    collision_by_viewport = {}
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         for width, height in VIEWPORTS:
@@ -854,6 +1061,8 @@ def main():
             data = page.evaluate(EXTRACT_JS)
             checks, det = audit_dom(data)
             per_viewport[f"{width}x{height}"] = checks
+            collision_by_viewport[f"{width}x{height}"] = \
+                det.get("collision_audit", {})
             if width == 1440:
                 detail = det
                 # Live perturbation: purge fraction 0.036 -> 0.037,
@@ -905,7 +1114,8 @@ def main():
     overall = all(all(c.values()) for c in per_viewport.values()) \
         and not errors
     result = {"overall": bool(overall), "console_errors": errors,
-              "viewports": per_viewport, "detail": detail}
+              "viewports": per_viewport, "detail": detail,
+              "collision_audit": collision_by_viewport}
     text = json.dumps(result, indent=1)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:
@@ -916,6 +1126,12 @@ def main():
             counts[name] = counts.get(name, 0) + (1 if ok else 0)
     print("ORACLE", "PASS" if overall else "FAIL", counts)
     print("detail", json.dumps(detail)[:600])
+    for vp, ca in collision_by_viewport.items():
+        print("COLLISION_AUDIT", vp, json.dumps({
+            k: ca.get(k) for k in (
+                "pairs_examined", "collision_count", "min_gap_px",
+                "leaders_examined", "leader_crossing_count",
+                "svg_scale_screen_px_per_user_px")}))
     return 0 if overall else 1
 
 
