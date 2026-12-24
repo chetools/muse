@@ -20,7 +20,7 @@ export const UNIT_TAGS = {
   "syngas-compressor": ["C-403", "compressor"],
   "loop-mixer": ["MX-402", "mixer"],
   "converter": ["R-403", "reactor-bed"],
-  "effluent-cooler": ["E-403", "exchanger"],
+  "effluent-cooler": ["E-403B", "exchanger"],
   "flash": ["V-402", "vessel"],
   "purge-splitter": ["SP-401", "splitter"],
   "recycle-compressor": ["C-404", "compressor"],
@@ -48,7 +48,7 @@ function ports(x, y, w, h) {
     .join("");
 }
 
-function column(x, y, w, h) {
+function column(x, y, w, h, uid) {
   const cx = x + w / 2, rx = Math.min(w / 2 - 8, 62);
   const top = y + 14, bottom = y + h - 14;
   let trays = "";
@@ -66,8 +66,11 @@ function column(x, y, w, h) {
     `y2="${top + 4}"/>` +
     `<line class="glyph-nozzle" x1="${cx}" y1="${bottom - 4}" ` +
     `x2="${cx}" y2="${y + h}"/>` +
-    `<line class="glyph-nozzle" x1="${x}" y1="${y + h * 0.62}" ` +
-    `x2="${cx - rx}" y2="${y + h * 0.62}"/>`;
+    `<line class="glyph-nozzle" x1="${x}" ` +
+    `y1="${y + h * (uid === "t402" ? 0.85 : 0.436)}" ` +
+    `x2="${cx - rx}" y2="${y + h * (uid === "t402" ? 0.85 : 0.436)}"/>` +
+    `<line class="glyph-nozzle" x1="${cx + rx}" y1="${y + h * 0.256}" ` +
+    `x2="${x + w}" y2="${y + h * 0.256}"/>`;
 }
 
 function reactor(x, y, w, h, kind) {
@@ -126,17 +129,26 @@ function exchanger(x, y, w, h, kind) {
 }
 
 function vessel(x, y, w, h) {
-  const cx = x + w / 2, rx = Math.min(w / 2 - 10, 56);
+  const cx = x + w / 2;
+  const rx = h < 90 ? h * 0.32
+    : Math.min(w / 2 - 10, Math.max(24, h * 0.42));
+  const head = Math.min(22, h * 0.22);
   const top = y + 10, bottom = y + h - 10;
   const level = y + h * 0.68;
-  return `<path class="glyph-outline" d="M${cx - rx},${top + 22} ` +
-    `Q${cx},${top - 14} ${cx + rx},${top + 22} L${cx + rx},${bottom - 22} ` +
-    `Q${cx},${bottom + 14} ${cx - rx},${bottom - 22} Z"/>` +
+  return `<path class="glyph-outline" d="M${cx - rx},${top + head} ` +
+    `Q${cx},${top - 14} ${cx + rx},${top + head} L${cx + rx},${bottom - head} ` +
+    `Q${cx},${bottom + 14} ${cx - rx},${bottom - head} Z"/>` +
     `<path class="glyph-liquid" d="M${cx - rx + 3},${level} ` +
-    `L${cx + rx - 3},${level} L${cx + rx - 3},${bottom - 24} ` +
-    `Q${cx},${bottom + 10} ${cx - rx + 3},${bottom - 24} Z"/>` +
+    `L${cx + rx - 3},${level} L${cx + rx - 3},${bottom - head - 2} ` +
+    `Q${cx},${bottom + 10} ${cx - rx + 3},${bottom - head - 2} Z"/>` +
     `<line class="glyph-internal" x1="${cx - rx + 3}" y1="${level}" ` +
-    `x2="${cx + rx - 3}" y2="${level}"/>`;
+    `x2="${cx + rx - 3}" y2="${level}"/>` +
+    `<line class="glyph-nozzle" x1="${x}" y1="${y + h / 2}" ` +
+    `x2="${cx - rx}" y2="${y + h / 2}"/>` +
+    `<line class="glyph-nozzle" x1="${cx + rx}" y1="${y + h / 2}" ` +
+    `x2="${x + w}" y2="${y + h / 2}"/>` +
+    `<line class="glyph-nozzle" x1="${cx}" y1="${bottom - 4}" ` +
+    `x2="${cx}" y2="${y + h}"/>`;
 }
 
 function kettle(x, y, w, h) {
@@ -231,7 +243,7 @@ export function unitGlyphSvg(uid, geo, title) {
     `data-unit-id="${esc(uid)}" data-tag="${esc(tag)}" ` +
     `data-kind="${esc(kind)}">` +
     `<title>${esc(title || tag)}</title>` +
-    (DRAW[kind] || exchanger)(geo.x, geo.y, geo.w, geo.h) + "</g>";
+    (DRAW[kind] || exchanger)(geo.x, geo.y, geo.w, geo.h, uid) + "</g>";
 }
 
 export function pinBadge(x, y, count) {

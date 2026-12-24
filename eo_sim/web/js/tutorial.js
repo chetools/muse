@@ -36,7 +36,7 @@ function setSlider(selector, value) {
 
 const ACTIONS = {
   module1: [
-    { note: "Live action: Flowsheet mode, stream 43 selected, refining section centred.",
+    { note: "Live action: Flowsheet mode, stream 43 selected, refining section centered.",
       target: '[data-owner="s43"] .badge-box',
       run: async ctx => { ctx.closeParity(); ctx.cancelSwap();
         ctx.setMode("flowsheet"); ctx.select("s43");
@@ -58,7 +58,7 @@ const ACTIONS = {
     { note: "Live action: Model and Parity panel opens with system dimensions and verified residuals.",
       target: "#parity-backdrop .modal",
       run: async ctx => { ctx.cancelSwap(); ctx.openParity(); } },
-    { note: "Live action: Flowsheet mode, synthesis loop centred, converter R-403 selected.",
+    { note: "Live action: Flowsheet mode, synthesis loop centered, converter R-403 selected.",
       target: '[data-owner="converter"]',
       run: async ctx => { ctx.closeParity(); ctx.setMode("flowsheet");
         ctx.select("converter"); ctx.fitSection("synthesis"); } },

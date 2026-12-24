@@ -23,12 +23,12 @@ export const TUTORIAL_CARDS = {
      <p>Fresh feed flow is the classic trap. It sets plant scale, while purity is scale invariant, so ${g("structural analysis")} blocks that swap with a stated reason.</p>`,
     `<p>Once several swaps are allowed, which lever actually moves your target most? We rank candidates by ${g("adjoint elasticity")}, one transposed solve for the whole plant.</p>
      <p>Run Step opens the Plotter sweep. Watch the curve respond as the pinned input moves, then compare that slope with the elasticity ranking for purity.</p>
-     <p>Reflux carries elasticity 0.0579 and stands alone among unit levers. Span normalisation lets you compare a temperature, a split, and a reflux ratio fairly.</p>`,
+     <p>Reflux carries elasticity 0.0579 and stands alone among unit levers. Span normalization lets you compare a temperature, a split, and a reflux ratio fairly.</p>`,
     `<p>How much should you trust these numbers, and where does the model stop? That boundary matters before you quote any result in a design discussion.</p>
      <p>Run Step opens Model and Parity. Watch the dimensions and residuals: base purity differs from the verified reference by only 4.9e-10 mol/mol.</p>
      <p>T-402 is a rigorous 60-stage ${g("NRTL MESH")} column, while T-401 stays at ${g("input-output level")}. Dynamics, ratings, and prices sit outside unless stated as assumptions.</p>`,
     `<p>Can you read the specification state straight off the flowsheet? Yes: blue pinned values accept edits, and dark calculated values accept a pin request.</p>
-     <p>Run Step centres the synthesis loop on converter R-403. Watch the pin markers, then open a calculated value to see ranked release candidates and blocked reasons.</p>
+     <p>Run Step centers the synthesis loop on converter R-403. Watch the pin markers, then open a calculated value to see ranked release candidates and blocked reasons.</p>
      <p>We keep the same discipline in every scenario: name the pin, name the release, and check the residual. A result without that statement cannot be checked.</p>`,
   ],
   module2: [
@@ -56,9 +56,9 @@ export const TUTORIAL_CARDS = {
      <tr><td>0.9970</td> <td>220</td> <td>200.98</td></tr>
      <tr><td>0.9985</td> <td>380</td> <td>359.73</td></tr>
      <tr><td>0.9995</td> <td>380</td> <td>357.70</td></tr></table>`,
-    `<p>When does a purity target become a hardware problem? When vapour traffic and reboiler duty approach their ceilings, leaving no room for a feed surge.</p>
+    `<p>When does a purity target become a hardware problem? When vapor traffic and reboiler duty approach their ceilings, leaving no room for a feed surge.</p>
      <p>Run Step applies Grade AA as a live pin-and-swap and opens T-402. Watch reflux settle near 1.548, then compare traffic with the illustrative ceilings below.</p>
-     <table class="mini-table"><tr><th>Grade</th> <th>Vapour (kmol/h)</th> <th>Ceiling use</th></tr>
+     <table class="mini-table"><tr><th>Grade</th> <th>Vapor (kmol/h)</th> <th>Ceiling use</th></tr>
      <tr><td>Fuel</td> <td>3,956.73</td> <td>74.6%</td></tr>
      <tr><td>Grade AA</td> <td>4,549.03</td> <td>85.8%</td></tr>
      <tr><td>Ultra-pure</td> <td>5,051.70</td> <td>95.3%</td></tr></table>`,

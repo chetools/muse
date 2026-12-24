@@ -48,7 +48,8 @@ async () => {
       dir: c.dataset.portDir, stream: c.dataset.streamId,
       x: +c.getAttribute('cx'), y: +c.getAttribute('cy'),
       r: +c.getAttribute('r'), scale: relScale(c) }));
-  const badges = [...document.querySelectorAll('.stream')].map(g => {
+  const badges = [...document.querySelectorAll('.stream')]
+    .filter(g => g.querySelector('.badge-box')).map(g => {
     const r = g.querySelector('.badge-box');
     return { id: g.dataset.streamId, x: +r.getAttribute('x'),
       y: +r.getAttribute('y'), w: +r.getAttribute('width'),
@@ -60,15 +61,31 @@ async () => {
       h: +r.getAttribute('height') }));
   const marker = document.querySelector('marker#arrow');
   const callouts = [...document.querySelectorAll('[data-callout]')]
-    .map(el => ({ id: el.dataset.callout,
-      text: el.textContent.trim(),
-      tabular: getComputedStyle(el.querySelector('text') || el)
-        .fontVariantNumeric }));
+    .map(el => { const r = el.querySelector('.callout-box');
+      return { id: el.dataset.callout,
+        text: el.textContent.trim(),
+        x: +r.getAttribute('x'), y: +r.getAttribute('y'),
+        w: +r.getAttribute('width'), h: +r.getAttribute('height'),
+        tabular: getComputedStyle(el.querySelector('text') || el)
+          .fontVariantNumeric }; });
+  const equipmentTags =
+    [...document.querySelectorAll('[data-equipment-tag]')]
+      .map(el => el.dataset.equipmentTag);
+  const bands = [...document.querySelectorAll('.section-band')]
+    .map(r => ({ x: +r.getAttribute('x'), y: +r.getAttribute('y'),
+      w: +r.getAttribute('width'), h: +r.getAttribute('height') }));
+  const terminals =
+    [...document.querySelectorAll('[data-terminal]')]
+      .map(el => el.dataset.terminal);
+  const specLegend = document.querySelector('[data-spec-legend]')
+    ? document.querySelector('[data-spec-legend]').textContent
+        .replace(/\s+/g, ' ').trim() : '';
   const state = window.__EO_STATE__;
   return {
     fontsReady: true,
     viewBox: svg.getAttribute('viewBox'),
-    streams, ports, badges, plates, callouts,
+    streams, ports, badges, plates, callouts, equipmentTags,
+    bands, terminals, specLegend,
     marker: marker ? { units: marker.getAttribute('markerUnits'),
       refX: marker.getAttribute('refX'),
       refY: marker.getAttribute('refY'),
@@ -86,6 +103,7 @@ async () => {
       ? document.querySelector('.fidelity-note').textContent.trim() : '',
     halos: document.querySelectorAll('.halo-crossing').length,
     domText: document.querySelector('#pfd').textContent,
+    bodyText: document.body.textContent,
     overflow: document.documentElement.scrollWidth -
       document.documentElement.clientWidth,
     state: state ? { n_vars: state.n_vars, n_eqs: state.n_eqs,
@@ -220,7 +238,7 @@ def audit_dom(data):
         and data["sectionLabels"][2].startswith("C:"))
     checks["badge_z_format"] = all(
         re.search(r"= (0\.\d{3}|0\.\d{4}|1\.0000|\d\.\de[+-]\d)$", z)
-        for z in data["badgeZ"]) and len(data["badgeZ"]) == 46
+        for z in data["badgeZ"]) and len(data["badgeZ"]) == 45
     checks["tee_dot_r3"] = data["teeDots"] == [3]
     state = data["state"] or {}
     st = state.get("streams", {})
@@ -266,6 +284,75 @@ def audit_dom(data):
         and "NRTL" in data["fidelity"])
     checks["halo_crossings_present"] = data["halos"] >= 1
     checks["no_horizontal_overflow"] = data["overflow"] <= 0
+    # --- Structural ChemE lint (Wave A Gate 2) ---
+    # Step 0 ABI inventory: the solver payload exports no Q and no
+    # stream enthalpy. Duties rendered are live estimates from
+    # exported F/T/comp/z on the disclosed sensible/latent basis
+    # for E-403B, E-405, E-407, E-404, E-409, E-410, E-411.
+    # E-403A (cold side inconsistent with E-403B hot side) and
+    # E-408 (no phase-split enthalpy) are ABI gaps: no callout.
+    tags = data.get("equipmentTags", [])
+    required_tags = {
+        "C-401", "E-401", "R-401", "R-402", "E-402", "V-401",
+        "MX-401", "C-402", "C-403", "E-405", "MX-402", "E-403A",
+        "R-403", "E-403B", "E-407", "V-402", "SP-401", "C-404",
+        "VLV-401", "T-401", "E-408", "V-403", "P-401", "E-409",
+        "T-402", "E-410", "V-404", "P-402", "E-411", "P-403",
+        "E-404"}
+    checks["equipment_tags_400_series"] = (
+        len(tags) == len(set(tags)) == 31
+        and required_tags <= set(tags)
+        and all(re.fullmatch(r"[A-Z]+-4\d\d[AB]?", tag)
+                for tag in tags))
+    detail["equipment_tags"] = sorted(tags)
+    checks["no_vapour_rendered"] = not re.search(
+        r"\bvapour\b", data.get("bodyText", ""), re.I)
+    border_ys = []
+    for band in data.get("bands", []):
+        border_ys += [band["y"], band["y"] + band["h"]]
+    def border_clearance(box):
+        gaps = []
+        for by in border_ys:
+            if box["y"] + box["h"] <= by:
+                gaps.append(by - (box["y"] + box["h"]))
+            elif box["y"] >= by:
+                gaps.append(box["y"] - by)
+            else:
+                gaps.append(-1.0)
+        return min(gaps) if gaps else -1.0
+    clearances = {c["id"]: border_clearance(c) for c in callouts}
+    checks["callouts_clear_band_borders_10px"] = bool(callouts) \
+        and all(gap >= 10 for gap in clearances.values())
+    detail["callout_border_clearance_px"] = clearances
+    port_y = {p["id"]: p["y"] for p in ports}
+    # Reflux enters above feed on both columns (smaller y is up):
+    # T-401 s45 reflux vs s25 feed; T-402 s46 reflux vs s35 feed.
+    checks["reflux_port_above_feed_port"] = (
+        port_y.get("s45:in", 1e9) < port_y.get("s25:in", -1)
+        and port_y.get("s46:in", 1e9) < port_y.get("s35:in", -1))
+    detail["reflux_feed_port_y"] = {
+        k: port_y.get(k) for k in
+        ("s45:in", "s25:in", "s46:in", "s35:in")}
+    live_q = {"Q:e403b", "Q:e405", "Q:e407", "Q:e404",
+              "Q:t401-reboiler", "Q:t402-condenser",
+              "Q:t402-reboiler"}
+    q_text = {c["id"]: c["text"] for c in q_calls}
+    checks["live_q_callouts_rendered"] = all(
+        re.search(r"Q = [\d.]+ MW", q_text.get(cid, ""))
+        for cid in live_q)
+    checks["e403b_heat_recovery_label"] = (
+        "Process heat recovery (paired with E-403A, s18 -> s19)"
+        in q_text.get("Q:e403b", "")
+        and "Utility: cooling (generic)"
+        not in q_text.get("Q:e403b", ""))
+    checks["s10_badge_card_removed"] = all(
+        b["id"] != "s10" for b in data["badges"])
+    checks["terminal_battery_limits"] = (
+        {"s32", "s44"} <= set(data.get("terminals", [])))
+    checks["spec_legend_corner_box"] = all(
+        phrase in data.get("specLegend", "") for phrase in (
+            "Blue pin badge",
+            "T-401: I/O shortcut; T-402: 60-stage NRTL MESH"))
     return checks, detail
 
 

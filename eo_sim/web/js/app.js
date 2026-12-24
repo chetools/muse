@@ -21,7 +21,7 @@ import { unitGlyphSvg, glyphSvg, auxKind, UNIT_TAGS, pinBadge,
    reset_base, restore_pins, run_sweep. Variables carry span (practical
    operating span, variable units) and group (unit_lever/stream_input).
    request_pin candidates carry var_id, label, value, elasticity
-   (span-normalised E_k, dimensionless), bucket (active/weak/singular),
+   (span-normalized E_k, dimensionless), bucket (active/weak/singular),
    group, and reason, ordered active unit_lever, active stream_input
    (each descending E_k), weak, singular. run_sweep returns points with
    converged flags and ys, plus the current operating point. */
@@ -37,7 +37,7 @@ const PIN_SVG = '<svg class="pin-icon" width="11" height="11" viewBox="0 0 12 12
 const CANVAS = { w: 2480, h: 1575 };
 const SECTION_RECTS = {
   fit:       { x: 0, y: 0,   w: CANVAS.w, h: CANVAS.h },
-  /* Quick-jump rects centre on each section's main equipment at a
+  /* Quick-jump rects center on each section's main equipment at a
      readable zoom; the rest of the section is a pan away. */
   reformer:  { x: 480, y: 20,  w: 1420, h: 425 },
   synthesis: { x: 330, y: 445, w: 1550, h: 470 },
@@ -58,10 +58,10 @@ const STREAM_GEO = {
   s07: { d: "M1215,103 L1215,140", b: [1045, 42], k: "O2", short: "Oxygen feed" },
   s08: { d: "M1215,208 L1215,250", b: [1272, 128], k: "O2", short: "Compressed O₂" },
   s09: { d: "M1390,250 L1550,250", b: [1415, 138], k: "H2", short: "ATR effluent" },
-  s10: { d: "M1700,250 L1790,250", b: [1695, 140], k: "H2", short: "WHB syngas" },
+  s10: { d: "M1700,250 L1790,250", b: [1695, 140], k: "H2", short: "WHB syngas", hideBadge: true },
   s11: { d: "M1790,250 L1860,250", b: [1705, 290], k: "H2", short: "Wet syngas" },
   s12: { d: "M2010,250 L2170,250", b: [2025, 140], k: "H2", short: "Separated syngas" },
-  s13: { d: "M1935,326 L1935,405", b: [1865, 412], k: "H2O", short: "Condensate" },
+  s13: { d: "M1935,326 L1935,405", b: [1865, 340], k: "H2O", short: "Condensate" },
   s14: { d: "M2240,80 L2240,222", b: [2255, 70], k: "CO2", short: "CO₂ make-up" },
   s15: { d: "M2310,250 L2400,250 L2400,620 L2280,620", b: [2248, 340], k: "H2", short: "Fresh syngas" },
   s16: { d: "M2130,620 L2045,620", b: [2000, 505], k: "H2", short: "Compr. fresh" },
@@ -71,19 +71,19 @@ const STREAM_GEO = {
   s20: { d: "M1240,620 L1100,620", b: [1085, 510], k: "CH3OH", short: "R-403 effluent" },
   s21: { d: "M960,620 L915,620", b: [825, 510], k: "CH3OH", short: "Partly cooled" },
   s22: { d: "M845,620 L800,620", b: [640, 462], k: "CH3OH", short: "Separator feed" },
-  s23: { d: "M650,618 L520,618", b: [500, 470], k: "H2", short: "V-402 vapour" },
+  s23: { d: "M650,618 L520,618", b: [500, 470], k: "H2", short: "V-402 vapor" },
   s24: { d: "M725,715 L725,742", b: [800, 700], k: "CH3OH", short: "Crude (HP)" },
-  s25: { d: "M725,824 L725,1170 L770,1170", b: [745, 935], k: "CH3OH", short: "Crude let-down" },
+  s25: { d: "M725,824 L725,880 L500,880 L500,1170 L560,1170", b: [350, 1020], leader: [488, 1054, 500, 1054], k: "CH3OH", short: "Crude let-down" },
   s26: { d: "M380,618 L60,618", b: [70, 640], k: "H2", short: "Purge gas" },
   s27: { d: "M450,618 L450,830 L700,830 M750,830 L1890,830 L1890,776", b: [820, 845], k: "H2", short: "Recycle gas" },
   s28: { d: "M1890,696 L1890,658", b: [1980, 700], leader: [1980, 734, 1968, 730], k: "H2", short: "Compr. recycle" },
-  s29: { d: "M685,1050 L685,990 L560,990", b: [575, 905], k: "CH3OH", short: "T-401 overhead" },
-  s30: { d: "M420,990 L330,990", b: [340, 1045], k: "CH3OH", short: "Condensed OH" },
-  s31: { d: "M270,1025 L270,1100", b: [85, 1075], k: "CH3OH", short: "T-401 reflux" },
-  s32: { d: "M270,955 L270,900 L90,900", b: [60, 985], k: "CH4", short: "Light ends" },
-  s33: { d: "M685,1370 L685,1395", b: [450, 1385], k: "CH3OH", short: "T-401 bottoms" },
-  s34: { d: "M770,1423 L820,1423 L820,1320 L770,1320", b: [830, 1240], k: "CH3OH", short: "T-401 boilup" },
-  s35: { d: "M820,1423 L1180,1423 L1180,1280 L1330,1280", b: [960, 1335], k: "CH3OH", short: "Topping bottoms" },
+  s29: { d: "M645,1050 L645,990 L770,990", b: [545, 930], k: "CH3OH", short: "T-401 overhead" },
+  s30: { d: "M910,990 L1000,990", b: [885, 1045], k: "CH3OH", short: "Condensed OH" },
+  s31: { d: "M1065,1039 L1065,1100", b: [1105, 1145], k: "CH3OH", short: "T-401 reflux" },
+  s32: { d: "M1060,941 L1060,915 L1210,915", b: [1125, 935], leader: [1140, 935, 1120, 922], k: "CH4", short: "Light ends" },
+  s33: { d: "M645,1370 L645,1395", b: [405, 1385], k: "CH3OH", short: "T-401 bottoms" },
+  s34: { d: "M730,1423 L780,1423 L780,1320 L730,1320", b: [800, 1240], k: "CH3OH", short: "T-401 boilup" },
+  s35: { d: "M780,1423 L1180,1423 L1180,1280 L1330,1280", b: [960, 1335], k: "CH3OH", short: "Topping bottoms" },
   s36: { d: "M1415,1050 L1415,990 L1540,990", b: [1305, 905], k: "CH3OH", short: "T-402 overhead" },
   s37: { d: "M1680,990 L1770,990", b: [1655, 1045], k: "CH3OH", short: "Condensed dist." },
   s38: { d: "M1830,1025 L1830,1100", b: [1875, 1145], k: "CH3OH", short: "T-402 reflux" },
@@ -92,8 +92,8 @@ const STREAM_GEO = {
   s41: { d: "M1500,1423 L1550,1423 L1550,1320 L1500,1320", b: [1565, 1240], k: "CH3OH", short: "T-402 boilup" },
   s42: { d: "M1500,1440 L1620,1440", b: [1470, 1465], k: "H2O", short: "Aqueous bottoms" },
   s43: { d: "M2130,985 L2400,985", b: [2145, 1035], k: "CH3OH", short: "Refined methanol" },
-  s44: { d: "M1690,1440 L1900,1440", b: [1700, 1465], k: "H2O", short: "Aqueous (pumped)" },
-  s45: { d: "M305,1122 L600,1122", b: [360, 1145], k: "CH3OH", short: "Pumped reflux" },
+  s44: { d: "M1690,1440 L1970,1440", b: [1700, 1465], k: "H2O", short: "Aqueous (pumped)" },
+  s45: { d: "M1030,1122 L730,1122", b: [790, 1145], k: "CH3OH", short: "Pumped reflux" },
   s46: { d: "M1800,1122 L1500,1122", b: [1560, 1145], k: "CH3OH", short: "Pumped reflux" }
 };
 /* Unit boxes: x, y, w, h, diagram label lines, sub-label. The inspector
@@ -104,17 +104,17 @@ const UNIT_GEO = {
   "reformer":            { x: 920, y: 216, w: 160, h: 110, lines: ["Primary reformer"], sub: "steam reforming" },
   "atr":                 { x: 1240, y: 216, w: 150, h: 110, lines: ["ATR"], sub: "autothermal reformer" },
   "whb-cooler":          { x: 1550, y: 216, w: 150, h: 110, lines: ["WHB / cooler"], sub: "waste-heat boiler" },
-  "syngas-separator":    { x: 1860, y: 216, w: 150, h: 110, lines: ["Syngas separator"], sub: "gas / condensate" },
+  "syngas-separator":    { x: 1860, y: 190, w: 150, h: 140, lines: ["Syngas separator"], sub: "gas / condensate" },
   "co2-mixer":           { x: 2170, y: 216, w: 140, h: 110, lines: ["CO₂ mixer"], sub: "CO₂ make-up" },
   "syngas-compressor":   { x: 2130, y: 586, w: 150, h: 110, lines: ["Syngas comp."], sub: "fresh syngas" },
   "loop-mixer":          { x: 1820, y: 586, w: 140, h: 110, lines: ["Loop mixer"], sub: "make-up + recycle" },
   "converter":           { x: 1240, y: 540, w: 160, h: 155, lines: ["Converter"], sub: "ξ₁, ξ₂ (kmol/h)" },
-  "effluent-cooler":     { x: 960, y: 586, w: 140, h: 110, lines: ["Effluent cooler"], sub: "heat recovery" },
+  "effluent-cooler":     { x: 960, y: 586, w: 140, h: 110, lines: ["effluent cooler"], sub: "heat recovery" },
   "flash":               { x: 650, y: 530, w: 150, h: 185, lines: ["Flash separator"], sub: "sᵢ (dimensionless)" },
   "purge-splitter":      { x: 380, y: 586, w: 140, h: 110, lines: ["Purge splitter"], sub: "φ (dimensionless)" },
   "recycle-compressor":  { x: 1815, y: 696, w: 150, h: 110, lines: ["Recycle comp."], sub: "recycle gas" },
   "letdown":             { x: 655, y: 736, w: 140, h: 88, lines: ["Crude let-down"], sub: "pressure let-down" },
-  "t401":                { x: 600, y: 1050, w: 170, h: 320, lines: ["T-401"], sub: "topping column", column: true },
+  "t401":                { x: 560, y: 1050, w: 170, h: 320, lines: ["T-401"], sub: "topping column", column: true },
   "t402":                { x: 1330, y: 1050, w: 170, h: 320, lines: ["T-402"], sub: "R (dimensionless)", column: true },
   "product-cooler":      { x: 1980, y: 951, w: 150, h: 110, lines: ["Product cooler"], sub: "refined methanol" }
 };
@@ -123,19 +123,19 @@ const UNIT_GEO = {
    column; the loop-gas preheater and make-up cooler are heat-recovery
    exchangers of the effluent cooler / syngas compressor trains). */
 const GLYPHS = [
-  { owner: "atr", x: 1160, y: 132, w: 110, h: 78, label: "O₂ compressor" },
-  { owner: "syngas-compressor", x: 1975, y: 581, w: 70, h: 78, label: "Cooler" },
-  { owner: "effluent-cooler", x: 1540, y: 568, w: 140, h: 104, label: "Loop-gas preheater" },
-  { owner: "effluent-cooler", x: 845, y: 581, w: 70, h: 78, label: "Cooler" },
-  { owner: "t401", x: 420, y: 946, w: 140, h: 88, label: "T-401 condenser" },
-  { owner: "t401", x: 210, y: 941, w: 120, h: 98, label: "Reflux drum" },
-  { owner: "t401", x: 235, y: 1086, w: 70, h: 72, label: "Pump" },
-  { owner: "t401", x: 600, y: 1381, w: 170, h: 84, label: "T-401 reboiler" },
-  { owner: "t402", x: 1540, y: 946, w: 140, h: 88, label: "T-402 condenser" },
-  { owner: "t402", x: 1770, y: 941, w: 120, h: 98, label: "Reflux drum" },
-  { owner: "t402", x: 1800, y: 1086, w: 64, h: 72, label: "Pump" },
-  { owner: "t402", x: 1330, y: 1381, w: 170, h: 84, label: "T-402 reboiler" },
-  { owner: "t402", x: 1620, y: 1404, w: 70, h: 72, label: "Pump" }
+  { owner: "atr", tag: "C-402", x: 1160, y: 132, w: 110, h: 78, label: "C-402 compressor" },
+  { owner: "syngas-compressor", tag: "E-405", x: 1975, y: 581, w: 70, h: 78, label: "E-405 cooler" },
+  { owner: "effluent-cooler", tag: "E-403A", x: 1540, y: 568, w: 140, h: 104, label: "E-403A preheater" },
+  { owner: "effluent-cooler", tag: "E-407", x: 845, y: 581, w: 70, h: 78, label: "E-407 cooler" },
+  { owner: "t401", tag: "E-408", x: 770, y: 946, w: 140, h: 88, label: "E-408 condenser" },
+  { owner: "t401", tag: "V-403", x: 1000, y: 941, w: 120, h: 98, label: "V-403 reflux drum" },
+  { owner: "t401", tag: "P-401", x: 1030, y: 1086, w: 70, h: 72, label: "P-401 pump" },
+  { owner: "t401", tag: "E-409", x: 560, y: 1381, w: 170, h: 84, label: "E-409 reboiler" },
+  { owner: "t402", tag: "E-410", x: 1540, y: 946, w: 140, h: 88, label: "E-410 condenser" },
+  { owner: "t402", tag: "V-404", x: 1770, y: 941, w: 120, h: 98, label: "V-404 reflux drum" },
+  { owner: "t402", tag: "P-402", x: 1800, y: 1086, w: 64, h: 72, label: "P-402 pump" },
+  { owner: "t402", tag: "E-411", x: 1330, y: 1381, w: 170, h: 84, label: "E-411 reboiler" },
+  { owner: "t402", tag: "P-403", x: 1620, y: 1404, w: 70, h: 72, label: "P-403 pump" }
 ];
 /* Streams connected to each unit, for the unit inspector. */
 const UNIT_STREAMS = {
@@ -167,11 +167,14 @@ const PORT_BY_ID = Object.fromEntries(PORT_REGISTRY.map(p => [p.id, p]));
    the named stream path (fraction t of path length) or fixed at a
    unit; boxes expand away from the pipe after fonts load. Q values
    are live estimates: reboiler and condenser duties from boilup /
-   overhead flow times molar enthalpy of vaporisation
-   (methanol 35,200 J/mol, water 40,650 J/mol), E-403 from the
-   hot-side sensible-heat balance with constant molar heat
-   capacities. Utility tags are generic; no utility supply or
-   return temperature is specified by the model. */
+   overhead flow times molar enthalpy of vaporization
+   (methanol 35,200 J/mol, water 40,650 J/mol). Sensible duties
+   (E-403B hot side, E-405, E-407) use constant molar heat
+   capacities; E-404 uses liquid heat capacities (methanol
+   81 J/(mol K), water 75 J/(mol K)). No duty is exported by the
+   solver: E-408 has no phase-split enthalpy in the payload, so
+   no E-408 duty is shown. Utility tags are generic; no utility
+   supply or return temperature is specified by the model. */
 const CP_J_MOL_K = [28.8, 29.1, 37.1, 35.8, 29.0, 29.4, 33.6, 43.9];
 const dhVap = xMeoh => xMeoh * 35200 + (1 - xMeoh) * 40650;
 function calloutLines(id) {
@@ -193,28 +196,46 @@ function calloutLines(id) {
     const q = s("s36").F * dhVap(s("s36").z[7]) / 3.6e6;
     return ["Q = " + q.toFixed(1) + " MW", "Utility: cooling (generic)"];
   }
-  if (id === "Q:e403") {
-    const hot = s("s20"), mid = s("s21");
+  const sensibleQ = (hotId, coldId) => {
+    const hot = s(hotId), cold = s(coldId);
     const cpFlow = hot.comp.reduce(
       (sum, n, i) => sum + n * CP_J_MOL_K[i], 0);
-    const q = cpFlow * (hot.T - mid.T) / 3.6e6;
+    return cpFlow * (hot.T - cold.T) / 3.6e6;
+  };
+  if (id === "Q:e403b") {
+    const q = sensibleQ("s20", "s21");
     return ["Q = " + q.toFixed(1) + " MW (sensible, hot side)",
-            "Utility: cooling (generic)"];
+            "Process heat recovery (paired with E-403A, s18 -> s19)"];
+  }
+  if (id === "Q:e405") {
+    return ["Q = " + sensibleQ("s16", "s17").toFixed(1) + " MW"];
+  }
+  if (id === "Q:e407") {
+    return ["Q = " + sensibleQ("s21", "s22").toFixed(1) + " MW"];
+  }
+  if (id === "Q:e404") {
+    const warm = s("s39"), cold = s("s43");
+    const cpLiq = warm.z[7] * 81 + (1 - warm.z[7]) * 75;
+    const q = warm.F * cpLiq * (warm.T - cold.T) / 3.6e6;
+    return ["Q = " + q.toFixed(1) + " MW"];
   }
   return [id];
 }
 const CALLOUTS = [
-  { id: "P:s25", stream: "s25", t: 0.48, box: [905, 990], align: "left" },
+  { id: "P:s25", at: [500, 1170], box: [350, 1160], align: "left" },
   { id: "P:s19", stream: "s19", t: 0.5, box: [1420, 642], align: "left" },
   { id: "P:s35", stream: "s35", t: 0.82, box: [1185, 1232], align: "left" },
-  { id: "P:s43", stream: "s43", t: 0.55, box: [2200, 932], align: "left" },
-  { id: "Q:t401-reboiler", at: [685, 1423], box: [600, 1488],
+  { id: "P:s43", stream: "s43", t: 0.55, box: [2200, 940], align: "left" },
+  { id: "Q:t401-reboiler", at: [645, 1423], box: [560, 1478],
     align: "left" },
-  { id: "Q:t402-reboiler", at: [1415, 1423], box: [1330, 1488],
+  { id: "Q:t402-reboiler", at: [1415, 1423], box: [1330, 1478],
     align: "left" },
-  { id: "Q:t402-condenser", at: [1610, 946], box: [1540, 898],
+  { id: "Q:t402-condenser", at: [1610, 946], box: [1540, 846],
     align: "left" },
-  { id: "Q:e403", at: [1030, 696], box: [960, 712], align: "left" },
+  { id: "Q:e403b", at: [1030, 696], box: [960, 712], align: "left" },
+  { id: "Q:e405", at: [2010, 620], box: [1930, 640], align: "left" },
+  { id: "Q:e407", at: [880, 620], box: [825, 588], align: "left" },
+  { id: "Q:e404", at: [2055, 1061], box: [2048, 1110], align: "left" },
 ];
 function parametricPoint(sid, t) {
   const pts = parsePathPoints(STREAM_GEO[sid].d).flat();
@@ -244,6 +265,7 @@ const HALO_CROSSINGS = [{ x: 725, y: 830, over: "s25", under: "s27" }];
 function contentBBox() {
   let x0 = 20, y0 = 30, x1 = CANVAS.w - 20, y1 = 1545;
   for (const g of Object.values(STREAM_GEO)) {
+    if (g.hideBadge) continue;
     x0 = Math.min(x0, g.b[0]); y0 = Math.min(y0, g.b[1]);
     x1 = Math.max(x1, g.b[0] + 138); y1 = Math.max(y1, g.b[1] + 68);
   }
@@ -254,6 +276,18 @@ function contentBBox() {
 SECTION_RECTS.fit = contentBBox();
 
 let currentState = null;      // last state payload from the adapter
+/* Solver labels use British spelling in places; rendered text is
+   US English, so labels are normalized on ingest. */
+const usEnglish = text => String(text || "")
+  .replace(/\bvapour\b/g, "vapor").replace(/\bVapour\b/g, "Vapor")
+  .replace(/normalised/g, "normalized");
+function normalizeState(resp) {
+  for (const item of [...(resp.streams || []), ...(resp.units || []),
+                      ...(resp.variables || [])]) {
+    if (item.label) item.label = usEnglish(item.label);
+  }
+  return resp;
+}
 Object.defineProperty(window, "__EO_STATE__",
   { get: () => currentState, configurable: true });
 Object.defineProperty(window, "__EO_PORTS__",
@@ -369,7 +403,7 @@ function varDescription(v) {
   const z = v.id.match(/\.z\.(\w+)$/);
   if (z && SPECIES_NAME[z[1]]) return SPECIES_NAME[z[1]] + " mole fraction";
   const s = v.id.match(/^s\.(\w+)$/);
-  if (s && SPECIES_NAME[s[1]]) return SPECIES_NAME[s[1]] + " fraction in vapour";
+  if (s && SPECIES_NAME[s[1]]) return SPECIES_NAME[s[1]] + " fraction in vapor";
   if (v.id === "phi") return "purge fraction";
   if (v.id === "reflux_ratio") return "reflux ratio of T-402";
   if (v.id === "xi_1") return "extent of CO + 2 H₂ → CH₃OH";
@@ -466,6 +500,7 @@ function renderPfd() {
       " stream</title></path>" +
       (g.leader ? '<line class="badge-leader" x1="' + g.leader[0] + '" y1="' + g.leader[1] +
         '" x2="' + g.leader[2] + '" y2="' + g.leader[3] + '"/>' : '') +
+      (g.hideBadge ? "" :
       '<rect class="badge-box" x="' + bx + '" y="' + by + '" width="' + bw +
       '" height="68" rx="18"><title>' + esc(streamTitle(s)) + " stream</title></rect>" +
       '<text class="badge-title" x="' + (bx + 8) + '" y="' + (by + 16) + '">' +
@@ -478,7 +513,7 @@ function renderPfd() {
       pinMark(tPinned, bx + bw - 16, by + 49) +
       '<text class="badge-line' + (zPinned ? " pinned" : "") + '" x="' + (bx + 8) +
       '" y="' + (by + 64) + '">z(' + SPECIES_DISPLAY[g.k] + ") = " +
-      fmtBadgeZ(zOf(s, g.k)) + "</text>" + pinMark(zPinned, bx + bw - 16, by + 64) +
+      fmtBadgeZ(zOf(s, g.k)) + "</text>" + pinMark(zPinned, bx + bw - 16, by + 64)) +
       "</g>";
   }
   const fitText = (text, width, perChar) => {
@@ -491,7 +526,8 @@ function renderPfd() {
     const glyphBox = { x: glyph.x + 8, y: glyph.y + 4,
                        w: glyph.w - 16, h: glyph.h - 40 };
     svg += '<g class="unit' + ownerClasses(glyph.owner) + '" data-owner="' +
-      esc(glyph.owner) + '" data-unit-id="' + esc(glyph.owner) + '">' +
+      esc(glyph.owner) + '" data-unit-id="' + esc(glyph.owner) +
+      '" data-equipment-tag="' + esc(glyph.tag) + '">' +
       glyphSvg(auxKind(glyph.label), glyphBox,
         ownerLabel(glyph.owner) + ": " + glyph.label) +
       '<rect class="unit-label-plate" data-unit-id="' + esc(glyph.owner) +
@@ -512,7 +548,8 @@ function renderPfd() {
     const pinnedCount = currentState.variables.filter(
       v => v.owner === uid && v.pinned).length;
     svg += '<g class="unit' + ownerClasses(uid) + '" data-owner="' + esc(uid) +
-      '" data-unit-id="' + esc(uid) + '">' +
+      '" data-unit-id="' + esc(uid) + '" data-equipment-tag="' +
+      esc(tag) + '">' +
       unitGlyphSvg(uid, glyphBox, ownerLabel(uid)) +
       '<rect class="unit-label-plate" data-unit-id="' + esc(uid) +
       '" x="' + u.x + '" y="' + plateY +
@@ -533,6 +570,30 @@ function renderPfd() {
       '" y1="' + (halo.y - 9) + '" x2="' + halo.x + '" y2="' +
       (halo.y + 9) + '"/>';
   }
+  svg += '<g class="spec-legend" data-spec-legend="1">' +
+    '<rect class="spec-legend-box" x="2035" y="1185" width="410" ' +
+    'height="225" rx="12"/>' +
+    '<text class="spec-legend-title" x="2055" y="1218">' +
+    'Legend and scope</text>' +
+    '<circle class="legend-pin-badge" cx="2068" cy="1248" r="11"/>' +
+    '<text class="legend-pin-num spec-legend-pin-num" x="2068" ' +
+    'y="1252">1</text>' +
+    '<text class="spec-legend-text" x="2090" y="1253">' +
+    'Blue pin badge: pinned inputs on unit</text>' +
+    '<text class="spec-legend-text spec-legend-blue" x="2055" ' +
+    'y="1283">Blue badge line: pinned input (editable)</text>' +
+    '<text class="spec-legend-text" x="2055" y="1313">' +
+    'Dark badge line: calculated value</text>' +
+    '<text class="spec-legend-text" x="2055" y="1343">' +
+    'T-401: I/O shortcut; T-402: 60-stage NRTL MESH</text>' +
+    '<text class="spec-legend-text" x="2055" y="1373">' +
+    'Q (MW): live sensible or latent estimate</text>' +
+    '<text class="spec-legend-text" x="2055" y="1403">' +
+    'E-408 duty: not exported by solver</text></g>' +
+    '<text class="terminal-label" data-terminal="s32" x="1222" ' +
+    'y="910">to fuel (battery limit)</text>' +
+    '<text class="terminal-label" data-terminal="s44" x="1885" ' +
+    'y="1428">battery limit</text>';
   for (const callout of CALLOUTS) {
     const lines = calloutLines(callout.id);
     const anchorPt = callout.stream
@@ -928,7 +989,7 @@ function candidateCard(c, maxElasticity) {
       fmtElasticity(c.elasticity) + "</span></span>";
   } else {
     html += '<span class="cand-reason">' +
-      esc(c.reason || (bucket === "weak"
+      esc(usEnglish(c.reason) || (bucket === "weak"
         ? "Low sensitivity at this operating point."
         : "Cannot move the target at this operating point.")) +
       " (E<sub>k</sub> = " + fmtElasticity(c.elasticity) + ", dimensionless)</span>";
@@ -946,7 +1007,7 @@ function renderSwapBanner() {
   let html = '<div class="swap-title">Release 1 pin to fix ' + esc(swapMode.label) +
     '</div><div class="swap-note">Highlighted inputs on the diagram can move this ' +
     "target; unit operating levers are listed before stream feed inputs, each " +
-    "strongest first by E<sub>k</sub> (span-normalised elasticity, " +
+    "strongest first by E<sub>k</sub> (span-normalized elasticity, " +
     "dimensionless). Select one to complete the swap; the flowsheet re-solves " +
     "immediately at DOF = 0.</div>";
   if (active.length) {
@@ -1317,7 +1378,7 @@ async function applyStateResponse(resp, successText) {
     showMessage("Solver error: " + ((resp && resp.error) || "no response"), "error");
     return false;
   }
-  currentState = resp;
+  currentState = normalizeState(resp);
   renderAll();
   if (successText) showMessage(successText, "ok");
   return true;
@@ -1553,7 +1614,7 @@ async function chipBase() {
    register further terms through window.EOGlossary.register without
    touching this code. Each entry has definition, location, significance. */
 /* Glossary entries: built-ins first, then the compiled module
-   glossary overrides same-named terms. Portal behaviour lives
+   glossary overrides same-named terms. Portal behavior lives
    in js/glossary.js. */
 registerGlossary({
   "Degrees of Freedom": {
@@ -1799,7 +1860,7 @@ initPanZoom();
     showMessage("Solver failed to start: " + ((resp && resp.error) || "no response"), "error");
     return;
   }
-  currentState = resp;
+  currentState = normalizeState(resp);
   if (!streamById(selectedOwner) && currentState.streams.length) {
     selectedOwner = currentState.streams[currentState.streams.length - 1].id;
   }
