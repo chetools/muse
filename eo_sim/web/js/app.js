@@ -99,7 +99,7 @@ const STREAM_GEO = {
   s41: { d: "M1496,1423 L1550,1423 L1550,1320 L1477,1320", b: [1565, 1315], k: "CH3OH", short: "T-402 boilup" },
   s42: { d: "M1496,1423 L1496,1440 L1639,1440", b: [1470, 1467], k: "H2O", short: "Aqueous bottoms" },
   s43: { d: "M2077,990 L2400,990", b: [2145, 1035], k: "CH3OH", short: "Refined methanol" },
-  s44: { d: "M1671,1440 L1970,1440", b: [1720, 1465], k: "H2O", short: "Aqueous (pumped)" },
+  s44: { d: "M1671,1440 L1970,1440", b: [1720, 1465], k: "H2O", short: "Aqueous pumped" },
   s45: { d: "M1044,1122 L707,1122", b: [790, 1145], k: "CH3OH", short: "Pumped reflux" },
   s46: { d: "M1814,1122 L1477,1122", b: [1560, 1190], k: "CH3OH", short: "Pumped reflux" }
 };
@@ -362,7 +362,9 @@ let popoverOpen = false;
 let drawerOpen = false;
 let weakOpen = false;         // "Low sensitivity here" expansion state
 let singularOpen = true;      // blocked-candidate list expansion state
-let drawerTab = "table";      // "table" | "plotter"
+let drawerTab = "table";      // "table" | "units" | "plotter"
+let focusActive = false;      // PFD focus dimming after explicit selection
+let activeViewPill = null;
 let plot = { xId: null, yId: null, y2Id: "", xmin: null, xmax: null, n: 21,
              result: null, error: "", busy: false, sig: "", yFilter: "" };
 let view = { ...SECTION_RECTS.fit };  // SVG viewBox, survives re-renders
@@ -509,6 +511,8 @@ function ownerClasses(owner) {
     if (target && owner === target.owner) cls += " target-owner";
     else if (activeOwners().has(owner)) cls += " candidate-owner";
     else cls += " dimmed";
+  } else if (focusActive && owner !== selectedOwner) {
+    cls += " focus-dim";
   }
   return cls;
 }
@@ -532,6 +536,47 @@ function clipLeaderToBox(anchor, bx, by, bw, bh) {
   t = Math.max(0, Math.min(1, t));
   return [anchor[0] + dx * t, anchor[1] + dy * t];
 }
+function ownerBBox(owner, forPan) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x, y, w, h) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); };
+  const g = STREAM_GEO[owner];
+  if (g) {
+    if (!g.hideBadge) add(g.b[0], g.b[1], 138, 68);
+    if (forPan || g.hideBadge)
+      for (const pt of parsePathPoints(g.d).flat()) add(pt[0], pt[1], 0, 0);
+  } else if (UNIT_GEO[owner]) {
+    const u = UNIT_GEO[owner]; add(u.x, u.y, u.w, u.h);
+    if (u.plate) add(u.plate.x, u.plate.y, u.plate.w, u.plate.h);
+    for (const gl of GLYPHS) if (gl.owner === owner) {
+      add(gl.x, gl.y, gl.w, gl.h);
+      if (gl.plate) add(gl.plate.x, gl.plate.y, gl.plate.w, gl.plate.h);
+    }
+  }
+  if (!Number.isFinite(x0)) return null;
+  return { x: x0, y: y0, w: Math.max(x1 - x0, 1), h: Math.max(y1 - y0, 1) };
+}
+function sectionPillFor(owner) {
+  const s = streamById(owner), u = unitById(owner);
+  const sec = (s && s.section) || (u && u.section) || "";
+  return { A: "reformer", B: "synthesis", C: "refining" }[sec] || null;
+}
+function setActivePill(name) {
+  activeViewPill = name;
+  document.querySelectorAll("[data-view]").forEach(btn => {
+    const on = btn.dataset.view === name;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+function panToOwner(owner) {
+  const bb = ownerBBox(owner, true);
+  if (!bb) return;
+  const w = Math.max(bb.w + 160, 1000), h = Math.max(bb.h + 160, 560);
+  fitRect({ x: bb.x + bb.w / 2 - w / 2, y: bb.y + bb.h / 2 - h / 2, w, h },
+          true, { phoneCrop: false });
+  setActivePill(sectionPillFor(owner));
+}
 function renderPfd() {
   let svg = '<svg class="pfd" viewBox="' + view.x + " " + view.y + " " + view.w + " " +
     view.h + '" preserveAspectRatio="xMidYMid meet" role="group" ' +
@@ -545,9 +590,14 @@ function renderPfd() {
   for (const band of bands) {
     svg += '<rect class="section-band" x="20" y="' + band.y + '" width="' +
       (CANVAS.w - 40) + '" height="' + band.h + '" rx="12"/>' +
-      '<text class="section-label" x="' + band.lx + '" y="' + (band.ly || band.y + 30) + '">' +
+      '<text class="section-label' + (focusActive && !swapMode ? ' focus-dim-el' : '') + '" x="' + band.lx + '" y="' + (band.ly || band.y + 30) + '">' +
       esc(band.label) + "</text>";
   }
+  const fitText = (text, width, perChar) => {
+    const estimated = text.length * perChar;
+    return estimated > width
+      ? ' textLength="' + width + '" lengthAdjust="spacingAndGlyphs"' : "";
+  };
   const streams = [...currentState.streams].sort((a, b) => streamNum(a) - streamNum(b));
   for (const s of streams) {
     const g = STREAM_GEO[s.id];
@@ -578,7 +628,8 @@ function renderPfd() {
       (g.hideBadge ? "" :
       '<rect class="badge-box" x="' + bx + '" y="' + by + '" width="' + bw +
       '" height="68" rx="18"><title>' + esc(streamTitle(s)) + " stream</title></rect>" +
-      '<text class="badge-title" x="' + (bx + 8) + '" y="' + (by + 16) + '">' +
+      '<text class="badge-title" x="' + (bx + 8) + '" y="' + (by + 16) + '"' +
+      fitText(streamNum(s) + " " + g.short, 122, 7.2) + '>' +
       streamNum(s) + " " + esc(g.short) + "</text>" +
       '<text class="badge-line' + (fPinned ? " pinned" : "") + '" x="' + (bx + 8) +
       '" y="' + (by + 33) + '">F = ' + fmtF(s.F) + " kmol/h</text>" +
@@ -601,11 +652,6 @@ function renderPfd() {
         "</text></g>").join("") +
       "</g>";
   }
-  const fitText = (text, width, perChar) => {
-    const estimated = text.length * perChar;
-    return estimated > width
-      ? ' textLength="' + width + '" lengthAdjust="spacingAndGlyphs"' : "";
-  };
   for (const glyph of GLYPHS) {
     const plate = glyph.plate ||
       { x: glyph.x, y: glyph.y + glyph.h - 30, w: glyph.w, h: 28 };
@@ -667,7 +713,7 @@ function renderPfd() {
       '" y1="' + (halo.y - 9) + '" x2="' + halo.x + '" y2="' +
       (halo.y + 9) + '"/>';
   }
-  svg += '<g class="spec-legend" data-spec-legend="1">' +
+  svg += '<g class="spec-legend' + (focusActive && !swapMode ? ' focus-dim-el' : '') + '" data-spec-legend="1">' +
     '<rect class="spec-legend-box" x="2035" y="1185" width="410" ' +
     'height="225" rx="12"/>' +
     '<text class="spec-legend-title" x="2055" y="1218">' +
@@ -687,13 +733,13 @@ function renderPfd() {
     'Q (MW): live sensible or latent estimate</text>' +
     '<text class="spec-legend-text" x="2055" y="1403">' +
     'E-408 duty: not exported by solver</text></g>' +
-    '<text class="terminal-label" data-terminal="s26" x="2305" ' +
+    '<text class="terminal-label' + (focusActive && !swapMode ? ' focus-dim-el' : '') + '" data-terminal="s26" x="2305" ' +
     'y="493">battery limit</text>' +
-    '<text class="terminal-label" data-terminal="s13" x="1950" ' +
+    '<text class="terminal-label' + (focusActive && !swapMode ? ' focus-dim-el' : '') + '" data-terminal="s13" x="1950" ' +
     'y="418">battery limit</text>' +
-    '<text class="terminal-label" data-terminal="s32" x="1240" ' +
+    '<text class="terminal-label' + (focusActive && !swapMode ? ' focus-dim-el' : '') + '" data-terminal="s32" x="1240" ' +
     'y="948">to fuel (battery limit)</text>' +
-    '<text class="terminal-label" data-terminal="s44" x="1885" ' +
+    '<text class="terminal-label' + (focusActive && !swapMode ? ' focus-dim-el' : '') + '" data-terminal="s44" x="1885" ' +
     'y="1428">battery limit</text>';
   for (const callout of CALLOUTS) {
     const lines = calloutLines(callout.id);
@@ -702,7 +748,7 @@ function renderPfd() {
     const [bx, by] = callout.box;
     const estW = Math.max(...lines.map(l => l.length)) * 6.4 + 18;
     const boxH = lines.length * 16 + 12;
-    svg += '<g class="pfd-callout" data-callout="' + esc(callout.id) +
+    svg += '<g class="pfd-callout' + (focusActive && !swapMode ? ' focus-dim-el' : '') + '" data-callout="' + esc(callout.id) +
       '" data-anchor-x="' + anchorPt[0].toFixed(1) +
       '" data-anchor-y="' + anchorPt[1].toFixed(1) + '">' +
       (callout.leaderPts
@@ -718,6 +764,18 @@ function renderPfd() {
         '<text class="callout-text" x="' + (bx + 9) + '" y="' +
         (by + 19 + i * 16) + '">' + esc(line) + "</text>").join("") +
       "</g>";
+  }
+  if (focusActive && !swapMode) {
+    const bb = ownerBBox(selectedOwner, false);
+    if (bb) {
+      const pad = 10;
+      svg += '<g class="focus-halo-wrap" aria-hidden="true">' +
+        '<rect class="focus-halo" x="' + (bb.x - pad) + '" y="' + (bb.y - pad) +
+        '" width="' + (bb.w + pad * 2) + '" height="' + (bb.h + pad * 2) +
+        '" rx="16"/>' +
+        '<circle class="focus-beacon" cx="' + (bb.x + bb.w + pad) +
+        '" cy="' + (bb.y - pad) + '" r="9"/></g>';
+    }
   }
   svg += "</svg>";
   $("pfd").innerHTML = svg;
@@ -754,17 +812,17 @@ function clampView() {
   view.x = Math.min(Math.max(view.x, -220), CANVAS.w - view.w + 220);
   view.y = Math.min(Math.max(view.y, -160), CANVAS.h - view.h + 160);
 }
-function fitRect(rect, animate) {
+function fitRect(rect, animate, opts) {
   const box = $("pfd").getBoundingClientRect();
   const boxAspect = box.width > 0 && box.height > 0 ? box.width / box.height : 1.4;
   const aspect = Math.min(Math.max(boxAspect, 1.1), 2.4);
   let w = rect.w, h = rect.h;
-  if (rect !== SECTION_RECTS.fit) {
-    if (boxAspect < 1) {           // phone: crop to a readable width
-      w = Math.min(rect.w, 950); h = w / boxAspect;
-    } else if (w / h > aspect) h = w / aspect;
-    else w = h * aspect;
-  }
+  const phoneCrop = rect !== SECTION_RECTS.fit &&
+    !(opts && opts.phoneCrop === false);
+  if (phoneCrop && boxAspect < 1) {  // phone section: crop to readable width
+    w = Math.min(rect.w, 950); h = w / boxAspect;
+  } else if (w / h > aspect) h = w / aspect;   // expand, never crop
+  else w = h * aspect;
   const target = { x: rect.x + rect.w / 2 - w / 2, y: rect.y + rect.h / 2 - h / 2, w, h };
   if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     view = target; clampView(); applyView(); return;
@@ -782,6 +840,7 @@ function fitRect(rect, animate) {
   requestAnimationFrame(step);
 }
 function zoomAt(factor, clientX, clientY) {
+  setActivePill(null);
   const box = $("pfd").getBoundingClientRect();
   const fx = clientX === undefined ? 0.5 : (clientX - box.left) / box.width;
   const fy = clientY === undefined ? 0.5 : (clientY - box.top) / box.height;
@@ -828,6 +887,7 @@ function initPanZoom() {
     const dx = event.clientX - dragStart.x, dy = event.clientY - dragStart.y;
     if (Math.hypot(dx, dy) > 4) { moved = true; el.classList.add("dragging"); }
     if (moved) {
+      setActivePill(null);
       view.x = dragStart.view.x - dx / box.width * dragStart.view.w;
       view.y = dragStart.view.y - dy / box.height * dragStart.view.h;
       clampView(); applyView();
@@ -1164,7 +1224,9 @@ function renderStreamTable() {
   $("drawer-basis-note").textContent = basis === "mole"
     ? "Columns: F (kmol/h), T (°C), P (kPa), z_i (dimensionless). Blue cells are pinned."
     : "Columns: F (kmol/h), T (°C), P (kPa), n_i (kmol/h). Blue cells are pinned.";
-  $("drawer-toggle").textContent = drawerOpen ? "Hide drawer" : "Show stream table";
+  $("drawer-toggle").textContent = drawerOpen ? "Hide drawer"
+    : drawerTab === "units" ? "Show unit ops table"
+    : drawerTab === "plotter" ? "Show plotter" : "Show stream table";
   $("drawer-toggle").setAttribute("aria-expanded", drawerOpen ? "true" : "false");
   $("drawer").className = "drawer" + (drawerOpen ? " open" : "");
   let html = '<table class="stream-table"><thead><tr><th>Stream</th><th>Section</th>' +
@@ -1200,6 +1262,34 @@ function renderStreamTable() {
   }
   html += "</tbody></table>";
   $("stream-table").innerHTML = html;
+}
+function renderUnitTable() {
+  const names = { A: "A: Reformer / syngas preparation",
+                  B: "B: Synthesis loop", C: "C: Purification" };
+  let html = '<table class="stream-table unit-table"><thead><tr>' +
+    "<th>Unit</th><th>Section</th><th>Connected streams</th>" +
+    "<th>Pinned inputs</th><th>Unit variables</th></tr></thead><tbody>";
+  for (const sec of ["A", "B", "C"]) {
+    const units = (currentState.units || []).filter(u => u.section === sec);
+    if (!units.length) continue;
+    html += '<tr class="unit-group-head"><td colspan="5">' +
+      esc(names[sec]) + "</td></tr>";
+    for (const u of units) {
+      const vars = currentState.variables.filter(v => v.owner === u.id);
+      const pinned = vars.filter(v => v.pinned).length;
+      const streams = (UNIT_STREAMS[u.id] || [])
+        .map(sid => sid.replace(/^s0?/, "")).join(", ");
+      const tag = (UNIT_TAGS[u.id] || [u.id])[0];
+      html += '<tr data-select-owner="' + esc(u.id) + '" tabindex="0"' +
+        (u.id === selectedOwner ? ' class="selected"' : "") +
+        '><td class="stream-name-cell">' + esc(tag) + " \u00b7 " +
+        esc(u.label) + "</td><td>" + esc(sec) + "</td><td>" +
+        esc(streams) + "</td><td>" + pinned + "</td><td>" +
+        vars.length + "</td></tr>";
+    }
+  }
+  html += "</tbody></table>";
+  $("unit-table").innerHTML = html;
 }
 /* ---------- plotter (run_sweep) ---------- */
 function isFractionVar(v) {
@@ -1468,9 +1558,11 @@ function renderDrawer() {
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
   $("stream-table").hidden = drawerTab !== "table";
+  $("unit-table").hidden = drawerTab !== "units";
   $("plotter").hidden = drawerTab !== "plotter";
   $("drawer-basis-note").hidden = drawerTab !== "table";
   renderStreamTable();
+  renderUnitTable();
   if (drawerTab === "plotter") renderPlotter();
 }
 
@@ -1563,6 +1655,7 @@ async function onRequestPin(varId) {
     return;
   }
   clearMessage();
+  focusActive = false;
   weakOpen = false;
   singularOpen = true;
   swapMode = { varId,
@@ -1591,10 +1684,12 @@ async function onCommitSwap(unpinId) {
     " and released " + (unpinVar ? varDisplayLabel(unpinVar) : unpinId) +
     "; flowsheet re-solved at DOF = 0.");
 }
-function selectOwner(owner) {
+function selectOwner(owner, opts) {
   if (!streamById(owner) && !unitById(owner) && !UNIT_GEO[owner]) return;
   selectedOwner = owner;
+  if (!opts || opts.focus !== false) focusActive = true;
   renderAll();
+  if (opts && opts.pan) panToOwner(owner);
 }
 
 
@@ -1664,14 +1759,35 @@ function setScenario(name) {
   if (guideModule) showGuideModule(guideModule);
   mountActiveScenario();
 }
+let coachSuspendedByParity = false;
 function openParity() {
   renderVitals();
+  const player = $("tutorial-player");
+  if (player && !player.hidden) {
+    player.hidden = true;
+    document.body.classList.remove("coach-open");
+    coachSuspendedByParity = true;
+  }
   $("parity-backdrop").hidden = false;
   $("parity-close").focus();
 }
-function closeParity() {
+function closeParity(restoreCoach) {
+  const wasOpen = !$("parity-backdrop").hidden;
   $("parity-backdrop").hidden = true;
-  $("vitals-pill").focus();
+  if (coachSuspendedByParity) {
+    coachSuspendedByParity = false;
+    if (restoreCoach !== false) {
+      const player = $("tutorial-player");
+      if (player) {
+        player.hidden = false;
+        document.body.classList.add("coach-open");
+        if (tutorialRef && tutorialRef.refresh) tutorialRef.refresh();
+      }
+    }
+  } else if (wasOpen && restoreCoach !== false &&
+             document.activeElement === $("parity-close")) {
+    $("vitals-pill").focus();
+  }
 }
 async function withChipBusy(id, work) {
   const btn = $(id);
@@ -1782,15 +1898,34 @@ $("chip-adjoint").addEventListener("click",
   () => withChipBusy("chip-adjoint", chipAdjoint));
 $("chip-base").addEventListener("click",
   () => withChipBusy("chip-base", chipBase));
-$("onboarding-dismiss").addEventListener("click", () => {
-  $("onboarding").hidden = true;
-});
+function setStartHere(open) {
+  $("onboarding").hidden = !open;
+  $("start-here-toggle").setAttribute("aria-expanded",
+    open ? "true" : "false");
+}
+$("onboarding-dismiss").addEventListener("click", () => setStartHere(false));
+$("start-here-toggle").addEventListener("click", () =>
+  setStartHere($("onboarding").hidden));
+$("start-coach").addEventListener("click", () =>
+  $("tutorial-launcher-top").click());
+if (window.ResizeObserver) {
+  new ResizeObserver(() => {
+    const h = document.querySelector("header.topbar").offsetHeight;
+    document.documentElement.style.setProperty("--topbar-h", h + "px");
+  }).observe(document.querySelector("header.topbar"));
+}
 document.body.dataset.eoMode = workspaceMode;
 
 /* ---------- events ---------- */
 document.addEventListener("click", async event => {
   const viewBtn = event.target.closest("[data-view]");
-  if (viewBtn) { fitRect(SECTION_RECTS[viewBtn.dataset.view], true); return; }
+  if (viewBtn) {
+    focusActive = false;
+    setActivePill(viewBtn.dataset.view);
+    renderPfd();
+    fitRect(SECTION_RECTS[viewBtn.dataset.view], true);
+    return;
+  }
   const zoomBtn = event.target.closest("[data-zoom]");
   if (zoomBtn) { zoomAt(zoomBtn.dataset.zoom === "in" ? 1 / 1.3 : 1.3); return; }
   if (event.target.closest("#weak-toggle")) {
@@ -1811,7 +1946,13 @@ document.addEventListener("click", async event => {
   const basisBtn = event.target.closest("[data-basis]");
   if (basisBtn) { basis = basisBtn.dataset.basis; renderAll(); return; }
   const ownerEl = event.target.closest("[data-select-owner]");
-  if (ownerEl) { popoverOpen = false; selectOwner(ownerEl.dataset.selectOwner); return; }
+  if (ownerEl) {
+    popoverOpen = false;
+    const inTable = ownerEl.closest("#stream-table, #unit-table");
+    selectOwner(ownerEl.dataset.selectOwner,
+                inTable ? { focus: true, pan: true } : undefined);
+    return;
+  }
   const pfdEl = event.target.closest("#pfd [data-owner]");
   if (pfdEl) { selectOwner(pfdEl.dataset.owner); return; }
   if (event.target.closest("#active-inputs-btn")) {
@@ -1820,6 +1961,14 @@ document.addEventListener("click", async event => {
   if (popoverOpen && !event.target.closest("#active-inputs-popover")) {
     popoverOpen = false; renderPopover();
   }
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const row = event.target.closest &&
+    event.target.closest("tr[data-select-owner]");
+  if (!row) return;
+  event.preventDefault();
+  selectOwner(row.dataset.selectOwner, { focus: true, pan: true });
 });
 document.addEventListener("change", async event => {
   const input = event.target.closest("[data-edit]");
@@ -1939,6 +2088,11 @@ document.querySelectorAll("[data-guide-open]").forEach(btn => {
   });
 });
 showGuideModule("module1");
+function fitSection(name) {
+  setActivePill(name);
+  fitRect(SECTION_RECTS[name] || SECTION_RECTS.fit, false);
+}
+let tutorialRef = null;
 const tutorial = initTutorial({
   modules: MODULES,
   glossary: GLOSSARY,
@@ -1949,18 +2103,18 @@ const tutorial = initTutorial({
     openPlotter: () => { drawerTab = "plotter"; drawerOpen = true;
                          renderDrawer(); },
     runSweep,
-    fitSection: name => fitRect(SECTION_RECTS[name] ||
-                                SECTION_RECTS.fit, false),
+    fitSection,
     openParity, closeParity, hideGlossary,
   },
 });
+tutorialRef = tutorial;
 
 /* ---------- boot ---------- */
 window.__eo = { adapter, getState: () => currentState, select: selectOwner,
                 requestPin: onRequestPin, runSweep,
                 openPlotter: () => { drawerTab = "plotter"; drawerOpen = true; renderDrawer(); },
                 getPlot: () => plot,
-                fitSection: name => fitRect(SECTION_RECTS[name] || SECTION_RECTS.fit, false),
+                fitSection,
                 setMode, setScenario, openParity, closeParity,
                 registerGlossary,
                 getGrounding: () => grounding,
@@ -1984,6 +2138,6 @@ initPanZoom();
     if (resp2.ok) grounding = await resp2.json();
   } catch (e) { grounding = null; }
   mountActiveScenario();
-  fitRect(SECTION_RECTS.fit, false);
+  setActivePill(null);
   document.body.dataset.eoReady = "1";
 })();
