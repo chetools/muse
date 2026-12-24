@@ -35,7 +35,8 @@ def main():
         raise SystemExit("web/index.html does not load js/app.js")
     if "__EO_WASM_B64__" in shell:
         raise SystemExit("placeholder survived in web/index.html")
-    for rel in ("js/app.js", "js/glossary.js", "js/modules_data.js",
+    for rel in ("js/app.js", "js/solver_worker.js", "js/glossary.js",
+                "js/modules_data.js",
                 "js/glossary_data.js", "data/grounding.json",
                 "css/app.css", "css/studio.css"):
         if not os.path.exists(os.path.join(WEB, rel)):

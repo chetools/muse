@@ -1543,11 +1543,60 @@ fn registry_stage_residuals<S: Scalar>(x: &[S]) -> Vec<S> {
 /// Evaluate all scaled residuals at registry values `x`, generic over
 /// `Scalar`. Output order matches [`build_equations`].
 pub fn residuals<S: Scalar>(x: &[S], kinds: &[EqKind]) -> Vec<S> {
+    residuals_impl(x, kinds, None)
+}
+
+/// Row-restricted residuals (P10): evaluate only the equations in
+/// `rows`, in the given order. The T-402 stage block physics runs
+/// only when a selected row is a stage row, so Jacobian colouring
+/// and line searches for small BLT blocks do not pay for full-plant
+/// physics. Values are identical to the corresponding entries of
+/// [`residuals`].
+pub fn residuals_rows<S: Scalar>(
+    x: &[S],
+    kinds: &[EqKind],
+    rows: &[usize],
+) -> Vec<S> {
+    residuals_impl(x, kinds, Some(rows))
+}
+
+fn residuals_impl<S: Scalar>(
+    x: &[S],
+    kinds: &[EqKind],
+    rows: Option<&[usize]>,
+) -> Vec<S> {
     // Stage-local T-402 physics is evaluated once per residual call
     // (the cached stage block), not once per stage equation.
-    let stage_block = registry_stage_residuals(x);
-    let mut out: Vec<S> = Vec::with_capacity(kinds.len());
-    for kind in kinds {
+    let need_stage = match rows {
+        Some(rows) => rows
+            .iter()
+            .any(|&r| matches!(kinds.get(r), Some(EqKind::Stage { .. }))),
+        None => true,
+    };
+    let stage_block = if need_stage {
+        registry_stage_residuals(x)
+    } else {
+        Vec::new()
+    };
+    let n_out = match rows {
+        Some(rows) => rows.len(),
+        None => kinds.len(),
+    };
+    let mut out: Vec<S> = Vec::with_capacity(n_out);
+    for idx in 0..n_out {
+        let kind = match rows {
+            Some(rows) => match rows.get(idx).and_then(|&r| kinds.get(r)) {
+                Some(kind) => kind,
+                None => {
+                    out.push(S::c(0.0));
+                    continue;
+                }
+            },
+            None => match kinds.get(idx) {
+                Some(kind) => kind,
+                None => continue,
+            },
+        };
         let r = match kind {
             EqKind::Summation { s } => {
                 let mut sum = S::c(0.0);
@@ -2002,6 +2051,9 @@ pub fn solve_t402_mesh(
             residuals_dual: &d,
             gauge_var: None,
             incidence: Some(&incidence),
+                window_incidence: None,
+                residuals_rows_f64: None,
+                residuals_rows_dual: None,
         };
         crate::solver::solve_eo_model(&vars, warm, &model)
     };

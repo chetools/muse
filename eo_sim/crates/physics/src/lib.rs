@@ -95,6 +95,17 @@ pub trait Scalar:
     fn max(self, o: Self) -> Self {
         if self.val() >= o.val() { self } else { o }
     }
+    /// Value/derivative parts when this scalar carries a derivative
+    /// seed (`Dual`); `None` for plain `f64`. Used by the stage-local
+    /// Dual cache in [`k_meoh_h2o`].
+    fn dual_parts(self) -> Option<(f64, f64)> {
+        None
+    }
+    /// Rebuild a scalar from value/derivative parts (inverse of
+    /// [`Scalar::dual_parts`] for `Dual`).
+    fn from_dual(val: f64, _der: f64) -> Self {
+        Self::c(val)
+    }
 }
 
 impl Scalar for f64 {
@@ -203,6 +214,12 @@ impl Scalar for Dual {
             self
         }
     }
+    fn dual_parts(self) -> Option<(f64, f64)> {
+        Some((self.val, self.der))
+    }
+    fn from_dual(val: f64, der: f64) -> Self {
+        Dual { val, der }
+    }
 }
 
 impl Add for Dual {
@@ -308,11 +325,71 @@ pub fn nrtl_gamma_meoh_h2o<S: Scalar>(x_meoh_in: S, t_k: S) -> (S, S) {
 /// `K_i = gamma_i P_i^sat(T) / P`, NRTL gamma and Antoine saturation
 /// pressure from the verified kernel.
 pub fn k_meoh_h2o<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S) -> (S, S) {
+    // Stage-local Dual-AD cache (P10): during graph-coloured Jacobian
+    // seeding, a stage's (x, T) Dual inputs repeat across colours
+    // with derivative zero except when that stage's own variable is
+    // seeded, so the NRTL/Antoine evaluation (four exponentials) is
+    // memoised on the exact input bits. Plain f64 evaluations are
+    // never cached. The cache is thread-local, capped, and cleared
+    // wholesale when full; results are bit-identical to recomputing.
+    if let (Some((xv, xd)), Some((tv, td)), Some((pv, pd))) = (
+        x_meoh.dual_parts(),
+        t_k.dual_parts(),
+        p_kpa.dual_parts(),
+    ) {
+        let key = (
+            xv.to_bits(),
+            xd.to_bits(),
+            tv.to_bits(),
+            td.to_bits(),
+            pv.to_bits(),
+            pd.to_bits(),
+        );
+        if let Some((k1, k2)) = dual_k_cache_get(key) {
+            return (S::from_dual(k1.0, k1.1), S::from_dual(k2.0, k2.1));
+        }
+        let out = k_meoh_h2o_uncached(x_meoh, t_k, p_kpa);
+        if let (Some(a), Some(b)) = (out.0.dual_parts(), out.1.dual_parts()) {
+            dual_k_cache_put(key, a, b);
+        }
+        return out;
+    }
+    k_meoh_h2o_uncached(x_meoh, t_k, p_kpa)
+}
+
+fn k_meoh_h2o_uncached<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S) -> (S, S) {
     let (g_meoh, g_h2o) = nrtl_gamma_meoh_h2o(x_meoh, t_k);
     (
         g_meoh * antoine_psat_kpa(false, t_k) / p_kpa,
         g_h2o * antoine_psat_kpa(true, t_k) / p_kpa,
     )
+}
+
+type DualKKey = (u64, u64, u64, u64, u64, u64);
+type DualKValue = ((f64, f64), (f64, f64));
+
+thread_local! {
+    static DUAL_K_CACHE: std::cell::RefCell<std::collections::HashMap<DualKKey, DualKValue>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn dual_k_cache_get(key: DualKKey) -> Option<DualKValue> {
+    DUAL_K_CACHE.with(|cache| cache.borrow().get(&key).copied())
+}
+
+fn dual_k_cache_put(key: DualKKey, k1: (f64, f64), k2: (f64, f64)) {
+    DUAL_K_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 16_384 {
+            cache.clear();
+        }
+        cache.insert(key, (k1, k2));
+    });
+}
+
+/// Number of entries in the stage-local Dual K cache (tests/profile).
+pub fn dual_k_cache_len() -> usize {
+    DUAL_K_CACHE.with(|cache| cache.borrow().len())
 }
 
 /// Liquid molar heat capacities of methanol and water in the verified
@@ -587,5 +664,24 @@ mod tests {
         // Equilibrium constants at 255 C.
         let ln_k1 = ln_k_eq::<f64>(1, 528.15);
         assert!(close(ln_k1, -29.07 + 11840.0 / 528.15));
+    }
+
+    #[test]
+    fn dual_k_cache_is_bit_identical() {
+        let x = Dual::variable(0.95);
+        let t = Dual::constant(350.0);
+        let p = Dual::constant(157.5);
+        let first = k_meoh_h2o(x, t, p);
+        let len_after_first = dual_k_cache_len();
+        assert!(len_after_first > 0);
+        let second = k_meoh_h2o(x, t, p);
+        assert_eq!(first.0.val.to_bits(), second.0.val.to_bits());
+        assert_eq!(first.0.der.to_bits(), second.0.der.to_bits());
+        assert_eq!(first.1.val.to_bits(), second.1.val.to_bits());
+        assert_eq!(first.1.der.to_bits(), second.1.der.to_bits());
+        // Plain f64 evaluation agrees on values and is not cached.
+        let plain = k_meoh_h2o::<f64>(0.95, 350.0, 157.5);
+        assert_eq!(plain.0.to_bits(), first.0.val.to_bits());
+        assert_eq!(plain.1.to_bits(), first.1.val.to_bits());
     }
 }

@@ -16,9 +16,12 @@ import { unitGlyphSvg, glyphSvg, auxKind, UNIT_TAGS, pinBadge,
          parsePathPoints }
   from "./pfd_svg.js";
 
-/* Page logic. Talks to the solver only through adapter.call (DESIGN.md
-   JSON contract): get_state, set_pinned_value, request_pin, commit_swap,
-   reset_base, restore_pins, run_sweep. Variables carry span (practical
+/* Page logic. Talks to the solver only through the solver bridge
+   below (solverCall), which routes the DESIGN.md JSON contract
+   (get_state, set_pinned_value, request_pin, commit_swap, reset_base,
+   restore_pins, run_sweep) to a Web Worker holding its own kernel
+   instance, falling back to the main-thread adapter in eo_client.js
+   when a worker cannot start. Variables carry span (practical
    operating span, variable units) and group (unit_lever/stream_input).
    request_pin candidates carry var_id, label, value, elasticity
    (span-normalized E_k, dimensionless), bucket (active/weak/singular),
@@ -1449,10 +1452,19 @@ async function runSweep() {
   const yIds = [plot.yId, ...(plot.y2Id ? [plot.y2Id] : [])];
   let resp;
   try {
-    resp = await adapter.call({ cmd: "run_sweep", x_var_id: plot.xId,
-      x_min: xmin, x_max: xmax, n_points: n, y_var_ids: yIds });
+    // run_sweep goes through the bridge (one active kernel) with a
+    // snapshot, so Stop & Revert can interrupt a long sweep too.
+    resp = await solverCall({ cmd: "run_sweep", x_var_id: plot.xId,
+      x_min: xmin, x_max: xmax, n_points: n, y_var_ids: yIds },
+      { snapshot: takeSnapshot(), caps: SWEEP_CAPS });
   } catch (e) { resp = { ok: false, error: String(e && e.message || e) }; }
   plot.busy = false;
+  if (resp && resp.stopped) {
+    plot.error = "";
+    plot.result = null;
+    renderPlotter();
+    return;
+  }
   if (!resp || resp.ok === false) {
     plot.error = "Sweep failed: " + ((resp && resp.error) || "no response");
     plot.result = null;
@@ -1483,9 +1495,281 @@ function renderAll() {
   renderDrawer();
 }
 
-/* ---------- actions (all solver traffic goes through adapter.call) ---------- */
+/* ---------- solver bridge: worker, caps, Stop & Revert (P10) ----------
+   All solver traffic goes through solverCall, which serializes calls
+   onto solver_worker.js (its own kernel instance) so a long solve
+   never blocks the page. request_pin and run_sweep use the same
+   bridge as mutate: a second kernel instance would hold a divergent
+   pin set, so there is exactly one active kernel at a time. Calls
+   that change state (mutate, undo, run_sweep) pass a pre-solve
+   snapshot; while one is in flight the Stop & Revert button is
+   visible, and stopping terminates the worker (the only hard stop
+   for a synchronous WASM call), restores the snapshot state and pin
+   set, respawns a clean worker, and replays restore_pins so the new
+   kernel matches the restored state. If Worker construction fails,
+   calls fall back to the main-thread adapter and no Stop button is
+   offered, because a main-thread solve cannot be interrupted.
+   Caps: nfev bounds dispatches per solve_seq_id sequence in the
+   worker; wall_ms bounds one dispatch, enforced by a main-thread
+   watchdog that stops and reverts, with the worker reporting
+   cap_exceeded as a backstop. Adjust SOLVER_CAPS / SWEEP_CAPS here;
+   run_sweep gets a larger wall budget because it solves many points
+   in one dispatch. */
+const SOLVER_CAPS = { nfev: 16, wall_ms: 20000 };
+const SWEEP_CAPS = { nfev: 16, wall_ms: 60000 };
+let solverWorker = null;
+let workerFailed = false;     // permanent fallback to adapter.call
+let workerErrorCount = 0;
+let workerNeedsSync = false;  // fresh kernel must replay lastKernelPins
+let adapterNeedsSync = false; // same, for the fallback adapter kernel
+let lastKernelPins = null;    // [{var_id, value}] last known in kernel
+let solveSeq = 0;             // monotonic solve_seq_id source
+let solveGeneration = 0;      // bumped on stop; queued solves go stale
+let pendingSolve = null;      // {seq, resolve, snapshot, timer, revert}
+let callChain = Promise.resolve();
+let stopBtn = null;
+
+const deepClone = value => (typeof structuredClone === "function"
+  ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
+
+function ensureStopButton() {
+  if (stopBtn) return stopBtn;
+  stopBtn = document.createElement("button");
+  stopBtn.id = "stop-revert-btn";
+  stopBtn.className = "btn";
+  stopBtn.type = "button";
+  stopBtn.textContent = "Stop & Revert";
+  stopBtn.title = "Stop the running solve and restore the " +
+    "previous converged state";
+  stopBtn.hidden = true;
+  stopBtn.disabled = true;
+  stopBtn.addEventListener("click", () => { stopAndRevert("user"); });
+  const resetBtn = $("reset-btn");
+  if (resetBtn && resetBtn.parentNode) {
+    resetBtn.after(stopBtn);
+  } else {
+    stopBtn.style.position = "fixed";
+    stopBtn.style.top = "12px";
+    stopBtn.style.right = "12px";
+    stopBtn.style.zIndex = "9999";
+    document.body.appendChild(stopBtn);
+  }
+  return stopBtn;
+}
+function setStopVisible(visible) {
+  const btn = ensureStopButton();
+  btn.hidden = !visible;
+  btn.disabled = !visible;
+}
+ensureStopButton();
+
+function spawnSolverWorker() {
+  try {
+    const worker = new Worker(
+      new URL("./solver_worker.js", import.meta.url),
+      { type: "module" });
+    worker.onmessage = onWorkerMessage;
+    worker.onerror = onWorkerError;
+    return worker;
+  } catch (e) {
+    return null;
+  }
+}
+function onWorkerMessage(event) {
+  const msg = event.data || {};
+  // Stale responses (from a terminated or superseded solve) are
+  // dropped: only the pending solve_seq_id may resolve a call.
+  if (!pendingSolve || msg.solve_seq_id !== pendingSolve.seq) return;
+  const pending = pendingSolve;
+  pendingSolve = null;
+  if (pending.timer) clearTimeout(pending.timer);
+  setStopVisible(false);
+  if (msg.type === "result") {
+    pending.resolve(msg.response);
+  } else if (msg.error === "cap_exceeded") {
+    pending.resolve({ ok: false, capExceeded: true, cap: msg.cap,
+                      error: "cap_exceeded", response: msg.response });
+  } else {
+    pending.resolve({ ok: false,
+                      error: msg.error || "solver worker error" });
+  }
+}
+function onWorkerError() {
+  workerErrorCount += 1;
+  if (solverWorker) { solverWorker.terminate(); solverWorker = null; }
+  workerNeedsSync = true;
+  if (workerErrorCount >= 2) workerFailed = true;
+  if (pendingSolve) {
+    const pending = pendingSolve;
+    pendingSolve = null;
+    if (pending.timer) clearTimeout(pending.timer);
+    setStopVisible(false);
+    pending.resolve({ ok: false, error: "solver worker failed" });
+  }
+}
+
+/* One dispatch to the worker. Snapshot calls arm the wall-time
+   watchdog and show Stop & Revert; the returned promise resolves
+   with {ok:false, stopped:true} when stopped, after the revert
+   replay has finished, so serialized callers never race the
+   respawned kernel. */
+function dispatchToWorker(request, caps, snapshot) {
+  return new Promise(resolve => {
+    const seq = ++solveSeq;
+    const pending = { seq, resolve, snapshot: snapshot || null,
+                      timer: null, revert: null };
+    pendingSolve = pending;
+    if (snapshot) {
+      setStopVisible(true);
+      pending.timer = setTimeout(
+        () => { stopAndRevert("timeout"); }, caps.wall_ms);
+    }
+    solverWorker.postMessage({ type: "call", solve_seq_id: seq,
+                               request, caps });
+  });
+}
+
+/* Restore a pre-solve snapshot after a stop or a cap overrun:
+   put back the converged state, pin set, and undo history, then
+   replay restore_pins on the (possibly respawned) kernel so its
+   state matches what the page shows. */
+async function revertToSnapshot(snapshot, message, terminateWorker) {
+  solveGeneration += 1;
+  if (terminateWorker && solverWorker) {
+    solverWorker.terminate();
+    solverWorker = null;
+  }
+  currentState = deepClone(snapshot.state);
+  history = deepClone(snapshot.history);
+  swapMode = null;
+  lastKernelPins = deepClone(snapshot.pins);
+  setStopVisible(false);
+  renderAll();
+  showMessage(message, "ok");
+  let resp = null;
+  try {
+    if (!workerFailed && !solverWorker) solverWorker = spawnSolverWorker();
+    if (solverWorker) {
+      workerNeedsSync = false;
+      resp = await dispatchToWorker(
+        { cmd: "restore_pins", pins: deepClone(snapshot.pins) },
+        SOLVER_CAPS, null);
+    } else {
+      workerFailed = true;
+      adapterNeedsSync = false;
+      resp = await adapter.call(
+        { cmd: "restore_pins", pins: deepClone(snapshot.pins) });
+    }
+  } catch (e) {
+    resp = { ok: false, error: String(e && e.message || e) };
+  }
+  if (resp && resp.ok && Array.isArray(resp.pins)) {
+    currentState = normalizeState(resp);
+    renderAll();
+    showMessage(message, "ok");
+  } else if (resp && !resp.ok) {
+    showMessage(message + " The solver kernel could not replay the " +
+      "restored pin set (" + (resp.error || "no response") +
+      "); reset to the base case before the next edit.", "error");
+    workerNeedsSync = true;
+    adapterNeedsSync = true;
+  }
+}
+
+function stopAndRevert(reason) {
+  const pending = pendingSolve;
+  if (!pending || !pending.snapshot) return false;
+  pendingSolve = null;
+  if (pending.timer) clearTimeout(pending.timer);
+  const message = reason === "timeout"
+    ? "Solve stopped: it exceeded the time limit. " +
+      "Restored the previous converged state."
+    : "Solve stopped. Restored the previous converged state.";
+  pending.revert = revertToSnapshot(pending.snapshot, message, true);
+  pending.resolve({ ok: false, stopped: true, error: "stopped",
+                    revert: pending.revert });
+  return true;
+}
+
+async function dispatchCall(request, options) {
+  const caps = options.caps || SOLVER_CAPS;
+  const snapshot = options.snapshot || null;
+  if (!workerFailed && !solverWorker) {
+    solverWorker = spawnSolverWorker();
+    if (!solverWorker) workerFailed = true;
+  }
+  let resp;
+  if (solverWorker && !workerFailed) {
+    if (workerNeedsSync && lastKernelPins) {
+      workerNeedsSync = false;
+      await dispatchToWorker(
+        { cmd: "restore_pins", pins: deepClone(lastKernelPins) },
+        SOLVER_CAPS, null);
+    }
+    resp = await dispatchToWorker(request, caps, snapshot);
+  } else {
+    // Main-thread fallback: no Stop button, the solve runs to
+    // completion on the page thread as before P10.
+    if (adapterNeedsSync && lastKernelPins) {
+      adapterNeedsSync = false;
+      await adapter.call(
+        { cmd: "restore_pins", pins: deepClone(lastKernelPins) });
+    }
+    resp = await adapter.call(request);
+  }
+  if (resp && resp.stopped) {
+    if (resp.revert) await resp.revert;
+    return resp;
+  }
+  if (resp && resp.capExceeded && snapshot) {
+    // The dispatch ran past its wall-time cap and the kernel state
+    // moved; revert to the pre-solve snapshot like a manual stop.
+    await revertToSnapshot(snapshot,
+      "Solve stopped: it exceeded the time limit. " +
+      "Restored the previous converged state.", false);
+    return { ok: false, stopped: true, error: "stopped" };
+  }
+  if (resp && resp.ok && Array.isArray(resp.pins) &&
+      Array.isArray(resp.variables)) {
+    lastKernelPins = resp.pins.map(id => {
+      const v = resp.variables.find(item => item.id === id);
+      return { var_id: id, value: v ? v.value : 0 };
+    });
+  }
+  return resp;
+}
+
+/* Serialized solver entry point. options.snapshot (from
+   takeSnapshot) enables Stop & Revert and the watchdog for this
+   call; options.caps overrides SOLVER_CAPS. A queued snapshot call
+   that was enqueued before a stop is stale and never dispatches. */
+function solverCall(request, options) {
+  const opts = options || {};
+  const generation = solveGeneration;
+  const run = () => {
+    if (opts.snapshot && generation !== solveGeneration) {
+      return { ok: false, stopped: true, error: "stopped" };
+    }
+    return dispatchCall(request, opts);
+  };
+  const result = callChain.then(run, run);
+  callChain = result.then(() => undefined, () => undefined);
+  return result;
+}
+/* Adapter-shaped view of the bridge for scenario modules and test
+   hooks, so external callers share the one active kernel instead
+   of starting a divergent main-thread instance. */
+const bridgeAdapter = { call: request => solverCall(request) };
+
+/* ---------- actions (all solver traffic goes through solverCall) ---------- */
 function snapshotPins() {
   return currentState.pins.map(id => ({ var_id: id, value: varById(id).value }));
+}
+/* Deep-cloned pre-solve snapshot: pinned inputs, converged solution,
+   and undo history, restored verbatim by Stop & Revert. */
+function takeSnapshot() {
+  return { state: deepClone(currentState), pins: snapshotPins(),
+           history: deepClone(history) };
 }
 async function applyStateResponse(resp, successText) {
   if (!resp || resp.ok === false) {
@@ -1498,11 +1782,16 @@ async function applyStateResponse(resp, successText) {
   return true;
 }
 async function mutate(request, successText) {
-  const before = snapshotPins();
-  history.push(before);
+  const snapshot = takeSnapshot();
+  history.push(deepClone(snapshot.pins));
   let resp;
-  try { resp = await adapter.call(request); }
+  try { resp = await solverCall(request, { snapshot }); }
   catch (e) { resp = { ok: false, error: String(e && e.message || e) }; }
+  if (resp && resp.stopped) {
+    // Stop & Revert already restored state, pins, and history.
+    renderStatus();
+    return false;
+  }
   const ok = await applyStateResponse(resp, successText);
   if (!ok) { history.pop(); renderStatus(); }
   return ok;
@@ -1549,7 +1838,11 @@ async function onEditPinned(varId, raw, inputEl) {
 async function onRequestPin(varId) {
   const v = varById(varId);
   let resp;
-  try { resp = await adapter.call({ cmd: "request_pin", var_id: varId }); }
+  // request_pin is read-only screening; it still goes through the
+  // bridge so candidates reflect the one active kernel state, but
+  // without a snapshot there is nothing to revert, so no Stop
+  // button is shown for it.
+  try { resp = await solverCall({ cmd: "request_pin", var_id: varId }); }
   catch (e) { resp = { ok: false, error: String(e && e.message || e) }; }
   if (!resp || resp.ok === false) {
     showMessage("Cannot pin " + varDisplayLabel(v) + ": " +
@@ -1827,11 +2120,16 @@ document.addEventListener("change", async event => {
 });
 $("undo-btn").addEventListener("click", async () => {
   if (!history.length) return;
+  const snapshot = takeSnapshot();
   const previous = history.pop();
   swapMode = null;
   let resp;
-  try { resp = await adapter.call({ cmd: "restore_pins", pins: previous }); }
+  try {
+    resp = await solverCall({ cmd: "restore_pins", pins: previous },
+                            { snapshot });
+  }
   catch (e) { resp = { ok: false, error: String(e && e.message || e) }; }
+  if (resp && resp.stopped) { renderStatus(); return; }
   const ok = await applyStateResponse(resp, "Undid the last change; previous pin set restored.");
   if (!ok) { history.push(previous); renderStatus(); }
 });
@@ -1903,7 +2201,7 @@ async function setPinnedValue(id, value) {
     unitDisplay(v.unit) + "; flowsheet re-solved.");
 }
 const scenarioCtx = {
-  adapter,
+  adapter: bridgeAdapter,
   get grounding() { return grounding; },
   getState: () => currentState,
   setMode, select: selectOwner, pinPurity,
@@ -1956,7 +2254,7 @@ const tutorial = initTutorial({
 });
 
 /* ---------- boot ---------- */
-window.__eo = { adapter, getState: () => currentState, select: selectOwner,
+window.__eo = { adapter: bridgeAdapter, getState: () => currentState, select: selectOwner,
                 requestPin: onRequestPin, runSweep,
                 openPlotter: () => { drawerTab = "plotter"; drawerOpen = true; renderDrawer(); },
                 getPlot: () => plot,
@@ -1968,7 +2266,7 @@ window.__eo = { adapter, getState: () => currentState, select: selectOwner,
 initPanZoom();
 (async () => {
   let resp;
-  try { resp = await adapter.call({ cmd: "get_state" }); }
+  try { resp = await solverCall({ cmd: "get_state" }); }
   catch (e) { resp = { ok: false, error: String(e && e.message || e) }; }
   if (!resp || resp.ok === false) {
     showMessage("Solver failed to start: " + ((resp && resp.error) || "no response"), "error");
