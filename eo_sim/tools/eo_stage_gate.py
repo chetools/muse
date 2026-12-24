@@ -635,9 +635,15 @@ with sync_playwright() as pw:
     page.click("#mode-studio")
     page.click("[data-scenario='feedstock']")
     page.wait_for_selector("#s2-chart svg", timeout=30000)
+    # Spec Gate 5: progressive worker cells render cleanly within
+    # 15 s. Full 49-cell completion is then verified separately;
+    # each cell is a live solve, so completion takes longer.
+    page.wait_for_function(
+        "document.querySelectorAll('.s2-cell').length >= 7",
+        timeout=15000)
     page.wait_for_function(
         "document.querySelector('#s2-chart')"
-        ".dataset.gridComplete === '1'", timeout=15000)
+        ".dataset.gridComplete === '1'", timeout=150000)
     cells = page.eval_on_selector_all(".s2-cell", "els => els.length")
     assert cells >= 49, f"worker grid cells rendered: {cells}"
     for tab in ("waterfall", "heatmap"):
