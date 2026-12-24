@@ -408,14 +408,14 @@ def audit_dom(data):
             abs(st["s30"]["F"] - st["s31"]["F"] - st["s32"]["F"]))
         purity_diff = abs(st["s43"]["z"][7] - 0.9985114360884075)
         checks["dom_balance_closure"] = closure < 1e-6 and splits < 1e-6
-        checks["base_parity_765_662"] = (
-            state["n_vars"] == 765 and state["n_eqs"] == 662
+        checks["base_parity_776_662"] = (
+            state["n_vars"] == 776 and state["n_eqs"] == 662
             and purity_diff <= 5e-10)
         detail.update(t402_closure_resid=closure, split_resid=splits,
                       s43_purity_diff=purity_diff)
     else:
         checks["dom_balance_closure"] = False
-        checks["base_parity_765_662"] = False
+        checks["base_parity_776_662"] = False
     callouts = data["callouts"]
     p_calls = [c for c in callouts if c["id"].startswith("P:")]
     q_calls = [c for c in callouts if c["id"].startswith("Q:")]

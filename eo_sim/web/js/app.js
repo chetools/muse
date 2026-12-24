@@ -155,7 +155,7 @@ const UNIT_GEO = {
                            plate: { x: 1270, y: 755, w: 160, h: 28 }, lines: ["Converter"], sub: "ξ₁, ξ₂ (kmol/h)" },
   "effluent-cooler":     { x: 1580, y: 656, w: 140, h: 110, cx: 1650, cy: 690, lines: ["effluent cooler"], sub: "heat recovery" },
   "flash":               { x: 2090, y: 615, w: 150, h: 150, cx: 2165, cy: 690, top: 625, bottom: 755, rx: 45,
-                           plate: { x: 1982, y: 720, w: 130, h: 28 }, pin: [2100, 590], lines: ["Flash separator"], sub: "sᵢ (dimensionless)" },
+                           plate: { x: 1982, y: 720, w: 130, h: 28 }, pin: [2106, 590], lines: ["Flash separator"], sub: "sᵢ (dimensionless)" },
   "purge-splitter":      { x: 2095, y: 471, w: 140, h: 110, cx: 2165, cy: 505,
                            plate: { x: 1935, y: 620, w: 140, h: 40 }, pin: [2055, 479],
                            lines: ["Purge splitter"], sub: "φ (dimensionless)" },
