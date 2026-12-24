@@ -38,9 +38,11 @@ use crate::linalg::solve_dense;
 use crate::registry::{Equation, Variable};
 use crate::sequential::solve_extents;
 use eo_physics::{
-    antoine_psat_kpa, equilibrium_residuals, eta_kinetic, flash_split_fraction,
-    h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o, nrtl_gamma_meoh_h2o, Scalar, CH4, CO,
-    CO2, H2, H2O, MEOH, MW, N2, NC, NU1, NU2, O2, SPECIES,
+    antoine_psat_kpa, equilibrium_residuals, eta_kinetic, eta_kinetic_params,
+    flash_split_fraction, h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o,
+    nrtl_gamma_meoh_h2o, Scalar, CH4, CO, CO2, CONVERTER_ALPHA_BASE,
+    CONVERTER_EA_BASE_J_MOL, CONVERTER_K_REF_BASE, H2, H2O, MEOH, MW, N2, NC, NU1,
+    NU2, O2, SPECIES,
 };
 
 /// Number of streams.
@@ -79,8 +81,215 @@ pub const T402_MURPHREE_EFF: f64 = 0.793_086_85;
 pub const T402_STAGE_BASE: usize = N_STREAM_VARS + 19;
 /// Variables per T-402 stage.
 pub const VARS_PER_STAGE: usize = 4;
-/// Total registry variables: 506 stream + 19 unit + 240 stage.
-pub const N_VARS: usize = T402_STAGE_BASE + T402_STAGES * VARS_PER_STAGE;
+/// First model-parameter variable index (P0b). Model parameters
+/// are appended after the stage block so every pre-existing
+/// registry index is unchanged.
+pub const MODEL_PARAM_BASE: usize = T402_STAGE_BASE + T402_STAGES * VARS_PER_STAGE;
+/// Number of promoted model parameters (P0b): eight macroscopic
+/// calibration parameters plus the three centered converter
+/// kinetic parameters `k_ref`, `Ea`, and `alpha` defined in
+/// `eo_physics`.
+pub const N_MODEL_PARAMS: usize = 11;
+/// Total registry variables: 506 stream + 19 unit + 240 stage +
+/// 11 model parameters.
+pub const N_VARS: usize = MODEL_PARAM_BASE + N_MODEL_PARAMS;
+/// Registry index of the T-402 Murphree vapour efficiency
+/// `E_MV` (dimensionless).
+pub const PARAM_T402_MURPHREE_EFF: usize = MODEL_PARAM_BASE;
+/// Registry index of the flash separator pressure drop
+/// `delta_P_flash` (kPa) from converter outlet to separator
+/// vapour.
+pub const PARAM_FLASH_DELTA_P: usize = MODEL_PARAM_BASE + 1;
+/// Registry index of the T-401 methanol loss fraction
+/// `f_loss_T401` (dimensionless), the fraction of crude methanol
+/// leaving in the T-401 light ends.
+pub const PARAM_T401_MEOH_LOSS_FRAC: usize = MODEL_PARAM_BASE + 2;
+/// Registry index of the T-402 wash-water factor `f_wash`
+/// (dimensionless): feed water make-up per unit feed methanol,
+/// before subtracting feed water already present.
+pub const PARAM_T402_WASH_WATER_FRAC: usize = MODEL_PARAM_BASE + 3;
+/// Registry index of the T-402 distillate recovery factor
+/// `f_rec_T402` (dimensionless): distillate flow per unit feed
+/// methanol flow.
+pub const PARAM_T402_DISTILLATE_RECOVERY_FRAC: usize = MODEL_PARAM_BASE + 4;
+/// Registry index of the primary reformer steam-reforming
+/// conversion coefficient `c_SMR` (dimensionless) at the base
+/// steam-to-carbon ratio.
+pub const PARAM_SMR_CONVERSION_COEFF: usize = MODEL_PARAM_BASE + 5;
+/// Registry index of the reformer water-gas-shift extent
+/// fraction `f_WGS` (dimensionless), the shift extent per unit
+/// steam-reforming extent.
+pub const PARAM_WGS_EXTENT_FRAC: usize = MODEL_PARAM_BASE + 6;
+/// Registry index of the ATR carbon-dioxide fraction base value
+/// `f_CO2_ATR` (dimensionless), the fraction of oxidized carbon
+/// leaving the ATR as carbon dioxide at base conditions.
+pub const PARAM_ATR_CO2_FRAC: usize = MODEL_PARAM_BASE + 7;
+/// Registry index of the converter kinetic reference rate ratio
+/// `k_ref` (dimensionless) at `T_ref` (K).
+pub const PARAM_CONVERTER_K_REF: usize = MODEL_PARAM_BASE + 8;
+/// Registry index of the converter apparent activation energy
+/// `Ea` (J/mol).
+pub const PARAM_CONVERTER_EA: usize = MODEL_PARAM_BASE + 9;
+/// Registry index of the converter approach exponent `alpha`
+/// (dimensionless).
+pub const PARAM_CONVERTER_ALPHA: usize = MODEL_PARAM_BASE + 10;
+
+/// One promoted model parameter (P0b): a macroscopic calibration
+/// constant of the verified model, promoted to a default-pinned
+/// registry variable in group `model_parameter`, with hard bounds
+/// `min` and `max` in the parameter's own units. A set or swap
+/// value outside `[min, max]` is rejected, never clamped. At
+/// `base` the equations reproduce the verified base case exactly.
+/// No raw Antoine or NRTL coefficient is promoted; the kinetic
+/// parameters stay coupled to the thermodynamic equilibrium
+/// constant through `eo_physics::converter_rate_coefficients`.
+#[derive(Clone, Copy, Debug)]
+pub struct ModelParameter {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub unit: &'static str,
+    pub scale: f64,
+    pub span: f64,
+    pub owner: &'static str,
+    pub base: f64,
+    pub min: f64,
+    pub max: f64,
+}
+
+/// The promoted model parameters, in registry order starting at
+/// [`MODEL_PARAM_BASE`]. Candidates named in the P0b brief that do
+/// not exist in this model (compressor isentropic efficiencies,
+/// exchanger approach temperatures, heat-loss factors) are
+/// substituted by real macroscopic calibration constants that do
+/// enter the equations: the T-401 methanol loss fraction, the
+/// T-402 wash-water and distillate recovery factors, the reformer
+/// conversion coefficient and shift extent fraction, and the ATR
+/// carbon-dioxide fraction. The flash pressure drop is the
+/// delta-P factor of the brief.
+pub const MODEL_PARAMETERS: [ModelParameter; N_MODEL_PARAMS] = [
+    ModelParameter {
+        id: "model.t402_murphree_eff",
+        label: "T-402 Murphree vapour efficiency E_MV (dimensionless)",
+        unit: "dimensionless",
+        scale: 0.1,
+        span: 0.1,
+        owner: "t402",
+        base: T402_MURPHREE_EFF,
+        min: 0.55,
+        max: 0.98,
+    },
+    ModelParameter {
+        id: "model.flash_delta_p_kpa",
+        label: "Flash separator pressure drop delta_P_flash from converter outlet to separator vapour (kPa)",
+        unit: "kPa",
+        scale: 100.0,
+        span: 100.0,
+        owner: "flash",
+        base: 150.0,
+        min: 0.0,
+        max: 400.0,
+    },
+    ModelParameter {
+        id: "model.t401_meoh_loss_frac",
+        label: "T-401 methanol loss fraction f_loss_T401 to light ends (dimensionless)",
+        unit: "dimensionless",
+        scale: 0.01,
+        span: 0.01,
+        owner: "t401",
+        base: 0.015,
+        min: 0.002,
+        max: 0.05,
+    },
+    ModelParameter {
+        id: "model.t402_wash_water_frac",
+        label: "T-402 wash-water factor f_wash, feed water make-up per unit feed methanol before feed-water credit (dimensionless)",
+        unit: "dimensionless",
+        scale: 0.02,
+        span: 0.03,
+        owner: "t402",
+        base: 0.06,
+        min: 0.01,
+        max: 0.12,
+    },
+    ModelParameter {
+        id: "model.t402_distillate_recovery_frac",
+        label: "T-402 distillate recovery factor f_rec_T402, distillate flow per unit feed methanol flow (dimensionless)",
+        unit: "dimensionless",
+        scale: 0.01,
+        span: 0.005,
+        owner: "t402",
+        base: 0.9985,
+        min: 0.98,
+        max: 0.9995,
+    },
+    ModelParameter {
+        id: "model.smr_conversion_coeff",
+        label: "Primary reformer steam-reforming conversion coefficient c_SMR at base steam-to-carbon ratio (dimensionless)",
+        unit: "dimensionless",
+        scale: 0.1,
+        span: 0.1,
+        owner: "reformer",
+        base: 0.32,
+        min: 0.20,
+        max: 0.45,
+    },
+    ModelParameter {
+        id: "model.wgs_extent_frac",
+        label: "Reformer water-gas-shift extent fraction f_WGS per unit steam-reforming extent (dimensionless)",
+        unit: "dimensionless",
+        scale: 0.1,
+        span: 0.1,
+        owner: "reformer",
+        base: 0.25,
+        min: 0.05,
+        max: 0.45,
+    },
+    ModelParameter {
+        id: "model.atr_co2_frac",
+        label: "ATR carbon-dioxide fraction f_CO2_ATR of oxidized carbon at base conditions (dimensionless)",
+        unit: "dimensionless",
+        scale: 0.05,
+        span: 0.05,
+        owner: "atr",
+        base: 0.175,
+        min: 0.08,
+        max: 0.30,
+    },
+    ModelParameter {
+        id: "model.converter_k_ref",
+        label: "Converter kinetic reference rate ratio k_ref at T_ref = 528.15 K (dimensionless)",
+        unit: "dimensionless",
+        scale: 5.0,
+        span: 5.0,
+        owner: "converter",
+        base: CONVERTER_K_REF_BASE,
+        min: 2.0,
+        max: 40.0,
+    },
+    ModelParameter {
+        id: "model.converter_ea",
+        label: "Converter apparent activation energy Ea (J/mol); centered form, sets temperature slope, no effect at T_ref = 528.15 K",
+        unit: "J/mol",
+        scale: 50_000.0,
+        span: 50_000.0,
+        owner: "converter",
+        base: CONVERTER_EA_BASE_J_MOL,
+        min: 50_000.0,
+        max: 350_000.0,
+    },
+    ModelParameter {
+        id: "model.converter_alpha",
+        label: "Converter approach exponent alpha scaling the logarithm of the forward rate ratio (dimensionless)",
+        unit: "dimensionless",
+        scale: 0.2,
+        span: 0.2,
+        owner: "converter",
+        base: CONVERTER_ALPHA_BASE,
+        min: 0.5,
+        max: 1.5,
+    },
+];
+
 
 /// Registry index of T-402 stage `j` (0-based) liquid methanol mole
 /// fraction `x_j` (dimensionless).
@@ -256,6 +465,9 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             owner: id.clone(),
             value: base_at(f_idx(s)),
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         });
         for i in 0..NC {
             vars.push(Variable {
@@ -268,6 +480,9 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
                 owner: id.clone(),
                 value: base_at(z_idx(s, i)),
                 pinned: false,
+                base_value: 0.0,
+                min_value: None,
+                max_value: None,
             });
         }
         let feed_stream = matches!(s, 0 | 3 | 6 | 13);
@@ -287,6 +502,9 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             owner: id.clone(),
             value: base_at(t_idx(s)),
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         });
         vars.push(Variable {
             id: format!("{id}.P"),
@@ -306,6 +524,9 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             owner: id.clone(),
             value: base_at(p_idx(s)),
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         });
     }
     let unit_vars: [(&str, &str, &str, f64, f64, &str); 19] = [
@@ -473,6 +694,9 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             owner: owner.to_string(),
             value: base_at(N_STREAM_VARS + k),
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         });
     }
     // T-402 stage variables, owner `t402`.
@@ -523,7 +747,37 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
                 owner: "t402".to_string(),
                 value: base_at(idx),
                 pinned: false,
+                base_value: 0.0,
+                min_value: None,
+                max_value: None,
             });
+        }
+    }
+    // Model parameters (P0b), group `model_parameter`, appended
+    // after the stage block. Each carries its verified base value
+    // and hard bounds; all are pinned at base (see
+    // `base_pin_indices`), so DOF stays 0 with no new equations.
+    for (k, param) in MODEL_PARAMETERS.iter().enumerate() {
+        vars.push(Variable {
+            id: param.id.to_string(),
+            label: param.label.to_string(),
+            unit: param.unit.to_string(),
+            scale: param.scale,
+            span: param.span,
+            group: "model_parameter".to_string(),
+            owner: param.owner.to_string(),
+            value: base_at(MODEL_PARAM_BASE + k),
+            pinned: false,
+            base_value: param.base,
+            min_value: Some(param.min),
+            max_value: Some(param.max),
+        });
+    }
+    // Verified base value of every non-parameter variable, from
+    // the sequential base state this registry was built at.
+    for (i, var) in vars.iter_mut().enumerate() {
+        if var.group != "model_parameter" {
+            var.base_value = base_at(i);
         }
     }
     vars
@@ -618,6 +872,12 @@ pub fn base_pin_indices() -> Vec<usize> {
             pins.push(p_idx(s));
         }
     }
+    // Model parameters (P0b) are default-pinned at their verified
+    // base values; releasing one requires pinning a target in
+    // exchange (inverse calibration), so DOF stays 0.
+    for k in 0..N_MODEL_PARAMS {
+        pins.push(MODEL_PARAM_BASE + k);
+    }
     pins
 }
 
@@ -650,6 +910,10 @@ pub enum EqKind {
     TempEq { a: usize, b: usize, offset: f64 },
     /// (P_a - P_b - offset) / scale = 0, pressures kPa.
     PressEq { a: usize, b: usize, offset: f64, scale: f64 },
+    /// Flash separator pressure from the promoted pressure drop
+    /// `delta_P_flash` (kPa, model parameter):
+    /// `(P_s23 - P_s20 + delta_P_flash) / 100 = 0`, pressures kPa.
+    FlashDeltaP,
     /// Loop-mixer temperature: mass-weighted inlet temperature.
     MixTemp,
     /// Steam flow from the steam-to-carbon ratio.
@@ -865,6 +1129,11 @@ pub fn stage_row_vars(j: usize, row: usize) -> Vec<usize> {
     }
     vars.push(stage_l_idx(j));
     vars.push(stage_v_idx(j));
+    // The Murphree vapour composition in every balance and
+    // enthalpy row depends on the promoted efficiency `E_MV`
+    // (dimensionless, model parameter). The bubble row and the
+    // two end specifications returned above do not.
+    vars.push(PARAM_T402_MURPHREE_EFF);
     if j == 0 {
         vars.push(f_idx(38));
     }
@@ -899,13 +1168,13 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     b.push(
         "reformer.xi_smr".to_string(),
         "reformer",
-        vec![XI_SMR, SC_RATIO, f_idx(4), z_idx(4, CH4)],
+        vec![XI_SMR, SC_RATIO, f_idx(4), z_idx(4, CH4), PARAM_SMR_CONVERSION_COEFF],
         EqKind::XiSmr,
     );
     b.push(
         "reformer.xi_wgs".to_string(),
         "reformer",
-        vec![XI_WGS, XI_SMR],
+        vec![XI_WGS, XI_SMR, PARAM_WGS_EXTENT_FRAC],
         EqKind::XiWgs,
     );
     for i in 0..NC {
@@ -947,7 +1216,7 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
         let vars = if i == O2 || i == MEOH {
             vec![f_idx(8), z_idx(8, i)]
         } else {
-            let mut vars = vec![f_idx(8), z_idx(8, i), f_idx(5), f_idx(7), z_idx(7, O2), T_ATR, SC_RATIO];
+            let mut vars = vec![f_idx(8), z_idx(8, i), f_idx(5), f_idx(7), z_idx(7, O2), T_ATR, SC_RATIO, PARAM_ATR_CO2_FRAC];
             for k in 0..NC {
                 vars.push(z_idx(5, k));
             }
@@ -1052,6 +1321,12 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
         };
         if nu1 != 0.0 || nu2 != 0.0 {
             vars.push(t_idx(19));
+            // Centered kinetic parameters `k_ref` (dimensionless),
+            // `Ea` (J/mol), and `alpha` (dimensionless) enter
+            // through the approach factor `eta` (dimensionless).
+            vars.push(PARAM_CONVERTER_K_REF);
+            vars.push(PARAM_CONVERTER_EA);
+            vars.push(PARAM_CONVERTER_ALPHA);
             if nu1 != 0.0 {
                 vars.push(XI_1);
             }
@@ -1087,7 +1362,12 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     b.copy_comp("effluent-cooler", 21, 20); // s22 = s21
     b.press_eq("effluent-cooler", 21, 19, -100.0);
     // Flash s22 -> s23 vapour + s24 liquid.
-    b.press_eq("flash", 22, 19, -150.0);
+    b.push(
+        "flash.s23.pressure".to_string(),
+        "flash",
+        vec![p_idx(22), p_idx(19), PARAM_FLASH_DELTA_P],
+        EqKind::FlashDeltaP,
+    );
     for i in 0..NC {
         let scale = b.comp_scale(22);
         b.push(
@@ -1148,8 +1428,8 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
             b.push(
                 "t401.s32.balance.CH3OH".to_string(),
                 "t401",
-                vec![f_idx(31), z_idx(31, i), f_idx(24), z_idx(24, i)],
-                EqKind::ConstRatioComp { out: 31, inp: 24, i, k: 0.015, scale },
+                vec![f_idx(31), z_idx(31, i), f_idx(24), z_idx(24, i), PARAM_T401_MEOH_LOSS_FRAC],
+                EqKind::RatioComp { out: 31, inp: 24, i, var: PARAM_T401_MEOH_LOSS_FRAC, complement: false, scale },
             );
         } else {
             b.push(
@@ -1170,8 +1450,8 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
             b.push(
                 "t401.s35.balance.CH3OH".to_string(),
                 "t401",
-                vec![f_idx(34), z_idx(34, i), f_idx(24), z_idx(24, i)],
-                EqKind::ConstRatioComp { out: 34, inp: 24, i, k: 0.985, scale },
+                vec![f_idx(34), z_idx(34, i), f_idx(24), z_idx(24, i), PARAM_T401_MEOH_LOSS_FRAC],
+                EqKind::RatioComp { out: 34, inp: 24, i, var: PARAM_T401_MEOH_LOSS_FRAC, complement: true, scale },
             );
         } else if i == H2O {
             b.push(
@@ -1195,13 +1475,13 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     b.push(
         "t402.w_wash".to_string(),
         "t402",
-        vec![W_WASH, f_idx(34), z_idx(34, MEOH), z_idx(34, H2O)],
+        vec![W_WASH, f_idx(34), z_idx(34, MEOH), z_idx(34, H2O), PARAM_T402_WASH_WATER_FRAC],
         EqKind::WashWater,
     );
     b.push(
         "t402.distillate_flow".to_string(),
         "t402",
-        vec![f_idx(38), f_idx(34), z_idx(34, MEOH)],
+        vec![f_idx(38), f_idx(34), z_idx(34, MEOH), PARAM_T402_DISTILLATE_RECOVERY_FRAC],
         EqKind::DistFlow,
     );
     // Stage MESH residuals. Incidence: the Murphree vapour leaving
@@ -1403,8 +1683,11 @@ pub fn bubble_t_k<S: Scalar>(x1_in: S, p_kpa: f64) -> S {
 /// Stage-local physics (NRTL K values, Murphree vapour composition,
 /// liquid/vapour enthalpies) is evaluated once per call into cached
 /// arrays and reused by every stage row: the Murphree recursion
-/// `y_j = y_{j+1} + E (K_j x_j - y_{j+1})` runs upward from the
-/// reboiler, where `y_60 = K_60 x_60`. Residual scaling: balances
+/// `y_j = y_{j+1} + E_MV (K_j x_j - y_{j+1})` runs upward from the
+/// reboiler, where `y_60 = K_60 x_60`, and `E_MV` (dimensionless)
+/// is the Murphree vapour efficiency `murphree_eff`, generic over
+/// `Scalar` so Dual derivatives flow through the promoted model
+/// parameter. Residual scaling: balances
 /// divide by 1 000 kmol/h, enthalpy by 6.6e7 (kmol/h)(J/mol), the
 /// bubble summation is dimensionless.
 #[allow(clippy::too_many_arguments)]
@@ -1418,7 +1701,7 @@ pub fn stage_block_residuals<S: Scalar>(
     d_flow: S,
     spec_row: S,
     spec_is_reflux: bool,
-    murphree_eff: f64,
+    murphree_eff: S,
 ) -> Vec<S> {
     let n = T402_STAGES;
     let get = |a: &[S], j: usize| -> S {
@@ -1438,7 +1721,7 @@ pub fn stage_block_residuals<S: Scalar>(
         y_eq.push(k1 * get(xs, j));
     }
     let mut y: Vec<S> = vec![S::c(0.0); n];
-    let eff = S::c(murphree_eff);
+    let eff = murphree_eff;
     for j in (0..n).rev() {
         let value = if j == n - 1 {
             get(&y_eq, j)
@@ -1536,7 +1819,7 @@ fn registry_stage_residuals<S: Scalar>(x: &[S]) -> Vec<S> {
         gv(x, f_idx(38)),
         gv(x, f_idx(41)),
         false,
-        T402_MURPHREE_EFF,
+        gv(x, PARAM_T402_MURPHREE_EFF),
     )
 }
 
@@ -1629,6 +1912,10 @@ fn residuals_impl<S: Scalar>(
             EqKind::PressEq { a, b, offset, scale } => {
                 (gv(x, p_idx(*a)) - gv(x, p_idx(*b)) - S::c(*offset)) / S::c(*scale)
             }
+            EqKind::FlashDeltaP => {
+                (gv(x, p_idx(22)) - gv(x, p_idx(19)) + gv(x, PARAM_FLASH_DELTA_P))
+                    / S::c(100.0)
+            }
             EqKind::MixTemp => {
                 // s18 (index 17) from s17 (16) at 45 C and s28 (27) at
                 // 55 C, mass-weighted, as in the stream assembly.
@@ -1644,12 +1931,12 @@ fn residuals_impl<S: Scalar>(
                 (comp(x, 3, H2O) - gv(x, SC_RATIO) * comp(x, 2, CH4)) / S::c(1000.0)
             }
             EqKind::XiSmr => {
-                let conv = (S::c(0.32) * (gv(x, SC_RATIO) / S::c(0.703)).powf(0.35))
+                let conv = (gv(x, PARAM_SMR_CONVERSION_COEFF) * (gv(x, SC_RATIO) / S::c(0.703)).powf(0.35))
                     .clamp(0.18, 0.55);
                 (gv(x, XI_SMR) - conv * comp(x, 4, CH4)) / S::c(1000.0)
             }
             EqKind::XiWgs => {
-                (gv(x, XI_WGS) - S::c(0.25) * gv(x, XI_SMR)) / S::c(1000.0)
+                (gv(x, XI_WGS) - gv(x, PARAM_WGS_EXTENT_FRAC) * gv(x, XI_SMR)) / S::c(1000.0)
             }
             EqKind::ReformerComp { i, scale } => {
                 // SMR: CH4 + H2O -> CO + 3 H2. WGS: CO + H2O -> CO2 + H2.
@@ -1703,7 +1990,7 @@ fn residuals_impl<S: Scalar>(
                 .clamp(0.005, 0.25);
                 let ch4_out = slip * c_tot;
                 let c_ox = c_tot - ch4_out;
-                let f_co2 = (S::c(0.175)
+                let f_co2 = (gv(x, PARAM_ATR_CO2_FRAC)
                     + S::c(0.14) * (gv(x, SC_RATIO) - S::c(0.703))
                     - S::c(0.00025) * (t_atr_c - S::c(1050.0)))
                 .clamp(0.08, 0.45);
@@ -1738,7 +2025,16 @@ fn residuals_impl<S: Scalar>(
                     / S::c(*scale)
             }
             EqKind::ConverterComp { i, scale } => {
-                let eta = eta_kinetic(gv(x, t_idx(19)));
+                // Approach factor `eta` (dimensionless) from the
+                // centered kinetic parameters, coupled to the
+                // thermodynamic equilibrium constant through
+                // `eo_physics::converter_rate_coefficients`.
+                let eta = eta_kinetic_params(
+                    gv(x, t_idx(19)),
+                    gv(x, PARAM_CONVERTER_K_REF),
+                    gv(x, PARAM_CONVERTER_EA),
+                    gv(x, PARAM_CONVERTER_ALPHA),
+                );
                 let nu1 = match NU1.get(*i) {
                     Some(v) => *v,
                     None => 0.0,
@@ -1781,11 +2077,11 @@ fn residuals_impl<S: Scalar>(
                     - flash_split_fraction(*i, gv(x, t_idx(22)), gv(x, p_idx(22)))
             }
             EqKind::WashWater => {
-                (gv(x, W_WASH) - S::c(0.06) * comp(x, 34, MEOH) + comp(x, 34, H2O))
+                (gv(x, W_WASH) - gv(x, PARAM_T402_WASH_WATER_FRAC) * comp(x, 34, MEOH) + comp(x, 34, H2O))
                     / S::c(100.0)
             }
             EqKind::DistFlow => {
-                (gv(x, f_idx(38)) - S::c(0.9985) * comp(x, 34, MEOH)) / S::c(1000.0)
+                (gv(x, f_idx(38)) - gv(x, PARAM_T402_DISTILLATE_RECOVERY_FRAC) * comp(x, 34, MEOH)) / S::c(1000.0)
             }
             EqKind::Stage { j, row } => match stage_block.get(4 * j + row) {
                 Some(v) => *v,
@@ -1973,6 +2269,9 @@ pub fn solve_t402_mesh(
             owner: "t402".to_string(),
             value: 0.0,
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         })
         .collect();
     let solve_at = |reflux: f64, eff: f64, warm: &[f64]| -> crate::solver::SolveReport {
@@ -2023,7 +2322,7 @@ pub fn solve_t402_mesh(
                 eo_physics::Dual::constant(d_flow),
                 eo_physics::Dual::constant(reflux * d_flow),
                 true,
-                eff,
+                eo_physics::Dual::constant(eff),
             )
         };
         // Standalone incidence: registry stage rows shifted to the
@@ -2038,7 +2337,7 @@ pub fn solve_t402_mesh(
                     } else {
                         stage_row_vars(j, row)
                             .iter()
-                            .filter(|&&idx| idx >= T402_STAGE_BASE)
+                            .filter(|&&idx| (T402_STAGE_BASE..MODEL_PARAM_BASE).contains(&idx))
                             .map(|&idx| idx - T402_STAGE_BASE)
                             .collect::<Vec<usize>>()
                     }
@@ -2529,6 +2828,14 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     for (k, value) in column.stage_values.iter().enumerate() {
         if let Some(slot) = values.get_mut(T402_STAGE_BASE + k) {
             *slot = *value;
+        }
+    }
+    // Model parameters (P0b) at their verified base values: the
+    // sequential formulas above use the same constants, so the EO
+    // residuals at this state are unchanged.
+    for (k, param) in MODEL_PARAMETERS.iter().enumerate() {
+        if let Some(slot) = values.get_mut(MODEL_PARAM_BASE + k) {
+            *slot = param.base;
         }
     }
     Ok(PlantSeqReport {

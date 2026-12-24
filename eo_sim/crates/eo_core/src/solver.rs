@@ -935,6 +935,25 @@ pub fn adjoint_sensitivities(
 /// temperatures, pressures, and ratios positive. `None` means
 /// unbounded.
 pub fn var_bounds(id: &str) -> Option<(f64, f64)> {
+    // Hard bounds of the promoted model parameters (P0b), in each
+    // parameter's own units, matching `plant::MODEL_PARAMETERS`.
+    // These cap Newton steps when a parameter is released for
+    // inverse calibration; set and swap values outside them are
+    // rejected at dispatch, never clamped.
+    match id {
+        "model.t402_murphree_eff" => return Some((0.55, 0.98)),
+        "model.flash_delta_p_kpa" => return Some((0.0, 400.0)),
+        "model.t401_meoh_loss_frac" => return Some((0.002, 0.05)),
+        "model.t402_wash_water_frac" => return Some((0.01, 0.12)),
+        "model.t402_distillate_recovery_frac" => return Some((0.98, 0.9995)),
+        "model.smr_conversion_coeff" => return Some((0.20, 0.45)),
+        "model.wgs_extent_frac" => return Some((0.05, 0.45)),
+        "model.atr_co2_frac" => return Some((0.08, 0.30)),
+        "model.converter_k_ref" => return Some((2.0, 40.0)),
+        "model.converter_ea" => return Some((50_000.0, 350_000.0)),
+        "model.converter_alpha" => return Some((0.5, 1.5)),
+        _ => {}
+    }
     if id.contains(".z.") || id.ends_with(".x_meoh") || id == "phi" {
         Some((-0.01, 1.01))
     } else if id.ends_with(".F")
@@ -1917,6 +1936,9 @@ mod palc_tests {
             owner: "test".to_string(),
             value: 0.0,
             pinned,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         }
     }
 

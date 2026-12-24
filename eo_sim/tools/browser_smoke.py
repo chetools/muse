@@ -45,7 +45,7 @@ def main():
         assert page.get_attribute("body", "data-eo-dof") == "0"
         assert page.get_attribute("body", "data-eo-converged") == "1"
         state = page.evaluate("window.__eo.getState()")
-        assert state["converged"] and len(state["pins"]) == 103, len(state["pins"])
+        assert state["converged"] and len(state["pins"]) == 114, len(state["pins"])
         assert len(state["streams"]) == 46
         purity = [v for v in state["variables"] if v["id"] == "s43.z.CH3OH"][0]["value"]
         print(f"boot: DOF 0, 46 streams, s43 z(CH3OH)={purity:.6f}")
@@ -58,7 +58,9 @@ def main():
         active = page.eval_on_selector_all(
             "#swap-banner .candidate-btn:not(.weak):not(.singular)",
             "els => els.map(e => e.dataset.release)")
-        assert active == ["reflux_ratio"], active
+        assert active == ["reflux_ratio", "model.t402_wash_water_frac",
+                          "model.t402_murphree_eff",
+                          "model.t402_distillate_recovery_frac"], active
         singular = page.eval_on_selector_all(
             "#swap-banner .candidate-btn.singular",
             "els => els.map(e => [e.dataset.release, e.disabled, e.textContent])")
@@ -67,6 +69,9 @@ def main():
         banner = page.inner_text("#swap-banner")
         assert "Unit Operating Levers" in banner, banner[:200]
         assert banner.index("Unit Operating Levers") < banner.index("T-402 R"), banner[:300]
+        assert "Model & Calibration Parameters" in banner, banner[:400]
+        assert banner.index("Unit Operating Levers") < banner.index(
+            "Model & Calibration Parameters"), banner[:400]
         highlighted = page.eval_on_selector_all(
             "#pfd .candidate-owner", "els => els.map(e => e.dataset.owner)")
         print(f"swap mode: active={active}, singular={len(singular)} "
@@ -118,7 +123,7 @@ def main():
             "window.__eo.getState().pins.includes('reflux_ratio') && "
             "!window.__eo.getState().pins.includes('s43.z.CH3OH')")
         state = page.evaluate("window.__eo.getState()")
-        assert state["dof"] == 0 and state["converged"] and len(state["pins"]) == 103
+        assert state["dof"] == 0 and state["converged"] and len(state["pins"]) == 114
         print("reset: base case restored")
 
         phone = browser.new_page(viewport={"width": 390, "height": 844})

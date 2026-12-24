@@ -444,6 +444,96 @@ pub fn eta_kinetic<S: Scalar>(t_k: S) -> S {
     S::c(1.0) / (S::c(1.0) + (S::c(-0.085) * (t_c - S::c(226.0))).exp())
 }
 
+/// Converter reference temperature `T_ref` (K) for the centered
+/// kinetic parameterization of P0b: the verified base converter
+/// outlet temperature, 255 degrees Celsius.
+pub const CONVERTER_T_REF_K: f64 = 528.15;
+/// Base value of `k_ref` (dimensionless), the converter forward
+/// rate ratio at `T_ref` (K). The base value is `exp(2.465)`, so
+/// that the base approach factor at `T_ref` equals the verified
+/// kernel value `eta_kinetic(T_ref)`.
+pub const CONVERTER_K_REF_BASE: f64 = 11.763_482_151_980_366;
+/// Base value of `Ea` (J/mol), the apparent activation energy of
+/// the converter approach factor. The base value is
+/// `0.085 * R_SI * T_ref^2`, with `R_SI` the gas constant in
+/// J/(mol K) and `T_ref` in K, so that the temperature slope of
+/// the centered form at `T_ref` equals the verified kernel slope
+/// of 0.085 per kelvin in the logarithm of the rate ratio.
+pub const CONVERTER_EA_BASE_J_MOL: f64 = 197_136.789_278_302_05;
+/// Base value of `alpha` (dimensionless), the converter approach
+/// exponent scaling the logarithm of the forward rate ratio.
+pub const CONVERTER_ALPHA_BASE: f64 = 1.0;
+
+/// Forward rate ratio `kappa` (dimensionless) of the converter at
+/// temperature `t_k` (K), from the centered kinetic parameters
+/// `k_ref` (dimensionless forward rate ratio at `T_ref`),
+/// `ea_j_mol` (apparent activation energy `Ea`, J/mol), and
+/// `alpha` (dimensionless approach exponent):
+/// `ln kappa = alpha * (ln k_ref + (Ea / (R_SI * T_ref^2)) *
+/// (t_k - T_ref))`, the linearized centered Arrhenius form, with
+/// `R_SI` in J/(mol K) and `T_ref` in K. At the base parameter
+/// values this reproduces the verified kernel approach factor
+/// [`eta_kinetic`] at every temperature, exactly at `T_ref` in
+/// particular. Because the form is centered, `Ea` sets the
+/// temperature slope and has no effect at `t_k = T_ref` itself;
+/// `k_ref` and `alpha` move the approach factor at `T_ref`.
+pub fn converter_forward_ratio<S: Scalar>(t_k: S, k_ref: S, ea_j_mol: S, alpha: S) -> S {
+    let slope = ea_j_mol / S::c(R_SI * CONVERTER_T_REF_K * CONVERTER_T_REF_K);
+    (alpha * (k_ref.ln() + slope * (t_k - S::c(CONVERTER_T_REF_K)))).exp()
+}
+
+/// Dimensionless equilibrium constant `Keq_j(T, P)` of converter
+/// reaction `j` (1 or 2) at temperature `t_k` (K) and pressure
+/// `p_kpa` (kPa), in the mole-fraction form of
+/// [`equilibrium_residuals`]: `Keq_j = exp(ln K_j(T)) *
+/// (P / 101.325 kPa)^2`, where `ln K_j(T)` is [`ln_k_eq`].
+pub fn converter_keq<S: Scalar>(j: usize, t_k: S, p_kpa: S) -> S {
+    (ln_k_eq(j, t_k) + S::c(2.0) * (p_kpa / S::c(101.325)).ln()).exp()
+}
+
+/// Scaled forward and reverse rate coefficients
+/// `(k_forward, k_reverse)` (both dimensionless) of converter
+/// reaction `j` (1 or 2) at temperature `t_k` (K) and pressure
+/// `p_kpa` (kPa), from the centered kinetic parameters `k_ref`
+/// (dimensionless), `ea_j_mol` (J/mol), and `alpha`
+/// (dimensionless) defined at [`converter_forward_ratio`]. The
+/// forward coefficient is the forward rate ratio `kappa`
+/// (dimensionless). The reverse coefficient is derived from the
+/// forward coefficient through the thermodynamic equilibrium
+/// constant, `k_reverse = k_forward / Keq_j(T, P)`, never set
+/// independently, so `k_forward / k_reverse = Keq_j(T, P)` holds
+/// by construction at every temperature, pressure, and parameter
+/// value: the net rate vanishes at the equilibrium composition
+/// whatever the kinetic parameters are.
+pub fn converter_rate_coefficients<S: Scalar>(
+    j: usize,
+    t_k: S,
+    p_kpa: S,
+    k_ref: S,
+    ea_j_mol: S,
+    alpha: S,
+) -> (S, S) {
+    let k_forward = converter_forward_ratio(t_k, k_ref, ea_j_mol, alpha);
+    let k_reverse = k_forward / converter_keq(j, t_k, p_kpa);
+    (k_forward, k_reverse)
+}
+
+/// Kinetic approach factor `eta` (dimensionless) at converter
+/// temperature `t_k` (K) from the centered kinetic parameters
+/// `k_ref` (dimensionless), `ea_j_mol` (J/mol), and `alpha`
+/// (dimensionless) defined at [`converter_forward_ratio`]:
+/// `eta = kappa / (1 + kappa)`, where `kappa` (dimensionless) is
+/// the forward rate ratio. The equilibrium extents that `eta`
+/// scales come from the equilibrium residuals, whose
+/// thermodynamic constant is the same `Keq_j(T, P)` that couples
+/// the forward and reverse coefficients in
+/// [`converter_rate_coefficients`], so kinetics and equilibrium
+/// cannot be decoupled by any parameter move.
+pub fn eta_kinetic_params<S: Scalar>(t_k: S, k_ref: S, ea_j_mol: S, alpha: S) -> S {
+    let kappa = converter_forward_ratio(t_k, k_ref, ea_j_mol, alpha);
+    kappa / (S::c(1.0) + kappa)
+}
+
 /// Equilibrium residuals of the two converter reactions. `n_in` holds inlet
 /// component molar flows (kmol/h); `xi_1` and `xi_2` are the equilibrium
 /// extents (kmol/h); `t_k` is temperature (K) and `p_kpa` is pressure (kPa).
@@ -664,6 +754,90 @@ mod tests {
         // Equilibrium constants at 255 C.
         let ln_k1 = ln_k_eq::<f64>(1, 528.15);
         assert!(close(ln_k1, -29.07 + 11840.0 / 528.15));
+    }
+
+    #[test]
+    fn kinetic_params_base_reproduces_verified_eta() {
+        // At the base (k_ref, Ea, alpha) the centered form matches
+        // the verified kernel eta(T) at T_ref and across the
+        // converter temperature range.
+        for t_k in [473.15, 503.15, CONVERTER_T_REF_K, 553.15, 573.15] {
+            let eta = eta_kinetic_params::<f64>(
+                t_k,
+                CONVERTER_K_REF_BASE,
+                CONVERTER_EA_BASE_J_MOL,
+                CONVERTER_ALPHA_BASE,
+            );
+            let want = eta_kinetic::<f64>(t_k);
+            assert!(
+                (eta - want).abs() < 1e-12,
+                "eta({t_k}) = {eta}, verified {want}"
+            );
+        }
+        // Centered form: Ea has no effect at T_ref, and moves eta
+        // away from T_ref; k_ref and alpha move eta at T_ref.
+        let eta_ref = eta_kinetic_params::<f64>(
+            CONVERTER_T_REF_K,
+            CONVERTER_K_REF_BASE,
+            80_000.0,
+            CONVERTER_ALPHA_BASE,
+        );
+        assert!((eta_ref - eta_kinetic::<f64>(CONVERTER_T_REF_K)).abs() < 1e-12);
+        let eta_hot_low_ea = eta_kinetic_params::<f64>(
+            553.15,
+            CONVERTER_K_REF_BASE,
+            80_000.0,
+            CONVERTER_ALPHA_BASE,
+        );
+        let eta_hot_base = eta_kinetic_params::<f64>(
+            553.15,
+            CONVERTER_K_REF_BASE,
+            CONVERTER_EA_BASE_J_MOL,
+            CONVERTER_ALPHA_BASE,
+        );
+        assert!(eta_hot_low_ea < eta_hot_base);
+        let eta_low_k = eta_kinetic_params::<f64>(
+            CONVERTER_T_REF_K,
+            4.0,
+            CONVERTER_EA_BASE_J_MOL,
+            CONVERTER_ALPHA_BASE,
+        );
+        assert!(eta_low_k < eta_ref && eta_low_k > 0.0);
+    }
+
+    #[test]
+    fn kinetic_forward_reverse_ratio_equals_keq() {
+        // Keq coupling invariant: k_forward / k_reverse equals
+        // Keq_j(T, P) across temperatures, pressures, reactions,
+        // and kinetic parameter moves, by construction.
+        for j in [1usize, 2] {
+            for t_k in [473.15, CONVERTER_T_REF_K, 573.15] {
+                for p_kpa in [3_000.0, 7_150.0, 9_000.0] {
+                    for (k_ref, ea, alpha) in [
+                        (
+                            CONVERTER_K_REF_BASE,
+                            CONVERTER_EA_BASE_J_MOL,
+                            CONVERTER_ALPHA_BASE,
+                        ),
+                        (3.0, 60_000.0, 0.6),
+                        (35.0, 320_000.0, 1.4),
+                    ] {
+                        let (k_forward, k_reverse) =
+                            converter_rate_coefficients::<f64>(
+                                j, t_k, p_kpa, k_ref, ea, alpha,
+                            );
+                        let keq = converter_keq::<f64>(j, t_k, p_kpa);
+                        let ratio = k_forward / k_reverse;
+                        let rel = (ratio - keq).abs() / keq;
+                        assert!(
+                            rel < 1e-12,
+                            "j={j} T={t_k} P={p_kpa} ratio={ratio} Keq={keq}"
+                        );
+                        assert!(k_forward > 0.0 && k_reverse > 0.0);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

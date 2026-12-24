@@ -85,13 +85,29 @@ pub struct Variable {
     /// used to normalise adjoint elasticity.
     pub span: f64,
     /// Lever group: `"unit_lever"` for a unit operating specification
-    /// (ratio, fraction, unit outlet temperature/pressure) or
-    /// `"stream_input"` for a feed-stream input.
+    /// (ratio, fraction, unit outlet temperature/pressure),
+    /// `"stream_input"` for a feed-stream input, or
+    /// `"model_parameter"` for a promoted macroscopic calibration
+    /// parameter (plant model only, P0b). In adjoint screening the
+    /// active ordering is `unit_lever`, then `stream_input`, then
+    /// `model_parameter`.
     pub group: String,
     /// Owning stream identifier, or unit identifier for unit variables.
     pub owner: String,
     pub value: f64,
     pub pinned: bool,
+    /// Verified base-case value of the variable, in the variable's
+    /// own units. For a model parameter this is the calibration
+    /// value at which the model reproduces the verified base case.
+    pub base_value: f64,
+    /// Hard lower bound `min` in the variable's own units, when the
+    /// variable carries one (model parameters do). A set or swap
+    /// value below `min` is rejected, never clamped.
+    pub min_value: Option<f64>,
+    /// Hard upper bound `max` in the variable's own units, when the
+    /// variable carries one (model parameters do). A set or swap
+    /// value above `max` is rejected, never clamped.
+    pub max_value: Option<f64>,
 }
 
 /// One model equation: identity, owning unit, incidence row (variable
@@ -141,6 +157,9 @@ pub fn build_variables() -> Vec<Variable> {
             owner: stream_id(s).to_string(),
             value: 0.0,
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         });
         for i in 0..NC {
             vars.push(Variable {
@@ -157,6 +176,9 @@ pub fn build_variables() -> Vec<Variable> {
                 owner: stream_id(s).to_string(),
                 value: 0.0,
                 pinned: false,
+                base_value: 0.0,
+                min_value: None,
+                max_value: None,
             });
         }
         // Converter outlet and flash vapour temperatures are unit
@@ -179,6 +201,9 @@ pub fn build_variables() -> Vec<Variable> {
             owner: stream_id(s).to_string(),
             value: 0.0,
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         });
         let p_group = if s == FRESH || s == CONVERTED || s == VAPOUR {
             "unit_lever"
@@ -195,6 +220,9 @@ pub fn build_variables() -> Vec<Variable> {
             owner: stream_id(s).to_string(),
             value: 0.0,
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         });
     }
     vars.push(Variable {
@@ -207,6 +235,9 @@ pub fn build_variables() -> Vec<Variable> {
         owner: "converter".to_string(),
         value: 0.0,
         pinned: false,
+        base_value: 0.0,
+        min_value: None,
+        max_value: None,
     });
     vars.push(Variable {
         id: "xi_2".to_string(),
@@ -218,6 +249,9 @@ pub fn build_variables() -> Vec<Variable> {
         owner: "converter".to_string(),
         value: 0.0,
         pinned: false,
+        base_value: 0.0,
+        min_value: None,
+        max_value: None,
     });
     for i in 0..NC {
         vars.push(Variable {
@@ -233,6 +267,9 @@ pub fn build_variables() -> Vec<Variable> {
             owner: "flash".to_string(),
             value: 0.0,
             pinned: false,
+            base_value: 0.0,
+            min_value: None,
+            max_value: None,
         });
     }
     vars.push(Variable {
@@ -245,6 +282,9 @@ pub fn build_variables() -> Vec<Variable> {
         owner: "splitter".to_string(),
         value: 0.0,
         pinned: false,
+        base_value: 0.0,
+        min_value: None,
+        max_value: None,
     });
     vars
 }
