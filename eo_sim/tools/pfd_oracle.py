@@ -66,8 +66,28 @@ async () => {
         text: el.textContent.trim(),
         x: +r.getAttribute('x'), y: +r.getAttribute('y'),
         w: +r.getAttribute('width'), h: +r.getAttribute('height'),
+        anchorX: +el.dataset.anchorX, anchorY: +el.dataset.anchorY,
         tabular: getComputedStyle(el.querySelector('text') || el)
           .fontVariantNumeric }; });
+  const flags = [...document.querySelectorAll('.continuation-flag')]
+    .map(el => { const r = el.querySelector('.continuation-flag-box');
+      return { stream: el.dataset.continuation,
+        label: el.dataset.flag,
+        text: el.querySelector('.continuation-flag-text')
+          .textContent.trim(),
+        fill: r.getAttribute('fill'),
+        x: +r.getAttribute('x'), y: +r.getAttribute('y'),
+        w: +r.getAttribute('width'), h: +r.getAttribute('height') }; });
+  const equipmentBoxes =
+    [...document.querySelectorAll('[data-equipment-tag]')]
+      .map(el => ({ tag: el.dataset.equipmentTag,
+        x: +el.dataset.equipX, y: +el.dataset.equipY,
+        w: +el.dataset.equipW, h: +el.dataset.equipH }));
+  const terminalLabels =
+    [...document.querySelectorAll('[data-terminal]')]
+      .map(el => { const b = el.getBBox();
+        return { id: el.dataset.terminal, text: el.textContent.trim(),
+          x: b.x, y: b.y, w: b.width, h: b.height }; });
   const equipmentTags =
     [...document.querySelectorAll('[data-equipment-tag]')]
       .map(el => el.dataset.equipmentTag);
@@ -85,7 +105,8 @@ async () => {
     fontsReady: true,
     viewBox: svg.getAttribute('viewBox'),
     streams, ports, badges, plates, callouts, equipmentTags,
-    bands, terminals, specLegend,
+    bands, terminals, specLegend, flags, equipmentBoxes,
+    terminalLabels,
     marker: marker ? { units: marker.getAttribute('markerUnits'),
       refX: marker.getAttribute('refX'),
       refY: marker.getAttribute('refY'),
@@ -282,7 +303,27 @@ def audit_dom(data):
         "T-401" in data["fidelity"] and "T-402" in data["fidelity"]
         and "60-stage" in data["fidelity"]
         and "NRTL" in data["fidelity"])
-    checks["halo_crossings_present"] = data["halos"] >= 1
+    def orient(a, b, c):
+        return ((b[0] - a[0]) * (c[1] - a[1])
+                - (b[1] - a[1]) * (c[0] - a[0]))
+    crossings = []
+    segs = []
+    for s in streams:
+        for sub in parse_path(s["d"]):
+            for a, b in zip(sub, sub[1:]):
+                segs.append((s["id"], a, b))
+    for i in range(len(segs)):
+        for j in range(i + 1, len(segs)):
+            id1, a, b = segs[i]
+            id2, c, d = segs[j]
+            if id1 == id2:
+                continue
+            o1, o2 = orient(a, b, c), orient(a, b, d)
+            o3, o4 = orient(c, d, a), orient(c, d, b)
+            if o1 * o2 < 0 and o3 * o4 < 0:
+                crossings.append([id1, id2])
+    checks["halo_crossings_exact"] = data["halos"] == len(crossings)
+    detail["stream_crossings"] = crossings
     checks["no_horizontal_overflow"] = data["overflow"] <= 0
     # --- Structural ChemE lint (Wave A Gate 2) ---
     # Step 0 ABI inventory: the solver payload exports no Q and no
@@ -348,11 +389,139 @@ def audit_dom(data):
     checks["s10_badge_card_removed"] = all(
         b["id"] != "s10" for b in data["badges"])
     checks["terminal_battery_limits"] = (
-        {"s32", "s44"} <= set(data.get("terminals", [])))
+        {"s26", "s32", "s44"} <= set(data.get("terminals", [])))
     checks["spec_legend_corner_box"] = all(
         phrase in data.get("specLegend", "") for phrase in (
             "Blue pin badge",
             "T-401: I/O shortcut; T-402: 60-stage NRTL MESH"))
+    # --- Wave B Gate 2 upgrades ---
+    bands = data.get("bands", [])
+    def seg_dist(box, a, b):
+        # Distance from an axis-aligned box to a border segment.
+        dx = max(a[0] - (box["x"] + box["w"]), box["x"] - b[0], 0.0) \
+            if a[0] == b[0] else max(
+                min(a[0], b[0]) - (box["x"] + box["w"]),
+                box["x"] - max(a[0], b[0]), 0.0)
+        dy = max(min(a[1], b[1]) - (box["y"] + box["h"]),
+                 box["y"] - max(a[1], b[1]), 0.0)
+        return math.hypot(dx, dy)
+    border_segs = []
+    for band in bands:
+        x0, y0 = band["x"], band["y"]
+        x1, y1 = x0 + band["w"], y0 + band["h"]
+        border_segs += [((x0, y0), (x1, y0)), ((x0, y1), (x1, y1)),
+                        ((x0, y0), (x0, y1)), ((x1, y0), (x1, y1))]
+    clear_boxes = ([("badge:" + b["id"], b) for b in data["badges"]]
+                   + [("callout:" + c["id"], c) for c in callouts]
+                   + [("flag:" + f["label"], f)
+                      for f in data.get("flags", [])])
+    worst = min(
+        ((seg_dist(box, a, b), name)
+         for name, box in clear_boxes for a, b in border_segs),
+        default=(-1.0, "none"))
+    checks["band_borders_clear_8px_all_sides"] = (
+        len(bands) == 3 and worst[0] >= 8.0)
+    detail["band_border_min_clearance_px"] = [worst[0], worst[1]]
+    equip = {e["tag"]: e for e in data.get("equipmentBoxes", [])}
+    def center(tag):
+        e = equip[tag]
+        return (e["x"] + e["w"] / 2.0, e["y"] + e["h"] / 2.0)
+    spine = ["C-403", "E-405", "MX-402", "E-403A", "R-403",
+             "E-403B", "E-407", "V-402"]
+    spine_x = [center(tag)[0] for tag in spine]
+    checks["band_b_spine_left_to_right"] = (
+        len(equip) == 31
+        and all(a < b for a, b in zip(spine_x, spine_x[1:])))
+    detail["band_b_spine_center_x"] = dict(zip(spine, spine_x))
+    port = {p["id"]: p for p in ports}
+    v402 = equip.get("V-402", {"x": 0, "y": 0, "w": 0, "h": 0})
+    vcx, vcy = center("V-402") if "V-402" in equip else (0, 0)
+    checks["v402_nozzle_physics"] = (
+        abs(port["s23:out"]["x"] - vcx) <= 1.0
+        and port["s23:out"]["y"] == v402["y"]
+        and port["s23:out"]["y"] < vcy
+        and abs(port["s24:out"]["x"] - vcx) <= 1.0
+        and port["s24:out"]["y"] == v402["y"] + v402["h"]
+        and port["s24:out"]["y"] > vcy
+        and port["s22:in"]["x"] == v402["x"])
+    stream_d = {s["id"]: parse_path(s["d"]) for s in streams}
+    sp, c404, mx = equip.get("SP-401", {}), equip.get("C-404", {}), \
+        equip.get("MX-402", {})
+    s26_start, s26_end = stream_d["s26"][0][0], stream_d["s26"][-1][-1]
+    s27_start, s27_end = stream_d["s27"][0][0], stream_d["s27"][-1][-1]
+    s28_start, s28_end = stream_d["s28"][0][0], stream_d["s28"][-1][-1]
+    checks["band_b_top_recycle_corridor"] = (
+        stream_d["s23"][-1][-1] == (sp["x"] + sp["w"] / 2.0,
+                                     sp["y"] + sp["h"] + 12)
+        and s26_start[0] == sp["x"] + sp["w"] and s26_end[0] >= 2400
+        and s26_end[1] == s26_start[1]
+        and s27_start[0] == sp["x"] and s27_start[1] == s26_start[1]
+        and s27_end == (c404["x"] + c404["w"] + 12, s26_start[1])
+        and s27_start[0] > s27_end[0]
+        and s28_start == (c404["x"] + c404["w"] / 2.0,
+                          c404["y"] + c404["h"])
+        and s28_end == (mx["x"] + mx["w"] / 2.0, mx["y"] - 12)
+        and s28_start[0] == s28_end[0])
+    flags = {f["label"]: f for f in data.get("flags", [])}
+    def flag_pair_ok(out_label, in_label, sid):
+        out_f, in_f = flags.get(out_label), flags.get(in_label)
+        if not out_f or not in_f:
+            return False
+        subs = stream_d[sid]
+        return (
+            out_f["fill"] == in_f["fill"]
+            and out_f["text"] == out_label
+            and in_f["text"] == in_label
+            and len(subs) == 2
+            and subs[0][-1] == (out_f["x"],
+                                out_f["y"] + out_f["h"] / 2.0)
+            and subs[1][0] == (in_f["x"] + in_f["w"],
+                               in_f["y"] + in_f["h"] / 2.0))
+    band_a, band_b, band_c = bands if len(bands) == 3 else ({}, {}, {})
+    def in_band(flag, band):
+        return (band["x"] <= flag["x"]
+                and flag["x"] + flag["w"] <= band["x"] + band["w"]
+                and band["y"] <= flag["y"]
+                and flag["y"] + flag["h"] <= band["y"] + band["h"])
+    checks["continuation_flags_15_25"] = (
+        len(flags) == 4
+        and flag_pair_ok("To B: 15", "From A: 15", "s15")
+        and flag_pair_ok("To C: 25", "From B: 25", "s25")
+        and flags["To B: 15"]["fill"] != flags["To C: 25"]["fill"]
+        and in_band(flags["To B: 15"], band_a)
+        and flags["To B: 15"]["x"] > 2000
+        and in_band(flags["From A: 15"], band_b)
+        and flags["From A: 15"]["x"] < 200
+        and in_band(flags["To C: 25"], band_b)
+        and flags["To C: 25"]["x"] > 2000
+        and flags["To C: 25"]["y"] > band_b["y"] + band_b["h"] - 120
+        and in_band(flags["From B: 25"], band_c)
+        and flags["From B: 25"]["x"] < 600)
+    detail["continuation_flags"] = {
+        label: [f["x"], f["y"], f["fill"]]
+        for label, f in sorted(flags.items())}
+    t402 = equip.get("T-402", {"x": 0, "y": 0, "w": 0, "h": 0})
+    checks["wa1_t402_feed_nozzle_mid_left"] = (
+        port["s35:in"]["x"] == t402["x"]
+        and port["s35:in"]["y"] == port["s25:in"]["y"]
+        and t402["y"] < port["s35:in"]["y"] < t402["y"] + t402["h"] / 2.0)
+    q_cond = next((c for c in callouts
+                   if c["id"] == "Q:t402-condenser"), None)
+    checks["wa2_e410_callout_inside_band_c"] = bool(q_cond) and (
+        q_cond["y"] >= band_c["y"] + 8
+        and q_cond["anchorY"] >= band_c["y"]
+        and q_cond["y"] + q_cond["h"] <= band_c["y"] + band_c["h"])
+    s36_badge = next((b for b in data["badges"] if b["id"] == "s36"),
+                     None)
+    fuel = next((x for x in data.get("terminalLabels", [])
+                 if x["id"] == "s32"), None)
+    horiz_gap = -1.0
+    if s36_badge and fuel:
+        horiz_gap = max(fuel["x"] - (s36_badge["x"] + s36_badge["w"]),
+                        s36_badge["x"] - (fuel["x"] + fuel["w"]))
+    checks["wa3_s36_badge_inside_band_c"] = bool(s36_badge) and (
+        s36_badge["y"] >= band_c["y"] + 8 and horiz_gap >= 16.0)
+    detail["wa3_s36_fuel_horizontal_gap_px"] = horiz_gap
     return checks, detail
 
 

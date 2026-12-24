@@ -67,8 +67,8 @@ function column(x, y, w, h, uid) {
     `<line class="glyph-nozzle" x1="${cx}" y1="${bottom - 4}" ` +
     `x2="${cx}" y2="${y + h}"/>` +
     `<line class="glyph-nozzle" x1="${x}" ` +
-    `y1="${y + h * (uid === "t402" ? 0.85 : 0.436)}" ` +
-    `x2="${cx - rx}" y2="${y + h * (uid === "t402" ? 0.85 : 0.436)}"/>` +
+    `y1="${y + h * 0.436}" ` +
+    `x2="${cx - rx}" y2="${y + h * 0.436}"/>` +
     `<line class="glyph-nozzle" x1="${cx + rx}" y1="${y + h * 0.256}" ` +
     `x2="${x + w}" y2="${y + h * 0.256}"/>`;
 }
@@ -98,17 +98,23 @@ function reactor(x, y, w, h, kind) {
     internals;
 }
 
-function compressor(x, y, w, h) {
+function compressor(x, y, w, h, uid) {
   const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2 - 8;
+  const nozzle = (x1, y1, x2, y2) =>
+    `<line class="glyph-nozzle" x1="${x1}" y1="${y1}" x2="${x2}" ` +
+    `y2="${y2}"/>`;
+  const west = nozzle(x, cy, cx - r, cy);
+  const east = nozzle(cx + r, cy, x + w, cy);
+  const north = nozzle(cx, cy - r, cx, y);
+  const south = nozzle(cx, cy + r, cx, y + h);
+  const ports = uid === "recycle-compressor" ? east + south
+    : (uid === "syngas-compressor" || uid === "ng-compressor")
+      ? west + east : west + north;
   return `<circle class="glyph-outline" cx="${cx}" cy="${cy}" ` +
     `r="${r}"/>` +
     `<path class="glyph-internal" d="M${cx - r * 0.55},${cy + r * 0.6} ` +
     `L${cx + r * 0.55},${cy + r * 0.6} L${cx + r * 0.3},${cy - r * 0.6} ` +
-    `L${cx - r * 0.3},${cy - r * 0.6} Z"/>` +
-    `<line class="glyph-nozzle" x1="${x}" y1="${cy}" x2="${cx - r}" ` +
-    `y2="${cy}"/>` +
-    `<line class="glyph-nozzle" x1="${cx}" y1="${cy - r}" x2="${cx}" ` +
-    `y2="${y}"/>`;
+    `L${cx - r * 0.3},${cy - r * 0.6} Z"/>` + ports;
 }
 
 function exchanger(x, y, w, h, kind) {
@@ -128,7 +134,7 @@ function exchanger(x, y, w, h, kind) {
     `x2="${x + w}" y2="${cy}"/>`;
 }
 
-function vessel(x, y, w, h) {
+function vessel(x, y, w, h, uid) {
   const cx = x + w / 2;
   const rx = h < 90 ? h * 0.32
     : Math.min(w / 2 - 10, Math.max(24, h * 0.42));
@@ -143,10 +149,13 @@ function vessel(x, y, w, h) {
     `Q${cx},${bottom + 10} ${cx - rx + 3},${bottom - head - 2} Z"/>` +
     `<line class="glyph-internal" x1="${cx - rx + 3}" y1="${level}" ` +
     `x2="${cx + rx - 3}" y2="${level}"/>` +
-    `<line class="glyph-nozzle" x1="${x}" y1="${y + h / 2}" ` +
-    `x2="${cx - rx}" y2="${y + h / 2}"/>` +
-    `<line class="glyph-nozzle" x1="${cx + rx}" y1="${y + h / 2}" ` +
-    `x2="${x + w}" y2="${y + h / 2}"/>` +
+    `<line class="glyph-nozzle" x1="${x}" y1="${y + h * 0.72}" ` +
+    `x2="${cx - rx}" y2="${y + h * 0.72}"/>` +
+    (uid === "flash"
+      ? `<line class="glyph-nozzle" x1="${cx}" y1="${y}" ` +
+        `x2="${cx}" y2="${top + 4}"/>`
+      : `<line class="glyph-nozzle" x1="${cx + rx}" ` +
+        `y1="${y + h * 0.72}" x2="${x + w}" y2="${y + h * 0.72}"/>`) +
     `<line class="glyph-nozzle" x1="${cx}" y1="${bottom - 4}" ` +
     `x2="${cx}" y2="${y + h}"/>`;
 }
@@ -186,6 +195,12 @@ function mixer(x, y, w, h) {
   const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2 - 8;
   return `<circle class="glyph-outline" cx="${cx}" cy="${cy}" ` +
     `r="${r}"/>` +
+    `<line class="glyph-nozzle" x1="${x}" y1="${cy}" x2="${cx - r}" ` +
+    `y2="${cy}"/>` +
+    `<line class="glyph-nozzle" x1="${cx + r}" y1="${cy}" ` +
+    `x2="${x + w}" y2="${cy}"/>` +
+    `<line class="glyph-nozzle" x1="${cx}" y1="${cy - r}" x2="${cx}" ` +
+    `y2="${y}"/>` +
     `<line class="glyph-internal" x1="${cx - r * 0.7}" ` +
     `y1="${cy - r * 0.7}" x2="${cx + r * 0.7}" y2="${cy + r * 0.7}"/>` +
     `<line class="glyph-internal" x1="${cx - r * 0.7}" ` +
@@ -207,6 +222,10 @@ function valve(x, y, w, h) {
   return `<path class="glyph-outline" d="M${cx - rx},${cy - ry} ` +
     `L${cx + rx},${cy + ry} L${cx + rx},${cy - ry} ` +
     `L${cx - rx},${cy + ry} Z"/>` +
+    `<line class="glyph-nozzle" x1="${x}" y1="${cy}" ` +
+    `x2="${cx - rx}" y2="${cy}"/>` +
+    `<line class="glyph-nozzle" x1="${cx + rx}" y1="${cy}" ` +
+    `x2="${x + w}" y2="${cy}"/>` +
     `<line class="glyph-nozzle" x1="${cx}" y1="${cy}" x2="${cx}" ` +
     `y2="${y + 8}"/>` +
     `<line class="glyph-internal" x1="${cx - 16}" y1="${y + 8}" ` +
@@ -218,11 +237,11 @@ const DRAW = {
   "reactor": (x, y, w, h) => reactor(x, y, w, h, "reactor"),
   "reactor-fired": (x, y, w, h) => reactor(x, y, w, h, "reactor-fired"),
   "reactor-bed": (x, y, w, h) => reactor(x, y, w, h, "reactor-bed"),
-  "compressor": compressor,
+  "compressor": (x, y, w, h, uid) => compressor(x, y, w, h, uid),
   "exchanger": (x, y, w, h) => exchanger(x, y, w, h, "exchanger"),
   "condenser": (x, y, w, h) => exchanger(x, y, w, h, "condenser"),
   "reboiler": kettle,
-  "vessel": vessel,
+  "vessel": (x, y, w, h, uid) => vessel(x, y, w, h, uid),
   "drum": drum,
   "pump": pump,
   "mixer": mixer,

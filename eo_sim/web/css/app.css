@@ -360,3 +360,5 @@
   svg.pfd .spec-legend-blue{fill:var(--blue);font-weight:650}
   svg.pfd .spec-legend-pin-num{font-size:11px}
   svg.pfd .terminal-label{font-size:12px;fill:var(--muted);font-style:italic}
+  svg.pfd .continuation-flag-box{stroke:#ffffff;stroke-width:1.5;cursor:pointer}
+  svg.pfd .continuation-flag-text{font-size:12px;font-weight:700;fill:#ffffff;text-anchor:middle;pointer-events:none}
