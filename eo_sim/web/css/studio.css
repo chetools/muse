@@ -181,6 +181,7 @@
 .pt-margin{fill:var(--margin)}
 .pt-profile{fill:var(--frontier)}
 .pt-frontier{fill:var(--frontier)}
+.pt-alt{fill:#ffffff;stroke:var(--frontier);stroke-width:2}
 .pt-optimum{fill:#e07b00;stroke:#7a4200;stroke-width:1.5}
 .ceiling{stroke:var(--ceiling);stroke-width:2;stroke-dasharray:7 5}
 .ceiling-label{font-size:12px;fill:var(--ceiling);text-anchor:end;
