@@ -16,7 +16,17 @@ scroll), all 42 glossary hovers and 5 viewports exactly once.
 Checks: element overlap, text/box clipping, hit-target occlusion
 (elementFromPoint at the centre), tutorial spotlight alignment
 (<= 2 px against the padded target box, viewport clamping allowed)
-and console/page errors.  Clicks are deterministic DOM clicks;
+and console/page errors.  Oracle additions (P18/P14, round-robin
+across shards, all of them under --only-oracle): cross-pane overlay
+(0 px visible overlap of coach spotlight / glossary popovers onto
+sibling panes at Module 1 Step 1, under PFD pan/zoom, and under
+Inspector scroll), button contrast (>= 4.5:1 WCAG from computed
+styles, Inspect This State on PFD included), sub-panel overflow
+(Operating Window, Carbon Fate, Disturbance Heatmap, Iso-spec
+Frontier panels and tabs), and the P18 glossary popover lifecycle
+(open, pointer entry, scroll, mouseout/Escape/outside-click close,
+z-index >= 350, no leftover portal nodes; skipped with a note when
+glossary_popovers.js is absent on the target).  Clicks are deterministic DOM clicks;
 waits use wait_for_function(polling=100).  Progress is emitted as
 throttled @@PROGRESS JSON lines.
 
@@ -709,6 +719,435 @@ EXPLAINER_CLOSED_SELECTORS = [
 COACH_CLOSED_SELECTORS = ["#tutorial-player", "#tutorial-spotlight"]
 
 
+# Oracle additions (P18/P14): cross-pane overlay, button contrast,
+# sub-panel overflow, and the P18 glossary popover lifecycle.  Each
+# JS probe returns findings in the same shape as INVARIANTS_JS
+# (severity/category/target/detail/rect/dedupe); Python dedupes via
+# Crawler.add.  All probes are read-only DOM measurements.
+CROSS_PANE_JS = r"""(arg) => {
+  const scenario = arg.scenario;
+  const candidates = arg.candidates || [];
+  const findings = [];
+  const rectOf = e => { const r = e.getBoundingClientRect();
+    return {x: r.x, y: r.y, width: r.width, height: r.height}; };
+  const visible = e => { if (!e || !e.isConnected) return false;
+    const r = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.display !== 'none' &&
+      s.visibility !== 'hidden' && !e.closest('[hidden]'); };
+  const nameOf = e => e.id ? '#' + e.id :
+    (e.getAttribute('aria-label') ||
+     (typeof e.className === 'string' ? e.className.trim()
+        .split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '') ||
+     e.tagName.toLowerCase());
+  // Visible part only: intersect with the viewport and with every
+  // clipping ancestor, so a container-clipped overlay is judged by
+  // what is actually painted, not by its unclipped rect.
+  const clippedRect = e => {
+    const r = e.getBoundingClientRect();
+    let box = {left: Math.max(r.left, 0), top: Math.max(r.top, 0),
+               right: Math.min(r.right, innerWidth),
+               bottom: Math.min(r.bottom, innerHeight)};
+    for (let a = e.parentElement; a && a !== document.body;
+         a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (!/(hidden|auto|scroll|clip)/.test(s.overflowX + s.overflowY))
+        continue;
+      const ar = a.getBoundingClientRect();
+      box.left = Math.max(box.left, ar.left);
+      box.top = Math.max(box.top, ar.top);
+      box.right = Math.min(box.right, ar.right);
+      box.bottom = Math.min(box.bottom, ar.bottom);
+    }
+    box.width = box.right - box.left;
+    box.height = box.bottom - box.top;
+    return box;
+  };
+  const studio = document.querySelector('#studio-view');
+  const studioOpen = visible(studio);
+  const paneSpecs = studioOpen ? [
+    ['scenario-main', '.scenario-main'],
+    ['scenario-side', '.scenario-side'],
+  ] : [
+    ['pfd-panel', '.pfd-panel'],
+    ['inspector', '.inspector'],
+    ['drawer', '#drawer'],
+  ];
+  const panes = [];
+  for (const [label, sel] of paneSpecs) {
+    const el = document.querySelector(sel);
+    if (visible(el)) panes.push({label, el, rect: clippedRect(el)});
+  }
+  if (studioOpen) {
+    const regions = [...document.querySelectorAll('.studio-region')]
+      .filter(visible);
+    if (regions.length > 1)
+      panes.push({label: 'live-results', el: regions[1],
+                  rect: clippedRect(regions[1])});
+  }
+  const player = document.querySelector('#tutorial-player');
+  const playerPane = visible(player)
+    ? {label: 'tutorial-player', el: player, rect: clippedRect(player)}
+    : null;
+  if (playerPane) panes.push(playerPane);
+  const modal = document.querySelector('#parity-backdrop .modal');
+  const modalPane = visible(modal)
+    ? {label: 'parity-modal', el: modal, rect: clippedRect(modal)}
+    : null;
+  const homeOf = el => {
+    if (!el) return null;
+    if (modalPane && modalPane.el.contains(el)) return modalPane;
+    for (const p of panes) if (p.el.contains(el)) return p;
+    return null;
+  };
+  const overlap = (a, b) => ({
+    x: Math.min(a.right, b.right) - Math.max(a.left, b.left),
+    y: Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)});
+  const gap = (a, b) => {
+    const dx = Math.max(b.left - a.right, a.left - b.right, 0);
+    const dy = Math.max(b.top - a.bottom, a.top - b.bottom, 0);
+    return Math.hypot(dx, dy);
+  };
+  const overlaySel = '#tutorial-spotlight, #glossary-tooltip,' +
+    ' .glossary-portal, .glossary-popover, [data-glossary-popover]';
+  const overlays = [...new Set(
+    document.querySelectorAll(overlaySel))].filter(visible);
+  const seen = [];
+  for (const overlay of overlays) {
+    const name = nameOf(overlay);
+    seen.push(name);
+    const box = clippedRect(overlay);
+    if (box.width <= 0 || box.height <= 0) continue;
+    let home = homeOf(overlay);
+    if (!home && overlay.id === 'tutorial-spotlight') {
+      // Home is the pane holding the spotlight target: the
+      // candidate whose padded rect best matches the ring.
+      let best = null;
+      for (const sel of candidates) {
+        const el = document.querySelector(sel);
+        if (!visible(el)) continue;
+        const r = el.getBoundingClientRect();
+        const err = Math.max(Math.abs(box.left - (r.left - 6)),
+          Math.abs(box.top - (r.top - 6)),
+          Math.abs(box.width - (r.width + 12)),
+          Math.abs(box.height - (r.height + 12)));
+        if (!best || err < best.err) best = {el, err};
+      }
+      if (best) home = homeOf(best.el);
+    }
+    if (!home) {
+      // Glossary popover: home is the pane holding its anchor, the
+      // visible glossary term nearest the popover.
+      let best = null;
+      for (const el of document.querySelectorAll('[data-glossary]')) {
+        if (!visible(el)) continue;
+        const d = gap(box, el.getBoundingClientRect());
+        if (!best || d < best.d) best = {el, d};
+      }
+      if (best && best.d <= 80) home = homeOf(best.el);
+    }
+    if (!home) {
+      // Fallback: the pane the overlay mostly sits on is home;
+      // any spill onto another pane is still a finding.
+      let bestArea = 0;
+      for (const p of panes) {
+        const o = overlap(box, p.rect);
+        const area = Math.max(0, o.x) * Math.max(0, o.y);
+        if (area > bestArea) { bestArea = area; home = p; }
+      }
+    }
+    for (const pane of panes) {
+      if (home && pane.el === home.el) continue;
+      if (home && (pane.el.contains(home.el) ||
+                   home.el.contains(pane.el))) continue;
+      const o = overlap(box, pane.rect);
+      if (o.x > 0.5 && o.y > 0.5)
+        findings.push({severity: 'major',
+          category: 'cross_pane_overlay', target: name,
+          detail: 'cross-pane overlap ' + o.x.toFixed(1) + 'x' +
+            o.y.toFixed(1) + ' px onto ' + pane.label +
+            ' (home ' + (home ? home.label : 'none') +
+            ', allowed 0 px) scenario=' + scenario,
+          rect: rectOf(overlay),
+          dedupe: scenario + ':' + name + ':' + pane.label});
+    }
+  }
+  return {findings, overlays: seen,
+          panes: panes.map(p => p.label)};
+}"""
+
+CONTRAST_JS = r"""(arg) => {
+  const state = arg.state;
+  const findings = [];
+  const checked = [];
+  let indeterminate = 0;
+  const parse = text => {
+    const m = String(text || '').match(
+      /rgba?\(([^)]+)\)/);
+    if (m) {
+      const parts = m[1].split(/[\s,\/]+/).filter(Boolean)
+        .map(Number);
+      if (parts.length >= 3)
+        return {r: parts[0], g: parts[1], b: parts[2],
+                a: parts.length > 3 ? parts[3] : 1};
+    }
+    const c = String(text || '').match(
+      /color\(srgb\s+([^)]+)\)/);
+    if (c) {
+      const parts = c[1].split(/[\s\/]+/).filter(Boolean)
+        .map(Number);
+      if (parts.length >= 3)
+        return {r: parts[0] * 255, g: parts[1] * 255,
+                b: parts[2] * 255,
+                a: parts.length > 3 ? parts[3] : 1};
+    }
+    return null;
+  };
+  const over = (fg, bg) => ({
+    r: fg.r * fg.a + bg.r * (1 - fg.a),
+    g: fg.g * fg.a + bg.g * (1 - fg.a),
+    b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1});
+  const luminance = c => {
+    const f = v => { v = v / 255;
+      return v <= 0.03928 ? v / 12.92
+        : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  };
+  const hex = c => '#' + [c.r, c.g, c.b].map(v =>
+    Math.round(Math.max(0, Math.min(255, v)))
+      .toString(16).padStart(2, '0')).join('');
+  const visible = e => { const r = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.display !== 'none' &&
+      s.visibility !== 'hidden' && !e.closest('[hidden]') &&
+      !(e.closest('details:not([open])') && !e.closest('summary')); };
+  const buttons = [...document.querySelectorAll(
+    'button, [role="button"]')].filter(e =>
+      visible(e) && !e.disabled &&
+      e.getAttribute('aria-disabled') !== 'true');
+  const rows = [];
+  for (const e of buttons) {
+    const label = ((e.getAttribute('aria-label') || '') + ' ' +
+      (e.textContent || '')).replace(/\s+/g, ' ').trim()
+      .slice(0, 60);
+    if (!label) continue;
+    // Effective background: composite ancestor backgrounds from
+    // the button outward over a white page base.  A gradient or
+    // image before an opaque layer makes the ratio indeterminate.
+    const layers = [];
+    let opaque = false, image = false, opacity = 1;
+    for (let a = e; a && a !== document.documentElement;
+         a = a.parentElement) {
+      const s = getComputedStyle(a);
+      opacity *= parseFloat(s.opacity || '1');
+      const bg = parse(s.backgroundColor);
+      if (s.backgroundImage && s.backgroundImage !== 'none' &&
+          !opaque && (!bg || bg.a < 0.999)) image = true;
+      if (bg && bg.a > 0) {
+        layers.push(bg);
+        if (bg.a >= 0.999) { opaque = true; break; }
+      }
+    }
+    if (image) { indeterminate += 1; continue; }
+    let bg = {r: 255, g: 255, b: 255, a: 1};
+    for (let i = layers.length - 1; i >= 0; i--)
+      bg = over(layers[i], bg);
+    const fgParsed = parse(getComputedStyle(e).color);
+    if (!fgParsed) { indeterminate += 1; continue; }
+    const fg = over({r: fgParsed.r, g: fgParsed.g, b: fgParsed.b,
+                     a: fgParsed.a * opacity}, bg);
+    const lf = luminance(fg), lb = luminance(bg);
+    const ratio = (Math.max(lf, lb) + 0.05) /
+                  (Math.min(lf, lb) + 0.05);
+    checked.push(label);
+    if (ratio < 4.5) {
+      const r = e.getBoundingClientRect();
+      rows.push({severity: 'major', category: 'button_contrast',
+        target: label,
+        detail: 'contrast ' + ratio.toFixed(2) + ':1 below 4.5:1' +
+          ' (text ' + hex(fg) + ' on background ' + hex(bg) +
+          ') state=' + state,
+        rect: {x: r.x, y: r.y, width: r.width, height: r.height},
+        dedupe: label + ':' + hex(fg) + ':' + hex(bg),
+        ratio: Math.round(ratio * 100) / 100});
+    }
+  }
+  rows.sort((a, b) => a.ratio - b.ratio ||
+    a.target.localeCompare(b.target));
+  for (const row of rows.slice(0, 40)) {
+    delete row.ratio;
+    findings.push(row);
+  }
+  return {findings, checked, indeterminate,
+          truncated: Math.max(0, rows.length - 40)};
+}"""
+
+SUBPANEL_OVERFLOW_JS = r"""(arg) => {
+  const spec = arg.spec;
+  const findings = [];
+  const push = (target, detail, rect, dedupe) => {
+    if (findings.length < 10)
+      findings.push({severity: 'major',
+        category: 'subpanel_overflow', target, detail,
+        rect: rect || null, dedupe});
+  };
+  const rectOf = e => { const r = e.getBoundingClientRect();
+    return {x: r.x, y: r.y, width: r.width, height: r.height}; };
+  const nameOf = e => e.id ? '#' + e.id :
+    ((e.textContent || '').replace(/\s+/g, ' ').trim()
+      .slice(0, 40)) ||
+    (typeof e.className === 'string' ? e.className.trim()
+      .split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '') ||
+    e.tagName.toLowerCase();
+  const visible = e => { if (!e) return false;
+    const r = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.display !== 'none' &&
+      s.visibility !== 'hidden' && !e.closest('[hidden]'); };
+  const panel = document.querySelector(spec.selector);
+  if (!visible(panel)) {
+    push(spec.name, 'sub-panel ' + spec.selector +
+      ' missing or hidden after activating its tab',
+      null, spec.name + ':missing');
+    return {findings, present: false};
+  }
+  if (panel.scrollWidth > panel.clientWidth + 1)
+    push(spec.name, 'panel scrollWidth ' + panel.scrollWidth +
+      ' > clientWidth ' + panel.clientWidth + ' (' +
+      spec.selector + ')', rectOf(panel),
+      spec.name + ':scrollWidth');
+  const tab = spec.tabSelector
+    ? document.querySelector(spec.tabSelector) : null;
+  if (tab && visible(tab)) {
+    if (tab.scrollWidth > tab.clientWidth + 1)
+      push(spec.name + ' tab', 'tab scrollWidth ' +
+        tab.scrollWidth + ' > clientWidth ' + tab.clientWidth +
+        ' ("' + nameOf(tab) + '")', rectOf(tab),
+        spec.name + ':tab-scrollWidth');
+    const row = tab.closest('.tab-row, [role="tablist"]');
+    if (row && row.scrollWidth > row.clientWidth + 1)
+      push(spec.name + ' tab row', 'tab row scrollWidth ' +
+        row.scrollWidth + ' > clientWidth ' + row.clientWidth,
+        rectOf(row), spec.name + ':tab-row-scrollWidth');
+  }
+  // Clipped children: descendants painted outside the panel box.
+  // SVG internals are judged through their root svg only, and
+  // children inside a scrollable sub-container are clipped by
+  // that container by design.
+  const pr = panel.getBoundingClientRect();
+  let scanned = 0;
+  for (const e of panel.querySelectorAll('*')) {
+    if (++scanned > 600) break;
+    const svg = e.namespaceURI && e.namespaceURI.includes('svg');
+    if (svg && e.tagName.toLowerCase() !== 'svg') continue;
+    if (!visible(e)) continue;
+    const s = getComputedStyle(e);
+    if (s.position === 'fixed' || s.position === 'absolute')
+      continue;
+    let inScroller = false;
+    for (let a = e.parentElement; a && a !== panel;
+         a = a.parentElement) {
+      const as = getComputedStyle(a);
+      if (/(auto|scroll)/.test(as.overflowX + as.overflowY)) {
+        inScroller = true; break;
+      }
+    }
+    if (inScroller) continue;
+    const r = e.getBoundingClientRect();
+    const left = pr.left - r.left, right = r.right - pr.right;
+    const top = pr.top - r.top, bottom = r.bottom - pr.bottom;
+    const worst = Math.max(left, right, top, bottom);
+    if (worst > 1) {
+      const side = worst === left ? 'left' : worst === right
+        ? 'right' : worst === top ? 'top' : 'bottom';
+      push(spec.name, 'child "' + nameOf(e) + '" extends ' +
+        worst.toFixed(1) + ' px past panel ' + side + ' edge',
+        rectOf(e), spec.name + ':child:' + nameOf(e) + ':' + side);
+    }
+  }
+  return {findings, present: true};
+}"""
+
+# P18 glossary popover lifecycle probe.  Feature presence is the
+# glossary_popovers.js script/resource on the target page; absent
+# means skip-with-note in Python, present means every lifecycle
+# step below must pass.
+GLOSSARY_POPOVER_STATE_JS = r"""() => {
+  const resources = (performance.getEntriesByType
+    ? performance.getEntriesByType('resource') : [])
+    .map(e => e.name || '');
+  const scripts = [...document.scripts].map(s => s.src || '');
+  const featurePresent = scripts.concat(resources)
+    .some(u => u.includes('glossary_popovers.js'));
+  const sel = '#glossary-tooltip, .glossary-portal,' +
+    ' .glossary-popover, [data-glossary-popover]';
+  const portals = [...new Set(document.querySelectorAll(sel))];
+  const visible = e => { const r = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.display !== 'none' &&
+      s.visibility !== 'hidden' && !e.closest('[hidden]'); };
+  const open = portals.filter(visible).map(e => {
+    const r = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    return {name: e.id ? '#' + e.id : e.className,
+      x: r.x, y: r.y, width: r.width, height: r.height,
+      zIndex: s.zIndex, scrollTop: e.scrollTop,
+      scrollHeight: e.scrollHeight, clientHeight: e.clientHeight,
+      overflowY: s.overflowY,
+      text: (e.textContent || '').replace(/\s+/g, ' ')
+        .trim().slice(0, 80)};
+  });
+  return {featurePresent, portalCount: portals.length, open};
+}"""
+
+GLOSSARY_TRIGGER_JS = r"""() => {
+  const visible = e => { const r = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.display !== 'none' &&
+      s.visibility !== 'hidden' && !e.closest('[hidden]') &&
+      !(e.closest('details:not([open])') && !e.closest('summary')); };
+  const terms = [...document.querySelectorAll('[data-glossary]')]
+    .filter(visible);
+  // Prefer a term outside the coach player so Escape and
+  // outside-click test the popover alone, not the player beneath.
+  const pick = terms.find(e => !e.closest('#tutorial-player')) ||
+    terms[0];
+  if (!pick) return null;
+  pick.scrollIntoView({block: 'center', inline: 'center',
+                       behavior: 'instant'});
+  const r = pick.getBoundingClientRect();
+  return {term: pick.dataset.glossary,
+    inPlayer: !!pick.closest('#tutorial-player'),
+    x: r.left + r.width / 2, y: r.top + r.height / 2,
+    vw: innerWidth, vh: innerHeight};
+}"""
+
+# A deterministic point away from both the glossary trigger and any
+# open popover, for mouseout and outside-click steps.
+SAFE_POINT_JS = r"""(avoid) => {
+  const portals = [...document.querySelectorAll(
+    '#glossary-tooltip, .glossary-portal, .glossary-popover,' +
+    ' [data-glossary-popover]')];
+  const rects = portals.map(e => e.getBoundingClientRect())
+    .filter(r => r.width > 0 && r.height > 0);
+  if (avoid) rects.push({left: avoid.x - 30, right: avoid.x + 30,
+                         top: avoid.y - 30, bottom: avoid.y + 30});
+  for (let fy = 0.04; fy < 1; fy += 0.08)
+    for (let fx = 0.02; fx < 1; fx += 0.06) {
+      const x = innerWidth * fx, y = innerHeight * fy;
+      if (rects.some(r => x >= r.left - 8 && x <= r.right + 8 &&
+                          y >= r.top - 8 && y <= r.bottom + 8))
+        continue;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && hit.closest('[data-glossary], #glossary-tooltip,' +
+          ' .glossary-portal, .glossary-popover,' +
+          ' [data-glossary-popover]')) continue;
+      return {x, y};
+    }
+  return {x: 8, y: 8};
+}"""
+
+
 def ensure_playwright():
     try:
         import playwright  # noqa: F401
@@ -742,6 +1181,7 @@ class Crawler:
         self.done_items = 0
         self.total_items = 0
         self.invariant_checks = 0
+        self.notes = []
         self.invariant_pngs = 0
 
     # -- reporting -------------------------------------------------
@@ -921,6 +1361,416 @@ class Crawler:
         self.invariants("unselect-" + gesture,
                         closed=[])
         return info
+
+    # -- oracle additions (P18/P14) --------------------------------
+    def _oracle_add(self, found):
+        for f in found:
+            self.add(f["severity"], f["category"], f["target"],
+                     f["detail"], f.get("rect"),
+                     dedupe_key=(f["category"], f.get("dedupe"),
+                                 self.viewport_label))
+
+    def check_cross_pane(self, scenario):
+        """0 px visible overlap of coach spotlight / glossary
+        popovers onto sibling panes in one scenario state."""
+        result = self.page.evaluate(
+            CROSS_PANE_JS,
+            {"scenario": scenario,
+             "candidates": SPOTLIGHT_CANDIDATES})
+        self._oracle_add(result["findings"])
+        self.invariants("oracle-cross-pane:" + scenario)
+        return result
+
+    def _oracle_open_module1_step1(self):
+        self.click("#mode-flowsheet")
+        self.page.wait_for_timeout(250)
+        self.open_tutorial()
+        self.click('[data-tutorial-module="module1"]')
+        try:
+            self.wait_fn(
+                "() => document.querySelector('#tutorial-player')"
+                ".dataset.busy === '0'", timeout=20000)
+        except Exception:
+            self.add("major", "cross_pane_overlay", "module1-step1",
+                     "Module 1 Step 1 action never finished "
+                     "(busy stuck)", evidence=False)
+        # Ring placement waits 90+40 ms in tutorial.js and the
+        # section fit animates 420 ms; settle past both.
+        self.page.wait_for_timeout(700)
+
+    def _oracle_cross_pane_module1(self):
+        self._oracle_open_module1_step1()
+        result = self.check_cross_pane("module1-step1")
+        if "#tutorial-spotlight" not in result["overlays"]:
+            self.add("major", "cross_pane_overlay",
+                     "#tutorial-spotlight",
+                     "spotlight ring not visible at Module 1 "
+                     "Step 1, so cross-pane clipping is untested",
+                     evidence=False)
+        # Glossary popover anchored inside the coach at Step 1.
+        trigger = self.page.evaluate("""() => {
+          const el = [...document.querySelectorAll(
+            '#tutorial-player .tutorial-step.active [data-glossary],' +
+            ' #tutorial-player [data-glossary]')].find(e => {
+              const r = e.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 &&
+                !e.closest('[hidden]') &&
+                !(e.closest('details:not([open])') &&
+                  !e.closest('summary'));
+            });
+          if (!el) return null;
+          el.scrollIntoView({block: 'center', behavior: 'instant'});
+          const r = el.getBoundingClientRect();
+          return {term: el.dataset.glossary,
+                  x: r.left + r.width / 2,
+                  y: r.top + r.height / 2};
+        }""")
+        if trigger:
+            self.page.mouse.move(trigger["x"], trigger["y"])
+            self.page.wait_for_timeout(300)
+            self.check_cross_pane("module1-step1-glossary-popover")
+            point = self.page.evaluate(SAFE_POINT_JS, trigger)
+            self.page.mouse.move(point["x"], point["y"])
+            self.page.wait_for_timeout(200)
+        self.close_coach()
+
+    def _oracle_cross_pane_pan_zoom(self):
+        self._oracle_open_module1_step1()
+        self.click('[data-zoom="in"]')
+        self.page.wait_for_timeout(250)
+        self.check_cross_pane("pfd-zoom-in")
+        box = self.page.evaluate(
+            "() => { const r = document.querySelector('#pfd')"
+            ".getBoundingClientRect();"
+            " return {x: r.x, y: r.y, w: r.width, h: r.height}; }")
+        cx, cy = box["x"] + box["w"] / 3, box["y"] + box["h"] / 2
+        self.page.mouse.move(cx, cy)
+        self.page.mouse.down()
+        self.page.mouse.move(cx + 90, cy + 45, steps=6)
+        self.page.mouse.up()
+        self.page.wait_for_timeout(250)
+        self.check_cross_pane("pfd-pan-drag")
+        self.click('[data-zoom="out"]')
+        self.page.wait_for_timeout(250)
+        self.check_cross_pane("pfd-zoom-out")
+        self.click('[data-view="fit"]')
+        self.page.wait_for_timeout(550)  # 420 ms fit animation
+        self.check_cross_pane("pfd-fit-restored")
+        self.close_coach()
+
+    def _oracle_cross_pane_inspector_scroll(self):
+        self._oracle_open_module1_step1()
+        self.page.evaluate(
+            "() => { const i = document.querySelector('.inspector');"
+            " if (i) i.scrollTop = 300; window.scrollTo(0, 600); }")
+        self.page.wait_for_timeout(300)
+        self.check_cross_pane("inspector-scroll-window")
+        self.page.evaluate(
+            "() => { const p = document.querySelector("
+            "'#tutorial-player'); if (p) p.scrollTop = 300;"
+            " window.scrollTo(0, document.documentElement"
+            ".scrollHeight); }")
+        self.page.wait_for_timeout(300)
+        self.check_cross_pane("inspector-scroll-bottom")
+        self.page.evaluate(
+            "() => { window.scrollTo(0, 0);"
+            " const p = document.querySelector('#tutorial-player');"
+            " if (p) p.scrollTop = 0;"
+            " const i = document.querySelector('.inspector');"
+            " if (i) i.scrollTop = 0; }")
+        self.page.wait_for_timeout(200)
+        self.close_coach()
+
+    def _oracle_contrast_state(self, state):
+        result = self.page.evaluate(CONTRAST_JS, {"state": state})
+        self._oracle_add(result["findings"])
+        if result["truncated"]:
+            self.notes.append(
+                "button_contrast state=%s truncated %d further "
+                "findings" % (state, result["truncated"]))
+        if result["indeterminate"]:
+            self.notes.append(
+                "button_contrast state=%s skipped %d buttons "
+                "over gradient or image backgrounds"
+                % (state, result["indeterminate"]))
+        return result["checked"]
+
+    def _oracle_button_contrast(self):
+        checked = []
+        self.click("#mode-flowsheet")
+        self.page.wait_for_timeout(300)
+        checked += self._oracle_contrast_state("flowsheet")
+        self.click("#mode-studio")
+        self.page.wait_for_timeout(400)
+        for scenario in ("grade", "feedstock", "utility"):
+            self.click('[data-scenario="%s"]' % scenario)
+            self.page.wait_for_timeout(400)
+            checked += self._oracle_contrast_state(
+                "studio-" + scenario)
+        inspect = [c for c in checked
+                   if "Inspect This State on PFD" in c]
+        if not inspect:
+            self.add("major", "button_contrast",
+                     "Inspect This State on PFD",
+                     "Inspect This State on PFD button was not "
+                     "found visible in any studio scenario, so "
+                     "its contrast is untested", evidence=False)
+        self.click('[data-scenario="grade"]')
+        self.page.wait_for_timeout(200)
+        self.click("#mode-flowsheet")
+        self.page.wait_for_timeout(300)
+
+    def _oracle_subpanel_overflow(self):
+        specs = [
+            {"name": "Operating Window",
+             "selector": "#s2-chart",
+             "tabSelector": '[data-scenario="feedstock"]',
+             "scenario": "feedstock", "tab": None},
+            {"name": "Carbon Fate",
+             "selector": "#s2-panel-waterfall",
+             "tabSelector": '[data-s2-tab="waterfall"]',
+             "scenario": "feedstock",
+             "tab": '[data-s2-tab="waterfall"]'},
+            {"name": "Disturbance Heatmap",
+             "selector": "#s2-panel-heatmap",
+             "tabSelector": '[data-s2-tab="heatmap"]',
+             "scenario": "feedstock",
+             "tab": '[data-s2-tab="heatmap"]'},
+            {"name": "Iso-spec Frontier",
+             "selector": "#s3-chart",
+             "tabSelector": '[data-scenario="utility"]',
+             "scenario": "utility", "tab": None},
+        ]
+        self.click("#mode-studio")
+        self.page.wait_for_timeout(400)
+        for spec in specs:
+            self.click('[data-scenario="%s"]' % spec["scenario"])
+            self.page.wait_for_timeout(400)
+            if spec["tab"]:
+                self.click(spec["tab"])
+                self.page.wait_for_timeout(300)
+            public = {k: spec[k] for k in
+                      ("name", "selector", "tabSelector")}
+            result = self.page.evaluate(
+                SUBPANEL_OVERFLOW_JS, {"spec": public})
+            self._oracle_add(result["findings"])
+            self.invariants("oracle-subpanel:" + spec["name"])
+        self.click('[data-scenario="grade"]')
+        self.page.wait_for_timeout(200)
+        self.click("#mode-flowsheet")
+        self.page.wait_for_timeout(300)
+
+    def _glossary_popover_state(self):
+        return self.page.evaluate(GLOSSARY_POPOVER_STATE_JS)
+
+    def _glossary_popover_open(self, trigger):
+        point = self.page.evaluate(SAFE_POINT_JS, trigger)
+        self.page.mouse.move(point["x"], point["y"])
+        self.page.wait_for_timeout(120)
+        self.page.mouse.move(trigger["x"], trigger["y"], steps=4)
+        try:
+            self.wait_fn(
+                "() => [...document.querySelectorAll("
+                "'#glossary-tooltip, .glossary-portal,' +"
+                " ' .glossary-popover, [data-glossary-popover]')]"
+                ".some(e => { const r = e.getBoundingClientRect();"
+                " return r.width > 0 && r.height > 0 &&"
+                " !e.closest('[hidden]'); })", timeout=2500)
+        except Exception:
+            pass
+        self.page.wait_for_timeout(150)
+        return self._glossary_popover_state()
+
+    def _glossary_popover_expect_closed(self, step, trigger):
+        self.page.wait_for_timeout(350)
+        state = self._glossary_popover_state()
+        if state["open"]:
+            self.add("major", "glossary_popover",
+                     state["open"][0]["name"],
+                     "glossary popover still open after " + step +
+                     " (term %r)" % trigger["term"],
+                     evidence=False,
+                     dedupe_key=("glossary_popover", "close:" + step,
+                                 self.viewport_label))
+        return state
+
+    def _glossary_trigger_refresh(self, trigger):
+        """Re-find a visible glossary trigger, reopening the coach
+        or studio if a close step (Escape) shut the surface that
+        held the previous trigger."""
+        found = self.page.evaluate(GLOSSARY_TRIGGER_JS)
+        if found:
+            self.page.wait_for_timeout(120)
+            return self.page.evaluate(GLOSSARY_TRIGGER_JS) or found
+        if trigger and trigger.get("inPlayer"):
+            self._oracle_open_module1_step1()
+        else:
+            self.click("#mode-studio")
+            self.page.wait_for_timeout(400)
+            self.click('[data-scenario="grade"]')
+            self.page.wait_for_timeout(300)
+        found = self.page.evaluate(GLOSSARY_TRIGGER_JS)
+        if found:
+            self.page.wait_for_timeout(120)
+            return self.page.evaluate(GLOSSARY_TRIGGER_JS) or found
+        return trigger
+
+    def _oracle_glossary_popover(self):
+        state = self._glossary_popover_state()
+        if not state["featurePresent"]:
+            note = ("glossary_popover skipped: "
+                    "glossary_popovers.js absent on target")
+            self.notes.append(note)
+            self.coverage["glossary_popover_skipped"] = \
+                self.coverage.get("glossary_popover_skipped", 0) + 1
+            self.progress("glossary-popover-skipped", force=True)
+            return
+        baseline = state["portalCount"]
+        self.click("#mode-flowsheet")
+        self.page.wait_for_timeout(300)
+        trigger = self._glossary_trigger_refresh(None)
+        if not trigger:
+            self.add("major", "glossary_popover", "glossary trigger",
+                     "glossary_popovers.js present but no visible "
+                     "glossary term to open it from",
+                     evidence=False)
+            return
+        self.page.wait_for_timeout(120)
+        trigger = self._glossary_trigger_refresh(trigger)
+        # Open on hover, z-index, pointer entry, scroll, mouseout.
+        state = self._glossary_popover_open(trigger)
+        if not state["open"]:
+            self.add("major", "glossary_popover", trigger["term"],
+                     "glossary popover did not open on hover",
+                     evidence=False)
+            return
+        if len(state["open"]) > 1:
+            self.add("major", "glossary_popover", trigger["term"],
+                     "%d glossary popovers open at once"
+                     % len(state["open"]), evidence=False)
+        pop = state["open"][0]
+        try:
+            z_index = int(pop["zIndex"])
+        except (TypeError, ValueError):
+            z_index = -1
+        if z_index < 350:
+            self.add("major", "glossary_popover", pop["name"],
+                     "glossary popover z-index %r below 350"
+                     % pop["zIndex"], evidence=False,
+                     dedupe_key=("glossary_popover", "z-index",
+                                 self.viewport_label))
+        cx = min(max(pop["x"] + pop["width"] / 2, 4),
+                 trigger["vw"] - 4)
+        cy = min(max(pop["y"] + pop["height"] / 2, 4),
+                 trigger["vh"] - 4)
+        self.page.mouse.move(cx, cy, steps=6)
+        self.page.wait_for_timeout(350)
+        state = self._glossary_popover_state()
+        if not state["open"]:
+            self.add("major", "glossary_popover", pop["name"],
+                     "glossary popover closed on pointer entry",
+                     evidence=False)
+            state = self._glossary_popover_open(trigger)
+        if state["open"]:
+            pop = state["open"][0]
+            if pop["scrollHeight"] > pop["clientHeight"] + 1:
+                before = pop["scrollTop"]
+                self.page.mouse.wheel(0, 300)
+                self.page.wait_for_timeout(300)
+                after = self._glossary_popover_state()
+                moved = bool(after["open"]) and \
+                    after["open"][0]["scrollTop"] != before
+                if not moved:
+                    self.add("major", "glossary_popover",
+                             pop["name"],
+                             "glossary popover content overflows "
+                             "(scrollHeight %d > clientHeight %d, "
+                             "overflowY %s) but wheel scroll did "
+                             "not move scrollTop from %s"
+                             % (pop["scrollHeight"],
+                                pop["clientHeight"],
+                                pop["overflowY"], before),
+                             evidence=False)
+            else:
+                self.notes.append(
+                    "glossary_popover content fits "
+                    "(scrollHeight %d <= clientHeight %d); no "
+                    "scroll travel to test"
+                    % (pop["scrollHeight"], pop["clientHeight"]))
+        point = self.page.evaluate(SAFE_POINT_JS, trigger)
+        self.page.mouse.move(point["x"], point["y"], steps=6)
+        self._glossary_popover_expect_closed("mouseout", trigger)
+        # Escape closes a freshly opened popover.
+        trigger = self._glossary_trigger_refresh(trigger)
+        state = self._glossary_popover_open(trigger)
+        if not state["open"]:
+            self.add("major", "glossary_popover", trigger["term"],
+                     "glossary popover did not reopen before "
+                     "Escape step", evidence=False)
+        else:
+            self.page.keyboard.press("Escape")
+            self._glossary_popover_expect_closed("Escape", trigger)
+        # Outside click closes a freshly opened popover.
+        trigger = self._glossary_trigger_refresh(trigger)
+        state = self._glossary_popover_open(trigger)
+        if not state["open"]:
+            self.add("major", "glossary_popover", trigger["term"],
+                     "glossary popover did not reopen before "
+                     "outside-click step", evidence=False)
+        else:
+            point = self.page.evaluate(SAFE_POINT_JS, trigger)
+            self.page.mouse.click(point["x"], point["y"])
+            self._glossary_popover_expect_closed(
+                "outside click", trigger)
+        final = self._glossary_popover_state()
+        if final["open"]:
+            self.add("major", "glossary_popover",
+                     final["open"][0]["name"],
+                     "leftover visible glossary popover node "
+                     "after close steps", evidence=False)
+        if final["portalCount"] > baseline:
+            self.add("major", "glossary_popover", "portal nodes",
+                     "leftover glossary portal nodes: %d in DOM "
+                     "after close, baseline %d before first open"
+                     % (final["portalCount"], baseline),
+                     evidence=False)
+        self.invariants("oracle-glossary-popover-closed",
+                        closed=["#glossary-tooltip",
+                                ".glossary-popover"])
+
+    def phase_oracle(self):
+        """P18/P14 oracle checks, round-robin by index across
+        shards like phase_misc; --only-oracle runs every item on
+        this shard.  Each item restores flowsheet mode and closes
+        the coach or popover it opened."""
+        items = [
+            ("oracle-cross-pane-module1",
+             self._oracle_cross_pane_module1),
+            ("oracle-cross-pane-pan-zoom",
+             self._oracle_cross_pane_pan_zoom),
+            ("oracle-cross-pane-inspector-scroll",
+             self._oracle_cross_pane_inspector_scroll),
+            ("oracle-button-contrast",
+             self._oracle_button_contrast),
+            ("oracle-subpanel-overflow",
+             self._oracle_subpanel_overflow),
+            ("oracle-glossary-popover-p18",
+             self._oracle_glossary_popover),
+        ]
+        for i, (key, fn) in enumerate(items):
+            if not self.args.only_oracle and not self.mine(i):
+                continue
+            if self.time_left() < 15:
+                self.notes.append(
+                    "oracle item %s skipped: soft deadline near"
+                    % key)
+                continue
+            try:
+                fn()
+            except Exception as exc:
+                self.add("major", "crawler", "oracle:" + key,
+                         str(exc)[:200], evidence=False)
+            self.covered("oracle_checks")
 
     def phase_misc(self):
         """Misc controls, round-robin by index like every other
@@ -1553,8 +2403,17 @@ class Crawler:
                 sum(1 for i in range(10) if self.mine(i)) +
                 sum(1 for i in range(len(inv["glossary"])) if self.mine(i)) +
                 sum(1 for s in inv["tutorialSteps"]
-                    if inv["modules"].index(s.split(":")[0]) % self.n == self.k))
+                    if inv["modules"].index(s.split(":")[0]) % self.n == self.k) +
+                (6 if self.args.only_oracle else
+                 sum(1 for i in range(6) if self.mine(i))))
+            if self.args.only_oracle:
+                self.total_items = 6
             self.progress("inventory", force=True)
+            if self.args.only_oracle:
+                self.phase_oracle()
+                self.page_open = False
+                browser.close()
+                return self._finish(inv, console_errors)
             self.invariants("initial")
             self.phase_viewports()
             self.phase_owners("streams", inv["streams"],
@@ -1566,8 +2425,13 @@ class Crawler:
             self.phase_pin_unpin()
             self.phase_glossary(inv["glossary"])
             self.phase_tutorial(inv["modules"], inv["tutorialSteps"])
+            self.phase_oracle()
             self.page_open = False
             browser.close()
+        return self._finish(inv, console_errors)
+
+    def _finish(self, inv, console_errors):
+        out = self.args.out_dir
         for err in sorted(set(console_errors)):
             self.add("major", "console", "page", err[:300])
         completed = self.time_left() > 0
@@ -1584,6 +2448,7 @@ class Crawler:
             "elapsed_s": round(time.monotonic() - self.start, 1),
             "inventory": {k: len(v) for k, v in inv.items()},
             "coverage": self.coverage,
+            "notes": self.notes,
             "png_count": self.png_count,
             "png_failures": self.png_failures,
             "png_last_error": self.png_last_error,
@@ -1625,6 +2490,11 @@ def main(argv=None):
     ap.add_argument("--out-dir", type=Path,
                     default=Path("eo_sim/ux_crawl_latest"),
                     help="rolling report directory")
+    ap.add_argument("--only-oracle", action="store_true",
+                    help="run only the P18/P14 oracle checks "
+                         "(cross-pane overlay, button contrast, "
+                         "sub-panel overflow, glossary popover), "
+                         "all items on this shard")
     ap.add_argument("--timeout", type=float, default=165,
                     help="soft overall deadline in seconds (default 165, "
                          "inside an external 180 s cap)")
