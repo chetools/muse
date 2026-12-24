@@ -257,7 +257,6 @@
   .modal{padding:16px}
   .guide-body{max-width:none}
 }
-.unit-tag{font-size:13px;font-weight:700;fill:var(--muted);
+.unit-tag{font-size:12px;font-weight:700;fill:var(--muted);
   font-family:ui-monospace,Menlo,Consolas,monospace}
-.glyph-label{paint-order:stroke;stroke:#ffffff;stroke-width:3.5px;
-  stroke-linejoin:round}
+.glyph-label{font-size:11px;fill:var(--ink);font-weight:600}
