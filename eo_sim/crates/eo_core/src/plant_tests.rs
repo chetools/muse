@@ -255,6 +255,9 @@ fn plant_layer2_perturbed_guess_recovers_baseline() {
         residuals_dual: &d,
         gauge_var: Some(crate::plant::f_idx(0)),
         incidence: Some(&incidence),
+                window_incidence: None,
+                residuals_rows_f64: None,
+                residuals_rows_dual: None,
     };
     let report = solve_eo_model(&vars, &guess, &model);
     assert!(
@@ -409,6 +412,9 @@ fn adjoint_slice_crude_purity_buckets_and_fd() {
         residuals_dual: &d,
         gauge_var: Some(crate::registry::f_idx(crate::registry::FRESH)),
         incidence: None,
+                window_incidence: None,
+                residuals_rows_f64: None,
+                residuals_rows_dual: None,
     };
     let target = must(var_index(&vars, "crude.z.CH3OH"), "target");
     let cand_ids = ["phi", "converted.T", "fresh.P"];
@@ -1004,6 +1010,9 @@ fn plant_colored_jacobian_matches_full_seeding() {
         residuals_dual: &d,
         gauge_var: None,
         incidence: None,
+                window_incidence: None,
+                residuals_rows_f64: None,
+                residuals_rows_dual: None,
     };
     let model_colored = ResidualModel {
         n_eqs: kinds.len(),
@@ -1011,6 +1020,9 @@ fn plant_colored_jacobian_matches_full_seeding() {
         residuals_dual: &d,
         gauge_var: None,
         incidence: Some(&incidence),
+                window_incidence: None,
+                residuals_rows_f64: None,
+                residuals_rows_dual: None,
     };
     let jac_full = crate::solver::jacobian_model(&values, &free, &model_full);
     let jac_colored =

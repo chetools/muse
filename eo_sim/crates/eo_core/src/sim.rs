@@ -26,7 +26,8 @@ use crate::registry::{
 };
 use crate::sequential::{base_inputs, solve_sequential};
 use crate::solver::{
-    adjoint_sensitivities, solve_eo_model_capped, ResidualModel, SolveReport,
+    adjoint_sensitivities, solve_eo_model_capped, solve_palc, var_bounds,
+    ResidualModel, SolveReport,
 };
 use crate::structural::{
     blt_blocks, has_perfect_matching, hopcroft_karp, pinned_adjacency, swap_candidates,
@@ -273,8 +274,32 @@ impl Sim {
         let from_values = self.values();
         // Finite total iteration budget: an infeasible edit must
         // fail in bounded time, not subdivide forever.
-        let report =
-            self.solve_trial(trial_pinned, trial_values, &from_values, 300);
+        let mut report =
+            self.solve_trial(trial_pinned, trial_values, &from_values, 2000, 1);
+        if !report.converged {
+            // Tier 3 hub-via-base fallback (P10): a stalled A -> B
+            // jump retries as A -> base -> B, warm-started from the
+            // verified base solution, when A is not already base.
+            let away_from_base = from_values
+                .iter()
+                .zip(self.base_values.iter())
+                .any(|(a, b)| (a - b).abs() > 1e-9 * (1.0 + b.abs()));
+            if away_from_base && self.base_error.is_none() {
+                let hub = self.solve_trial(
+                    trial_pinned,
+                    trial_values,
+                    &self.base_values.clone(),
+                    600,
+                    2,
+                );
+                if hub.converged {
+                    report = SolveReport {
+                        iterations: report.iterations + hub.iterations,
+                        ..hub
+                    };
+                }
+            }
+        }
         self.solve_ms = (now_ms() - start).max(0.0);
         self.iterations = report.iterations;
         self.max_residual = report.max_residual;
@@ -309,6 +334,7 @@ impl Sim {
         trial_values: &[f64],
         from_values: &[f64],
         iteration_budget: usize,
+        stage_multiplier: usize,
     ) -> SolveReport {
         let mut trial_vars = self.vars.clone();
         for (i, var) in trial_vars.iter_mut().enumerate() {
@@ -343,16 +369,35 @@ impl Sim {
                 }
             }
         }
-        let stages = ((max_rel_change / 0.01)
+        // Log-impurity staging (P10 Tier 2): a purity move is staged
+        // geometrically in impurity (1 - x), so each stage multiplies
+        // the impurity by at most about 2.2 instead of taking equal
+        // absolute steps into the pinch.
+        let mut max_log_change = 0.0f64;
+        for (i, var) in trial_vars.iter().enumerate() {
+            if var.pinned && is_fraction_id(&var.id) {
+                let old = match current_values.get(i) {
+                    Some(v) => *v,
+                    None => 0.0,
+                };
+                max_log_change =
+                    max_log_change.max(log_fraction_change(old, var.value));
+            }
+        }
+        let stages = (((max_rel_change / 0.01)
             .max(max_span_change / 0.01)
+            .max(max_log_change / 2.2f64.ln())
             .ceil() as usize)
-            .clamp(1, 16);
+            .clamp(1, 24)
+            * stage_multiplier.max(1))
+        .clamp(1, 96);
         let kind = self.kind;
         let plant_kinds = self.plant_kinds.clone();
         let n_eqs = self.eqs.len();
         let gauge_var = self.gauge_var;
         let incidence: Vec<Vec<usize>> =
             self.eqs.iter().map(|eq| eq.vars.clone()).collect();
+        let window_incidence = self.window_incidence();
         {
             let f = |x: &[f64]| -> Vec<f64> {
                 match kind {
@@ -366,24 +411,83 @@ impl Sim {
                     ModelKind::Plant => plant::residuals::<Dual>(x, &plant_kinds),
                 }
             };
+            let rf = |x: &[f64], rows: &[usize]| -> Vec<f64> {
+                match kind {
+                    ModelKind::Slice => {
+                        let full = slice_residuals::<f64>(x);
+                        rows.iter()
+                            .map(|&row| match full.get(row) {
+                                Some(v) => *v,
+                                None => 0.0,
+                            })
+                            .collect()
+                    }
+                    ModelKind::Plant => {
+                        plant::residuals_rows::<f64>(x, &plant_kinds, rows)
+                    }
+                }
+            };
+            let rd = |x: &[Dual], rows: &[usize]| -> Vec<Dual> {
+                match kind {
+                    ModelKind::Slice => {
+                        let full = slice_residuals::<Dual>(x);
+                        rows.iter()
+                            .map(|&row| match full.get(row) {
+                                Some(v) => *v,
+                                None => Dual::constant(0.0),
+                            })
+                            .collect()
+                    }
+                    ModelKind::Plant => {
+                        plant::residuals_rows::<Dual>(x, &plant_kinds, rows)
+                    }
+                }
+            };
             let model = ResidualModel {
                 n_eqs,
                 residuals_f64: &f,
                 residuals_dual: &d,
                 gauge_var,
                 incidence: Some(&incidence),
+                window_incidence: Some(&window_incidence),
+                residuals_rows_f64: Some(&rf),
+                residuals_rows_dual: Some(&rd),
             };
             let mut warm = current_values.clone();
             let mut prev_warm: Option<Vec<f64>> = None;
             let mut budget = iteration_budget;
             let mut total_iterations = 0usize;
-            let mut report: Option<SolveReport> = None;
+            let mut report: Option<SolveReport>;
+            // Tier 1 (P10): decouple the basis swap from the value
+            // jump. First solve under the trial pin set with every
+            // pinned value at its current value (the current point
+            // already satisfies this, so the stage is a structural
+            // confirmation), then walk the values in Tier 2.
+            {
+                let basis_target = warm.clone();
+                let basis_report = solve_path(
+                    &model,
+                    &trial_vars,
+                    &warm.clone(),
+                    &basis_target,
+                    0,
+                    &mut budget,
+                );
+                total_iterations += basis_report.iterations;
+                if basis_report.converged {
+                    warm = basis_report.values.clone();
+                }
+                report = Some(basis_report);
+            }
             for stage in 1..=stages {
                 let frac = stage as f64 / stages as f64;
                 // Secant predictor across equal continuation stages:
                 // extrapolate the previous stage step so the T-402
                 // composition front starts near its new position.
-                let guess: Vec<f64> = match &prev_warm {
+                // Tangent (secant) predictor, clamped to physical
+                // bounds so extrapolation cannot leave the feasible
+                // composition/flow region.
+                let mut guess: Vec<f64> = match &prev_warm {
                     Some(prev) => warm
                         .iter()
                         .zip(prev.iter())
@@ -391,6 +495,13 @@ impl Sim {
                         .collect(),
                     None => warm.clone(),
                 };
+                for (i, var) in trial_vars.iter().enumerate() {
+                    if let Some((lo, hi)) = var_bounds(&var.id) {
+                        if let Some(slot) = guess.get_mut(i) {
+                            *slot = slot.clamp(lo, hi);
+                        }
+                    }
+                }
                 let mut stage_target = guess.clone();
                 for (i, var) in trial_vars.iter().enumerate() {
                     if var.pinned {
@@ -399,7 +510,8 @@ impl Sim {
                             None => 0.0,
                         };
                         if let Some(slot) = stage_target.get_mut(i) {
-                            *slot = old + frac * (var.value - old);
+                            *slot =
+                                interp_pinned_value(&var.id, old, var.value, frac);
                         }
                     }
                 }
@@ -420,6 +532,51 @@ impl Sim {
                     break;
                 }
             }
+            // Tier 3 (P10): pseudo-arclength continuation when the
+            // staged parameter path stalls on a fraction-like
+            // dominant pin (the purity wall turning region).
+            let staged_failed = match &report {
+                Some(r) => !r.converged,
+                None => true,
+            };
+            if staged_failed && budget >= 20 {
+                let mut dominant: Option<(usize, f64)> = None;
+                for (i, var) in trial_vars.iter().enumerate() {
+                    if var.pinned && is_fraction_id(&var.id) {
+                        let old = match current_values.get(i) {
+                            Some(v) => *v,
+                            None => 0.0,
+                        };
+                        let change = log_fraction_change(old, var.value);
+                        let better = match dominant {
+                            Some((_, best)) => change > best,
+                            None => change > 0.0,
+                        };
+                        if better {
+                            dominant = Some((i, change));
+                        }
+                    }
+                }
+                if let Some((param, _)) = dominant {
+                    let target = match trial_vars.get(param) {
+                        Some(var) => var.value,
+                        None => 0.0,
+                    };
+                    let palc_budget = budget.min(60);
+                    let palc = solve_palc(
+                        &trial_vars,
+                        &current_values,
+                        param,
+                        target,
+                        &model,
+                        palc_budget,
+                    );
+                    total_iterations += palc.iterations;
+                    if palc.converged {
+                        report = Some(palc);
+                    }
+                }
+            }
             match report {
                 Some(mut report) => {
                     report.iterations = total_iterations;
@@ -434,6 +591,43 @@ impl Sim {
                 },
             }
         }
+    }
+
+    /// Window-truncated incidence for Newton Jacobian colouring
+    /// (P10): T-402 stage rows keep only stage variables within
+    /// two stages above to ten stages below the row stage. The
+    /// Murphree vapour coupling decays by `1 - efficiency` (about
+    /// 0.21) per stage, so derivatives beyond ten stages are below
+    /// 1e-6 relative and are treated as zero in the Newton Jacobian
+    /// only; exact residuals verify every accepted solve.
+    fn window_incidence(&self) -> Vec<Vec<usize>> {
+        self.eqs
+            .iter()
+            .map(|eq| {
+                let row_stage = eq
+                    .id
+                    .strip_prefix("t402.stage")
+                    .and_then(|rest| rest.get(..2))
+                    .and_then(|digits| digits.parse::<usize>().ok())
+                    .map(|stage| stage.saturating_sub(1));
+                match row_stage {
+                    Some(j) => eq
+                        .vars
+                        .iter()
+                        .copied()
+                        .filter(|&var| {
+                            if var < plant::T402_STAGE_BASE {
+                                return true;
+                            }
+                            let var_stage = (var - plant::T402_STAGE_BASE)
+                                / plant::VARS_PER_STAGE;
+                            var_stage + 2 >= j && var_stage <= j + 10
+                        })
+                        .collect(),
+                    None => eq.vars.clone(),
+                }
+            })
+            .collect()
     }
 
     fn state_json(&self) -> String {
@@ -733,6 +927,9 @@ impl Sim {
             residuals_dual: &d,
             gauge_var: self.gauge_var,
             incidence: Some(&incidence),
+            window_incidence: None,
+                residuals_rows_f64: None,
+                residuals_rows_dual: None,
         };
         let sensitivities =
             adjoint_sensitivities(&self.vars, &values, &model, target, &candidates);
@@ -1069,6 +1266,7 @@ impl Sim {
                     &trial_values,
                     &guess,
                     SWEEP_POINT_ITERATION_CAP,
+                    1,
                 );
                 let ys: Vec<Option<f64>> = y_idx
                     .iter()
@@ -1314,6 +1512,40 @@ fn is_intensive(id: &str) -> bool {
         || id == "t_atr"
 }
 
+/// True for mole-fraction-like variable ids staged in log space.
+fn is_fraction_id(id: &str) -> bool {
+    id.contains(".z.") || id.ends_with(".x_meoh") || id == "phi"
+}
+
+/// Log-space distance of a fraction move: log impurity ratio near
+/// one, log value ratio near zero, zero otherwise.
+fn log_fraction_change(old: f64, new: f64) -> f64 {
+    if old > 0.5 && old < 1.0 && new > 0.5 && new < 1.0 {
+        ((1.0 - new) / (1.0 - old)).ln().abs()
+    } else if old > 0.0 && old < 0.5 && new > 0.0 && new < 0.5 {
+        (new / old).ln().abs()
+    } else {
+        0.0
+    }
+}
+
+/// Continuation interpolation of a pinned value (P10 Tier 2):
+/// geometric in impurity `1 - x` for fractions near one, geometric
+/// in value for fractions near zero, linear otherwise.
+fn interp_pinned_value(id: &str, old: f64, new: f64, frac: f64) -> f64 {
+    if is_fraction_id(id) {
+        if old > 0.5 && old < 1.0 && new > 0.5 && new < 1.0 {
+            let log_impurity =
+                (1.0 - old).ln() + frac * ((1.0 - new).ln() - (1.0 - old).ln());
+            return 1.0 - log_impurity.exp();
+        }
+        if old > 0.0 && old < 0.5 && new > 0.0 && new < 0.5 {
+            return (old.ln() + frac * (new.ln() - old.ln())).exp();
+        }
+    }
+    old + frac * (new - old)
+}
+
 /// Subdivided continuation: solve from the converged `warm` state to
 /// the pinned values in `target`; when a substep stalls, halve it
 /// recursively (depth-capped) instead of failing abruptly. The final
@@ -1343,7 +1575,7 @@ fn solve_path(
             }
         }
     }
-    let cap = (*budget).min(60);
+    let cap = (*budget).min(120);
     let report = solve_eo_model_capped(trial_vars, &guess, model, cap);
     *budget = budget.saturating_sub(report.iterations);
     if report.converged || depth >= 10 {
@@ -1380,7 +1612,7 @@ fn solve_path(
                 None => 0.0,
             };
             if let Some(slot) = midpoint.get_mut(i) {
-                *slot = 0.5 * (from + to);
+                *slot = interp_pinned_value(&var.id, from, to, 0.5);
             }
         }
     }
