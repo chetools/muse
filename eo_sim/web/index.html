@@ -44,10 +44,10 @@
       <button class="onb-dismiss" id="onboarding-dismiss" type="button"
               aria-label="Dismiss Start Here card">&times;</button>
     </div>
-    <p>Traditional flowsheeting makes you guess recycle loops by trial and error. Here, we solve the whole plant at once using equation-oriented (EO) modeling, so you can flip inputs and outputs directly.</p>
-    <p>Why is the feed called syngas? Short for synthesis gas, this mixture of CO, H<sub>2</sub>, and CO<sub>2</sub> reacts over a catalyst to form liquid methanol (CH<sub>3</sub>OH).</p>
+    <p>Traditional flowsheeting guesses recycle loops by trial and error. Here the whole plant solves at once with equation-oriented (EO) modeling, so inputs and outputs flip directly.</p>
+    <p>The feed is syngas, short for synthesis gas: CO, H<sub>2</sub>, and CO<sub>2</sub> reacting over a catalyst to form liquid methanol (CH<sub>3</sub>OH).</p>
     <ol class="start-steps">
-      <li>Click a stream badge or unit on the process flow diagram (PFD) to inspect the selection.</li>
+      <li>Click a stream badge or unit on the process flow diagram (PFD) to inspect it.</li>
       <li>Pin an Inspector target value to solve backward for a released input.</li>
       <li><button class="onb-chip" id="start-coach" type="button">Open Guided Coach</button> for a live step-by-step tour.</li>
     </ol>
@@ -59,7 +59,9 @@
     </div>
     <details class="start-layer2">
       <summary>Go Deeper / Engineering Scope</summary>
-      <p>Scope: a 46-stream steady-state twin of a methanol synthesis plant. System size: 662 equations and 765 variables. Degrees of freedom (DOF), defined as variables minus equations, equal 103 before pinning and 0 after specification of 103 pinned inputs. Refining column T-402 uses a 60-stage model based on material balance, equilibrium, summation, and enthalpy (MESH) equations with non-random two-liquid (NRTL) activity coefficients, Murphree efficiency 0.7931, and base product methanol mole fraction 0.9985. Topping column T-401 uses an input-output representation with specified reflux and boilup ratios. Vapor-liquid equilibrium (VLE) and reaction kinetics remain coupled across reforming, synthesis, and refining sections.</p>
+      <p>Scope: a 46-stream steady-state twin of a methanol synthesis plant. System size: 662 equations and 776 variables. Degrees of freedom (DOF), defined as variables minus equations, equal 114 before pinning and 0 after specification of 114 pinned inputs.</p>
+      <p>Refining column T-402 uses a 60-stage model based on material balance, equilibrium, summation, and enthalpy (MESH) equations with non-random two-liquid (NRTL) activity coefficients, Murphree efficiency 0.7931, and base product methanol mole fraction 0.9985.</p>
+      <p>Topping column T-401 uses an input-output representation with specified reflux and boilup ratios. Vapor-liquid equilibrium (VLE) and reaction kinetics remain coupled across reforming, synthesis, and refining sections.</p>
     </details>
   </div>
   <details class="symbols-details">

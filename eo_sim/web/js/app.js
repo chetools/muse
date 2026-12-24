@@ -655,6 +655,7 @@ function showMessage(text, kind) {
   const el = $("message");
   el.textContent = cleanProse(text);
   el.className = "message active" + (kind ? " " + kind : "");
+  el.setAttribute("role", kind === "error" ? "alert" : "status");
 }
 function clearMessage() { $("message").className = "message"; $("message").textContent = ""; }
 
@@ -1932,7 +1933,8 @@ function dispatchToWorker(request, caps, snapshot) {
    put back the converged state, pin set, and undo history, then
    replay restore_pins on the (possibly respawned) kernel so its
    state matches what the page shows. */
-async function revertToSnapshot(snapshot, message, terminateWorker) {
+async function revertToSnapshot(snapshot, message, terminateWorker, kind) {
+  const msgKind = kind || "ok";
   solveGeneration += 1;
   if (terminateWorker && solverWorker) {
     solverWorker.terminate();
@@ -1944,7 +1946,7 @@ async function revertToSnapshot(snapshot, message, terminateWorker) {
   lastKernelPins = deepClone(snapshot.pins);
   setStopVisible(false);
   renderAll();
-  showMessage(message, "ok");
+  showMessage(message, msgKind);
   let resp = null;
   try {
     if (!workerFailed && !solverWorker) solverWorker = spawnSolverWorker();
@@ -1965,7 +1967,7 @@ async function revertToSnapshot(snapshot, message, terminateWorker) {
   if (resp && resp.ok && Array.isArray(resp.pins)) {
     currentState = normalizeState(resp);
     renderAll();
-    showMessage(message, "ok");
+    showMessage(message, msgKind);
   } else if (resp && !resp.ok) {
     showMessage(message + " The solver kernel could not replay the " +
       "restored pin set (" + (resp.error || "no response") +
@@ -2077,6 +2079,13 @@ async function applyStateResponse(resp, successText) {
   }
   currentState = normalizeState(resp);
   renderAll();
+  if (!currentState.converged) {
+    showMessage("Solve did not converge, so no success result is shown. "
+      + "Restore the previous converged state or reset to the base case; "
+      + "keep each input in its valid range (positive flows, temperatures "
+      + "and pressures; fractions between 0 and 1).", "error");
+    return true;
+  }
   if (successText) showMessage(successText, "ok");
   return true;
 }
@@ -2089,6 +2098,18 @@ async function mutate(request, successText) {
   if (resp && resp.stopped) {
     // Stop & Revert already restored state, pins, and history.
     renderStatus();
+    return false;
+  }
+  if (resp && resp.ok && resp.converged === false) {
+    // Non-converged solve: roll back to the pre-solve snapshot and
+    // surface a role="alert" warning; never pair converged === false
+    // with a green success / "re-solved" message.
+    history.pop();
+    await revertToSnapshot(snapshot,
+      "Solve did not converge for the new value. Restored the previous "
+      + "converged state; no change was kept. Enter a value in the valid "
+      + "range for the input (positive flows, temperatures and pressures; "
+      + "fractions between 0 and 1) and try again.", false, "error");
     return false;
   }
   const ok = await applyStateResponse(resp, successText);
@@ -2351,7 +2372,7 @@ async function chipBase() {
 registerGlossary({
   "Degrees of Freedom": {
     definition: "The number of independent values that must be fixed before every other value in the plant is determined. Here 776 variables minus 662 equations gives 114.",
-    location: "Plant-wide: the 103 pinned inputs are spread across feed, unit, and stream specifications inside the battery limits.",
+    location: "Plant-wide: the 114 pinned inputs are spread across feed, unit, and stream specifications inside the battery limits.",
     significance: "At zero degrees of freedom the plant is exactly specified. Pinning one more value requires releasing one pinned input, or the specification contradicts itself."
   },
   "Pin-and-Swap": {
@@ -2372,7 +2393,7 @@ registerGlossary({
   "Adjoint Elasticity": {
     definition: "A sensitivity from one transposed solve of the whole plant: how strongly a pinned input moves a chosen target when the input crosses its practical operating span. Dimensionless.",
     location: "Computed plant-wide for the selected target, for example stream 43 purity, ranking unit levers before stream feed inputs.",
-    significance: "It screens all 103 pinned inputs at once, separating levers that can hold a specification from inputs that barely move it or cannot move it at all."
+    significance: "It screens all 114 pinned inputs at once, separating levers that can hold a specification from inputs that barely move it or cannot move it at all."
   },
   "IMPCA Grade AA": {
     definition: "The refined methanol product grade used as the base specification in this workspace, at a methanol mole fraction of 0.9985 in the product.",

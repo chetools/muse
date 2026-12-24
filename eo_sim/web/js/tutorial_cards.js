@@ -12,10 +12,10 @@ const co2 = `<span class="math"><span class="chem">CO<sub>2</sub></span></span>`
 
 export const TUTORIAL_CARDS = {
   module1: [
-    `<p>Why does product purity come out of the solve instead of going in as an input? You are looking at 765 variables, 662 equations, and exactly 103 ${g("degrees of freedom")} to specify.</p>
+    `<p>Why does product purity come out of the solve instead of going in as an input? You are looking at 776 variables, 662 equations, and exactly 114 ${g("degrees of freedom")} to specify.</p>
      <p>Press Run Step and watch stream 43 in the refining section. We pinned feed, temperature, pressure, splits, and reflux, so purity settled at 0.998511 mol/mol.</p>
-     <p>That is the ${g("equation-oriented")} bargain: you choose the 103 specifications, and the equations decide everything else at once. Change the specification set, and you change the question.</p>`,
-    `<p>Can you demand purer product and let the plant tell you what it costs? Yes, if you swap one ${g("pin")} for another and keep the count at 103.</p>
+     <p>That is the ${g("equation-oriented")} bargain: you choose the 114 specifications, and the equations decide everything else at once. Change the specification set, and you change the question.</p>`,
+    `<p>Can you demand purer product and let the plant tell you what it costs? Yes, if you swap one ${g("pin")} for another and keep the count at 114.</p>
      <p>Run Step pins purity at 0.9986 mol/mol and releases T-402 reflux. Watch T-402 take the strain, just as reflux reaches 1.830 at 0.9995 mol/mol.</p>
      <p>We call that a ${g("pin-and-swap")}. Swap back, and purity returns with a round-trip error near 8.9e-16 mol/mol, so comparisons stay honest.</p>`,
     `<p>Why will the solver refuse some swaps before it even starts iterating? Because structure, not effort, decides whether a released variable can influence your target.</p>

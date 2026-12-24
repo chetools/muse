@@ -586,6 +586,20 @@
     portal.style.left = left + "px";
     portal.style.top = top + "px";
   }
+  var hoverTimer = null;
+  function revalidateHover() {
+    // A fast pointer traverse fires mouseover for every trigger it
+    // crosses, and a re-render can replace the anchor node mid-hover;
+    // either race can leave a popover whose entry is not the trigger
+    // now under the pointer (seen at 1440x900 on the Scenario 1
+    // "purity wall" trigger). Once the pointer rests, re-show the
+    // trigger actually hovered so popover and trigger always match.
+    var el = document.querySelector(
+      "[data-gloss-term]:hover, [data-glossary]:hover");
+    if (el && el !== anchor && !(portal && portal.contains(el))) {
+      show(el, false);
+    }
+  }
   function show(el, pinned) {
     var entry = findEntry(el.getAttribute("data-gloss-term") ||
                           el.getAttribute("data-glossary"));
@@ -610,6 +624,8 @@
     portal.setAttribute("aria-label", "Definition: " + entry.term);
     portal.hidden = false;
     portal.scrollTop = 0;
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(revalidateHover, 500);
     el.setAttribute("aria-expanded", "true");
     el.setAttribute("aria-describedby", portal.id);
     position();

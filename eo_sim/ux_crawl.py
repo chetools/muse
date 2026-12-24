@@ -58,6 +58,76 @@ VIEWPORTS = [(2560, 1440), (1440, 900), (1024, 768),
 DEFAULT_VIEWPORT = (1440, 900)
 EXPECTED = {"streams": 46, "tutorial_steps": 22, "glossary_terms": 42}
 MAX_PNG = 25
+
+# Overnight invariants (added: 2026-12-24). tier: blocking|advisory.
+NEW_INVARIANTS = [
+    {"id": "cross_surface_truth_drift", "tier": "blocking",
+     "added": "2026-12-24"},
+    {"id": "state_signal_contradiction", "tier": "blocking",
+     "added": "2026-12-24"},
+    {"id": "copy_budget_scope_gap", "tier": "advisory",
+     "added": "2026-12-24"},
+]
+
+SURFACES_JS = r"""async () => {
+  const st = window.__EO_STATE__ || {};
+  const txt = e => e ? (e.textContent || '').replace(/\s+/g, ' ') : '';
+  const all = s => [...document.querySelectorAll(s)].map(txt).join('\n');
+  document.querySelectorAll('#onboarding details')
+    .forEach(d => { d.open = true; });
+  let pop = '', gloss = '';
+  try { pop = await (await fetch('glossary_popovers.js')).text(); }
+  catch (e) {}
+  try { gloss = await (await fetch('js/glossary_data.js')).text(); }
+  catch (e) {}
+  const factsEl = document.querySelector('#parity-backdrop .fact-grid');
+  return {
+    live: {vars: st.n_vars, eqs: st.n_eqs,
+           pins: (st.pins || []).length, dof: st.dof,
+           converged: !!st.converged},
+    surfaces: {
+      facts_panel: txt(factsEl),
+      start_here_and_go_deeper: txt(document.querySelector('#onboarding')),
+      tutorial_cards_layer1: all('.tutorial-card'),
+      tutorial_bodies_go_deeper: all('.tutorial-step-body'),
+      glossary_index: all('#tutorial-glossary-index'),
+      glossary_popovers_js: pop,
+      glossary_data_js: gloss,
+    }};
+}"""
+
+STATE_PROBE_JS = r"""() => {
+  const msg = document.querySelector('#message');
+  const alerts = [...document.querySelectorAll('[role="alert"]')]
+    .filter(e => (e.textContent || '').trim() &&
+      e.getBoundingClientRect().width > 0);
+  return {
+    converged: document.body.dataset.eoConverged,
+    dof: document.body.dataset.eoDof,
+    msgText: msg ? (msg.textContent || '').trim() : '',
+    msgClass: msg ? msg.className : '',
+    msgRole: msg ? msg.getAttribute('role') : null,
+    alertTexts: alerts.map(e => (e.textContent || '').trim().slice(0, 160)),
+  };
+}"""
+
+COPY_JS = r"""() => {
+  const ob = document.querySelector('#onboarding');
+  if (!ob) return {found: false};
+  const det = ob.querySelector('details.start-layer2');
+  if (det) det.open = true;
+  const clone = ob.cloneNode(true);
+  const d2 = clone.querySelector('details.start-layer2');
+  if (d2) d2.remove();
+  const words = s => (s || '').trim().split(/\s+/).filter(Boolean).length;
+  const paras = [...ob.querySelectorAll('details.start-layer2 p')]
+    .map(p => { const c = p.cloneNode(true);
+      c.querySelectorAll('.math, table, code, script, style')
+        .forEach(x => x.remove());
+      return {words: words(c.textContent),
+              text: (c.textContent || '').trim().slice(0, 90)}; });
+  return {found: true, startWords: words(clone.textContent), paras};
+}"""
 # Spotlight targets named in eo_sim/web/js/tutorial.js ACTIONS.
 SPOTLIGHT_CANDIDATES = [
     '[data-owner="s43"] .badge-box', '[data-owner="t402"]',
@@ -1183,6 +1253,7 @@ class Crawler:
         self.invariant_checks = 0
         self.notes = []
         self.invariant_pngs = 0
+        self.new_invariant_results = []
 
     # -- reporting -------------------------------------------------
     def progress(self, phase, force=False):
@@ -1737,6 +1808,176 @@ class Crawler:
         self.invariants("oracle-glossary-popover-closed",
                         closed=["#glossary-tooltip",
                                 ".glossary-popover"])
+
+
+    # -- overnight invariants (added: 2026-12-24) -------------------
+    def _record_invariant(self, check_id, tier, checked_nodes, problems):
+        """Record one invariant result; 0 checked nodes is a
+        VACUOUS_PASS failure, never a pass."""
+        if checked_nodes < 1:
+            problems = problems + [
+                "VACUOUS_PASS: checked_nodes=0 for %s" % check_id]
+            self.add("major", "VACUOUS_PASS", check_id,
+                     "checked_nodes=0; invariant verified nothing",
+                     evidence=False)
+        for prob in problems:
+            self.add("major" if tier == "blocking" else "minor",
+                     check_id, check_id, prob, evidence=False)
+        self.new_invariant_results.append({
+            "id": check_id, "tier": tier, "added": "2026-12-24",
+            "checked_nodes": checked_nodes,
+            "problems": problems,
+            "status": "FAIL" if problems else "PASS"})
+        self.coverage["invariant_" + check_id] = checked_nodes
+        self.progress("invariant:" + check_id, force=True)
+
+    def _check_cross_surface(self):
+        data = self.page.evaluate(SURFACES_JS)
+        live = data["live"]
+        problems = []
+        checked = 0
+        stale = re.compile(r"\b765\b|\b103\b(?!\.\d)(?!\s*kmol/h)")
+        for name, text in data["surfaces"].items():
+            if not text:
+                continue
+            checked += 1
+            for m in stale.finditer(text):
+                lo = max(0, m.start() - 60)
+                problems.append(
+                    "%s: actual %r vs expected %s variables / %s "
+                    "equations / %s pins (live solver)" % (
+                        name, text[lo:m.end() + 60].strip(),
+                        live["vars"], live["eqs"], live["pins"]))
+        facts = data["surfaces"].get("facts_panel", "")
+        if str(live["vars"]) not in facts or str(live["pins"]) not in facts:
+            problems.append(
+                "facts_panel: actual %r vs expected live %s/%s"
+                % (facts[:120], live["vars"], live["pins"]))
+        self._record_invariant("cross_surface_truth_drift", "blocking",
+                               checked, problems[:12])
+
+    def _check_state_signal(self):
+        problems = []
+        checked = 0
+        # Deterministic fixture regardless of the phase/shard state
+        # that precedes this check: close the coach, restore the
+        # flowsheet, reset, then select s01 through the app hook.
+        try:
+            self.close_coach()
+        except Exception:
+            pass
+        self.click("#mode-flowsheet")
+        self.page.wait_for_timeout(300)
+        try:
+            self.click("#reset-btn")
+            self.wait_fn(
+                "() => document.body.dataset.eoConverged === '1'",
+                timeout=20000)
+        except Exception:
+            pass
+        self.page.evaluate("() => window.__eo && window.__eo.select('s01')")
+        self.page.wait_for_timeout(500)
+        fid = self.page.evaluate(
+            "() => { const i = [...document.querySelectorAll("
+            "'#inspector input[data-edit]')].find(e => "
+            "e.dataset.edit.endsWith('.F')); "
+            "return i ? i.dataset.edit : null; }")
+        if not fid:
+            self._record_invariant("state_signal_contradiction",
+                                   "blocking", 0,
+                                   ["no pinned F input found in inspector"])
+            return
+        for raw in ["99999", "0", "-5", "", "abc"]:
+            try:
+                loc = self.page.locator('input[data-edit="%s"]' % fid)
+                loc.fill(raw, timeout=5000)
+                loc.press("Tab")
+                self.page.wait_for_timeout(900)
+                # A capped/non-converged solve may take longer; poll
+                # briefly for the message to settle.
+                for _ in range(10):
+                    info = self.page.evaluate(STATE_PROBE_JS)
+                    if info["msgText"] or info["converged"] == "0":
+                        break
+                    self.page.wait_for_timeout(700)
+                checked += 1
+                successy = ("ok" in info["msgClass"]
+                            or "success" in info["msgClass"]
+                            or "re-solved" in info["msgText"])
+                if info["converged"] == "0" and successy:
+                    problems.append(
+                        "F=%r: actual converged=false paired with "
+                        "success signal %r (class %r) vs expected "
+                        "role=alert warning" % (
+                            raw, info["msgText"][:120], info["msgClass"]))
+                failed = (info["converged"] == "0"
+                          or "error" in info["msgClass"]
+                          or "Invalid" in info["msgText"]
+                          or "did not converge" in info["msgText"]
+                          or "Restored" in info["msgText"]
+                          or "stopped" in info["msgText"].lower())
+                if failed and not info["alertTexts"]:
+                    problems.append(
+                        "F=%r: actual no visible role=alert after "
+                        "failure/rollback (msg %r class %r role %r) vs "
+                        "expected role=alert warning" % (
+                            raw, info["msgText"][:120], info["msgClass"],
+                            info["msgRole"]))
+            except Exception as exc:
+                problems.append("F=%r: %s: %s" % (
+                    raw, type(exc).__name__, str(exc)[:120]))
+            try:
+                self.click("#reset-btn")
+                self.wait_fn(
+                    "() => document.body.dataset.eoConverged === '1'",
+                    timeout=20000)
+                self.page.evaluate(
+                    "() => window.__eo && window.__eo.select('s01')")
+                self.page.wait_for_timeout(400)
+            except Exception:
+                pass
+        self._record_invariant("state_signal_contradiction", "blocking",
+                               checked, problems)
+
+    def _check_copy_budget(self):
+        data = self.page.evaluate(COPY_JS)
+        problems = []
+        checked = 0
+        if data.get("found"):
+            checked += 1
+            if data["startWords"] > 120:
+                problems.append(
+                    "Start Here: actual %d visible words vs expected "
+                    "<= 120" % data["startWords"])
+            for para in data["paras"]:
+                checked += 1
+                if para["words"] > 55:
+                    problems.append(
+                        "Go Deeper paragraph: actual %d words vs "
+                        "expected <= 55 (%r)" % (para["words"],
+                                                  para["text"]))
+        self._record_invariant("copy_budget_scope_gap", "advisory",
+                               checked, problems)
+
+    def phase_new_invariants(self, only=None):
+        fns = {"cross_surface_truth_drift": self._check_cross_surface,
+               "state_signal_contradiction": self._check_state_signal,
+               "copy_budget_scope_gap": self._check_copy_budget}
+        for spec in NEW_INVARIANTS:
+            if only and spec["id"] not in only:
+                continue
+            if self.time_left() < 20:
+                self.notes.append(
+                    "invariant %s skipped: soft deadline near" % spec["id"])
+                continue
+            try:
+                fns[spec["id"]]()
+            except Exception as exc:
+                self.add("major", "crawler", "invariant:" + spec["id"],
+                         "%s: %s" % (type(exc).__name__, str(exc)[:200]),
+                         evidence=False)
+                self._record_invariant(spec["id"], spec["tier"], 0, [])
+            self.covered("new_invariants")
 
     def phase_oracle(self):
         """P18/P14 oracle checks, round-robin by index across
@@ -2409,6 +2650,12 @@ class Crawler:
             if self.args.only_oracle:
                 self.total_items = 6
             self.progress("inventory", force=True)
+            if self.args.only_checks:
+                self.total_items = len(self.args.only_checks)
+                self.phase_new_invariants(set(self.args.only_checks))
+                self.page_open = False
+                browser.close()
+                return self._finish(inv, console_errors)
             if self.args.only_oracle:
                 self.phase_oracle()
                 self.page_open = False
@@ -2425,6 +2672,7 @@ class Crawler:
             self.phase_pin_unpin()
             self.phase_glossary(inv["glossary"])
             self.phase_tutorial(inv["modules"], inv["tutorialSteps"])
+            self.phase_new_invariants()
             self.phase_oracle()
             self.page_open = False
             browser.close()
@@ -2449,6 +2697,7 @@ class Crawler:
             "inventory": {k: len(v) for k, v in inv.items()},
             "coverage": self.coverage,
             "notes": self.notes,
+            "new_invariants": self.new_invariant_results,
             "png_count": self.png_count,
             "png_failures": self.png_failures,
             "png_last_error": self.png_last_error,
@@ -2490,6 +2739,12 @@ def main(argv=None):
     ap.add_argument("--out-dir", type=Path,
                     default=Path("eo_sim/ux_crawl_latest"),
                     help="rolling report directory")
+    ap.add_argument("--only-checks", type=lambda s: [
+                        x.strip() for x in s.split(",") if x.strip()],
+                    default=None,
+                    help="run only the named overnight invariants "
+                         "(comma-separated ids); navigation fixtures "
+                         "and inventory still run in full")
     ap.add_argument("--only-oracle", action="store_true",
                     help="run only the P18/P14 oracle checks "
                          "(cross-pane overlay, button contrast, "

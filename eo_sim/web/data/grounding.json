@@ -46,7 +46,7 @@
   "symbols": [
    {
     "symbol": "N_DOF",
-    "meaning": "Degrees of freedom, N_DOF = N_var - N_eq (765 - 662 = 103)",
+    "meaning": "Degrees of freedom, N_DOF = N_var - N_eq (776 - 662 = 114)",
     "unit": "dimensionless"
    },
    {
@@ -112,9 +112,9 @@
   ]
  },
  "base": {
-  "n_vars": 765,
+  "n_vars": 776,
   "n_eqs": 662,
-  "n_pins": 103,
+  "n_pins": 114,
   "dof": 0,
   "blt_blocks": 203,
   "largest_block": 250,

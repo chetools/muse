@@ -104,7 +104,7 @@ export const GLOSSARY = {
  },
  "adjoint elasticity": {
   "definition": "Span-normalized sensitivity of a target to a candidate input from one transposed solve",
-  "location": "Ranked across all 103 pinned inputs per target",
+  "location": "Ranked across all 114 pinned inputs per target",
   "modules": [
    "module1",
    "module2",
@@ -132,7 +132,7 @@ export const GLOSSARY = {
  },
  "degrees of freedom": {
   "definition": "Independent values requiring specification before the remaining values follow from the equations",
-  "location": "Whole plant: 765 variables minus 662 equations gives 103",
+  "location": "Whole plant: 776 variables minus 662 equations gives 114",
   "modules": [
    "module1"
   ],
@@ -236,7 +236,7 @@ export const GLOSSARY = {
  },
  "pin": {
   "definition": "A variable fixed at a chosen value, counting against the specification budget",
-  "location": "103 pinned inputs at the base case",
+  "location": "114 pinned inputs at the base case",
   "modules": [
    "module1"
   ],
