@@ -1,6 +1,6 @@
 {
  "overall": true,
- "wave": "p9-iso-symbols",
+ "wave": "p9b-pfd-collision-oracle",
  "checks": {
   "streams_46": true,
   "endpoints_92": true,
@@ -55,12 +55,11 @@
   "e403a_paired_subtitle": true,
   "s13_battery_limit_arrow": true,
   "p125_leader_to_product_pipe": true,
-  "live_perturbation_moves_state": true,
-  "purity_0.995": true,
-  "purity_0.9995": true,
-  "purity_restored": true
+  "pairwise_bbox_margin_4px_zero": true,
+  "leader_through_unit_zero": true,
+  "live_perturbation_moves_state": true
  },
- "checks_per_viewport": 53,
+ "checks_per_viewport": 55,
  "viewports": 5,
  "cargo_test_release": true,
  "node_check": true,
@@ -75,7 +74,7 @@
   "band_polish": "SP-401 pin inside Band B; V-403 vent and to-fuel label inside Band C; leaders on 30, 37, 38, 40; E-403A paired subtitle; 13 condensate battery-limit arrow; P = 1.25 bar dashed leader to product pipe",
   "containment": "universal 4-side 8 px band containment over 182 rendered boxes and stream subpaths"
  },
- "oracle_sha256": "82e1ca0514a2929a670b907f4b21aa3daf9902e3a55d19ea12bf66ec3221db37",
+ "oracle_sha256": "8caf108e97446ea89a83f87bf64ebb8c77aaa23a72e619384dc84f80065a4324",
  "detail": {
   "orphans": [],
   "max_arrow_tip_gap": 0.0,
@@ -126,7 +125,7 @@
    "P:s35": 275,
    "P:s43": 15,
    "Q:t401-reboiler": 23,
-   "Q:t402-reboiler": 23,
+   "Q:t402-reboiler": 43,
    "Q:t402-condenser": 210,
    "Q:e403b": 21,
    "Q:e405": 112,
@@ -175,7 +174,7 @@
     "#0f766e"
    ]
   },
-  "wa3_s36_fuel_horizontal_gap_px": 23.464599609375,
+  "wa3_s36_fuel_horizontal_gap_px": 38.46455383300781,
   "wall_contact_max_gap_px": 0.126708984375,
   "wall_contact_checked": 83,
   "wall_contact_exempt_boundary": [
@@ -225,6 +224,31 @@
   "band_containment_uncontained": [],
   "band_containment_boxes": 182,
   "sp401_pin_top_px": 466,
+  "collision_audit": {
+   "margin_px": 4.0,
+   "coordinate_space": "SVG user-space px",
+   "svg_scale_screen_px_per_user_px": 0.379299411525974,
+   "element_counts": {
+    "callout": 11,
+    "continuation-flag": 4,
+    "legend-box": 1,
+    "pin-badge": 4,
+    "section-label": 3,
+    "stream-badge": 45,
+    "terminal-label": 4,
+    "unit-body": 31,
+    "unit-label-pill": 31
+   },
+   "pairs_examined": 8911,
+   "collision_count": 0,
+   "min_gap_px": 4,
+   "collisions": [],
+   "leaders_examined": 19,
+   "leader_unit_pairs_examined": 4,
+   "dashed_non_leader_count": 0,
+   "leader_crossing_count": 0,
+   "leader_crossings": []
+  },
   "perturbation": {
    "s26_F_before": 2713.91914319477,
    "s26_F_after": 2720.967831302521,
@@ -241,8 +265,148 @@
   "after/p402.png",
   "after/vlv401.png",
   "after/e405.png",
-  "after/e407.png"
+  "after/e407.png",
+  "band_a_strip.png",
+  "band_b_strip.png",
+  "band_c_strip.png"
  ],
  "proof_folder_temporary": true,
- "remove_before_production": true
+ "remove_before_production": true,
+ "collision_audit": {
+  "1440x900": {
+   "margin_px": 4.0,
+   "coordinate_space": "SVG user-space px",
+   "svg_scale_screen_px_per_user_px": 0.379299411525974,
+   "element_counts": {
+    "callout": 11,
+    "continuation-flag": 4,
+    "legend-box": 1,
+    "pin-badge": 4,
+    "section-label": 3,
+    "stream-badge": 45,
+    "terminal-label": 4,
+    "unit-body": 31,
+    "unit-label-pill": 31
+   },
+   "pairs_examined": 8911,
+   "collision_count": 0,
+   "min_gap_px": 4,
+   "leaders_examined": 19,
+   "leader_unit_pairs_examined": 4,
+   "dashed_non_leader_count": 0,
+   "leader_crossing_count": 0
+  },
+  "1280x720": {
+   "margin_px": 4.0,
+   "coordinate_space": "SVG user-space px",
+   "svg_scale_screen_px_per_user_px": 0.33384486607142855,
+   "element_counts": {
+    "callout": 11,
+    "continuation-flag": 4,
+    "legend-box": 1,
+    "pin-badge": 4,
+    "section-label": 3,
+    "stream-badge": 45,
+    "terminal-label": 4,
+    "unit-body": 31,
+    "unit-label-pill": 31
+   },
+   "pairs_examined": 8911,
+   "collision_count": 0,
+   "min_gap_px": 4,
+   "leaders_examined": 19,
+   "leader_unit_pairs_examined": 4,
+   "dashed_non_leader_count": 0,
+   "leader_crossing_count": 0
+  },
+  "1024x768": {
+   "margin_px": 4.0,
+   "coordinate_space": "SVG user-space px",
+   "svg_scale_screen_px_per_user_px": 0.2611226663961039,
+   "element_counts": {
+    "callout": 11,
+    "continuation-flag": 4,
+    "legend-box": 1,
+    "pin-badge": 4,
+    "section-label": 3,
+    "stream-badge": 45,
+    "terminal-label": 4,
+    "unit-body": 31,
+    "unit-label-pill": 31
+   },
+   "pairs_examined": 8911,
+   "collision_count": 0,
+   "min_gap_px": 4,
+   "leaders_examined": 19,
+   "leader_unit_pairs_examined": 4,
+   "dashed_non_leader_count": 0,
+   "leader_crossing_count": 0
+  },
+  "768x1024": {
+   "margin_px": 4.0,
+   "coordinate_space": "SVG user-space px",
+   "svg_scale_screen_px_per_user_px": 0.2922077922077922,
+   "element_counts": {
+    "callout": 11,
+    "continuation-flag": 4,
+    "legend-box": 1,
+    "pin-badge": 4,
+    "section-label": 3,
+    "stream-badge": 45,
+    "terminal-label": 4,
+    "unit-body": 31,
+    "unit-label-pill": 31
+   },
+   "pairs_examined": 8911,
+   "collision_count": 0,
+   "min_gap_px": 4,
+   "leaders_examined": 19,
+   "leader_unit_pairs_examined": 4,
+   "dashed_non_leader_count": 0,
+   "leader_crossing_count": 0
+  },
+  "390x844": {
+   "margin_px": 4.0,
+   "coordinate_space": "SVG user-space px",
+   "svg_scale_screen_px_per_user_px": 0.1387987012987013,
+   "element_counts": {
+    "callout": 11,
+    "continuation-flag": 4,
+    "legend-box": 1,
+    "pin-badge": 4,
+    "section-label": 3,
+    "stream-badge": 45,
+    "terminal-label": 4,
+    "unit-body": 31,
+    "unit-label-pill": 31
+   },
+   "pairs_examined": 8911,
+   "collision_count": 0,
+   "min_gap_px": 4,
+   "leaders_examined": 19,
+   "leader_unit_pairs_examined": 4,
+   "dashed_non_leader_count": 0,
+   "leader_crossing_count": 0
+  }
+ },
+ "strips": [
+  {
+   "file": "band_a_strip.png",
+   "width": 2464,
+   "height": 424,
+   "viewBox": "8 18 2464 424"
+  },
+  {
+   "file": "band_b_strip.png",
+   "width": 2464,
+   "height": 469,
+   "viewBox": "8 443 2464 469"
+  },
+  {
+   "file": "band_c_strip.png",
+   "width": 2464,
+   "height": 644,
+   "viewBox": "8 913 2464 644"
+  }
+ ]
 }

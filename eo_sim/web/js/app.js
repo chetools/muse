@@ -56,7 +56,7 @@ const STREAM_GEO = {
   s02: { d: "M393,250 L663,250", b: [455, 150], k: "CH4", short: "Compressed NG" },
   s03: { d: "M707,250 L880,250", b: [720, 140], k: "CH4", short: "Preheated NG" },
   s04: { d: "M880,55 L880,250", b: [735, 60], k: "H2O", short: "Reformer steam" },
-  s05: { d: "M880,250 L934,250", b: [780, 290], k: "CH4", short: "Mixed feed" },
+  s05: { d: "M880,250 L934,250", b: [768, 290], k: "CH4", short: "Mixed feed" },
   s06: { d: "M1066,250 L1249,250", b: [1090, 290], k: "H2", short: "Reformer effluent" },
   s07: { d: "M1215,103 L1215,156", b: [1045, 42], k: "O2", short: "Oxygen feed" },
   s08: { d: "M1215,192 L1215,250", b: [1272, 128], k: "O2", short: "Compressed O₂" },
@@ -64,12 +64,12 @@ const STREAM_GEO = {
   s10: { d: "M1647,250 L1818,250", b: [1695, 140], k: "H2", short: "WHB syngas", hideBadge: true },
   s11: { d: "M1818,250 L1890,250", b: [1705, 290], k: "H2", short: "Wet syngas" },
   s12: { d: "M1980,250 L2222,250", b: [2025, 140], k: "H2", short: "Separated syngas" },
-  s13: { d: "M1935,290 L1935,410", b: [1865, 340], k: "H2O", short: "Condensate" },
+  s13: { d: "M1935,290 L1935,410", b: [1865, 328], k: "H2O", short: "Condensate" },
   s14: { d: "M2240,80 L2240,232", b: [2255, 70], k: "CO2", short: "CO₂ make-up" },
   s15: { d: "M2258,250 L2360,250 M124,690 L227,690", b: [2248, 340], k: "H2", short: "Fresh syngas",
          flags: [{ label: "To B: 15", x: 2360, y: 236, color: "#6d28d9" },
                  { label: "From A: 15", x: 36, y: 676, color: "#6d28d9" }] },
-  s16: { d: "M263,690 L483,690", b: [320, 760], k: "H2", short: "Compr. fresh" },
+  s16: { d: "M263,690 L483,690", b: [320, 772], k: "H2", short: "Compr. fresh" },
   s17: { d: "M527,690 L742,690", b: [545, 555], k: "H2", short: "Cooled make-up" },
   s18: { d: "M778,690 L1028,690", b: [835, 760], k: "H2", short: "Mixed loop gas" },
   s19: { d: "M1072,690 L1284,690", b: [1125, 555], k: "H2", short: "Converter feed" },
@@ -85,21 +85,21 @@ const STREAM_GEO = {
   s27: { d: "M2165,505 L778,505", b: [1350, 520], k: "H2", short: "Recycle gas" },
   s28: { d: "M760,523 L760,672", b: [840, 550], leader: [840, 590, 762, 590], k: "H2", short: "Compr. recycle" },
   s29: { d: "M645,1065 L645,990 L818,990", b: [545, 940], k: "CH3OH", short: "T-401 overhead" },
-  s30: { d: "M862,990 L1012,990", b: [885, 1045], leader: [954, 1045, 954, 990], k: "CH3OH", short: "Condensed OH" },
+  s30: { d: "M862,990 L1012,990", b: [885, 1053], leader: [920, 1053, 920, 990], k: "CH3OH", short: "Condensed OH" },
   s31: { d: "M1060,1012 L1060,1106", b: [1105, 1045], k: "CH3OH", short: "T-401 reflux" },
   s32: { d: "M1060,968 L1060,940 L1210,940", b: [1125, 960], leader: [1194, 960, 1194, 940], k: "CH4", short: "Light ends" },
   s33: { d: "M645,1355 L645,1387", b: [405, 1385], k: "CH3OH", short: "T-401 bottoms" },
   s34: { d: "M726,1423 L780,1423 L780,1320 L707,1320", b: [800, 1240], k: "CH3OH", short: "T-401 boilup" },
   s35: { d: "M780,1423 L1180,1423 L1180,1170 L1353,1170", b: [960, 1335], k: "CH3OH", short: "Topping bottoms" },
   s36: { d: "M1415,1065 L1415,990 L1588,990", b: [1385, 935], k: "CH3OH", short: "T-402 overhead" },
-  s37: { d: "M1632,990 L1782,990", b: [1655, 1045], leader: [1724, 1045, 1724, 990], k: "CH3OH", short: "Condensed dist." },
-  s38: { d: "M1830,1012 L1830,1106", b: [1905, 1145], leader: [1905, 1145, 1830, 1100], k: "CH3OH", short: "T-402 reflux" },
+  s37: { d: "M1632,990 L1782,990", b: [1655, 1053], leader: [1690, 1053, 1690, 990], k: "CH3OH", short: "Condensed dist." },
+  s38: { d: "M1830,1012 L1830,1106", b: [1885, 1157], leaderPts: [[1885, 1191], [1872, 1191], [1872, 1100], [1830, 1100]], k: "CH3OH", short: "T-402 reflux" },
   s39: { d: "M1878,990 L2033,990", b: [1905, 1075], k: "CH3OH", short: "Refined (warm)" },
-  s40: { d: "M1415,1355 L1415,1387", b: [1145, 1440], leader: [1283, 1440, 1415, 1371], k: "CH3OH", short: "T-402 bottoms" },
+  s40: { d: "M1415,1355 L1415,1387", b: [1145, 1440], leaderPts: [[1283, 1440], [1300, 1440], [1300, 1378], [1415, 1378]], k: "CH3OH", short: "T-402 bottoms" },
   s41: { d: "M1496,1423 L1550,1423 L1550,1320 L1477,1320", b: [1565, 1315], k: "CH3OH", short: "T-402 boilup" },
-  s42: { d: "M1496,1423 L1496,1440 L1639,1440", b: [1470, 1465], k: "H2O", short: "Aqueous bottoms" },
+  s42: { d: "M1496,1423 L1496,1440 L1639,1440", b: [1470, 1467], k: "H2O", short: "Aqueous bottoms" },
   s43: { d: "M2077,990 L2400,990", b: [2145, 1035], k: "CH3OH", short: "Refined methanol" },
-  s44: { d: "M1671,1440 L1970,1440", b: [1700, 1465], k: "H2O", short: "Aqueous (pumped)" },
+  s44: { d: "M1671,1440 L1970,1440", b: [1720, 1465], k: "H2O", short: "Aqueous (pumped)" },
   s45: { d: "M1044,1122 L707,1122", b: [790, 1145], k: "CH3OH", short: "Pumped reflux" },
   s46: { d: "M1814,1122 L1477,1122", b: [1560, 1190], k: "CH3OH", short: "Pumped reflux" }
 };
@@ -137,9 +137,9 @@ const ENDPOINT_TARGETS = {
    title comes from the kernel unit label; these lines only fit the box. */
 const UNIT_GEO = {
   "ng-compressor":       { x: 300, y: 216, w: 150, h: 110, cx: 375, cy: 250, flow: "east", lines: ["NG compressor"], sub: "natural gas" },
-  "feed-preheater":      { x: 610, y: 216, w: 150, h: 110, cx: 685, cy: 250, lines: ["Feed preheater"], sub: "NG preheat" },
+  "feed-preheater":      { x: 610, y: 216, w: 150, h: 110, cx: 685, cy: 250, pin: [614, 226], lines: ["Feed preheater"], sub: "NG preheat" },
   "reformer":            { x: 920, y: 216, w: 160, h: 110, cx: 1000, cy: 250, bodyW: 132, bodyH: 56, lines: ["Primary reformer"], sub: "steam reforming" },
-  "atr":                 { x: 1240, y: 216, w: 150, h: 110, cx: 1315, cy: 250, bodyW: 132, bodyH: 56, lines: ["ATR"], sub: "autothermal reformer" },
+  "atr":                 { x: 1240, y: 216, w: 150, h: 110, cx: 1315, cy: 250, bodyW: 132, bodyH: 56, pin: [1228, 226], lines: ["ATR"], sub: "autothermal reformer" },
   "whb-cooler":          { x: 1550, y: 216, w: 150, h: 110, cx: 1625, cy: 250, lines: ["WHB / cooler"], sub: "waste-heat boiler" },
   "syngas-separator":    { x: 1860, y: 190, w: 150, h: 140, cx: 1935, cy: 250, top: 210, bottom: 290, rx: 45,
                            plate: { x: 1990, y: 288, w: 140, h: 28 }, lines: ["Syngas separator"], sub: "gas / condensate" },
@@ -150,13 +150,14 @@ const UNIT_GEO = {
                            plate: { x: 1270, y: 755, w: 160, h: 28 }, lines: ["Converter"], sub: "ξ₁, ξ₂ (kmol/h)" },
   "effluent-cooler":     { x: 1580, y: 656, w: 140, h: 110, cx: 1650, cy: 690, lines: ["effluent cooler"], sub: "heat recovery" },
   "flash":               { x: 2090, y: 615, w: 150, h: 150, cx: 2165, cy: 690, top: 625, bottom: 755, rx: 45,
-                           plate: { x: 1970, y: 720, w: 130, h: 28 }, lines: ["Flash separator"], sub: "sᵢ (dimensionless)" },
+                           plate: { x: 1982, y: 720, w: 130, h: 28 }, pin: [2100, 590], lines: ["Flash separator"], sub: "sᵢ (dimensionless)" },
   "purge-splitter":      { x: 2095, y: 471, w: 140, h: 110, cx: 2165, cy: 505,
                            plate: { x: 1935, y: 620, w: 140, h: 40 }, pin: [2055, 479],
                            lines: ["Purge splitter"], sub: "φ (dimensionless)" },
-  "recycle-compressor":  { x: 685, y: 471, w: 150, h: 110, cx: 760, cy: 505, flow: "west", lines: ["Recycle comp."], sub: "recycle gas" },
+  "recycle-compressor":  { x: 685, y: 471, w: 150, h: 110, cx: 760, cy: 505, flow: "west",
+                           plate: { x: 790, y: 465, w: 150, h: 28 }, lines: ["Recycle comp."], sub: "recycle gas" },
   "letdown":             { x: 2095, y: 793, w: 190, h: 88, cx: 2230, cy: 809,
-                           plate: { x: 2095, y: 839, w: 190, h: 28 }, lines: ["Crude let-down"], sub: "pressure let-down" },
+                           plate: { x: 2095, y: 839, w: 190, h: 28 }, pin: [2115, 803], lines: ["Crude let-down"], sub: "pressure let-down" },
   "t401":                { x: 560, y: 1050, w: 170, h: 320, cx: 645, cy: 1210, top: 1065, bottom: 1355, rx: 62,
                            plate: { x: 430, y: 1280, w: 140, h: 28 }, lines: ["T-401"], sub: "topping column", column: true },
   "t402":                { x: 1330, y: 1050, w: 170, h: 320, cx: 1415, cy: 1210, top: 1065, bottom: 1355, rx: 62,
@@ -169,7 +170,7 @@ const UNIT_GEO = {
    exchangers of the effluent cooler / syngas compressor trains). */
 const GLYPHS = [
   { owner: "atr", tag: "C-402", x: 1160, y: 132, w: 110, h: 78, cx: 1215, cy: 174, flow: "south",
-    plate: { x: 1090, y: 196, w: 110, h: 28 }, label: "C-402 compressor" },
+    plate: { x: 1090, y: 204, w: 110, h: 28 }, label: "C-402 compressor" },
   { owner: "syngas-compressor", tag: "E-405", x: 470, y: 651, w: 70, h: 78, cx: 505, cy: 690,
     plate: { x: 445, y: 716, w: 120, h: 28 }, label: "E-405 cooler" },
   { owner: "effluent-cooler", tag: "E-403A", x: 980, y: 638, w: 140, h: 104, cx: 1050, cy: 690,
@@ -183,7 +184,7 @@ const GLYPHS = [
   { owner: "t401", tag: "P-401", x: 1030, y: 1086, w: 70, h: 72, cx: 1060, cy: 1122, flow: "west",
     plate: { x: 1030, y: 1146, w: 70, h: 28 }, label: "P-401 pump" },
   { owner: "t401", tag: "E-409", x: 560, y: 1381, w: 170, h: 84, cx: 645, cy: 1423,
-    plate: { x: 550, y: 1435, w: 170, h: 28 }, label: "E-409 reboiler" },
+    plate: { x: 550, y: 1468, w: 132, h: 28 }, label: "E-409 reboiler" },
   { owner: "t402", tag: "E-410", x: 1540, y: 946, w: 140, h: 88, cx: 1610, cy: 990,
     plate: { x: 1540, y: 1016, w: 140, h: 28 }, label: "E-410 condenser" },
   { owner: "t402", tag: "V-404", x: 1770, y: 941, w: 120, h: 98, cx: 1830, cy: 990,
@@ -191,7 +192,7 @@ const GLYPHS = [
   { owner: "t402", tag: "P-402", x: 1800, y: 1086, w: 64, h: 72, cx: 1830, cy: 1122, flow: "west",
     plate: { x: 1800, y: 1146, w: 64, h: 28 }, label: "P-402 pump" },
   { owner: "t402", tag: "E-411", x: 1330, y: 1381, w: 170, h: 84, cx: 1415, cy: 1423,
-    plate: { x: 1320, y: 1435, w: 170, h: 28 }, label: "E-411 reboiler" },
+    plate: { x: 1320, y: 1468, w: 132, h: 28 }, label: "E-411 reboiler" },
   { owner: "t402", tag: "P-403", x: 1620, y: 1404, w: 70, h: 72, cx: 1655, cy: 1440, flow: "east",
     plate: { x: 1620, y: 1464, w: 70, h: 28 }, label: "P-403 pump" }
 ];
@@ -280,20 +281,23 @@ function calloutLines(id) {
   return [id];
 }
 const CALLOUTS = [
-  { id: "P:s25", at: [520, 1170], box: [480, 1098], align: "left" },
+  { id: "P:s25", at: [520, 1170], box: [465, 1098], align: "left" },
   { id: "P:s19", stream: "s19", t: 0.5, box: [1130, 630], align: "left" },
   { id: "P:s35", stream: "s35", t: 0.82, box: [1195, 1200], align: "left" },
   { id: "P:s43", stream: "s43", t: 0.55, box: [2200, 940], align: "left" },
-  { id: "Q:t401-reboiler", at: [645, 1463], box: [560, 1478],
-    align: "left" },
-  { id: "Q:t402-reboiler", at: [1415, 1463], box: [1330, 1478],
-    align: "left" },
+  { id: "Q:t401-reboiler", at: [728, 1445], box: [110, 1478],
+    align: "left", leaderPts: [[728, 1445], [755, 1445], [755, 1540],
+      [202, 1540], [202, 1522]] },
+  { id: "Q:t402-reboiler", at: [1334, 1423], box: [2050, 1458],
+    align: "left", leaderPts: [[1334, 1423], [1310, 1423], [1310, 1540],
+      [2142, 1540], [2142, 1502]] },
   { id: "Q:t402-condenser", at: [1610, 1044], box: [1540, 1135],
     align: "left" },
-  { id: "Q:e403b", at: [1650, 754], box: [1430, 835], align: "left" },
+  { id: "Q:e403b", at: [1672, 690], box: [1430, 835], align: "left",
+    leaderPts: [[1672, 690], [1800, 720], [1800, 857], [1774, 857]] },
   { id: "Q:e405", at: [505, 744], box: [470, 760], align: "left" },
-  { id: "Q:e407", at: [1905, 668], box: [1725, 635], align: "left" },
-  { id: "Q:e404", at: [2055, 1059], box: [2048, 1110], align: "left" },
+  { id: "Q:e407", at: [1883, 690], box: [1725, 635], align: "left" },
+  { id: "Q:e404", at: [2055, 1059], box: [2056, 1110], align: "left" },
 ];
 function parametricPoint(sid, t) {
   const pts = parsePathPoints(STREAM_GEO[sid].d).flat();
@@ -514,6 +518,20 @@ function pinMark(pinned, x, y) {
       '<path d="M7.5 1 L11 4.5 L8.6 5.4 L7.6 8.4 L6.4 7.2 L3.2 10.4 L1.6 8.8 ' +
       'L4.8 5.6 L3.6 4.4 L6.6 3.4 Z" fill="#1456c8"/></g>' : "";
 }
+/* Point where the straight leader from anchor to the callout box
+   center crosses the box edge, so the dashed leader stops at the
+   box instead of crossing it. */
+function clipLeaderToBox(anchor, bx, by, bw, bh) {
+  const cx = bx + bw / 2, cy = by + bh / 2;
+  const dx = cx - anchor[0], dy = cy - anchor[1];
+  let t = 1;
+  if (dx > 0) t = Math.min(t, (bx - anchor[0]) / dx);
+  else if (dx < 0) t = Math.min(t, (bx + bw - anchor[0]) / dx);
+  if (dy > 0) t = Math.min(t, (by - anchor[1]) / dy);
+  else if (dy < 0) t = Math.min(t, (by + bh - anchor[1]) / dy);
+  t = Math.max(0, Math.min(1, t));
+  return [anchor[0] + dx * t, anchor[1] + dy * t];
+}
 function renderPfd() {
   let svg = '<svg class="pfd" viewBox="' + view.x + " " + view.y + " " + view.w + " " +
     view.h + '" preserveAspectRatio="xMidYMid meet" role="group" ' +
@@ -553,7 +571,9 @@ function renderPfd() {
       (geo.arrow ? ' marker-end="url(#arrow)"' : "") + '/>' +
       '<path class="stream-hit" d="' + g.d + '"><title>' + esc(streamTitle(s)) +
       " stream</title></path>" +
-      (g.leader ? '<line class="badge-leader" x1="' + g.leader[0] + '" y1="' + g.leader[1] +
+      (g.leaderPts ? '<polyline class="badge-leader" points="' +
+        g.leaderPts.map(p => p[0] + "," + p[1]).join(" ") + '"/>' :
+       g.leader ? '<line class="badge-leader" x1="' + g.leader[0] + '" y1="' + g.leader[1] +
         '" x2="' + g.leader[2] + '" y2="' + g.leader[3] + '"/>' : '') +
       (g.hideBadge ? "" :
       '<rect class="badge-box" x="' + bx + '" y="' + by + '" width="' + bw +
@@ -671,7 +691,7 @@ function renderPfd() {
     'y="493">battery limit</text>' +
     '<text class="terminal-label" data-terminal="s13" x="1950" ' +
     'y="418">battery limit</text>' +
-    '<text class="terminal-label" data-terminal="s32" x="1255" ' +
+    '<text class="terminal-label" data-terminal="s32" x="1240" ' +
     'y="948">to fuel (battery limit)</text>' +
     '<text class="terminal-label" data-terminal="s44" x="1885" ' +
     'y="1428">battery limit</text>';
@@ -685,9 +705,13 @@ function renderPfd() {
     svg += '<g class="pfd-callout" data-callout="' + esc(callout.id) +
       '" data-anchor-x="' + anchorPt[0].toFixed(1) +
       '" data-anchor-y="' + anchorPt[1].toFixed(1) + '">' +
-      '<line class="callout-leader" x1="' + anchorPt[0] + '" y1="' +
-      anchorPt[1] + '" x2="' + (bx + estW / 2) + '" y2="' +
-      (by + boxH / 2) + '"/>' +
+      (callout.leaderPts
+        ? '<polyline class="callout-leader" points="' +
+          callout.leaderPts.map(p => p[0] + "," + p[1]).join(" ") + '"/>'
+        : (() => { const end = clipLeaderToBox(anchorPt, bx, by, estW, boxH);
+            return '<line class="callout-leader" x1="' + anchorPt[0] +
+              '" y1="' + anchorPt[1] + '" x2="' + end[0].toFixed(1) +
+              '" y2="' + end[1].toFixed(1) + '"/>'; })()) +
       '<rect class="callout-box" x="' + bx + '" y="' + by +
       '" width="' + estW + '" height="' + boxH + '" rx="7"/>' +
       lines.map((line, i) =>
@@ -705,6 +729,15 @@ function renderPfd() {
       const width = Math.max(
         ...texts.map(el => el.getComputedTextLength())) + 18;
       rect.setAttribute("width", width.toFixed(1));
+      const leader = group.querySelector("line.callout-leader");
+      if (leader) {
+        const end = clipLeaderToBox(
+          [+group.dataset.anchorX, +group.dataset.anchorY],
+          +rect.getAttribute("x"), +rect.getAttribute("y"),
+          width, +rect.getAttribute("height"));
+        leader.setAttribute("x2", end[0].toFixed(1));
+        leader.setAttribute("y2", end[1].toFixed(1));
+      }
     }
   });
 }
