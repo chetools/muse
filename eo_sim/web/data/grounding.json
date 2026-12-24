@@ -1,0 +1,8651 @@
+{
+ "meta": {
+  "basis": {
+   "q_reb_route": "Q_reb_T402 (MW) = V at T-402 stage 60 (kmol/h) * dh_bottoms (kJ/kmol) * 1.02 / 3.6e6; Q_cond_T402 (MW) = -V at T-402 stage 2 (kmol/h) * dh_top (kJ/kmol) / 3.6e6; dh = x_CH3OH * 35200 + (1 - x_CH3OH) * 40650 kJ/kmol, with x_CH3OH the methanol mole fraction in the bottoms stream s42 for dh_bottoms and in the distillate stream s43 for dh_top. The same route is used in every section.",
+   "steam_basis": "2200 kJ/kg, 14 $/t",
+   "cooling_water_basis": "Cooling water cost 0.0025 $/kWh of condenser duty removed: cost per hour = |Q_cond_T402| (MW) * 1000 * 0.0025 $/h.",
+   "product_prices_usd_t": {
+    "grade_aa": 380,
+    "off_spec": 220
+   },
+   "ceilings": {
+    "q_reb_t402_MW": 52,
+    "v_int_t402_kmol_h": 5300,
+    "basis": "Illustrative rating assumptions for the dashboard, set above the ultra-pure checkpoint; no equipment rating is defined in the solver model."
+   },
+   "price_regimes": {
+    "A": {
+     "label": "Regime A: low utility price, zero carbon price",
+     "natural_gas_usd_t": 195,
+     "utility_usd_GJ": 4,
+     "carbon_usd_tCO2": 0,
+     "oxygen_usd_t": 65,
+     "co2_makeup_usd_t": 30,
+     "product_usd_t": 380
+    },
+    "B": {
+     "label": "Regime B: high steam price, moderate carbon price",
+     "natural_gas_usd_t": 195,
+     "utility_usd_GJ": 18,
+     "carbon_usd_tCO2": 15,
+     "oxygen_usd_t": 65,
+     "co2_makeup_usd_t": 30,
+     "product_usd_t": 380
+    },
+    "C": {
+     "label": "Regime C: high gas price, high carbon price",
+     "natural_gas_usd_t": 350,
+     "utility_usd_GJ": 4,
+     "carbon_usd_tCO2": 80,
+     "oxygen_usd_t": 65,
+     "co2_makeup_usd_t": 30,
+     "product_usd_t": 380
+    }
+   }
+  },
+  "symbols": [
+   {
+    "symbol": "N_DOF",
+    "meaning": "Degrees of freedom, N_DOF = N_var - N_eq (765 - 662 = 103)",
+    "unit": "dimensionless"
+   },
+   {
+    "symbol": "x_CH3OH_prod",
+    "meaning": "Product methanol purity, distillate stream s43",
+    "unit": "mol/mol"
+   },
+   {
+    "symbol": "R_T402",
+    "meaning": "Refining reflux ratio",
+    "unit": "dimensionless"
+   },
+   {
+    "symbol": "Q_reb_T402",
+    "meaning": "Refining reboiler duty",
+    "unit": "MW"
+   },
+   {
+    "symbol": "V_int_T402",
+    "meaning": "Internal vapor traffic, peak internal molar vapor flow on T-402",
+    "unit": "kmol/h"
+   },
+   {
+    "symbol": "eta_M_T402",
+    "meaning": "Murphree tray efficiency, base 0.79308685",
+    "unit": "dimensionless"
+   },
+   {
+    "symbol": "y_inert_feed",
+    "meaning": "Feed inert fraction",
+    "unit": "mol/mol"
+   },
+   {
+    "symbol": "phi_load",
+    "meaning": "Plant load factor",
+    "unit": "%"
+   },
+   {
+    "symbol": "psi_purge",
+    "meaning": "Loop purge ratio",
+    "unit": "dimensionless"
+   },
+   {
+    "symbol": "E_spec",
+    "meaning": "Specific energy",
+    "unit": "GJ/t CH3OH"
+   },
+   {
+    "symbol": "Y_C",
+    "meaning": "Carbon yield",
+    "unit": "%"
+   },
+   {
+    "symbol": "M_net",
+    "meaning": "Net operating margin",
+    "unit": "$/t CH3OH"
+   },
+   {
+    "symbol": "S_ij",
+    "meaning": "Adjoint elasticity",
+    "unit": "dimensionless"
+   }
+  ]
+ },
+ "base": {
+  "n_vars": 765,
+  "n_eqs": 662,
+  "n_pins": 103,
+  "dof": 0,
+  "blt_blocks": 203,
+  "largest_block": 250,
+  "residual": 3.541698948160652e-14,
+  "purity_mol_mol": 0.9985114355984068,
+  "reflux_ratio": 1.55,
+  "product_kmol_h": 1785.311975378673,
+  "product_t_h": 57.167440007746634,
+  "q_reb_t402_MW": 45.74659031243282,
+  "q_cond_t402_MW": -44.524037843571335,
+  "v_int_t402_kmol_h": 4552.545537215616,
+  "v_int_stage": 2,
+  "eta_m_t402": 0.79308685,
+  "psi_purge": 0.036,
+  "e_spec_GJ_t": 8.591622031943361,
+  "y_c_pct": 69.09460393474852,
+  "variables": [
+   {
+    "id": "s01.F",
+    "value": 2342.4886729114332,
+    "unit": "kmol/h",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 234.24886729114334,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.z.CH4",
+    "value": 0.985,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.z.N2",
+    "value": 0.014999999999999998,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.T",
+    "value": 298.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 20,
+    "owner": "s01"
+   },
+   {
+    "id": "s01.P",
+    "value": 2800,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 1000,
+    "owner": "s01"
+   },
+   {
+    "id": "s02.F",
+    "value": 2342.4886729114332,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 234.24886729114334,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.z.CH4",
+    "value": 0.985,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.z.N2",
+    "value": 0.014999999999999998,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.T",
+    "value": 353.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s02"
+   },
+   {
+    "id": "s02.P",
+    "value": 4200,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s02"
+   },
+   {
+    "id": "s03.F",
+    "value": 2342.4886729114332,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 234.24886729114334,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.z.CH4",
+    "value": 0.985,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.z.N2",
+    "value": 0.014999999999999998,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.T",
+    "value": 653.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s03"
+   },
+   {
+    "id": "s03.P",
+    "value": 4100,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s03"
+   },
+   {
+    "id": "s04.F",
+    "value": 1622.0679940008863,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 162.20679940008864,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.z.H2O",
+    "value": 1,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.T",
+    "value": 653.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 20,
+    "owner": "s04"
+   },
+   {
+    "id": "s04.P",
+    "value": 4200,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 1000,
+    "owner": "s04"
+   },
+   {
+    "id": "s05.F",
+    "value": 3964.5566669123195,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 396.45566669123195,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.z.CH4",
+    "value": 0.5819947945440204,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.z.N2",
+    "value": 0.008862864891533305,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.z.H2O",
+    "value": 0.4091423405644463,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.T",
+    "value": 653.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s05"
+   },
+   {
+    "id": "s05.P",
+    "value": 4050,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s05"
+   },
+   {
+    "id": "s06.F",
+    "value": 5441.261526315686,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 544.1261526315686,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.z.H2",
+    "value": 0.4410090169209874,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.z.CO",
+    "value": 0.10177131159715093,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.z.CO2",
+    "value": 0.03392377053238365,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.z.CH4",
+    "value": 0.288352049525261,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.z.N2",
+    "value": 0.006457570532814145,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.z.H2O",
+    "value": 0.12848628089140304,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.T",
+    "value": 1123.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s06"
+   },
+   {
+    "id": "s06.P",
+    "value": 3800,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s06"
+   },
+   {
+    "id": "s07.F",
+    "value": 687.5257822168331,
+    "unit": "kmol/h",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 68.75257822168332,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.z.O2",
+    "value": 1,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.T",
+    "value": 298.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 20,
+    "owner": "s07"
+   },
+   {
+    "id": "s07.P",
+    "value": 101,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 50,
+    "owner": "s07"
+   },
+   {
+    "id": "s08.F",
+    "value": 687.5257822168331,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 68.75257822168332,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.z.O2",
+    "value": 1,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.T",
+    "value": 423.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s08"
+   },
+   {
+    "id": "s08.P",
+    "value": 3900,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s08"
+   },
+   {
+    "id": "s09.F",
+    "value": 8463.891785406953,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 846.3891785406954,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.z.H2",
+    "value": 0.6814410063844232,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.z.CO",
+    "value": 0.21928160040739458,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.z.CO2",
+    "value": 0.046514278874295815,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.z.CH4",
+    "value": 0.00681527895594078,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.z.N2",
+    "value": 0.00415143895793347,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.z.H2O",
+    "value": 0.04179639642001225,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.T",
+    "value": 1323.15,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s09"
+   },
+   {
+    "id": "s09.P",
+    "value": 3600,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s09"
+   },
+   {
+    "id": "s10.F",
+    "value": 8463.891785406953,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 846.3891785406954,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.z.H2",
+    "value": 0.6814410063844232,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.z.CO",
+    "value": 0.21928160040739458,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.z.CO2",
+    "value": 0.046514278874295815,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.z.CH4",
+    "value": 0.00681527895594078,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.z.N2",
+    "value": 0.00415143895793347,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.z.H2O",
+    "value": 0.04179639642001225,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.T",
+    "value": 573.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s10"
+   },
+   {
+    "id": "s10.P",
+    "value": 3500,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s10"
+   },
+   {
+    "id": "s11.F",
+    "value": 8463.891785406953,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 846.3891785406954,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.z.H2",
+    "value": 0.6814410063844232,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.z.CO",
+    "value": 0.21928160040739458,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.z.CO2",
+    "value": 0.046514278874295815,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.z.CH4",
+    "value": 0.00681527895594078,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.z.N2",
+    "value": 0.00415143895793347,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.z.H2O",
+    "value": 0.04179639642001225,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s11"
+   },
+   {
+    "id": "s11.P",
+    "value": 3400,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s11"
+   },
+   {
+    "id": "s12.F",
+    "value": 8128.054945364595,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 812.8054945364596,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.z.H2",
+    "value": 0.7095969423122361,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.z.CO",
+    "value": 0.22834192790951718,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.z.CO2",
+    "value": 0.04843616652626122,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.z.CH4",
+    "value": 0.007096874216302011,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.z.N2",
+    "value": 0.004322969065767721,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.z.H2O",
+    "value": 0.0022051199699158214,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s12"
+   },
+   {
+    "id": "s12.P",
+    "value": 3350,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s12"
+   },
+   {
+    "id": "s13.F",
+    "value": 335.8368400423577,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 33.58368400423577,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.z.H2O",
+    "value": 1,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s13"
+   },
+   {
+    "id": "s13.P",
+    "value": 3300,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s13"
+   },
+   {
+    "id": "s14.F",
+    "value": 272.6684011406628,
+    "unit": "kmol/h",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 27.266840114066284,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.z.CO2",
+    "value": 1,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 20,
+    "owner": "s14"
+   },
+   {
+    "id": "s14.P",
+    "value": 3300,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "stream_input",
+    "span": 1000,
+    "owner": "s14"
+   },
+   {
+    "id": "s15.F",
+    "value": 8400.723346505261,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 840.0723346505262,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.z.H2",
+    "value": 0.6865650371138495,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.z.CO",
+    "value": 0.220930467511602,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.z.CO2",
+    "value": 0.07932176748638582,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.z.CH4",
+    "value": 0.006866525796786387,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.z.N2",
+    "value": 0.004182655307687139,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.z.H2O",
+    "value": 0.002133546783688896,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s15"
+   },
+   {
+    "id": "s15.P",
+    "value": 3300,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s15"
+   },
+   {
+    "id": "s16.F",
+    "value": 8400.723346505261,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 840.0723346505262,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.z.H2",
+    "value": 0.6865650371138495,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.z.CO",
+    "value": 0.220930467511602,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.z.CO2",
+    "value": 0.07932176748638582,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.z.CH4",
+    "value": 0.006866525796786387,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.z.N2",
+    "value": 0.004182655307687139,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.z.H2O",
+    "value": 0.002133546783688896,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.T",
+    "value": 403.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s16"
+   },
+   {
+    "id": "s16.P",
+    "value": 7500,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s16"
+   },
+   {
+    "id": "s17.F",
+    "value": 8400.723346505261,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 840.0723346505262,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.z.H2",
+    "value": 0.6865650371138495,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.z.CO",
+    "value": 0.220930467511602,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.z.CO2",
+    "value": 0.07932176748638582,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.z.CH4",
+    "value": 0.006866525796786387,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.z.N2",
+    "value": 0.004182655307687139,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.z.H2O",
+    "value": 0.002133546783688896,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.z.CH3OH",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.T",
+    "value": 318.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s17"
+   },
+   {
+    "id": "s17.P",
+    "value": 7400,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s17"
+   },
+   {
+    "id": "s18.F",
+    "value": 81073.44706983189,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 8107.344706983189,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.z.H2",
+    "value": 0.7808893970006502,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.z.CO",
+    "value": 0.030953311919535768,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.z.CO2",
+    "value": 0.1570446737441098,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.z.CH4",
+    "value": 0.018523830264341602,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.z.N2",
+    "value": 0.012038922511901206,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.z.H2O",
+    "value": 0.0002211770185647822,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.z.CH3OH",
+    "value": 0.0003286875408966605,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.T",
+    "value": 326.97629011716424,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s18"
+   },
+   {
+    "id": "s18.P",
+    "value": 7350,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s18"
+   },
+   {
+    "id": "s19.F",
+    "value": 81073.44706983189,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 8107.344706983189,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.z.H2",
+    "value": 0.7808893970006502,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.z.CO",
+    "value": 0.030953311919535768,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.z.CO2",
+    "value": 0.1570446737441098,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.z.CH4",
+    "value": 0.018523830264341602,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.z.N2",
+    "value": 0.012038922511901206,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.z.H2O",
+    "value": 0.0002211770185647822,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.z.CH3OH",
+    "value": 0.0003286875408966605,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.T",
+    "value": 493.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s19"
+   },
+   {
+    "id": "s19.P",
+    "value": 7300,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s19"
+   },
+   {
+    "id": "s20.F",
+    "value": 77441.0121736479,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 7744.1012173647905,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.z.H2",
+    "value": 0.7707881483090243,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.z.CO",
+    "value": 0.00877597219890444,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.z.CO2",
+    "value": 0.16458730024568108,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.z.CH4",
+    "value": 0.01939270588430774,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.z.N2",
+    "value": 0.012603618155943495,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.z.H2O",
+    "value": 5.52356642312107e-05,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.z.CH3OH",
+    "value": 0.023797019541907525,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.T",
+    "value": 528.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 30,
+    "owner": "s20"
+   },
+   {
+    "id": "s20.P",
+    "value": 7150,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s20"
+   },
+   {
+    "id": "s21.F",
+    "value": 77441.0121736479,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 7744.1012173647905,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.z.H2",
+    "value": 0.7707881483090243,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.z.CO",
+    "value": 0.00877597219890444,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.z.CO2",
+    "value": 0.16458730024568108,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.z.CH4",
+    "value": 0.01939270588430774,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.z.N2",
+    "value": 0.012603618155943495,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.z.H2O",
+    "value": 5.52356642312107e-05,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.z.CH3OH",
+    "value": 0.023797019541907525,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.T",
+    "value": 393.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s21"
+   },
+   {
+    "id": "s21.P",
+    "value": 7100,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s21"
+   },
+   {
+    "id": "s22.F",
+    "value": 77441.0121736479,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 7744.1012173647905,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.z.H2",
+    "value": 0.7707881483090243,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.z.CO",
+    "value": 0.00877597219890444,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.z.CO2",
+    "value": 0.16458730024568108,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.z.CH4",
+    "value": 0.01939270588430774,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.z.N2",
+    "value": 0.012603618155943495,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.z.H2O",
+    "value": 5.52356642312107e-05,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.z.CH3OH",
+    "value": 0.023797019541907525,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s22"
+   },
+   {
+    "id": "s22.P",
+    "value": 7050,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s22"
+   },
+   {
+    "id": "s23.F",
+    "value": 75386.6428665214,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 7538.664286652141,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.z.H2",
+    "value": 0.7917929769361145,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.z.CO",
+    "value": 0.008992589319391037,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.z.CO2",
+    "value": 0.16602918126915145,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.z.CH4",
+    "value": 0.0198713755988297,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.z.N2",
+    "value": 0.012947080675479715,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.z.H2O",
+    "value": 1.1348179421445814e-07,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.z.CH3OH",
+    "value": 0.0003666827192393387,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s23"
+   },
+   {
+    "id": "s23.P",
+    "value": 7000,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s23"
+   },
+   {
+    "id": "s24.F",
+    "value": 2054.3693071264925,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 205.43693071264926,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.z.CO",
+    "value": 0.0008270423525280671,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.z.CO2",
+    "value": 0.11167638038560286,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.z.CH4",
+    "value": 0.0018275569626855655,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.z.H2O",
+    "value": 0.0020779860368083125,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.z.CH3OH",
+    "value": 0.8835910342623752,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s24"
+   },
+   {
+    "id": "s24.P",
+    "value": 7000,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s24"
+   },
+   {
+    "id": "s25.F",
+    "value": 2054.3693071264925,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 205.43693071264926,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.z.CO",
+    "value": 0.0008270423525280671,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.z.CO2",
+    "value": 0.11167638038560286,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.z.CH4",
+    "value": 0.0018275569626855655,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.z.H2O",
+    "value": 0.0020779860368083125,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.z.CH3OH",
+    "value": 0.8835910342623752,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.T",
+    "value": 315.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s25"
+   },
+   {
+    "id": "s25.P",
+    "value": 190,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s25"
+   },
+   {
+    "id": "s26.F",
+    "value": 2713.91914319477,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 271.39191431947705,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.z.H2",
+    "value": 0.7917929769361144,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.z.CO",
+    "value": 0.008992589319391037,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.z.CO2",
+    "value": 0.16602918126915145,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.z.CH4",
+    "value": 0.019871375598829705,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.z.N2",
+    "value": 0.012947080675479717,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.z.H2O",
+    "value": 1.1348179421445816e-07,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.z.CH3OH",
+    "value": 0.0003666827192393387,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s26"
+   },
+   {
+    "id": "s26.P",
+    "value": 6950,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s26"
+   },
+   {
+    "id": "s27.F",
+    "value": 72672.72372332662,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 7267.272372332663,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.z.H2",
+    "value": 0.7917929769361146,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.z.CO",
+    "value": 0.008992589319391035,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.z.CO2",
+    "value": 0.16602918126915148,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.z.CH4",
+    "value": 0.0198713755988297,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.z.N2",
+    "value": 0.012947080675479717,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.z.H2O",
+    "value": 1.1348179421445828e-07,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.z.CH3OH",
+    "value": 0.0003666827192393388,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s27"
+   },
+   {
+    "id": "s27.P",
+    "value": 6950,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s27"
+   },
+   {
+    "id": "s28.F",
+    "value": 72672.72372332662,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 7267.272372332663,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.z.H2",
+    "value": 0.7917929769361146,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.z.CO",
+    "value": 0.008992589319391035,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.z.CO2",
+    "value": 0.16602918126915148,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.z.CH4",
+    "value": 0.0198713755988297,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.z.N2",
+    "value": 0.012947080675479717,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.z.H2O",
+    "value": 1.1348179421445828e-07,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.z.CH3OH",
+    "value": 0.0003666827192393388,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.T",
+    "value": 328.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s28"
+   },
+   {
+    "id": "s28.P",
+    "value": 7450,
+    "unit": "kPa",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "s28"
+   },
+   {
+    "id": "s29.F",
+    "value": 589.73937764326,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 58.973937764326,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.z.CO",
+    "value": 0.006482293027326097,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.z.CO2",
+    "value": 0.8753107016560472,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.z.CH4",
+    "value": 0.014324247990499209,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.z.CH3OH",
+    "value": 0.10388275732612745,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.T",
+    "value": 348.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s29"
+   },
+   {
+    "id": "s29.P",
+    "value": 180,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s29"
+   },
+   {
+    "id": "s30.F",
+    "value": 589.73937764326,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 58.973937764326,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.z.CO",
+    "value": 0.006482293027326097,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.z.CO2",
+    "value": 0.8753107016560472,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.z.CH4",
+    "value": 0.014324247990499209,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.z.CH3OH",
+    "value": 0.10388275732612745,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.T",
+    "value": 328.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s30"
+   },
+   {
+    "id": "s30.P",
+    "value": 170,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s30"
+   },
+   {
+    "id": "s31.F",
+    "value": 327.63298757958887,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 32.763298757958886,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.z.CO",
+    "value": 0.006482293027326098,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.z.CO2",
+    "value": 0.8753107016560473,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.z.CH4",
+    "value": 0.014324247990499209,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.z.CH3OH",
+    "value": 0.10388275732612746,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.T",
+    "value": 328.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s31"
+   },
+   {
+    "id": "s31.P",
+    "value": 165,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s31"
+   },
+   {
+    "id": "s32.F",
+    "value": 262.1063900636711,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 26.21063900636711,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.z.CO",
+    "value": 0.006482293027326098,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.z.CO2",
+    "value": 0.8753107016560473,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.z.CH4",
+    "value": 0.014324247990499209,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.z.CH3OH",
+    "value": 0.10388275732612746,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.T",
+    "value": 328.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s32"
+   },
+   {
+    "id": "s32.P",
+    "value": 160,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s32"
+   },
+   {
+    "id": "s33.F",
+    "value": 1989.411837939732,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 198.9411837939732,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.z.H2O",
+    "value": 0.002381877510277576,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.z.CH3OH",
+    "value": 0.9976181224897224,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.T",
+    "value": 368.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s33"
+   },
+   {
+    "id": "s33.P",
+    "value": 190,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s33"
+   },
+   {
+    "id": "s34.F",
+    "value": 197.14892087691035,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 19.714892087691037,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.z.H2O",
+    "value": 0.002381877510277576,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.z.CH3OH",
+    "value": 0.9976181224897224,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.T",
+    "value": 378.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s34"
+   },
+   {
+    "id": "s34.P",
+    "value": 185,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s34"
+   },
+   {
+    "id": "s35.F",
+    "value": 1792.2629170628215,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 179.22629170628215,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.z.H2O",
+    "value": 0.002381877510277576,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.z.CH3OH",
+    "value": 0.9976181224897224,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.T",
+    "value": 373.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s35"
+   },
+   {
+    "id": "s35.P",
+    "value": 185,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s35"
+   },
+   {
+    "id": "s36.F",
+    "value": 4552.545537215617,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 455.2545537215617,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.z.H2O",
+    "value": 0.001488564401593062,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.z.CH3OH",
+    "value": 0.9985114355984069,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.T",
+    "value": 351.1049834914543,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s36"
+   },
+   {
+    "id": "s36.P",
+    "value": 150,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s36"
+   },
+   {
+    "id": "s37.F",
+    "value": 4552.545537215617,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 455.2545537215617,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.z.H2O",
+    "value": 0.001488564401593062,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.z.CH3OH",
+    "value": 0.9985114355984069,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.T",
+    "value": 347.1049834914543,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s37"
+   },
+   {
+    "id": "s37.P",
+    "value": 140,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s37"
+   },
+   {
+    "id": "s38.F",
+    "value": 2767.2335618369434,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 276.72335618369436,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.z.H2O",
+    "value": 0.001488564401593062,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.z.CH3OH",
+    "value": 0.9985114355984068,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.T",
+    "value": 347.1049834914543,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s38"
+   },
+   {
+    "id": "s38.P",
+    "value": 135,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s38"
+   },
+   {
+    "id": "s39.F",
+    "value": 1785.311975378673,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 178.5311975378673,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.z.H2O",
+    "value": 0.0014885644015930621,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.z.CH3OH",
+    "value": 0.9985114355984068,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.T",
+    "value": 347.1049834914543,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s39"
+   },
+   {
+    "id": "s39.P",
+    "value": 130,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s39"
+   },
+   {
+    "id": "s40.F",
+    "value": 4107.909489201008,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 410.79094892010085,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.z.H2O",
+    "value": 0.9514417633334238,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.z.CH3OH",
+    "value": 0.048558236666576216,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.T",
+    "value": 373.8168970786755,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s40"
+   },
+   {
+    "id": "s40.P",
+    "value": 160,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s40"
+   },
+   {
+    "id": "s41.F",
+    "value": 3997.9478602718323,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 399.79478602718325,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.z.H2O",
+    "value": 0.9514417633334238,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.z.CH3OH",
+    "value": 0.048558236666576216,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.T",
+    "value": 381.8168970786755,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s41"
+   },
+   {
+    "id": "s41.P",
+    "value": 155,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s41"
+   },
+   {
+    "id": "s42.F",
+    "value": 109.96162892917573,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 10.996162892917575,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.z.H2O",
+    "value": 0.9514417633334238,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.z.CH3OH",
+    "value": 0.048558236666576216,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.T",
+    "value": 377.8168970786755,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s42"
+   },
+   {
+    "id": "s42.P",
+    "value": 155,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s42"
+   },
+   {
+    "id": "s43.F",
+    "value": 1785.311975378673,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 178.5311975378673,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.z.H2O",
+    "value": 0.0014885644015930621,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.z.CH3OH",
+    "value": 0.9985114355984068,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.T",
+    "value": 313.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s43"
+   },
+   {
+    "id": "s43.P",
+    "value": 125,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s43"
+   },
+   {
+    "id": "s44.F",
+    "value": 109.96162892917573,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 10.996162892917575,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.z.H2O",
+    "value": 0.9514417633334238,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.z.CH3OH",
+    "value": 0.048558236666576216,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.T",
+    "value": 377.8168970786755,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s44"
+   },
+   {
+    "id": "s44.P",
+    "value": 900,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s44"
+   },
+   {
+    "id": "s45.F",
+    "value": 327.63298757958887,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 32.763298757958886,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.z.CO",
+    "value": 0.006482293027326098,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.z.CO2",
+    "value": 0.8753107016560473,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.z.CH4",
+    "value": 0.014324247990499209,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.z.H2O",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.z.CH3OH",
+    "value": 0.10388275732612746,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.T",
+    "value": 328.15,
+    "unit": "K",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s45"
+   },
+   {
+    "id": "s45.P",
+    "value": 200,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s45"
+   },
+   {
+    "id": "s46.F",
+    "value": 2767.2335618369434,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 276.72335618369436,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.z.H2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.z.CO",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.z.CO2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.z.CH4",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.z.N2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.z.O2",
+    "value": 0,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.z.H2O",
+    "value": 0.001488564401593062,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.z.CH3OH",
+    "value": 0.9985114355984068,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "stream_input",
+    "span": 0.05,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.T",
+    "value": 347.1049834914543,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "s46"
+   },
+   {
+    "id": "s46.P",
+    "value": 170,
+    "unit": "kPa",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "s46"
+   },
+   {
+    "id": "sc_ratio",
+    "value": 0.703,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 0.2,
+    "owner": "reformer"
+   },
+   {
+    "id": "xi_smr",
+    "value": 738.3524297016837,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 500,
+    "owner": "reformer"
+   },
+   {
+    "id": "xi_wgs",
+    "value": 184.58810742542093,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 100,
+    "owner": "reformer"
+   },
+   {
+    "id": "t_atr",
+    "value": 1323.15,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "atr"
+   },
+   {
+    "id": "xi_1",
+    "value": 1985.4267857382672,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 500,
+    "owner": "converter"
+   },
+   {
+    "id": "xi_2",
+    "value": -14.814794888685132,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 200,
+    "owner": "converter"
+   },
+   {
+    "id": "s.H2",
+    "value": 1,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "flash"
+   },
+   {
+    "id": "s.CO",
+    "value": 0.9975,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "flash"
+   },
+   {
+    "id": "s.CO2",
+    "value": 0.982,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "flash"
+   },
+   {
+    "id": "s.CH4",
+    "value": 0.9975,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "flash"
+   },
+   {
+    "id": "s.N2",
+    "value": 1,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "flash"
+   },
+   {
+    "id": "s.O2",
+    "value": 1,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "flash"
+   },
+   {
+    "id": "s.H2O",
+    "value": 0.002,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "flash"
+   },
+   {
+    "id": "s.CH3OH",
+    "value": 0.015,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "flash"
+   },
+   {
+    "id": "phi",
+    "value": 0.036,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 0.05,
+    "owner": "purge-splitter"
+   },
+   {
+    "id": "t401_reflux_ratio",
+    "value": 1.25,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 0.5,
+    "owner": "t401"
+   },
+   {
+    "id": "t401_boilup_ratio",
+    "value": 0.11,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 0.05,
+    "owner": "t401"
+   },
+   {
+    "id": "reflux_ratio",
+    "value": 1.55,
+    "unit": "dimensionless",
+    "pinned": true,
+    "group": "unit_lever",
+    "span": 1,
+    "owner": "t402"
+   },
+   {
+    "id": "w_wash",
+    "value": 103.01068724503348,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 50,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage01.x_meoh",
+    "value": 0.9985114355984069,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage01.T",
+    "value": 349.35431282540486,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage01.L",
+    "value": 2767.233561836943,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage01.V",
+    "value": 0,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage02.x_meoh",
+    "value": 0.9977290821233973,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage02.T",
+    "value": 349.36286198148963,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage02.L",
+    "value": 2766.862342037054,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage02.V",
+    "value": 4552.545537215616,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage03.x_meoh",
+    "value": 0.9969381899051295,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage03.T",
+    "value": 349.3715107825389,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage03.L",
+    "value": 2766.487060708432,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage03.V",
+    "value": 4552.174317415727,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage04.x_meoh",
+    "value": 0.996138018169142,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage04.T",
+    "value": 349.38026753485076,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage04.L",
+    "value": 2766.1073658437185,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage04.V",
+    "value": 4551.799036087105,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage05.x_meoh",
+    "value": 0.9953277947937929,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage05.T",
+    "value": 349.3891409140976,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage05.L",
+    "value": 2765.722890506081,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage05.V",
+    "value": 4551.419341222392,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage06.x_meoh",
+    "value": 0.9945067131060685,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage06.T",
+    "value": 349.39814000237567,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage06.L",
+    "value": 2765.333251303365,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage06.V",
+    "value": 4551.034865884754,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage07.x_meoh",
+    "value": 0.993673928413927,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage07.T",
+    "value": 349.40727432840544,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage07.L",
+    "value": 2764.9380467365654,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage07.V",
+    "value": 4550.645226682039,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage08.x_meoh",
+    "value": 0.9928285542420383,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage08.T",
+    "value": 349.41655391127705,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage08.L",
+    "value": 2764.5368554067436,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage08.V",
+    "value": 4550.250022115238,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage09.x_meoh",
+    "value": 0.9919696582336476,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage09.T",
+    "value": 349.42598930818707,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage09.L",
+    "value": 2764.129234062616,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage09.V",
+    "value": 4549.848830785416,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage10.x_meoh",
+    "value": 0.991096257676488,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage10.T",
+    "value": 349.4355916666693,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage10.L",
+    "value": 2763.714715468694,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage10.V",
+    "value": 4549.441209441288,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage11.x_meoh",
+    "value": 0.9902073146051583,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage11.T",
+    "value": 349.44537278189193,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage11.L",
+    "value": 2763.2928060712748,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage11.V",
+    "value": 4549.026690847366,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage12.x_meoh",
+    "value": 0.9893017304259356,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage12.T",
+    "value": 349.4553451596694,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage12.L",
+    "value": 2762.862983436424,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage12.V",
+    "value": 4548.604781449948,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage13.x_meoh",
+    "value": 0.9883783400025298,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage13.T",
+    "value": 349.4655220859308,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage13.L",
+    "value": 2762.424693430593,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage13.V",
+    "value": 4548.174958815097,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage14.x_meoh",
+    "value": 0.9874359051326186,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage14.T",
+    "value": 349.4759177034924,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage14.L",
+    "value": 2761.9773471103135,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage14.V",
+    "value": 4547.736668809267,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage15.x_meoh",
+    "value": 0.9864731073348353,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage15.T",
+    "value": 349.48654709710496,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage15.L",
+    "value": 2761.520317282539,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage15.V",
+    "value": 4547.289322488988,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage16.x_meoh",
+    "value": 0.9854885398540438,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage16.T",
+    "value": 349.4974263878943,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage16.L",
+    "value": 2761.05293469159,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage16.V",
+    "value": 4546.832292661213,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage17.x_meoh",
+    "value": 0.9844806987788377,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage17.T",
+    "value": 349.5085728384839,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage17.L",
+    "value": 2760.574483781931,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage17.V",
+    "value": 4546.364910070264,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage18.x_meoh",
+    "value": 0.9834479731488499,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage18.T",
+    "value": 349.5200049702878,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage18.L",
+    "value": 2760.0841979781953,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage18.V",
+    "value": 4545.886459160605,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage19.x_meoh",
+    "value": 0.982388633910219,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage19.T",
+    "value": 349.53174269470406,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage19.L",
+    "value": 2759.5812544146693,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage19.V",
+    "value": 4545.396173356869,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage20.x_meoh",
+    "value": 0.9813008215547872,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage20.T",
+    "value": 349.5438074602165,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage20.L",
+    "value": 2759.064768035501,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage20.V",
+    "value": 4544.893229793343,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage21.x_meoh",
+    "value": 0.9801825322516255,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage21.T",
+    "value": 349.5562224177506,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage21.L",
+    "value": 2758.533784973953,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage21.V",
+    "value": 4544.376743414176,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage22.x_meoh",
+    "value": 0.9790316022473741,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage22.T",
+    "value": 349.5690126070258,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage22.L",
+    "value": 2757.9872751036123,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage22.V",
+    "value": 4543.8457603526285,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage23.x_meoh",
+    "value": 0.9778456902735749,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage23.T",
+    "value": 349.58220516712714,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage23.L",
+    "value": 2757.424123636085,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage23.V",
+    "value": 4543.299250482288,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage24.x_meoh",
+    "value": 0.9766222576533046,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage24.T",
+    "value": 349.59582957508843,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage24.L",
+    "value": 2756.843121617678,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage24.V",
+    "value": 4542.736099014762,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage25.x_meoh",
+    "value": 0.9753585457442651,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage25.T",
+    "value": 349.60991791697325,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage25.L",
+    "value": 2756.2429551509913,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage25.V",
+    "value": 4542.155096996355,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage26.x_meoh",
+    "value": 0.9740515502889558,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage26.T",
+    "value": 349.6245051967716,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage26.L",
+    "value": 2755.622193135485,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage26.V",
+    "value": 4541.554930529669,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage27.x_meoh",
+    "value": 0.9726979921619863,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage27.T",
+    "value": 349.6396296894494,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage27.L",
+    "value": 2754.9792732822293,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage27.V",
+    "value": 4540.934168514162,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage28.x_meoh",
+    "value": 0.9712942839065584,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage28.T",
+    "value": 349.65533334571836,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage28.L",
+    "value": 2754.3124861108863,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage28.V",
+    "value": 4540.291248660906,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage29.x_meoh",
+    "value": 0.9698364913324447,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage29.T",
+    "value": 349.67166225761525,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage29.L",
+    "value": 2753.619956579403,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage29.V",
+    "value": 4539.624461489563,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage30.x_meoh",
+    "value": 0.9683202893008842,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage30.T",
+    "value": 349.6886671958417,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage30.L",
+    "value": 2752.899622926016,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage30.V",
+    "value": 4538.931931958079,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage31.x_meoh",
+    "value": 0.9667409106407127,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage31.T",
+    "value": 349.70640423212046,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage31.L",
+    "value": 2752.1492122159584,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage31.V",
+    "value": 4538.2115983046915,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage32.x_meoh",
+    "value": 0.9650930869156832,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage32.T",
+    "value": 349.7249354626945,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage32.L",
+    "value": 2751.366211976976,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage32.V",
+    "value": 4537.461187594634,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage33.x_meoh",
+    "value": 0.9633709794834878,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage33.T",
+    "value": 349.7443298526729,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage33.L",
+    "value": 2750.5478371729005,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage33.V",
+    "value": 4536.678187355652,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage34.x_meoh",
+    "value": 0.9615680989371161,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage34.T",
+    "value": 349.7646642254301,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage34.L",
+    "value": 2749.690991595479,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage34.V",
+    "value": 4535.859812551576,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage35.x_meoh",
+    "value": 0.9596772105785376,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage35.T",
+    "value": 349.78602442695484,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage35.L",
+    "value": 2748.792222541723,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage35.V",
+    "value": 4535.002966974154,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage36.x_meoh",
+    "value": 0.9576902230164509,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage36.T",
+    "value": 349.80850670227466,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage36.L",
+    "value": 2747.847667373829,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage36.V",
+    "value": 4534.104197920399,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage37.x_meoh",
+    "value": 0.9555980562680783,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage37.T",
+    "value": 349.83221933034775,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage37.L",
+    "value": 2746.8529902117575,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage37.V",
+    "value": 4533.1596427525055,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage38.x_meoh",
+    "value": 0.9533904848113975,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage38.T",
+    "value": 349.8572845759719,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage38.L",
+    "value": 2745.8032924388344,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage38.V",
+    "value": 4532.164965590433,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage39.x_meoh",
+    "value": 0.9510558298003982,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage39.T",
+    "value": 349.883842399729,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage39.L",
+    "value": 2744.612689053542,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage39.V",
+    "value": 4531.115267817509,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage40.x_meoh",
+    "value": 0.9478991291242084,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage40.T",
+    "value": 349.91983214997845,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage40.L",
+    "value": 4640.0857173188615,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage40.V",
+    "value": 4529.924664432217,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage41.x_meoh",
+    "value": 0.9478539439514292,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage41.T",
+    "value": 349.92034798081664,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage41.L",
+    "value": 4640.050663021163,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage41.V",
+    "value": 4530.124088389682,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage42.x_meoh",
+    "value": 0.9477835241393378,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage42.T",
+    "value": 349.9211519262903,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage42.L",
+    "value": 4639.996031356447,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage42.V",
+    "value": 4530.089034091984,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage43.x_meoh",
+    "value": 0.9476737676064474,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage43.T",
+    "value": 349.9224050497644,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage43.L",
+    "value": 4639.9108809791815,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage43.V",
+    "value": 4530.034402427269,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage44.x_meoh",
+    "value": 0.9475026782690777,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage44.T",
+    "value": 349.9243586509471,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage44.L",
+    "value": 4639.778144751499,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage44.V",
+    "value": 4529.949252050004,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage45.x_meoh",
+    "value": 0.9472359282696562,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage45.T",
+    "value": 349.92740510402507,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage45.L",
+    "value": 4639.571184440437,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage45.V",
+    "value": 4529.816515822323,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage46.x_meoh",
+    "value": 0.9468198983855948,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage46.T",
+    "value": 349.9321577420336,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage46.L",
+    "value": 4639.248385334023,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage46.V",
+    "value": 4529.6095555112615,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage47.x_meoh",
+    "value": 0.9461707248923498,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage47.T",
+    "value": 349.93957696121777,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage47.L",
+    "value": 4638.74464366179,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage47.V",
+    "value": 4529.286756404847,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage48.x_meoh",
+    "value": 0.9451569670916158,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage48.T",
+    "value": 349.95117069602907,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage48.L",
+    "value": 4637.95788267116,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage48.V",
+    "value": 4528.783014732615,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage49.x_meoh",
+    "value": 0.9435719500530926,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage49.T",
+    "value": 349.9693165616429,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage49.L",
+    "value": 4636.727503339636,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage49.V",
+    "value": 4527.996253741984,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage50.x_meoh",
+    "value": 0.9410890689971269,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage50.T",
+    "value": 349.99778791350747,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage50.L",
+    "value": 4634.799477269916,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage50.V",
+    "value": 4526.76587441046,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage51.x_meoh",
+    "value": 0.9371881726994588,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage51.T",
+    "value": 350.0426335885026,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage51.L",
+    "value": 4631.76864526006,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage51.V",
+    "value": 4524.837848340739,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage52.x_meoh",
+    "value": 0.931030872820501,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage52.T",
+    "value": 350.11370042730596,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage52.L",
+    "value": 4626.980451425543,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage52.V",
+    "value": 4521.807016330884,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage53.x_meoh",
+    "value": 0.9212406940775459,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage53.T",
+    "value": 350.22739742785205,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage53.L",
+    "value": 4619.356274660168,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage53.V",
+    "value": 4517.018822496367,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage54.x_meoh",
+    "value": 0.9054931906824568,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage54.T",
+    "value": 350.41204812316505,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage54.L",
+    "value": 4607.063864169134,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage54.V",
+    "value": 4509.394645730993,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage55.x_meoh",
+    "value": 0.8796923960603161,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage55.T",
+    "value": 350.71915906842787,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage55.L",
+    "value": 4586.843523290382,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage55.V",
+    "value": 4497.10223523996,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage56.x_meoh",
+    "value": 0.8361489140825403,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage56.T",
+    "value": 351.24979069649856,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage56.L",
+    "value": 4552.479275946386,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage56.V",
+    "value": 4476.881894361207,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage57.x_meoh",
+    "value": 0.7590551513207666,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage57.T",
+    "value": 352.2250441724838,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage57.L",
+    "value": 4490.845648214954,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage57.V",
+    "value": 4442.51764701721,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage58.x_meoh",
+    "value": 0.6121741118692641,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage58.T",
+    "value": 354.21057418694795,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage58.L",
+    "value": 4369.235403662735,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage58.V",
+    "value": 4380.884019285779,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage59.x_meoh",
+    "value": 0.32614848369542976,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage59.T",
+    "value": 359.1355914724121,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage59.L",
+    "value": 4107.909489201007,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage59.V",
+    "value": 4259.27377473356,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage60.x_meoh",
+    "value": 0.048558236666576216,
+    "unit": "dimensionless",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 0.1,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage60.T",
+    "value": 375.50829494652476,
+    "unit": "K",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 20,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage60.L",
+    "value": 109.96162892917573,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   },
+   {
+    "id": "t402.stage60.V",
+    "value": 3997.947860271832,
+    "unit": "kmol/h",
+    "pinned": false,
+    "group": "unit_lever",
+    "span": 1000,
+    "owner": "t402"
+   }
+  ]
+ },
+ "module1": {
+  "candidate_counts": {
+   "active": 1,
+   "weak": 1,
+   "singular": 35
+  },
+  "swaps": [
+   {
+    "pin_var": "s43.z.CH3OH",
+    "release_var": "reflux_ratio",
+    "pin_value": 0.9995,
+    "release_before": 1.55,
+    "release_after": 1.829590597925761,
+    "roundtrip_error": 8.881784197001252e-16,
+    "residual": 5.479705578181893e-13
+   },
+   {
+    "pin_var": "s43.F",
+    "release_var": "sc_ratio",
+    "pin_value": 1821.0182148862464,
+    "release_before": 0.703,
+    "release_after": 0.6145708996537139,
+    "roundtrip_error": 0,
+    "residual": 3.541698948131185e-14
+   }
+  ],
+  "blocked": {
+   "pin_var": "s43.z.CH3OH",
+   "release_var": "s01.F",
+   "bucket": "singular",
+   "elasticity": 1.1924511097907586e-16,
+   "reason": "Flow scale undetermined if released"
+  },
+  "elasticities_top5": [
+   {
+    "var_id": "reflux_ratio",
+    "group": "unit_lever",
+    "bucket": "active",
+    "elasticity": 0.05792505593221339
+   },
+   {
+    "var_id": "s01.F",
+    "group": "stream_input",
+    "bucket": "singular",
+    "elasticity": 1.1924511097907586e-16
+   },
+   {
+    "var_id": "s01.z.O2",
+    "group": "stream_input",
+    "bucket": "singular",
+    "elasticity": 8.268876871585898e-17
+   },
+   {
+    "var_id": "s01.z.N2",
+    "group": "stream_input",
+    "bucket": "singular",
+    "elasticity": 7.913508671793877e-17
+   },
+   {
+    "var_id": "sc_ratio",
+    "group": "unit_lever",
+    "bucket": "singular",
+    "elasticity": 7.398078402040606e-17
+   }
+  ]
+ },
+ "scenario1": {
+  "checkpoints": [
+   {
+    "purity_mol_mol": 0.995,
+    "purity_wt_pct": 99.7182623268419,
+    "grade": "Fuel",
+    "reflux_ratio": 1.2162692301550728,
+    "q_reb_t402_MW": 40.65830485284688,
+    "q_cond_t402_MW": -38.71799645845734,
+    "v_int_t402_kmol_h": 3956.731997259123,
+    "v_int_stage": 2,
+    "profile": [
+     {
+      "stage": 1,
+      "x_meoh_mol_mol": 0.995,
+      "T_K": 349.39273273895395,
+      "L_kmol_h": 2171.420021880451,
+      "V_kmol_h": -1.9632972127245762e-26
+     },
+     {
+      "stage": 2,
+      "x_meoh_mol_mol": 0.9922936940260598,
+      "T_K": 349.42242874118045,
+      "L_kmol_h": 2170.4055737309905,
+      "V_kmol_h": 3956.731997259123
+     },
+     {
+      "stage": 3,
+      "x_meoh_mol_mol": 0.9897543317658548,
+      "T_K": 349.45036004287863,
+      "L_kmol_h": 2169.453674014392,
+      "V_kmol_h": 3955.7175491096627
+     },
+     {
+      "stage": 5,
+      "x_meoh_mol_mol": 0.9851136724492163,
+      "T_K": 349.5015711407781,
+      "L_kmol_h": 2167.7139988822996,
+      "V_kmol_h": 3953.8702284417427
+     },
+     {
+      "stage": 8,
+      "x_meoh_mol_mol": 0.9790594471281915,
+      "T_K": 349.56870301538305,
+      "L_kmol_h": 2165.4442054935726,
+      "V_kmol_h": 3951.4728369556397
+     },
+     {
+      "stage": 10,
+      "x_meoh_mol_mol": 0.9755128657220088,
+      "T_K": 349.60819666281554,
+      "L_kmol_h": 2164.114427137951,
+      "V_kmol_h": 3950.0750019538136
+     },
+     {
+      "stage": 15,
+      "x_meoh_mol_mol": 0.9679487836101096,
+      "T_K": 349.69283719103214,
+      "L_kmol_h": 2161.2779298032724,
+      "V_kmol_h": 3947.109693820373
+     },
+     {
+      "stage": 20,
+      "x_meoh_mol_mol": 0.9617641696036575,
+      "T_K": 349.7624512791539,
+      "L_kmol_h": 2158.9582943557284,
+      "V_kmol_h": 3944.7010957007556
+     },
+     {
+      "stage": 25,
+      "x_meoh_mol_mol": 0.956552676029613,
+      "T_K": 349.8213945505125,
+      "L_kmol_h": 2157.003297597166,
+      "V_kmol_h": 3942.6824276664424
+     },
+     {
+      "stage": 30,
+      "x_meoh_mol_mol": 0.9520487082881183,
+      "T_K": 349.87254170649743,
+      "L_kmol_h": 2155.3134356659793,
+      "V_kmol_h": 3940.9457800468367
+     },
+     {
+      "stage": 35,
+      "x_meoh_mol_mol": 0.9480705088677991,
+      "T_K": 349.91787586256663,
+      "L_kmol_h": 2153.8206053319423,
+      "V_kmol_h": 3939.417928863481
+     },
+     {
+      "stage": 39,
+      "x_meoh_mol_mol": 0.9451782524006234,
+      "T_K": 349.9509271713646,
+      "L_kmol_h": 2152.7181371674187,
+      "V_kmol_h": 3938.3106916838874
+     },
+     {
+      "stage": 40,
+      "x_meoh_mol_mol": 0.9443230135964439,
+      "T_K": 349.96071522287815,
+      "L_kmol_h": 4048.0232341309197,
+      "V_kmol_h": 3938.0301125460915
+     },
+     {
+      "stage": 41,
+      "x_meoh_mol_mol": 0.9442898583300808,
+      "T_K": 349.9610948144918,
+      "L_kmol_h": 4048.0007909141655,
+      "V_kmol_h": 3938.0616052017376
+     },
+     {
+      "stage": 45,
+      "x_meoh_mol_mol": 0.9438287610960282,
+      "T_K": 349.96637492333383,
+      "L_kmol_h": 4047.688655173343,
+      "V_kmol_h": 3937.862469606464
+     },
+     {
+      "stage": 50,
+      "x_meoh_mol_mol": 0.9391285370770849,
+      "T_K": 350.0203093314008,
+      "L_kmol_h": 4044.505463263083,
+      "V_kmol_h": 3935.8368568802807
+     },
+     {
+      "stage": 55,
+      "x_meoh_mol_mol": 0.8917779357373893,
+      "T_K": 350.57460671561,
+      "L_kmol_h": 4012.285668366275,
+      "V_kmol_h": 3915.849628093103
+     },
+     {
+      "stage": 59,
+      "x_meoh_mol_mol": 0.48839489310104217,
+      "T_K": 356.0662670604042,
+      "L_kmol_h": 3690.77656563104,
+      "V_kmol_h": 3765.9850363184023
+     },
+     {
+      "stage": 60,
+      "x_meoh_mol_mol": 0.1055691056910389,
+      "T_K": 368.8246840220884,
+      "L_kmol_h": 109.9616289291841,
+      "V_kmol_h": 3580.814936701856
+     }
+    ],
+    "recovery_pct": 99.3507500000001,
+    "residual": 1.8189894035458565e-14,
+    "product_t_h": 57.07950726516884,
+    "steam_t_h": 66.53177157738581,
+    "steam_t_per_t": 1.1655982114264842,
+    "price_usd_t": 220,
+    "margin_partial_usd_t": 201.98583270081943,
+    "distillate_kmol_h": 1785.3119753786727,
+    "methanol_kmol_h": 1776.3854155017793,
+    "methanol_t_h": 56.918692789549844,
+    "bottoms_meoh_kmol_h": 11.608550826383837,
+    "feed_meoh_kmol_h": 1776.3854155017793,
+    "wash_water_kmol_h": 103.01068724503347
+   },
+   {
+    "purity_mol_mol": 0.997,
+    "purity_wt_pct": 99.8311055902232,
+    "grade": "Off-spec",
+    "reflux_ratio": 1.3647553378128794,
+    "q_reb_t402_MW": 42.92361309696796,
+    "q_cond_t402_MW": -41.29925080013885,
+    "v_int_t402_kmol_h": 4221.826023437973,
+    "v_int_stage": 2,
+    "profile": [
+     {
+      "stage": 1,
+      "x_meoh_mol_mol": 0.997,
+      "T_K": 349.37083462898414,
+      "L_kmol_h": 2436.5140480593,
+      "V_kmol_h": -2.2669445155186032e-23
+     },
+     {
+      "stage": 2,
+      "x_meoh_mol_mol": 0.995400363174171,
+      "T_K": 349.3883458903895,
+      "L_kmol_h": 2435.843528430648,
+      "V_kmol_h": 4221.826023437973
+     },
+     {
+      "stage": 3,
+      "x_meoh_mol_mol": 0.9938438550459602,
+      "T_K": 349.4054099333502,
+      "L_kmol_h": 2435.191063944208,
+      "V_kmol_h": 4221.155503809321
+     },
+     {
+      "stage": 5,
+      "x_meoh_mol_mol": 0.9908464206895561,
+      "T_K": 349.4383398415531,
+      "L_kmol_h": 2433.934516949503,
+      "V_kmol_h": 4219.8671557531125
+     },
+     {
+      "stage": 8,
+      "x_meoh_mol_mol": 0.9865939510043346,
+      "T_K": 349.4852124621598,
+      "L_kmol_h": 2432.1516829153866,
+      "V_kmol_h": 4218.045874700879
+     },
+     {
+      "stage": 10,
+      "x_meoh_mol_mol": 0.9838908893105824,
+      "T_K": 349.5151006528793,
+      "L_kmol_h": 2431.0183226476397,
+      "V_kmol_h": 4216.892118809782
+     },
+     {
+      "stage": 15,
+      "x_meoh_mol_mol": 0.9774682660246199,
+      "T_K": 349.58640668041267,
+      "L_kmol_h": 2428.3250155729365,
+      "V_kmol_h": 4214.162854827378
+     },
+     {
+      "stage": 20,
+      "x_meoh_mol_mol": 0.971344202879765,
+      "T_K": 349.6547745613735,
+      "L_kmol_h": 2425.7563559742025,
+      "V_kmol_h": 4211.576156221619
+     },
+     {
+      "stage": 25,
+      "x_meoh_mol_mol": 0.9653238065398542,
+      "T_K": 349.722339250459,
+      "L_kmol_h": 2423.230590702417,
+      "V_kmol_h": 4209.04795045139
+     },
+     {
+      "stage": 30,
+      "x_meoh_mol_mol": 0.9592254538748006,
+      "T_K": 349.7911326623435,
+      "L_kmol_h": 2420.6714663058847,
+      "V_kmol_h": 4206.501650623519
+     },
+     {
+      "stage": 35,
+      "x_meoh_mol_mol": 0.9528583334939509,
+      "T_K": 349.86333357044765,
+      "L_kmol_h": 2417.9987893628677,
+      "V_kmol_h": 4203.858618696815
+     },
+     {
+      "stage": 39,
+      "x_meoh_mol_mol": 0.9474218848035802,
+      "T_K": 349.92528129367696,
+      "L_kmol_h": 2415.675686945592,
+      "V_kmol_h": 4201.614277599105
+     },
+     {
+      "stage": 40,
+      "x_meoh_mol_mol": 0.9456280302964477,
+      "T_K": 349.9457822513456,
+      "L_kmol_h": 4311.041765208181,
+      "V_kmol_h": 4200.987662324266
+     },
+     {
+      "stage": 41,
+      "x_meoh_mol_mol": 0.9455895837814604,
+      "T_K": 349.94622196044133,
+      "L_kmol_h": 4311.014050073901,
+      "V_kmol_h": 4201.080136278999
+     },
+     {
+      "stage": 45,
+      "x_meoh_mol_mol": 0.9450585722581683,
+      "T_K": 349.952296483039,
+      "L_kmol_h": 4310.631238503201,
+      "V_kmol_h": 4200.8353591448695
+     },
+     {
+      "stage": 50,
+      "x_meoh_mol_mol": 0.9397000326163305,
+      "T_K": 350.01374070745584,
+      "L_kmol_h": 4306.766258132588,
+      "V_kmol_h": 4198.37123144795
+     },
+     {
+      "stage": 55,
+      "x_meoh_mol_mol": 0.8858626386545166,
+      "T_K": 350.64520654311315,
+      "L_kmol_h": 4267.724730241673,
+      "V_kmol_h": 4174.190348589473
+     },
+     {
+      "stage": 59,
+      "x_meoh_mol_mol": 0.4113008729779344,
+      "T_K": 357.38468894018575,
+      "L_kmol_h": 3873.6638469754334,
+      "V_kmol_h": 3987.075832381972
+     },
+     {
+      "stage": 60,
+      "x_meoh_mol_mol": 0.07309756097559521,
+      "T_K": 372.14445825408535,
+      "L_kmol_h": 109.96162892917928,
+      "V_kmol_h": 3763.702218046254
+     }
+    ],
+    "recovery_pct": 99.5504500000001,
+    "residual": 3.541698948162296e-14,
+    "product_t_h": 57.129590907664074,
+    "steam_t_h": 70.2386396132203,
+    "steam_t_per_t": 1.2294616239549794,
+    "price_usd_t": 220,
+    "margin_partial_usd_t": 200.98027546982377,
+    "distillate_kmol_h": 1785.3119753786732,
+    "methanol_kmol_h": 1779.9560394525372,
+    "methanol_t_h": 57.033102222292676,
+    "bottoms_meoh_kmol_h": 8.037926875626457,
+    "feed_meoh_kmol_h": 1779.9560394525372,
+    "wash_water_kmol_h": 103.0106872450335
+   },
+   {
+    "purity_mol_mol": 0.9985,
+    "purity_wt_pct": 99.91560828270391,
+    "grade": "IMPCA Grade AA",
+    "reflux_ratio": 1.548032991328341,
+    "q_reb_t402_MW": 45.71599999011413,
+    "q_cond_t402_MW": -44.48977182549518,
+    "v_int_t402_kmol_h": 4549.033813078429,
+    "v_int_stage": 2,
+    "profile": [
+     {
+      "stage": 1,
+      "x_meoh_mol_mol": 0.9985,
+      "T_K": 349.35443774278735,
+      "L_kmol_h": 2763.7218376997566,
+      "V_kmol_h": -2.4777566553523946e-23
+     },
+     {
+      "stage": 2,
+      "x_meoh_mol_mol": 0.9977115316153853,
+      "T_K": 349.3630538359526,
+      "L_kmol_h": 2763.3481797515933,
+      "V_kmol_h": 4549.033813078429
+     },
+     {
+      "stage": 3,
+      "x_meoh_mol_mol": 0.9969147535322959,
+      "T_K": 349.3717671680844,
+      "L_kmol_h": 2762.970573732536,
+      "V_kmol_h": 4548.660155130266
+     },
+     {
+      "stage": 5,
+      "x_meoh_mol_mol": 0.9952932598110643,
+      "T_K": 349.3895192812442,
+      "L_kmol_h": 2762.2020896577396,
+      "V_kmol_h": 4547.900641717478
+     },
+     {
+      "stage": 8,
+      "x_meoh_mol_mol": 0.9927790184637675,
+      "T_K": 349.41709788408065,
+      "L_kmol_h": 2761.0104128014777,
+      "V_kmol_h": 4546.725349865276
+     },
+     {
+      "stage": 10,
+      "x_meoh_mol_mol": 0.9910378071825543,
+      "T_K": 349.43623455837286,
+      "L_kmol_h": 2760.1850647329356,
+      "V_kmol_h": 4545.913107093225
+     },
+     {
+      "stage": 15,
+      "x_meoh_mol_mol": 0.9863962362524461,
+      "T_K": 349.48739616093275,
+      "L_kmol_h": 2757.9846492457814,
+      "V_kmol_h": 4543.754620585878
+     },
+     {
+      "stage": 20,
+      "x_meoh_mol_mol": 0.9812114963800126,
+      "T_K": 349.54479867180436,
+      "L_kmol_h": 2755.5262324738956,
+      "V_kmol_h": 4541.354989097837
+     },
+     {
+      "stage": 25,
+      "x_meoh_mol_mol": 0.9752639344376223,
+      "T_K": 349.6109733074997,
+      "L_kmol_h": 2752.7054032676842,
+      "V_kmol_h": 4538.616988347524
+     },
+     {
+      "stage": 30,
+      "x_meoh_mol_mol": 0.9682299662297681,
+      "T_K": 349.6896809120809,
+      "L_kmol_h": 2749.3682428720845,
+      "V_kmol_h": 4535.398805697066
+     },
+     {
+      "stage": 35,
+      "x_meoh_mol_mol": 0.9596053887978203,
+      "T_K": 349.78683642195017,
+      "L_kmol_h": 2745.274711615616,
+      "V_kmol_h": 4531.481881540374
+     },
+     {
+      "stage": 39,
+      "x_meoh_mol_mol": 0.9510149805475645,
+      "T_K": 349.8843075326029,
+      "L_kmol_h": 2741.115433138638,
+      "V_kmol_h": 4527.611646387447
+     },
+     {
+      "stage": 40,
+      "x_meoh_mol_mol": 0.9478726588259313,
+      "T_K": 349.92013433079535,
+      "L_kmol_h": 4636.587213723585,
+      "V_kmol_h": 4526.427408517313
+     },
+     {
+      "stage": 41,
+      "x_meoh_mol_mol": 0.9478275426567625,
+      "T_K": 349.9206493849461,
+      "L_kmol_h": 4636.552239283962,
+      "V_kmol_h": 4526.625584794404
+     },
+     {
+      "stage": 45,
+      "x_meoh_mol_mol": 0.9472104045225435,
+      "T_K": 349.9276966358322,
+      "L_kmol_h": 4636.073801696881,
+      "V_kmol_h": 4526.318690819716
+     },
+     {
+      "stage": 50,
+      "x_meoh_mol_mol": 0.9410712902171253,
+      "T_K": 349.99799198763606,
+      "L_kmol_h": 4631.311694968178,
+      "V_kmol_h": 4523.274281266096
+     },
+     {
+      "stage": 55,
+      "x_meoh_mol_mol": 0.8797472338389132,
+      "T_K": 350.7185004336618,
+      "L_kmol_h": 4583.448877734546,
+      "V_kmol_h": 4493.668006769251
+     },
+     {
+      "stage": 59,
+      "x_meoh_mol_mol": 0.3269182432196026,
+      "T_K": 359.11765807000944,
+      "L_kmol_h": 4105.336204818874,
+      "V_kmol_h": 4256.377047421481
+     },
+     {
+      "stage": 60,
+      "x_meoh_mol_mol": 0.04874390243902789,
+      "T_K": 375.47919518480944,
+      "L_kmol_h": 109.96162892917799,
+      "V_kmol_h": 3995.3745758896953
+     }
+    ],
+    "recovery_pct": 99.70022499999999,
+    "residual": 3.541698948157653e-14,
+    "product_t_h": 57.16715363953548,
+    "steam_t_h": 74.80799998382311,
+    "steam_t_per_t": 1.3085836047657904,
+    "price_usd_t": 380,
+    "margin_partial_usd_t": 359.73422926314726,
+    "distillate_kmol_h": 1785.311975378673,
+    "methanol_kmol_h": 1782.634007415605,
+    "methanol_t_h": 57.11890929684978,
+    "bottoms_meoh_kmol_h": 5.3599589125604385,
+    "feed_meoh_kmol_h": 1782.634007415605,
+    "wash_water_kmol_h": 103.01068724503347
+   },
+   {
+    "purity_mol_mol": 0.999,
+    "purity_wt_pct": 99.94375117491167,
+    "grade": "IMPCA Grade AA",
+    "reflux_ratio": 1.651629951600989,
+    "q_reb_t402_MW": 47.35218934000081,
+    "q_cond_t402_MW": -46.29503675256562,
+    "v_int_t402_kmol_h": 4733.986706866017,
+    "v_int_stage": 2,
+    "profile": [
+     {
+      "stage": 1,
+      "x_meoh_mol_mol": 0.999,
+      "T_K": 349.3489772121086,
+      "L_kmol_h": 2948.674731487344,
+      "V_kmol_h": -1.4557803602257382e-20
+     },
+     {
+      "stage": 2,
+      "x_meoh_mol_mol": 0.9984777632914067,
+      "T_K": 349.35468065050514,
+      "L_kmol_h": 2948.4110769463314,
+      "V_kmol_h": 4733.986706866017
+     },
+     {
+      "stage": 3,
+      "x_meoh_mol_mol": 0.9979400782978864,
+      "T_K": 349.3605557094323,
+      "L_kmol_h": 2948.1396175837,
+      "V_kmol_h": 4733.723052325005
+     },
+     {
+      "stage": 5,
+      "x_meoh_mol_mol": 0.9968152516777223,
+      "T_K": 349.3728557450325,
+      "L_kmol_h": 2947.571711035174,
+      "V_kmol_h": 4733.171941882134
+     },
+     {
+      "stage": 8,
+      "x_meoh_mol_mol": 0.994991270278908,
+      "T_K": 349.3928284101188,
+      "L_kmol_h": 2946.6507574694006,
+      "V_kmol_h": 4732.27956941841
+     },
+     {
+      "stage": 10,
+      "x_meoh_mol_mol": 0.9936724531580047,
+      "T_K": 349.4072905158447,
+      "L_kmol_h": 2945.984824763483,
+      "V_kmol_h": 4731.635336186453
+     },
+     {
+      "stage": 15,
+      "x_meoh_mol_mol": 0.9899431831679714,
+      "T_K": 349.4482805719985,
+      "L_kmol_h": 2944.1015354180395,
+      "V_kmol_h": 4729.818086519412
+     },
+     {
+      "stage": 20,
+      "x_meoh_mol_mol": 0.9854311990659319,
+      "T_K": 349.4980602905593,
+      "L_kmol_h": 2941.8225462800538,
+      "V_kmol_h": 4727.628192029565
+     },
+     {
+      "stage": 25,
+      "x_meoh_mol_mol": 0.979842316813543,
+      "T_K": 349.56000184638725,
+      "L_kmol_h": 2938.998924418829,
+      "V_kmol_h": 4724.9287838261
+     },
+     {
+      "stage": 30,
+      "x_meoh_mol_mol": 0.9727146584902743,
+      "T_K": 349.6394433536588,
+      "L_kmol_h": 2935.396674163878,
+      "V_kmol_h": 4721.5069863136605
+     },
+     {
+      "stage": 35,
+      "x_meoh_mol_mol": 0.9632795376078297,
+      "T_K": 349.7453604638444,
+      "L_kmol_h": 2930.6259776639076,
+      "V_kmol_h": 4717.01271623126
+     },
+     {
+      "stage": 39,
+      "x_meoh_mol_mol": 0.953177898371537,
+      "T_K": 349.85970074029103,
+      "L_kmol_h": 2925.4105216464627,
+      "V_kmol_h": 4712.244610466185
+     },
+     {
+      "stage": 40,
+      "x_meoh_mol_mol": 0.9493022167063037,
+      "T_K": 349.9038240227516,
+      "L_kmol_h": 4820.949671188412,
+      "V_kmol_h": 4710.722497025141
+     },
+     {
+      "stage": 41,
+      "x_meoh_mol_mol": 0.9492536033169262,
+      "T_K": 349.9043783576875,
+      "L_kmol_h": 4820.9104912678995,
+      "V_kmol_h": 4710.988042259234
+     },
+     {
+      "stage": 45,
+      "x_meoh_mol_mol": 0.9485923929353917,
+      "T_K": 349.9119202710827,
+      "L_kmol_h": 4820.377557423659,
+      "V_kmol_h": 4710.645552810504
+     },
+     {
+      "stage": 50,
+      "x_meoh_mol_mol": 0.9420705745296251,
+      "T_K": 349.9865261708183,
+      "L_kmol_h": 4815.117777370134,
+      "V_kmol_h": 4707.277424944169
+     },
+     {
+      "stage": 55,
+      "x_meoh_mol_mol": 0.877214464570505,
+      "T_K": 350.7489463161084,
+      "L_kmol_h": 4762.4701253525145,
+      "V_kmol_h": 4674.720001017665
+     },
+     {
+      "stage": 59,
+      "x_meoh_mol_mol": 0.2910044547854845,
+      "T_K": 360.0114523890753,
+      "L_kmol_h": 4243.803089515432,
+      "V_kmol_h": 4409.752432637156
+     },
+     {
+      "stage": 60,
+      "x_meoh_mol_mol": 0.04062601626019417,
+      "T_K": 376.8133558957042,
+      "L_kmol_h": 109.96162892917725,
+      "V_kmol_h": 4133.8414605862545
+     }
+    ],
+    "recovery_pct": 99.7501499999998,
+    "residual": 1.3642420526593923e-14,
+    "product_t_h": 57.17967455015929,
+    "steam_t_h": 77.48540073818315,
+    "steam_t_per_t": 1.355121401927729,
+    "price_usd_t": 380,
+    "margin_partial_usd_t": 359.00419665448,
+    "distillate_kmol_h": 1785.3119753786732,
+    "methanol_kmol_h": 1783.5266634032946,
+    "methanol_t_h": 57.14751165503549,
+    "bottoms_meoh_kmol_h": 4.467302924874193,
+    "feed_meoh_kmol_h": 1783.5266634032946,
+    "wash_water_kmol_h": 103.01068724503348
+   },
+   {
+    "purity_mol_mol": 0.9995,
+    "purity_wt_pct": 99.97188174464657,
+    "grade": "Ultra-Pure",
+    "reflux_ratio": 1.8295905979247686,
+    "q_reb_t402_MW": 50.27691132955814,
+    "q_cond_t402_MW": -49.398243216712125,
+    "v_int_t402_kmol_h": 5051.70197989399,
+    "v_int_stage": 2,
+    "profile": [
+     {
+      "stage": 1,
+      "x_meoh_mol_mol": 0.9994999999999999,
+      "T_K": 349.34351923454415,
+      "L_kmol_h": 3266.3900045153164,
+      "V_kmol_h": -5.514793529352735e-20
+     },
+     {
+      "stage": 2,
+      "x_meoh_mol_mol": 0.9992413029457268,
+      "T_K": 349.346342841076,
+      "L_kmol_h": 3266.2456416461905,
+      "V_kmol_h": 5051.70197989399
+     },
+     {
+      "stage": 3,
+      "x_meoh_mol_mol": 0.9989673063684203,
+      "T_K": 349.3493341832791,
+      "L_kmol_h": 3266.092739102192,
+      "V_kmol_h": 5051.557617024864
+     },
+     {
+      "stage": 5,
+      "x_meoh_mol_mol": 0.9983693868030445,
+      "T_K": 349.3558645978023,
+      "L_kmol_h": 3265.759065785453,
+      "V_kmol_h": 5051.242720257947
+     },
+     {
+      "stage": 8,
+      "x_meoh_mol_mol": 0.9973305073263441,
+      "T_K": 349.3672197998838,
+      "L_kmol_h": 3265.1792884915226,
+      "V_kmol_h": 5050.696026926701
+     },
+     {
+      "stage": 10,
+      "x_meoh_mol_mol": 0.9965277165267944,
+      "T_K": 349.3760020224269,
+      "L_kmol_h": 3264.731247087239,
+      "V_kmol_h": 5050.273950392985
+     },
+     {
+      "stage": 15,
+      "x_meoh_mol_mol": 0.9940364724690129,
+      "T_K": 349.4032969333395,
+      "L_kmol_h": 3263.340756441194,
+      "V_kmol_h": 5048.966246199116
+     },
+     {
+      "stage": 20,
+      "x_meoh_mol_mol": 0.9906213416438655,
+      "T_K": 349.44081621960044,
+      "L_kmol_h": 3261.4343046966014,
+      "V_kmol_h": 5047.178699376838
+     },
+     {
+      "stage": 25,
+      "x_meoh_mol_mol": 0.9858532727737203,
+      "T_K": 349.493395029963,
+      "L_kmol_h": 3258.7719991510585,
+      "V_kmol_h": 5044.692824101911
+     },
+     {
+      "stage": 30,
+      "x_meoh_mol_mol": 0.9790237100762771,
+      "T_K": 349.5691003570445,
+      "L_kmol_h": 3254.9573505739586,
+      "V_kmol_h": 5041.151875430854
+     },
+     {
+      "stage": 35,
+      "x_meoh_mol_mol": 0.9688748307843316,
+      "T_K": 349.6824451739363,
+      "L_kmol_h": 3249.2856609003416,
+      "V_kmol_h": 5035.932067944291
+     },
+     {
+      "stage": 39,
+      "x_meoh_mol_mol": 0.9567847179502985,
+      "T_K": 349.8187646392026,
+      "L_kmol_h": 3242.376700151585,
+      "V_kmol_h": 5029.7781000118985
+     },
+     {
+      "stage": 40,
+      "x_meoh_mol_mol": 0.9518126161514067,
+      "T_K": 349.8752280140599,
+      "L_kmol_h": 5138.033970642245,
+      "V_kmol_h": 5027.688675530261
+     },
+     {
+      "stage": 41,
+      "x_meoh_mol_mol": 0.9517587818798081,
+      "T_K": 349.87584062494955,
+      "L_kmol_h": 5137.987738398744,
+      "V_kmol_h": 5028.0723417130675
+     },
+     {
+      "stage": 45,
+      "x_meoh_mol_mol": 0.95103356159003,
+      "T_K": 349.8840959563349,
+      "L_kmol_h": 5137.3648871149535,
+      "V_kmol_h": 5027.670798444986
+     },
+     {
+      "stage": 50,
+      "x_meoh_mol_mol": 0.9439836109615566,
+      "T_K": 349.9646014909884,
+      "L_kmol_h": 5131.306102478478,
+      "V_kmol_h": 5023.779903842339
+     },
+     {
+      "stage": 55,
+      "x_meoh_mol_mol": 0.8745213030084522,
+      "T_K": 350.7813779373794,
+      "L_kmol_h": 5071.19191737433,
+      "V_kmol_h": 4986.592861158481
+     },
+     {
+      "stage": 59,
+      "x_meoh_mol_mol": 0.2498584977839886,
+      "T_K": 361.2168580819711,
+      "L_kmol_h": 4494.333053160347,
+      "V_kmol_h": 4678.837299581883
+     },
+     {
+      "stage": 60,
+      "x_meoh_mol_mol": 0.03250813008126939,
+      "T_K": 378.28646234337157,
+      "L_kmol_h": 109.96162892917731,
+      "V_kmol_h": 4384.37142423117
+     }
+    ],
+    "recovery_pct": 99.8000750000002,
+    "residual": 1.9099388737231494e-14,
+    "product_t_h": 57.19219546078308,
+    "steam_t_h": 82.27130944836786,
+    "steam_t_per_t": 1.4385058797888188,
+    "price_usd_t": 380,
+    "margin_partial_usd_t": 357.7016089338028,
+    "distillate_kmol_h": 1785.311975378673,
+    "methanol_kmol_h": 1784.4193193909837,
+    "methanol_t_h": 57.17611401322118,
+    "bottoms_meoh_kmol_h": 3.574646937177971,
+    "feed_meoh_kmol_h": 1784.4193193909837,
+    "wash_water_kmol_h": 103.0106872450335
+   }
+  ],
+  "tornado": [
+   {
+    "var_id": "reflux_ratio",
+    "group": "unit_lever",
+    "elasticity": 0.32735973710377375
+   },
+   {
+    "var_id": "s01.F",
+    "group": "stream_input",
+    "elasticity": 0.07310354684176985
+   },
+   {
+    "var_id": "s01.z.O2",
+    "group": "stream_input",
+    "elasticity": 0.05068635381025084
+   },
+   {
+    "var_id": "s01.z.N2",
+    "group": "stream_input",
+    "elasticity": 0.048511020509535215
+   },
+   {
+    "var_id": "sc_ratio",
+    "group": "unit_lever",
+    "elasticity": 0.045338381499968966
+   },
+   {
+    "var_id": "s01.z.H2O",
+    "group": "stream_input",
+    "elasticity": 0.03891227271921912
+   },
+   {
+    "var_id": "s04.z.CH4",
+    "group": "stream_input",
+    "elasticity": 0.03531056992079011
+   },
+   {
+    "var_id": "s04.z.CH3OH",
+    "group": "stream_input",
+    "elasticity": 0.03512312504508005
+   }
+  ]
+ },
+ "scenario2": {
+  "iso_purity_mol_mol": 0.9985,
+  "inert_levels": [
+   {
+    "y_inert_feed": 0.015,
+    "psi_purge": 0.036,
+    "reflux_ratio": 1.548032991328341,
+    "recycle_kmol_h": 72672.72372332666,
+    "fresh_kmol_h": 8400.72334650526,
+    "loop_inert_frac": 0.030562752776242867,
+    "purge_kmol_h": 2713.9191431947716,
+    "purge_carbon_kmol_h": 529.9193875665892,
+    "purge_carbon_pct_feed": 20.539353964538055,
+    "single_pass_conv_pct": 11.916151301788902,
+    "y_c_pct": 69.09381261868091,
+    "q_reb_t402_MW": 45.71599999011413,
+    "product_t_h": 57.16715363953548,
+    "residual": 3.541698948157653e-14,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "purge_hydrogen_kmol_h": 2148.8621175540975,
+    "p_h2_kpa": 5700.492598104745,
+    "product_methanol_kg_h": 57118.90929684978
+   },
+   {
+    "y_inert_feed": 0.03,
+    "psi_purge": 0.036,
+    "reflux_ratio": 1.5480329913282869,
+    "recycle_kmol_h": 72347.01929236455,
+    "fresh_kmol_h": 8285.905147800242,
+    "loop_inert_frac": 0.043460151818743124,
+    "purge_kmol_h": 2701.7559071837386,
+    "purge_carbon_kmol_h": 529.624066233469,
+    "purge_carbon_pct_feed": 20.811337425573317,
+    "single_pass_conv_pct": 11.765948970787177,
+    "y_c_pct": 68.7428078053469,
+    "q_reb_t402_MW": 44.86431323830785,
+    "product_t_h": 56.102132478373,
+    "residual": 7.385203559806541e-13,
+    "feed_carbon_kmol_h": 2544.882413864753,
+    "purge_hydrogen_kmol_h": 2101.8568829459737,
+    "p_h2_kpa": 5607.309727132038,
+    "product_methanol_kg_h": 56054.786925334774
+   },
+   {
+    "y_inert_feed": 0.03,
+    "psi_purge": 0.045,
+    "reflux_ratio": 1.548032991328318,
+    "recycle_kmol_h": 58560.67088777773,
+    "fresh_kmol_h": 8285.905147799956,
+    "loop_inert_frac": 0.0421836643186273,
+    "purge_kmol_h": 2759.4033402617774,
+    "purge_carbon_kmol_h": 570.6082092411414,
+    "purge_carbon_pct_feed": 22.421790733136255,
+    "single_pass_conv_pct": 13.271789854827842,
+    "y_c_pct": 68.42960854262722,
+    "q_reb_t402_MW": 44.659906838902664,
+    "product_t_h": 55.84652542521069,
+    "residual": 2.877698079828406e-13,
+    "feed_carbon_kmol_h": 2544.882413864753,
+    "purge_hydrogen_kmol_h": 2118.5201804409207,
+    "p_h2_kpa": 5527.183962797399,
+    "product_methanol_kg_h": 55799.395583354155
+   },
+   {
+    "y_inert_feed": 0.05,
+    "psi_purge": 0.036,
+    "reflux_ratio": 1.5480329913282598,
+    "recycle_kmol_h": 71889.40372999616,
+    "fresh_kmol_h": 8132.618407352164,
+    "loop_inert_frac": 0.06088803208048864,
+    "purge_kmol_h": 2684.666529335956,
+    "purge_carbon_kmol_h": 529.0644878603587,
+    "purge_carbon_pct_feed": 21.179246391842977,
+    "single_pass_conv_pct": 11.567447737810522,
+    "y_c_pct": 68.26944551558732,
+    "q_reb_t402_MW": 43.73513998285408,
+    "product_t_h": 54.69011871964062,
+    "residual": 3.5416989481600367e-14,
+    "feed_carbon_kmol_h": 2498.0326404065245,
+    "purge_hydrogen_kmol_h": 2038.47732350222,
+    "p_h2_kpa": 5481.340619710643,
+    "product_methanol_kg_h": 54643.96478926185
+   },
+   {
+    "y_inert_feed": 0.05,
+    "psi_purge": 0.055,
+    "reflux_ratio": 1.5480329913287623,
+    "recycle_kmol_h": 48029.58543336576,
+    "fresh_kmol_h": 8132.618407352164,
+    "loop_inert_frac": 0.05721945376128415,
+    "purge_kmol_h": 2795.372697180018,
+    "purge_carbon_kmol_h": 605.581031643994,
+    "purge_carbon_pct_feed": 24.24231860899316,
+    "single_pass_conv_pct": 14.592891246216134,
+    "y_c_pct": 67.60544887174608,
+    "q_reb_t402_MW": 43.309766875649466,
+    "product_t_h": 54.15819620281238,
+    "residual": 1.5006662579253317e-14,
+    "feed_carbon_kmol_h": 2498.0326404065245,
+    "purge_hydrogen_kmol_h": 2072.666950276831,
+    "p_h2_kpa": 5343.805717820024,
+    "product_methanol_kg_h": 54112.49117098023
+   },
+   {
+    "y_inert_feed": 0.05,
+    "psi_purge": 0.075,
+    "reflux_ratio": 1.5480329913283408,
+    "recycle_kmol_h": 35561.671995052726,
+    "fresh_kmol_h": 8132.618407352163,
+    "loop_inert_frac": 0.054148175624379,
+    "purge_kmol_h": 2883.3788104096798,
+    "purge_carbon_kmol_h": 659.4718524031217,
+    "purge_carbon_pct_feed": 26.39964913732275,
+    "single_pass_conv_pct": 17.385341026126945,
+    "y_c_pct": 66.92540345560107,
+    "q_reb_t402_MW": 42.87411251745727,
+    "product_t_h": 53.6134171400437,
+    "residual": 1.770849474080314e-14,
+    "feed_carbon_kmol_h": 2498.0326404065245,
+    "purge_hydrogen_kmol_h": 2106.7822195027857,
+    "p_h2_kpa": 5259.990879284537,
+    "product_methanol_kg_h": 53568.17185661811
+   }
+  ],
+  "load_levels": [
+   {
+    "phi_load_pct": 100,
+    "psi_purge": 0.036,
+    "reflux_ratio": 1.548032991328341,
+    "recycle_kmol_h": 72672.72372332666,
+    "fresh_kmol_h": 8400.72334650526,
+    "loop_inert_frac": 0.030562752776242867,
+    "purge_kmol_h": 2713.9191431947716,
+    "purge_carbon_kmol_h": 529.9193875665892,
+    "purge_carbon_pct_feed": 20.539353964538055,
+    "single_pass_conv_pct": 11.916151301788902,
+    "y_c_pct": 69.09381261868091,
+    "q_reb_t402_MW": 45.71599999011413,
+    "product_t_h": 57.16715363953548,
+    "residual": 3.541698948157653e-14,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "purge_hydrogen_kmol_h": 2148.8621175540975,
+    "p_h2_kpa": 5700.492598104745,
+    "product_methanol_kg_h": 57118.90929684978
+   },
+   {
+    "phi_load_pct": 80,
+    "psi_purge": 0.036,
+    "reflux_ratio": 1.548032991328527,
+    "recycle_kmol_h": 58138.178978660966,
+    "fresh_kmol_h": 6720.5786772042065,
+    "loop_inert_frac": 0.030562752776242888,
+    "purge_kmol_h": 2171.1353145558037,
+    "purge_carbon_kmol_h": 423.93551005326566,
+    "purge_carbon_pct_feed": 20.539353964537778,
+    "single_pass_conv_pct": 11.916151301789135,
+    "y_c_pct": 69.09381261868104,
+    "q_reb_t402_MW": 36.57279999209373,
+    "product_t_h": 45.733722911628476,
+    "residual": 1.5276668818842154e-13,
+    "feed_carbon_kmol_h": 2064.0157951667397,
+    "purge_hydrogen_kmol_h": 1719.0896940432701,
+    "p_h2_kpa": 5700.4925981047545,
+    "product_methanol_kg_h": 45695.12743747991
+   },
+   {
+    "phi_load_pct": 80,
+    "psi_purge": 0.03,
+    "reflux_ratio": 1.548032991328334,
+    "recycle_kmol_h": 68989.53534688827,
+    "fresh_kmol_h": 6720.5786772042065,
+    "loop_inert_frac": 0.031174015643009527,
+    "purge_kmol_h": 2133.69696949139,
+    "purge_carbon_kmol_h": 396.33603307101816,
+    "purge_carbon_pct_feed": 19.202180235205056,
+    "single_pass_conv_pct": 10.848901072127182,
+    "y_c_pct": 69.31345426902708,
+    "q_reb_t402_MW": 36.6890609110305,
+    "product_t_h": 45.87910539952525,
+    "residual": 1.2789769243681803e-13,
+    "feed_carbon_kmol_h": 2064.0157951667397,
+    "purge_hydrogen_kmol_h": 1709.2508148771847,
+    "p_h2_kpa": 5773.6434255844315,
+    "product_methanol_kg_h": 45840.38723459851
+   },
+   {
+    "phi_load_pct": 60,
+    "psi_purge": 0.036,
+    "reflux_ratio": 1.5480329913284876,
+    "recycle_kmol_h": 43603.63423399581,
+    "fresh_kmol_h": 5040.434007903155,
+    "loop_inert_frac": 0.030562752776243048,
+    "purge_kmol_h": 1628.3514859168558,
+    "purge_carbon_kmol_h": 317.9516325399535,
+    "purge_carbon_pct_feed": 20.53935396453805,
+    "single_pass_conv_pct": 11.916151301788936,
+    "y_c_pct": 69.09381261868091,
+    "q_reb_t402_MW": 27.429599994069576,
+    "product_t_h": 34.30029218372129,
+    "residual": 1.2732925824820996e-14,
+    "feed_carbon_kmol_h": 1548.0118463750548,
+    "purge_hydrogen_kmol_h": 1289.3172705324514,
+    "p_h2_kpa": 5700.492598104738,
+    "product_methanol_kg_h": 34271.345578109875
+   },
+   {
+    "phi_load_pct": 60,
+    "psi_purge": 0.028,
+    "reflux_ratio": 1.5480329913284945,
+    "recycle_kmol_h": 55183.2499245055,
+    "fresh_kmol_h": 5040.434007903154,
+    "loop_inert_frac": 0.03138825101309117,
+    "purge_kmol_h": 1589.6409443273192,
+    "purge_carbon_kmol_h": 289.30807700229553,
+    "purge_carbon_pct_feed": 18.68900923980407,
+    "single_pass_conv_pct": 10.484129043909984,
+    "y_c_pct": 69.39125577311525,
+    "q_reb_t402_MW": 27.54768215566884,
+    "product_t_h": 34.4479521075042,
+    "residual": 1.1013412404281553e-13,
+    "feed_carbon_kmol_h": 1548.0118463750548,
+    "purge_hydrogen_kmol_h": 1279.25027217619,
+    "p_h2_kpa": 5802.411065154713,
+    "product_methanol_kg_h": 34418.880889147345
+   }
+  ],
+  "boundaries": [
+   {
+    "description": "Lowest converged psi_purge at base feed, stepped down from 0.036 in 0.006 steps to a floor of 0.006 at iso-purity 0.9985 mol/mol; stepped grid end, no failure encountered on the grid",
+    "value": 0.006,
+    "residual": 5.666718316880033e-13
+   },
+   {
+    "description": "Highest converged psi_purge at base feed, stepped up from 0.036 in 0.012 steps to 0.12 at iso-purity 0.9985 mol/mol; stepped grid end, no failure encountered on the grid",
+    "value": 0.12,
+    "residual": 1.7280399333685636e-14
+   },
+   {
+    "description": "Highest converged y_inert_feed at psi_purge 0.075, stepped up from 0.015 mol/mol in 0.01 steps to 0.09 mol/mol at iso-purity 0.9985 mol/mol; stepped grid end, no failure encountered on the grid",
+    "value": 0.09,
+    "residual": 1.8189894035458565e-14
+   },
+   {
+    "description": "Lowest converged phi_load at psi_purge 0.036, stepped down from 100 % in 10 % steps to 40 % at iso-purity 0.9985 mol/mol; stepped grid end, no failure encountered on the grid",
+    "value": 40,
+    "residual": 1.7708494740798767e-14
+   },
+   {
+    "description": "Named stepped case: psi_purge 0.0100 at base feed, iso-purity 0.9985 mol/mol",
+    "value": 0.01,
+    "recycle_kmol_h": 234982.74904710148,
+    "y_c_pct": 70.57542573510482,
+    "product_methanol_kg_h": 58343.738583331484,
+    "residual": 3.517186542012496e-13
+   },
+   {
+    "description": "Named stepped case: psi_purge 0.1200 at base feed, iso-purity 0.9985 mol/mol",
+    "value": 0.12,
+    "recycle_kmol_h": 22526.950277795175,
+    "y_c_pct": 66.32244548713354,
+    "product_methanol_kg_h": 54827.858017211365,
+    "residual": 1.7280399333685636e-14
+   },
+   {
+    "description": "Named stepped case: y_inert_feed 0.0800 mol/mol at psi_purge 0.0750, iso-purity 0.9985 mol/mol",
+    "value": 0.08,
+    "recycle_kmol_h": 35222.13260467763,
+    "y_c_pct": 66.15157144079343,
+    "product_methanol_kg_h": 51459.22891250568,
+    "residual": 1.7280399333685636e-14
+   },
+   {
+    "description": "Named stepped case: phi_load 30 % at psi_purge 0.0360, iso-purity 0.9985 mol/mol",
+    "value": 30,
+    "recycle_kmol_h": 21801.817116997885,
+    "y_c_pct": 69.09381261868091,
+    "product_methanol_kg_h": 17135.672789054934,
+    "residual": 1.770849474084672e-14
+   }
+  ],
+  "heatmap": [
+   {
+    "target": "s19.z.N2",
+    "candidates": [
+     {
+      "var_id": "s01.z.N2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.4003308072968788
+     },
+     {
+      "var_id": "s04.z.N2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.27435213964378147
+     },
+     {
+      "var_id": "s14.z.N2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.04651170655002756
+     },
+     {
+      "var_id": "phi",
+      "group": "unit_lever",
+      "bucket": "active",
+      "elasticity": 0.02592834915119684
+     },
+     {
+      "var_id": "s01.z.CO2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.013077108854003214
+     },
+     {
+      "var_id": "sc_ratio",
+      "group": "unit_lever",
+      "bucket": "active",
+      "elasticity": 0.010489910587630475
+     }
+    ]
+   },
+   {
+    "target": "s19.z.CH4",
+    "candidates": [
+     {
+      "var_id": "s01.z.H2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.08200336521053327
+     },
+     {
+      "var_id": "s01.F",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.06924930066950714
+     },
+     {
+      "var_id": "s07.F",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.06805123931005841
+     },
+     {
+      "var_id": "s01.z.CO2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.050322537420271644
+     },
+     {
+      "var_id": "s01.z.CH4",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.04515803644884548
+     },
+     {
+      "var_id": "s14.z.CH4",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.043530097009766705
+     }
+    ]
+   },
+   {
+    "target": "s43.F",
+    "candidates": [
+     {
+      "var_id": "s01.F",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.07310354684177255
+     },
+     {
+      "var_id": "s01.z.O2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.050686353810252584
+     },
+     {
+      "var_id": "s01.z.N2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.04851102050953682
+     },
+     {
+      "var_id": "sc_ratio",
+      "group": "unit_lever",
+      "bucket": "active",
+      "elasticity": 0.04533838149997041
+     },
+     {
+      "var_id": "s01.z.H2O",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.0389122727192205
+     },
+     {
+      "var_id": "s04.z.CH4",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.03531056992079136
+     }
+    ]
+   },
+   {
+    "target": "s41.F",
+    "candidates": [
+     {
+      "var_id": "s43.z.CH3OH",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 2.8028342905866017
+     },
+     {
+      "var_id": "s01.F",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.07305649364799549
+     },
+     {
+      "var_id": "s01.z.O2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.05065372947216334
+     },
+     {
+      "var_id": "s01.z.N2",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.04847979632757883
+     },
+     {
+      "var_id": "sc_ratio",
+      "group": "unit_lever",
+      "bucket": "active",
+      "elasticity": 0.045309199391270795
+     },
+     {
+      "var_id": "s01.z.H2O",
+      "group": "stream_input",
+      "bucket": "active",
+      "elasticity": 0.03888722678386351
+     }
+    ]
+   }
+  ]
+ },
+ "scenario3": {
+  "iso_purity_mol_mol": 0.9985,
+  "pareto": [
+   {
+    "lever": "psi_purge",
+    "psi_purge": 0.012,
+    "sc_ratio": 0.703,
+    "reflux_ratio": 1.5480329913283755,
+    "q_reb_t402_MW": 46.53293860437816,
+    "e_spec_GJ_t": 8.994520609564665,
+    "y_c_pct": 70.32850952013781,
+    "product_t_h": 58.18872279006692,
+    "emit_tCO2_per_t": 0.574862280447638,
+    "residual": 1.7280399333685636e-14,
+    "ng_t_per_t": 0.6530475009237834,
+    "o2_t_per_t": 0.37808013211376934,
+    "co2_makeup_t_per_t": 0.20622552660751053,
+    "product_kmol_h": 1817.2152541324342,
+    "purge_carbon_kmol_h": 318.6066322093988,
+    "recycle_kmol_h": 199632.010943796,
+    "boilup_kmol_h": 4066.771368483098,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 185.91568049598325,
+    "margin_B_usd_t": 51.36945775536339,
+    "margin_C_usd_t": 38.70433541698577
+   },
+   {
+    "lever": "psi_purge",
+    "psi_purge": 0.018,
+    "sc_ratio": 0.703,
+    "reflux_ratio": 1.5480329913282618,
+    "q_reb_t402_MW": 46.22393046031812,
+    "e_spec_GJ_t": 8.78980390224405,
+    "y_c_pct": 69.86148373468698,
+    "product_t_h": 57.802312866824764,
+    "emit_tCO2_per_t": 0.5879069683712803,
+    "residual": 1.7985189971128312e-14,
+    "ng_t_per_t": 0.6574131399819787,
+    "o2_t_per_t": 0.3806076073579877,
+    "co2_makeup_t_per_t": 0.2076041494679933,
+    "product_kmol_h": 1805.147795470433,
+    "purge_carbon_kmol_h": 396.1487246932689,
+    "recycle_kmol_h": 138264.93147202933,
+    "boilup_kmol_h": 4039.7654343946115,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 185.67760313222897,
+    "margin_B_usd_t": 53.80174397524306,
+    "margin_C_usd_t": 36.7460089653198
+   },
+   {
+    "lever": "psi_purge",
+    "psi_purge": 0.024,
+    "sc_ratio": 0.703,
+    "reflux_ratio": 1.5480329913285296,
+    "q_reb_t402_MW": 46.023315783562126,
+    "e_spec_GJ_t": 8.686332866704424,
+    "y_c_pct": 69.55828063538503,
+    "product_t_h": 57.551447304412726,
+    "emit_tCO2_per_t": 0.5964696351881305,
+    "residual": 7.083397896321371e-14,
+    "ng_t_per_t": 0.6602787901927598,
+    "o2_t_per_t": 0.38226666800633463,
+    "co2_makeup_t_per_t": 0.20850909163981887,
+    "product_kmol_h": 1797.3133439668936,
+    "purge_carbon_kmol_h": 452.32044658770855,
+    "recycle_kmol_h": 106125.7389376958,
+    "boilup_kmol_h": 4022.232606079923,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 185.39769827598784,
+    "margin_B_usd_t": 54.84199361430396,
+    "margin_C_usd_t": 35.336914981059635
+   },
+   {
+    "lever": "psi_purge",
+    "psi_purge": 0.03,
+    "sc_ratio": 0.703,
+    "reflux_ratio": 1.5480329913283353,
+    "q_reb_t402_MW": 45.86132613878759,
+    "e_spec_GJ_t": 8.626510940855896,
+    "y_c_pct": 69.31345426902706,
+    "product_t_h": 57.34888174940655,
+    "emit_tCO2_per_t": 0.603438368721349,
+    "residual": 7.083397896321294e-14,
+    "ng_t_per_t": 0.6626110020077807,
+    "o2_t_per_t": 0.3836168958992414,
+    "co2_makeup_t_per_t": 0.2092455795814044,
+    "product_kmol_h": 1790.9872862899265,
+    "purge_carbon_kmol_h": 495.42004133877515,
+    "recycle_kmol_h": 86236.91918361004,
+    "boilup_kmol_h": 4008.0754333520126,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 185.07234522416636,
+    "margin_B_usd_t": 55.24961652136357,
+    "margin_C_usd_t": 34.09257041525246
+   },
+   {
+    "lever": "psi_purge",
+    "psi_purge": 0.036,
+    "sc_ratio": 0.703,
+    "reflux_ratio": 1.54803299132828,
+    "q_reb_t402_MW": 45.7159999901137,
+    "e_spec_GJ_t": 8.589738698839263,
+    "y_c_pct": 69.09381261868089,
+    "product_t_h": 57.16715363953545,
+    "emit_tCO2_per_t": 0.6097322717937966,
+    "residual": 5.400124791776761e-13,
+    "ng_t_per_t": 0.6647173696911175,
+    "o2_t_per_t": 0.38483637192643644,
+    "co2_makeup_t_per_t": 0.2099107483235108,
+    "product_kmol_h": 1785.311975378672,
+    "purge_carbon_kmol_h": 529.9193875665895,
+    "recycle_kmol_h": 72672.72372332674,
+    "boilup_kmol_h": 3995.3745758896707,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 184.70947148995134,
+    "margin_B_usd_t": 55.30714562929473,
+    "margin_C_usd_t": 32.89969744432438
+   },
+   {
+    "lever": "psi_purge",
+    "psi_purge": 0.045,
+    "sc_ratio": 0.703,
+    "reflux_ratio": 1.5480329913283335,
+    "q_reb_t402_MW": 45.511731346176184,
+    "e_spec_GJ_t": 8.558772758817002,
+    "y_c_pct": 68.78508702127093,
+    "product_t_h": 56.91171884746522,
+    "emit_tCO2_per_t": 0.6186468591161474,
+    "residual": 3.5416989481606816e-14,
+    "ng_t_per_t": 0.6677007964185302,
+    "o2_t_per_t": 0.38656361897914904,
+    "co2_makeup_t_per_t": 0.21085288307953584,
+    "product_kmol_h": 1777.3348282902089,
+    "purge_carbon_kmol_h": 571.0278382876711,
+    "recycle_kmol_h": 58821.88301113637,
+    "boilup_kmol_h": 3977.5224071343964,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 184.11103193708786,
+    "margin_B_usd_t": 55.00851042690762,
+    "margin_C_usd_t": 31.12565976292386
+   },
+   {
+    "lever": "psi_purge",
+    "psi_purge": 0.055,
+    "sc_ratio": 0.703,
+    "reflux_ratio": 1.548032991328182,
+    "q_reb_t402_MW": 45.292695318661686,
+    "e_spec_GJ_t": 8.543848694710714,
+    "y_c_pct": 68.45404243633489,
+    "product_t_h": 56.637817669757474,
+    "emit_tCO2_per_t": 0.6282952557872069,
+    "residual": 2.000888343900442e-14,
+    "ng_t_per_t": 0.6709298056215646,
+    "o2_t_per_t": 0.3884330453598532,
+    "co2_makeup_t_per_t": 0.21187257019628356,
+    "product_kmol_h": 1768.7809818679207,
+    "purge_carbon_kmol_h": 606.9454509196405,
+    "recycle_kmol_h": 48540.00703909127,
+    "boilup_kmol_h": 3958.3796348943883,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 183.38896807067306,
+    "margin_B_usd_t": 54.35065750791496,
+    "margin_C_usd_t": 29.131227736354028
+   },
+   {
+    "lever": "psi_purge",
+    "psi_purge": 0.07,
+    "sc_ratio": 0.703,
+    "reflux_ratio": 1.548032991328579,
+    "q_reb_t402_MW": 44.96865691798879,
+    "e_spec_GJ_t": 8.542400485321572,
+    "y_c_pct": 67.96430036479303,
+    "product_t_h": 56.23261264218011,
+    "emit_tCO2_per_t": 0.6427413191778379,
+    "residual": 1.7280399333685636e-14,
+    "ng_t_per_t": 0.6757644401444044,
+    "o2_t_per_t": 0.3912320442941289,
+    "co2_makeup_t_per_t": 0.21339929688770667,
+    "product_kmol_h": 1756.1265580920056,
+    "purge_carbon_kmol_h": 649.1171271890557,
+    "recycle_kmol_h": 38431.20930398516,
+    "boilup_kmol_h": 3930.0601233898515,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 182.22427044480526,
+    "margin_B_usd_t": 52.98954386263569,
+    "margin_C_usd_t": 26.061476688195526
+   },
+   {
+    "lever": "sc_ratio",
+    "psi_purge": 0.036,
+    "sc_ratio": 0.6529999999999999,
+    "reflux_ratio": 1.5480329913283226,
+    "q_reb_t402_MW": 46.23349378568837,
+    "e_spec_GJ_t": 8.401891331357179,
+    "y_c_pct": 69.87593746229147,
+    "product_t_h": 57.81427165785559,
+    "emit_tCO2_per_t": 0.5875006406376139,
+    "residual": 1.546140993013978e-14,
+    "ng_t_per_t": 0.6572771551094461,
+    "o2_t_per_t": 0.3805288792738898,
+    "co2_makeup_t_per_t": 0.20756120687666718,
+    "product_kmol_h": 1805.5212647002115,
+    "purge_carbon_kmol_h": 515.6777471467182,
+    "recycle_kmol_h": 70913.39083266514,
+    "boilup_kmol_h": 4040.60122639422,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 187.26217606912647,
+    "margin_B_usd_t": 60.82318782056175,
+    "margin_C_usd_t": 38.38416577615321
+   },
+   {
+    "lever": "sc_ratio",
+    "psi_purge": 0.036,
+    "sc_ratio": 0.753,
+    "reflux_ratio": 1.5480329913282032,
+    "q_reb_t402_MW": 45.19713858344925,
+    "e_spec_GJ_t": 8.778539082536767,
+    "y_c_pct": 68.30962080805058,
+    "product_t_h": 56.51832544462054,
+    "emit_tCO2_per_t": 0.6325337667961343,
+    "residual": 3.5416989481560166e-14,
+    "ng_t_per_t": 0.6723482994419976,
+    "o2_t_per_t": 0.3892542786243144,
+    "co2_makeup_t_per_t": 0.2123205156132624,
+    "product_kmol_h": 1765.0492777875186,
+    "purge_carbon_kmol_h": 544.2322448987785,
+    "recycle_kmol_h": 74424.73279245807,
+    "boilup_kmol_h": 3950.028402273298,
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "margin_A_usd_t": 182.1067816996851,
+    "margin_B_usd_t": 49.71922804222834,
+    "margin_C_usd_t": 27.290093942484702
+   }
+  ],
+  "duty_breakdown_base": {
+   "q_r401_MW": 73.2373352686304,
+   "q_reb_t402_MW": 45.7159999901137,
+   "q_reb_t401_MW": 1.9669570210692537,
+   "shaft_MW": 15.482738809077599,
+   "total_MW": 136.40303108889094,
+   "e_spec_GJ_t": 8.589738698839263,
+   "compression_split": {
+    "natural_gas_MW": 0.8744089109113531,
+    "oxygen_MW": 2.738894750513789,
+    "fresh_syngas_MW": 7.227182262975861,
+    "recycle_MW": 4.642252884676595
+   },
+   "carbon_closure": {
+    "feed_carbon_kmol_h": 2580.0197439584244,
+    "methane_carbon_kmol_h": 2307.3513428177616,
+    "co2_makeup_kmol_h": 272.6684011406628,
+    "product_carbon_kmol_h": 1782.6340074156042,
+    "purge_carbon_kmol_h": 529.9193875665895,
+    "light_ends_carbon_kmol_h": 262.1063900636711,
+    "bottoms_carbon_kmol_h": 5.359958912563595
+   }
+  },
+  "bottlenecks_top5": [
+   {
+    "var_id": "sc_ratio",
+    "group": "unit_lever",
+    "elasticity": 0.045338381499970555
+   },
+   {
+    "var_id": "phi",
+    "group": "unit_lever",
+    "elasticity": 0.02559438691347882
+   },
+   {
+    "var_id": "s20.T",
+    "group": "unit_lever",
+    "elasticity": 0.005754289737065832
+   },
+   {
+    "var_id": "s20.P",
+    "group": "unit_lever",
+    "elasticity": 0.0034882806425674444
+   }
+  ]
+ }
+}
