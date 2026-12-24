@@ -244,6 +244,82 @@ export function initTutorial({ modules, glossary, ctx }) {
   let targetSelector = null;
   let started = false;
 
+  const CLIPPING_OVERFLOW = new Set(["hidden", "auto", "scroll", "clip"]);
+  // Visible part of a target: its box intersected with the viewport
+  // and every clipping ancestor. An SVG ancestor clips to its own
+  // viewport. An HTML ancestor clips per axis only where its
+  // computed overflow clips, so a target panned past the PFD pane
+  // edge reports only the part still inside the pane.
+  function clippedTarget(el) {
+    const rect = el.getBoundingClientRect();
+    const clip = { left: 0, top: 0, right: window.innerWidth,
+                   bottom: window.innerHeight };
+    for (let node = el.parentElement; node;
+         node = node.parentElement) {
+      const isSvg = node.namespaceURI ===
+          "http://www.w3.org/2000/svg" &&
+        node.tagName.toLowerCase() === "svg";
+      let clipX = isSvg, clipY = isSvg;
+      if (!isSvg) {
+        const style = window.getComputedStyle(node);
+        clipX = CLIPPING_OVERFLOW.has(style.overflowX);
+        clipY = CLIPPING_OVERFLOW.has(style.overflowY);
+      }
+      if (!clipX && !clipY) continue;
+      const box = node.getBoundingClientRect();
+      if (clipX) {
+        clip.left = Math.max(clip.left, box.left);
+        clip.right = Math.min(clip.right, box.right);
+      }
+      if (clipY) {
+        clip.top = Math.max(clip.top, box.top);
+        clip.bottom = Math.min(clip.bottom, box.bottom);
+      }
+      if (clip.right <= clip.left || clip.bottom <= clip.top) break;
+    }
+    const visible = {
+      left: Math.max(rect.left, clip.left),
+      top: Math.max(rect.top, clip.top),
+      right: Math.min(rect.right, clip.right),
+      bottom: Math.min(rect.bottom, clip.bottom),
+    };
+    visible.width = Math.max(0, visible.right - visible.left);
+    visible.height = Math.max(0, visible.bottom - visible.top);
+    const area = rect.width * rect.height;
+    return { rect, clip, visible,
+             fraction: area > 0
+               ? visible.width * visible.height / area : 0 };
+  }
+  // On step activation, a PFD target that is clipped, or too close
+  // to a clip edge for the padded ring, is panned into the visible
+  // PFD viewport first. Other targets scroll into view as before.
+  function bringTargetIntoView(el) {
+    const pfd = el.closest("#pfd");
+    if (!pfd) {
+      el.scrollIntoView({ block: "center", inline: "center",
+                          behavior: "instant" });
+      return;
+    }
+    const pad = 6;
+    const before = clippedTarget(el);
+    const clean = before.fraction >= 0.999 &&
+      before.rect.left - before.clip.left >= pad &&
+      before.clip.right - before.rect.right >= pad &&
+      before.rect.top - before.clip.top >= pad &&
+      before.clip.bottom - before.rect.bottom >= pad;
+    if (!clean && ctx.panToOwner) {
+      const ownerEl = el.closest("[data-owner]");
+      const owner = ownerEl && ownerEl.dataset.owner;
+      if (owner) ctx.panToOwner(owner, false);
+    }
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    if (cx < 0 || cx > window.innerWidth ||
+        cy < 0 || cy > window.innerHeight) {
+      pfd.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+  }
   function placeRing(scroll) {
     const modalOpen = !!document.querySelector(
       "#parity-backdrop:not([hidden])");
@@ -252,27 +328,32 @@ export function initTutorial({ modules, glossary, ctx }) {
     }
     const el = document.querySelector(targetSelector);
     if (!el || el.closest("[hidden]")) { ring.hidden = true; return; }
-    if (scroll) {
-      el.scrollIntoView({ block: "center", inline: "center",
-                          behavior: "instant" });
+    if (scroll) bringTargetIntoView(el);
+    const { clip, visible, fraction } = clippedTarget(el);
+    if (visible.width <= 0 || visible.height <= 0 || fraction < 0.5) {
+      ring.hidden = true; return;
     }
-    const r = el.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) { ring.hidden = true; return; }
     if (window.innerWidth < 1280 && !player.hidden &&
         !el.closest("#tutorial-player, #parity-backdrop")) {
       const pr = player.getBoundingClientRect();
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const cx = visible.left + visible.width / 2;
+      const cy = visible.top + visible.height / 2;
       if (cx >= pr.left && cx <= pr.right && cy >= pr.top && cy <= pr.bottom) {
         ring.hidden = true; return;   // target behind the sheet
       }
     }
     const pad = 6;
-    ring.style.left = Math.max(2, r.left - pad) + "px";
-    ring.style.top = Math.max(2, r.top - pad) + "px";
-    ring.style.width = Math.min(window.innerWidth - 4,
-      r.width + pad * 2) + "px";
-    ring.style.height = Math.min(window.innerHeight - 4,
-      r.height + pad * 2) + "px";
+    const left = Math.max(clip.left, visible.left - pad);
+    const top = Math.max(clip.top, visible.top - pad);
+    const right = Math.min(clip.right, visible.right + pad);
+    const bottom = Math.min(clip.bottom, visible.bottom + pad);
+    if (right - left <= 0 || bottom - top <= 0) {
+      ring.hidden = true; return;
+    }
+    ring.style.left = left + "px";
+    ring.style.top = top + "px";
+    ring.style.width = (right - left) + "px";
+    ring.style.height = (bottom - top) + "px";
     ring.hidden = false;
   }
   let ringRaf = 0;
@@ -420,6 +501,17 @@ export function initTutorial({ modules, glossary, ctx }) {
     ro.observe(document.documentElement);
     const pfd = document.querySelector("#pfd");
     if (pfd) ro.observe(pfd);
+  }
+  // The rAF loop in scheduleRing repositions the ring on every
+  // frame while the coach is open. These listeners also schedule
+  // a placement directly on PFD pan and zoom gestures, alongside
+  // the window resize and capture-phase scroll listeners above.
+  const pfdEl = document.querySelector("#pfd");
+  if (pfdEl) {
+    for (const type of ["wheel", "pointermove", "touchmove"]) {
+      pfdEl.addEventListener(type, scheduleRing,
+        { passive: true, capture: true });
+    }
   }
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !player.hidden) close();

@@ -755,12 +755,12 @@ function clearFocus() {
   else updateClearFocusPill();
   return true;
 }
-function panToOwner(owner) {
+function panToOwner(owner, animate) {
   const bb = ownerBBox(owner, true);
   if (!bb) return;
   const w = Math.max(bb.w + 160, 1000), h = Math.max(bb.h + 160, 560);
   fitRect({ x: bb.x + bb.w / 2 - w / 2, y: bb.y + bb.h / 2 - h / 2, w, h },
-          true, { phoneCrop: false });
+          animate !== false, { phoneCrop: false });
   setActivePill(sectionPillFor(owner));
 }
 function renderPfd() {
@@ -2662,7 +2662,7 @@ const tutorial = initTutorial({
     openPlotter: () => { drawerTab = "plotter"; drawerOpen = true;
                          renderDrawer(); },
     runSweep,
-    fitSection,
+    fitSection, panToOwner,
     openParity, closeParity, hideGlossary,
   },
 });
