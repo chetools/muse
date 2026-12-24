@@ -80,6 +80,14 @@ pub struct Variable {
     pub unit: String,
     /// Typical magnitude, used for Newton column scaling.
     pub scale: f64,
+    /// Practical operating span `delta_span` in the variable's own
+    /// units (Phase 3): the range an operator would actually move it,
+    /// used to normalise adjoint elasticity.
+    pub span: f64,
+    /// Lever group: `"unit_lever"` for a unit operating specification
+    /// (ratio, fraction, unit outlet temperature/pressure) or
+    /// `"stream_input"` for a feed-stream input.
+    pub group: String,
     /// Owning stream identifier, or unit identifier for unit variables.
     pub owner: String,
     pub value: f64,
@@ -128,6 +136,8 @@ pub fn build_variables() -> Vec<Variable> {
             label: format!("{} total molar flow F", stream_label(s)),
             unit: "kmol/h".to_string(),
             scale: 20_000.0,
+            span: 2_000.0,
+            group: "stream_input".to_string(),
             owner: stream_id(s).to_string(),
             value: 0.0,
             pinned: false,
@@ -142,25 +152,46 @@ pub fn build_variables() -> Vec<Variable> {
                 ),
                 unit: "dimensionless".to_string(),
                 scale: 0.1,
+                span: 0.05,
+                group: "stream_input".to_string(),
                 owner: stream_id(s).to_string(),
                 value: 0.0,
                 pinned: false,
             });
         }
+        // Converter outlet and flash vapour temperatures are unit
+        // operating specifications; the fresh pressure sets the loop
+        // (converter) pressure, so it is a unit lever too. The fresh
+        // temperature is a feed-stream input.
+        let t_group = if s == CONVERTED || s == VAPOUR {
+            "unit_lever"
+        } else {
+            "stream_input"
+        };
+        let t_span = if s == CONVERTED { 30.0 } else { 20.0 };
         vars.push(Variable {
             id: format!("{}.T", stream_id(s)),
             label: format!("{} temperature T", stream_label(s)),
             unit: "K".to_string(),
             scale: 100.0,
+            span: t_span,
+            group: t_group.to_string(),
             owner: stream_id(s).to_string(),
             value: 0.0,
             pinned: false,
         });
+        let p_group = if s == FRESH || s == CONVERTED || s == VAPOUR {
+            "unit_lever"
+        } else {
+            "stream_input"
+        };
         vars.push(Variable {
             id: format!("{}.P", stream_id(s)),
             label: format!("{} pressure P", stream_label(s)),
             unit: "kPa".to_string(),
             scale: 1_000.0,
+            span: 1_000.0,
+            group: p_group.to_string(),
             owner: stream_id(s).to_string(),
             value: 0.0,
             pinned: false,
@@ -171,6 +202,8 @@ pub fn build_variables() -> Vec<Variable> {
         label: "Converter extent xi_1 of CO + 2 H2 -> CH3OH".to_string(),
         unit: "kmol/h".to_string(),
         scale: 2_000.0,
+        span: 500.0,
+        group: "unit_lever".to_string(),
         owner: "converter".to_string(),
         value: 0.0,
         pinned: false,
@@ -180,6 +213,8 @@ pub fn build_variables() -> Vec<Variable> {
         label: "Converter extent xi_2 of CO2 + 3 H2 -> CH3OH + H2O".to_string(),
         unit: "kmol/h".to_string(),
         scale: 200.0,
+        span: 50.0,
+        group: "unit_lever".to_string(),
         owner: "converter".to_string(),
         value: 0.0,
         pinned: false,
@@ -193,6 +228,8 @@ pub fn build_variables() -> Vec<Variable> {
             ),
             unit: "dimensionless".to_string(),
             scale: 0.1,
+            span: 0.1,
+            group: "unit_lever".to_string(),
             owner: "flash".to_string(),
             value: 0.0,
             pinned: false,
@@ -203,6 +240,8 @@ pub fn build_variables() -> Vec<Variable> {
         label: "Purge fraction phi of flash vapour".to_string(),
         unit: "dimensionless".to_string(),
         scale: 0.05,
+        span: 0.05,
+        group: "unit_lever".to_string(),
         owner: "splitter".to_string(),
         value: 0.0,
         pinned: false,

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Headless browser smoke test for eo_sim/web/index.html (full plant).
 
-Boot -> inspect refined product s43 -> pin methanol purity -> singular
-flow-scale candidate blocked, active lever (reflux) highlighted ->
-release reflux -> shift purity -> live re-solve -> Reset to Base ->
+Boot -> inspect refined product s43 -> pin methanol purity -> unit lever
+(reflux) top of active, singular flow-scale candidate blocked ->
+release reflux -> Plotter sweep purity 0.995..0.9995 vs reflux ->
+curve + current marker -> shift purity -> live re-solve -> Reset ->
 0 console/page errors, desktop + phone.
 Screenshots: /tmp/eo_smoke_desktop.png, /tmp/eo_smoke_swap.png,
 /tmp/eo_smoke_phone.png. Run with the qa-playwright venv python."""
@@ -47,6 +48,9 @@ def main():
             "els => els.map(e => [e.dataset.release, e.disabled, e.textContent])")
         s01 = [s for s in singular if s[0] == "s01.F"]
         assert s01 and s01[0][1] and "Flow scale undetermined" in s01[0][2], s01
+        banner = page.inner_text("#swap-banner")
+        assert "Unit Operating Levers" in banner, banner[:200]
+        assert banner.index("Unit Operating Levers") < banner.index("T-402 R"), banner[:300]
         highlighted = page.eval_on_selector_all(
             "#pfd .candidate-owner", "els => els.map(e => e.dataset.owner)")
         print(f"swap mode: active={active}, singular={len(singular)} "
@@ -59,6 +63,26 @@ def main():
         state = page.evaluate("window.__eo.getState()")
         assert "s43.z.CH3OH" in state["pins"] and "reflux_ratio" not in state["pins"]
         print("swap committed: purity pinned, reflux released, re-solved")
+
+        page.evaluate("window.__eo.openPlotter()")
+        page.wait_for_selector("#plot-x")
+        xopts = page.eval_on_selector_all("#plot-x option", "els => els.map(e => e.value)")
+        pins = page.evaluate("window.__eo.getState().pins")
+        assert set(xopts) == set(pins), (len(xopts), len(pins))
+        assert page.input_value("#plot-x") == "s43.z.CH3OH"
+        page.fill("#plot-xmin", "0.995"); page.fill("#plot-xmax", "0.9995")
+        page.fill("#plot-n", "21")
+        assert page.input_value("#plot-y") == "reflux_ratio", page.input_value("#plot-y")
+        page.click("#plot-run")
+        page.wait_for_selector("#plot-current-marker", timeout=60000)
+        plot = page.evaluate("window.__eo.getPlot()")
+        pts = plot["result"]["points"]
+        assert len(pts) == 21 and all(q["converged"] for q in pts), pts
+        r0 = pts[0]["ys"]["reflux_ratio"]; r1 = pts[-1]["ys"]["reflux_ratio"]
+        assert abs(r0 - 1.2163) < 1e-3 and abs(r1 - 1.8296) < 1e-3, (r0, r1)
+        status = page.inner_text("#plot-status")
+        print(f"plotter: 21/21 converged, reflux {r0:.4f} -> {r1:.4f}, marker ok; {status.strip()}")
+        page.screenshot(path="/tmp/eo_smoke_plotter.png")
 
         page.fill('input[data-edit="s43.z.CH3OH"]', "0.997")
         page.dispatch_event('input[data-edit="s43.z.CH3OH"]', "change")

@@ -280,6 +280,75 @@ pub fn antoine_psat_kpa<S: Scalar>(water: bool, t_k: S) -> S {
     S::c(100.0) * (log10_p_bar * S::c(core::f64::consts::LN_10)).exp()
 }
 
+/// Binary NRTL activity coefficients `(gamma_MeOH, gamma_H2O)`
+/// (dimensionless) at methanol liquid mole fraction `x_meoh`
+/// (dimensionless) and temperature `t_k` (K), verified-model parameters
+/// (alpha = 0.2994, tau12 = -0.35 + 115/T, tau21 = 0.92 + 125/T, T in K),
+/// as in the verified kernel's `nrtl_gamma` / column `nrtl_pair_gamma`.
+/// Generic over `Scalar`, so Dual derivatives flow through both the
+/// composition and temperature dependence.
+pub fn nrtl_gamma_meoh_h2o<S: Scalar>(x_meoh_in: S, t_k: S) -> (S, S) {
+    let x1 = x_meoh_in.clamp(1e-12, 1.0 - 1e-12);
+    let x2 = S::c(1.0) - x1;
+    let alpha = 0.2994;
+    let tau12 = S::c(-0.35) + S::c(115.0) / t_k;
+    let tau21 = S::c(0.92) + S::c(125.0) / t_k;
+    let g12 = (S::c(-alpha) * tau12).exp();
+    let g21 = (S::c(-alpha) * tau21).exp();
+    let d1 = x1 + x2 * g21;
+    let d2 = x2 + x1 * g12;
+    let ln_g1 = x2 * x2 * (tau21 * (g21 / d1).powi(2) + tau12 * g12 / (d2 * d2));
+    let ln_g2 = x1 * x1 * (tau12 * (g12 / d2).powi(2) + tau21 * g21 / (d1 * d1));
+    (ln_g1.exp(), ln_g2.exp())
+}
+
+/// Vapour-liquid equilibrium ratios `(K_MeOH, K_H2O)` (dimensionless) of
+/// the binary MeOH/H2O system at methanol liquid mole fraction `x_meoh`,
+/// temperature `t_k` (K), and pressure `p_kpa` (kPa):
+/// `K_i = gamma_i P_i^sat(T) / P`, NRTL gamma and Antoine saturation
+/// pressure from the verified kernel.
+pub fn k_meoh_h2o<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S) -> (S, S) {
+    let (g_meoh, g_h2o) = nrtl_gamma_meoh_h2o(x_meoh, t_k);
+    (
+        g_meoh * antoine_psat_kpa(false, t_k) / p_kpa,
+        g_h2o * antoine_psat_kpa(true, t_k) / p_kpa,
+    )
+}
+
+/// Liquid molar heat capacities of methanol and water in the verified
+/// column model, J/(mol K) (`t402_comps` in the kernel column solver).
+pub const CP_LIQ_MEOH_J_MOL_K: f64 = 81.0;
+/// Liquid molar heat capacity of water, J/(mol K); see
+/// [`CP_LIQ_MEOH_J_MOL_K`].
+pub const CP_LIQ_H2O_J_MOL_K: f64 = 75.0;
+/// Molar enthalpy of vaporisation of methanol in the verified column
+/// model, J/mol.
+pub const DHVAP_MEOH_J_MOL: f64 = 35_200.0;
+/// Molar enthalpy of vaporisation of water, J/mol; see
+/// [`DHVAP_MEOH_J_MOL`].
+pub const DHVAP_H2O_J_MOL: f64 = 40_650.0;
+
+/// Binary MeOH/H2O liquid molar enthalpy at methanol mole fraction
+/// `x_meoh` and temperature `t_k` (K), J/mol, relative to 25 degrees
+/// Celsius, verified column form `sum_i x_i cp_i (T_c - 25)`.
+pub fn h_liq_meoh_h2o<S: Scalar>(x_meoh: S, t_k: S) -> S {
+    let dt = t_k - S::c(298.15);
+    (x_meoh * S::c(CP_LIQ_MEOH_J_MOL_K)
+        + (S::c(1.0) - x_meoh) * S::c(CP_LIQ_H2O_J_MOL_K))
+        * dt
+}
+
+/// Binary MeOH/H2O vapour molar enthalpy at methanol mole fraction
+/// `y_meoh` and temperature `t_k` (K), J/mol, relative to 25 degrees
+/// Celsius liquid, verified column form
+/// `sum_i y_i (cp_i (T_c - 25) + dhvap_i)`.
+pub fn h_vap_meoh_h2o<S: Scalar>(y_meoh: S, t_k: S) -> S {
+    let dt = t_k - S::c(298.15);
+    y_meoh * (S::c(CP_LIQ_MEOH_J_MOL_K) * dt + S::c(DHVAP_MEOH_J_MOL))
+        + (S::c(1.0) - y_meoh)
+            * (S::c(CP_LIQ_H2O_J_MOL_K) * dt + S::c(DHVAP_H2O_J_MOL))
+}
+
 /// Natural logarithm of the dimensionless equilibrium constant of reaction
 /// `j` (1 or 2) at temperature `t_k` in kelvin: `ln K_j = A_j + B_j / T`.
 pub fn ln_k_eq<S: Scalar>(j: usize, t_k: S) -> S {

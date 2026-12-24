@@ -56,6 +56,7 @@ struct Candidate {
     elasticity: f64,
     bucket: String,
     reason: String,
+    group: String,
 }
 
 fn candidates(response: &Value) -> Vec<Candidate> {
@@ -72,6 +73,7 @@ fn candidates(response: &Value) -> Vec<Candidate> {
             ),
             bucket: must(c.get("bucket").and_then(Value::as_str), "bucket").to_string(),
             reason: must(c.get("reason").and_then(Value::as_str), "reason").to_string(),
+            group: must(c.get("group").and_then(Value::as_str), "group").to_string(),
         })
         .collect()
 }
@@ -196,7 +198,7 @@ fn plant_registry_shape_and_structure() {
         val(&vars, &values, "s20.z.CH3OH"),
     );
     assert!((val(&vars, &values, "s15.F") - 8400.723).abs() < 1.0);
-    assert!((val(&vars, &values, "s43.z.CH3OH") - 0.99851).abs() < 5e-4);
+    assert!((val(&vars, &values, "s43.z.CH3OH") - 0.9985114360884075).abs() < 1e-8);
 }
 
 #[test]
@@ -228,7 +230,9 @@ fn plant_layer1_residuals_at_sequential_state() {
 #[test]
 fn plant_layer2_perturbed_guess_recovers_baseline() {
     let (vars, values) = plant_base();
-    let (_eqs, kinds) = build_equations(&values);
+    let (eqs, kinds) = build_equations(&values);
+    let incidence: Vec<Vec<usize>> =
+        eqs.iter().map(|eq| eq.vars.clone()).collect();
     let mut guess = values.clone();
     for (i, var) in vars.iter().enumerate() {
         if var.pinned {
@@ -250,6 +254,7 @@ fn plant_layer2_perturbed_guess_recovers_baseline() {
         residuals_f64: &f,
         residuals_dual: &d,
         gauge_var: Some(crate::plant::f_idx(0)),
+        incidence: Some(&incidence),
     };
     let report = solve_eo_model(&vars, &guess, &model);
     assert!(
@@ -321,8 +326,8 @@ fn adjoint_slice_crude_purity_buckets_and_fd() {
     let cands = candidates(&response);
     for cand in &cands {
         println!(
-            "slice adjoint crude.z.CH3OH: {:16} E={:.6e} {} {}",
-            cand.var_id, cand.elasticity, cand.bucket, cand.reason
+            "slice adjoint crude.z.CH3OH: {:16} E={:.6e} {} {} {}",
+            cand.var_id, cand.elasticity, cand.bucket, cand.group, cand.reason
         );
     }
     let find = |id: &str| -> &Candidate {
@@ -348,11 +353,6 @@ fn adjoint_slice_crude_purity_buckets_and_fd() {
     let active: Vec<&Candidate> =
         cands.iter().filter(|c| c.bucket == "active").collect();
     assert!(!active.is_empty());
-    for pair in active.windows(2) {
-        if let [a, b] = pair {
-            assert!(a.elasticity >= b.elasticity, "active not descending");
-        }
-    }
     let top_ids: Vec<&str> = active.iter().take(4).map(|c| c.var_id.as_str()).collect();
     println!("slice adjoint top active: {top_ids:?}");
     assert!(top_ids.contains(&"phi"), "phi not in top active {top_ids:?}");
@@ -360,6 +360,25 @@ fn adjoint_slice_crude_purity_buckets_and_fd() {
     // scales; both converter levers are active.
     assert_eq!(find("converted.T").bucket, "active");
     assert_eq!(find("fresh.P").bucket, "active");
+    // Phase 3 grouping: phi and converter temperature/pressure are
+    // unit levers, ordered ahead of active stream inputs.
+    assert_eq!(find("phi").group, "unit_lever");
+    assert_eq!(find("converted.T").group, "unit_lever");
+    assert_eq!(find("fresh.P").group, "unit_lever");
+    let rank = |c: &Candidate| match c.bucket.as_str() {
+        "active" if c.group == "unit_lever" => 0,
+        "active" => 1,
+        "weak" => 2,
+        _ => 3,
+    };
+    for pair in cands.windows(2) {
+        if let [a, b] = pair {
+            assert!(rank(a) <= rank(b), "slice candidate order");
+            if rank(a) == rank(b) {
+                assert!(a.elasticity >= b.elasticity, "slice descending E");
+            }
+        }
+    }
     // Singular commit is refused with no state change.
     let refused = parse(&sim.dispatch(
         r#"{"cmd":"commit_swap","pin_var_id":"crude.z.CH3OH","unpin_var_id":"fresh.F"}"#,
@@ -389,6 +408,7 @@ fn adjoint_slice_crude_purity_buckets_and_fd() {
         residuals_f64: &f,
         residuals_dual: &d,
         gauge_var: Some(crate::registry::f_idx(crate::registry::FRESH)),
+        incidence: None,
     };
     let target = must(var_index(&vars, "crude.z.CH3OH"), "target");
     let cand_ids = ["phi", "converted.T", "fresh.P"];
@@ -422,7 +442,7 @@ fn adjoint_slice_crude_purity_buckets_and_fd() {
         println!(
             "adjoint FD check {id}: dy/dp adjoint={adjoint:.8e} fd={fd:.8e} rel={rel:.3e}"
         );
-        assert!(rel < 1e-4, "adjoint/FD mismatch for {id}: rel {rel:.3e}");
+        assert!(rel <= 1e-7, "adjoint/FD mismatch for {id}: rel {rel:.3e}");
     }
 }
 
@@ -448,7 +468,7 @@ fn plant_dispatch_contract_and_adjoint_purity() {
     let comp = must(s43.get("comp").and_then(Value::as_arr), "s43 comp array");
     assert_eq!(comp.len(), 8);
     let purity = must(z.get(7).and_then(Value::as_f64), "s43 z CH3OH");
-    assert!((purity - 0.99851).abs() < 5e-4, "purity {purity}");
+    assert!((purity - 0.9985114360884075).abs() < 1e-8, "purity {purity}");
     assert!(s43.get("F").and_then(Value::as_f64).is_some());
     assert!(s43.get("T").and_then(Value::as_f64).is_some());
     assert!(s43.get("P").and_then(Value::as_f64).is_some());
@@ -490,8 +510,8 @@ fn plant_dispatch_contract_and_adjoint_purity() {
     for cand in &cands {
         if cand.bucket == "active" && shown < 12 {
             println!(
-                "plant adjoint s43.z.CH3OH active: {:22} E={:.6e}",
-                cand.var_id, cand.elasticity
+                "plant adjoint s43.z.CH3OH active: {:22} E={:.6e} {}",
+                cand.var_id, cand.elasticity, cand.group
             );
             shown += 1;
         }
@@ -507,6 +527,15 @@ fn plant_dispatch_contract_and_adjoint_purity() {
     };
     let reflux = must(find("reflux_ratio"), "reflux candidate");
     assert_eq!(reflux.bucket, "active", "reflux must be active");
+    assert_eq!(reflux.group, "unit_lever");
+    let top_unit_lever = cands
+        .iter()
+        .find(|c| c.bucket == "active" && c.group == "unit_lever");
+    assert_eq!(
+        top_unit_lever.map(|c| c.var_id.as_str()),
+        Some("reflux_ratio"),
+        "reflux_ratio must be top active unit lever"
+    );
     if let Some(feed) = find("s01.F") {
         assert_eq!(
             feed.bucket, "singular",
@@ -522,17 +551,19 @@ fn plant_dispatch_contract_and_adjoint_purity() {
             refused.get("error").and_then(Value::as_str)
         );
     }
-    // Bucket ordering: active, then weak, then singular.
-    let rank = |bucket: &str| match bucket {
-        "active" => 0,
-        "weak" => 1,
-        _ => 2,
+    // Phase 3 ordering: active unit levers, active stream inputs,
+    // weak, singular; descending span elasticity within a rank.
+    let rank = |c: &Candidate| match c.bucket.as_str() {
+        "active" if c.group == "unit_lever" => 0,
+        "active" => 1,
+        "weak" => 2,
+        _ => 3,
     };
     for pair in cands.windows(2) {
         if let [a, b] = pair {
-            assert!(rank(&a.bucket) <= rank(&b.bucket), "bucket order");
-            if a.bucket == "active" && b.bucket == "active" {
-                assert!(a.elasticity >= b.elasticity, "active descending");
+            assert!(rank(a) <= rank(b), "candidate order");
+            if rank(a) == rank(b) {
+                assert!(a.elasticity >= b.elasticity, "descending E");
             }
         }
     }
@@ -576,7 +607,7 @@ fn sequential_cross_check(
         "s20.T" => (base_input - 40.0, base_input + 40.0),
         "s20.P" => (base_input * 0.75, base_input * 1.25),
         "phi" => (0.01, 0.15),
-        "reflux_ratio" => (0.5, 2.5),
+        "reflux_ratio" => (0.9, 2.2),
         "sc_ratio" => (0.5, 1.2),
         _ => (base_input * 0.75, base_input * 1.35),
     };
@@ -596,7 +627,7 @@ fn sequential_cross_check(
     // Scan for a sign-change interval nearest the base input (some
     // targets are non-monotone in the released input over a wide
     // bracket, e.g. loop CO2 fraction against purge fraction).
-    let samples = 48usize;
+    let samples = 32usize;
     let mut points: Vec<(f64, f64)> = Vec::new();
     for k in 0..=samples {
         let value = if lo > 0.0 {
@@ -738,6 +769,10 @@ fn plant_layer3_pin_and_swap_suite() {
         1.0 - 1.5 * (1.0 - base("s43.z.CH3OH")),
     );
     plant_swap("s39.z.H2O", "reflux_ratio", base("s39.z.H2O") * 1.05);
+    // Phase 3 wide purity swings through the rigorous column,
+    // cross-checked against the sequential NRTL solver.
+    plant_swap("s43.z.CH3OH", "reflux_ratio", 0.995);
+    plant_swap("s43.z.CH3OH", "reflux_ratio", 0.9995);
     plant_swap("s43.F", "s01.F", base("s43.F") * 1.03);
     // Synthesis loop and purge.
     plant_swap("s24.F", "phi", base("s24.F") * 1.03);
@@ -794,4 +829,220 @@ fn plant_continuation_large_edit_and_infeasible() {
     }
     let state = parse(&sim.dispatch(r#"{"cmd":"reset_base"}"#));
     assert_eq!(state.get("converged"), Some(&Value::Bool(true)));
+}
+
+#[test]
+fn plant_run_sweep_axes_errors_and_state_preservation() {
+    let (vars, base_values) = plant_base();
+    let mut sim = Sim::plant();
+    let state_before = sim.dispatch(r#"{"cmd":"get_state"}"#);
+
+    // Errors leave the state untouched.
+    for request in [
+        // Unpinned x.
+        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.995,"x_max":0.9995,"n_points":21,"y_var_ids":["reflux_ratio"]}"#,
+        // Unknown x and y.
+        r#"{"cmd":"run_sweep","x_var_id":"nope","x_min":0,"x_max":1,"n_points":5,"y_var_ids":["phi"]}"#,
+        r#"{"cmd":"run_sweep","x_var_id":"phi","x_min":0.02,"x_max":0.06,"n_points":5,"y_var_ids":["nope"]}"#,
+        // n_points outside 2..101.
+        r#"{"cmd":"run_sweep","x_var_id":"phi","x_min":0.02,"x_max":0.06,"n_points":1,"y_var_ids":["s24.F"]}"#,
+        r#"{"cmd":"run_sweep","x_var_id":"phi","x_min":0.02,"x_max":0.06,"n_points":102,"y_var_ids":["s24.F"]}"#,
+    ] {
+        let response = parse(&sim.dispatch(request));
+        assert!(!ok(&response), "sweep error case accepted: {request}");
+    }
+    assert_eq!(sim.dispatch(r#"{"cmd":"get_state"}"#), state_before);
+
+    // Axis 1: purge fraction against recycle flow.
+    let response = parse(&sim.dispatch(
+        r#"{"cmd":"run_sweep","x_var_id":"phi","x_min":0.02,"x_max":0.06,"n_points":9,"y_var_ids":["s24.F","s43.z.CH3OH"]}"#,
+    ));
+    assert!(ok(&response), "phi sweep refused: {:?}", response.get("error"));
+    let points = must(response.get("points").and_then(Value::as_arr), "points");
+    assert_eq!(points.len(), 9);
+    for point in points {
+        assert_eq!(point.get("converged"), Some(&Value::Bool(true)));
+        let ys = must(point.get("ys"), "ys");
+        assert!(ys.get("s24.F").and_then(Value::as_f64).is_some());
+    }
+    let current = must(response.get("current"), "current");
+    assert!(
+        (must(current.get("x").and_then(Value::as_f64), "current x")
+            - val(&vars, &base_values, "phi"))
+        .abs()
+            < 1e-12
+    );
+    println!(
+        "sweep phi: s24.F {:.1} -> {:.1}",
+        must(
+            points.first().and_then(|p| p.get("ys")).and_then(|y| y.get("s24.F")).and_then(Value::as_f64),
+            "first s24.F"
+        ),
+        must(
+            points.last().and_then(|p| p.get("ys")).and_then(|y| y.get("s24.F")).and_then(Value::as_f64),
+            "last s24.F"
+        )
+    );
+    assert_eq!(sim.dispatch(r#"{"cmd":"get_state"}"#), state_before);
+
+    // Axis 2: reflux ratio against purity (base pins).
+    let response = parse(&sim.dispatch(
+        r#"{"cmd":"run_sweep","x_var_id":"reflux_ratio","x_min":1.1,"x_max":2.0,"n_points":10,"y_var_ids":["s43.z.CH3OH"]}"#,
+    ));
+    assert!(ok(&response));
+    let points = must(response.get("points").and_then(Value::as_arr), "points");
+    let purity_at = |point: &Value| {
+        must(
+            point.get("ys").and_then(|y| y.get("s43.z.CH3OH")).and_then(Value::as_f64),
+            "purity",
+        )
+    };
+    for point in points {
+        assert_eq!(point.get("converged"), Some(&Value::Bool(true)));
+    }
+    let first = purity_at(must(points.first(), "first point"));
+    let last = purity_at(must(points.last(), "last point"));
+    println!("sweep reflux 1.1..2.0: purity {first:.6} -> {last:.6}");
+    assert!(last > first && first > 0.99 && last < 0.9999);
+    assert_eq!(sim.dispatch(r#"{"cmd":"get_state"}"#), state_before);
+
+    // Axis 3: freshly pinned purity 0.995..0.9995 against calculated
+    // reflux ratio, 21 points.
+    let commit = parse(&sim.dispatch(
+        r#"{"cmd":"commit_swap","pin_var_id":"s43.z.CH3OH","unpin_var_id":"reflux_ratio"}"#,
+    ));
+    assert_eq!(commit.get("converged"), Some(&Value::Bool(true)));
+    println!("sweep test: purity pinned, starting 21-point sweep");
+    let swapped_state = sim.dispatch(r#"{"cmd":"get_state"}"#);
+    let start = std::time::Instant::now();
+    let response = parse(&sim.dispatch(
+        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.995,"x_max":0.9995,"n_points":21,"y_var_ids":["reflux_ratio"]}"#,
+    ));
+    let sweep_ms = start.elapsed().as_secs_f64() * 1000.0;
+    assert!(ok(&response), "purity sweep refused: {:?}", response.get("error"));
+    let points = must(response.get("points").and_then(Value::as_arr), "points");
+    assert_eq!(points.len(), 21);
+    let mut refluxes: Vec<f64> = Vec::new();
+    for point in points {
+        assert_eq!(
+            point.get("converged"),
+            Some(&Value::Bool(true)),
+            "purity sweep point x={:?} failed",
+            point.get("x")
+        );
+        refluxes.push(must(
+            point.get("ys").and_then(|y| y.get("reflux_ratio")).and_then(Value::as_f64),
+            "reflux",
+        ));
+    }
+    println!(
+        "sweep purity 0.995..0.9995 (21 pts, {sweep_ms:.0} ms native): reflux {:.4} -> {:.4}",
+        refluxes.first().copied().unwrap_or(0.0),
+        refluxes.last().copied().unwrap_or(0.0)
+    );
+    for pair in refluxes.windows(2) {
+        if let [a, b] = pair {
+            assert!(b > a, "reflux must rise with purity");
+        }
+    }
+    assert_eq!(sim.dispatch(r#"{"cmd":"get_state"}"#), swapped_state);
+    println!("sweep test: starting infeasible-endpoint sweep");
+
+    // Infeasible endpoint: purity above 1 cannot converge; the point
+    // is marked, outputs null, and the state is preserved exactly.
+    let response = parse(&sim.dispatch(
+        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.998,"x_max":1.0005,"n_points":6,"y_var_ids":["reflux_ratio"]}"#,
+    ));
+    assert!(ok(&response));
+    let points = must(response.get("points").and_then(Value::as_arr), "points");
+    assert_eq!(points.len(), 6);
+    let last = must(points.last(), "last point");
+    assert_eq!(last.get("converged"), Some(&Value::Bool(false)));
+    assert_eq!(
+        last.get("ys").and_then(|y| y.get("reflux_ratio")),
+        Some(&Value::Null)
+    );
+    let converged_count = points
+        .iter()
+        .filter(|p| p.get("converged") == Some(&Value::Bool(true)))
+        .count();
+    for point in points {
+        println!(
+            "sweep purity infeasible-axis point x={:?} converged={:?} iterations={:?}",
+            point.get("x"),
+            point.get("converged"),
+            point.get("iterations")
+        );
+    }
+    println!(
+        "sweep purity to 1.0005: {converged_count}/6 converged, endpoint marked infeasible"
+    );
+    assert!(converged_count >= 4);
+    assert_eq!(sim.dispatch(r#"{"cmd":"get_state"}"#), swapped_state);
+}
+
+#[test]
+fn plant_colored_jacobian_matches_full_seeding() {
+    // The incidence used for graph-coloured Jacobian seeding must
+    // cover every nonzero derivative; a missed dependency turns
+    // Newton into a linearly-converging quasi-Newton crawl.
+    let (vars, values) = plant_base();
+    let (eqs, kinds) = build_equations(&values);
+    let incidence: Vec<Vec<usize>> =
+        eqs.iter().map(|eq| eq.vars.clone()).collect();
+    let f = |x: &[f64]| residuals::<f64>(x, &kinds);
+    let d = |x: &[Dual]| residuals::<Dual>(x, &kinds);
+    let free: Vec<usize> = vars
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| !v.pinned)
+        .map(|(i, _)| i)
+        .collect();
+    let model_full = ResidualModel {
+        n_eqs: kinds.len(),
+        residuals_f64: &f,
+        residuals_dual: &d,
+        gauge_var: None,
+        incidence: None,
+    };
+    let model_colored = ResidualModel {
+        n_eqs: kinds.len(),
+        residuals_f64: &f,
+        residuals_dual: &d,
+        gauge_var: None,
+        incidence: Some(&incidence),
+    };
+    let jac_full = crate::solver::jacobian_model(&values, &free, &model_full);
+    let jac_colored =
+        crate::solver::jacobian_model(&values, &free, &model_colored);
+    let mut worst = 0.0f64;
+    let mut worst_at = String::new();
+    let mut mismatches = 0usize;
+    for (row, (full_row, colored_row)) in
+        jac_full.iter().zip(jac_colored.iter()).enumerate()
+    {
+        for (col, (full, colored)) in
+            full_row.iter().zip(colored_row.iter()).enumerate()
+        {
+            let diff = (full - colored).abs();
+            if diff > 1e-9 * full.abs().max(1.0) {
+                mismatches += 1;
+                if diff > worst {
+                    worst = diff;
+                    worst_at = format!(
+                        "eq {} var {} full={full:.6e} colored={colored:.6e}",
+                        eqs.get(row).map(|e| e.id.as_str()).unwrap_or("?"),
+                        free.get(col)
+                            .and_then(|&i| vars.get(i))
+                            .map(|v| v.id.as_str())
+                            .unwrap_or("?"),
+                    );
+                }
+            }
+        }
+    }
+    println!(
+        "colored Jacobian audit: {mismatches} mismatched entries, worst {worst:.3e} at {worst_at}"
+    );
+    assert_eq!(mismatches, 0, "incidence misses derivatives: {worst_at}");
 }

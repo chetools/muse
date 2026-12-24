@@ -11,7 +11,7 @@
 //! adjoint sensitivity screen of `eo_sim/DESIGN.md` Phase 2 also lives
 //! here ([`adjoint_sensitivities`]).
 
-use crate::linalg::{solve_dense, solve_least_squares};
+use crate::linalg::{solve_dense, solve_least_squares, LmNormal};
 use crate::registry::{f_idx, residuals, Variable, FRESH, N_EQS};
 use eo_physics::Dual;
 
@@ -24,6 +24,12 @@ pub struct ResidualModel<'a> {
     pub residuals_f64: &'a dyn Fn(&[f64]) -> Vec<f64>,
     pub residuals_dual: &'a dyn Fn(&[Dual]) -> Vec<Dual>,
     pub gauge_var: Option<usize>,
+    /// Equation incidence (variable indices per equation row) when
+    /// available: the Jacobian then seeds graph-coloured column
+    /// groups (columns sharing no row seed together), so stage-local
+    /// Dual physics is evaluated once per colour per Newton
+    /// iteration instead of once per free variable (Phase 3).
+    pub incidence: Option<&'a [Vec<usize>]>,
 }
 
 /// The Phase 1 four-unit slice as a [`ResidualModel`].
@@ -36,6 +42,7 @@ pub fn slice_model<'a>(
         residuals_f64: f,
         residuals_dual: d,
         gauge_var: Some(f_idx(FRESH)),
+        incidence: None,
     }
 }
 
@@ -61,16 +68,22 @@ fn max_abs(v: &[f64]) -> f64 {
 }
 
 fn merit(v: &[f64]) -> f64 {
-    // Root-mean-square scaled residual; non-finite maps to infinity so
-    // the line search rejects the step.
+    // RMS plus half the maximum scaled residual; non-finite maps to
+    // infinity so the line search rejects the step. A pure RMS merit
+    // has spurious least-squares plateaus in the T-402 pinch (many
+    // methanol balances offset by a constant), where steps that cut
+    // the worst residual but raise the RMS slightly are rejected and
+    // Newton crawls; the max term keeps those steps attractive.
     let mut sum = 0.0f64;
+    let mut worst = 0.0f64;
     for x in v {
         if !x.is_finite() {
             return f64::INFINITY;
         }
         sum += x * x;
+        worst = worst.max(x.abs());
     }
-    (sum / v.len().max(1) as f64).sqrt()
+    (sum / v.len().max(1) as f64).sqrt() + 0.5 * worst
 }
 
 /// Assemble the Jacobian of the residuals with respect to `free`
@@ -89,6 +102,11 @@ pub fn jacobian_model(
     model: &ResidualModel<'_>,
 ) -> Vec<Vec<f64>> {
     let mut jac: Vec<Vec<f64>> = vec![vec![0.0; free.len()]; model.n_eqs];
+    if let Some(incidence) = model.incidence {
+        if incidence.len() == model.n_eqs {
+            return jacobian_colored(x, free, model, incidence, jac);
+        }
+    }
     for (col, &var) in free.iter().enumerate() {
         let mut xd: Vec<Dual> = x.iter().map(|v| Dual::constant(*v)).collect();
         if let Some(slot) = xd.get_mut(var) {
@@ -102,6 +120,110 @@ pub fn jacobian_model(
             if let Some(jrow) = jac.get_mut(row) {
                 if let Some(slot) = jrow.get_mut(col) {
                     *slot = d.der;
+                }
+            }
+        }
+    }
+    jac
+}
+
+/// Jacobian by graph-coloured Dual seeding: free columns that share
+/// no equation row are seeded in one residual evaluation; each row's
+/// derivative then belongs to the single seeded column in its
+/// incidence. Greedy colouring in free-column order.
+fn jacobian_colored(
+    x: &[f64],
+    free: &[usize],
+    model: &ResidualModel<'_>,
+    incidence: &[Vec<usize>],
+    mut jac: Vec<Vec<f64>>,
+) -> Vec<Vec<f64>> {
+    let n_vars = x.len();
+    // Column index per variable (usize::MAX when pinned).
+    let mut col_of: Vec<usize> = vec![usize::MAX; n_vars];
+    for (col, &var) in free.iter().enumerate() {
+        if let Some(slot) = col_of.get_mut(var) {
+            *slot = col;
+        }
+    }
+    // Rows per free column.
+    let mut col_rows: Vec<Vec<usize>> = vec![Vec::new(); free.len()];
+    for (row, vars) in incidence.iter().enumerate() {
+        for &var in vars {
+            if let Some(&col) = col_of.get(var) {
+                if col != usize::MAX {
+                    if let Some(rows) = col_rows.get_mut(col) {
+                        rows.push(row);
+                    }
+                }
+            }
+        }
+    }
+    // Greedy colouring: a column cannot reuse the colour of any
+    // earlier column sharing a row.
+    let mut color_of: Vec<usize> = vec![usize::MAX; free.len()];
+    let mut n_colors = 0usize;
+    for col in 0..free.len() {
+        let mut forbidden: Vec<bool> = vec![false; n_colors + 1];
+        if let Some(rows) = col_rows.get(col) {
+            for &row in rows {
+                if let Some(vars) = incidence.get(row) {
+                    for &var in vars {
+                        if let Some(&other) = col_of.get(var) {
+                            if other != usize::MAX && other < col {
+                                if let Some(&color) = color_of.get(other) {
+                                    if color != usize::MAX {
+                                        if let Some(slot) =
+                                            forbidden.get_mut(color)
+                                        {
+                                            *slot = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mut color = 0usize;
+        while forbidden.get(color).copied().unwrap_or(false) {
+            color += 1;
+        }
+        if let Some(slot) = color_of.get_mut(col) {
+            *slot = color;
+        }
+        n_colors = n_colors.max(color + 1);
+    }
+    for color in 0..n_colors {
+        let mut xd: Vec<Dual> =
+            x.iter().map(|v| Dual::constant(*v)).collect();
+        for (col, &var) in free.iter().enumerate() {
+            if color_of.get(col).copied() == Some(color) {
+                if let Some(slot) = xd.get_mut(var) {
+                    *slot = Dual::variable(match x.get(var) {
+                        Some(v) => *v,
+                        None => 0.0,
+                    });
+                }
+            }
+        }
+        let rd = (model.residuals_dual)(&xd);
+        for (col, _var) in free.iter().enumerate() {
+            if color_of.get(col).copied() != Some(color) {
+                continue;
+            }
+            if let Some(rows) = col_rows.get(col) {
+                for &row in rows {
+                    let der = match rd.get(row) {
+                        Some(d) => d.der,
+                        None => 0.0,
+                    };
+                    if let Some(jrow) = jac.get_mut(row) {
+                        if let Some(slot) = jrow.get_mut(col) {
+                            *slot = der;
+                        }
+                    }
                 }
             }
         }
@@ -124,6 +246,17 @@ pub fn solve_eo_model(
     vars: &[Variable],
     x0: &[f64],
     model: &ResidualModel<'_>,
+) -> SolveReport {
+    solve_eo_model_capped(vars, x0, model, MAX_ITERATIONS)
+}
+
+/// [`solve_eo_model`] with a hard Newton iteration cap (the sweep
+/// engine's per-point cap, Phase 3).
+pub fn solve_eo_model_capped(
+    vars: &[Variable],
+    x0: &[f64],
+    model: &ResidualModel<'_>,
+    max_iterations: usize,
 ) -> SolveReport {
     let free: Vec<usize> = vars
         .iter()
@@ -211,13 +344,13 @@ pub fn solve_eo_model(
     };
     let mut iterations = 0usize;
     while r_max >= RESIDUAL_TOL {
-        if iterations >= MAX_ITERATIONS {
+        if iterations >= max_iterations {
             return SolveReport {
                 converged: false,
                 iterations,
                 max_residual: r_max,
                 reason: Some(format!(
-                    "iteration cap {MAX_ITERATIONS} reached at max residual {r_max:.3e}"
+                    "iteration cap {max_iterations} reached at max residual {r_max:.3e}"
                 )),
                 values: x,
             };
@@ -237,48 +370,86 @@ pub fn solve_eo_model(
         }
         let neg: Vec<f64> = r.iter().map(|v| -v).collect();
         let current_merit = merit(&r);
-        // Candidate steps, in order: the direct Newton step when the
-        // Jacobian is nonsingular and the step stays within one scaled
-        // unit per variable, then Levenberg-Marquardt damped steps with
-        // growing damping. The damped steps matter when the Jacobian is
-        // singular or near-singular along a direction the residuals do
-        // not see -- releasing the fresh-feed flow while pinning a
-        // composition is the Phase 1 case: every equation is homogeneous
-        // in the stream flows and extents jointly, so the flow scale is
-        // structurally determined but numerically free, and an undamped
-        // step drifts or collapses along that direction. A damped step
-        // is the minimum-norm correction and anchors the scale at the
-        // current iterate.
-        let mut accepted: Option<(Vec<f64>, Vec<f64>, f64, f64)> = None;
+        // Unclipped damped Newton with diagonal PTC/LM regularisation
+        // (Phase 3): candidate steps are the direct Newton step at
+        // fractions 1, 1/2, 1/4, 1/8 and, when none of those cuts the
+        // merit decisively, LM steps over a damping grid at full
+        // length. The candidate with the lowest merit wins; a step
+        // that only improves at a tiny fraction is a stall, and the
+        // response is stronger damping, not a crawl. The last resort
+        // accepts any improving fraction, so genuinely stiff feasible
+        // points still move.
+        let mut best: Option<(Vec<f64>, Vec<f64>, f64, f64)> = None;
         let mut tried_any = false;
+        let consider = |cand: Option<(Vec<f64>, Vec<f64>, f64, f64)>,
+                            best: &mut Option<(Vec<f64>, Vec<f64>, f64, f64)>| {
+            if let Some(cand) = cand {
+                let better = match best {
+                    Some(current) => cand.3 < current.3,
+                    None => true,
+                };
+                if better {
+                    *best = Some(cand);
+                }
+            }
+        };
         if gauge_col.is_none() {
             if let Some(step) = solve_dense(&jac, &neg) {
-                let step_inf = step.iter().fold(0.0f64, |acc, v| acc.max(v.abs()));
-                if step_inf <= 1.0 {
-                    tried_any = true;
-                    accepted = line_search(model, &x, &free, &scales, &step, current_merit, 0.0);
+                tried_any = true;
+                for lambda in [1.0, 0.7, 0.5, 0.35, 0.25, 0.17, 0.12, 0.08, 0.05] {
+                    let cand =
+                        eval_step(model, &x, &free, &scales, &step, lambda);
+                    consider(cand, &mut best);
                 }
             }
         }
-        if accepted.is_none() {
-            let mut mu_rel = 1e-10f64;
-            for _ in 0..8 {
-                if let Some(step) = lm_step(&jac, &neg, mu_rel, gauge_col) {
+        let decisive = match &best {
+            Some(cand) => cand.3 < 0.3 * current_merit || cand.2 < RESIDUAL_TOL,
+            None => false,
+        };
+        if !decisive {
+            // Damping grid over one shared normal matrix; stop as
+            // soon as a candidate cuts the merit decisively.
+            let normal = LmNormal::build(&jac, &neg, gauge_col);
+            // Wider damping grid on small systems (slice gauge
+            // anchoring needs the extremes; each factorisation is
+            // cheap there), trimmed grid at full-plant size.
+            let mu_grid: &[f64] = if model.n_eqs < 300 {
+                &[1e-8, 1e-6, 1e-4, 1e-3, 1e-2, 0.1, 1.0, 10.0, 100.0]
+            } else {
+                &[1e-6, 1e-4, 1e-3, 1e-2, 0.1, 1.0]
+            };
+            for &mu_rel in mu_grid {
+                let step = match &normal {
+                    Some(normal) => normal.solve(mu_rel),
+                    None => lm_step(&jac, &neg, mu_rel, gauge_col),
+                };
+                if let Some(step) = step {
                     tried_any = true;
-                    accepted = line_search(
-                        model,
-                        &x,
-                        &free,
-                        &scales,
-                        &step,
-                        current_merit,
-                        0.0,
+                    consider(
+                        eval_step(model, &x, &free, &scales, &step, 1.0),
+                        &mut best,
                     );
-                    if accepted.is_some() {
-                        break;
-                    }
                 }
-                mu_rel *= 100.0;
+            }
+        }
+        let mut accepted: Option<(Vec<f64>, Vec<f64>, f64, f64)> = match best {
+            Some(cand) if cand.3 < current_merit * (1.0 - 1e-4) || cand.2 < RESIDUAL_TOL => {
+                Some(cand)
+            }
+            _ => None,
+        };
+        if accepted.is_none() {
+            // Last resort: any improving fraction of a heavily damped
+            // step (gauge anchoring included when active).
+            if let Some(step) = lm_step(&jac, &neg, 1e-2, gauge_col) {
+                tried_any = true;
+                accepted =
+                    line_search(model, &x, &free, &scales, &step, current_merit, 0.0)
+                        .map(|(cand, cand_r, cand_max, _lambda)| {
+                            let cand_merit = merit(&cand_r);
+                            (cand, cand_r, cand_max, cand_merit)
+                        });
             }
         }
         if !tried_any {
@@ -293,7 +464,7 @@ pub fn solve_eo_model(
             };
         }
         match accepted {
-            Some((cand, cand_r, cand_max, _lambda)) => {
+            Some((cand, cand_r, cand_max, _cand_merit)) => {
                 if cand_max > 1e12 {
                     return SolveReport {
                         converged: false,
@@ -386,6 +557,14 @@ fn lm_step(
     mu_rel: f64,
     gauge_col: Option<usize>,
 ) -> Option<Vec<f64>> {
+    // Normal equations with Marquardt diagonal scaling (fast at
+    // full-plant size); QR least squares on the stacked system as
+    // fallback when the normal matrix is not positive definite.
+    if let Some(normal) = LmNormal::build(jac, neg, gauge_col) {
+        if let Some(step) = normal.solve(mu_rel) {
+            return Some(step);
+        }
+    }
     let rows = jac.len();
     let cols = match jac.first() {
         Some(row) => row.len(),
@@ -420,7 +599,6 @@ fn lm_step(
         a.push(damp_row);
     }
     if let Some(col) = gauge_col {
-        // Gauge anchor: hold the fresh-feed flow at its initial value.
         let mut anchor_row = vec![0.0f64; cols];
         if let Some(slot) = anchor_row.get_mut(col) {
             let norm = match col_norm.get(col) {
@@ -437,9 +615,45 @@ fn lm_step(
     solve_least_squares(&a, &b)
 }
 
+/// Evaluate a scaled step at fraction `lambda`: candidate values,
+/// residuals, maximum residual, and merit, when finite.
+fn eval_step(
+    model: &ResidualModel<'_>,
+    x: &[f64],
+    free: &[usize],
+    scales: &[f64],
+    step_scaled: &[f64],
+    lambda: f64,
+) -> Option<(Vec<f64>, Vec<f64>, f64, f64)> {
+    let mut cand = x.to_vec();
+    for (col, &var) in free.iter().enumerate() {
+        let ds = match step_scaled.get(col) {
+            Some(v) => *v,
+            None => 0.0,
+        };
+        let s = match scales.get(col) {
+            Some(v) => *v,
+            None => 1.0,
+        };
+        if let Some(slot) = cand.get_mut(var) {
+            *slot += lambda * ds * s;
+        }
+    }
+    let cand_r = (model.residuals_f64)(&cand);
+    let cand_max = max_abs(&cand_r);
+    let cand_merit = merit(&cand_r);
+    if cand_max.is_finite() && cand_merit.is_finite() {
+        Some((cand, cand_r, cand_max, cand_merit))
+    } else {
+        None
+    }
+}
+
 /// One candidate's adjoint sensitivity: target derivative `dy/dp`
-/// (target units per candidate units) and scaled elasticity
-/// `E = |(scale(p)/scale(y)) (dy/dp)|` (dimensionless).
+/// (target units per candidate units) and operating-span elasticity
+/// `E = |(delta_span(p)/scale(y)) (dy/dp)|` (dimensionless, Phase 3:
+/// target movement in units of its scale from moving the candidate
+/// across its practical operating span).
 #[derive(Clone, Debug)]
 pub struct Sensitivity {
     pub var: usize,
@@ -477,7 +691,7 @@ pub fn adjoint_sensitivities(
     // free variable): the same adjoint system as the DESIGN.md form
     // J_free^T v = e_r, better conditioned at full-plant size. With
     // J_s^T w = e_r, dy/dp_k = -scale(y) w^T (dF/dp_k) and
-    // E_k = |scale(p_k) w^T (dF/dp_k)|.
+    // E_k = |delta_span(p_k) w^T (dF/dp_k)|.
     let n = model.n_eqs;
     let mut jt: Vec<Vec<f64>> = vec![vec![0.0; n]; n];
     for (r, jrow) in jac.iter().enumerate() {
@@ -544,11 +758,11 @@ pub fn adjoint_sensitivities(
             dot += vi * d.der;
         }
         let dy_dp = -target_scale * dot;
-        let cand_scale = match vars.get(candidate) {
-            Some(var) => var.scale,
+        let cand_span = match vars.get(candidate) {
+            Some(var) => var.span,
             None => 1.0,
         };
-        let elasticity = ((cand_scale / target_scale) * dy_dp).abs();
+        let elasticity = ((cand_span / target_scale) * dy_dp).abs();
         out.push(Sensitivity {
             var: candidate,
             dy_dp,

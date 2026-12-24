@@ -241,3 +241,250 @@ pub fn solve_least_squares(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
     }
     Some(x)
 }
+
+/// Levenberg-Marquardt step by normal equations with Cholesky
+/// factorisation: solves `(J^T J + mu_rel diag(||J_:,j||^2)) d =
+/// J^T neg`, the diagonal PTC/LM regularisation of Phase 3. The
+/// normal matrix is built once per call on flat storage; `gauge_col`
+/// adds a heavy diagonal anchor holding that step at zero. Returns
+/// `None` when the damped normal matrix is not positive definite
+/// even after diagonal jitter, or on non-finite input.
+/// Levenberg-Marquardt normal matrix `J^T J` and right side
+/// `J^T neg`, assembled once so a damping grid reuses it (Phase 3:
+/// at full-plant size the assembly and factorisation dominate the
+/// Newton iteration, and the grid must not rebuild either).
+pub struct LmNormal {
+    normal: Vec<f64>,
+    rhs: Vec<f64>,
+    cols: usize,
+    max_diag: f64,
+    gauge_col: Option<usize>,
+}
+
+impl LmNormal {
+    pub fn build(
+        jac: &[Vec<f64>],
+        neg: &[f64],
+        gauge_col: Option<usize>,
+    ) -> Option<LmNormal> {
+        let rows = jac.len();
+        let cols = match jac.first() {
+            Some(row) => row.len(),
+            None => return None,
+        };
+        if cols == 0 || rows != neg.len() {
+            return None;
+        }
+        let mut normal: Vec<f64> = vec![0.0; cols * cols];
+        let mut rhs: Vec<f64> = vec![0.0; cols];
+        for (row, &neg_r) in jac.iter().zip(neg.iter()) {
+            if row.len() != cols || !neg_r.is_finite() {
+                return None;
+            }
+            for (i, &ji) in row.iter().enumerate() {
+                if !ji.is_finite() {
+                    return None;
+                }
+                if ji == 0.0 {
+                    continue;
+                }
+                if let Some(slot) = rhs.get_mut(i) {
+                    *slot += ji * neg_r;
+                }
+                let normal_row: &mut [f64] =
+                    match normal.get_mut(i * cols..(i + 1) * cols) {
+                        Some(row) => row,
+                        None => return None,
+                    };
+                for (dst, &jj) in
+                    normal_row.iter_mut().skip(i).zip(row.iter().skip(i))
+                {
+                    *dst += ji * jj;
+                }
+            }
+        }
+        // Mirror the upper triangle.
+        for i in 0..cols {
+            for j in (i + 1)..cols {
+                let v = match normal.get(i * cols + j) {
+                    Some(v) => *v,
+                    None => return None,
+                };
+                if let Some(slot) = normal.get_mut(j * cols + i) {
+                    *slot = v;
+                }
+            }
+        }
+        let mut max_diag = 0.0f64;
+        for i in 0..cols {
+            if let Some(&diag) = normal.get(i * cols + i) {
+                max_diag = max_diag.max(diag);
+            }
+        }
+        Some(LmNormal {
+            normal,
+            rhs,
+            cols,
+            max_diag,
+            gauge_col,
+        })
+    }
+
+    /// LM step at relative damping `mu_rel` (Marquardt diagonal
+    /// scaling), by Cholesky factorisation with jitter retries.
+    pub fn solve(&self, mu_rel: f64) -> Option<Vec<f64>> {
+        let cols = self.cols;
+        let mut base = self.normal.clone();
+        for i in 0..cols {
+            if let Some(slot) = base.get_mut(i * cols + i) {
+                *slot = *slot * (1.0 + mu_rel) + mu_rel * 1e-12;
+            }
+        }
+        if let Some(col) = self.gauge_col {
+            if col < cols {
+                if let Some(slot) = base.get_mut(col * cols + col) {
+                    *slot += 1e12 * self.max_diag.max(1.0);
+                }
+            }
+        }
+        let mut jitter = 0.0f64;
+        for _ in 0..6 {
+            let mut a = base.clone();
+            if jitter > 0.0 {
+                for i in 0..cols {
+                    if let Some(slot) = a.get_mut(i * cols + i) {
+                        *slot += jitter * self.max_diag.max(1.0);
+                    }
+                }
+            }
+            if cholesky_factor(&mut a, cols) {
+                return cholesky_solve(&a, cols, &self.rhs);
+            }
+            jitter = if jitter == 0.0 { 1e-12 } else { jitter * 100.0 };
+        }
+        None
+    }
+}
+
+/// In-place lower Cholesky factorisation of a flat row-major
+/// symmetric matrix. `false` when a pivot is not positive.
+fn cholesky_factor(a: &mut [f64], n: usize) -> bool {
+    for j in 0..n {
+        // Diagonal pivot: a[j][j] - sum_k a[j][k]^2.
+        let (head, tail) = a.split_at_mut((j + 1) * n);
+        let row_j: &[f64] = match head.chunks_exact(n).nth(j) {
+            Some(row) => row,
+            None => return false,
+        };
+        let mut diag = match row_j.get(j) {
+            Some(v) => *v,
+            None => return false,
+        };
+        let row_j_head0: &[f64] = match row_j.get(..j) { Some(h) => h, None => return false };
+        diag -= dot(row_j_head0, row_j_head0);
+        if !(diag > 0.0) || !diag.is_finite() {
+            return false;
+        }
+        let ljj = diag.sqrt();
+        // Column below the pivot, using the already-factored part of
+        // row j (borrowed from `head`, disjoint from `tail`).
+        let row_j_head: &[f64] = match row_j.get(..j) {
+            Some(head) => head,
+            None => return false,
+        };
+        for row_i in tail.chunks_exact_mut(n) {
+            let mut sum = match row_i.get(j) {
+                Some(v) => *v,
+                None => return false,
+            };
+            let row_i_head: &[f64] = match row_i.get(..j) { Some(h) => h, None => return false };
+            sum -= dot(row_i_head, row_j_head);
+            if let Some(slot) = row_i.get_mut(j) {
+                *slot = sum / ljj;
+            }
+        }
+        if let Some(slot) = head
+            .chunks_exact_mut(n)
+            .nth(j)
+            .and_then(|row| row.get_mut(j))
+        {
+            *slot = ljj;
+        }
+    }
+    true
+}
+
+/// Dot product with four partial sums so the compiler can vectorise
+/// the reduction.
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    let mut s0 = 0.0f64;
+    let mut s1 = 0.0f64;
+    let mut s2 = 0.0f64;
+    let mut s3 = 0.0f64;
+    let mut a_chunks = a.chunks_exact(4);
+    let mut b_chunks = b.chunks_exact(4);
+    for (ac, bc) in a_chunks.by_ref().zip(b_chunks.by_ref()) {
+        if let ([a0, a1, a2, a3], [b0, b1, b2, b3]) = (ac, bc) {
+            s0 += a0 * b0;
+            s1 += a1 * b1;
+            s2 += a2 * b2;
+            s3 += a3 * b3;
+        }
+    }
+    let mut total = (s0 + s1) + (s2 + s3);
+    for (x, y) in a_chunks.remainder().iter().zip(b_chunks.remainder().iter()) {
+        total += x * y;
+    }
+    total
+}
+
+fn cholesky_solve(a: &[f64], n: usize, rhs: &[f64]) -> Option<Vec<f64>> {
+    let mut y: Vec<f64> = vec![0.0; n];
+    for (i, row) in a.chunks_exact(n).enumerate() {
+        let mut sum = match rhs.get(i) {
+            Some(v) => *v,
+            None => return None,
+        };
+        for (lik, yk) in row.iter().take(i).zip(y.iter()) {
+            sum -= lik * yk;
+        }
+        let lii = match row.get(i) {
+            Some(v) => *v,
+            None => return None,
+        };
+        if let Some(slot) = y.get_mut(i) {
+            *slot = sum / lii;
+        }
+    }
+    let mut x: Vec<f64> = vec![0.0; n];
+    for i in (0..n).rev() {
+        let mut sum = match y.get(i) {
+            Some(v) => *v,
+            None => return None,
+        };
+        for (k, row) in a.chunks_exact(n).enumerate().skip(i + 1) {
+            let lki = match row.get(i) {
+                Some(v) => *v,
+                None => return None,
+            };
+            let xk = match x.get(k) {
+                Some(v) => *v,
+                None => return None,
+            };
+            sum -= lki * xk;
+        }
+        let lii = match a.get(i * n + i) {
+            Some(v) => *v,
+            None => return None,
+        };
+        if let Some(slot) = x.get_mut(i) {
+            *slot = sum / lii;
+        }
+    }
+    for &v in &x {
+        if !v.is_finite() {
+            return None;
+        }
+    }
+    Some(x)
+}

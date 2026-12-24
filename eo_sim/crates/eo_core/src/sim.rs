@@ -26,7 +26,7 @@ use crate::registry::{
 };
 use crate::sequential::{base_inputs, solve_sequential};
 use crate::solver::{
-    adjoint_sensitivities, solve_eo_model, ResidualModel, SolveReport,
+    adjoint_sensitivities, solve_eo_model_capped, ResidualModel, SolveReport,
 };
 use crate::structural::{
     blt_blocks, has_perfect_matching, hopcroft_karp, pinned_adjacency, swap_candidates,
@@ -269,97 +269,12 @@ impl Sim {
     /// committed; on failure the last converged values and pins stay
     /// in place and the report fields record the failure.
     fn attempt(&mut self, trial_pinned: &[bool], trial_values: &[f64]) {
-        let mut trial_vars = self.vars.clone();
-        for (i, var) in trial_vars.iter_mut().enumerate() {
-            var.pinned = match trial_pinned.get(i) {
-                Some(p) => *p,
-                None => false,
-            };
-            var.value = match trial_values.get(i) {
-                Some(v) => *v,
-                None => 0.0,
-            };
-        }
-        let current_values = self.values();
-        // Initial staging by the largest relative pinned move, then
-        // recursive halving of any stalled substep (see solve_path).
-        let mut max_rel_change = 0.0f64;
-        for (i, var) in trial_vars.iter().enumerate() {
-            if var.pinned {
-                let old = match current_values.get(i) {
-                    Some(v) => *v,
-                    None => 0.0,
-                };
-                let rel = (var.value - old).abs() / old.abs().max(0.01 * var.scale).max(1e-12);
-                max_rel_change = max_rel_change.max(rel);
-            }
-        }
-        let stages = ((max_rel_change / 0.01).ceil() as usize).clamp(1, 10);
-        let kind = self.kind;
-        let plant_kinds = self.plant_kinds.clone();
-        let n_eqs = self.eqs.len();
-        let gauge_var = self.gauge_var;
         let start = now_ms();
-        let report = {
-            let f = |x: &[f64]| -> Vec<f64> {
-                match kind {
-                    ModelKind::Slice => slice_residuals::<f64>(x),
-                    ModelKind::Plant => plant::residuals::<f64>(x, &plant_kinds),
-                }
-            };
-            let d = |x: &[Dual]| -> Vec<Dual> {
-                match kind {
-                    ModelKind::Slice => slice_residuals::<Dual>(x),
-                    ModelKind::Plant => plant::residuals::<Dual>(x, &plant_kinds),
-                }
-            };
-            let model = ResidualModel {
-                n_eqs,
-                residuals_f64: &f,
-                residuals_dual: &d,
-                gauge_var,
-            };
-            let mut warm = current_values.clone();
-            let mut total_iterations = 0usize;
-            let mut report: Option<SolveReport> = None;
-            for stage in 1..=stages {
-                let frac = stage as f64 / stages as f64;
-                let mut stage_target = warm.clone();
-                for (i, var) in trial_vars.iter().enumerate() {
-                    if var.pinned {
-                        let old = match current_values.get(i) {
-                            Some(v) => *v,
-                            None => 0.0,
-                        };
-                        if let Some(slot) = stage_target.get_mut(i) {
-                            *slot = old + frac * (var.value - old);
-                        }
-                    }
-                }
-                let stage_report =
-                    solve_path(&model, &trial_vars, &warm, &stage_target, 0);
-                total_iterations += stage_report.iterations;
-                let converged = stage_report.converged;
-                warm = stage_report.values.clone();
-                report = Some(stage_report);
-                if !converged {
-                    break;
-                }
-            }
-            match report {
-                Some(mut report) => {
-                    report.iterations = total_iterations;
-                    report
-                }
-                None => SolveReport {
-                    converged: false,
-                    iterations: 0,
-                    max_residual: f64::INFINITY,
-                    reason: Some("no solve stage ran".to_string()),
-                    values: current_values.clone(),
-                },
-            }
-        };
+        let from_values = self.values();
+        // Finite total iteration budget: an infeasible edit must
+        // fail in bounded time, not subdivide forever.
+        let report =
+            self.solve_trial(trial_pinned, trial_values, &from_values, 300);
         self.solve_ms = (now_ms() - start).max(0.0);
         self.iterations = report.iterations;
         self.max_residual = report.max_residual;
@@ -380,6 +295,144 @@ impl Sim {
         } else {
             self.converged = false;
             self.error = report.reason;
+        }
+    }
+
+    /// Solve a trial pin set from a given converged state without
+    /// mutating the active state (the sweep engine's per-point solve,
+    /// Phase 3; `attempt` commits the same trial on success). The
+    /// total Newton iterations across continuation substeps are
+    /// hard-capped by `iteration_budget`.
+    fn solve_trial(
+        &self,
+        trial_pinned: &[bool],
+        trial_values: &[f64],
+        from_values: &[f64],
+        iteration_budget: usize,
+    ) -> SolveReport {
+        let mut trial_vars = self.vars.clone();
+        for (i, var) in trial_vars.iter_mut().enumerate() {
+            var.pinned = match trial_pinned.get(i) {
+                Some(p) => *p,
+                None => false,
+            };
+            var.value = match trial_values.get(i) {
+                Some(v) => *v,
+                None => 0.0,
+            };
+        }
+        let current_values: Vec<f64> = from_values.to_vec();
+        // Initial staging by the largest pinned move, relative and
+        // span-normalized (a purity move 0.9985 -> 0.995 is 0.35 %
+        // relative but 7 % of its operating span, and one Newton
+        // step from the base state crawls on the column plateau),
+        // then recursive halving of any stalled substep (solve_path).
+        let mut max_rel_change = 0.0f64;
+        let mut max_span_change = 0.0f64;
+        for (i, var) in trial_vars.iter().enumerate() {
+            if var.pinned {
+                let old = match current_values.get(i) {
+                    Some(v) => *v,
+                    None => 0.0,
+                };
+                let rel = (var.value - old).abs() / old.abs().max(0.01 * var.scale).max(1e-12);
+                max_rel_change = max_rel_change.max(rel);
+                if var.span > 0.0 {
+                    max_span_change =
+                        max_span_change.max((var.value - old).abs() / var.span);
+                }
+            }
+        }
+        let stages = ((max_rel_change / 0.01)
+            .max(max_span_change / 0.01)
+            .ceil() as usize)
+            .clamp(1, 16);
+        let kind = self.kind;
+        let plant_kinds = self.plant_kinds.clone();
+        let n_eqs = self.eqs.len();
+        let gauge_var = self.gauge_var;
+        let incidence: Vec<Vec<usize>> =
+            self.eqs.iter().map(|eq| eq.vars.clone()).collect();
+        {
+            let f = |x: &[f64]| -> Vec<f64> {
+                match kind {
+                    ModelKind::Slice => slice_residuals::<f64>(x),
+                    ModelKind::Plant => plant::residuals::<f64>(x, &plant_kinds),
+                }
+            };
+            let d = |x: &[Dual]| -> Vec<Dual> {
+                match kind {
+                    ModelKind::Slice => slice_residuals::<Dual>(x),
+                    ModelKind::Plant => plant::residuals::<Dual>(x, &plant_kinds),
+                }
+            };
+            let model = ResidualModel {
+                n_eqs,
+                residuals_f64: &f,
+                residuals_dual: &d,
+                gauge_var,
+                incidence: Some(&incidence),
+            };
+            let mut warm = current_values.clone();
+            let mut prev_warm: Option<Vec<f64>> = None;
+            let mut budget = iteration_budget;
+            let mut total_iterations = 0usize;
+            let mut report: Option<SolveReport> = None;
+            for stage in 1..=stages {
+                let frac = stage as f64 / stages as f64;
+                // Secant predictor across equal continuation stages:
+                // extrapolate the previous stage step so the T-402
+                // composition front starts near its new position.
+                let guess: Vec<f64> = match &prev_warm {
+                    Some(prev) => warm
+                        .iter()
+                        .zip(prev.iter())
+                        .map(|(w, p)| w + (w - p))
+                        .collect(),
+                    None => warm.clone(),
+                };
+                let mut stage_target = guess.clone();
+                for (i, var) in trial_vars.iter().enumerate() {
+                    if var.pinned {
+                        let old = match current_values.get(i) {
+                            Some(v) => *v,
+                            None => 0.0,
+                        };
+                        if let Some(slot) = stage_target.get_mut(i) {
+                            *slot = old + frac * (var.value - old);
+                        }
+                    }
+                }
+                let stage_report = solve_path(
+                    &model,
+                    &trial_vars,
+                    &guess,
+                    &stage_target,
+                    0,
+                    &mut budget,
+                );
+                total_iterations += stage_report.iterations;
+                let converged = stage_report.converged;
+                prev_warm = Some(warm.clone());
+                warm = stage_report.values.clone();
+                report = Some(stage_report);
+                if !converged {
+                    break;
+                }
+            }
+            match report {
+                Some(mut report) => {
+                    report.iterations = total_iterations;
+                    report
+                }
+                None => SolveReport {
+                    converged: false,
+                    iterations: 0,
+                    max_residual: f64::INFINITY,
+                    reason: Some("no solve stage ran".to_string()),
+                    values: current_values.clone(),
+                },
+            }
         }
     }
 
@@ -445,7 +498,7 @@ impl Sim {
                 out.push(',');
             }
             out.push_str(&format!(
-                "{{\"id\":{},\"label\":{},\"unit\":{},\"value\":{},\"pinned\":{},\"owner\":{},\"scale\":{}}}",
+                "{{\"id\":{},\"label\":{},\"unit\":{},\"value\":{},\"pinned\":{},\"owner\":{},\"scale\":{},\"span\":{},\"group\":{}}}",
                 json::quoted(&var.id),
                 json::quoted(&var.label),
                 json::quoted(&var.unit),
@@ -453,6 +506,8 @@ impl Sim {
                 if var.pinned { "true" } else { "false" },
                 json::quoted(&var.owner),
                 json::num(var.scale),
+                json::num(var.span),
+                json::quoted(&var.group),
             ));
         }
         out.push(']');
@@ -597,6 +652,7 @@ impl Sim {
             "set_pinned_value" => self.cmd_set_pinned_value(&parsed),
             "request_pin" => self.cmd_request_pin(&parsed),
             "commit_swap" => self.cmd_commit_swap(&parsed),
+            "run_sweep" => self.cmd_run_sweep(&parsed),
             "restore_pins" => self.cmd_restore_pins(&parsed),
             other => Self::error_json(&format!("unknown cmd '{other}'")),
         }
@@ -669,11 +725,14 @@ impl Sim {
                 ModelKind::Plant => plant::residuals::<Dual>(x, plant_kinds),
             }
         };
+        let incidence: Vec<Vec<usize>> =
+            self.eqs.iter().map(|eq| eq.vars.clone()).collect();
         let model = ResidualModel {
             n_eqs: self.eqs.len(),
             residuals_f64: &f,
             residuals_dual: &d,
             gauge_var: self.gauge_var,
+            incidence: Some(&incidence),
         };
         let sensitivities =
             adjoint_sensitivities(&self.vars, &values, &model, target, &candidates);
@@ -725,23 +784,31 @@ impl Sim {
                         .to_string(),
                 )
             };
+            let group = match self.vars.get(candidate) {
+                Some(var) => var.group.clone(),
+                None => "stream_input".to_string(),
+            };
             classified.push(ClassifiedCandidate {
                 var: candidate,
                 elasticity,
                 bucket: bucket.to_string(),
                 reason,
+                group,
             });
         }
-        let rank = |bucket: &str| -> usize {
-            match bucket {
-                "active" => 0,
-                "weak" => 1,
-                _ => 2,
+        // Phase 3 order: active unit levers, active stream inputs,
+        // weak, singular; descending span elasticity within a rank.
+        let rank = |cand: &ClassifiedCandidate| -> usize {
+            match cand.bucket.as_str() {
+                "active" if cand.group == "unit_lever" => 0,
+                "active" => 1,
+                "weak" => 2,
+                _ => 3,
             }
         };
         classified.sort_by(|a, b| {
-            rank(&a.bucket)
-                .cmp(&rank(&b.bucket))
+            rank(a)
+                .cmp(&rank(b))
                 .then_with(|| {
                     b.elasticity
                         .partial_cmp(&a.elasticity)
@@ -830,7 +897,7 @@ impl Sim {
                     None => ("?".to_string(), "?".to_string(), 0.0, "?".to_string()),
                 };
             out.push_str(&format!(
-                "{{\"var_id\":{},\"id\":{},\"label\":{},\"value\":{},\"owner\":{},\"elasticity\":{},\"bucket\":{},\"reason\":{}}}",
+                "{{\"var_id\":{},\"id\":{},\"label\":{},\"value\":{},\"owner\":{},\"elasticity\":{},\"bucket\":{},\"group\":{},\"reason\":{}}}",
                 json::quoted(&cand_id),
                 json::quoted(&cand_id),
                 json::quoted(&cand_label),
@@ -838,10 +905,257 @@ impl Sim {
                 json::quoted(&cand_owner),
                 json::num(cand.elasticity),
                 json::quoted(&cand.bucket),
+                json::quoted(&cand.group),
                 json::quoted(&cand.reason),
             ));
         }
         out.push_str("]}");
+        out
+    }
+
+
+    /// Phase 3 sweep engine (`run_sweep` in DESIGN.md): solve the
+    /// active pin set at `n_points` values of the pinned `x_var_id`
+    /// across `[x_min, x_max]`, walking outward from the current
+    /// converged point in both directions, each point warm-started
+    /// from its nearest converged neighbour through subdivided
+    /// continuation under a hard per-point iteration cap. Infeasible
+    /// points are marked `converged: false` with `null` outputs; the
+    /// walk continues from the last converged point. The active
+    /// state, pins, and values are never mutated.
+    fn cmd_run_sweep(&mut self, request: &Value) -> String {
+        let x_idx = match self.lookup(request, "x_var_id") {
+            Ok(idx) => idx,
+            Err(reason) => return Self::error_json(&reason),
+        };
+        let (x_id, x_pinned, x_current) = match self.vars.get(x_idx) {
+            Some(var) => (var.id.clone(), var.pinned, var.value),
+            None => return Self::error_json("unknown x_var_id"),
+        };
+        if !x_pinned {
+            return Self::error_json(&format!(
+                "x_var_id '{x_id}' is calculated, not pinned; pin it before sweeping"
+            ));
+        }
+        let x_min = match request.get("x_min").and_then(Value::as_f64) {
+            Some(v) if v.is_finite() => v,
+            _ => return Self::error_json("missing finite numeric field 'x_min'"),
+        };
+        let x_max = match request.get("x_max").and_then(Value::as_f64) {
+            Some(v) if v.is_finite() => v,
+            _ => return Self::error_json("missing finite numeric field 'x_max'"),
+        };
+        if !(x_max > x_min) {
+            return Self::error_json("x_max must exceed x_min");
+        }
+        let n_points = match request.get("n_points").and_then(Value::as_f64) {
+            Some(v) if v.fract() == 0.0 && (2.0..=101.0).contains(&v) => v as usize,
+            _ => {
+                return Self::error_json(
+                    "n_points must be an integer in 2..101",
+                )
+            }
+        };
+        let y_ids: Vec<String> = match request.get("y_var_ids").and_then(Value::as_arr) {
+            Some(items) => {
+                let mut ids = Vec::new();
+                for item in items {
+                    match item.as_str() {
+                        Some(id) => ids.push(id.to_string()),
+                        None => {
+                            return Self::error_json(
+                                "y_var_ids must be an array of variable id strings",
+                            )
+                        }
+                    }
+                }
+                ids
+            }
+            None => return Self::error_json("missing array field 'y_var_ids'"),
+        };
+        let mut y_idx: Vec<usize> = Vec::new();
+        for id in &y_ids {
+            match var_index(&self.vars, id) {
+                Some(idx) => y_idx.push(idx),
+                None => {
+                    return Self::error_json(&format!("unknown variable '{id}'"))
+                }
+            }
+        }
+        // Grid, endpoints included; walk outward from the grid point
+        // nearest the current value in both directions.
+        let grid: Vec<f64> = (0..n_points)
+            .map(|k| {
+                x_min + (x_max - x_min) * k as f64 / (n_points - 1) as f64
+            })
+            .collect();
+        let mut start = 0usize;
+        let mut start_dist = f64::INFINITY;
+        for (k, x) in grid.iter().enumerate() {
+            let dist = (x - x_current).abs();
+            if dist < start_dist {
+                start_dist = dist;
+                start = k;
+            }
+        }
+        let pinned = self.pinned_flags();
+        let current_values = self.values();
+        struct SweepPoint {
+            converged: bool,
+            iterations: usize,
+            ys: Vec<Option<f64>>,
+        }
+        let mut points: Vec<Option<SweepPoint>> =
+            (0..n_points).map(|_| None).collect();
+        // Hard per-point cap on total Newton iterations across
+        // continuation substeps.
+        const SWEEP_POINT_ITERATION_CAP: usize = 60;
+        let mut start_point: Option<(f64, Vec<f64>)> = None;
+        let mut next_point: Option<(f64, Vec<f64>)> = None;
+        for direction in [1isize, -1isize] {
+            // Downward walk starts from the converged start point
+            // with the secant predictor seeded by the first upward
+            // point, so its first step extrapolates too.
+            let mut warm = match (direction, &start_point) {
+                (-1, Some((_, values))) => values.clone(),
+                _ => current_values.clone(),
+            };
+            // Secant predictor state: previous converged point in
+            // this direction, for extrapolating the warm start
+            // (the T-402 composition front moves smoothly with the
+            // swept variable; a plain neighbour warm start leaves
+            // Newton crawling on the pinch plateau).
+            let mut prev: Option<(f64, Vec<f64>)> = match direction {
+                -1 => next_point.clone(),
+                _ => None,
+            };
+            let mut k = start as isize;
+            loop {
+                if k < 0 || k >= n_points as isize {
+                    break;
+                }
+                let ku = k as usize;
+                if direction < 0 && ku == start {
+                    k += direction;
+                    continue;
+                }
+                let x_value = match grid.get(ku) {
+                    Some(v) => *v,
+                    None => break,
+                };
+                let mut trial_values = warm.clone();
+                if let Some(slot) = trial_values.get_mut(x_idx) {
+                    *slot = x_value;
+                }
+                let warm_x = match warm.get(x_idx) {
+                    Some(v) => *v,
+                    None => x_current,
+                };
+                let guess: Vec<f64> = match &prev {
+                    Some((prev_x, prev_values))
+                        if (warm_x - prev_x).abs() > 0.0 =>
+                    {
+                        let ratio =
+                            (x_value - warm_x) / (warm_x - prev_x);
+                        warm.iter()
+                            .zip(prev_values.iter())
+                            .map(|(w, p)| w + ratio * (w - p))
+                            .collect()
+                    }
+                    _ => warm.clone(),
+                };
+                let report = self.solve_trial(
+                    &pinned,
+                    &trial_values,
+                    &guess,
+                    SWEEP_POINT_ITERATION_CAP,
+                );
+                let ys: Vec<Option<f64>> = y_idx
+                    .iter()
+                    .map(|&idx| {
+                        if report.converged {
+                            report.values.get(idx).copied()
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                if report.converged {
+                    if direction > 0 && ku == start {
+                        start_point =
+                            Some((x_value, report.values.clone()));
+                    }
+                    if direction > 0 && ku == start + 1 {
+                        next_point =
+                            Some((x_value, report.values.clone()));
+                    }
+                    prev = Some((warm_x, warm.clone()));
+                    warm = report.values.clone();
+                }
+                if let Some(slot) = points.get_mut(ku) {
+                    *slot = Some(SweepPoint {
+                        converged: report.converged,
+                        iterations: report.iterations,
+                        ys,
+                    });
+                }
+                k += direction;
+            }
+        }
+        let ys_json = |ys: &[Option<f64>]| -> String {
+            let mut out = String::from("{");
+            for (i, id) in y_ids.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&json::quoted(id));
+                out.push(':');
+                match ys.get(i) {
+                    Some(Some(v)) => out.push_str(&json::num(*v)),
+                    _ => out.push_str("null"),
+                }
+            }
+            out.push('}');
+            out
+        };
+        let mut out = format!(
+            "{{\"ok\":true,\"x_var_id\":{},\"points\":[",
+            json::quoted(&x_id)
+        );
+        for (k, x_value) in grid.iter().enumerate() {
+            if k > 0 {
+                out.push(',');
+            }
+            match points.get(k) {
+                Some(Some(point)) => {
+                    out.push_str(&format!(
+                        "{{\"x\":{},\"converged\":{},\"iterations\":{},\"ys\":{}}}",
+                        json::num(*x_value),
+                        if point.converged { "true" } else { "false" },
+                        point.iterations,
+                        ys_json(&point.ys),
+                    ));
+                }
+                _ => {
+                    let nulls: Vec<Option<f64>> =
+                        y_ids.iter().map(|_| None).collect();
+                    out.push_str(&format!(
+                        "{{\"x\":{},\"converged\":false,\"iterations\":0,\"ys\":{}}}",
+                        json::num(*x_value),
+                        ys_json(&nulls),
+                    ));
+                }
+            }
+        }
+        let current_ys: Vec<Option<f64>> = y_idx
+            .iter()
+            .map(|&idx| current_values.get(idx).copied())
+            .collect();
+        out.push_str(&format!(
+            "],\"current\":{{\"x\":{},\"ys\":{}}}}}",
+            json::num(x_current),
+            ys_json(&current_ys),
+        ));
         out
     }
 
@@ -983,6 +1297,7 @@ pub struct ClassifiedCandidate {
     pub elasticity: f64,
     pub bucket: String,
     pub reason: String,
+    pub group: String,
 }
 
 fn is_extensive(id: &str) -> bool {
@@ -1009,7 +1324,17 @@ fn solve_path(
     warm: &[f64],
     target: &[f64],
     depth: usize,
+    budget: &mut usize,
 ) -> SolveReport {
+    if *budget == 0 {
+        return SolveReport {
+            converged: false,
+            iterations: 0,
+            max_residual: f64::INFINITY,
+            reason: Some("iteration budget reached (infeasible or too stiff)".to_string()),
+            values: warm.to_vec(),
+        };
+    }
     let mut guess = warm.to_vec();
     for (i, var) in trial_vars.iter().enumerate() {
         if var.pinned {
@@ -1018,7 +1343,9 @@ fn solve_path(
             }
         }
     }
-    let report = solve_eo_model(trial_vars, &guess, model);
+    let cap = (*budget).min(60);
+    let report = solve_eo_model_capped(trial_vars, &guess, model, cap);
+    *budget = budget.saturating_sub(report.iterations);
     if report.converged || depth >= 10 {
         return report;
     }
@@ -1057,11 +1384,12 @@ fn solve_path(
             }
         }
     }
-    let first = solve_path(model, trial_vars, warm, &midpoint, depth + 1);
+    let mut first = solve_path(model, trial_vars, warm, &midpoint, depth + 1, budget);
+    first.iterations += report.iterations;
     if !first.converged {
         return first;
     }
-    let mut second = solve_path(model, trial_vars, &first.values, target, depth + 1);
+    let mut second = solve_path(model, trial_vars, &first.values, target, depth + 1, budget);
     second.iterations += first.iterations;
     second
 }

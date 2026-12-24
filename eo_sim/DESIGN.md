@@ -317,3 +317,122 @@ below `1e-8`, and 2-5 % shifted targets cross-checked through the
 sequential solver below `1e-8`. The page shows the full-plant PFD with
 pan/zoom, fit-to-view, and section quick-jump pills, keeping the Phase 1
 canvas/inspector split and every Phase 1 interaction rule.
+
+## Phase 3: rigorous tray-level NRTL MESH for T-402
+
+Phase 2 represented refining column T-402 by a smooth Fenske-shaped
+input-output equation calibrated to the verified column (base refined
+methanol mole fraction 0.998504 against the verified 0.998511). Phase 3
+replaces that surrogate with the verified tray-level
+material-equilibrium-summation-enthalpy (MESH) residual block itself, in
+`eo_core`, reusing the verified non-random two-liquid (NRTL) activity and
+thermo physics through `eo_physics`. The existing methanol kernel is not
+modified; its parity stays exactly `0.0`.
+
+Notation for one stage `j` of `N_t` stages (dimensionless count, the
+verified column's stage count and feed stage): `L_j` and `V_j` are liquid
+and vapour molar flows leaving stage `j` (kmol/h); `x_{j,i}` and `y_{j,i}`
+are liquid and vapour mole fractions of component `i` (dimensionless);
+`T_j` is stage temperature (K); `P_j` is stage pressure (kPa); `Q_j` is
+stage heat input (kW, nonzero only at condenser and reboiler);
+`K_{j,i}` is the vapour-liquid equilibrium ratio of component `i` on
+stage `j` (dimensionless), `K_{j,i} = gamma_{j,i} P_i^sat(T_j) / P_j`,
+where `gamma_{j,i}` is the NRTL activity coefficient (dimensionless) and
+`P_i^sat(T_j)` is the Antoine saturation pressure of component `i` at
+`T_j` (kPa). The MESH residuals per stage are the component material
+balances, the equilibrium relations `y_{j,i} - K_{j,i} x_{j,i} = 0`, the
+summation equations `sum_i x_{j,i} - 1 = 0` and `sum_i y_{j,i} - 1 = 0`,
+and the enthalpy balance, with feed, reflux, distillate, and bottoms
+streams coupling the block to streams 35-46 of the registry. Stage
+variables enter the registry with owner `t402`, so the structural engine,
+BLT ordering, and pin-and-swap machinery treat the column as part of the
+same simultaneous system; reflux ratio `reflux_ratio` (dimensionless)
+remains a registry variable and a base pin.
+
+Performance rules keep WASM solves fast at the larger registry size.
+Stage-local Dual-AD physics (NRTL activity coefficients, saturation
+pressures, enthalpies and their derivatives) is evaluated once per Newton
+iteration and cached, not once per residual or Jacobian column. The
+column block's block-tridiagonal structure (each stage couples only to its
+neighbours) is exploited inside the BLT solve, by sparse or
+block-elimination linear algebra, rather than dense factorisation of the
+whole enlarged Jacobian where that would dominate. The Newton iteration
+is unclipped damped Newton with diagonal pseudo-transient continuation /
+Levenberg-Marquardt (PTC/LM) regularisation: a diagonal damping term,
+scaled per variable, is added when the plain step stalls and relaxed as
+the residual falls, instead of clipping variable values. Combined with
+the recursively subdivided continuation of Phase 2, high-reflux and
+sharp-split purity targets (refined methanol mole fraction from 0.995 to
+0.9995) converge through intermediate states rather than stalling, and a
+truly infeasible target still preserves the last converged state.
+
+Acceptance: base-case `s43.z.CH3OH` matches the verified NRTL column value
+0.998511 to below `1e-8`; Layer 1 residual below `1e-10` at the sequential
+base state with the rigorous column in both solvers; Layer 2
+perturbed-guess parity below `1e-8`; Layer 3 at least 13 pin-and-swap
+round-trips and shifted cross-checks, including the 0.995 to 0.9995
+purity swing cross-checked through the sequential NRTL solver to
+`<= 1e-8`.
+
+## Phase 3: operating-span elasticity and lever grouping
+
+Phase 2 elasticity normalised a candidate by its registry scale, which
+for a temperature is an absolute-temperature scale (for example 528 K)
+rather than the range an operator would actually move it. Phase 3
+normalises by practical operating span. Each registry variable carries
+`span`, its practical operating span `delta_span(p_k)` in the variable's
+own units (for example tens of kelvin for a unit temperature, of order
+0.1 for a purge fraction, of order unity for a reflux ratio), assigned in
+the registry alongside the Newton scale and reported in the state payload
+as `span`. The candidate elasticity becomes
+`E_k = |(delta_span(p_k) / scale(y)) (dy/dp_k)|` (dimensionless), with
+`y`, `scale(y)`, and `dy/dp_k` as defined in Phase 2; `E_k` now reads as
+the target movement, in units of its scale, from moving candidate `k`
+across its practical span. Bucket thresholds are unchanged (`active`
+above `1e-6`, `weak` to `1e-12` or on an active clamp, `singular` at or
+below `1e-12`, singular swaps refused).
+
+Each candidate also carries `group`: `unit_lever` for a unit operating
+specification (a ratio, fraction, or unit outlet temperature/pressure
+specification such as `phi`, `reflux_ratio`, converter temperature and
+pressure), or `stream_input` for a feed-stream input (an inlet stream
+flow, composition, temperature, or pressure). The tag is a registry
+property of the variable. Candidate order in the `request_pin` payload is
+`active` first, with `unit_lever` candidates ahead of `stream_input`
+candidates inside `active`, each group sorted descending by
+span-normalised `E_k`; then `weak`, then `singular`. The page displays
+the two active groups under "Unit Operating Levers" and "Stream Feed
+Inputs". Acceptance: on the four-unit slice, `phi` and converter
+temperature/pressure rank in `unit_lever`; on the full plant,
+`reflux_ratio` remains the top `active` `unit_lever` for `s43.z.CH3OH`
+and `s01.F` remains `singular`. Adjoint sensitivities are cross-checked
+against finite differences to `<= 1e-7` relative.
+
+## Phase 3: on-demand X-vs-Y continuation sweep
+
+The dispatcher gains `run_sweep` with fields `x_var_id` (a currently
+pinned variable), `x_min` and `x_max` (sweep bounds in the variable's
+units), `n_points` (point count), and `y_var_ids` (calculated variables
+to record). The sweep walks outward from the current converged point in
+both directions along the `x` grid, each point solved by subdivided
+continuation from its nearest converged neighbour with a hard per-point
+iteration cap, so a sweep cannot stall the page. A point that cannot
+converge within its cap, or whose target is infeasible, is marked
+infeasible in the response and the walk continues from the last converged
+point where possible; infeasible endpoints are reported, never silently
+dropped or extrapolated. The sweep is read-only with respect to the
+active plant: on return, pins, values, and the converged state are
+exactly as before the call, whether or not every point converged.
+
+Response: `{ok: true, x_var_id, points: [{x, converged, iterations,
+ys: {<y_var_id>: value or null}}], current: {x, ys: {...}}}`, where `x`
+is the swept variable's value at the point, `ys` maps each requested
+`y_var_id` to its converged value (`null` when infeasible), and `current`
+is the operating point the sweep started from, for the page's marker. A
+request naming an unpinned `x_var_id`, an unknown variable, or
+`n_points` outside 2-101 is an error with no state change. The page's
+Plotter tab (in the collapsible bottom drawer, beside Stream Table,
+closed by default) offers only currently pinned variables on the X axis,
+any calculated variable on Y with an optional second trace, auto-filled
+bounds from the variable's `span`, and renders the curve with the current
+operating point marked, hover readout, and infeasible points indicated.

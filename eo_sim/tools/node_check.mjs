@@ -1,6 +1,7 @@
 // Node.js check of the eo_core WASM kernel: full-plant contract round
-// trip, adjoint swap buckets, and solve latency benchmark (50
-// full-plant re-solves, p50/p95, .wasm byte size).
+// trip, adjoint swap buckets/groups, run_sweep, and solve latency
+// benchmarks (50 full-plant re-solves p50/p95, 21-point purity sweep
+// total, .wasm byte size).
 // Usage: node node_check.mjs <path-to-eo_core.wasm>
 import { readFileSync, statSync } from "node:fs";
 
@@ -29,13 +30,28 @@ const s43 = base.streams.find((s) => s.id === "s43");
 if (!s43 || s43.num !== 43 || s43.section !== "C" || !Array.isArray(s43.z) || s43.z.length !== 8 || !Array.isArray(s43.comp))
   throw new Error("s43 stream shape wrong: " + JSON.stringify(s43));
 console.log(`base: model=${base.model} dof=${base.dof} converged=${base.converged} max_residual=${base.max_residual} vars=${base.n_vars} eqs=${base.n_eqs} pins=${base.n_pins} blt_blocks=${base.blt_blocks.length} blt_largest=${Math.max(...base.blt_blocks)} s43.F=${s43.F} s43.z.CH3OH=${s43.z[7]}`);
+if (Math.abs(s43.z[7] - 0.9985114360884075) >= 1e-8)
+  throw new Error(`base purity ${s43.z[7]} not within 1e-8 of verified 0.9985114360884075`);
+const stageVars = base.variables.filter((v) => v.owner === "t402" && v.id.startsWith("t402.stage"));
+console.log(`t402 stage variables in payload: ${stageVars.length}, state payload variables=${base.variables.length}`);
+if (!base.variables.every((v) => typeof v.span === "number" && (v.group === "unit_lever" || v.group === "stream_input")))
+  throw new Error("variables payload missing span/group");
 
 const req = call({ cmd: "request_pin", var_id: "s43.z.CH3OH" }).response;
 if (!req.ok || req.dof !== -1 || !req.candidates?.length) throw new Error("request_pin failed: " + JSON.stringify(req).slice(0, 400));
 const byBucket = (bucket) => req.candidates.filter((c) => c.bucket === bucket);
 const active = byBucket("active"), weak = byBucket("weak"), singular = byBucket("singular");
 console.log(`request_pin s43.z.CH3OH: dof=${req.dof} candidates=${req.candidates.length} active=${active.length} weak=${weak.length} singular=${singular.length}`);
-console.log(`  top active: ${active.slice(0, 5).map((c) => `${c.var_id} E=${c.elasticity.toExponential(3)}`).join(", ")}`);
+console.log(`  top active: ${active.slice(0, 5).map((c) => `${c.var_id} E=${c.elasticity.toExponential(3)} ${c.group}`).join(", ")}`);
+const rank = (c) => c.bucket === "active" ? (c.group === "unit_lever" ? 0 : 1) : c.bucket === "weak" ? 2 : 3;
+for (let i = 1; i < req.candidates.length; i++) {
+  const a = req.candidates[i - 1], b = req.candidates[i];
+  if (rank(a) > rank(b) || (rank(a) === rank(b) && a.elasticity < b.elasticity))
+    throw new Error(`candidate order wrong at ${a.var_id} -> ${b.var_id}`);
+}
+const topUnitLever = req.candidates.find((c) => c.bucket === "active" && c.group === "unit_lever");
+if (!topUnitLever || topUnitLever.var_id !== "reflux_ratio")
+  throw new Error("reflux_ratio not top active unit lever: " + JSON.stringify(topUnitLever));
 const reflux = req.candidates.find((c) => c.var_id === "reflux_ratio");
 if (!reflux || reflux.bucket !== "active") throw new Error("reflux_ratio not active: " + JSON.stringify(reflux));
 const feed = req.candidates.find((c) => c.var_id === "s01.F");
@@ -56,6 +72,18 @@ const swap = call({ cmd: "commit_swap", pin_var_id: "s43.z.CH3OH", unpin_var_id:
 if (!swap.ok || swap.dof !== 0 || !swap.converged) throw new Error("commit_swap failed: " + JSON.stringify(swap).slice(0, 400));
 const refluxAfter = swap.variables.find((v) => v.id === "reflux_ratio");
 console.log(`commit_swap purity ${purity} -> ${target}: converged=${swap.converged} reflux_ratio 1.55 -> ${refluxAfter.value}`);
+
+// 21-point sweep over the freshly pinned purity axis against the
+// calculated reflux ratio; active state must be restored exactly.
+const stateBeforeSweep = JSON.stringify(call({ cmd: "get_state" }).response);
+const sweepCall = call({ cmd: "run_sweep", x_var_id: "s43.z.CH3OH", x_min: 0.995, x_max: 0.9995, n_points: 21, y_var_ids: ["reflux_ratio"] });
+const sweep = sweepCall.response;
+if (!sweep.ok || sweep.points?.length !== 21) throw new Error("run_sweep failed: " + JSON.stringify(sweep).slice(0, 400));
+const sweepConverged = sweep.points.filter((pt) => pt.converged).length;
+console.log(`run_sweep purity 0.995..0.9995 vs reflux_ratio: ${sweepConverged}/21 converged, reflux ${sweep.points[0].ys.reflux_ratio} -> ${sweep.points[20].ys.reflux_ratio}, total ${sweepCall.ms.toFixed(1)} ms`);
+if (sweepConverged !== 21) throw new Error("purity sweep points failed to converge");
+if (JSON.stringify(call({ cmd: "get_state" }).response) !== stateBeforeSweep)
+  throw new Error("run_sweep mutated the active state");
 
 const reset = call({ cmd: "reset_base" }).response;
 if (!reset.ok || reset.dof !== 0 || !reset.converged) throw new Error("reset_base failed");

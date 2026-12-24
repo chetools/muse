@@ -21,13 +21,15 @@
 //!   (T-402 feed water make-up, kmol/h) entering the column unit, so
 //!   every stream balance closes while the column feed composition and
 //!   refined purity match the verified model.
-//! - The T-402 column enters through a smooth Fenske-shaped
-//!   input-output equation (separation factor against an effective
-//!   stage count linear in reflux ratio, NRTL/Antoine relative
-//!   volatility at the feed composition), calibrated to the verified
-//!   NRTL stage-stepping column at the base case, instead of the
-//!   discontinuous stage-mismatch residual. Reflux ratio and product
-//!   purity are registry variables, per `eo_sim/DESIGN.md`.
+//! - The T-402 column is the rigorous tray-level NRTL MESH block of
+//!   Phase 3 (`eo_sim/DESIGN.md`): 60 stages (stage 1 total condenser,
+//!   stage 40 feed, stage 60 reboiler) at the verified model's mean
+//!   pressure 157.5 kPa, binary MeOH/H2O, Murphree vapour efficiency
+//!   calibrated so the base distillate purity matches the verified
+//!   NRTL column (0.998511436) exactly. The verified explorer's 0.78 is
+//!   an equilibrium-stage fraction in its McCabe-Thiele stepping, not
+//!   a Murphree efficiency; the calibrated Murphree value is
+//!   [`T402_MURPHREE_EFF`]. Stage variables carry owner `t402`.
 //!
 //! Species order is the plant order (H2, CO, CO2, CH4, N2, O2, H2O,
 //! CH3OH); molar flows are kmol/h, temperature K, pressure kPa.
@@ -36,8 +38,9 @@ use crate::linalg::solve_dense;
 use crate::registry::{Equation, Variable};
 use crate::sequential::solve_extents;
 use eo_physics::{
-    antoine_psat_kpa, equilibrium_residuals, eta_kinetic, flash_split_fraction, Scalar, CH4,
-    CO, CO2, H2, H2O, MEOH, MW, N2, NC, NU1, NU2, O2, SPECIES,
+    antoine_psat_kpa, equilibrium_residuals, eta_kinetic, flash_split_fraction,
+    h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o, nrtl_gamma_meoh_h2o, Scalar, CH4, CO,
+    CO2, H2, H2O, MEOH, MW, N2, NC, NU1, NU2, O2, SPECIES,
 };
 
 /// Number of streams.
@@ -60,8 +63,44 @@ pub const T401_REFLUX_RATIO: usize = N_STREAM_VARS + 15;
 pub const T401_BOILUP_RATIO: usize = N_STREAM_VARS + 16;
 pub const REFLUX_RATIO: usize = N_STREAM_VARS + 17;
 pub const W_WASH: usize = N_STREAM_VARS + 18;
-/// Total registry variables: 506 stream + 19 unit.
-pub const N_VARS: usize = N_STREAM_VARS + 19;
+/// T-402 stage count (stage 1 total condenser, stage 60 reboiler),
+/// the verified explorer column's 60 stages.
+pub const T402_STAGES: usize = 60;
+/// T-402 feed stage, 0-based (stage 40 of 60, verified explorer).
+pub const T402_FEED_STAGE: usize = 39;
+/// T-402 mean stage pressure, kPa: the verified explorer evaluates
+/// its NRTL VLE at the mean of top (145 kPa) and bottom (170 kPa).
+pub const T402_P_KPA: f64 = 157.5;
+/// T-402 Murphree vapour efficiency (dimensionless), calibrated so
+/// the rigorous MESH block reproduces the verified NRTL column base
+/// distillate purity 0.998511436 at reflux ratio 1.55.
+pub const T402_MURPHREE_EFF: f64 = 0.793_086_85;
+/// First T-402 stage variable index; per stage `x_meoh, T, L, V`.
+pub const T402_STAGE_BASE: usize = N_STREAM_VARS + 19;
+/// Variables per T-402 stage.
+pub const VARS_PER_STAGE: usize = 4;
+/// Total registry variables: 506 stream + 19 unit + 240 stage.
+pub const N_VARS: usize = T402_STAGE_BASE + T402_STAGES * VARS_PER_STAGE;
+
+/// Registry index of T-402 stage `j` (0-based) liquid methanol mole
+/// fraction `x_j` (dimensionless).
+pub fn stage_x_idx(j: usize) -> usize {
+    T402_STAGE_BASE + j * VARS_PER_STAGE
+}
+/// Registry index of T-402 stage `j` temperature `T_j` (K).
+pub fn stage_t_idx(j: usize) -> usize {
+    T402_STAGE_BASE + j * VARS_PER_STAGE + 1
+}
+/// Registry index of T-402 stage `j` liquid flow `L_j` (kmol/h)
+/// leaving the stage downward.
+pub fn stage_l_idx(j: usize) -> usize {
+    T402_STAGE_BASE + j * VARS_PER_STAGE + 2
+}
+/// Registry index of T-402 stage `j` vapour flow `V_j` (kmol/h)
+/// leaving the stage upward.
+pub fn stage_v_idx(j: usize) -> usize {
+    T402_STAGE_BASE + j * VARS_PER_STAGE + 3
+}
 
 /// Registry index of stream `s` (0-based) total molar flow F (kmol/h).
 pub fn f_idx(s: usize) -> usize {
@@ -187,8 +226,12 @@ fn mw(i: usize) -> f64 {
     }
 }
 
-/// Build the 525-variable registry at base values (scales from the base
-/// magnitudes, so Newton steps and elasticities are relative).
+/// Build the registry at base values (scales from the base
+/// magnitudes, so Newton steps are relative; spans are the practical
+/// operating ranges of Phase 3, groups the lever classification:
+/// feed-stream variables are `stream_input`, unit specifications
+/// (including pinned stream temperature/pressure specifications and
+/// the converter/flash temperatures) are `unit_lever`).
 pub fn build_variables(base: &[f64]) -> Vec<Variable> {
     let base_at = |idx: usize| -> f64 {
         match base.get(idx) {
@@ -208,6 +251,8 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             label: format!("{label} total molar flow F"),
             unit: "kmol/h".to_string(),
             scale: base_at(f_idx(s)).abs().max(10.0),
+            span: (0.1 * base_at(f_idx(s)).abs()).max(10.0),
+            group: "stream_input".to_string(),
             owner: id.clone(),
             value: base_at(f_idx(s)),
             pinned: false,
@@ -218,16 +263,27 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
                 label: format!("{label} mole fraction z of {}", species_name(i)),
                 unit: "dimensionless".to_string(),
                 scale: 0.1,
+                span: 0.05,
+                group: "stream_input".to_string(),
                 owner: id.clone(),
                 value: base_at(z_idx(s, i)),
                 pinned: false,
             });
         }
+        let feed_stream = matches!(s, 0 | 3 | 6 | 13);
+        let tp_group = if feed_stream {
+            "stream_input"
+        } else {
+            "unit_lever"
+        };
+        let t_span = if s == 19 { 30.0 } else { 20.0 };
         vars.push(Variable {
             id: format!("{id}.T"),
             label: format!("{label} temperature T"),
             unit: "K".to_string(),
             scale: 100.0,
+            span: t_span,
+            group: tp_group.to_string(),
             owner: id.clone(),
             value: base_at(t_idx(s)),
             pinned: false,
@@ -241,16 +297,23 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             } else {
                 100.0
             },
+            span: if base_at(p_idx(s)) > 1000.0 {
+                1000.0
+            } else {
+                50.0
+            },
+            group: tp_group.to_string(),
             owner: id.clone(),
             value: base_at(p_idx(s)),
             pinned: false,
         });
     }
-    let unit_vars: [(&str, &str, &str, f64, &str); 19] = [
+    let unit_vars: [(&str, &str, &str, f64, f64, &str); 19] = [
         (
             "sc_ratio",
             "Steam-to-carbon molar ratio sc_ratio",
             "dimensionless",
+            0.2,
             0.2,
             "reformer",
         ),
@@ -259,12 +322,14 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "Reformer steam-reforming extent xi_smr of CH4 + H2O -> CO + 3 H2",
             "kmol/h",
             500.0,
+            500.0,
             "reformer",
         ),
         (
             "xi_wgs",
             "Reformer water-gas-shift extent xi_wgs of CO + H2O -> CO2 + H2",
             "kmol/h",
+            100.0,
             100.0,
             "reformer",
         ),
@@ -273,6 +338,7 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "ATR outlet temperature t_atr",
             "K",
             100.0,
+            50.0,
             "atr",
         ),
         (
@@ -280,12 +346,14 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "Converter extent xi_1 of CO + 2 H2 -> CH3OH",
             "kmol/h",
             2000.0,
+            500.0,
             "converter",
         ),
         (
             "xi_2",
             "Converter extent xi_2 of CO2 + 3 H2 -> CH3OH + H2O",
             "kmol/h",
+            200.0,
             200.0,
             "converter",
         ),
@@ -294,12 +362,14 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "Flash vapour split fraction s of H2",
             "dimensionless",
             0.1,
+            0.1,
             "flash",
         ),
         (
             "s.CO",
             "Flash vapour split fraction s of CO",
             "dimensionless",
+            0.1,
             0.1,
             "flash",
         ),
@@ -308,12 +378,14 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "Flash vapour split fraction s of CO2",
             "dimensionless",
             0.1,
+            0.1,
             "flash",
         ),
         (
             "s.CH4",
             "Flash vapour split fraction s of CH4",
             "dimensionless",
+            0.1,
             0.1,
             "flash",
         ),
@@ -322,12 +394,14 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "Flash vapour split fraction s of N2",
             "dimensionless",
             0.1,
+            0.1,
             "flash",
         ),
         (
             "s.O2",
             "Flash vapour split fraction s of O2",
             "dimensionless",
+            0.1,
             0.1,
             "flash",
         ),
@@ -336,12 +410,14 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "Flash vapour split fraction s of H2O",
             "dimensionless",
             0.1,
+            0.1,
             "flash",
         ),
         (
             "s.CH3OH",
             "Flash vapour split fraction s of CH3OH",
             "dimensionless",
+            0.1,
             0.1,
             "flash",
         ),
@@ -350,12 +426,14 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "Purge fraction phi of separator vapour",
             "dimensionless",
             0.05,
+            0.05,
             "purge-splitter",
         ),
         (
             "t401_reflux_ratio",
             "T-401 reflux ratio (reflux per light-ends flow)",
             "dimensionless",
+            0.5,
             0.5,
             "t401",
         ),
@@ -364,12 +442,14 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "T-401 boilup ratio (boilup per bottoms flow)",
             "dimensionless",
             0.05,
+            0.05,
             "t401",
         ),
         (
             "reflux_ratio",
             "T-402 reflux ratio (reflux per distillate flow)",
             "dimensionless",
+            1.0,
             1.0,
             "t402",
         ),
@@ -378,19 +458,73 @@ pub fn build_variables(base: &[f64]) -> Vec<Variable> {
             "T-402 feed water make-up w_wash",
             "kmol/h",
             100.0,
+            50.0,
             "t402",
         ),
     ];
-    for (k, (id, label, unit, scale, owner)) in unit_vars.iter().enumerate() {
+    for (k, (id, label, unit, scale, span, owner)) in unit_vars.iter().enumerate() {
         vars.push(Variable {
             id: id.to_string(),
             label: label.to_string(),
             unit: unit.to_string(),
             scale: *scale,
+            span: *span,
+            group: "unit_lever".to_string(),
             owner: owner.to_string(),
             value: base_at(N_STREAM_VARS + k),
             pinned: false,
         });
+    }
+    // T-402 stage variables, owner `t402`.
+    for j in 0..T402_STAGES {
+        let stage = j + 1;
+        let stage_vars: [(String, String, &str, f64, f64, usize); VARS_PER_STAGE] = [
+            (
+                format!("t402.stage{stage:02}.x_meoh"),
+                format!("T-402 stage {stage} liquid methanol mole fraction x"),
+                "dimensionless",
+                0.1,
+                0.1,
+                stage_x_idx(j),
+            ),
+            (
+                format!("t402.stage{stage:02}.T"),
+                format!("T-402 stage {stage} temperature T"),
+                "K",
+                20.0,
+                20.0,
+                stage_t_idx(j),
+            ),
+            (
+                format!("t402.stage{stage:02}.L"),
+                format!("T-402 stage {stage} liquid flow L leaving downward"),
+                "kmol/h",
+                1000.0,
+                1000.0,
+                stage_l_idx(j),
+            ),
+            (
+                format!("t402.stage{stage:02}.V"),
+                format!("T-402 stage {stage} vapour flow V leaving upward"),
+                "kmol/h",
+                1000.0,
+                1000.0,
+                stage_v_idx(j),
+            ),
+        ];
+        for (id, label, unit, scale, span, idx) in stage_vars {
+            vars.push(Variable {
+                id,
+                label,
+                unit: unit.to_string(),
+                scale,
+                span,
+                group: "unit_lever".to_string(),
+                owner: "t402".to_string(),
+                value: base_at(idx),
+                pinned: false,
+            });
+        }
     }
     vars
 }
@@ -550,13 +684,28 @@ pub enum EqKind {
     WashWater,
     /// T-402 distillate flow specification.
     DistFlow,
-    /// T-402 column input-output (Fenske-shaped) equation.
-    ColumnIo,
-    /// T-402 bottoms component balance (i = H2O or CH3OH).
-    BottomsComp { i: usize, scale: f64 },
-    /// T-402 boilup component: 0.35 of reflux mass at bottoms
-    /// composition.
-    BoilupComp { i: usize, scale: f64 },
+    /// T-402 MESH stage residual: stage `j` (0-based), row 0 total
+    /// balance, 1 methanol balance, 2 bubble-point summation
+    /// `K_MeOH x + K_H2O (1-x) - 1`, 3 enthalpy balance (interior
+    /// stages), condenser vapour specification `V_1 = 0` (stage 1),
+    /// or bottoms coupling `L_60 - F_s42` (stage 60). Evaluated from
+    /// the cached stage block, see [`stage_block_residuals`].
+    Stage { j: usize, row: usize },
+    /// T-402 condenser liquid composition equals distillate
+    /// composition: `x_1 - z_s39,CH3OH = 0`.
+    StageX0Distillate,
+    /// T-402 condenser liquid flow equals reflux stream flow:
+    /// `L_1 - F_s38 = 0`.
+    StageL0Reflux,
+    /// T-402 bottoms composition equals reboiler liquid composition:
+    /// `z_s42,CH3OH - x_60 = 0`.
+    StageBottomsComp,
+    /// T-402 boilup stream flow equals reboiler vapour flow:
+    /// `F_s41 - V_60 = 0`.
+    BoilupFlow,
+    /// T-402 boilup composition equals bottoms composition:
+    /// `z_s41,CH3OH - x_60 = 0`.
+    BoilupCompZ,
     /// Bubble-point temperature of a binary MeOH/H2O stream:
     /// T_s - T_bubble(z_s,CH3OH, p_kpa) = 0.
     BubbleTemp { s: usize, z_stream: usize, p_kpa: f64 },
@@ -583,9 +732,7 @@ impl EqBuilder {
             | EqKind::CondWater { scale }
             | EqKind::ConverterComp { scale, .. }
             | EqKind::FlashVapComp { scale, .. }
-            | EqKind::FlashLiqComp { scale, .. }
-            | EqKind::BottomsComp { scale, .. }
-            | EqKind::BoilupComp { scale, .. } => *scale,
+            | EqKind::FlashLiqComp { scale, .. } => *scale,
             _ => 1.0,
         };
         self.eqs.push(Equation {
@@ -686,6 +833,49 @@ impl EqBuilder {
 
 /// Build the equation registry and residual forms at base values.
 /// Equation count equals variables minus base pins (DOF 0).
+
+/// Registry variable indices touched by T-402 stage `j` (0-based)
+/// MESH row `row` (0 total, 1 methanol, 2 bubble point, 3 enthalpy
+/// or end specification). The Murphree vapour leaving stage j
+/// depends on the equilibrium vapour of every stage at and below j
+/// (decaying by (1 - efficiency) per stage), so balance and
+/// enthalpy rows touch x/T of stages j..60; the bubble row is local.
+pub fn stage_row_vars(j: usize, row: usize) -> Vec<usize> {
+    if row == 2 {
+        return vec![stage_x_idx(j), stage_t_idx(j)];
+    }
+    if row == 3 && j == 0 {
+        return vec![stage_v_idx(0)];
+    }
+    if row == 3 && j == T402_STAGES - 1 {
+        return vec![stage_l_idx(j), f_idx(41)];
+    }
+    let mut vars: Vec<usize> = Vec::new();
+    if j > 0 {
+        vars.push(stage_l_idx(j - 1));
+        vars.push(stage_x_idx(j - 1));
+        vars.push(stage_t_idx(j - 1));
+    }
+    if j + 1 < T402_STAGES {
+        vars.push(stage_v_idx(j + 1));
+    }
+    for k in j..T402_STAGES {
+        vars.push(stage_x_idx(k));
+        vars.push(stage_t_idx(k));
+    }
+    vars.push(stage_l_idx(j));
+    vars.push(stage_v_idx(j));
+    if j == 0 {
+        vars.push(f_idx(38));
+    }
+    if j == T402_FEED_STAGE {
+        vars.push(f_idx(34));
+        vars.push(z_idx(34, MEOH));
+        vars.push(W_WASH);
+    }
+    vars
+}
+
 pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     let mut b = EqBuilder {
         eqs: Vec::new(),
@@ -1001,7 +1191,7 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     }
     b.ratio_comp("t401", 33, 34, T401_BOILUP_RATIO, false); // s34 boilup
     b.mix_comp("t401", 32, 33, 34); // s33 bottoms to reboiler
-    // T-402 refining.
+    // T-402 refining: rigorous tray-level NRTL MESH block.
     b.push(
         "t402.w_wash".to_string(),
         "t402",
@@ -1014,21 +1204,49 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
         vec![f_idx(38), f_idx(34), z_idx(34, MEOH)],
         EqKind::DistFlow,
     );
+    // Stage MESH residuals. Incidence: the Murphree vapour leaving
+    // stage j depends on the equilibrium vapour of every stage at and
+    // below j (decaying by (1 - efficiency) per stage), so total,
+    // methanol, and enthalpy rows touch x/T of stages j..60 and
+    // j+1..60 through the entering vapour; the bubble row is local.
+    for j in 0..T402_STAGES {
+        let stage = j + 1;
+        for (row, row_name) in [
+            (0usize, "total_balance"),
+            (1, "methanol_balance"),
+            (2, "bubble_point"),
+            (3, "enthalpy_or_spec"),
+        ] {
+            b.push(
+                format!("t402.stage{stage:02}.{row_name}"),
+                "t402",
+                stage_row_vars(j, row),
+                EqKind::Stage { j, row },
+            );
+        }
+    }
+    // Couplings to the stream registry.
     b.push(
-        "t402.column_io".to_string(),
+        "t402.condenser_composition".to_string(),
         "t402",
-        vec![
-            z_idx(38, MEOH),
-            f_idx(38),
-            f_idx(34),
-            z_idx(34, MEOH),
-            W_WASH,
-            REFLUX_RATIO,
-        ],
-        EqKind::ColumnIo,
+        vec![stage_x_idx(0), z_idx(38, MEOH)],
+        EqKind::StageX0Distillate,
     );
-    // Distillate s39: binary MeOH/H2O (purity from column equation,
-    // flow from the distillate specification, summation closes z).
+    b.push(
+        "t402.condenser_reflux_flow".to_string(),
+        "t402",
+        vec![stage_l_idx(0), f_idx(37)],
+        EqKind::StageL0Reflux,
+    );
+    b.push(
+        "t402.bottoms_composition".to_string(),
+        "t402",
+        vec![z_idx(41, MEOH), stage_x_idx(T402_STAGES - 1)],
+        EqKind::StageBottomsComp,
+    );
+    // Distillate s39: binary MeOH/H2O (purity from the condenser stage
+    // composition, flow from the distillate specification, summation
+    // closes z).
     for i in 0..NC {
         if i != H2O && i != MEOH {
             let scale = b.comp_scale(38);
@@ -1040,28 +1258,12 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
             );
         }
     }
-    // Bottoms s42: binary, component balances against feed + wash.
+    // Bottoms s42: binary; flow and composition from the reboiler
+    // stage (stage-60 enthalpy/spec row and bottoms coupling above),
+    // summation closes z.
     for i in 0..NC {
-        let scale = b.comp_scale(41);
-        if i == MEOH || i == H2O {
-            let mut vars = vec![
-                f_idx(41),
-                z_idx(41, i),
-                f_idx(38),
-                z_idx(38, i),
-                f_idx(34),
-                z_idx(34, i),
-            ];
-            if i == H2O {
-                vars.push(W_WASH);
-            }
-            b.push(
-                format!("t402.s42.balance.{}", species_name(i)),
-                "t402",
-                vars,
-                EqKind::BottomsComp { i, scale },
-            );
-        } else {
+        if i != H2O && i != MEOH {
+            let scale = b.comp_scale(41);
             b.push(
                 format!("t402.s42.balance.{}", species_name(i)),
                 "t402",
@@ -1075,19 +1277,29 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     b.copy_comp("t402", 36, 35); // s37 condensed distillate
     b.copy_comp("t402", 45, 37); // s46 pumped reflux
     b.copy_comp("product-cooler", 42, 38); // s43 refined product
+    // Boilup s41: reboiler vapour flow at bottoms composition.
+    b.push(
+        "t402.s41.flow".to_string(),
+        "t402",
+        vec![f_idx(40), stage_v_idx(T402_STAGES - 1)],
+        EqKind::BoilupFlow,
+    );
+    b.push(
+        "t402.s41.composition".to_string(),
+        "t402",
+        vec![z_idx(40, MEOH), stage_x_idx(T402_STAGES - 1)],
+        EqKind::BoilupCompZ,
+    );
     for i in 0..NC {
-        let scale = b.comp_scale(40);
-        let mut vars = vec![f_idx(40), z_idx(40, i), f_idx(37), z_idx(41, i)];
-        for k in 0..NC {
-            vars.push(z_idx(38, k));
-            vars.push(z_idx(41, k));
+        if i != H2O && i != MEOH {
+            let scale = b.comp_scale(40);
+            b.push(
+                format!("t402.s41.balance.{}", species_name(i)),
+                "t402",
+                vec![f_idx(40), z_idx(40, i)],
+                EqKind::ZeroComp { s: 40, i, scale },
+            );
         }
-        b.push(
-            format!("t402.s41.balance.{}", species_name(i)),
-            "t402",
-            vars,
-            EqKind::BoilupComp { i, scale },
-        );
     }
     b.mix_comp("t402", 39, 40, 41); // s40 bottoms to reboiler
     b.copy_comp("t402", 43, 41); // s44 aqueous bottoms pumped
@@ -1135,23 +1347,6 @@ fn mass_flow<S: Scalar>(x: &[S], s: usize) -> S {
     total
 }
 
-/// NRTL activity coefficients (gamma_MeOH, gamma_H2O) at methanol mole
-/// fraction `x1` and temperature `t_k` (K), verified-model parameters.
-fn nrtl_gamma<S: Scalar>(x1_in: S, t_k: S) -> (S, S) {
-    let x1 = x1_in.clamp(1e-12, 1.0 - 1e-12);
-    let x2 = S::c(1.0) - x1;
-    let alpha = 0.2994;
-    let tau12 = S::c(-0.35) + S::c(115.0) / t_k;
-    let tau21 = S::c(0.92) + S::c(125.0) / t_k;
-    let g12 = (S::c(-alpha) * tau12).exp();
-    let g21 = (S::c(-alpha) * tau21).exp();
-    let d1 = x1 + x2 * g21;
-    let d2 = x2 + x1 * g12;
-    let ln_g1 = x2 * x2 * (tau21 * (g21 / d1).powi(2) + tau12 * g12 / (d2 * d2));
-    let ln_g2 = x1 * x1 * (tau12 * (g12 / d2).powi(2) + tau21 * g21 / (d1 * d1));
-    (ln_g1.exp(), ln_g2.exp())
-}
-
 /// Antoine boiling point (degrees Celsius) of water or methanol at
 /// pressure `p_kpa`; constants as in `eo_physics::antoine_psat_kpa`.
 fn boiling_point_c(water: bool, p_kpa: f64) -> f64 {
@@ -1176,7 +1371,7 @@ pub fn bubble_t_k<S: Scalar>(x1_in: S, p_kpa: f64) -> S {
     // d ln psat / dT = ln(10) B / (T_c + C)^2 for each Antoine set.
     for _ in 0..6 {
         let t_k = t_c + S::c(273.15);
-        let (g1, g2) = nrtl_gamma(x1, t_k);
+        let (g1, g2) = nrtl_gamma_meoh_h2o(x1, t_k);
         let p1 = x1 * g1 * antoine_psat_kpa(false, t_k);
         let p2 = x2 * g2 * antoine_psat_kpa(true, t_k);
         let p_calc = p1 + p2;
@@ -1190,57 +1385,167 @@ pub fn bubble_t_k<S: Scalar>(x1_in: S, p_kpa: f64) -> S {
     t_c + S::c(273.15)
 }
 
-/// MeOH/H2O relative volatility at methanol mole fraction `x1` and the
-/// column mean pressure 157.5 kPa, NRTL/Antoine at the approximate
-/// bubble temperature (linear boiling-point interpolation).
-fn alpha_meoh_h2o<S: Scalar>(x1_in: S) -> S {
-    let x1 = x1_in.clamp(1e-9, 1.0 - 1e-9);
-    let bp_m = boiling_point_c(false, 157.5);
-    let bp_w = boiling_point_c(true, 157.5);
-    let t_c = x1 * S::c(bp_m) + (S::c(1.0) - x1) * S::c(bp_w);
-    let t_k = t_c + S::c(273.15);
-    let (g1, g2) = nrtl_gamma(x1, t_k);
-    (g1 * antoine_psat_kpa(false, t_k)) / (g2 * antoine_psat_kpa(true, t_k))
+/// T-402 MESH stage-block residuals, generic over `Scalar`.
+///
+/// Stage state arrays are indexed by stage `j` (0-based, stage 1 is
+/// the total condenser, stage 60 the reboiler): `xs[j]` liquid
+/// methanol mole fraction, `ts[j]` temperature (K), `ls[j]` liquid
+/// flow leaving downward (kmol/h), `vs[j]` vapour flow leaving
+/// upward (kmol/h). Boundary quantities: `feed_total` and `feed_meoh`
+/// are the column feed total and methanol flows (kmol/h, entering
+/// stage 40), `d_flow` the distillate flow (kmol/h, leaving the
+/// condenser with the reflux `ls[0]`), and `spec_row` the stage-60
+/// fourth-row specification value: the bottoms stream flow in the
+/// registry form (`L_60 - spec_row = 0`), or `reflux_ratio * d_flow`
+/// with the row replaced by `L_1 - spec_row = 0` in the sequential
+/// standalone form (`spec_is_reflux`).
+///
+/// Stage-local physics (NRTL K values, Murphree vapour composition,
+/// liquid/vapour enthalpies) is evaluated once per call into cached
+/// arrays and reused by every stage row: the Murphree recursion
+/// `y_j = y_{j+1} + E (K_j x_j - y_{j+1})` runs upward from the
+/// reboiler, where `y_60 = K_60 x_60`. Residual scaling: balances
+/// divide by 1 000 kmol/h, enthalpy by 6.6e7 (kmol/h)(J/mol), the
+/// bubble summation is dimensionless.
+#[allow(clippy::too_many_arguments)]
+pub fn stage_block_residuals<S: Scalar>(
+    xs: &[S],
+    ts: &[S],
+    ls: &[S],
+    vs: &[S],
+    feed_total: S,
+    feed_meoh: S,
+    d_flow: S,
+    spec_row: S,
+    spec_is_reflux: bool,
+    murphree_eff: f64,
+) -> Vec<S> {
+    let n = T402_STAGES;
+    let get = |a: &[S], j: usize| -> S {
+        match a.get(j) {
+            Some(v) => *v,
+            None => S::c(0.0),
+        }
+    };
+    // Cached stage-local physics, once per evaluation.
+    let mut k_meoh: Vec<S> = Vec::with_capacity(n);
+    let mut k_h2o: Vec<S> = Vec::with_capacity(n);
+    let mut y_eq: Vec<S> = Vec::with_capacity(n);
+    for j in 0..n {
+        let (k1, k2) = k_meoh_h2o(get(xs, j), get(ts, j), S::c(T402_P_KPA));
+        k_meoh.push(k1);
+        k_h2o.push(k2);
+        y_eq.push(k1 * get(xs, j));
+    }
+    let mut y: Vec<S> = vec![S::c(0.0); n];
+    let eff = S::c(murphree_eff);
+    for j in (0..n).rev() {
+        let value = if j == n - 1 {
+            get(&y_eq, j)
+        } else {
+            get(&y, j + 1) + eff * (get(&y_eq, j) - get(&y, j + 1))
+        };
+        if let Some(slot) = y.get_mut(j) {
+            *slot = value;
+        }
+    }
+    let mut h_liq: Vec<S> = Vec::with_capacity(n);
+    let mut h_vap: Vec<S> = Vec::with_capacity(n);
+    for j in 0..n {
+        h_liq.push(h_liq_meoh_h2o(get(xs, j), get(ts, j)));
+        h_vap.push(h_vap_meoh_h2o(get(&y, j), get(ts, j)));
+    }
+    let z_feed = feed_meoh / feed_total;
+    let mut out: Vec<S> = Vec::with_capacity(4 * n);
+    for j in 0..n {
+        let l_in = if j == 0 { S::c(0.0) } else { get(ls, j - 1) };
+        let x_in = if j == 0 { S::c(0.0) } else { get(xs, j - 1) };
+        let v_in = if j + 1 < n { get(vs, j + 1) } else { S::c(0.0) };
+        let y_in = if j + 1 < n { get(&y, j + 1) } else { S::c(0.0) };
+        let feed = if j == T402_FEED_STAGE {
+            feed_total
+        } else {
+            S::c(0.0)
+        };
+        let feed_me = if j == T402_FEED_STAGE {
+            feed_meoh
+        } else {
+            S::c(0.0)
+        };
+        let l_out = if j == 0 {
+            get(ls, 0) + d_flow
+        } else {
+            get(ls, j)
+        };
+        // Row 0: total material balance.
+        out.push((l_in + v_in + feed - l_out - get(vs, j)) / S::c(1000.0));
+        // Row 1: methanol material balance.
+        out.push(
+            (l_in * x_in + v_in * y_in + feed_me - l_out * get(xs, j)
+                - get(vs, j) * get(&y, j))
+                / S::c(1000.0),
+        );
+        // Row 2: bubble-point summation.
+        out.push(
+            get(&k_meoh, j) * get(xs, j)
+                + get(&k_h2o, j) * (S::c(1.0) - get(xs, j))
+                - S::c(1.0),
+        );
+        // Row 3: enthalpy balance, or an end specification.
+        let row3 = if j == 0 {
+            get(vs, 0) / S::c(1000.0)
+        } else if j == n - 1 {
+            if spec_is_reflux {
+                (get(ls, 0) - spec_row) / S::c(1000.0)
+            } else {
+                (get(ls, j) - spec_row) / S::c(100.0)
+            }
+        } else {
+            let feed_h = if j == T402_FEED_STAGE {
+                feed_total * h_liq_meoh_h2o(z_feed, get(ts, j))
+            } else {
+                S::c(0.0)
+            };
+            (l_in * get(&h_liq, j - 1)
+                + v_in * get(&h_vap, j + 1)
+                + feed_h
+                - get(ls, j) * get(&h_liq, j)
+                - get(vs, j) * get(&h_vap, j))
+                / S::c(66_000_000.0)
+        };
+        out.push(row3);
+    }
+    out
 }
 
-/// Effective stage count intercept: `N_eff = NEFF0 + 9 * reflux_ratio`,
-/// calibrated so the column equation reproduces the verified NRTL
-/// column distillate purity at the base case.
-pub const NEFF0: f64 = 2.76;
-
-/// T-402 column input-output residual (dimensionless, divided by 10):
-/// Fenske separation factor between distillate purity `x_d` and
-/// bottoms methanol fraction `x_b` (from the component balance)
-/// against `N_eff ln alpha` at the feed composition. `me_feed` is the
-/// methanol feed flow (kmol/h), `f_col` the total column feed
-/// including wash water, `d_flow` the distillate flow.
-fn column_io_residual<S: Scalar>(
-    x_d_in: S,
-    me_feed: S,
-    f_col: S,
-    d_flow: S,
-    reflux: S,
-) -> S {
-    // Soft clamps (smooth maximum with a 1e-7 floor) so Newton steps
-    // that overshoot purity 1 keep a usable derivative.
-    let soft_floor = |v: S| -> S {
-        let eps = S::c(1e-7);
-        S::c(0.5) * (v + (v * v + S::c(4.0) * eps * eps).sqrt())
-    };
-    let q_d = soft_floor(S::c(1.0) - x_d_in);
-    let x_d = S::c(1.0) - q_d;
-    let x_b_raw = (me_feed - d_flow * x_d) / (f_col - d_flow);
-    let x_b = S::c(1.0) - soft_floor(S::c(1.0) - soft_floor(x_b_raw));
-    let z_feed = me_feed / f_col;
-    let n_eff = S::c(NEFF0) + S::c(9.0) * reflux;
-    let separation =
-        (x_d / (S::c(1.0) - x_d)).ln() + ((S::c(1.0) - x_b) / x_b).ln();
-    (separation - n_eff * alpha_meoh_h2o(z_feed).ln()) / S::c(10.0)
+/// Stage-block residuals at registry values `x`: feed from topping
+/// bottoms s35 plus wash water, distillate flow from s39, bottoms
+/// specification from s42 flow.
+fn registry_stage_residuals<S: Scalar>(x: &[S]) -> Vec<S> {
+    let xs: Vec<S> = (0..T402_STAGES).map(|j| gv(x, stage_x_idx(j))).collect();
+    let ts: Vec<S> = (0..T402_STAGES).map(|j| gv(x, stage_t_idx(j))).collect();
+    let ls: Vec<S> = (0..T402_STAGES).map(|j| gv(x, stage_l_idx(j))).collect();
+    let vs: Vec<S> = (0..T402_STAGES).map(|j| gv(x, stage_v_idx(j))).collect();
+    stage_block_residuals(
+        &xs,
+        &ts,
+        &ls,
+        &vs,
+        gv(x, f_idx(34)) + gv(x, W_WASH),
+        comp(x, 34, MEOH),
+        gv(x, f_idx(38)),
+        gv(x, f_idx(41)),
+        false,
+        T402_MURPHREE_EFF,
+    )
 }
 
 /// Evaluate all scaled residuals at registry values `x`, generic over
 /// `Scalar`. Output order matches [`build_equations`].
 pub fn residuals<S: Scalar>(x: &[S], kinds: &[EqKind]) -> Vec<S> {
+    // Stage-local T-402 physics is evaluated once per residual call
+    // (the cached stage block), not once per stage equation.
+    let stage_block = registry_stage_residuals(x);
     let mut out: Vec<S> = Vec::with_capacity(kinds.len());
     for kind in kinds {
         let r = match kind {
@@ -1433,30 +1738,29 @@ pub fn residuals<S: Scalar>(x: &[S], kinds: &[EqKind]) -> Vec<S> {
             EqKind::DistFlow => {
                 (gv(x, f_idx(38)) - S::c(0.9985) * comp(x, 34, MEOH)) / S::c(1000.0)
             }
-            EqKind::ColumnIo => column_io_residual(
-                gv(x, z_idx(38, MEOH)),
-                comp(x, 34, MEOH),
-                gv(x, f_idx(34)) + gv(x, W_WASH),
-                gv(x, f_idx(38)),
-                gv(x, REFLUX_RATIO),
-            ),
-            EqKind::BottomsComp { i, scale } => {
-                let wash = if *i == H2O { gv(x, W_WASH) } else { S::c(0.0) };
-                (comp(x, 41, *i) + comp(x, 38, *i) - comp(x, 34, *i) - wash)
-                    / S::c(*scale)
+            EqKind::Stage { j, row } => match stage_block.get(4 * j + row) {
+                Some(v) => *v,
+                None => S::c(0.0),
+            },
+            EqKind::StageX0Distillate => {
+                (gv(x, stage_x_idx(0)) - gv(x, z_idx(38, MEOH))) / S::c(0.01)
             }
-            EqKind::BoilupComp { i, scale } => {
-                // F41 z41,i = 0.35 * F38 * (MW_dist / MW_bot) * z42,i.
-                let mut mw_dist = S::c(0.0);
-                let mut mw_bot = S::c(0.0);
-                for k in 0..NC {
-                    mw_dist = mw_dist + gv(x, z_idx(38, k)) * S::c(mw(k));
-                    mw_bot = mw_bot + gv(x, z_idx(41, k)) * S::c(mw(k));
-                }
-                (comp(x, 40, *i)
-                    - S::c(0.35) * gv(x, f_idx(37)) * (mw_dist / mw_bot)
-                        * gv(x, z_idx(41, *i)))
-                    / S::c(*scale)
+            EqKind::StageL0Reflux => {
+                (gv(x, stage_l_idx(0)) - gv(x, f_idx(37))) / S::c(1000.0)
+            }
+            EqKind::StageBottomsComp => {
+                (gv(x, z_idx(41, MEOH))
+                    - gv(x, stage_x_idx(T402_STAGES - 1)))
+                    / S::c(0.01)
+            }
+            EqKind::BoilupFlow => {
+                (gv(x, f_idx(40)) - gv(x, stage_v_idx(T402_STAGES - 1)))
+                    / S::c(1000.0)
+            }
+            EqKind::BoilupCompZ => {
+                (gv(x, z_idx(40, MEOH))
+                    - gv(x, stage_x_idx(T402_STAGES - 1)))
+                    / S::c(0.01)
             }
             EqKind::BubbleTemp { s, z_stream, p_kpa } => {
                 (gv(x, t_idx(*s)) - bubble_t_k(gv(x, z_idx(*z_stream, MEOH)), *p_kpa))
@@ -1530,11 +1834,292 @@ fn scale_n(a: &[f64; NC], k: f64) -> [f64; NC] {
     out
 }
 
+/// Sequential T-402 result: stage profile in registry order
+/// (`x, T, L, V` per stage) and the product compositions.
+#[derive(Clone, Debug)]
+pub struct T402SeqReport {
+    pub stage_values: Vec<f64>,
+    pub x_distillate: f64,
+    pub x_bottoms: f64,
+    pub bottoms_flow: f64,
+    pub boilup_flow: f64,
+    pub iterations: usize,
+}
+
+/// Solve the rigorous T-402 MESH block sequentially: feed total and
+/// methanol flows (kmol/h), distillate flow (kmol/h), and reflux
+/// ratio specified; damped Newton (the EO solver, with its diagonal
+/// PTC/LM fallback) on the 240 stage variables from a McCabe-Thiele
+/// stepping initial profile, with reflux continuation from the base
+/// ratio 1.55 as a fallback. The same stage residuals as the EO
+/// registry, so Layer 1 residuals at this state are at round-off.
+pub fn solve_t402_mesh(
+    feed_total: f64,
+    feed_meoh: f64,
+    d_flow: f64,
+    reflux_ratio: f64,
+) -> Result<T402SeqReport, String> {
+    if !(feed_total > 0.0 && feed_meoh > 0.0 && d_flow > 0.0 && reflux_ratio > 0.0)
+        || d_flow >= feed_total
+    {
+        return Err("sequential T-402: feed/distillate/reflux outside range".to_string());
+    }
+    let n = T402_STAGES;
+    let b_flow = feed_total - d_flow;
+    // Initial profile: quadratic decline from distillate purity to
+    // feed composition across the rectifying section, then a sharp
+    // composition front in the last stripping stages to the bottoms
+    // composition. (Operating-line stepping overshoots the front into
+    // the stripping section at 60 stages and Newton falls into a
+    // spurious least-squares point there.)
+    let x_d_guess = 0.9985f64;
+    let x_b_guess = 0.048f64;
+    let z_feed = feed_meoh / feed_total;
+    let l_rect = reflux_ratio * d_flow;
+    let v_rect = (reflux_ratio + 1.0) * d_flow;
+    let mut guess = vec![0.0f64; VARS_PER_STAGE * n];
+    for j in 0..n {
+        let x_j = if j <= T402_FEED_STAGE {
+            let frac = j as f64 / T402_FEED_STAGE as f64;
+            x_d_guess - (x_d_guess - z_feed) * frac * frac
+        } else {
+            let frac = (j - T402_FEED_STAGE) as f64
+                / (n - 1 - T402_FEED_STAGE) as f64;
+            z_feed - (z_feed - x_b_guess) * frac.powi(6)
+        };
+        let entries = [
+            x_j,
+            bubble_t_k::<f64>(x_j, T402_P_KPA),
+            if j == n - 1 {
+                b_flow
+            } else if j >= T402_FEED_STAGE {
+                l_rect + feed_total
+            } else {
+                l_rect
+            },
+            if j == 0 { 0.0 } else { v_rect },
+        ];
+        for (k, value) in entries.iter().enumerate() {
+            if let Some(slot) = guess.get_mut(j * VARS_PER_STAGE + k) {
+                *slot = *value;
+            }
+        }
+    }
+    let vars: Vec<Variable> = (0..VARS_PER_STAGE * n)
+        .map(|i| Variable {
+            id: format!("t402.stage_var_{i}"),
+            label: "T-402 stage variable".to_string(),
+            unit: "dimensionless".to_string(),
+            scale: match i % VARS_PER_STAGE {
+                0 => 0.1,
+                1 => 20.0,
+                _ => 1000.0,
+            },
+            span: match i % VARS_PER_STAGE {
+                0 => 0.1,
+                1 => 20.0,
+                _ => 1000.0,
+            },
+            group: "unit_lever".to_string(),
+            owner: "t402".to_string(),
+            value: 0.0,
+            pinned: false,
+        })
+        .collect();
+    let solve_at = |reflux: f64, eff: f64, warm: &[f64]| -> crate::solver::SolveReport {
+        let split = |x: &[f64]| -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+            let pick = |offset: usize| -> Vec<f64> {
+                (0..n)
+                    .map(|j| {
+                        x.get(j * VARS_PER_STAGE + offset)
+                            .copied()
+                            .unwrap_or(0.0)
+                    })
+                    .collect()
+            };
+            (pick(0), pick(1), pick(2), pick(3))
+        };
+        let f = |x: &[f64]| -> Vec<f64> {
+            let (xs, ts, ls, vs) = split(x);
+            stage_block_residuals::<f64>(
+                &xs,
+                &ts,
+                &ls,
+                &vs,
+                feed_total,
+                feed_meoh,
+                d_flow,
+                reflux * d_flow,
+                true,
+                eff,
+            )
+        };
+        let d = |x: &[eo_physics::Dual]| -> Vec<eo_physics::Dual> {
+            let pick = |offset: usize| -> Vec<eo_physics::Dual> {
+                (0..n)
+                    .map(|j| {
+                        x.get(j * VARS_PER_STAGE + offset)
+                            .copied()
+                            .unwrap_or_else(|| eo_physics::Dual::constant(0.0))
+                    })
+                    .collect()
+            };
+            stage_block_residuals::<eo_physics::Dual>(
+                &pick(0),
+                &pick(1),
+                &pick(2),
+                &pick(3),
+                eo_physics::Dual::constant(feed_total),
+                eo_physics::Dual::constant(feed_meoh),
+                eo_physics::Dual::constant(d_flow),
+                eo_physics::Dual::constant(reflux * d_flow),
+                true,
+                eff,
+            )
+        };
+        // Standalone incidence: registry stage rows shifted to the
+        // block, except the reboiler row, which here carries the
+        // reflux specification on stage 1 liquid instead of the
+        // bottoms-flow specification.
+        let incidence: Vec<Vec<usize>> = (0..n)
+            .flat_map(|j| {
+                (0..VARS_PER_STAGE).map(move |row| {
+                    if j == n - 1 && row == 3 {
+                        vec![stage_l_idx(0) - T402_STAGE_BASE]
+                    } else {
+                        stage_row_vars(j, row)
+                            .iter()
+                            .filter(|&&idx| idx >= T402_STAGE_BASE)
+                            .map(|&idx| idx - T402_STAGE_BASE)
+                            .collect::<Vec<usize>>()
+                    }
+                })
+            })
+            .collect();
+        let model = crate::solver::ResidualModel {
+            n_eqs: VARS_PER_STAGE * n,
+            residuals_f64: &f,
+            residuals_dual: &d,
+            gauge_var: None,
+            incidence: Some(&incidence),
+        };
+        crate::solver::solve_eo_model(&vars, warm, &model)
+    };
+    // Direct solve at the calibrated efficiency from the profile
+    // initial guess; efficiency homotopy from equilibrium stages
+    // (efficiency 1) as fallback.
+    // Away from the base reflux ratio the profile guess puts the
+    // composition front in the wrong section and Newton crawls on a
+    // least-squares plateau; walk reflux from the base ratio in
+    // steps of at most 0.1, warm-starting each step.
+    let mut report = if (reflux_ratio - 1.55).abs() > 0.3 {
+        let base_report = solve_at(1.55, T402_MURPHREE_EFF, &guess);
+        let mut warm = base_report.values.clone();
+        let mut walked = base_report;
+        if walked.converged {
+            let steps =
+                ((reflux_ratio - 1.55).abs() / 0.1).ceil() as usize;
+            for step in 1..=steps.max(1) {
+                let reflux = 1.55
+                    + (reflux_ratio - 1.55) * step as f64
+                        / steps.max(1) as f64;
+                walked = solve_at(reflux, T402_MURPHREE_EFF, &warm);
+                if !walked.converged {
+                    break;
+                }
+                warm = walked.values.clone();
+            }
+        }
+        walked
+    } else {
+        solve_at(reflux_ratio, T402_MURPHREE_EFF, &guess)
+    };
+    let mut homotopy = false;
+    if !report.converged {
+        report = solve_at(reflux_ratio, 1.0, &guess);
+        homotopy = report.converged;
+    }
+    if homotopy {
+        let mut warm = report.values.clone();
+        let mut eff_from = 1.0f64;
+        for eff_to in [0.95, 0.9, 0.85, T402_MURPHREE_EFF] {
+            let mut substeps = 1usize;
+            loop {
+                let mut ok = true;
+                let mut sub_warm = warm.clone();
+                for step in 1..=substeps {
+                    let eff = eff_from
+                        + (eff_to - eff_from) * step as f64 / substeps as f64;
+                    report = solve_at(reflux_ratio, eff, &sub_warm);
+                    if !report.converged {
+                        ok = false;
+                        break;
+                    }
+                    sub_warm = report.values.clone();
+                }
+                if ok {
+                    warm = sub_warm;
+                    break;
+                }
+                substeps *= 4;
+                if substeps > 256 {
+                    break;
+                }
+            }
+            if !report.converged {
+                break;
+            }
+            eff_from = eff_to;
+        }
+    }
+    if !report.converged && (reflux_ratio - 1.55).abs() > 1e-9 {
+        // Reflux continuation from the base ratio, warm-started
+        // from the base-ratio solution.
+        let base_report = solve_at(1.55, T402_MURPHREE_EFF, &guess);
+        let mut warm = if base_report.converged {
+            base_report.values.clone()
+        } else {
+            guess.clone()
+        };
+        let steps = 16usize;
+        for step in 1..=steps {
+            let reflux = 1.55 + (reflux_ratio - 1.55) * step as f64 / steps as f64;
+            report = solve_at(reflux, T402_MURPHREE_EFF, &warm);
+            if !report.converged {
+                break;
+            }
+            warm = report.values.clone();
+        }
+    }
+    if !report.converged {
+        return Err(format!(
+            "sequential T-402 MESH failed: {} (max residual {:.3e})",
+            report.reason.unwrap_or_else(|| "unknown".to_string()),
+            report.max_residual
+        ));
+    }
+    let values = report.values;
+    let at_stage = |j: usize, offset: usize| -> f64 {
+        values
+            .get(j * VARS_PER_STAGE + offset)
+            .copied()
+            .unwrap_or(0.0)
+    };
+    Ok(T402SeqReport {
+        x_distillate: at_stage(0, 0),
+        x_bottoms: at_stage(n - 1, 0),
+        bottoms_flow: at_stage(n - 1, 2),
+        boilup_flow: at_stage(n - 1, 3),
+        stage_values: values,
+        iterations: report.iterations,
+    })
+}
+
 /// Solve the full plant sequentially (flowsheet order): Section A
 /// reformer/ATR/separator correlations, Section B synthesis loop with
 /// the recycle component flows as tear variables converged by damped
 /// Newton to below 1e-10 kmol/h, Section C topping split and the
-/// T-402 column input-output equation solved by bisection. The same
+/// rigorous T-402 MESH block solved by Newton. The same
 /// smooth functions as the EO residuals, so Layer 1 residuals at this
 /// state are at round-off level.
 pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, String> {
@@ -1759,53 +2344,22 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     let w_wash = 0.06 * me_feed - at(&n_top_bot, H2O);
     let f_col = total(&n_top_bot) + w_wash;
     let d_flow = 0.9985 * me_feed;
-    // Distillate purity from the column input-output equation.
-    let column_residual = |x_d: f64| -> f64 {
-        column_io_residual::<f64>(x_d, me_feed, f_col, d_flow, inp.reflux_ratio)
-    };
-    let (mut lo, mut hi) = (1e-12f64, 1.0 - 1e-12);
-    if column_residual(lo) > 0.0 {
-        return Err("sequential plant column: purity root not bracketed".to_string());
-    }
-    if column_residual(hi) < 0.0 {
-        // Reflux so high the distillate is pure to the soft-clamp
-        // floor; purity is 1 at every reported precision.
-        lo = hi;
-    }
-    for _ in 0..200 {
-        let mid = 0.5 * (lo + hi);
-        if column_residual(mid) < 0.0 {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-        if hi - lo < 1e-15 {
-            break;
-        }
-    }
-    let x_d = 0.5 * (lo + hi);
+    let column = solve_t402_mesh(f_col, me_feed, d_flow, inp.reflux_ratio)?;
+    let x_d = column.x_distillate;
+    let x_b = column.x_bottoms;
     let mut n_dist = [0.0; NC];
     set_at(&mut n_dist, MEOH, d_flow * x_d);
     set_at(&mut n_dist, H2O, d_flow * (1.0 - x_d));
     let mut n_bot = [0.0; NC];
-    set_at(&mut n_bot, MEOH, me_feed - at(&n_dist, MEOH));
-    set_at(
-        &mut n_bot,
-        H2O,
-        at(&n_top_bot, H2O) + w_wash - at(&n_dist, H2O),
-    );
-    let x_b = if total(&n_bot) > 0.0 {
-        at(&n_bot, MEOH) / total(&n_bot)
-    } else {
-        0.0
-    };
+    set_at(&mut n_bot, MEOH, column.bottoms_flow * x_b);
+    set_at(&mut n_bot, H2O, column.bottoms_flow * (1.0 - x_b));
     let t_top_k = bubble_t_k::<f64>(x_d, 145.0);
     let t_bot_k = bubble_t_k::<f64>(x_b, 170.0);
     let n_reflux402 = scale_n(&n_dist, inp.reflux_ratio);
-    let mw_dist = mass_of(&n_dist) / total(&n_dist).max(1e-12);
-    let mw_bot = mass_of(&n_bot) / total(&n_bot).max(1e-12);
-    let f_boilup = 0.35 * total(&n_reflux402) * mw_dist / mw_bot.max(1e-12);
-    let n_boilup = scale_n(&n_bot, f_boilup / total(&n_bot).max(1e-12));
+    let n_boilup = scale_n(
+        &n_bot,
+        column.boilup_flow / total(&n_bot).max(1e-12),
+    );
     // ---- Assemble streams (component flows, T K, P kPa) ----
     let mut n_ng_stream = [0.0; NC];
     set_at(&mut n_ng_stream, CH4, n_ch4_in);
@@ -1918,6 +2472,11 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     for i in 0..NC {
         if let Some(slot) = values.get_mut(s_idx(i)) {
             *slot = at(&splits, i);
+        }
+    }
+    for (k, value) in column.stage_values.iter().enumerate() {
+        if let Some(slot) = values.get_mut(T402_STAGE_BASE + k) {
+            *slot = *value;
         }
     }
     Ok(PlantSeqReport {

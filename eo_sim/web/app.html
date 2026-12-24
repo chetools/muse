@@ -198,6 +198,31 @@
   table.stream-table tr.selected td{background:#eef4fe}
   table.stream-table tr.selected td.pinned{background:#dbe8fd}
   footer{padding:0 16px 18px;color:var(--muted);font-size:12.5px}
+  .group-head{font-weight:650;margin:10px 0 6px;font-size:14px}
+  .group-tag{font-size:11.5px;color:var(--muted);border:1px solid var(--line);
+             border-radius:999px;padding:0 7px;white-space:nowrap}
+  .drawer-tabs{display:flex;gap:6px}
+  .drawer-tab{border:1px solid var(--line);background:var(--panel);border-radius:8px;
+              padding:5px 14px;font-size:14px;cursor:pointer;color:var(--ink)}
+  .drawer-tab.active{background:var(--blue-bg);border-color:var(--blue);
+                     color:var(--blue);font-weight:650}
+  .plotter-controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;
+                    margin:6px 0 10px}
+  .plotter-controls label{display:flex;flex-direction:column;gap:3px;
+                          font-size:13px;color:var(--muted);max-width:100%}
+  .plotter-controls select,.plotter-controls input{font-size:14px;padding:5px 7px;
+    border:1px solid var(--line);border-radius:7px;background:var(--panel);
+    color:var(--ink);max-width:min(340px,86vw)}
+  .plotter-controls input[type=number]{width:118px}
+  .plotter-controls input.narrow{width:76px}
+  .plot-note{font-size:13px;color:var(--muted);margin:4px 0}
+  .plot-error{color:var(--bad);font-size:13.5px;margin:6px 0}
+  .plot-readout{font-size:13.5px;min-height:20px;font-variant-numeric:tabular-nums}
+  .plot-chart{width:100%;max-width:1020px;margin:0 auto;overflow-x:auto}
+  .plot-chart svg{width:100%;height:auto;display:block;min-width:320px}
+  details.stage-vars{margin:8px 0}
+  details.stage-vars summary{cursor:pointer;font-size:13.5px;color:var(--muted);
+                             padding:4px 0}
 
   @media (max-width:900px){
     main{flex-direction:column;padding:10px}
@@ -219,7 +244,7 @@
   <div class="status-row">
     <div>
       <h1>Methanol synthesis — equation-oriented simulator</h1>
-      <div class="subtitle">Phase 2: full 46-stream plant — reformer and syngas preparation (A),
+      <div class="subtitle">Phase 3: full 46-stream plant, rigorous T-402 trays — reformer and syngas preparation (A),
         synthesis loop (B), refining distillation (C)</div>
     </div>
     <span id="dof-pill" class="dof-pill" role="status">DOF: …</span>
@@ -242,8 +267,9 @@
     <b>R</b>: reflux ratio of refining column T-402 (dimensionless) ·
     <b>ξ<sub>j</sub></b>: converter reaction extent of reaction j (kmol/h) ·
     <b>s<sub>i</sub></b>: vapour split fraction of species i (dimensionless) ·
-    <b>E<sub>k</sub></b>: scaled elasticity of candidate k, the fractional change in the
-    pin target per fractional change in candidate k (dimensionless) ·
+    <b>E<sub>k</sub></b>: span-normalised elasticity of candidate k, the change in the
+    pin target (in units of its scale) when candidate k moves across its practical
+    operating span (dimensionless) ·
     <b>DOF</b>: degrees of freedom.<br>
     <span class="legend-pin">Blue with pin marker</span> = pinned input (editable);
     <span class="legend-calc">dark grey</span> = calculated (read-only until pinned).
@@ -276,14 +302,47 @@
   </section>
 </main>
 
-<section id="drawer" class="drawer" aria-label="Stream table">
+<section id="drawer" class="drawer" aria-label="Stream table and plotter">
   <div class="drawer-head">
-    <h2>Stream table</h2>
+    <div class="drawer-tabs" role="tablist" aria-label="Bottom drawer">
+      <button class="drawer-tab active" data-drawer-tab="table" role="tab"
+              aria-selected="true">Stream Table</button>
+      <button class="drawer-tab" data-drawer-tab="plotter" role="tab"
+              aria-selected="false">Plotter</button>
+    </div>
     <span class="note" id="drawer-basis-note"></span>
     <span class="spacer"></span>
     <button id="drawer-toggle" class="btn" aria-expanded="false">Show stream table</button>
   </div>
-  <div class="drawer-body"><div class="table-scroll" id="stream-table"></div></div>
+  <div class="drawer-body">
+    <div class="table-scroll" id="stream-table"></div>
+    <div id="plotter" hidden>
+      <p class="plot-note">Sweep one pinned input (X) and record calculated
+        variables (Y). Running a sweep does not change the plant state: pins
+        and values stay exactly as they are.</p>
+      <div class="plotter-controls">
+        <label>X — pinned input
+          <select id="plot-x" aria-label="Sweep variable X, pinned inputs only"></select></label>
+        <label>X minimum <span id="plot-xmin-unit"></span>
+          <input id="plot-xmin" type="number" step="any"></label>
+        <label>X maximum <span id="plot-xmax-unit"></span>
+          <input id="plot-xmax" type="number" step="any"></label>
+        <label>Points (2–101)
+          <input id="plot-n" class="narrow" type="number" min="2" max="101" step="1" value="21"></label>
+        <label>Y — calculated variable
+          <input id="plot-y-search" type="search" placeholder="Filter Y list…"
+                 aria-label="Filter calculated variables">
+          <select id="plot-y" aria-label="Recorded variable Y"></select></label>
+        <label>Second Y trace (optional, right axis)
+          <select id="plot-y2" aria-label="Optional second recorded variable"></select></label>
+        <button id="plot-run" class="btn">Run sweep</button>
+      </div>
+      <div id="plot-status" class="plot-note" aria-live="polite"></div>
+      <div id="plot-error" class="plot-error" role="alert"></div>
+      <div id="plot-chart" class="plot-chart"></div>
+      <div id="plot-readout" class="plot-readout"></div>
+    </div>
+  </div>
 </section>
 
 <footer>
@@ -318,9 +377,13 @@ const adapter = (() => {
 "use strict";
 /* Page logic. Talks to the solver only through adapter.call (DESIGN.md
    JSON contract): get_state, set_pinned_value, request_pin, commit_swap,
-   reset_base, restore_pins. request_pin candidates carry var_id, label,
-   value, elasticity (E_k, dimensionless), bucket (active/weak/singular),
-   and reason, ordered active (descending E_k), weak, singular. */
+   reset_base, restore_pins, run_sweep. Variables carry span (practical
+   operating span, variable units) and group (unit_lever/stream_input).
+   request_pin candidates carry var_id, label, value, elasticity
+   (span-normalised E_k, dimensionless), bucket (active/weak/singular),
+   group, and reason, ordered active unit_lever, active stream_input
+   (each descending E_k), weak, singular. run_sweep returns points with
+   converged flags and ys, plus the current operating point. */
 const SPECIES = ["H2", "CO", "CO2", "CH4", "N2", "O2", "H2O", "CH3OH"];
 const SPECIES_DISPLAY = { H2: "H₂", CO: "CO", CO2: "CO₂", CH4: "CH₄",
                           N2: "N₂", O2: "O₂", H2O: "H₂O", CH3OH: "CH₃OH" };
@@ -464,6 +527,9 @@ let popoverOpen = false;
 let drawerOpen = false;
 let weakOpen = false;         // "Low sensitivity here" expansion state
 let singularOpen = true;      // blocked-candidate list expansion state
+let drawerTab = "table";      // "table" | "plotter"
+let plot = { xId: null, yId: null, y2Id: "", xmin: null, xmax: null, n: 21,
+             result: null, error: "", busy: false, sig: "", yFilter: "" };
 let view = { x: 0, y: 0, w: CANVAS.w, h: CANVAS.h };  // SVG viewBox, survives re-renders
 
 const $ = id => document.getElementById(id);
@@ -474,6 +540,12 @@ const streamById = id => currentState.streams.find(s => s.id === id);
 const unitById = id => (currentState.units || []).find(u => u.id === id);
 const candId = c => c.var_id || c.id;
 const candBucket = c => (c.bucket === "weak" || c.bucket === "singular") ? c.bucket : "active";
+const candGroup = c => {
+  if (c.group === "unit_lever" || c.group === "stream_input") return c.group;
+  const v = varById(candId(c));
+  return v && v.group === "stream_input" ? "stream_input" : "unit_lever";
+};
+const groupLabel = g => g === "stream_input" ? "Stream Feed Inputs" : "Unit Operating Levers";
 function streamNum(s) {
   if (Number.isFinite(s.num)) return s.num;
   const m = String(s.id).match(/(\d+)$/);
@@ -828,7 +900,9 @@ function varRow(v, opts) {
     (bucket === "active" ? " candidate-row" : bucket === "weak" ? " weak-row" : "") + '">' +
     '<span class="var-label"><b>' + esc(opts.label || varSymbol(v.id)) + "</b> — " +
     esc(varDescription(v)) + extra + "</span>" + valueHtml +
-    '<span class="var-unit">' + esc(unitDisplay(v.unit)) + "</span>" + action + "</div>";
+    '<span class="var-unit">' + esc(unitDisplay(v.unit)) + "</span>" +
+    (cand ? '<span class="group-tag">' + esc(groupLabel(candGroup(cand))) + "</span>" : "") +
+    action + "</div>";
   if (bucket === "weak" || bucket === "singular") {
     html += '<div class="row-reason">' +
       esc(cand.reason || (bucket === "weak"
@@ -923,7 +997,21 @@ function unitInspector(uid) {
   const unitVars = currentState.variables.filter(v => v.owner === uid);
   if (unitVars.length) {
     html += "<h3>Unit variables</h3>";
-    for (const v of unitVars) html += varRow(v, { label: varSymbol(v.id) === v.id ? v.label : undefined });
+    const row = v => varRow(v, { label: varSymbol(v.id) === v.id ? v.label : undefined });
+    const stageLike = v => /(^|[._-])(stage|tray)\d*([._-]|$)|\.(x|y)\.|_j\d|\.j\d/i
+      .test(v.id) || /\bstage\b|\btray\b/i.test(v.label || "");
+    if (unitVars.length > 14) {
+      const specs = unitVars.filter(v => v.pinned || v.group === "unit_lever" || !stageLike(v));
+      const stage = unitVars.filter(v => !specs.includes(v));
+      for (const v of specs) html += row(v);
+      if (stage.length) {
+        html += '<details class="stage-vars"><summary>Stage variables (' +
+          stage.length + ") — tray compositions, temperatures, and flows</summary>" +
+          stage.map(row).join("") + "</details>";
+      }
+    } else {
+      for (const v of unitVars) html += row(v);
+    }
   } else {
     html += '<p class="note">No unit variables; select a connected stream to pin ' +
       "its F, z<sub>i</sub>, T, or P.</p>";
@@ -999,7 +1087,9 @@ function renderPopover() {
     const cand = candidateFor(id);
     html += '<button class="pin-item' + (cand ? " cand-" + candBucket(cand) : "") +
       '" data-select-owner="' + esc(v.owner) + '"><span>' + PIN_SVG + " " +
-      esc(varDisplayLabel(v)) + '</span><span class="val">' + fmtVarValue(v) + " " +
+      esc(varDisplayLabel(v)) + (cand ? ' <span class="group-tag">' +
+        esc(groupLabel(candGroup(cand))) + "</span>" : "") +
+      '</span><span class="val">' + fmtVarValue(v) + " " +
       esc(unitDisplay(v.unit)) + "</span></button>";
   }
   html += '<p class="note">Select an input to inspect its stream or unit.</p>';
@@ -1043,12 +1133,18 @@ function renderSwapBanner() {
     Math.max(m, Number.isFinite(c.elasticity) ? c.elasticity : 0), 0);
   let html = '<div class="swap-title">Release 1 pin to fix ' + esc(swapMode.label) +
     '</div><div class="swap-note">Highlighted inputs on the diagram can move this ' +
-    "target; they are listed strongest lever first by E<sub>k</sub> (scaled elasticity, " +
+    "target; unit operating levers are listed before stream feed inputs, each " +
+    "strongest first by E<sub>k</sub> (span-normalised elasticity, " +
     "dimensionless). Select one to complete the swap; the flowsheet re-solves " +
     "immediately at DOF = 0.</div>";
   if (active.length) {
-    html += '<div class="candidate-grid">' +
-      active.map(c => candidateCard(c, maxE)).join("") + "</div>";
+    for (const group of ["unit_lever", "stream_input"]) {
+      const inGroup = active.filter(c => candGroup(c) === group);
+      if (!inGroup.length) continue;
+      html += '<div class="group-head">' + groupLabel(group) + "</div>" +
+        '<div class="candidate-grid">' +
+        inGroup.map(c => candidateCard(c, maxE)).join("") + "</div>";
+    }
   } else {
     html += '<p class="swap-note">No pinned input can move this target strongly ' +
       "at this operating point.</p>";
@@ -1081,7 +1177,7 @@ function renderStreamTable() {
   $("drawer-basis-note").textContent = basis === "mole"
     ? "Columns: F (kmol/h), T (°C), P (kPa), z_i (dimensionless). Blue cells are pinned."
     : "Columns: F (kmol/h), T (°C), P (kPa), n_i (kmol/h). Blue cells are pinned.";
-  $("drawer-toggle").textContent = drawerOpen ? "Hide stream table" : "Show stream table";
+  $("drawer-toggle").textContent = drawerOpen ? "Hide drawer" : "Show stream table";
   $("drawer-toggle").setAttribute("aria-expanded", drawerOpen ? "true" : "false");
   $("drawer").className = "drawer" + (drawerOpen ? " open" : "");
   let html = '<table class="stream-table"><thead><tr><th>Stream</th><th>Section</th>' +
@@ -1118,13 +1214,286 @@ function renderStreamTable() {
   html += "</tbody></table>";
   $("stream-table").innerHTML = html;
 }
+/* ---------- plotter (run_sweep) ---------- */
+function isFractionVar(v) {
+  return v.id.includes(".z.") || v.id.startsWith("s.") || v.id === "phi" ||
+    /mole fraction|fraction/i.test(v.label || "") && unitDisplay(v.unit) === "dimensionless";
+}
+function autoBounds(v) {
+  const span = Number.isFinite(v.span) && v.span > 0 ? v.span
+    : (Math.abs(v.value) > 0 ? Math.abs(v.value) * 0.2 : 0.1);
+  let lo, hi;
+  if (isFractionVar(v) && v.value > 0.9) { lo = v.value - 0.8 * span; hi = v.value + 0.2 * span; }
+  else if (isFractionVar(v) && v.value < 0.1) { lo = v.value - 0.2 * span; hi = v.value + 0.8 * span; }
+  else { lo = v.value - span / 2; hi = v.value + span / 2; }
+  if (isFractionVar(v)) { lo = Math.max(0, lo); hi = Math.min(1, hi); }
+  if (v.id.endsWith(".F") || v.id.endsWith(".P") || v.id.endsWith(".T") ||
+      v.id === "reflux_ratio") {
+    lo = Math.max(lo, v.value > 0 ? v.value * 0.05 : 0);
+  }
+  if (!(hi > lo)) { lo = v.value - span / 2; hi = v.value + span / 2; }
+  const trim = x => Number(x.toPrecision(8));
+  return [trim(lo), trim(hi)];
+}
+function groupedOptions(vars, selectedId, filter) {
+  const byOwner = new Map();
+  for (const v of vars) {
+    const text = varDisplayLabel(v) + " (" + unitDisplay(v.unit) + ")";
+    if (filter && !text.toLowerCase().includes(filter) &&
+        !v.id.toLowerCase().includes(filter)) continue;
+    if (!byOwner.has(v.owner)) byOwner.set(v.owner, []);
+    byOwner.get(v.owner).push('<option value="' + esc(v.id) + '"' +
+      (v.id === selectedId ? " selected" : "") + ">" + esc(text) + "</option>");
+  }
+  let html = "";
+  for (const [owner, opts] of byOwner) {
+    html += '<optgroup label="' + esc(ownerLabel(owner)) + '">' + opts.join("") + "</optgroup>";
+  }
+  return html;
+}
+function fmtAxis(v) {
+  if (!Number.isFinite(v)) return "—";
+  if (v !== 0 && (Math.abs(v) < 0.001 || Math.abs(v) >= 100000)) return v.toExponential(2);
+  return Number(v.toPrecision(5)).toString();
+}
+function renderPlotter() {
+  const pinned = currentState.variables.filter(v => v.pinned);
+  const calculated = currentState.variables.filter(v => !v.pinned);
+  if (!pinned.some(v => v.id === plot.xId)) {
+    const pick = pinned.find(v => v.id === "s43.z.CH3OH") ||
+      pinned.find(v => v.id === "reflux_ratio") || pinned[0];
+    plot.xId = pick ? pick.id : null;
+    if (pick) [plot.xmin, plot.xmax] = autoBounds(pick);
+    plot.result = null;
+  }
+  if (!calculated.some(v => v.id === plot.yId)) {
+    const pick = calculated.find(v => v.id === "reflux_ratio") ||
+      calculated.find(v => v.id === "s43.z.CH3OH") || calculated[0];
+    plot.yId = pick ? pick.id : null;
+  }
+  if (plot.y2Id && !calculated.some(v => v.id === plot.y2Id)) plot.y2Id = "";
+  const sig = pinned.map(v => v.id).join(",") + "|" + calculated.length + "|" + plot.yFilter;
+  if (sig !== plot.sig) {
+    plot.sig = sig;
+    $("plot-x").innerHTML = groupedOptions(pinned, plot.xId, "");
+    $("plot-y").innerHTML = groupedOptions(calculated, plot.yId, plot.yFilter);
+    $("plot-y2").innerHTML = '<option value="">None</option>' +
+      groupedOptions(calculated, plot.y2Id, plot.yFilter);
+    $("plot-x").value = plot.xId || "";
+    $("plot-y").value = plot.yId || "";
+    $("plot-y2").value = plot.y2Id || "";
+  }
+  const xv = varById(plot.xId);
+  const unit = xv ? "(" + unitDisplay(xv.unit) + ")" : "";
+  $("plot-xmin-unit").textContent = unit;
+  $("plot-xmax-unit").textContent = unit;
+  if (document.activeElement !== $("plot-xmin")) $("plot-xmin").value = plot.xmin ?? "";
+  if (document.activeElement !== $("plot-xmax")) $("plot-xmax").value = plot.xmax ?? "";
+  if (document.activeElement !== $("plot-n")) $("plot-n").value = plot.n;
+  $("plot-run").disabled = plot.busy || !plot.xId || !plot.yId;
+  $("plot-run").textContent = plot.busy ? "Running sweep…" : "Run sweep";
+  $("plot-error").textContent = plot.error || "";
+  renderPlotChart();
+}
+function renderPlotChart() {
+  const host = $("plot-chart");
+  const res = plot.result;
+  if (!res || !res.points || !res.points.length) {
+    host.innerHTML = '<p class="plot-note">No sweep yet. Choose X and Y, then Run sweep.</p>';
+    $("plot-readout").textContent = "";
+    return;
+  }
+  const xv = varById(res.x_var_id) || varById(plot.xId);
+  const traces = [{ id: plot.yId, color: "#1456c8", axis: "left" }];
+  if (plot.y2Id) traces.push({ id: plot.y2Id, color: "#b45f06", axis: "right" });
+  const W = 920, H = 430, mL = 92, mR = plot.y2Id ? 92 : 28, mT = 34, mB = 64;
+  const xs = res.points.map(p => p.x).concat(res.current ? [res.current.x] : []);
+  let xLo = Math.min(...xs), xHi = Math.max(...xs);
+  if (xHi === xLo) { xLo -= 1; xHi += 1; }
+  const X = x => mL + (x - xLo) / (xHi - xLo) * (W - mL - mR);
+  const scales = {};
+  for (const tr of traces) {
+    const vals = res.points.filter(p => p.converged && Number.isFinite(p.ys[tr.id]))
+      .map(p => p.ys[tr.id]);
+    if (res.current && Number.isFinite(res.current.ys[tr.id])) vals.push(res.current.ys[tr.id]);
+    let lo = vals.length ? Math.min(...vals) : 0, hi = vals.length ? Math.max(...vals) : 1;
+    if (hi === lo) { lo -= Math.abs(lo) * 0.05 + 1e-9; hi += Math.abs(hi) * 0.05 + 1e-9; }
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    scales[tr.id] = { lo, hi, Y: y => mT + (hi - y) / (hi - lo) * (H - mT - mB) };
+  }
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Sweep curve">';
+  for (let i = 0; i <= 4; i++) {
+    const fx = xLo + (xHi - xLo) * i / 4, px = X(fx);
+    svg += '<line x1="' + px + '" y1="' + mT + '" x2="' + px + '" y2="' + (H - mB) +
+      '" stroke="#e3e8f0"/><text x="' + px + '" y="' + (H - mB + 20) +
+      '" text-anchor="middle" font-size="13" fill="#5a6577">' + fmtAxis(fx) + "</text>";
+    for (const tr of traces) {
+      const sc = scales[tr.id], fy = sc.lo + (sc.hi - sc.lo) * i / 4, py = sc.Y(fy);
+      if (tr.axis === "left") {
+        svg += '<line x1="' + mL + '" y1="' + py + '" x2="' + (W - mR) + '" y2="' + py +
+          '" stroke="#e3e8f0"/><text x="' + (mL - 8) + '" y="' + (py + 4) +
+          '" text-anchor="end" font-size="13" fill="' + tr.color + '">' + fmtAxis(fy) + "</text>";
+      } else {
+        svg += '<text x="' + (W - mR + 8) + '" y="' + (py + 4) +
+          '" font-size="13" fill="' + tr.color + '">' + fmtAxis(fy) + "</text>";
+      }
+    }
+  }
+  svg += '<rect x="' + mL + '" y="' + mT + '" width="' + (W - mL - mR) + '" height="' +
+    (H - mT - mB) + '" fill="none" stroke="#b9c4d4"/>';
+  const xLabel = (xv ? varDisplayLabel(xv) : res.x_var_id) + " (" +
+    unitDisplay(xv ? xv.unit : "") + ")";
+  svg += '<text x="' + ((mL + W - mR) / 2) + '" y="' + (H - 12) +
+    '" text-anchor="middle" font-size="14">X: ' + esc(xLabel) + "</text>";
+  traces.forEach((tr, ti) => {
+    const v = varById(tr.id);
+    const label = "Y" + (ti + 1) + ": " + (v ? varDisplayLabel(v) : tr.id) +
+      " (" + unitDisplay(v ? v.unit : "") + ")";
+    const tx = tr.axis === "left" ? 20 : W - 20;
+    svg += '<text x="' + tx + '" y="' + (H / 2) + '" text-anchor="middle" font-size="14" ' +
+      'fill="' + tr.color + '" transform="rotate(' + (tr.axis === "left" ? -90 : 90) +
+      " " + tx + " " + (H / 2) + ')">' + esc(label) + "</text>";
+    const sc = scales[tr.id];
+    let segment = [];
+    const flush = () => {
+      if (segment.length > 1) {
+        svg += '<polyline fill="none" stroke="' + tr.color + '" stroke-width="2.4" points="' +
+          segment.join(" ") + '"/>';
+      }
+      segment = [];
+    };
+    for (const p of res.points) {
+      if (p.converged && Number.isFinite(p.ys[tr.id])) {
+        segment.push(X(p.x).toFixed(1) + "," + sc.Y(p.ys[tr.id]).toFixed(1));
+        svg += '<circle cx="' + X(p.x) + '" cy="' + sc.Y(p.ys[tr.id]) + '" r="3.2" fill="' +
+          tr.color + '"/>';
+      } else flush();
+    }
+    flush();
+  });
+  let infeasible = 0;
+  for (const p of res.points) {
+    if (!p.converged) {
+      infeasible++;
+      const px = X(p.x), py = H - mB;
+      svg += '<path d="M' + (px - 6) + " " + (py - 12) + " L" + (px + 6) + " " + py +
+        " M" + (px + 6) + " " + (py - 12) + " L" + (px - 6) + " " + py +
+        '" stroke="#b3261e" stroke-width="2.4"><title>Infeasible at X = ' +
+        fmtAxis(p.x) + "</title></path>";
+    }
+  }
+  if (res.current && Number.isFinite(res.current.ys[plot.yId])) {
+    const cx = X(res.current.x), cy = scales[plot.yId].Y(res.current.ys[plot.yId]);
+    svg += '<line x1="' + cx + '" y1="' + mT + '" x2="' + cx + '" y2="' + (H - mB) +
+      '" stroke="#1456c8" stroke-dasharray="4 4" opacity="0.55"/>' +
+      '<circle id="plot-current-marker" cx="' + cx + '" cy="' + cy +
+      '" r="7" fill="none" stroke="#1456c8" stroke-width="2.6"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="2.6" fill="#1456c8"/>' +
+      '<text x="' + (cx + 11) + '" y="' + (cy - 9) + '" font-size="13" fill="#1456c8">' +
+      "current operating point</text>";
+  }
+  svg += '<g id="plot-crosshair" visibility="hidden">' +
+    '<line id="plot-cross-v" y1="' + mT + '" y2="' + (H - mB) +
+    '" stroke="#3a424e" stroke-dasharray="3 3"/>' +
+    '<line id="plot-cross-h" x1="' + mL + '" x2="' + (W - mR) +
+    '" stroke="#3a424e" stroke-dasharray="3 3"/></g>' +
+    '<rect id="plot-hover" x="' + mL + '" y="' + mT + '" width="' + (W - mL - mR) +
+    '" height="' + (H - mT - mB) + '" fill="#ffffff" fill-opacity="0" ' +
+    'pointer-events="all"/></svg>';
+  host.innerHTML = svg;
+  const okCount = res.points.filter(p => p.converged).length;
+  $("plot-status").textContent = "Sweep of " + xLabel + ": " + okCount + " of " +
+    res.points.length + " points converged" +
+    (infeasible ? "; " + infeasible + " infeasible point" + (infeasible > 1 ? "s" : "") +
+      " marked × on the X axis, curve not connected across." : ".") +
+    " Plant state unchanged.";
+  const hover = host.querySelector("#plot-hover");
+  const cross = host.querySelector("#plot-crosshair");
+  const onMove = event => {
+    const rect = host.querySelector("svg").getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width * W;
+    const xVal = xLo + (px - mL) / (W - mL - mR) * (xHi - xLo);
+    let best = null;
+    for (const p of res.points) {
+      if (!best || Math.abs(p.x - xVal) < Math.abs(best.x - xVal)) best = p;
+    }
+    if (!best) return;
+    const bx = X(best.x);
+    cross.setAttribute("visibility", "visible");
+    const vLine = host.querySelector("#plot-cross-v");
+    vLine.setAttribute("x1", bx); vLine.setAttribute("x2", bx);
+    const hLine = host.querySelector("#plot-cross-h");
+    if (best.converged && Number.isFinite(best.ys[plot.yId])) {
+      const by = scales[plot.yId].Y(best.ys[plot.yId]);
+      hLine.setAttribute("y1", by); hLine.setAttribute("y2", by);
+      hLine.setAttribute("visibility", "visible");
+    } else hLine.setAttribute("visibility", "hidden");
+    const parts = ["X = " + fmtAxis(best.x) + " " + unitDisplay(xv ? xv.unit : "")];
+    for (const tr of traces) {
+      const v = varById(tr.id);
+      parts.push((v ? varDisplayLabel(v) : tr.id) + " = " +
+        (best.converged && Number.isFinite(best.ys[tr.id])
+          ? fmtAxis(best.ys[tr.id]) + " " + unitDisplay(v ? v.unit : "")
+          : "infeasible"));
+    }
+    $("plot-readout").textContent = parts.join(" · ");
+  };
+  hover.addEventListener("pointermove", onMove);
+  hover.addEventListener("pointerleave", () => {
+    cross.setAttribute("visibility", "hidden");
+  });
+}
+async function runSweep() {
+  const xv = varById(plot.xId);
+  if (!xv || !xv.pinned) { plot.error = "Choose a currently pinned X variable."; renderPlotter(); return; }
+  const xmin = Number($("plot-xmin").value), xmax = Number($("plot-xmax").value);
+  let n = Math.round(Number($("plot-n").value));
+  if (!Number.isFinite(xmin) || !Number.isFinite(xmax) || !(xmax > xmin)) {
+    plot.error = "Enter finite X bounds with maximum greater than minimum (" +
+      unitDisplay(xv.unit) + ")."; renderPlotter(); return;
+  }
+  if (!Number.isFinite(n)) n = 21;
+  n = Math.min(101, Math.max(2, n));
+  plot.xmin = xmin; plot.xmax = xmax; plot.n = n;
+  plot.error = ""; plot.busy = true;
+  $("plot-status").textContent = "Running sweep (" + n + " points)…";
+  renderPlotter();
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+  const yIds = [plot.yId, ...(plot.y2Id ? [plot.y2Id] : [])];
+  let resp;
+  try {
+    resp = await adapter.call({ cmd: "run_sweep", x_var_id: plot.xId,
+      x_min: xmin, x_max: xmax, n_points: n, y_var_ids: yIds });
+  } catch (e) { resp = { ok: false, error: String(e && e.message || e) }; }
+  plot.busy = false;
+  if (!resp || resp.ok === false) {
+    plot.error = "Sweep failed: " + ((resp && resp.error) || "no response");
+    plot.result = null;
+  } else {
+    plot.result = resp;
+  }
+  renderPlotter();
+}
+function renderDrawer() {
+  document.querySelectorAll("[data-drawer-tab]").forEach(btn => {
+    const active = btn.dataset.drawerTab === drawerTab;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  $("stream-table").hidden = drawerTab !== "table";
+  $("plotter").hidden = drawerTab !== "plotter";
+  $("drawer-basis-note").hidden = drawerTab !== "table";
+  renderStreamTable();
+  if (drawerTab === "plotter") renderPlotter();
+}
+
 function renderAll() {
   renderStatus();
   renderPfd();
   renderInspector();
   renderSwapBanner();
   renderPopover();
-  renderStreamTable();
+  renderDrawer();
 }
 
 /* ---------- actions (all solver traffic goes through adapter.call) ---------- */
@@ -1293,13 +1662,32 @@ $("reset-btn").addEventListener("click", async () => {
   swapMode = null; popoverOpen = false;
   await mutate({ cmd: "reset_base" }, "Reset to the base case (DOF = 0).");
 });
-$("drawer-toggle").addEventListener("click", () => {
-  drawerOpen = !drawerOpen; renderStreamTable();
+document.querySelectorAll("[data-drawer-tab]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    drawerTab = btn.dataset.drawerTab; drawerOpen = true; renderDrawer();
+  });
 });
+$("drawer-toggle").addEventListener("click", () => {
+  drawerOpen = !drawerOpen; renderDrawer();
+});
+$("plot-x").addEventListener("change", e => {
+  plot.xId = e.target.value;
+  const v = varById(plot.xId);
+  if (v) [plot.xmin, plot.xmax] = autoBounds(v);
+  plot.result = null; plot.error = ""; renderPlotter();
+});
+$("plot-y").addEventListener("change", e => { plot.yId = e.target.value; });
+$("plot-y2").addEventListener("change", e => { plot.y2Id = e.target.value; });
+$("plot-y-search").addEventListener("input", e => {
+  plot.yFilter = e.target.value.trim().toLowerCase(); plot.sig = ""; renderPlotter();
+});
+$("plot-run").addEventListener("click", runSweep);
 
 /* ---------- boot ---------- */
 window.__eo = { adapter, getState: () => currentState, select: selectOwner,
-                requestPin: onRequestPin,
+                requestPin: onRequestPin, runSweep,
+                openPlotter: () => { drawerTab = "plotter"; drawerOpen = true; renderDrawer(); },
+                getPlot: () => plot,
                 fitSection: name => fitRect(SECTION_RECTS[name] || SECTION_RECTS.fit, false) };
 initPanZoom();
 (async () => {
