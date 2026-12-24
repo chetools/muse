@@ -339,3 +339,18 @@
     .var-row input{width:104px}
     .candidate-grid{grid-template-columns:1fr}
   }
+
+  svg.pfd .halo-over{stroke:#3a424e;stroke-width:2.6;stroke-linecap:butt;pointer-events:none}
+  svg.pfd .halo-crossing{fill:#f2f5f9;stroke:none;pointer-events:none}
+  svg.pfd .callout-leader{stroke:#8494a9;stroke-width:1.2;stroke-dasharray:4 3;pointer-events:none}
+  svg.pfd .callout-box{fill:#fffdf4;stroke:#b9a86b;stroke-width:1.2;pointer-events:none}
+  svg.pfd .callout-text{font-size:12px;fill:var(--ink);pointer-events:none;font-variant-numeric:tabular-nums}
+  .pfd-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12.5px;color:var(--muted);align-items:center}
+  .pfd-legend svg{vertical-align:-2px}
+  .legend-port{fill:#fff;stroke:#8494a9;stroke-width:1.2}
+  .legend-tee{fill:#3a424e}
+  .legend-arrow{fill:#3a424e;stroke:#3a424e;stroke-width:1.6}
+  .legend-pin-badge{fill:#1456c8}
+  .legend-pin-num{fill:#fff;font-size:8px;text-anchor:middle}
+  .legend-halo{stroke:#3a424e;stroke-width:1.8;fill:none}
+  .fidelity-note{font-size:12.5px;color:var(--muted);margin:6px 0 0}

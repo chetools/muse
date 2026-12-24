@@ -91,6 +91,22 @@
        stream line, or unit to inspect it. Badges show F (kmol/h), T (°C), and a key
        mole fraction z<sub>i</sub> (dimensionless).</p>
     <div id="pfd"></div>
+    <div class="pfd-legend" aria-label="Diagram legend">
+      <span><svg width="18" height="12" viewBox="0 0 18 12"><circle cx="9" cy="6" r="3" class="legend-port"/></svg> port (stream connection point)</span>
+      <span><svg width="18" height="12" viewBox="0 0 18 12"><circle cx="9" cy="6" r="3" class="legend-tee"/></svg> tee dot (splitter junction, SP-401)</span>
+      <span><svg width="18" height="12" viewBox="0 0 18 12"><path d="M1,6 L11,6 M11,2 L17,6 L11,10 z" class="legend-arrow"/></svg> arrow (flow direction, tip on port)</span>
+      <span><svg width="18" height="12" viewBox="0 0 18 12"><circle cx="9" cy="6" r="6" class="legend-pin-badge"/><text x="9" y="9" class="legend-pin-num">1</text></svg> pin badge (pinned inputs on unit)</span>
+      <span class="legend-pinned">blue = pinned input</span>
+      <span>dark grey = calculated</span>
+      <span><svg width="18" height="12" viewBox="0 0 18 12"><path d="M1,6 L6,6 M12,6 L17,6 M9,0 L9,12" class="legend-halo"/></svg> halo break (lines cross, no connection)</span>
+      <span>P (bar) and Q (MW) callouts are live</span>
+    </div>
+    <p class="fidelity-note">Model fidelity: T-401 is input-output level
+      (specified reflux and boilup ratios; drum and reboiler splits share
+      one composition), while T-402 is a 60-stage NRTL MESH column.
+      Duties Q (MW) are live estimates from boilup, overhead, and
+      sensible-heat balances. Utility tags are generic and carry no
+      supply or return temperature.</p>
   </section>
   <section class="inspector" aria-label="Context inspector">
     <div id="inspector"></div>

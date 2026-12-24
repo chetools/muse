@@ -12,7 +12,8 @@ import { mountScenario2 } from "./scenario2.js";
 import { mountScenario3 } from "./scenario3.js";
 import { initTutorial } from "./tutorial.js";
 import { unitGlyphSvg, glyphSvg, auxKind, UNIT_TAGS, pinBadge,
-         pfdDefs, buildPortRegistry, streamPathGeometry }
+         pfdDefs, buildPortRegistry, streamPathGeometry,
+         parsePathPoints }
   from "./pfd_svg.js";
 
 /* Page logic. Talks to the solver only through adapter.call (DESIGN.md
@@ -162,6 +163,81 @@ const UNIT_STREAMS = {
    shared by rendering and the audit oracle. */
 const PORT_REGISTRY = buildPortRegistry(UNIT_GEO, GLYPHS, STREAM_GEO);
 const PORT_BY_ID = Object.fromEntries(PORT_REGISTRY.map(p => [p.id, p]));
+/* Live P (bar) and Q (MW) callouts. Anchors are parametric along
+   the named stream path (fraction t of path length) or fixed at a
+   unit; boxes expand away from the pipe after fonts load. Q values
+   are live estimates: reboiler and condenser duties from boilup /
+   overhead flow times molar enthalpy of vaporisation
+   (methanol 35,200 J/mol, water 40,650 J/mol), E-403 from the
+   hot-side sensible-heat balance with constant molar heat
+   capacities. Utility tags are generic; no utility supply or
+   return temperature is specified by the model. */
+const CP_J_MOL_K = [28.8, 29.1, 37.1, 35.8, 29.0, 29.4, 33.6, 43.9];
+const dhVap = xMeoh => xMeoh * 35200 + (1 - xMeoh) * 40650;
+function calloutLines(id) {
+  const s = sid => streamById(sid);
+  if (id.startsWith("P:")) {
+    const stream = s(id.slice(2));
+    return ["P = " + (stream.P / 100).toFixed(2) + " bar"];
+  }
+  if (id === "Q:t402-reboiler") {
+    const v = varById("t402.stage60.V");
+    const q = v.value * dhVap(s("s42").z[7]) * 1.02 / 3.6e6;
+    return ["Q = " + q.toFixed(1) + " MW", "Utility: heating (generic)"];
+  }
+  if (id === "Q:t401-reboiler") {
+    const q = s("s34").F * dhVap(s("s33").z[7]) / 3.6e6;
+    return ["Q = " + q.toFixed(1) + " MW", "Utility: heating (generic)"];
+  }
+  if (id === "Q:t402-condenser") {
+    const q = s("s36").F * dhVap(s("s36").z[7]) / 3.6e6;
+    return ["Q = " + q.toFixed(1) + " MW", "Utility: cooling (generic)"];
+  }
+  if (id === "Q:e403") {
+    const hot = s("s20"), mid = s("s21");
+    const cpFlow = hot.comp.reduce(
+      (sum, n, i) => sum + n * CP_J_MOL_K[i], 0);
+    const q = cpFlow * (hot.T - mid.T) / 3.6e6;
+    return ["Q = " + q.toFixed(1) + " MW (sensible, hot side)",
+            "Utility: cooling (generic)"];
+  }
+  return [id];
+}
+const CALLOUTS = [
+  { id: "P:s25", stream: "s25", t: 0.48, box: [905, 990], align: "left" },
+  { id: "P:s19", stream: "s19", t: 0.5, box: [1420, 642], align: "left" },
+  { id: "P:s35", stream: "s35", t: 0.82, box: [1185, 1232], align: "left" },
+  { id: "P:s43", stream: "s43", t: 0.55, box: [2200, 932], align: "left" },
+  { id: "Q:t401-reboiler", at: [685, 1423], box: [600, 1488],
+    align: "left" },
+  { id: "Q:t402-reboiler", at: [1415, 1423], box: [1330, 1488],
+    align: "left" },
+  { id: "Q:t402-condenser", at: [1610, 946], box: [1540, 898],
+    align: "left" },
+  { id: "Q:e403", at: [1030, 696], box: [960, 712], align: "left" },
+];
+function parametricPoint(sid, t) {
+  const pts = parsePathPoints(STREAM_GEO[sid].d).flat();
+  let total = 0;
+  const segs = [];
+  for (let i = 1; i < pts.length; i++) {
+    const len = Math.hypot(pts[i][0] - pts[i - 1][0],
+                           pts[i][1] - pts[i - 1][1]);
+    segs.push([pts[i - 1], pts[i], len]);
+    total += len;
+  }
+  let target = t * total;
+  for (const [a, b, len] of segs) {
+    if (target <= len) {
+      const f = len ? target / len : 0;
+      return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])];
+    }
+    target -= len;
+  }
+  return pts[pts.length - 1];
+}
+const HALO_CROSSINGS = [{ x: 725, y: 830, over: "s25", under: "s27" }];
+
 /* Union bounding box of bands, badges, equipment, and stream points;
    the fit view is this box, so headers and badges are never clipped
    by a hand-set canvas rectangle. */
@@ -449,8 +525,46 @@ function renderPfd() {
       esc(u.sub) + "</text>" +
       pinBadge(u.x - 4, u.y + 10, pinnedCount) + "</g>";
   }
+  for (const halo of HALO_CROSSINGS) {
+    svg += '<rect class="halo-crossing" data-over="' + halo.over +
+      '" data-under="' + halo.under + '" x="' + (halo.x - 9) +
+      '" y="' + (halo.y - 9) + '" width="18" height="18"/>' +
+      '<line class="halo-over" x1="' + halo.x +
+      '" y1="' + (halo.y - 9) + '" x2="' + halo.x + '" y2="' +
+      (halo.y + 9) + '"/>';
+  }
+  for (const callout of CALLOUTS) {
+    const lines = calloutLines(callout.id);
+    const anchorPt = callout.stream
+      ? parametricPoint(callout.stream, callout.t) : callout.at;
+    const [bx, by] = callout.box;
+    const estW = Math.max(...lines.map(l => l.length)) * 6.4 + 18;
+    const boxH = lines.length * 16 + 12;
+    svg += '<g class="pfd-callout" data-callout="' + esc(callout.id) +
+      '" data-anchor-x="' + anchorPt[0].toFixed(1) +
+      '" data-anchor-y="' + anchorPt[1].toFixed(1) + '">' +
+      '<line class="callout-leader" x1="' + anchorPt[0] + '" y1="' +
+      anchorPt[1] + '" x2="' + (bx + estW / 2) + '" y2="' +
+      (by + boxH / 2) + '"/>' +
+      '<rect class="callout-box" x="' + bx + '" y="' + by +
+      '" width="' + estW + '" height="' + boxH + '" rx="7"/>' +
+      lines.map((line, i) =>
+        '<text class="callout-text" x="' + (bx + 9) + '" y="' +
+        (by + 19 + i * 16) + '">' + esc(line) + "</text>").join("") +
+      "</g>";
+  }
   svg += "</svg>";
   $("pfd").innerHTML = svg;
+  document.fonts.ready.then(() => {
+    for (const group of document.querySelectorAll(".pfd-callout")) {
+      const rect = group.querySelector(".callout-box");
+      const texts = [...group.querySelectorAll(".callout-text")];
+      if (!rect || !texts.length) continue;
+      const width = Math.max(
+        ...texts.map(el => el.getComputedTextLength())) + 18;
+      rect.setAttribute("width", width.toFixed(1));
+    }
+  });
 }
 
 /* ---------- pan / zoom ---------- */
