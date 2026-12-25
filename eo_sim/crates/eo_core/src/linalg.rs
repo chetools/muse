@@ -69,10 +69,7 @@ fn solve_dense_inner(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
         // Eliminate below the pivot. Split off the pivot row so the
         // inner loop is a slice zip (bounds-check free).
         let (head, tail) = m.split_at_mut((col + 1) * stride);
-        let pivot_row_slice: &[f64] = match head.chunks_exact(stride).nth(col) {
-            Some(row) => row,
-            None => return None,
-        };
+        let pivot_row_slice: &[f64] = head.chunks_exact(stride).nth(col)?;
         let pivot = match pivot_row_slice.get(col) {
             Some(&v) => v,
             None => return None,
@@ -99,10 +96,7 @@ fn solve_dense_inner(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
     // Back-substitution.
     let mut x: Vec<f64> = vec![0.0; n];
     for r in (0..n).rev() {
-        let row: &[f64] = match m.chunks_exact(stride).nth(r) {
-            Some(row) => row,
-            None => return None,
-        };
+        let row: &[f64] = m.chunks_exact(stride).nth(r)?;
         let mut sum = match row.get(n) {
             Some(&v) => v,
             None => 0.0,
@@ -141,9 +135,9 @@ pub fn solve_least_squares(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
     if rows == 0 || b.len() != rows {
         return None;
     }
-    let cols = match a.first() {
-        Some(row) => row.len(),
-        None => return None,
+    let cols = {
+        let row = a.first()?;
+        row.len()
     };
     if cols == 0 || rows < cols {
         return None;
@@ -175,7 +169,7 @@ pub fn solve_least_squares(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
             Some(column) => column.iter().map(|v| v * v).sum::<f64>().sqrt(),
             None => 0.0,
         };
-        if !(norm > 0.0) || !norm.is_finite() {
+        if !matches!(norm.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) || !norm.is_finite() {
             return None;
         }
         if let Some(slot) = r_mat.get_mut(j * cols + j) {
@@ -189,14 +183,8 @@ pub fn solve_least_squares(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
         for k in (j + 1)..cols {
             // Split q so column j (read) and column k (write) coexist.
             let (head, tail) = q.split_at_mut(k * rows);
-            let qj: &[f64] = match head.get(j * rows..(j + 1) * rows) {
-                Some(column) => column,
-                None => return None,
-            };
-            let qk: &mut [f64] = match tail.get_mut(..rows) {
-                Some(column) => column,
-                None => return None,
-            };
+            let qj: &[f64] = head.get(j * rows..(j + 1) * rows)?;
+            let qk: &mut [f64] = tail.get_mut(..rows)?;
             let dot: f64 = qj.iter().zip(qk.iter()).map(|(x, y)| x * y).sum();
             if let Some(slot) = r_mat.get_mut(j * cols + k) {
                 *slot = dot;
@@ -238,7 +226,7 @@ pub fn solve_least_squares(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
             Some(&v) => v,
             None => 0.0,
         };
-        if !(diag.abs() > 0.0) {
+        if !matches!(diag.abs().partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
             return None;
         }
         if let Some(slot) = x.get_mut(j) {
@@ -294,9 +282,9 @@ impl LmNormal {
         gauge_col: Option<usize>,
     ) -> Option<LmNormal> {
         let rows = jac.len();
-        let cols = match jac.first() {
-            Some(row) => row.len(),
-            None => return None,
+        let cols = {
+            let row = jac.first()?;
+            row.len()
         };
         if cols == 0 || rows != neg.len() {
             return None;
@@ -336,9 +324,9 @@ impl LmNormal {
         // Mirror the upper triangle.
         for i in 0..cols {
             for j in (i + 1)..cols {
-                let v = match normal.get(i * cols + j) {
-                    Some(v) => *v,
-                    None => return None,
+                let v = {
+                    let v = normal.get(i * cols + j)?;
+                    *v
                 };
                 if let Some(slot) = normal.get_mut(j * cols + i) {
                     *slot = v;
@@ -423,7 +411,7 @@ fn cholesky_factor(a: &mut [f64], n: usize) -> bool {
         };
         let row_j_head0: &[f64] = match row_j.get(..j) { Some(h) => h, None => return false };
         diag -= dot(row_j_head0, row_j_head0);
-        if !(diag > 0.0) || !diag.is_finite() {
+        if !matches!(diag.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) || !diag.is_finite() {
             return false;
         }
         let ljj = diag.sqrt();
@@ -462,18 +450,17 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
     let mut s1 = 0.0f64;
     let mut s2 = 0.0f64;
     let mut s3 = 0.0f64;
-    let mut a_chunks = a.chunks_exact(4);
-    let mut b_chunks = b.chunks_exact(4);
-    for (ac, bc) in a_chunks.by_ref().zip(b_chunks.by_ref()) {
-        if let ([a0, a1, a2, a3], [b0, b1, b2, b3]) = (ac, bc) {
-            s0 += a0 * b0;
-            s1 += a1 * b1;
-            s2 += a2 * b2;
-            s3 += a3 * b3;
-        }
+    let (a_chunks, a_rem) = a.as_chunks::<4>();
+    let (b_chunks, b_rem) = b.as_chunks::<4>();
+    for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
+        let ([a0, a1, a2, a3], [b0, b1, b2, b3]) = (ac, bc);
+        s0 += a0 * b0;
+        s1 += a1 * b1;
+        s2 += a2 * b2;
+        s3 += a3 * b3;
     }
     let mut total = (s0 + s1) + (s2 + s3);
-    for (x, y) in a_chunks.remainder().iter().zip(b_chunks.remainder().iter()) {
+    for (x, y) in a_rem.iter().zip(b_rem.iter()) {
         total += x * y;
     }
     total
@@ -482,16 +469,16 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 fn cholesky_solve(a: &[f64], n: usize, rhs: &[f64]) -> Option<Vec<f64>> {
     let mut y: Vec<f64> = vec![0.0; n];
     for (i, row) in a.chunks_exact(n).enumerate() {
-        let mut sum = match rhs.get(i) {
-            Some(v) => *v,
-            None => return None,
+        let mut sum = {
+            let v = rhs.get(i)?;
+            *v
         };
         for (lik, yk) in row.iter().take(i).zip(y.iter()) {
             sum -= lik * yk;
         }
-        let lii = match row.get(i) {
-            Some(v) => *v,
-            None => return None,
+        let lii = {
+            let v = row.get(i)?;
+            *v
         };
         if let Some(slot) = y.get_mut(i) {
             *slot = sum / lii;
@@ -499,24 +486,24 @@ fn cholesky_solve(a: &[f64], n: usize, rhs: &[f64]) -> Option<Vec<f64>> {
     }
     let mut x: Vec<f64> = vec![0.0; n];
     for i in (0..n).rev() {
-        let mut sum = match y.get(i) {
-            Some(v) => *v,
-            None => return None,
+        let mut sum = {
+            let v = y.get(i)?;
+            *v
         };
         for (k, row) in a.chunks_exact(n).enumerate().skip(i + 1) {
-            let lki = match row.get(i) {
-                Some(v) => *v,
-                None => return None,
+            let lki = {
+                let v = row.get(i)?;
+                *v
             };
-            let xk = match x.get(k) {
-                Some(v) => *v,
-                None => return None,
+            let xk = {
+                let v = x.get(k)?;
+                *v
             };
             sum -= lki * xk;
         }
-        let lii = match a.get(i * n + i) {
-            Some(v) => *v,
-            None => return None,
+        let lii = {
+            let v = a.get(i * n + i)?;
+            *v
         };
         if let Some(slot) = x.get_mut(i) {
             *slot = sum / lii;
@@ -733,9 +720,9 @@ fn factor_bordered_banded_inner(
                 }
             }
         }
-        let pivot = match lu.get(k * cn + k) {
-            Some(v) => *v,
-            None => return None,
+        let pivot = {
+            let v = lu.get(k * cn + k)?;
+            *v
         };
         // Eliminate within the band; fill-in reaches bandwidth
         // columns past the original upper band under pivoting.
@@ -851,9 +838,9 @@ impl BorderedBandedLu {
             .collect();
         for k in 0..cn {
             let row_end = (k + self.bandwidth + 1).min(cn);
-            let yk = match y.get(k) {
-                Some(v) => *v,
-                None => return None,
+            let yk = {
+                let v = y.get(k)?;
+                *v
             };
             for r in (k + 1)..row_end {
                 let factor = match self.lu.get(r * cn + k) {
@@ -871,9 +858,9 @@ impl BorderedBandedLu {
         let mut x: Vec<f64> = vec![0.0; cn];
         for i in (0..cn).rev() {
             let col_end = (i + 2 * self.bandwidth + 1).min(cn);
-            let mut sum = match y.get(i) {
-                Some(v) => *v,
-                None => return None,
+            let mut sum = {
+                let v = y.get(i)?;
+                *v
             };
             for c in (i + 1)..col_end {
                 let coef = match self.lu.get(i * cn + c) {
@@ -886,9 +873,9 @@ impl BorderedBandedLu {
                 };
                 sum -= coef * xv;
             }
-            let diag = match self.lu.get(i * cn + i) {
-                Some(v) => *v,
-                None => return None,
+            let diag = {
+                let v = self.lu.get(i * cn + i)?;
+                *v
             };
             if diag == 0.0 || !diag.is_finite() {
                 return None;

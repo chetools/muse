@@ -867,10 +867,18 @@ mod tests {
         assert!(r_clean.converged, "clean solve failed: {:?}", r_clean.reason);
         let mut poisoned = ColumnArena::new();
         for j in cfg.n..N_MAX {
-            poisoned.x[j] = [f64::NAN; NC_MAX];
-            poisoned.t[j] = f64::NAN;
-            poisoned.l[j] = f64::NAN;
-            poisoned.v[j] = f64::NAN;
+            if let Some(slot) = poisoned.x.get_mut(j) {
+                *slot = [f64::NAN; NC_MAX];
+            }
+            if let Some(slot) = poisoned.t.get_mut(j) {
+                *slot = f64::NAN;
+            }
+            if let Some(slot) = poisoned.l.get_mut(j) {
+                *slot = f64::NAN;
+            }
+            if let Some(slot) = poisoned.v.get_mut(j) {
+                *slot = f64::NAN;
+            }
         }
         let r_pois = solve_column(&mut poisoned, &cfg, None);
         assert!(r_pois.converged, "poisoned solve failed: {:?}", r_pois.reason);
@@ -909,14 +917,14 @@ mod tests {
     #[test]
     fn test3_non_blocking_sidecar() {
         let mut arena = ColumnArena::new();
-        for j in 0..N_MAX {
-            arena.t[j] = f64::NAN;
+        for slot in arena.t.iter_mut().take(N_MAX) {
+            *slot = f64::NAN;
         }
-        let sc = sidecar(60, 0.32, 0.9985, 0.048).expect("sidecar must return");
+        let sc = sidecar(60, 0.32, 0.9985, 0.048).unwrap_or_else(|e| panic!("sidecar must return: {e}"));
         assert!(sc.n_min > 0.0 && sc.n_min < 60.0, "N_min {}", sc.n_min);
         assert!(sc.r_min_inf > 0.0, "R_min(inf) {}", sc.r_min_inf);
         assert!(sc.r_min_n > sc.r_min_inf, "R_min(N) {} vs inf {}", sc.r_min_n, sc.r_min_inf);
-        let sc12 = sidecar(12, 0.32, 0.9985, 0.048).expect("sidecar N=12");
+        let sc12 = sidecar(12, 0.32, 0.9985, 0.048).unwrap_or_else(|e| panic!("sidecar N=12: {e}"));
         assert!(sc12.r_min_n > sc.r_min_n, "R_min(12) must exceed R_min(60)");
         // Impossible rigorous spec (D guard) still leaves sidecar live.
         let bad = ColumnConfig { d_flow: 1.0, ..base_cfg() };
@@ -956,7 +964,7 @@ mod tests {
     #[test]
     fn slack_restoration_reports() {
         let cfg = ColumnConfig { n: 16, n_feed: 10, reflux: 0.30, ..base_cfg() };
-        let sc = sidecar(cfg.n, 0.32, 0.9985, 0.048).expect("sidecar");
+        let sc = sidecar(cfg.n, 0.32, 0.9985, 0.048).unwrap_or_else(|e| panic!("sidecar: {e}"));
         assert!(cfg.reflux < sc.r_min_n, "precondition: R {} < R_min(N) {}", cfg.reflux, sc.r_min_n);
         let mut arena = ColumnArena::new();
         let r = solve_column(&mut arena, &cfg, None);

@@ -1097,7 +1097,7 @@ impl EqBuilder {
 
 /// Build the equation registry and residual forms at base values.
 /// Equation count equals variables minus base pins (DOF 0).
-
+///
 /// Registry variable indices touched by T-402 stage `j` (0-based)
 /// MESH row `row` (0 total, 1 methanol, 2 bubble point, 3 enthalpy
 /// or end specification). The Murphree vapour leaving stage j
@@ -2473,6 +2473,7 @@ pub fn solve_t402_mesh(
 /// rigorous T-402 MESH block solved by Newton. The same
 /// smooth functions as the EO residuals, so Layer 1 residuals at this
 /// state are at round-off level.
+#[allow(clippy::type_complexity)]
 pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, String> {
     let inputs = [
         inp.ng_kg_h,
@@ -2781,7 +2782,7 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     let mut values = vec![0.0f64; N_VARS];
     for (s, (n, t_k, p_kpa)) in streams.iter().enumerate() {
         let flow = total(n);
-        if !(flow > 0.0) {
+        if !matches!(flow.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
             return Err(format!(
                 "sequential plant: non-positive flow in stream {}",
                 s + 1
