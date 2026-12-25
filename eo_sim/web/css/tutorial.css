@@ -76,3 +76,13 @@ header.topbar{transition:padding-right .25s ease}
 @media (prefers-reduced-motion:reduce){
   #flowsheet-view,#studio-view,header.topbar{transition:none}
 }
+
+/* P5 tour card */
+.tour-card{background:var(--panel,#fff);border:1px solid #c9d1dc;border-radius:8px;padding:10px 12px;margin:0 0 10px}
+.tour-card .tour-meta{font-size:12.5px;color:#5b6470;margin:0 0 4px}
+.tour-card .tour-text{margin:0 0 8px;max-width:65ch}
+.tour-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tour-jump{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:8px 0 0}
+
+/* P6: tour card marker */
+.tour-card[data-tour-card]{outline:2px solid #e07b00;outline-offset:1px}

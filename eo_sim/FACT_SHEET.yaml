@@ -1,0 +1,54 @@
+# Canonical Fact & Surface-Equivalent Sheet for Methanol Synthesis EO Simulator
+# Single source of truth preventing Layer 1 (surface) vs. Layer 3 (deep_math) numeric drift.
+
+schema_version: "1.0"
+verified_commit: "a1aaa5a0"
+
+plant_scope:
+  type: "steady-state plant-specific digital twin"
+  streams_total: 46
+  eo_variables: 776
+  eo_equations: 662
+  base_pins: 114
+  t401_model: "input-output level (specified reflux and boilup ratios; drum and reboiler splits share one composition)"
+  t402_model: "60-stage tray-level NRTL MESH column (feed stage 40, Murphree vapor efficiency E_MV = 0.7931)"
+  not_claimed:
+    - "general-purpose flowsheet authoring IDE"
+    - "dynamic startup or shutdown transients"
+    - "mechanical equipment sizing or plant economics"
+
+reactions:
+  co_hydrogenation:
+    formula: "CO + 2 H2 <-> CH3OH"
+    delta_h_298_kj_mol: -90.7
+    surface_summary: "Carbon monoxide and hydrogen combine over a copper catalyst to form methanol and release heat."
+  co2_hydrogenation:
+    formula: "CO2 + 3 H2 <-> CH3OH + H2O"
+    delta_h_298_kj_mol: -49.5
+  rwgs:
+    formula: "CO2 + H2 <-> CO + H2O"
+    delta_h_298_kj_mol: 41.2
+
+anchors:
+  synthesis_pressure:
+    canonical: "7.2 MPa (7,200 kPa) copper-catalyzed synthesis loop"
+    surface_equivalent: "about 70 times normal atmospheric pressure"
+    prohibited_phrasing: "high-pressure synthesis (contradicts historic 30 MPa process)"
+  converter_temperature:
+    canonical: "220 to 270 °C inside R-403"
+    surface_equivalent: "around 250 °C (hot enough for the catalyst to work, cool enough to protect yield)"
+  recycle_ratio:
+    canonical: "mass recycle ratio ~2.9 (260,000 / 90,000 kg/h)"
+    surface_equivalent: "roughly 3 out of 4 gas molecules leave unreacted and loop back to the reactor"
+  flash_separator:
+    canonical: "V-402 condenses liquid methanol and >99% of water at 40 °C"
+    surface_equivalent: "cooling the hot gas to 40 °C turns methanol into liquid while leftover gases stay vapor"
+  product_purity:
+    canonical: "IMPCA Grade AA (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O); base stream 43 mole fraction 0.9985, target pin example 0.9995"
+    surface_equivalent: "over 99.8% pure liquid methanol in the final product stream"
+  sulfur_limit:
+    canonical: "< 0.1 ppmv (100 ppbv) sulfur as H2S ahead of copper catalyst"
+    surface_equivalent: "less than 1 sulfur molecule per 10 million gas molecules so the copper catalyst is not poisoned"
+  t402_murphree_emv:
+    canonical: "E_MV = 0.79308685 (allowed range 0.55 to 0.98)"
+    surface_equivalent: "each tray inside the refining tower captures most, but not all, of the ideal separation step"

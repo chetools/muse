@@ -1,0 +1,167 @@
+# Methanol Synthesis Plant Digital Twin - Persona Cognitive Audit Objectives
+# Stored in chetools/muse at eo_sim/objectives.yaml
+# Pass via: --objectives eo_sim/objectives.yaml
+
+site_name: "Methanol Synthesis Plant Digital Twin (EO Simulator)"
+target_url: "https://methanol-synthesis-plant-chetools.pages.dev/"
+staging_url: "https://methanol-eo-chetools.pages.dev/"
+audit_mode: "mode_a_free_explore" # Switch to "mode_b_guided_tour" for P6/P7 Guided-Tour Playback
+
+# Domain-specific lexicon overrides (terms NOT assumed known below min_tier)
+domain_terms_by_min_tier:
+  cheme-yr2:
+    - "syngas"
+    - "steady-state"
+    - "recycle"
+    - "purge"
+    - "conversion"
+    - "selectivity"
+    - "stoichiometric"
+    - "enthalpy"
+    - "reformer"
+    - "flash drum"
+    - "distillation"
+    - "kmol/h"
+  cheme-yr4:
+    - "reflux"
+    - "boilup"
+    - "reboiler"
+    - "degrees of freedom"
+    - "dof"
+    - "nrtl"
+    - "mesh"
+    - "murphree"
+    - "fugacity"
+    - "eos"
+    - "pinch"
+    - "topping column"
+    - "refining column"
+    - "impca"
+  cheme-prof:
+    - "pin-and-swap"
+    - "equation-oriented"
+    - "adjoint"
+    - "elasticity"
+    - "jacobian"
+    - "continuation"
+    - "dulmage-mendelsohn"
+    - "hopcroft-karp"
+    - "blt"
+
+# Per-persona route targets (used by P4 redesign and P6/P7 Mode B tours)
+routes:
+  grade-12:
+    label: "High School / Intro"
+    disclosure_layer: surface
+    max_novel_chunks_per_beat: 4
+    max_words_per_card: 55
+    reading_speed_wpm: 110
+    chunk_processing_sec: 3.5
+    interaction_orient_sec: 2.0
+    max_active_load: 4
+    intended_takeaway: "A sealed chemical plant turns natural gas and steam into liquid methanol, recycles leftover gas, and purifies the product so nothing is wasted."
+  hs-teacher:
+    label: "High School / Teacher Demo"
+    disclosure_layer: surface
+    max_novel_chunks_per_beat: 4
+    max_words_per_card: 55
+    reading_speed_wpm: 140
+    chunk_processing_sec: 3.0
+    interaction_orient_sec: 1.5
+    max_active_load: 4
+    intended_takeaway: "The live flowsheet works as a 10-minute classroom demo with Pause/Step controls linking simple chemical reactions to real industrial recycling and purification."
+  cheme-yr2:
+    label: "2nd-Year / Balances & Recycle"
+    disclosure_layer: intermediate
+    max_novel_chunks_per_beat: 4
+    max_words_per_card: 75
+    reading_speed_wpm: 160
+    chunk_processing_sec: 2.5
+    interaction_orient_sec: 1.5
+    max_active_load: 4
+    intended_takeaway: "Blue pinned values are fixed inputs and dark values are calculated outputs; changing a specification propagates across the closed recycle loop and shifts downstream flow and purity."
+  cheme-yr4:
+    label: "4th-Year / Plant Design & Tradeoffs"
+    disclosure_layer: intermediate
+    max_novel_chunks_per_beat: 4
+    max_words_per_card: 85
+    reading_speed_wpm: 180
+    chunk_processing_sec: 2.0
+    interaction_orient_sec: 1.0
+    max_active_load: 4
+    intended_takeaway: "Pin-and-swap lets the engineer fix a product target (such as 0.9995 methanol purity) and release an admissible lever ranked by sensitivity, revealing separation and energy tradeoffs."
+  cheme-prof:
+    label: "Professor / Course Adoption"
+    disclosure_layer: deep_math
+    max_novel_chunks_per_beat: 4
+    max_words_per_card: 100
+    reading_speed_wpm: 200
+    chunk_processing_sec: 1.5
+    interaction_orient_sec: 1.0
+    max_active_load: 4
+    intended_takeaway: "The 46-stream EO model (776 variables, 662 equations, 114 pins) exposes structural admissibility, adjoint elasticity ranking, and explicit model boundaries cleanly for classroom assignment."
+  skeptical-cheme-prof:
+    label: "Professor / Technical Audit"
+    disclosure_layer: deep_math
+    max_novel_chunks_per_beat: 4
+    max_words_per_card: 100
+    reading_speed_wpm: 190
+    chunk_processing_sec: 1.5
+    interaction_orient_sec: 1.0
+    max_active_load: 4
+    intended_takeaway: "Fidelity boundaries are transparent (steady-state fixed flowsheet, T-401 input-output vs. T-402 60-stage NRTL MESH with feed stage 40 and E_MV = 0.7931), and extreme sweeps warn or roll back physically."
+
+# Closed-book + value-perturbed checkpoints
+checkpoints:
+  - id: landing_hook
+    applies_to: ["grade-12", "hs-teacher"]
+    trigger: "after beat 1 or leaving initial viewport"
+    intended_takeaway: "Understand in plain terms what the methanol plant makes, why the flowsheet is interactive, and where to click first without hitting jargon or buried visuals."
+    curiosity_target: "Seeing the plant diagram immediately above the fold and wanting to click a stream or start a step-by-step tour."
+    probe_questions:
+      - "Using ONLY what you saw on the opening screen (no outside knowledge), explain in one sentence what this plant makes and from what starting gases."
+      - "Quote any phrase, acronym, or stacked panel on the opening screen that felt crowded, confusing, or pushed the diagram out of view."
+    value_perturbed_check: "Read the displayed product stream label or base purity number shown on screen (e.g., stream 43 flow F, temperature T, or 0.9985 purity) and state what it represents."
+
+  - id: interactive_causality
+    applies_to: ["grade-12", "hs-teacher", "cheme-yr2", "cheme-yr4"]
+    trigger: "after clicking a stream/control or completing the primary interactive tour beat"
+    intended_takeaway: "Distinguish fixed inputs (blue + pin) from calculated outputs (dark) and observe a clear cause-and-effect change when a target or lever moves."
+    probe_questions:
+      - "Based ONLY on what you saw on screen, how can you tell which numbers are fixed inputs versus calculated by the plant?"
+      - "When you triggered a preset or moved a control (such as pinning product purity to 0.9995), what changed on screen, and did you have to scroll past a drawer or prose block to see it?"
+    value_perturbed_check: "State the exact before/after value or direction of change observed on stream 43 (or the active KPI readout) during the interaction."
+
+  - id: eo_pin_and_swap_clarity
+    applies_to: ["cheme-yr2", "cheme-yr4"]
+    trigger: "after inspecting How EO Works, Simulator pin-and-swap, or What-If Studio"
+    intended_takeaway: "Pin-and-swap exchanges one calculated target for one admissible released input at zero net degrees of freedom, ranked by adjoint elasticity."
+    probe_questions:
+      - "Using ONLY what the page explained, why can you not release just any arbitrary variable when you pin a new target?"
+      - "Did the explanation of adjoint elasticity give a concrete numeric example or stay abstract?"
+    value_perturbed_check: "Report the total number of variables, equations, or pins stated on screen (or the top-ranked candidate lever shown after clicking Screen levers for product purity)."
+
+  - id: rigor_and_assumptions
+    applies_to: ["cheme-prof", "skeptical-cheme-prof"]
+    trigger: "after inspecting Model & Calibration, Theory, and Go Deeper / Engineering Scope"
+    intended_takeaway: "The steady-state scope, T-401 vs. T-402 fidelity split, calibration bounds, and physical fold rollback behavior are stated once, consistently, and without overclaiming."
+    probe_questions:
+      - "What are the stated modeling boundaries between topping column T-401 and refining column T-402, and are dynamics, equipment ratings, or economics claimed?"
+      - "List any duplicated fidelity disclaimers, notation drifts, or unstated thermodynamic/kinetic assumptions you noticed."
+      - "Propose up to 3 extreme-case stress_probe sweeps to test physical limits and rollback warnings."
+    value_perturbed_check: "Quote the exact base value and allowed range of one parameter in Model & Calibration (e.g., Murphree vapor efficiency E_MV = 0.79308685, allowed 0.55 to 0.98) and confirm whether elasticity updates after pin screening."
+
+# Deterministic stress probes for Stage 2/3 skeptical-expert replay (P7)
+stress_probes:
+  - id: ultra_pure_low_emv
+    persona: skeptical-cheme-prof
+    description: "Pin stream 43 CH3OH purity to 0.9995 while lowering T-402 Murphree efficiency E_MV toward its lower bound (0.55)."
+    expected_behavior: "Either converge with physically larger reflux/reboiler duty and finite residual (< 1e-9), or trigger a clear role='alert' physical fold rollback without NaN or silent stale state."
+  - id: flash_dp_upper_bound
+    persona: skeptical-cheme-prof
+    description: "Sweep Flash drum pressure drop (Delta P) from base 150 kPa to upper bound 400 kPa."
+    expected_behavior: "Solver converges smoothly at DOF = 0 with consistent downstream flash pressure reduction and zero console/WASM errors."
+  - id: t402_recovery_upper_bound
+    persona: cheme-prof
+    description: "Sweep T-402 distillate recovery factor from base 0.9985 to upper bound 0.9995 and inspect bottoms methanol loss and column duties."
+    expected_behavior: "Monotonic shift in distillate/bottoms split with transparent duty estimate and consistent mass balance closure."

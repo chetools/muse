@@ -303,13 +303,17 @@ export function mountCalibrationDrawer(ctx) {
   const bar = document.createElement("div");
   bar.className = "calib-bar";
   bar.hidden = true;
-  bar.appendChild(toggle);
+  // P6: the toggle mounts inside the topbar itself (no orphan row);
+  // the drawer stays a closed-by-default overlay after the topbar.
+  toggle.hidden = true;
   const topbar = document.querySelector("header.topbar");
   if (topbar && topbar.parentNode) {
+    topbar.appendChild(toggle);
     topbar.after(drawer);
     topbar.after(badge);
-    topbar.after(bar);
+    document.body.appendChild(bar);
   } else {
+    bar.appendChild(toggle);
     document.body.appendChild(bar);
     document.body.appendChild(badge);
     document.body.appendChild(drawer);
@@ -344,7 +348,8 @@ export function mountCalibrationDrawer(ctx) {
   }
 
   function refreshBadge() {
-    bar.hidden = !params.length && !open;
+    bar.hidden = true;
+    toggle.hidden = !params.length && !open;
     badge.hidden = !anyModified();
     resetBtn.disabled = busy || !anyModified();
   }
@@ -548,9 +553,25 @@ export function mountCalibrationDrawer(ctx) {
     render();
   }
 
+  function closeDrawer() {
+    open = false;
+    drawer.hidden = true;
+    drawer.classList.remove("calib-drawer-overlay");
+    toggle.setAttribute("aria-expanded", "false");
+  }
+  // P5 F4: closed by default, overlay when open, close on tab
+  // change and on tour start; never persisted across tabs.
+  document.addEventListener("click", (ev) => {
+    if (ev.target && ev.target.closest &&
+        (ev.target.closest("[data-p17-tab]") ||
+         ev.target.closest("[data-mode]") ||
+         ev.target.closest(".drawer-tab"))) closeDrawer();
+  });
+  document.addEventListener("eo-tour-start", closeDrawer);
   toggle.addEventListener("click", () => {
     open = !open;
     drawer.hidden = !open;
+    drawer.classList.toggle("calib-drawer-overlay", open);
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) render();
   });
