@@ -23,6 +23,7 @@ use eo_physics::Dual;
 /// residuals at plain values and at Dual-seeded values (exact partial
 /// derivatives), plus the flow variable used to anchor the homogeneous
 /// flow-scaling gauge when no flow or extent variable is pinned.
+#[allow(clippy::type_complexity)]
 pub struct ResidualModel<'a> {
     pub n_eqs: usize,
     pub residuals_f64: &'a dyn Fn(&[f64]) -> Vec<f64>,
@@ -649,6 +650,7 @@ pub fn solve_eo_model_capped(
 
 /// Backtracking line search along a scaled step. Returns the accepted
 /// candidate values, residuals, and maximum residual.
+#[allow(clippy::too_many_arguments)]
 fn line_search(
     vars: &[Variable],
     model: &ResidualModel<'_>,
@@ -715,9 +717,9 @@ fn lm_step(
         }
     }
     let rows = jac.len();
-    let cols = match jac.first() {
-        Some(row) => row.len(),
-        None => return None,
+    let cols = {
+        let row = jac.first()?;
+        row.len()
     };
     let mut col_norm: Vec<f64> = vec![0.0; cols];
     for row in jac {
@@ -888,11 +890,11 @@ pub fn adjoint_sensitivities(
         }
         None => solve_least_squares(&jt, &e_r)?,
     };
-    let target_scale = match vars.get(target) {
-        Some(var) => var.scale,
-        None => return None,
+    let target_scale = {
+        let var = vars.get(target)?;
+        var.scale
     };
-    if !(target_scale > 0.0) {
+    if !matches!(target_scale.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
         return None;
     }
     let mut out: Vec<Sensitivity> = Vec::with_capacity(candidates.len());

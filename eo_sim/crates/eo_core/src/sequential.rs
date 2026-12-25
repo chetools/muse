@@ -116,7 +116,7 @@ pub(crate) fn solve_extents(
             let n_eq = at(n_in, i)
                 + at(&NU1, i) * cand.first().copied().unwrap_or(0.0)
                 + at(&NU2, i) * cand.get(1).copied().unwrap_or(0.0);
-            if !(n_eq > 0.0) {
+            if !matches!(n_eq.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
                 return false;
             }
         }
@@ -245,7 +245,7 @@ fn eval_loop(
                 + at(recycle_n, i) * (inputs.flash_t - 298.15));
         cp_flow += cp * at(&mixed_n, i);
     }
-    if !(cp_flow > 0.0) {
+    if !matches!(cp_flow.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
         return Err("mixer: non-positive heat-capacity flow".to_string());
     }
     let mixed_t = 298.15 + h_in / cp_flow;
@@ -432,7 +432,7 @@ pub fn solve_sequential(inputs: &SeqInputs) -> Result<SeqReport, String> {
             None => continue,
         };
         let total: f64 = n.iter().sum();
-        if !(total > 0.0) {
+        if !matches!(total.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
             return Err("sequential: non-positive stream total flow".to_string());
         }
         if let Some(v) = values.get_mut(f_idx(*s)) {

@@ -1106,9 +1106,9 @@ impl Sim {
     /// Plain-English reason when the candidate's effect passes through
     /// a quantity sitting on an active clamp at the operating point.
     fn clamp_reason(&self, candidate: usize) -> Option<String> {
-        let cand_id = match self.vars.get(candidate) {
-            Some(var) => var.id.as_str(),
-            None => return None,
+        let cand_id = {
+            let var = self.vars.get(candidate)?;
+            var.id.as_str()
         };
         // Flash temperature: methanol and water split fractions sit on
         // their lower clamps at the base flash state, so temperature
@@ -1579,7 +1579,7 @@ impl Sim {
             Some(v) if v.is_finite() => v,
             _ => return Self::error_json("missing finite numeric field 'x_max'"),
         };
-        if !(x_max > x_min) {
+        if !matches!(x_max.partial_cmp(&x_min), Some(std::cmp::Ordering::Greater)) {
             return Self::error_json("x_max must exceed x_min");
         }
         if let Some(reason) = self.bounds_error(x_idx, x_min) {
