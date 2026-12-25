@@ -2850,8 +2850,8 @@ async function colRefresh() {
     pts.sort((a, b) => a.n - b.n);
     colCard.sweep = pts;
     $("col-status").textContent =
-      "N_min = " + fmtAxis(sc.n_min) + " stages; R_min(inf) = " + fmtAxis(sc.r_min_inf) +
-      "; R_min(N=" + n + ") = " + fmtAxis(sc.r_min_n) + " (dimensionless reflux ratios).";
+      "Minimum stage count = " + fmtAxis(sc.n_min) + " stages; minimum reflux ratio at infinite stages = " + fmtAxis(sc.r_min_inf) +
+      "; minimum reflux ratio at " + n + " stages = " + fmtAxis(sc.r_min_n) + " (dimensionless reflux ratios).";
   } catch (e) {
     colCard.error = String(e && e.message || e);
   }
@@ -2932,13 +2932,13 @@ function colRender() {
     '" fill="none" stroke="#06c" stroke-width="2"/>';
   svg += '<line x1="' + L + '" y1="' + ys(rAnchor) + '" x2="' + (W - R) + '" y2="' + ys(rAnchor) +
     '" stroke="#888" stroke-width="1" stroke-dasharray="2 3"/>';
-  svg += '<text x="' + (W - R - 150) + '" y="' + (ys(rAnchor) - 4) + '" font-size="11">R_min(inf) hairline</text>';
+  svg += '<text x="' + (W - R - 150) + '" y="' + (ys(rAnchor) - 4) + '" font-size="11">Min. reflux at infinite stages</text>';
   const cur = pts.find(p => p.n === colCard.n) || colCard.sidecar;
   const curR = cur ? cur.rMinN : null;
   if (curR !== null && curR !== undefined) {
     svg += '<line x1="' + L + '" y1="' + ys(curR) + '" x2="' + (W - R) + '" y2="' + ys(curR) +
       '" stroke="#06c" stroke-width="1" stroke-dasharray="2 3"/>';
-    svg += '<text x="' + (L + 4) + '" y="' + (ys(curR) - 4) + '" font-size="11">R_min(N) hairline</text>';
+    svg += '<text x="' + (L + 4) + '" y="' + (ys(curR) - 4) + '" font-size="11">Min. reflux at selected stage count</text>';
     const rv = varById("reflux_ratio");
     const rCur = rv ? rv.value : null;
     if (rCur !== null && rCur < curR) {
@@ -2948,7 +2948,7 @@ function colRender() {
     }
     svg += '<circle cx="' + xs(colCard.n) + '" cy="' + ys(curR) + '" r="4" fill="#06c"/>';
   }
-  svg += '<text x="' + L + '" y="' + (H - 8) + '" font-size="11">N (stages) 8 to 60; vertical axis R (dimensionless), clipped at min(R_max, 5 R_anchor)</text>';
+  svg += '<text x="' + L + '" y="' + (H - 8) + '" font-size="11">Stages 8 to 60; reflux ratio (dimensionless), clipped at 5 times the infinite-stage minimum</text>';
   svg += "</svg>";
   host.innerHTML = svg;
 }
