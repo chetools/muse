@@ -14,7 +14,7 @@
 <header class="topbar">
   <div class="brand">
     <h1>Methanol synthesis</h1>
-    <span class="subtitle">Equation-oriented simulator: full 46-stream plant</span>
+    <span class="subtitle">From Chemical Reactions to Plant-Scale Chemical Engineering</span>
   </div>
   <nav class="mode-switch" role="tablist" aria-label="Workspace mode">
     <button id="mode-flowsheet" class="active" role="tab" aria-selected="true"
@@ -315,31 +315,75 @@
 
 <section id="p23-ladder" class="p23-ladder" aria-label="Curiosity ladder">
 <h2 id="p23-ladder-title">From Chemistry to Chemical Engineering</h2>
+<p id="p24-subtitle" class="p24-subtitle">From Chemical Reactions to Plant-Scale Chemical Engineering</p>
 <p id="p23-progress" role="status">Rungs visited: 0 of 4.</p>
 <div class="p23-rungs">
 <article class="p23-rung" data-p23-rung="rung-chemistry" id="rung-chemistry">
-<h3>Rung 1: High school chemistry, in 3 minutes</h3>
-<p class="p23-layer1">Start as a peer: a balanced reaction already sits in a chemistry notebook, and a classmate can check every atom in three minutes. The reaction is <span class="chem">CO + 2H<sub>2</sub> &rarr; CH<sub>3</sub>OH</span>. A <button class="gloss" type="button" data-glossary="Syngas">syngas</button> feed supplies the reactants.</p>
+<h3>Rung 1: Reaction Foundations</h3>
+<p class="p23-time">Time: 3 to 5 min</p>
+<p class="p23-audience">Target audience: High-school and introductory chemistry students</p>
+<p class="p23-scope">Scope: Synthesis gas (CO, CO₂, H₂) stoichiometry, equilibrium limits, and why a single reactor pass cannot convert all feed into methanol (CH₃OH).</p>
+<p class="p23-layer1">Start as a peer: a balanced reaction already sits in a chemistry notebook, and a classmate can check every atom in 3 minutes. The reaction is <span class="chem">CO + 2H<sub>2</sub> &rarr; CH<sub>3</sub>OH</span>. A <button class="gloss" type="button" data-glossary="Syngas">syngas</button> feed supplies the reactants.</p>
 <details class="p23-layer2"><summary>Layer 2: engineering scope</summary>
 <p>Balanced reaction: one mole of carbon monoxide plus two moles of hydrogen yield one mole of methanol. Atom counts match on both sides: one carbon atom, one oxygen atom, four hydrogen atoms.</p></details>
 </article>
 <article class="p23-rung" data-p23-rung="rung-r403-balance" id="rung-r403-balance">
-<h3>Rung 2: A balance on reactor R-403</h3>
+<h3>Rung 2: Flowsheet and Recycle Balances</h3>
+<p class="p23-time">Time: 10 to 15 min</p>
+<p class="p23-audience">Target audience: First- and second-year engineering students</p>
+<p class="p23-scope">Scope: Reading the Process Flow Diagram (PFD), closing recycle loops, and balancing inert-gas purge against raw-material loss.</p>
 <p class="p23-layer1">Next, follow a peer into one unit: reactor <button class="gloss" type="button" data-glossary="R-403 methanol converter">R-403</button> turns part of the feed into methanol on each pass, and a balance counts every mole entering and leaving. Open R-403 in the simulator from the launcher cards below.</p>
 <details class="p23-layer2"><summary>Layer 2: engineering scope</summary>
 <p>R-403 balance: inlet molar flow minus outlet molar flow plus generation minus consumption equals zero at steady state. Reaction extent, symbol &xi; (kmol/h), links consumption and generation through stoichiometric coefficients.</p></details>
 </article>
 <article class="p23-rung" data-p23-rung="rung-recycle-unitops" id="rung-recycle-unitops">
-<h3>Rung 3: Recycle and unit operations</h3>
+<h3>Rung 3: Unit Operations and Separation Limits</h3>
+<p class="p23-time">Time: 25 to 45 min</p>
+<p class="p23-audience">Target audience: Junior chemical engineering students</p>
+<p class="p23-scope">Scope: Reactor thermal management, vapor-liquid equilibrium (VLE), and distillation trade-offs between stage count, reflux ratio, and reboiler duty.</p>
 <p class="p23-layer1">Then widen the view with a peer: unreacted gas loops back as <button class="gloss" type="button" data-glossary="Recycle">recycle</button>, a small <button class="gloss" type="button" data-glossary="Purge">purge</button> stream removes inert gases, and separators and columns handle each split in turn.</p>
 <details class="p23-layer2"><summary>Layer 2: engineering scope</summary>
 <p>Recycle balance: fresh feed plus recycle equals reactor inlet flow. Purge flow removes methane and nitrogen from the synthesis loop. Separator outlet splits into liquid product, recycle gas, and purge gas.</p></details>
 </article>
 <article class="p23-rung" data-p23-rung="rung-full-plant-eo" id="rung-full-plant-eo">
-<h3>Rung 4: The full plant, solved all at once</h3>
+<h3>Rung 4: Equation-Oriented Plant Optimization</h3>
+<p class="p23-time">Time: 1 to 3+ hr</p>
+<p class="p23-audience">Target audience: Senior chemical engineering students, faculty, and process engineers</p>
+<p class="p23-scope">Scope: Full Equation-Oriented (EO) pin-and-swap Degrees of Freedom (DOF) reconfiguration, adjoint sensitivity screening, continuation sweeps, and thermodynamic pinch bounds.</p>
 <p class="p23-layer1">Finally, join a peer at full-plant scale: <button class="gloss" type="button" data-glossary="Equation-oriented (EO) modeling">equation-oriented modeling</button> solves every unit together, and <button class="gloss" type="button" data-glossary="Pin-and-Swap">pin-and-swap</button> trades a pinned input for a target such as product purity.</p>
 <details class="p23-layer2"><summary>Layer 2: engineering scope</summary>
-<p>Full-plant specification: 776 variables minus 662 equations equals 114 degrees of freedom. Pinning of 114 inputs gives zero degrees of freedom. Pin-and-swap exchanges one pinned input for one calculated target while preserving zero degrees of freedom.</p></details>
+<h4>Equation-Oriented Distillation, Discrete Topology, and Plant Boundaries</h4>
+<p>Industrial methanol purification depends on balancing separation purity against energy consumption across strongly non-ideal vapor-liquid mixtures. An Equation-Oriented (EO) plant solver addresses the trade-off by assembling all material, equilibrium, summation, and enthalpy (MESH) equations into a single coupled nonlinear system. Unlike sequential modular flowsheeting, an EO formulation permits direct specification swaps between operating inputs and product targets while exposing exact numerical and thermodynamic boundaries.</p>
+<h4>Design Mode Versus Rating Mode in Pin-and-Swap Solving</h4>
+<p>A distillation column with fixed feed, pressure, and stage geometry possesses two continuous Degrees of Freedom (DOF) once condenser and reboiler specifications are closed. In Design Mode, product purities such as distillate methanol mole fraction x<sub>D</sub> (dimensionless) and bottoms methanol mole fraction x<sub>B</sub> (dimensionless) are pinned, and the solver computes the required molar reflux ratio R (dimensionless) and molar distillate rate D (kmol/h). In Rating Mode, operational levers such as R and D are pinned to predict the resulting separation.</p>
+<p>Swapping pins between these modes preserves the physical operating state but alters the numerical conditioning of the Jacobian matrix. On the methanol-water refining column T-402 at an identical anchor state (total equilibrium stages N = 20, feed stage N<sub>feed</sub> = 9, R = 1.3652, and unit-feed distillate fraction D = 0.5000), swapping the pinned pair from (x<sub>D</sub>, x<sub>B</sub>) to (x<sub>D</sub>, R) degrades the Jacobian condition number by more than 2,000x. The smallest singular value σ<sub>min</sub> drops from 5.04 × 10<sup>−4</sup> (reciprocal condition number rcond = 2.95 × 10<sup>−5</sup>) to σ<sub>min</sub> = 2.32 × 10<sup>−7</sup> (rcond = 1.36 × 10<sup>−8</sup>).</p>
+<p>A second numerical hazard emerges during (x<sub>D</sub>, R) specification swaps because internal rectifying liquid flow L<sub>r</sub> (kmol/h) scales directly with distillate flow:</p>
+<p>L<sub>r</sub> = R × D (Eq. 1)</p>
+<p>If a cold-started Newton step drives D → 0, Eq. (1) forces L<sub>r</sub> → 0 and severs mass coupling across the rectifying section. The solver can then converge to the degenerate trivial root D = 0.00000, x<sub>B</sub> = 0.5000 (σ<sub>min</sub> = 6.94 × 10<sup>−15</sup>, rcond = 8.45 × 10<sup>−17</sup>). To prevent unphysical convergence, candidate Newton steps violating D &lt; 10<sup>−3</sup> × F, bottoms flow B &lt; 10<sup>−3</sup> × F (where F is molar feed rate in kmol/h), or rcond &lt; 10<sup>−11</sup> are rejected and damped.</p>
+<h4>Why Discrete Stage Count Remains Outside Continuous Pin-and-Swap</h4>
+<p>Treating total stages N (dimensionless integer) or feed stage location N<sub>feed</sub> (dimensionless integer) as continuous EO variables fails for two structural reasons verified by numerical probing. First, relaxing discrete stages through continuous per-stage Murphree or bypass efficiencies Eᵢ in [0, 1] (dimensionless) makes inactive trays produce identical vapor-composition sensitivities. On a 3-stage Non-Random Two-Liquid (NRTL) probe, the overhead composition gradient ∂y<sub>top</sub>/∂E = [0.1175, 0.1175, 0.1175] collapses to a rank-1 singular Jacobian, destroying Dulmage-Mendelsohn structural decomposition uniqueness.</p>
+<p>Second, monotone single-front relaxations of the form N<sub>eff</sub> = k + f (with integer stage count k and fractional remainder f in [0, 1)) introduce non-differentiable piecewise-smooth kinks at every integer boundary. Those slope discontinuities corrupt Dual-Number Algorithmic Differentiation (Dual-AD) derivatives and eliminate local quadratic Newton convergence.</p>
+<p>Consequently, (N, N<sub>feed</sub>) remain discrete equipment topology parameters outside the continuous EO DOF set. When topology changes, the solver activates the corresponding matrix sub-slice and projects the converged composition and temperature profiles independently across the rectifying (0 to N<sub>feed</sub>) and stripping (N<sub>feed</sub> to N) sections. The section-wise warm start converges in 3 to 5 Newton iterations, cutting initial residuals by 15x on a 10(4) → 6(2) contraction (2.00 × 10<sup>−2</sup> versus 3.12 × 10<sup>−1</sup>) and by 42% on an asymmetric 12(5) → 15(10) expansion (4.40 × 10<sup>−1</sup> versus 7.55 × 10<sup>−1</sup>).</p>
+<h4>Real-VLE Versus Constant-Volatility Shortcut Errors</h4>
+<p>Atmospheric CH₃OH/H₂O distillation in T-402 (P = 1.01325 bar, x<sub>D</sub> = 0.995, x<sub>B</sub> = 0.001) exhibits strong liquid-phase non-ideality captured by NRTL and Wilson activity models. Relative volatility α₁₂(x) (dimensionless) shifts by 3.0x to 3.2x from top to bottom, rising from α<sub>D</sub> = 2.50 at the condenser to α<sub>B</sub> = 7.45 to 8.00 at the reboiler. Because constant-α Fenske and Underwood formulas ignore composition dependence, gating an EO solve behind shortcut bounds creates severe false-positive rejections (Table 1).</p>
+<p>Table 1: Real-VLE Versus Constant-Volatility Shortcut Predictions on T-402</p>
+<table class="p25-table"><thead><tr><th>Metric and Basis</th><th>Exact Real-VLE Value</th><th>Shortcut Approximation</th><th>Relative Error</th><th>Engineering Consequence</th></tr></thead>
+<tbody>
+<tr><td>Minimum stages N<sub>min</sub> (α<sub>D</sub> = 2.50)</td><td>8.80 to 8.88 (ceil N<sub>min</sub> = 9)</td><td>13.32 (Fenske)</td><td>+51.4%</td><td>Falsely blocks feasible N = 9, 10, 11 columns</td></tr>
+<tr><td>Minimum stages N<sub>min</sub> (α<sub>B</sub> = 7.45 to 8.00)</td><td>8.80 to 8.88 (ceil N<sub>min</sub> = 9)</td><td>5.87 (Fenske)</td><td>-33.3%</td><td>Underpredicts separation difficulty</td></tr>
+<tr><td>Minimum reflux R<sub>min</sub>(∞) at z<sub>F</sub> = 0.20 (α<sub>D</sub>)</td><td>1.086</td><td>3.307 (Underwood)</td><td>+204.4%</td><td>Grossly overstates energy demand</td></tr>
+<tr><td>Minimum reflux R<sub>min</sub>(∞) at z<sub>F</sub> = 0.80 (α<sub>geom</sub>)</td><td>0.633</td><td>0.326 (Underwood)</td><td>-48.5%</td><td>Masks true pinch proximity</td></tr>
+</tbody></table>
+<p>Even exact infinite-stage bounds cannot substitute for finite-stage feasibility. At feed composition z<sub>F</sub> = 0.50 (dimensionless) and saturated liquid thermal condition q = 1 (dimensionless), exact real-VLE stepping yields N<sub>min</sub> = 8.80 and R<sub>min</sub>(∞) = 0.711. Yet on a finite N = 14 column, specifying R = 1.00 (1.41x R<sub>min</sub>(∞)) still requires 18.99 equilibrium stages and lies inside the infeasible region below R<sub>min</sub>(14) ≈ 1.48. Minimum stage and reflux metrics therefore run in a non-blocking real-VLE advisory sidecar rather than acting as pre-solve gates.</p>
+<h4>Slack Restoration and Stabilizer Condenser Bounds</h4>
+<p>When an active purity specification pushes a finite column below R<sub>min</sub>(N), the primary damped Newton solver halts and invokes a companion slack-restoration pass. The secondary solve pins (R, D) while releasing the unattainable purity target, converging in 5 to 6 iterations to quantify the exact achievable purity ceiling and residual slack deficit without discarding the last valid operating state.</p>
+<p>On the 5-component full-enthalpy light-ends stabilizer T-401 (H₂, CO₂, CH₄, CH₃OH, H₂O; partial condenser at P = 2.5 bar, F = 100 kmol/h, non-condensable feed gas F<sub>gas</sub> = 4.50 kmol/h), two physical bounds supersede classical reflux pinches:</p>
+<p>Condenser utility floor (T₀ &lt; 305 K): Tightening overhead methanol vapor mole fraction to y<sub>CH₃OH,D</sub> = 0.01 at R = 2.0 remains mathematically solvable in the MESH equations, but depresses condenser temperature T₀ (K) from 318.98 K to 267.27 K (-6 °C). Cooling-water utility limits trip long before any thermodynamic reflux pinch occurs.</p>
+<p>Non-condensable gas floor (D → F<sub>gas</sub>): Driving overhead distillate rate D toward the dissolved light-gas inventory F<sub>gas</sub> = 4.50 kmol/h introduces acute numerical stiffness and stalls near D = 4.55 kmol/h (T₀ = 278.8 K). Because trace light-gas solubilities in the bottoms produce an intrinsic rcond ≈ 3.6 × 10<sup>−8</sup> even on healthy 5-iteration solves, the numerical singularity threshold is fixed at rcond = 10<sup>−11</sup> rather than 10<sup>−8</sup>.</p>
+<h4>Plant-Specific Digital Twin Boundaries</h4>
+<p>The simulator operates as a verified, steady-state, plant-specific EO digital twin of a 46-stream methanol synthesis flowsheet comprising 776 variables, 662 equations, and 114 base pinned specifications. Column T-402 is modeled with 60 rigorous tray-level NRTL MESH stages (feed stage 40, Murphree vapor efficiency 0.7931), whereas column T-401 uses an input-output balance closure in the baseline plant with a 5-component full-enthalpy MESH formulation reserved for tray-level upgrades.</p>
+<p>The environment is not a general-purpose flowsheet authoring suite, a dynamic startup-and-shutdown simulator, or an open property-regression workbench. Thermodynamic activity parameters and kinetic-equilibrium couplings remain locked, and reaction rates cannot decouple from K<sub>eq</sub>(T). Model validity terminates whenever operation crosses cooling-water condenser bounds (T₀ &lt; 305 K), approaches the non-condensable gas floor (D → F<sub>gas</sub>), violates finite-stage pinch limits (R &lt; R<sub>min</sub>(N)), or enters hydraulic and transient regimes such as tray flooding, weeping, or time-dependent catalyst deactivation. Framing these exact boundaries turns the simulator from a black-box calculator into an instrument for probing where steady-state chemical engineering models hold and where physical equipment constraints take over.</p>
+</details>
 </article>
 </div>
 </section>
