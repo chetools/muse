@@ -49,23 +49,70 @@
   B.push(beat("hs-teacher", "hst-5", "#pfd", null, { type: "fit" },
     "Close the demo by changing one pinned input with the Step controls paused. The whole diagram updates at once, which shows cause and effect across the full plant.", 2, null));
   // Route stubs for the remaining routes (full audit in a later item)
-  B.push(beat("cheme-yr2", "yr2-1", "#pfd", null, { type: "none" },
-    "Fixed inputs carry a blue value plus pin marker. Calculated outputs carry a dark value, no pin marker. Pinning a target releases exactly one admissible input. Degrees of freedom stay at zero.", 4, "interactive_causality"));
-  B.push(beat("cheme-yr2", "yr2-2", "#pfd", null, { type: "none" },
-    "A pinned purity target of 0.9995 on stream 43 raises reflux and reboiler duty on T-402 and lowers methanol loss in bottoms. Recycle propagates the change around the synthesis loop.", 4, "eo_pin_and_swap_clarity"));
-  B.push(beat("cheme-yr4", "yr4-1", "#pfd", null, { type: "none" },
-    "Candidate ranking uses adjoint elasticity magnitude, largest first, after structural admissibility screening. Elasticity E_k (dimensionless) is the span-normalized change in the pin target when candidate k moves across its practical operating span.", 4, "eo_pin_and_swap_clarity"));
-  B.push(beat("cheme-yr4", "yr4-2", "#pfd", null, { type: "none" },
-    "Pinning a calculated variable requires releasing one pinned input, keeping degrees of freedom at zero. The released input is selected from admissible candidates only, so the equation count and variable count stay balanced.", 3, null));
-  B.push(beat("cheme-prof", "prof-1", "#pfd", null, { type: "none" },
-    "T-401 is input-output level (specified reflux and boilup ratios; drum and reboiler splits share one composition), and T-402 is a 60-stage NRTL MESH column with feed stage 40 and Murphree vapor efficiency E_MV equals 0.7931.", 4, "rigor_and_assumptions"));
-  B.push(beat("cheme-prof", "prof-2", "#pfd", null, { type: "none" },
-    "The model holds 776 variables and 662 equations with 114 pinned inputs, so degrees of freedom equal zero. Adjoint elasticity ranks release candidates by magnitude. One ranked list from the base case gives the largest candidates first for classroom inspection.", 4, null));
-  B.push(beat("skeptical-cheme-prof", "skep-1", "#pfd", null, { type: "none" },
-    "T-401 is input-output level (specified reflux and boilup ratios; drum and reboiler splits share one composition), and T-402 is a 60-stage NRTL MESH column with feed stage 40 and Murphree vapor efficiency E_MV equals 0.7931.", 4, "rigor_and_assumptions"));
-  B.push(beat("skeptical-cheme-prof", "skep-2", "#pfd", null, { type: "none" },
-    "Extreme sweeps that cross a physical fold trigger a role alert rollback and restore the last converged state. The tour pauses on that alert and ends the beat with a rollback card instead of describing stale state.", 3, null));
 
+
+  // cheme-yr2 full track (P7, cap 75, at most 4 chunks)
+  B.push(beat("cheme-yr2", "yr2-1", "#pfd", null, { type: "fit" },
+    "Look at the flowsheet colors. Blue values are pinned inputs, values set and held fixed. Dark values are calculated outputs, results the solver finds from those pins. Change one blue value and watch dark values update across the plant. Color separates driving inputs from returned outputs.", 4, null));
+  B.push(beat("cheme-yr2", "yr2-2", "#pfd", null, { type: "synthesis" },
+    "Follow the recycle loop around the reactor and separator. Fresh feed enters, unreacted gas returns, and only a small purge leaves. The loop raises overall conversion while reactor conversion per pass stays modest. Trace the returning stream to see how material circulates instead of leaving after one pass.", 4, null));
+  B.push(beat("cheme-yr2", "yr2-3", "#pfd", null, { type: "refining" },
+    "Pinning sets the count of free choices. Each new pin removes one degree of freedom. Swap a pin from a calculated value to a different input and the count stays balanced. When degrees of freedom reach zero, the problem is fully specified and ready to solve.", 4, "eo_pin_and_swap_clarity"));
+  B.push(beat("cheme-yr2", "yr2-4", "#pfd", null, { type: "inspect-stream-43" },
+    "Inspect stream 43, the methanol product. The purity target is 0.9995, a very tight specification. Holding that purity in T-402 raises reflux and reboiler duty, because more separation work is needed. Watch the bottoms stream too, since pushing purity higher can increase methanol loss there.", 4, "interactive_causality"));
+  B.push(beat("cheme-yr2", "yr2-5", "#pfd", null, { type: "synthesis" },
+    "Check the mass balance before trusting any result. Add all inlet flows and compare with all outlet flows, including purge and product. The totals should close with no gap. If closure fails, a stream, pin, or specification is inconsistent and the solution needs review.", 4, null));
+  // cheme-yr4 full track (P7, cap 85, at most 4 chunks)
+  B.push(beat("cheme-yr4", "yr4-1", "#pfd", null, { type: "fit" },
+    "Pin one specification and swap the paired variable the pin replaces. Pinning fixes a value the solver must hold exactly, while swapping removes the old degree of freedom so the equation count stays balanced. Try pinning product purity, swap a flow, then resolve and watch which variables move.", 3, "eo_pin_and_swap_clarity"));
+  B.push(beat("cheme-yr4", "yr4-2", "#pfd", null, { type: "synthesis" },
+    "Adjoint elasticity E_k (dimensionless) is the span-normalized change in the pin target when candidate k moves across a practical operating span. Ranking uses magnitude, largest first, after structural admissibility screening. Large values mark levers that move the target most, so screening starts with the largest candidates.", 3, null));
+  B.push(beat("cheme-yr4", "yr4-3", "#pfd", null, { type: "inspect-stream-43" },
+    "Structural admissibility screening tests whether a proposed swap keeps the flowsheet solvable, bounded, and physically consistent before optimisation. Reject swaps that create singular sets, violate bounds, or break a balance. Keep admissible swaps, order swaps by sensitivity ranking, and test the highest ranked swap first on the live flowsheet.", 3, null));
+  B.push(beat("cheme-yr4", "yr4-4", "#pfd", null, { type: "refining" },
+    "Separation and energy trade off directly in T-402. Raising reflux sharpens the split and lifts purity, but reboiler duty rises with the extra vapour traffic. Lowering reflux saves duty while purity falls. Move reflux in small steps, record duty at each step, and locate the point where purity gain per added duty fades.", 4, null));
+  B.push(beat("cheme-yr4", "yr4-5", "#pfd", null, { type: "fit" },
+    "Close on the product purity target of 0.9995 mole fraction. Adjust one ranked lever at a time, resolve, and read the purity of the product stream after each change. Note cause and effect directly: which lever moved purity, by how much, and at what duty cost, until the target is met without overshoot.", 3, "interactive_causality"));
+  // cheme-prof full track (P7, cap 100, at most 4 chunks)
+  B.push(beat("cheme-prof", "prof-1", "#pfd", null, { type: "fit" },
+    "T-401 input-output level, T-402 60-stage NRTL MESH, feed stage 40, Murphree vapor efficiency E_MV = 0.7931. Fidelity contrast frames model selection under limited data and limited computation. Input-output representation preserves overall balance closure. Rigorous representation resolves composition and temperature profiles stage by stage.", 3, "rigor_and_assumptions"));
+  B.push(beat("cheme-prof", "prof-2", "#pfd", null, { type: "synthesis" },
+    "System scale: 776 variables, 662 equations, 114 pins, DOF = 0. Square system structure permits direct steady-state solution without free specification search. Pin selection fixes feed conditions, pressures, splits, and key equipment duties. Residual norm and balance closure provide verification criteria.", 3, null));
+  B.push(beat("cheme-prof", "prof-3", "#pfd", null, { type: "inspect-stream-43" },
+    "Adjoint elasticity ranking orders parameters by influence on methanol purity and recovery. Gradient evaluation through adjoint method costs one additional solve after primal convergence. Ranked sensitivities guide specification review and experimental priority. Stream 43 inspection links sensitivity magnitude to separation load.", 3, null));
+  B.push(beat("cheme-prof", "prof-4", "#pfd", null, { type: "refining" },
+    "Steady-state scope supports classroom assignment use focused on balance reasoning, specification counting, and solution interpretation. Assignment prompts require stated assumptions, unit checks, and limiting-case checks before numerical acceptance. Steady-state framing excludes transient startup, shutdown, and control response from evaluation.", 3, null));
+  B.push(beat("cheme-prof", "prof-5", "#pfd", null, { type: "fit" },
+    "Model boundaries: no dynamics, no equipment sizing, no economics. Boundary statement prevents extrapolation beyond validated steady-state balance and separation calculations. Rigor requires declared property method, convergence tolerance, and assumption list with submission package. Results remain instructional estimates within stated scope.", 4, null));
+  // skeptical-cheme-prof full track (P7, cap 100, at most 4 chunks)
+  B.push(beat("skeptical-cheme-prof", "skep-1", "#pfd", null, { type: "synthesis" },
+    "A physical fold marks a boundary where a solution branch turns back. Crossing a fold without detection produces a jump to a distant state or a failed solve. Detection requires monitoring residuals and step size during continuation. A shrinking step with rising residual signals approach to a fold.", 4, null));
+  B.push(beat("skeptical-cheme-prof", "skep-2", "#pfd", null, { type: "fit" },
+    "Rollback must surface through role='alert' messaging, visible without searching logs. Rollback restores the last converged state as the displayed state. Silent stale state is prohibited, and stale values from a failed step must clear or carry an explicit stale flag. Absence of NaN values is required in every displayed field after recovery.", 4, null));
+  B.push(beat("skeptical-cheme-prof", "skep-3", "#pfd", null, { type: "inspect-stream-43" },
+    "Calibration bounds define the validated range for each fitted parameter and operating variable. Values outside calibration bounds carry reduced confidence and require explicit marking. Extrapolation beyond bounds does not invalidate a calculation, but mass balance closure and residual checks gain importance. Fidelity boundaries from calibration limit claims about accuracy near extreme composition or pressure.", 4, "rigor_and_assumptions"));
+  B.push(beat("skeptical-cheme-prof", "skep-4", "#pfd", null, { type: "refining" },
+    "Extreme sweeps test solver behaviour at purity, pressure, and recovery limits. Each sweep step requires residual below 1e-9 before acceptance as converged. A step failing the residual criterion triggers step reduction, then rollback after repeated failure. Recorded sweep results include residual, step size, and convergence flag for every point, without gaps.", 4, null));
+  B.push(beat("skeptical-cheme-prof", "skep-5", "#pfd", null, { type: "synthesis" },
+    "Mass balance closure provides an independent check separate from solver residuals. Inlet molar flow minus outlet molar flow, divided by inlet molar flow, must remain below a tight tolerance at convergence. Closure failure with low residual indicates a specification error, a missing stream, or inconsistent units. Closure must hold across the full flowsheet and across each unit operation.", 4, null));
+
+  var STRESS_PROBES = [
+  {
+    "description": "Pin stream 43 purity at 0.9995 while lowering E_MV to 0.55 and observe solver response near the purity limit.",
+    "expected_behavior": "Solver converges with residual below 1e-9 or rolls back to the last converged state with role='alert' notice, without NaN values or silent stale state.",
+    "id": "ultra_pure_low_emv"
+  },
+  {
+    "description": "Raise flash drum pressure drop from 150 kPa to 400 kPa across a stepwise sweep while holding feed specification fixed.",
+    "expected_behavior": "Each accepted step maintains mass balance closure and residual below 1e-9; steps beyond a physical fold trigger rollback and explicit flagging rather than a jump.",
+    "id": "flash_dp_upper_bound"
+  },
+  {
+    "description": "Increase T-402 distillate recovery from 0.9985 to 0.9995 in small increments while monitoring convergence and product composition.",
+    "expected_behavior": "Recovery approaches the upper bound with closure maintained; failure to converge restores the last converged state and marks displayed values as current, never stale.",
+    "id": "t402_recovery_upper_bound"
+  }
+];
   var state = { playing: false, route: "grade-12", beat_id: null, beat_index: -1,
     actual_dwell_sec: 0, required_dwell_sec: 0 };
   var speed = 1.0, timer = null, beatStarted = 0, elapsedBeforePause = 0;
@@ -252,5 +299,5 @@
     syncPills();
   });
   window.__EO_TOUR__ = { start: start, pause: pause, resume: resume, step: step,
-    jump: jump, setSpeed: setSpeed, currentBeat: currentBeat, beats: beats, state: state };
+    jump: jump, setSpeed: setSpeed, currentBeat: currentBeat, beats: beats, stressProbes: STRESS_PROBES, state: state };
 })();
