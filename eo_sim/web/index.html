@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="css/studio.css">
 <link rel="stylesheet" href="css/tutorial.css">
 <link rel="stylesheet" href="css/p17_shell.css">
+<link rel="stylesheet" href="css/p23_ladder.css">
 </head>
 <body>
 <header class="topbar">
@@ -287,6 +288,37 @@
 <h1>Once You Know the Balanced Reaction, Why Do We Need Chemical Engineering?</h1>
 <p>In chemistry class, making methanol looks like one neat line: CO + 2 H2 -&gt; CH3OH. Producing 65,000 kg/h of liquid methanol safely, continuously, and without wasting energy is where chemical engineering begins.</p>
 <p><strong><a class="p17-open-sim" href="#simulator">Open Simulator</a>:</strong> Returning University of Cincinnati students and faculty can jump straight to the interactive plant in one click.</p>
+
+<section id="p23-ladder" class="p23-ladder" aria-label="Curiosity ladder">
+<h2 id="p23-ladder-title">From Chemistry to Chemical Engineering</h2>
+<p id="p23-progress" role="status">Rungs visited: 0 of 4.</p>
+<div class="p23-rungs">
+<article class="p23-rung" data-p23-rung="rung-chemistry" id="rung-chemistry">
+<h3>Rung 1: High school chemistry, in 3 minutes</h3>
+<p class="p23-layer1">Start as a peer: a balanced reaction already sits in a chemistry notebook, and a classmate can check every atom in three minutes. The reaction is <span class="chem">CO + 2H<sub>2</sub> &rarr; CH<sub>3</sub>OH</span>. A <button class="gloss" type="button" data-glossary="Syngas">syngas</button> feed supplies the reactants.</p>
+<details class="p23-layer2"><summary>Layer 2: engineering scope</summary>
+<p>Balanced reaction: one mole of carbon monoxide plus two moles of hydrogen yield one mole of methanol. Atom counts match on both sides: one carbon atom, one oxygen atom, four hydrogen atoms.</p></details>
+</article>
+<article class="p23-rung" data-p23-rung="rung-r403-balance" id="rung-r403-balance">
+<h3>Rung 2: A balance on reactor R-403</h3>
+<p class="p23-layer1">Next, follow a peer into one unit: reactor <button class="gloss" type="button" data-glossary="R-403 methanol converter">R-403</button> turns part of the feed into methanol on each pass, and a balance counts every mole entering and leaving. Open R-403 in the simulator from the launcher cards below.</p>
+<details class="p23-layer2"><summary>Layer 2: engineering scope</summary>
+<p>R-403 balance: inlet molar flow minus outlet molar flow plus generation minus consumption equals zero at steady state. Reaction extent, symbol &xi; (kmol/h), links consumption and generation through stoichiometric coefficients.</p></details>
+</article>
+<article class="p23-rung" data-p23-rung="rung-recycle-unitops" id="rung-recycle-unitops">
+<h3>Rung 3: Recycle and unit operations</h3>
+<p class="p23-layer1">Then widen the view with a peer: unreacted gas loops back as <button class="gloss" type="button" data-glossary="Recycle">recycle</button>, a small <button class="gloss" type="button" data-glossary="Purge">purge</button> stream removes inert gases, and separators and columns handle each split in turn.</p>
+<details class="p23-layer2"><summary>Layer 2: engineering scope</summary>
+<p>Recycle balance: fresh feed plus recycle equals reactor inlet flow. Purge flow removes methane and nitrogen from the synthesis loop. Separator outlet splits into liquid product, recycle gas, and purge gas.</p></details>
+</article>
+<article class="p23-rung" data-p23-rung="rung-full-plant-eo" id="rung-full-plant-eo">
+<h3>Rung 4: The full plant, solved all at once</h3>
+<p class="p23-layer1">Finally, join a peer at full-plant scale: <button class="gloss" type="button" data-glossary="Equation-oriented (EO) modeling">equation-oriented modeling</button> solves every unit together, and <button class="gloss" type="button" data-glossary="Pin-and-Swap">pin-and-swap</button> trades a pinned input for a target such as product purity.</p>
+<details class="p23-layer2"><summary>Layer 2: engineering scope</summary>
+<p>Full-plant specification: 776 variables minus 662 equations equals 114 degrees of freedom. Pinning of 114 inputs gives zero degrees of freedom. Pin-and-swap exchanges one pinned input for one calculated target while preserving zero degrees of freedom.</p></details>
+</article>
+</div>
+</section>
 <h2>Whiteboard Chemistry vs. Real Factory</h2>
 <table>
 <tr><th>Aspect</th><th>Whiteboard Chemistry</th><th>Real Plant (65,000 kg/h)</th></tr>
@@ -340,6 +372,7 @@
 <div id="theory-content"></div>
 </section>
 <script src="eo_explainer.js"></script>
+<script src="p23_ladder.js"></script>
 <script src="p17_shell.js"></script>
 <script src="glossary_popovers.js"></script>
 <script type="module" src="js/app.js"></script>
