@@ -1,0 +1,14 @@
+# P26 gate shim: the overnight gate runs `cargo test` from the repo
+# root. This root workspace simply re-exports the eo_sim workspace
+# members so that command runs the EO test suite; eo_sim/Cargo.toml
+# remains the workspace used for WASM builds.
+[workspace]
+resolver = "2"
+members = ["eo_sim/crates/physics", "eo_sim/crates/eo_core"]
+
+# The plant Newton solves are arithmetic-heavy; unoptimised debug
+# builds run the suite an order of magnitude slower and exceed the
+# gate's 300 s budget. Optimise the dev profile for the root shim
+# only (eo_sim WASM/release builds are unaffected).
+[profile.dev]
+opt-level = 2

@@ -373,7 +373,12 @@ let drawerTab = "table";      // "table" | "units" | "plotter"
 let focusActive = false;      // PFD focus dimming after explicit selection
 let activeViewPill = null;
 let plot = { xId: null, yId: null, y2Id: "", xmin: null, xmax: null, n: 21,
-             result: null, error: "", busy: false, sig: "", yFilter: "" };
+             result: null, bounds: null, error: "", busy: false, sig: "", yFilter: "" };
+/* P26 soft feasibility bounds, keyed by variable id: the result of
+   the kernel probe_bounds command (probed feasible interval, the
+   BoundaryReason at each end, and the center-out tried points).
+   Soft only: shading and guidance, never an input lock. */
+const softBounds = {};
 let view = { ...SECTION_RECTS.fit };  // SVG viewBox, survives re-renders
 
 const $ = id => document.getElementById(id);
@@ -1496,6 +1501,35 @@ function renderUnitTable() {
   html += "</tbody></table>";
   $("unit-table").innerHTML = html;
 }
+/* ---------- P26 feasibility bounds (probe_bounds) ---------- */
+async function probeSoftBounds(varId) {
+  if (softBounds[varId]) return softBounds[varId];
+  let resp;
+  try {
+    resp = await solverCall({ cmd: "probe_bounds", var_id: varId,
+      max_solves: 6, time_cap_ms: 250 });
+  } catch (e) { resp = { ok: false, error: String(e && e.message || e) }; }
+  if (resp && resp.ok) softBounds[varId] = resp;
+  return resp;
+}
+/* Snap-to-feasible fallback: nearest of the probed feasible limits
+   and the current center. Used only after a manual entry outside the
+   soft bounds was attempted as entered and its solve failed. */
+function snapToFeasible(probe, value) {
+  const candidates = [probe.center, probe.lo, probe.hi]
+    .filter(x => Number.isFinite(x));
+  let best = probe.center;
+  for (const c of candidates) {
+    if (Math.abs(value - c) < Math.abs(value - best)) best = c;
+  }
+  return best;
+}
+function outsideSoftBounds(probe, value) {
+  if (!probe || !probe.ok) return false;
+  return (Number.isFinite(probe.lo) && value < probe.lo) ||
+         (Number.isFinite(probe.hi) && value > probe.hi);
+}
+
 /* ---------- plotter (run_sweep) ---------- */
 function isFractionVar(v) {
   return v.id.includes(".z.") || v.id.startsWith("s.") || v.id === "phi" ||
@@ -1623,6 +1657,29 @@ function renderPlotChart() {
   }
   svg += '<rect x="' + mL + '" y="' + mT + '" width="' + (W - mL - mR) + '" height="' +
     (H - mT - mB) + '" fill="none" stroke="#b9c4d4"/>';
+  // P26 soft bounds: shade the regions outside the probed feasible
+  // interval and mark each boundary with its BoundaryReason. The
+  // shading is guidance only; the sweep inputs are never clamped.
+  const pb = plot.bounds;
+  if (pb && pb.ok) {
+    const band = (from, to) => {
+      const a = Math.max(mL, X(Math.min(from, to))), b = Math.min(W - mR, X(Math.max(from, to)));
+      if (b > a) svg += '<rect x="' + a + '" y="' + mT + '" width="' + (b - a) +
+        '" height="' + (H - mT - mB) + '" fill="#b3261e" fill-opacity="0.07"/>';
+    };
+    if (Number.isFinite(pb.lo)) band(xLo, pb.lo);
+    if (Number.isFinite(pb.hi)) band(pb.hi, xHi);
+    for (const [edge, reason] of [[pb.lo, pb.lo_reason], [pb.hi, pb.hi_reason]]) {
+      if (!Number.isFinite(edge) || edge < xLo || edge > xHi) continue;
+      const px = X(edge);
+      svg += '<line x1="' + px + '" y1="' + mT + '" x2="' + px + '" y2="' + (H - mB) +
+        '" stroke="#b3261e" stroke-width="2" stroke-dasharray="6 3"/>' +
+        '<path d="M' + px + " " + (mT + 2) + " l6 9 l-6 9 l-6 -9 z" +
+        '" fill="#b3261e"><title>Soft feasibility limit at X = ' + fmtAxis(edge) +
+        " (boundary: " + esc(reason || "unknown") +
+        '). Manual entry beyond it is still attempted.</title></path>';
+    }
+  }
   const xLabel = (xv ? varDisplayLabel(xv) : humanizeId(res.x_var_id)) + " (" +
     unitDisplay(xv ? xv.unit : "") + ")";
   svg += '<text x="' + ((mL + W - mR) / 2) + '" y="' + (H - 12) +
@@ -1689,7 +1746,11 @@ function renderPlotChart() {
     res.points.length + " points converged" +
     (infeasible ? "; " + infeasible + " infeasible point" + (infeasible > 1 ? "s" : "") +
       " marked × on the X axis, curve not connected across." : ".") +
-    " Plant state unchanged.";
+    (pb && pb.ok ? " Soft feasibility limits from probe_bounds: " +
+      fmtAxis(pb.lo) + " (" + (pb.lo_reason || "?") + ") to " + fmtAxis(pb.hi) +
+      " (" + (pb.hi_reason || "?") + "); the curve is partial where it" +
+      " stops at a shaded limit." : "") +
+    " Plant state unchanged (probing and sweeping use scratch state).";
   const hover = host.querySelector("#plot-hover");
   const cross = host.querySelector("#plot-crosshair");
   const onMove = event => {
@@ -1763,6 +1824,12 @@ async function runSweep() {
     plot.result = null;
   } else {
     plot.result = resp;
+    // P26: probe the feasible interval of the swept variable on
+    // scratch state and shade the soft limits on the chart. A failed
+    // probe leaves the sweep result untouched.
+    plot.bounds = null;
+    const probe = await probeSoftBounds(plot.xId);
+    if (probe && probe.ok && plot.result === resp) plot.bounds = probe;
   }
   renderPlotter();
 }
@@ -2151,9 +2218,25 @@ async function onEditPinned(varId, raw, inputEl) {
   }
   if (check.value === v.value) return;
   clearMessage();
-  await mutate({ cmd: "set_pinned_value", var_id: varId, value: check.value },
+  // P26: a value outside the probed soft bounds is still attempted
+  // exactly as entered (bounds never hard-lock manual input). Only
+  // when that solve fails do we fall back to the nearest probed
+  // feasible value, and say so.
+  const probe = softBounds[varId];
+  const ok = await mutate({ cmd: "set_pinned_value", var_id: varId, value: check.value },
     varDisplayLabel(v) + " set to " + check.value + " " + unitDisplay(v.unit) +
     "; flowsheet re-solved.");
+  if (!ok && outsideSoftBounds(probe, check.value)) {
+    const snapped = snapToFeasible(probe, check.value);
+    if (Number.isFinite(snapped) && snapped !== check.value && snapped !== v.value) {
+      showMessage("The entered value lies outside the probed feasible " +
+        "range and did not converge; snapped to the nearest probed " +
+        "feasible value " + snapped + " " + unitDisplay(v.unit) + ".", "error");
+      await mutate({ cmd: "set_pinned_value", var_id: varId, value: snapped },
+        varDisplayLabel(v) + " set to " + snapped + " " + unitDisplay(v.unit) +
+        " (snap-to-feasible fallback); flowsheet re-solved.");
+    }
+  }
 }
 async function onRequestPin(varId) {
   const v = varById(varId);

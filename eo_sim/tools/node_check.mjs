@@ -5,8 +5,9 @@
 // Usage: node node_check.mjs <path-to-eo_core.wasm>
 import { readFileSync, statSync } from "node:fs";
 
-const wasmPath = process.argv[2];
-if (!wasmPath) { console.error("usage: node node_check.mjs <eo_core.wasm>"); process.exit(2); }
+// P26: with no argument, check the shipped web kernel (the gate
+// invokes this script from the repo root without a path).
+const wasmPath = process.argv[2] || new URL("../web/eo_core.wasm", import.meta.url).pathname;
 const bytes = readFileSync(wasmPath);
 const wasmBytes = statSync(wasmPath).size;
 const { instance } = await WebAssembly.instantiate(bytes, {});
