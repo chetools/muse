@@ -374,7 +374,12 @@ let drawerTab = "table";      // "table" | "units" | "plotter"
 let focusActive = false;      // PFD focus dimming after explicit selection
 let activeViewPill = null;
 let plot = { xId: null, yId: null, y2Id: "", xmin: null, xmax: null, n: 21, tight: false,
-             result: null, error: "", busy: false, sig: "", yFilter: "" };
+             result: null, bounds: null, error: "", busy: false, sig: "", yFilter: "" };
+/* P26 soft feasibility bounds, keyed by variable id: the result of
+   the kernel probe_bounds command (probed feasible interval, the
+   BoundaryReason at each end, and the center-out tried points).
+   Soft only: shading and guidance, never an input lock. */
+const softBounds = {};
 let view = { ...SECTION_RECTS.fit };  // SVG viewBox, survives re-renders
 
 const $ = id => document.getElementById(id);
@@ -1497,6 +1502,35 @@ function renderUnitTable() {
   html += "</tbody></table>";
   $("unit-table").innerHTML = html;
 }
+/* ---------- P26 feasibility bounds (probe_bounds) ---------- */
+async function probeSoftBounds(varId) {
+  if (softBounds[varId]) return softBounds[varId];
+  let resp;
+  try {
+    resp = await solverCall({ cmd: "probe_bounds", var_id: varId,
+      max_solves: 6, time_cap_ms: 250 });
+  } catch (e) { resp = { ok: false, error: String(e && e.message || e) }; }
+  if (resp && resp.ok) softBounds[varId] = resp;
+  return resp;
+}
+/* Snap-to-feasible fallback: nearest of the probed feasible limits
+   and the current center. Used only after a manual entry outside the
+   soft bounds was attempted as entered and its solve failed. */
+function snapToFeasible(probe, value) {
+  const candidates = [probe.center, probe.lo, probe.hi]
+    .filter(x => Number.isFinite(x));
+  let best = probe.center;
+  for (const c of candidates) {
+    if (Math.abs(value - c) < Math.abs(value - best)) best = c;
+  }
+  return best;
+}
+function outsideSoftBounds(probe, value) {
+  if (!probe || !probe.ok) return false;
+  return (Number.isFinite(probe.lo) && value < probe.lo) ||
+         (Number.isFinite(probe.hi) && value > probe.hi);
+}
+
 /* ---------- plotter (run_sweep) ---------- */
 function isFractionVar(v) {
   return v.id.includes(".z.") || v.id.startsWith("s.") || v.id === "phi" ||
@@ -1625,6 +1659,29 @@ function renderPlotChart() {
   }
   svg += '<rect x="' + mL + '" y="' + mT + '" width="' + (W - mL - mR) + '" height="' +
     (H - mT - mB) + '" fill="none" stroke="#b9c4d4"/>';
+  // P26 soft bounds: shade the regions outside the probed feasible
+  // interval and mark each boundary with its BoundaryReason. The
+  // shading is guidance only; the sweep inputs are never clamped.
+  const pb = plot.bounds;
+  if (pb && pb.ok) {
+    const band = (from, to) => {
+      const a = Math.max(mL, X(Math.min(from, to))), b = Math.min(W - mR, X(Math.max(from, to)));
+      if (b > a) svg += '<rect x="' + a + '" y="' + mT + '" width="' + (b - a) +
+        '" height="' + (H - mT - mB) + '" fill="#b3261e" fill-opacity="0.07"/>';
+    };
+    if (Number.isFinite(pb.lo)) band(xLo, pb.lo);
+    if (Number.isFinite(pb.hi)) band(pb.hi, xHi);
+    for (const [edge, reason] of [[pb.lo, pb.lo_reason], [pb.hi, pb.hi_reason]]) {
+      if (!Number.isFinite(edge) || edge < xLo || edge > xHi) continue;
+      const px = X(edge);
+      svg += '<line x1="' + px + '" y1="' + mT + '" x2="' + px + '" y2="' + (H - mB) +
+        '" stroke="#b3261e" stroke-width="2" stroke-dasharray="6 3"/>' +
+        '<path d="M' + px + " " + (mT + 2) + " l6 9 l-6 9 l-6 -9 z" +
+        '" fill="#b3261e"><title>Soft feasibility limit at X = ' + fmtAxis(edge) +
+        " (boundary: " + esc(reason || "unknown") +
+        '). Manual entry beyond it is still attempted.</title></path>';
+    }
+  }
   const xLabel = (xv ? varDisplayLabel(xv) : humanizeId(res.x_var_id)) + " (" +
     unitDisplay(xv ? xv.unit : "") + ")";
   svg += '<text x="' + ((mL + W - mR) / 2) + '" y="' + (H - 12) +
@@ -1693,7 +1750,11 @@ function renderPlotChart() {
     res.points.length + " points converged" +
     (infeasible ? "; " + infeasible + " infeasible point" + (infeasible > 1 ? "s" : "") +
       " marked × on the X axis, curve not connected across." : ".") +
-    " Plant state unchanged.";
+    (pb && pb.ok ? " Soft feasibility limits from the soft-bound probe: " +
+      fmtAxis(pb.lo) + " (" + (pb.lo_reason || "?") + ") to " + fmtAxis(pb.hi) +
+      " (" + (pb.hi_reason || "?") + "); the curve is partial where it" +
+      " stops at a shaded limit." : "") +
+    " Plant state unchanged (probing and sweeping use scratch state).";
   const hover = host.querySelector("#plot-hover");
   const cross = host.querySelector("#plot-crosshair");
   const onMove = event => {
@@ -1767,6 +1828,12 @@ async function runSweep() {
     plot.result = null;
   } else {
     plot.result = resp;
+    // P26: probe the feasible interval of the swept variable on
+    // scratch state and shade the soft limits on the chart. A failed
+    // probe leaves the sweep result untouched.
+    plot.bounds = null;
+    const probe = await probeSoftBounds(plot.xId);
+    if (probe && probe.ok && plot.result === resp) plot.bounds = probe;
   }
   renderPlotter();
 }
@@ -2155,9 +2222,25 @@ async function onEditPinned(varId, raw, inputEl) {
   }
   if (check.value === v.value) return;
   clearMessage();
-  await mutate({ cmd: "set_pinned_value", var_id: varId, value: check.value },
+  // P26: a value outside the probed soft bounds is still attempted
+  // exactly as entered (bounds never hard-lock manual input). Only
+  // when that solve fails do we fall back to the nearest probed
+  // feasible value, and say so.
+  const probe = softBounds[varId];
+  const ok = await mutate({ cmd: "set_pinned_value", var_id: varId, value: check.value },
     varDisplayLabel(v) + " set to " + check.value + " " + unitDisplay(v.unit) +
     "; flowsheet re-solved.");
+  if (!ok && outsideSoftBounds(probe, check.value)) {
+    const snapped = snapToFeasible(probe, check.value);
+    if (Number.isFinite(snapped) && snapped !== check.value && snapped !== v.value) {
+      showMessage("The entered value lies outside the probed feasible " +
+        "range and did not converge; snapped to the nearest probed " +
+        "feasible value " + snapped + " " + unitDisplay(v.unit) + ".", "error");
+      await mutate({ cmd: "set_pinned_value", var_id: varId, value: snapped },
+        varDisplayLabel(v) + " set to " + snapped + " " + unitDisplay(v.unit) +
+        " (snap-to-feasible fallback); flowsheet re-solved.");
+    }
+  }
 }
 async function onRequestPin(varId) {
   const v = varById(varId);
@@ -2726,4 +2809,164 @@ initPanZoom();
   mountActiveScenario();
   setActivePill(null);
   document.body.dataset.eoReady = "1";
+})();
+
+/* ---------- P21: 3-Zone Column Card (adjustable stages) ---------- */
+const colCard = {
+  n: 60, nFeed: 40, busy: false, started: false,
+  sidecar: null, sweep: [], solve: null, error: "",
+};
+function colClampBounds() {
+  let n = Math.round(Number($("col-n").value) || 60);
+  n = Math.min(60, Math.max(4, n));
+  let f = Math.round(Number($("col-feed").value) || 40);
+  f = Math.min(n - 1, Math.max(2, f));
+  colCard.n = n; colCard.nFeed = f;
+  $("col-n").value = n; $("col-feed").value = f;
+  $("col-feed").max = n - 1;
+  return { n, f };
+}
+function colOutwardNs(n0) {
+  const out = [n0];
+  for (let d = 1; out.length < 25 && (n0 + d <= 60 || n0 - d >= 8); d++) {
+    if (n0 + d <= 60 && out.length < 25) out.push(n0 + d);
+    if (n0 - d >= 8 && out.length < 25) out.push(n0 - d);
+  }
+  return out;
+}
+async function colRefresh() {
+  if (colCard.busy) return;
+  colCard.busy = true; colCard.error = "";
+  const { n } = colClampBounds();
+  try {
+    const sc = await solverCall({ cmd: "column_sidecar", n });
+    if (!sc.ok) throw new Error(sc.error || "sidecar failed");
+    colCard.sidecar = sc;
+    const pts = [];
+    for (const k of colOutwardNs(n)) {
+      const r = await solverCall({ cmd: "column_sidecar", n: k });
+      if (r.ok) pts.push({ n: k, rMinN: r.r_min_n, rMinInf: r.r_min_inf, nMin: r.n_min });
+    }
+    pts.sort((a, b) => a.n - b.n);
+    colCard.sweep = pts;
+    $("col-status").textContent =
+      "Minimum stage count = " + fmtAxis(sc.n_min) + " stages; minimum reflux ratio at infinite stages = " + fmtAxis(sc.r_min_inf) +
+      "; minimum reflux ratio at " + n + " stages = " + fmtAxis(sc.r_min_n) + " (dimensionless reflux ratios).";
+  } catch (e) {
+    colCard.error = String(e && e.message || e);
+  }
+  colCard.busy = false;
+  colRender();
+}
+async function colSolve() {
+  if (colCard.busy) return;
+  const { n, f } = colClampBounds();
+  colCard.busy = true; colCard.error = "";
+  $("col-status").textContent = "Solving " + n + "-stage column, feed on stage " + f + "…";
+  try {
+    const r = await solverCall({ cmd: "column_solve", n, n_feed: f });
+    if (!r.ok) throw new Error(r.error || "column solve failed");
+    colCard.solve = r;
+    $("col-status").textContent =
+      "Column solve: converged = " + r.converged + ", iterations = " + r.iterations +
+      ", max residual = " + fmtAxis(r.max_residual) + ", solve time = " + fmtAxis(r.solve_ms) + " ms.";
+    $("col-readout").textContent =
+      "distillate mole fraction = " + fmtAxis(r.x_distillate) + " mol/mol; bottoms mole fraction = " + fmtAxis(r.x_bottoms) +
+      " mol/mol; bottoms B = " + fmtAxis(r.bottoms_flow) + " kmol/h; effective reflux = " +
+      fmtAxis(r.reflux_effective) + "; slack = " + fmtAxis(r.slack) +
+      " (restoration iterations " + r.slack_iterations + "); rcond = " + fmtAxis(r.rcond) + ".";
+  } catch (e) {
+    colCard.error = String(e && e.message || e);
+  }
+  colCard.busy = false;
+  colRender();
+}
+async function colOptimizeFeed() {
+  if (colCard.busy) return;
+  const { n } = colClampBounds();
+  colCard.busy = true; colCard.error = "";
+  $("col-status").textContent = "Optimizing feed stage over candidate stages…";
+  try {
+    const cand = [];
+    const step = Math.max(1, Math.floor((n - 2) / 12));
+    for (let f = 2; f <= n - 1; f += step) cand.push(f);
+    if (cand[cand.length - 1] !== n - 1) cand.push(n - 1);
+    let best = null;
+    for (const f of cand) {
+      const r = await solverCall({ cmd: "column_solve", n, n_feed: f });
+      if (r.ok && r.converged && (!best || r.x_distillate > best.x)) best = { f, x: r.x_distillate };
+    }
+    if (!best) throw new Error("no candidate feed stage converged");
+    colCard.nFeed = best.f; $("col-feed").value = best.f;
+    $("col-status").textContent =
+      "Optimize feed stage: best feed stage " + best.f + " of " + n +
+      " (distillate mole fraction = " + fmtAxis(best.x) + " mol/mol, " + cand.length + " candidates).";
+  } catch (e) {
+    colCard.error = String(e && e.message || e);
+  }
+  colCard.busy = false;
+  colRender();
+}
+function colRender() {
+  const host = $("col-chart");
+  if (!host) return;
+  $("col-error").textContent = colCard.error || "";
+  $("col-dof").textContent = "Discrete DOF: 2/2 set (N, feed stage), plant EO DOF unchanged";
+  const pts = colCard.sweep;
+  if (!pts.length) { host.innerHTML = '<p class="plot-note">Loading shortcut sweep…</p>'; return; }
+  const rAnchor = pts[0].rMinInf;
+  const rDataMax = Math.max(...pts.map(p => p.rMinN)) * 1.15;
+  const yMax = Math.min(rDataMax, 5 * rAnchor);
+  const yMin = 0;
+  const W = 640, H = 300, L = 56, R = 12, T = 14, B = 34;
+  const xs = k => L + (k - 8) / (60 - 8) * (W - L - R);
+  const ys = v => T + (yMax - Math.min(v, yMax)) / (yMax - yMin) * (H - T - B);
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Minimum reflux against stage count">';
+  svg += '<defs><pattern id="col-hatch" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">' +
+    '<rect width="7" height="7" fill="transparent"/><line x1="0" y1="0" x2="0" y2="7" stroke="#b00" stroke-width="1.4"/></pattern></defs>';
+  const area = pts.map((p, i) => (i ? "L" : "M") + xs(p.n).toFixed(1) + "," + ys(p.rMinN).toFixed(1)).join(" ") +
+    " L" + xs(pts[pts.length - 1].n).toFixed(1) + "," + ys(yMin).toFixed(1) +
+    " L" + xs(pts[0].n).toFixed(1) + "," + ys(yMin).toFixed(1) + " Z";
+  svg += '<path d="' + area + '" fill="url(#col-hatch)" opacity="0.35"/>';
+  svg += '<path d="' + pts.map((p, i) => (i ? "L" : "M") + xs(p.n).toFixed(1) + "," + ys(p.rMinN).toFixed(1)).join(" ") +
+    '" fill="none" stroke="#06c" stroke-width="2"/>';
+  svg += '<line x1="' + L + '" y1="' + ys(rAnchor) + '" x2="' + (W - R) + '" y2="' + ys(rAnchor) +
+    '" stroke="#888" stroke-width="1" stroke-dasharray="2 3"/>';
+  svg += '<text x="' + (W - R - 150) + '" y="' + (ys(rAnchor) - 4) + '" font-size="11">Min. reflux at infinite stages</text>';
+  const cur = pts.find(p => p.n === colCard.n) || colCard.sidecar;
+  const curR = cur ? cur.rMinN : null;
+  if (curR !== null && curR !== undefined) {
+    svg += '<line x1="' + L + '" y1="' + ys(curR) + '" x2="' + (W - R) + '" y2="' + ys(curR) +
+      '" stroke="#06c" stroke-width="1" stroke-dasharray="2 3"/>';
+    svg += '<text x="' + (L + 4) + '" y="' + (ys(curR) - 4) + '" font-size="11">Min. reflux at selected stage count</text>';
+    const rv = varById("reflux_ratio");
+    const rCur = rv ? rv.value : null;
+    if (rCur !== null && rCur < curR) {
+      svg += '<line x1="' + xs(colCard.n) + '" y1="' + ys(rCur) + '" x2="' + xs(colCard.n) + '" y2="' + ys(curR) +
+        '" stroke="#b00" stroke-width="2" stroke-dasharray="5 3"/>';
+      svg += '<text x="' + (xs(colCard.n) + 4) + '" y="' + ys((rCur + curR) / 2) + '" font-size="11">slack branch</text>';
+    }
+    svg += '<circle cx="' + xs(colCard.n) + '" cy="' + ys(curR) + '" r="4" fill="#06c"/>';
+  }
+  svg += '<text x="' + L + '" y="' + (H - 8) + '" font-size="11">Stages 8 to 60; reflux ratio (dimensionless), clipped at 5 times the infinite-stage minimum</text>';
+  svg += "</svg>";
+  host.innerHTML = svg;
+}
+(function colInit() {
+  const q = new URLSearchParams(location.search);
+  const qn = Math.round(Number(q.get("colN")) || 60);
+  colCard.n = Math.min(60, Math.max(4, qn));
+  const qf = Math.round(Number(q.get("colFeed")) || 40);
+  colCard.nFeed = Math.min(colCard.n - 1, Math.max(2, qf));
+  const boot = () => {
+    if (!$("col-n")) return;
+    $("col-n").value = colCard.n; $("col-feed").value = colCard.nFeed;
+    $("col-n").addEventListener("change", () => { colClampBounds(); colRefresh(); });
+    $("col-feed").addEventListener("change", () => { colClampBounds(); });
+    $("col-solve").addEventListener("click", colSolve);
+    $("col-optimize").addEventListener("click", colOptimizeFeed);
+    colRefresh();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();

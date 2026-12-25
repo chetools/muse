@@ -389,18 +389,13 @@ pub fn blt_blocks(adj: &[Vec<usize>], matching: &Matching) -> Vec<Vec<usize>> {
         }
         if get_i32(&t.low, v) == get_i32(&t.index, v) {
             let mut component: Vec<usize> = Vec::new();
-            loop {
-                match t.stack.pop() {
-                    Some(w) => {
-                        if let Some(slot) = t.on_stack.get_mut(w) {
-                            *slot = false;
-                        }
-                        component.push(w);
-                        if w == v {
-                            break;
-                        }
-                    }
-                    None => break,
+            while let Some(w) = t.stack.pop() {
+                if let Some(slot) = t.on_stack.get_mut(w) {
+                    *slot = false;
+                }
+                component.push(w);
+                if w == v {
+                    break;
                 }
             }
             component.sort_unstable();

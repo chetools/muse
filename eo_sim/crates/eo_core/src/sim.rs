@@ -15,6 +15,10 @@
 //! recursively, and a truly infeasible target preserves the last
 //! converged state with a structured failure.
 
+use crate::bounds::{
+    cache_key, classify_failure, BoundaryReason, BoundsProbe, Continuation, ProbeBudget,
+    ProbePoint,
+};
 use crate::json::{self, Value};
 use crate::plant::{self, EqKind};
 use crate::registry::{
@@ -79,6 +83,8 @@ pub struct Sim {
     solve_ms: f64,
     error: Option<String>,
     blt_block_sizes: Vec<usize>,
+    /// P26 probe cache: (cache_key, probe) pairs, newest last.
+    probe_cache: Vec<(u64, BoundsProbe)>,
 }
 
 fn now_ms() -> f64 {
@@ -158,6 +164,7 @@ impl Sim {
             solve_ms: 0.0,
             error,
             blt_block_sizes: Vec::new(),
+            probe_cache: Vec::new(),
         };
         sim.reset_to_base();
         sim
@@ -220,6 +227,7 @@ impl Sim {
             solve_ms: 0.0,
             error,
             blt_block_sizes: Vec::new(),
+            probe_cache: Vec::new(),
         };
         sim.reset_to_base();
         sim
@@ -880,6 +888,9 @@ impl Sim {
             "request_pin" => self.cmd_request_pin(&parsed),
             "commit_swap" => self.cmd_commit_swap(&parsed),
             "run_sweep" => self.cmd_run_sweep(&parsed),
+            "column_solve" => self.cmd_column_solve(&parsed),
+            "column_sidecar" => self.cmd_column_sidecar(&parsed),
+            "probe_bounds" => self.cmd_probe_bounds(&parsed),
             "restore_pins" => self.cmd_restore_pins(&parsed),
             other => Self::error_json(&format!("unknown cmd '{other}'")),
         }
@@ -1095,9 +1106,9 @@ impl Sim {
     /// Plain-English reason when the candidate's effect passes through
     /// a quantity sitting on an active clamp at the operating point.
     fn clamp_reason(&self, candidate: usize) -> Option<String> {
-        let cand_id = match self.vars.get(candidate) {
-            Some(var) => var.id.as_str(),
-            None => return None,
+        let cand_id = {
+            let var = self.vars.get(candidate)?;
+            var.id.as_str()
         };
         // Flash temperature: methanol and water split fractions sit on
         // their lower clamps at the base flash state, so temperature
@@ -1188,6 +1199,239 @@ impl Sim {
     }
 
 
+
+    /// P26: probe the feasible interval around the current value of
+    /// the pinned variable `var_idx` on scratch state (the active
+    /// state is never mutated). Center-out expanding steps, at most
+    /// `budget.max_solves_per_dir` solves per direction, stopping at
+    /// the first failure, a box bound, the time cap, or cancellation.
+    /// Results are cached on (variable, pin set, anchor, budget).
+    pub fn probe_bounds(
+        &mut self,
+        var_idx: usize,
+        budget: ProbeBudget,
+        resume: Option<Continuation>,
+    ) -> Option<BoundsProbe> {
+        let budget = budget.clamped();
+        let var = self.vars.get(var_idx)?.clone();
+        let center = var.value;
+        let pinned = self.pinned_flags();
+        let key = cache_key(var_idx, &pinned, center, budget);
+        if resume.is_none() && !budget.cancelled {
+            for (k, probe) in &self.probe_cache {
+                if *k == key {
+                    let mut hit = probe.clone();
+                    hit.cached = true;
+                    return Some(hit);
+                }
+            }
+        }
+        // Box bounds: solver bounds intersected with hard min/max.
+        let mut box_lo = f64::NEG_INFINITY;
+        let mut box_hi = f64::INFINITY;
+        if let Some((lo, hi)) = var_bounds(&var.id) {
+            box_lo = box_lo.max(lo);
+            box_hi = box_hi.min(hi);
+        }
+        if let Some(mn) = var.min_value { box_lo = box_lo.max(mn); }
+        if let Some(mx) = var.max_value { box_hi = box_hi.min(mx); }
+        let step0 = if var.span > 0.0 {
+            var.span / 16.0
+        } else if var.scale > 0.0 {
+            (var.scale * 0.01).max(1e-9)
+        } else {
+            1e-6
+        };
+        let start_ms = now_ms();
+        let current_values = self.values();
+        let mut probe = BoundsProbe {
+            var_idx, center, lo: None, lo_reason: None, hi: None, hi_reason: None,
+            solves: 0, truncated: false, cached: false, points: Vec::new(),
+            continuation: None,
+        };
+        if budget.cancelled {
+            probe.truncated = true;
+            probe.lo_reason = Some(BoundaryReason::Budget);
+            probe.hi_reason = Some(BoundaryReason::Budget);
+            return Some(probe);
+        }
+        let directions: Vec<(i32, usize, f64)> = match &resume {
+            Some(c) if c.var_idx == var_idx => {
+                vec![(c.direction, c.next_step, c.last_feasible)]
+            }
+            _ => vec![(-1, 0, center), (1, 0, center)],
+        };
+        for (direction, first_step, start_feasible) in directions {
+            let mut last_feasible = start_feasible;
+            let mut warm = current_values.clone();
+            let mut stopped = false;
+            let mut step = first_step;
+            while step < budget.max_solves_per_dir {
+                if probe.solves > 0 && now_ms() - start_ms > budget.time_cap_ms {
+                    // Time budget spent: leave this direction open
+                    // with a continuation token.
+                    probe.truncated = true;
+                    probe.continuation = Some(Continuation {
+                        var_idx, direction, next_step: step, last_feasible,
+                    });
+                    if direction < 0 {
+                        probe.lo = Some(last_feasible);
+                        probe.lo_reason = Some(BoundaryReason::Budget);
+                    } else {
+                        probe.hi = Some(last_feasible);
+                        probe.hi_reason = Some(BoundaryReason::Budget);
+                    }
+                    stopped = true;
+                    break;
+                }
+                let cand = center + direction as f64 * step0 * 1.6f64.powi(step as i32);
+                if direction < 0 && cand <= box_lo {
+                    probe.lo = Some(box_lo);
+                    probe.lo_reason = Some(BoundaryReason::Box);
+                    probe.points.push(ProbePoint { x: box_lo, converged: false, reason: Some(BoundaryReason::Box) });
+                    stopped = true;
+                    break;
+                }
+                if direction > 0 && cand >= box_hi {
+                    probe.hi = Some(box_hi);
+                    probe.hi_reason = Some(BoundaryReason::Box);
+                    probe.points.push(ProbePoint { x: box_hi, converged: false, reason: Some(BoundaryReason::Box) });
+                    stopped = true;
+                    break;
+                }
+                let mut trial_values = warm.clone();
+                if let Some(slot) = trial_values.get_mut(var_idx) { *slot = cand; }
+                let report = self.solve_trial(&pinned, &trial_values, &warm, budget.iteration_cap, 1);
+                probe.solves += 1;
+                if report.converged {
+                    probe.points.push(ProbePoint { x: cand, converged: true, reason: None });
+                    last_feasible = cand;
+                    warm = report.values.clone();
+                } else {
+                    let reason = classify_failure(&var.id, cand, report.reason.as_deref());
+                    probe.points.push(ProbePoint { x: cand, converged: false, reason: Some(reason) });
+                    if direction < 0 {
+                        probe.lo = Some(last_feasible);
+                        probe.lo_reason = Some(reason);
+                    } else {
+                        probe.hi = Some(last_feasible);
+                        probe.hi_reason = Some(reason);
+                    }
+                    stopped = true;
+                    break;
+                }
+                step += 1;
+            }
+            if !stopped {
+                // Solve budget spent with every step converged: the
+                // direction stays open (reason Budget) and may be
+                // resumed through the continuation token.
+                probe.truncated = true;
+                if probe.continuation.is_none() {
+                    probe.continuation = Some(Continuation {
+                        var_idx, direction, next_step: step, last_feasible,
+                    });
+                }
+                if direction < 0 && probe.lo.is_none() {
+                    probe.lo = Some(last_feasible);
+                    probe.lo_reason = Some(BoundaryReason::Budget);
+                }
+                if direction > 0 && probe.hi.is_none() {
+                    probe.hi = Some(last_feasible);
+                    probe.hi_reason = Some(BoundaryReason::Budget);
+                }
+            }
+        }
+        if resume.is_none() {
+            self.probe_cache.push((key, probe.clone()));
+            if self.probe_cache.len() > 32 {
+                self.probe_cache.remove(0);
+            }
+        }
+        Some(probe)
+    }
+
+    /// P26 dispatch: `probe_bounds` with `var_id`, optional
+    /// `max_solves` (1..=16), `time_cap_ms`, `cancelled`, and an
+    /// optional `continuation` object from an earlier probe.
+    fn cmd_probe_bounds(&mut self, request: &Value) -> String {
+        let idx = match self.lookup(request, "var_id") {
+            Ok(idx) => idx,
+            Err(reason) => return Self::error_json(&reason),
+        };
+        let is_pinned = match self.vars.get(idx) {
+            Some(var) => var.pinned,
+            None => false,
+        };
+        if !is_pinned {
+            return Self::error_json("probe_bounds needs a pinned variable");
+        }
+        let mut budget = ProbeBudget::default();
+        if let Some(v) = request.get("max_solves").and_then(Value::as_f64) {
+            budget.max_solves_per_dir = v as usize;
+        }
+        if let Some(v) = request.get("time_cap_ms").and_then(Value::as_f64) {
+            if v.is_finite() { budget.time_cap_ms = v; }
+        }
+        if let Some(Value::Bool(b)) = request.get("cancelled") {
+            budget.cancelled = *b;
+        }
+        let resume = match request.get("continuation") {
+            Some(c) => {
+                let direction = match c.get("direction").and_then(Value::as_f64) { Some(v) => v as i32, None => 1 };
+                let next_step = match c.get("next_step").and_then(Value::as_f64) { Some(v) => v as usize, None => 0 };
+                let last_feasible = c.get("last_feasible").and_then(Value::as_f64).unwrap_or(0.0);
+                Some(Continuation { var_idx: idx, direction, next_step, last_feasible })
+            }
+            None => None,
+        };
+        let probe = match self.probe_bounds(idx, budget, resume) {
+            Some(probe) => probe,
+            None => return Self::error_json("unknown variable"),
+        };
+        let var_id = match self.vars.get(idx) {
+            Some(var) => var.id.clone(),
+            None => "?".to_string(),
+        };
+        let opt_num = |v: Option<f64>| match v {
+            Some(x) => json::num(x),
+            None => "null".to_string(),
+        };
+        let opt_reason = |r: Option<BoundaryReason>| match r {
+            Some(x) => json::quoted(x.as_str()),
+            None => "null".to_string(),
+        };
+        let mut points = String::from("[");
+        for (i, point) in probe.points.iter().enumerate() {
+            if i > 0 { points.push(','); }
+            points.push_str(&format!(
+                "{{\"x\":{},\"converged\":{},\"reason\":{}}}",
+                json::num(point.x),
+                if point.converged { "true" } else { "false" },
+                opt_reason(point.reason),
+            ));
+        }
+        points.push(']');
+        let continuation = match &probe.continuation {
+            Some(c) => format!(
+                "{{\"direction\":{},\"next_step\":{},\"last_feasible\":{}}}",
+                c.direction, c.next_step, json::num(c.last_feasible)
+            ),
+            None => "null".to_string(),
+        };
+        format!(
+            "{{\"ok\":true,\"cmd\":\"probe_bounds\",\"var_id\":{},\"center\":{},\"lo\":{},\"lo_reason\":{},\"hi\":{},\"hi_reason\":{},\"solves\":{},\"truncated\":{},\"cached\":{},\"points\":{},\"continuation\":{}}}",
+            json::quoted(&var_id),
+            json::num(probe.center),
+            opt_num(probe.lo), opt_reason(probe.lo_reason),
+            opt_num(probe.hi), opt_reason(probe.hi_reason),
+            probe.solves,
+            if probe.truncated { "true" } else { "false" },
+            if probe.cached { "true" } else { "false" },
+            points, continuation,
+        )
+    }
+
     /// Phase 3 sweep engine (`run_sweep` in DESIGN.md): solve the
     /// active pin set at `n_points` values of the pinned `x_var_id`
     /// across `[x_min, x_max]`, walking outward from the current
@@ -1197,6 +1441,122 @@ impl Sim {
     /// points are marked `converged: false` with `null` outputs; the
     /// walk continues from the last converged point. The active
     /// state, pins, and values are never mutated.
+    /// Current value of a registry variable by id (dispatch
+    /// defaults for the P20/P21 column commands).
+    fn col_var_value(&self, id: &str) -> Option<f64> {
+        self.vars.iter().find(|v| v.id == id).map(|v| v.value)
+    }
+
+    /// P21 column defaults from the live plant state: T-402 feed
+    /// from topping bottoms s35 plus wash water, distillate from
+    /// s39, reflux from the pinned T-402 reflux ratio.
+    fn col_defaults(&self) -> (f64, f64, f64, f64, f64, f64) {
+        let f35 = self.col_var_value("s35.F").unwrap_or(2700.0);
+        let z35 = self.col_var_value("s35.z.CH3OH").unwrap_or(0.32);
+        let wash = self.col_var_value("w_wash").unwrap_or(0.0);
+        let feed_total = f35 + wash;
+        let feed_meoh = f35 * z35;
+        let d_flow = self.col_var_value("s39.F").unwrap_or(845.0);
+        let reflux = self.col_var_value("reflux_ratio").unwrap_or(1.55);
+        let x_d = self.col_var_value("s43.z.CH3OH").unwrap_or(0.9985);
+        let x_b = self.col_var_value("s42.z.CH3OH").unwrap_or(0.048);
+        (feed_total, feed_meoh, d_flow, reflux, x_d, x_b)
+    }
+
+    fn col_cfg(&self, request: &Value) -> Result<crate::column::ColumnConfig, String> {
+        let (feed_total, feed_meoh, d_flow, reflux, _, _) = self.col_defaults();
+        let num = |field: &str, default: f64| -> f64 {
+            match request.get(field).and_then(Value::as_f64) {
+                Some(v) if v.is_finite() => v,
+                _ => default,
+            }
+        };
+        Ok(crate::column::ColumnConfig {
+            n: num("n", 60.0) as usize,
+            n_feed: num("n_feed", 40.0) as usize,
+            feed_total: num("feed_total", feed_total),
+            feed_meoh: num("feed_meoh", feed_meoh),
+            d_flow: num("d_flow", d_flow),
+            reflux: num("reflux", reflux),
+        })
+    }
+
+    /// P20 adjustable-stage column solve. The discrete pair
+    /// (N, N_feed) is read from the request only; no registry
+    /// variable is pinned, released, or mutated, so the plant DOF
+    /// is unchanged by this command.
+    fn cmd_column_solve(&mut self, request: &Value) -> String {
+        let cfg = match self.col_cfg(request) {
+            Ok(cfg) => cfg,
+            Err(reason) => return Self::error_json(&reason),
+        };
+        let mut arena = crate::column::ColumnArena::new();
+        let t0 = now_ms();
+        let report = crate::column::solve_column(&mut arena, &cfg, None);
+        let ms = now_ms() - t0;
+        let mut profile = String::from("[");
+        for (i, v) in report.values.iter().enumerate() {
+            if i > 0 {
+                profile.push(',');
+            }
+            profile.push_str(&json::num(*v));
+        }
+        profile.push(']');
+        let (sc_nmin, sc_rinf, sc_rn) = match report.sidecar {
+            Some(sc) => (json::num(sc.n_min), json::num(sc.r_min_inf), json::num(sc.r_min_n)),
+            None => ("null".to_string(), "null".to_string(), "null".to_string()),
+        };
+        format!(
+            "{{\"ok\":true,\"converged\":{},\"iterations\":{},\"max_residual\":{},\"reason\":{},\"n\":{},\"n_feed\":{},\"reflux_effective\":{},\"slack\":{},\"slack_iterations\":{},\"rcond\":{},\"x_distillate\":{},\"x_bottoms\":{},\"bottoms_flow\":{},\"n_min\":{},\"r_min_inf\":{},\"r_min_n\":{},\"solve_ms\":{},\"profile\":{}}}",
+            report.converged,
+            report.iterations,
+            json::num(report.max_residual),
+            match &report.reason { Some(r) => json::quoted(r), None => "null".to_string() },
+            cfg.n,
+            cfg.n_feed,
+            json::num(report.reflux_effective),
+            json::num(report.slack),
+            report.slack_iterations,
+            json::num(report.rcond),
+            json::num(report.x_distillate),
+            json::num(report.x_bottoms),
+            json::num(report.bottoms_flow),
+            sc_nmin,
+            sc_rinf,
+            sc_rn,
+            json::num(ms),
+            profile
+        )
+    }
+
+    /// P20 non-blocking shortcut sidecar: Fenske N_min, Underwood
+    /// R_min(inf), Gilliland R_min(N) at the requested (N, feed and
+    /// product compositions). Pure; never touches the plant state.
+    fn cmd_column_sidecar(&mut self, request: &Value) -> String {
+        let (feed_total, feed_meoh, _, _, x_d_def, x_b_def) = self.col_defaults();
+        let num = |field: &str, default: f64| -> f64 {
+            match request.get(field).and_then(Value::as_f64) {
+                Some(v) if v.is_finite() => v,
+                _ => default,
+            }
+        };
+        let n = num("n", 60.0) as usize;
+        let z_f = num("z_feed", feed_meoh / feed_total.max(1e-12));
+        let x_d = num("x_distillate", x_d_def);
+        let x_b = num("x_bottoms", x_b_def);
+        match crate::column::sidecar(n, z_f, x_d, x_b) {
+            Ok(sc) => format!(
+                "{{\"ok\":true,\"n\":{},\"n_min\":{},\"r_min_inf\":{},\"r_min_n\":{},\"alpha\":{}}}",
+                n,
+                json::num(sc.n_min),
+                json::num(sc.r_min_inf),
+                json::num(sc.r_min_n),
+                json::num(sc.alpha)
+            ),
+            Err(reason) => Self::error_json(&reason),
+        }
+    }
+
     fn cmd_run_sweep(&mut self, request: &Value) -> String {
         let x_idx = match self.lookup(request, "x_var_id") {
             Ok(idx) => idx,
@@ -1219,7 +1579,7 @@ impl Sim {
             Some(v) if v.is_finite() => v,
             _ => return Self::error_json("missing finite numeric field 'x_max'"),
         };
-        if !(x_max > x_min) {
+        if !matches!(x_max.partial_cmp(&x_min), Some(std::cmp::Ordering::Greater)) {
             return Self::error_json("x_max must exceed x_min");
         }
         if let Some(reason) = self.bounds_error(x_idx, x_min) {
