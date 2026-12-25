@@ -193,6 +193,28 @@
   </div>
 </section>
 
+<section id="column-card" class="drawer" aria-label="T-402 adjustable-stage column card">
+  <div class="drawer-head">
+    <span><strong>T-402 Column Card</strong>: adjustable stages (P20/P21). The stage
+      count <em>N</em> (dimensionless count) and feed stage number <em>N</em><sub>feed</sub>
+      (dimensionless count) are discrete choices outside the equation-oriented
+      degrees of freedom: they are never pinned and never counted in the plant DOF.</span>
+  </div>
+  <div class="plotter-controls">
+    <label>Stages N (4–60)
+      <input id="col-n" type="number" min="4" max="60" step="1" value="60"></label>
+    <label>Feed stage number (2 to N minus 1)
+      <input id="col-feed" type="number" min="2" max="59" step="1" value="40"></label>
+    <button id="col-optimize" class="btn" type="button">Optimize feed stage</button>
+    <button id="col-solve" class="btn" type="button">Solve column</button>
+    <span id="col-dof" class="plot-note">Discrete DOF: 2/2 set (N, feed stage), plant EO DOF unchanged</span>
+  </div>
+  <div id="col-status" class="plot-note" aria-live="polite"></div>
+  <div id="col-error" class="plot-error" role="alert"></div>
+  <div id="col-chart" class="plot-chart"></div>
+  <div id="col-readout" class="plot-readout"></div>
+</section>
+
 <footer>
   Species order: H<sub>2</sub>, CO, CO<sub>2</sub>, CH<sub>4</sub>, N<sub>2</sub>, O<sub>2</sub>,
   H<sub>2</sub>O, CH<sub>3</sub>OH. Stream numbers follow the plant stream numbering
