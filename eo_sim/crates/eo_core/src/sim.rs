@@ -880,6 +880,8 @@ impl Sim {
             "request_pin" => self.cmd_request_pin(&parsed),
             "commit_swap" => self.cmd_commit_swap(&parsed),
             "run_sweep" => self.cmd_run_sweep(&parsed),
+            "column_solve" => self.cmd_column_solve(&parsed),
+            "column_sidecar" => self.cmd_column_sidecar(&parsed),
             "restore_pins" => self.cmd_restore_pins(&parsed),
             other => Self::error_json(&format!("unknown cmd '{other}'")),
         }
@@ -1197,6 +1199,122 @@ impl Sim {
     /// points are marked `converged: false` with `null` outputs; the
     /// walk continues from the last converged point. The active
     /// state, pins, and values are never mutated.
+    /// Current value of a registry variable by id (dispatch
+    /// defaults for the P20/P21 column commands).
+    fn col_var_value(&self, id: &str) -> Option<f64> {
+        self.vars.iter().find(|v| v.id == id).map(|v| v.value)
+    }
+
+    /// P21 column defaults from the live plant state: T-402 feed
+    /// from topping bottoms s35 plus wash water, distillate from
+    /// s39, reflux from the pinned T-402 reflux ratio.
+    fn col_defaults(&self) -> (f64, f64, f64, f64, f64, f64) {
+        let f35 = self.col_var_value("s35.F").unwrap_or(2700.0);
+        let z35 = self.col_var_value("s35.z.CH3OH").unwrap_or(0.32);
+        let wash = self.col_var_value("w_wash").unwrap_or(0.0);
+        let feed_total = f35 + wash;
+        let feed_meoh = f35 * z35;
+        let d_flow = self.col_var_value("s39.F").unwrap_or(845.0);
+        let reflux = self.col_var_value("reflux_ratio").unwrap_or(1.55);
+        let x_d = self.col_var_value("s43.z.CH3OH").unwrap_or(0.9985);
+        let x_b = self.col_var_value("s42.z.CH3OH").unwrap_or(0.048);
+        (feed_total, feed_meoh, d_flow, reflux, x_d, x_b)
+    }
+
+    fn col_cfg(&self, request: &Value) -> Result<crate::column::ColumnConfig, String> {
+        let (feed_total, feed_meoh, d_flow, reflux, _, _) = self.col_defaults();
+        let num = |field: &str, default: f64| -> f64 {
+            match request.get(field).and_then(Value::as_f64) {
+                Some(v) if v.is_finite() => v,
+                _ => default,
+            }
+        };
+        Ok(crate::column::ColumnConfig {
+            n: num("n", 60.0) as usize,
+            n_feed: num("n_feed", 40.0) as usize,
+            feed_total: num("feed_total", feed_total),
+            feed_meoh: num("feed_meoh", feed_meoh),
+            d_flow: num("d_flow", d_flow),
+            reflux: num("reflux", reflux),
+        })
+    }
+
+    /// P20 adjustable-stage column solve. The discrete pair
+    /// (N, N_feed) is read from the request only; no registry
+    /// variable is pinned, released, or mutated, so the plant DOF
+    /// is unchanged by this command.
+    fn cmd_column_solve(&mut self, request: &Value) -> String {
+        let cfg = match self.col_cfg(request) {
+            Ok(cfg) => cfg,
+            Err(reason) => return Self::error_json(&reason),
+        };
+        let mut arena = crate::column::ColumnArena::new();
+        let t0 = now_ms();
+        let report = crate::column::solve_column(&mut arena, &cfg, None);
+        let ms = now_ms() - t0;
+        let mut profile = String::from("[");
+        for (i, v) in report.values.iter().enumerate() {
+            if i > 0 {
+                profile.push(',');
+            }
+            profile.push_str(&json::num(*v));
+        }
+        profile.push(']');
+        let (sc_nmin, sc_rinf, sc_rn) = match report.sidecar {
+            Some(sc) => (json::num(sc.n_min), json::num(sc.r_min_inf), json::num(sc.r_min_n)),
+            None => ("null".to_string(), "null".to_string(), "null".to_string()),
+        };
+        format!(
+            "{{\"ok\":true,\"converged\":{},\"iterations\":{},\"max_residual\":{},\"reason\":{},\"n\":{},\"n_feed\":{},\"reflux_effective\":{},\"slack\":{},\"slack_iterations\":{},\"rcond\":{},\"x_distillate\":{},\"x_bottoms\":{},\"bottoms_flow\":{},\"n_min\":{},\"r_min_inf\":{},\"r_min_n\":{},\"solve_ms\":{},\"profile\":{}}}",
+            report.converged,
+            report.iterations,
+            json::num(report.max_residual),
+            match &report.reason { Some(r) => json::quoted(r), None => "null".to_string() },
+            cfg.n,
+            cfg.n_feed,
+            json::num(report.reflux_effective),
+            json::num(report.slack),
+            report.slack_iterations,
+            json::num(report.rcond),
+            json::num(report.x_distillate),
+            json::num(report.x_bottoms),
+            json::num(report.bottoms_flow),
+            sc_nmin,
+            sc_rinf,
+            sc_rn,
+            json::num(ms),
+            profile
+        )
+    }
+
+    /// P20 non-blocking shortcut sidecar: Fenske N_min, Underwood
+    /// R_min(inf), Gilliland R_min(N) at the requested (N, feed and
+    /// product compositions). Pure; never touches the plant state.
+    fn cmd_column_sidecar(&mut self, request: &Value) -> String {
+        let (feed_total, feed_meoh, _, _, x_d_def, x_b_def) = self.col_defaults();
+        let num = |field: &str, default: f64| -> f64 {
+            match request.get(field).and_then(Value::as_f64) {
+                Some(v) if v.is_finite() => v,
+                _ => default,
+            }
+        };
+        let n = num("n", 60.0) as usize;
+        let z_f = num("z_feed", feed_meoh / feed_total.max(1e-12));
+        let x_d = num("x_distillate", x_d_def);
+        let x_b = num("x_bottoms", x_b_def);
+        match crate::column::sidecar(n, z_f, x_d, x_b) {
+            Ok(sc) => format!(
+                "{{\"ok\":true,\"n\":{},\"n_min\":{},\"r_min_inf\":{},\"r_min_n\":{},\"alpha\":{}}}",
+                n,
+                json::num(sc.n_min),
+                json::num(sc.r_min_inf),
+                json::num(sc.r_min_n),
+                json::num(sc.alpha)
+            ),
+            Err(reason) => Self::error_json(&reason),
+        }
+    }
+
     fn cmd_run_sweep(&mut self, request: &Value) -> String {
         let x_idx = match self.lookup(request, "x_var_id") {
             Ok(idx) => idx,

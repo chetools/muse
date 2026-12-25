@@ -2727,3 +2727,163 @@ initPanZoom();
   setActivePill(null);
   document.body.dataset.eoReady = "1";
 })();
+
+/* ---------- P21: 3-Zone Column Card (adjustable stages) ---------- */
+const colCard = {
+  n: 60, nFeed: 40, busy: false, started: false,
+  sidecar: null, sweep: [], solve: null, error: "",
+};
+function colClampBounds() {
+  let n = Math.round(Number($("col-n").value) || 60);
+  n = Math.min(60, Math.max(4, n));
+  let f = Math.round(Number($("col-feed").value) || 40);
+  f = Math.min(n - 1, Math.max(2, f));
+  colCard.n = n; colCard.nFeed = f;
+  $("col-n").value = n; $("col-feed").value = f;
+  $("col-feed").max = n - 1;
+  return { n, f };
+}
+function colOutwardNs(n0) {
+  const out = [n0];
+  for (let d = 1; out.length < 25 && (n0 + d <= 60 || n0 - d >= 8); d++) {
+    if (n0 + d <= 60 && out.length < 25) out.push(n0 + d);
+    if (n0 - d >= 8 && out.length < 25) out.push(n0 - d);
+  }
+  return out;
+}
+async function colRefresh() {
+  if (colCard.busy) return;
+  colCard.busy = true; colCard.error = "";
+  const { n } = colClampBounds();
+  try {
+    const sc = await solverCall({ cmd: "column_sidecar", n });
+    if (!sc.ok) throw new Error(sc.error || "sidecar failed");
+    colCard.sidecar = sc;
+    const pts = [];
+    for (const k of colOutwardNs(n)) {
+      const r = await solverCall({ cmd: "column_sidecar", n: k });
+      if (r.ok) pts.push({ n: k, rMinN: r.r_min_n, rMinInf: r.r_min_inf, nMin: r.n_min });
+    }
+    pts.sort((a, b) => a.n - b.n);
+    colCard.sweep = pts;
+    $("col-status").textContent =
+      "N_min = " + fmtAxis(sc.n_min) + " stages; R_min(inf) = " + fmtAxis(sc.r_min_inf) +
+      "; R_min(N=" + n + ") = " + fmtAxis(sc.r_min_n) + " (dimensionless reflux ratios).";
+  } catch (e) {
+    colCard.error = String(e && e.message || e);
+  }
+  colCard.busy = false;
+  colRender();
+}
+async function colSolve() {
+  if (colCard.busy) return;
+  const { n, f } = colClampBounds();
+  colCard.busy = true; colCard.error = "";
+  $("col-status").textContent = "Solving " + n + "-stage column, feed on stage " + f + "…";
+  try {
+    const r = await solverCall({ cmd: "column_solve", n, n_feed: f });
+    if (!r.ok) throw new Error(r.error || "column solve failed");
+    colCard.solve = r;
+    $("col-status").textContent =
+      "Column solve: converged = " + r.converged + ", iterations = " + r.iterations +
+      ", max residual = " + fmtAxis(r.max_residual) + ", solve time = " + fmtAxis(r.solve_ms) + " ms.";
+    $("col-readout").textContent =
+      "distillate mole fraction = " + fmtAxis(r.x_distillate) + " mol/mol; bottoms mole fraction = " + fmtAxis(r.x_bottoms) +
+      " mol/mol; bottoms B = " + fmtAxis(r.bottoms_flow) + " kmol/h; effective reflux = " +
+      fmtAxis(r.reflux_effective) + "; slack = " + fmtAxis(r.slack) +
+      " (restoration iterations " + r.slack_iterations + "); rcond = " + fmtAxis(r.rcond) + ".";
+  } catch (e) {
+    colCard.error = String(e && e.message || e);
+  }
+  colCard.busy = false;
+  colRender();
+}
+async function colOptimizeFeed() {
+  if (colCard.busy) return;
+  const { n } = colClampBounds();
+  colCard.busy = true; colCard.error = "";
+  $("col-status").textContent = "Optimizing feed stage over candidate stages…";
+  try {
+    const cand = [];
+    const step = Math.max(1, Math.floor((n - 2) / 12));
+    for (let f = 2; f <= n - 1; f += step) cand.push(f);
+    if (cand[cand.length - 1] !== n - 1) cand.push(n - 1);
+    let best = null;
+    for (const f of cand) {
+      const r = await solverCall({ cmd: "column_solve", n, n_feed: f });
+      if (r.ok && r.converged && (!best || r.x_distillate > best.x)) best = { f, x: r.x_distillate };
+    }
+    if (!best) throw new Error("no candidate feed stage converged");
+    colCard.nFeed = best.f; $("col-feed").value = best.f;
+    $("col-status").textContent =
+      "Optimize feed stage: best feed stage " + best.f + " of " + n +
+      " (distillate mole fraction = " + fmtAxis(best.x) + " mol/mol, " + cand.length + " candidates).";
+  } catch (e) {
+    colCard.error = String(e && e.message || e);
+  }
+  colCard.busy = false;
+  colRender();
+}
+function colRender() {
+  const host = $("col-chart");
+  if (!host) return;
+  $("col-error").textContent = colCard.error || "";
+  $("col-dof").textContent = "Discrete DOF: 2/2 set (N, feed stage), plant EO DOF unchanged";
+  const pts = colCard.sweep;
+  if (!pts.length) { host.innerHTML = '<p class="plot-note">Loading shortcut sweep…</p>'; return; }
+  const rAnchor = pts[0].rMinInf;
+  const rDataMax = Math.max(...pts.map(p => p.rMinN)) * 1.15;
+  const yMax = Math.min(rDataMax, 5 * rAnchor);
+  const yMin = 0;
+  const W = 640, H = 300, L = 56, R = 12, T = 14, B = 34;
+  const xs = k => L + (k - 8) / (60 - 8) * (W - L - R);
+  const ys = v => T + (yMax - Math.min(v, yMax)) / (yMax - yMin) * (H - T - B);
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="Minimum reflux against stage count">';
+  svg += '<defs><pattern id="col-hatch" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">' +
+    '<rect width="7" height="7" fill="transparent"/><line x1="0" y1="0" x2="0" y2="7" stroke="#b00" stroke-width="1.4"/></pattern></defs>';
+  const area = pts.map((p, i) => (i ? "L" : "M") + xs(p.n).toFixed(1) + "," + ys(p.rMinN).toFixed(1)).join(" ") +
+    " L" + xs(pts[pts.length - 1].n).toFixed(1) + "," + ys(yMin).toFixed(1) +
+    " L" + xs(pts[0].n).toFixed(1) + "," + ys(yMin).toFixed(1) + " Z";
+  svg += '<path d="' + area + '" fill="url(#col-hatch)" opacity="0.35"/>';
+  svg += '<path d="' + pts.map((p, i) => (i ? "L" : "M") + xs(p.n).toFixed(1) + "," + ys(p.rMinN).toFixed(1)).join(" ") +
+    '" fill="none" stroke="#06c" stroke-width="2"/>';
+  svg += '<line x1="' + L + '" y1="' + ys(rAnchor) + '" x2="' + (W - R) + '" y2="' + ys(rAnchor) +
+    '" stroke="#888" stroke-width="1" stroke-dasharray="2 3"/>';
+  svg += '<text x="' + (W - R - 150) + '" y="' + (ys(rAnchor) - 4) + '" font-size="11">R_min(inf) hairline</text>';
+  const cur = pts.find(p => p.n === colCard.n) || colCard.sidecar;
+  const curR = cur ? cur.rMinN : null;
+  if (curR !== null && curR !== undefined) {
+    svg += '<line x1="' + L + '" y1="' + ys(curR) + '" x2="' + (W - R) + '" y2="' + ys(curR) +
+      '" stroke="#06c" stroke-width="1" stroke-dasharray="2 3"/>';
+    svg += '<text x="' + (L + 4) + '" y="' + (ys(curR) - 4) + '" font-size="11">R_min(N) hairline</text>';
+    const rv = varById("reflux_ratio");
+    const rCur = rv ? rv.value : null;
+    if (rCur !== null && rCur < curR) {
+      svg += '<line x1="' + xs(colCard.n) + '" y1="' + ys(rCur) + '" x2="' + xs(colCard.n) + '" y2="' + ys(curR) +
+        '" stroke="#b00" stroke-width="2" stroke-dasharray="5 3"/>';
+      svg += '<text x="' + (xs(colCard.n) + 4) + '" y="' + ys((rCur + curR) / 2) + '" font-size="11">slack branch</text>';
+    }
+    svg += '<circle cx="' + xs(colCard.n) + '" cy="' + ys(curR) + '" r="4" fill="#06c"/>';
+  }
+  svg += '<text x="' + L + '" y="' + (H - 8) + '" font-size="11">N (stages) 8 to 60; vertical axis R (dimensionless), clipped at min(R_max, 5 R_anchor)</text>';
+  svg += "</svg>";
+  host.innerHTML = svg;
+}
+(function colInit() {
+  const q = new URLSearchParams(location.search);
+  const qn = Math.round(Number(q.get("colN")) || 60);
+  colCard.n = Math.min(60, Math.max(4, qn));
+  const qf = Math.round(Number(q.get("colFeed")) || 40);
+  colCard.nFeed = Math.min(colCard.n - 1, Math.max(2, qf));
+  const boot = () => {
+    if (!$("col-n")) return;
+    $("col-n").value = colCard.n; $("col-feed").value = colCard.nFeed;
+    $("col-n").addEventListener("change", () => { colClampBounds(); colRefresh(); });
+    $("col-feed").addEventListener("change", () => { colClampBounds(); });
+    $("col-solve").addEventListener("click", colSolve);
+    $("col-optimize").addEventListener("click", colOptimizeFeed);
+    colRefresh();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
