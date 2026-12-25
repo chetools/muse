@@ -1039,6 +1039,18 @@ def main():
     parser.add_argument("--presets", action="store_true",
                         help="also run shifted purity/F/P presets")
     args = parser.parse_args()
+    try:
+        import playwright  # noqa: F401
+    except ImportError:
+        venv_py = os.path.join(
+            os.path.expanduser("~"), ".cache", "besttake-pw-e2e",
+            "venv", "bin", "python")
+        if (os.path.exists(venv_py) and
+                os.environ.get("PFD_ORACLE_REEXEC") != "1"):
+            os.environ["PFD_ORACLE_REEXEC"] = "1"
+            os.execv(venv_py, [venv_py, os.path.abspath(__file__)]
+                     + sys.argv[1:])
+        raise
     web = os.path.abspath(args.web)
     handler = functools.partial(SimpleHTTPRequestHandler, directory=web)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)

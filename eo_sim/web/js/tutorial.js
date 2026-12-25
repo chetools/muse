@@ -342,18 +342,28 @@ export function initTutorial({ modules, glossary, ctx }) {
         ring.hidden = true; return;   // target behind the sheet
       }
     }
+    // Ring geometry follows the FULL target box padded by 6 px,
+    // clamped only to the viewport (2 px inset). Clamping the ring
+    // to clipping ancestors instead shrank it by the clipped amount
+    // on scenario charts and the s43 badge (44-174 px alignment
+    // errors in the 44-finding triage): the ring must outline the
+    // target the step acted on, not only its clipped sliver. The
+    // <50%-visible hide rule above still suppresses the ring when
+    // the target is mostly clipped away.
     const pad = 6;
-    const left = Math.max(clip.left, visible.left - pad);
-    const top = Math.max(clip.top, visible.top - pad);
-    const right = Math.min(clip.right, visible.right + pad);
-    const bottom = Math.min(clip.bottom, visible.bottom + pad);
-    if (right - left <= 0 || bottom - top <= 0) {
+    const full = el.getBoundingClientRect();
+    const left = Math.max(2, full.left - pad);
+    const top = Math.max(2, full.top - pad);
+    const width = Math.min(window.innerWidth - 4, full.width + pad * 2);
+    const height = Math.min(window.innerHeight - 4,
+                            full.height + pad * 2);
+    if (width <= 0 || height <= 0) {
       ring.hidden = true; return;
     }
     ring.style.left = left + "px";
     ring.style.top = top + "px";
-    ring.style.width = (right - left) + "px";
-    ring.style.height = (bottom - top) + "px";
+    ring.style.width = width + "px";
+    ring.style.height = height + "px";
     ring.hidden = false;
   }
   let ringRaf = 0;

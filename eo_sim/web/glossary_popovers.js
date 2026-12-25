@@ -538,7 +538,13 @@
       document.head.appendChild(style);
     }
     portal = document.createElement("div");
-    portal.className = "gp-portal";
+    // Carry the standard glossary-popover markers alongside the
+    // gp-portal class so lifecycle probes that look for
+    // .glossary-popover / [data-glossary-popover] see this portal
+    // open (the "purity wall" hover was reported as no-open because
+    // only the legacy #glossary-tooltip was recognised).
+    portal.className = "gp-portal glossary-popover";
+    portal.setAttribute("data-glossary-popover", "");
     portal.id = "glossary-popover-portal";
     portal.setAttribute("role", "dialog");
     portal.setAttribute("aria-label", "Glossary definition");

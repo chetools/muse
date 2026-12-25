@@ -2735,7 +2735,10 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--shard", type=parse_shard, default=(0, 1),
                     help="shard k/N, 0 <= k < N (default 0/1)")
-    ap.add_argument("--url", required=True, help="page URL to crawl")
+    ap.add_argument("--url", default=None,
+                    help="page URL to crawl (default: serve the "
+                         "sibling web/ directory on an ephemeral "
+                         "local port and crawl that)")
     ap.add_argument("--out-dir", type=Path,
                     default=Path("eo_sim/ux_crawl_latest"),
                     help="rolling report directory")
@@ -2755,7 +2758,25 @@ def main(argv=None):
                          "inside an external 180 s cap)")
     args = ap.parse_args(argv)
     ensure_playwright()
-    return Crawler(args).run()
+    server = None
+    if not args.url:
+        import functools
+        from http.server import (SimpleHTTPRequestHandler,
+                                 ThreadingHTTPServer)
+        web = Path(__file__).resolve().parent / "web"
+        handler = functools.partial(SimpleHTTPRequestHandler,
+                                    directory=str(web))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        import threading
+        threading.Thread(target=server.serve_forever,
+                         daemon=True).start()
+        args.url = ("http://127.0.0.1:%d/index.html"
+                    % server.server_address[1])
+    try:
+        return Crawler(args).run()
+    finally:
+        if server is not None:
+            server.shutdown()
 
 
 if __name__ == "__main__":

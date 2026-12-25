@@ -1417,12 +1417,12 @@ function renderSwapBanner() {
     }
   }
   html += '<button class="btn" id="swap-cancel">Cancel swap</button>' +
-    ' <button class="btn" id="eo-explainer-trigger" type="button">' +
+    ' <button class="btn" id="eo-help-trigger" type="button">' +
     "What is EO / E_k?</button>";
   banner.className = "swap-banner active";
   banner.innerHTML = html;
   if (window.EoExplainer) {
-    window.EoExplainer.attachTrigger($("eo-explainer-trigger"));
+    window.EoExplainer.attachTrigger($("eo-help-trigger"));
   }
 }
 function renderStreamTable() {
