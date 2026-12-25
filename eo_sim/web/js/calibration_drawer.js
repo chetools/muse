@@ -303,13 +303,17 @@ export function mountCalibrationDrawer(ctx) {
   const bar = document.createElement("div");
   bar.className = "calib-bar";
   bar.hidden = true;
-  bar.appendChild(toggle);
+  // P6: the toggle mounts inside the topbar itself (no orphan row);
+  // the drawer stays a closed-by-default overlay after the topbar.
+  toggle.hidden = true;
   const topbar = document.querySelector("header.topbar");
   if (topbar && topbar.parentNode) {
+    topbar.appendChild(toggle);
     topbar.after(drawer);
     topbar.after(badge);
-    topbar.after(bar);
+    document.body.appendChild(bar);
   } else {
+    bar.appendChild(toggle);
     document.body.appendChild(bar);
     document.body.appendChild(badge);
     document.body.appendChild(drawer);
@@ -344,7 +348,8 @@ export function mountCalibrationDrawer(ctx) {
   }
 
   function refreshBadge() {
-    bar.hidden = !params.length && !open;
+    bar.hidden = true;
+    toggle.hidden = !params.length && !open;
     badge.hidden = !anyModified();
     resetBtn.disabled = busy || !anyModified();
   }

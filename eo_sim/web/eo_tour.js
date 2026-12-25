@@ -27,26 +27,26 @@
   }
   var B = [];
   // grade-12 full track (surface, cap 55, at most 4 chunks)
-  B.push(beat("grade-12", "g12-1", "#pfd", null, { type: "none" },
+  B.push(beat("grade-12", "g12-1", "#pfd", null, { type: "fit" },
     "This plant makes liquid methanol, a fuel and chemical building block. Natural gas and steam enter at the left. The diagram shows every pipe and vessel in one picture.", 3, "landing_hook"));
-  B.push(beat("grade-12", "g12-2", "#pfd", null, { type: "none" },
+  B.push(beat("grade-12", "g12-2", "#pfd", null, { type: "synthesis" },
     "Gas that does not react goes around again. A recycle loop sends leftover gas back to the reactor. Only a small purge stream leaves, so little material is wasted.", 2, null));
-  B.push(beat("grade-12", "g12-3", "#pfd", null, { type: "none" },
+  B.push(beat("grade-12", "g12-3", "#pfd", null, { type: "inspect-stream-43" },
     "Blue numbers with a pin are fixed inputs. Dark numbers are calculated outputs. Select a stream badge on the diagram to inspect its flow, temperature, and makeup.", 3, "interactive_causality"));
-  B.push(beat("grade-12", "g12-4", "#pfd", null, { type: "none" },
+  B.push(beat("grade-12", "g12-4", "#pfd", null, { type: "refining" },
     "Two columns clean the methanol at the right. The first column removes light gases. The second column separates water, so the product stream reaches high purity.", 2, null));
-  B.push(beat("grade-12", "g12-5", "#pfd", null, { type: "none" },
+  B.push(beat("grade-12", "g12-5", "#pfd", null, { type: "fit" },
     "That ends the short tour. Use Step to move one card at a time, or select any stream or vessel to explore the plant at a personal pace.", 1, null));
   // hs-teacher full track (surface, cap 55)
-  B.push(beat("hs-teacher", "hst-1", "#pfd", null, { type: "none" },
+  B.push(beat("hs-teacher", "hst-1", "#pfd", null, { type: "fit" },
     "Class demo: this sealed plant turns natural gas and steam into liquid methanol. Start at the left of the diagram and follow the numbered streams to the product at the right.", 3, "landing_hook"));
-  B.push(beat("hs-teacher", "hst-2", "#pfd", null, { type: "none" },
+  B.push(beat("hs-teacher", "hst-2", "#pfd", null, { type: "synthesis" },
     "Pause here. Ask the class why leftover gas returns to the reactor. The recycle loop raises overall conversion while a small purge prevents inert gas from building up.", 3, null));
-  B.push(beat("hs-teacher", "hst-3", "#pfd", null, { type: "none" },
+  B.push(beat("hs-teacher", "hst-3", "#pfd", null, { type: "inspect-stream-43" },
     "Blue pinned values are fixed inputs and dark values are calculated outputs. Select a stream badge together and read its flow in kmol/h, where kmol/h means kilomoles per hour.", 4, "interactive_causality"));
-  B.push(beat("hs-teacher", "hst-4", "#pfd", null, { type: "none" },
+  B.push(beat("hs-teacher", "hst-4", "#pfd", null, { type: "refining" },
     "Step through the two refining columns. Each column boils the mixture and condenses vapor at the top, so methanol leaves purer after each stage. Purity is a mole fraction, dimensionless.", 4, null));
-  B.push(beat("hs-teacher", "hst-5", "#pfd", null, { type: "none" },
+  B.push(beat("hs-teacher", "hst-5", "#pfd", null, { type: "fit" },
     "Close the demo by changing one pinned input with the Step controls paused. The whole diagram updates at once, which shows cause and effect across the full plant.", 2, null));
   // Route stubs for the remaining routes (full audit in a later item)
   B.push(beat("cheme-yr2", "yr2-1", "#pfd", null, { type: "none" },
@@ -142,6 +142,26 @@
     emit();
     step(1);
   }
+  function runAction(a) {
+    if (!a || !a.type || a.type === "none") return;
+    try {
+      if (a.type === "fit" || a.type === "synthesis" || a.type === "refining") {
+        if (window.__eo && window.__eo.fitSection) window.__eo.fitSection(a.type);
+        else { var pill = document.querySelector('[data-view="' + a.type + '"]'); if (pill) pill.click(); }
+      } else if (a.type === "inspect-stream-43") {
+        if (window.__eo && window.__eo.select) window.__eo.select("s43");
+        else { var el = document.querySelector('#pfd [data-owner="s43"]');
+          if (el) el.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+      }
+    } catch (e) { /* live action is best-effort; card still shows */ }
+  }
+  function syncPills() {
+    document.querySelectorAll("[data-tour-persona]").forEach(function (b) {
+      var on = b.getAttribute("data-tour-persona") === state.route;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
   function show(index) {
     var bs = beats(state.route);
     if (!bs.length) return;
@@ -154,6 +174,8 @@
       if (tab) tab.click();
     }
     document.dispatchEvent(new CustomEvent("eo-tour-start", { detail: { beat_id: b.id, route: state.route } }));
+    runAction(b.action);
+    syncPills();
     render(); schedule();
   }
   function start(route) {
@@ -190,6 +212,7 @@
     var mount = document.getElementById("tour-mount") || document.body;
     card = document.createElement("section");
     card.id = "eo-tour-card"; card.className = "tour-card"; card.hidden = true;
+    card.setAttribute("data-tour-card", "");
     card.setAttribute("aria-label", "Guided tour");
     card.tabIndex = 0;
     card.innerHTML = '<p class="tour-meta"></p><p class="tour-text"></p>' +
@@ -197,7 +220,7 @@
       '<button type="button" data-tour-act="play">Play</button>' +
       '<button type="button" data-tour-act="pause">Pause</button>' +
       '<button type="button" data-tour-act="back">Step Back</button>' +
-      '<button type="button" data-tour-act="fwd">Step Forward</button>' +
+      '<button type="button" data-tour-act="fwd">Next</button>' +
       '<label>Speed <select data-tour-speed>' +
       '<option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option>' +
       '</select></label></div><ul class="tour-jump"></ul>';
@@ -223,6 +246,10 @@
     if (sel) sel.addEventListener("change", function () { state.route = sel.value; pause(); state.beat_index = -1; render(); });
     var btn = document.getElementById("tour-start-btn");
     if (btn) btn.addEventListener("click", function () { start(state.route); });
+    document.querySelectorAll("[data-tour-persona]").forEach(function (b) {
+      b.addEventListener("click", function () { start(b.getAttribute("data-tour-persona")); });
+    });
+    syncPills();
   });
   window.__EO_TOUR__ = { start: start, pause: pause, resume: resume, step: step,
     jump: jump, setSpeed: setSpeed, currentBeat: currentBeat, beats: beats, state: state };

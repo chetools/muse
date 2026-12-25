@@ -73,6 +73,8 @@ NEW_INVARIANTS = [
      "added": "2026-12-25"},
     {"id": "tour_mode_b_dwell", "tier": "blocking",
      "added": "2026-12-25"},
+    {"id": "p6_fold_and_tour_persona", "tier": "blocking",
+     "added": "2026-12-25"},
 ]
 
 SURFACES_JS = r"""async () => {
@@ -2086,6 +2088,68 @@ class Crawler:
         self._record_invariant("tour_mode_b_dwell", "blocking",
                                checked, problems[:12])
 
+    def _check_p6_fold_and_tour(self):
+        problems = []
+        checked = 0
+        try:
+            self.page.set_viewport_size({"width": 1280, "height": 720})
+            self.page.wait_for_timeout(400)
+            m = self.page.evaluate(
+                "() => { const p = document.querySelector("
+                "'section.pfd-panel'); const onb = document.querySelector("
+                "'#onboarding'); const r = p ? p.getBoundingClientRect()"
+                " : null; const vis = r ? Math.max(0, Math.min(r.bottom,"
+                " 720) - Math.max(r.top, 0)) : 0; return {ratio: (r &&"
+                " r.height > 0) ? vis / r.height : 0, onb: onb ?"
+                " (onb.offsetParent !== null && !onb.hidden &&"
+                " getComputedStyle(onb).display !== 'none') : false,"
+                " vb: (document.querySelector('#pfd svg') || {}).getAttribute"
+                " ? document.querySelector('#pfd svg').getAttribute("
+                "'viewBox') : null}; }")
+            checked += 1
+            if m["onb"]:
+                problems.append("onboarding visible by default (P6)")
+            if m["ratio"] < 0.65:
+                problems.append("pfd fold ratio %.3f < 0.65 at 1280x720"
+                                % m["ratio"])
+            before = m["vb"]
+            self.click("[data-tour-persona='grade-12']")
+            self.page.wait_for_timeout(600)
+            card = self.page.evaluate(
+                "() => { const c = document.querySelector("
+                "'[data-tour-card]'); return !!c && !c.hidden &&"
+                " c.offsetParent !== null; }")
+            checked += 1
+            if not card:
+                problems.append("[data-tour-persona] did not open"
+                                " [data-tour-card]")
+            self.click("[data-tour-card] [data-tour-act='fwd']")
+            self.page.wait_for_timeout(300)
+            self.click("[data-tour-card] [data-tour-act='fwd']")
+            self.page.wait_for_timeout(600)
+            after = self.page.evaluate(
+                "() => { const s = document.querySelector('#pfd svg');"
+                " const ins = document.querySelector('#inspector');"
+                " return {vb: s ? s.getAttribute('viewBox') : null,"
+                " ins: ins ? ins.innerText.slice(0, 200) : ''}; }")
+            checked += 1
+            if after["vb"] == before and "43" not in after["ins"]:
+                problems.append("tour beats triggered no live view or"
+                                " inspector change")
+            self.page.evaluate("() => window.__EO_TOUR__ &&"
+                               " window.__EO_TOUR__.pause()")
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        finally:
+            try:
+                self.page.set_viewport_size(
+                    {"width": DEFAULT_VIEWPORT[0],
+                     "height": DEFAULT_VIEWPORT[1]})
+            except Exception:
+                pass
+        self._record_invariant("p6_fold_and_tour_persona", "blocking",
+                               checked, problems[:12])
+
     def phase_new_invariants(self, only=None):
         fns = {"cross_surface_truth_drift": self._check_cross_surface,
                "state_signal_contradiction": self._check_state_signal,
@@ -2093,7 +2157,8 @@ class Crawler:
                "popover_in_viewport": self._check_popover_in_viewport,
                "drawer_closed_on_tab_switch":
                    self._check_drawer_closed_on_tab_switch,
-               "tour_mode_b_dwell": self._check_tour_mode_b_dwell}
+               "tour_mode_b_dwell": self._check_tour_mode_b_dwell,
+               "p6_fold_and_tour_persona": self._check_p6_fold_and_tour}
         for spec in NEW_INVARIANTS:
             if only and spec["id"] not in only:
                 continue

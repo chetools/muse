@@ -47,8 +47,17 @@
       <option value="skeptical-cheme-prof">Professor / Technical Audit</option>
     </select>
   </label>
+  <button id="tour-start-btn" class="btn primary" type="button">Start Tour</button>
+  <nav class="tour-personas" aria-label="Guided tour routes">
+    <button type="button" class="tour-persona-pill" data-tour-persona="grade-12">Grade 12</button>
+    <button type="button" class="tour-persona-pill" data-tour-persona="hs-teacher">HS Teacher</button>
+    <button type="button" class="tour-persona-pill" data-tour-persona="cheme-yr2">ChemE Yr 2</button>
+    <button type="button" class="tour-persona-pill" data-tour-persona="cheme-yr4">ChemE Yr 4</button>
+    <button type="button" class="tour-persona-pill" data-tour-persona="cheme-prof">Professor</button>
+    <button type="button" class="tour-persona-pill" data-tour-persona="skeptical-cheme-prof">Audit Prof</button>
+  </nav>
 </header>
-<div id="tour-mount" class="tour-mount" aria-label="Guided tour mount"><button id="tour-start-btn" class="btn" type="button">Start Tour</button></div>
+<div id="tour-mount" class="tour-mount" aria-label="Guided tour mount"></div>
 <nav class="p17-tabs" role="tablist" aria-label="P17 outreach shell">
   <button type="button" role="tab" data-p17-tab="overview" aria-selected="false">Overview</button>
   <button type="button" role="tab" data-p17-tab="simulator" aria-selected="true" class="active">Simulator</button>
@@ -57,7 +66,7 @@
 </nav>
 
 <div id="flowsheet-view">
-  <div id="onboarding" class="onboarding start-here" aria-label="Start Here">
+  <div id="onboarding" class="onboarding start-here" aria-label="Start Here" hidden>
     <div class="start-head">
       <h2>Start Here: Methanol EO Simulator</h2>
       <button class="onb-dismiss" id="onboarding-dismiss" type="button"
@@ -121,7 +130,7 @@
       <button class="pill" data-view="fit">Fit to view</button>
       <button class="pill clear-focus-pill" id="clear-focus-btn"
               type="button" hidden>Clear focus</button>
-      <button class="btn" id="start-here-toggle" type="button" aria-expanded="true" aria-controls="onboarding">Start Here</button>
+      <button class="btn" id="start-here-toggle" type="button" aria-expanded="false" aria-controls="onboarding">Start Here</button>
       <span class="spacer"></span>
       <button class="btn zoom-btn" data-zoom="in" aria-label="Zoom in">+</button>
       <button class="btn zoom-btn" data-zoom="out" aria-label="Zoom out">−</button>

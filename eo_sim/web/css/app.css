@@ -525,3 +525,11 @@ header.topbar .btn{white-space:nowrap;padding:4px 8px}
 .calib-drawer-overlay{position:fixed;top:64px;right:16px;z-index:60;max-width:min(92vw,560px);max-height:78vh;overflow:auto;background:var(--panel);box-shadow:0 10px 32px rgba(20,30,50,.22)}
 .gp-portal{max-width:calc(100vw - 16px)}
 @media (max-width:700px){header.topbar{max-height:none}}
+
+/* P6: topbar tour routes, collapsed Start Here, fold */
+.tour-mount{margin:0}
+.onboarding[hidden]{display:none !important}
+.tour-personas{display:flex;gap:4px;align-items:center;flex:none}
+.tour-persona-pill{border:1px solid var(--line);background:#f4f6f9;border-radius:999px;padding:3px 7px;font-size:12px;white-space:nowrap;cursor:pointer}
+.tour-persona-pill.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:650}
+#tour-start-btn{flex:none}
