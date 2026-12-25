@@ -37,7 +37,18 @@
   </span>
   <button id="undo-btn" class="btn" disabled>Undo</button>
   <button id="reset-btn" class="btn" title="Reset to Base Case">Reset</button>
+  <label class="route-picker-label">Route
+    <select id="route-picker" aria-label="Persona route">
+      <option value="grade-12" selected>High School / Intro</option>
+      <option value="hs-teacher">High School / Teacher Demo</option>
+      <option value="cheme-yr2">2nd-Year / Balances and Recycle</option>
+      <option value="cheme-yr4">4th-Year / Plant Design and Tradeoffs</option>
+      <option value="cheme-prof">Professor / Course Adoption</option>
+      <option value="skeptical-cheme-prof">Professor / Technical Audit</option>
+    </select>
+  </label>
 </header>
+<div id="tour-mount" class="tour-mount" aria-label="Guided tour mount"><button id="tour-start-btn" class="btn" type="button">Start Tour</button></div>
 <nav class="p17-tabs" role="tablist" aria-label="P17 outreach shell">
   <button type="button" role="tab" data-p17-tab="overview" aria-selected="false">Overview</button>
   <button type="button" role="tab" data-p17-tab="simulator" aria-selected="true" class="active">Simulator</button>
@@ -444,5 +455,6 @@
 <script src="p17_shell.js"></script>
 <script src="glossary_popovers.js"></script>
 <script type="module" src="js/app.js"></script>
+<script src="eo_tour.js"></script>
 </body>
 </html>

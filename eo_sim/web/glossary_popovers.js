@@ -583,12 +583,17 @@
     if (!portal || portal.hidden || !anchor) return;
     var r = anchor.getBoundingClientRect();
     var w = portal.offsetWidth, h = portal.offsetHeight;
-    var left = Math.min(Math.max(12, r.left),
-                        Math.max(12, window.innerWidth - w - 12));
+    var left = Math.min(Math.max(8, r.left),
+                        Math.max(8, window.innerWidth - w - 8));
     var top = r.bottom + 8;
-    if (top + h > window.innerHeight - 12) {
-      top = Math.max(12, r.top - h - 8);
+    // P5 F2: flip below the anchor when top space is under 120 px,
+    // and clamp to the viewport with an 8 px margin on all sides.
+    if (r.top < 120) top = r.bottom + 8;
+    if (top + h > window.innerHeight - 8) {
+      top = Math.max(8, r.top - h - 8);
     }
+    top = Math.min(Math.max(8, top),
+                   Math.max(8, window.innerHeight - h - 8));
     portal.style.left = left + "px";
     portal.style.top = top + "px";
   }
@@ -641,6 +646,11 @@
   }
   function hide(returnFocus) {
     cancelClose();
+    // Cancel the pending hover revalidation, otherwise it can
+    // re-show the popover after an explicit close (Escape, tab
+    // change, tour step) while the pointer still rests on the
+    // trigger.
+    if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
     var was = anchor;
     if (portal) portal.hidden = true;
     if (was) {
@@ -653,6 +663,12 @@
     if (returnFocus && was && was.focus) was.focus();
   }
   function isOpen() { return !!(portal && !portal.hidden); }
+  // P5 F2: close on tab change and on tour step change.
+  document.addEventListener("click", function (ev) {
+    if (ev.target && ev.target.closest &&
+        ev.target.closest("[data-p17-tab],[data-mode]")) hide(false);
+  });
+  document.addEventListener("eo-tour-beat", function () { hide(false); });
 
   // ---------- annotation ----------
   var LABEL_SELECTOR = [
@@ -863,7 +879,10 @@
       if (event.key === "Escape" && isOpen()) {
         event.preventDefault();
         event.stopPropagation();
-        hide(true);
+        // No focus return on Escape: returning focus to the
+        // trigger fires focusin in the legacy glossary, which
+        // immediately re-shows its tooltip for the same term.
+        hide(false);
         return;
       }
       var el = triggerOf(event);

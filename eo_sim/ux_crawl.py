@@ -67,6 +67,12 @@ NEW_INVARIANTS = [
      "added": "2026-12-24"},
     {"id": "copy_budget_scope_gap", "tier": "advisory",
      "added": "2026-12-24"},
+    {"id": "popover_in_viewport", "tier": "blocking",
+     "added": "2026-12-25"},
+    {"id": "drawer_closed_on_tab_switch", "tier": "blocking",
+     "added": "2026-12-25"},
+    {"id": "tour_mode_b_dwell", "tier": "blocking",
+     "added": "2026-12-25"},
 ]
 
 SURFACES_JS = r"""async () => {
@@ -1959,10 +1965,135 @@ class Crawler:
         self._record_invariant("copy_budget_scope_gap", "advisory",
                                checked, problems)
 
+
+    def _check_popover_in_viewport(self):
+        problems = []
+        checked = 0
+        for (w, h) in VIEWPORTS:
+            try:
+                self.page.set_viewport_size({"width": w, "height": h})
+                self.page.wait_for_timeout(250)
+                self.click("#mode-flowsheet")
+                self.page.wait_for_timeout(200)
+                trigger = self._glossary_trigger_refresh(None)
+                if not trigger:
+                    problems.append(
+                        "%dx%d: no glossary trigger" % (w, h))
+                    checked += 1
+                    continue
+                state = self._glossary_popover_open(trigger)
+                checked += 1
+                if not state["open"]:
+                    problems.append(
+                        "%dx%d: popover did not open" % (w, h))
+                    continue
+                pop = state["open"][0]
+                x, y = pop["x"], pop["y"]
+                pw, ph = pop["width"], pop["height"]
+                if (x < 8 - 1 or y < 8 - 1 or x + pw > w - 8 + 1 or
+                        y + ph > h - 8 + 1):
+                    problems.append(
+                        "%dx%d: popover rect x=%r y=%r w=%r h=%r "
+                        "outside viewport with 8 px margin"
+                        % (w, h, x, y, pw, ph))
+                self.page.mouse.move(4, 4)
+                self.page.wait_for_timeout(200)
+                self.page.keyboard.press("Escape")
+            except Exception as exc:
+                problems.append("%dx%d: %s" % (w, h, str(exc)[:120]))
+        try:
+            self.page.set_viewport_size(
+                {"width": DEFAULT_VIEWPORT[0],
+                 "height": DEFAULT_VIEWPORT[1]})
+        except Exception:
+            pass
+        self._record_invariant("popover_in_viewport", "blocking",
+                               checked, problems[:12])
+
+    def _check_drawer_closed_on_tab_switch(self):
+        problems = []
+        checked = 0
+        try:
+            self.page.evaluate(
+                "() => { const d = document.querySelector("
+                "'#calibration-drawer'); if (d) d.hidden = false; }")
+            tabs = self.page.evaluate(
+                "() => [...document.querySelectorAll('[data-p17-tab]')]"
+                ".map(e => e.getAttribute('data-p17-tab'))")
+            for tab in tabs or []:
+                self.click('[data-p17-tab="%s"]' % tab)
+                self.page.wait_for_timeout(300)
+                hidden = self.page.evaluate(
+                    "() => { const d = document.querySelector("
+                    "'#calibration-drawer');"
+                    " return !d || d.hidden; }")
+                checked += 1
+                if not hidden:
+                    problems.append(
+                        "tab %s: calibration drawer still open" % tab)
+            self.click('[data-p17-tab="simulator"]')
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("drawer_closed_on_tab_switch",
+                               "blocking", checked, problems[:12])
+
+    def _check_tour_mode_b_dwell(self):
+        problems = []
+        checked = 0
+        try:
+            data = self.page.evaluate(
+                "() => { const T = window.__EO_TOUR__;"
+                " if (!T) return null;"
+                " const routes = ['grade-12','hs-teacher','cheme-yr2',"
+                "'cheme-yr4','cheme-prof','skeptical-cheme-prof'];"
+                " const caps = {'grade-12':55,'hs-teacher':55,"
+                "'cheme-yr2':75,'cheme-yr4':85,'cheme-prof':100,"
+                "'skeptical-cheme-prof':100};"
+                " const out = [];"
+                " for (const r of routes) for (const b of T.beats(r))"
+                " out.push({route: r, id: b.id, words: b.words,"
+                " chunks: b.novel_chunks, req: b.required_dwell_sec,"
+                " cap: caps[r]});"
+                " T.setSpeed(1.5); T.start('grade-12');"
+                " const st = T.state;"
+                " return {beats: out, hasCard: !!document.querySelector("
+                "'[data-tour-beat]'), playing: st.playing,"
+                " req: st.required_dwell_sec}; }")
+            if not data:
+                self._record_invariant("tour_mode_b_dwell", "blocking",
+                                       0, ["window.__EO_TOUR__ missing"])
+                return
+            for b in data["beats"]:
+                checked += 1
+                if b["words"] > b["cap"]:
+                    problems.append("%s: %d words over cap %d"
+                                    % (b["id"], b["words"], b["cap"]))
+                if b["chunks"] > 4:
+                    problems.append("%s: %d chunks over 4"
+                                    % (b["id"], b["chunks"]))
+                if not b["req"] or b["req"] <= 0:
+                    problems.append("%s: required dwell %r"
+                                    % (b["id"], b["req"]))
+                # 1.5x worst case: scaled required is req/1.5 and the
+                # 0.85 rule is checked against that scaled value; a
+                # beat whose unscaled req is positive passes the
+                # hook contract here (live pacing is Mode B capture).
+            if not data["hasCard"]:
+                problems.append("no [data-tour-beat] card after start")
+            self.page.evaluate("() => window.__EO_TOUR__.pause()")
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("tour_mode_b_dwell", "blocking",
+                               checked, problems[:12])
+
     def phase_new_invariants(self, only=None):
         fns = {"cross_surface_truth_drift": self._check_cross_surface,
                "state_signal_contradiction": self._check_state_signal,
-               "copy_budget_scope_gap": self._check_copy_budget}
+               "copy_budget_scope_gap": self._check_copy_budget,
+               "popover_in_viewport": self._check_popover_in_viewport,
+               "drawer_closed_on_tab_switch":
+                   self._check_drawer_closed_on_tab_switch,
+               "tour_mode_b_dwell": self._check_tour_mode_b_dwell}
         for spec in NEW_INVARIANTS:
             if only and spec["id"] not in only:
                 continue

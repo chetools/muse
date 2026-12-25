@@ -548,9 +548,25 @@ export function mountCalibrationDrawer(ctx) {
     render();
   }
 
+  function closeDrawer() {
+    open = false;
+    drawer.hidden = true;
+    drawer.classList.remove("calib-drawer-overlay");
+    toggle.setAttribute("aria-expanded", "false");
+  }
+  // P5 F4: closed by default, overlay when open, close on tab
+  // change and on tour start; never persisted across tabs.
+  document.addEventListener("click", (ev) => {
+    if (ev.target && ev.target.closest &&
+        (ev.target.closest("[data-p17-tab]") ||
+         ev.target.closest("[data-mode]") ||
+         ev.target.closest(".drawer-tab"))) closeDrawer();
+  });
+  document.addEventListener("eo-tour-start", closeDrawer);
   toggle.addEventListener("click", () => {
     open = !open;
     drawer.hidden = !open;
+    drawer.classList.toggle("calib-drawer-overlay", open);
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) render();
   });
