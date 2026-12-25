@@ -1380,7 +1380,7 @@ impl Sim {
             Some(c) => {
                 let direction = match c.get("direction").and_then(Value::as_f64) { Some(v) => v as i32, None => 1 };
                 let next_step = match c.get("next_step").and_then(Value::as_f64) { Some(v) => v as usize, None => 0 };
-                let last_feasible = match c.get("last_feasible").and_then(Value::as_f64) { Some(v) => v, None => 0.0 };
+                let last_feasible = c.get("last_feasible").and_then(Value::as_f64).unwrap_or(0.0);
                 Some(Continuation { var_idx: idx, direction, next_step, last_feasible })
             }
             None => None,
