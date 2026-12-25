@@ -55,36 +55,60 @@ routes:
     disclosure_layer: surface
     max_novel_chunks_per_beat: 4
     max_words_per_card: 55
+    reading_speed_wpm: 110
+    chunk_processing_sec: 3.5
+    interaction_orient_sec: 2.0
+    max_active_load: 4
     intended_takeaway: "A sealed chemical plant turns natural gas and steam into liquid methanol, recycles leftover gas, and purifies the product so nothing is wasted."
   hs-teacher:
     label: "High School / Teacher Demo"
     disclosure_layer: surface
     max_novel_chunks_per_beat: 4
     max_words_per_card: 55
+    reading_speed_wpm: 140
+    chunk_processing_sec: 3.0
+    interaction_orient_sec: 1.5
+    max_active_load: 4
     intended_takeaway: "The live flowsheet works as a 10-minute classroom demo with Pause/Step controls linking simple chemical reactions to real industrial recycling and purification."
   cheme-yr2:
     label: "2nd-Year / Balances & Recycle"
     disclosure_layer: intermediate
     max_novel_chunks_per_beat: 4
     max_words_per_card: 75
+    reading_speed_wpm: 160
+    chunk_processing_sec: 2.5
+    interaction_orient_sec: 1.5
+    max_active_load: 4
     intended_takeaway: "Blue pinned values are fixed inputs and dark values are calculated outputs; changing a specification propagates across the closed recycle loop and shifts downstream flow and purity."
   cheme-yr4:
     label: "4th-Year / Plant Design & Tradeoffs"
     disclosure_layer: intermediate
     max_novel_chunks_per_beat: 4
     max_words_per_card: 85
+    reading_speed_wpm: 180
+    chunk_processing_sec: 2.0
+    interaction_orient_sec: 1.0
+    max_active_load: 4
     intended_takeaway: "Pin-and-swap lets the engineer fix a product target (such as 0.9995 methanol purity) and release an admissible lever ranked by sensitivity, revealing separation and energy tradeoffs."
   cheme-prof:
     label: "Professor / Course Adoption"
     disclosure_layer: deep_math
     max_novel_chunks_per_beat: 4
     max_words_per_card: 100
+    reading_speed_wpm: 200
+    chunk_processing_sec: 1.5
+    interaction_orient_sec: 1.0
+    max_active_load: 4
     intended_takeaway: "The 46-stream EO model (776 variables, 662 equations, 114 pins) exposes structural admissibility, adjoint elasticity ranking, and explicit model boundaries cleanly for classroom assignment."
   skeptical-cheme-prof:
     label: "Professor / Technical Audit"
     disclosure_layer: deep_math
     max_novel_chunks_per_beat: 4
     max_words_per_card: 100
+    reading_speed_wpm: 190
+    chunk_processing_sec: 1.5
+    interaction_orient_sec: 1.0
+    max_active_load: 4
     intended_takeaway: "Fidelity boundaries are transparent (steady-state fixed flowsheet, T-401 input-output vs. T-402 60-stage NRTL MESH with feed stage 40 and E_MV = 0.7931), and extreme sweeps warn or roll back physically."
 
 # Closed-book + value-perturbed checkpoints
