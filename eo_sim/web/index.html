@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/studio.css">
 <link rel="stylesheet" href="css/tutorial.css">
+<link rel="stylesheet" href="css/p17_shell.css">
 </head>
 <body>
 <header class="topbar">
@@ -36,6 +37,12 @@
   <button id="undo-btn" class="btn" disabled>Undo</button>
   <button id="reset-btn" class="btn" title="Reset to Base Case">Reset</button>
 </header>
+<nav class="p17-tabs" role="tablist" aria-label="P17 outreach shell">
+  <button type="button" role="tab" data-p17-tab="overview" aria-selected="false">Overview</button>
+  <button type="button" role="tab" data-p17-tab="simulator" aria-selected="true" class="active">Simulator</button>
+  <button type="button" role="tab" data-p17-tab="how-eo-works" aria-selected="false">How EO Works</button>
+  <button type="button" role="tab" data-p17-tab="theory" aria-selected="false">Theory</button>
+</nav>
 
 <div id="flowsheet-view">
   <div id="onboarding" class="onboarding start-here" aria-label="Start Here">
@@ -278,7 +285,64 @@
 
 
 
+<section id="panel-overview" class="p17-panel" hidden aria-label="Overview">
+<h1>Once You Know the Balanced Reaction, Why Do We Need Chemical Engineering?</h1>
+<p>In chemistry class, making methanol looks like one neat line: CO + 2 H2 -&gt; CH3OH. Producing 65,000 kg/h of liquid methanol safely, continuously, and without wasting energy is where chemical engineering begins.</p>
+<p><strong><a class="p17-open-sim" href="#simulator">Open Simulator</a>:</strong> Returning University of Cincinnati students and faculty can jump straight to the interactive plant in one click.</p>
+<h2>Whiteboard Chemistry vs. Real Factory</h2>
+<table>
+<tr><th>Aspect</th><th>Whiteboard Chemistry</th><th>Real Plant (65,000 kg/h)</th></tr>
+<tr><td>Feed</td><td>Pure CO and H2</td><td>Natural gas, steam, and oxygen reformed into hot gas</td></tr>
+<tr><td>Yield</td><td>Arrow gives 100% product</td><td>Only part reacts per pass; leftover gas recycles</td></tr>
+<tr><td>Heat</td><td>One heat value by the arrow</td><td>Hot reactors cool down to preheat incoming streams</td></tr>
+<tr><td>Purity</td><td>Pure CH3OH at the end</td><td>Raw liquid holds water and gases needing separation</td></tr>
+</table>
+<h2>Why Syngas, and Where Does Methanol Go?</h2>
+<p>Before methanol forms, the plant converts natural gas and steam into hot carbon monoxide (CO), hydrogen (H2), and carbon dioxide (CO2). Engineers call this blend <strong>syngas</strong>, short for <em>synthesis gas</em>, because it is the building-block gas used to synthesize larger liquid chemicals.</p>
+<p>You rarely buy pure methanol directly, yet it shapes daily life. Factories turn methanol into plywood and furniture adhesives, windshield washer fluid, plastics, paints, synthetic fibers, medicines, and cleaner-burning marine fuels.</p>
+<h2>Keeping Carbon Monoxide Safe at Plant Scale</h2>
+<p>Carbon monoxide is toxic and flammable, and hydrogen burns readily under pressure. A commercial plant cannot vent either gas or hold huge open tanks. Sealed steel piping keeps the mixture inside a closed continuous loop that converts reactant gas and recycles the rest back to the reactor. Heat recovery removes excess reaction heat before temperatures climb, while tight temperature and pressure control hold the plant within safe limits. These choices reinforce safety alongside dedicated protection systems, including gas detectors, pressure relief valves, and automated emergency shutdowns.</p>
+<h2>Four Scale-Up Puzzles From High School Chemistry</h2>
+<ol>
+<li><strong>Equilibrium vs. rate:</strong> Heating speeds up the reaction over a solid catalyst. Because making methanol releases heat, Le Chatelier&#x27;s principle pushes equilibrium backward if temperatures rise too high, capping yield per pass.</li>
+<li><strong>Recycle and purge:</strong> Cooling condenses liquid methanol so unreacted gas loops back around. Because unreactive methane and nitrogen enter with natural gas, a small purge vent prevents them from building up and choking the loop.</li>
+<li><strong>Energy recovery:</strong> Making syngas absorbs heat, while making methanol releases heat. Routing hot and cold streams past each other recycles thermal energy and cuts fuel use.</li>
+<li><strong>Separation and purity:</strong> Raw methanol still holds water and dissolved gases. Repeated boiling and condensing across stacked trays separates components by boiling point to reach 99.85% commercial purity.</li>
+</ol>
+<h2>For Chemistry Teachers</h2>
+<p>This simulator links stoichiometry, Le Chatelier&#x27;s principle, reaction rates, thermochemistry, and boiling-point separation to a real continuous plant. It runs in any school browser with zero downloads or accounts for a 10-minute demo or lab.</p>
+<h2>Try Running the Plant for 2 Minutes</h2>
+<ul>
+<li><strong>Does hotter always mean faster?</strong> Raise reactor temperature and watch reaction speed fight equilibrium yield. <em>(Opens Guided Coach: Reactor Temperature vs. Yield, unit R-403 in <code>#simulator</code>)</em></li>
+<li><strong>What happens if you close the vent?</strong> Cut purge flow to save gas and watch unreactive gases build up in the loop. <em>(Opens Guided Coach: Recycle and Purge Balance, unit V-402 in <code>#simulator</code>)</em></li>
+<li><strong>How much heat does extra purity cost?</strong> Push methanol purity toward 99.95% and watch heating demand jump. <em>(Opens Guided Coach: Purity vs. Heating Energy, unit T-402 in <code>#simulator</code>)</em></li>
+</ul>
+
+<div class="p17-cards" aria-label="Try Running the Plant for 2 Minutes launchers">
+  <button type="button" class="p17-card" data-launcher-unit="R-403" data-tutorial-card="module1[5]" data-guide-module="module1">
+    <h3>Does hotter always mean faster?</h3>
+    <p>Opens Guided Coach: Reactor Temperature vs. Yield, unit R-403 in the simulator.</p>
+  </button>
+  <button type="button" class="p17-card" data-launcher-unit="V-402" data-tutorial-card="module3[3]" data-guide-module="module3">
+    <h3>What happens if you close the vent?</h3>
+    <p>Opens Guided Coach: Recycle and Purge Balance, unit V-402 in the simulator.</p>
+  </button>
+  <button type="button" class="p17-card" data-launcher-unit="T-402" data-tutorial-card="module2[2]" data-guide-module="module2">
+    <h3>How much heat does extra purity cost?</h3>
+    <p>Opens Guided Coach: Purity vs. Heating Energy, unit T-402 in the simulator.</p>
+  </button>
+</div>
+</section>
+<section id="panel-how-eo-works" class="p17-panel" hidden aria-label="How EO works">
+<h2>How EO works</h2>
+<div id="how-eo-mount"></div>
+</section>
+<section id="panel-theory" class="p17-panel" hidden aria-label="Theory">
+<h2>Theory: Layer 2, calibration, and scope</h2>
+<div id="theory-content"></div>
+</section>
 <script src="eo_explainer.js"></script>
+<script src="p17_shell.js"></script>
 <script src="glossary_popovers.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
