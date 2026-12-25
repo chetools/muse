@@ -529,7 +529,7 @@ header.topbar .btn{white-space:nowrap;padding:4px 8px}
 /* P6: topbar tour routes, collapsed Start Here, fold */
 .tour-mount{margin:0}
 .onboarding[hidden]{display:none !important}
-.tour-personas{display:flex;gap:4px;align-items:center;flex:none}
+.tour-personas{display:flex;gap:4px;align-items:center;flex:1 1 auto;flex-wrap:wrap;max-width:100%;min-width:0}
 .tour-persona-pill{border:1px solid var(--line);background:#f4f6f9;border-radius:999px;padding:3px 7px;font-size:12px;white-space:nowrap;cursor:pointer}
 .tour-persona-pill.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:650}
 #tour-start-btn{flex:none}
