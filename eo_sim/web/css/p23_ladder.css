@@ -6,3 +6,8 @@ span.chem { font-style: normal; white-space: nowrap; }
 .p23-rung.p23-visited { box-shadow: inset 0 -3px 0 #E00122; }
 .p23-rung h3 { margin: 0 0 6px; color: #E00122; }
 .p23-layer2 { margin-top: 8px; }
+.p24-subtitle { font-weight: 600; margin: 4px 0 8px; }
+.p23-time { font-weight: 600; margin: 4px 0; }
+.p23-audience, .p23-scope { margin: 4px 0; }
+.p25-table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 0.9em; }
+.p25-table th, .p25-table td { border: 1px solid var(--line, #c9d1dc); padding: 4px 6px; text-align: left; vertical-align: top; }
