@@ -17,6 +17,7 @@ import { unitGlyphSvg, glyphSvg, auxKind, UNIT_TAGS, pinBadge,
          pfdDefs, buildPortRegistry, streamPathGeometry,
          parsePathPoints }
   from "./pfd_svg.js";
+import { computeYAxisDomain, flatBadgeText } from "./yaxis.js";
 
 /* Page logic. Talks to the solver only through the solver bridge
    below (solverCall), which routes the DESIGN.md JSON contract
@@ -372,7 +373,7 @@ let singularOpen = true;      // blocked-candidate list expansion state
 let drawerTab = "table";      // "table" | "units" | "plotter"
 let focusActive = false;      // PFD focus dimming after explicit selection
 let activeViewPill = null;
-let plot = { xId: null, yId: null, y2Id: "", xmin: null, xmax: null, n: 21,
+let plot = { xId: null, yId: null, y2Id: "", xmin: null, xmax: null, n: 21, tight: false,
              result: null, error: "", busy: false, sig: "", yFilter: "" };
 let view = { ...SECTION_RECTS.fit };  // SVG viewBox, survives re-renders
 
@@ -1575,6 +1576,7 @@ function renderPlotter() {
   $("plot-run").disabled = plot.busy || !plot.xId || !plot.yId;
   $("plot-run").textContent = plot.busy ? "Running sweep…" : "Run sweep";
   $("plot-error").textContent = plot.error || "";
+  const tightEl = $("plot-tight"); if (tightEl) tightEl.checked = !!plot.tight;
   renderPlotChart();
 }
 function renderPlotChart() {
@@ -1598,10 +1600,10 @@ function renderPlotChart() {
     const vals = res.points.filter(p => p.converged && Number.isFinite(p.ys[tr.id]))
       .map(p => p.ys[tr.id]);
     if (res.current && Number.isFinite(res.current.ys[tr.id])) vals.push(res.current.ys[tr.id]);
-    let lo = vals.length ? Math.min(...vals) : 0, hi = vals.length ? Math.max(...vals) : 1;
-    if (hi === lo) { lo -= Math.abs(lo) * 0.05 + 1e-9; hi += Math.abs(hi) * 0.05 + 1e-9; }
-    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-    scales[tr.id] = { lo, hi, Y: y => mT + (hi - y) / (hi - lo) * (H - mT - mB) };
+    const tv = varById(tr.id);
+    const dom = computeYAxisDomain(vals, { unit: tv ? tv.unit : "", tight: plot.tight, isFraction: tv ? isFractionVar(tv) : false });
+    let lo = dom.lo, hi = dom.hi;
+    scales[tr.id] = { lo, hi, domain: dom, Y: y => mT + (hi - y) / (hi - lo) * (H - mT - mB) };
   }
   let svg = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Sweep curve">';
   for (let i = 0; i <= 4; i++) {
@@ -1684,6 +1686,8 @@ function renderPlotChart() {
     '" height="' + (H - mT - mB) + '" fill="#ffffff" fill-opacity="0" ' +
     'pointer-events="all"/></svg>';
   host.innerHTML = svg;
+  const badge = $("plot-flat-badge");
+  if (badge) { const fd = traces.map(tr => scales[tr.id].domain).find(d => d && d.flat); const fv = fd ? varById(traces[0].id) : null; badge.textContent = fd ? flatBadgeText(fd, fv ? unitDisplay(fv.unit) : "") : ""; badge.hidden = !fd; }
   const okCount = res.points.filter(p => p.converged).length;
   $("plot-status").textContent = "Sweep of " + xLabel + ": " + okCount + " of " +
     res.points.length + " points converged" +
@@ -2579,6 +2583,7 @@ $("plot-y-search").addEventListener("input", e => {
   plot.yFilter = e.target.value.trim().toLowerCase(); plot.sig = ""; renderPlotter();
 });
 $("plot-run").addEventListener("click", runSweep);
+const tightToggle = $("plot-tight"); if (tightToggle) tightToggle.addEventListener("change", e => { plot.tight = e.target.checked; renderPlotChart(); });
 
 
 /* ---------- textbook guide drawer and scenario mounting ---------- */
