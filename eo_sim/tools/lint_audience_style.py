@@ -153,6 +153,64 @@ def lint_text(persona, text, layer=None, actual_dwell_sec=None, required_dwell_s
             errors.append(f"dwell too fast: actual {actual_dwell_sec} < 0.85 * required {required_dwell_sec}")
     return errors
 
+def lint_tour(persona, data):
+    errors = []
+    beats = data.get("beats", []) if isinstance(data, dict) else []
+    if not beats:
+        return ["tour has no beats"]
+    for idx, beat in enumerate(beats):
+        bid = beat.get("beat_id", idx)
+        card = beat.get("layer1_card", "")
+        for e in lint_text(persona, card, layer="surface"):
+            errors.append(f"beat {bid} layer1_card: {e}")
+        for j, popup in enumerate(beat.get("layer2_popups", [])):
+            note = popup.get("note", "") if isinstance(popup, dict) else str(popup)
+            words = len(note.split())
+            if not (35 <= words <= 60):
+                errors.append(f"beat {bid} layer2_popups[{j}]: words {words} not in 35-60")
+            if EM_DASH in note:
+                errors.append(f"beat {bid} layer2_popups[{j}]: em-dash (U+2014) found")
+            low = note.lower()
+            for w in HYPE:
+                if re.search(rf"\b{re.escape(w)}\b", low):
+                    errors.append(f"beat {bid} layer2_popups[{j}]: hype word: {w}")
+            for v in VENDORS:
+                if re.search(rf"\b{re.escape(v)}\b", note):
+                    errors.append(f"beat {bid} layer2_popups[{j}]: vendor name: {v}")
+        basis = beat.get("layer3_basis", "")
+        if EM_DASH in basis:
+            errors.append(f"beat {bid} layer3_basis: em-dash (U+2014) found")
+        for pron in ["I", "we", "our", "you", "your"]:
+            pat = rf"\b{pron}\b" if pron != "I" else r"(?<![A-Za-z])I(?![A-Za-z])"
+            flags = 0 if pron == "I" else re.IGNORECASE
+            if re.search(pat, basis, flags=flags):
+                errors.append(f"beat {bid} layer3_basis: pronoun not allowed: {pron}")
+        for v in VENDORS:
+            if re.search(rf"\b{re.escape(v)}\b", basis):
+                errors.append(f"beat {bid} layer3_basis: vendor name: {v}")
+    # cross-beat cadence: consecutive Because
+    run = 0; max_run = 0
+    for beat in beats:
+        if beat.get("layer1_card", "").lstrip().startswith("Because "):
+            run += 1; max_run = max(max_run, run)
+        else:
+            run = 0
+    if max_run >= 2:
+        errors.append("cross-beat cadence: 2+ consecutive layer1_card beats open with 'Because '")
+    # forced analogy boilerplate across popups
+    pat1 = re.compile(r"\bthe analogy stops at\b", re.IGNORECASE)
+    pat2 = re.compile(r"\blike [^.]{3,60}\. Unlike\b", re.IGNORECASE)
+    count = 0
+    for beat in beats:
+        for popup in beat.get("layer2_popups", []):
+            note = popup.get("note", "") if isinstance(popup, dict) else str(popup)
+            if pat1.search(note) or pat2.search(note):
+                count += 1
+    if count >= 3:
+        errors.append(f"cross-beat cadence: {count} layer2_popups match forced analogy boilerplate (>= 3)")
+    return errors
+
+
 def extract_input(path):
     raw = pathlib.Path(path).read_text(encoding="utf-8")
     if pathlib.Path(path).suffix.lower() == ".json" or raw.lstrip().startswith("{"):
@@ -190,12 +248,20 @@ def main(argv=None):
     ap.add_argument("--check-docs", action="store_true")
     ap.add_argument("--persona")
     ap.add_argument("--input")
+    ap.add_argument("--tour-json")
     a = ap.parse_args(argv)
     if a.check_docs:
         errs = check_docs()
         if errs:
             print("FAIL check-docs:"); [print(" -", e) for e in errs]; return 1
         print("PASS check-docs"); return 0
+    if a.persona and a.tour_json:
+        data = json.loads(pathlib.Path(a.tour_json).read_text(encoding="utf-8"))
+        errs = lint_tour(a.persona, data)
+        beats = data.get("beats", [])
+        if errs:
+            print(f"FAIL persona={a.persona} tour-json:"); [print(" -", e) for e in errs]; return 1
+        print(f"PASS persona={a.persona} tour-json: {len(beats)}/{len(beats)} PASS"); return 0
     if a.persona and a.input:
         text, layer, actual, required = extract_input(a.input)
         errs = lint_text(a.persona, text, layer=layer, actual_dwell_sec=actual, required_dwell_sec=required)

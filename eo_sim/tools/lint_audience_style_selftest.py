@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""6-fixture selftest for lint_audience_style. Stdlib only."""
+"""7-fixture selftest for lint_audience_style. Stdlib only."""
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from lint_audience_style import lint_text
+from lint_audience_style import lint_text, lint_tour
 
 CASES = []
 def case(name, persona, text, layer, expect_pass, actual=None, required=None):
@@ -35,14 +35,28 @@ case("dwell too fast", "grade-12",
 
 def main():
     passed = 0
+    total = len(CASES) + 1
     for name, persona, text, layer, expect_pass, actual, required in CASES:
         errs = lint_text(persona, text, layer=layer, actual_dwell_sec=actual, required_dwell_sec=required)
         got_pass = not errs
         ok = (got_pass == expect_pass)
         passed += ok
         print(f"{'PASS' if ok else 'FAIL'}: {name} (expected {'PASS' if expect_pass else 'FAIL'}, got {'PASS' if got_pass else 'FAIL'}: {errs})")
-    print(f"{passed}/{len(CASES)} fixtures behaved as expected")
-    return 0 if passed == len(CASES) else 1
+    # 7 cross-beat cadence: consecutive Because cards + forced analogy boilerplate must fail
+    note = " ".join(["word"]*40)
+    tour = {"beats": [
+        {"beat_id": "t1", "layer1_card": "Because gas cools, methanol forms as liquid.", "layer2_popups": [{"note": note + " The analogy stops at this point here."}], "layer3_basis": "Basis text without pronouns."},
+        {"beat_id": "t2", "layer1_card": "Because pressure rises, gas moves through the pipe.", "layer2_popups": [{"note": note + " It acts like a fast river. Unlike a river, gas compresses."}], "layer3_basis": "Basis text without pronouns."},
+        {"beat_id": "t3", "layer1_card": "Cooling turns methanol into liquid in the drum.", "layer2_popups": [{"note": note + " The analogy stops at this point here."}], "layer3_basis": "Basis text without pronouns."},
+    ]}
+    errs = lint_tour("grade-12", tour)
+    cadence_ok = any("cross-beat cadence" in e and "Because" in e for e in errs)
+    analogy_ok = any("forced analogy" in e for e in errs)
+    ok = bool(errs) and cadence_ok and analogy_ok
+    passed += ok
+    print(f"{'PASS' if ok else 'FAIL'}: cross-beat cadence and forced analogy boilerplate (expected FAIL, got {'FAIL' if errs else 'PASS'}: {errs})")
+    print(f"{passed}/{total} fixtures behaved as expected")
+    return 0 if passed == total else 1
 
 if __name__ == "__main__":
     sys.exit(main())

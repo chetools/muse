@@ -16,17 +16,17 @@ overrides:
 - High-school / AP chemistry: atoms and molecules, conservation of mass, balanced chemical equations, exothermic vs. endothermic heat, basic Le Chatelier intuition, gas vs. liquid phase change.
 
 ## 2. 3-Bucket Terminology Policy
-- **Known (use freely):** Terms inside the prerequisites above (gas, liquid, steam, pressure, temperature, molecule, reaction, catalyst-as-helper).
-- **Teachable Anchor (Layer 1 allowed; counts toward `novel_terms <= 4`):** `syngas`, `catalyst`, `recycle`, `purge`, `flash drum`, `distillation`, `conversion`. Anchor on first use with a concrete physical picture.
-- **Deferred (banned from Layer 1; route to Layer 2 pop-up or Layer 3):** `NRTL`, `MESH`, `Murphree`, `fugacity`, `EOS`, `DOF`, `pin-and-swap`, `Jacobian`, `adjoint`, `elasticity`, `stoichiometric number`, `reboiler`, `boilup`, `reflux`, `IMPCA`, `BLT`, `Dulmage-Mendelsohn`, `Hopcroft-Karp`.
+- **Known (use freely):** Terms inside the prerequisites above (gas, liquid, steam, pressure, temperature, molecule, mass, reaction).
+- **Teachable Anchor (Layer 1 allowed; counts toward `novel_terms <= 4`):** `syngas`, `catalyst`, `recycle`, `purge`, `flash drum`, `distillation`, `conversion`. Anchor on first use with a direct physical explanation (no forced similes).
+- **Deferred (banned from Layer 1; route to Layer 2 pop-up or Layer 3):** `NRTL`, `MESH`, `Murphree`, `fugacity`, `EOS`, `DOF`, `pin-and-swap`, `Jacobian`, `adjoint`, `elasticity`, `stoichiometric number`, `reboiler`, `boilup`, `reflux`, `IMPCA`, `BLT`, `Dulmage-Mendelsohn`, `Hopcroft-Karp`, `startup transients`.
 
 ## 3. Reasoning & Math Ceiling (Layer 1)
-- One cause -> one effect per beat; qualitative direction plus at most 1 simple ratio or percentage from `FACT_SHEET.yaml` (e.g., "about 3 out of 4 gas molecules loop back" instead of juggling 4 stream mass flows).
-- Step through recycle loops sequentially (react -> cool -> separate -> loop back); never assume simultaneous coupled-equation reasoning.
-- Never drop bare equipment tags (`R-403`, `T-402`) without their physical name first.
+- Sequence beats in true mass-flow order (feed -> reforming -> cooling -> reactor -> flash -> recycle -> purge -> distillation). Bridge everyday names to formulas (`natural gas, mostly methane (CH4)`) and note incomplete conversion before referencing unreacted carryover.
+- One mechanism and one cause -> effect per beat; at most 1 simple ratio or percentage from `FACT_SHEET.yaml` ("roughly 3 out of 4 gas molecules").
+- Omit unexplained forward ratio-tuning claims unless the same beat states the target ratio. Never drop bare equipment tags (`R-403`, `T-402`).
 
 ## 4. Truth-Under-Simplification Guard (Professor Checklist)
-- Never imply higher temperature always makes more methanol (above ~270 °C, equilibrium yield drops and copper catalyst degrades).
-- Never imply distillation is a sharp single boiling-point cut without noting vapor-liquid mixing across stages.
-- Never imply the steady-state simulator models real-time startup or shutdown dynamics.
-- Every analogy must state its boundary in the same or next sentence.
+- Say `continuous plant` (never `sealed`) and `mass` (never bare `flow`) for conservation across reacting units.
+- Note CO2 forms methanol and water alongside `CO + 2 H2 <-> CH3OH` so downstream water is physically grounded; describe H2/CO as far too volatile to liquefy at 40 °C (not "above condensation temperature").
+- Explain that boiling produces methanol-rich vapor (not pure methanol) so stacked trays enrich it step by step to >99.8%; state that coolers chill gas before the flash drum and purge lines draw gas out (never "vent to air").
+- Never imply hotter always gives higher yield (>270 °C hurts equilibrium and copper catalyst) or that the steady-state model covers startups, shutdowns, or cost estimates.
