@@ -15,3 +15,7 @@ twin-cstr/solver/target/
 
 # Local browser profiles / session data
 **/browser-profile/
+
+# P26 root cargo workspace artifacts
+/Cargo.lock
+/target/
