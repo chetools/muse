@@ -45,6 +45,9 @@ def main(argv=None):
     ap.add_argument("--shard", default="0/1")
     ap.add_argument("--timeout", type=float, default=800)
     ap.add_argument("--out-dir", type=Path, default=Path("/tmp/ux_audit_out"))
+    ap.add_argument("--base-commit-sha", default=None, help="expected base_commit_sha; drift fails (P22)")
+    ap.add_argument("--proof-sheet", type=Path, default=None, help="after_proof_sheet.png to verify 1:1")
+    ap.add_argument("--expected-tiles", type=int, default=None)
     args = ap.parse_args(argv)
 
     server = subprocess.Popen(
@@ -71,6 +74,28 @@ def main(argv=None):
     report_path = args.out_dir / "findings.json"
     report = json.loads(report_path.read_text())
     vac = vacuous_failures(report)
+    # P22 guardrails: base drift + proof sheet (fail closed, exit 2)
+    try:
+        sys.path.insert(0, str(HERE))
+        from guardrails import base_drift_failures, proof_sheet_failures, parse_only_checks
+        if args.base_commit_sha:
+            drift = base_drift_failures(report, args.base_commit_sha)
+            if drift:
+                print("BASE_DRIFT gate FAILED: %s" % drift); return 2
+        if args.proof_sheet:
+            pf = proof_sheet_failures(args.proof_sheet, args.expected_tiles)
+            if pf:
+                print("PROOF_SHEET gate FAILED: %s" % pf); return 2
+        if args.only_checks:
+            known = [i.get("id") for i in report.get("new_invariants", [])]
+            if known:
+                _, errs = parse_only_checks(args.only_checks, known)
+                if errs:
+                    print("ONLY_CHECKS Red gate FAILED: %s" % errs); return 2
+    except SystemExit:
+        raise
+    except Exception as exc:
+        print("P22 guardrail error: %s" % exc); return 2
     if vac:
         print("VACUOUS_PASS gate FAILED: %s" % vac)
         return 2
