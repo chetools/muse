@@ -5,6 +5,8 @@
 // Usage: node node_check.mjs <path-to-eo_core.wasm>
 import { readFileSync, statSync } from "node:fs";
 
+// P26: with no argument, check the shipped web kernel (the gate
+// invokes this script from the repo root without a path).
 const wasmPath = process.argv[2] || new URL("../web/eo_core.wasm", import.meta.url).pathname;
 const bytes = readFileSync(wasmPath);
 const wasmBytes = statSync(wasmPath).size;
