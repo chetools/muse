@@ -1750,7 +1750,7 @@ function renderPlotChart() {
     res.points.length + " points converged" +
     (infeasible ? "; " + infeasible + " infeasible point" + (infeasible > 1 ? "s" : "") +
       " marked × on the X axis, curve not connected across." : ".") +
-    (pb && pb.ok ? " Soft feasibility limits from probe_bounds: " +
+    (pb && pb.ok ? " Soft feasibility limits from the soft-bound probe: " +
       fmtAxis(pb.lo) + " (" + (pb.lo_reason || "?") + ") to " + fmtAxis(pb.hi) +
       " (" + (pb.hi_reason || "?") + "); the curve is partial where it" +
       " stops at a shaded limit." : "") +
