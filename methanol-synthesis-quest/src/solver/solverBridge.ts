@@ -24,4 +24,4 @@ export class SolverBridge {
     throw lastErr;
   }
 }
-export function createSolverBridge(): SolverBridge { return new SolverBridge(new Worker(new URL("./solverWorker.ts", import.meta.url), { type: "module" })); }
+export function createSolverBridge(): SolverBridge { return new SolverBridge(new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" })); }

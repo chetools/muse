@@ -15,6 +15,8 @@ import { Tab3Safety } from "./workbench/Tab3Safety";
 import { Tab4Sizing } from "./workbench/Tab4Sizing";
 import { calculatedForTDrum, T_DRUM_NOMINAL_C } from "./solver/sweepModel";
 import { SolverBridge } from "./solver/solverBridge";
+import { RealEOSolverAdapter } from "./solver/realEoSolverAdapter";
+import { RealEoPanel } from "./workbench/RealEoPanel";
 import { beatDwellSec, HintLadderController, PlaybackController, questBeats } from "./quest/questRunner";
 import { TryItHints } from "./quest/TryItHints";
 import "./shell/shell.css";
@@ -45,6 +47,8 @@ export function App() {
   const controllerRef = useRef<PlaybackController | null>(null);
   const hintsRef = useRef<HintLadderController | null>(null);
   const bridgeRef = useRef<SolverBridge | null>(null);
+  const adapterRef = useRef<RealEOSolverAdapter | null>(null);
+  if (!adapterRef.current) adapterRef.current = new RealEOSolverAdapter();
   if (!controllerRef.current) {
     const ctl = new PlaybackController();
     ctl.onChange = () => setTick((n) => n + 1);
@@ -89,6 +93,7 @@ export function App() {
               onSelectUnit={(tag) => { setSelectedTag(tag); interrupt("PFD_SELECT"); }} />
             <Clue tag={selectedTag} />
             {activeTab === "msq-tab-specs" ? <Tab1Specs selectedTag={selectedTag} tDrumC={tDrum} calculated={calc} onTDrumChange={(v) => { setTDrum(v); }} onInterrupt={interrupt} /> : null}
+            {activeTab === "msq-tab-specs" ? <RealEoPanel adapter={adapterRef.current} /> : null}
             {activeTab === "msq-tab-plots" ? <Tab2Plots tDrumC={tDrum} calculated={calc} onSelectPoint={(v) => setTDrum(v)} onInterrupt={interrupt} /> : null}
             {activeTab === "msq-tab-safety" ? (tab3Preview
               ? <section data-testid="tab3-preview-card"><h2>{c.shell_chrome.workbench_tabs.tab_3.full}</h2><p>{pathMeta ? pathMeta.title : ""}</p></section>
