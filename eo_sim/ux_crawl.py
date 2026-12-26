@@ -16,7 +16,14 @@ scroll), all 42 glossary hovers and 5 viewports exactly once.
 Checks: element overlap, text/box clipping, hit-target occlusion
 (elementFromPoint at the centre), tutorial spotlight alignment
 (<= 2 px against the padded target box, viewport clamping allowed)
-and console/page errors.  Oracle additions (P18/P14, round-robin
+and console/page errors.  Progressive additions (P10/P12/P13):
+the pre-progressive checks run in the #simulator view (Overview
+is the default panel, and the PFD and What-If Studio live in the
+simulator view, so auditing from Overview reports them missing),
+and a progressive_4tier invariant asserts the ?rung=1..4 routing,
+Step 1-4 unit/slider/counter scale-up, slider-driven re-solve,
+#column-card hiding in Rungs 1-2, ?mode=sandbox chrome dismissal
+and the 1280x720 PFD above-fold ratio.  Oracle additions (P18/P14, round-robin
 across shards, all of them under --only-oracle): cross-pane overlay
 (0 px visible overlap of coach spotlight / glossary popovers onto
 sibling panes at Module 1 Step 1, under PFD pan/zoom, and under
@@ -75,6 +82,8 @@ NEW_INVARIANTS = [
      "added": "2026-12-25"},
     {"id": "p6_fold_and_tour_persona", "tier": "blocking",
      "added": "2026-12-25"},
+    {"id": "progressive_4tier", "tier": "blocking",
+     "added": "2026-12-25"},
 ]
 
 SURFACES_JS = r"""async () => {
@@ -117,6 +126,114 @@ STATE_PROBE_JS = r"""() => {
     msgRole: msg ? msg.getAttribute('role') : null,
     alertTexts: alerts.map(e => (e.textContent || '').trim().slice(0, 160)),
   };
+}"""
+
+# Progressive 4-tier state probe (P10/P12/P13).  One evaluate per
+# visited progressive state: routing, stage, visible units (a unit
+# is visible when it is not .prog-hidden and its computed opacity
+# is over 0.5), drawer slider count, the pins/equations counter,
+# #column-card / progressive chrome visibility, the active Step
+# button, and the solved-output surfaces a pin-drawer slider must
+# mutate (PFD stream badges, Inspector text, status message and
+# the converged/DOF dataset signals; the slider's own <output>
+# element is deliberately not a solved-output surface).  Unit
+# groups are deduplicated by data-unit-id: nested PFD groups
+# repeat the attribute, and counting elements would triple-count.
+PROG_STATE_JS = r"""() => {
+  const vis = e => !!e && !e.hidden &&
+    getComputedStyle(e).display !== 'none' &&
+    getComputedStyle(e).visibility !== 'hidden' &&
+    e.getBoundingClientRect().width > 0 &&
+    e.getBoundingClientRect().height > 0;
+  const unitById = {};
+  [...document.querySelectorAll('#pfd [data-unit-id]')].forEach(g => {
+    const id = g.getAttribute('data-unit-id');
+    const v = !g.classList.contains('prog-hidden') &&
+      parseFloat(getComputedStyle(g).opacity || '1') > 0.5 &&
+      getComputedStyle(g).display !== 'none';
+    unitById[id] = unitById[id] || v; });
+  const units = Object.keys(unitById)
+    .map(id => ({id: id, visible: unitById[id]}));
+  const counterEl = document.querySelector('#prog-counter') ||
+    document.querySelector('#progressive-counter') ||
+    document.querySelector('.progressive-counter');
+  const counterText = counterEl ?
+    (counterEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const cm = counterText.match(
+    /(\d+)\s*pins?\s*\/\s*(\d+)\s*equations?/i);
+  const activeTab = document.querySelector('[data-p17-tab].active');
+  const activeStep = document.querySelector(
+    '[data-prog-stage-btn].active, [data-prog-stage-btn][aria-current]');
+  const overview = document.getElementById('panel-overview');
+  return {
+    hash: location.hash,
+    activeTab: activeTab ?
+      activeTab.getAttribute('data-p17-tab') : null,
+    overviewHidden: !overview || !!overview.hidden || !vis(overview),
+    stage: (window.ProgressiveUI && window.ProgressiveUI.getStage) ?
+      window.ProgressiveUI.getStage() : null,
+    bodyStage: document.body.getAttribute('data-stage'),
+    bodyRung: document.body.getAttribute('data-rung'),
+    unitsTotal: units.length,
+    unitsVisible: units.filter(u => u.visible).map(u => u.id),
+    sliders: document.querySelectorAll(
+      '#progressive-pin-drawer [data-prog-pin], ' +
+      '#progressive-pin-drawer input[type="range"]').length,
+    counterText: counterText,
+    counterPins: cm ? Number(cm[1]) : null,
+    counterEqs: cm ? Number(cm[2]) : null,
+    columnCardVisible: vis(document.getElementById('column-card')),
+    barVisible: vis(document.getElementById('progressive-ui')),
+    drawerVisible: vis(
+      document.getElementById('progressive-pin-drawer')),
+    gateVisible: (() => { const g =
+      document.getElementById('prog-gate');
+      return !!g && !g.hidden &&
+        getComputedStyle(g).display !== 'none'; })(),
+    activeStep: activeStep ?
+      Number(activeStep.getAttribute('data-prog-stage-btn')) : null,
+    pfdText: ((document.querySelector('#pfd') || {}).textContent || '')
+      .replace(/\s+/g, ' ').trim(),
+    inspectorText: ((document.querySelector('#inspector') || {})
+      .textContent || '').replace(/\s+/g, ' ').trim(),
+    messageText: ((document.querySelector('#message') || {})
+      .textContent || '').replace(/\s+/g, ' ').trim(),
+    converged: document.body.dataset.eoConverged || '',
+    dof: document.body.dataset.eoDof || ''};
+}"""
+
+PROG_SET_SLIDER_JS = r"""() => {
+  const s = document.querySelector(
+    '#progressive-pin-drawer [data-prog-pin], ' +
+    '#progressive-pin-drawer input[type="range"]');
+  if (!s) return null;
+  const min = parseFloat(s.getAttribute('min') || '0');
+  const max = parseFloat(s.getAttribute('max') || '100');
+  const cur = parseFloat(s.value);
+  let next = cur + (max - min) * 0.2;
+  if (!(next <= max)) next = cur - (max - min) * 0.2;
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype, 'value').set;
+  setter.call(s, String(next));
+  s.dispatchEvent(new Event('input', {bubbles: true}));
+  s.dispatchEvent(new Event('change', {bubbles: true}));
+  return {from: cur, to: next,
+          key: s.getAttribute('data-prog-pin') || ''};
+}"""
+
+PROG_FOLD_JS = r"""() => {
+  const el = document.querySelector('#pfd svg') ||
+    document.querySelector('#pfd') ||
+    document.querySelector('section.pfd-panel');
+  if (!el) return {ratio: 0, found: false};
+  const r = el.getBoundingClientRect();
+  const iw = Math.max(0, Math.min(r.right, innerWidth) -
+    Math.max(r.left, 0));
+  const ih = Math.max(0, Math.min(r.bottom, innerHeight) -
+    Math.max(r.top, 0));
+  const area = r.width * r.height;
+  return {ratio: area > 0 ? (iw * ih) / area : 0, found: true,
+          top: r.top, height: r.height};
 }"""
 
 COPY_JS = r"""() => {
@@ -1373,6 +1490,75 @@ class Crawler:
     def mine(self, index):
         return index % self.n == self.k
 
+    # -- progressive / simulator routing ---------------------------
+    def open_simulator(self):
+        """Point the page at #simulator.
+
+        Overview is the default panel; the PFD, the Inspector and
+        the What-If Studio all live in the simulator view, so any
+        check written before the progressive shell (the studio,
+        oracle, fold and owner checks) audits an empty surface and
+        reports major findings from Overview.  Opening the
+        simulator first is the fix: set the hash, fall back to the
+        Simulator tab click, and wait for the tab to go active.
+        """
+        try:
+            self.page.evaluate(
+                "() => { if (location.hash !== '#simulator')"
+                " location.hash = 'simulator'; }")
+            self.page.wait_for_timeout(250)
+            active = self.page.evaluate(
+                "() => { const b = document.querySelector("
+                "'[data-p17-tab=\"simulator\"]');"
+                " return !!b && b.classList.contains('active'); }")
+            if not active:
+                self.click('[data-p17-tab="simulator"]')
+                self.page.wait_for_timeout(300)
+        except Exception:
+            pass
+
+    def _goto_query(self, query):
+        """Reload the crawl target with a query string (and no
+        hash, so the page's own ?rung= / ?mode= routing decides
+        where it lands), then wait for the solver-ready signal."""
+        base = self.args.url.split("#")[0].split("?")[0]
+        self.page.goto(base + query, wait_until="domcontentloaded",
+                       timeout=30000)
+        try:
+            self.wait_fn(
+                "() => document.body.dataset.eoReady === '1'",
+                timeout=30000)
+        except Exception:
+            pass
+        self.page.wait_for_timeout(500)
+
+    def _prog_state(self):
+        return self.page.evaluate(PROG_STATE_JS)
+
+    def _prog_goto_step(self, step):
+        """Advance the progressive view to one Step through its
+        own Step button, accepting the readiness gate when the
+        view shows one, and wait out the zoom animation.  The
+        gate appears asynchronously, so poll for it and for the
+        stage actually landing on the requested Step, retrying
+        the click rather than recording a lagged stage."""
+        for _attempt in range(3):
+            state = self._prog_state()
+            stage = state["stage"]
+            if stage is None and state["bodyStage"]:
+                stage = int(state["bodyStage"])
+            if stage == step or state["activeStep"] == step:
+                break
+            self.click('[data-prog-stage-btn="%d"]' % step)
+            self.page.wait_for_timeout(300)
+            state = self._prog_state()
+            if state["gateVisible"]:
+                self.click("#prog-gate-yes")
+                self.page.wait_for_timeout(300)
+            self.page.wait_for_timeout(400)
+        self.page.wait_for_timeout(500)
+        return self._prog_state()
+
     def invariants(self, state, closed=()):
         """Universal DOM invariants for one visited state.
 
@@ -1576,6 +1762,7 @@ class Crawler:
 
     def _oracle_button_contrast(self):
         checked = []
+        self.open_simulator()
         self.click("#mode-flowsheet")
         self.page.wait_for_timeout(300)
         checked += self._oracle_contrast_state("flowsheet")
@@ -1620,6 +1807,7 @@ class Crawler:
              "tabSelector": '[data-scenario="utility"]',
              "scenario": "utility", "tab": None},
         ]
+        self.open_simulator()
         self.click("#mode-studio")
         self.page.wait_for_timeout(400)
         for spec in specs:
@@ -2092,6 +2280,7 @@ class Crawler:
         problems = []
         checked = 0
         try:
+            self.open_simulator()
             self.page.set_viewport_size({"width": 1280, "height": 720})
             self.page.wait_for_timeout(400)
             m = self.page.evaluate(
@@ -2150,6 +2339,206 @@ class Crawler:
         self._record_invariant("p6_fold_and_tour_persona", "blocking",
                                checked, problems[:12])
 
+    def _check_progressive_4tier(self):
+        """Progressive 4-tier routing and scale-up (P10/P12/P13).
+
+        Asserts, as real page state rather than presence of code:
+        ?rung=1..4 each open #simulator at that rung; in Rung 1,
+        Steps 1-4 scale the visible unit count (1, 5, 6, all),
+        the pin-drawer slider count (1, 2, 3, 3) and the
+        pins/equations counter (monotone, ending at the full
+        plant's 114 pins / 662 equations) with the active Step
+        button highlighted; a pin-drawer slider move mutates a
+        solved output (PFD badges, Inspector, status message or
+        the converged/DOF signals); #column-card is hidden in
+        Rungs/Steps 1-2; ?mode=sandbox opens #simulator with the
+        progressive bar and pin drawer dismissed; and at
+        1280x720 at least 55% of the PFD is above the fold.
+        """
+        problems = []
+        checked = 0
+        try:
+            # ?rung=1..4 routing: every rung lands on #simulator
+            # at that rung, never on #overview.
+            for rung in (1, 2, 3, 4):
+                self._goto_query("?rung=%d" % rung)
+                st = self._prog_state()
+                checked += 1
+                stage = st["stage"]
+                if stage is None and st["bodyStage"]:
+                    stage = int(st["bodyStage"])
+                if st["hash"] != "#simulator" or \
+                        st["activeTab"] != "simulator":
+                    problems.append(
+                        "?rung=%d: hash=%r activeTab=%r, expected "
+                        "#simulator" % (rung, st["hash"],
+                                        st["activeTab"]))
+                elif stage != rung:
+                    problems.append(
+                        "?rung=%d: stage=%r, expected %d"
+                        % (rung, stage, rung))
+                if rung in (1, 2):
+                    checked += 1
+                    if st["columnCardVisible"]:
+                        problems.append(
+                            "?rung=%d: #column-card visible in "
+                            "Rung %d" % (rung, rung))
+            # Rung 1, Steps 1-4: unit / slider / counter scale-up.
+            self._goto_query("?rung=1")
+            st = self._prog_state()
+            if st["hash"] != "#simulator":
+                problems.append(
+                    "?rung=1 (steps): hash=%r, expected #simulator"
+                    % st["hash"])
+            expect_units = {1: 1, 2: 5, 3: 6}
+            expect_sliders = {1: 1, 2: 2, 3: 3, 4: 3}
+            expect_first = {1: "converter", 2: "flash",
+                            3: "purge-splitter"}
+            counters = []
+            prev_units = 0
+            for step in (1, 2, 3, 4):
+                st = self._prog_goto_step(step)
+                checked += 1
+                got_units = len(st["unitsVisible"])
+                if step in expect_units and \
+                        got_units != expect_units[step]:
+                    problems.append(
+                        "step %d: %d visible units %s, expected %d"
+                        % (step, got_units, st["unitsVisible"],
+                           expect_units[step]))
+                if step == 4 and got_units != st["unitsTotal"]:
+                    problems.append(
+                        "step 4: %d visible units, expected all "
+                        "%d" % (got_units, st["unitsTotal"]))
+                if got_units < prev_units:
+                    problems.append(
+                        "step %d: visible units fell to %d from %d"
+                        % (step, got_units, prev_units))
+                prev_units = got_units
+                if step in expect_first and \
+                        expect_first[step] not in st["unitsVisible"]:
+                    problems.append(
+                        "step %d: unit %s not visible (visible=%s)"
+                        % (step, expect_first[step],
+                           st["unitsVisible"]))
+                if st["sliders"] != expect_sliders[step]:
+                    problems.append(
+                        "step %d: %d pin-drawer sliders, expected "
+                        "%d" % (step, st["sliders"],
+                                expect_sliders[step]))
+                if st["activeStep"] not in (None, step):
+                    problems.append(
+                        "step %d: active Step button is %r"
+                        % (step, st["activeStep"]))
+                if st["counterPins"] is None or \
+                        st["counterEqs"] is None:
+                    problems.append(
+                        "step %d: counter %r has no pins/equations"
+                        % (step, st["counterText"]))
+                else:
+                    counters.append(
+                        (st["counterPins"], st["counterEqs"]))
+                if step in (1, 2):
+                    checked += 1
+                    if st["columnCardVisible"]:
+                        problems.append(
+                            "step %d: #column-card visible in "
+                            "Rungs 1-2" % step)
+                if step == 1:
+                    # Slider move must mutate a solved output.
+                    checked += 1
+                    before = self._prog_state()
+                    moved = self.page.evaluate(PROG_SET_SLIDER_JS)
+                    if not moved:
+                        problems.append(
+                            "step 1: no pin-drawer slider to move")
+                    else:
+                        self.page.wait_for_timeout(900)
+                        after = self._prog_state()
+                        solved_before = (
+                            before["pfdText"], before["inspectorText"],
+                            before["messageText"], before["converged"],
+                            before["dof"], before["counterText"])
+                        solved_after = (
+                            after["pfdText"], after["inspectorText"],
+                            after["messageText"], after["converged"],
+                            after["dof"], after["counterText"])
+                        if solved_after == solved_before:
+                            problems.append(
+                                "step 1: slider %s %s -> %s mutated "
+                                "no solved output (PFD badges, "
+                                "Inspector, message, converged/DOF "
+                                "and counter all unchanged)"
+                                % (moved["key"], moved["from"],
+                                   moved["to"]))
+            checked += 1
+            if len(counters) == 4:
+                pins = [c[0] for c in counters]
+                eqs = [c[1] for c in counters]
+                if pins != sorted(pins) or eqs != sorted(eqs):
+                    problems.append(
+                        "counter did not scale up monotonically: "
+                        "pins=%s eqs=%s" % (pins, eqs))
+                if not pins[0] < pins[-1]:
+                    problems.append(
+                        "counter pins did not scale up: %s" % pins)
+                if (pins[-1], eqs[-1]) != (114, 662):
+                    problems.append(
+                        "step 4 counter is %d pins / %d equations, "
+                        "expected 114 pins / 662 equations"
+                        % (pins[-1], eqs[-1]))
+            else:
+                problems.append(
+                    "counter read on %d of 4 steps" % len(counters))
+            # ?mode=sandbox: simulator with progressive chrome off.
+            self._goto_query("?mode=sandbox")
+            st = self._prog_state()
+            checked += 1
+            if st["hash"] != "#simulator" or \
+                    st["activeTab"] != "simulator":
+                problems.append(
+                    "?mode=sandbox: hash=%r activeTab=%r, "
+                    "expected #simulator"
+                    % (st["hash"], st["activeTab"]))
+            if st["barVisible"] or st["drawerVisible"]:
+                problems.append(
+                    "?mode=sandbox: progressive chrome still "
+                    "visible (bar=%s, drawer=%s)"
+                    % (st["barVisible"], st["drawerVisible"]))
+            # PFD above the fold at 1280x720 (Track 2 budget).
+            self.page.set_viewport_size(
+                {"width": 1280, "height": 720})
+            self.page.wait_for_timeout(400)
+            fold = self.page.evaluate(PROG_FOLD_JS)
+            checked += 1
+            if not fold["found"]:
+                problems.append("1280x720: no PFD element found")
+            elif fold["ratio"] < 0.55:
+                problems.append(
+                    "1280x720: PFD above-fold ratio %.3f < 0.55"
+                    % fold["ratio"])
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        finally:
+            try:
+                self.page.set_viewport_size(
+                    {"width": DEFAULT_VIEWPORT[0],
+                     "height": DEFAULT_VIEWPORT[1]})
+                base = self.args.url.split("#")[0].split("?")[0]
+                if "?rung=" in self.page.url or \
+                        "?mode=" in self.page.url:
+                    self.page.goto(base,
+                                   wait_until="domcontentloaded",
+                                   timeout=30000)
+                    self.wait_fn(
+                        "() => document.body.dataset.eoReady"
+                        " === '1'", timeout=30000)
+                self.open_simulator()
+            except Exception:
+                pass
+        self._record_invariant("progressive_4tier", "blocking",
+                               checked, problems[:12])
+
     def phase_new_invariants(self, only=None):
         fns = {"cross_surface_truth_drift": self._check_cross_surface,
                "state_signal_contradiction": self._check_state_signal,
@@ -2158,7 +2547,8 @@ class Crawler:
                "drawer_closed_on_tab_switch":
                    self._check_drawer_closed_on_tab_switch,
                "tour_mode_b_dwell": self._check_tour_mode_b_dwell,
-               "p6_fold_and_tour_persona": self._check_p6_fold_and_tour}
+               "p6_fold_and_tour_persona": self._check_p6_fold_and_tour,
+               "progressive_4tier": self._check_progressive_4tier}
         for spec in NEW_INVARIANTS:
             if only and spec["id"] not in only:
                 continue
@@ -2180,6 +2570,7 @@ class Crawler:
         shards like phase_misc; --only-oracle runs every item on
         this shard.  Each item restores flowsheet mode and closes
         the coach or popover it opened."""
+        self.open_simulator()
         items = [
             ("oracle-cross-pane-module1",
              self._oracle_cross_pane_module1),
@@ -2374,6 +2765,7 @@ class Crawler:
         self.close_coach()
 
     def _misc_studio_tab(self):
+        self.open_simulator()
         self.click("#mode-studio")
         self.page.wait_for_timeout(400)
         self.invariants("studio-tab")
@@ -2858,6 +3250,11 @@ class Crawler:
                 browser.close()
                 return self._finish(inv, console_errors)
             self.invariants("initial")
+            # Pre-progressive checks audit the PFD / studio in
+            # the simulator view; Overview is the default panel,
+            # so point them at #simulator before they run.
+            self.open_simulator()
+            self.invariants("simulator-initial")
             self.phase_viewports()
             self.phase_owners("streams", inv["streams"],
                               '#pfd g.stream[data-owner="%s"]')
