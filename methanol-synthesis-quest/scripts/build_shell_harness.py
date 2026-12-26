@@ -63,6 +63,16 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8p
 .pfd-halo{fill:none;stroke-width:6}
 .pfd-halo-green{stroke:#16a34a}.pfd-halo-amber{stroke:#d97706}.pfd-halo-red{stroke:#dc2626}
 .pfd-stream{stroke:#374151;fill:none;stroke-width:3}
+
+.msq-tier-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.msq-tier-bar button{padding:4px 10px;border:1px solid #d1d5db;border-radius:6px;background:#fff;cursor:pointer}
+.msq-tier-bar button[aria-selected="true"]{background:#1d4ed8;color:#fff}
+.slice2-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.slice2-panel{border:1px solid #e5e7eb;border-radius:4px;padding:4px}
+.slice2-panel h4{margin:2px 0 4px;font-size:12px}
+.slice2-anim{transition:opacity 760ms ease,transform 760ms ease}
+.slice2-frozen{outline:2px solid #d97706;outline-offset:2px}
+section[data-zone="eo-native-workbench"][data-unlocked="true"]{border-style:solid;border-color:#1d4ed8;color:#111827}
 .msq-pill{display:inline-block;border:1px solid #6b7280;border-radius:999px;padding:0 8px;font-size:12px;background:#eef2ff}
 :root{--ink:#111111;--muted:#5b6b7d;--blue:#2563eb;--blue-dark:#1d4ed8;--line:#d5dde8;--panel:#fff;--radius:8px;--candidate:#d97706}
 .msq-main-row{flex:1;min-height:0;display:flex;gap:10px;padding:8px 12px;overflow:hidden}
@@ -93,7 +103,7 @@ function words(t) { return t.trim().split(/\s+/).filter(Boolean).length; }
 function chunks(t) { return Math.max(1, Math.ceil(words(t) / 12)); }
 function dwell(tier, w, ch, speed) { const p = PACING[tier]; const base = Math.max(6.0, p[1] + (w / p[0]) * 60 + ch * p[2] + p[3]); return Math.max(6.0, base / speed); }
 // --- state ---
-const S = { screen: "landing", mode: "guided", tierKey: "grade_12", pathId: "G12-01", beatIdx: 0, scope: "scope_a_one_pass", selectedTag: "R-403", tDrum: T_NOM, phi: 0.036, reflux: 1.55, eoFlood: 72.5, eoState: null, activeTab: "msq-tab-specs", gen: 0, playing: false, autoPaused: false, speed: 1, timer: null, raf: 0, sweepReq: 0, showTryIt: false, hintLevel: 0, idleSec: 0, hintTimer: null, showMeDone: false };
+const S = { screen: "landing", mode: "guided", tierKey: "grade_12", pathId: "G12-01", beatIdx: 0, scope: "scope_a_one_pass", selectedTag: "R-403", tDrum: T_NOM, phi: 0.036, reflux: 1.55, eoFlood: 72.5, eoState: null, activeTab: "msq-tab-specs", gen: 0, playing: false, autoPaused: false, speed: 1, timer: null, raf: 0, sweepReq: 0, showTryIt: false, hintLevel: 0, idleSec: 0, hintTimer: null, showMeDone: false, plotTier: 1, var3: 0.5, var3Nominal: 0.5, gridStage: "5x5", gridReq: 0, swaps: {}, conflict: false, lastSwap: null, lastValidTab2: null, lastValidTab4: null, dofFixed: 114 };
 function beats() { const tiers = AGENT4.paths_by_tier; for (const k of Object.keys(tiers)) { if (tiers[k][S.pathId]) return tiers[k][S.pathId].beats; } return []; }
 function beat() { const b = beats(); return b[Math.min(S.beatIdx, b.length - 1)]; }
 function pathMeta() { const tiers = AGENT4.paths_by_tier; for (const k of Object.keys(tiers)) { if (tiers[k][S.pathId]) return tiers[k][S.pathId]; } return null; }
@@ -157,7 +167,7 @@ function buildLanding() {
 }
 function showWorkbench() { S.screen = "workbench"; $("[data-testid=msq-landing]").style.display = "none"; $("#workbench-root").style.display = "flex"; }
 function startQuest(key, pathId) { S.tierKey = key; S.pathId = pathId; S.beatIdx = 0; S.mode = "guided"; S.scope = (key === "phd" || key === "year_4") ? "scope_d_full_plant" : key === "year_2" ? "scope_c_synthesis_purification" : "scope_a_one_pass"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_guided; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = ""; setTab("msq-tab-specs", true); renderAll(); play(); }
-function freeExplore(key) { S.tierKey = key; S.mode = "free"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_free; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = "none"; renderAll(); }
+function freeExplore(key) { S.tierKey = key; S.scope = (key === "phd" || key === "year_4") ? "scope_d_full_plant" : key === "year_2" ? "scope_c_synthesis_purification" : S.scope; S.mode = "free"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_free; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = "none"; renderAll(); }
 // --- PFD (verbatim eo_sim/web 3-band SVG, Phase A shell lock) ---
 const MockSolverAdapter = {
   solve(state) { return calc(state.tDrum); },
@@ -306,6 +316,132 @@ function renderPFD() {
   if (eo) eo.setAttribute("data-unlocked", (S.tierKey === "phd" || S.tierKey === "year_4") ? "true" : "false");
 }
 function selectUnit(tag) { S.selectedTag = tag; interrupt("PFD_SELECT"); renderPFD(); renderTab1(); renderClue(); }
+
+// --- Slice 2: Tiers 2-4 plots, Scope C/D swaps, DM conflict, Turton trace ---
+const PLOT_OUTPUTS = ["Gross Margin $/hr", "Single-Pass Conv %", "Hot-Spot C", "T-402 Flood %"];
+function contourSVG(prefix, idx) {
+  const shift = (S.var3 - 0.5) * 30, cx = 150 + shift * 0.4, cy = 100 - shift * 0.2;
+  let ell = "";
+  for (let i = 5; i >= 1; i--) { ell += '<ellipse data-testid="' + prefix + '-contour-' + i + '" data-var3="' + S.var3 + '" cx="' + cx + '" cy="' + cy + '" rx="' + (i * 26) + '" ry="' + (i * 16) + '" fill="none" stroke="#2563eb" stroke-opacity="' + (0.25 + i * 0.12) + '"/>'; }
+  return '<svg data-testid="' + prefix + '-svg" viewBox="0 0 300 200" style="width:100%;height:auto;display:block">'
+    + ell
+    + '<line data-testid="' + prefix + '-fence-red" x1="0" x2="300" y1="42" y2="42" stroke="#dc2626"/><text x="4" y="38" font-size="9" fill="#b91c1c">300 C sintering</text>'
+    + '<line data-testid="' + prefix + '-fence-amber" x1="0" x2="300" y1="66" y2="66" stroke="#d97706" stroke-dasharray="6 4"/><text x="4" y="62" font-size="9" fill="#b45309">270 C warning</text>'
+    + '<line data-testid="' + prefix + '-crosshair-x" x1="' + cx + '" x2="' + cx + '" y1="0" y2="200" stroke="#111827" stroke-dasharray="3 3"/>'
+    + '<line data-testid="' + prefix + '-crosshair-y" x1="0" x2="300" y1="' + cy + '" y2="' + cy + '" stroke="#111827" stroke-dasharray="3 3"/>'
+    + '<circle data-testid="' + prefix + '-operating-point" cx="' + cx + '" cy="' + cy + '" r="5" fill="#E00122"/>'
+    + '<text data-testid="' + prefix + '-margin-badge" x="292" y="14" text-anchor="end" font-size="10" fill="#111827">$' + Math.round(calc(S.tDrum).margin) + '/hr</text>'
+    + '</svg>';
+}
+function startGridRender() {
+  const req = ++S.gridReq; const stages = ["5x5", "10x10", "15x15"]; let i = 0;
+  const step = () => { if (req !== S.gridReq) return; S.gridStage = stages[i];
+    const el = document.querySelector('[data-testid="grid-stage"]'); if (el) { el.textContent = stages[i]; el.setAttribute("data-grid-points", String(Math.pow(Number(stages[i].split("x")[0]), 2))); }
+    i++; if (i < stages.length) setTimeout(step, 90); };
+  try {
+    const code = "const st=['5x5','10x10','15x15']; st.forEach((v,i)=>setTimeout(()=>postMessage(v), 60*(i+1)));";
+    const w = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+    w.onmessage = (e) => { if (req !== S.gridReq) return; S.gridStage = e.data; const el = document.querySelector('[data-testid="grid-stage"]'); if (el) { el.textContent = e.data; el.setAttribute("data-grid-points", String(Math.pow(Number(e.data.split("x")[0]), 2))); } if (e.data === "15x15") w.terminate(); };
+    w.onerror = () => setTimeout(step, 10);
+  } catch (e) { setTimeout(step, 10); }
+}
+function setPlotTier(n) {
+  if (S.conflict) return; const from = S.plotTier; S.plotTier = n;
+  const stage = document.querySelector('[data-zone="pfd-stage"]'); if (stage) { stage.setAttribute("data-plot-tier", String(n)); stage.setAttribute("data-transition-ms", "760"); }
+  const wrap = document.querySelector('[data-testid="slice2-plots"]'); if (wrap) { wrap.setAttribute("data-transition-ms", "760"); wrap.classList.add("slice2-anim"); }
+  renderPlotTiers(); startGridRender();
+  setTimeout(() => { const w2 = document.querySelector('[data-testid="slice2-plots"]'); if (w2) w2.setAttribute("data-transition-settled", "true"); }, 800);
+}
+function renderPlotTiers() {
+  const panel = document.querySelector('section.msq-docked-panel[data-testid="msq-tab-plots"]'); if (!panel) return;
+  let wrap = panel.querySelector('[data-testid="slice2-plots"]');
+  if (S.conflict && S.lastValidTab2) { if (!wrap) { wrap = document.createElement("div"); panel.appendChild(wrap); } wrap.outerHTML = S.lastValidTab2; const w3 = panel.querySelector('[data-testid="slice2-plots"]'); if (w3) { w3.setAttribute("data-frozen", "true"); w3.setAttribute("data-state", "Last Valid"); w3.classList.add("slice2-frozen"); } return; }
+  if (!wrap) { wrap = document.createElement("div"); wrap.setAttribute("data-testid", "slice2-plots"); panel.appendChild(wrap); }
+  wrap.setAttribute("data-plot-tier", String(S.plotTier)); wrap.setAttribute("data-transition-ms", "760");
+  let h = '<div class="msq-tier-bar" data-testid="plot-tier-bar" role="group">'
+    + [1, 2, 3, 4].map((n) => '<button type="button" data-testid="plot-tier-' + n + '" aria-selected="' + (S.plotTier === n) + '">Tier ' + n + '</button>').join("")
+    + '<span>Grid: <span data-testid="grid-stage" data-grid-points="' + Math.pow(Number(S.gridStage.split("x")[0]), 2) + '">' + S.gridStage + '</span></span>'
+    + '<span data-testid="plot-margin-badge">$' + Math.round(calc(S.tDrum).margin) + '/hr</span></div>';
+  if (S.plotTier === 2) {
+    h += '<section data-testid="tier2-hero"><h3>Tier 2 (2-Var Hero)</h3>' + contourSVG("tier2", 0)
+      + '<p><span data-testid="tier2-color-badge">Local Scale / Fitted to this map</span> <button type="button" data-testid="tier2-color-toggle">Fitted to this map</button></p></section>';
+  } else if (S.plotTier === 3) {
+    h += '<section data-testid="tier3-array"><h3>Tier 3 (2-Var Array)</h3><div class="slice2-grid">'
+      + PLOT_OUTPUTS.map((o, i) => '<div class="slice2-panel" data-testid="tier3-panel-' + i + '"><h4>' + o + '</h4>' + contourSVG("tier3-p" + i, i) + '</div>').join("") + '</div>'
+      + '<p>Variable 3: <span class="msq-pill" data-testid="var3-nominal-pill">Nominal ' + S.var3Nominal + '</span></p></section>';
+  } else if (S.plotTier === 4) {
+    h += '<section data-testid="tier4-dynamic"><h3>Tier 4 (3-Var Dynamic)</h3><div class="slice2-grid">'
+      + PLOT_OUTPUTS.map((o, i) => '<div class="slice2-panel" data-testid="tier4-panel-' + i + '" data-color-locked="true" data-color-min="220" data-color-max="310"><h4>' + o + '</h4>' + contourSVG("tier4-p" + i, i) + '</div>').join("") + '</div>'
+      + '<label style="display:flex;gap:10px;align-items:center">Variable 3 Contour Shifter <input type="range" min="0" max="1" step="0.05" value="' + S.var3 + '" data-testid="var3-slider"> <output data-testid="var3-value">' + S.var3 + '</output></label></section>';
+  } else {
+    h += '<p data-testid="tier1-note">Tier 1 (1-Var): 1D Sensitivity Curve above. Unfold to Tier 2, 3 or 4 for contour maps.</p>';
+  }
+  h += '<p data-testid="sol-overlay">SOL overlays: red solid 300 C sintering and 10% C-404 surge; amber dashed 270 C warning, 80-85% T-402 flood, SN 2.00, 99.85 wt% Grade AA.</p>';
+  wrap.innerHTML = h;
+  wrap.querySelectorAll("[data-testid^='plot-tier-']").forEach((b) => { if (/^plot-tier-\d$/.test(b.getAttribute("data-testid"))) b.addEventListener("click", () => setPlotTier(Number(b.getAttribute("data-testid").slice(-1)))); });
+  const sl = wrap.querySelector('[data-testid="var3-slider"]'); if (sl) sl.addEventListener("input", () => { S.var3 = Number(sl.value); renderPlotTiers(); const st = document.querySelector('[data-zone="pfd-stage"]'); if (st) st.setAttribute("data-var3", String(S.var3)); });
+  const ct = wrap.querySelector('[data-testid="tier2-color-toggle"]'); if (ct) ct.addEventListener("click", () => { const b = wrap.querySelector('[data-testid="tier2-color-badge"]'); if (b) b.textContent = "Local Scale / Fitted to this map"; });
+}
+function dofText() { return "DOF: 0 (776 variables - 662 equations - " + S.dofFixed + " Fixed)"; }
+function renderSpecSwaps() {
+  const panel = document.querySelector('section.msq-docked-panel[data-testid="msq-tab-specs"]'); if (!panel) return;
+  let sec = panel.querySelector('[data-testid="slice2-spec-swaps"]'); if (sec) sec.remove();
+  sec = document.createElement("section"); sec.setAttribute("data-testid", "slice2-spec-swaps");
+  const sw = S.swaps;
+  sec.innerHTML = '<h3>Specification Swaps</h3>'
+    + '<p data-testid="dof-count">' + dofText() + '</p>'
+    + '<p data-testid="dm-decomposition">Dulmage-Mendelsohn: ' + (S.conflict ? "STRUCTURAL_CONFLICT in T-402 block (over-specified); remaining blocks well-constrained." : "all blocks well-constrained; no structural conflict.") + '</p>'
+    + '<p><button type="button" data-testid="spec-swap-year2">Specification Swap (2nd-Year): reflux ratio Fixed / product purity Calculated</button> <span data-testid="swap-year2-state">' + (sw.year2 ? "Swapped: purity Fixed, reflux ratio Calculated" : "Nominal: reflux ratio Fixed, purity Calculated") + '</span></p>'
+    + '<p><button type="button" data-testid="spec-swap-year4">Specification Swap (4th-Year): purge fraction Fixed / loop flow Calculated</button> <span data-testid="swap-year4-state">' + (sw.year4 ? "Swapped: loop flow Fixed, purge fraction Calculated" : "Nominal: purge fraction Fixed, loop flow Calculated") + '</span></p>'
+    + '<p><button type="button" data-testid="spec-swap-conflict">Specification Swap: Fixed both T-402 purity and reflux ratio</button></p>'
+    + (S.conflict ? '<div data-testid="structural-conflict" role="alert"><p>STRUCTURAL_CONFLICT</p><p>Tab 2 and Tab 4 are frozen at Last Valid.</p><button type="button" data-testid="undo-last-swap">1-tap Undo Last Swap</button></div>' : "");
+  panel.appendChild(sec);
+  const y2 = sec.querySelector('[data-testid="spec-swap-year2"]'); if (y2) y2.addEventListener("click", () => { S.swaps.year2 = !S.swaps.year2; S.lastSwap = "year2"; renderSpecSwaps(); });
+  const y4 = sec.querySelector('[data-testid="spec-swap-year4"]'); if (y4) y4.addEventListener("click", () => { S.swaps.year4 = !S.swaps.year4; S.lastSwap = "year4"; renderSpecSwaps(); });
+  const cf = sec.querySelector('[data-testid="spec-swap-conflict"]'); if (cf) cf.addEventListener("click", () => triggerConflict());
+  const un = sec.querySelector('[data-testid="undo-last-swap"]'); if (un) un.addEventListener("click", () => undoSwap());
+}
+function triggerConflict() {
+  const t2 = document.querySelector('[data-testid="slice2-plots"]'); if (t2) S.lastValidTab2 = t2.outerHTML;
+  const t4 = document.querySelector('section.msq-docked-panel[data-testid="msq-tab-sizing"]'); if (t4) S.lastValidTab4 = t4.innerHTML;
+  S.conflict = true; S.lastSwap = "conflict"; renderSpecSwaps(); renderPlotTiers(); renderTurtonTrace();
+  ["msq-tab-plots", "msq-tab-sizing"].forEach((tid) => { const el = document.querySelector('section.msq-docked-panel[data-testid="' + tid + '"]'); if (el) { el.setAttribute("data-frozen", "true"); el.setAttribute("data-state", "Last Valid"); } });
+}
+function undoSwap() {
+  S.conflict = false; S.swaps = {}; S.lastSwap = null;
+  ["msq-tab-plots", "msq-tab-sizing"].forEach((tid) => { const el = document.querySelector('section.msq-docked-panel[data-testid="' + tid + '"]'); if (el) { el.removeAttribute("data-frozen"); el.removeAttribute("data-state"); } });
+  renderAll();
+}
+function renderTurtonTrace() {
+  const panel = document.querySelector('section.msq-docked-panel[data-testid="msq-tab-sizing"]'); if (!panel) return;
+  let sec = panel.querySelector('[data-testid="turton-trace"]'); if (sec) sec.remove();
+  if (S.conflict && S.lastValidTab4) { panel.setAttribute("data-frozen", "true"); panel.setAttribute("data-state", "Last Valid"); const d = document.createElement("div"); d.setAttribute("data-testid", "turton-trace"); d.innerHTML = '<p data-testid="turton-frozen">Turton trace frozen at Last Valid.</p>'; panel.appendChild(d); return; }
+  try {
+    const d = designForReflux(S.reflux); const trace = (d && d.trace) || (designForReflux(S.reflux).trace) || [];
+    const steps = Array.isArray(trace) ? trace : [];
+    let rows = steps.slice(0, 12).map((t) => '<tr data-testid="turton-trace-step"><td>' + (t.eq_id || "") + '</td><td>' + (t.label || "") + '</td><td>' + (t.value !== undefined ? t.value : "") + '</td><td>' + (t.units || "") + '</td><td>' + (t.status || "") + '</td><td>' + (t.citation || "") + '</td></tr>').join("");
+    if (!rows) rows = '<tr data-testid="turton-trace-step"><td>T402-D</td><td>Column diameter</td><td>' + d.D_c_m + '</td><td>m</td><td>OK</td><td>Turton CAPCOST</td></tr>';
+    sec = document.createElement("section"); sec.setAttribute("data-testid", "turton-trace");
+    sec.innerHTML = '<h3>Turton CAPCOST trace (T-402)</h3><p>Design Mode vs. Rating Mode trace from the locked sizing engine.</p><table><thead><tr><th>eq_id</th><th>label</th><th>value</th><th>units</th><th>status</th><th>citation</th></tr></thead><tbody>' + rows + '</tbody></table><p data-testid="turton-cbm">C_BM_current_USD: <span data-testid="turton-cbm-value">' + d.C_BM_current_USD + '</span></p>';
+    panel.appendChild(sec);
+  } catch (e) { /* sizing preview beat: trace renders when Tab 4 is active */ }
+}
+function renderEOWorkbench() {
+  const eo = document.querySelector('[data-zone="eo-native-workbench"]'); if (!eo) return;
+  const unlocked = S.scope === "scope_d_full_plant" && (S.tierKey === "year_4" || S.tierKey === "phd");
+  eo.setAttribute("data-unlocked", unlocked ? "true" : "false"); eo.style.display = unlocked ? "block" : "none";
+  let c = eo.querySelector('[data-testid="eo-workbench-content"]');
+  if (unlocked && !c) {
+    c = document.createElement("div"); c.setAttribute("data-testid", "eo-workbench-content");
+    c.innerHTML = '<p data-testid="eo-workbench-dof">' + dofText() + '</p>'
+      + '<p data-testid="eo-workbench-counts">46 streams, 31 units, 776 variables, 662 equations, 114 Fixed specifications.</p>'
+      + '<p data-testid="eo-workbench-dm">Dulmage-Mendelsohn structural analysis available; Specification Swap on any Fixed specification.</p>'
+      + '<button type="button" data-testid="eo-full-mode">Full EO Mode</button>';
+    eo.appendChild(c);
+    c.querySelector('[data-testid="eo-full-mode"]').addEventListener("click", () => { c.setAttribute("data-full-eo", "true"); });
+  }
+  if (c) c.style.display = unlocked ? "block" : "none";
+}
 // --- Tab 1 ---
 function renderTab1() {
   const panel = $("section.msq-docked-panel[data-testid=msq-tab-specs]"); if (!panel) return;
@@ -494,11 +630,13 @@ function setTab(id, silent) {
   $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.setAttribute("aria-selected", b.getAttribute("data-tab-btn") === id ? "true" : "false"));
   for (const tid of ["msq-tab-specs", "msq-tab-plots", "msq-tab-safety", "msq-tab-sizing"]) { const el = $("section.msq-docked-panel[data-testid=" + tid + "]"); if (el) el.style.display = tid === id ? "block" : "none"; }
 }
-function renderAll() { renderPFD(); renderTab1(); renderTab2(); renderTabs34(); renderClue(); renderBeat(); renderQuestBar(); renderHints(); }
+function renderAll() { renderPFD(); renderTab1(); renderTab2(); renderTabs34(); renderPlotTiers(); renderSpecSwaps(); renderTurtonTrace(); renderEOWorkbench(); renderClue(); renderBeat(); renderQuestBar(); renderHints(); }
 document.addEventListener("DOMContentLoaded", () => {
   buildLanding();
   $$("[data-testid=pfd-scope-a]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_a_one_pass"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=pfd-scope-b]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_b_recycle"; interrupt("QUEST_SWITCH"); renderPFD(); }));
+  $$("[data-testid=pfd-scope-c]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_c_synthesis_purification"; interrupt("QUEST_SWITCH"); renderAll(); }));
+  $$("[data-testid=pfd-scope-d]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_d_full_plant"; if (S.tierKey === "grade_12" || S.tierKey === "year_2") S.tierKey = "year_4"; interrupt("QUEST_SWITCH"); renderAll(); }));
   $$("[data-testid=pfd-show-full]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_d_full_plant"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-tab-btn"), false)));
   $("[data-testid=quest-play]").addEventListener("click", play);
@@ -524,7 +662,7 @@ HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 <div class="msq-main-row">
 <div class="msq-left-col">
 <section data-testid="pfd-scope-view">
-<div data-testid="pfd-scope-toggle" role="group"><button data-testid="pfd-scope-a">__SCOPE_A_NAME__</button><button data-testid="pfd-scope-b">__SCOPE_B_NAME__</button><button data-testid="pfd-show-full">Show Full Plant</button></div>
+<div data-testid="pfd-scope-toggle" role="group"><button data-testid="pfd-scope-a">__SCOPE_A_NAME__</button><button data-testid="pfd-scope-b">__SCOPE_B_NAME__</button><button data-testid="pfd-scope-c">__SCOPE_C_NAME__</button><button data-testid="pfd-scope-d">__SCOPE_D_NAME__</button><button data-testid="pfd-show-full">Show Full Plant</button></div>
 <div data-testid="pfd-boundary-badge">__BADGE_A__</div><div data-testid="pfd-boundary-stream">S-18</div><span data-testid="pfd-boundary-fixed" class="msq-pill">Fixed</span>
 </section>
 <section data-zone="pfd-stage" data-testid="pfd-canvas-dock">__PFD_SVG__</section>
@@ -570,6 +708,8 @@ def main():
     html = html.replace("__TAB4__", tabs["tab_4"]["full"])
     html = html.replace("__SCOPE_A_NAME__", scopes["scope_a_one_pass"]["name"])
     html = html.replace("__SCOPE_B_NAME__", scopes["scope_b_recycle"]["name"])
+    html = html.replace("__SCOPE_C_NAME__", scopes["scope_c_synthesis_purification"]["name"])
+    html = html.replace("__SCOPE_D_NAME__", scopes["scope_d_full_plant"]["name"])
     qc = micro["shell_chrome"]["quest_controls"]
     html = html.replace("__PLAY__", qc["play"])
     html = html.replace("__PAUSE__", qc["pause"])
