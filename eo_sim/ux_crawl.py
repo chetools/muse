@@ -2327,6 +2327,31 @@ class Crawler:
             # fold is measured from the page top, and fail closed
             # with a routing problem when the view never activates.
             self.open_simulator()
+            # Earlier phases leave the simulator in studio mode:
+            # clicking #mode-studio (e.g. _misc_studio_tab and the
+            # oracle studio checks) hides #flowsheet-view, so the
+            # page can sit at hash='#simulator' with simVisible=
+            # False in P6_FOLD_JS and no visible PFD panel to
+            # measure.  Restore flowsheet mode before measuring,
+            # as _check_popover_in_viewport does with its
+            # unconditional #mode-flowsheet click: click
+            # #mode-flowsheet when the flowsheet is not visible,
+            # then wait until it is visible.
+            flow_visible_js = (
+                "() => { const f = document.querySelector("
+                "'#flowsheet-view'); return !!f && !f.hidden &&"
+                " !f.hasAttribute('data-p17-hidden') &&"
+                " getComputedStyle(f).display !== 'none' &&"
+                " getComputedStyle(f).visibility !== 'hidden' &&"
+                " f.getBoundingClientRect().height > 0; }")
+            try:
+                if not self.page.evaluate(flow_visible_js):
+                    self.click("#mode-flowsheet")
+                    self.page.wait_for_timeout(300)
+                self.wait_fn(flow_visible_js, timeout=5000)
+            except Exception:
+                self.click("#mode-flowsheet")
+                self.page.wait_for_timeout(300)
             routed = False
             for _attempt in range(2):
                 try:
