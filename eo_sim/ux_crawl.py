@@ -2307,6 +2307,7 @@ class Crawler:
             if not data["hasCard"]:
                 problems.append("no [data-tour-beat] card after start")
             self.page.evaluate("() => window.__EO_TOUR__.pause()")
+            self.page.evaluate("() => { const c=document.querySelector('#eo-tour-card'); if(c) c.hidden=true; }")
         except Exception as exc:
             problems.append(str(exc)[:160])
         self._record_invariant("tour_mode_b_dwell", "blocking",
@@ -2803,6 +2804,8 @@ class Crawler:
         self.invariants("start-here-closed", closed=["#onboarding"])
         self.click("#start-here-toggle")  # restore default open
         self.page.wait_for_timeout(120)
+        self.click("#onboarding-dismiss")
+        self.page.wait_for_timeout(150)
 
     def _misc_calibration(self):
         state = self.page.evaluate("""() => {
