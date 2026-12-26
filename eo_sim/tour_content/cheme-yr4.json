@@ -1,0 +1,134 @@
+{
+  "persona_id": "cheme-yr4",
+  "schema_version": "1.0",
+  "beats": [
+    {
+      "beat_id": "yr4_eo_pin_swap",
+      "title": "Equation-Oriented DOF and Structural Pin-and-Swap",
+      "layer1_card": "An equation-oriented (EO) simulator solves all plant material, energy, and equilibrium equations simultaneously rather than marching unit by unit. Blue pinned values fix the degrees of freedom; dark values are calculated outputs. Pin-and-swap (exchanging one calculated target for one released input) holds net degrees of freedom at zero. Releasing an uncoupled variable fails structural admissibility because one coupled subsystem (block) becomes over-specified while the released subsystem becomes under-specified. Adjoint elasticity ranks admissible levers by the target's fractional sensitivity to each lever.",
+      "layer2_popups": [
+        {
+          "term": "Structural Admissibility",
+          "note": "Structural admissibility is the Dulmage-Mendelsohn bipartite matching condition under which every equation pairs uniquely with an unknown variable after a pin swap, leaving every diagonal block square. Releasing a variable uncoupled from the new target violates this pairing: one block becomes over-constrained while the released block becomes under-determined and lacks a unique solution."
+        },
+        {
+          "term": "Adjoint Elasticity",
+          "note": "Adjoint elasticity is defined as the dimensionless log-derivative E = (u / y) * (dy / du) evaluated by solving one linear adjoint system of the flowsheet Jacobian. An elasticity of 0.5 indicates that a 1% increase in lever u produces a 0.5% increase in target y at fixed remaining pins."
+        }
+      ],
+      "layer3_basis": "This steady-state plant-specific digital twin models 46 process streams through N_v = 776 equation-oriented (EO) variables, N_e = 662 EO equations, and N_p = 114 base degrees-of-freedom pins (blue inputs), where N_v, N_e, and N_p denote total variables, independent equations, and pinned specifications; thus, net degrees of freedom satisfy DOF = N_v - N_e - N_p = 0. Let F(x, u) = 0 denote the coupled steady-state residual vector in calculated states x and pinned inputs u, with state Jacobian J_x = dF/dx. A pin-and-swap replaces one component of u with a calculated target y while maintaining DOF = 0; Hopcroft-Karp maximum matching and Dulmage-Mendelsohn block-lower-triangular (BLT) decomposition test structural admissibility to verify that no diagonal block becomes over-determined or singular. Adjoint sensitivity solves J_x^T * lambda = (dy/dx)^T for the adjoint vector lambda and yields dimensionless elasticity E_{y,u} = (u / y) * (dy / du) at fixed remaining pins (for example, E_{y,u} = 0.5 means a 1% increase in u produces a 0.5% increase in y). Steady-flow energy balances use Q_dot > 0 for heat added to a unit (in kW or MJ/h) and |Q_dot| for positive heat-removal magnitudes."
+    },
+    {
+      "beat_id": "yr4_reforming_duty",
+      "title": "Feed Desulfurization and Reforming Duty Tradeoff",
+      "layer1_card": "Feed pretreatment removes hydrogen sulfide below 0.1 ppmv ahead of the nickel reforming tubes and downstream copper catalyst to prevent irreversible catalyst deactivation. Inside the primary reformer, endothermic steam reforming proceeds as CH4 + H2O <-> CO + 3 H2 under external furnace heat duty. Downstream, the secondary reformer admits metered oxygen to supply internal heat via partial oxidation. Higher oxygen flow lowers external furnace duty but oxidizes more syngas to carbon dioxide.",
+      "layer2_popups": [
+        {
+          "term": "Furnace vs. Partial-Oxidation Tradeoff",
+          "note": "External radiant firing in the primary reformer supplies endothermic reaction enthalpy across alloy tube walls without consuming syngas. Internal partial oxidation in the secondary reformer supplies enthalpy directly inside the refractory vessel, which lowers furnace duty and converts residual methane. However, excessive oxygen burns hydrogen and carbon monoxide into carbon dioxide and water."
+        },
+        {
+          "term": "Upstream Sulfur Specification",
+          "note": "Sulfur guard beds reduce feed H2S below 0.1 ppmv (100 ppbv) before natural gas reaches metallic catalysts. Both nickel reforming surfaces and downstream copper synthesis sites chemisorb sulfur irreversibly. Because trace sulfur accounts for a negligible fraction of bulk mass flow, guard-bed polishing fixes catalyst longevity without measurably shifting overall material balances."
+        }
+      ],
+      "layer3_basis": "Desulfurization lowers feed sulfur as H2S to < 0.1 ppmv (100 ppbv) ahead of the nickel reforming tubes and the copper-catalyzed synthesis loop; this steady-state model fixes desulfurized feed composition and omits transient sorbent breakthrough. In the primary reformer, endothermic steam methane reforming (CH4 + H2O <-> CO + 3 H2, stoichiometric mole change delta n = +2 per mole CH4 reacted) equilibrates alongside the reversible water-gas shift reaction (written in the endothermic RWGS direction as CO2 + H2 <-> CO + H2O, standard reaction enthalpy delta H_298 = +41.2 kJ/mol, delta n = 0), with net endothermic reforming requiring positive external furnace heat duty Q_dot = sum H_dot_out - sum H_dot_in > 0 (in kW or MJ/h, where H_dot denotes stream enthalpy flow rate). In the secondary reformer, controlled O2 addition drives exothermic partial oxidation inside a near-adiabatic vessel (Q_dot approx 0); therefore, internal heat release sustains residual CH4 conversion while adjusting the outlet H2, CO, and CO2 composition. Raising the O2-to-CH4 feed ratio decreases primary furnace duty but increases CO2 formation and shifts syngas stoichiometry away from CO hydrogenation."
+    },
+    {
+      "beat_id": "yr4_syngas_heat_comp",
+      "title": "Syngas Heat Recovery and Compression Energy",
+      "layer1_card": "Hot reformer effluent undergoes staged cooling before entering the synthesis loop at 7.2 MPa. Above the water dew point, a waste-heat boiler recovers high-temperature sensible heat duty to raise process steam above the plant pinch. Downstream trim coolers chill the gas below its dew point, and a knockout drum separates condensed water so the compressor handles dry vapor only. Lowering compressor suction temperature reduces mechanical shaft work, though it shifts more thermal load onto low-grade cooling utilities.",
+      "layer2_popups": [
+        {
+          "term": "Staged Cooling Above the Dew Point",
+          "note": "Separating high-temperature steam generation from low-temperature water condensation preserves thermal quality above the plant pinch. Extracting sensible enthalpy above the water dew point produces useful process steam rather than rejecting high-grade heat to cooling water. Only after steam recovery do downstream trim coolers reject lower-temperature latent enthalpy to condense excess water."
+        },
+        {
+          "term": "Single-Phase Compression and Suction Temperature",
+          "note": "Centrifugal syngas compressors require dry vapor because entrained liquid droplets erode high-speed impellers and invalidate single-phase work relations. For a fixed discharge pressure of 7.2 MPa, real-gas shaft work decreases as inlet gas temperature decreases. Designers balance reduced compressor shaft power against larger trim-cooler heat duty and knockout-drum condensate loads."
+        }
+      ],
+      "layer3_basis": "Syngas conditioning partitions heat removal into two thermodynamic duties ahead of compression to 7.2 MPa (7,200 kPa). In the waste-heat boiler, high-temperature sensible cooling removes heat duty magnitude |Q_dot_sens| = m_dot * int_{T_out}^{T_in} c_p dT (Q_dot_sens < 0, in kW, where m_dot denotes mass flow rate in kg/s, c_p denotes constant-pressure specific heat capacity in kJ/(kg*K), and T_in and T_out denote inlet and outlet temperatures in K) while remaining above the water dew point to generate process steam. Downstream trim coolers reject additional sensible heat and latent condensation duty |Q_dot_lat| = m_dot_cond * Delta H_vap (in kW, where m_dot_cond denotes condensed water mass flow rate in kg/s and Delta H_vap denotes latent enthalpy of vaporization in kJ/kg), and a knockout drum drains the condensed H2O before compression. For adiabatic single-phase vapor compression to 7.2 MPa, steady-flow shaft work W_dot_s = H_dot_out - H_dot_in > 0 decreases with lower suction temperature because gas specific volume decreases; lower suction temperature trades reduced compressor power against higher trim-cooler duty."
+    },
+    {
+      "beat_id": "yr4_converter_tradeoff",
+      "title": "Converter Kinetics, Equilibrium, and Heat Removal",
+      "layer1_card": "Inside the methanol converter (R-403), compressed syngas reacts over copper via CO + 2 H2 <-> CH3OH alongside carbon dioxide hydrogenation and reverse water-gas shift. Exothermic hydrogenation lowers total gas moles and releases reaction heat; continuous internal cooling is required. Operating within 220 to 270 °C balances catalyst kinetics against thermodynamics. Cooler beds slow reaction rates. Hotter beds depress equilibrium yield and sinter the copper catalyst.",
+      "layer2_popups": [
+        {
+          "term": "Kinetics-Equilibrium Operating Window",
+          "note": "Exothermic methanol synthesis faces opposing temperature effects inside converter R-403. Lower temperatures increase the equilibrium constant and favor higher methanol mole fractions, whereas higher temperatures accelerate intrinsic reaction rates over the copper catalyst. Holding the catalyst bed between 220 and 270 °C balances conversion rate against equilibrium limitation and prevents thermal copper sintering."
+        },
+        {
+          "term": "Coupled Hydrogenation and RWGS",
+          "note": "Three reversible reactions operate concurrently in R-403: exothermic CO hydrogenation, exothermic CO2 hydrogenation, and endothermic reverse water-gas shift (RWGS). Both hydrogenation paths reduce total gas moles and release heat, while RWGS interconverts CO and CO2 with zero net mole change. Feed CO2-to-CO ratio and bed temperature govern water formation and heat duty."
+        }
+      ],
+      "layer3_basis": "Converter R-403 operates at 7.2 MPa (7,200 kPa) and 220 to 270 °C over a copper catalyst with three coupled reversible reactions: CO hydrogenation (CO + 2 H2 <-> CH3OH, delta H_298 = -90.7 kJ/mol, delta n = -2), CO2 hydrogenation (CO2 + 3 H2 <-> CH3OH + H2O, delta H_298 = -49.5 kJ/mol, delta n = -2), and endothermic RWGS (CO2 + H2 <-> CO + H2O, delta H_298 = +41.2 kJ/mol, delta n = 0). Non-ideal gas-phase fugacities evaluated from the equation of state (EOS) govern reaction equilibrium; total mass flow is conserved (sum m_dot_in = sum m_dot_out) while total molar flow decreases by 2 * (xi_1 + xi_2), where xi_1 and xi_2 denote the molar extents of CO and CO2 hydrogenation in kmol/h. Continuous cooling removes exothermic heat duty magnitude |Q_dot| = sum H_dot_in - sum H_dot_out (Q_dot < 0) to hold bed temperatures within 220 to 270 °C; above 270 °C, exothermic equilibrium shifts against CH3OH and copper sintering accelerates."
+    },
+    {
+      "beat_id": "yr4_flash_recycle_purge",
+      "title": "Flash VLE, Recycle Ratio, and Purge-Loss Tradeoff",
+      "layer1_card": "Coolers chill converter effluent to 40 °C ahead of the flash drum (V-402), where phase separation collects condensed crude methanol and nearly all water as bottoms liquid. Unconverted syngas exits overhead and returns at a mass recycle ratio near 2.9 to raise overall conversion above single-pass equilibrium. Because non-condensable inerts accumulate in a closed loop, a purge draw to fuel gas closes the steady-state inert balance. Larger purge fractions suppress inert dilution but discard more unreacted reactants.",
+      "layer2_popups": [
+        {
+          "term": "Flash Drum Phase Split",
+          "note": "Downstream of R-403, coolers lower the synthesis gas to 40 °C before it enters flash drum V-402. Under synthesis loop pressure, EOS vapor-liquid equilibrium condenses crude methanol and over 99% of the water into the liquid bottoms while keeping H2, CO, CO2, and inerts primarily in the overhead vapor."
+        },
+        {
+          "term": "Recycle-vs.-Purge Design Tradeoff",
+          "note": "At steady state, inert mass leaving in the fuel-gas purge must equal inert mass entering with fresh makeup syngas. Decreasing the purge fraction saves unreacted H2 and CO, yet it raises loop inert concentration, lowers reactant partial pressures in R-403, and increases recycle compressor work. Engineers select the purge split to balance reactant recovery against loop size."
+        }
+      ],
+      "layer3_basis": "Upstream coolers chill R-403 effluent to 40 °C ahead of flash drum V-402, where phase equilibrium (equal vapor and liquid fugacities f_i^V = f_i^L, with distribution ratios K_i = y_i / x_i) condenses crude CH3OH and >99% of the H2O into the liquid bottoms while leaving unconverted H2, CO, CO2, and inerts primarily in the overhead vapor, with minor dissolved light gases exiting in the liquid. With zero reaction in V-402, component balances satisfy F * z_i = V * y_i + L * x_i, where F, V, and L denote feed, vapor, and liquid molar flows (kmol/h) and z_i, y_i, and x_i denote mole fractions of species i. Overhead vapor recycles to mix with fresh syngas at a mass recycle ratio of ~2.9 (260,000 / 90,000 kg/h). For any non-reacting, non-condensable inert species k entering at mass flow m_dot_fresh,k (kg/h), steady-state loop closure requires m_dot_purge,k = m_dot_fresh,k; thus, recycle-header inert mass fraction satisfies w_loop,k = m_dot_fresh,k / m_dot_purge, where m_dot_purge denotes total purge mass flow to fuel gas. Decreasing m_dot_purge recovers more H2 and CO at the cost of higher w_loop,k, lower reactant partial pressures in R-403, and higher recycle compression duty."
+    },
+    {
+      "beat_id": "yr4_t401_vs_t402_mesh",
+      "title": "Purification Fidelity: Topping I/O vs. Refining MESH",
+      "layer1_card": "Crude liquid from the flash drum enters two purification columns modeled at distinct fidelity tiers. First, the topping column (T-401) uses an input-output representation with fixed reflux and boilup ratios to strip dissolved light gases overhead. Next, the refining column (T-402) solves full tray-level NRTL MESH balances with a finite Murphree vapor efficiency to separate methanol from water to IMPCA Grade AA purity. This split concentrates computational detail where non-ideal liquid activity governs product specification.",
+      "layer2_popups": [
+        {
+          "term": "T-401 Input-Output Model",
+          "note": "Topping column T-401 strips dissolved light gases from crude methanol using an input-output level model rather than tray-by-tray stages. Reflux and boilup ratios are specified directly, and drum and reboiler splits share a single composition. This representation closes overall light-gas removal and column energy balances without modeling internal tray profiles."
+        },
+        {
+          "term": "T-402 60-Stage NRTL MESH Column",
+          "note": "Refining column T-402 solves coupled material, equilibrium, summation, and enthalpy (MESH) equations across 60 stages with feed at stage 40. The Non-Random Two-Liquid (NRTL) activity-coefficient model captures non-ideal methanol-water vapor-liquid equilibrium. A Murphree vapor efficiency of E_MV = 0.7931 (allowed range 0.55 to 0.98) quantifies real-tray departure from ideal equilibrium."
+        }
+      ],
+      "layer3_basis": "Purification spans two fidelity tiers: topping column T-401 is modeled at the input-output level with specified reflux and boilup ratios (drum and reboiler splits share one composition) to strip dissolved H2, CO, and CO2 overhead, whereas refining column T-402 solves 60-stage tray-level MESH equations (feed stage 40): stage material balances (M), non-ideal phase equilibrium (E) via the NRTL activity-coefficient model (y^*_{n,i} * P_n = x_{n,i} * gamma_{n,i}(x_n, T_n) * P_i^sat(T_n), where y^*_{n,i} denotes equilibrium vapor mole fraction, P_n denotes stage pressure in kPa, gamma_{n,i} denotes liquid activity coefficient, and P_i^sat denotes pure-component vapor pressure in kPa (ideal-vapor limit)), mole-fraction summations (S: sum x_{n,i} = 1, sum y_{n,i} = 1), and stage enthalpy balances (H, with reboiler duty Q_dot_reb > 0 and condenser heat-removal magnitude |Q_dot_cond|). Real-tray mass transfer enters through Murphree vapor efficiency E_MV = (y_{n,i} - y_{n+1,i}) / (y^*_{n,i} - y_{n+1,i}) with top-down stage numbering at base value E_MV = 0.7931 (exact 0.79308685, allowed range 0.55 to 0.98). Overhead product stream 43 meets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O) at base mole fraction 0.9985."
+    },
+    {
+      "beat_id": "yr4_live_purity_tradeoff",
+      "title": "Live Pin-and-Swap: Purity vs. Reboiler Duty",
+      "layer1_card": "Pinning stream 43 methanol mole fraction from 0.9985 to 0.9995 converts a dark calculated readout into a blue fixed target. Candidate-lever screening ranks structurally admissible inputs by adjoint elasticity to identify which refining-column degrees of freedom govern purity most strongly. Each pin swap releases one coupled lever to hold net degrees of freedom at zero while dark outputs recalculate. At fixed stage count, tighter overhead purity narrows the upper-tray driving force; greater internal vapor-liquid traffic increases reflux flow and reboiler heat duty.",
+      "layer2_popups": [
+        {
+          "term": "Purity-vs.-Energy Tradeoff",
+          "note": "Approaching pure methanol at the top of T-402 narrows the separation driving force across upper trays. Meeting a 0.9995 mole-fraction target instead of 0.9985 requires greater internal liquid reflux and higher vapor boilup. Because vapor generation occurs in the bottom reboiler, tighter overhead purity directly increases reboiler steam demand and overhead condenser cooling duty."
+        },
+        {
+          "term": "Screening Admissible Levers",
+          "note": "When a calculated purity becomes a new blue pin, lever screening combines structural admissibility with adjoint elasticity ranking. Uncoupled upstream variables that cannot close the refining-column block are filtered out automatically. Remaining admissible inputs appear ordered by fractional sensitivity; top-ranked levers adjust the target with the smallest relative move."
+        }
+      ],
+      "layer3_basis": "Pinning distillate stream 43 from base mole fraction x_D = 0.9985 to target x_D = 0.9995 (above the IMPCA Grade AA threshold of >= 99.85 wt% CH3OH and <= 0.10 wt% H2O) adds one specification to the 60-stage NRTL MESH equations of T-402. Releasing one structurally admissible coupled input (ranked by dimensionless adjoint elasticity E_{x_D,u} = (u / x_D) * (dx_D / du)) preserves DOF = 0. In a distillation column with fixed stage count (60 stages, feed stage 40) and fixed Murphree vapor efficiency (E_MV = 0.7931), at fixed distillate flow D, raising overhead purity x_D increases the required internal reflux ratio R = L_0 / D (where L_0 denotes overhead liquid reflux flow and D denotes distillate molar flow in kmol/h) and vapor boilup flow V_B (kmol/h); therefore, both reboiler heat addition Q_dot_reb > 0 and condenser heat-removal magnitude |Q_dot_cond| increase monotonically with target purity."
+    },
+    {
+      "beat_id": "yr4_folds_and_scope",
+      "title": "Continuation, Physical Folds, and Model Boundaries",
+      "layer1_card": "Wide specification sweeps rely on continuation (stepping gradually along the solution curve from a converged steady state). Extreme distillate purity paired with reduced tray efficiency across the 0.55 to 0.98 range can exceed the fixed 60-stage column's separation capacity and hit a physical fold where no steady-state solution exists. The solver flags this limit and rolls back to the last converged state. This steady-state digital twin excludes startup transients, equipment sizing, and plant economics.",
+      "layer2_popups": [
+        {
+          "term": "Physical Fold and Rollback",
+          "note": "A physical fold occurs when a steady-state solution branch turns back and no real operating point satisfies all material, energy, and equilibrium equations beyond that limit. For example, combining ultra-high purity with low tray efficiency can exceed column separation capacity. Rather than displaying diverged values, the simulator warns and restores the last converged state."
+        },
+        {
+          "term": "Continuation Stepping",
+          "note": "Continuation advances a nonlinear equation-oriented model from a known converged solution to a distant target through small, damped parameter increments. Because Newton-type solvers converge reliably only near a valid solution, stepping incrementally keeps iterates inside the convergence region and detects physical folds cleanly before divergence occurs."
+        }
+      ],
+      "layer3_basis": "Parameter sweeps advance along the steady-state solution manifold F(x, u(s)) = 0 using continuation in path parameter s (0 <= s <= 1) from a converged base point. At a physical fold (turning point), the state Jacobian J_x = dF/dx becomes singular (det(J_x) = 0); no real steady-state solution exists beyond that boundary for the chosen pin set (for instance, pairing high stream 43 purity with reduced T-402 Murphree vapor efficiency E_MV within its allowed 0.55 to 0.98 range). When a fold or non-convergent step occurs, the simulator alerts the operator and rolls back to the last converged steady state rather than reporting stale or diverged outputs. This simulator is limited to steady-state operation of this fixed methanol plant and excludes a general-purpose flowsheet authoring IDE, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics."
+    }
+  ]
+}
