@@ -59,7 +59,7 @@ routes:
     chunk_processing_sec: 3.5
     interaction_orient_sec: 2.0
     max_active_load: 4
-    intended_takeaway: "A sealed chemical plant turns natural gas and steam into liquid methanol, recycles leftover gas, and purifies the product so nothing is wasted."
+    intended_takeaway: "A continuous chemical plant turns natural gas and steam into liquid methanol, recycles leftover gas, and purifies the product so nothing is wasted."
   hs-teacher:
     label: "High School / Teacher Demo"
     disclosure_layer: surface
@@ -101,6 +101,7 @@ routes:
     max_active_load: 4
     intended_takeaway: "The 46-stream EO model (776 variables, 662 equations, 114 pins) exposes structural admissibility, adjoint elasticity ranking, and explicit model boundaries cleanly for classroom assignment."
   skeptical-cheme-prof:
+    role: reviewer_only
     label: "Professor / Technical Audit"
     disclosure_layer: deep_math
     max_novel_chunks_per_beat: 4

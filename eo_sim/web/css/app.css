@@ -583,3 +583,36 @@ header.topbar .btn{white-space:nowrap;padding:4px 8px}
   body #progressive-ui{padding:2px 6px}
   body #progressive-pin-drawer{padding:2px 6px}
 }
+
+/* P15 (Track 2): 48px topbar token, glossary-popover viewport clamp,
+   <=1024px occlusion, and Overview fold. Higher-specificity body>
+   selectors are used where p17_shell.css / p23_ladder.css load after
+   app.css and would otherwise win ties (same pattern as Track 2 r2). */
+:root{--topbar-h:48px}
+body .glossary-portal,body .gp-portal,body #glossary-tooltip{
+  box-sizing:border-box;max-width:min(430px,calc(100vw - 16px));
+  max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain}
+body .popover{max-width:min(92vw,420px,calc(100vw - 16px))}
+/* At <=1024px the desktop 48px single row cannot hold every control:
+   allow the topbar to wrap instead of clipping/occluding controls
+   (overflow:hidden on a nowrap row hid the Start Tour button), and
+   keep the inspector and tour card in normal flow so neither can
+   overlay the PFD. */
+@media (min-width:701px) and (max-width:1024px){
+  body>header.topbar{height:auto;max-height:none;min-height:48px;
+    flex-wrap:wrap;overflow:visible;padding:4px 10px;row-gap:4px}
+  body>header.topbar>*{flex-shrink:1}
+  body .inspector{position:static;max-height:none}
+  body .tour-card{position:static;max-height:none}
+}
+/* Overview fold at desktop widths: compact panel head and the
+   progressive stages block so the four Rung links sit above the
+   720px fold instead of below the full Overview prose block. */
+@media (min-width:701px){
+  body .p17-panel{padding-top:10px}
+  body #panel-overview>h1{font-size:22px;margin:4px 0 6px;padding-bottom:4px}
+  body #panel-overview>p{margin:5px 0}
+  body #progressive-overview{margin:8px 0;padding:8px 12px}
+  body #progressive-overview .progressive-counter{margin:0 0 4px}
+  body #progressive-overview .progressive-rungs{margin:6px 0;flex-wrap:nowrap;overflow:hidden}
+}
