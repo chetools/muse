@@ -532,7 +532,7 @@
     "max-height:min(74dvh,660px);overflow:auto;overscroll-behavior:contain;",
     "transition:width 150ms ease-out,max-height 150ms ease-out}",
     ".gp-portal.gp-stage1{width:min(280px,calc(100vw - 24px));",
-    "max-height:140px;overflow:hidden}",
+    "max-height:140px;overflow:auto}",
     ".gp-portal.gp-stage1 h3{font-size:15px}",
     ".gp-portal.gp-stage1 .gp-peek{margin:0}",
     ".gp-expand-bar{display:block;width:100%;margin-top:8px;padding:6px 2px 0;",

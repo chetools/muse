@@ -204,13 +204,24 @@
     var host = document.getElementById("pfd-overlays-controls");
     if (host) host.setAttribute("data-flow-on", state.flow ? "1" : "0"), host.setAttribute("data-thermal-on", state.thermal ? "1" : "0");
   }
+  var applying = false;
+  var reapplyQueued = false;
   function applyAll() {
-    ensureAllCvOverlays();
-    var data = solvedState(state.lastDetail) || state.last;
-    if (state.flow && data) applyFlow(data); else if (!state.flow) clearFlow();
-    if (state.thermal && data) applyThermal(data); else if (!state.thermal) clearThermal();
-    ensureAllCvOverlays();
-    syncButtons();
+    if (applying) { reapplyQueued = true; return; }
+    applying = true;
+    if (observer) observer.disconnect();
+    try {
+      ensureAllCvOverlays();
+      var data = solvedState(state.lastDetail) || state.last;
+      if (state.flow && data) applyFlow(data); else if (!state.flow) clearFlow();
+      if (state.thermal && data) applyThermal(data); else if (!state.thermal) clearThermal();
+      ensureAllCvOverlays();
+      syncButtons();
+    } finally {
+      applying = false;
+      watchPfd();
+      if (reapplyQueued) { reapplyQueued = false; scheduleApply(); }
+    }
   }
   function setFlow(on) { state.flow = !!on; applyAll(); }
   function setThermal(on) { state.thermal = !!on; applyAll(); }
@@ -259,10 +270,46 @@
     setTimeout(applyAll, 50);
   });
   var observer = null;
+  var observedHost = null;
+  var applyScheduled = false;
+  function isOverlayNode(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.id === "pfd-flow-overlay" || node.id === "pfd-cv-overlay") return true;
+    var cls = String(node.getAttribute && node.getAttribute("class") || "");
+    return /(^|\s)(pfd-overlay-layer|pfd-cv-overlay|pfd-flow-badge-text)(\s|$)/.test(cls);
+  }
+  function isOverlayMutation(m) {
+    var nodes = [];
+    m.addedNodes.forEach(function (n) { nodes.push(n); });
+    m.removedNodes.forEach(function (n) { nodes.push(n); });
+    if (!nodes.length) return true;
+    if (m.target && isOverlayNode(m.target)) return true;
+    return nodes.every(isOverlayNode);
+  }
+  function scheduleApply() {
+    if (applyScheduled || applying) return;
+    applyScheduled = true;
+    setTimeout(function () {
+      applyScheduled = false;
+      if (applying) return;
+      ensureControls();
+      if (state.flow || state.thermal) applyAll(); else ensureAllCvOverlays();
+    }, 0);
+  }
   function watchPfd() {
     var host = document.getElementById("pfd");
     if (!host || !window.MutationObserver) return;
-    observer = new MutationObserver(function () { ensureControls(); ensureAllCvOverlays(); if (state.flow || state.thermal) applyAll(); });
+    if (observer && observedHost === host) {
+      observer.observe(host, { childList: true, subtree: true });
+      return;
+    }
+    if (observer) observer.disconnect();
+    observedHost = host;
+    observer = new MutationObserver(function (mutations) {
+      if (applying) return;
+      var external = mutations.some(function (m) { return !isOverlayMutation(m); });
+      if (external) scheduleApply();
+    });
     observer.observe(host, { childList: true, subtree: true });
   }
   function init() { ensureControls(); ensureAllCvOverlays(); watchPfd(); var data = solvedState(null); if (data) { state.last = data; } }
