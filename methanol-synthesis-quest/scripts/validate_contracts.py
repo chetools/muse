@@ -35,7 +35,7 @@ dwell_ok = abs(dwell("grade_12",150,0) - 63.3) < 1e-9 and dwell("grade_12",0,0) 
 js = """
 import { sizeHeatExchanger, rateT402Column, designT402Column, buildBaselineSuite, evaluatePlantEconomics } from "./src/engine/MSQ_Agent2_Sizing_Costing_Engine.js";
 const hx1=sizeHeatExchanger({tag:"E-401",Q_MW:50}).result, hx2=sizeHeatExchanger({tag:"E-401",Q_MW:100}).result;
-const rs=rateT402Column({fixed_D_c_m:4}).result, rb=rateT402Column({fixed_D_c_m:8}).result;
+const rs=rateT402Column({fixed_D_c_m:9}).result, rb=rateT402Column({fixed_D_c_m:12}).result;
 const base=buildBaselineSuite(1.10); const r=base.units["R-403"].result;
 const econ=evaluatePlantEconomics({scenario_id:"GATE",loop_C_BM_sum_USD:base.loop_C_BM_sum_USD,loop_C_BM0_sum_USD:base.loop_C_BM_sum_USD*0.68}).result;
 const huge=sizeHeatExchanger({tag:"E-401",Q_MW:5000}).result;

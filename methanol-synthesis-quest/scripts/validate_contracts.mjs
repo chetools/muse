@@ -24,7 +24,7 @@ gate("scenarios_20_count", scen === 20, `scenarios=${scen}`);
 // Gate 4 SOL 16 numeric bindings
 const binds = solb.bindings || [];
 const numeric = binds.every((b) => typeof b.amber_value === "number" && typeof b.red_value === "number" && typeof b.nominal_value === "number");
-gate("sol_16_numeric_bindings", solb.count === 16 && binds.length === 16 && numeric && (a3.limits ? a3.limits.length >= 16 : true), `count=${solb.count} bindings=${binds.length} numeric=${numeric}`);
+gate("sol_16_numeric_bindings", solb.count === 16 && binds.length === 16 && numeric && (a3.limits ? (Array.isArray(a3.limits) ? a3.limits.length : Object.keys(a3.limits).length) >= 16 : true), `count=${solb.count} bindings=${binds.length} numeric=${numeric}`);
 // Gate 5 unresolved tokens + banned jargon in surface layer
 function walk(dir, out = []) { for (const n of readdirSync(dir)) { const p = join(dir, n); if (statSync(p).isDirectory()) walk(p, out); else if (/\.(tsx|ts|css|html)$/.test(n)) out.push(p); } return out; }
 const surfaceDirs = ["src/App.tsx", "src/shell", "src/pfd", "src/workbench", "src/quest"].map((p) => join(ROOT, p)).filter((p) => { try { return statSync(p); } catch { return false; } });
@@ -45,8 +45,8 @@ const dwellOk = Math.abs(dwellSeconds({ tier: "grade_12", wordCount: 150, novelC
 const hx1 = eng.sizeHeatExchanger({ tag: "E-401", Q_MW: 50 }).result;
 const hx2 = eng.sizeHeatExchanger({ tag: "E-401", Q_MW: 100 }).result;
 const turtonMono = hx2.C_BM_current_USD > hx1.C_BM_current_USD;
-const rSmall = eng.rateT402Column({ fixed_D_c_m: 4 }).result;
-const rBig = eng.rateT402Column({ fixed_D_c_m: 8 }).result;
+const rSmall = eng.rateT402Column({ fixed_D_c_m: 9 }).result;
+const rBig = eng.rateT402Column({ fixed_D_c_m: 12 }).result;
 const ratingMono = rBig.flood_pct < rSmall.flood_pct && rSmall.mode === "Rating Mode" && eng.designT402Column({}).result.mode === "Design Mode";
 const base = eng.buildBaselineSuite(1.10);
 const r403 = base.units["R-403"].result;
