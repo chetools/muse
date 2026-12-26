@@ -119,7 +119,10 @@ def check_drawer_bounded(browser, base_url):
         if toggle is not None and drawer is not None:
             box_before = drawer.bounding_box()
             if not box_before or box_before["height"] == 0:
-                toggle.click()
+                try:
+                    toggle.click(timeout=5000)
+                except Exception:
+                    page.evaluate("(el) => el.click()", toggle)
                 page.wait_for_timeout(600)
         drawer = page.query_selector(".calib-drawer")
         box = drawer.bounding_box() if drawer else None
