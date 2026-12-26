@@ -176,6 +176,17 @@
     return overlay !== null;
   }
 
+  // Opening or closing the explainer must not leave a glossary
+  // popover painted over it (or leave the explainer's own close
+  // step fighting a popover that re-opened behind it): dismiss any
+  // glossary popover explicitly on both transitions.
+  function hideGlossaryPopovers() {
+    var gp = global.GlossaryPopovers || global.EOGlossaryPopovers;
+    if (gp && typeof gp.hide === "function") {
+      gp.hide(false, true);
+    }
+  }
+
   function focusableElements(root) {
     var nodes = root.querySelectorAll(
       "button:not([disabled]), summary, a[href], " +
@@ -217,6 +228,7 @@
 
   function open(options) {
     var opts = options || {};
+    hideGlossaryPopovers();
     ensureStyles();
     if (overlay) {
       var existingClose = overlay.querySelector("[data-eo-explainer-close]");
@@ -260,6 +272,7 @@
   }
 
   function close() {
+    hideGlossaryPopovers();
     if (!overlay) { return; }
     var trigger = lastTrigger;
     var callback = onCloseCallback;
