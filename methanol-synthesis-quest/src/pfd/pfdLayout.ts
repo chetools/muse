@@ -133,3 +133,116 @@ export const GLYPHS = [
   { owner: "t402", tag: "P-403", x: 1620, y: 1404, w: 70, h: 72, cx: 1655, cy: 1440, flow: "east",
     plate: { x: 1620, y: 1464, w: 70, h: 28 }, label: "P-403 pump" }];
 export const CANONICAL_TAGS_31: string[] = ["C-401", "C-402", "C-403", "C-404", "E-401", "E-402", "E-403A", "E-403B", "E-404", "E-405", "E-407", "E-408", "E-409", "E-410", "E-411", "MX-401", "MX-402", "P-401", "P-402", "P-403", "R-401", "R-402", "R-403", "SP-401", "T-401", "T-402", "V-401", "V-402", "V-403", "V-404", "VLV-401"];
+
+export type PfdScopeId =
+  | "scope_a_one_pass"
+  | "scope_b_recycle"
+  | "scope_c_synthesis_purification"
+  | "scope_d_full_plant";
+
+export interface ViewBoxRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface UnitBoxGeo {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+}
+
+export const FULL_PLANT_VIEWBOX_RECT: ViewBoxRect = {
+  x: 0,
+  y: 0,
+  w: CANVAS.w,
+  h: CANVAS.h,
+};
+
+// Focused Band B / Band B+C / Full-Plant framing boxes in canonical 2480x1575 SVG user units.
+// Sized with clearance for SOL halos, below-unit KPI pills, and boundary stream stubs.
+export const SCOPE_VIEWBOXES: Record<PfdScopeId, ViewBoxRect> = {
+  scope_a_one_pass: { x: 1160, y: 480, w: 1180, h: 440 },
+  scope_b_recycle: { x: 580, y: 410, w: 1820, h: 500 },
+  scope_c_synthesis_purification: { x: 380, y: 410, w: 2040, h: 1120 },
+  scope_d_full_plant: FULL_PLANT_VIEWBOX_RECT,
+};
+
+export const SCOPE_ACTIVE_UNITS: Record<PfdScopeId, readonly string[]> = {
+  scope_a_one_pass: ["R-403", "E-403B", "V-402", "E-407"],
+  scope_b_recycle: ["MX-402", "R-403", "E-403B", "V-402", "SP-401", "C-404", "E-403A", "E-407"],
+  scope_c_synthesis_purification: [
+    "MX-402", "R-403", "E-403B", "V-402", "SP-401", "C-404", "VLV-401", "T-401", "T-402", "E-404",
+    "E-403A", "E-407", "E-408", "V-403", "P-401", "E-409", "E-410", "V-404", "P-402", "E-411", "P-403",
+  ],
+  scope_d_full_plant: CANONICAL_TAGS_31,
+};
+
+export const SCOPE_ACTIVE_STREAMS: Record<PfdScopeId, readonly string[]> = {
+  scope_a_one_pass: ["s18", "s19", "s20", "s21", "s22", "s23", "s24"],
+  scope_b_recycle: ["s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s26", "s27", "s28"],
+  scope_c_synthesis_purification: [
+    "s17", "s18", "s19", "s20", "s21", "s22", "s23", "s24", "s25", "s26",
+    "s27", "s28", "s29", "s30", "s31", "s32", "s33", "s34", "s35", "s36",
+    "s37", "s38", "s39", "s40", "s41", "s42", "s43", "s44", "s45", "s46",
+  ],
+  scope_d_full_plant: Object.keys(STREAM_GEO),
+};
+
+const TAG_TO_UNIT_ID: Record<string, string> = Object.fromEntries(
+  Object.entries(UNIT_TAGS).map(([id, [tag]]) => [tag, id])
+);
+
+const GLYPH_BY_TAG: Record<string, UnitBoxGeo> = Object.fromEntries(
+  GLYPHS.map((g) => [g.tag, { x: g.x, y: g.y, w: g.w, h: g.h, cx: g.cx, cy: g.cy }])
+);
+
+export function getUnitGeo(unitId: string, tag?: string): UnitBoxGeo | null {
+  const byId = (UNIT_GEO as Record<string, UnitBoxGeo | undefined>)[unitId];
+  if (byId) return byId;
+  if (tag) {
+    const mappedId = TAG_TO_UNIT_ID[tag];
+    if (mappedId) {
+      const byMapped = (UNIT_GEO as Record<string, UnitBoxGeo | undefined>)[mappedId];
+      if (byMapped) return byMapped;
+    }
+    const byGlyph = GLYPH_BY_TAG[tag];
+    if (byGlyph) return byGlyph;
+  }
+  return GLYPH_BY_TAG[unitId] ?? null;
+}
+
+export function normalizeStreamId(id: string): string {
+  return id.toLowerCase().replace("-", "");
+}
+
+export function computeScopeViewBox(
+  scope?: PfdScopeId,
+  showFullPlant?: boolean
+): ViewBoxRect {
+  if (showFullPlant || !scope || scope === "scope_d_full_plant") {
+    return FULL_PLANT_VIEWBOX_RECT;
+  }
+  return SCOPE_VIEWBOXES[scope] ?? FULL_PLANT_VIEWBOX_RECT;
+}
+
+export function formatViewBox(rect: ViewBoxRect): string {
+  return `${rect.x.toFixed(1)} ${rect.y.toFixed(1)} ${rect.w.toFixed(1)} ${rect.h.toFixed(1)}`;
+}
+
+export function interpolateViewBox(from: ViewBoxRect, to: ViewBoxRect, t: number): ViewBoxRect {
+  const clamped = Math.max(0, Math.min(1, t));
+  const eased = clamped < 0.5
+    ? 4 * clamped * clamped * clamped
+    : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
+  return {
+    x: from.x + (to.x - from.x) * eased,
+    y: from.y + (to.y - from.y) * eased,
+    w: from.w + (to.w - from.w) * eased,
+    h: from.h + (to.h - from.h) * eased,
+  };
+}

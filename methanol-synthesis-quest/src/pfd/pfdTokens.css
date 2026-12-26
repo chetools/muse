@@ -1,7 +1,115 @@
-.pfd-root{background:var(--pfd-bg,#fff);color:var(--pfd-fg,#111)}
-.pfd-unit{cursor:pointer}
-.pfd-halo{fill:none;stroke-width:6;opacity:.55}
-.pfd-halo-amber{stroke:#d97706}.pfd-halo-red{stroke:#dc2626}.pfd-halo-green{stroke:#16a34a}
-.pfd-badge{fill:#111827}.pfd-badge-text{fill:#fff;font-size:22px}
-.pfd-stream{stroke:#374151;fill:none;stroke-width:3}
-.glyph-outline{fill:none;stroke:#111827;stroke-width:3}
+:root {
+  --pfd-bg: #fbfcfe;
+  --pfd-fg: #111111;
+  --pfd-accent: #E00122;
+  --pfd-stream-ink: #374151;
+  --pfd-unit-fill: #ffffff;
+  --pfd-halo-green: #16a34a;
+  --pfd-halo-amber: #d97706;
+  --pfd-halo-red: #dc2626;
+  --pfd-pill-bg: #111111;
+  --pfd-pill-fg: #ffffff;
+  --pfd-pill-ring: #ffffff;
+}
+
+.pfd-root {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  background: var(--pfd-bg, #fbfcfe);
+  color: var(--pfd-fg, #111111);
+  overflow: hidden;
+}
+
+.pfd-unit {
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pfd-unit-faded {
+  opacity: 0.14;
+}
+
+.pfd-unit-body {
+  fill: var(--pfd-unit-fill, #ffffff);
+  stroke: var(--pfd-fg, #111111);
+  stroke-width: 3;
+}
+
+.pfd-unit-body-selected {
+  stroke: var(--pfd-accent, #E00122);
+  stroke-width: 4.5;
+}
+
+.pfd-unit-tag {
+  fill: var(--pfd-fg, #111111);
+  font-weight: 700;
+  font-family: system-ui, -apple-system, sans-serif;
+  pointer-events: none;
+}
+
+.pfd-halo {
+  fill: none;
+  stroke-width: 7;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.pfd-halo-green {
+  stroke: var(--pfd-halo-green, #16a34a);
+}
+
+.pfd-halo-amber {
+  stroke: var(--pfd-halo-amber, #d97706);
+}
+
+.pfd-halo-red {
+  stroke: var(--pfd-halo-red, #dc2626);
+}
+
+.pfd-badge-group {
+  pointer-events: none;
+}
+
+.pfd-badge {
+  fill: var(--pfd-pill-bg, #111111);
+  stroke: var(--pfd-pill-ring, #ffffff);
+  stroke-width: 2.5;
+}
+
+.pfd-badge-text {
+  fill: var(--pfd-pill-fg, #ffffff);
+  font-size: 20px;
+  font-weight: 600;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.pfd-stream {
+  stroke: var(--pfd-stream-ink, #374151);
+  fill: none;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 1;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pfd-stream-faded {
+  opacity: 0.09;
+}
+
+.glyph-outline {
+  fill: none;
+  stroke: var(--pfd-fg, #111111);
+  stroke-width: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pfd-unit,
+  .pfd-stream {
+    transition: none;
+  }
+}
