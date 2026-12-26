@@ -21,8 +21,10 @@ export const UNIT_TAGS = {
   "letdown": ["VLV-401", "valve"],
   "t401": ["T-401", "column"],
   "t402": ["T-402", "column"],
-  "product-cooler": ["E-404", "exchanger"],};
-const UNIT_GEO = {
+  "product-cooler": ["E-404", "exchanger"],
+  "trim-cooler": ["E-407", "exchanger"],
+  "fehe": ["E-403A", "exchanger"],};
+export const UNIT_GEO = {
   "ng-compressor":       { x: 300, y: 216, w: 150, h: 110, cx: 375, cy: 250, flow: "east", lines: ["NG compressor"], sub: "natural gas" },
   "feed-preheater":      { x: 610, y: 216, w: 150, h: 110, cx: 685, cy: 250, pin: [614, 226], lines: ["Feed preheater"], sub: "NG preheat" },
   "reformer":            { x: 920, y: 216, w: 160, h: 110, cx: 1000, cy: 250, bodyW: 132, bodyH: 56, lines: ["Primary reformer"], sub: "steam reforming" },
@@ -49,8 +51,10 @@ const UNIT_GEO = {
                            plate: { x: 430, y: 1280, w: 140, h: 28 }, lines: ["T-401"], sub: "topping column", column: true },
   "t402":                { x: 1330, y: 1050, w: 170, h: 320, cx: 1415, cy: 1210, top: 1065, bottom: 1355, rx: 62,
                            plate: { x: 1200, y: 1280, w: 140, h: 28 }, lines: ["T-402"], sub: "R (dimensionless)", column: true },
-  "product-cooler":      { x: 1980, y: 951, w: 150, h: 110, cx: 2055, cy: 990, lines: ["Product cooler"], sub: "refined methanol" }};
-const STREAM_GEO = {
+  "product-cooler":      { x: 1980, y: 951, w: 150, h: 110, cx: 2055, cy: 990, lines: ["Product cooler"], sub: "refined methanol" },
+  "trim-cooler":         { x: 1870, y: 651, w: 70, h: 78, cx: 1905, cy: 690, lines: ["E-407 cooler"], sub: "trim cooler" },
+  "fehe":                { x: 980, y: 638, w: 140, h: 104, cx: 1050, cy: 690, lines: ["E-403A preheater"], sub: "paired with E-403B" }};
+export const STREAM_GEO = {
   s01: { d: "M40,250 L357,250", b: [45, 150], k: "CH4", short: "Natural gas" },
   s02: { d: "M393,250 L663,250", b: [455, 150], k: "CH4", short: "Compressed NG" },
   s03: { d: "M707,250 L880,250", b: [720, 140], k: "CH4", short: "Preheated NG" },
@@ -101,7 +105,7 @@ const STREAM_GEO = {
   s44: { d: "M1671,1440 L1970,1440", b: [1720, 1465], k: "H2O", short: "Aqueous pumped" },
   s45: { d: "M1044,1122 L707,1122", b: [790, 1145], k: "CH3OH", short: "Pumped reflux" },
   s46: { d: "M1814,1122 L1477,1122", b: [1560, 1190], k: "CH3OH", short: "Pumped reflux" }};
-const GLYPHS = [
+export const GLYPHS = [
   { owner: "atr", tag: "C-402", x: 1160, y: 132, w: 110, h: 78, cx: 1215, cy: 174, flow: "south",
     plate: { x: 1090, y: 204, w: 110, h: 28 }, label: "C-402 compressor" },
   { owner: "syngas-compressor", tag: "E-405", x: 470, y: 651, w: 70, h: 78, cx: 505, cy: 690,
