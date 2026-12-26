@@ -19,3 +19,6 @@ twin-cstr/solver/target/
 # P26 root cargo workspace artifacts
 /Cargo.lock
 /target/
+
+# Generated page screenshots (regenerable)
+methanol-synthesis-plant/shots/

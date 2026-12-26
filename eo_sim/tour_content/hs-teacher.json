@@ -9,14 +9,14 @@
       "layer2_popups": [
         {
           "term": "Pause & Talk-Over: Steady-State Conservation & Pins",
-          "note": "Point to a blue fixed input on the left feed line and the dark calculated outputs downstream before editing anything. Ask students which dark values must rebalance when you change that input under steady-state operation, where mass in equals mass out. Nothing accumulates over time, and this simulator excludes plant startups or shutdowns."
+          "note": "Point to a blue fixed input on the left feed line and the dark calculated outputs downstream before editing anything. Ask students which dark values must rebalance after a change to that input under steady-state operation, where mass in equals mass out. Nothing accumulates over time, and this simulator excludes plant startups or shutdowns."
         },
         {
           "term": "Misconception Watch: Mass vs. Mole Conservation",
-          "note": "Total mass stays strictly conserved across every vessel, yet total mole flow changes whenever chemical bonds rearrange. Remind your class that reactions can turn two gas molecules into four or three into one without violating mass conservation. Point out that a continuous plant balances steady flows rather than sealing gas inside a closed box."
+          "note": "Total mass stays strictly conserved across every vessel, yet total mole flow changes whenever chemical bonds rearrange. A class reminder: reactions can turn two gas molecules into four or three into one without violating mass conservation. Point out that a continuous plant balances steady flows rather than sealing gas inside a closed box."
         }
       ],
-      "layer3_basis": "This steady-state plant-specific digital twin models 46 process streams through 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins (blue inputs). Product purity targets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O), with base stream 43 at 0.9985 mole fraction CH3OH (target pin example 0.9995). Scope excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics. Purification splits between input-output topping column T-401 (specified reflux and boilup ratios; drum and reboiler splits share one composition) and 60-stage tray-level NRTL MESH refining column T-402 (feed stage 40, Murphree vapor efficiency E_MV = 0.7931)."
+      "layer3_basis": "This steady-state plant-specific digital twin models 46 process streams through 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins (blue inputs). Product purity targets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O), with base stream 43 at 0.9985 mole fraction CH3OH (target pin example 0.9995). This model is limited to steady-state plant simulation and excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics. T-401 uses an input-output model. The T-402 refining column model sits at the distillation beat of this tour."
     },
     {
       "beat_id": "hst_feed_sulfur",
@@ -29,10 +29,10 @@
         },
         {
           "term": "Misconception Watch: Catalysts Never Wear Out",
-          "note": "Balanced equations leave catalysts unchanged, so learners frequently assume industrial beds last forever. In real reactors, sulfur atoms bond irreversibly to active metal sites on nickel in the reformers and copper in the converter. That surface poisoning permanently deactivates the bed even though the main reaction itself never consumes metal."
+          "note": "Balanced equations leave catalysts unchanged. Learners frequently assume industrial beds last forever. In real reactors, sulfur atoms bond irreversibly to active metal sites on nickel in the reformers and copper in the converter. That surface poisoning permanently deactivates the bed even though the main reaction itself never consumes metal."
         }
       ],
-      "layer3_basis": "Feed desulfurization reduces sulfur concentration to < 0.1 ppmv (100 ppbv) as H2S ahead of both the nickel steam-reforming catalyst and the copper-catalyzed synthesis loop. Trace H2S chemisorbs irreversibly onto active metal sites in the reformers and downstream methanol converter (R-403, operating at 220 to 270 °C and 7.2 MPa). If upstream polishing fails, catalyst deactivation is permanent. This steady-state model assumes desulfurized feed composition without modeling sorbent bed breakthrough dynamics."
+      "layer3_basis": "Feed desulfurization reduces sulfur concentration to < 0.1 ppmv (100 ppbv) as H2S ahead of both the nickel steam-reforming catalyst and the copper-catalyzed synthesis loop. Trace H2S chemisorbs irreversibly onto active metal sites in the reformer and downstream methanol converter (R-403, operating at 220 to 270 °C and 7.2 MPa), causing permanent catalyst deactivation if upstream polishing fails. This steady-state model assumes desulfurized feed composition without modeling sorbent bed breakthrough dynamics."
     },
     {
       "beat_id": "hst_reforming_smr",
@@ -77,10 +77,10 @@
         },
         {
           "term": "Misconception Watch: Compressing Wet Gas",
-          "note": "Gas compression looks harmless on a schematic, yet suspended mist can wreck spinning machinery. Gases compress readily, whereas liquid water droplets are nearly incompressible. At high rotor speeds, droplets strike compressor blades like solid grit and cause severe mechanical erosion, so a knockout drum drains condensed water before compression."
+          "note": "Gas compression looks harmless on a schematic, yet suspended mist can wreck spinning machinery. Gases compress readily, whereas liquid water droplets are nearly incompressible. At high rotor speeds, droplets strike compressor blades like solid grit and cause severe mechanical erosion. A knockout drum drains condensed water before compression."
         }
       ],
-      "layer3_basis": "Syngas conditioning separates high-temperature waste-heat recovery from low-temperature water knockout. First, a waste-heat boiler rapidly quenches reformer effluent well above the water dew point to generate process steam and arrest high-temperature side reactions and carbon formation. Next, downstream low-temperature coolers and knockout vessels condense and drain liquid water so droplets cannot erode the syngas compressor before 7.2 MPa (7,200 kPa) compression into the copper-catalyzed synthesis loop, where converter R-403 operates at 220 to 270 °C."
+      "layer3_basis": "Syngas conditioning separates high-temperature waste-heat recovery from low-temperature water knockout. First, a waste-heat boiler rapidly cools reformer effluent from roughly 950 to 1,000 °C down to roughly 300 to 350 °C, generating process steam while remaining well above the water dew point and arresting high-temperature side reactions and carbon formation. Next, downstream low-temperature cooling and knockout vessels condense and separate liquid water, preventing liquid droplets from eroding or damaging the syngas compressor prior to 7.2 MPa (7,200 kPa) compression into the copper-catalyzed synthesis loop, where converter R-403 operates at 220 to 270 °C."
     },
     {
       "beat_id": "hst_synthesis_reactor",
@@ -89,11 +89,11 @@
       "layer2_popups": [
         {
           "term": "Pause & Talk-Over: Le Chatelier in Two Directions",
-          "note": "Have the class apply Le Chatelier's principle to CO + 2 H2 <-> CH3OH. Three gas molecules combine into one, so compressing gas to about 70 times atmospheric pressure favors methanol. Because the reaction is exothermic, raising temperature shifts equilibrium backward and lowers yield, so internal cooling holds the bed near 250 °C."
+          "note": "Have the class apply Le Chatelier's principle to CO + 2 H2 <-> CH3OH. Three gas molecules combine into one. Compressing gas to about 70 times atmospheric pressure favors methanol. Because the reaction is exothermic, raising temperature shifts equilibrium backward and lowers yield. Internal cooling holds the bed near 250 °C."
         },
         {
           "term": "Misconception Watch: Catalysts and Hotter Yield",
-          "note": "Two classic AP Chemistry traps collide in this converter. Catalysts speed up forward and reverse rates equally without changing equilibrium position. Meanwhile, raising temperature lowers exothermic equilibrium yield at every temperature, even while speeding kinetics, and heating above 270 °C also degrades the copper catalyst. Operators therefore balance rate against yield near 250 °C."
+          "note": "Two classic AP Chemistry traps collide in this converter. Catalysts speed up forward and reverse rates equally without changing equilibrium position. Meanwhile, raising temperature lowers exothermic equilibrium yield at every temperature, even while speeding kinetics, and heating above 270 °C also degrades the copper catalyst. Operators balance rate against yield near 250 °C."
         }
       ],
       "layer3_basis": "Compressed dry syngas enters the copper-catalyzed synthesis loop at 7.2 MPa (7,200 kPa) and reacts inside converter R-403 across an operating window of 220 to 270 °C. Methanol forms via two exothermic hydrogenation pathways: CO + 2 H2 <-> CH3OH (delta H_298 = -90.7 kJ/mol) and CO2 + 3 H2 <-> CH3OH + H2O (delta H_298 = -49.5 kJ/mol), coupled with the endothermic reverse water-gas shift reaction (CO2 + H2 <-> CO + H2O, delta H_298 = +41.2 kJ/mol). Continuous heat removal holds converter temperatures below 270 °C because higher temperatures shift exothermic equilibrium away from methanol and accelerate thermal degradation of the copper catalyst."
@@ -112,7 +112,7 @@
           "note": "Cooling a pressurized gas mixture does not liquefy every component equally. Intermolecular forces separate the species sharply at 40 °C. Strong hydrogen bonding pulls methanol and water into the liquid phase, whereas weakly attracting hydrogen and carbon monoxide remain far too volatile to condense and leave overhead as gas."
         }
       ],
-      "layer3_basis": "Downstream of methanol converter R-403 (220 to 270 °C, 7.2 MPa / 7,200 kPa), upstream coolers chill the reactor effluent to 40 °C before it enters flash drum V-402, where liquid methanol and >99% of the water separate from the vapor phase. Unreacted H2, CO, CO2, and inert gases exit overhead to the recycle loop with a purge draw, while crude liquid methanol leaves the drum bottom for two-column purification. This steady-state vapor-liquid flash calculation omits dynamic liquid-level holdup."
+      "layer3_basis": "Downstream of methanol converter R-403 (220 to 270 °C, 7.2 MPa / 7,200 kPa), upstream coolers chill the reactor effluent to 40 °C before it enters flash drum V-402, where liquid methanol and >99% of the water separate from the vapor phase. Unreacted H2, CO, CO2, and inert gases exit overhead to the recycle loop (mass recycle ratio ~2.9, 260,000 / 90,000 kg/h) with a purge draw, while crude liquid methanol leaves the drum bottom for two-column purification. This steady-state vapor-liquid flash calculation omits dynamic liquid-level holdup."
     },
     {
       "beat_id": "hst_recycle_loop",
@@ -137,14 +137,14 @@
       "layer2_popups": [
         {
           "term": "Pause & Talk-Over: Mass Balance on Inerts",
-          "note": "Ask what happens to reactor output if the purge valve closes completely. Trace nitrogen and leftover methane neither react over copper nor condense at 40 °C, so they have no other exit. They accumulate in the loop, crowd out carbon monoxide and hydrogen, and stall methanol production unless a steady bleed removes them."
+          "note": "Ask what happens to reactor output if the purge valve closes completely. Trace nitrogen and leftover methane neither react over copper nor condense at 40 °C. They have no other exit. They accumulate in the loop, crowd out carbon monoxide and hydrogen, and stall methanol production unless a steady bleed removes them."
         },
         {
           "term": "Misconception Watch: Purge Vents to Open Air",
           "note": "Calling this line a purge makes it sound like open-air venting, yet modern plants do not dump purge gas into the atmosphere. Because the bleed still carries combustible hydrogen, carbon monoxide, and methane, operators route it to fuel gas burners to recover thermal energy while balancing inert removal against reactant loss."
         }
       ],
-      "layer3_basis": "Non-condensable inerts (such as N2) and unconverted CH4 entering with makeup syngas do not react over the copper catalyst in R-403 (220 to 270 °C, 7.2 MPa) and remain in the vapor phase leaving flash separator V-402 at 40 °C. At steady state, the synthesis loop requires a continuous purge split such that inert mass flow leaving in the purge equals inert mass flow entering with fresh feed; without a purge, inert partial pressures climb until inerts crowd out reactants and collapse reactant partial pressures in R-403 within the 7.2 MPa loop pressure limit. Increasing the purge fraction lowers loop inert concentration at the cost of purging unreacted CO and H2."
+      "layer3_basis": "Non-condensable inerts and unconverted CH4 entering with makeup syngas do not react over the copper catalyst in R-403 (220 to 270 °C, 7.2 MPa) and remain in the vapor phase leaving flash separator V-402 at 40 °C. At steady state, the synthesis loop (mass recycle ratio ~2.9, 260,000 / 90,000 kg/h) requires a continuous purge split such that inert mass flow leaving in the purge equals inert mass flow entering with fresh feed; without a purge, inert partial pressures would climb without bound and depress reactant partial pressures in R-403. Increasing the purge fraction lowers loop inert concentration at the cost of purging unreacted CO and H2."
     },
     {
       "beat_id": "hst_distillation_purification",
@@ -157,7 +157,7 @@
         },
         {
           "term": "Misconception Watch: Boiling Gives Pure Methanol in One Step",
-          "note": "Heating a methanol-water mixture to methanol's boiling point does not boil off pure methanol while leaving all water behind. Both liquids exert nonzero vapor pressure at that temperature, so a single boil produces vapor that still carries water. Stacked trays repeat that enrichment step dozens of times to reach final purity."
+          "note": "Heating a methanol-water mixture to methanol's boiling point does not boil off pure methanol while leaving all water behind. Both liquids exert nonzero vapor pressure at that temperature. A single boil produces vapor that still carries water. Stacked trays repeat that enrichment step dozens of times to reach final purity."
         }
       ],
       "layer3_basis": "Purification divides between two models of different fidelity. Topping column T-401 uses an input-output level model (specified reflux and boilup ratios; drum and reboiler splits share one composition) to strip dissolved light gases. Refining column T-402 solves a 60-stage tray-level NRTL MESH column (feed stage 40, Murphree vapor efficiency E_MV = 0.7931, exact 0.79308685, allowed range 0.55 to 0.98) to separate CH3OH from H2O. Product stream 43 meets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O), with a base mole fraction of 0.9985 (target pin example 0.9995)."
@@ -169,14 +169,14 @@
       "layer2_popups": [
         {
           "term": "Pause & Talk-Over: Predict-Observe-Explain Pin Swap",
-          "note": "Run a quick predict-observe-explain poll on the final product purity pin. Before raising the target purity, ask whether heating demand in the refining tower rises or falls. Higher purity requires more vapor-liquid traffic across the trays, so heating demand rises immediately as the solver updates the column's coupled steady-state balances."
+          "note": "Run a quick predict-observe-explain poll on the final product purity pin. Before raising the target purity, ask whether heating demand in the refining tower rises or falls. Higher purity requires more vapor-liquid traffic across the trays. Heating demand rises immediately as the solver updates the column's coupled steady-state balances."
         },
         {
           "term": "Misconception Watch: Steady-State vs. Dynamic Simulation",
           "note": "Editing a blue pin does not play a minute-by-minute video of the plant warming up. This steady-state digital twin computes only the new balanced operating point for this fixed plant. Its scope excludes general-purpose flowsheet authoring, dynamic startups or shutdowns, mechanical equipment sizing, and plant financial cost estimates."
         }
       ],
-      "layer3_basis": "Raising the product purity pin on stream 43 from its base mole fraction of 0.9985 to 0.9995 (above IMPCA Grade AA >= 99.85 wt% CH3OH, <= 0.10 wt% H2O) propagates through the 60-stage tray-level NRTL MESH refining column (T-402, feed stage 40, Murphree vapor efficiency E_MV = 0.7931) and its coupled stream balances. As noted in the opening scope, the digital twin models steady-state operation of this fixed plant only."
+      "layer3_basis": "This steady-state plant-specific digital twin solves 46 process streams across 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins. Raising the product purity pin on stream 43 from its base mole fraction of 0.9985 to 0.9995 (above IMPCA Grade AA >= 99.85 wt% CH3OH, <= 0.10 wt% H2O) propagates through the refining column (T-402), the input-output topping column (T-401), and the 40 °C flash drum (V-402). The simulator is limited to steady-state operation of this fixed plant and excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics."
     }
   ]
 }

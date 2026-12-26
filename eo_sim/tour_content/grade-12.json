@@ -16,7 +16,7 @@
           "note": "A blue pinned value fixes one operating setting, such as a feed flow rate or a target purity. Because every pipe and vessel obeys conservation of mass, energy, and phase equilibrium together, changing one blue pin forces the simulator to recalculate temperatures, flows, and compositions across the entire plant."
         }
       ],
-      "layer3_basis": "This steady-state plant-specific digital twin models 46 process streams through 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins (blue inputs). Product purity targets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O), with base stream 43 at 0.9985 mole fraction CH3OH (target pin example 0.9995). This model is limited to steady-state plant simulation and excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics; T-401 uses an input-output model while T-402 solves a 60-stage tray-level NRTL MESH column (feed stage 40, Murphree vapor efficiency E_MV = 0.7931)."
+      "layer3_basis": "This steady-state plant-specific digital twin models 46 process streams through 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins (blue inputs). Product purity targets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O), with base stream 43 at 0.9985 mole fraction CH3OH (target pin example 0.9995). This model is limited to steady-state plant simulation and excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics. T-401 uses an input-output model. The T-402 refining column model sits at the distillation beat of this tour."
     },
     {
       "beat_id": "g12_feed_sulfur",
@@ -81,7 +81,7 @@
     {
       "beat_id": "g12_synthesis_reactor",
       "title": "Forming Methanol Over a Copper Catalyst",
-      "layer1_card": "A compressor raises dry syngas to about 70 times normal atmospheric pressure. Over a copper catalyst around 250 °C, gas reacts: CO + 2 H2 <-> CH3OH, while CO2 also forms methanol and water. Internal cooling removes reaction heat; above 270 °C, yield falls and the copper catalyst degrades.",
+      "layer1_card": "A compressor raises dry syngas to about 70 times normal atmospheric pressure. Over a copper catalyst around 250 °C, gas reacts: CO + 2 H2 <-> CH3OH, while carbon dioxide also forms methanol and water. Internal cooling removes reaction heat; above 270 °C, yield falls and the copper catalyst degrades.",
       "layer2_popups": [
         {
           "term": "Temperature Window",
@@ -105,7 +105,7 @@
         },
         {
           "term": "Condensation Separation",
-          "note": "Each chemical compound condenses from gas to liquid at a different temperature and pressure. At 40 °C under synthesis loop pressure, methanol and water molecules collect into a liquid phase. Hydrogen and carbon monoxide stay far too volatile to liquefy at 40 °C, so they remain gaseous and flow back to the recycle loop."
+          "note": "Each chemical compound condenses from gas to liquid at a different temperature and pressure. At 40 °C under synthesis loop pressure, methanol and water molecules collect into a liquid phase. Hydrogen and carbon monoxide stay far too volatile to liquefy at 40 °C. They remain gaseous and flow back to the recycle loop."
         }
       ],
       "layer3_basis": "Downstream of methanol converter R-403 (220 to 270 °C, 7.2 MPa / 7,200 kPa), upstream coolers chill the reactor effluent to 40 °C before it enters flash drum V-402, where liquid methanol and >99% of the water separate from the vapor phase. Unreacted H2, CO, CO2, and inert gases exit overhead to the recycle loop (mass recycle ratio ~2.9, 260,000 / 90,000 kg/h) with a purge draw, while crude liquid methanol leaves the drum bottom for two-column purification. This steady-state vapor-liquid flash calculation omits dynamic liquid-level holdup."
@@ -172,7 +172,7 @@
           "note": "A steady-state simulator solves for a plant running at constant operating conditions. It omits time-dependent plant startups, equipment warm-up, shutdowns, and sudden upsets. The model also excludes mechanical vessel sizing, plant layout redesign, and financial cost estimates; it computes only coupled mass, energy, and phase balances."
         }
       ],
-      "layer3_basis": "This steady-state plant-specific digital twin solves 46 process streams across 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins. Raising the product purity pin on stream 43 from its base mole fraction of 0.9985 to 0.9995 (above IMPCA Grade AA >= 99.85 wt% CH3OH, <= 0.10 wt% H2O) propagates through the 60-stage tray-level NRTL MESH refining column (T-402, feed stage 40, Murphree vapor efficiency E_MV = 0.7931), the input-output topping column (T-401), and the 40 °C flash drum (V-402). The simulator is limited to steady-state operation of this fixed plant and excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics."
+      "layer3_basis": "This steady-state plant-specific digital twin solves 46 process streams across 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins. Raising the product purity pin on stream 43 from its base mole fraction of 0.9985 to 0.9995 (above IMPCA Grade AA >= 99.85 wt% CH3OH, <= 0.10 wt% H2O) propagates through the refining column (T-402), the input-output topping column (T-401), and the 40 °C flash drum (V-402). The simulator is limited to steady-state operation of this fixed plant and excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics."
     }
   ]
 }
