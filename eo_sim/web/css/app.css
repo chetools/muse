@@ -540,3 +540,46 @@ header.topbar .btn{white-space:nowrap;padding:4px 8px}
   header.topbar .route-picker-label{display:none}
   header.topbar #tour-start-btn{flex:none}
 }
+
+/* Track 2 r2 (P12/P13): Simulator 1280x720 fold. Higher-specificity
+   selectors are required because p17_shell.css loads after app.css.
+   At desktop widths the topbar is one 48px row, the tabs, instructions,
+   progressive bar and pin drawer are compact, and the PFD starts high
+   enough that the whole SVG sits above the 720px fold. */
+@media (min-width:701px){
+  body>header.topbar{height:48px;max-height:48px;min-height:48px;
+    flex-wrap:nowrap;overflow:hidden;padding:2px 10px;gap:6px}
+  body>header.topbar>*{flex-shrink:0;min-width:0}
+  body>header.topbar .brand h1{font-size:15px}
+  body>header.topbar .btn,body>header.topbar .vitals-pill,
+  body>header.topbar .dof-pill{padding:2px 7px;font-size:12.5px}
+  body .p17-tabs{padding:2px 8px;gap:4px;flex-wrap:nowrap;overflow:hidden}
+  body .p17-tabs [data-p17-tab]{padding:2px 10px;font-size:13px}
+  body #flowsheet-view .symbols-details{margin:4px 10px 0;padding:3px 10px}
+  body #flowsheet-view .symbols-details summary{font-size:12.5px}
+  body main{padding:6px 10px}
+  body .pfd-panel{padding:6px 10px}
+  body .pfd-panel h2{font-size:13px;margin:0 0 4px}
+  body .pfd-toolbar{margin:0 0 4px;gap:4px;flex-wrap:nowrap;overflow:hidden}
+  body .pfd-toolbar .pill{padding:2px 8px;font-size:12.5px}
+  body .pfd-hint{font-size:12px;line-height:1.3;margin:0 0 4px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body #pfd{height:min(74vh,860px)}
+  body .pfd-legend,body .fidelity-note{display:none}
+  body #progressive-ui{margin:4px 0;padding:4px 8px;display:flex;
+    flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px}
+  body #progressive-ui p{margin:0}
+  body #progressive-pin-drawer{margin:4px 0;padding:4px 8px;display:flex;
+    flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:13px}
+  body #progressive-pin-drawer label{display:inline-flex;align-items:center;
+    gap:6px;margin:0}
+  body #progressive-pin-drawer input[type=range]{width:180px}
+  body .drawer-head{padding:4px 10px}
+}
+@media (min-width:701px){
+  body .tour-personas{flex-wrap:nowrap;overflow:hidden;gap:2px}
+  body .tour-persona-pill{padding:1px 5px;font-size:11.5px}
+  body .pfd-toolbar .btn{padding:2px 6px;font-size:12.5px}
+  body #progressive-ui{padding:2px 6px}
+  body #progressive-pin-drawer{padding:2px 6px}
+}
