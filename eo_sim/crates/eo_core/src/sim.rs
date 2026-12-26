@@ -891,8 +891,78 @@ impl Sim {
             "column_solve" => self.cmd_column_solve(&parsed),
             "column_sidecar" => self.cmd_column_sidecar(&parsed),
             "probe_bounds" => self.cmd_probe_bounds(&parsed),
+            "subflowsheet" => self.cmd_subflowsheet(&parsed),
             "restore_pins" => self.cmd_restore_pins(&parsed),
             other => Self::error_json(&format!("unknown cmd '{other}'")),
+        }
+    }
+
+    /// P11 sub-flowsheet modes (see `crate::subflowsheet`): a
+    /// stateless command that solves Step 1, 2, or 3 at the base
+    /// inputs, optionally overriding `converter_t_k` (K) and
+    /// `phi` (dimensionless). It never changes the plant state.
+    fn cmd_subflowsheet(&self, request: &Value) -> String {
+        let step = match request.get("step").and_then(Value::as_f64) {
+            Some(v) if v == 1.0 || v == 2.0 || v == 3.0 => v as usize,
+            _ => return Self::error_json("missing or invalid numeric field 'step' (1, 2 or 3)"),
+        };
+        let mut inputs = crate::subflowsheet::SubInputs::base();
+        if let Some(v) = request.get("converter_t_k").and_then(Value::as_f64) {
+            if v.is_finite() && v > 0.0 {
+                inputs.converter_t = v;
+            }
+        }
+        if let Some(v) = request.get("phi").and_then(Value::as_f64) {
+            if v.is_finite() && v > 0.0 && v < 1.0 {
+                inputs.phi = v;
+            }
+        }
+        match step {
+            1 => match crate::subflowsheet::step1_once_through(&inputs) {
+                Ok(r) => format!(
+                    "{{\"ok\":true,\"step\":1,\"meoh_kmol_h\":{},\"co_conversion\":{},\"eta\":{},\"ceiling\":{},\"message\":{}}}",
+                    json::num(r.meoh_kmol_h),
+                    json::num(r.co_conversion),
+                    json::num(r.eta),
+                    r.ceiling,
+                    json::quoted(&r.message)
+                ),
+                Err(reason) => Self::error_json(&reason),
+            },
+            2 => match crate::subflowsheet::step2_recycle(&inputs) {
+                Ok(r) => format!(
+                    "{{\"ok\":true,\"step\":2,\"phi\":{},\"meoh_product_kmol_h\":{},\"crude_total_kmol_h\":{},\"recycle_inert_fraction\":{}}}",
+                    json::num(r.phi),
+                    json::num(r.meoh_product_kmol_h),
+                    json::num(r.crude_total_kmol_h),
+                    json::num(r.recycle_inert_fraction)
+                ),
+                Err(reason) => Self::error_json(&reason),
+            },
+            _ => match crate::subflowsheet::step3_purge(&inputs) {
+                Ok(r) => {
+                    let mut sweep = String::new();
+                    for (k, pt) in r.sweep.iter().enumerate() {
+                        if k > 0 {
+                            sweep.push(',');
+                        }
+                        sweep.push_str(&format!(
+                            "{{\"phi\":{},\"meoh_product_kmol_h\":{},\"recycle_inert_fraction\":{}}}",
+                            json::num(pt.phi),
+                            json::num(pt.meoh_product_kmol_h),
+                            json::num(pt.recycle_inert_fraction)
+                        ));
+                    }
+                    format!(
+                        "{{\"ok\":true,\"step\":3,\"phi\":{},\"meoh_product_kmol_h\":{},\"recycle_inert_fraction\":{},\"sweep\":[{}]}}",
+                        json::num(r.at_phi.phi),
+                        json::num(r.at_phi.meoh_product_kmol_h),
+                        json::num(r.at_phi.recycle_inert_fraction),
+                        sweep
+                    )
+                }
+                Err(reason) => Self::error_json(&reason),
+            },
         }
     }
 
