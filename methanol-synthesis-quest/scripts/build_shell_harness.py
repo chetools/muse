@@ -9,10 +9,13 @@ def load(p):
     return json.loads((ROOT / p).read_text())
 
 
-MICRO = load("src/data/MSQ_UI_Microcopy_and_Hints.json")
+COPY = load("contracts/copy.locked.json")
+MICRO = COPY["microcopy_and_hints"]
 AGENT1 = load("src/data/MSQ_Agent1_PFD_Specs_and_DOF.json")
-AGENT4 = load("src/data/MSQ_Agent4_Learning_Paths_and_Scripts.json")
-SOLB = load("src/data/sol_bindings.json")
+AGENT4 = {"paths_by_tier": COPY["paths_by_tier"]}
+SOLB = load("contracts/sol_bindings.locked.json")
+PFD_SVG = (ROOT / "src/pfd/eo_pfd_verbatim.svg").read_text()
+PFD_CSS = (ROOT / "src/pfd/eo_pfd.css").read_text()
 DATA = {"micro": MICRO, "agent1": AGENT1, "agent4": AGENT4, "solb": SOLB}
 
 CSS = """
@@ -57,6 +60,17 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8p
 .pfd-halo-green{stroke:#16a34a}.pfd-halo-amber{stroke:#d97706}.pfd-halo-red{stroke:#dc2626}
 .pfd-stream{stroke:#374151;fill:none;stroke-width:3}
 .msq-pill{display:inline-block;border:1px solid #6b7280;border-radius:999px;padding:0 8px;font-size:12px;background:#eef2ff}
+:root{--ink:#111111;--muted:#5b6b7d;--blue:#2563eb;--blue-dark:#1d4ed8;--line:#d5dde8;--panel:#fff;--radius:8px;--candidate:#d97706}
+.msq-main-row{flex:1;min-height:0;display:flex;gap:10px;padding:8px 12px;overflow:hidden}
+.msq-left-col{flex:0 0 60%;min-width:0;display:flex;flex-direction:column;gap:8px;overflow:auto}
+.msq-right-col{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+section[data-zone="pfd-stage"]{border:1px solid #d5dde8;border-radius:6px;padding:6px;background:#fbfcfe}
+section[data-zone="pfd-stage"] svg.pfd{width:100%;height:auto;max-height:52vh;display:block}
+svg.pfd g.unit{cursor:pointer}
+svg.pfd g.pfd-faded{opacity:.16}
+svg.pfd g.stream.pfd-faded{opacity:.10}
+section[data-zone="eo-native-workbench"]{border:1px dashed #9aa7b8;border-radius:6px;padding:8px 12px;margin:0 12px 8px;color:#374151}
+.msq-graduation{border:1px solid #E00122;border-radius:6px;padding:8px 12px;background:#fff5f5}
 """
 
 JS = r"""
@@ -138,13 +152,14 @@ function buildLanding() {
   }
 }
 function showWorkbench() { S.screen = "workbench"; $("[data-testid=msq-landing]").style.display = "none"; $("#workbench-root").style.display = "flex"; }
-function startQuest(key, pathId) { S.tierKey = key; S.pathId = pathId; S.beatIdx = 0; S.mode = "guided"; S.scope = "scope_a_one_pass"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_guided; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = ""; setTab("msq-tab-specs", true); renderAll(); play(); }
+function startQuest(key, pathId) { S.tierKey = key; S.pathId = pathId; S.beatIdx = 0; S.mode = "guided"; S.scope = (key === "phd" || key === "year_4") ? "scope_d_full_plant" : key === "year_2" ? "scope_c_synthesis_purification" : "scope_a_one_pass"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_guided; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = ""; setTab("msq-tab-specs", true); renderAll(); play(); }
 function freeExplore(key) { S.tierKey = key; S.mode = "free"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_free; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = "none"; renderAll(); }
-// --- PFD ---
-const POS = { "MX-402": [60, 60], "R-403": [250, 60], "E-403B": [440, 60], "V-402": [630, 60], "E-407": [630, 200], "E-403A": [250, 200], "SP-401": [820, 60], "C-404": [820, 200] };
-const STREAM_PATHS = { s17: "M10,105 L60,105", s18: "M130,105 L250,105", s19: "M320,105 L440,105", s20: "M510,105 L630,105", s21: "M665,150 L665,200", s22: "M700,245 L770,245", s23: "M665,60 L665,20", s24: "M700,105 L820,105", s26: "M855,60 L855,20", s27: "M855,150 L855,200", s28: "M855,290 L855,314 L95,314 L95,150" };
-const STREAM_LABELS = { s21: [675, 186], s22: [708, 238], s23: [675, 28], s24: [748, 96], s26: [864, 34], s27: [864, 180], s28: [465, 308] };
-const V402_PORTS = { s21: [665, 150, 675, 168], s23: [665, 60, 675, 48] };
+// --- PFD (verbatim eo_sim/web 3-band SVG, Phase A shell lock) ---
+const MockSolverAdapter = {
+  solve(state) { return calc(state.tDrum); },
+  hotspot(t) { return hotspot(t); },
+  conv(t) { return conv(t); }
+};
 function scopeDef(id) { return AGENT1.flowsheet_scopes.find((s) => s.id === id); }
 function compositeHalo(tag, values) {
   let worst = "green", seen = false;
@@ -158,41 +173,57 @@ function compositeHalo(tag, values) {
   }
   return seen ? worst : null;
 }
+let PFD_ANNOTATED = false;
+function annotatePFD() {
+  const svg = $("[data-testid=pfd-root]"); if (!svg || PFD_ANNOTATED) return;
+  PFD_ANNOTATED = true;
+  $$("g.unit[data-equipment-tag]", svg).forEach((g) => {
+    const tag = g.getAttribute("data-equipment-tag");
+    g.setAttribute("data-testid", "pfd-unit-" + tag);
+    g.addEventListener("click", () => selectUnit(tag));
+  });
+  $$("g.stream[data-stream-id]", svg).forEach((g) => {
+    g.setAttribute("data-testid", "pfd-stream-" + g.getAttribute("data-stream-id"));
+  });
+  const r403 = $("g.unit[data-equipment-tag='R-403']", svg);
+  if (r403) {
+    const x = Number(r403.getAttribute("data-equip-x") || 0), y = Number(r403.getAttribute("data-equip-y") || 0);
+    const w = Number(r403.getAttribute("data-equip-w") || 0), h = Number(r403.getAttribute("data-equip-h") || 0);
+    const halo = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    halo.setAttribute("data-testid", "pfd-halo-R-403"); halo.setAttribute("class", "pfd-halo pfd-halo-green");
+    halo.setAttribute("x", x - 8); halo.setAttribute("y", y - 8); halo.setAttribute("width", w + 16); halo.setAttribute("height", h + 16); halo.setAttribute("rx", 16);
+    r403.parentNode.insertBefore(halo, r403);
+    const badge = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    badge.setAttribute("data-testid", "pfd-badge-R-403");
+    badge.innerHTML = "<rect x=\"" + x + "\" y=\"" + (y + h + 12) + "\" width=\"" + w + "\" height=\"34\" rx=\"17\" fill=\"#e5e7eb\"/><text x=\"" + (x + w / 2) + "\" y=\"" + (y + h + 35) + "\" text-anchor=\"middle\" font-size=\"20\" fill=\"#111827\"></text>";
+    r403.parentNode.appendChild(badge);
+  }
+}
 function renderPFD() {
   const svg = $("[data-testid=pfd-root]"); if (!svg) return;
+  annotatePFD();
   const d = scopeDef(S.scope);
-  const tags = d.primary_units_active.concat(d.aux_glyphs_active);
-  const hasRecycle = tags.includes("SP-401");
-  const c = calc(S.tDrum);
+  const activeTags = new Set(d.primary_units_active.concat(d.aux_glyphs_active));
+  const activeStreams = new Set(d.active_streams.map((s) => s.toLowerCase().replace("-", "")));
+  $$("g.unit[data-equipment-tag]", svg).forEach((g) => {
+    g.classList.toggle("pfd-faded", !activeTags.has(g.getAttribute("data-equipment-tag")));
+  });
+  $$("g.stream[data-stream-id]", svg).forEach((g) => {
+    g.classList.toggle("pfd-faded", !activeStreams.has(g.getAttribute("data-stream-id")));
+  });
+  const c = MockSolverAdapter.solve(S);
   const values = { "R403.T_hotspot": c.hotspot };
-  let html = "";
-  for (const sid of d.active_streams) {
-    const key = sid.toLowerCase().replace("-", "");
-    if (key === "s24" && !hasRecycle) continue;
-    if (STREAM_PATHS[key]) {
-      html += "<path data-testid=\"pfd-stream-" + key + "\" class=\"pfd-stream\" d=\"" + STREAM_PATHS[key] + "\"/>";
-      if (STREAM_LABELS[key]) html += "<text data-testid=\"pfd-stream-label-" + key + "\" x=\"" + STREAM_LABELS[key][0] + "\" y=\"" + STREAM_LABELS[key][1] + "\" font-size=\"11\" fill=\"#374151\">" + sid + "</text>";
-    }
-  }
-  for (const key of Object.keys(V402_PORTS)) {
-    const pt = V402_PORTS[key];
-    html += "<circle data-testid=\"pfd-port-V-402-" + key + "\" cx=\"" + pt[0] + "\" cy=\"" + pt[1] + "\" r=\"4\" fill=\"#111827\"/><text data-testid=\"pfd-port-label-V-402-" + key + "\" x=\"" + pt[2] + "\" y=\"" + pt[3] + "\" font-size=\"11\" fill=\"#111827\">V-402 outlet " + key.toUpperCase().replace("S", "S-") + "</text>";
-  }
-  for (const tag of tags) {
-    const pos = POS[tag]; if (!pos) continue;
-    const halo = compositeHalo(tag, values);
-    html += "<g data-testid=\"pfd-unit-" + tag + "\" class=\"pfd-unit\" data-tag=\"" + tag + "\">";
-    if (halo) html += "<rect data-testid=\"pfd-halo-" + tag + "\" class=\"pfd-halo pfd-halo-" + halo + "\" x=\"" + (pos[0] - 6) + "\" y=\"" + (pos[1] - 6) + "\" width=\"82\" height=\"102\" rx=\"14\"/>";
-    html += "<rect x=\"" + pos[0] + "\" y=\"" + pos[1] + "\" width=\"70\" height=\"90\" rx=\"10\" fill=\"#fff\" stroke=\"currentColor\"/>";
-    html += "<text x=\"" + (pos[0] + 35) + "\" y=\"" + (pos[1] + 50) + "\" text-anchor=\"middle\">" + tag + "</text>";
-    if (tag === "R-403") html += "<g data-testid=\"pfd-badge-R-403\"><rect x=\"" + pos[0] + "\" y=\"" + (pos[1] + 60) + "\" width=\"70\" height=\"28\" rx=\"14\" fill=\"#e5e7eb\"/><text x=\"" + (pos[0] + 35) + "\" y=\"" + (pos[1] + 79) + "\" text-anchor=\"middle\" font-size=\"12\">" + c.hotspot.toFixed(1) + " C</text></g>";
-    html += "</g>";
-  }
-  svg.innerHTML = html;
-  $$(".pfd-unit", svg).forEach((g) => g.addEventListener("click", () => selectUnit(g.getAttribute("data-tag"))));
+  const haloEl = $("[data-testid=pfd-halo-R-403]", svg);
+  if (haloEl) { const halo = compositeHalo("R-403", values); haloEl.setAttribute("class", "pfd-halo pfd-halo-" + (halo || "green")); }
+  const badgeText = $("[data-testid=pfd-badge-R-403] text", svg);
+  if (badgeText) badgeText.textContent = c.hotspot.toFixed(1) + " C";
   const badge = $("[data-testid=pfd-boundary-badge]"); if (badge) badge.textContent = MICRO.shell_chrome.boundary_tear_badges[S.scope];
   const bs = $("[data-testid=pfd-boundary-stream]"); if (bs) bs.textContent = d.boundary_feed_stream;
   const top = $("[data-testid=msq-boundary-badge]"); if (top) top.textContent = MICRO.shell_chrome.boundary_tear_badges[S.scope];
+  const grad = $("[data-testid=graduation-prompt]");
+  if (grad) { grad.style.display = S.scope === "scope_b_recycle" ? "block" : "none"; grad.textContent = MICRO.graduation_prompt.grade_12_to_year_2; }
+  const eo = $("[data-zone=eo-native-workbench]");
+  if (eo) eo.setAttribute("data-unlocked", (S.tierKey === "phd" || S.tierKey === "year_4") ? "true" : "false");
 }
 function selectUnit(tag) { S.selectedTag = tag; interrupt("PFD_SELECT"); renderPFD(); renderTab1(); renderClue(); }
 // --- Tab 1 ---
@@ -215,7 +246,7 @@ function renderTab1() {
       "<input type=\"range\" min=\"" + spec.range[0] + "\" max=\"" + spec.range[1] + "\" step=\"0.1\" value=\"" + val + "\"" + (unlocked ? "" : " disabled") + " data-spec=\"" + spec.id + "\"> <output data-testid=\"tab1-output-" + spec.id + "\">" + val + " " + spec.units + "</output></label>";
   }
   html += "</div>";
-  const c = calc(S.tDrum);
+  const c = MockSolverAdapter.solve(S);
   html += "<dl data-testid=\"tab1-calculated-outputs\">";
   for (const v of unit.calculated_vars) {
     let val = v.nominal;
@@ -241,7 +272,7 @@ function renderTab2() {
   let path = "";
   const pts = [];
   for (let i = 0; i < 13; i++) { const t = X0 + (X1 - X0) * i / 12; pts.push(t); path += (i === 0 ? "M" : "L") + px(t).toFixed(1) + "," + py(hotspot(t)).toFixed(1) + " "; }
-  const c = calc(S.tDrum);
+  const c = MockSolverAdapter.solve(S);
   let html = "<div data-testid=\"plot-contour-overlay\" style=\"position:relative\">";
   html += "<svg data-testid=\"tab2-sweep-plot\" viewBox=\"0 0 600 300\">";
   html += "<line data-testid=\"sol-amber-SOL-R403-HOTSPOT\" x1=\"0\" x2=\"600\" y1=\"" + py(fence.amber_value) + "\" y2=\"" + py(fence.amber_value) + "\" stroke=\"#d97706\" stroke-dasharray=\"6 4\"/>";
@@ -386,6 +417,7 @@ document.addEventListener("DOMContentLoaded", () => {
   buildLanding();
   $$("[data-testid=pfd-scope-a]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_a_one_pass"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=pfd-scope-b]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_b_recycle"; interrupt("QUEST_SWITCH"); renderPFD(); }));
+  $$("[data-testid=pfd-show-full]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_d_full_plant"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-tab-btn"), false)));
   $("[data-testid=quest-play]").addEventListener("click", play);
   $("[data-testid=quest-pause]").addEventListener("click", () => { S.playing = false; renderQuestBar(); });
@@ -400,28 +432,34 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 """
 
-HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>__TITLE__</title><style>__CSS__</style></head><body><div class="msq-shell">
-<div data-testid="msq-viewport-gate" class="msq-viewport-gate"><h1>__GATE_TITLE__</h1><p>__GATE_BODY__</p><p>__GATE_HINT__</p></div>
-<section data-testid="msq-landing" class="msq-landing"></section>
+<div data-zone="viewport-gate" data-testid="msq-viewport-gate" class="msq-viewport-gate"><h1>__GATE_TITLE__</h1><p>__GATE_BODY__</p><p>__GATE_HINT__</p></div>
+<section data-zone="landing-grid" data-testid="msq-landing" class="msq-landing"></section>
 <div id="workbench-root" style="display:none">
-<header data-testid="msq-top-bar" class="msq-top-bar"><div data-testid="msq-tier-switcher"></div><div data-testid="msq-quest-selector"></div><div data-testid="msq-mode-toggle" id="msq-mode-toggle">__MODE_GUIDED__</div><div data-testid="msq-solver-status">__SOLVER_OK__</div><button data-testid="msq-reset-btn">__RESET__</button><div data-testid="msq-boundary-badge">__BADGE_A__</div></header>
-<nav data-testid="msq-workbench-tabs" class="msq-tab-strip" role="tablist"><button type="button" role="tab" data-tab-btn="msq-tab-specs" data-testid="msq-tab-specs" aria-controls="panel-msq-tab-specs" aria-selected="true">__TAB1__</button><button type="button" role="tab" data-tab-btn="msq-tab-plots" data-testid="msq-tab-plots" aria-controls="panel-msq-tab-plots" aria-selected="false">__TAB2__</button><button type="button" role="tab" data-tab-btn="msq-tab-safety" data-testid="msq-tab-safety" aria-controls="panel-msq-tab-safety" aria-selected="false">__TAB3__</button><button type="button" role="tab" data-tab-btn="msq-tab-sizing" data-testid="msq-tab-sizing" aria-controls="panel-msq-tab-sizing" aria-selected="false">__TAB4__</button></nav>
-<main class="msq-workbench">
+<header data-zone="topbar" data-testid="msq-top-bar" class="msq-top-bar"><div data-testid="msq-tier-switcher"></div><div data-testid="msq-quest-selector"></div><div data-testid="msq-mode-toggle" id="msq-mode-toggle">__MODE_GUIDED__</div><div data-testid="msq-solver-status">__SOLVER_OK__</div><button data-testid="msq-reset-btn">__RESET__</button><div data-testid="msq-boundary-badge">__BADGE_A__</div></header>
+<div class="msq-main-row">
+<div class="msq-left-col">
 <section data-testid="pfd-scope-view">
-<div data-testid="pfd-scope-toggle" role="group"><button data-testid="pfd-scope-a">__SCOPE_A_NAME__</button><button data-testid="pfd-scope-b">__SCOPE_B_NAME__</button></div>
+<div data-testid="pfd-scope-toggle" role="group"><button data-testid="pfd-scope-a">__SCOPE_A_NAME__</button><button data-testid="pfd-scope-b">__SCOPE_B_NAME__</button><button data-testid="pfd-show-full">Show Full Plant</button></div>
 <div data-testid="pfd-boundary-badge">__BADGE_A__</div><div data-testid="pfd-boundary-stream">S-18</div><span data-testid="pfd-boundary-fixed" class="msq-pill">Fixed</span>
 </section>
+<section data-zone="pfd-stage" data-testid="pfd-canvas-dock">__PFD_SVG__</section>
+<div id="clue-host" data-zone="clue-popover"></div>
+<p data-testid="quest-beat-script" id="quest-beat-script"></p>
+<section data-testid="try-it-panel" style="display:none"></section>
+<p data-testid="graduation-prompt" class="msq-graduation" style="display:none"></p>
+</div>
+<main class="msq-right-col" data-zone="workbench">
+<nav data-testid="msq-workbench-tabs" class="msq-tab-strip" role="tablist"><button type="button" role="tab" data-tab-btn="msq-tab-specs" data-testid="msq-tab-specs" aria-controls="panel-msq-tab-specs" aria-selected="true">__TAB1__</button><button type="button" role="tab" data-tab-btn="msq-tab-plots" data-testid="msq-tab-plots" aria-controls="panel-msq-tab-plots" aria-selected="false">__TAB2__</button><button type="button" role="tab" data-tab-btn="msq-tab-safety" data-testid="msq-tab-safety" aria-controls="panel-msq-tab-safety" aria-selected="false">__TAB3__</button><button type="button" role="tab" data-tab-btn="msq-tab-sizing" data-testid="msq-tab-sizing" aria-controls="panel-msq-tab-sizing" aria-selected="false">__TAB4__</button></nav>
 <section id="panel-msq-tab-specs" data-testid="msq-tab-specs" class="msq-docked-panel" role="tabpanel"></section>
 <section id="panel-msq-tab-plots" data-testid="msq-tab-plots" class="msq-docked-panel" role="tabpanel" style="display:none"></section>
 <section id="panel-msq-tab-safety" data-testid="msq-tab-safety" class="msq-docked-panel" role="tabpanel" style="display:none"></section>
 <section id="panel-msq-tab-sizing" data-testid="msq-tab-sizing" class="msq-docked-panel" role="tabpanel" style="display:none"></section>
-<section data-testid="pfd-canvas-dock"><svg data-testid="pfd-root" viewBox="0 0 1000 340" role="img"></svg></section>
-<div id="clue-host"></div>
-<p data-testid="quest-beat-script" id="quest-beat-script"></p>
-<section data-testid="try-it-panel" style="display:none"></section>
 </main>
-<footer data-testid="msq-quest-bar" class="msq-quest-bar"><button data-testid="quest-play">__PLAY__</button><button data-testid="quest-pause">__PAUSE__</button><button data-testid="quest-back">__BACK__</button><button data-testid="quest-next">__NEXT__</button><button data-testid="quest-replay">__REPLAY__</button><button data-testid="quest-try-it">__TRY_IT__</button><span data-testid="quest-beat-label" id="quest-beat-label"></span><span data-testid="quest-dwell" id="quest-dwell"></span><span data-testid="quest-gen" id="quest-gen" class="quest-gen-hidden" aria-hidden="true">0</span><span class="msq-speed-group"><button class="msq-speed-btn" data-testid="quest-speed-0.75" data-speed="0.75">0.75x</button><button class="msq-speed-btn" data-testid="quest-speed-1" data-speed="1">1x</button><button class="msq-speed-btn" data-testid="quest-speed-1.25" data-speed="1.25">1.25x</button></span></footer>
+</div>
+<section data-zone="eo-native-workbench" data-testid="eo-native-workbench" data-reserved="true" data-unlocked="false" style="display:none"><h2>EO Native Workbench</h2><p>Reserved for the full Methanol EO Explorer. This slot unlocks in 4th-Year and PhD.</p></section>
+<footer data-zone="quest-dock" data-testid="msq-quest-bar" class="msq-quest-bar"><button data-testid="quest-play">__PLAY__</button><button data-testid="quest-pause">__PAUSE__</button><button data-testid="quest-back">__BACK__</button><button data-testid="quest-next">__NEXT__</button><button data-testid="quest-replay">__REPLAY__</button><button data-testid="quest-try-it">__TRY_IT__</button><span data-testid="quest-beat-label" id="quest-beat-label"></span><span data-testid="quest-dwell" id="quest-dwell"></span><span data-testid="quest-gen" id="quest-gen" class="quest-gen-hidden" aria-hidden="true">0</span><span class="msq-speed-group"><button class="msq-speed-btn" data-testid="quest-speed-0.75" data-speed="0.75">0.75x</button><button class="msq-speed-btn" data-testid="quest-speed-1" data-speed="1">1x</button><button class="msq-speed-btn" data-testid="quest-speed-1.25" data-speed="1.25">1.25x</button></span></footer>
 </div>
 </div><script>__JS__</script></body></html>"""
 
@@ -432,7 +470,9 @@ def main():
     scopes = {s["id"]: s for s in AGENT1["flowsheet_scopes"]}
     html = HTML_TEMPLATE
     html = html.replace("__TITLE__", micro["viewport_gate"]["title"])
-    html = html.replace("__CSS__", CSS)
+    html = html.replace("__CSS__", CSS + PFD_CSS)
+    pfd_svg = PFD_SVG.replace("<svg ", '<svg data-testid="pfd-root" ', 1)
+    html = html.replace("__PFD_SVG__", pfd_svg)
     html = html.replace("__GATE_TITLE__", micro["viewport_gate"]["title"])
     html = html.replace("__GATE_BODY__", micro["viewport_gate"]["body"])
     html = html.replace("__GATE_HINT__", micro["viewport_gate"]["hint"])

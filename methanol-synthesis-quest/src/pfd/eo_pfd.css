@@ -1,0 +1,170 @@
+.pfd-panel{flex:7 1 0;min-width:0;background:var(--panel);
+             border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.pfd-panel h2,.inspector h2{font-size:15px;margin:2px 0 8px}
+.pfd-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.pfd-toolbar .pill{background:#f4f6f9;border:1px solid var(--line);border-radius:999px;
+           padding:4px 12px;font-size:13.5px;color:var(--ink)}
+.pfd-toolbar .pill:hover{border-color:var(--blue);color:var(--blue-dark)}
+.pfd-toolbar .zoom-btn{width:32px;padding:4px 0;text-align:center}
+.pfd-hint{color:var(--muted);font-size:13px;margin:0 0 6px}
+#pfd{height:min(74vh,860px);border:1px solid #e3e8ef;border-radius:6px;
+       overflow:hidden;background:#fbfcfe;touch-action:none;cursor:grab}
+#pfd.dragging{cursor:grabbing}
+svg.pfd{width:100%;height:100%;display:block}
+svg.pfd .section-band{fill:#f2f5f9;stroke:#d5dde8;stroke-width:1.5}
+svg.pfd .section-label{font-size:19px;font-weight:700;fill:#8494a9;pointer-events:none;paint-order:stroke;stroke:#f2f5f9;stroke-width:5px;stroke-linejoin:round}
+svg.pfd .stream-hit{stroke:transparent;stroke-width:22;fill:none;cursor:pointer}
+svg.pfd .stream-line{stroke:#3a424e;stroke-width:2.6;fill:none;pointer-events:none;stroke-linecap:butt}
+svg.pfd .pfd-arrow-head{fill:#3a424e}
+svg.pfd .pfd-arrow-head.selected{fill:var(--blue)}
+svg.pfd .tee-dot{fill:#3a424e;stroke:none}
+svg.pfd .badge-line{font-variant-numeric:tabular-nums}
+svg.pfd .unit-box{fill:#f4f7fb;stroke:#3a424e;stroke-width:1.8;cursor:pointer}
+svg.pfd .glyph-box{fill:#eef2f7;stroke:#6b7889;stroke-width:1.4;cursor:pointer}
+svg.pfd .tray-line{stroke:#b9c4d3;stroke-width:1.2;pointer-events:none}
+svg.pfd .unit-label{font-size:12.5px;font-weight:650;fill:var(--ink);
+                      text-anchor:middle;pointer-events:none}
+svg.pfd .unit-sub{font-size:10.5px;fill:var(--muted);text-anchor:middle;pointer-events:none}
+svg.pfd .badge-box{fill:#ffffff;fill-opacity:1;stroke:#9aa7b8;stroke-width:1.4;cursor:pointer}
+svg.pfd .badge-leader{fill:none;stroke:#8494a9;stroke-width:1.6;stroke-dasharray:5 4;pointer-events:none}
+svg.pfd .unit-label-plate{fill:#ffffff;fill-opacity:1;stroke:#c9d1dc;stroke-width:1.2;pointer-events:none}
+svg.pfd .badge-title{font-size:12.5px;font-weight:650;fill:var(--ink);pointer-events:none}
+svg.pfd .badge-line{font-size:12px;fill:var(--ink);pointer-events:none}
+svg.pfd .badge-line.pinned{fill:var(--blue);font-weight:650}
+svg.pfd g.selected .unit-box,svg.pfd g.selected .glyph-box{stroke:var(--blue);stroke-width:3}
+svg.pfd g.selected .badge-box{stroke:var(--blue);stroke-width:2.6}
+svg.pfd g.selected .stream-line{stroke:var(--blue);stroke-width:3.6}
+svg.pfd g.candidate-owner .unit-box,svg.pfd g.candidate-owner .glyph-box,
+  svg.pfd g.candidate-owner .badge-box{stroke:var(--candidate);stroke-width:3.4}
+svg.pfd g.candidate-owner .stream-line{stroke:var(--candidate);stroke-width:3.4}
+svg.pfd g.target-owner .unit-box,svg.pfd g.target-owner .glyph-box,
+  svg.pfd g.target-owner .badge-box{stroke:var(--blue);stroke-width:3;
+           stroke-dasharray:7 4}
+svg.pfd g.dimmed{opacity:.25}
+.var-row .var-unit{color:var(--muted);font-size:12.5px;white-space:nowrap}
+/* ---------- stream table drawer ---------- */
+  .drawer{margin:0 16px 16px;background:var(--panel);border:1px solid var(--line);
+          border-radius:var(--radius)}
+table.stream-table{border-collapse:collapse;font-size:13px;
+                     font-variant-numeric:tabular-nums;white-space:nowrap}
+table.stream-table th,table.stream-table td{border:1px solid #dde4ee;
+                     padding:4px 8px;text-align:right}
+table.stream-table th{background:#f4f7fb;font-weight:650;position:sticky;top:0}
+table.stream-table td.stream-name-cell,table.stream-table th:first-child{
+                     text-align:left;font-weight:600}
+table.stream-table td.pinned{color:var(--blue);font-weight:650;background:var(--blue-bg)}
+table.stream-table tr{cursor:pointer}
+table.stream-table tr.selected td{background:#eef4fe}
+table.stream-table tr.selected td.pinned{background:#dbe8fd}
+.pfd-panel,.inspector{flex:none;width:100%;min-width:0}
+#pfd{height:48vh}
+svg.pfd .halo-over{stroke:#3a424e;stroke-width:2.6;stroke-linecap:butt;pointer-events:none}
+svg.pfd .halo-crossing{fill:#f2f5f9;stroke:none;pointer-events:none}
+svg.pfd .callout-leader{fill:none;stroke:#8494a9;stroke-width:1.2;stroke-dasharray:4 3;pointer-events:none}
+svg.pfd .callout-box{fill:#fffdf4;stroke:#b9a86b;stroke-width:1.2;pointer-events:none}
+svg.pfd .callout-text{font-size:12px;fill:var(--ink);pointer-events:none;font-variant-numeric:tabular-nums}
+.pfd-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12.5px;color:var(--muted);align-items:center}
+.pfd-legend svg{vertical-align:-2px}
+svg.pfd .spec-legend-box{fill:#ffffff;stroke:#9aa7b8;stroke-width:1.4}
+svg.pfd .spec-legend-title{font-size:15px;font-weight:700;fill:var(--ink)}
+svg.pfd .spec-legend-text{font-size:13px;fill:var(--ink)}
+svg.pfd .spec-legend-blue{fill:var(--blue);font-weight:650}
+svg.pfd .spec-legend-pin-num{font-size:11px}
+svg.pfd .terminal-label{font-size:12px;fill:var(--muted);font-style:italic}
+svg.pfd .continuation-flag-box{stroke:#ffffff;stroke-width:1.5;cursor:pointer}
+svg.pfd .continuation-flag-text{font-size:12px;font-weight:700;fill:#ffffff;text-anchor:middle;pointer-events:none}
+/* ---------- P11: topbar height, focus, Start Here, unit ops ---------- */
+:root{--topbar-h:52px}
+.pfd-toolbar .pill.active{background:var(--blue);border-color:var(--blue);
+  color:#fff;font-weight:650}
+svg.pfd g.focus-dim{opacity:.4}
+svg.pfd .focus-dim-el{opacity:.4}
+svg.pfd .focus-halo{fill:none;stroke:#e07b00;stroke-width:3;
+  pointer-events:none}
+svg.pfd .focus-beacon{fill:#e07b00;stroke:#ffffff;stroke-width:2;
+  pointer-events:none;transform-box:fill-box;transform-origin:center;
+  animation:focus-pulse 2s ease-in-out infinite}
+svg.pfd .focus-beacon{animation:none}
+table.unit-table td:nth-child(n+3){text-align:left}
+table.unit-table tr.unit-group-head td{background:#eef4fe;font-weight:700;
+  text-align:left;cursor:default}
+table.unit-table tr[data-select-owner]:focus-visible{
+  outline:2px solid var(--blue);outline-offset:-2px}
+.pfd-panel,.inspector{flex:none;width:100%;min-width:0}
+#pfd{height:min(68vh,860px)}
+#pfd{height:48vh}
+.var-row .var-unit{font-size:11.5px}
+/* P13: Clear focus pill and clipping guards. Text wraps inside
+   its card at every width; no fixed height clips a row. */
+.pfd-toolbar .clear-focus-pill{border-color:#e07b00;color:#7a4200;
+  background:#fff4e5;font-weight:650;max-width:100%;
+  white-space:normal;overflow-wrap:anywhere}
+.pfd-toolbar .clear-focus-pill:hover{border-color:#e07b00;
+  color:#7a4200;background:#ffe8cc}
+.pfd-toolbar .clear-focus-pill[hidden]{display:none}
+.pfd-toolbar .pill{max-width:100%;white-space:normal;
+  overflow-wrap:anywhere}
+.pfd-hint{max-width:100%;overflow-wrap:anywhere}
+.inspector,.pfd-panel{box-sizing:border-box;max-width:100%;height:auto}
+.var-row .var-value,.var-row .var-unit{flex:0 1 auto;min-width:0;
+  max-width:100%;white-space:normal;overflow-wrap:anywhere}
+body .pfd-panel{padding:6px 10px}
+body .pfd-panel h2{font-size:13px;margin:0 0 4px}
+body .pfd-toolbar{margin:0 0 4px;gap:4px;flex-wrap:nowrap;overflow:hidden}
+body .pfd-toolbar .pill{padding:2px 8px;font-size:12.5px}
+body .pfd-hint{font-size:12px;line-height:1.3;margin:0 0 4px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body #pfd{height:min(74vh,860px)}
+body .pfd-legend,body .fidelity-note{display:none}
+body .pfd-toolbar .btn{padding:2px 6px;font-size:12.5px}
+/* P15 Track 1: at 768px the nowrap PFD toolbar kept the persona
+     nav and the view pills on one row; the nav (flex:1, min-width:0,
+     overflow:hidden) shrank until the Professor pill was clipped
+     past the nav edge and the Reformer pill, stretched to the full
+     42px row height beside it, won the hit test at the Professor
+     pill centre. Wrap the toolbar at this band instead: personas
+     take a full row, view pills flow on the next row, and no pill
+     is clipped or overlapped. Desktop (>1024px) keeps the single
+     nowrap row, so the 1280px topbar and 1280x720 folds are
+     untouched. */
+  body .pfd-toolbar{flex-wrap:wrap;overflow:visible;height:auto}
+body .pfd-toolbar .pill{flex-shrink:0}
+svg.pfd .p20-cv-box{fill:rgba(20,86,200,.05);stroke:#1456c8;stroke-width:3px;stroke-dasharray:16 10;pointer-events:none}
+svg.pfd g.stream.p20-crossing .stream-line,svg.pfd .stream-line.p20-crossing{stroke:#c2410c;stroke-width:4.5px}
+svg.pfd.p25-spotlight-on g.unit{opacity:.22}
+svg.pfd.p25-spotlight-on g.unit[data-unit-id="converter"]{opacity:1}
+svg.pfd.p25-spotlight-on g.stream{opacity:.35}
+/* P23: Live ISO 10628-2 PFD data-overlay toggles. Flat tints only. */
+.pfd-overlays-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font-size:13px;color:#111}
+.pfd-overlays-label{font-weight:650;color:#3a424e}
+.pfd-overlay-toggle{background:#f4f6f9;border:1px solid #c9d1dc;border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer;color:#111}
+.pfd-overlay-toggle:hover{border-color:#1456c8;color:#1456c8}
+.pfd-overlay-toggle.is-on,.pfd-overlay-toggle[aria-pressed="true"]{background:#1456c8;border-color:#1456c8;color:#fff;font-weight:650}
+.pfd-overlay-toggle:focus-visible{outline:3px solid #1456c8;outline-offset:2px}
+.pfd-overlays-legend{flex-basis:100%;font-size:12.5px;color:#5b6470;line-height:1.4}
+.pfd-overlays-legend[hidden]{display:none}
+svg.pfd .pfd-cv-overlay{pointer-events:none;fill:none;stroke:none}
+svg.pfd .pfd-overlay-layer{pointer-events:none}
+svg.pfd .pfd-flow-badge-text{font-size:13px;font-weight:650;fill:#1456c8;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;pointer-events:none;font-variant-numeric:tabular-nums}
+svg.pfd g.stream.pfd-flow-on .badge-box{stroke:#1456c8}
+svg.pfd g.unit.pfd-thermal-on .glyph-outline{transition:stroke 120ms ease,fill 120ms ease}
+svg.pfd g.unit.pfd-thermal-1 .glyph-outline{stroke:#8a6d00;fill:rgba(255,214,64,.10)}
+svg.pfd g.unit.pfd-thermal-2 .glyph-outline{stroke:#b7791f;fill:rgba(255,179,0,.14)}
+svg.pfd g.unit.pfd-thermal-3 .glyph-outline{stroke:#c75b00;fill:rgba(255,138,0,.16)}
+svg.pfd g.unit.pfd-thermal-4 .glyph-outline{stroke:#b33a00;fill:rgba(230,81,0,.18)}
+svg.pfd g.unit.pfd-thermal-5 .glyph-outline{stroke:#8e0000;fill:rgba(198,40,40,.20)}
+svg.pfd g.unit.pfd-thermal-on .glyph-outline{transition:none}
+.bar.unit{fill:var(--frontier)}
+.bar.stream{fill:#8aa8d8}
+/* PFD glyphs */
+.glyph-outline{fill:#ffffff;stroke:#3a424e;stroke-width:2.4}
+.glyph-internal{fill:none;stroke:#5b6470;stroke-width:1.8}
+.glyph-internal-fill{fill:#c9d1dc;stroke:#5b6470;stroke-width:1.4}
+.glyph-liquid{fill:#bcd2f5;stroke:none;opacity:.75}
+.glyph-nozzle{stroke:#3a424e;stroke-width:2.2}
+.unit.selected .glyph-outline{stroke:var(--blue);stroke-width:3.6}
+.unit.candidate-owner .glyph-outline{stroke:var(--candidate);
+  stroke-width:3.6}
+.unit-tag{font-size:12px;font-weight:700;fill:var(--muted);
+  font-family:ui-monospace,Menlo,Consolas,monospace}
+.glyph-label{font-size:11px;fill:var(--ink);font-weight:600}
