@@ -1,0 +1,263 @@
+schema_version: 1.0.0
+project: Methanol Synthesis Quest
+blueprint_version: '1.1'
+slice_scope: Slice 0 Freeze -> Slice 1..3 Cognitive Audit Contract
+exit_criteria:
+  mechanical_p0_max: 0
+  mechanical_p1_max: 0
+  unearned_element_max: 0
+  broken_destination_max: 0
+  pacing_too_fast_max: 0
+  pacing_stalled_sec_max: 45.0
+  probe_pass_rate_min_per_tier: 0.9
+  unresolved_stress_probes_max: 0
+pacing_contract:
+  formula: max(6.0, t_orient + (word_count / WPM_tier) * 60 + novel_chunks * t_chunk_sec + t_visual_settle)
+  floor_sec: 6.0
+  speed_multipliers:
+  - 0.75
+  - 1.0
+  - 1.25
+  tiers:
+    grade_12:
+      wpm: 150
+      t_orient_sec: 1.5
+      t_chunk_sec: 2.5
+      t_visual_settle_sec: 1.8
+    year_2:
+      wpm: 175
+      t_orient_sec: 1.2
+      t_chunk_sec: 1.8
+      t_visual_settle_sec: 1.5
+    year_4:
+      wpm: 200
+      t_orient_sec: 1.0
+      t_chunk_sec: 1.0
+      t_visual_settle_sec: 1.2
+    phd:
+      wpm: 200
+      t_orient_sec: 1.0
+      t_chunk_sec: 1.0
+      t_visual_settle_sec: 1.2
+terminology_gate:
+  required_terms:
+  - Fixed
+  - Free (Calculated)
+  - Specification Swap
+  - Sensitivity Analysis
+  - Parametric Sweep
+  - Operating Window
+  - Flowsheet Scope
+  - Grade 12
+  - 2nd-Year
+  - 4th-Year
+  - PhD
+  banned_terms:
+  - independent variable
+  - dependent variable
+  - ripple tile
+  - 1x1 curve
+  - modal
+  - drawer
+  - Worker
+  - immutable
+  banned_in_surface_layer:
+  - Jacobian
+  - Dulmage-Mendelsohn
+  - condition number
+  - EO model
+personas:
+  grade_12:
+    label: Grade 12 Chemistry Student
+    flowsheet_scopes:
+    - scope_a_one_pass
+    - scope_b_recycle
+    core_paths:
+    - G12-01
+    - G12-02
+    - G12-03
+    stretch_previews:
+    - G12-04
+    - G12-05
+    disclosure_layer: surface
+    cowan_k_limit: 4
+    floor_requirements:
+    - Can identify which variable is Fixed and which outputs are Calculated.
+    - Sees live 1D Sensitivity Plot update when sweeping a Fixed slider.
+    - Sees clear amber/red limit boundary and understands physical consequence in plain English.
+    - Explicit Boundary Feed badge distinguishes Scope A (S-18 Fixed) from Scope B (S-17 Fixed).
+    ceiling_prohibitions:
+    - No Jacobian, Dulmage-Mendelsohn, or DOF matrix notation in G12-01..G12-03.
+    - No Specification Swap toggles in G12-01..G12-03.
+    - Zero unresolved [eq:*], [sol:*], [unit:*], or [stream:*] tokens.
+    closed_book_probes:
+    - id: G12-P1
+      scenario_ref: S1-01
+      perturbed_prompt: Suppose you raise the Fixed reactor drum temperature T_R403 from 235 C to 264
+        C in One-Pass Synthesis. Explain why conversion first climbs and what safety limit you risk crossing
+        above 270 C.
+      expected_causal_claims:
+      - Higher temperature speeds up the reaction rate (kinetics) at first.
+      - Above 270 C the copper catalyst hot-spot enters the amber sintering warning band (SOL-R403-HOTSPOT),
+        and above 300 C causes permanent catalyst damage.
+      - Sweeping Fixed T_R403 generates the Sensitivity Plot of Calculated conversion and hot-spot temperature.
+    - id: G12-P2
+      scenario_ref: S1-02
+      perturbed_prompt: In Scope B (+ Recycle), an operator cuts the Fixed purge fraction phi at SP-401
+        from 0.040 down to 0.012 to waste less gas. Why does methanol output actually drop instead of
+        rising?
+      expected_causal_claims:
+      - Unreactive gases (methane, nitrogen, argon) accumulate in the recycle loop past 20-24 mol% (SOL-LOOP-INERTS).
+      - Inerts dilute hydrogen and carbon monoxide and overload recycle compressor C-404.
+    - id: G12-P3
+      scenario_ref: S1-01
+      perturbed_prompt: How do you create a sensitivity curve in this simulator, and which variables move
+        automatically when you drag a slider?
+      expected_causal_claims:
+      - Sweeping one or more Fixed variables across a range generates sensitivity plots of Calculated
+        (Free) variables.
+      - Calculated outputs update automatically from the plant balance without dragging them directly.
+  year_2:
+    label: 2nd-Year Chemical Engineering Student
+    flowsheet_scopes:
+    - scope_c_synthesis_purification
+    disclosure_layer: intermediate
+    cowan_k_limit: 4
+    floor_requirements:
+    - Can perform a Specification Swap and read the live DOF counter (N_var - N_eq = DOF).
+    - Can read a 2D Operating Window with amber dashed and red solid SOL fences.
+    - Can inspect T-402 IMPCA Grade AA purity/water compliance in Tab 3.
+    ceiling_prohibitions:
+    - No unprompted PhD pseudo-arclength continuation or kappa(J) eigenspectrum walls.
+    closed_book_probes:
+    - id: Y2-P1
+      scenario_ref: S2-02
+      perturbed_prompt: You push Fixed T-402 product purity from 99.88 wt% to 99.97 wt% while holding
+        column hardware fixed. What happens to reboiler steam duty, jet flood %, and realized methanol
+        netback ($/t)?
+      expected_causal_claims:
+      - Reflux ratio and reboiler steam duty spike sharply to squeeze out trace water.
+      - In Rating Mode (fixed D_c), jet flood climbs past 80% amber / 85% red (SOL-T402-FLOOD).
+      - Realized netback stays flat at $361/t above 99.85 wt% Grade AA, so extra steam destroys margin.
+    - id: Y2-P2
+      scenario_ref: S2-03
+      perturbed_prompt: Cooling water inlet rises from 28 C to 34 C on a hot afternoon while V-402 flash
+        temperature is held at 38 C. Which limit triggers first and how does raising V-402 flash temperature
+        affect methanol recovery?
+      expected_causal_claims:
+      - Approach temperature drops to 4 C, breaching the < 5 C red physical feasibility limit (SOL-E403-APPROACH).
+      - Raising flash temperature restores approach margin but lets more methanol vapor escape with recycle/purge
+        gas.
+    - id: Y2-P3
+      scenario_ref: S2-05
+      perturbed_prompt: Explain what changes in the DOF ledger when you perform a Specification Swap to
+        fix plant output at 4,200 tpd instead of fixing fresh feed flow.
+      expected_causal_claims:
+      - One Calculated variable becomes Fixed and one previously Fixed variable becomes Free (Calculated),
+        keeping DOF = 0.
+      - Turning down too far pushes C-404 toward the 10% surge margin floor (SOL-C404-SURGE).
+  year_4:
+    label: 4th-Year Chemical Engineering Capstone Designer
+    flowsheet_scopes:
+    - scope_d_full_plant
+    disclosure_layer: intermediate+deep_math
+    cowan_k_limit: 4
+    floor_requirements:
+    - All 4 workbench tabs active across the full 18-primary / 13-auxiliary plant.
+    - Tab 4 displays live Turton CAPCOST trace (C_p0 -> C_BM -> C_GR), Design vs. Rating Mode, and scale_extrapolation_warning
+      above A_max.
+    - Structural conflict traps explain Dulmage-Mendelsohn over-specification cleanly with 1-tap Undo.
+    ceiling_prohibitions:
+    - No hardcoded default sizing numbers disconnected from live EO solver outputs.
+    closed_book_probes:
+    - id: Y4-P1
+      scenario_ref: S5-01
+      perturbed_prompt: Natural gas rises from $3.53/MMBtu to $8.20/MMBtu. Does the +$120M heat-integration
+        upgrade meet a <= 4.0 year simple payback threshold, and why?
+      expected_causal_claims:
+      - Yes; the upgrade flips to <= 4.0 year payback at NG >= $7.06/MMBtu, so $8.20/MMBtu clears the
+        hurdle.
+      - Higher gas prices increase the hourly value of every MMBtu/t saved in specific energy consumption.
+    - id: Y4-P2
+      scenario_ref: S3-01
+      perturbed_prompt: If syngas stoichiometric number SN drifts down to 1.97 while SMR S/C drops to
+        2.38, identify the two distinct safety/integrity limits violated and their plant sections.
+      expected_causal_claims:
+      - SN < 2.00 triggers SOL-SYNGAS-SN (wax/carbonyl poisoning risk in synthesis loop R-403/E-403A/B).
+      - S/C < 2.40 triggers SOL-R401-COKING (Boudouard carbon deposition in primary reformer R-401).
+    - id: Y4-P3
+      scenario_ref: S2-02
+      perturbed_prompt: Why must Tab 2/3/4 sweeps run T-402 in Rating Mode rather than Design Mode when
+        evaluating SOL-T402-FLOOD?
+      expected_causal_claims:
+      - Design Mode resizes column diameter D_c to hold 82% flood, hiding flooding violations.
+      - Rating Mode holds nominal D_c fixed so higher vapor traffic increases actual jet flood % across
+        the 80%/85% limits.
+  phd:
+    label: PhD / Skeptical EO Systems Expert
+    flowsheet_scopes:
+    - scope_d_full_plant
+    disclosure_layer: deep_math
+    cowan_k_limit: 4
+    floor_requirements:
+    - 'Exact full-plant EO basis visible: 776 variables, 662 equations, 114 base Fixed specifications,
+      60-stage NRTL MESH T-402.'
+    - Distinguishes STRUCTURAL_CONFLICT (det(J)=0, |M+|>0) from ILL_CONDITIONED (kappa(J) >= 10^7) and
+      TURNING_POINT_FOLD.
+    - Shows live equation trace citations (O'Connell, Fair, Ergun, ASME UG-27, Turton, API RP 584/617/941).
+    ceiling_prohibitions:
+    - Zero silent fallback to stale/mock numbers when solver returns conflict or ill-conditioning.
+    closed_book_probes:
+    - id: PHD-P1
+      scenario_ref: S5-04
+      perturbed_prompt: Compare fixing two adjacent tray temperatures (T_stage_20 and T_stage_21) versus
+        fixing a single rectifying-zone tray temperature near the top of T-402 (stage 4). Classify each
+        failure mode.
+      expected_causal_claims:
+      - Two adjacent tray temperatures create a STRUCTURAL_CONFLICT (|M+| > 0, det(J) = 0, TRAP-01).
+      - A flat rectifying-zone tray temperature is structurally nonsingular (|M+| = 0) but ILL_CONDITIONED
+        with kappa(J) >= 10^7 (TRAP-02).
+    - id: PHD-P2
+      scenario_ref: S5-04
+      perturbed_prompt: At low purge fraction and elevated R-403 drum pressure, why does simple Newton
+        iteration fail before the reactor physically trips, and what continuation method resolves the
+        fold?
+      expected_causal_claims:
+      - The exothermic balance hits a turning-point fold (TRAP-06) where det(J) -> 0 at ignition.
+      - Damped or pseudo-arclength continuation is required to trace past the fold without diverging.
+    - id: PHD-P3
+      scenario_ref: S5-03
+      perturbed_prompt: When equipment area exceeds Turton A_max (e.g., T-402 vertical shell > 520 m3
+        or mega-scale reboiler duty), how should the costing engine guard against quadratic log-polynomial
+        blow-up?
+      expected_causal_claims:
+      - Clamp Turton log-polynomial evaluation at A_max, apply six-tenths scaling above ceiling, and emit
+        scale_extrapolation_warning.
+stress_probes:
+- id: STRESS-01-T402-RATING-FLOOD
+  owner_persona: phd
+  description: Sweep Fixed T-402 reflux ratio R from 1.10 to 2.20 in Rating Mode (fixed_D_c_m locked to
+    nominal).
+  assertions:
+  - Column diameter D_c remains strictly constant across all sweep points.
+  - Calculated jet_flood_pct increases monotonically with R and crosses 80.0% (AMBER) and 85.0% (RED)
+    SOL-T402-FLOOD thresholds.
+  - Zero NaN/Infinity values in Tab 4 Turton CAPCOST or calcIRR outputs.
+- id: STRESS-02-STRUCTURAL-CONFLICT-RECOVERY
+  owner_persona: phd
+  description: Apply TRAP-03 (fix both R-403 heat duty and outlet temperature at fixed P_drum) via Tab
+    1 Spec Swap.
+  assertions:
+  - Solver Status Pill switches to Conflict (STRUCTURAL_CONFLICT).
+  - User's invalid swap remains visible alongside a 1-tap Undo Last Swap control.
+  - Tab 2 and Tab 4 freeze cleanly at Last Valid state without clearing plots or throwing console errors.
+  - Clicking Undo Last Swap restores Converged (OK) state within 500 ms.
+- id: STRESS-03-AUTOPLAY-INTERRUPT-RACE
+  owner_persona: phd
+  description: During Beat 2/3 automated playback in G12-01, dispatch rapid SLIDER_DRAG events (5 steps
+    in 120 ms) followed by PFD_SELECT on V-402.
+  assertions:
+  - Monotonic playbackGen increments synchronously; automated playback auto-pauses and reveals Resume
+    Guided Play.
+  - Active WebWorker sweep aborts cleanly via requestId/AbortController; stale responses are discarded.
+  - Final UI readouts match the last slider value with zero console errors or unhandled rejections.

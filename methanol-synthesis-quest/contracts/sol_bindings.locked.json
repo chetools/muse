@@ -1,0 +1,409 @@
+{
+  "schema_version": "1.0.0",
+  "source_agent3": "MSQ_Agent3_Safety_IOW_SOL.json",
+  "canonical_tag_registry": "MSQ_Agent1_PFD_Specs_and_DOF.json",
+  "normalization_rules": {
+    "E-403A/B": [
+      "E-403A",
+      "E-403B"
+    ]
+  },
+  "halo_precedence": [
+    "RED",
+    "AMBER",
+    "GREEN"
+  ],
+  "count": 16,
+  "bindings": [
+    {
+      "sol_id": "SOL-R403-HOTSPOT",
+      "name": "R-403 Cu/ZnO/Al2O3 Catalyst Hot-Spot Temperature",
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "unit_tags": [
+        "R-403"
+      ],
+      "variable_id": "R403.T_hotspot",
+      "comparator": ">",
+      "amber_value": 270.0,
+      "red_value": 300.0,
+      "units": "C",
+      "nominal_value": 262.0,
+      "severity_rank": 3,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-LOOP-INERTS",
+      "name": "Synthesis Loop Inerts Concentration (CH4 + N2 + Ar)",
+      "iow_tier": "API RP 584 Standard IOW",
+      "unit_tags": [
+        "SP-401",
+        "V-402",
+        "R-403",
+        "C-404"
+      ],
+      "variable_id": "LOOP.y_inerts",
+      "comparator": ">",
+      "amber_value": 0.2,
+      "red_value": 0.24,
+      "units": "mol_frac",
+      "display_units": "mol%",
+      "display_scale": 100.0,
+      "nominal_value": 0.145,
+      "severity_rank": 2,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-C404-SURGE",
+      "name": "C-404 Recycle Compressor Surge Margin",
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "unit_tags": [
+        "C-404"
+      ],
+      "variable_id": "C404.surge_margin_pct",
+      "comparator": "<",
+      "amber_value": 12.0,
+      "red_value": 10.0,
+      "units": "%",
+      "nominal_value": 18.5,
+      "severity_rank": 3,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-SYNGAS-SN",
+      "name": "Syngas Stoichiometric Number (Wax & Carbonyl Trap)",
+      "iow_tier": "API RP 584 Standard IOW",
+      "unit_tags": [
+        "R-403",
+        "E-403A",
+        "E-403B",
+        "SP-401"
+      ],
+      "variable_id": "SYNGAS.SN",
+      "comparator": "<",
+      "amber_value": 2.02,
+      "red_value": 2.0,
+      "units": "mol/mol",
+      "nominal_value": 2.05,
+      "severity_rank": 2,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-T402-IMPCA-MEOH",
+      "name": "T-402 IMPCA v10 Grade AA Methanol Purity (Dry Basis)",
+      "iow_tier": "Product Spec",
+      "unit_tags": [
+        "T-402"
+      ],
+      "variable_id": "T402.x_MeOH_D_wt_pct",
+      "comparator": "<",
+      "amber_value": 99.865,
+      "red_value": 99.85,
+      "units": "wt%",
+      "nominal_value": 99.88,
+      "severity_rank": 2,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-T402-IMPCA-H2O",
+      "name": "T-402 IMPCA v10 Grade AA Water Content",
+      "iow_tier": "Product Spec",
+      "unit_tags": [
+        "T-402"
+      ],
+      "variable_id": "T402.x_H2O_D_wt_pct",
+      "comparator": ">",
+      "amber_value": 0.09,
+      "red_value": 0.1,
+      "units": "wt%",
+      "nominal_value": 0.08,
+      "severity_rank": 2,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-T402-IMPCA-IMPURITIES",
+      "name": "T-402 IMPCA v10 Trace Impurities & Quality Panel",
+      "iow_tier": "API RP 584 Informational IOW / Product Spec",
+      "unit_tags": [
+        "T-401",
+        "T-402",
+        "R-403"
+      ],
+      "variable_id": "T402.impca_impurity_index",
+      "comparator": ">",
+      "amber_value": 0.8,
+      "red_value": 1.0,
+      "units": "ratio_to_cap",
+      "nominal_value": 0.4,
+      "severity_rank": 1,
+      "sub_checks": [
+        {
+          "variable_id": "T402.ethanol_ppm",
+          "comparator": ">",
+          "amber_value": 40.0,
+          "red_value": 50.0,
+          "units": "mg/kg"
+        },
+        {
+          "variable_id": "T402.acetone_ppm",
+          "comparator": ">",
+          "amber_value": 24.0,
+          "red_value": 30.0,
+          "units": "mg/kg"
+        },
+        {
+          "variable_id": "T402.KMnO4_min",
+          "comparator": "<",
+          "amber_value": 70.0,
+          "red_value": 60.0,
+          "units": "min"
+        },
+        {
+          "variable_id": "T402.acidity_ppm",
+          "comparator": ">",
+          "amber_value": 24.0,
+          "red_value": 30.0,
+          "units": "mg/kg"
+        },
+        {
+          "variable_id": "T402.Cl_ppm",
+          "comparator": ">",
+          "amber_value": 0.4,
+          "red_value": 0.5,
+          "units": "mg/kg"
+        },
+        {
+          "variable_id": "T402.S_ppm",
+          "comparator": ">",
+          "amber_value": 0.4,
+          "red_value": 0.5,
+          "units": "mg/kg"
+        }
+      ],
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-T402-FLOOD",
+      "name": "T-402 Refining Column Jet Flood Ceiling",
+      "iow_tier": "API RP 584 Standard IOW",
+      "unit_tags": [
+        "T-402"
+      ],
+      "variable_id": "T402.jet_flood_pct",
+      "comparator": ">",
+      "amber_value": 80.0,
+      "red_value": 85.0,
+      "units": "%",
+      "nominal_value": 72.5,
+      "severity_rank": 2,
+      "requires_rating_mode": true,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-T402-WEEP",
+      "name": "T-402 Tray Weeping & Downcomer Backup Limit",
+      "iow_tier": "API RP 584 Standard IOW",
+      "unit_tags": [
+        "T-402"
+      ],
+      "variable_id": "T402.dc_backup_pct",
+      "comparator": ">",
+      "amber_value": 50.0,
+      "red_value": 65.0,
+      "units": "%",
+      "nominal_value": 35.0,
+      "severity_rank": 2,
+      "requires_rating_mode": true,
+      "secondary_checks": [
+        {
+          "variable_id": "T402.weep_margin_pct",
+          "comparator": "<",
+          "amber_value": 10.0,
+          "red_value": 0.0,
+          "units": "%"
+        }
+      ],
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-R401-COKING",
+      "name": "SMR R-401 Steam-to-Carbon Coking & Boudouard Margin",
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "unit_tags": [
+        "R-401"
+      ],
+      "variable_id": "R401.SC_ratio",
+      "comparator": "<",
+      "amber_value": 2.5,
+      "red_value": 2.4,
+      "units": "mol/mol",
+      "nominal_value": 2.8,
+      "severity_rank": 3,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-R401-TUBE-CREEP",
+      "name": "SMR R-401 Tube Metal Temperature & Creep Life (API 530)",
+      "iow_tier": "API RP 584 Critical IOW",
+      "unit_tags": [
+        "R-401"
+      ],
+      "variable_id": "R401.TMT_C",
+      "comparator": ">",
+      "amber_value": 925.0,
+      "red_value": 960.0,
+      "units": "C",
+      "nominal_value": 900.0,
+      "severity_rank": 3,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-R402-REFRACTORY",
+      "name": "ATR R-402 Burner Tip & Refractory Temperature",
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "unit_tags": [
+        "R-402",
+        "E-402"
+      ],
+      "variable_id": "R402.T_exit_C",
+      "comparator": ">",
+      "amber_value": 1050.0,
+      "red_value": 1100.0,
+      "units": "C",
+      "nominal_value": 1000.0,
+      "severity_rank": 3,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-E403-HTHA",
+      "name": "High-Temperature Hydrogen Attack (API RP 941 Nelson Curve)",
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "unit_tags": [
+        "R-403",
+        "E-403A",
+        "E-403B"
+      ],
+      "variable_id": "E403.nelson_margin_C",
+      "comparator": "<",
+      "amber_value": 25.0,
+      "red_value": 0.0,
+      "units": "C",
+      "nominal_value": 45.0,
+      "severity_rank": 3,
+      "definition": "T_Nelson(p_H2, material) - T_metal_H2",
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-E403-APPROACH",
+      "name": "E-403A/B & V-402 Cooling-Water Approach Temperature",
+      "iow_tier": "Physical Feasibility",
+      "unit_tags": [
+        "E-403A",
+        "E-403B",
+        "E-404",
+        "V-402"
+      ],
+      "variable_id": "V402.cw_approach_C",
+      "comparator": "<",
+      "amber_value": 8.0,
+      "red_value": 5.0,
+      "units": "C",
+      "nominal_value": 10.0,
+      "severity_rank": 2,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-T401-OVERPRESSURE",
+      "name": "T-401 Topping Column Light-Ends Relief & Overpressure",
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "unit_tags": [
+        "T-401",
+        "V-401",
+        "E-404"
+      ],
+      "variable_id": "T401.mawp_pct",
+      "comparator": ">",
+      "amber_value": 90.0,
+      "red_value": 100.0,
+      "units": "%_MAWP",
+      "nominal_value": 45.0,
+      "severity_rank": 3,
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    },
+    {
+      "sol_id": "SOL-MEOH-HAZMAT",
+      "name": "Methanol Toxicity, Vapor Flammability & Containment (OSHA / NFPA)",
+      "iow_tier": "CCPS SOL",
+      "unit_tags": [
+        "V-402",
+        "T-401",
+        "T-402",
+        "E-404"
+      ],
+      "variable_id": "PLANT.meoh_air_ppm",
+      "comparator": ">",
+      "amber_value": 100.0,
+      "red_value": 200.0,
+      "units": "ppm",
+      "nominal_value": 0.0,
+      "severity_rank": 3,
+      "secondary_checks": [
+        {
+          "variable_id": "PLANT.lfl_pct",
+          "comparator": ">",
+          "amber_value": 10.0,
+          "red_value": 25.0,
+          "units": "%_LEL"
+        }
+      ],
+      "fence_style": {
+        "amber": "dashed",
+        "red": "solid"
+      }
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+schema_version: "1.2.0"
+project: "methanol-synthesis-quest"
+repo: "chetools/muse"
+base_branch: "origin/feat/msq-slice1"
+base_sha: "b15ba2e9dbbd570193e0baf9849e54b5d8a75b7b"
+base_sha_note: "Supersedes Slice 0 wave0.json base_sha 57670bb; b15ba2e9 includes merged Slice 0 validators, eo_core.wasm (ff93073a), and verified non-PFD Slice 1 work."
+frozen_date: "2026-12-26"
+
+protected_core_never_edit:
+  - path: "eo_sim/web/eo_core.wasm"
+    sha256_prefix: "ff93073a"
+  - path: "eo_core/**"
+  - path: "eo_physics/**"
+  - path: "methanol-synthesis-plant/template.html"
+
+locked_zero_entropy_assets:
+  - "contracts/ACTIVE_CONTRACT.yaml"
+  - "contracts/CHANGE_LOG.md"
+  - "contracts/LAYOUT_SHELL_CONTRACT.md"
+  - "contracts/PLOT_AND_EO_PARITY_CONTRACT.md"
+  - "contracts/PROSE_AND_PEDAGOGY_CONTRACT.md"
+  - "contracts/copy.locked.json"
+  - "contracts/glossary.locked.json"
+  - "contracts/sol_bindings.locked.json"
+  - "contracts/objectives.locked.yaml"
+  - "contracts/sizing_engine.locked.js"
+  - "contracts/sizing_trace_schema.locked.json"
+
+ag_frozen_seam:
+  max_files: 4
+  files:
+    - "src/pfd/PfdCanvas.tsx"
+    - "src/pfd/pfdLayout.ts"
+    - "src/pfd/pfdTokens.css"
+    - "src/workbench/PlotContourOverlay.tsx"
+
+slice_delivery_contract_binding:
+  slice_1:
+    - "Verbatim eo_sim/web/ 3-band SVG PFD + Scope A/B morph + PhD visual PFD parity + Show Full Plant + Grade 12 graduation prompt"
+    - "Tier 1 plot (1D Sensitivity Curve + 9-output calculated readout strip) + 6-Beat alternation + Rating Mode"
+    - "Closed-world 8-zone data-zone shell including reserved eo-native-workbench slot"
+  slice_2:
+    - "Tiers 2-4 plots (1D/2D hero, 2x2 array, 2x2 + live Variable 3 slider) with 640-880ms bidirectional collapse/unfold"
+    - "Scope C/D + 2nd-Year & 4th-Year Specification Swaps, DOF, Dulmage-Mendelsohn, SOL overlays, Turton trace"
+    - "Progressive unlock of eo-native-workbench (4th-Year EO parity)"
+  slice_3:
+    - "Tiers 5-6 plots (1x3 x 2x2 strategic strip, 3x3 x 2x2 5-Fixed-Variable matrix with 2 outer discrete axes + Var3 slider)"
+    - "Full 20-scenario (S1-01..S5-04) & 31-path (G12-01..PHD-08) catalog with Chapter+Path & Recall links"
+    - "100% uncompromised original Methanol EO Explorer functional parity (PhD / Full EO Mode)"
+
+two_speed_screens:
+  landing_chooser:
+    status: "open"
+    gate: "structural_and_copy_only"
+  grade12_scope_a:
+    status: "open"
+    gate: "structural_svg_dom_parity_and_copy_only"
+  grade12_scope_b:
+    status: "open"
+    gate: "structural_svg_dom_parity_and_copy_only"
+  phd_full_plant_parity:
+    status: "open"
+    gate: "structural_svg_dom_parity_and_copy_only"
+
+open_visual_signoff_only:
+  - "3-band to 1-band morph & 6-tier collapse/unfold visual easing feel (subject to Phase A PNG sign-off / gated AG polish; topology & invariants remain LOCKED)"
+  - "Pixel/SSIM <= 0.5% goldens (unlocks only after human signs off Phase A PNGs -> msq-shell-locked-v1)"
+
+local_gate_scripts:
+  - "scripts/check_locks.py"
+  - "scripts/check_copy.py"
+  - "scripts/check_pfd.mjs"
+  - "scripts/validate_contracts.mjs"
+  - "scripts/validate_contracts.py"

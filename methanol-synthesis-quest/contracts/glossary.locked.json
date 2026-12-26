@@ -1,0 +1,205 @@
+{
+  "schema_version": "1.2.0",
+  "frozen_date": "2026-12-26",
+  "terminology_standard": "Industry-Standard ChemE EO Terminology (Aspen Plus EO / ACM / HYSYS / gPROMS / AVEVA)",
+  "required_terms": {
+    "fixed_variable": [
+      "Fixed",
+      "Specified",
+      "Spec"
+    ],
+    "free_variable": [
+      "Free",
+      "Calculated"
+    ],
+    "dof_inversion": [
+      "Specification Swap",
+      "Spec Swap",
+      "Spec Group"
+    ],
+    "sweep_plots": [
+      "Sensitivity Analysis",
+      "Parametric Sweep",
+      "Case Study",
+      "Contour Plot",
+      "Operating Window",
+      "Feasible Operating Region"
+    ],
+    "pfd_scope": [
+      "Process Section",
+      "Flowsheet Scope"
+    ],
+    "tier_labels": [
+      "Grade 12",
+      "2nd-Year",
+      "4th-Year",
+      "PhD"
+    ],
+    "guided_demo": [
+      "Guided Demo",
+      "Show Me"
+    ]
+  },
+  "cursor_naming_rule": "Nameless larger pointer arrow on the live PFD (zero text badge on the cursor).",
+  "banned_terms": [
+    "pin-and-swap",
+    "pinned",
+    "unpin",
+    "unpinned",
+    "teacher",
+    "professor",
+    "modal",
+    "drawer",
+    "worker",
+    "immutable",
+    "1x1 curve",
+    "1x1",
+    "ripple tile",
+    "ripple bar",
+    "independent variable",
+    "independent variables",
+    "dependent variable",
+    "dependent variables",
+    "cowan",
+    "k=4",
+    "5th-year"
+  ],
+  "banned_in_surface_layer": [
+    "Jacobian",
+    "Dulmage-Mendelsohn",
+    "condition number",
+    "EO model"
+  ],
+  "commercial_anchors_2025_2026_usd": {
+    "methanol_netback_usd_per_t": 361,
+    "methanol_netback_range_usd_per_t": [
+      250,
+      450
+    ],
+    "gross_revenue_usd_per_hr": 75208,
+    "ng_henry_hub_usd_per_mmbtu": 3.53,
+    "ng_range_usd_per_mmbtu": [
+      2.2,
+      12.0
+    ],
+    "simple_margin_over_ng_usd_per_hr": 53500,
+    "net_margin_after_non_gas_opex_usd_per_hr": 43771,
+    "non_gas_opex_usd_per_t": 45,
+    "heat_integration_delta_capex_musd": 120,
+    "heat_integration_payback_flip_ng_usd_per_mmbtu": 7.06,
+    "carbon_us_45q_usd_per_tco2": 85,
+    "carbon_eu_ets_usd_per_tco2_ref": 90,
+    "unplanned_turnaround_loss_musd_per_day": [
+      0.53,
+      0.88
+    ]
+  },
+  "canonical_pfd_inventory": {
+    "primary_units_18": [
+      "C-401",
+      "E-401",
+      "R-401",
+      "R-402",
+      "E-402",
+      "V-401",
+      "MX-401",
+      "C-403",
+      "MX-402",
+      "R-403",
+      "E-403B",
+      "V-402",
+      "SP-401",
+      "C-404",
+      "VLV-401",
+      "T-401",
+      "T-402",
+      "E-404"
+    ],
+    "aux_glyphs_13": [
+      "C-402",
+      "E-405",
+      "E-403A",
+      "E-407",
+      "E-408",
+      "V-403",
+      "P-401",
+      "E-409",
+      "E-410",
+      "V-404",
+      "P-402",
+      "E-411",
+      "P-403"
+    ],
+    "streams_46": [
+      "S-01",
+      "S-02",
+      "S-03",
+      "S-04",
+      "S-05",
+      "S-06",
+      "S-07",
+      "S-08",
+      "S-09",
+      "S-10",
+      "S-11",
+      "S-12",
+      "S-13",
+      "S-14",
+      "S-15",
+      "S-16",
+      "S-17",
+      "S-18",
+      "S-19",
+      "S-20",
+      "S-21",
+      "S-22",
+      "S-23",
+      "S-24",
+      "S-25",
+      "S-26",
+      "S-27",
+      "S-28",
+      "S-29",
+      "S-30",
+      "S-31",
+      "S-32",
+      "S-33",
+      "S-34",
+      "S-35",
+      "S-36",
+      "S-37",
+      "S-38",
+      "S-39",
+      "S-40",
+      "S-41",
+      "S-42",
+      "S-43",
+      "S-44",
+      "S-45",
+      "S-46"
+    ],
+    "eo_model": {
+      "n_var": 776,
+      "n_eq": 662,
+      "base_fixed_dof": 114
+    }
+  },
+  "sol_ids_16": [
+    "SOL-R403-HOTSPOT",
+    "SOL-LOOP-INERTS",
+    "SOL-C404-SURGE",
+    "SOL-SYNGAS-SN",
+    "SOL-T402-IMPCA-MEOH",
+    "SOL-T402-IMPCA-H2O",
+    "SOL-T402-IMPCA-IMPURITIES",
+    "SOL-T402-FLOOD",
+    "SOL-T402-WEEP",
+    "SOL-R401-COKING",
+    "SOL-R401-TUBE-CREEP",
+    "SOL-R402-REFRACTORY",
+    "SOL-E403-HTHA",
+    "SOL-E403-APPROACH",
+    "SOL-T401-OVERPRESSURE",
+    "SOL-MEOH-HAZMAT"
+  ]
+}

@@ -1,0 +1,1657 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://methanol-synthesis-quest.org/schemas/agent2-sizing-trace.v1.json",
+  "title": "MSQ Agent 2 Sizing & Turton Costing Trace Payload",
+  "description": "Structured equation-level trace schema for Tab 4 (Sizing & Economics). Regenerated live whenever a Fixed (Specified) variable is swept across a Sensitivity Analysis, Parametric Sweep, Case Study, Contour Plot, or Operating Window.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "basis",
+    "units",
+    "scenarios"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "basis": {
+      "type": "object",
+      "required": [
+        "plant_tpd",
+        "hours_per_year",
+        "cepci_base_2001",
+        "cepci_target",
+        "currency_year"
+      ],
+      "properties": {
+        "plant_tpd": {
+          "type": "number"
+        },
+        "hours_per_year": {
+          "type": "integer"
+        },
+        "cepci_base_2001": {
+          "type": "number"
+        },
+        "cepci_target": {
+          "type": "number"
+        },
+        "currency_year": {
+          "type": "string"
+        },
+        "margin_factor": {
+          "type": "number"
+        }
+      }
+    },
+    "units": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/unitRecord"
+      }
+    },
+    "scenarios": {
+      "type": "object",
+      "required": [
+        "S1-03",
+        "S2-02",
+        "S5-01",
+        "S5-03"
+      ],
+      "properties": {
+        "S1-03": {
+          "type": "object"
+        },
+        "S2-02": {
+          "type": "array"
+        },
+        "S5-01": {
+          "type": "array"
+        },
+        "S5-03": {
+          "type": "array"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "traceStep": {
+      "type": "object",
+      "required": [
+        "eq_id",
+        "label",
+        "formula_latex",
+        "inputs",
+        "substituted",
+        "value",
+        "units",
+        "status",
+        "citation"
+      ],
+      "properties": {
+        "eq_id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "formula_latex": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "object"
+        },
+        "substituted": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "units": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "PASS",
+            "WARN",
+            "FAIL",
+            "WARN_SPLIT_TRAIN",
+            "WARN_ADD_TRAIN",
+            "WARN_HIGH_DP",
+            "WARN_INTERCOOL"
+          ]
+        },
+        "citation": {
+          "type": "string"
+        }
+      }
+    },
+    "unitRecord": {
+      "type": "object",
+      "required": [
+        "result",
+        "trace"
+      ],
+      "properties": {
+        "result": {
+          "type": "object"
+        },
+        "trace": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/traceStep"
+          }
+        }
+      }
+    }
+  },
+  "sample_payload": {
+    "schema_version": "1.0.0",
+    "basis": {
+      "plant_tpd": 5000,
+      "hours_per_year": 8400,
+      "cepci_base_2001": 397,
+      "cepci_target": 800,
+      "currency_year": "2025-2026 USD",
+      "margin_factor": 1.1
+    },
+    "units": {
+      "R-403": {
+        "result": {
+          "tag": "R-403",
+          "service": "Multitubular BWR Methanol Converter",
+          "n_trains": 2,
+          "V_cat_total_m3": 60.7,
+          "cat_mass_t": 69.8,
+          "N_tubes_total": 6256,
+          "N_tubes_per_train": 3128,
+          "tube_ID_mm": 42,
+          "tube_length_m": 7,
+          "D_shell_m": 3.52,
+          "u_superficial_m_s": 0.987,
+          "dP_bar": 4.7,
+          "T_peak_C": 274,
+          "t_shell_mm": 102.3,
+          "C_BM_current_USD": 42636224,
+          "initial_catalyst_USD": 1534743,
+          "catalyst_amortized_USD_yr": 383686
+        },
+        "trace": [
+          {
+            "eq_id": "R-403-EQ-01",
+            "label": "Total Catalyst Volume from GHSV",
+            "formula_latex": "V_{cat} = \\frac{Q_{std}}{GHSV}",
+            "inputs": {
+              "Q_std_Nm3_h": 515625,
+              "GHSV_h": 8500,
+              "margin_factor": 1.1
+            },
+            "substituted": "515625 / 8500",
+            "value": 60.6618,
+            "units": "m3",
+            "status": "OK",
+            "citation": "Lurgi MegaMethanol basis; Perry's 9th ed. Sec. 23"
+          },
+          {
+            "eq_id": "R-403-EQ-02",
+            "label": "Tube Count & Shell Diameter (per train)",
+            "formula_latex": "N_t = \\lceil V_{cat} / (\\frac{\\pi}{4} d_i^2 L) \\rceil",
+            "inputs": {
+              "V_cat_total_m3": 60.66,
+              "tube_ID_m": 0.042,
+              "tube_length_m": 7,
+              "n_trains": 2
+            },
+            "substituted": "ceil(60.66 / 0.0097) = 6256 (3128/train)",
+            "value": 3128,
+            "units": "tubes/train",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 15 / 19"
+          },
+          {
+            "eq_id": "R-403-EQ-03",
+            "label": "Ergun Packed-Bed Pressure Drop",
+            "formula_latex": "\\frac{\\Delta P}{L} = 150\\frac{(1-\\varepsilon)^2}{\\varepsilon^3}\\frac{\\mu u}{d_p^2} + 1.75\\frac{1-\\varepsilon}{\\varepsilon^3}\\frac{\\rho u^2}{d_p}",
+            "inputs": {
+              "u_s": 0.987,
+              "void_frac": 0.4,
+              "d_p_m": 0.0054,
+              "L_m": 7,
+              "rho_gas_kg_m3": 22.5
+            },
+            "substituted": "(599.8 + 66607.6) * 7 / 1e5",
+            "value": 4.70452,
+            "units": "bar",
+            "status": "WARN_HIGH_DP",
+            "citation": "Ergun (1952), Chem. Eng. Prog. 48(2), 89-94"
+          },
+          {
+            "eq_id": "R-403-EQ-04",
+            "label": "Peak Catalyst Bed Hotspot Check",
+            "formula_latex": "T_{peak} = T_{coolant/op} + \\Delta T_{radial} \\le T_{limit}",
+            "inputs": {
+              "T_op_C": 250,
+              "delta_T_hotspot_C": 24,
+              "hotspot_limit_C": 285
+            },
+            "substituted": "250 + 24 <= 285",
+            "value": 274,
+            "units": "deg C",
+            "status": "PASS",
+            "citation": "Lurgi Cu/ZnO/Al2O3 catalyst thermal sintering limit (~285-300 C)"
+          },
+          {
+            "eq_id": "R-403-EQ-05",
+            "label": "HP Converter Shell Wall Thickness",
+            "formula_latex": "t = \\frac{P R}{S E - 0.6 P} + CA",
+            "inputs": {
+              "P_design_bar": 74.75,
+              "D_shell_m": 3.516,
+              "S_allow_MPa": 152,
+              "E_weld": 0.9
+            },
+            "substituted": "(7.48 * 1.758) / (152*0.9 - 0.6*7.48) + 0.003",
+            "value": 102.328,
+            "units": "mm",
+            "status": "OK",
+            "citation": "ASME BPVC Section VIII, Div. 1, UG-27"
+          },
+          {
+            "eq_id": "R-403-SHELL-COST-01",
+            "label": "Turton Bare Module Cost (Multitubular BWR Converter (HP Vessel Basis))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 92.26,
+              "C_p0_2001": 62146,
+              "F_P": 26.41,
+              "F_BM": 103.17,
+              "cepci_target": 800
+            },
+            "substituted": "62146 * 103.17 * (800/397)",
+            "value": 12920100,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          },
+          {
+            "eq_id": "R-403-EQ-06",
+            "label": "Initial Cu/ZnO/Al2O3 Catalyst Charge & OPEX Amortization",
+            "formula_latex": "C_{cat,yr} = \\frac{m_{cat} \\cdot p_{cat}}{t_{life}}",
+            "inputs": {
+              "m_cat_t": 69.8,
+              "catalyst_price_USD_kg": 22,
+              "catalyst_life_yr": 4
+            },
+            "substituted": "(69761 * 22) / 4",
+            "value": 0.383686,
+            "units": "M USD/yr",
+            "status": "OK",
+            "citation": "Industrial Cu/ZnO/Al2O3 catalyst replacement basis (3-5 yr)"
+          }
+        ]
+      },
+      "T-401": {
+        "result": {
+          "tag": "T-401",
+          "service": "Light Ends / Topping Column",
+          "E_o": 0.5113,
+          "N_theoretical": 24,
+          "N_actual": 47,
+          "H_t2t_m": 30.6,
+          "D_c_m": 5.205,
+          "A_total_m2": 21.27,
+          "shell_vol_m3": 651,
+          "u_flood_m_s": 1.092,
+          "u_design_m_s": 0.895,
+          "actual_flood_pct": 82,
+          "h_dc_m": 0.3189,
+          "h_dc_allow_m": 0.325,
+          "dc_backup_status": "PASS",
+          "weeping_ratio": 1.21,
+          "weeping_status": "PASS",
+          "t_shell_mm": 10.8,
+          "cond_area_m2": 2745.1,
+          "reb_area_m2": 1885.7,
+          "C_BM_shell_USD": 4693473,
+          "C_BM_trays_USD": 1351168,
+          "C_BM_cond_USD": 2537250,
+          "C_BM_reb_USD": 12246089,
+          "C_BM_current_USD": 20827980
+        },
+        "trace": [
+          {
+            "eq_id": "T-401-EQ-01",
+            "label": "O'Connell Overall Tray Efficiency",
+            "formula_latex": "E_o = 0.503 \\cdot (\\alpha_{avg} \\mu_L)^{-0.226}",
+            "inputs": {
+              "alpha_avg": 3.1,
+              "feed_mu_cP": 0.3
+            },
+            "substituted": "0.503 * (3.1 * 0.3)^-0.226",
+            "value": 0.511318,
+            "units": "fraction",
+            "status": "OK",
+            "citation": "O'Connell (1946); Seider-Seader-Lewin Ch. 11; Towler & Sinnott Ch. 17"
+          },
+          {
+            "eq_id": "T-401-EQ-02",
+            "label": "Actual Tray Count",
+            "formula_latex": "N_{actual} = \\lceil N_{theo} / E_o \\rceil",
+            "inputs": {
+              "N_theoretical": 24,
+              "E_o": 0.5113
+            },
+            "substituted": "ceil(24 / 0.5113)",
+            "value": 47,
+            "units": "trays",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 17"
+          },
+          {
+            "eq_id": "T-401-EQ-03",
+            "label": "Column Tangent-to-Tangent Height",
+            "formula_latex": "H = (N_{actual}-1)S + H_{top} + H_{bot}",
+            "inputs": {
+              "N_actual": 47,
+              "tray_spacing_m": 0.6,
+              "top_space_m": 1.2,
+              "bottom_space_m": 1.8
+            },
+            "substituted": "(47-1)*0.6 + 1.2 + 1.8",
+            "value": 30.6,
+            "units": "m",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 17"
+          },
+          {
+            "eq_id": "T-401-EQ-04",
+            "label": "Fair Liquid-Vapor Flow Parameter",
+            "formula_latex": "F_{LV} = \\frac{L}{V}\\sqrt{\\frac{\\rho_v}{\\rho_l}}",
+            "inputs": {
+              "L_kg_s": 68,
+              "V_kg_s": 32,
+              "rho_v": 2.1,
+              "rho_l": 760
+            },
+            "substituted": "(68/32) * sqrt(2.1/760)",
+            "value": 0.111702,
+            "units": "dimensionless",
+            "status": "OK",
+            "citation": "Fair (1961); Perry's 9th ed. Sec. 14"
+          },
+          {
+            "eq_id": "T-401-EQ-05",
+            "label": "Souders-Brown Flooding Velocity (Surface Tension Corrected)",
+            "formula_latex": "u_f = C_{sb} \\left(\\frac{\\sigma}{20}\\right)^{0.2} \\sqrt{\\frac{\\rho_l - \\rho_v}{\\rho_v}}",
+            "inputs": {
+              "C_sb_base": 0.0587,
+              "sigma_mN_m": 18,
+              "F_sigma": 0.9791,
+              "rho_l": 760,
+              "rho_v": 2.1
+            },
+            "substituted": "0.05747 * sqrt((760-2.1)/2.1)",
+            "value": 1.09188,
+            "units": "m/s",
+            "status": "OK",
+            "citation": "Fair (1961); Towler & Sinnott Eq. 17.57"
+          },
+          {
+            "eq_id": "T-401-EQ-06",
+            "label": "Column Diameter at Hydraulic Pinch Tray",
+            "formula_latex": "D_c = \\sqrt{\\frac{4 Q_v}{\\pi u_{design}(1 - A_d/A_t)}}",
+            "inputs": {
+              "Q_v_m3_s": 16.762,
+              "u_design_m_s": 0.895,
+              "downcomer_area_frac": 0.12,
+              "margin_factor": 1.1
+            },
+            "substituted": "sqrt(4 * 16.762 / (pi * 0.895 * 0.88))",
+            "value": 5.20452,
+            "units": "m",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 17; Perry's 9th ed. Sec. 14"
+          },
+          {
+            "eq_id": "T-401-EQ-07",
+            "label": "Downcomer Backup Check",
+            "formula_latex": "h_{dc} = h_w + h_{ow} + h_t + h_{dc,loss} \\le 0.5(S + h_w)",
+            "inputs": {
+              "h_w": 0.05,
+              "h_ow": 0.0634,
+              "h_t": 0.1343,
+              "h_dc_loss": 0.0712,
+              "h_dc_allow": 0.325
+            },
+            "substituted": "0.3189 <= 0.325",
+            "value": 0.318916,
+            "units": "m",
+            "status": "PASS",
+            "citation": "Towler & Sinnott Eq. 17.75-17.81"
+          },
+          {
+            "eq_id": "T-401-EQ-08",
+            "label": "Weeping Check (Minimum Hole Vapor Velocity)",
+            "formula_latex": "u_{h,min} = \\frac{K_2 - 0.90(25.4 - d_h)}{\\sqrt{\\rho_v}}",
+            "inputs": {
+              "u_h_actual_m_s": 10.367,
+              "u_h_min_m_s": 8.584,
+              "h_clear_mm": 113.4
+            },
+            "substituted": "10.367 / 8.584 = 1.21",
+            "value": 1.20767,
+            "units": "u_h / u_h,min",
+            "status": "PASS",
+            "citation": "Towler & Sinnott Eq. 17.73 (Eduljee 1959)"
+          },
+          {
+            "eq_id": "T-401-EQ-09",
+            "label": "ASME Sec. VIII Div. 1 Shell Thickness",
+            "formula_latex": "t = \\frac{P R}{S E - 0.6 P} + CA",
+            "inputs": {
+              "P_design_bar": 3.5,
+              "R_m": 2.602,
+              "S_allow_MPa": 138,
+              "E_weld": 0.85,
+              "CA_m": 0.003
+            },
+            "substituted": "(0.35 * 2.602) / (138*0.85 - 0.6*0.35) + 0.003",
+            "value": 10.7786,
+            "units": "mm",
+            "status": "OK",
+            "citation": "ASME BPVC Section VIII, Div. 1, UG-27"
+          },
+          {
+            "eq_id": "T-401-SHELL-COST-01",
+            "label": "Turton Bare Module Cost (Process Vessel (Vertical / Column Shell))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 520,
+              "C_p0_2001": 321945,
+              "F_P": 2.2,
+              "F_BM": 6.25,
+              "cepci_target": 800
+            },
+            "substituted": "321945 * 6.25 * (800/397)",
+            "value": 4055780,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          },
+          {
+            "eq_id": "T-401-COND-COST-01",
+            "label": "Turton Bare Module Cost (Heat Exchanger (Floating Head))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 915.03,
+              "C_p0_2001": 127569,
+              "F_P": 1,
+              "F_BM": 3.29,
+              "cepci_target": 800
+            },
+            "substituted": "127569 * 3.29 * (800/397)",
+            "value": 845750,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          },
+          {
+            "eq_id": "T-401-REB-COST-01",
+            "label": "Turton Bare Module Cost (Kettle Reboiler)",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 99.25,
+              "C_p0_2001": 97218,
+              "F_P": 1,
+              "F_BM": 3.29,
+              "cepci_target": 800
+            },
+            "substituted": "97218 * 3.29 * (800/397)",
+            "value": 644531,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          },
+          {
+            "eq_id": "T-401-EQ-10",
+            "label": "Total Column Module Cost (Shell + Trays + Cond + Reb)",
+            "formula_latex": "C_{BM,col} = C_{BM,shell} + N_{act} F_q C_{BM,tray} + C_{BM,cond} + C_{BM,reb}",
+            "inputs": {
+              "C_BM_shell_M": 4.693,
+              "C_BM_trays_M": 1.351,
+              "C_BM_cond_M": 2.537,
+              "C_BM_reb_M": 12.246
+            },
+            "substituted": "4.693 + 1.351 + 2.537 + 12.246",
+            "value": 20.828,
+            "units": "M USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A"
+          }
+        ]
+      },
+      "T-402": {
+        "result": {
+          "tag": "T-402",
+          "service": "Methanol Refining Column (99.88 wt%, R=1.35)",
+          "E_o": 0.5232,
+          "N_theoretical": 42,
+          "N_actual": 81,
+          "H_t2t_m": 51,
+          "D_c_m": 10.764,
+          "A_total_m2": 91,
+          "shell_vol_m3": 4640.8,
+          "u_flood_m_s": 1.159,
+          "u_design_m_s": 0.95,
+          "actual_flood_pct": 82,
+          "h_dc_m": 0.2263,
+          "h_dc_allow_m": 0.325,
+          "dc_backup_status": "PASS",
+          "weeping_ratio": 1.2,
+          "weeping_status": "PASS",
+          "t_shell_mm": 17.7,
+          "cond_area_m2": 10784.3,
+          "reb_area_m2": 6757.1,
+          "C_BM_shell_USD": 24228969,
+          "C_BM_trays_USD": 8009257,
+          "C_BM_cond_USD": 9999638,
+          "C_BM_reb_USD": 43884616,
+          "C_BM_current_USD": 86122480
+        },
+        "trace": [
+          {
+            "eq_id": "T-402-EQ-01",
+            "label": "O'Connell Overall Tray Efficiency",
+            "formula_latex": "E_o = 0.503 \\cdot (\\alpha_{avg} \\mu_L)^{-0.226}",
+            "inputs": {
+              "alpha_avg": 2.4,
+              "feed_mu_cP": 0.35
+            },
+            "substituted": "0.503 * (2.4 * 0.35)^-0.226",
+            "value": 0.523216,
+            "units": "fraction",
+            "status": "OK",
+            "citation": "O'Connell (1946); Seider-Seader-Lewin Ch. 11; Towler & Sinnott Ch. 17"
+          },
+          {
+            "eq_id": "T-402-EQ-02",
+            "label": "Actual Tray Count",
+            "formula_latex": "N_{actual} = \\lceil N_{theo} / E_o \\rceil",
+            "inputs": {
+              "N_theoretical": 42,
+              "E_o": 0.5232
+            },
+            "substituted": "ceil(42 / 0.5232)",
+            "value": 81,
+            "units": "trays",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 17"
+          },
+          {
+            "eq_id": "T-402-EQ-03",
+            "label": "Column Tangent-to-Tangent Height",
+            "formula_latex": "H = (N_{actual}-1)S + H_{top} + H_{bot}",
+            "inputs": {
+              "N_actual": 81,
+              "tray_spacing_m": 0.6,
+              "top_space_m": 1.2,
+              "bottom_space_m": 1.8
+            },
+            "substituted": "(81-1)*0.6 + 1.2 + 1.8",
+            "value": 51,
+            "units": "m",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 17"
+          },
+          {
+            "eq_id": "T-402-EQ-04",
+            "label": "Fair Liquid-Vapor Flow Parameter",
+            "formula_latex": "F_{LV} = \\frac{L}{V}\\sqrt{\\frac{\\rho_v}{\\rho_l}}",
+            "inputs": {
+              "L_kg_s": 74,
+              "V_kg_s": 128,
+              "rho_v": 1.85,
+              "rho_l": 740
+            },
+            "substituted": "(74/128) * sqrt(1.85/740)",
+            "value": 0.0289063,
+            "units": "dimensionless",
+            "status": "OK",
+            "citation": "Fair (1961); Perry's 9th ed. Sec. 14"
+          },
+          {
+            "eq_id": "T-402-EQ-05",
+            "label": "Souders-Brown Flooding Velocity (Surface Tension Corrected)",
+            "formula_latex": "u_f = C_{sb} \\left(\\frac{\\sigma}{20}\\right)^{0.2} \\sqrt{\\frac{\\rho_l - \\rho_v}{\\rho_v}}",
+            "inputs": {
+              "C_sb_base": 0.05926,
+              "sigma_mN_m": 18,
+              "F_sigma": 0.9791,
+              "rho_l": 740,
+              "rho_v": 1.85
+            },
+            "substituted": "0.05803 * sqrt((740-1.85)/1.85)",
+            "value": 1.15907,
+            "units": "m/s",
+            "status": "OK",
+            "citation": "Fair (1961); Towler & Sinnott Eq. 17.57"
+          },
+          {
+            "eq_id": "T-402-EQ-06",
+            "label": "Column Diameter at Hydraulic Pinch Tray",
+            "formula_latex": "D_c = \\sqrt{\\frac{4 Q_v}{\\pi u_{design}(1 - A_d/A_t)}}",
+            "inputs": {
+              "Q_v_m3_s": 76.108,
+              "u_design_m_s": 0.95,
+              "downcomer_area_frac": 0.12,
+              "margin_factor": 1.1
+            },
+            "substituted": "sqrt(4 * 76.108 / (pi * 0.95 * 0.88))",
+            "value": 10.7638,
+            "units": "m",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 17; Perry's 9th ed. Sec. 14"
+          },
+          {
+            "eq_id": "T-402-EQ-07",
+            "label": "Downcomer Backup Check",
+            "formula_latex": "h_{dc} = h_w + h_{ow} + h_t + h_{dc,loss} \\le 0.5(S + h_w)",
+            "inputs": {
+              "h_w": 0.05,
+              "h_ow": 0.042,
+              "h_t": 0.1134,
+              "h_dc_loss": 0.0208,
+              "h_dc_allow": 0.325
+            },
+            "substituted": "0.2263 <= 0.325",
+            "value": 0.226267,
+            "units": "m",
+            "status": "PASS",
+            "citation": "Towler & Sinnott Eq. 17.75-17.81"
+          },
+          {
+            "eq_id": "T-402-EQ-08",
+            "label": "Weeping Check (Minimum Hole Vapor Velocity)",
+            "formula_latex": "u_{h,min} = \\frac{K_2 - 0.90(25.4 - d_h)}{\\sqrt{\\rho_v}}",
+            "inputs": {
+              "u_h_actual_m_s": 11.005,
+              "u_h_min_m_s": 9.146,
+              "h_clear_mm": 92
+            },
+            "substituted": "11.005 / 9.146 = 1.2",
+            "value": 1.20326,
+            "units": "u_h / u_h,min",
+            "status": "PASS",
+            "citation": "Towler & Sinnott Eq. 17.73 (Eduljee 1959)"
+          },
+          {
+            "eq_id": "T-402-EQ-09",
+            "label": "ASME Sec. VIII Div. 1 Shell Thickness",
+            "formula_latex": "t = \\frac{P R}{S E - 0.6 P} + CA",
+            "inputs": {
+              "P_design_bar": 3.2,
+              "R_m": 5.382,
+              "S_allow_MPa": 138,
+              "E_weld": 0.85,
+              "CA_m": 0.003
+            },
+            "substituted": "(0.32 * 5.382) / (138*0.85 - 0.6*0.32) + 0.003",
+            "value": 17.7062,
+            "units": "mm",
+            "status": "OK",
+            "citation": "ASME BPVC Section VIII, Div. 1, UG-27"
+          },
+          {
+            "eq_id": "T-402-SHELL-COST-01",
+            "label": "Turton Bare Module Cost (Process Vessel (Vertical / Column Shell))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 520,
+              "C_p0_2001": 321945,
+              "F_P": 3.71,
+              "F_BM": 9,
+              "cepci_target": 800
+            },
+            "substituted": "321945 * 9 * (800/397)",
+            "value": 5840520,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          },
+          {
+            "eq_id": "T-402-COND-COST-01",
+            "label": "Turton Bare Module Cost (Heat Exchanger (Floating Head))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 980.39,
+              "C_p0_2001": 137119,
+              "F_P": 1,
+              "F_BM": 3.29,
+              "cepci_target": 800
+            },
+            "substituted": "137119 * 3.29 * (800/397)",
+            "value": 909058,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          },
+          {
+            "eq_id": "T-402-REB-COST-01",
+            "label": "Turton Bare Module Cost (Kettle Reboiler)",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 99.37,
+              "C_p0_2001": 97344,
+              "F_P": 1,
+              "F_BM": 3.29,
+              "cepci_target": 800
+            },
+            "substituted": "97344 * 3.29 * (800/397)",
+            "value": 645362,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          },
+          {
+            "eq_id": "T-402-EQ-10",
+            "label": "Total Column Module Cost (Shell + Trays + Cond + Reb)",
+            "formula_latex": "C_{BM,col} = C_{BM,shell} + N_{act} F_q C_{BM,tray} + C_{BM,cond} + C_{BM,reb}",
+            "inputs": {
+              "C_BM_shell_M": 24.229,
+              "C_BM_trays_M": 8.009,
+              "C_BM_cond_M": 10,
+              "C_BM_reb_M": 43.885
+            },
+            "substituted": "24.229 + 8.009 + 10 + 43.885",
+            "value": 86.1225,
+            "units": "M USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A"
+          }
+        ]
+      },
+      "E-401": {
+        "result": {
+          "tag": "E-401",
+          "service": "FEHE",
+          "Q_MW": 93.5,
+          "LMTD_C": 42,
+          "F_T": 0.88,
+          "U_W_m2K": 450,
+          "A_m2": 5621.7,
+          "n_shells": 6,
+          "A_per_shell_m2": 936.9,
+          "C_BM_current_USD": 8636940
+        },
+        "trace": [
+          {
+            "eq_id": "E-401-EQ-01",
+            "label": "Heat Transfer Area (Corrected LMTD)",
+            "formula_latex": "A = \\frac{Q}{U \\cdot \\Delta T_{lm} \\cdot F_T}",
+            "inputs": {
+              "Q_MW": 93.5,
+              "U_W_m2K": 450,
+              "LMTD_C": 42,
+              "F_T": 0.88,
+              "n_shells": 6
+            },
+            "substituted": "(93.5e6) / (450 * 42 * 0.88)",
+            "value": 5621.69,
+            "units": "m2",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 19; Perry's 9th ed. Sec. 11"
+          },
+          {
+            "eq_id": "E-401-COST-01",
+            "label": "Turton Bare Module Cost (Heat Exchanger (Floating Head))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 936.95,
+              "C_p0_2001": 130749,
+              "F_P": 1.28,
+              "F_BM": 5.46,
+              "cepci_target": 800
+            },
+            "substituted": "130749 * 5.46 * (800/397)",
+            "value": 1439490,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "E-402": {
+        "result": {
+          "tag": "E-402",
+          "service": "Converter Effluent Cooler",
+          "Q_MW": 121,
+          "LMTD_C": 55,
+          "F_T": 0.9,
+          "U_W_m2K": 520,
+          "A_m2": 4700.9,
+          "n_shells": 5,
+          "A_per_shell_m2": 940.2,
+          "C_BM_current_USD": 7195455
+        },
+        "trace": [
+          {
+            "eq_id": "E-402-EQ-01",
+            "label": "Heat Transfer Area (Corrected LMTD)",
+            "formula_latex": "A = \\frac{Q}{U \\cdot \\Delta T_{lm} \\cdot F_T}",
+            "inputs": {
+              "Q_MW": 121,
+              "U_W_m2K": 520,
+              "LMTD_C": 55,
+              "F_T": 0.9,
+              "n_shells": 5
+            },
+            "substituted": "(121e6) / (520 * 55 * 0.9)",
+            "value": 4700.85,
+            "units": "m2",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 19; Perry's 9th ed. Sec. 11"
+          },
+          {
+            "eq_id": "E-402-COST-01",
+            "label": "Turton Bare Module Cost (Heat Exchanger (Floating Head))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 940.17,
+              "C_p0_2001": 131218,
+              "F_P": 1.28,
+              "F_BM": 5.44,
+              "cepci_target": 800
+            },
+            "substituted": "131218 * 5.44 * (800/397)",
+            "value": 1439090,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "E-403": {
+        "result": {
+          "tag": "E-403",
+          "service": "Steam Generator / Trim Cooler",
+          "Q_MW": 71.5,
+          "LMTD_C": 35,
+          "F_T": 0.92,
+          "U_W_m2K": 650,
+          "A_m2": 3416.1,
+          "n_shells": 4,
+          "A_per_shell_m2": 854,
+          "C_BM_current_USD": 5182740
+        },
+        "trace": [
+          {
+            "eq_id": "E-403-EQ-01",
+            "label": "Heat Transfer Area (Corrected LMTD)",
+            "formula_latex": "A = \\frac{Q}{U \\cdot \\Delta T_{lm} \\cdot F_T}",
+            "inputs": {
+              "Q_MW": 71.5,
+              "U_W_m2K": 650,
+              "LMTD_C": 35,
+              "F_T": 0.92,
+              "n_shells": 4
+            },
+            "substituted": "(71.5e6) / (650 * 35 * 0.92)",
+            "value": 3416.15,
+            "units": "m2",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 19; Perry's 9th ed. Sec. 11"
+          },
+          {
+            "eq_id": "E-403-COST-01",
+            "label": "Turton Bare Module Cost (Heat Exchanger (Floating Head))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 854.04,
+              "C_p0_2001": 118843,
+              "F_P": 1.27,
+              "F_BM": 5.41,
+              "cepci_target": 800
+            },
+            "substituted": "118843 * 5.41 * (800/397)",
+            "value": 1295690,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "E-404": {
+        "result": {
+          "tag": "E-404",
+          "service": "Product Cooler",
+          "Q_MW": 30.8,
+          "LMTD_C": 25,
+          "F_T": 0.9,
+          "U_W_m2K": 750,
+          "A_m2": 1825.2,
+          "n_shells": 2,
+          "A_per_shell_m2": 912.6,
+          "C_BM_current_USD": 959786
+        },
+        "trace": [
+          {
+            "eq_id": "E-404-EQ-01",
+            "label": "Heat Transfer Area (Corrected LMTD)",
+            "formula_latex": "A = \\frac{Q}{U \\cdot \\Delta T_{lm} \\cdot F_T}",
+            "inputs": {
+              "Q_MW": 30.8,
+              "U_W_m2K": 750,
+              "LMTD_C": 25,
+              "F_T": 0.9,
+              "n_shells": 2
+            },
+            "substituted": "(30.8e6) / (750 * 25 * 0.9)",
+            "value": 1825.19,
+            "units": "m2",
+            "status": "OK",
+            "citation": "Towler & Sinnott Ch. 19; Perry's 9th ed. Sec. 11"
+          },
+          {
+            "eq_id": "E-404-COST-01",
+            "label": "Turton Bare Module Cost (Heat Exchanger (Fixed Tube Sheet))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 912.59,
+              "C_p0_2001": 72385,
+              "F_P": 1,
+              "F_BM": 3.29,
+              "cepci_target": 800
+            },
+            "substituted": "72385 * 3.29 * (800/397)",
+            "value": 479893,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "C-401": {
+        "result": {
+          "tag": "C-401",
+          "service": "Syngas Make-Up Stage 1",
+          "pressure_ratio": 1.76,
+          "T_out_C": 109.2,
+          "W_gas_kW": 7833.4,
+          "W_shaft_kW": 8159.8,
+          "n_units": 3,
+          "C_BM_current_USD": 9531957
+        },
+        "trace": [
+          {
+            "eq_id": "C-401-EQ-01",
+            "label": "Polytropic Compression Shaft Power",
+            "formula_latex": "W_s = \\frac{\\dot{m} Z R_s T_{in}}{\\eta_d \\left(\\frac{n-1}{n}\\right)}\\left[\\left(\\frac{P_2}{P_1}\\right)^{\\frac{n-1}{n}} - 1\\right]",
+            "inputs": {
+              "m_dot_kg_s": 48,
+              "pr": 1.76,
+              "T_in_K": 313.2,
+              "eta_poly": 0.78,
+              "eta_driver": 0.96,
+              "margin_factor": 1.1
+            },
+            "substituted": "(52.8 * 148.4 kJ/kg) / 0.96",
+            "value": 8159.77,
+            "units": "kW",
+            "status": "PASS",
+            "citation": "GPSA 14th ed. Sec. 13; Towler & Sinnott Ch. 20"
+          },
+          {
+            "eq_id": "C-401-COST-01",
+            "label": "Turton Bare Module Cost (Centrifugal Compressor (Drive excl./incl.))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 2719.92,
+              "C_p0_2001": 563123,
+              "F_P": 1,
+              "F_BM": 2.8,
+              "cepci_target": 800
+            },
+            "substituted": "563123 * 2.8 * (800/397)",
+            "value": 3177320,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "C-402": {
+        "result": {
+          "tag": "C-402",
+          "service": "Syngas Make-Up Stage 2",
+          "pressure_ratio": 1.55,
+          "T_out_C": 92,
+          "W_gas_kW": 5891.3,
+          "W_shaft_kW": 6136.7,
+          "n_units": 3,
+          "C_BM_current_USD": 7880724
+        },
+        "trace": [
+          {
+            "eq_id": "C-402-EQ-01",
+            "label": "Polytropic Compression Shaft Power",
+            "formula_latex": "W_s = \\frac{\\dot{m} Z R_s T_{in}}{\\eta_d \\left(\\frac{n-1}{n}\\right)}\\left[\\left(\\frac{P_2}{P_1}\\right)^{\\frac{n-1}{n}} - 1\\right]",
+            "inputs": {
+              "m_dot_kg_s": 48,
+              "pr": 1.55,
+              "T_in_K": 313.2,
+              "eta_poly": 0.78,
+              "eta_driver": 0.96,
+              "margin_factor": 1.1
+            },
+            "substituted": "(52.8 * 111.6 kJ/kg) / 0.96",
+            "value": 6136.72,
+            "units": "kW",
+            "status": "PASS",
+            "citation": "GPSA 14th ed. Sec. 13; Towler & Sinnott Ch. 20"
+          },
+          {
+            "eq_id": "C-402-COST-01",
+            "label": "Turton Bare Module Cost (Centrifugal Compressor (Drive excl./incl.))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 2045.57,
+              "C_p0_2001": 465572,
+              "F_P": 1,
+              "F_BM": 2.8,
+              "cepci_target": 800
+            },
+            "substituted": "465572 * 2.8 * (800/397)",
+            "value": 2626910,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "C-403": {
+        "result": {
+          "tag": "C-403",
+          "service": "Recycle Gas Compressor",
+          "pressure_ratio": 1.1,
+          "T_out_C": 50.7,
+          "W_gas_kW": 3210.9,
+          "W_shaft_kW": 3344.7,
+          "n_units": 2,
+          "C_BM_current_USD": 4572644
+        },
+        "trace": [
+          {
+            "eq_id": "C-403-EQ-01",
+            "label": "Polytropic Compression Shaft Power",
+            "formula_latex": "W_s = \\frac{\\dot{m} Z R_s T_{in}}{\\eta_d \\left(\\frac{n-1}{n}\\right)}\\left[\\left(\\frac{P_2}{P_1}\\right)^{\\frac{n-1}{n}} - 1\\right]",
+            "inputs": {
+              "m_dot_kg_s": 127,
+              "pr": 1.1,
+              "T_in_K": 313.2,
+              "eta_poly": 0.78,
+              "eta_driver": 0.96,
+              "margin_factor": 1.1
+            },
+            "substituted": "(139.7 * 23 kJ/kg) / 0.96",
+            "value": 3344.72,
+            "units": "kW",
+            "status": "PASS",
+            "citation": "GPSA 14th ed. Sec. 13; Towler & Sinnott Ch. 20"
+          },
+          {
+            "eq_id": "C-403-COST-01",
+            "label": "Turton Bare Module Cost (Centrifugal Compressor (Drive excl./incl.))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 1672.36,
+              "C_p0_2001": 405210,
+              "F_P": 1,
+              "F_BM": 2.8,
+              "cepci_target": 800
+            },
+            "substituted": "405210 * 2.8 * (800/397)",
+            "value": 2286320,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "C-404": {
+        "result": {
+          "tag": "C-404",
+          "service": "Purge / Flash Gas Booster",
+          "pressure_ratio": 4.5,
+          "T_out_C": 259.4,
+          "W_gas_kW": 6211.6,
+          "W_shaft_kW": 6470.4,
+          "n_units": 3,
+          "C_BM_current_USD": 8168787
+        },
+        "trace": [
+          {
+            "eq_id": "C-404-EQ-01",
+            "label": "Polytropic Compression Shaft Power",
+            "formula_latex": "W_s = \\frac{\\dot{m} Z R_s T_{in}}{\\eta_d \\left(\\frac{n-1}{n}\\right)}\\left[\\left(\\frac{P_2}{P_1}\\right)^{\\frac{n-1}{n}} - 1\\right]",
+            "inputs": {
+              "m_dot_kg_s": 12,
+              "pr": 4.5,
+              "T_in_K": 313.2,
+              "eta_poly": 0.78,
+              "eta_driver": 0.96,
+              "margin_factor": 1.1
+            },
+            "substituted": "(13.2 * 470.6 kJ/kg) / 0.96",
+            "value": 6470.43,
+            "units": "kW",
+            "status": "WARN_INTERCOOL",
+            "citation": "GPSA 14th ed. Sec. 13; Towler & Sinnott Ch. 20"
+          },
+          {
+            "eq_id": "C-404-COST-01",
+            "label": "Turton Bare Module Cost (Centrifugal Compressor (Drive excl./incl.))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 2156.81,
+              "C_p0_2001": 482591,
+              "F_P": 1,
+              "F_BM": 2.8,
+              "cepci_target": 800
+            },
+            "substituted": "482591 * 2.8 * (800/397)",
+            "value": 2722930,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "V-401": {
+        "result": {
+          "tag": "V-401",
+          "service": "HP Knock-Out Separator",
+          "D_m": 3.441,
+          "H_m": 8.6,
+          "u_max_m_s": 0.486,
+          "V_holdup_m3": 31.3,
+          "V_vessel_m3": 80,
+          "t_shell_mm": 111.5,
+          "C_BM_current_USD": 5211058
+        },
+        "trace": [
+          {
+            "eq_id": "V-401-EQ-01",
+            "label": "Souders-Brown Vapor Disengagement Diameter",
+            "formula_latex": "u_{max} = K_{sb}\\sqrt{\\frac{\\rho_l - \\rho_v}{\\rho_v}}, \\quad D = \\sqrt{\\frac{4 Q_v}{\\pi u_{max}}}",
+            "inputs": {
+              "K_sb": 0.095,
+              "rho_l": 760,
+              "rho_v": 28,
+              "Q_v_m3_s": 4.518,
+              "margin_factor": 1.1
+            },
+            "substituted": "u_max = 0.486 m/s -> D = 3.441 m",
+            "value": 3.44129,
+            "units": "m",
+            "status": "OK",
+            "citation": "GPSA 14th ed. Sec. 7; Towler & Sinnott Ch. 16"
+          },
+          {
+            "eq_id": "V-401-EQ-02",
+            "label": "Liquid Holdup Volume & Vessel Height",
+            "formula_latex": "V_{holdup} = Q_l \\cdot t_{res}, \\quad H = \\max(2.5 D, H_{liq} + 1.8)",
+            "inputs": {
+              "res_time_min": 6,
+              "V_holdup_m3": 31.26,
+              "H_liq_m": 3.36,
+              "H_total_m": 8.6
+            },
+            "substituted": "V_total = 9.3 * 8.6",
+            "value": 80.0191,
+            "units": "m3",
+            "status": "OK",
+            "citation": "GPSA 14th ed. Sec. 7 (5-10 min residence time)"
+          },
+          {
+            "eq_id": "V-401-EQ-03",
+            "label": "ASME Sec. VIII Div. 1 Separator Wall Thickness",
+            "formula_latex": "t = \\frac{P R}{S E - 0.6 P} + CA",
+            "inputs": {
+              "P_design_bar": 71.3,
+              "D_v_m": 3.441,
+              "S_allow_MPa": 138,
+              "E_weld": 0.85
+            },
+            "substituted": "111.5 mm",
+            "value": 111.547,
+            "units": "mm",
+            "status": "OK",
+            "citation": "ASME BPVC Section VIII, Div. 1, UG-27"
+          },
+          {
+            "eq_id": "V-401-COST-01",
+            "label": "Turton Bare Module Cost (Process Vessel (Vertical / Column Shell))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 80.02,
+              "C_p0_2001": 54954,
+              "F_P": 24.62,
+              "F_BM": 47.06,
+              "cepci_target": 800
+            },
+            "substituted": "54954 * 47.06 * (800/397)",
+            "value": 5211060,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "V-402": {
+        "result": {
+          "tag": "V-402",
+          "service": "LP Flash Drum",
+          "D_m": 2.102,
+          "H_m": 10.82,
+          "u_max_m_s": 1.211,
+          "V_holdup_m3": 31.3,
+          "V_vessel_m3": 37.5,
+          "t_shell_mm": 7.6,
+          "C_BM_current_USD": 297714
+        },
+        "trace": [
+          {
+            "eq_id": "V-402-EQ-01",
+            "label": "Souders-Brown Vapor Disengagement Diameter",
+            "formula_latex": "u_{max} = K_{sb}\\sqrt{\\frac{\\rho_l - \\rho_v}{\\rho_v}}, \\quad D = \\sqrt{\\frac{4 Q_v}{\\pi u_{max}}}",
+            "inputs": {
+              "K_sb": 0.095,
+              "rho_l": 785,
+              "rho_v": 4.8,
+              "Q_v_m3_s": 1.031,
+              "margin_factor": 1.1
+            },
+            "substituted": "u_max = 1.211 m/s -> D = 2.102 m",
+            "value": 2.10167,
+            "units": "m",
+            "status": "OK",
+            "citation": "GPSA 14th ed. Sec. 7; Towler & Sinnott Ch. 16"
+          },
+          {
+            "eq_id": "V-402-EQ-02",
+            "label": "Liquid Holdup Volume & Vessel Height",
+            "formula_latex": "V_{holdup} = Q_l \\cdot t_{res}, \\quad H = \\max(2.5 D, H_{liq} + 1.8)",
+            "inputs": {
+              "res_time_min": 6,
+              "V_holdup_m3": 31.28,
+              "H_liq_m": 9.02,
+              "H_total_m": 10.82
+            },
+            "substituted": "V_total = 3.47 * 10.82",
+            "value": 37.5208,
+            "units": "m3",
+            "status": "OK",
+            "citation": "GPSA 14th ed. Sec. 7 (5-10 min residence time)"
+          },
+          {
+            "eq_id": "V-402-EQ-03",
+            "label": "ASME Sec. VIII Div. 1 Separator Wall Thickness",
+            "formula_latex": "t = \\frac{P R}{S E - 0.6 P} + CA",
+            "inputs": {
+              "P_design_bar": 5.18,
+              "D_v_m": 2.102,
+              "S_allow_MPa": 138,
+              "E_weld": 0.85
+            },
+            "substituted": "7.6 mm",
+            "value": 7.64833,
+            "units": "mm",
+            "status": "OK",
+            "citation": "ASME BPVC Section VIII, Div. 1, UG-27"
+          },
+          {
+            "eq_id": "V-402-COST-01",
+            "label": "Turton Bare Module Cost (Process Vessel (Vertical / Column Shell))",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 37.52,
+              "C_p0_2001": 29487,
+              "F_P": 1.52,
+              "F_BM": 5.01,
+              "cepci_target": 800
+            },
+            "substituted": "29487 * 5.01 * (800/397)",
+            "value": 297714,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "P-401": {
+        "result": {
+          "tag": "P-401",
+          "service": "Crude Methanol Pump",
+          "Q_m3_h": 325.8,
+          "dP_bar": 6.5,
+          "W_hyd_kW": 58.8,
+          "W_shaft_kW": 83.4,
+          "C_BM_current_USD": 74960
+        },
+        "trace": [
+          {
+            "eq_id": "P-401-EQ-01",
+            "label": "Pump Hydraulic & Shaft Power",
+            "formula_latex": "W_s = \\frac{Q \\cdot \\Delta P}{\\eta_p \\cdot \\eta_d}",
+            "inputs": {
+              "Q_m3_s": 0.0905,
+              "dP_bar": 6.5,
+              "eta_pump": 0.75,
+              "eta_driver": 0.94,
+              "margin_factor": 1.1
+            },
+            "substituted": "(0.0905 * 6.5e5) / (0.75 * 0.94 * 1000)",
+            "value": 83.4456,
+            "units": "kW",
+            "status": "OK",
+            "citation": "Perry's 9th ed. Sec. 10; Turton et al. 5th ed."
+          },
+          {
+            "eq_id": "P-401-COST-01",
+            "label": "Turton Bare Module Cost (Centrifugal Pump)",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 83.45,
+              "C_p0_2001": 11481,
+              "F_P": 1,
+              "F_BM": 3.24,
+              "cepci_target": 800
+            },
+            "substituted": "11481 * 3.24 * (800/397)",
+            "value": 74959.9,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "P-402": {
+        "result": {
+          "tag": "P-402",
+          "service": "Reflux Pump (T-402)",
+          "Q_m3_h": 370.9,
+          "dP_bar": 5.5,
+          "W_hyd_kW": 56.7,
+          "W_shaft_kW": 80.4,
+          "C_BM_current_USD": 73182
+        },
+        "trace": [
+          {
+            "eq_id": "P-402-EQ-01",
+            "label": "Pump Hydraulic & Shaft Power",
+            "formula_latex": "W_s = \\frac{Q \\cdot \\Delta P}{\\eta_p \\cdot \\eta_d}",
+            "inputs": {
+              "Q_m3_s": 0.103,
+              "dP_bar": 5.5,
+              "eta_pump": 0.75,
+              "eta_driver": 0.94,
+              "margin_factor": 1.1
+            },
+            "substituted": "(0.103 * 5.5e5) / (0.75 * 0.94 * 1000)",
+            "value": 80.3842,
+            "units": "kW",
+            "status": "OK",
+            "citation": "Perry's 9th ed. Sec. 10; Turton et al. 5th ed."
+          },
+          {
+            "eq_id": "P-402-COST-01",
+            "label": "Turton Bare Module Cost (Centrifugal Pump)",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 80.38,
+              "C_p0_2001": 11209,
+              "F_P": 1,
+              "F_BM": 3.24,
+              "cepci_target": 800
+            },
+            "substituted": "11209 * 3.24 * (800/397)",
+            "value": 73182.3,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      },
+      "P-403": {
+        "result": {
+          "tag": "P-403",
+          "service": "BFW Circulation Pump",
+          "Q_m3_h": 260.7,
+          "dP_bar": 42,
+          "W_hyd_kW": 304.1,
+          "W_shaft_kW": 431.3,
+          "C_BM_current_USD": 431137
+        },
+        "trace": [
+          {
+            "eq_id": "P-403-EQ-01",
+            "label": "Pump Hydraulic & Shaft Power",
+            "formula_latex": "W_s = \\frac{Q \\cdot \\Delta P}{\\eta_p \\cdot \\eta_d}",
+            "inputs": {
+              "Q_m3_s": 0.0724,
+              "dP_bar": 42,
+              "eta_pump": 0.75,
+              "eta_driver": 0.94,
+              "margin_factor": 1.1
+            },
+            "substituted": "(0.0724 * 42e5) / (0.75 * 0.94 * 1000)",
+            "value": 431.349,
+            "units": "kW",
+            "status": "OK",
+            "citation": "Perry's 9th ed. Sec. 10; Turton et al. 5th ed."
+          },
+          {
+            "eq_id": "P-403-COST-01",
+            "label": "Turton Bare Module Cost (Centrifugal Pump)",
+            "formula_latex": "C_{BM} = C_p^0 (B_1 + B_2 F_M F_P) \\cdot \\frac{CEPCI_{curr}}{CEPCI_{2001}}",
+            "inputs": {
+              "A": 300,
+              "C_p0_2001": 29222,
+              "F_P": 1.75,
+              "F_BM": 7.32,
+              "cepci_target": 800
+            },
+            "substituted": "29222 * 7.32 * (800/397)",
+            "value": 431137,
+            "units": "USD (2025-2026)",
+            "status": "OK",
+            "citation": "Turton et al. 5th ed. Appendix A (Eq. A.1, A.4, A.5)"
+          }
+        ]
+      }
+    },
+    "scenarios": {
+      "S1-03": {
+        "base_9988": {
+          "tag": "T-402",
+          "service": "Methanol Refining Column (99.88 wt%, R=1.35)",
+          "E_o": 0.5232,
+          "N_theoretical": 42,
+          "N_actual": 81,
+          "H_t2t_m": 51,
+          "D_c_m": 10.764,
+          "A_total_m2": 91,
+          "shell_vol_m3": 4640.8,
+          "u_flood_m_s": 1.159,
+          "u_design_m_s": 0.95,
+          "actual_flood_pct": 82,
+          "h_dc_m": 0.2263,
+          "h_dc_allow_m": 0.325,
+          "dc_backup_status": "PASS",
+          "weeping_ratio": 1.2,
+          "weeping_status": "PASS",
+          "t_shell_mm": 17.7,
+          "cond_area_m2": 10784.3,
+          "reb_area_m2": 6757.1,
+          "C_BM_shell_USD": 24228969,
+          "C_BM_trays_USD": 8009257,
+          "C_BM_cond_USD": 9999638,
+          "C_BM_reb_USD": 43884616,
+          "C_BM_current_USD": 86122480
+        },
+        "ultra_9999": {
+          "tag": "T-402",
+          "service": "Methanol Refining Column (99.99 wt%, R=2.50)",
+          "E_o": 0.5232,
+          "N_theoretical": 56,
+          "N_actual": 108,
+          "H_t2t_m": 67.2,
+          "D_c_m": 13.135,
+          "A_total_m2": 135.5,
+          "shell_vol_m3": 9105.5,
+          "u_flood_m_s": 1.159,
+          "u_design_m_s": 0.95,
+          "actual_flood_pct": 82,
+          "h_dc_m": 0.2798,
+          "h_dc_allow_m": 0.325,
+          "dc_backup_status": "PASS",
+          "weeping_ratio": 1.2,
+          "weeping_status": "PASS",
+          "t_shell_mm": 20.9,
+          "cond_area_m2": 16058.8,
+          "reb_area_m2": 10065,
+          "C_BM_shell_USD": 42916727,
+          "C_BM_trays_USD": 14979833,
+          "C_BM_cond_USD": 14862369,
+          "C_BM_reb_USD": 65377502,
+          "C_BM_current_USD": 138136431
+        }
+      },
+      "S2-02": [
+        {
+          "R": 1.1,
+          "Q_reb_MW": 153.7,
+          "N_actual": 100,
+          "D_c_m": 10.175,
+          "actual_flood_pct": 82,
+          "C_BM_M_USD": 81.89,
+          "dc_backup_status": "PASS",
+          "weeping_status": "PASS"
+        },
+        {
+          "R": 1.35,
+          "Q_reb_MW": 172,
+          "N_actual": 81,
+          "D_c_m": 10.764,
+          "actual_flood_pct": 82,
+          "C_BM_M_USD": 86.12,
+          "dc_backup_status": "PASS",
+          "weeping_status": "PASS"
+        },
+        {
+          "R": 1.6,
+          "Q_reb_MW": 190.3,
+          "N_actual": 73,
+          "D_c_m": 11.322,
+          "actual_flood_pct": 82,
+          "C_BM_M_USD": 92.58,
+          "dc_backup_status": "PASS",
+          "weeping_status": "PASS"
+        },
+        {
+          "R": 2,
+          "Q_reb_MW": 219.6,
+          "N_actual": 67,
+          "D_c_m": 12.162,
+          "actual_flood_pct": 82,
+          "C_BM_M_USD": 104.33,
+          "dc_backup_status": "PASS",
+          "weeping_status": "PASS"
+        },
+        {
+          "R": 2.5,
+          "Q_reb_MW": 256.2,
+          "N_actual": 64,
+          "D_c_m": 13.136,
+          "actual_flood_pct": 82,
+          "C_BM_M_USD": 120.15,
+          "dc_backup_status": "PASS",
+          "weeping_status": "PASS"
+        }
+      ],
+      "S5-01": [
+        {
+          "ng_price_USD_MMBtu": 3.53,
+          "annual_saving_M_yr": 15,
+          "incremental_payback_yr": 8,
+          "flips_under_4yr": false
+        },
+        {
+          "ng_price_USD_MMBtu": 5.5,
+          "annual_saving_M_yr": 23.37,
+          "incremental_payback_yr": 5.13,
+          "flips_under_4yr": false
+        },
+        {
+          "ng_price_USD_MMBtu": 7.06,
+          "annual_saving_M_yr": 30,
+          "incremental_payback_yr": 4,
+          "flips_under_4yr": true
+        },
+        {
+          "ng_price_USD_MMBtu": 9,
+          "annual_saving_M_yr": 38.24,
+          "incremental_payback_yr": 3.14,
+          "flips_under_4yr": true
+        },
+        {
+          "ng_price_USD_MMBtu": 12,
+          "annual_saving_M_yr": 50.99,
+          "incremental_payback_yr": 2.35,
+          "flips_under_4yr": true
+        }
+      ],
+      "S5-03": [
+        {
+          "label": "Tight (+0%)",
+          "T402_D_m": 10.263,
+          "R403_cat_m3": 55.1,
+          "loop_C_BM_M": 192.8,
+          "plant_FCI_B": 1.26,
+          "USD_per_tpy": 720,
+          "TAC_M_yr": 364.62,
+          "NPV_10pct_M": 1644.7,
+          "IRR_pct": 26.85
+        },
+        {
+          "label": "Standard (+10%)",
+          "T402_D_m": 10.764,
+          "R403_cat_m3": 60.7,
+          "loop_C_BM_M": 207.8,
+          "plant_FCI_B": 1.3,
+          "USD_per_tpy": 742.9,
+          "TAC_M_yr": 369.32,
+          "NPV_10pct_M": 1608.2,
+          "IRR_pct": 26.02
+        },
+        {
+          "label": "Oversized (+25%)",
+          "T402_D_m": 11.474,
+          "R403_cat_m3": 68.9,
+          "loop_C_BM_M": 228.99,
+          "plant_FCI_B": 1.355,
+          "USD_per_tpy": 774.3,
+          "TAC_M_yr": 375.78,
+          "NPV_10pct_M": 1558.2,
+          "IRR_pct": 24.96
+        }
+      ]
+    }
+  }
+}
