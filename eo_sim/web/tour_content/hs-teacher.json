@@ -1,0 +1,182 @@
+{
+  "persona_id": "hs-teacher",
+  "schema_version": "1.0",
+  "beats": [
+    {
+      "beat_id": "hst_hook",
+      "title": "Demo Opening: Natural Gas to Pure Methanol",
+      "layer1_card": "This continuous plant turns natural gas, steam, and oxygen into over 99.8% pure liquid methanol at steady-state, where mass in equals mass out. Blue numbers are fixed inputs, and dark numbers recalculate automatically. Pause: before clicking the left feed line, ask students which values must rebalance if you change one blue pin.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Steady-State Conservation & Pins",
+          "note": "Point to a blue fixed input on the left feed line and the dark calculated outputs downstream before editing anything. Ask students which dark values must rebalance after a change to that input under steady-state operation, where mass in equals mass out. Nothing accumulates over time, and this simulator excludes plant startups or shutdowns."
+        },
+        {
+          "term": "Misconception Watch: Mass vs. Mole Conservation",
+          "note": "Total mass stays strictly conserved across every vessel, yet total mole flow changes whenever chemical bonds rearrange. A class reminder: reactions can turn two gas molecules into four or three into one without violating mass conservation. Point out that a continuous plant balances steady flows rather than sealing gas inside a closed box."
+        }
+      ],
+      "layer3_basis": "This steady-state plant-specific digital twin models 46 process streams through 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins (blue inputs). Product purity targets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O), with base stream 43 at 0.9985 mole fraction CH3OH (target pin example 0.9995). This model is limited to steady-state plant simulation and excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics. T-401 uses an input-output model. The T-402 refining column model sits at the distillation beat of this tour."
+    },
+    {
+      "beat_id": "hst_feed_sulfur",
+      "title": "Feed Polishing: Protecting the Copper Catalyst",
+      "layer1_card": "Raw natural gas carries trace sulfur that threatens downstream metal catalysts, especially copper. A guard bed strips sulfur below 1 sulfur molecule per 10 million gas molecules before the reactors. Ask how such a tiny trace impurity can build up over continuous flow to deactivate a finite catalyst surface.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Trace Impurities at Scale",
+          "note": "Translate 1 sulfur molecule per 10 million gas molecules into a classroom scale, such as one drop inside a swimming pool. Ask how continuous gas flow carries enough sulfur over weeks to coat a fixed catalyst surface. Upstream solid metal-oxide pellets react with hydrogen sulfide and lock sulfur into solid sulfides."
+        },
+        {
+          "term": "Misconception Watch: Catalysts Never Wear Out",
+          "note": "Balanced equations leave catalysts unchanged. Learners frequently assume industrial beds last forever. In real reactors, sulfur atoms bond irreversibly to active metal sites on nickel in the reformers and copper in the converter. That surface poisoning permanently deactivates the bed even though the main reaction itself never consumes metal."
+        }
+      ],
+      "layer3_basis": "Feed desulfurization reduces sulfur concentration to < 0.1 ppmv (100 ppbv) as H2S ahead of both the nickel steam-reforming catalyst and the copper-catalyzed synthesis loop. Trace H2S chemisorbs irreversibly onto active metal sites in the reformer and downstream methanol converter (R-403, operating at 220 to 270 °C and 7.2 MPa), causing permanent catalyst deactivation if upstream polishing fails. This steady-state model assumes desulfurized feed composition without modeling sorbent bed breakthrough dynamics."
+    },
+    {
+      "beat_id": "hst_reforming_smr",
+      "title": "Primary Reformer: Endothermic Bond Breaking",
+      "layer1_card": "Clean natural gas is mostly methane, which reacts with steam inside hot catalyst tubes: CH4 + H2O <-> CO + 3 H2. External burners supply heat for this endothermic step, making syngas with trace carbon dioxide while some methane leaves unreacted. Poll the class on whether cooling this furnace helps or hurts.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Heating an Endothermic Step",
+          "note": "Have the class inspect CH4 + H2O <-> CO + 3 H2 and predict what happens if furnace burners cool down. Because bond breaking absorbs heat, cooling shifts this endothermic equilibrium backward toward methane and steam. External burners must keep supplying heat to drive conversion forward toward carbon monoxide and hydrogen."
+        },
+        {
+          "term": "Misconception Watch: Syngas as a Final Product",
+          "note": "Syngas is an intermediate gas mixture rather than a finished fuel, and one furnace pass never converts every methane molecule. The hot outlet contains carbon monoxide, hydrogen, and trace carbon dioxide alongside leftover methane. That unreacted methane moves straight into a second reforming stage for further conversion."
+        }
+      ],
+      "layer3_basis": "Steam methane reforming converts desulfurized CH4 and H2O into synthesis gas via the strongly endothermic reaction CH4 + H2O <-> CO + 3 H2, accompanied by reverse water-gas shift (RWGS) equilibrium (CO2 + H2 <-> CO + H2O, delta H_298 = +41.2 kJ/mol). External radiant heating supplies the reaction enthalpy across nickel-catalyst-packed tubes. Primary reforming alone leaves unconverted methane and excess hydrogen relative to the CO + 2 H2 <-> CH3OH stoichiometry; downstream secondary reforming completes feed conditioning."
+    },
+    {
+      "beat_id": "hst_reforming_atr",
+      "title": "Secondary Reformer: Internal Heat from Oxygen",
+      "layer1_card": "Leftover methane from the primary furnace enters a secondary reformer with a metered stream of oxygen. Burning a small fraction of gas releases internal heat that converts most of the remaining methane with steam into syngas. Before moving on, ask why operators strictly limit oxygen instead of burning everything.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Exothermic Driving Endothermic",
+          "note": "Point out the energy coupling inside this vessel. Controlled combustion of a small gas fraction releases internal heat that drives the remaining endothermic methane-steam reaction forward without external furnace flames. Ask why operators meter oxygen tightly: adding too much burns valuable carbon monoxide and hydrogen into carbon dioxide and water instead of syngas."
+        },
+        {
+          "term": "Misconception Watch: Complete Combustion vs. Partial Oxidation",
+          "note": "Introductory combustion problems always supply excess oxygen, turning every hydrocarbon completely into carbon dioxide and water. Here, limited oxygen creates partial oxidation instead. Only a small fraction burns to supply heat, leaving carbon monoxide and hydrogen intact for downstream methanol synthesis while a trace of unreacted methane still slips through."
+        }
+      ],
+      "layer3_basis": "Secondary autothermal reforming introduces controlled O2 into the primary reformer effluent to drive exothermic partial oxidation alongside residual endothermic steam methane reforming (CH4 + H2O <-> CO + 3 H2) and reverse water-gas shift (CO2 + H2 <-> CO + H2O, delta H_298 = +41.2 kJ/mol). Internal heat generation eliminates external furnace firing while converting residual CH4 and shifting the syngas composition toward the stoichiometry required downstream for CO + 2 H2 <-> CH3OH (delta H_298 = -90.7 kJ/mol) and CO2 + 3 H2 <-> CH3OH + H2O (delta H_298 = -49.5 kJ/mol)."
+    },
+    {
+      "beat_id": "hst_syngas_cooling",
+      "title": "Syngas Cooling: Heat Recovery and Water Knockout",
+      "layer1_card": "Hot syngas cools in two stages ahead of compression toward the ~250 °C reactor. Rapid cooling first boils water into plant steam while the gas stays above water's dew point (no liquid droplets yet). Downstream coolers then condense excess water. Have students explain why the plant splits cooling into two stages.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Why Cool in Two Steps",
+          "note": "Ask why the plant avoids dumping all heat into cooling water at once. The first stage captures high-temperature energy to boil pressurized water into useful plant steam while keeping the gas above its water dew point. Only the second stage cools the gas below its water dew point to condense liquid water."
+        },
+        {
+          "term": "Misconception Watch: Compressing Wet Gas",
+          "note": "Gas compression looks harmless on a schematic, yet suspended mist can wreck spinning machinery. Gases compress readily, whereas liquid water droplets are nearly incompressible. At high rotor speeds, droplets strike compressor blades like solid grit and cause severe mechanical erosion. A knockout drum drains condensed water before compression."
+        }
+      ],
+      "layer3_basis": "Syngas conditioning separates high-temperature waste-heat recovery from low-temperature water knockout. First, a waste-heat boiler rapidly cools reformer effluent from roughly 950 to 1,000 °C down to roughly 300 to 350 °C, generating process steam while remaining well above the water dew point and arresting high-temperature side reactions and carbon formation. Next, downstream low-temperature cooling and knockout vessels condense and separate liquid water, preventing liquid droplets from eroding or damaging the syngas compressor prior to 7.2 MPa (7,200 kPa) compression into the copper-catalyzed synthesis loop, where converter R-403 operates at 220 to 270 °C."
+    },
+    {
+      "beat_id": "hst_synthesis_reactor",
+      "title": "Methanol Converter: Kinetics vs. Equilibrium",
+      "layer1_card": "Compressed dry syngas enters at about 70 times atmospheric pressure and reacts over copper around 250 °C. Methanol forms exothermically via CO + 2 H2 <-> CH3OH, while CO2 also forms methanol and water. Pause: ask how raising temperature shifts exothermic yield. Internal cooling holds the bed steady.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Le Chatelier in Two Directions",
+          "note": "Have the class apply Le Chatelier's principle to CO + 2 H2 <-> CH3OH. Three gas molecules combine into one. Compressing gas to about 70 times atmospheric pressure favors methanol. Because the reaction is exothermic, raising temperature shifts equilibrium backward and lowers yield. Internal cooling holds the bed near 250 °C."
+        },
+        {
+          "term": "Misconception Watch: Catalysts and Hotter Yield",
+          "note": "Two classic AP Chemistry traps collide in this converter. Catalysts speed up forward and reverse rates equally without changing equilibrium position. Meanwhile, raising temperature lowers exothermic equilibrium yield at every temperature, even while speeding kinetics, and heating above 270 °C also degrades the copper catalyst. Operators balance rate against yield near 250 °C."
+        }
+      ],
+      "layer3_basis": "Compressed dry syngas enters the copper-catalyzed synthesis loop at 7.2 MPa (7,200 kPa) and reacts inside converter R-403 across an operating window of 220 to 270 °C. Methanol forms via two exothermic hydrogenation pathways: CO + 2 H2 <-> CH3OH (delta H_298 = -90.7 kJ/mol) and CO2 + 3 H2 <-> CH3OH + H2O (delta H_298 = -49.5 kJ/mol), coupled with the endothermic reverse water-gas shift reaction (CO2 + H2 <-> CO + H2O, delta H_298 = +41.2 kJ/mol). Continuous heat removal holds converter temperatures below 270 °C because higher temperatures shift exothermic equilibrium away from methanol and accelerate thermal degradation of the copper catalyst."
+    },
+    {
+      "beat_id": "hst_flash_separator",
+      "title": "Flash Drum: Phase Separation at 40 °C",
+      "layer1_card": "Coolers chill hot reactor gas to 40 °C before it enters a flash drum. Liquid methanol and nearly all the water settle at the bottom, while unreacted hydrogen and carbon monoxide exit overhead as gas. Invite the class to explain why hydrogen and carbon monoxide stay vapor at that temperature while methanol condenses.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Separating Phases by Volatility",
+          "note": "Trace both outlets leaving the flash drum on the projector. Upstream coolers chill the gas to 40 °C; the drum then separates condensed liquid from vapor by gravity. Ask why methanol and water liquefy while hydrogen and carbon monoxide stay vapor, allowing the overhead gas to feed the recycle loop cleanly."
+        },
+        {
+          "term": "Misconception Watch: Condensation vs. Volatility",
+          "note": "Cooling a pressurized gas mixture does not liquefy every component equally. Intermolecular forces separate the species sharply at 40 °C. Strong hydrogen bonding pulls methanol and water into the liquid phase, whereas weakly attracting hydrogen and carbon monoxide remain far too volatile to condense and leave overhead as gas."
+        }
+      ],
+      "layer3_basis": "Downstream of methanol converter R-403 (220 to 270 °C, 7.2 MPa / 7,200 kPa), upstream coolers chill the reactor effluent to 40 °C before it enters flash drum V-402, where liquid methanol and >99% of the water separate from the vapor phase. Unreacted H2, CO, CO2, and inert gases exit overhead to the recycle loop (mass recycle ratio ~2.9, 260,000 / 90,000 kg/h) with a purge draw, while crude liquid methanol leaves the drum bottom for two-column purification. This steady-state vapor-liquid flash calculation omits dynamic liquid-level holdup."
+    },
+    {
+      "beat_id": "hst_recycle_loop",
+      "title": "Recycle Loop: Beating Single-Pass Equilibrium",
+      "layer1_card": "Equilibrium stops single-pass conversion well short of 100%, so roughly 3 out of 4 gas molecules leave the reactor unreacted. A recycle compressor returns top gas from the separator to mix with fresh syngas. Check whether students can explain how multiple passes lift overall plant yield without changing the equilibrium constant.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Single-Pass vs. Overall Conversion",
+          "note": "Contrast one pass through the reactor against the full recycle loop. Single-pass conversion stalls when the reverse reaction catches up, yet the equilibrium constant never changes. Ask how condensing liquid methanol at 40 °C and returning unreacted carbon monoxide and hydrogen gives each molecule repeated chances to react and lifts overall yield."
+        },
+        {
+          "term": "Misconception Watch: Recycling Shifts Equilibrium",
+          "note": "A recycle loop cannot alter the reactor's equilibrium constant, because temperature alone sets that constant. Instead, the loop raises overall plant conversion by continuously removing condensed methanol product from the gas stream and sending unreacted reactants back for another pass through the catalyst bed."
+        }
+      ],
+      "layer3_basis": "Thermodynamic equilibrium in converter R-403 (220 to 270 °C, 7.2 MPa) limits single-pass conversion of CO + 2 H2 <-> CH3OH and CO2 + 3 H2 <-> CH3OH + H2O. Downstream cooling to 40 °C and flash separation in V-402 condense liquid methanol and >99% of the water, while unconverted synthesis gas exits overhead. The synthesis loop operates at a mass recycle ratio of ~2.9 (260,000 / 90,000 kg/h) and returns unreacted vapor to mix with fresh syngas ahead of R-403, which raises overall plant conversion well above single-pass equilibrium."
+    },
+    {
+      "beat_id": "hst_purge_stream",
+      "title": "Purge Stream: Stopping Inert Gas Buildup",
+      "layer1_card": "Trace unreactive gases (such as nitrogen) and leftover methane enter with fresh syngas and never form methanol. Trapped in the recycle loop, they accumulate and dilute the reactants. A small purge stream bleeds off a steady fraction to fuel gas. Pause: ask what happens to reactor output if you close that valve.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Mass Balance on Inerts",
+          "note": "Ask what happens to reactor output if the purge valve closes completely. Trace nitrogen and leftover methane neither react over copper nor condense at 40 °C. They have no other exit. They accumulate in the loop, crowd out carbon monoxide and hydrogen, and stall methanol production unless a steady bleed removes them."
+        },
+        {
+          "term": "Misconception Watch: Purge Vents to Open Air",
+          "note": "Calling this line a purge makes it sound like open-air venting, yet modern plants do not dump purge gas into the atmosphere. Because the bleed still carries combustible hydrogen, carbon monoxide, and methane, operators route it to fuel gas burners to recover thermal energy while balancing inert removal against reactant loss."
+        }
+      ],
+      "layer3_basis": "Non-condensable inerts and unconverted CH4 entering with makeup syngas do not react over the copper catalyst in R-403 (220 to 270 °C, 7.2 MPa) and remain in the vapor phase leaving flash separator V-402 at 40 °C. At steady state, the synthesis loop (mass recycle ratio ~2.9, 260,000 / 90,000 kg/h) requires a continuous purge split such that inert mass flow leaving in the purge equals inert mass flow entering with fresh feed; without a purge, inert partial pressures would climb without bound and depress reactant partial pressures in R-403. Increasing the purge fraction lowers loop inert concentration at the cost of purging unreacted CO and H2."
+    },
+    {
+      "beat_id": "hst_distillation_purification",
+      "title": "Distillation Towers: Reaching Over 99.8% Purity",
+      "layer1_card": "Crude liquid from the separator holds water and dissolved gases. First, a topping tower strips out light gases. Then a tall refining tower runs distillation across stacked trays, where each tray enriches the rising vapor in methanol until purity exceeds 99.8%. Challenge the class to explain why one boiling step cannot reach that purity.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Stacked Trays and Vapor Enrichment",
+          "note": "Point to the two towers on the right side of the diagram. After the first tower strips dissolved light gases, the tall refining tower contacts rising vapor with falling liquid across stacked trays. Ask why one boiling step falls short: each tray repeats partial vaporization and condensation until vapor purity exceeds 99.8%."
+        },
+        {
+          "term": "Misconception Watch: Boiling Gives Pure Methanol in One Step",
+          "note": "Heating a methanol-water mixture to methanol's boiling point does not boil off pure methanol while leaving all water behind. Both liquids exert nonzero vapor pressure at that temperature. A single boil produces vapor that still carries water. Stacked trays repeat that enrichment step dozens of times to reach final purity."
+        }
+      ],
+      "layer3_basis": "Purification divides between two models of different fidelity. Topping column T-401 uses an input-output level model (specified reflux and boilup ratios; drum and reboiler splits share one composition) to strip dissolved light gases. Refining column T-402 solves a 60-stage tray-level NRTL MESH column (feed stage 40, Murphree vapor efficiency E_MV = 0.7931, exact 0.79308685, allowed range 0.55 to 0.98) to separate CH3OH from H2O. Product stream 43 meets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O), with a base mole fraction of 0.9985 (target pin example 0.9995)."
+    },
+    {
+      "beat_id": "hst_try_it_scope",
+      "title": "Live Pin Demo and Steady-State Scope",
+      "layer1_card": "Wrap up your 10-minute demo by raising the blue purity pin on the final product stream. Pause: have students predict whether heating demand in the refining tower rises or falls when you raise the purity pin, then click to test it. This simulator solves steady-state balances for this fixed plant only.",
+      "layer2_popups": [
+        {
+          "term": "Pause & Talk-Over: Predict-Observe-Explain Pin Swap",
+          "note": "Run a quick predict-observe-explain poll on the final product purity pin. Before raising the target purity, ask whether heating demand in the refining tower rises or falls. Higher purity requires more vapor-liquid traffic across the trays. Heating demand rises immediately as the solver updates the column's coupled steady-state balances."
+        },
+        {
+          "term": "Misconception Watch: Steady-State vs. Dynamic Simulation",
+          "note": "Editing a blue pin does not play a minute-by-minute video of the plant warming up. This steady-state digital twin computes only the new balanced operating point for this fixed plant. Its scope excludes general-purpose flowsheet authoring, dynamic startups or shutdowns, mechanical equipment sizing, and plant financial cost estimates."
+        }
+      ],
+      "layer3_basis": "This steady-state plant-specific digital twin solves 46 process streams across 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins. Raising the product purity pin on stream 43 from its base mole fraction of 0.9985 to 0.9995 (above IMPCA Grade AA >= 99.85 wt% CH3OH, <= 0.10 wt% H2O) propagates through the refining column (T-402), the input-output topping column (T-401), and the 40 °C flash drum (V-402). The simulator is limited to steady-state operation of this fixed plant and excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics."
+    }
+  ]
+}
