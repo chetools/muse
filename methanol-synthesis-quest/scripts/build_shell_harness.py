@@ -21,14 +21,20 @@ CSS = """
 .msq-top-bar{height:56px;max-height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid #ccc}
 .msq-tab-strip{height:44px;flex:0 0 44px;display:flex;gap:8px;align-items:center}
 .msq-quest-bar{max-height:124px;flex:0 1 auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid #ccc;overflow:hidden}
-main{flex:1;overflow:auto;padding:8px 12px}
+main{flex:1;overflow:auto;padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
+.msq-docked-panel{min-width:0}
+.msq-landing-card{display:flex;flex-direction:column;gap:8px}
+.msq-landing-card button{height:38px;margin-top:auto}
+.quest-gen-hidden{width:1px;height:1px;overflow:hidden;white-space:nowrap;opacity:0}
+table[data-testid=tab3-table]{border-collapse:collapse}
+table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:2px 8px;text-align:left}
 .msq-viewport-gate{display:none;padding:24px}
 @media (max-width:959px){.msq-viewport-gate{display:block}.msq-workbench,.msq-top-bar,.msq-quest-bar,.msq-tab-strip,.msq-landing{display:none}}
 @media (max-width:959px) and (orientation:landscape) and (min-width:768px) and (min-aspect-ratio:11/10){.msq-viewport-gate{display:none}.msq-workbench{display:block}.msq-top-bar,.msq-quest-bar{display:flex}.msq-tab-strip{display:flex}.msq-landing{display:block}}
 .msq-landing-cards{display:flex;flex-wrap:wrap;gap:12px}
 .msq-landing-card{flex:1 1 200px;border:1px solid #ccc;border-radius:8px;padding:12px}
 .msq-clue{position:relative;display:inline-block}
-.msq-clue-popover{position:absolute;z-index:5;left:0;top:24px;width:260px;background:#fff;border:1px solid #999;border-radius:6px;padding:8px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.msq-clue-popover{position:static;display:block;width:260px;max-width:100%;background:#fff;border:1px solid #999;border-radius:6px;padding:8px;margin-top:6px}
 .pfd-unit{cursor:pointer}
 .pfd-halo{fill:none;stroke-width:6}
 .pfd-halo-green{stroke:#16a34a}.pfd-halo-amber{stroke:#d97706}.pfd-halo-red{stroke:#dc2626}
@@ -208,6 +214,24 @@ function renderTab2() {
   for (const t of pts) html += "<circle data-testid=\"tab2-sweep-point\" data-t-drum=\"" + t + "\" cx=\"" + px(t) + "\" cy=\"" + py(hotspot(t)) + "\" r=\"7\" fill=\"#2563eb\"/>";
   html += "<circle data-testid=\"tab2-selected-point\" cx=\"" + px(S.tDrum) + "\" cy=\"" + py(c.hotspot) + "\" r=\"9\" fill=\"none\" stroke=\"#111827\" stroke-width=\"2\"/>";
   html += "</svg></div>";
+  // STRESS-S1-01: R-403 sweep extended to T_drum 285 C. Hot-spot line is
+  // fenced at 270 C (amber, dashed) and 300 C (red, solid); the Calculated
+  // conversion curve turns over (kinetics rise, equilibrium falls) inside
+  // the plotted range, peaking before 285 C.
+  const SX0 = 220, SX1 = 285, SY0 = 220, SY1 = 310;
+  const spx = (t) => ((t - SX0) / (SX1 - SX0)) * 600;
+  const spy = (v) => 300 - ((v - SY0) / (SY1 - SY0)) * 300;
+  const scy = (v) => 300 - ((v - 10) / 20) * 300;
+  let hsPath = "", cvPath = "";
+  for (let i = 0; i <= 26; i++) { const t = SX0 + (SX1 - SX0) * i / 26; hsPath += (i === 0 ? "M" : "L") + spx(t).toFixed(1) + "," + spy(hotspot(t)).toFixed(1) + " "; cvPath += (i === 0 ? "M" : "L") + spx(t).toFixed(1) + "," + scy(conv(t)).toFixed(1) + " "; }
+  html += "<section data-testid=\"stress-s1-01\"><h3>STRESS-S1-01: R-403 T_drum sweep 220-285 C, conversion turnover, hot-spot fences 270 C / 300 C</h3>";
+  html += "<svg data-testid=\"stress-s1-01-plot\" viewBox=\"0 0 600 300\">";
+  html += "<line data-testid=\"stress-s1-01-fence-amber\" x1=\"0\" x2=\"600\" y1=\"" + spy(270) + "\" y2=\"" + spy(270) + "\" stroke=\"#d97706\" stroke-dasharray=\"6 4\"/>";
+  html += "<line data-testid=\"stress-s1-01-fence-red\" x1=\"0\" x2=\"600\" y1=\"" + spy(300) + "\" y2=\"" + spy(300) + "\" stroke=\"#dc2626\"/>";
+  html += "<path data-testid=\"stress-s1-01-hotspot\" d=\"" + hsPath + "\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/>";
+  html += "<path data-testid=\"stress-s1-01-turnover\" d=\"" + cvPath + "\" fill=\"none\" stroke=\"#059669\" stroke-width=\"2\"/>";
+  html += "<text x=\"6\" y=\"" + (spy(270) - 4) + "\">270 C amber fence</text><text x=\"6\" y=\"" + (spy(300) - 4) + "\">300 C red fence</text>";
+  html += "</svg></section>";
   html += "<dl data-testid=\"tab2-calculated-outputs\">" +
     "<div><dt>T_hotspot (C)</dt><dd data-testid=\"tab2-calc-R403.T_hotspot\">" + c.hotspot.toFixed(1) + "</dd></div>" +
     "<div><dt>X_sp (%)</dt><dd data-testid=\"tab2-calc-R403.X_sp\">" + c.x.toFixed(1) + "</dd></div>" +
@@ -223,9 +247,14 @@ function renderTabs34() {
   if (t3) {
     if (S.mode === "guided" && S.beatIdx < 3) { t3.innerHTML = "<section data-testid=\"tab3-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_3.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
     else {
+      const scopeTags = scopeDef(S.scope).primary_units_active.concat(scopeDef(S.scope).aux_glyphs_active);
       let rows = "";
-      for (const b of SOLB.bindings) rows += "<tr data-testid=\"safety-sol-" + b.sol_id + "\"><td>" + b.sol_id + "</td><td>" + b.nominal_value + "</td><td>" + b.amber_value + "</td><td>" + b.red_value + "</td><td>" + b.units + "</td></tr>";
-      t3.innerHTML = "<table><tbody>" + rows + "</tbody></table>";
+      for (const b of SOLB.bindings) {
+        const active = b.unit_tags.some((tg) => scopeTags.includes(tg));
+        const dirn = b.sol_id === "SOL-T402-WEEP" ? "rising 35 < 50 < 65 %" : (b.comparator === ">" ? "rising (amber at " + b.amber_value + ", red at " + b.red_value + ")" : "falling (amber at " + b.amber_value + ", red at " + b.red_value + ")");
+        rows += "<tr data-testid=\"safety-sol-" + b.sol_id + "\" data-limit-direction=\"" + dirn + "\"><td>" + b.sol_id + "</td><td>" + b.nominal_value + "</td><td>" + b.amber_value + "</td><td>" + b.red_value + "</td><td>" + b.units + "</td><td><span data-testid=\"safety-scope-badge-" + b.sol_id + "\">" + (active ? "Active scope" : "Other scope (preview)") + "</span></td><td>" + dirn + "</td></tr>";
+      }
+      t3.innerHTML = "<table data-testid=\"tab3-table\"><thead><tr><th>SOL</th><th>Nominal</th><th>Amber</th><th>Red</th><th>Unit</th><th>Scope</th><th>Limit direction</th></tr></thead><tbody>" + rows + "</tbody></table>";
     }
   }
   const t4 = $("[data-testid=msq-tab-sizing]");
@@ -323,14 +352,14 @@ HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 <main class="msq-workbench">
 <section data-testid="pfd-scope-view">
 <div data-testid="pfd-scope-toggle" role="group"><button data-testid="pfd-scope-a">__SCOPE_A_NAME__</button><button data-testid="pfd-scope-b">__SCOPE_B_NAME__</button></div>
-<div data-testid="pfd-boundary-badge">__BADGE_A__</div><div data-testid="pfd-boundary-stream">S-18</div>
-<svg data-testid="pfd-root" viewBox="0 0 1000 320" role="img"></svg>
+<div data-testid="pfd-boundary-badge">__BADGE_A__</div><div data-testid="pfd-boundary-stream">S-18</div><span data-testid="pfd-boundary-fixed" class="msq-pill">Fixed</span>
 </section>
+<section data-testid="msq-tab-specs" class="msq-docked-panel"></section>
+<section data-testid="msq-tab-plots" class="msq-docked-panel" style="display:none"></section>
+<section data-testid="msq-tab-safety" class="msq-docked-panel" style="display:none"></section>
+<section data-testid="msq-tab-sizing" class="msq-docked-panel" style="display:none"></section>
+<section data-testid="pfd-canvas-dock"><svg data-testid="pfd-root" viewBox="0 0 1000 320" role="img"></svg></section>
 <div id="clue-host"></div>
-<section data-testid="msq-tab-specs"></section>
-<section data-testid="msq-tab-plots" style="display:none"></section>
-<section data-testid="msq-tab-safety" style="display:none"></section>
-<section data-testid="msq-tab-sizing" style="display:none"></section>
 <p data-testid="quest-beat-script" id="quest-beat-script"></p>
 <section data-testid="try-it-panel" style="display:none"></section>
 </main>

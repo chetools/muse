@@ -38,6 +38,13 @@ export function Tab2Plots(props: Tab2PlotsProps) {
           <circle data-testid="tab2-selected-point" cx={px(tDrum)} cy={py(calc.tHotspotC)} r={9} fill="none" stroke="#111827" strokeWidth={2} />
         </svg>
       </PlotContourOverlay>
+      <section data-testid="stress-s1-01"><h3>STRESS-S1-01: R-403 T_drum sweep 220-285 C, conversion turnover, hot-spot fences 270 C / 300 C</h3>
+        <svg data-testid="stress-s1-01-plot" viewBox="0 0 600 300" role="img">
+          <line data-testid="stress-s1-01-fence-amber" x1={0} x2={600} y1={300 - ((270 - 220) / 90) * 300} y2={300 - ((270 - 220) / 90) * 300} stroke="#d97706" strokeDasharray="6 4" />
+          <line data-testid="stress-s1-01-fence-red" x1={0} x2={600} y1={300 - ((300 - 220) / 90) * 300} y2={300 - ((300 - 220) / 90) * 300} stroke="#dc2626" />
+          <path data-testid="stress-s1-01-turnover" d={sweepTDrum(220, 285, 27).map((p, i) => (i === 0 ? "M" : "L") + (((p.tDrumC - 220) / 65) * 600).toFixed(1) + "," + (300 - ((p.xSpPct - 10) / 20) * 300).toFixed(1)).join(" ")} fill="none" stroke="#059669" strokeWidth={2} />
+        </svg>
+      </section>
       <dl data-testid="tab2-calculated-outputs">
         <div><dt>T_hotspot (C)</dt><dd data-testid="tab2-calc-R403.T_hotspot">{calc.tHotspotC.toFixed(1)}</dd></div>
         <div><dt>X_sp (%)</dt><dd data-testid="tab2-calc-R403.X_sp">{calc.xSpPct.toFixed(1)}</dd></div>
