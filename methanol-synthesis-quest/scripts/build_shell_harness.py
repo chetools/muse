@@ -282,7 +282,7 @@ function startHintTimer() {
   const tickMs = window.__MSQ_HINT_TICK_MS__ || 1000;
   S.hintTimer = setInterval(() => {
     if (!S.showTryIt) return;
-    S.idleSec += tickMs / 1000;
+    S.idleSec += 1;
     const next = S.idleSec >= 60 ? 2 : S.idleSec >= 30 ? 1 : 0;
     if (next !== S.hintLevel) { S.hintLevel = next; renderHints(); }
   }, tickMs);
