@@ -121,16 +121,92 @@
     return m;
   }
   function fmt(v, d) { return (typeof v === "number" && isFinite(v)) ? v.toFixed(d) : "n/a"; }
-  function renderR403Card() {
+  var SUMMARY_TITLES = {
+    "R-403": "R-403 converter (Grade 12 summary)",
+    "V-402": "V-402 flash separator (Grade 12 summary)",
+    "T-402": "T-402 distillation column (Grade 12 summary)"
+  };
+  var FOCUS_TITLES = {
+    "R-403": "Reactor R-403 focus view",
+    "V-402": "Flash separator V-402 focus view",
+    "T-402": "Distillation column T-402 focus view"
+  };
+  var summaryUnit = "R-403";
+  var summaryActive = false;
+  function setPfdHeader(text) {
+    var h = document.querySelector(".pfd-panel h2"); if (!h) return;
+    if (!h.getAttribute("data-p28-orig")) h.setAttribute("data-p28-orig", h.textContent);
+    if (text) h.textContent = text;
+    else if (h.getAttribute("data-p28-orig")) h.textContent = h.getAttribute("data-p28-orig");
+  }
+  function streamFlow(id) {
+    try {
+      var st = window.__eo && window.__eo.getState && window.__eo.getState();
+      var s = streamById(st, id);
+      return s && typeof s.F === "number" ? s.F : null;
+    } catch (e) { return null; }
+  }
+  function streamPurity(id) {
+    try {
+      var st = window.__eo && window.__eo.getState && window.__eo.getState();
+      var s = streamById(st, id);
+      return s && s.z && typeof s.z[7] === "number" ? s.z[7] : null;
+    } catch (e) { return null; }
+  }
+  function renderSummaryCard(unit) {
     var card = document.getElementById("p28-r403-card"); if (!card) return;
-    var m = metrics();
-    card.innerHTML = "<h2>R-403 converter (Grade 12 summary)</h2>" +
-      "<div class='var-row'><span class='var-label'><b>Reactor Temperature</b></span><span class='var-value'>" +
-      fmt(m.tempC, 0) + " \u00b0C (" + fmt(m.tempK, 0) + " K)</span></div>" +
-      "<div class='var-row'><span class='var-label'><b>Methanol Made</b></span><span class='var-value'>" +
-      fmt(m.made, 1) + " kmol/h</span></div>" +
-      "<div class='var-row'><span class='var-label'><b>Unreacted Gas Left Over</b></span><span class='var-value'>" +
-      fmt(m.left, 1) + " kmol/h</span></div>";
+    if (!SUMMARY_TITLES[unit]) unit = "R-403";
+    summaryUnit = unit;
+    var rows;
+    if (unit === "V-402") {
+      rows = [["Separator Feed Flow", fmt(streamFlow("s22"), 1) + " kmol/h"],
+              ["Vapor Flow from V-402", fmt(streamFlow("s23"), 1) + " kmol/h"],
+              ["Crude Methanol Liquid Flow", fmt(streamFlow("s24"), 1) + " kmol/h"]];
+    } else if (unit === "T-402") {
+      rows = [["Refined Methanol Flow", fmt(streamFlow("s43"), 1) + " kmol/h"],
+              ["Methanol Purity", fmt(streamPurity("s43"), 4) + " mol/mol"],
+              ["Aqueous Bottoms Flow", fmt(streamFlow("s42"), 1) + " kmol/h"]];
+    } else {
+      var m = metrics();
+      rows = [["Reactor Temperature", fmt(m.tempC, 0) + " \u00b0C (" + fmt(m.tempK, 0) + " K)"],
+              ["Methanol Made", fmt(m.made, 1) + " kmol/h"],
+              ["Unreacted Gas Left Over", fmt(m.left, 1) + " kmol/h"]];
+    }
+    card.innerHTML = "<h2>" + SUMMARY_TITLES[unit] + "</h2>" + rows.map(function (r) {
+      return "<div class='var-row'><span class='var-label'><b>" + r[0] + "</b></span><span class='var-value'>" + r[1] + "</span></div>";
+    }).join("");
+    card.setAttribute("data-p28-summary-unit", unit);
+    setPfdHeader(FOCUS_TITLES[unit]);
+  }
+  function renderR403Card() { renderSummaryCard("R-403"); }
+  function ensureSummaryCard() {
+    var insp = document.getElementById("inspector");
+    var section = insp && insp.parentNode;
+    if (section && !document.getElementById("p28-r403-card")) {
+      var card = document.createElement("div");
+      card.id = "p28-r403-card"; card.className = "p28-r403-card";
+      if (section.firstChild) section.insertBefore(card, section.firstChild); else section.appendChild(card);
+    }
+    if (insp) insp.style.display = "none";
+  }
+  function removeSummaryCard() {
+    summaryActive = false;
+    removeSummaryCard();
+    setPfdHeader(null);
+  }
+  function syncP26Story() {
+    if (!isG12()) return;
+    var c = document.getElementById("p26-story-card");
+    if (!c || c.hidden || c.offsetParent === null) {
+      if (summaryActive && !story.active) removeSummaryCard();
+      return;
+    }
+    var unit = c.getAttribute("data-p26-story");
+    if (!unit || !SUMMARY_TITLES[unit]) return;
+    if (unit === "R-403" && story.active) return;
+    ensureSummaryCard();
+    summaryActive = true;
+    renderSummaryCard(unit);
   }
   function focusR403() {
     var svg = $("#pfd svg"); var conv = $("#pfd [data-unit-id='converter']");
@@ -180,7 +256,7 @@
       if (lab.querySelector("[data-prog-pin='converter-t']")) {
         lab.childNodes.forEach(function (n) {
           if (n.nodeType === 3 && n.textContent.indexOf("Converter temperature") >= 0) {
-            n.textContent = "Converter temperature T (\u00b0C (K)) ";
+            n.textContent = "Reactor Temperature ";
           }
         });
       }
@@ -227,16 +303,11 @@
     }
     var panel = ensureStoryPanel(); if (panel) { panel.hidden = false; moveSliderIntoStory(panel); }
     var reveal = document.getElementById("p28-story1-reveal"); if (reveal) reveal.hidden = true;
-    // Inspector: Grade 12 R-403 summary card replaces the stream inspector.
-    var insp = document.getElementById("inspector");
-    var section = insp && insp.parentNode;
-    if (section && !document.getElementById("p28-r403-card")) {
-      var card = document.createElement("div");
-      card.id = "p28-r403-card"; card.className = "p28-r403-card";
-      if (section.firstChild) section.insertBefore(card, section.firstChild); else section.appendChild(card);
-    }
-    if (insp) insp.style.display = "none";
-    renderR403Card();
+    // Inspector: Grade 12 summary card replaces the stream inspector.
+    ensureSummaryCard();
+    summaryActive = true;
+    renderSummaryCard("R-403");
+    updateSliderReadout();
     fixSliderLabel();
     setTimeout(focusR403, 60);
     setTimeout(focusR403, 750);
@@ -254,6 +325,12 @@
     if (typeof now.tempC !== "number" || typeof base.tempC !== "number") return "Reactor Temperature: Base n/a, Now n/a \u00b0C (K)";
     var dlt = now.tempC - base.tempC;
     return "Reactor Temperature: Base " + fmt(base.tempC, 0) + " \u00b0C (" + fmt(base.tempC + 273.15, 0) + " K), Now " + fmt(now.tempC, 0) + " \u00b0C (" + fmt(now.tempC + 273.15, 0) + " K) (" + (dlt >= 0 ? "+" : "") + fmt(dlt, 0) + " \u00b0C)";
+  }
+  function updateSliderReadout() {
+    var slider = document.querySelector("[data-prog-pin='converter-t']"); if (!slider) return;
+    var out = document.querySelector("[data-prog-pin-out='converter-t']"); if (!out) return;
+    var v = Number(slider.value); if (!isFinite(v)) return;
+    out.textContent = Math.round(v) + " \u00b0C (" + Math.round(v + 273.15) + " K)";
   }
   function onSliderInput(ev) {
     if (!story.active) return;
@@ -277,6 +354,20 @@
       delta("Unreacted Gas Left Over", now.left, base.left, "kmol/h", 1) + ".";
     reveal.hidden = false;
     renderR403Card();
+    ensureBadgeVisible();
+  }
+  function ensureBadgeVisible() {
+    // Invariant 0: after the Le Chatelier reveal opens, the stream 20
+    // R-403 effluent badge must sit fully inside the viewport. Scroll
+    // by exactly the overflow, and only when there is overflow.
+    setTimeout(function () {
+      if (!story.active) return;
+      var badge = document.querySelector("#pfd g.stream[data-stream-id='s20'] .badge-box");
+      if (!badge || !badge.getBoundingClientRect) return;
+      var r = badge.getBoundingClientRect();
+      var over = r.bottom - (window.innerHeight - 8);
+      if (over > 0) window.scrollBy(0, over);
+    }, 120);
   }
   function refreshReveal() {
     var reveal = document.getElementById("p28-story1-reveal");
@@ -292,6 +383,7 @@
       tempDelta(now, base) + ". " +
       delta("Methanol Made", now.made, base.made, "kmol/h", 1) + ". " +
       delta("Unreacted Gas Left Over", now.left, base.left, "kmol/h", 1) + ".";
+    ensureBadgeVisible();
   }
 
   function boot() {
@@ -307,12 +399,20 @@
       if (card && isG12()) { ev.preventDefault(); ev.stopPropagation(); openStory1(); }
     }, true);
     document.addEventListener("input", onSliderInput, true);
-    document.addEventListener("eo:solved", function () { if (story.active) { lockViewBox(); renderR403Card(); refreshReveal(); } });
+    document.addEventListener("input", function (ev) {
+      if (ev.target && ev.target.getAttribute && ev.target.getAttribute("data-prog-pin") === "converter-t") setTimeout(updateSliderReadout, 0);
+    }, false);
+    document.addEventListener("eo:solved", function () {
+      if (story.active) { lockViewBox(); renderSummaryCard("R-403"); refreshReveal(); }
+      else if (summaryActive) renderSummaryCard(summaryUnit);
+      updateSliderReadout();
+    });
     document.addEventListener("click", function (ev) {
       var fit = ev.target && ev.target.closest ? ev.target.closest("[data-view='fit']") : null;
       if (fit) story.lockedViewBox = null;
     }, true);
     setInterval(renderProgress, 700);
+    setInterval(syncP26Story, 600);
     window.__p28OpenStory1 = openStory1;
     window.__p28EndStory = endStory;
   }

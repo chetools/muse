@@ -56,13 +56,13 @@
     4: null
   };
   var STAGE_SLIDERS = {
-    1: [{ key: "converter-t", label: "Converter temperature T (°C (K))", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
+    1: [{ key: "converter-t", label: "Reactor Temperature", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
           toSolver: function (v) { return v + 273.15; }, fromSolver: function (v) { return v - 273.15; } }],
-    2: [{ key: "converter-t", label: "Converter temperature T (°C (K))", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
+    2: [{ key: "converter-t", label: "Reactor Temperature", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
           toSolver: function (v) { return v + 273.15; }, fromSolver: function (v) { return v - 273.15; } },
         { key: "flash-p", label: "Flash pressure P (kPa)", min: 4000, max: 9000, step: 50, value: 7150, varId: "s20.P",
           toSolver: function (v) { return v; }, fromSolver: function (v) { return v; } }],
-    3: [{ key: "converter-t", label: "Converter temperature T (°C (K))", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
+    3: [{ key: "converter-t", label: "Reactor Temperature", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
           toSolver: function (v) { return v + 273.15; }, fromSolver: function (v) { return v - 273.15; } },
         { key: "flash-p", label: "Flash pressure P (kPa)", min: 4000, max: 9000, step: 50, value: 7150, varId: "s20.P",
           toSolver: function (v) { return v; }, fromSolver: function (v) { return v; } },
@@ -192,7 +192,7 @@
   function resetProgressive() {
     var drawer = document.getElementById("progressive-pin-drawer"); if (!drawer) return;
     var sliders = STAGE_SLIDERS[state.stage] || STAGE_SLIDERS[1]; var delay = 0;
-    sliders.forEach(function (def) { state.pinned[def.key] = true; var input = drawer.querySelector("[data-prog-pin='" + def.key + "']"); var out = drawer.querySelector("[data-prog-pin-out='" + def.key + "']"); if (input) { input.disabled = false; input.value = def.value; } if (out) out.textContent = String(def.value); setTimeout(function () { solveSlider(def, def.value); }, delay); delay += 180; });
+    sliders.forEach(function (def) { state.pinned[def.key] = true; var input = drawer.querySelector("[data-prog-pin='" + def.key + "']"); var out = drawer.querySelector("[data-prog-pin-out='" + def.key + "']"); if (input) { input.disabled = false; input.value = def.value; } if (out) out.textContent = outText(def, def.value); setTimeout(function () { solveSlider(def, def.value); }, delay); delay += 180; });
     showSolveMsg("Reset to starting values.");
   }
   function ensureChrome() {
@@ -225,6 +225,7 @@
     if (state.stage && next === state.stage + 1 && next <= 4 && state.rung === 1) { state.pendingStage = next; var gate = document.getElementById("prog-gate"); if (gate) { gate.hidden = false; gate.scrollIntoView({ block: "nearest" }); } return; }
     applyStage(next);
   }
+  function outText(def, v) { if (def.key === "converter-t") { var c = Math.round(Number(v)); return c + " \u00b0C (" + Math.round(Number(v) + 273.15) + " K)"; } return String(v); }
   function sliderDef(key) { var set = STAGE_SLIDERS[state.stage] || STAGE_SLIDERS[3]; for (var i = 0; i < set.length; i++) if (set[i].key === key) return set[i]; return null; }
   function currentSolverValue(def) {
     try { var st = window.__eo && window.__eo.getState && window.__eo.getState(); if (st && st.variables) { for (var i = 0; i < st.variables.length; i++) if (st.variables[i].id === def.varId) return def.fromSolver(st.variables[i].value); } } catch (e) {}
@@ -245,18 +246,18 @@
   function renderDrawer(stage, opts) {
     opts = opts || {}; var drawer = document.getElementById("progressive-pin-drawer"); if (!drawer) return;
     var sliders = STAGE_SLIDERS[stage] || STAGE_SLIDERS[1];
-    if (opts.keepDrawer && drawer.getAttribute("data-stage") === String(stage) && drawer.querySelector("[data-prog-pin]")) { updateReadout(); return; }
+    if (opts.keepDrawer && drawer.getAttribute("data-stage") === String(stage) && document.querySelector("[data-prog-pin]")) { updateReadout(); return; }
     drawer.setAttribute("data-stage", String(stage)); drawer.setAttribute("data-slider-count", String(sliders.length));
     drawer.innerHTML = (state.rung === 1 ? "<strong>Try a change</strong>" : "<strong>Pin drawer: " + sliders.length + (sliders.length === 1 ? " slider" : " sliders") + "</strong>") + sliders.map(function (s) {
       if (state.pinned[s.key] === undefined) state.pinned[s.key] = true; var val = currentSolverValue(s);
-      return "<div class='prog-pin-row' data-prog-pin-row='" + s.key + "'><label>" + s.label + " <input type='range' data-prog-pin='" + s.key + "' min='" + s.min + "' max='" + s.max + "' step='" + s.step + "' value='" + val + "'> <output data-prog-pin-out='" + s.key + "'>" + val + "</output></label> <button type='button' data-prog-pin-toggle='" + s.key + "' aria-pressed='" + (state.pinned[s.key] ? "true" : "false") + "'>" + (state.pinned[s.key] ? "Pinned" : "Unpinned") + "</button></div>";
+      return "<div class='prog-pin-row' data-prog-pin-row='" + s.key + "'><label>" + s.label + " <input type='range' data-prog-pin='" + s.key + "' min='" + s.min + "' max='" + s.max + "' step='" + s.step + "' value='" + val + "'> <output data-prog-pin-out='" + s.key + "'>" + outText(s, val) + "</output></label> <button type='button' data-prog-pin-toggle='" + s.key + "' aria-pressed='" + (state.pinned[s.key] ? "true" : "false") + "'>" + (state.pinned[s.key] ? "Pinned" : "Unpinned") + "</button></div>";
     }).join("") + "<p id='prog-stage-readout' role='status'></p><p id='prog-solve-msg' role='status' hidden></p>";
     updateReadout();
     $all("[data-prog-pin]", drawer).forEach(function (input, idx) {
       if (state.rung === 1 && idx === 0) input.classList.add("prog-attention");
       input.addEventListener("input", function () { input.classList.remove("prog-attention"); }, { once: true });
       input.disabled = state.pinned[input.getAttribute("data-prog-pin")] === false;
-      input.addEventListener("input", function () { var key = input.getAttribute("data-prog-pin"); var out = drawer.querySelector("[data-prog-pin-out='" + key + "']"); if (out) out.textContent = input.value; var def = sliderDef(key); if (!def) return; if (state.solveTimer) clearTimeout(state.solveTimer); var v = Number(input.value); state.solveTimer = setTimeout(function () { solveSlider(def, v); }, 120); });
+      input.addEventListener("input", function () { var key = input.getAttribute("data-prog-pin"); var out = drawer.querySelector("[data-prog-pin-out='" + key + "']"); if (out) { var d0 = sliderDef(key); out.textContent = d0 ? outText(d0, input.value) : input.value; } var def = sliderDef(key); if (!def) return; if (state.solveTimer) clearTimeout(state.solveTimer); var v = Number(input.value); state.solveTimer = setTimeout(function () { solveSlider(def, v); }, 120); });
     });
     $all("[data-prog-pin-toggle]", drawer).forEach(function (btn) {
       btn.addEventListener("click", function () { var key = btn.getAttribute("data-prog-pin-toggle"); state.pinned[key] = !state.pinned[key]; btn.textContent = state.pinned[key] ? "Pinned" : "Unpinned"; btn.setAttribute("aria-pressed", state.pinned[key] ? "true" : "false"); var input = drawer.querySelector("[data-prog-pin='" + key + "']"); if (input) input.disabled = !state.pinned[key]; if (state.pinned[key]) { var def = sliderDef(key); if (def && input) solveSlider(def, Number(input.value)); } else { showSolveMsg("That pin is off in this view, so its slider no longer solves. Select Pinned to turn it back on."); } });

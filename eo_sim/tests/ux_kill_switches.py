@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P28 kill-switch suite: UX-001..UX-010 at 1440x900 and 1366x768.
+"""P28 kill-switch suite: UX-001..UX-010 plus W12-A..W12-E (P28 Wave 1.2) at 1440x900 and 1366x768.
 
 Serves eo_sim/web locally and drives headless Chromium. Each UX item
 must PASS at both viewports, with zero console errors overall.
@@ -114,6 +114,20 @@ def run_viewport(browser, port, w, h, first):
     txt = page.text_content("#p23-progress") or ""
     record("UX-003", vp, txt.strip() == "Rungs visited: 0 of 4.", txt.strip())
 
+    # W12-A (UX-001 parity): Overview shows 4 rung pills, 4 rung cards,
+    # and 4 visible Start Rung CTAs in Grade 12.
+    r = page.evaluate("""() => {
+      const vis = el => !!el && el.offsetParent !== null;
+      const pills = [...document.querySelectorAll('.progressive-rungs [data-rung-link]')].filter(vis).map(a => a.textContent.trim());
+      const cards = [...document.querySelectorAll('.p23-rung')].filter(vis).map(c => c.id);
+      const ctas = [...document.querySelectorAll('.p28-rung-cta')].filter(vis).map(b => b.textContent.trim());
+      return { pills, cards, ctas };
+    }""")
+    w12a_ok = (len(r["pills"]) == 4 and r["pills"][3].startswith("Rung 4")
+               and len(r["cards"]) == 4 and "rung-full-plant-eo" in r["cards"]
+               and r["ctas"] == ["Start Rung 1", "Start Rung 2", "Start Rung 3", "Start Rung 4"])
+    record("W12-A", vp, w12a_ok, json.dumps(r))
+
     if first:
         shot(page, "01_overview.png")
 
@@ -126,6 +140,18 @@ def run_viewport(browser, port, w, h, first):
                overlays: vis('#pfd-overlays-controls'), rung4: vis('[data-rung-link="4"]'),
                symbols: vis('.symbols-details'), legendBtn: vis('#p28-legend-btn'),
                fullPlant: vis('#p28-full-plant-link') };
+    }""")
+    w12_chrome = page.evaluate("""() => {
+      const vis = s => { const el = document.querySelector(s); return !!el && el.offsetParent !== null; };
+      const hidden = ['#mode-studio', '#tutorial-launcher-top', '#active-inputs-btn', '#undo-btn',
+        '#tour-start-btn', '#start-here-toggle', '.pfd-toolbar [data-view="reformer"]',
+        '.pfd-toolbar [data-view="synthesis"]', '.pfd-toolbar [data-view="refining"]',
+        '.pfd-toolbar [data-view="fit"]', '.pfd-hint', '#progressive-pin-drawer'];
+      const kept = ['#reset-btn', '#route-picker', '[data-zoom="in"]', '[data-zoom="out"]',
+        '#p28-legend-btn', '#p28-full-plant-link', '[data-p17-tab="overview"]', '[data-p17-tab="simulator"]'];
+      const pfdH2 = document.querySelector('.pfd-panel h2');
+      return { stillVisible: hidden.filter(vis), missingKept: kept.filter(s => !vis(s)),
+               pfdHeader: pfdH2 ? pfdH2.textContent.trim() : '' };
     }""")
     banned_hit = BANNED.search(visible_text(page))
     ok = (not any([r["progBar"], r["counter"], r["overlays"], r["rung4"], r["symbols"]])
@@ -201,7 +227,15 @@ def run_viewport(browser, port, w, h, first):
       return { vbBefore: svgB ? (svgB.getAttribute('viewBox')||'') : '', revealHidden: !!reveal && reveal.hidden, promptVisible: !!prompt && prompt.offsetParent !== null,
                promptText: prompt ? prompt.innerText : '', label };
     }""")
-    pre_ok = r["revealHidden"] and r["promptVisible"] and "°C (K)" in r["promptText"] and "°C (K)" in r["label"]
+    pre_ok = r["revealHidden"] and r["promptVisible"] and "°C (K)" in r["promptText"] and "Reactor Temperature" in r["label"] and "Converter temperature" not in r["label"]
+    rb = page.evaluate("""() => {
+      const vis = el => !!el && el.offsetParent !== null;
+      const sliders = [...document.querySelectorAll('input[type="range"]')].filter(vis);
+      const out = document.querySelector("[data-prog-pin-out='converter-t']");
+      const drawer = document.getElementById('progressive-pin-drawer');
+      return { n: sliders.length, readout: out ? out.textContent.trim() : '',
+               drawerVisible: vis(drawer) };
+    }""")
     slider = page.query_selector("[data-prog-pin='converter-t']")
     if slider:
         slider.focus()
@@ -227,6 +261,35 @@ def run_viewport(browser, port, w, h, first):
     record("UX-007", vp, pre_ok and post_ok, json.dumps({"pre": r, "post": r2})[:500])
     record("UX-009", vp, bool(r["vbBefore"]) and r["vbBefore"] == r2["vbAfter"],
            "before=" + r["vbBefore"] + " after=" + r2["vbAfter"])
+    rc = page.evaluate("""() => {
+      const vis = el => !!el && el.offsetParent !== null;
+      const sliders = [...document.querySelectorAll('input[type="range"]')].filter(vis);
+      const out = document.querySelector("[data-prog-pin-out='converter-t']");
+      const msg = document.getElementById('message');
+      const badge = document.querySelector("#pfd g.stream[data-stream-id='s20'] .badge-box");
+      const btitle = document.querySelector("#pfd g.stream[data-stream-id='s20'] .badge-title");
+      let br = null;
+      if (badge) { const g = badge.getBoundingClientRect(); br = {left: g.left, top: g.top, right: g.right, bottom: g.bottom}; }
+      const pfdH2 = document.querySelector('.pfd-panel h2');
+      return { n: sliders.length, readout: out ? out.textContent.trim() : '',
+               msg: msg ? msg.textContent.trim() : '', badge: br,
+               badgeTitle: btitle ? btitle.textContent.trim() : '',
+               pfdHeader: pfdH2 ? pfdH2.textContent.trim() : '' };
+    }""")
+    w12b_ok = (rb["n"] == 1 and rc["n"] == 1 and not rb["drawerVisible"]
+               and "°C (" in rc["readout"] and rc["readout"] != rb["readout"]
+               and not rc["readout"].startswith("255"))
+    record("W12-B", vp, w12b_ok, json.dumps({"before": rb, "after": rc})[:400])
+    w12c_ok = "°C (" in rc["msg"] and not re.search(r"\d+\.\d+\s*K", rc["msg"])
+    record("W12-C", vp, w12c_ok, "toast=" + rc["msg"])
+    b = rc["badge"]
+    badge_ok = (b is not None and b["left"] >= -1 and b["top"] >= -1
+                and b["right"] <= w + 1 and b["bottom"] <= h + 1
+                and "R-403 effluent" in rc["badgeTitle"])
+    w12d_ok = (not w12_chrome["stillVisible"] and not w12_chrome["missingKept"]
+               and badge_ok and rc["pfdHeader"] == "Reactor R-403 focus view")
+    record("W12-D", vp, w12d_ok, json.dumps({"chrome": w12_chrome, "badge": b,
+           "badgeTitle": rc["badgeTitle"], "pfdHeader": rc["pfdHeader"]})[:500])
     vis = visible_text(page)
     banned2 = [s for s in ["Control Volume", "Enthalpy balance", "PSE Internals", "DOF = 0", "Pinned"] if s in vis]
     story2_text = ""
@@ -240,6 +303,37 @@ def run_viewport(browser, port, w, h, first):
                 and not banned2 and "Beat 1" not in story2_text and bool(story2_text))
     record("UX-010", vp, ux010_ok, json.dumps({"cardTop": story_ctx["cardTop"], "overlap": story_ctx["overlap"],
            "pickerW": story_ctx["pickerW"], "banned": banned2, "story2Beat": "Beat 1" in story2_text})[:400])
+
+    # W12-E: Story 2 (V-402) and Story 3 (T-402) sync the right summary
+    # card. The UX-010 step above already clicked Next into Story 2.
+    def card_title():
+        return page.evaluate("""() => {
+          const c = document.getElementById('p28-r403-card');
+          if (!c || c.offsetParent === null) return '';
+          const h2 = c.querySelector('h2');
+          return (h2 ? h2.textContent.trim() : '') + ' || rows=' +
+            c.querySelectorAll('.var-row').length;
+        }""")
+    page.wait_for_timeout(1200)
+    title2 = card_title()
+    story3_title = ""
+    try:
+        page.click("[data-p26-next]", timeout=3000)
+        page.wait_for_timeout(1800)
+        story3_title = card_title()
+    except Exception as e:
+        story3_title = "CLICK_FAIL " + str(e)[:100]
+    # Direct launch from Overview must sync the card too.
+    page.goto(base + "#overview", wait_until="load")
+    page.wait_for_timeout(1500)
+    page.evaluate("() => document.querySelector(\"[data-launcher-unit='V-402']\").click()")
+    page.wait_for_timeout(2000)
+    title2_direct = card_title()
+    w12e_ok = ("V-402" in title2 and "R-403 converter" not in title2 and "rows=3" in title2
+               and "T-402" in story3_title and "R-403 converter" not in story3_title and "rows=3" in story3_title
+               and "V-402" in title2_direct and "rows=3" in title2_direct)
+    record("W12-E", vp, w12e_ok, json.dumps({"story2": title2, "story3": story3_title,
+           "story2Direct": title2_direct})[:500])
 
     record("CONSOLE", vp, not errors, "; ".join(errors[:5]) if errors else "0 console errors")
     ctx.close()
@@ -257,15 +351,15 @@ def main():
         for i, (w, h) in enumerate(VIEWPORTS):
             all_errors += run_viewport(browser, port, w, h, first=(i == 0))
         browser.close()
-    ux_ids = [f"UX-00{i}" for i in range(1, 10)] + ["UX-010"]
+    ux_ids = [f"UX-00{i}" for i in range(1, 10)] + ["UX-010"] + [f"W12-{c}" for c in "ABCDE"]
     passed = []
     for ux in ux_ids:
         rows = [r for r in RESULTS if r["ux"] == ux]
         if rows and all(r["status"] == "PASS" for r in rows) and len(rows) == len(VIEWPORTS):
             passed.append(ux)
-    print(f"UX kill switches: {len(passed)}/10 PASS ({', '.join(passed)})")
+    print(f"UX kill switches: {len(passed)}/15 PASS ({', '.join(passed)})")
     print("Shots: " + ", ".join(sorted(p.name for p in SHOTS.glob("*.png"))))
-    sys.exit(0 if len(passed) == 10 and not all_errors else 1)
+    sys.exit(0 if len(passed) == 15 and not all_errors else 1)
 
 
 if __name__ == "__main__":

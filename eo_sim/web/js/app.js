@@ -2231,9 +2231,12 @@ async function onEditPinned(varId, raw, inputEl) {
   // when that solve fails do we fall back to the nearest probed
   // feasible value, and say so.
   const probe = softBounds[varId];
+  const g12TempEdit = varId === "s20.T" && document.body.classList.contains("p28-g12");
   const ok = await mutate({ cmd: "set_pinned_value", var_id: varId, value: check.value },
-    varDisplayLabel(v) + " set to " + check.value + " " + unitDisplay(v.unit) +
-    "; flowsheet re-solved.");
+    g12TempEdit
+      ? "Reactor temperature set to " + Math.round(check.value - 273.15) + " \u00b0C (" + Math.round(check.value) + " K); flowsheet re-solved."
+      : varDisplayLabel(v) + " set to " + check.value + " " + unitDisplay(v.unit) +
+        "; flowsheet re-solved.");
   if (!ok && outsideSoftBounds(probe, check.value)) {
     const snapped = snapToFeasible(probe, check.value);
     if (Number.isFinite(snapped) && snapped !== check.value && snapped !== v.value) {
@@ -2838,9 +2841,12 @@ async function setPinnedValue(id, value) {
   const v = varById(id);
   if (!v || !v.pinned) return false;
   if (Math.abs(v.value - value) < 1e-12) return true;
+  const g12Temp = id === "s20.T" && document.body.classList.contains("p28-g12");
   return mutate({ cmd: "set_pinned_value", var_id: id, value },
-    "Set " + varDisplayLabel(v) + " to " + value + " " +
-    unitDisplay(v.unit) + "; flowsheet re-solved.");
+    g12Temp
+      ? "Reactor temperature set to " + Math.round(value - 273.15) + " \u00b0C (" + Math.round(value) + " K); flowsheet re-solved."
+      : "Set " + varDisplayLabel(v) + " to " + value + " " +
+        unitDisplay(v.unit) + "; flowsheet re-solved.");
 }
 const scenarioCtx = {
   adapter: bridgeAdapter,

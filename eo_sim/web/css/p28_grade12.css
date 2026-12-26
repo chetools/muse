@@ -19,8 +19,6 @@
 body.p28-g12 #progressive-counter,
 body.p28-g12 #prog-counter,
 body.p28-g12 #progressive-ui,
-body.p28-g12 [data-rung-link="4"],
-body.p28-g12 #rung-full-plant-eo,
 body.p28-g12 #p27-sandbox-badge,
 body.p28-g12 [data-hover-hints-toggle],
 body.p28-g12 #pfd-overlays-controls,
@@ -84,3 +82,26 @@ section.inspector { display: flex; flex-direction: column; }
 /* T2/T3: story slider inside story card */
 #p28-story-slider { display: block; margin: 8px 0; }
 #p28-story-slider input[type="range"] { width: min(420px, 90vw); }
+
+/* P28-W1.2: UX-001 Rung 4 parity - pills and card stay visible in Grade 12 */
+/* (the two hide rules above were removed; Overview is the only surface
+   where these elements render, and the simulator route hides the panel.) */
+
+/* P28-W1.2 Invariant 0: unearned expert chrome hidden in Grade 12, and
+   the external Try a change pin drawer is suppressed completely so a
+   re-solve can never spawn a duplicate slider above the story card. */
+body.p28-g12 #mode-studio,
+body.p28-g12 #studio-view,
+body.p28-g12 #tutorial-launcher-top,
+body.p28-g12 #active-inputs-btn,
+body.p28-g12 #undo-btn,
+body.p28-g12 #tour-start-btn,
+body.p28-g12 #start-here-toggle,
+body.p28-g12 .pfd-toolbar [data-view="reformer"],
+body.p28-g12 .pfd-toolbar [data-view="synthesis"],
+body.p28-g12 .pfd-toolbar [data-view="refining"],
+body.p28-g12 .pfd-toolbar [data-view="fit"],
+body.p28-g12 .pfd-hint,
+body.p28-g12 .p17-tabs [data-p17-tab="how-eo-works"],
+body.p28-g12 .p17-tabs [data-p17-tab="theory"],
+body.p28-g12 #progressive-pin-drawer { display: none !important; }
