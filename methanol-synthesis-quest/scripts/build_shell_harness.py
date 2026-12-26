@@ -64,6 +64,12 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8p
 .pfd-halo-green{stroke:#16a34a}.pfd-halo-amber{stroke:#d97706}.pfd-halo-red{stroke:#dc2626}
 .pfd-stream{stroke:#374151;fill:none;stroke-width:3}
 
+.msq-catalog{flex:0 1 auto;max-height:200px;overflow:auto;padding:8px 12px;border-top:1px solid #e5e7eb;background:#fff}
+.msq-catalog h2{font-size:15px;margin:0 0 6px}
+.msq-catalog h3{font-size:13px;margin:8px 0 4px}
+.msq-catalog button{margin:2px 4px 2px 0;padding:3px 8px;border:1px solid #d1d5db;border-radius:999px;background:#fff;cursor:pointer;font-size:12px}
+.msq-catalog button[aria-selected="true"]{background:#1d4ed8;color:#fff}
+.msq-bottom-bar{flex:0 0 auto;display:flex;gap:10px;align-items:center;padding:6px 12px;border-top:1px solid #ccc;background:#f9fafb;font-size:13px}
 .msq-tier-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
 .msq-tier-bar button{padding:4px 10px;border:1px solid #d1d5db;border-radius:6px;background:#fff;cursor:pointer}
 .msq-tier-bar button[aria-selected="true"]{background:#1d4ed8;color:#fff}
@@ -464,6 +470,33 @@ function renderEOWorkbench() {
   }
   if (c) c.style.display = unlocked ? "block" : "none";
 }
+
+// --- Slice 3 Track B: full catalog (20 scenarios, 31 paths), Chapter+Path nav, bottom bar, Recall links ---
+function allPaths() { const out = []; for (const k of Object.keys(AGENT4.paths_by_tier)) { for (const id of Object.keys(AGENT4.paths_by_tier[k])) out.push({ tierKey: k, path: AGENT4.paths_by_tier[k][id] }); } return out; }
+function scenarioIndex() { const m = {}; for (const e of allPaths()) { for (const sc of (e.path.linked_scenarios || [])) { if (!m[sc]) m[sc] = []; m[sc].push(e); } } return m; }
+function bottomBarHash() { return "#" + S.mode + "/" + S.tierKey + "/" + S.pathId; }
+function renderBottomBar() { const bar = document.querySelector('[data-testid="msq-bottom-bar"]'); if (!bar) return; const h = bottomBarHash(); bar.setAttribute("data-mode", S.mode); bar.setAttribute("data-chapter", S.tierKey); bar.setAttribute("data-path", S.pathId); const a = bar.querySelector('[data-testid="bottom-bar-link"]'); if (a) { a.setAttribute("href", h); a.textContent = h; } const t = bar.querySelector('[data-testid="bottom-bar-text"]'); if (t) t.textContent = h; }
+function navigateToPath(tierKey, pathId) { S.tierKey = tierKey; S.pathId = pathId; S.beatIdx = 0; S.scope = (tierKey === "phd" || tierKey === "year_4") ? "scope_d_full_plant" : tierKey === "year_2" ? "scope_c_synthesis_purification" : "scope_a_one_pass"; showWorkbench(); setTab("msq-tab-specs", true); renderAll(); }
+function buildCatalogLight() { const host = document.querySelector('[data-testid="catalog-chapters"]'); if (!host || !host.children.length) { buildCatalog(); return; } host.querySelectorAll('[data-testid^="catalog-path-"]').forEach((b) => b.setAttribute('aria-selected', b.getAttribute('data-testid') === 'catalog-path-' + S.pathId ? 'true' : 'false')); renderBottomBar(); }
+function buildCatalog() {
+  const host = document.querySelector('[data-testid="catalog-chapters"]'); if (!host) return;
+  const tiers = Object.keys(AGENT4.paths_by_tier); const all = allPaths();
+  let h = "";
+  tiers.forEach((k, ti) => {
+    const label = all.find((e) => e.tierKey === k).path.tier_label || k;
+    h += '<div data-testid="catalog-chapter-' + k + '"><h3>Chapter: ' + label + '</h3>'
+      + all.filter((e) => e.tierKey === k).map((e) => '<button type="button" data-testid="catalog-path-' + e.path.path_id + '" data-chapter="' + k + '" aria-selected="' + (S.pathId === e.path.path_id) + '">' + e.path.path_id + ': ' + e.path.title + '</button>').join("")
+      + '</div>';
+    if (ti > 0) { const prev = all.find((e) => e.tierKey === tiers[ti - 1]); h += '<p>' + all.filter((e) => e.tierKey === k).map((e) => '<button type="button" data-testid="recall-' + e.path.path_id + '" data-recall-target="' + prev.path.path_id + '">Recall from Earlier Tier: ' + prev.path.path_id + ' - ' + prev.path.title + '</button>').join("") + '</p>'; }
+  });
+  host.innerHTML = h;
+  host.querySelectorAll("[data-testid^='catalog-path-']").forEach((b) => b.addEventListener("click", () => navigateToPath(b.getAttribute("data-chapter"), b.getAttribute("data-testid").replace("catalog-path-", ""))));
+  host.querySelectorAll("[data-testid^='recall-']").forEach((b) => b.addEventListener("click", () => { const t = b.getAttribute("data-recall-target"); const e = allPaths().find((x) => x.path.path_id === t); if (e) navigateToPath(e.tierKey, t); }));
+  const scHost = document.querySelector('[data-testid="catalog-scenarios"]'); const idx = scenarioIndex(); const scIds = Object.keys(idx).sort();
+  scHost.innerHTML = '<h3>Scenarios (' + scIds.length + ')</h3>' + scIds.map((id) => '<button type="button" data-testid="catalog-scenario-' + id + '" data-path="' + idx[id][0].path.path_id + '">' + id + '</button>').join("");
+  scHost.querySelectorAll("[data-testid^='catalog-scenario-']").forEach((b) => b.addEventListener("click", () => { const e = allPaths().find((x) => x.path.path_id === b.getAttribute("data-path")); if (e) navigateToPath(e.tierKey, e.path.path_id); }));
+  renderBottomBar();
+}
 // --- Tab 1 ---
 function renderTab1() {
   const panel = $("section.msq-docked-panel[data-testid=msq-tab-specs]"); if (!panel) return;
@@ -652,9 +685,9 @@ function setTab(id, silent) {
   $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.setAttribute("aria-selected", b.getAttribute("data-tab-btn") === id ? "true" : "false"));
   for (const tid of ["msq-tab-specs", "msq-tab-plots", "msq-tab-safety", "msq-tab-sizing"]) { const el = $("section.msq-docked-panel[data-testid=" + tid + "]"); if (el) el.style.display = tid === id ? "block" : "none"; }
 }
-function renderAll() { renderPFD(); renderTab1(); renderTab2(); renderTabs34(); renderPlotTiers(); renderSpecSwaps(); renderTurtonTrace(); renderEOWorkbench(); renderClue(); renderBeat(); renderQuestBar(); renderHints(); }
+function renderAll() { renderBottomBar(); buildCatalogLight(); renderPFD(); renderTab1(); renderTab2(); renderTabs34(); renderPlotTiers(); renderSpecSwaps(); renderTurtonTrace(); renderEOWorkbench(); renderClue(); renderBeat(); renderQuestBar(); renderHints(); }
 document.addEventListener("DOMContentLoaded", () => {
-  buildLanding();
+  buildLanding(); buildCatalog(); { const m = /^#(guided|free)\/([a-z0-9_]+)\/([A-Z0-9-]+)$/.exec(location.hash || ""); if (m) { const e = allPaths().find((x) => x.path.path_id === m[3]); if (e) { S.mode = m[1]; navigateToPath(e.tierKey, e.path.path_id); } } }
   $$("[data-testid=pfd-scope-a]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_a_one_pass"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=pfd-scope-b]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_b_recycle"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=pfd-scope-c]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_c_synthesis_purification"; interrupt("QUEST_SWITCH"); renderAll(); }));
@@ -701,6 +734,8 @@ HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 <section id="panel-msq-tab-sizing" data-testid="msq-tab-sizing" class="msq-docked-panel" role="tabpanel" style="display:none"></section>
 </main>
 </div>
+<section data-testid="catalog-panel" class="msq-catalog"><h2>Catalog: Chapters, Paths and Scenarios</h2><div data-testid="catalog-chapters"></div><div data-testid="catalog-scenarios"></div></section>
+<nav data-testid="msq-bottom-bar" class="msq-bottom-bar"><a data-testid="bottom-bar-link" href="#guided/grade_12/G12-01">#guided/grade_12/G12-01</a><span data-testid="bottom-bar-text">#guided/grade_12/G12-01</span></nav>
 <section data-zone="eo-native-workbench" data-testid="eo-native-workbench" data-reserved="true" data-unlocked="false" style="display:none"><h2>EO Native Workbench</h2><p>Reserved for the full Methanol EO Explorer. This slot unlocks in 4th-Year and PhD.</p></section>
 <footer data-zone="quest-dock" data-testid="msq-quest-bar" class="msq-quest-bar"><button data-testid="quest-play">__PLAY__</button><button data-testid="quest-pause">__PAUSE__</button><button data-testid="quest-back">__BACK__</button><button data-testid="quest-next">__NEXT__</button><button data-testid="quest-replay">__REPLAY__</button><button data-testid="quest-try-it">__TRY_IT__</button><span data-testid="quest-beat-label" id="quest-beat-label"></span><span data-testid="quest-dwell" id="quest-dwell"></span><span data-testid="quest-gen" id="quest-gen" class="quest-gen-hidden" aria-hidden="true">0</span><span class="msq-speed-group"><button class="msq-speed-btn" data-testid="quest-speed-0.75" data-speed="0.75">0.75x</button><button class="msq-speed-btn" data-testid="quest-speed-1" data-speed="1">1x</button><button class="msq-speed-btn" data-testid="quest-speed-1.25" data-speed="1.25">1.25x</button></span></footer>
 </div>
