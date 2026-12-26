@@ -51,8 +51,8 @@
 </header>
 <div id="tour-mount" class="tour-mount" aria-label="Guided tour mount"></div>
 <nav class="p17-tabs" role="tablist" aria-label="P17 outreach shell">
-  <button type="button" role="tab" data-p17-tab="overview" aria-selected="false">Overview</button>
-  <button type="button" role="tab" data-p17-tab="simulator" aria-selected="true" class="active">Simulator</button>
+  <button type="button" role="tab" data-p17-tab="overview" aria-selected="true" class="active">Overview</button>
+  <button type="button" role="tab" data-p17-tab="simulator" aria-selected="false">Simulator</button>
   <button type="button" role="tab" data-p17-tab="how-eo-works" aria-selected="false">How EO Works</button>
   <button type="button" role="tab" data-p17-tab="theory" aria-selected="false">Theory</button>
 </nav>
@@ -328,10 +328,22 @@
 
 
 
-<section id="panel-overview" class="p17-panel" hidden aria-label="Overview">
+<section id="panel-overview" class="p17-panel" aria-label="Overview">
 <h1>Once You Know the Balanced Reaction, Why Do We Need Chemical Engineering?</h1>
 <p>In chemistry class, making methanol looks like one neat line: CO + 2 H2 -&gt; CH3OH. Producing 65,000 kg/h of liquid methanol safely, continuously, and without wasting energy is where chemical engineering begins.</p>
 <p><strong><a class="p17-open-sim" href="#simulator">Open Simulator</a>:</strong> Returning University of Cincinnati students and faculty can jump straight to the interactive plant in one click.</p>
+<section id="progressive-overview" class="progressive-overview" aria-label="Progressive stages">
+<p class="progressive-counter" id="progressive-counter" role="status">Full plant: <strong>114 pins</strong> / <strong>662 equations</strong></p>
+<p>Four rungs lead from a first look to the full solver. Each rung adds one layer and keeps the earlier layers in view.</p>
+<nav class="progressive-rungs" aria-label="Progressive rungs">
+<a class="progressive-rung-link" href="?rung=1#overview" data-rung-link="1">Rung 1: First Look</a>
+<a class="progressive-rung-link" href="?rung=2#overview" data-rung-link="2">Rung 2: Balances</a>
+<a class="progressive-rung-link" href="?rung=3#overview" data-rung-link="3">Rung 3: Inside the Column</a>
+<a class="progressive-rung-link" href="?rung=4#overview" data-rung-link="4">Rung 4: Solver Internals</a>
+<a class="progressive-rung-link progressive-exit" href="#simulator">Exit to Full Plant</a>
+</nav>
+<div id="progressive-stages" data-progressive-source="progressive_stages.json" aria-live="polite"></div>
+</section>
 
 <section id="p23-ladder" class="p23-ladder" aria-label="Curiosity ladder">
 <h2 id="p23-ladder-title">From Chemistry to Chemical Engineering</h2>
@@ -461,6 +473,21 @@
 </section>
 <script src="eo_explainer.js"></script>
 <script src="p23_ladder.js"></script>
+<script>
+// Track 2 (P10): Overview is the default view. Preserve deep links:
+// ?mode=sandbox opens the simulator; ?rung=1..4 opens Overview at that rung;
+// an explicit #overview/#simulator/#how-eo-works/#theory hash always wins.
+(function () {
+  var q = new URLSearchParams(location.search);
+  var rung = q.get("rung");
+  if (rung && ["1", "2", "3", "4"].indexOf(rung) >= 0) {
+    document.documentElement.setAttribute("data-requested-rung", rung);
+  }
+  if (!location.hash) {
+    location.hash = (q.get("mode") === "sandbox") ? "simulator" : "overview";
+  }
+})();
+</script>
 <script src="p17_shell.js"></script>
 <script src="glossary_popovers.js"></script>
 <script type="module" src="js/app.js"></script>

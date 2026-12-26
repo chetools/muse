@@ -1,0 +1,94 @@
+{
+  "schema": "progressive-stages/1",
+  "title": "From Chemistry to Chemical Engineering",
+  "subtitle": "From Chemical Reactions to Plant-Scale Chemical Engineering",
+  "default_view": "overview",
+  "routes": {
+    "overview": "#overview",
+    "rung_query": "?rung=1..4",
+    "sandbox_query": "?mode=sandbox",
+    "sandbox_route": "#simulator"
+  },
+  "counter": {
+    "pins": 114,
+    "equations": 662,
+    "variables": 776,
+    "streams": 46,
+    "label": "114 pins / 662 equations",
+    "note": "Variables minus equations gives the pin count: 776 - 662 = 114."
+  },
+  "exit_to_full_plant": {
+    "label": "Exit to Full Plant",
+    "route": "#simulator"
+  },
+  "rungs": [
+    {
+      "rung": 1,
+      "persona": "grade-12",
+      "persona_label": "Grade 12",
+      "title": "First Look: Fix Some Values, Track What Stays Free",
+      "time": "3 to 5 min",
+      "voice": "Peer voice, second person, no equations on this rung.",
+      "cards": [
+        {"id": "r1-c1", "kind": "welcome", "text": "You already know the balanced reaction from chemistry class. This plant makes methanol all day, every day, as a liquid. Your job on this rung is simple: follow the gas, spot what gets fixed, and spot what is left free."},
+        {"id": "r1-c2", "kind": "pinning", "text": "Pinning means fixing one value so it cannot drift. Pin the feed rate and the reactor temperature, and the rest of the plant must adjust around those fixed choices. Nothing here needs an equation. Watch what stays put and what moves."},
+        {"id": "r1-c3", "kind": "two-sliders", "text": "After pinning, two choices are still open, like two sliders you can move. Slide one and the other must move to match. That pair of open choices is the whole puzzle on this rung: two sliders, no more, no less."},
+        {"id": "r1-c4", "kind": "purge", "text": "Some gas never reacts and would pile up in the loop. A small purge stream lets a little gas leave, so the pile-up stops. Close the purge in your mind and the loop slowly fills with gas that does nothing."},
+        {"id": "r1-c5", "kind": "bridge", "text": "University ChemE starts here. The full plant fixes 114 values, called pins, and solves 662 equations at once. You do not need those equations yet. You only need the habit you just built: fix some values, track what stays free."}
+      ],
+      "simulator_steps": [
+        {"step": 1, "label": "Once-through converter", "units": ["R-403"], "idea": "Gas passes through the methanol converter (R-403) once. Part reacts, part leaves unreacted."},
+        {"step": 2, "label": "Add the condenser and recycle", "units": ["R-403", "V-402"], "idea": "Cooling in the flash drum (V-402) drops liquid methanol out, and the leftover gas loops back for another pass."},
+        {"step": 3, "label": "Add the purge split", "units": ["SP-401"], "idea": "A small purge stream leaves at the splitter (SP-401), so inert gas cannot build up in the loop."}
+      ],
+      "gate": {"prompt": "Are you ready to move on?", "advance_label": "Move to Rung 2", "stay_label": "Stay on Rung 1"}
+    },
+    {
+      "rung": 2,
+      "persona": "cheme-yr2",
+      "persona_label": "ChemE Year 2",
+      "title": "Material and Energy Balances: The Column as a Black Box",
+      "time": "10 to 15 min",
+      "voice": "Impersonal textbook voice. Balances first, internals later.",
+      "cards": [
+        {"id": "r2-c1", "kind": "plant-balance", "text": "At steady state, accumulation is zero for the whole plant. Mass in equals mass out, counted stream by stream. The plant boundary comes first; unit balances follow from the same rule applied one boundary at a time."},
+        {"id": "r2-c2", "kind": "converter-balance", "text": "The methanol converter (R-403) converts part of the feed on each pass. Single-pass conversion stays low, so unreacted gas leaves with the product. Overall conversion rises only because the unreacted gas returns for another pass."},
+        {"id": "r2-c3", "kind": "flash-recycle-purge", "text": "Cooling sends most methanol to the liquid in the flash drum (V-402). Gas from the drum splits into recycle and a small purge. The purge removes inert gases that would otherwise accumulate in the loop."},
+        {"id": "r2-c4", "kind": "black-box", "text": "The refining column (T-402) enters this rung as a black box. Crude methanol and water enter; purified methanol and water leave. Only the streams crossing the box boundary are balanced. Trays and vapor flows inside the box stay closed for now."},
+        {"id": "r2-c5", "kind": "dof-anchor", "text": "Degrees of freedom means the count of values still free after the balances are written. Fixing one more value lowers that count by one. A fully set problem has a count of zero and one answer to find."}
+      ],
+      "gate": {"prompt": "Are you ready to move on?", "advance_label": "Move to Rung 3", "stay_label": "Stay on Rung 2"}
+    },
+    {
+      "rung": 3,
+      "persona": "cheme-yr4",
+      "persona_label": "ChemE Year 4",
+      "title": "Inside the Column: 60 Stages, One Tradeoff at a Time",
+      "time": "25 to 45 min",
+      "voice": "Impersonal textbook voice. Stage-level model, design tradeoffs.",
+      "cards": [
+        {"id": "r3-c1", "kind": "stage-model", "text": "The refining column (T-402) is modeled tray by tray with 60 stages. Each stage carries material, equilibrium, summation, and enthalpy equations together. Feed enters on stage 40, partway up the column."},
+        {"id": "r3-c2", "kind": "murphree", "text": "Murphree efficiency compares a real tray with an ideal stage. The calibrated value is 0.7931, inside the allowed range from 0.55 to 0.98. A lower value means each tray does less separation work."},
+        {"id": "r3-c3", "kind": "reflux-tradeoff", "text": "Raising the reflux ratio sharpens the split between methanol and water. The cost appears as higher reboiler duty and higher condenser duty. Separation and energy move together, so one cannot be set without pricing the other."},
+        {"id": "r3-c4", "kind": "pin-and-swap", "text": "Pin-and-swap trades one fixed input for one target value. Pinning product purity releases a former input, which the solver then computes. The count of free values stays at zero through the swap."}
+      ],
+      "gate": {"prompt": "Are you ready to move on?", "advance_label": "Move to Rung 4", "stay_label": "Stay on Rung 3"}
+    },
+    {
+      "rung": 4,
+      "persona": "cheme-prof",
+      "persona_label": "Professor",
+      "title": "Equation-Oriented Internals: Structure, Sensitivity, Continuation",
+      "time": "1 to 3+ hr",
+      "voice": "Impersonal journal-formal voice. Full solver structure and model boundaries.",
+      "cards": [
+        {"id": "r4-c1", "kind": "system-size", "text": "The full model holds 776 variables and 662 equations. The difference, 114, equals the count of pinned inputs in the base case. Setting those pins brings the free count to zero for a square system."},
+        {"id": "r4-c2", "kind": "jacobian", "text": "The Jacobian collects every partial derivative of the equations with respect to the variables. Its sparsity pattern shows which variables touch which equations. Sparse storage keeps the full plant solve within reach of a direct factorization."},
+        {"id": "r4-c3", "kind": "decomposition", "text": "Dulmage-Mendelsohn decomposition orders the system into block lower-triangular form. Hopcroft-Karp matching pairs each equation with one variable before that ordering. Small blocks solve in sequence; only the largest block needs a coupled solve."},
+        {"id": "r4-c4", "kind": "adjoint", "text": "Adjoint sensitivity returns the effect of every candidate lever on one pinned target in a single extra solve. Elasticity rescales that effect across the practical span of each lever. Ranking by elasticity separates strong levers from weak ones before any swap."},
+        {"id": "r4-c5", "kind": "continuation", "text": "Continuation follows a solution as one pin moves in small steps, reusing the last converged state as the next start. The route fails near folds, where the branch turns back. Past a fold, no nearby steady state exists for that pin value."}
+      ],
+      "gate": {"prompt": "Are you ready to move on?", "advance_label": "Exit to Full Plant", "stay_label": "Stay on Rung 4"}
+    }
+  ]
+}
