@@ -311,7 +311,7 @@
   }
 
   function mountPoint() {
-    return $("#progressive-pin-drawer") || $("#inspector")
+    return $("#inspector") || $("#progressive-pin-drawer")
       || $("#panel-overview") || document.body;
   }
 
