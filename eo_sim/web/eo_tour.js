@@ -9,11 +9,91 @@
     "cheme-yr2": { layer: "intermediate", cap: 75, wpm: 160, chunk: 2.5, orient: 1.5 },
     "cheme-yr4": { layer: "intermediate", cap: 85, wpm: 180, chunk: 2.0, orient: 1.0 },
     "cheme-prof": { layer: "deep_math", cap: 100, wpm: 200, chunk: 1.5, orient: 1.0 },
+    "skeptical-cheme-prof": { layer: "deep_math", cap: 100, wpm: 190, chunk: 1.5, orient: 1.0 },
   };
   function wordsOf(t) { return t.trim().split(/\s+/).filter(Boolean).length; }
   function dwell(route, words, chunks, orient) {
     var r = ROUTES[route];
     return words / (r.wpm / 60) + chunks * r.chunk + (orient ? r.orient : 0);
+  }
+  var HUMAN_TITLES = {
+  "g12-1": "From Natural Gas to Pure Methanol",
+  "g12-2": "Recycling Unreacted Syngas",
+  "g12-3": "Reading Pinned and Calculated Values",
+  "g12-4": "Purifying Crude Methanol by Distillation",
+  "g12-5": "Exploring at Your Own Pace",
+  "hst-1": "Demo Opening: Natural Gas to Pure Methanol",
+  "hst-2": "Recycle Loop: Beating Single-Pass Equilibrium",
+  "hst-3": "Reading Pinned and Calculated Values",
+  "hst-4": "Distillation Towers: Reaching High Purity",
+  "hst-5": "Live Pin Demo and Cause and Effect",
+  "yr2-1": "Reading Pinned and Calculated Values",
+  "yr2-2": "Single-Pass vs. Overall Conversion in the Recycle Loop",
+  "yr2-3": "Steady-State Balances and Degrees of Freedom",
+  "yr2-4": "Two-Column Purification and Live Pin Exploration",
+  "yr2-5": "Checking the Mass Balance",
+  "yr4-1": "Equation-Oriented DOF and Structural Pin-and-Swap",
+  "yr4-2": "Single-Solve Adjoint Elasticity Screening",
+  "yr4-3": "Structural Admissibility Screening",
+  "yr4-4": "Live Pin-and-Swap: Purity vs. Reboiler Duty",
+  "yr4-5": "Closing on the Product Purity Target",
+  "prof-1": "Purification Column Fidelity Split",
+  "prof-2": "Equation-Oriented Structure and Admissibility",
+  "prof-3": "Single-Solve Adjoint Elasticity Screening",
+  "prof-4": "Model Boundaries and Course Adoption",
+  "prof-5": "Model Boundaries and Course Adoption",
+  "prof_eo_structure": "Equation-Oriented Structure and Admissibility",
+  "prof_adjoint_elasticity": "Single-Solve Adjoint Elasticity Screening",
+  "prof_loop_thermochemistry": "Synthesis Loop Thermochemistry and Recycle Closure",
+  "prof_column_fidelity_split": "Purification Column Fidelity Split",
+  "prof_continuation_calibration": "Continuation, Physical Folds, and Calibration Bounds",
+  "prof_boundaries_adoption": "Model Boundaries and Course Adoption",
+  "hst_hook": "Demo Opening: Natural Gas to Pure Methanol",
+  "hst_feed_sulfur": "Feed Polishing: Protecting the Copper Catalyst",
+  "hst_reforming_smr": "Primary Reformer: Endothermic Bond Breaking",
+  "hst_reforming_atr": "Secondary Reformer: Internal Heat from Oxygen",
+  "hst_syngas_cooling": "Syngas Cooling: Heat Recovery and Water Knockout",
+  "hst_synthesis_reactor": "Methanol Converter: Kinetics vs. Equilibrium",
+  "hst_flash_separator": "Flash Drum: Phase Separation at 40 \u00b0C",
+  "hst_recycle_loop": "Recycle Loop: Beating Single-Pass Equilibrium",
+  "hst_purge_stream": "Purge Stream: Stopping Inert Gas Buildup",
+  "hst_distillation_purification": "Distillation Towers: Reaching Over 99.8% Purity",
+  "hst_try_it_scope": "Live Pin Demo and Steady-State Scope",
+  "yr2_balance_causality": "Steady-State Balances and Degrees of Freedom",
+  "yr2_feed_sulfur": "Feed Desulfurization Ahead of the Catalysts",
+  "yr2_reforming_smr": "Primary Steam Reforming: Mass vs. Molar Flow",
+  "yr2_reforming_atr": "Secondary Reforming and Internal Heat Balance",
+  "yr2_syngas_cooling": "Waste-Heat Recovery and Water Knockout",
+  "yr2_synthesis_reactor": "Methanol Converter Stoichiometry and Heat Removal",
+  "yr2_flash_separator": "Phase Equilibrium in the Flash Drum",
+  "yr2_recycle_balance": "Single-Pass vs. Overall Conversion in the Recycle Loop",
+  "yr2_purge_balance": "Purge Stream and Steady-State Inert Balance",
+  "yr2_purification_live": "Two-Column Purification and Live Pin Exploration",
+  "yr4_eo_pin_swap": "Equation-Oriented DOF and Structural Pin-and-Swap",
+  "yr4_reforming_duty": "Feed Desulfurization and Reforming Duty Tradeoff",
+  "yr4_syngas_heat_comp": "Syngas Heat Recovery and Compression Energy",
+  "yr4_converter_tradeoff": "Converter Kinetics, Equilibrium, and Heat Removal",
+  "yr4_flash_recycle_purge": "Flash VLE, Recycle Ratio, and Purge-Loss Tradeoff",
+  "yr4_t401_vs_t402_mesh": "Purification Fidelity: Topping I/O vs. Refining MESH",
+  "yr4_live_purity_tradeoff": "Live Pin-and-Swap: Purity vs. Reboiler Duty",
+  "yr4_folds_and_scope": "Continuation, Physical Folds, and Model Boundaries",
+  "g12_hook": "From Natural Gas to Pure Methanol",
+  "g12_feed_sulfur": "Scrubbing Trace Sulfur First",
+  "g12_reforming_smr": "Making Syngas in the Steam Reformer",
+  "g12_reforming_atr": "Finishing Leftover Methane with Oxygen",
+  "g12_syngas_cooling": "Two-Step Cooling Before Compression",
+  "g12_synthesis_reactor": "Forming Methanol Over a Copper Catalyst",
+  "g12_flash_separator": "Separating Liquid Methanol in the Flash Drum",
+  "g12_recycle_loop": "Recycling Unreacted Syngas",
+  "g12_purge_stream": "Bleeding Off Unreactive Gases with a Purge",
+  "g12_distillation_purification": "Purifying Crude Methanol by Distillation",
+  "g12_try_it_scope": "Exploring Live Inputs and Model Limits"
+};
+  function humanTitle(b) {
+    if (!b) return "Guided Tour";
+    if (b.title) return b.title;
+    if (HUMAN_TITLES[b.id]) return HUMAN_TITLES[b.id];
+    return String(b.id || "Guided Tour").replace(/_/g, " ").replace(/\b\w/g, function(c){return c.toUpperCase();});
   }
   function beat(route, id, anchor, tab, action, text, chunks, checkpoint) {
     var w = wordsOf(text);
@@ -83,6 +163,20 @@
     "Steady-state scope supports classroom assignment use focused on balance reasoning, specification counting, and solution interpretation. Assignment prompts require stated assumptions, unit checks, and limiting-case checks before numerical acceptance. Steady-state framing excludes transient startup, shutdown, and control response from evaluation.", 3, null));
   B.push(beat("cheme-prof", "prof-5", "#pfd", null, { type: "fit" },
     "Model boundaries: no dynamics, no equipment sizing, no economics. Boundary statement prevents extrapolation beyond validated steady-state balance and separation calculations. Rigor requires declared property method, convergence tolerance, and assumption list with submission package. Results remain instructional estimates within stated scope.", 4, null));
+  // skeptical-cheme-prof fallback track (P26-3): audit beats reuse the
+  // professor titles; a tour_content JSON, if served, replaces these.
+  B.push(beat("skeptical-cheme-prof", "prof_eo_structure", "#pfd", null, { type: "fit" },
+    "Audit the structure first: 776 variables, 662 equations, and 114 pins give zero degrees of freedom. Check that pin-and-swap keeps the count balanced and that structural screening rejects singular swaps before any solve.", 3, "rigor_and_assumptions"));
+  B.push(beat("skeptical-cheme-prof", "prof_adjoint_elasticity", "#pfd", null, { type: "inspect-stream-43" },
+    "Audit the sensitivity claim: adjoint elasticity ranks every admissible lever from one transposed solve. Check the ranking against the target, the span used, and whether the Jacobian was refreshed after the last swap.", 3, null));
+  B.push(beat("skeptical-cheme-prof", "prof_loop_thermochemistry", "#pfd", null, { type: "synthesis" },
+    "Audit the loop numbers: converter temperature, recycle ratio, and purge must close the inert balance. Check each stated value against the flowsheet before accepting the converged state.", 3, null));
+  B.push(beat("skeptical-cheme-prof", "prof_column_fidelity_split", "#pfd", null, { type: "refining" },
+    "Audit the fidelity split: T-401 is an input-output model while T-402 is a 60-stage NRTL MESH model with Murphree efficiency 0.7931. Confirm no claim treats the two columns at the same rigor.", 3, "rigor_and_assumptions"));
+  B.push(beat("skeptical-cheme-prof", "prof_continuation_calibration", "#pfd", null, { type: "fit" },
+    "Audit the limits: sweeps that reach a physical fold must roll back to the last converged state with an explicit warning. Check the calibration bounds before trusting any extreme value.", 3, "rigor_and_assumptions"));
+  B.push(beat("skeptical-cheme-prof", "prof_boundaries_adoption", "#pfd", null, { type: "fit" },
+    "Audit the boundaries: steady state only, with no dynamics, equipment sizing, or economics. Any result outside that scope is an overclaim, however clean the convergence looks.", 4, null));
   var STRESS_PROBES = [
   {
     "description": "Pin stream 43 purity at 0.9995 while lowering E_MV to 0.55 and observe solver response near the purity limit.",
@@ -241,14 +335,15 @@
     card.setAttribute("data-tour-layer", b.layer);
     textEl.textContent = b.card_text;
     var meta = card.querySelector(".tour-meta");
-    if (meta) meta.textContent = b.id + " | " + b.layer + " | " +
-      b.words + " words | dwell " + b.required_dwell_sec + " s";
+    if (meta) meta.textContent = humanTitle(b);
+    var titleEl = card.querySelector(".tour-title");
+    if (titleEl) titleEl.textContent = humanTitle(b);
     if (listEl) {
       listEl.innerHTML = "";
       beats(state.route).forEach(function (bb, i) {
         var li = document.createElement("li");
         var btn = document.createElement("button");
-        btn.type = "button"; btn.textContent = bb.id;
+        btn.type = "button"; btn.textContent = humanTitle(bb); btn.setAttribute("data-beat-id", bb.id); btn.title = humanTitle(bb);
         btn.addEventListener("click", function () { jump(bb.id); });
         if (i === state.beat_index) btn.setAttribute("aria-current", "true");
         li.appendChild(btn); listEl.appendChild(li);
@@ -299,6 +394,8 @@
     });
   }
   function show(index) {
+    var mount0 = document.getElementById("tour-mount");
+    if (mount0) mount0.hidden = false;
     var bs = beats(state.route);
     if (!bs.length) return;
     state.beat_index = Math.max(0, Math.min(bs.length - 1, index));
@@ -324,6 +421,21 @@
     if (!state.playing) render();
   }
   function pause() { state.playing = false; stopTimer(); render(); }
+  function closeTour() {
+    state.playing = false; stopTimer();
+    state.beat_index = -1; state.beat_id = null;
+    if (card) card.hidden = true;
+    var mount = document.getElementById("tour-mount");
+    if (mount) mount.hidden = true;
+    document.dispatchEvent(new CustomEvent("eo-tour-close", {}));
+  }
+  function syncTourVisibility() {
+    var route = (location.hash || "#simulator").slice(1);
+    var mount = document.getElementById("tour-mount");
+    if (!mount) return;
+    if (route !== "simulator") { mount.hidden = true; if (state.playing) pause(); }
+    else if (currentBeat()) { mount.hidden = false; }
+  }
   function resume() {
     if (!currentBeat()) { start(state.route); return; }
     state.playing = true; schedule(); render();
@@ -352,7 +464,9 @@
     card.setAttribute("data-tour-card", "");
     card.setAttribute("aria-label", "Guided tour");
     card.tabIndex = 0;
-    card.innerHTML = '<p class="tour-meta"></p><p class="tour-text"></p>' +
+    card.innerHTML = '<div class="tour-head"><h3 class="tour-title">Guided Tour</h3>' +
+      '<button type="button" class="tour-close" data-tour-act="close" aria-label="Close Tour">Close Tour \u00d7</button></div>' +
+      '<p class="tour-meta"></p><p class="tour-text"></p>' +
       '<div class="tour-controls">' +
       '<button type="button" data-tour-act="play">Play</button>' +
       '<button type="button" data-tour-act="pause">Pause</button>' +
@@ -368,13 +482,14 @@
       var act = ev.target.getAttribute && ev.target.getAttribute("data-tour-act");
       if (act === "play") resume(); else if (act === "pause") pause();
       else if (act === "fwd") step(1); else if (act === "back") step(-1);
+      else if (act === "close") closeTour();
     });
     card.querySelector("[data-tour-speed]").addEventListener("change", function (ev) {
       setSpeed(parseFloat(ev.target.value));
     });
     card.addEventListener("keydown", function (ev) {
       if (ev.code === "Space") { ev.preventDefault(); state.playing ? pause() : resume(); }
-      if (ev.key === "Escape") { pause(); document.dispatchEvent(new CustomEvent("eo-tour-escape", {})); }
+      if (ev.key === "Escape") { closeTour(); document.dispatchEvent(new CustomEvent("eo-tour-escape", {})); }
     });
   }
   document.addEventListener("DOMContentLoaded", function () {
@@ -388,7 +503,12 @@
       b.addEventListener("click", function () { start(b.getAttribute("data-tour-persona")); });
     });
     syncPills();
+    syncTourVisibility();
+    window.addEventListener("hashchange", syncTourVisibility);
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && card && !card.hidden) closeTour();
+    });
   });
-  window.__EO_TOUR__ = { start: start, pause: pause, resume: resume, step: step,
+  window.__EO_TOUR__ = { start: start, pause: pause, resume: resume, step: step, closeTour: closeTour, humanTitle: humanTitle,
     jump: jump, setSpeed: setSpeed, currentBeat: currentBeat, beats: beats, stressProbes: STRESS_PROBES, state: state, loadRoute: loadRoute, anchors: ANCHORS, loadedRoutes: loadedRoutes };
 })();

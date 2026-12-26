@@ -210,6 +210,8 @@
       if (route === "simulator") n.removeAttribute("data-p17-hidden");
       else n.setAttribute("data-p17-hidden", "1");
     });
+    var tourMount = document.getElementById("tour-mount");
+    if (tourMount) tourMount.hidden = (route !== "simulator");
     ensureShellSlots(); if (route === "overview") { trimOverview(); removeDuplicateStoryList(); }
     if (route === "how-eo-works") mountExplainer();
     if (route === "theory") buildTheory();

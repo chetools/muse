@@ -86,3 +86,9 @@ header.topbar{transition:padding-right .25s ease}
 
 /* P6: tour card marker */
 .tour-card[data-tour-card]{outline:2px solid #e07b00;outline-offset:1px}
+
+/* P26-3: tour close button, header, hidden mount */
+.tour-mount[hidden]{display:none !important}
+.tour-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tour-title{margin:0;font-size:15px}
+.tour-close{border:1px solid #c9d1dc;background:#fff;border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit}

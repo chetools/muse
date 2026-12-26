@@ -1,0 +1,48 @@
+{
+  "persona_id": "skeptical-cheme-prof",
+  "schema_version": "1.0",
+  "beats": [
+    {
+      "beat_id": "prof_eo_structure",
+      "title": "Equation-Oriented Structure and Admissibility",
+      "layer1_card": "Audit the structure first: 776 variables, 662 equations, and 114 pins give zero degrees of freedom. Check that pin-and-swap keeps the count balanced and that structural screening rejects singular swaps before any solve.",
+      "layer2_popups": [],
+      "layer3_basis": ""
+    },
+    {
+      "beat_id": "prof_adjoint_elasticity",
+      "title": "Single-Solve Adjoint Elasticity Screening",
+      "layer1_card": "Audit the sensitivity claim: adjoint elasticity ranks every admissible lever from one transposed solve. Check the ranking against the target, the span used, and whether the Jacobian was refreshed after the last swap.",
+      "layer2_popups": [],
+      "layer3_basis": ""
+    },
+    {
+      "beat_id": "prof_loop_thermochemistry",
+      "title": "Synthesis Loop Thermochemistry and Recycle Closure",
+      "layer1_card": "Audit the loop numbers: converter temperature, recycle ratio, and purge must close the inert balance. Check each stated value against the flowsheet before accepting the converged state.",
+      "layer2_popups": [],
+      "layer3_basis": ""
+    },
+    {
+      "beat_id": "prof_column_fidelity_split",
+      "title": "Purification Column Fidelity Split",
+      "layer1_card": "Audit the fidelity split: T-401 is an input-output model while T-402 is a 60-stage NRTL MESH model with Murphree efficiency 0.7931. Confirm no claim treats the two columns at the same rigor.",
+      "layer2_popups": [],
+      "layer3_basis": ""
+    },
+    {
+      "beat_id": "prof_continuation_calibration",
+      "title": "Continuation, Physical Folds, and Calibration Bounds",
+      "layer1_card": "Audit the limits: sweeps that reach a physical fold must roll back to the last converged state with an explicit warning. Check the calibration bounds before trusting any extreme value.",
+      "layer2_popups": [],
+      "layer3_basis": ""
+    },
+    {
+      "beat_id": "prof_boundaries_adoption",
+      "title": "Model Boundaries and Course Adoption",
+      "layer1_card": "Audit the boundaries: steady state only, with no dynamics, equipment sizing, or economics. Any result outside that scope is an overclaim, however clean the convergence looks.",
+      "layer2_popups": [],
+      "layer3_basis": ""
+    }
+  ]
+}
