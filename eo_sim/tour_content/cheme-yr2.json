@@ -1,0 +1,166 @@
+{
+  "persona_id": "cheme-yr2",
+  "schema_version": "1.0",
+  "beats": [
+    {
+      "beat_id": "yr2_balance_causality",
+      "title": "Steady-State Balances and Degrees of Freedom",
+      "layer1_card": "Steady-state mass and energy balances govern every unit in this continuous methanol plant. Total mass entering each vessel equals total mass leaving it, though reacting units do not conserve total moles. Blue pins fix the degrees of freedom (independent specifications closing all balances); dark values are calculated outputs. Changing one pin shifts coupled streams across the flowsheet. Pinning a calculated target requires releasing one coupled input so net degrees of freedom remain zero.",
+      "layer2_popups": [
+        {
+          "term": "Degrees of Freedom",
+          "note": "Degrees of freedom are defined as the number of independent variables that must be specified to solve a system of balance equations uniquely. In a steady-state flowsheet, fixing the required number of independent specifications closes the system at zero net degrees of freedom. Specifying too few variables leaves the plant underdetermined; specifying too many over-constrains it."
+        },
+        {
+          "term": "Fixed vs. Calculated Variables",
+          "note": "Blue pinned numbers denote fixed input specifications, such as a feed flow rate or a target product purity. Dark numbers denote calculated outputs determined by solving the coupled mass, energy, and equilibrium equations. Replacing one calculated target with a new pin requires releasing one coupled input so net degrees of freedom remain zero."
+        }
+      ],
+      "layer3_basis": "This steady-state plant-specific digital twin solves 46 process streams across 776 equation-oriented (EO) variables, 662 EO equations, and 114 base degrees-of-freedom pins (blue inputs); thus, net degrees of freedom equal zero (DOF = 776 - 662 - 114 = 0). At steady state, accumulation terms vanish; overall mass balances (sum m_dot_in = sum m_dot_out, where m_dot denotes mass flow rate in kg/h) and steady-flow energy balances (sum H_dot_in + Q_dot + W_dot_s = sum H_dot_out, where H_dot denotes enthalpy flow rate, Q_dot denotes heat duty with Q_dot > 0 for heat added, and W_dot_s denotes shaft work rate with W_dot_s > 0 for work on the fluid, all in kW or MJ/h) close simultaneously across all units. Pin-and-swap exchanges one calculated target for one structurally admissible released input ranked by adjoint elasticity; releasing an uncoupled input leaves one block over-specified and another singular. Purification uses two fidelity tiers: topping column T-401 is an input-output model (specified reflux and boilup ratios; drum and reboiler splits share one composition), whereas refining column T-402 solves a 60-stage tray-level NRTL MESH column (feed stage 40, Murphree vapor efficiency E_MV = 0.7931, exact 0.79308685, allowed range 0.55 to 0.98). This simulator applies only to steady-state operation of this fixed plant and excludes a general-purpose flowsheet authoring IDE, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics."
+    },
+    {
+      "beat_id": "yr2_feed_sulfur",
+      "title": "Feed Desulfurization Ahead of the Catalysts",
+      "layer1_card": "Raw natural gas carries trace hydrogen sulfide that binds irreversibly to downstream nickel and copper catalyst surfaces. Before entering the reforming section, feed gas passes through a guard bed that strips sulfur below 0.1 ppmv. This trace impurity accounts for a negligible share of total feed mass; the overall feed mass balance stays effectively unchanged. Upstream sulfur removal prevents permanent deactivation of the catalyst beds.",
+      "layer2_popups": [
+        {
+          "term": "Trace-Species Mass Balance",
+          "note": "A trace-species mass balance tracks components present at parts-per-million levels that govern catalyst life or product quality without measurably altering bulk stream flow. Because raw natural gas holds H2S only at parts-per-million levels, stripping sulfur below 0.1 ppmv removes a negligible fraction of total mass; bulk material balances remain unaffected."
+        },
+        {
+          "term": "Irreversible Catalyst Poisoning",
+          "note": "Catalyst poisoning occurs when an impurity chemisorbs onto active metal sites and blocks reactant molecules from reacting. Hydrogen sulfide binds strongly to both nickel reforming catalysts and copper methanol catalysts. Because the bond is irreversible under operating conditions, upstream sulfur removal is required before the feed reaches any reactor."
+        }
+      ],
+      "layer3_basis": "Feed pretreatment reduces sulfur as H2S to < 0.1 ppmv (100 ppbv) ahead of the nickel steam-reforming tubes and the downstream copper-catalyzed synthesis loop (R-403, 220 to 270 °C, 7.2 MPa). In species-balance terms, sorbent capture transfers trace H2S from the gas stream to the solid bed while bulk molar and mass flows of CH4 remain essentially constant. This steady-state representation assumes fully desulfurized feed composition and omits transient sorbent breakthrough or bed-changeout dynamics."
+    },
+    {
+      "beat_id": "yr2_reforming_smr",
+      "title": "Primary Steam Reforming: Mass vs. Molar Flow",
+      "layer1_card": "Inside catalyst-filled tubes in the primary reformer, desulfurized methane reacts with steam: CH4 + H2O <-> CO + 3 H2. Reacting one mole of methane with one mole of steam yields four moles of gas; total molar flow doubles across the reaction while total mass flow stays conserved. Steam reforming is strongly endothermic, and external furnace burners supply heat across the tube walls. Unreacted methane still exits the furnace.",
+      "layer2_popups": [
+        {
+          "term": "Molar vs. Mass Conservation",
+          "note": "Chemical reactions rearrange atoms without creating or destroying mass, so steady-state total mass flow in equals total mass flow out across every reactor. Total molar flow is not conserved when the stoichiometric sum of product moles differs from reactant moles. Steam methane reforming converts two moles of reactants into four moles of syngas."
+        },
+        {
+          "term": "Endothermic Heat Duty",
+          "note": "An endothermic reaction absorbs thermal energy because breaking reactant bonds requires more energy than forming product bonds releases. In a steady-state energy balance, sustaining reaction temperature requires a positive heat input Q_dot. In the primary reformer, radiant furnace burners transfer that thermal duty through alloy tube walls into the reacting gas."
+        }
+      ],
+      "layer3_basis": "In the primary steam methane reformer, desulfurized CH4 and H2O react over a nickel catalyst via the strongly endothermic reaction CH4 + H2O <-> CO + 3 H2 (stoichiometric mole change delta n = +2 per mole CH4 reacted), coupled with the reverse water-gas shift (RWGS) equilibrium CO2 + H2 <-> CO + H2O (delta H_298 = +41.2 kJ/mol, delta n = 0). Overall mass conservation applies (sum m_dot_in = sum m_dot_out), whereas total molar flow F (kmol/h) increases according to F_out = F_in + 2 * xi_SMR, where xi_SMR denotes the molar extent of steam reforming (kmol/h). External furnace firing supplies the positive enthalpy duty Q_dot = sum H_dot_out - sum H_dot_in. Residual CH4 and excess H2 exit to secondary reforming."
+    },
+    {
+      "beat_id": "yr2_reforming_atr",
+      "title": "Secondary Reforming and Internal Heat Balance",
+      "layer1_card": "Hot gas leaving the primary furnace still holds unreacted methane and enters the secondary reformer. Metered oxygen burns a small fraction of the gas inside the vessel via exothermic partial oxidation. That internal heat release supplies the enthalpy needed to reform residual methane with steam without external burners. Controlling the oxygen feed rate balances methane conversion because excess oxygen drives complete oxidation into carbon dioxide.",
+      "layer2_popups": [
+        {
+          "term": "Autothermal Energy Balance",
+          "note": "An autothermal energy balance pairs an exothermic reaction with an endothermic reaction inside one adiabatic vessel. Rather than transferring heat through external tube walls, partial oxidation of a small fuel fraction releases enthalpy directly into the gas stream. That internal thermal energy drives residual steam reforming without external furnace firing."
+        },
+        {
+          "term": "Syngas Stoichiometry",
+          "note": "Methanol synthesis requires hydrogen and carbon oxides in a balanced molar ratio. Primary steam reforming alone produces excess hydrogen relative to carbon monoxide. Secondary reforming with oxygen converts remaining methane and adjusts the relative amounts of carbon monoxide, carbon dioxide, and hydrogen entering the downstream synthesis loop."
+        }
+      ],
+      "layer3_basis": "Secondary autothermal reforming admits a controlled O2 stream to the primary reformer effluent inside a refractory-lined vessel. Exothermic partial oxidation supplies the enthalpy required by residual endothermic steam reforming (CH4 + H2O <-> CO + 3 H2) and RWGS (CO2 + H2 <-> CO + H2O, delta H_298 = +41.2 kJ/mol); therefore, the overall vessel operates near adiabatic (Q_dot approx 0, sum H_dot_out approx sum H_dot_in). The O2-to-CH4 feed ratio sets the adiabatic outlet temperature and shifts the syngas H2, CO, and CO2 fractions toward the stoichiometric requirements of downstream hydrogenation (CO + 2 H2 <-> CH3OH, delta H_298 = -90.7 kJ/mol; CO2 + 3 H2 <-> CH3OH + H2O, delta H_298 = -49.5 kJ/mol)."
+    },
+    {
+      "beat_id": "yr2_syngas_cooling",
+      "title": "Waste-Heat Recovery and Water Knockout",
+      "layer1_card": "Reformer effluent exits far too hot and wet for mechanical compression. First, a waste-heat boiler removes sensible enthalpy from the hot single-phase gas above its water dew point to generate plant steam. Downstream coolers then chill the syngas below the dew point and remove latent enthalpy as excess steam condenses. A knockout drum drains this condensate before compression to 7.2 MPa so liquid droplets cannot erode the impeller blades.",
+      "layer2_popups": [
+        {
+          "term": "Sensible vs. Latent Enthalpy",
+          "note": "Sensible enthalpy is the thermal energy transferred when a stream changes temperature without changing phase. Latent enthalpy is the thermal energy absorbed or released during a phase transition, such as water vapor condensing into liquid. Syngas conditioning recovers high-temperature sensible heat as steam before rejecting lower-temperature latent heat."
+        },
+        {
+          "term": "Compressor Liquid Knockout",
+          "note": "Centrifugal gas compressors are designed for single-phase vapor. If liquid water droplets enter the high-speed impeller, droplet impact erodes the blades and disrupts the mechanical shaft-work balance. Cooling syngas below its water dew point and draining condensate in a knockout drum removes liquid before compression."
+        }
+      ],
+      "layer3_basis": "Syngas conditioning divides cooling into two thermodynamic duties. In the waste-heat boiler, high-temperature sensible cooling removes |Q_dot| = m_dot * int_{T_out}^{T_in} c_p dT (with Q_dot < 0 for heat removed) from the hot single-phase gas to boiling water to raise process steam while remaining above the water dew point. Downstream trim coolers remove additional sensible heat and the latent enthalpy of condensation (|Q_dot_lat| = m_dot_cond * Delta H_vap); thus, excess H2O condenses and drains as liquid in a knockout drum before the dry syngas is compressed to 7.2 MPa (7,200 kPa). Because compressor shaft work (W_dot_s > 0) applies to single-phase vapor compression, liquid removal is required to maintain valid compression balances and prevent blade erosion."
+    },
+    {
+      "beat_id": "yr2_synthesis_reactor",
+      "title": "Methanol Converter Stoichiometry and Heat Removal",
+      "layer1_card": "Compressed syngas reacts over a copper catalyst in the methanol converter (R-403) via CO + 2 H2 <-> CH3OH, where three moles of gas contract into one mole of methanol. Carbon dioxide hydrogenation also contracts gas moles and forms water, yet total mass flow stays conserved. Internal cooling removes exothermic reaction heat to hold the bed within 220 to 270 °C. Higher temperatures depress equilibrium yield and degrade the copper catalyst.",
+      "layer2_popups": [
+        {
+          "term": "Exothermic Equilibrium Tradeoff",
+          "note": "Both methanol synthesis reactions are exothermic and reduce total gas moles. Lower temperatures favor higher equilibrium conversion, whereas higher temperatures accelerate catalyst reaction rates. Operating inside a bounded window balances kinetics against thermodynamics; exceeding 270 °C simultaneously lowers equilibrium methanol yield and thermally sinters the copper catalyst."
+        },
+        {
+          "term": "Molar Contraction Balance",
+          "note": "Hydrogenating carbon monoxide converts three moles of gas into one mole of methanol, so total molar flow decreases across the converter even though total mass flow is unchanged. Species balances track each component through reaction extent, whereas the overall mass balance sums outlet mass flows directly to the inlet total."
+        }
+      ],
+      "layer3_basis": "Inside the copper-catalyzed methanol converter (R-403, operating at 7.2 MPa / 7,200 kPa and 220 to 270 °C), three coupled reversible reactions govern species balances: CO hydrogenation (CO + 2 H2 <-> CH3OH, delta H_298 = -90.7 kJ/mol, delta n = -2), CO2 hydrogenation (CO2 + 3 H2 <-> CH3OH + H2O, delta H_298 = -49.5 kJ/mol, delta n = -2), and endothermic RWGS (CO2 + H2 <-> CO + H2O, delta H_298 = +41.2 kJ/mol, delta n = 0). Total molar flow decreases by 2 * (xi_1 + xi_2), where xi_1 and xi_2 denote the molar extents of CO and CO2 hydrogenation in kmol/h, while total mass flow is conserved (sum m_dot_in = sum m_dot_out). Negative heat duty (Q_dot < 0) removes exothermic enthalpy to hold the bed within 220 to 270 °C; above 270 °C, exothermic equilibrium shifts against CH3OH and copper sintering accelerates."
+    },
+    {
+      "beat_id": "yr2_flash_separator",
+      "title": "Phase Equilibrium in the Flash Drum",
+      "layer1_card": "Reactor effluent leaves the converter hot and passes through coolers that chill the mixture to 40 °C. Inside the flash drum (V-402), condensed liquid methanol and more than 99% of the water settle to the bottom outlet. Non-condensable hydrogen, carbon monoxide, and carbon dioxide remain primarily in the vapor phase and exit overhead. Steady-state component balances split each species between vapor and liquid phases.",
+      "layer2_popups": [
+        {
+          "term": "Vapor-Liquid Flash Split",
+          "note": "A flash drum is a phase separator where a cooled two-phase mixture splits into equilibrium vapor and liquid streams. At 40 °C under synthesis loop pressure, less volatile methanol and water condense into the liquid phase, while volatile hydrogen and carbon monoxide remain vapor. Each species obeys a component material balance across the vessel."
+        },
+        {
+          "term": "Component Split Balance",
+          "note": "For every species i entering a steady-state flash drum, inlet molar flow equals the sum of overhead vapor and bottoms liquid molar flows (F * z_i = V * y_i + L * x_i). Because no chemical reaction occurs inside the drum, both total mass and total moles are conserved across the separator."
+        }
+      ],
+      "layer3_basis": "Coolers downstream of R-403 chill the reactor effluent to 40 °C before it enters flash drum V-402 at synthesis loop pressure (7.2 MPa nominal minus loop pressure drop). At 40 °C, vapor-liquid equilibrium condenses crude CH3OH and >99% of the H2O into the liquid bottoms stream while unconverted H2, CO, CO2, and inerts remain primarily in the vapor phase and leave overhead, with minor dissolved light gases carried into the liquid bottoms. With zero reaction inside V-402, overall mass, total molar flow (F = V + L, where F, V, and L denote feed, vapor, and liquid molar flows in kmol/h), and component balances (F * z_i = V * y_i + L * x_i, where z_i, y_i, and x_i are feed, vapor, and liquid mole fractions of species i coupled by equilibrium K-values y_i = K_i * x_i) close simultaneously. This steady-state flash model omits dynamic liquid-level holdup."
+    },
+    {
+      "beat_id": "yr2_recycle_balance",
+      "title": "Single-Pass vs. Overall Conversion in the Recycle Loop",
+      "layer1_card": "Equilibrium inside the converter limits single-pass conversion, so most reactant gas leaves unreacted. After the flash drum removes liquid methanol, the recycle loop compresses the remaining vapor back to mix with fresh syngas at a mass recycle ratio near 2.9. Combining fresh feed with recycled gas raises overall plant conversion well above single-pass conversion. A mixing-point balance couples the fresh feed and return streams.",
+      "layer2_popups": [
+        {
+          "term": "Single-Pass vs. Overall Conversion",
+          "note": "Single-pass conversion is defined as the fraction of reactant fed directly to the reactor that reacts in one pass. Overall conversion is defined as the fraction of fresh plant feed converted to product across the entire system boundary. Recycling unreacted vapor raises overall conversion even when equilibrium constrains single-pass conversion."
+        },
+        {
+          "term": "Mass Recycle Ratio",
+          "note": "The mass recycle ratio is defined as the ratio of recycled stream mass flow to fresh makeup feed mass flow entering the synthesis loop. A mass recycle ratio near 2.9 means nearly three kilograms of recycled gas mix with every kilogram of fresh syngas before entering the converter."
+        }
+      ],
+      "layer3_basis": "Because exothermic equilibrium in R-403 (220 to 270 °C, 7.2 MPa) limits single-pass conversion, the synthesis loop recycles unconverted vapor from V-402 (40 °C) at a mass recycle ratio of ~2.9 (260,000 / 90,000 kg/h). At the loop mixing junction, steady-state species balances satisfy m_dot_reactor_in,i = m_dot_fresh,i + m_dot_recycle,i. For a limiting reactant species i with molar flow F_i (kmol/h), overall conversion X_overall = (F_i,fresh_in - F_i,exit) / F_i,fresh_in exceeds single-pass conversion X_SP = (F_i,reactor_in - F_i,reactor_out) / F_i,reactor_in because recycling unconverted gas exposes fresh feed to multiple reaction passes after liquid product removal in V-402. Changing any loop specification propagates around the closed recycle path until mixing, reactor, and flash balances converge simultaneously."
+    },
+    {
+      "beat_id": "yr2_purge_balance",
+      "title": "Purge Stream and Steady-State Inert Balance",
+      "layer1_card": "Unreacted methane and inert gases enter with fresh syngas, pass untouched through the converter, and stay vapor in the flash drum. Without an exit, inerts would accumulate inside the closed recycle loop and depress reactant partial pressures. A continuous purge stream routed to fuel gas closes the steady-state inert balance: inert mass leaving equals inert mass entering. Larger purge fractions lower inert buildup at the cost of losing unreacted syngas.",
+      "layer2_popups": [
+        {
+          "term": "Steady-State Inert Balance",
+          "note": "An inert species neither reacts in the converter nor condenses in the flash drum. For the synthesis loop to reach steady state, total inert mass flow exiting in the purge stream must equal total inert mass flow entering with fresh makeup syngas. Zero purge makes steady-state closure impossible whenever any inert enters."
+        },
+        {
+          "term": "Purge-Loss Tradeoff",
+          "note": "A purge stream draws a mixed gas sample directly from the recycle header and routes it to fuel gas rather than venting to air. Increasing the purge fraction removes inerts faster and keeps reactant partial pressures higher in the converter, but it also discards more unreacted hydrogen and carbon monoxide."
+        }
+      ],
+      "layer3_basis": "For any non-reacting, non-condensable species k (such as residual CH4 or N2) entering the synthesis loop at mass flow m_dot_fresh,k, steady-state conservation over the overall loop boundary requires m_dot_purge,k = m_dot_fresh,k. If w_loop,k denotes the mass fraction of inert k in the recycle header and m_dot_purge denotes total purge mass flow, then w_loop,k = m_dot_fresh,k / m_dot_purge. As m_dot_purge approaches m_dot_fresh,k, w_loop,k approaches 1 and reactant partial pressures in R-403 collapse; for m_dot_purge <= m_dot_fresh,k (including zero purge), no steady-state inert balance exists. Increasing the purge split lowers w_loop,k at the direct expense of purging unconverted H2 and CO to fuel gas."
+    },
+    {
+      "beat_id": "yr2_purification_live",
+      "title": "Two-Column Purification and Live Pin Exploration",
+      "layer1_card": "Crude liquid from the flash drum enters the topping column, which strips dissolved light gases overhead. Next, the refining column separates methanol from water using a bottom reboiler and overhead reflux. Pinning product stream 43 from 0.9985 to 0.9995 mole fraction CH3OH requires releasing one coupled input. Calculated reflux and reboiler duty then rise to meet the tighter purity target.",
+      "layer2_popups": [
+        {
+          "term": "Columns, Reboiler, and Reflux",
+          "note": "The topping column strips dissolved light gases from crude methanol, and the refining column separates methanol from water. A bottom reboiler boils liquid into rising vapor, while the overhead condenser returns condensed liquid as reflux. Raising product purity requires higher reflux and reboiler duty, linking component material balances directly to the energy balance."
+        },
+        {
+          "term": "Swapping a Pinned Specification",
+          "note": "Pinning a new target, such as raising stream 43 methanol mole fraction from 0.9985 to 0.9995, adds one equation to the system. Keeping net degrees of freedom at zero requires releasing one coupled input specification. Releasing an uncoupled variable fails because one section becomes over-specified while the released section becomes under-specified and unsolvable."
+        }
+      ],
+      "layer3_basis": "Crude liquid from V-402 undergoes two-column separation in T-401 (dissolved light-gas stripping) and T-402 (CH3OH-H2O separation) to meet IMPCA Grade AA purity (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O). Stream 43 has a base CH3OH mole fraction of 0.9985. Pinning stream 43 to 0.9995 via pin-and-swap releases one coupled input so net DOF remains zero. The tighter product specification raises T-402 reflux and reboiler duty while overall mass and energy balances remain closed."
+    }
+  ]
+}
