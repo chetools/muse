@@ -50,6 +50,7 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8p
 .msq-landing-cards{display:flex;flex-wrap:wrap;gap:12px}
 .msq-landing-card{flex:1 1 200px;border:1px solid #ccc;border-radius:8px;padding:12px}
 .msq-clue{position:relative;display:inline-block}
+#clue-host{position:sticky;bottom:0;z-index:5;background:#fff;padding:4px 0}
 .msq-clue-popover{position:static;display:block;width:260px;max-width:100%;background:#fff;border:1px solid #999;border-radius:6px;padding:8px;margin-top:6px}
 .pfd-unit{cursor:pointer}
 .pfd-halo{fill:none;stroke-width:6}
