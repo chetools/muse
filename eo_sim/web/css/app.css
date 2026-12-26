@@ -663,7 +663,10 @@ body .popover{max-width:min(92vw,420px,calc(100vw - 16px))}
 #active-inputs-popover{z-index:200;max-height:calc(100dvh - 64px);
   overflow-y:auto;overscroll-behavior:contain}
 body .glossary-portal,body .gp-portal,body #glossary-popover-portal{
-  z-index:360;max-height:calc(100dvh - 16px);overflow-y:auto;
+  z-index:360}
+body .glossary-portal,body .gp-portal.gp-stage2,
+body #glossary-popover-portal.gp-stage2{
+  max-height:calc(100dvh - 16px);overflow-y:auto;
   overscroll-behavior:contain}
 #route-picker{max-width:100%;min-width:0;text-overflow:ellipsis}
 .route-picker-label{min-width:0;overflow:hidden}
