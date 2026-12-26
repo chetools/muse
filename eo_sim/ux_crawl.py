@@ -2465,7 +2465,13 @@ class Crawler:
         the pin-drawer slider count (1, 2, 3, 3) and the
         pins/equations counter (monotone, ending at the full
         plant's 114 pins / 662 equations) with the active Step
-        button highlighted; a pin-drawer slider move mutates a
+        button highlighted. P24.3 relocation: in Rung 1 the
+        counter chrome is stripped by spec (hidden, showing
+        only 2-3 story numbers), so the counter scale-up is
+        read from the retained data-pins / data-equations
+        attributes, and each Rung 1 step additionally asserts
+        the counter stays hidden and the story numbers stay
+        visible; the scale-up assertion itself is unchanged; a pin-drawer slider move mutates a
         solved output (PFD badges, Inspector, status message or
         the converged/DOF signals); #column-card is hidden in
         Rungs/Steps 1-2; ?mode=sandbox opens #simulator with the
@@ -2547,14 +2553,24 @@ class Crawler:
                     problems.append(
                         "step %d: active Step button is %r"
                         % (step, st["activeStep"]))
-                if st["counterPins"] is None or \
-                        st["counterEqs"] is None:
+                attr_pins = st.get("counterAttrPins")
+                attr_eqs = st.get("counterAttrEqs")
+                if attr_pins is None or attr_eqs is None:
                     problems.append(
                         "step %d: counter %r has no pins/equations"
                         % (step, st["counterText"]))
                 else:
-                    counters.append(
-                        (st["counterPins"], st["counterEqs"]))
+                    counters.append((attr_pins, attr_eqs))
+                checked += 1
+                if st.get("counterVisible"):
+                    problems.append(
+                        "step %d: Rung 1 #prog-counter visible; "
+                        "P24.3 strips it to story numbers" % step)
+                if not st.get("storyVisible") or \
+                        not st.get("storyText"):
+                    problems.append(
+                        "step %d: Rung 1 story numbers not "
+                        "visible (%r)" % (step, st.get("storyText")))
                 if step in (1, 2):
                     checked += 1
                     if st["columnCardVisible"]:

@@ -58,8 +58,8 @@ body[data-rung="1"] #dof-pill,body[data-rung="1"] #vitals-pill,body[data-rung="1
 .p17-hover-hints-slot{margin-left:auto}
 .p17-hover-hints-slot button,.p17-jump-links button{border:1px solid var(--line,#c9d1dc);background:transparent;color:inherit;padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit}
 .p17-jump-links button{font-weight:600}
-@keyframes p17-prog-pulse{0%,100%{box-shadow:0 0 0 0 rgba(29,78,216,.45)}50%{box-shadow:0 0 0 8px rgba(29,78,216,0)}}
-.prog-pulse{animation:p17-prog-pulse 1.6s ease-in-out 3}
+@keyframes p17-prog-attention{0%,100%{box-shadow:0 0 0 0 rgba(29,78,216,.45)}50%{box-shadow:0 0 0 8px rgba(29,78,216,0)}}
+.prog-attention{animation:p17-prog-attention 1.6s ease-in-out 3}
 #prog-story-numbers{font-weight:600}
 #prog-reset{background:#1d4ed8;color:#fff;border:1px solid #1d4ed8;border-radius:6px;padding:6px 14px;font-weight:600;cursor:pointer}
 .prog-full-plant-quiet{background:none !important;border:none !important;color:#475569 !important;text-decoration:underline;font-weight:400;cursor:pointer}
