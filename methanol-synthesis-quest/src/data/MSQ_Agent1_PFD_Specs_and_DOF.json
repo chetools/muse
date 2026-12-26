@@ -1,226 +1,2356 @@
 {
-  "metadata": {
-    "product": "Methanol Synthesis Quest",
-    "deliverable": "MSQ_Agent1_PFD_Specs_and_DOF",
-    "plant_basis": "5,000 tpd IMPCA Grade AA natural-gas-to-methanol plant (208.3 t/hr, 1.75M tpy @ 350 stream days/yr)",
-    "sources": {
-      "live_app": "https://methanol-synthesis-plant-chetools.pages.dev/",
-      "playbook": "https://docs.google.com/document/d/1W7gd1kLAugAcxQMRLilyAqKlbNxQIhBmbuFvekWlr7E/edit?usp=drivesdk&ouid=103506104633243287986",
-      "ssot_state": "https://docs.google.com/document/d/1FD3SYy1QdJTpjdApB_omnmjytTNbB29MHsbiKR1uZ9s/edit?usp=drivesdk&ouid=103506104633243287986",
-      "approved_copy": "https://docs.google.com/document/d/17G-mFn5znS-Nzpw9EFIasXQzjeQD3AJ9NEW3tspP0fE/edit?usp=drivesdk&ouid=103506104633243287986"
-    },
-    "model_totals": {
-      "primary_units": 18,
-      "auxiliary_glyphs": 13,
-      "total_unit_glyphs": 31,
-      "streams": 46,
-      "n_var": 776,
-      "n_eq": 662,
-      "base_fixed_dof": 114
-    },
-    "workbench_tabs": {
-      "tab_1": "Process & Specs",
-      "tab_2": "Sensitivity Plots",
-      "tab_3": "Safety & Limits",
-      "tab_4": "Sizing & Economics"
-    },
-    "universal_sensitivity_rule": "Across Grade 12, 2nd-Year, 4th-Year, and PhD, sweeping one or more Fixed (Specified) variables across a range generates the Sensitivity Analysis plots of all Calculated (Free) variables while holding DOF = 0.",
-    "commercial_anchors_2025_2026_usd": {
-      "methanol_netback_usd_per_t": 361,
-      "methanol_netback_range_usd_per_t": [250, 450],
-      "gross_revenue_usd_per_hr": 75208,
-      "ng_henry_hub_usd_per_mmbtu": 3.53,
-      "ng_range_usd_per_mmbtu": [2.20, 12.00],
-      "simple_margin_over_ng_usd_per_hr": 53500,
-      "net_margin_after_non_gas_opex_usd_per_hr": 43771,
-      "non_gas_opex_usd_per_t": 45,
-      "heat_integration_delta_capex_musd": 120,
-      "heat_integration_payback_flip_ng_usd_per_mmbtu": 7.06,
-      "carbon_us_45q_usd_per_tco2": 85,
-      "carbon_eu_ets_usd_per_tco2_ref": 90,
-      "unplanned_turnaround_loss_musd_per_day": [0.53, 0.88]
-    }
+ "metadata": {
+  "product": "Methanol Synthesis Quest",
+  "deliverable": "MSQ_Agent1_PFD_Specs_and_DOF",
+  "plant_basis": "5,000 tpd IMPCA Grade AA natural-gas-to-methanol plant (208.3 t/hr, 1.75M tpy @ 350 stream days/yr)",
+  "sources": {
+   "live_app": "https://methanol-synthesis-plant-chetools.pages.dev/",
+   "playbook": "https://docs.google.com/document/d/1W7gd1kLAugAcxQMRLilyAqKlbNxQIhBmbuFvekWlr7E/edit?usp=drivesdk&ouid=103506104633243287986",
+   "ssot_state": "https://docs.google.com/document/d/1FD3SYy1QdJTpjdApB_omnmjytTNbB29MHsbiKR1uZ9s/edit?usp=drivesdk&ouid=103506104633243287986",
+   "approved_copy": "https://docs.google.com/document/d/17G-mFn5znS-Nzpw9EFIasXQzjeQD3AJ9NEW3tspP0fE/edit?usp=drivesdk&ouid=103506104633243287986"
   },
-  "flowsheet_scopes": [
-    {
-      "id": "scope_a_one_pass",
-      "name": "Grade 12 (One-Pass)",
-      "tier": "Grade 12",
-      "primary_units_active": ["R-403", "E-403B", "V-402"],
-      "aux_glyphs_active": ["E-407"],
-      "active_streams": ["S-18", "S-19", "S-20", "S-21", "S-22", "S-23", "S-24"],
-      "boundary_feed_stream": "S-18",
-      "hidden_primary_units": ["C-401", "E-401", "R-401", "R-402", "E-402", "V-401", "MX-401", "C-403", "MX-402", "SP-401", "C-404", "VLV-401", "T-401", "T-402", "E-404"],
-      "hidden_aux_glyphs": ["C-402", "E-405", "E-403A", "E-408", "V-403", "P-401", "E-409", "E-410", "V-404", "P-402", "E-411", "P-403"],
-      "scenarios_mapped": ["S1-01"],
-      "sensitivity_statement": "Sweeping Fixed T_R403 (220-280 C) generates the 1-variable Sensitivity Analysis curve and 9-output ripple bar of all Calculated variables."
-    },
-    {
-      "id": "scope_b_recycle",
-      "name": "Grade 12 (+ Recycle)",
-      "tier": "Grade 12",
-      "primary_units_active": ["MX-402", "R-403", "E-403B", "V-402", "SP-401", "C-404"],
-      "aux_glyphs_active": ["E-403A", "E-407"],
-      "active_streams": ["S-17", "S-18", "S-19", "S-20", "S-21", "S-22", "S-23", "S-24", "S-26", "S-27", "S-28"],
-      "boundary_feed_stream": "S-17",
-      "hidden_primary_units": ["C-401", "E-401", "R-401", "R-402", "E-402", "V-401", "MX-401", "C-403", "VLV-401", "T-401", "T-402", "E-404"],
-      "hidden_aux_glyphs": ["C-402", "E-405", "E-408", "V-403", "P-401", "E-409", "E-410", "V-404", "P-402", "E-411", "P-403"],
-      "scenarios_mapped": ["S1-02", "S2-01", "S2-03"],
-      "sensitivity_statement": "Sweeping one or two Fixed loop variables (phi, T_R403, T_CW, T_flash) generates Sensitivity Curves and Contour Plots of all Calculated loop variables."
-    },
-    {
-      "id": "scope_c_synthesis_purification",
-      "name": "2nd-Year (Synthesis + Purification T-401/T-402)",
-      "tier": "2nd-Year",
-      "primary_units_active": ["MX-402", "R-403", "E-403B", "V-402", "SP-401", "C-404", "VLV-401", "T-401", "T-402", "E-404"],
-      "aux_glyphs_active": ["E-403A", "E-407", "E-408", "V-403", "P-401", "E-409", "E-410", "V-404", "P-402", "E-411", "P-403"],
-      "active_streams": ["S-17", "S-18", "S-19", "S-20", "S-21", "S-22", "S-23", "S-24", "S-25", "S-26", "S-27", "S-28", "S-29", "S-30", "S-31", "S-32", "S-33", "S-34", "S-35", "S-36", "S-37", "S-38", "S-39", "S-40", "S-41", "S-42", "S-43", "S-44", "S-45", "S-46"],
-      "boundary_feed_stream": "S-17",
-      "hidden_primary_units": ["C-401", "E-401", "R-401", "R-402", "E-402", "V-401", "MX-401", "C-403"],
-      "hidden_aux_glyphs": ["C-402", "E-405"],
-      "scenarios_mapped": ["S1-03", "S2-02", "S2-04", "S2-05", "S3-02", "S3-05"],
-      "sensitivity_statement": "Sweeping 1 to 3 Fixed variables across synthesis and refining (x_MeOH_D, R_T402, Q_R, P_loop, R_rec, F_MeOH, T_CW) generates Sensitivity Curves, Contour Plots, and Operating Windows of all Calculated variables."
-    },
-    {
-      "id": "scope_d_full_plant",
-      "name": "4th-Year & PhD (Full Canonical Plant)",
-      "tier": "4th-Year & PhD",
-      "primary_units_active": ["C-401", "E-401", "R-401", "R-402", "E-402", "V-401", "MX-401", "C-403", "MX-402", "R-403", "E-403B", "V-402", "SP-401", "C-404", "VLV-401", "T-401", "T-402", "E-404"],
-      "aux_glyphs_active": ["C-402", "E-405", "E-403A", "E-407", "E-408", "V-403", "P-401", "E-409", "E-410", "V-404", "P-402", "E-411", "P-403"],
-      "active_streams": ["S-01", "S-02", "S-03", "S-04", "S-05", "S-06", "S-07", "S-08", "S-09", "S-10", "S-11", "S-12", "S-13", "S-14", "S-15", "S-16", "S-17", "S-18", "S-19", "S-20", "S-21", "S-22", "S-23", "S-24", "S-25", "S-26", "S-27", "S-28", "S-29", "S-30", "S-31", "S-32", "S-33", "S-34", "S-35", "S-36", "S-37", "S-38", "S-39", "S-40", "S-41", "S-42", "S-43", "S-44", "S-45", "S-46"],
-      "boundary_feed_stream": "S-01",
-      "hidden_primary_units": [],
-      "hidden_aux_glyphs": [],
-      "scenarios_mapped": ["S3-01", "S3-03", "S3-04", "S4-01", "S4-02", "S4-03", "S5-01", "S5-02", "S5-03", "S5-04"],
-      "sensitivity_statement": "Sweeping 1 to 5 Fixed variables (continuous operating knobs plus outer discrete CAPEX/carbon/catalyst tiers) generates full Sensitivity Analyses, Dynamic Operating Windows, and nested 3x3x2x2 Case Studies of all Calculated variables."
-    }
-  ],
-  "equation_blocks": [
-    {"id": "BLK-01", "name": "Front-End Gas Prep & Preheating", "units": ["C-401", "E-401"], "streams": ["S-01", "S-02", "S-03"], "n_var": 42, "n_eq": 24, "dof": 18},
-    {"id": "BLK-02", "name": "Reforming Train (SMR + ATR + O2 Comp)", "units": ["R-401", "R-402", "C-402"], "streams": ["S-04", "S-05", "S-06", "S-07", "S-08", "S-09"], "n_var": 74, "n_eq": 56, "dof": 18},
-    {"id": "BLK-03", "name": "Syngas Cooling, Condensate KO & CO2 Make-Up", "units": ["E-402", "V-401", "MX-401"], "streams": ["S-09", "S-10", "S-11", "S-12", "S-13", "S-14", "S-15"], "n_var": 62, "n_eq": 48, "dof": 14},
-    {"id": "BLK-04", "name": "Make-Up Compression & Loop Mixing", "units": ["C-403", "E-405", "MX-402"], "streams": ["S-15", "S-16", "S-17", "S-18"], "n_var": 48, "n_eq": 38, "dof": 10},
-    {"id": "BLK-05", "name": "Synthesis Converter & Heat Recovery", "units": ["E-403A", "R-403", "E-403B", "E-407"], "streams": ["S-18", "S-19", "S-20", "S-21", "S-22"], "n_var": 68, "n_eq": 54, "dof": 14},
-    {"id": "BLK-06", "name": "HP Flash, Purge Split, Recycle & Let-Down", "units": ["V-402", "SP-401", "C-404", "VLV-401"], "streams": ["S-22", "S-23", "S-24", "S-25", "S-26", "S-27", "S-28"], "n_var": 70, "n_eq": 56, "dof": 14},
-    {"id": "BLK-07", "name": "Topping Column & Auxiliaries", "units": ["T-401", "E-408", "V-403", "P-401", "E-409"], "streams": ["S-25", "S-29", "S-30", "S-31", "S-32", "S-33", "S-34", "S-35", "S-45"], "n_var": 66, "n_eq": 54, "dof": 12},
-    {"id": "BLK-08", "name": "Refining Column 60-Stage NRTL MESH & Auxiliaries", "units": ["T-402", "E-410", "V-404", "P-402", "E-411", "P-403"], "streams": ["S-35", "S-36", "S-37", "S-38", "S-39", "S-40", "S-41", "S-42", "S-44", "S-46"], "n_var": 316, "n_eq": 308, "dof": 8},
-    {"id": "BLK-09", "name": "Product Cooling & Plant-Wide Economics/KPIs", "units": ["E-404"], "streams": ["S-39", "S-43"], "n_var": 30, "n_eq": 24, "dof": 6}
-  ],
-  "units": {
-    "C-401": {"role": "primary", "label": "NG compressor", "block": "BLK-01", "streams": ["S-01", "S-02"], "fixed_specs": [{"id": "C401.P_out", "symbol": "P_NG,disch", "units": "bar", "nominal": 35.0, "range": [30.0, 42.0]}, {"id": "C401.eta_poly", "symbol": "eta_p", "units": "-", "nominal": 0.80, "range": [0.72, 0.86]}], "calculated_vars": [{"id": "C401.W_shaft", "symbol": "W_C401", "units": "MW", "nominal": 4.2}]},
-    "E-401": {"role": "primary", "label": "Feed preheater", "block": "BLK-01", "streams": ["S-02", "S-03"], "fixed_specs": [{"id": "E401.T_out", "symbol": "T_NG,pre", "units": "C", "nominal": 370.0, "range": [340.0, 420.0]}], "calculated_vars": [{"id": "E401.Q", "symbol": "Q_E401", "units": "MW", "nominal": 28.5}]},
-    "R-401": {"role": "primary", "label": "Primary reformer (SMR)", "block": "BLK-02", "streams": ["S-03", "S-04", "S-05", "S-06"], "fixed_specs": [{"id": "R401.SC_ratio", "symbol": "S/C", "units": "mol/mol", "nominal": 2.80, "range": [2.20, 3.60]}, {"id": "R401.T_out", "symbol": "T_SMR,out", "units": "C", "nominal": 850.0, "range": [800.0, 900.0]}], "calculated_vars": [{"id": "R401.Q_duty", "symbol": "Q_SMR", "units": "MW", "nominal": 220.0}, {"id": "S06.z_CH4", "symbol": "y_CH4,slip", "units": "mol%", "nominal": 8.5}]},
-    "R-402": {"role": "primary", "label": "Autothermal reformer (ATR)", "block": "BLK-02", "streams": ["S-06", "S-07", "S-08", "S-09"], "aux_glyphs": ["C-402"], "fixed_specs": [{"id": "R402.O2_CH4_ratio", "symbol": "O2/CH4", "units": "mol/mol", "nominal": 0.56, "range": [0.45, 0.68]}, {"id": "R402.T_out", "symbol": "T_ATR,out", "units": "C", "nominal": 1000.0, "range": [950.0, 1080.0]}], "calculated_vars": [{"id": "S09.SN", "symbol": "SN", "units": "mol/mol", "nominal": 2.05}, {"id": "S07.F_O2", "symbol": "F_O2", "units": "kmol/hr", "nominal": 3450.0}]},
-    "C-402": {"role": "auxiliary", "owner": "R-402", "label": "O2 compressor", "block": "BLK-02", "streams": ["S-07", "S-08"], "fixed_specs": [{"id": "C402.P_out", "symbol": "P_O2,disch", "units": "bar", "nominal": 34.0, "range": [30.0, 40.0]}], "calculated_vars": [{"id": "C402.W_shaft", "symbol": "W_C402", "units": "MW", "nominal": 9.8}]},
-    "E-402": {"role": "primary", "label": "WHB / syngas cooler", "block": "BLK-03", "streams": ["S-09", "S-10", "S-11"], "fixed_specs": [{"id": "E402.T_out", "symbol": "T_WHB,out", "units": "C", "nominal": 40.0, "range": [32.0, 50.0]}], "calculated_vars": [{"id": "E402.m_HP_steam", "symbol": "m_steam,WHB", "units": "t/hr", "nominal": 195.0}]},
-    "V-401": {"role": "primary", "label": "Syngas separator", "block": "BLK-03", "streams": ["S-11", "S-12", "S-13"], "fixed_specs": [{"id": "V401.T", "symbol": "T_V401", "units": "C", "nominal": 40.0, "range": [30.0, 50.0]}, {"id": "V401.P", "symbol": "P_V401", "units": "bar", "nominal": 30.0, "range": [26.0, 35.0]}], "calculated_vars": [{"id": "S13.F_H2O", "symbol": "F_cond", "units": "t/hr", "nominal": 115.0}]},
-    "MX-401": {"role": "primary", "label": "CO2 mixer", "block": "BLK-03", "streams": ["S-12", "S-14", "S-15"], "fixed_specs": [{"id": "S14.F_CO2_inj", "symbol": "F_CO2,inj", "units": "tpd", "nominal": 0.0, "range": [0.0, 1200.0]}], "calculated_vars": [{"id": "S15.SN", "symbol": "SN_makeup", "units": "mol/mol", "nominal": 2.05}]},
-    "C-403": {"role": "primary", "label": "Syngas compressor", "block": "BLK-04", "streams": ["S-15", "S-16", "S-17"], "aux_glyphs": ["E-405"], "fixed_specs": [{"id": "C403.P_out", "symbol": "P_loop", "units": "bar", "nominal": 80.0, "range": [55.0, 105.0]}, {"id": "C403.eta_poly", "symbol": "eta_p", "units": "-", "nominal": 0.80, "range": [0.74, 0.86]}], "calculated_vars": [{"id": "C403.W_shaft", "symbol": "W_C403", "units": "MW", "nominal": 35.0}]},
-    "E-405": {"role": "auxiliary", "owner": "C-403", "label": "Make-up cooler", "block": "BLK-04", "streams": ["S-16", "S-17"], "fixed_specs": [{"id": "E405.T_out", "symbol": "T_makeup", "units": "C", "nominal": 40.0, "range": [30.0, 50.0]}], "calculated_vars": [{"id": "E405.Q", "symbol": "Q_E405", "units": "MW", "nominal": 18.0}]},
-    "MX-402": {"role": "primary", "label": "Loop mixer", "block": "BLK-04", "streams": ["S-17", "S-28", "S-18"], "fixed_specs": [], "calculated_vars": [{"id": "MX402.R_rec", "symbol": "R_rec", "units": "mol/mol", "nominal": 4.0}]},
-    "E-403A": {"role": "auxiliary", "owner": "E-403B", "label": "Loop-gas preheater", "block": "BLK-05", "streams": ["S-18", "S-19"], "fixed_specs": [{"id": "E403A.T_out", "symbol": "T_R403,in", "units": "C", "nominal": 225.0, "range": [210.0, 240.0]}], "calculated_vars": [{"id": "E403A.Q", "symbol": "Q_E403A", "units": "MW", "nominal": 64.0}]},
-    "R-403": {"role": "primary", "label": "Boiling-water methanol converter", "block": "BLK-05", "streams": ["S-18", "S-19", "S-20"], "fixed_specs": [{"id": "R403.T_drum", "symbol": "T_R403", "units": "C", "nominal": 250.4, "range": [220.0, 280.0]}, {"id": "R403.P_drum", "symbol": "P_drum", "units": "bar", "nominal": 40.0, "range": [32.0, 56.0]}, {"id": "R403.a_cat", "symbol": "a_cat", "units": "-", "nominal": 1.00, "range": [0.45, 1.00]}], "calculated_vars": [{"id": "R403.T_hotspot", "symbol": "T_hotspot", "units": "C", "nominal": 262.0}, {"id": "R403.X_sp", "symbol": "X_sp", "units": "%", "nominal": 24.0}, {"id": "R403.xi_1", "symbol": "xi_1", "units": "kmol/hr", "nominal": 5800.0}, {"id": "R403.xi_2", "symbol": "xi_2", "units": "kmol/hr", "nominal": 700.0}]},
-    "E-403B": {"role": "primary", "label": "Effluent cooler / heat recovery", "block": "BLK-05", "streams": ["S-18", "S-19", "S-20", "S-21", "S-22"], "aux_glyphs": ["E-403A", "E-407"], "fixed_specs": [{"id": "E403B.dT_min", "symbol": "dT_app", "units": "C", "nominal": 15.0, "range": [10.0, 30.0]}], "calculated_vars": [{"id": "E403B.Q", "symbol": "Q_E403B", "units": "MW", "nominal": 64.0}]},
-    "E-407": {"role": "auxiliary", "owner": "E-403B", "label": "Trim cooler", "block": "BLK-05", "streams": ["S-21", "S-22"], "fixed_specs": [{"id": "E407.T_CW", "symbol": "T_CW", "units": "C", "nominal": 28.0, "range": [18.0, 38.0]}], "calculated_vars": [{"id": "E407.Q", "symbol": "Q_E407", "units": "MW", "nominal": 88.0}]},
-    "V-402": {"role": "primary", "label": "HP flash separator", "block": "BLK-06", "streams": ["S-22", "S-23", "S-24"], "fixed_specs": [{"id": "V402.T_flash", "symbol": "T_flash", "units": "C", "nominal": 38.0, "range": [30.0, 55.0]}], "calculated_vars": [{"id": "V402.y_MeOH_vap", "symbol": "y_MeOH,vap", "units": "mol%", "nominal": 0.38}, {"id": "V402.MeOH_purge_loss", "symbol": "Loss_purge", "units": "USD/hr", "nominal": 113.0}]},
-    "SP-401": {"role": "primary", "label": "Purge splitter", "block": "BLK-06", "streams": ["S-23", "S-26", "S-27"], "fixed_specs": [{"id": "SP401.phi", "symbol": "phi / f_purge", "units": "frac", "nominal": 0.035, "range": [0.01, 0.15]}], "calculated_vars": [{"id": "loop.y_inerts", "symbol": "y_inerts", "units": "mol%", "nominal": 14.5}, {"id": "SP401.fuel_credit", "symbol": "Purge_loss", "units": "USD/hr", "nominal": 2940.0}]},
-    "C-404": {"role": "primary", "label": "Recycle compressor", "block": "BLK-06", "streams": ["S-27", "S-28"], "fixed_specs": [{"id": "C404.dP", "symbol": "dP_loop", "units": "bar", "nominal": 5.0, "range": [3.5, 7.0]}, {"id": "C404.eta_poly", "symbol": "eta_p", "units": "-", "nominal": 0.80, "range": [0.74, 0.86]}], "calculated_vars": [{"id": "C404.W_shaft", "symbol": "W_C404", "units": "MW", "nominal": 4.5}, {"id": "C404.SM_pct", "symbol": "SM_API617", "units": "%", "nominal": 18.5}]},
-    "VLV-401": {"role": "primary", "label": "Crude pressure let-down", "block": "BLK-06", "streams": ["S-24", "S-25"], "fixed_specs": [{"id": "VLV401.P_out", "symbol": "P_letdown", "units": "bar", "nominal": 2.5, "range": [1.8, 3.5]}], "calculated_vars": [{"id": "S25.T_out", "symbol": "T_crude", "units": "C", "nominal": 37.5}]},
-    "T-401": {"role": "primary", "label": "Topping column", "block": "BLK-07", "streams": ["S-25", "S-29", "S-30", "S-31", "S-32", "S-33", "S-34", "S-35", "S-45"], "aux_glyphs": ["E-408", "V-403", "P-401", "E-409"], "fixed_specs": [{"id": "T401.P_top", "symbol": "P_T401", "units": "bar", "nominal": 1.5, "range": [1.2, 2.0]}, {"id": "T401.R_reflux", "symbol": "R_T401", "units": "mol/mol", "nominal": 1.0, "range": [0.6, 1.8]}], "calculated_vars": [{"id": "S35.F_mass", "symbol": "F_crude,T402", "units": "t/hr", "nominal": 245.0}]},
-    "E-408": {"role": "auxiliary", "owner": "T-401", "label": "T-401 condenser", "block": "BLK-07", "streams": ["S-29", "S-30"], "fixed_specs": [], "calculated_vars": [{"id": "E408.Q_C", "symbol": "Q_C,T401", "units": "MW", "nominal": 18.0}]},
-    "V-403": {"role": "auxiliary", "owner": "T-401", "label": "T-401 reflux drum", "block": "BLK-07", "streams": ["S-30", "S-31", "S-32"], "fixed_specs": [], "calculated_vars": [{"id": "S32.F_lights", "symbol": "F_lights", "units": "kmol/hr", "nominal": 45.0}]},
-    "P-401": {"role": "auxiliary", "owner": "T-401", "label": "T-401 reflux pump", "block": "BLK-07", "streams": ["S-31", "S-45"], "fixed_specs": [{"id": "P401.P_out", "symbol": "P_P401", "units": "bar", "nominal": 4.0, "range": [3.0, 6.0]}], "calculated_vars": [{"id": "P401.W_shaft", "symbol": "W_P401", "units": "kW", "nominal": 25.0}]},
-    "E-409": {"role": "auxiliary", "owner": "T-401", "label": "T-401 reboiler", "block": "BLK-07", "streams": ["S-33", "S-34", "S-35"], "fixed_specs": [], "calculated_vars": [{"id": "E409.Q_R", "symbol": "Q_R,T401", "units": "MW", "nominal": 24.0}]},
-    "T-402": {"role": "primary", "label": "60-stage NRTL MESH refining column", "block": "BLK-08", "streams": ["S-35", "S-36", "S-37", "S-38", "S-39", "S-40", "S-41", "S-42", "S-44", "S-46"], "aux_glyphs": ["E-410", "V-404", "P-402", "E-411", "P-403"], "geometry": {"n_stages": 60, "feed_stage": 40, "murphree_efficiency": 0.79308685}, "fixed_specs": [{"id": "T402.P_top", "symbol": "P_T402", "units": "bar", "nominal": 1.5, "range": [1.1, 2.2]}, {"id": "T402.x_MeOH_D", "symbol": "x_MeOH,D", "units": "wt%", "nominal": 99.88, "range": [99.50, 99.99]}, {"id": "T402.x_H2O_B", "symbol": "x_H2O,B", "units": "wt%", "nominal": 99.90, "range": [99.50, 99.99]}], "calculated_vars": [{"id": "T402.R_reflux", "symbol": "R_T402", "units": "mol/mol", "nominal": 1.35}, {"id": "T402.Q_R", "symbol": "Q_R", "units": "MW", "nominal": 150.0}, {"id": "T402.x_H2O_D", "symbol": "x_H2O,D", "units": "wt%", "nominal": 0.08}, {"id": "T402.jet_flood_pct", "symbol": "Flood", "units": "%", "nominal": 74.0}, {"id": "T402.log10_kappa_J", "symbol": "log10(kappa(J))", "units": "-", "nominal": 3.4}]},
-    "E-410": {"role": "auxiliary", "owner": "T-402", "label": "T-402 condenser", "block": "BLK-08", "streams": ["S-36", "S-37"], "fixed_specs": [], "calculated_vars": [{"id": "E410.Q_C", "symbol": "Q_C,T402", "units": "MW", "nominal": 146.3}]},
-    "V-404": {"role": "auxiliary", "owner": "T-402", "label": "T-402 reflux drum", "block": "BLK-08", "streams": ["S-37", "S-38", "S-39"], "fixed_specs": [], "calculated_vars": [{"id": "S39.F_MeOH", "symbol": "F_MeOH,warm", "units": "t/hr", "nominal": 208.3}]},
-    "P-402": {"role": "auxiliary", "owner": "T-402", "label": "T-402 reflux pump", "block": "BLK-08", "streams": ["S-38", "S-46"], "fixed_specs": [{"id": "P402.P_out", "symbol": "P_P402", "units": "bar", "nominal": 4.0, "range": [3.0, 6.0]}], "calculated_vars": [{"id": "P402.W_shaft", "symbol": "W_P402", "units": "kW", "nominal": 120.0}]},
-    "E-411": {"role": "auxiliary", "owner": "T-402", "label": "T-402 reboiler", "block": "BLK-08", "streams": ["S-40", "S-41", "S-42"], "fixed_specs": [], "calculated_vars": [{"id": "E411.steam_cost", "symbol": "Cost_steam", "units": "USD/hr", "nominal": 2505.0}]},
-    "P-403": {"role": "auxiliary", "owner": "T-402", "label": "T-402 bottoms pump", "block": "BLK-08", "streams": ["S-42", "S-44"], "fixed_specs": [{"id": "P403.P_out", "symbol": "P_P403", "units": "bar", "nominal": 4.0, "range": [3.0, 6.0]}], "calculated_vars": [{"id": "P403.W_shaft", "symbol": "W_P403", "units": "kW", "nominal": 40.0}]},
-    "E-404": {"role": "primary", "label": "Product cooler", "block": "BLK-09", "streams": ["S-39", "S-43"], "fixed_specs": [{"id": "E404.T_out", "symbol": "T_prod", "units": "C", "nominal": 40.0, "range": [30.0, 48.0]}], "calculated_vars": [{"id": "S43.F_MeOH", "symbol": "F_MeOH", "units": "tpd", "nominal": 5000.0}, {"id": "E404.Q", "symbol": "Q_E404", "units": "MW", "nominal": 4.8}]}
+  "model_totals": {
+   "primary_units": 18,
+   "auxiliary_glyphs": 13,
+   "total_unit_glyphs": 31,
+   "streams": 46,
+   "n_var": 776,
+   "n_eq": 662,
+   "base_fixed_dof": 114
   },
-  "scenarios": {
-    "S1-01": {"scope": "scope_a_one_pass", "tier": "Grade 12", "dim": "1-Var (1x1 + 9-ripple)", "fixed_swept": [{"var": "R403.T_drum", "range": "220-280 C"}], "free_outputs": ["margin_usd_hr", "X_sp", "T_hotspot", "purge_loss", "steam_credit", "W_C404", "steam_T402", "y_inerts", "cat_life_yr"], "spec_swap": null},
-    "S1-02": {"scope": "scope_b_recycle", "tier": "Grade 12", "dim": "1-Var (1x1 + 9-ripple)", "fixed_swept": [{"var": "SP401.phi", "range": "1.0-8.0%"}], "free_outputs": ["y_inerts", "margin_usd_hr", "purge_loss", "W_C404", "X_sp"], "spec_swap": null},
-    "S1-03": {"scope": "scope_c_synthesis_purification", "tier": "2nd-Year", "dim": "1-Var (1x1 + 9-ripple)", "fixed_swept": [{"var": "T402.x_MeOH_D", "range": "99.50-99.99 wt%"}], "free_outputs": ["steam_T402", "jet_flood_pct", "x_H2O_D", "margin_usd_hr"], "spec_swap": {"freed": ["T402.R_reflux", "T402.Q_R"], "fixed": ["T402.x_MeOH_D", "T402.x_H2O_B"], "mode": "Design Mode"}},
-    "S2-01": {"scope": "scope_b_recycle", "tier": "2nd-Year", "dim": "2-Var (2x2)", "fixed_swept": [{"var": "R403.T_drum", "range": "230-275 C"}, {"var": "SP401.phi", "range": "1.5-7.0%"}], "free_outputs": ["margin_usd_hr", "T_hotspot", "y_inerts", "X_sp"], "spec_swap": null},
-    "S2-02": {"scope": "scope_c_synthesis_purification", "tier": "2nd-Year", "dim": "2-Var (2x2)", "fixed_swept": [{"var": "T402.R_reflux", "range": "0.90-3.00"}, {"var": "T402.Q_R", "range": "120-250 MW"}], "free_outputs": ["x_MeOH_D", "x_H2O_D", "steam_T402", "jet_flood_pct"], "spec_swap": {"freed": ["T402.x_MeOH_D", "T402.x_H2O_B"], "fixed": ["T402.R_reflux", "T402.Q_R"], "mode": "Rating Mode"}},
-    "S2-03": {"scope": "scope_b_recycle", "tier": "2nd-Year", "dim": "2-Var (2x2)", "fixed_swept": [{"var": "E407.T_CW", "range": "22-38 C"}, {"var": "V402.T_flash", "range": "30-55 C"}], "free_outputs": ["MeOH_purge_loss", "MeOH_recycled_t_hr", "margin_delta", "dT_approach"], "spec_swap": null},
-    "S2-04": {"scope": "scope_c_synthesis_purification", "tier": "2nd-Year", "dim": "2-Var (2x2)", "fixed_swept": [{"var": "C403.P_out", "range": "55-105 bar"}, {"var": "MX402.R_rec", "range": "2.0-6.0"}], "free_outputs": ["margin_usd_hr", "X_sp", "W_comp_total", "SM_API617"], "spec_swap": {"freed": ["C404.dP"], "fixed": ["MX402.R_rec"], "mode": "Ratio Spec"}},
-    "S2-05": {"scope": "scope_c_synthesis_purification", "tier": "2nd-Year", "dim": "2-Var (2x2, Reverse DOF)", "fixed_swept": [{"var": "S43.F_MeOH", "range": "2500-5500 tpd"}, {"var": "C403.P_out", "range": "60-100 bar"}], "free_outputs": ["F_NG_mmbtu_hr", "margin_usd_hr", "jet_flood_pct", "T_hotspot", "SM_API617"], "spec_swap": {"freed": ["S01.F_NG"], "fixed": ["S43.F_MeOH"], "mode": "Reverse-DOF Spec Swap"}},
-    "S3-01": {"scope": "scope_d_full_plant", "tier": "4th-Year", "dim": "3-Var (Dynamic 2x2)", "fixed_swept": [{"var": "S09.SN", "range": "1.85-2.25"}, {"var": "R403.P_drum", "range": "32-52 bar"}, {"var": "SP401.phi", "range": "0.02-0.14"}], "free_outputs": ["margin_usd_day", "y_inerts", "T_hotspot", "purge_credit"], "spec_swap": {"freed": ["R401.Q_duty"], "fixed": ["S09.SN"], "mode": "SN Control Spec"}},
-    "S3-02": {"scope": "scope_c_synthesis_purification", "tier": "2nd-Year", "dim": "3-Var (Dynamic 2x2)", "fixed_swept": [{"var": "E407.T_CW", "range": "18-36 C"}, {"var": "T402.R_reflux", "range": "1.00-2.00"}, {"var": "S35.F_mass", "range": "140-250 t/hr"}], "free_outputs": ["margin_usd_day", "jet_flood_pct", "x_H2O_D", "cond_util_pct"], "spec_swap": {"freed": ["T402.x_MeOH_D"], "fixed": ["T402.R_reflux", "S35.F_mass"], "mode": "Hydraulic Rating"}},
-    "S3-03": {"scope": "scope_d_full_plant", "tier": "4th-Year", "dim": "3-Var (Dynamic 2x2)", "fixed_swept": [{"var": "R403.a_cat", "range": "1.00-0.45"}, {"var": "R403.T_drum", "range": "230-268 C"}, {"var": "C403.P_out", "range": "55-90 bar"}], "free_outputs": ["margin_usd_day", "F_MeOH_tpd", "T_hotspot", "W_C404"], "spec_swap": {"freed": ["S43.F_MeOH"], "fixed": ["R403.a_cat", "R403.T_drum", "C403.P_out"], "mode": "Aging Forecast"}},
-    "S3-04": {"scope": "scope_d_full_plant", "tier": "4th-Year", "dim": "3-Var (Dynamic 2x2)", "fixed_swept": [{"var": "econ.P_NG", "range": "2.20-12.00 USD/MMBtu"}, {"var": "R401.SC_ratio", "range": "2.20-3.60"}, {"var": "R402.O2_CH4_ratio", "range": "0.45-0.68"}], "free_outputs": ["margin_usd_day", "SEC_mmbtu_t", "ng_o2_cost_t", "SN"], "spec_swap": null},
-    "S3-05": {"scope": "scope_c_synthesis_purification", "tier": "2nd-Year", "dim": "3-Var (Dynamic 2x2)", "fixed_swept": [{"var": "econ.P_MeOH", "range": "250-450 USD/t"}, {"var": "C403.P_out", "range": "55-90 bar"}, {"var": "MX402.R_rec", "range": "2.0-5.5"}], "free_outputs": ["margin_usd_day", "SM_API617", "W_C404", "F_MeOH_tpd"], "spec_swap": {"freed": ["C404.dP"], "fixed": ["MX402.R_rec"], "mode": "Anti-Surge Clamped"}},
-    "S4-01": {"scope": "scope_d_full_plant", "tier": "4th-Year", "dim": "4-Var (1x3x2x2)", "fixed_swept": [{"var": "econ.P_CO2", "range": "0/50/85 USD/tCO2"}, {"var": "C403.P_out", "range": "55-90 bar"}, {"var": "S14.F_CO2_inj", "range": "0-1200 tpd"}, {"var": "SP401.phi", "range": "0.02-0.14"}], "free_outputs": ["margin_net_carbon", "carbon_rev_day", "SN", "jet_flood_pct"], "spec_swap": {"freed": ["T402.Q_R", "E410.Q_C"], "fixed": ["S14.F_CO2_inj"], "mode": "CO2 Utilization"}},
-    "S4-02": {"scope": "scope_d_full_plant", "tier": "4th-Year", "dim": "4-Var (1x3x2x2)", "fixed_swept": [{"var": "R403.a_cat", "range": "1.00/0.72/0.45"}, {"var": "C403.P_out", "range": "55-90 bar"}, {"var": "R403.P_drum", "range": "32-52 bar"}, {"var": "SP401.phi", "range": "0.02-0.14"}], "free_outputs": ["margin_usd_day", "T_hotspot", "F_MeOH_tpd", "y_inerts"], "spec_swap": null},
-    "S4-03": {"scope": "scope_d_full_plant", "tier": "4th-Year", "dim": "4-Var (1x3x2x2)", "fixed_swept": [{"var": "econ.energy_regime", "range": "Low/Mid/High"}, {"var": "SP401.phi", "range": "0.02-0.14"}, {"var": "T402.R_reflux", "range": "1.00-2.00"}, {"var": "C403.P_out", "range": "55-90 bar"}], "free_outputs": ["margin_net_day", "steam_bill_day", "power_bill_day", "spec_status"], "spec_swap": {"freed": ["T402.x_MeOH_D"], "fixed": ["T402.R_reflux"], "mode": "Utility Optimization"}},
-    "S5-01": {"scope": "scope_d_full_plant", "tier": "PhD", "dim": "5-Var (3x3x2x2)", "fixed_swept": [{"var": "econ.CAPEX_tier", "range": "650/765/835 USD/tpy"}, {"var": "econ.P_NG", "range": "2.20/3.53/12.00 USD/MMBtu"}, {"var": "S09.SN", "range": "1.90-2.35"}, {"var": "R403.P_drum", "range": "35-55 bar"}, {"var": "SP401.phi", "range": "0.02-0.15"}], "free_outputs": ["margin_net_hr", "payback_inc_yr", "T_hotspot", "purge_loss"], "spec_swap": {"freed": ["R401.Q_duty"], "fixed": ["econ.CAPEX_tier", "S09.SN"], "mode": "CAPEX-vs-Energy"}},
-    "S5-02": {"scope": "scope_d_full_plant", "tier": "PhD", "dim": "5-Var (3x3x2x2)", "fixed_swept": [{"var": "econ.CCS_tier", "range": "0/190/380 MUSD"}, {"var": "econ.P_CO2", "range": "0/50/90 USD/tCO2"}, {"var": "S14.CO2_CH4", "range": "0.00-0.15"}, {"var": "C403.P_out", "range": "50-80 bar"}, {"var": "SP401.phi", "range": "0.03-0.14"}], "free_outputs": ["margin_after_carbon", "abate_payback_yr", "CI_tco2_t", "purge_fuel"], "spec_swap": {"freed": ["E402.m_HP_steam", "T402.Q_R"], "fixed": ["econ.CCS_tier", "S14.CO2_CH4"], "mode": "CCS Integration"}},
-    "S5-03": {"scope": "scope_d_full_plant", "tier": "PhD", "dim": "5-Var (3x3x2x2)", "fixed_swept": [{"var": "equip.margin_tier", "range": "Tight/Std/Oversized"}, {"var": "R403.a_cat", "range": "1.00/0.72/0.48"}, {"var": "C403.P_out", "range": "55-85 bar"}, {"var": "R403.P_drum", "range": "38-56 bar"}, {"var": "SP401.phi", "range": "0.02-0.15"}], "free_outputs": ["margin_usd_hr", "deferral_value_musd", "T_hotspot", "SM_API617"], "spec_swap": {"freed": ["S43.F_MeOH"], "fixed": ["R403.T_hotspot_270C_or_SM_10pct"], "mode": "Active-Set EOR Derate"}},
-    "S5-04": {"scope": "scope_d_full_plant", "tier": "PhD", "dim": "5-Var (3x3x2x2)", "fixed_swept": [{"var": "S35.comp_tier", "range": "78/82/74 wt% MeOH"}, {"var": "T402.P_top", "range": "1.1/1.5/2.2 bar"}, {"var": "T402.spec_mode", "range": "Mode A/B/C"}, {"var": "T402.k_or_RR", "range": "1..60 / 1.1-2.2"}, {"var": "T402.DF_ratio", "range": "0.70-0.86"}], "free_outputs": ["margin_minus_steam", "jet_flood_pct", "log10_kappa_J", "solvability_regime"], "spec_swap": {"freed": ["T402.R_reflux", "T402.Q_R"], "fixed": ["Mode A: (x_MeOH_D, x_H2O_B)", "Mode B: (T_stage_k, x_MeOH_D)", "Mode C: (T_stage_k, T_stage_k+1)"], "mode": "3-Mode Solvability Swap"}}
+  "workbench_tabs": {
+   "tab_1": "Process & Specs",
+   "tab_2": "Sensitivity Plots",
+   "tab_3": "Safety & Limits",
+   "tab_4": "Sizing & Economics"
   },
-  "singularity_traps": [
+  "universal_sensitivity_rule": "Across Grade 12, 2nd-Year, 4th-Year, and PhD, sweeping one or more Fixed (Specified) variables across a range generates the Sensitivity Analysis plots of all Calculated (Free) variables while holding DOF = 0.",
+  "commercial_anchors_2025_2026_usd": {
+   "methanol_netback_usd_per_t": 361,
+   "methanol_netback_range_usd_per_t": [
+    250,
+    450
+   ],
+   "gross_revenue_usd_per_hr": 75208,
+   "ng_henry_hub_usd_per_mmbtu": 3.53,
+   "ng_range_usd_per_mmbtu": [
+    2.2,
+    12.0
+   ],
+   "simple_margin_over_ng_usd_per_hr": 53500,
+   "net_margin_after_non_gas_opex_usd_per_hr": 43771,
+   "non_gas_opex_usd_per_t": 45,
+   "heat_integration_delta_capex_musd": 120,
+   "heat_integration_payback_flip_ng_usd_per_mmbtu": 7.06,
+   "carbon_us_45q_usd_per_tco2": 85,
+   "carbon_eu_ets_usd_per_tco2_ref": 90,
+   "unplanned_turnaround_loss_musd_per_day": [
+    0.53,
+    0.88
+   ]
+  }
+ },
+ "flowsheet_scopes": [
+  {
+   "id": "scope_a_one_pass",
+   "name": "Grade 12 (One-Pass)",
+   "tier": "Grade 12",
+   "primary_units_active": [
+    "R-403",
+    "E-403B",
+    "V-402"
+   ],
+   "aux_glyphs_active": [
+    "E-407"
+   ],
+   "active_streams": [
+    "S-18",
+    "S-19",
+    "S-20",
+    "S-21",
+    "S-22",
+    "S-23",
+    "S-24"
+   ],
+   "boundary_feed_stream": "S-18",
+   "hidden_primary_units": [
+    "C-401",
+    "E-401",
+    "R-401",
+    "R-402",
+    "E-402",
+    "V-401",
+    "MX-401",
+    "C-403",
+    "MX-402",
+    "SP-401",
+    "C-404",
+    "VLV-401",
+    "T-401",
+    "T-402",
+    "E-404"
+   ],
+   "hidden_aux_glyphs": [
+    "C-402",
+    "E-405",
+    "E-403A",
+    "E-408",
+    "V-403",
+    "P-401",
+    "E-409",
+    "E-410",
+    "V-404",
+    "P-402",
+    "E-411",
+    "P-403"
+   ],
+   "scenarios_mapped": [
+    "S1-01"
+   ],
+   "sensitivity_statement": "Sweeping Fixed T_R403 (220-280 C) generates the 1-variable Sensitivity Analysis curve and 9-output ripple bar of all Calculated variables."
+  },
+  {
+   "id": "scope_b_recycle",
+   "name": "Grade 12 (+ Recycle)",
+   "tier": "Grade 12",
+   "primary_units_active": [
+    "MX-402",
+    "R-403",
+    "E-403B",
+    "V-402",
+    "SP-401",
+    "C-404"
+   ],
+   "aux_glyphs_active": [
+    "E-403A",
+    "E-407"
+   ],
+   "active_streams": [
+    "S-17",
+    "S-18",
+    "S-19",
+    "S-20",
+    "S-21",
+    "S-22",
+    "S-23",
+    "S-24",
+    "S-26",
+    "S-27",
+    "S-28"
+   ],
+   "boundary_feed_stream": "S-17",
+   "hidden_primary_units": [
+    "C-401",
+    "E-401",
+    "R-401",
+    "R-402",
+    "E-402",
+    "V-401",
+    "MX-401",
+    "C-403",
+    "VLV-401",
+    "T-401",
+    "T-402",
+    "E-404"
+   ],
+   "hidden_aux_glyphs": [
+    "C-402",
+    "E-405",
+    "E-408",
+    "V-403",
+    "P-401",
+    "E-409",
+    "E-410",
+    "V-404",
+    "P-402",
+    "E-411",
+    "P-403"
+   ],
+   "scenarios_mapped": [
+    "S1-02",
+    "S2-01",
+    "S2-03"
+   ],
+   "sensitivity_statement": "Sweeping one or two Fixed loop variables (phi, T_R403, T_CW, T_flash) generates Sensitivity Curves and Contour Plots of all Calculated loop variables."
+  },
+  {
+   "id": "scope_c_synthesis_purification",
+   "name": "2nd-Year (Synthesis + Purification T-401/T-402)",
+   "tier": "2nd-Year",
+   "primary_units_active": [
+    "MX-402",
+    "R-403",
+    "E-403B",
+    "V-402",
+    "SP-401",
+    "C-404",
+    "VLV-401",
+    "T-401",
+    "T-402",
+    "E-404"
+   ],
+   "aux_glyphs_active": [
+    "E-403A",
+    "E-407",
+    "E-408",
+    "V-403",
+    "P-401",
+    "E-409",
+    "E-410",
+    "V-404",
+    "P-402",
+    "E-411",
+    "P-403"
+   ],
+   "active_streams": [
+    "S-17",
+    "S-18",
+    "S-19",
+    "S-20",
+    "S-21",
+    "S-22",
+    "S-23",
+    "S-24",
+    "S-25",
+    "S-26",
+    "S-27",
+    "S-28",
+    "S-29",
+    "S-30",
+    "S-31",
+    "S-32",
+    "S-33",
+    "S-34",
+    "S-35",
+    "S-36",
+    "S-37",
+    "S-38",
+    "S-39",
+    "S-40",
+    "S-41",
+    "S-42",
+    "S-43",
+    "S-44",
+    "S-45",
+    "S-46"
+   ],
+   "boundary_feed_stream": "S-17",
+   "hidden_primary_units": [
+    "C-401",
+    "E-401",
+    "R-401",
+    "R-402",
+    "E-402",
+    "V-401",
+    "MX-401",
+    "C-403"
+   ],
+   "hidden_aux_glyphs": [
+    "C-402",
+    "E-405"
+   ],
+   "scenarios_mapped": [
+    "S1-03",
+    "S2-02",
+    "S2-04",
+    "S2-05",
+    "S3-02",
+    "S3-05"
+   ],
+   "sensitivity_statement": "Sweeping 1 to 3 Fixed variables across synthesis and refining (x_MeOH_D, R_T402, Q_R, P_loop, R_rec, F_MeOH, T_CW) generates Sensitivity Curves, Contour Plots, and Operating Windows of all Calculated variables."
+  },
+  {
+   "id": "scope_d_full_plant",
+   "name": "4th-Year & PhD (Full Canonical Plant)",
+   "tier": "4th-Year & PhD",
+   "primary_units_active": [
+    "C-401",
+    "E-401",
+    "R-401",
+    "R-402",
+    "E-402",
+    "V-401",
+    "MX-401",
+    "C-403",
+    "MX-402",
+    "R-403",
+    "E-403B",
+    "V-402",
+    "SP-401",
+    "C-404",
+    "VLV-401",
+    "T-401",
+    "T-402",
+    "E-404"
+   ],
+   "aux_glyphs_active": [
+    "C-402",
+    "E-405",
+    "E-403A",
+    "E-407",
+    "E-408",
+    "V-403",
+    "P-401",
+    "E-409",
+    "E-410",
+    "V-404",
+    "P-402",
+    "E-411",
+    "P-403"
+   ],
+   "active_streams": [
+    "S-01",
+    "S-02",
+    "S-03",
+    "S-04",
+    "S-05",
+    "S-06",
+    "S-07",
+    "S-08",
+    "S-09",
+    "S-10",
+    "S-11",
+    "S-12",
+    "S-13",
+    "S-14",
+    "S-15",
+    "S-16",
+    "S-17",
+    "S-18",
+    "S-19",
+    "S-20",
+    "S-21",
+    "S-22",
+    "S-23",
+    "S-24",
+    "S-25",
+    "S-26",
+    "S-27",
+    "S-28",
+    "S-29",
+    "S-30",
+    "S-31",
+    "S-32",
+    "S-33",
+    "S-34",
+    "S-35",
+    "S-36",
+    "S-37",
+    "S-38",
+    "S-39",
+    "S-40",
+    "S-41",
+    "S-42",
+    "S-43",
+    "S-44",
+    "S-45",
+    "S-46"
+   ],
+   "boundary_feed_stream": "S-01",
+   "hidden_primary_units": [],
+   "hidden_aux_glyphs": [],
+   "scenarios_mapped": [
+    "S3-01",
+    "S3-03",
+    "S3-04",
+    "S4-01",
+    "S4-02",
+    "S4-03",
+    "S5-01",
+    "S5-02",
+    "S5-03",
+    "S5-04"
+   ],
+   "sensitivity_statement": "Sweeping 1 to 5 Fixed variables (continuous operating knobs plus outer discrete CAPEX/carbon/catalyst tiers) generates full Sensitivity Analyses, Dynamic Operating Windows, and nested 3x3x2x2 Case Studies of all Calculated variables."
+  }
+ ],
+ "equation_blocks": [
+  {
+   "id": "BLK-01",
+   "name": "Front-End Gas Prep & Preheating",
+   "units": [
+    "C-401",
+    "E-401"
+   ],
+   "streams": [
+    "S-01",
+    "S-02",
+    "S-03"
+   ],
+   "n_var": 42,
+   "n_eq": 24,
+   "dof": 18
+  },
+  {
+   "id": "BLK-02",
+   "name": "Reforming Train (SMR + ATR + O2 Comp)",
+   "units": [
+    "R-401",
+    "R-402",
+    "C-402"
+   ],
+   "streams": [
+    "S-04",
+    "S-05",
+    "S-06",
+    "S-07",
+    "S-08",
+    "S-09"
+   ],
+   "n_var": 74,
+   "n_eq": 56,
+   "dof": 18
+  },
+  {
+   "id": "BLK-03",
+   "name": "Syngas Cooling, Condensate KO & CO2 Make-Up",
+   "units": [
+    "E-402",
+    "V-401",
+    "MX-401"
+   ],
+   "streams": [
+    "S-09",
+    "S-10",
+    "S-11",
+    "S-12",
+    "S-13",
+    "S-14",
+    "S-15"
+   ],
+   "n_var": 62,
+   "n_eq": 48,
+   "dof": 14
+  },
+  {
+   "id": "BLK-04",
+   "name": "Make-Up Compression & Loop Mixing",
+   "units": [
+    "C-403",
+    "E-405",
+    "MX-402"
+   ],
+   "streams": [
+    "S-15",
+    "S-16",
+    "S-17",
+    "S-18"
+   ],
+   "n_var": 48,
+   "n_eq": 38,
+   "dof": 10
+  },
+  {
+   "id": "BLK-05",
+   "name": "Synthesis Converter & Heat Recovery",
+   "units": [
+    "E-403A",
+    "R-403",
+    "E-403B",
+    "E-407"
+   ],
+   "streams": [
+    "S-18",
+    "S-19",
+    "S-20",
+    "S-21",
+    "S-22"
+   ],
+   "n_var": 68,
+   "n_eq": 54,
+   "dof": 14
+  },
+  {
+   "id": "BLK-06",
+   "name": "HP Flash, Purge Split, Recycle & Let-Down",
+   "units": [
+    "V-402",
+    "SP-401",
+    "C-404",
+    "VLV-401"
+   ],
+   "streams": [
+    "S-22",
+    "S-23",
+    "S-24",
+    "S-25",
+    "S-26",
+    "S-27",
+    "S-28"
+   ],
+   "n_var": 70,
+   "n_eq": 56,
+   "dof": 14
+  },
+  {
+   "id": "BLK-07",
+   "name": "Topping Column & Auxiliaries",
+   "units": [
+    "T-401",
+    "E-408",
+    "V-403",
+    "P-401",
+    "E-409"
+   ],
+   "streams": [
+    "S-25",
+    "S-29",
+    "S-30",
+    "S-31",
+    "S-32",
+    "S-33",
+    "S-34",
+    "S-35",
+    "S-45"
+   ],
+   "n_var": 66,
+   "n_eq": 54,
+   "dof": 12
+  },
+  {
+   "id": "BLK-08",
+   "name": "Refining Column 60-Stage NRTL MESH & Auxiliaries",
+   "units": [
+    "T-402",
+    "E-410",
+    "V-404",
+    "P-402",
+    "E-411",
+    "P-403"
+   ],
+   "streams": [
+    "S-35",
+    "S-36",
+    "S-37",
+    "S-38",
+    "S-39",
+    "S-40",
+    "S-41",
+    "S-42",
+    "S-44",
+    "S-46"
+   ],
+   "n_var": 316,
+   "n_eq": 308,
+   "dof": 8
+  },
+  {
+   "id": "BLK-09",
+   "name": "Product Cooling & Plant-Wide Economics/KPIs",
+   "units": [
+    "E-404"
+   ],
+   "streams": [
+    "S-39",
+    "S-43"
+   ],
+   "n_var": 30,
+   "n_eq": 24,
+   "dof": 6
+  }
+ ],
+ "units": {
+  "C-401": {
+   "role": "primary",
+   "label": "NG compressor",
+   "block": "BLK-01",
+   "streams": [
+    "S-01",
+    "S-02"
+   ],
+   "fixed_specs": [
     {
-      "id": "TRAP-01",
-      "unit": "T-402",
-      "scenario_ref": "S5-04 Mode C",
-      "title": "Fixing two adjacent tray temperatures (T_stage_k, T_stage_k+1)",
-      "classification": "STRUCTURAL_CONFLICT",
-      "criterion": "|M+| > 0, det(J) === 0 identically",
-      "mechanism": "Adjacent equilibrium stages are rigidly coupled by NRTL vapor-liquid equilibrium; fixing both over-constrains the bubble-point relation.",
-      "resolution": "Swap one tray temperature for an independent specification such as Mode A (x_MeOH_D, x_H2O_B)."
+     "id": "C401.P_out",
+     "symbol": "P_NG,disch",
+     "units": "bar",
+     "nominal": 35.0,
+     "range": [
+      30.0,
+      42.0
+     ]
     },
     {
-      "id": "TRAP-02",
-      "unit": "T-402",
-      "scenario_ref": "S5-04 Mode B",
-      "title": "Fixing a flat rectifying-zone tray temperature (stages 1..10)",
-      "classification": "ILL_CONDITIONED",
-      "criterion": "|M+| = 0, kappa(J) >= 10^7",
-      "mechanism": "Near-pure methanol trays are nearly isothermal (~64.7 C at 1 atm), collapsing |dT_k/dRR| and sigma_min(J); also note (x_D, R) swaps degrade kappa(J) > 2,000x with a trivial root at D -> 0.",
-      "resolution": "Move the temperature spec to a sensitive break-point tray (e.g., Stage 42) or use Mode A purity specs with damping guards (D >= 1e-3 * F, rcond >= 1e-11)."
-    },
-    {
-      "id": "TRAP-03",
-      "unit": "R-403",
-      "scenario_ref": "S1-01 / S3-01",
-      "title": "Fixing both R-403 heat duty (Q_R403) and outlet temperature (T_out) at fixed P_drum",
-      "classification": "STRUCTURAL_CONFLICT",
-      "criterion": "|M+| > 0, det(J) === 0 identically",
-      "mechanism": "Fixed P_drum fixes boiling-water shell temperature T_cool, so UA*LMTD and the enthalpy balance uniquely link Q_R403 and T_out.",
-      "resolution": "Free Q_R403 to compute steam export, or free P_drum so coolant pressure adjusts to match duty."
-    },
-    {
-      "id": "TRAP-04",
-      "unit": "SP-401",
-      "scenario_ref": "S1-02 / S2-01",
-      "title": "Fixing both purge fraction (phi) and loop inerts (y_inerts,loop)",
-      "classification": "STRUCTURAL_CONFLICT",
-      "criterion": "|M+| > 0, det(J) === 0 identically",
-      "mechanism": "At fixed make-up inert feed, steady-state inert conservation strictly links phi and y_inerts,loop; fixing both leaves zero freedom to close the species balance.",
-      "resolution": "Fix phi (Rating Mode) to calculate y_inerts,loop, or fix y_inerts,loop (Design Mode) and free phi."
-    },
-    {
-      "id": "TRAP-05",
-      "unit": "T-402",
-      "scenario_ref": "S1-03 / S2-02",
-      "title": "Over-specifying 2-DOF column with (x_MeOH_D, R_T402, x_H2O_B) simultaneously",
-      "classification": "STRUCTURAL_CONFLICT",
-      "criterion": "|M+| > 0, det(J) === 0 identically",
-      "mechanism": "With fixed feed, pressure, stage count (60), and feed stage (40), T-402 has strictly 2 operating degrees of freedom; specifying 3 creates an over-constrained block.",
-      "resolution": "Retain strictly 2 operating specs: Design (x_MeOH_D, x_H2O_B), Rating (R_T402, Q_R), or Mixed (x_MeOH_D, R_T402)."
-    },
-    {
-      "id": "TRAP-06",
-      "unit": "R-403",
-      "scenario_ref": "S5-01 / S5-04",
-      "title": "Exothermic runaway turning-point fold at low f_purge and high P_drum",
-      "classification": "TURNING_POINT_FOLD",
-      "criterion": "|M+| = 0, simple eigenvalue crosses zero (det(J) = 0 at fold)",
-      "mechanism": "Exponential reaction heat release becomes tangent to linear boiling-water heat removal (or D/F approaches stoichiometric feed split in T-402), stalling standard Newton steps.",
-      "resolution": "Apply pseudo-arclength continuation (t^T*(x - x_0) + tau*(lambda - lambda_0) - ds = 0) to traverse the fold cleanly."
+     "id": "C401.eta_poly",
+     "symbol": "eta_p",
+     "units": "-",
+     "nominal": 0.8,
+     "range": [
+      0.72,
+      0.86
+     ]
     }
-  ]
+   ],
+   "calculated_vars": [
+    {
+     "id": "C401.W_shaft",
+     "symbol": "W_C401",
+     "units": "MW",
+     "nominal": 4.2
+    }
+   ]
+  },
+  "E-401": {
+   "role": "primary",
+   "label": "Feed preheater",
+   "block": "BLK-01",
+   "streams": [
+    "S-02",
+    "S-03"
+   ],
+   "fixed_specs": [
+    {
+     "id": "E401.T_out",
+     "symbol": "T_NG,pre",
+     "units": "C",
+     "nominal": 370.0,
+     "range": [
+      340.0,
+      420.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "E401.Q",
+     "symbol": "Q_E401",
+     "units": "MW",
+     "nominal": 28.5
+    }
+   ]
+  },
+  "R-401": {
+   "role": "primary",
+   "label": "Primary reformer (SMR)",
+   "block": "BLK-02",
+   "streams": [
+    "S-03",
+    "S-04",
+    "S-05",
+    "S-06"
+   ],
+   "fixed_specs": [
+    {
+     "id": "R401.SC_ratio",
+     "symbol": "S/C",
+     "units": "mol/mol",
+     "nominal": 2.8,
+     "range": [
+      2.2,
+      3.6
+     ]
+    },
+    {
+     "id": "R401.T_out",
+     "symbol": "T_SMR,out",
+     "units": "C",
+     "nominal": 850.0,
+     "range": [
+      800.0,
+      900.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "R401.Q_duty",
+     "symbol": "Q_SMR",
+     "units": "MW",
+     "nominal": 220.0
+    },
+    {
+     "id": "S06.z_CH4",
+     "symbol": "y_CH4,slip",
+     "units": "mol%",
+     "nominal": 8.5
+    }
+   ]
+  },
+  "R-402": {
+   "role": "primary",
+   "label": "Autothermal reformer (ATR)",
+   "block": "BLK-02",
+   "streams": [
+    "S-06",
+    "S-07",
+    "S-08",
+    "S-09"
+   ],
+   "aux_glyphs": [
+    "C-402"
+   ],
+   "fixed_specs": [
+    {
+     "id": "R402.O2_CH4_ratio",
+     "symbol": "O2/CH4",
+     "units": "mol/mol",
+     "nominal": 0.56,
+     "range": [
+      0.45,
+      0.68
+     ]
+    },
+    {
+     "id": "R402.T_out",
+     "symbol": "T_ATR,out",
+     "units": "C",
+     "nominal": 1000.0,
+     "range": [
+      950.0,
+      1080.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "S09.SN",
+     "symbol": "SN",
+     "units": "mol/mol",
+     "nominal": 2.05
+    },
+    {
+     "id": "S07.F_O2",
+     "symbol": "F_O2",
+     "units": "kmol/hr",
+     "nominal": 3450.0
+    }
+   ]
+  },
+  "C-402": {
+   "role": "auxiliary",
+   "owner": "R-402",
+   "label": "O2 compressor",
+   "block": "BLK-02",
+   "streams": [
+    "S-07",
+    "S-08"
+   ],
+   "fixed_specs": [
+    {
+     "id": "C402.P_out",
+     "symbol": "P_O2,disch",
+     "units": "bar",
+     "nominal": 34.0,
+     "range": [
+      30.0,
+      40.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "C402.W_shaft",
+     "symbol": "W_C402",
+     "units": "MW",
+     "nominal": 9.8
+    }
+   ]
+  },
+  "E-402": {
+   "role": "primary",
+   "label": "WHB / syngas cooler",
+   "block": "BLK-03",
+   "streams": [
+    "S-09",
+    "S-10",
+    "S-11"
+   ],
+   "fixed_specs": [
+    {
+     "id": "E402.T_out",
+     "symbol": "T_WHB,out",
+     "units": "C",
+     "nominal": 40.0,
+     "range": [
+      32.0,
+      50.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "E402.m_HP_steam",
+     "symbol": "m_steam,WHB",
+     "units": "t/hr",
+     "nominal": 195.0
+    }
+   ]
+  },
+  "V-401": {
+   "role": "primary",
+   "label": "Syngas separator",
+   "block": "BLK-03",
+   "streams": [
+    "S-11",
+    "S-12",
+    "S-13"
+   ],
+   "fixed_specs": [
+    {
+     "id": "V401.T",
+     "symbol": "T_V401",
+     "units": "C",
+     "nominal": 40.0,
+     "range": [
+      30.0,
+      50.0
+     ]
+    },
+    {
+     "id": "V401.P",
+     "symbol": "P_V401",
+     "units": "bar",
+     "nominal": 30.0,
+     "range": [
+      26.0,
+      35.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "S13.F_H2O",
+     "symbol": "F_cond",
+     "units": "t/hr",
+     "nominal": 115.0
+    }
+   ]
+  },
+  "MX-401": {
+   "role": "primary",
+   "label": "CO2 mixer",
+   "block": "BLK-03",
+   "streams": [
+    "S-12",
+    "S-14",
+    "S-15"
+   ],
+   "fixed_specs": [
+    {
+     "id": "S14.F_CO2_inj",
+     "symbol": "F_CO2,inj",
+     "units": "tpd",
+     "nominal": 0.0,
+     "range": [
+      0.0,
+      1200.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "S15.SN",
+     "symbol": "SN_makeup",
+     "units": "mol/mol",
+     "nominal": 2.05
+    }
+   ]
+  },
+  "C-403": {
+   "role": "primary",
+   "label": "Syngas compressor",
+   "block": "BLK-04",
+   "streams": [
+    "S-15",
+    "S-16",
+    "S-17"
+   ],
+   "aux_glyphs": [
+    "E-405"
+   ],
+   "fixed_specs": [
+    {
+     "id": "C403.P_out",
+     "symbol": "P_loop",
+     "units": "bar",
+     "nominal": 80.0,
+     "range": [
+      55.0,
+      105.0
+     ]
+    },
+    {
+     "id": "C403.eta_poly",
+     "symbol": "eta_p",
+     "units": "-",
+     "nominal": 0.8,
+     "range": [
+      0.74,
+      0.86
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "C403.W_shaft",
+     "symbol": "W_C403",
+     "units": "MW",
+     "nominal": 35.0
+    }
+   ]
+  },
+  "E-405": {
+   "role": "auxiliary",
+   "owner": "C-403",
+   "label": "Make-up cooler",
+   "block": "BLK-04",
+   "streams": [
+    "S-16",
+    "S-17"
+   ],
+   "fixed_specs": [
+    {
+     "id": "E405.T_out",
+     "symbol": "T_makeup",
+     "units": "C",
+     "nominal": 40.0,
+     "range": [
+      30.0,
+      50.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "E405.Q",
+     "symbol": "Q_E405",
+     "units": "MW",
+     "nominal": 18.0
+    }
+   ]
+  },
+  "MX-402": {
+   "role": "primary",
+   "label": "Loop mixer",
+   "block": "BLK-04",
+   "streams": [
+    "S-17",
+    "S-28",
+    "S-18"
+   ],
+   "fixed_specs": [],
+   "calculated_vars": [
+    {
+     "id": "MX402.R_rec",
+     "symbol": "R_rec",
+     "units": "mol/mol",
+     "nominal": 4.0
+    }
+   ]
+  },
+  "E-403A": {
+   "role": "auxiliary",
+   "owner": "E-403B",
+   "label": "Loop-gas preheater",
+   "block": "BLK-05",
+   "streams": [
+    "S-18",
+    "S-19"
+   ],
+   "fixed_specs": [
+    {
+     "id": "E403A.T_out",
+     "symbol": "T_R403,in",
+     "units": "C",
+     "nominal": 225.0,
+     "range": [
+      210.0,
+      240.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "E403A.Q",
+     "symbol": "Q_E403A",
+     "units": "MW",
+     "nominal": 64.0
+    }
+   ]
+  },
+  "R-403": {
+   "role": "primary",
+   "label": "Boiling-water methanol converter",
+   "block": "BLK-05",
+   "streams": [
+    "S-18",
+    "S-19",
+    "S-20"
+   ],
+   "fixed_specs": [
+    {
+     "id": "R403.T_drum",
+     "symbol": "T_R403",
+     "units": "C",
+     "nominal": 250.4,
+     "range": [
+      220.0,
+      280.0
+     ]
+    },
+    {
+     "id": "R403.P_drum",
+     "symbol": "P_drum",
+     "units": "bara (abs)",
+     "nominal": 40.0,
+     "range": [
+      32.0,
+      56.0
+     ]
+    },
+    {
+     "id": "R403.a_cat",
+     "symbol": "a_cat",
+     "units": "-",
+     "nominal": 1.0,
+     "range": [
+      0.45,
+      1.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "R403.T_hotspot",
+     "symbol": "T_hotspot",
+     "units": "C",
+     "nominal": 262.0
+    },
+    {
+     "id": "R403.X_sp",
+     "symbol": "X_sp",
+     "units": "%",
+     "nominal": 24.0
+    },
+    {
+     "id": "R403.xi_1",
+     "symbol": "xi_1",
+     "units": "kmol/hr",
+     "nominal": 5800.0
+    },
+    {
+     "id": "R403.xi_2",
+     "symbol": "xi_2",
+     "units": "kmol/hr",
+     "nominal": 700.0
+    }
+   ]
+  },
+  "E-403B": {
+   "role": "primary",
+   "label": "Effluent cooler / heat recovery",
+   "block": "BLK-05",
+   "streams": [
+    "S-18",
+    "S-19",
+    "S-20",
+    "S-21",
+    "S-22"
+   ],
+   "aux_glyphs": [
+    "E-403A",
+    "E-407"
+   ],
+   "fixed_specs": [
+    {
+     "id": "E403B.dT_min",
+     "symbol": "dT_app",
+     "units": "C",
+     "nominal": 15.0,
+     "range": [
+      10.0,
+      30.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "E403B.Q",
+     "symbol": "Q_E403B",
+     "units": "MW",
+     "nominal": 64.0
+    }
+   ]
+  },
+  "E-407": {
+   "role": "auxiliary",
+   "owner": "E-403B",
+   "label": "Trim cooler",
+   "block": "BLK-05",
+   "streams": [
+    "S-21",
+    "S-22"
+   ],
+   "fixed_specs": [
+    {
+     "id": "E407.T_CW",
+     "symbol": "T_CW",
+     "units": "C",
+     "nominal": 28.0,
+     "range": [
+      18.0,
+      38.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "E407.Q",
+     "symbol": "Q_E407",
+     "units": "MW",
+     "nominal": 88.0
+    }
+   ]
+  },
+  "V-402": {
+   "role": "primary",
+   "label": "HP flash separator",
+   "block": "BLK-06",
+   "streams": [
+    "S-22",
+    "S-23",
+    "S-24"
+   ],
+   "fixed_specs": [
+    {
+     "id": "V402.T_flash",
+     "symbol": "T_flash",
+     "units": "C",
+     "nominal": 38.0,
+     "range": [
+      30.0,
+      55.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "V402.y_MeOH_vap",
+     "symbol": "y_MeOH,vap",
+     "units": "mol%",
+     "nominal": 0.38
+    },
+    {
+     "id": "V402.MeOH_purge_loss",
+     "symbol": "Loss_purge",
+     "units": "USD/hr",
+     "nominal": 113.0
+    }
+   ]
+  },
+  "SP-401": {
+   "role": "primary",
+   "label": "Purge splitter",
+   "block": "BLK-06",
+   "streams": [
+    "S-23",
+    "S-26",
+    "S-27"
+   ],
+   "fixed_specs": [
+    {
+     "id": "SP401.phi",
+     "symbol": "phi / f_purge",
+     "units": "frac",
+     "nominal": 0.035,
+     "range": [
+      0.01,
+      0.15
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "loop.y_inerts",
+     "symbol": "y_inerts",
+     "units": "mol%",
+     "nominal": 14.5
+    },
+    {
+     "id": "SP401.fuel_credit",
+     "symbol": "Purge_loss",
+     "units": "USD/hr",
+     "nominal": 2940.0
+    }
+   ]
+  },
+  "C-404": {
+   "role": "primary",
+   "label": "Recycle compressor",
+   "block": "BLK-06",
+   "streams": [
+    "S-27",
+    "S-28"
+   ],
+   "fixed_specs": [
+    {
+     "id": "C404.dP",
+     "symbol": "dP_loop",
+     "units": "bar",
+     "nominal": 5.0,
+     "range": [
+      3.5,
+      7.0
+     ]
+    },
+    {
+     "id": "C404.eta_poly",
+     "symbol": "eta_p",
+     "units": "-",
+     "nominal": 0.8,
+     "range": [
+      0.74,
+      0.86
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "C404.W_shaft",
+     "symbol": "W_C404",
+     "units": "MW",
+     "nominal": 4.5
+    },
+    {
+     "id": "C404.SM_pct",
+     "symbol": "SM_API617",
+     "units": "%",
+     "nominal": 18.5
+    }
+   ]
+  },
+  "VLV-401": {
+   "role": "primary",
+   "label": "Crude pressure let-down",
+   "block": "BLK-06",
+   "streams": [
+    "S-24",
+    "S-25"
+   ],
+   "fixed_specs": [
+    {
+     "id": "VLV401.P_out",
+     "symbol": "P_letdown",
+     "units": "bar",
+     "nominal": 2.5,
+     "range": [
+      1.8,
+      3.5
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "S25.T_out",
+     "symbol": "T_crude",
+     "units": "C",
+     "nominal": 37.5
+    }
+   ]
+  },
+  "T-401": {
+   "role": "primary",
+   "label": "Topping column",
+   "block": "BLK-07",
+   "streams": [
+    "S-25",
+    "S-29",
+    "S-30",
+    "S-31",
+    "S-32",
+    "S-33",
+    "S-34",
+    "S-35",
+    "S-45"
+   ],
+   "aux_glyphs": [
+    "E-408",
+    "V-403",
+    "P-401",
+    "E-409"
+   ],
+   "fixed_specs": [
+    {
+     "id": "T401.P_top",
+     "symbol": "P_T401",
+     "units": "bar",
+     "nominal": 1.5,
+     "range": [
+      1.2,
+      2.0
+     ]
+    },
+    {
+     "id": "T401.R_reflux",
+     "symbol": "R_T401",
+     "units": "mol/mol",
+     "nominal": 1.0,
+     "range": [
+      0.6,
+      1.8
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "S35.F_mass",
+     "symbol": "F_crude,T402",
+     "units": "t/hr",
+     "nominal": 245.0
+    }
+   ]
+  },
+  "E-408": {
+   "role": "auxiliary",
+   "owner": "T-401",
+   "label": "T-401 condenser",
+   "block": "BLK-07",
+   "streams": [
+    "S-29",
+    "S-30"
+   ],
+   "fixed_specs": [],
+   "calculated_vars": [
+    {
+     "id": "E408.Q_C",
+     "symbol": "Q_C,T401",
+     "units": "MW",
+     "nominal": 18.0
+    }
+   ]
+  },
+  "V-403": {
+   "role": "auxiliary",
+   "owner": "T-401",
+   "label": "T-401 reflux drum",
+   "block": "BLK-07",
+   "streams": [
+    "S-30",
+    "S-31",
+    "S-32"
+   ],
+   "fixed_specs": [],
+   "calculated_vars": [
+    {
+     "id": "S32.F_lights",
+     "symbol": "F_lights",
+     "units": "kmol/hr",
+     "nominal": 45.0
+    }
+   ]
+  },
+  "P-401": {
+   "role": "auxiliary",
+   "owner": "T-401",
+   "label": "T-401 reflux pump",
+   "block": "BLK-07",
+   "streams": [
+    "S-31",
+    "S-45"
+   ],
+   "fixed_specs": [
+    {
+     "id": "P401.P_out",
+     "symbol": "P_P401",
+     "units": "bar",
+     "nominal": 4.0,
+     "range": [
+      3.0,
+      6.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "P401.W_shaft",
+     "symbol": "W_P401",
+     "units": "kW",
+     "nominal": 25.0
+    }
+   ]
+  },
+  "E-409": {
+   "role": "auxiliary",
+   "owner": "T-401",
+   "label": "T-401 reboiler",
+   "block": "BLK-07",
+   "streams": [
+    "S-33",
+    "S-34",
+    "S-35"
+   ],
+   "fixed_specs": [],
+   "calculated_vars": [
+    {
+     "id": "E409.Q_R",
+     "symbol": "Q_R,T401",
+     "units": "MW",
+     "nominal": 24.0
+    }
+   ]
+  },
+  "T-402": {
+   "role": "primary",
+   "label": "60-stage NRTL MESH refining column",
+   "block": "BLK-08",
+   "streams": [
+    "S-35",
+    "S-36",
+    "S-37",
+    "S-38",
+    "S-39",
+    "S-40",
+    "S-41",
+    "S-42",
+    "S-44",
+    "S-46"
+   ],
+   "aux_glyphs": [
+    "E-410",
+    "V-404",
+    "P-402",
+    "E-411",
+    "P-403"
+   ],
+   "geometry": {
+    "n_stages": 60,
+    "feed_stage": 40,
+    "murphree_efficiency": 0.79308685
+   },
+   "fixed_specs": [
+    {
+     "id": "T402.P_top",
+     "symbol": "P_T402",
+     "units": "bar",
+     "nominal": 1.5,
+     "range": [
+      1.1,
+      2.2
+     ]
+    },
+    {
+     "id": "T402.x_MeOH_D",
+     "symbol": "x_MeOH,D",
+     "units": "wt%",
+     "nominal": 99.88,
+     "range": [
+      99.5,
+      99.99
+     ]
+    },
+    {
+     "id": "T402.x_H2O_B",
+     "symbol": "x_H2O,B",
+     "units": "wt%",
+     "nominal": 99.9,
+     "range": [
+      99.5,
+      99.99
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "T402.R_reflux",
+     "symbol": "R_T402",
+     "units": "mol/mol",
+     "nominal": 1.35
+    },
+    {
+     "id": "T402.Q_R",
+     "symbol": "Q_R",
+     "units": "MW",
+     "nominal": 150.0
+    },
+    {
+     "id": "T402.x_H2O_D",
+     "symbol": "x_H2O,D",
+     "units": "wt%",
+     "nominal": 0.08
+    },
+    {
+     "id": "T402.jet_flood_pct",
+     "symbol": "Flood",
+     "units": "%",
+     "nominal": 74.0
+    },
+    {
+     "id": "T402.log10_kappa_J",
+     "symbol": "log10(kappa(J))",
+     "units": "-",
+     "nominal": 3.4
+    }
+   ]
+  },
+  "E-410": {
+   "role": "auxiliary",
+   "owner": "T-402",
+   "label": "T-402 condenser",
+   "block": "BLK-08",
+   "streams": [
+    "S-36",
+    "S-37"
+   ],
+   "fixed_specs": [],
+   "calculated_vars": [
+    {
+     "id": "E410.Q_C",
+     "symbol": "Q_C,T402",
+     "units": "MW",
+     "nominal": 146.3
+    }
+   ]
+  },
+  "V-404": {
+   "role": "auxiliary",
+   "owner": "T-402",
+   "label": "T-402 reflux drum",
+   "block": "BLK-08",
+   "streams": [
+    "S-37",
+    "S-38",
+    "S-39"
+   ],
+   "fixed_specs": [],
+   "calculated_vars": [
+    {
+     "id": "S39.F_MeOH",
+     "symbol": "F_MeOH,warm",
+     "units": "t/hr",
+     "nominal": 208.3
+    }
+   ]
+  },
+  "P-402": {
+   "role": "auxiliary",
+   "owner": "T-402",
+   "label": "T-402 reflux pump",
+   "block": "BLK-08",
+   "streams": [
+    "S-38",
+    "S-46"
+   ],
+   "fixed_specs": [
+    {
+     "id": "P402.P_out",
+     "symbol": "P_P402",
+     "units": "bar",
+     "nominal": 4.0,
+     "range": [
+      3.0,
+      6.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "P402.W_shaft",
+     "symbol": "W_P402",
+     "units": "kW",
+     "nominal": 120.0
+    }
+   ]
+  },
+  "E-411": {
+   "role": "auxiliary",
+   "owner": "T-402",
+   "label": "T-402 reboiler",
+   "block": "BLK-08",
+   "streams": [
+    "S-40",
+    "S-41",
+    "S-42"
+   ],
+   "fixed_specs": [],
+   "calculated_vars": [
+    {
+     "id": "E411.steam_cost",
+     "symbol": "Cost_steam",
+     "units": "USD/hr",
+     "nominal": 2505.0
+    }
+   ]
+  },
+  "P-403": {
+   "role": "auxiliary",
+   "owner": "T-402",
+   "label": "T-402 bottoms pump",
+   "block": "BLK-08",
+   "streams": [
+    "S-42",
+    "S-44"
+   ],
+   "fixed_specs": [
+    {
+     "id": "P403.P_out",
+     "symbol": "P_P403",
+     "units": "bar",
+     "nominal": 4.0,
+     "range": [
+      3.0,
+      6.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "P403.W_shaft",
+     "symbol": "W_P403",
+     "units": "kW",
+     "nominal": 40.0
+    }
+   ]
+  },
+  "E-404": {
+   "role": "primary",
+   "label": "Product cooler",
+   "block": "BLK-09",
+   "streams": [
+    "S-39",
+    "S-43"
+   ],
+   "fixed_specs": [
+    {
+     "id": "E404.T_out",
+     "symbol": "T_prod",
+     "units": "C",
+     "nominal": 40.0,
+     "range": [
+      30.0,
+      48.0
+     ]
+    }
+   ],
+   "calculated_vars": [
+    {
+     "id": "S43.F_MeOH",
+     "symbol": "F_MeOH",
+     "units": "tpd",
+     "nominal": 5000.0
+    },
+    {
+     "id": "E404.Q",
+     "symbol": "Q_E404",
+     "units": "MW",
+     "nominal": 4.8
+    }
+   ]
+  }
+ },
+ "scenarios": {
+  "S1-01": {
+   "scope": "scope_a_one_pass",
+   "tier": "Grade 12",
+   "dim": "1-Var (1x1 + 9-ripple)",
+   "fixed_swept": [
+    {
+     "var": "R403.T_drum",
+     "range": "220-280 C"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_hr",
+    "X_sp",
+    "T_hotspot",
+    "purge_loss",
+    "steam_credit",
+    "W_C404",
+    "steam_T402",
+    "y_inerts",
+    "cat_life_yr"
+   ],
+   "spec_swap": null
+  },
+  "S1-02": {
+   "scope": "scope_b_recycle",
+   "tier": "Grade 12",
+   "dim": "1-Var (1x1 + 9-ripple)",
+   "fixed_swept": [
+    {
+     "var": "SP401.phi",
+     "range": "1.0-8.0%"
+    }
+   ],
+   "free_outputs": [
+    "y_inerts",
+    "margin_usd_hr",
+    "purge_loss",
+    "W_C404",
+    "X_sp"
+   ],
+   "spec_swap": null
+  },
+  "S1-03": {
+   "scope": "scope_c_synthesis_purification",
+   "tier": "2nd-Year",
+   "dim": "1-Var (1x1 + 9-ripple)",
+   "fixed_swept": [
+    {
+     "var": "T402.x_MeOH_D",
+     "range": "99.50-99.99 wt%"
+    }
+   ],
+   "free_outputs": [
+    "steam_T402",
+    "jet_flood_pct",
+    "x_H2O_D",
+    "margin_usd_hr"
+   ],
+   "spec_swap": {
+    "freed": [
+     "T402.R_reflux",
+     "T402.Q_R"
+    ],
+    "fixed": [
+     "T402.x_MeOH_D",
+     "T402.x_H2O_B"
+    ],
+    "mode": "Design Mode"
+   }
+  },
+  "S2-01": {
+   "scope": "scope_b_recycle",
+   "tier": "2nd-Year",
+   "dim": "2-Var (2x2)",
+   "fixed_swept": [
+    {
+     "var": "R403.T_drum",
+     "range": "230-275 C"
+    },
+    {
+     "var": "SP401.phi",
+     "range": "1.5-7.0%"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_hr",
+    "T_hotspot",
+    "y_inerts",
+    "X_sp"
+   ],
+   "spec_swap": null
+  },
+  "S2-02": {
+   "scope": "scope_c_synthesis_purification",
+   "tier": "2nd-Year",
+   "dim": "2-Var (2x2)",
+   "fixed_swept": [
+    {
+     "var": "T402.R_reflux",
+     "range": "0.90-3.00"
+    },
+    {
+     "var": "T402.Q_R",
+     "range": "120-250 MW"
+    }
+   ],
+   "free_outputs": [
+    "x_MeOH_D",
+    "x_H2O_D",
+    "steam_T402",
+    "jet_flood_pct"
+   ],
+   "spec_swap": {
+    "freed": [
+     "T402.x_MeOH_D",
+     "T402.x_H2O_B"
+    ],
+    "fixed": [
+     "T402.R_reflux",
+     "T402.Q_R"
+    ],
+    "mode": "Rating Mode"
+   }
+  },
+  "S2-03": {
+   "scope": "scope_b_recycle",
+   "tier": "2nd-Year",
+   "dim": "2-Var (2x2)",
+   "fixed_swept": [
+    {
+     "var": "E407.T_CW",
+     "range": "22-38 C"
+    },
+    {
+     "var": "V402.T_flash",
+     "range": "30-55 C"
+    }
+   ],
+   "free_outputs": [
+    "MeOH_purge_loss",
+    "MeOH_recycled_t_hr",
+    "margin_delta",
+    "dT_approach"
+   ],
+   "spec_swap": null
+  },
+  "S2-04": {
+   "scope": "scope_c_synthesis_purification",
+   "tier": "2nd-Year",
+   "dim": "2-Var (2x2)",
+   "fixed_swept": [
+    {
+     "var": "C403.P_out",
+     "range": "55-105 bar"
+    },
+    {
+     "var": "MX402.R_rec",
+     "range": "2.0-6.0"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_hr",
+    "X_sp",
+    "W_comp_total",
+    "SM_API617"
+   ],
+   "spec_swap": {
+    "freed": [
+     "C404.dP"
+    ],
+    "fixed": [
+     "MX402.R_rec"
+    ],
+    "mode": "Ratio Spec"
+   }
+  },
+  "S2-05": {
+   "scope": "scope_c_synthesis_purification",
+   "tier": "2nd-Year",
+   "dim": "2-Var (2x2, Reverse DOF)",
+   "fixed_swept": [
+    {
+     "var": "S43.F_MeOH",
+     "range": "2500-5500 tpd"
+    },
+    {
+     "var": "C403.P_out",
+     "range": "60-100 bar"
+    }
+   ],
+   "free_outputs": [
+    "F_NG_mmbtu_hr",
+    "margin_usd_hr",
+    "jet_flood_pct",
+    "T_hotspot",
+    "SM_API617"
+   ],
+   "spec_swap": {
+    "freed": [
+     "S01.F_NG"
+    ],
+    "fixed": [
+     "S43.F_MeOH"
+    ],
+    "mode": "Reverse-DOF Spec Swap"
+   }
+  },
+  "S3-01": {
+   "scope": "scope_d_full_plant",
+   "tier": "4th-Year",
+   "dim": "3-Var (Dynamic 2x2)",
+   "fixed_swept": [
+    {
+     "var": "S09.SN",
+     "range": "1.85-2.25"
+    },
+    {
+     "var": "R403.P_drum",
+     "range": "32-52 bar"
+    },
+    {
+     "var": "SP401.phi",
+     "range": "0.02-0.14"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_day",
+    "y_inerts",
+    "T_hotspot",
+    "purge_credit"
+   ],
+   "spec_swap": {
+    "freed": [
+     "R401.Q_duty"
+    ],
+    "fixed": [
+     "S09.SN"
+    ],
+    "mode": "SN Control Spec"
+   }
+  },
+  "S3-02": {
+   "scope": "scope_c_synthesis_purification",
+   "tier": "2nd-Year",
+   "dim": "3-Var (Dynamic 2x2)",
+   "fixed_swept": [
+    {
+     "var": "E407.T_CW",
+     "range": "18-36 C"
+    },
+    {
+     "var": "T402.R_reflux",
+     "range": "1.00-2.00"
+    },
+    {
+     "var": "S35.F_mass",
+     "range": "140-250 t/hr"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_day",
+    "jet_flood_pct",
+    "x_H2O_D",
+    "cond_util_pct"
+   ],
+   "spec_swap": {
+    "freed": [
+     "T402.x_MeOH_D"
+    ],
+    "fixed": [
+     "T402.R_reflux",
+     "S35.F_mass"
+    ],
+    "mode": "Hydraulic Rating"
+   }
+  },
+  "S3-03": {
+   "scope": "scope_d_full_plant",
+   "tier": "4th-Year",
+   "dim": "3-Var (Dynamic 2x2)",
+   "fixed_swept": [
+    {
+     "var": "R403.a_cat",
+     "range": "1.00-0.45"
+    },
+    {
+     "var": "R403.T_drum",
+     "range": "230-268 C"
+    },
+    {
+     "var": "C403.P_out",
+     "range": "55-90 bar"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_day",
+    "F_MeOH_tpd",
+    "T_hotspot",
+    "W_C404"
+   ],
+   "spec_swap": {
+    "freed": [
+     "S43.F_MeOH"
+    ],
+    "fixed": [
+     "R403.a_cat",
+     "R403.T_drum",
+     "C403.P_out"
+    ],
+    "mode": "Aging Forecast"
+   }
+  },
+  "S3-04": {
+   "scope": "scope_d_full_plant",
+   "tier": "4th-Year",
+   "dim": "3-Var (Dynamic 2x2)",
+   "fixed_swept": [
+    {
+     "var": "econ.P_NG",
+     "range": "2.20-12.00 USD/MMBtu"
+    },
+    {
+     "var": "R401.SC_ratio",
+     "range": "2.20-3.60"
+    },
+    {
+     "var": "R402.O2_CH4_ratio",
+     "range": "0.45-0.68"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_day",
+    "SEC_mmbtu_t",
+    "ng_o2_cost_t",
+    "SN"
+   ],
+   "spec_swap": null
+  },
+  "S3-05": {
+   "scope": "scope_c_synthesis_purification",
+   "tier": "2nd-Year",
+   "dim": "3-Var (Dynamic 2x2)",
+   "fixed_swept": [
+    {
+     "var": "econ.P_MeOH",
+     "range": "250-450 USD/t"
+    },
+    {
+     "var": "C403.P_out",
+     "range": "55-90 bar"
+    },
+    {
+     "var": "MX402.R_rec",
+     "range": "2.0-5.5"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_day",
+    "SM_API617",
+    "W_C404",
+    "F_MeOH_tpd"
+   ],
+   "spec_swap": {
+    "freed": [
+     "C404.dP"
+    ],
+    "fixed": [
+     "MX402.R_rec"
+    ],
+    "mode": "Anti-Surge Clamped"
+   }
+  },
+  "S4-01": {
+   "scope": "scope_d_full_plant",
+   "tier": "4th-Year",
+   "dim": "4-Var (1x3x2x2)",
+   "fixed_swept": [
+    {
+     "var": "econ.P_CO2",
+     "range": "0/50/85 USD/tCO2"
+    },
+    {
+     "var": "C403.P_out",
+     "range": "55-90 bar"
+    },
+    {
+     "var": "S14.F_CO2_inj",
+     "range": "0-1200 tpd"
+    },
+    {
+     "var": "SP401.phi",
+     "range": "0.02-0.14"
+    }
+   ],
+   "free_outputs": [
+    "margin_net_carbon",
+    "carbon_rev_day",
+    "SN",
+    "jet_flood_pct"
+   ],
+   "spec_swap": {
+    "freed": [
+     "T402.Q_R",
+     "E410.Q_C"
+    ],
+    "fixed": [
+     "S14.F_CO2_inj"
+    ],
+    "mode": "CO2 Utilization"
+   }
+  },
+  "S4-02": {
+   "scope": "scope_d_full_plant",
+   "tier": "4th-Year",
+   "dim": "4-Var (1x3x2x2)",
+   "fixed_swept": [
+    {
+     "var": "R403.a_cat",
+     "range": "1.00/0.72/0.45"
+    },
+    {
+     "var": "C403.P_out",
+     "range": "55-90 bar"
+    },
+    {
+     "var": "R403.P_drum",
+     "range": "32-52 bar"
+    },
+    {
+     "var": "SP401.phi",
+     "range": "0.02-0.14"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_day",
+    "T_hotspot",
+    "F_MeOH_tpd",
+    "y_inerts"
+   ],
+   "spec_swap": null
+  },
+  "S4-03": {
+   "scope": "scope_d_full_plant",
+   "tier": "4th-Year",
+   "dim": "4-Var (1x3x2x2)",
+   "fixed_swept": [
+    {
+     "var": "econ.energy_regime",
+     "range": "Low/Mid/High"
+    },
+    {
+     "var": "SP401.phi",
+     "range": "0.02-0.14"
+    },
+    {
+     "var": "T402.R_reflux",
+     "range": "1.00-2.00"
+    },
+    {
+     "var": "C403.P_out",
+     "range": "55-90 bar"
+    }
+   ],
+   "free_outputs": [
+    "margin_net_day",
+    "steam_bill_day",
+    "power_bill_day",
+    "spec_status"
+   ],
+   "spec_swap": {
+    "freed": [
+     "T402.x_MeOH_D"
+    ],
+    "fixed": [
+     "T402.R_reflux"
+    ],
+    "mode": "Utility Optimization"
+   }
+  },
+  "S5-01": {
+   "scope": "scope_d_full_plant",
+   "tier": "PhD",
+   "dim": "5-Var (3x3x2x2)",
+   "fixed_swept": [
+    {
+     "var": "econ.CAPEX_tier",
+     "range": "650/765/835 USD/tpy"
+    },
+    {
+     "var": "econ.P_NG",
+     "range": "2.20/3.53/12.00 USD/MMBtu"
+    },
+    {
+     "var": "S09.SN",
+     "range": "1.90-2.35"
+    },
+    {
+     "var": "R403.P_drum",
+     "range": "35-55 bar"
+    },
+    {
+     "var": "SP401.phi",
+     "range": "0.02-0.15"
+    }
+   ],
+   "free_outputs": [
+    "margin_net_hr",
+    "payback_inc_yr",
+    "T_hotspot",
+    "purge_loss"
+   ],
+   "spec_swap": {
+    "freed": [
+     "R401.Q_duty"
+    ],
+    "fixed": [
+     "econ.CAPEX_tier",
+     "S09.SN"
+    ],
+    "mode": "CAPEX-vs-Energy"
+   }
+  },
+  "S5-02": {
+   "scope": "scope_d_full_plant",
+   "tier": "PhD",
+   "dim": "5-Var (3x3x2x2)",
+   "fixed_swept": [
+    {
+     "var": "econ.CCS_tier",
+     "range": "0/190/380 MUSD"
+    },
+    {
+     "var": "econ.P_CO2",
+     "range": "0/50/90 USD/tCO2"
+    },
+    {
+     "var": "S14.CO2_CH4",
+     "range": "0.00-0.15"
+    },
+    {
+     "var": "C403.P_out",
+     "range": "50-80 bar"
+    },
+    {
+     "var": "SP401.phi",
+     "range": "0.03-0.14"
+    }
+   ],
+   "free_outputs": [
+    "margin_after_carbon",
+    "abate_payback_yr",
+    "CI_tco2_t",
+    "purge_fuel"
+   ],
+   "spec_swap": {
+    "freed": [
+     "E402.m_HP_steam",
+     "T402.Q_R"
+    ],
+    "fixed": [
+     "econ.CCS_tier",
+     "S14.CO2_CH4"
+    ],
+    "mode": "CCS Integration"
+   }
+  },
+  "S5-03": {
+   "scope": "scope_d_full_plant",
+   "tier": "PhD",
+   "dim": "5-Var (3x3x2x2)",
+   "fixed_swept": [
+    {
+     "var": "equip.margin_tier",
+     "range": "Tight/Std/Oversized"
+    },
+    {
+     "var": "R403.a_cat",
+     "range": "1.00/0.72/0.48"
+    },
+    {
+     "var": "C403.P_out",
+     "range": "55-85 bar"
+    },
+    {
+     "var": "R403.P_drum",
+     "range": "38-56 bar"
+    },
+    {
+     "var": "SP401.phi",
+     "range": "0.02-0.15"
+    }
+   ],
+   "free_outputs": [
+    "margin_usd_hr",
+    "deferral_value_musd",
+    "T_hotspot",
+    "SM_API617"
+   ],
+   "spec_swap": {
+    "freed": [
+     "S43.F_MeOH"
+    ],
+    "fixed": [
+     "R403.T_hotspot_270C_or_SM_10pct"
+    ],
+    "mode": "Active-Set EOR Derate"
+   }
+  },
+  "S5-04": {
+   "scope": "scope_d_full_plant",
+   "tier": "PhD",
+   "dim": "5-Var (3x3x2x2)",
+   "fixed_swept": [
+    {
+     "var": "S35.comp_tier",
+     "range": "78/82/74 wt% MeOH"
+    },
+    {
+     "var": "T402.P_top",
+     "range": "1.1/1.5/2.2 bar"
+    },
+    {
+     "var": "T402.spec_mode",
+     "range": "Mode A/B/C"
+    },
+    {
+     "var": "T402.k_or_RR",
+     "range": "1..60 / 1.1-2.2"
+    },
+    {
+     "var": "T402.DF_ratio",
+     "range": "0.70-0.86"
+    }
+   ],
+   "free_outputs": [
+    "margin_minus_steam",
+    "jet_flood_pct",
+    "log10_kappa_J",
+    "solvability_regime"
+   ],
+   "spec_swap": {
+    "freed": [
+     "T402.R_reflux",
+     "T402.Q_R"
+    ],
+    "fixed": [
+     "Mode A: (x_MeOH_D, x_H2O_B)",
+     "Mode B: (T_stage_k, x_MeOH_D)",
+     "Mode C: (T_stage_k, T_stage_k+1)"
+    ],
+    "mode": "3-Mode Solvability Swap"
+   }
+  }
+ },
+ "singularity_traps": [
+  {
+   "id": "TRAP-01",
+   "unit": "T-402",
+   "scenario_ref": "S5-04 Mode C",
+   "title": "Fixing two adjacent tray temperatures (T_stage_k, T_stage_k+1)",
+   "classification": "STRUCTURAL_CONFLICT",
+   "criterion": "|M+| > 0, det(J) === 0 identically",
+   "mechanism": "Adjacent equilibrium stages are rigidly coupled by NRTL vapor-liquid equilibrium; fixing both over-constrains the bubble-point relation.",
+   "resolution": "Swap one tray temperature for an independent specification such as Mode A (x_MeOH_D, x_H2O_B)."
+  },
+  {
+   "id": "TRAP-02",
+   "unit": "T-402",
+   "scenario_ref": "S5-04 Mode B",
+   "title": "Fixing a flat rectifying-zone tray temperature (stages 1..10)",
+   "classification": "ILL_CONDITIONED",
+   "criterion": "|M+| = 0, kappa(J) >= 10^7",
+   "mechanism": "Near-pure methanol trays are nearly isothermal (~64.7 C at 1 atm), collapsing |dT_k/dRR| and sigma_min(J); also note (x_D, R) swaps degrade kappa(J) > 2,000x with a trivial root at D -> 0.",
+   "resolution": "Move the temperature spec to a sensitive break-point tray (e.g., Stage 42) or use Mode A purity specs with damping guards (D >= 1e-3 * F, rcond >= 1e-11)."
+  },
+  {
+   "id": "TRAP-03",
+   "unit": "R-403",
+   "scenario_ref": "S1-01 / S3-01",
+   "title": "Fixing both R-403 heat duty (Q_R403) and outlet temperature (T_out) at fixed P_drum",
+   "classification": "STRUCTURAL_CONFLICT",
+   "criterion": "|M+| > 0, det(J) === 0 identically",
+   "mechanism": "Fixed P_drum fixes boiling-water shell temperature T_cool, so UA*LMTD and the enthalpy balance uniquely link Q_R403 and T_out.",
+   "resolution": "Free Q_R403 to compute steam export, or free P_drum so coolant pressure adjusts to match duty."
+  },
+  {
+   "id": "TRAP-04",
+   "unit": "SP-401",
+   "scenario_ref": "S1-02 / S2-01",
+   "title": "Fixing both purge fraction (phi) and loop inerts (y_inerts,loop)",
+   "classification": "STRUCTURAL_CONFLICT",
+   "criterion": "|M+| > 0, det(J) === 0 identically",
+   "mechanism": "At fixed make-up inert feed, steady-state inert conservation strictly links phi and y_inerts,loop; fixing both leaves zero freedom to close the species balance.",
+   "resolution": "Fix phi (Rating Mode) to calculate y_inerts,loop, or fix y_inerts,loop (Design Mode) and free phi."
+  },
+  {
+   "id": "TRAP-05",
+   "unit": "T-402",
+   "scenario_ref": "S1-03 / S2-02",
+   "title": "Over-specifying 2-DOF column with (x_MeOH_D, R_T402, x_H2O_B) simultaneously",
+   "classification": "STRUCTURAL_CONFLICT",
+   "criterion": "|M+| > 0, det(J) === 0 identically",
+   "mechanism": "With fixed feed, pressure, stage count (60), and feed stage (40), T-402 has strictly 2 operating degrees of freedom; specifying 3 creates an over-constrained block.",
+   "resolution": "Retain strictly 2 operating specs: Design (x_MeOH_D, x_H2O_B), Rating (R_T402, Q_R), or Mixed (x_MeOH_D, R_T402)."
+  },
+  {
+   "id": "TRAP-06",
+   "unit": "R-403",
+   "scenario_ref": "S5-01 / S5-04",
+   "title": "Exothermic runaway turning-point fold at low f_purge and high P_drum",
+   "classification": "TURNING_POINT_FOLD",
+   "criterion": "|M+| = 0, simple eigenvalue crosses zero (det(J) = 0 at fold)",
+   "mechanism": "Exponential reaction heat release becomes tangent to linear boiling-water heat removal (or D/F approaches stoichiometric feed split in T-402), stalling standard Newton steps.",
+   "resolution": "Apply pseudo-arclength continuation (t^T*(x - x_0) + tau*(lambda - lambda_0) - ds = 0) to traverse the fold cleanly."
+  }
+ ]
 }

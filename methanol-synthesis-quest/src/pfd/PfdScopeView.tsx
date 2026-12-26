@@ -29,6 +29,8 @@ export function PfdScopeView(props: PfdScopeViewProps) {
       </div>
       <div data-testid="pfd-boundary-badge">{badges[props.scope]}</div>
       <div data-testid="pfd-boundary-stream">{scopeBoundaryStream(props.scope)}</div>
+      <span data-testid="pfd-boundary-fixed" className="msq-pill">Fixed</span>
+      <p data-testid="pfd-steady-state-caption">Steady-state PFD: boundary feed is a Fixed specification; drum pressure P_drum is in bara (abs).</p>
       <PfdCanvas units={units} streams={scopeStreams(props.scope)} selectedTag={props.selectedTag} onSelectUnit={props.onSelectUnit} />
     </section>
   );

@@ -110,6 +110,7 @@ function buildLanding() {
     const h2 = document.createElement("h2"); h2.textContent = t.title; card.appendChild(h2);
     const hook = document.createElement("p"); hook.textContent = t.hook; card.appendChild(hook);
     const badge = document.createElement("p"); badge.textContent = t.scope_badge; card.appendChild(badge);
+    if (key !== "grade_12") { const s2 = document.createElement("p"); s2.setAttribute("data-testid", "landing-slice2-badge"); s2.textContent = "Slice 2 Preview"; card.appendChild(s2); }
     const b1 = document.createElement("button"); b1.setAttribute("data-testid", "landing-start-quest"); b1.textContent = L.actions.guided;
     b1.addEventListener("click", () => startQuest(key, t.start_quest)); card.appendChild(b1);
     const b2 = document.createElement("button"); b2.setAttribute("data-testid", "landing-free-explore"); b2.textContent = L.actions.free_explore;
@@ -122,7 +123,9 @@ function startQuest(key, pathId) { S.tierKey = key; S.pathId = pathId; S.beatIdx
 function freeExplore(key) { S.tierKey = key; S.mode = "free"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_free; renderAll(); }
 // --- PFD ---
 const POS = { "MX-402": [60, 60], "R-403": [250, 60], "E-403B": [440, 60], "V-402": [630, 60], "E-407": [630, 200], "E-403A": [250, 200], "SP-401": [820, 60], "C-404": [820, 200] };
-const STREAM_PATHS = { s17: "M10,105 L60,105", s18: "M130,105 L250,105", s19: "M330,105 L440,105", s20: "M510,105 L630,105", s21: "M700,130 L700,200", s22: "M630,245 L700,245", s23: "M700,60 L700,20", s24: "M760,105 L900,105", s26: "M890,60 L890,20", s27: "M890,130 L890,200", s28: "M820,245 L130,245 L130,130" };
+const STREAM_PATHS = { s17: "M10,105 L60,105", s18: "M130,105 L250,105", s19: "M330,105 L440,105", s20: "M510,105 L630,105", s21: "M665,150 L665,200", s22: "M700,245 L770,245", s23: "M665,60 L665,20", s24: "M760,105 L900,105", s26: "M890,60 L890,20", s27: "M890,130 L890,200", s28: "M820,245 L130,245 L130,130" };
+const STREAM_LABELS = { s21: [678, 178], s22: [706, 238], s23: [672, 34] };
+const V402_PORTS = { s21: [665, 150], s23: [665, 60] };
 function scopeDef(id) { return AGENT1.flowsheet_scopes.find((s) => s.id === id); }
 function compositeHalo(tag, values) {
   let worst = "green", seen = false;
@@ -143,7 +146,8 @@ function renderPFD() {
   const c = calc(S.tDrum);
   const values = { "R403.T_hotspot": c.hotspot };
   let html = "";
-  for (const sid of d.active_streams) { const key = sid.toLowerCase().replace("-", ""); if (STREAM_PATHS[key]) html += "<path data-testid=\"pfd-stream-" + key + "\" class=\"pfd-stream\" d=\"" + STREAM_PATHS[key] + "\"/>"; }
+  for (const sid of d.active_streams) { const key = sid.toLowerCase().replace("-", ""); if (STREAM_PATHS[key]) { html += "<path data-testid=\"pfd-stream-" + key + "\" class=\"pfd-stream\" d=\"" + STREAM_PATHS[key] + "\"/>"; if (STREAM_LABELS[key]) html += "<text data-testid=\"pfd-stream-label-" + key + "\" x=\"" + STREAM_LABELS[key][0] + "\" y=\"" + STREAM_LABELS[key][1] + "\">" + sid + "</text>"; } }
+  for (const key of Object.keys(V402_PORTS)) { const pt = V402_PORTS[key]; html += "<circle data-testid=\"pfd-port-V-402-" + key + "\" cx=\"" + pt[0] + "\" cy=\"" + pt[1] + "\" r=\"4\" fill=\"#111827\"/><text data-testid=\"pfd-port-label-V-402-" + key + "\" x=\"" + (pt[0] + 8) + "\" y=\"" + (pt[1] - 6) + "\">V-402 outlet " + key.toUpperCase().replace("S", "S-") + "</text>"; }
   for (const tag of tags) {
     const pos = POS[tag]; if (!pos) continue;
     const halo = compositeHalo(tag, values);
