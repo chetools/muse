@@ -94,7 +94,7 @@
       "beat_name": "Commercial Relevance",
       "workbench_tab": "Banner / Tab 1+2",
       "pointer_demo": "Pulse top-right $/hr margin readout (~$53,500/hr over NG) while hovering the 250 C baseline marker.",
-      "script": "A real 5,000 tpd Gulf Coast plant at $3.53/MMBtu Henry Hub gas spends ~$21,695/hr on natural gas and earns ~$53,500/hr simple margin over NG ($43,771/hr net of $45/t non-gas OPEX). Basis: the margin readout is the solver margin field at the nominal state (T_drum 250.4 C, X_sp 24.0%, steam credit $1,650/hr included in plant economics, not added to margin). Safe heat removal protects that paycheck 24/7."
+      "script": "A real 5,000 tpd Gulf Coast plant at $3.53/MMBtu Henry Hub gas spends ~$21,695/hr on natural gas and earns ~$53,500/hr simple margin over NG ($43,771/hr net of $45/t non-gas OPEX). Basis: the solver margin field at the nominal state. Safe heat removal protects that paycheck 24/7."
      },
      {
       "beat_number": 6,
