@@ -7,8 +7,10 @@ import {
   STREAM_GEO,
   computeScopeViewBox,
   formatViewBox,
+  getScopeBandCount,
   getUnitGeo,
   interpolateViewBox,
+  isScopeBandAVisible,
   normalizeStreamId,
   type PfdScopeId,
   type ViewBoxRect,
@@ -137,6 +139,10 @@ export function PfdCanvas(props: PfdCanvasProps) {
         ? new Set(SCOPE_ACTIVE_STREAMS[props.scope].map(normalizeStreamId))
         : null;
 
+  const viewBands = getScopeBandCount(props.scope, props.showFullPlant);
+  const bandAVisible = isScopeBandAVisible(props.scope, props.showFullPlant);
+  const hideInactive = !bandAVisible;
+
   const viewBoxStr = rectsEqual(viewRect, FULL_PLANT_VIEWBOX_RECT)
     ? PFD_VIEWBOX
     : formatViewBox(viewRect);
@@ -146,8 +152,10 @@ export function PfdCanvas(props: PfdCanvasProps) {
       data-testid="pfd-root"
       data-scope={props.scope ?? "scope_d_full_plant"}
       data-full-plant={props.showFullPlant ? "true" : "false"}
+      data-view-bands={String(viewBands)}
+      data-hide-inactive={hideInactive ? "true" : "false"}
       data-morph-state={morphState}
-      className="pfd-root"
+      className={hideInactive ? "pfd-root pfd-root-focused" : "pfd-root"}
       viewBox={viewBoxStr}
       preserveAspectRatio="xMidYMid meet"
       role="img"
@@ -161,6 +169,7 @@ export function PfdCanvas(props: PfdCanvasProps) {
           <path
             key={s.id}
             data-testid={`pfd-stream-${s.id}`}
+            data-active={faded ? "false" : "true"}
             className={faded ? "pfd-stream pfd-stream-faded" : "pfd-stream"}
             d={g.d}
           />
@@ -188,6 +197,7 @@ export function PfdCanvas(props: PfdCanvasProps) {
             key={u.tag}
             data-testid={`pfd-unit-${u.tag}`}
             data-selected={selected ? "true" : "false"}
+            data-active={faded ? "false" : "true"}
             className={
               faded
                 ? "pfd-unit pfd-unit-faded"

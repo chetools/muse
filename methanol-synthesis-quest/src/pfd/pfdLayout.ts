@@ -165,10 +165,11 @@ export const FULL_PLANT_VIEWBOX_RECT: ViewBoxRect = {
 
 // Focused Band B / Band B+C / Full-Plant framing boxes in canonical 2480x1575 SVG user units.
 // Sized with clearance for SOL halos, below-unit KPI pills, and boundary stream stubs.
+// Scope C crops out Band A (y <= 330) and faded E-405 (x <= 540) to frame strictly Band B + Band C.
 export const SCOPE_VIEWBOXES: Record<PfdScopeId, ViewBoxRect> = {
   scope_a_one_pass: { x: 1160, y: 480, w: 1180, h: 440 },
   scope_b_recycle: { x: 580, y: 410, w: 1820, h: 500 },
-  scope_c_synthesis_purification: { x: 380, y: 410, w: 2040, h: 1120 },
+  scope_c_synthesis_purification: { x: 540, y: 445, w: 1900, h: 1100 },
   scope_d_full_plant: FULL_PLANT_VIEWBOX_RECT,
 };
 
@@ -245,4 +246,18 @@ export function interpolateViewBox(from: ViewBoxRect, to: ViewBoxRect, t: number
     w: from.w + (to.w - from.w) * eased,
     h: from.h + (to.h - from.h) * eased,
   };
+}
+
+export function getScopeBandCount(scope?: PfdScopeId, showFullPlant?: boolean): 1 | 2 | 3 {
+  if (showFullPlant || !scope || scope === "scope_d_full_plant") {
+    return 3;
+  }
+  if (scope === "scope_c_synthesis_purification") {
+    return 2;
+  }
+  return 1;
+}
+
+export function isScopeBandAVisible(scope?: PfdScopeId, showFullPlant?: boolean): boolean {
+  return getScopeBandCount(scope, showFullPlant) === 3;
 }
