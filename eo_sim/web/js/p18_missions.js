@@ -256,6 +256,37 @@
     if (q && Number(q) >= 1 && Number(q) <= 4) return Number(q);
     return 1;
   }
+  // P27: rung visit tracking and Step indicator sync. A visited
+  // rung is one rung value (1 to 4) recorded in sessionStorage
+  // under the key p27-rungs-visited, stored as a JSON array.
+  function recordRungVisit(rung) {
+    var visited = [];
+    try {
+      var raw = window.sessionStorage.getItem("p27-rungs-visited");
+      if (raw) visited = JSON.parse(raw);
+      if (!Array.isArray(visited)) visited = [];
+      if (visited.indexOf(rung) < 0) visited.push(rung);
+      window.sessionStorage.setItem("p27-rungs-visited", JSON.stringify(visited));
+    } catch (e) {}
+    var count = visited.length;
+    document.querySelectorAll("[data-p27-rungs-visited], #p27-rungs-visited").forEach(function (n) {
+      n.textContent = String(count);
+    });
+    var prog = document.getElementById("p23-progress");
+    if (prog) prog.textContent = "Rungs visited: " + count + " of 4.";
+    return count;
+  }
+  function syncStepIndicators(rung) {
+    if (document.body) document.body.setAttribute("data-p27-step", String(rung));
+    document.querySelectorAll("[data-p18-step], [data-p19-step], [data-p25-step]").forEach(function (n) {
+      var step = Number(n.getAttribute("data-p18-step") || n.getAttribute("data-p19-step") || n.getAttribute("data-p25-step"));
+      var on = step === rung;
+      n.classList.toggle("p27-step-active", on);
+      if (on) n.setAttribute("aria-current", "step");
+      else n.removeAttribute("aria-current");
+    });
+    return recordRungVisit(rung);
+  }
   function snapshotPins(st) {
     var pins = [];
     if (st && st.variables) {
@@ -336,6 +367,7 @@
     var p26Route = (location.hash || "#simulator").slice(1);
     host.hidden = !(p26Route === "simulator" || p26Route === "simulator-studio" || p26Route === "studio");
     host.setAttribute("data-p18-rung", String(rung));
+    var visitedCount = syncStepIndicators(rung);
     host.innerHTML =
       "<div class='p18-card p18-trap' data-p18-trap='" + trap.id + "'>" +
         "<h3 class='p18-title'>Predict, then solve</h3>" +
@@ -356,14 +388,16 @@
         "<p class='p18-badge-line'><span class='p18-badge' data-p18-mission-badge data-state='pending'>Waiting for solve</span></p>" +
         "<p class='p18-detail' data-p18-mission-detail role='status'>Badge reads the live solved state after each solve.</p>" +
       "</div>" +
-      "<div class='p18-card p18-snapshot'>" +
+      "<div class='p18-card p18-snapshot' data-p18-step='" + rung + "'>" +
         "<h3 class='p18-title'>Snapshot link</h3>" +
+        "<p class='p18-goal'>Step " + rung + " of 4 (Rung " + rung + "). Rungs visited: <span data-p27-rungs-visited>" + visitedCount + "</span> of 4.</p>" +
         "<p class='p18-goal'>One link carries the active rung and every pinned value. Format: ?rung=...&amp;pins=...</p>" +
         "<button type='button' class='p18-snapshot-btn' data-p18-snapshot>Copy snapshot link</button> " +
         "<button type='button' class='p18-snapshot-btn' data-p18-apply-snapshot>Apply snapshot from link</button>" +
         "<input type='text' class='p18-snapshot-url' data-p18-snapshot-url readonly value='' aria-label='Snapshot URL'>" +
       "</div>";
     bind(host);
+    syncStepIndicators(rung);
     updateSnapshotField(host);
     var st = state();
     if (st && !ui.missionBase) captureMissionBase(st);
@@ -409,12 +443,17 @@
     ui.timerId = setInterval(function () {
       var el = document.querySelector("[data-p18-mission-timer]");
       if (!el) return;
-      var left = Math.max(0, Math.round(((ui.deadline || Date.now()) - Date.now()) / 1000));
+      if (ui.deadline == null) return;
+      var left = Math.max(0, Math.round((ui.deadline - Date.now()) / 1000));
       var m = Math.floor(left / 60), s = left % 60;
       el.textContent = m + ":" + (s < 10 ? "0" : "") + s;
       el.setAttribute("data-p18-time-left", String(left));
-      if (left === 0) el.textContent = "0:00 - time up, badge stays live";
-    }, 500);
+      if (left === 0) {
+        el.textContent = "0:00 - time up, badge stays live";
+        clearInterval(ui.timerId);
+        ui.timerId = null;
+      }
+    }, 1000);
   }
   function updateMission(st, detail) {
     var mission = missionFor(ui.rung || getRung());
@@ -475,6 +514,7 @@
     TRAPS: TRAPS, MISSIONS: MISSIONS, getRung: getRung,
     buildSnapshotUrl: buildSnapshotUrl, parseSnapshotUrl: parseSnapshotUrl,
     applySnapshot: applySnapshot, snapshotPins: snapshotPins,
+    recordRungVisit: recordRungVisit, syncStepIndicators: syncStepIndicators,
     evaluateTrap: evaluateTrap, updateMission: updateMission, render: render,
     MISSION_SECONDS: MISSION_SECONDS
   };

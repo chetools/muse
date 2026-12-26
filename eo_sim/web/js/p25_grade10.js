@@ -113,6 +113,37 @@
     if (q && Number(q) >= 1 && Number(q) <= 4) return Number(q);
     return 1;
   }
+  // P27: rung visit tracking and Step indicator sync. A visited
+  // rung is one rung value (1 to 4) recorded in sessionStorage
+  // under the key p27-rungs-visited, stored as a JSON array.
+  function recordRungVisit(rung) {
+    var visited = [];
+    try {
+      var raw = window.sessionStorage.getItem("p27-rungs-visited");
+      if (raw) visited = JSON.parse(raw);
+      if (!Array.isArray(visited)) visited = [];
+      if (visited.indexOf(rung) < 0) visited.push(rung);
+      window.sessionStorage.setItem("p27-rungs-visited", JSON.stringify(visited));
+    } catch (e) {}
+    var count = visited.length;
+    document.querySelectorAll("[data-p27-rungs-visited], #p27-rungs-visited").forEach(function (n) {
+      n.textContent = String(count);
+    });
+    var prog = document.getElementById("p23-progress");
+    if (prog) prog.textContent = "Rungs visited: " + count + " of 4.";
+    return count;
+  }
+  function syncStepIndicators(rung) {
+    if (document.body) document.body.setAttribute("data-p27-step", String(rung));
+    document.querySelectorAll("[data-p19-step], [data-p25-step]").forEach(function (n) {
+      var step = Number(n.getAttribute("data-p19-step") || n.getAttribute("data-p25-step"));
+      var on = step === rung;
+      n.classList.toggle("p27-step-active", on);
+      if (on) n.setAttribute("aria-current", "step");
+      else n.removeAttribute("aria-current");
+    });
+    return recordRungVisit(rung);
+  }
   function solvedState(detail) {
     if (detail) {
       if (detail.state && detail.state.streams) return detail.state;
@@ -399,6 +430,7 @@
   function syncRung() {
     var panel = document.getElementById("p25-grade10");
     var rung = getRung();
+    syncStepIndicators(rung);
     if (panel) panel.hidden = rung !== 1;
     if (rung !== 1) {
       if (ui.spotlight) setSpotlight(false);
@@ -430,6 +462,8 @@
   document.addEventListener("eo:solved", function (ev) {
     applySolved(ev && ev.detail ? ev.detail : null);
   });
+  window.addEventListener("hashchange", function () { syncRung(); });
+  window.addEventListener("popstate", function () { syncRung(); });
   if (window.MutationObserver && document.body) {
     var obs = new MutationObserver(function () { syncRung(); });
     obs.observe(document.body, { attributes: true, attributeFilter: ["data-rung"] });
@@ -450,6 +484,8 @@
     runCase: runCase,
     computeImpact: computeImpact,
     applySolved: applySolved,
+    recordRungVisit: recordRungVisit,
+    syncStepIndicators: syncStepIndicators,
     getRung: getRung
   };
 })();

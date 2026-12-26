@@ -277,15 +277,80 @@
 
   function currentRung() {
     try {
-      var body = document.body && document.body.getAttribute("data-rung");
-      if (body) return Number(body);
-      var q = new URLSearchParams(location.search).get("rung");
-      if (q) return Number(q);
       if (window.ProgressiveUI && typeof window.ProgressiveUI.getRung === "function") {
-        return Number(window.ProgressiveUI.getRung() || 0);
+        var pr = Number(window.ProgressiveUI.getRung() || 0);
+        if (pr >= 1 && pr <= 4) return pr;
       }
+      var body = document.body && document.body.getAttribute("data-rung");
+      if (body && Number(body) >= 1 && Number(body) <= 4) return Number(body);
+      var q = new URLSearchParams(location.search).get("rung");
+      if (q && Number(q) >= 1 && Number(q) <= 4) return Number(q);
     } catch (e) {}
     return 0;
+  }
+
+  // P27: rung visit tracking, Step indicator sync, and the
+  // progressive exit link scope. A visited rung is one rung
+  // value (1 to 4) recorded in sessionStorage under the key
+  // p27-rungs-visited, stored as a JSON array.
+  function recordRungVisit(rung) {
+    if (!(rung >= 1 && rung <= 4)) return 0;
+    var visited = [];
+    try {
+      var raw = window.sessionStorage.getItem("p27-rungs-visited");
+      if (raw) visited = JSON.parse(raw);
+      if (!Array.isArray(visited)) visited = [];
+      if (visited.indexOf(rung) < 0) visited.push(rung);
+      window.sessionStorage.setItem("p27-rungs-visited", JSON.stringify(visited));
+    } catch (e) {}
+    var count = visited.length;
+    document.querySelectorAll("[data-p27-rungs-visited], #p27-rungs-visited").forEach(function (n) {
+      n.textContent = String(count);
+    });
+    var prog = document.getElementById("p23-progress");
+    if (prog) prog.textContent = "Rungs visited: " + count + " of 4.";
+    return count;
+  }
+  function syncStepIndicators(rung) {
+    if (document.body && rung >= 1 && rung <= 4) {
+      document.body.setAttribute("data-p27-step", String(rung));
+    }
+    document.querySelectorAll("[data-p19-step], [data-p25-step]").forEach(function (n) {
+      var step = Number(n.getAttribute("data-p19-step") || n.getAttribute("data-p25-step"));
+      var on = step === rung;
+      n.classList.toggle("p27-step-active", on);
+      if (on) n.setAttribute("aria-current", "step");
+      else n.removeAttribute("aria-current");
+    });
+    return recordRungVisit(rung);
+  }
+  // P27: the Exit to Full Plant link (a.progressive-exit in
+  // index.html) has no meaning on Overview before a rung is
+  // chosen, so hide it there and restore it once a rung is
+  // present. Only an inline display set by this function is
+  // ever cleared, tracked by data-p27-hidden.
+  function syncProgressiveExit() {
+    var links = document.querySelectorAll("a.progressive-exit, .progressive-exit");
+    if (!links.length) return;
+    var hasRung = false;
+    try { hasRung = new URLSearchParams(location.search).has("rung"); } catch (e) {}
+    var hash = (location.hash || "").replace(/^#/, "");
+    var onOverview = hash === "" || hash === "overview" || hash === "panel-overview";
+    links.forEach(function (a) {
+      if (!hasRung && onOverview) {
+        a.setAttribute("data-p27-hidden", "1");
+        a.style.display = "none";
+      } else if (a.getAttribute("data-p27-hidden") === "1") {
+        a.style.display = "";
+        a.removeAttribute("data-p27-hidden");
+      }
+    });
+  }
+  function syncRungState() {
+    var rung = currentRung();
+    syncStepIndicators(rung);
+    syncProgressiveExit();
+    return rung;
   }
 
   function renderShift() {
@@ -375,6 +440,7 @@
     renderStrip();
     renderPanel();
     renderShift();
+    syncRungState();
   }
 
   function applySolved(detail) {
@@ -399,9 +465,11 @@
         if (plotHost) plotHost.innerHTML = plotSvg(state.tC);
       }
     });
+    window.addEventListener("hashchange", function () { renderShift(); syncRungState(); });
+    window.addEventListener("popstate", function () { renderShift(); syncRungState(); });
     try {
       if (document.body && window.MutationObserver) {
-        var obs = new MutationObserver(function () { renderShift(); });
+        var obs = new MutationObserver(function () { renderShift(); syncRungState(); });
         obs.observe(document.body, { attributes: true, attributeFilter: ["data-rung"] });
       }
     } catch (e) {}
@@ -409,6 +477,11 @@
   }
 
   window.P19Wonder = {
+    currentRung: currentRung,
+    recordRungVisit: recordRungVisit,
+    syncStepIndicators: syncStepIndicators,
+    syncProgressiveExit: syncProgressiveExit,
+    syncRungState: syncRungState,
     KPI_LENSES: KPI_LENSES,
     FIRST_SHIFT_FRAMING: FIRST_SHIFT_FRAMING,
     DESTINATIONS: DESTINATIONS,
