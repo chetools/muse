@@ -45,7 +45,7 @@
   </span>
   <button id="undo-btn" class="btn" disabled>Undo</button>
   <button id="reset-btn" class="btn" title="Reset to Base Case">Reset</button>
-  <label class="route-picker-label">Route
+  <label class="route-picker-label" for="route-picker">Route
     <select id="route-picker" aria-label="Persona route">
       <option value="grade-12" selected>High School / Intro</option>
       <option value="hs-teacher">High School / Teacher Demo</option>
@@ -195,19 +195,19 @@
         variables (Y). Running a sweep does not change the plant state: pins
         and values stay exactly as they are.</p>
       <div class="plotter-controls">
-        <label>X: pinned input
+        <label for="plot-x">X: pinned input
           <select id="plot-x" aria-label="Sweep variable X, pinned inputs only"></select></label>
-        <label>X minimum <span id="plot-xmin-unit"></span>
+        <label for="plot-xmin">X minimum <span id="plot-xmin-unit"></span>
           <input id="plot-xmin" type="number" step="any"></label>
-        <label>X maximum <span id="plot-xmax-unit"></span>
+        <label for="plot-xmax">X maximum <span id="plot-xmax-unit"></span>
           <input id="plot-xmax" type="number" step="any"></label>
-        <label>Points (2–101)
+        <label for="plot-n">Points (2–101)
           <input id="plot-n" class="narrow" type="number" min="2" max="101" step="1" value="21"></label>
-        <label>Y: calculated variable
+        <label for="plot-y">Y: calculated variable
           <input id="plot-y-search" type="search" placeholder="Filter Y list…"
                  aria-label="Filter calculated variables">
           <select id="plot-y" aria-label="Recorded variable Y"></select></label>
-        <label>Second Y trace (optional, right axis)
+        <label for="plot-y2">Second Y trace (optional, right axis)
           <select id="plot-y2" aria-label="Optional second recorded variable"></select></label>
         <label>Tight Y axis <input id="plot-tight" type="checkbox" aria-label="Tight Y axis scaling"></label>
         <button id="plot-run" class="btn">Run sweep</button>
@@ -229,9 +229,9 @@
       degrees of freedom: they are never pinned and never counted in the plant DOF.</span>
   </div>
   <div class="plotter-controls">
-    <label>Stages N (4–60)
+    <label for="col-n">Stages N (4–60)
       <input id="col-n" type="number" min="4" max="60" step="1" value="60"></label>
-    <label>Feed stage number (2 to N minus 1)
+    <label for="col-feed">Feed stage number (2 to N minus 1)
       <input id="col-feed" type="number" min="2" max="59" step="1" value="40"></label>
     <button id="col-optimize" class="btn" type="button">Optimize feed stage</button>
     <button id="col-solve" class="btn" type="button">Solve column</button>
@@ -299,7 +299,7 @@
 </section>
 <div id="studio-kpi-bar" hidden aria-live="polite"></div>
 <div id="parity-backdrop" class="modal-backdrop" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="parity-title">
+  <div class="modal" role="dialog" aria-labelledby="parity-title">
     <button class="modal-close" id="parity-close" type="button">Close</button>
     <h2 id="parity-title">Model &amp; Parity</h2>
     <p id="parity-live" class="note">Live solve status appears here.</p>

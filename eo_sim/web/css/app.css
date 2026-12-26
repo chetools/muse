@@ -640,3 +640,30 @@ body .popover{max-width:min(92vw,420px,calc(100vw - 16px))}
   body>header.topbar #route-picker{width:118px;flex:0 1 118px;min-width:0}
   body>header.topbar .route-picker-label{gap:3px}
 }
+
+
+/* P27 Track A: overlays bounded to the viewport, popover ordering,
+   route select clipping. No em-dashes in this block. */
+#calibration-drawer.calib-drawer-overlay{
+  position:fixed;top:64px;right:16px;left:auto;
+  width:min(92vw,560px);max-width:min(92vw,560px);
+  max-height:calc(100dvh - 80px);overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;z-index:60;
+  background:var(--panel);box-shadow:0 10px 32px rgba(20,30,50,.22)}
+#calibration-drawer{max-height:calc(100dvh - 80px);overflow-y:auto;
+  overscroll-behavior:contain}
+@media (max-width:700px){
+  #calibration-drawer.calib-drawer-overlay{top:56px;left:8px;right:8px;
+    width:auto;max-width:calc(100vw - 16px);
+    max-height:calc(100dvh - 64px)}
+}
+#parity-backdrop .modal{max-height:calc(100dvh - 32px);
+  overflow-y:auto;overscroll-behavior:contain;
+  width:min(92vw,760px);box-sizing:border-box}
+#active-inputs-popover{z-index:200;max-height:calc(100dvh - 64px);
+  overflow-y:auto;overscroll-behavior:contain}
+body .glossary-portal,body .gp-portal,body #glossary-popover-portal{
+  z-index:320;max-height:calc(100dvh - 16px);overflow-y:auto;
+  overscroll-behavior:contain}
+#route-picker{max-width:100%;min-width:0;text-overflow:ellipsis}
+.route-picker-label{min-width:0;overflow:hidden}

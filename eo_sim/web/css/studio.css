@@ -318,3 +318,10 @@ header.topbar{position:static}
 .axis.point-label.end{text-anchor:end}
 .axis.point-label.middle{text-anchor:middle}
 .leader{stroke:var(--muted);stroke-width:1.2}
+
+
+/* P27 Track A: modal stays inside the dynamic viewport height. */
+.modal{max-height:calc(100dvh - 32px);overflow-y:auto;
+  overscroll-behavior:contain}
+.glossary-portal{z-index:320;max-height:calc(100dvh - 16px);
+  overflow-y:auto;overscroll-behavior:contain}
