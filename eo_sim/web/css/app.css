@@ -629,3 +629,14 @@ body .popover{max-width:min(92vw,420px,calc(100vw - 16px))}
   body #progressive-overview .progressive-counter{margin:0 0 4px}
   body #progressive-overview .progressive-rungs{margin:6px 0;flex-wrap:nowrap;overflow:hidden}
 }
+
+/* P26 gate fix: at full rung the desktop topbar's natural width was
+   1476px at a 1440px viewport (its last control, #calibration-toggle,
+   ended at x=1466), so header.topbar scrollWidth exceeded innerWidth.
+   Tighten gaps/padding and let the Route select shrink to 118px so
+   every named control stays visible in the single row at 1440px. */
+@media (min-width:1025px){
+  body>header.topbar{gap:4px;padding:2px 8px}
+  body>header.topbar #route-picker{width:118px;flex:0 1 118px;min-width:0}
+  body>header.topbar .route-picker-label{gap:3px}
+}
