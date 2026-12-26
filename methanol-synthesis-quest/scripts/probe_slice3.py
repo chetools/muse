@@ -24,6 +24,7 @@ try:
             pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.add_init_script("window.__MSQ_WASM_URL__ = '/eo_sim/web/eo_core.wasm';")
             pg.goto(BASE + "/msq_harness_slice3.html")
+            pg.screenshot()  # warm-up: forces first compositor frame so rAF-driven click stability works in headless shell
             pg.evaluate("document.querySelectorAll('[data-testid=\"landing-free-explore\"]')[0].click()")
             pg.wait_for_function("document.querySelector('[data-testid=\"eo-solver-status\"]') && document.querySelector('[data-testid=\"eo-solver-status\"]').textContent === 'solved'", timeout=30000)
             # Scope C polished 2-band (src viewBox 540,445,1900,1100; harness counts)
