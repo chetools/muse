@@ -2347,8 +2347,14 @@ function renderVitals() {
   $("chip-ultrapure").classList.toggle("active",
     !!(purity && purity.pinned && Math.abs(purity.value - 0.9995) < 1e-12));
 }
-function setMode(mode) {
+function setMode(mode, opts) {
   workspaceMode = mode === "studio" ? "studio" : "flowsheet";
+  if (opts && opts.pushHash) {
+    var targetHash = workspaceMode === "studio" ? "#simulator-studio" : "#simulator";
+    if ((location.hash || "") !== targetHash) {
+      try { history.pushState(null, "", targetHash); } catch (e) { location.hash = targetHash; }
+    }
+  }
   $("flowsheet-view").hidden = workspaceMode !== "flowsheet";
   $("studio-view").hidden = workspaceMode !== "studio";
   document.querySelectorAll("[data-mode]").forEach(btn => {
@@ -2499,8 +2505,13 @@ registerGlossary(GLOSSARY);
 initGlossary();
 
 document.querySelectorAll("[data-mode]").forEach(btn => {
-  btn.addEventListener("click", () => setMode(btn.dataset.mode));
+  btn.addEventListener("click", () => setMode(btn.dataset.mode, { pushHash: true }));
 });
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#simulator-studio" || location.hash === "#studio") setMode("studio");
+  else if (location.hash === "#simulator") setMode("flowsheet");
+});
+if (location.hash === "#simulator-studio" || location.hash === "#studio") setMode("studio");
 document.querySelectorAll("[data-scenario]").forEach(btn => {
   btn.addEventListener("click", () => setScenario(btn.dataset.scenario));
 });
@@ -2616,6 +2627,13 @@ document.addEventListener("keydown", event => {
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
         (t && t.isContentEditable)) return;
     const parity = $("parity-backdrop");
+    if (parity && !parity.hidden) {
+      event.preventDefault();
+      closeParity(false);
+      parity.hidden = true;
+      $("vitals-pill").focus();
+      return;
+    }
     const player = $("tutorial-player");
     const gloss = $("glossary-tooltip");
     if ((parity && !parity.hidden) || (player && !player.hidden) ||

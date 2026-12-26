@@ -333,6 +333,8 @@
     }
     var trap = trapFor(rung), mission = missionFor(rung);
     var host = ensureHost();
+    var p26Route = (location.hash || "#simulator").slice(1);
+    host.hidden = !(p26Route === "simulator" || p26Route === "simulator-studio" || p26Route === "studio");
     host.setAttribute("data-p18-rung", String(rung));
     host.innerHTML =
       "<div class='p18-card p18-trap' data-p18-trap='" + trap.id + "'>" +
