@@ -23,7 +23,7 @@ export function Tab2Plots(props: Tab2PlotsProps) {
   const pts = sweepTDrum(X_MIN, X_MAX, 13);
   const px = (t: number) => ((t - X_MIN) / (X_MAX - X_MIN)) * 600;
   const py = (v: number) => 300 - ((v - Y_MIN) / (Y_MAX - Y_MIN)) * 300;
-  const path = pts.map((p, i) => ).join(" ");
+  const path = pts.map((p, i) => (i === 0 ? "M" : "L") + px(p.tDrumC).toFixed(1) + "," + py(p.tHotspotC).toFixed(1)).join(" ");
   return (
     <section data-testid="msq-tab-plots">
       <PlotContourOverlay fences={[fence]} yMin={Y_MIN} yMax={Y_MAX}>
