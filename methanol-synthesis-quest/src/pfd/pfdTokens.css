@@ -1,0 +1,7 @@
+.pfd-root{background:var(--pfd-bg,#fff);color:var(--pfd-fg,#111)}
+.pfd-unit{cursor:pointer}
+.pfd-halo{fill:none;stroke-width:6;opacity:.55}
+.pfd-halo-amber{stroke:#d97706}.pfd-halo-red{stroke:#dc2626}.pfd-halo-green{stroke:#16a34a}
+.pfd-badge{fill:#111827}.pfd-badge-text{fill:#fff;font-size:22px}
+.pfd-stream{stroke:#374151;fill:none;stroke-width:3}
+.glyph-outline{fill:none;stroke:#111827;stroke-width:3}
