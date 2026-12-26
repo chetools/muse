@@ -32,7 +32,7 @@ export function Tab1Specs(props: Tab1SpecsProps) {
         {(unit.fixed_specs as any[]).map((spec) => {
           const unlocked = spec.id === UNLOCKED;
           return (
-            <label key={spec.id} data-testid={} data-locked={unlocked ? "false" : "true"}>
+            <label key={spec.id} data-testid={"tab1-control-" + spec.id} data-locked={unlocked ? "false" : "true"}>
               <span>{spec.symbol} ({spec.units})</span>
               <input type="range" min={spec.range[0]} max={spec.range[1]} step={0.1}
                 value={unlocked ? tDrum : spec.nominal} disabled={!unlocked}
@@ -44,7 +44,7 @@ export function Tab1Specs(props: Tab1SpecsProps) {
       </div>
       <dl data-testid="tab1-calculated-outputs">
         {(unit.calculated_vars as any[]).map((v: any) => (
-          <div key={v.id}><dt>{v.symbol} ({v.units})</dt><dd data-testid={}>{v.id === "R403.T_hotspot" ? calc.tHotspotC.toFixed(1) : v.id === "R403.X_sp" ? calc.xSpPct.toFixed(1) : v.nominal}</dd></div>
+          <div key={v.id}><dt>{v.symbol} ({v.units})</dt><dd data-testid={"tab1-calc-" + v.id}>{v.id === "R403.T_hotspot" ? calc.tHotspotC.toFixed(1) : v.id === "R403.X_sp" ? calc.xSpPct.toFixed(1) : v.nominal}</dd></div>
         ))}
         <div><dt>steam_credit (USD/hr)</dt><dd data-testid="tab1-calc-steam-credit">{calc.steamCreditUsdHr.toFixed(0)}</dd></div>
         <div><dt>margin (USD/hr)</dt><dd data-testid="tab1-calc-margin">{calc.marginUsdHr.toFixed(0)}</dd></div>
