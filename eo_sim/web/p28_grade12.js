@@ -187,9 +187,19 @@
   }
   function openStory1() {
     story.active = true; story.base = metrics(); story.baseTemp = story.base.tempC;
+    if (story.baseTemp === null) {
+      var iv = setInterval(function () {
+        if (!story.active || story.baseTemp !== null) { clearInterval(iv); return; }
+        var m = metrics(); if (m.tempC !== null) { story.base = m; story.baseTemp = m.tempC; clearInterval(iv); }
+      }, 400);
+    }
     document.body.classList.add("p28-story1");
     if ((location.hash || "") !== "#simulator") location.hash = "simulator";
     if (window.ProgressiveUI && window.ProgressiveUI.enterRung) window.ProgressiveUI.enterRung(1);
+    if (story.baseTemp === null) {
+      var sl = document.querySelector("[data-prog-pin='converter-t']");
+      if (sl) story.baseTemp = Number(sl.value);
+    }
     var panel = ensureStoryPanel(); if (panel) panel.hidden = false;
     var reveal = document.getElementById("p28-story1-reveal"); if (reveal) reveal.hidden = true;
     // Inspector: Grade 12 R-403 summary card replaces the stream inspector.
