@@ -412,6 +412,10 @@
     render(); schedule();
   }
   function start(route) {
+    var cur = (location.hash || "").replace(/^#/, "");
+    if (cur !== "simulator" && cur !== "simulator-studio" && cur !== "studio") {
+      try { location.hash = "simulator"; } catch (e) {}
+    }
     if (route && ROUTES[route]) state.route = route;
     var sel = document.getElementById("route-picker");
     if (sel) sel.value = state.route;
@@ -433,7 +437,7 @@
     var route = (location.hash || "#simulator").slice(1);
     var mount = document.getElementById("tour-mount");
     if (!mount) return;
-    if (route !== "simulator") { mount.hidden = true; if (state.playing) pause(); }
+    if (route !== "simulator" && route !== "simulator-studio" && route !== "studio") { closeTour(); }
     else if (currentBeat()) { mount.hidden = false; }
   }
   function resume() {

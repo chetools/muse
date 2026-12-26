@@ -2347,6 +2347,107 @@ function renderVitals() {
   $("chip-ultrapure").classList.toggle("active",
     !!(purity && purity.pinned && Math.abs(purity.value - 0.9995) < 1e-12));
 }
+/* ---------- P27 Track B: modality, scoping, hash ---------- */
+function p27Route() {
+  var h = (location.hash || "").replace(/^#/, "");
+  if (h === "simulator-studio" || h === "studio") return "simulator";
+  if (["overview", "simulator", "how-eo-works", "theory"].indexOf(h) >= 0) return h;
+  var b = document.body && document.body.getAttribute("data-p17-route");
+  return b || "simulator";
+}
+function p27IsSandbox() {
+  try { return new URLSearchParams(location.search).get("mode") === "sandbox"; }
+  catch (e) { return false; }
+}
+function p27StripSandbox() {
+  if (!p27IsSandbox()) { p27UpdateSandboxBadge(); return; }
+  try {
+    var url = new URL(location.href);
+    url.searchParams.delete("mode");
+    history.replaceState(null, "", url.toString());
+  } catch (e) { /* URL unavailable; badge refresh still applies */ }
+  p27UpdateSandboxBadge();
+}
+function p27UpdateSandboxBadge() {
+  var on = p27IsSandbox();
+  var badge = document.getElementById("p27-sandbox-badge");
+  if (on && !badge) {
+    var bar = document.querySelector("header.topbar");
+    if (!bar) return;
+    badge = document.createElement("span");
+    badge.id = "p27-sandbox-badge";
+    badge.className = "p27-sandbox-badge";
+    badge.setAttribute("role", "status");
+    badge.innerHTML = "Sandbox active " +
+      "<button type=\"button\" id=\"p27-exit-sandbox\">Exit Sandbox</button>";
+    bar.appendChild(badge);
+    badge.querySelector("#p27-exit-sandbox").addEventListener("click", function () {
+      p27StripSandbox();
+      if (window.ProgressiveUI && window.ProgressiveUI.exitToFullPlant) {
+        try { window.ProgressiveUI.exitToFullPlant(); } catch (e) {}
+      }
+      p27UpdateSandboxBadge();
+    });
+  }
+  if (badge) badge.hidden = !on;
+  document.body.classList.toggle("p27-sandbox", on);
+}
+function p27SetSimulatorHash(studio) {
+  var target = studio ? "#simulator-studio" : "#simulator";
+  if ((location.hash || "") !== target) {
+    try { history.pushState(null, "", target); } catch (e) { location.hash = target; }
+    if ((location.hash || "") !== target) location.hash = target;
+  }
+}
+var P27_SIM_CONTROLS = [".mode-switch", "#tutorial-launcher-top", "#vitals-pill",
+  "#dof-pill", "#solve-info", ".popover-wrap", "#undo-btn", "#reset-btn",
+  ".route-picker-label", "#tour-start-btn", "#calibration-toggle"];
+function applyTabScoping() {
+  var route = p27Route();
+  var isSim = route === "simulator";
+  if (route === "overview") p27StripSandbox();
+  if (!isSim) {
+    if (swapMode) { swapMode = null; try { renderAll(); } catch (e) {} }
+    if (window.__EO_TOUR__ && window.__EO_TOUR__.closeTour) {
+      try { window.__EO_TOUR__.closeTour(); } catch (e) {}
+    }
+    var mount = document.getElementById("tour-mount");
+    if (mount) mount.hidden = true;
+    if (popoverOpen) { popoverOpen = false; try { renderPopover(); } catch (e) {} }
+  }
+  P27_SIM_CONTROLS.forEach(function (sel) {
+    document.querySelectorAll(sel).forEach(function (el) {
+      el.hidden = !isSim;
+      if ("disabled" in el && el.id !== "undo-btn") el.disabled = !isSim;
+      el.setAttribute("aria-hidden", isSim ? "false" : "true");
+    });
+  });
+  var undo = document.getElementById("undo-btn");
+  if (undo && isSim) { try { renderStatus(); } catch (e) {} }
+  p27UpdateSandboxBadge();
+  return isSim;
+}
+document.addEventListener("click", function (ev) {
+  var t = ev.target && ev.target.closest ? ev.target : null;
+  if (!t) return;
+  if (t.closest("#tutorial-run")) {
+    p27SetSimulatorHash(workspaceMode === "studio");
+    return;
+  }
+  if (t.closest("#s1-inspect, #s2-inspect, #s3-inspect") ||
+      (t.closest("button") && /Inspect This State/.test(t.closest("button").textContent || ""))) {
+    p27SetSimulatorHash(false);
+    return;
+  }
+  if (t.closest("#tour-start-btn")) {
+    if (p27Route() !== "simulator") p27SetSimulatorHash(false);
+  }
+}, true);
+window.addEventListener("hashchange", function () { setTimeout(applyTabScoping, 0); });
+if (window.MutationObserver && document.body) {
+  new MutationObserver(function () { applyTabScoping(); })
+    .observe(document.body, { attributes: true, attributeFilter: ["data-p17-route"] });
+}
 function setMode(mode, opts) {
   workspaceMode = mode === "studio" ? "studio" : "flowsheet";
   if (opts && opts.pushHash) {
@@ -2363,6 +2464,8 @@ function setMode(mode, opts) {
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
   document.body.dataset.eoMode = workspaceMode;
+applyTabScoping();
+
   $("studio-kpi-bar").hidden = workspaceMode !== "studio";
   hideGlossary();
   if (workspaceMode === "studio") mountActiveScenario();
@@ -2668,7 +2771,7 @@ $("undo-btn").addEventListener("click", async () => {
   if (!ok) { history.push(previous); renderStatus(); }
 });
 $("reset-btn").addEventListener("click", async () => {
-  swapMode = null; popoverOpen = false;
+  swapMode = null; popoverOpen = false; p27StripSandbox();
   await mutate({ cmd: "reset_base" }, "Reset to the base case (DOF = 0).");
 });
 document.querySelectorAll("[data-drawer-tab]").forEach(btn => {
