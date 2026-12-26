@@ -19,7 +19,11 @@ export function hotspotForTDrum(tDrumC: number): number { return tDrumC + HOTSPO
 export function conversionForTDrum(tDrumC: number): number {
   const k = 1 / (1 + Math.exp(-(tDrumC - 232) / 10));
   const eq = 1 - 0.012 * Math.max(0, tDrumC - 255);
-  return 30 * k * eq;
+  const kNom = 1 / (1 + Math.exp(-(T_DRUM_NOMINAL_C - 232) / 10));
+  // Anchored at the Agent 1 nominal state: X_sp(T_DRUM_NOMINAL_C) = 24.0%
+  // exactly, so marginUsdHr = 53500 USD/hr and steamCreditUsdHr = 1650
+  // USD/hr at nominal (the Beat 5 / commercial-banner basis).
+  return 24 * (k / kNom) * eq;
 }
 export function calculatedForTDrum(tDrumC: number): CalculatedOutputs {
   const x = conversionForTDrum(tDrumC);

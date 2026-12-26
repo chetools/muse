@@ -33,11 +33,11 @@ export function Tab1Specs(props: Tab1SpecsProps) {
           const unlocked = spec.id === UNLOCKED;
           return (
             <label key={spec.id} data-testid={"tab1-control-" + spec.id} data-locked={unlocked ? "false" : "true"}>
-              <span>{spec.symbol} ({spec.units})</span>
+              <span>{spec.symbol} ({spec.units})</span> <span data-testid={"tab1-pill-" + spec.id} className="msq-pill">Fixed</span>
               <input type="range" min={spec.range[0]} max={spec.range[1]} step={0.1}
                 value={unlocked ? tDrum : spec.nominal} disabled={!unlocked}
                 onChange={(e) => { if (unlocked && props.onTDrumChange) props.onTDrumChange(Number(e.target.value)); if (props.onInterrupt) props.onInterrupt("SLIDER_DRAG"); }} />
-              <output>{unlocked ? tDrum : spec.nominal}</output>
+              <output data-testid={"tab1-output-" + spec.id}>{(unlocked ? tDrum : spec.nominal) + " " + spec.units}</output>
             </label>
           );
         })}
@@ -49,6 +49,8 @@ export function Tab1Specs(props: Tab1SpecsProps) {
         <div><dt>steam_credit (USD/hr)</dt><dd data-testid="tab1-calc-steam-credit">{calc.steamCreditUsdHr.toFixed(0)}</dd></div>
         <div><dt>margin (USD/hr)</dt><dd data-testid="tab1-calc-margin">{calc.marginUsdHr.toFixed(0)}</dd></div>
       </dl>
+      <p data-testid="tab1-margin-basis">Margin basis: solver margin field at the current state; steam credit is a separate Calculated readout and is not added to margin. <span className="msq-pill">Calculated</span></p>
+      <p data-testid="tab1-steady-state-caption">Steady-state readout: drum pressure P_drum is in bara (abs).</p>
     </section>
   );
 }

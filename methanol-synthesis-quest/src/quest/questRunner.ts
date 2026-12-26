@@ -9,10 +9,11 @@ export function questBeats(pathId: string, tier: Tier): QuestBeat[] {
   const tiers: any = (agent4 as any).paths_by_tier;
   for (const key of Object.keys(tiers)) {
     const path = tiers[key][pathId];
-    if (path) return (path.beats as any[]).map((b) => ({ id: pathId + "-B" + b.beat_number, tier, wordCount: countWords(b.script), novelChunks: countChunks(b.script), script: b.script, beatNumber: b.beat_number, beatName: b.beat_name, workbenchTab: b.workbench_tab }));
+    if (path) return (path.beats as any[]).map((b) => ({ id: pathId + "-B" + b.beat_number, tier, wordCount: countWords(b.script), novelChunks: countChunks(b.script), script: resolveTokens(b.script), beatNumber: b.beat_number, beatName: b.beat_name, workbenchTab: b.workbench_tab }));
   }
   return [];
 }
+export function resolveTokens(s: string): string { return s.replace(/\[(unit|sol|stream|eq):([^\]]+)\]/g, "$2"); }
 export function tryItYourself(pathId: string): any {
   const tiers: any = (agent4 as any).paths_by_tier;
   for (const key of Object.keys(tiers)) { const path = tiers[key][pathId]; if (path) return path.try_it_yourself; }
