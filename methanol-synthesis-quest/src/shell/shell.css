@@ -1,0 +1,7 @@
+.msq-top-bar{height:56px;max-height:56px;display:flex;align-items:center;gap:12px}
+.msq-quest-bar{max-height:124px;display:flex;gap:8px;align-items:center}
+.msq-tab-strip{height:44px;display:flex;gap:8px}
+.msq-shell{height:100dvh;height:100svh;display:flex;flex-direction:column}
+.msq-viewport-gate{display:none}
+@media (max-width:959px){.msq-viewport-gate{display:block}.msq-workbench{display:none}}
+@media (max-width:959px) and (orientation:landscape) and (min-width:768px) and (min-aspect-ratio:11/10){.msq-viewport-gate{display:none}.msq-workbench{display:block}}

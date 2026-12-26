@@ -1,0 +1,405 @@
+{
+  "metadata": {
+    "document": "MSQ_Agent3_Safety_IOW_SOL",
+    "agent": "Agent 3 (Process Safety, API RP 584 IOW & CCPS SOL Specialist)",
+    "plant_basis": {
+      "nameplate_tpd": 5000,
+      "refined_rate_t_per_hr": 208.33,
+      "stream_days_per_yr": 350,
+      "realized_netback_usd_per_t": 361,
+      "gross_revenue_usd_per_hr": 75208,
+      "unplanned_turnaround_loss_usd_per_day_min": 530000,
+      "unplanned_turnaround_loss_usd_per_day_max": 880000
+    },
+    "eo_integration_note": "Sweeping Fixed (Specified) variables across a Parametric Sweep / Sensitivity Analysis / Case Study range plots Calculated (Free) outputs against Tab 2 SOL/IOW fences and triggers Tab 3 (Safety & Limits) deep-dives. Specification Swaps fix an active SOL boundary to compute maximum safe derated rate."
+  },
+  "limits": {
+    "SOL-R403-HOTSPOT": {
+      "id": "SOL-R403-HOTSPOT",
+      "name": "R-403 Cu/ZnO/Al2O3 Catalyst Hot-Spot Temperature",
+      "unit_tags": ["R-403"],
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "math_overlay_expr": "T_hotspot_R403 > 270.0 (amber) | T_hotspot_R403 > 300.0 (red) [degC]",
+      "baseline_value": "262 C",
+      "amber_threshold": "> 270 C",
+      "red_threshold": "> 300 C",
+      "sis_trip_or_design_ceiling": "315 C bed-quench ESD / 330 C shell design",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "The copper catalyst pellets inside reactor R-403 are like tiny ovens making methanol. Past 270 C they start clumping together and aging fast; past 300 C they permanently bake dead and can trigger a runaway spike costing up to $0.88M per offline day.",
+      "phd_mechanism": "Exponential thermal sintering of Cu/ZnO/Al2O3 crystallites (Ostwald ripening / particle migration-coalescence; da/dt = -k_d0 * exp(-E_d/(R*T_hotspot)) * a^n) and exothermic runaway where (-dH_r)*r exceeds boiling-water shell removal U*A*(T_bed - T_drum). Near runaway, det(J) -> 0 at the ignition turning point, requiring pseudo-arclength continuation.",
+      "citations": [
+        "API RP 584, Integrity Operating Windows, 2nd Ed. (Dec 2021)",
+        "Twigg, Catalyst Handbook, 2nd Ed.",
+        "Bartholomew, Applied Catalysis A 212 (2001) 17-60"
+      ],
+      "financial_impact": "$0.53M-$0.88M/day unplanned turnaround loss ($10.6M-$22.0M for 20-25 day emergency changeout)."
+    },
+    "SOL-LOOP-INERTS": {
+      "id": "SOL-LOOP-INERTS",
+      "name": "Synthesis Loop Inerts Concentration (CH4 + N2 + Ar)",
+      "unit_tags": ["SP-401", "V-402", "R-403", "C-404"],
+      "iow_tier": "API RP 584 Standard IOW",
+      "math_overlay_expr": "y_inerts_loop > 0.20 (amber) | y_inerts_loop > 0.24 (red) [mol frac]",
+      "baseline_value": "14.5 mol%",
+      "amber_threshold": "> 20.0 mol%",
+      "red_threshold": "> 24.0 mol%",
+      "sis_trip_or_design_ceiling": "28.0 mol% loop DP & C-404 density overload",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Unreactive gases like methane, nitrogen, and argon never turn into methanol. If you pinch purge valve SP-401 too tightly to save gas, those stale gases pile up fast, crowd out hydrogen and carbon monoxide, and choke your plant.",
+      "phd_mechanism": "Hyperbolic steady-state mass balance y_inert,loop = (F_makeup * y_inert,in) / (phi * V_flash) dilutes reactant partial pressures p_i = y_i * P_loop, imposing a cubic (1 - y_inert)^3 equilibrium driving-force penalty while raising molecular weight and volumetric load on C-404.",
+      "citations": [
+        "API RP 584, Integrity Operating Windows, 2nd Ed. (Dec 2021)",
+        "Luyben, Ind. Eng. Chem. Res. 49 (2010) 6150-6163"
+      ],
+      "financial_impact": "Severe conversion loss + rising C-404 power; prolonged overload risks compressor trip ($0.53M-$0.88M/day)."
+    },
+    "SOL-C404-SURGE": {
+      "id": "SOL-C404-SURGE",
+      "name": "C-404 Recycle Compressor Surge Margin",
+      "unit_tags": ["C-404"],
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "math_overlay_expr": "SM_C404 < 12.0 (amber) | SM_C404 < 10.0 (red) [%]",
+      "baseline_value": "18.5%",
+      "amber_threshold": "< 12.0%",
+      "red_threshold": "< 10.0%",
+      "sis_trip_or_design_ceiling": "< 5.0% high-speed anti-surge dump & ESD after multi-cycle surge detection (API 617)",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "A spinning recycle compressor needs steady gas flow, just like a jet engine needs air. If flow drops too low, gas slams backwards through the wheel ('surge'), shaking bearings and seals violently until the entire plant trips offline.",
+      "phd_mechanism": "Aerodynamic rotating stall and deep surge as actual suction volumetric flow Q_actual approaches surge limit Q_surge(N). SM = 100*(Q_actual - Q_surge)/Q_actual. Flow reversal drives axial thrust oscillations, dry-gas seal damage, bearing wipe, and overheating (>150 C typical discharge ceiling). High-speed ASV opens at SCL (10-12%).",
+      "citations": [
+        "API Std 617, Axial and Centrifugal Compressors (10% continuous surge margin convention)",
+        "CCPS, Guidelines for Safe Automation of Chemical Processes"
+      ],
+      "financial_impact": "Bearing/seal failure forces unplanned full-train outage ($0.53M-$0.88M/day plus repair cost)."
+    },
+    "SOL-SYNGAS-SN": {
+      "id": "SOL-SYNGAS-SN",
+      "name": "Syngas Stoichiometric Number (Wax & Carbonyl Trap)",
+      "unit_tags": ["R-403", "E-403A/B", "SP-401"],
+      "iow_tier": "API RP 584 Standard IOW",
+      "math_overlay_expr": "SN < 2.02 (amber) | SN < 2.00 (red) [mol/mol], SN = (y_H2 - y_CO2) / (y_CO + y_CO2)",
+      "baseline_value": "2.05",
+      "amber_threshold": "< 2.02",
+      "red_threshold": "< 2.00",
+      "sis_trip_or_design_ceiling": "< 1.85 rapid wax & carbonyl deposition",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Making methanol needs the right balance of hydrogen to carbon oxides (SN = 2.05). When hydrogen runs short (SN below 2.00), leftover carbon monoxide forms waxy gunk and iron/nickel gases that plug the reactor and poison the catalyst.",
+      "phd_mechanism": "CO-rich sub-stoichiometric syngas forms Fe(CO)5 and Ni(CO)4 in upstream piping; carbonyl decomposition deposits metallic Fe/Ni on Cu/ZnO/Al2O3, catalyzing Fischer-Tropsch higher-hydrocarbon wax synthesis that plugs catalyst pores and tubes.",
+      "citations": [
+        "API RP 584, Integrity Operating Windows, 2nd Ed. (Dec 2021)",
+        "Twigg, Catalyst Handbook, 2nd Ed.",
+        "Bartholomew, Applied Catalysis A 212 (2001) 17-60"
+      ],
+      "financial_impact": "Wax fouling and irreversible catalyst poisoning trigger early turnaround ($0.53M-$0.88M/day)."
+    },
+    "SOL-T402-IMPCA-MEOH": {
+      "id": "SOL-T402-IMPCA-MEOH",
+      "name": "T-402 IMPCA v10 Grade AA Methanol Purity (Dry Basis)",
+      "unit_tags": ["T-402"],
+      "iow_tier": "Product Spec",
+      "math_overlay_expr": "x_MeOH_D < 99.865 (amber) | x_MeOH_D < 99.850 (red) [wt% dry]",
+      "baseline_value": "99.88 wt%",
+      "amber_threshold": "< 99.865 wt%",
+      "red_threshold": "< 99.850 wt%",
+      "sis_trip_or_design_ceiling": "< 99.850 wt% commercial Grade AA rejection",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Customers pay $361/t for Grade AA methanol only if it hits at least 99.85% purity. Making 99.99% earns zero extra money and just wastes steam, while dipping below 99.85% downgrades an entire tank.",
+      "phd_mechanism": "IMPCA v10 dry-basis purity floor (IMPCA 001-24). Loss of purity arises from insufficient reflux ratio R, feed upsets, or liquid entrainment during tray jet flood across the 60-stage NRTL MESH column.",
+      "citations": [
+        "IMPCA Methanol Reference Specifications, Version 10 (25 Oct 2024)"
+      ],
+      "financial_impact": "Downgrades tank from $361/t Grade AA ($75,208/hr / $1.805M/day gross revenue exposure)."
+    },
+    "SOL-T402-IMPCA-H2O": {
+      "id": "SOL-T402-IMPCA-H2O",
+      "name": "T-402 IMPCA v10 Grade AA Water Content",
+      "unit_tags": ["T-402"],
+      "iow_tier": "Product Spec",
+      "math_overlay_expr": "x_H2O_D > 0.090 (amber) | x_H2O_D > 0.100 (red) [wt%]",
+      "baseline_value": "0.080 wt%",
+      "amber_threshold": "> 0.090 wt%",
+      "red_threshold": "> 0.100 wt%",
+      "sis_trip_or_design_ceiling": "> 0.100 wt% commercial Grade AA rejection",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Even a tiny drop too much water (above 0.100%) disqualifies methanol from Grade AA sale. Injecting extra CO2 in the reactor creates extra water that T-402 must boil off so it does not sneak out the top.",
+      "phd_mechanism": "CO2 hydrogenation generates 0.562 t H2O / t MeOH, raising T-402 feed water fraction from ~18 wt% toward 22-26 wt%. Inadequate reboiler duty Q_R or low RR causes trace water breakthrough past ASTM E 1064 limit (0.100 % w/w).",
+      "citations": [
+        "IMPCA Methanol Reference Specifications, Version 10 (25 Oct 2024)"
+      ],
+      "financial_impact": "Off-spec Grade AA tankage downgrade ($1.805M/day gross exposure plus reprocessing steam)."
+    },
+    "SOL-T402-IMPCA-IMPURITIES": {
+      "id": "SOL-T402-IMPCA-IMPURITIES",
+      "name": "T-402 IMPCA v10 Trace Impurities & Quality Panel",
+      "unit_tags": ["T-401", "T-402", "R-403"],
+      "iow_tier": "API RP 584 Informational IOW / Product Spec",
+      "math_overlay_expr": "ethanol_ppm > 50 OR acetone_ppm > 30 OR KMnO4_min < 60 OR acidity_ppm > 30 OR Cl_ppm > 0.5 OR S_ppm > 0.5",
+      "baseline_value": "EtOH < 20, Acetone < 10 mg/kg, KMnO4 > 60 min",
+      "amber_threshold": "> 80% of any cap or KMnO4 < 70 min",
+      "red_threshold": "EtOH > 50 mg/kg, Acetone > 30 mg/kg, KMnO4 < 60 min, Acidity > 30 mg/kg, Cl- > 0.5 mg/kg, S > 0.5 mg/kg",
+      "sis_trip_or_design_ceiling": "Commercial rejection / catalyst poison limit",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Customers also check for trace ethanol, acetone, acids, salt, sulfur, and a color-fading permanganate test. One bad trace impurity from reactor side-reactions or a leaky cooler can still fail the whole batch.",
+      "phd_mechanism": "Hot or low-SN converter operation increases higher-alcohol/ketone byproducts; sulfur and chlorides irreversibly poison Cu/ZnO/Al2O3 and cause corrosion; poor T-401 lights stripping degrades ASTM D 1363 KMnO4 time (min 60 min at 15 C) and ASTM D 1722 water miscibility.",
+      "citations": [
+        "IMPCA Methanol Reference Specifications, Version 10 (25 Oct 2024)",
+        "API RP 584, Integrity Operating Windows, 2nd Ed. (Dec 2021)"
+      ],
+      "financial_impact": "Off-spec cargo rejection ($361/t netback loss) plus irreversible Cu catalyst poisoning."
+    },
+    "SOL-T402-FLOOD": {
+      "id": "SOL-T402-FLOOD",
+      "name": "T-402 Refining Column Jet Flood Ceiling",
+      "unit_tags": ["T-402"],
+      "iow_tier": "API RP 584 Standard IOW",
+      "math_overlay_expr": "flood_T402 > 80.0 (amber) | flood_T402 > 85.0 (red) [%]",
+      "baseline_value": "71-74%",
+      "amber_threshold": "> 80.0%",
+      "red_threshold": "> 85.0%",
+      "sis_trip_or_design_ceiling": ">= 95-100% gross flooding / loss of separation",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "In tower T-402, vapor shoots up while liquid falls down. Push too much heat or feed and the vapor blasts liquid right back up to the top like an overflowing soda fountain, wrecking purity.",
+      "phd_mechanism": "Fair entrainment/jet flooding when superficial vapor velocity approaches v_flood = C_sb * sqrt((rho_L - rho_V)/rho_V). Above 80-85%, severe entrainment spikes tray pressure drop, kills stage efficiency, and forces water/impurities overhead.",
+      "citations": [
+        "Fair, Petro/Chem Eng. 33(10) (1961) 45-52",
+        "Kister, Distillation Operation (McGraw-Hill, 1990)"
+      ],
+      "financial_impact": "Forced rate cut (10% turndown = $180,500/day lost gross revenue) or off-spec product."
+    },
+    "SOL-T402-WEEP": {
+      "id": "SOL-T402-WEEP",
+      "name": "T-402 Tray Weeping & Downcomer Backup Limit",
+      "unit_tags": ["T-402"],
+      "iow_tier": "API RP 584 Standard IOW",
+      "math_overlay_expr": "F_factor_T402 < F_weep_min (amber) OR DC_backup_pct > 50.0 (amber) | DC_backup_pct > 65.0 (red)",
+      "baseline_value": "DC backup ~35%, safely above weep point",
+      "amber_threshold": "Weep margin < 10% or DC backup > 50%",
+      "red_threshold": "Gross dumping or DC backup > 65% of tray spacing",
+      "sis_trip_or_design_ceiling": "Loss of tray hydraulic seal / downcomer choke",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "If vapor flow drops too low during a slowdown, liquid leaks straight through the tray holes instead of flowing across them ('weeping'). If liquid backs up too high in the side chutes, the tower chokes from the bottom up.",
+      "phd_mechanism": "Low orifice vapor pressure drop at turndown allows liquid dumping through tray perforations, degrading froth height and efficiency; high liquid load or foaming drives aerated downcomer backup past 50-65% of tray spacing into choke flooding.",
+      "citations": [
+        "Kister, Distillation Design (McGraw-Hill, 1992)",
+        "API RP 584, Integrity Operating Windows, 2nd Ed. (Dec 2021)"
+      ],
+      "financial_impact": "Purity instability at turndown or high-water feed ($75,208/hr gross Grade AA exposure)."
+    },
+    "SOL-R401-COKING": {
+      "id": "SOL-R401-COKING",
+      "name": "SMR R-401 Steam-to-Carbon Coking & Boudouard Margin",
+      "unit_tags": ["R-401"],
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "math_overlay_expr": "SC_R401 < 2.50 (amber) | SC_R401 < 2.40 (red) [mol H2O / mol C]",
+      "baseline_value": "2.80",
+      "amber_threshold": "< 2.50",
+      "red_threshold": "< 2.40",
+      "sis_trip_or_design_ceiling": "< 2.10 low-low S/C fuel/feed trip",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Steam inside reformer R-401 keeps natural gas from turning into solid soot. Cut steam below 2.4 parts per carbon and carbon coats the glowing-hot tubes, causing dangerous hot bands that can crack a tube open.",
+      "phd_mechanism": "Low H2O/CO ratio drives Boudouard coking (2 CO <-> C(s) + CO2) and methane cracking (CH4 <-> C(s) + 2 H2) on Ni catalyst, plus metal dusting (a_C > 1). Insulating carbon layers cause radiant tube hot bands and accelerated creep rupture.",
+      "citations": [
+        "Rostrup-Nielsen, Catalysis Science and Technology Vol. 5 (1984)",
+        "API RP 571, Damage Mechanisms Affecting Fixed Equipment",
+        "API RP 584, Integrity Operating Windows, 2nd Ed. (Dec 2021)"
+      ],
+      "financial_impact": "Tube rupture / emergency SMR shutdown ($0.53M-$0.88M/day plus retube CAPEX)."
+    },
+    "SOL-R401-TUBE-CREEP": {
+      "id": "SOL-R401-TUBE-CREEP",
+      "name": "SMR R-401 Tube Metal Temperature & Creep Life (API 530)",
+      "unit_tags": ["R-401"],
+      "iow_tier": "API RP 584 Critical IOW",
+      "math_overlay_expr": "TMT_R401 > 925.0 (amber) | TMT_R401 > 960.0 (red) [degC]",
+      "baseline_value": "890-910 C",
+      "amber_threshold": "> 925 C",
+      "red_threshold": "> 960 C",
+      "sis_trip_or_design_ceiling": "980-1000 C (HP-Mod/HPMA 100,000-hr API 530 design basis)",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Reformer tubes glow orange while holding high pressure for over 11 years. Just 20-30 C too hot stretches the metal like hot taffy ('creep'), permanently stealing years off tube life.",
+      "phd_mechanism": "Stress-assisted creep void nucleation and coalescence in centrifugally cast HP-modified/HPMA alloys under 15-40 bar internal pressure. API 530 (7th ed.) logarithmic life sensitivity (Larson-Miller) means short excursions above 950-960 C irreversibly consume years of the 100,000-hr design life.",
+      "citations": [
+        "API Std 530, Calculation of Heater-Tube Thickness, 7th Ed.",
+        "API RP 584, Integrity Operating Windows, 2nd Ed. (Dec 2021)"
+      ],
+      "financial_impact": "Premature tube rupture/retube outage ($0.53M-$0.88M/day + $10M-$25M tube harp)."
+    },
+    "SOL-R402-REFRACTORY": {
+      "id": "SOL-R402-REFRACTORY",
+      "name": "ATR R-402 Burner Tip & Refractory Temperature",
+      "unit_tags": ["R-402", "E-402"],
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "math_overlay_expr": "T_exit_R402 > 1050.0 (amber) | T_exit_R402 > 1100.0 (red) [degC]",
+      "baseline_value": "980-1020 C",
+      "amber_threshold": "> 1,050 C",
+      "red_threshold": "> 1,100 C",
+      "sis_trip_or_design_ceiling": "1,150 C high-high O2/fuel-ratio shutdown",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Inside autothermal reformer R-402, pure oxygen burns directly with methane. Too much oxygen pushes the flame past 1,100 C, melting protective brick lining and damaging the boiler right downstream.",
+      "phd_mechanism": "Excess O2/CH4 ratio drives partial oxidation exit temperatures past refractory spalling/thermal-shock limits, accelerating burner-nozzle oxidation/carburization and E-402 WHB inlet tubesheet thermal stress.",
+      "citations": [
+        "API RP 584, Integrity Operating Windows, 2nd Ed. (Dec 2021)",
+        "API RP 571, Refractory Degradation & High-Temperature Oxidation"
+      ],
+      "financial_impact": "Burner-tip/refractory failure forces full front-end outage ($0.53M-$0.88M/day)."
+    },
+    "SOL-E403-HTHA": {
+      "id": "SOL-E403-HTHA",
+      "name": "High-Temperature Hydrogen Attack (API RP 941 Nelson Curve)",
+      "unit_tags": ["R-403", "E-403A/B"],
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "math_overlay_expr": "T_metal_H2 > T_Nelson(p_H2, material) - 25.0 (amber) | T_metal_H2 > T_Nelson(p_H2, material) (red) [degC]",
+      "baseline_value": ">= 40 C margin below curve (Cr-Mo alloy steel)",
+      "amber_threshold": "Within 25 C of API RP 941 Nelson curve",
+      "red_threshold": "Exceeds API RP 941 Nelson curve",
+      "sis_trip_or_design_ceiling": "API RP 941 material-specific curve (C-steel, C-0.5Mo, 1.25Cr-0.5Mo, 2.25Cr-1Mo)",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Under high heat and pressure, tiny hydrogen atoms sneak into ordinary steel and form methane bubbles that weaken the metal silently until it can burst. We use tougher Cr-Mo steel and stay safely below the Nelson Curve temperature limit.",
+      "phd_mechanism": "HTHA: atomic hydrogen diffuses into ferritic steels above ~204 C and reacts with carbides (Fe3C + 4H -> CH4 + 3Fe), forming intergranular fissures/voids that cause sudden brittle rupture with little warning. Cr-Mo steels stabilize carbides. Recent industry work (2021-2024) notes 8th-ed. curves correspond to ~20 yr life for non-PWHT C-steel and C-0.5Mo.",
+      "citations": [
+        "API RP 941, Steels for Hydrogen Service at Elevated Temperatures and Pressures, 8th Ed. (2016)",
+        "US CSB Safety Alert: Preventing High Temperature Hydrogen Attack"
+      ],
+      "financial_impact": "Catastrophic sudden vessel rupture hazard ($0.53M-$0.88M/day plus major vessel replacement)."
+    },
+    "SOL-E403-APPROACH": {
+      "id": "SOL-E403-APPROACH",
+      "name": "E-403A/B & V-402 Cooling-Water Approach Temperature",
+      "unit_tags": ["E-403A/B", "E-404", "V-402"],
+      "iow_tier": "Physical Feasibility",
+      "math_overlay_expr": "T_flash_V402 - T_CW_in < 8.0 (amber) | T_flash_V402 - T_CW_in < 5.0 (red) [degC]",
+      "baseline_value": "7-12 C approach (35-40 C flash vs. 28 C CW)",
+      "amber_threshold": "< 8.0 C",
+      "red_threshold": "< 5.0 C",
+      "sis_trip_or_design_ceiling": "0 C Second-Law thermodynamic impossibility",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "You cannot cool hot methanol vapor colder than the cooling water flowing through the exchanger pipes—real plants need at least a 5 C gap. On a hot Texas July afternoon, V-402 warms up and loses extra methanol out the purge stack.",
+      "phd_mechanism": "Second-Law heat-transfer constraint Q = U*A*LMTD. Raising T_CW from 20 C to 36 C cuts T-402 condenser LMTD by 41% (39.5 C -> 23.3 C) and pushes V-402 flash temperature to 45-55 C, multiplying methanol vapor pressure ~1.25-1.30x per 5 C and driving direct purge loss ($113/hr -> $225/hr+) plus Le Chatelier recycle penalty (8.6 -> 17.1 t/hr).",
+      "citations": [
+        "Incropera & DeWitt, Fundamentals of Heat and Mass Transfer",
+        "MSQ Master Scenario Playbook (S2-03, S3-02)"
+      ],
+      "financial_impact": "~$1,500/hr+ ($36k/day) summer heatwave margin penalty; physically infeasible below 5 C approach."
+    },
+    "SOL-T401-OVERPRESSURE": {
+      "id": "SOL-T401-OVERPRESSURE",
+      "name": "T-401 Topping Column Light-Ends Relief & Overpressure",
+      "unit_tags": ["T-401", "V-401", "E-404"],
+      "iow_tier": "API RP 584 Critical IOW / CCPS SOL",
+      "math_overlay_expr": "P_T401 > 0.90 * MAWP_T401 (amber) | P_T401 > 1.00 * MAWP_T401 (red) [bar abs]",
+      "baseline_value": "1.5-2.0 bar abs (low-pressure stripper)",
+      "amber_threshold": "> 90% of MAWP",
+      "red_threshold": "> 100% of MAWP (PSV lift setpoint)",
+      "sis_trip_or_design_ceiling": "110% MAWP single-PSV accumulation / 121% fire case (ASME Sec. VIII)",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Topping column T-401 strips off light gases before refining. If cooling water fails or gases surge in, pressure climbs toward the safety relief valve (PSV), which pops to protect the vessel from bursting.",
+      "phd_mechanism": "Non-condensable gas blanketing (CO2, CH4, DME) in overhead condenser E-404 degrades film coefficient and LMTD, driving overpressure under ASME Sec. VIII Div. 1 UG-125/134 and API Std 521 relief cases (loss of cooling water, blocked outlet, reflux failure, external fire).",
+      "citations": [
+        "ASME BPVC Section VIII, Division 1",
+        "API Std 521, Pressure-Relieving and Depressuring Systems"
+      ],
+      "financial_impact": "PSV lift triggers flare event, environmental reporting, and emergency unit trip ($0.53M-$0.88M/day)."
+    },
+    "SOL-MEOH-HAZMAT": {
+      "id": "SOL-MEOH-HAZMAT",
+      "name": "Methanol Toxicity, Vapor Flammability & Containment (OSHA / NFPA)",
+      "unit_tags": ["V-402", "T-401", "T-402", "E-404"],
+      "iow_tier": "CCPS SOL",
+      "math_overlay_expr": "C_air_MeOH > 100 (amber) | C_air_MeOH > 200 (red) [ppm] OR LFL_pct > 10 (amber) | LFL_pct > 25 (red) [% LEL]",
+      "baseline_value": "0 ppm fugitive / < 1% LEL",
+      "amber_threshold": "100 ppm (50% PEL) / 10% LEL (0.6 vol%)",
+      "red_threshold": "200 ppm OSHA PEL-TWA (250 ppm STEL) / 25% LEL (1.5 vol%)",
+      "sis_trip_or_design_ceiling": "LEL 6.0 vol% - UEL 36.0-36.5 vol% (Flash pt 11 C / Autoignition 464 C)",
+      "fence_style": { "amber": "dashed", "red": "solid" },
+      "grade12_copy": "Methanol is toxic if inhaled, swallowed, or absorbed through skin, and it catches fire easily with a nearly invisible flame. Gas detectors alarm long before vapors reach toxic or explosive levels.",
+      "phd_mechanism": "Systemic CNS/optic-nerve toxicity (metabolism to formaldehyde/formic acid); NFPA 704 Health 1 (CAMEO/NFPA 2010; 2 on some SDS) / Flammability 3 / Instability 0; UN 1230 invisible flame requires thermal imaging and alcohol-resistant foam. Explosive range spans 6.0-36.5 vol% in air.",
+      "citations": [
+        "OSHA Chemical Data, Methyl Alcohol (CAS 67-56-1): PEL-TWA 200 ppm, STEL 250 ppm",
+        "NOAA CAMEO Chemicals, Methanol (UN 1230)"
+      ],
+      "financial_impact": "Severe personnel/fire safety hazard and regulatory shutdown (>> $0.88M/day)."
+    }
+  },
+  "scenario_matrix": {
+    "S1-01": {
+      "active_limits": ["SOL-R403-HOTSPOT", "SOL-LOOP-INERTS", "SOL-E403-HTHA"],
+      "primary_tab3_deep_dives": ["SOL-R403-HOTSPOT"]
+    },
+    "S1-02": {
+      "active_limits": ["SOL-LOOP-INERTS", "SOL-SYNGAS-SN", "SOL-R403-HOTSPOT"],
+      "primary_tab3_deep_dives": ["SOL-LOOP-INERTS"]
+    },
+    "S1-03": {
+      "active_limits": ["SOL-T402-IMPCA-MEOH", "SOL-T402-IMPCA-H2O", "SOL-T402-FLOOD", "SOL-T402-IMPCA-IMPURITIES"],
+      "primary_tab3_deep_dives": ["SOL-T402-FLOOD", "SOL-T402-IMPCA-MEOH"]
+    },
+    "S2-01": {
+      "active_limits": ["SOL-R403-HOTSPOT", "SOL-LOOP-INERTS", "SOL-SYNGAS-SN"],
+      "primary_tab3_deep_dives": ["SOL-R403-HOTSPOT", "SOL-LOOP-INERTS"]
+    },
+    "S2-02": {
+      "active_limits": ["SOL-T402-IMPCA-MEOH", "SOL-T402-IMPCA-H2O", "SOL-T402-FLOOD", "SOL-T402-WEEP"],
+      "primary_tab3_deep_dives": ["SOL-T402-IMPCA-H2O", "SOL-T402-FLOOD"]
+    },
+    "S2-03": {
+      "active_limits": ["SOL-E403-APPROACH", "SOL-T401-OVERPRESSURE", "SOL-MEOH-HAZMAT"],
+      "primary_tab3_deep_dives": ["SOL-E403-APPROACH"]
+    },
+    "S2-04": {
+      "active_limits": ["SOL-C404-SURGE", "SOL-R403-HOTSPOT", "SOL-E403-HTHA"],
+      "primary_tab3_deep_dives": ["SOL-C404-SURGE", "SOL-E403-HTHA"]
+    },
+    "S2-05": {
+      "active_limits": ["SOL-T402-FLOOD", "SOL-T402-WEEP", "SOL-C404-SURGE", "SOL-R403-HOTSPOT"],
+      "primary_tab3_deep_dives": ["SOL-T402-FLOOD", "SOL-C404-SURGE"]
+    },
+    "S3-01": {
+      "active_limits": ["SOL-SYNGAS-SN", "SOL-LOOP-INERTS", "SOL-R403-HOTSPOT", "SOL-T402-IMPCA-MEOH"],
+      "primary_tab3_deep_dives": ["SOL-SYNGAS-SN", "SOL-LOOP-INERTS"]
+    },
+    "S3-02": {
+      "active_limits": ["SOL-E403-APPROACH", "SOL-T402-FLOOD", "SOL-T402-IMPCA-MEOH", "SOL-T402-IMPCA-H2O"],
+      "primary_tab3_deep_dives": ["SOL-E403-APPROACH", "SOL-T402-FLOOD"]
+    },
+    "S3-03": {
+      "active_limits": ["SOL-R403-HOTSPOT", "SOL-E403-HTHA", "SOL-C404-SURGE"],
+      "primary_tab3_deep_dives": ["SOL-R403-HOTSPOT"]
+    },
+    "S3-04": {
+      "active_limits": ["SOL-R401-COKING", "SOL-R401-TUBE-CREEP", "SOL-R402-REFRACTORY", "SOL-SYNGAS-SN"],
+      "primary_tab3_deep_dives": ["SOL-R401-COKING", "SOL-R402-REFRACTORY"]
+    },
+    "S3-05": {
+      "active_limits": ["SOL-C404-SURGE", "SOL-R403-HOTSPOT", "SOL-LOOP-INERTS"],
+      "primary_tab3_deep_dives": ["SOL-C404-SURGE"]
+    },
+    "S4-01": {
+      "active_limits": ["SOL-SYNGAS-SN", "SOL-LOOP-INERTS", "SOL-T402-IMPCA-H2O", "SOL-T402-FLOOD"],
+      "primary_tab3_deep_dives": ["SOL-SYNGAS-SN", "SOL-T402-IMPCA-H2O"]
+    },
+    "S4-02": {
+      "active_limits": ["SOL-R403-HOTSPOT", "SOL-LOOP-INERTS", "SOL-C404-SURGE", "SOL-E403-HTHA"],
+      "primary_tab3_deep_dives": ["SOL-R403-HOTSPOT", "SOL-C404-SURGE"]
+    },
+    "S4-03": {
+      "active_limits": ["SOL-T402-IMPCA-MEOH", "SOL-T402-IMPCA-H2O", "SOL-T402-FLOOD", "SOL-C404-SURGE", "SOL-LOOP-INERTS"],
+      "primary_tab3_deep_dives": ["SOL-T402-IMPCA-H2O", "SOL-C404-SURGE"]
+    },
+    "S5-01": {
+      "active_limits": ["SOL-R403-HOTSPOT", "SOL-SYNGAS-SN", "SOL-LOOP-INERTS", "SOL-E403-HTHA"],
+      "primary_tab3_deep_dives": ["SOL-R403-HOTSPOT", "SOL-SYNGAS-SN"]
+    },
+    "S5-02": {
+      "active_limits": ["SOL-SYNGAS-SN", "SOL-T402-IMPCA-H2O", "SOL-T402-FLOOD", "SOL-LOOP-INERTS"],
+      "primary_tab3_deep_dives": ["SOL-SYNGAS-SN", "SOL-T402-FLOOD"]
+    },
+    "S5-03": {
+      "active_limits": ["SOL-R403-HOTSPOT", "SOL-C404-SURGE", "SOL-E403-HTHA"],
+      "primary_tab3_deep_dives": ["SOL-R403-HOTSPOT", "SOL-C404-SURGE"]
+    },
+    "S5-04": {
+      "active_limits": ["SOL-T402-IMPCA-MEOH", "SOL-T402-IMPCA-H2O", "SOL-T402-FLOOD", "SOL-T402-WEEP", "SOL-T401-OVERPRESSURE", "SOL-MEOH-HAZMAT"],
+      "primary_tab3_deep_dives": ["SOL-T402-FLOOD", "SOL-T402-IMPCA-MEOH"]
+    }
+  }
+}

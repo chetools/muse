@@ -1,0 +1,447 @@
+{
+  "schema_version": "1.0.0",
+  "copy_authority": "Gemini",
+  "max_clue_words": 20,
+  "max_beat_words": 55,
+  "disclosure_layers": [
+    "surface",
+    "intermediate",
+    "deep_math"
+  ],
+  "viewport_gate": {
+    "title": "Rotate to Landscape or Open on Desktop",
+    "body": "Methanol Synthesis Quest pairs a live plant flowsheet with an interactive workbench. Rotate your tablet to landscape or open on a wider screen (at least 960 px wide, or 768 px in landscape).",
+    "hint": "Tip: Landscape iPad (1024 x 768) and desktop screens show every unit and plot clearly."
+  },
+  "landing_chooser": {
+    "headline": "Methanol Synthesis Quest",
+    "subheadline": "Explore a live 5,000 tpd methanol plant\u2014sweep Fixed settings, watch Calculated curves respond, and stay inside real safety limits.",
+    "actions": {
+      "guided": "Start 6-Beat Quest",
+      "free_explore": "Open Free Explore"
+    },
+    "tiers": {
+      "grade_12": {
+        "title": "Grade 12",
+        "short_label": "G12",
+        "hook": "See how heat, recycle gas, and safety limits control a real methanol reactor.",
+        "scope_badge": "Scope A/B: One-Pass & Recycle",
+        "start_quest": "G12-01"
+      },
+      "year_2": {
+        "title": "2nd-Year",
+        "short_label": "Y2",
+        "hook": "Balance distillation purity against steam cost, flash cooling, and your first Specification Swaps.",
+        "scope_badge": "Scope C: Synthesis + Purification",
+        "start_quest": "Y2-01"
+      },
+      "year_4": {
+        "title": "4th-Year",
+        "short_label": "Y4",
+        "hook": "Size full-plant equipment, audit API RP 584 limits, and weigh CAPEX against natural gas prices.",
+        "scope_badge": "Scope D: Full 18-Unit Plant",
+        "start_quest": "Y4-01"
+      },
+      "phd": {
+        "title": "PhD",
+        "short_label": "PhD",
+        "hook": "Probe 776-variable Equation-Oriented solvability, condition-number cliffs, and turning-point folds.",
+        "scope_badge": "Scope D: Full Plant + MESH/Kinetics",
+        "start_quest": "PHD-01"
+      }
+    }
+  },
+  "shell_chrome": {
+    "top_bar": {
+      "mode_guided": "Guided Quest",
+      "mode_free": "Free Explore",
+      "reset_full": "Reset Nominal",
+      "reset_compact": "Reset",
+      "solver_status": {
+        "ok": {
+          "full": "Converged",
+          "compact": "OK"
+        },
+        "ill_cond": {
+          "full": "Ill-Conditioned",
+          "compact": "Ill-Cond"
+        },
+        "conflict": {
+          "full": "Structural Conflict",
+          "compact": "Conflict"
+        },
+        "solving": {
+          "full": "Solving...",
+          "compact": "Busy"
+        }
+      }
+    },
+    "workbench_tabs": {
+      "tab_1": {
+        "full": "Process & Specs",
+        "compact": "Specs"
+      },
+      "tab_2": {
+        "full": "Sensitivity Plots",
+        "compact": "Plots"
+      },
+      "tab_3": {
+        "full": "Safety & Limits",
+        "compact": "Safety"
+      },
+      "tab_4": {
+        "full": "Sizing & Economics",
+        "compact": "Sizing"
+      }
+    },
+    "boundary_tear_badges": {
+      "scope_a_one_pass": "Boundary Feed: S-18 Fixed (One-Pass)",
+      "scope_b_recycle": "Boundary Feed: S-17 Fixed (Recycle Closed)",
+      "scope_c_synthesis_purification": "Boundary Feed: S-17 Fixed (Loop + Refining)",
+      "scope_d_full_plant": "Full Plant: S-01 Natural Gas Feed"
+    },
+    "quest_controls": {
+      "play": "Play",
+      "pause": "Pause",
+      "step_back": "Back",
+      "step_next": "Next",
+      "replay_beat": "Replay",
+      "resume_guided": "Resume Guided Play",
+      "learn_more": "Learn More",
+      "try_it_yourself": "Try It Yourself",
+      "touch_clue_button": "Quick Clue",
+      "undo_last_swap": "Undo Last Swap",
+      "last_valid_notice": "Plots and sizing are paused at the last valid state until you undo the conflict."
+    },
+    "sizing_modes": {
+      "rating_label": "Rating Mode (Fixed Equipment)",
+      "design_label": "Design Mode (Resize to Target)",
+      "scale_warning": "Equipment size exceeds standard Turton correlation ceiling; six-tenths scaling applied."
+    }
+  },
+  "universal_sensitivity_banner": {
+    "surface": "Move any Fixed slider to sweep it across a range and watch every Calculated plot update automatically.",
+    "intermediate": "Sweeping one or more Fixed specifications generates Sensitivity Plots of all Calculated variables at DOF = 0.",
+    "deep_math": "Parametric continuation across Fixed specifications traces the Calculated manifold while preserving square Jacobian closure (DOF = 0)."
+  },
+  "hover_clues": {
+    "units": {
+      "R-403": {
+        "surface": "Boiling-water methanol converter turning syngas into methanol while making 40 bar steam.",
+        "intermediate": "Multitubular BWR converter (R-403); drum temperature sets kinetics, equilibrium, and catalyst hot-spot.",
+        "deep_math": "Lurgi-style cooled tubular bed; exothermic rate balanced against U*A*(T_bed - T_drum) with ignition fold risk."
+      },
+      "E-403A": {
+        "surface": "Preheater warming incoming syngas using hot gas leaving the methanol reactor.",
+        "intermediate": "Feed/effluent exchanger (E-403A) recovering reactor heat to preheat loop gas before R-403.",
+        "deep_math": "High-pressure Cr-Mo FEHE subject to API RP 941 Nelson HTHA margin constraints."
+      },
+      "E-403B": {
+        "surface": "Cooler that chills hot reactor gas so methanol condenses into liquid.",
+        "intermediate": "Effluent cooler (E-403B) rejecting synthesis heat ahead of trim cooling and HP flash.",
+        "deep_math": "Synthesis-loop heat recovery shell coupled to E-403A/E-407 pinch and HTHA envelope."
+      },
+      "E-407": {
+        "surface": "Cooling-water trim cooler bringing reactor gas down to flash temperature.",
+        "intermediate": "Cooling-water exchanger (E-407); sets V-402 approach temperature against summer water rises.",
+        "deep_math": "Trim cooler constrained by minimum 5 C red / 8 C amber approach (SOL-E403-APPROACH)."
+      },
+      "V-402": {
+        "surface": "High-pressure flash drum separating liquid crude methanol from unreacted recycle gas.",
+        "intermediate": "HP flash separator (V-402); lower flash temperature captures more liquid methanol per pass.",
+        "deep_math": "High-pressure VLE flash (~70 bar) governing loop recycle composition and dissolved lights."
+      },
+      "MX-402": {
+        "surface": "Loop mixer blending fresh syngas with recycled gas before the reactor.",
+        "intermediate": "Synthesis loop mixer (MX-402) combining make-up S-17 with compressed recycle S-28.",
+        "deep_math": "Adiabatic stream mixer closing the synthesis recycle tear and setting loop recycle ratio."
+      },
+      "SP-401": {
+        "surface": "Purge splitter venting a small gas stream so stale gases never pile up.",
+        "intermediate": "Purge splitter (SP-401); Fixed purge fraction balances fuel loss against loop inert buildup.",
+        "deep_math": "Loop purge split governing hyperbolic inert steady state y_inert ~ F_in*y_in / (phi*V)."
+      },
+      "C-404": {
+        "surface": "Recycle compressor pushing unreacted gas back around the synthesis loop.",
+        "intermediate": "Centrifugal recycle compressor (C-404); must stay above 10% API 617 surge margin.",
+        "deep_math": "Loop circulator overcoming Ergun bed dP; low volumetric suction triggers aerodynamic surge."
+      },
+      "T-401": {
+        "surface": "Topping column boiling off light dissolved gases before final methanol refining.",
+        "intermediate": "Low-pressure topping column (T-401) stripping dissolved CO2, CO, and lights from crude methanol.",
+        "deep_math": "Light-ends stripper guarded by PSV MAWP ceiling (SOL-T401-OVERPRESSURE)."
+      },
+      "T-402": {
+        "surface": "Refining tower separating pure Grade AA methanol from water.",
+        "intermediate": "60-stage refining column (T-402); balances IMPCA Grade AA purity against steam and flooding.",
+        "deep_math": "60-stage NRTL MESH column (Murphree 0.793); Rating Mode locks D_c for Fair flooding."
+      },
+      "E-404": {
+        "surface": "Product cooler chilling finished methanol safely before storage.",
+        "intermediate": "Final product cooler (E-404) delivering refined Grade AA methanol at storage temperature.",
+        "deep_math": "Product trim cooler tied to flash/condenser cooling water utility network."
+      },
+      "R-401": {
+        "surface": "Steam reformer turning natural gas and steam into hydrogen-rich syngas.",
+        "intermediate": "Primary SMR furnace (R-401); steam-to-carbon ratio prevents catalyst coking and tube creep.",
+        "deep_math": "Fired tubular reformer bounded by Boudouard coking (S/C < 2.40) and API 530 TMT creep."
+      },
+      "R-402": {
+        "surface": "Autothermal reformer using oxygen to finish syngas conversion.",
+        "intermediate": "ATR (R-402) adjusting syngas stoichiometric number while protecting refractory below 1,100 C.",
+        "deep_math": "Oxygen-blown ATR controlling SN = (H2-CO2)/(CO+CO2) under refractory SOL ceiling."
+      },
+      "E-402": {
+        "surface": "Waste heat boiler capturing high-temperature syngas heat to make steam.",
+        "intermediate": "Reformed gas WHB (E-402) recovering high-grade steam from ATR effluent.",
+        "deep_math": "High-flux syngas waste heat boiler coupled to ATR exit temperature envelope."
+      },
+      "C-403": {
+        "surface": "Main syngas compressor boosting fresh gas up to synthesis loop pressure.",
+        "intermediate": "Make-up syngas compressor (C-403) setting synthesis loop operating pressure.",
+        "deep_math": "Multi-stage centrifugal compressor driving Le Chatelier pressure leverage on R-403."
+      }
+    },
+    "controls": {
+      "R403.T_drum": {
+        "surface": "Fixed reactor drum temperature; higher heat speeds reaction but risks catalyst overheating.",
+        "intermediate": "Fixed boiling-water drum temperature (T_R403); sweeps kinetics vs. equilibrium and hot-spot.",
+        "deep_math": "Fixed shell-side saturation temperature governing R-403 peak bed temperature and conversion."
+      },
+      "SP401.phi": {
+        "surface": "Fixed purge fraction; too low traps inert gases, too high wastes fuel.",
+        "intermediate": "Fixed loop purge split (phi); trades reactant recovery against inert accumulation.",
+        "deep_math": "Fixed purge split fraction controlling loop inert mole fraction and C-404 suction density."
+      },
+      "V402.T_flash": {
+        "surface": "Fixed flash temperature; cooler liquid traps more methanol but needs colder water.",
+        "intermediate": "Fixed HP flash temperature (T_flash); limited by cooling-water approach (SOL-E403-APPROACH).",
+        "deep_math": "Fixed VLE flash temperature governing crude liquid recovery and approach feasibility."
+      },
+      "E407.T_CW": {
+        "surface": "Fixed cooling water temperature; hotter summer water shrinks your cooling margin.",
+        "intermediate": "Fixed cooling-water inlet (T_CW); raises approach risk on E-407 and V-402.",
+        "deep_math": "Ambient utility boundary condition constraining E-407/V-402 approach delta-T."
+      },
+      "C403.P_out": {
+        "surface": "Fixed loop pressure; higher pressure boosts methanol yield but costs compressor power.",
+        "intermediate": "Fixed synthesis loop pressure (P_loop); shifts equilibrium yield and C-404 surge margin.",
+        "deep_math": "Fixed loop pressure driving Le Chatelier conversion and compression power."
+      },
+      "T402.R": {
+        "surface": "Fixed reflux ratio; more reflux improves purity but uses extra steam.",
+        "intermediate": "Fixed T-402 reflux ratio; high values push Rating Mode jet flood toward 85%.",
+        "deep_math": "Fixed external reflux ratio coupling tray vapor traffic to Fair flooding and reboiler duty."
+      },
+      "T402.x_MeOH_D": {
+        "surface": "Fixed methanol purity target; Grade AA requires at least 99.85 wt%.",
+        "intermediate": "Fixed distillate purity spec; chasing 99.99 wt% spikes steam with zero extra revenue.",
+        "deep_math": "Specification Swap purity target (dry wt%); steepens pinch sensitivity near 100 wt%."
+      }
+    },
+    "sol_lines": {
+      "SOL-R403-HOTSPOT": {
+        "surface": "Amber at 270 C warns of catalyst aging; red at 300 C means permanent damage.",
+        "intermediate": "API RP 584 Critical IOW: > 270 C accelerates Cu sintering; > 300 C triggers runaway.",
+        "deep_math": "Thermal sintering & exothermic ignition ceiling (270 C Standard / 300 C Critical SOL)."
+      },
+      "SOL-LOOP-INERTS": {
+        "surface": "Above 20% inert gas slows the reactor; above 24% chokes the recycle loop.",
+        "intermediate": "Loop inert ceiling: > 20 mol% amber, > 24 mol% red; dilutes reactant partial pressure.",
+        "deep_math": "Cubic (1 - y_inert)^3 equilibrium driving-force penalty and C-404 density overload."
+      },
+      "SOL-C404-SURGE": {
+        "surface": "Below 12% warns of low flow; below 10% risks violent compressor surge.",
+        "intermediate": "API 617 surge margin floor: < 12% amber, < 10% red anti-surge trip zone.",
+        "deep_math": "Aerodynamic rotating-stall boundary SM = 100*(Q_actual - Q_surge)/Q_actual."
+      },
+      "SOL-T402-IMPCA-MEOH": {
+        "surface": "Grade AA methanol must stay at or above 99.85 wt% purity.",
+        "intermediate": "IMPCA v10 dry purity floor: < 99.865 wt% amber, < 99.850 wt% off-spec downgrade.",
+        "deep_math": "IMPCA v10 Grade AA product compliance floor protecting $361/t realized netback."
+      },
+      "SOL-T402-IMPCA-H2O": {
+        "surface": "Water in finished methanol must stay at or below 0.100 wt%.",
+        "intermediate": "IMPCA v10 water cap: > 0.090 wt% amber, > 0.100 wt% off-spec.",
+        "deep_math": "Distillate water ceiling coupled to T-402 reflux and reboiler energy balance."
+      },
+      "SOL-T402-FLOOD": {
+        "surface": "Above 80% jet flood is tight; above 85% liquid floods the tower.",
+        "intermediate": "Rating Mode hydraulic limit: > 80% amber, > 85% red jet flooding in T-402.",
+        "deep_math": "Fair (1961) jet-flood ceiling evaluated at fixed nominal column diameter D_c."
+      },
+      "SOL-E403-APPROACH": {
+        "surface": "Flash gas must stay at least 5 C warmer than cooling water.",
+        "intermediate": "Cooling-water approach floor: < 8 C amber, < 5 C red infeasible heat rejection.",
+        "deep_math": "Minimum pinch approach delta-T = T_flash - T_CW_in across E-407/V-402."
+      }
+    }
+  },
+  "stuck_hint_ladders": {
+    "timing": {
+      "nudge_1_idle_sec": 30,
+      "nudge_2_cumulative_idle_sec": 60,
+      "nudge_1_off_target_moves": 2,
+      "nudge_3_off_target_moves": 3,
+      "pause_idle_when_reading": true
+    },
+    "quests": {
+      "G12-01": {
+        "target_unit": "R-403",
+        "target_control": "R403.T_drum",
+        "nudge_1_orient": {
+          "surface": "Click reactor R-403 on the flowsheet, then try nudging the Fixed drum temperature slider in Specs.",
+          "intermediate": "Select R-403 and adjust Fixed T_R403 in Tab 1 while watching Calculated conversion respond.",
+          "deep_math": "Focus R-403 and vary Fixed T_R403 within 244-256 C to inspect conversion vs. hot-spot."
+        },
+        "nudge_2_limit_clue": {
+          "surface": "Check the Plots tab: pull drum temperature into the green band so conversion passes 22% without crossing the 270 C amber line.",
+          "intermediate": "Use Tab 2 to place Fixed T_R403 between 244 C and 256 C\u2014above 22% conversion and below the 270 C SOL-R403-HOTSPOT fence.",
+          "deep_math": "Target T_R403 in [244, 256] C to satisfy X_pass >= 22% while keeping T_hotspot < 270 C."
+        },
+        "nudge_3_show_me": {
+          "button_label": "Show Me",
+          "animation_target": {
+            "control_id": "R403.T_drum",
+            "value": 250.0
+          },
+          "post_animation_prompt": {
+            "surface": "Now nudge the temperature slider 1 degree inside the green zone to finish the challenge!",
+            "intermediate": "Make one small adjustment inside the safe window (244-256 C) to lock in completion.",
+            "deep_math": "Apply a 1-step perturbation within [244, 256] C to verify convergence and complete."
+          }
+        }
+      },
+      "G12-02": {
+        "target_unit": "SP-401",
+        "target_control": "SP401.phi",
+        "nudge_1_orient": {
+          "surface": "Select purge splitter SP-401 and adjust the Fixed purge fraction slider in Specs.",
+          "intermediate": "Select SP-401 and vary Fixed purge fraction phi while monitoring loop inerts.",
+          "deep_math": "Select SP-401 and perturb Fixed phi to trace the hyperbolic inert balance."
+        },
+        "nudge_2_limit_clue": {
+          "surface": "Open Plots to keep loop inerts safely below the 20% amber line without venting too much fresh gas.",
+          "intermediate": "Keep Calculated loop inerts below 20 mol% (SOL-LOOP-INERTS) while maximizing methanol rate.",
+          "deep_math": "Position phi inside the safe profit window keeping y_inerts < 0.20 and C-404 load nominal."
+        },
+        "nudge_3_show_me": {
+          "button_label": "Show Me",
+          "animation_target": {
+            "control_id": "SP401.phi",
+            "value": 0.035
+          },
+          "post_animation_prompt": {
+            "surface": "Give the purge slider a tiny nudge inside the green window to earn completion!",
+            "intermediate": "Adjust phi slightly within the green safe band to complete the challenge.",
+            "deep_math": "Apply a small valid perturbation on phi to confirm steady-state closure."
+          }
+        }
+      },
+      "G12-03": {
+        "target_unit": "V-402",
+        "target_control": "V402.T_flash",
+        "nudge_1_orient": {
+          "surface": "Click flash drum V-402 and adjust the Fixed flash temperature slider in Specs.",
+          "intermediate": "Select V-402 and tune Fixed T_flash while checking the cooling-water approach margin.",
+          "deep_math": "Select V-402 and vary Fixed T_flash subject to E-407 approach >= 8 C."
+        },
+        "nudge_2_limit_clue": {
+          "surface": "Keep flash temperature at least 8 C above cooling water so the approach limit stays green.",
+          "intermediate": "Check Tab 2/3: stay above the 8 C amber approach line (SOL-E403-APPROACH) while holding high liquid recovery.",
+          "deep_math": "Satisfy T_flash - T_CW_in >= 8 C while minimizing overhead methanol vapor loss."
+        },
+        "nudge_3_show_me": {
+          "button_label": "Show Me",
+          "animation_target": {
+            "control_id": "V402.T_flash",
+            "value": 38.0
+          },
+          "post_animation_prompt": {
+            "surface": "Nudge flash temperature 1 degree inside the green band to complete this quest!",
+            "intermediate": "Make a small valid adjustment to T_flash inside the green window to finish.",
+            "deep_math": "Apply a 1-step valid perturbation on T_flash to complete."
+          }
+        }
+      },
+      "Y2-01": {
+        "target_unit": "T-402",
+        "target_control": "T402.R",
+        "nudge_1_orient": {
+          "surface": "Select refining tower T-402 and check the Fixed reflux ratio slider.",
+          "intermediate": "Select T-402 in Scope C and adjust Fixed reflux ratio R while watching Grade AA purity and flood %.",
+          "deep_math": "Select T-402 and sweep Fixed R in Rating Mode to locate the Grade AA / flood trade-off."
+        },
+        "nudge_2_limit_clue": {
+          "surface": "Keep purity above 99.85 wt% and tower flooding below 80%.",
+          "intermediate": "Hold x_MeOH_D >= 99.85 wt% and x_H2O_D <= 0.100 wt% while keeping T-402 jet flood < 80%.",
+          "deep_math": "Satisfy IMPCA v10 bounds simultaneously with Fair jet flood < 80% at fixed nominal D_c."
+        },
+        "nudge_3_show_me": {
+          "button_label": "Show Me",
+          "animation_target": {
+            "control_id": "T402.R",
+            "value": 1.35
+          },
+          "post_animation_prompt": {
+            "surface": "Make a small nudge inside the green window to complete.",
+            "intermediate": "Adjust R slightly within the feasible Grade AA window to finish.",
+            "deep_math": "Apply a 1-step perturbation within the feasible T-402 window to complete."
+          }
+        }
+      },
+      "Y4-01": {
+        "target_unit": "R-401",
+        "target_control": "R401.SC_ratio",
+        "nudge_1_orient": {
+          "surface": "Select reformer R-401 and review the Fixed steam-to-carbon slider.",
+          "intermediate": "Select R-401 in Scope D and adjust Fixed S/C ratio while checking coking margin and SEC.",
+          "deep_math": "Select R-401 and perturb Fixed S/C ratio against SOL-R401-COKING and Turton TAC."
+        },
+        "nudge_2_limit_clue": {
+          "surface": "Stay above the 2.50 amber line to keep the reformer catalyst safe from carbon buildup.",
+          "intermediate": "Keep S/C >= 2.50 (SOL-R401-COKING) while checking Tab 4 natural gas cost impact.",
+          "deep_math": "Maintain S/C >= 2.50 mol/mol to avoid Boudouard coking while minimizing excess steam SEC."
+        },
+        "nudge_3_show_me": {
+          "button_label": "Show Me",
+          "animation_target": {
+            "control_id": "R401.SC_ratio",
+            "value": 2.8
+          },
+          "post_animation_prompt": {
+            "surface": "Nudge S/C slightly inside the safe zone to complete.",
+            "intermediate": "Make one valid S/C adjustment inside the green band to finish.",
+            "deep_math": "Apply a 1-step valid perturbation on R401.SC_ratio to complete."
+          }
+        }
+      },
+      "PHD-01": {
+        "target_unit": "T-402",
+        "target_control": "T402.x_MeOH_D",
+        "nudge_1_orient": {
+          "surface": "Open Specs on T-402 and inspect the Specification Swap controls.",
+          "intermediate": "Select T-402 and test a Specification Swap while watching the live DOF counter.",
+          "deep_math": "Select T-402 and execute a Specification Swap to inspect DOF closure and kappa(J)."
+        },
+        "nudge_2_limit_clue": {
+          "surface": "Keep DOF at zero and undo any swap that triggers a red Structural Conflict.",
+          "intermediate": "Avoid over-specifying adjacent temperatures (TRAP-01); use Undo Last Swap if Conflict triggers.",
+          "deep_math": "Keep |M+| = 0 and kappa(J) < 10^7; recover from TRAP-01/02 via 1-tap Undo Last Swap."
+        },
+        "nudge_3_show_me": {
+          "button_label": "Show Me",
+          "animation_target": {
+            "control_id": "T402.x_MeOH_D",
+            "value": 99.88
+          },
+          "post_animation_prompt": {
+            "surface": "Make a small valid adjustment to finish.",
+            "intermediate": "Perturb the swapped spec within the converged window to complete.",
+            "deep_math": "Execute a valid 1-step perturbation verifying kappa(J) < 10^7 to complete."
+          }
+        }
+      }
+    }
+  }
+}
