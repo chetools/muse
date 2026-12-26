@@ -497,6 +497,14 @@
   var GRACE_MS = 350;
   var portal = null, anchor = null, pinnedOpen = false;
   var closeTimer = null, pointerInPortal = false;
+  // Anchor of the last explicit dismissal (close button, Escape,
+  // outside click, tab/rung switch). Hover and focusin must not
+  // re-show that same anchor until the pointer leaves it or a
+  // different trigger is used: returning focus to the anchor on
+  // close, and the browser re-firing mouseover for the element
+  // exposed when the portal hides, both re-opened the popover
+  // after an explicit close (P15 majors at 1440x900).
+  var suppressedAnchor = null;
   var esc = function (s) {
     return String(s).replace(/[&<>"]/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;",
@@ -612,6 +620,12 @@
     }
   }
   function show(el, pinned) {
+    if (!pinned && suppressedAnchor && el === suppressedAnchor) {
+      return false;
+    }
+    if (suppressedAnchor && el !== suppressedAnchor) {
+      suppressedAnchor = null;
+    }
     var entry = findEntry(el.getAttribute("data-gloss-term") ||
                           el.getAttribute("data-glossary"));
     if (!entry) return false;
@@ -634,6 +648,10 @@
           esc(entry.where) + "</p>" : "") + paras;
     portal.setAttribute("aria-label", "Definition: " + entry.term);
     portal.hidden = false;
+    portal.style.display = "";
+    portal.style.visibility = "";
+    portal.style.pointerEvents = "";
+    portal.removeAttribute("aria-hidden");
     portal.scrollTop = 0;
     if (hoverTimer) clearTimeout(hoverTimer);
     hoverTimer = setTimeout(revalidateHover, 500);
@@ -641,10 +659,13 @@
     el.setAttribute("aria-describedby", portal.id);
     position();
     portal.querySelector(".gp-close")
-      .addEventListener("click", function () { hide(true); });
+      .addEventListener("click", function () { hide(true, true); });
     return true;
   }
-  function hide(returnFocus) {
+  function hide(returnFocus, explicit) {
+    // Only explicit dismissals suppress re-show; a grace-timer
+    // mouseout close must let a fresh hover re-open the popover.
+    if (explicit && anchor) suppressedAnchor = anchor;
     cancelClose();
     // Cancel the pending hover revalidation, otherwise it can
     // re-show the popover after an explicit close (Escape, tab
@@ -652,7 +673,17 @@
     // trigger.
     if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
     var was = anchor;
-    if (portal) portal.hidden = true;
+    if (portal) {
+      portal.hidden = true;
+      // Belt and braces: an explicit close must leave nothing that
+      // can be hit-tested or painted, even if a later stylesheet
+      // overrides the [hidden] rule for .gp-portal.
+      portal.style.display = "none";
+      portal.style.visibility = "hidden";
+      portal.style.pointerEvents = "none";
+      portal.setAttribute("aria-hidden", "true");
+      portal.innerHTML = "";
+    }
     if (was) {
       was.setAttribute("aria-expanded", "false");
       was.removeAttribute("aria-describedby");
@@ -664,11 +695,32 @@
   }
   function isOpen() { return !!(portal && !portal.hidden); }
   // P5 F2: close on tab change and on tour step change.
+  // P15: the same dismissal covers mode tabs, rung links, persona
+  // pills and any role=tab control, hash-route changes (the P17
+  // shell routes tabs through location.hash), and progressive
+  // rung/stage changes recorded on body attributes.
   document.addEventListener("click", function (ev) {
     if (ev.target && ev.target.closest &&
-        ev.target.closest("[data-p17-tab],[data-mode]")) hide(false);
+        ev.target.closest("[data-p17-tab],[data-mode]," +
+          "[data-rung-link],[data-tour-persona],[role='tab']")) {
+      hide(false, true);
+    }
   });
-  document.addEventListener("eo-tour-beat", function () { hide(false); });
+  document.addEventListener("eo-tour-beat", function () { hide(false, true); });
+  window.addEventListener("hashchange", function () { hide(false, true); });
+  if (global.MutationObserver && document.body) {
+    new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        if (records[i].attributeName === "data-rung" ||
+            records[i].attributeName === "data-stage") {
+          hide(false, true);
+          break;
+        }
+      }
+    }).observe(document.body,
+               { attributes: true,
+                 attributeFilter: ["data-rung", "data-stage"] });
+  }
 
   // ---------- annotation ----------
   var LABEL_SELECTOR = [
@@ -841,8 +893,23 @@
         else cancelClose();
       }, true);
     });
+    // Suppression ends as soon as the pointer genuinely moves over
+    // anything that is not the suppressed anchor or the portal:
+    // that movement is a fresh hover intent, while the re-show
+    // races above (focus return, hit-test mouseover for the element
+    // exposed when the portal hides) happen with no pointer travel.
+    document.addEventListener("mousemove", function (event) {
+      if (!suppressedAnchor) return;
+      var t = event.target;
+      if (t === suppressedAnchor ||
+          (suppressedAnchor.contains && suppressedAnchor.contains(t)) ||
+          (portal && portal.contains(t))) return;
+      suppressedAnchor = null;
+    }, true);
     document.addEventListener("mouseout", function (event) {
       var el = triggerOf(event);
+      if (el && el === suppressedAnchor &&
+          !el.contains(event.relatedTarget)) suppressedAnchor = null;
       if (!el || anchor !== el || pinnedOpen) return;
       if (el.contains(event.relatedTarget)) return;
       if (portal && portal.contains(event.relatedTarget)) {
@@ -863,17 +930,17 @@
       if (el && isLegacyGloss(el)) {
         event.preventDefault();
         event.stopPropagation();
-        if (anchor === el && pinnedOpen) hide(true);
-        else show(el, true);
+        if (anchor === el && pinnedOpen) hide(true, true);
+        else { suppressedAnchor = null; show(el, true); }
         return;
       }
       if (el) {
         // Functional control: let its own handler run, and do not
         // leave a popover covering the panel it just opened.
-        hide(false);
+        hide(false, true);
         return;
       }
-      if (isOpen()) hide(false);
+      if (isOpen()) hide(false, true);
     }, true);
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape" && isOpen()) {
@@ -882,7 +949,7 @@
         // No focus return on Escape: returning focus to the
         // trigger fires focusin in the legacy glossary, which
         // immediately re-shows its tooltip for the same term.
-        hide(false);
+        hide(false, true);
         return;
       }
       var el = triggerOf(event);
@@ -890,7 +957,7 @@
       if ((event.key === "Enter" || event.key === " ") &&
           el.classList && el.classList.contains("gp-trigger")) {
         event.preventDefault();
-        if (anchor === el && pinnedOpen) hide(true);
+        if (anchor === el && pinnedOpen) hide(true, true);
         else if (show(el, true)) {
           var close = portal.querySelector(".gp-close");
           if (close) close.focus();
