@@ -1,0 +1,26 @@
+/* P20.1: Control Volume Envelope, balance table, Energy Cascade. */
+.p20-me-balance{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--p20-surface,#ffffff);color:#17202b;box-sizing:border-box;max-width:100%}
+.p20-title{margin:0 0 8px;font-size:15px;line-height:1.3}
+.p20-subtitle{margin:12px 0 6px;font-size:13.5px;line-height:1.3}
+.p20-env-toggle{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.p20-env-btn{cursor:pointer;border:1px solid #94a3b8;border-radius:999px;background:#f1f5f9;color:#17202b;padding:5px 12px;font-size:13px;font-weight:600}
+.p20-env-btn:hover{border-color:#1456c8;outline:2px solid rgba(20,86,200,.35);outline-offset:1px}
+.p20-env-btn.is-on,.p20-env-btn[aria-pressed="true"]{background:#1456c8;border-color:#1456c8;color:#ffffff}
+.p20-env-btn:focus-visible{outline:3px solid #1456c8;outline-offset:2px}
+.p20-note,.p20-line{margin:6px 0;font-size:12.5px;line-height:1.45;color:#3c4656}
+.p20-table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;margin:6px 0}
+.p20-table th,.p20-table td{border:1px solid #e2e8f0;padding:4px 8px;text-align:right}
+.p20-table th:first-child,.p20-table td:first-child{text-align:left}
+.p20-table thead th{background:#f1f5f9;color:#17202b}
+.p20-bar-row{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(80px,1fr) 92px;gap:8px;align-items:center;margin:5px 0;font-size:12.5px}
+.p20-bar-label{line-height:1.35}
+.p20-bar-track{display:block;height:14px;background:#eef2f7;border:1px solid #cbd5e1;border-radius:999px;overflow:hidden}
+.p20-bar-fill{display:block;height:100%;border-radius:999px}
+.p20-bar-0{background:#c2410c}
+.p20-bar-1{background:#0b5f56}
+.p20-bar-2{background:#1456c8}
+.p20-bar-value{text-align:right;font-variant-numeric:tabular-nums;font-weight:650}
+svg.pfd .p20-cv-box{fill:rgba(20,86,200,.05);stroke:#1456c8;stroke-width:3px;stroke-dasharray:16 10;pointer-events:none}
+svg.pfd g.stream.p20-crossing .stream-line,svg.pfd .stream-line.p20-crossing{stroke:#c2410c;stroke-width:4.5px}
+@media (max-width:640px){.p20-bar-row{grid-template-columns:1fr;gap:3px}.p20-bar-value{text-align:left}}
+@media (prefers-reduced-motion:reduce){.p20-env-btn{transition:none}}

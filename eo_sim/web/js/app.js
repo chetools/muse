@@ -2281,7 +2281,10 @@ async function onCommitSwap(unpinId) {
   if (!swapMode) return;
   const cand = candidateFor(unpinId);
   if (cand && candBucket(cand) === "singular") {
-    showMessage("Blocked: " + cleanProse(cand.reason ||
+    const diagTarget = varById(swapMode.varId);
+    const diag = (window.P20SwapDiag && window.P20SwapDiag.blocked)
+      ? window.P20SwapDiag.blocked(cand, diagTarget ? {label: varDisplayLabel(diagTarget), unit: diagTarget.unit} : null) : null;
+    showMessage("Blocked: " + cleanProse(diag || cand.reason ||
       "that input cannot move the target at this operating point."), "error");
     return;
   }

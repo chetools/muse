@@ -92,6 +92,10 @@ NEW_INVARIANTS = [
      "added": "2026-12-25"},
     {"id": "p23_pfd_overlays", "tier": "blocking",
      "added": "2026-12-25"},
+    {"id": "p19_wonder", "tier": "blocking",
+     "added": "2026-12-25"},
+    {"id": "p20_me_balance", "tier": "blocking",
+     "added": "2026-12-25"},
 ]
 
 SURFACES_JS = r"""async () => {
@@ -2819,6 +2823,66 @@ class Crawler:
             problems.append(str(exc)[:160])
         self._record_invariant("p23_pfd_overlays", "blocking", checked, problems[:12])
 
+
+    def _check_p19_wonder(self):
+        """P19: wonder strip, KPI lenses, first-shift framing, rate-eq plot."""
+        problems = []; checked = 0
+        try:
+            self.open_simulator()
+            self.page.wait_for_timeout(400)
+            probe = self.page.evaluate("""() => {
+              const scripts=[...document.scripts].map(s=>s.src);
+              const w = window.P19Wonder || {};
+              return {js: scripts.some(u=>u.includes('js/p19_wonder.js')),
+                api: !!window.P19Wonder,
+                lenses: w.KPI_LENSES ? Object.keys(w.KPI_LENSES.lenses || w.KPI_LENSES) : [],
+                framing: Array.isArray(w.FIRST_SHIFT_FRAMING) ? w.FIRST_SHIFT_FRAMING.length : 0,
+                strip: !!document.querySelector('#p19-wonder-strip')};
+            }""")
+            checked += 1
+            if not probe.get("js"): problems.append("P19 script not loaded")
+            if not probe.get("api"): problems.append("P19Wonder API missing")
+            if "plant" not in (probe.get("lenses") or []): problems.append("P19 plant lens missing")
+            if "scale" not in (probe.get("lenses") or []): problems.append("P19 scale lens missing")
+            if (probe.get("framing") or 0) < 1: problems.append("P19 first-shift framing empty")
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p19_wonder", "blocking", checked, problems[:12])
+
+    def _check_p20_me_balance(self):
+        """P20: CV envelope in #pfd-cv-overlay, C/H/O table, cascade, swap diag."""
+        problems = []; checked = 0
+        try:
+            self.open_simulator()
+            self.page.wait_for_timeout(400)
+            probe = self.page.evaluate("""() => {
+              const scripts=[...document.scripts].map(s=>s.src);
+              let diag = null;
+              try { diag = window.P20SwapDiag ? window.P20SwapDiag.diagnose({bucket:'singular', var_id:'s01.F', label:'fresh feed flow', unit:'kmol/h'}, {label:'product purity', unit:'mol/mol'}) : null; } catch(e) { diag = null; }
+              return {js: scripts.some(u=>u.includes('js/p20_me_balance.js')),
+                diagJs: scripts.some(u=>u.includes('js/p20_swap_diag.js')),
+                api: !!window.P20MeBalance,
+                panel: !!document.querySelector('#p20-me-balance'),
+                cv: !!document.querySelector('#pfd-cv-overlay'),
+                diag: diag};
+            }""")
+            checked += 1
+            if not probe.get("js"): problems.append("P20 script not loaded")
+            if not probe.get("diagJs"): problems.append("P20 swap diag script not loaded")
+            if not probe.get("api"): problems.append("P20MeBalance API missing")
+            if not probe.get("panel"): problems.append("P20 panel missing")
+            if not probe.get("cv"): problems.append("P20 cv overlay group missing")
+            if not probe.get("diag"): problems.append("P20 swap diagnose returned empty for singular")
+            if probe.get("panel"):
+                self.page.evaluate("() => window.P20MeBalance.setEnvelope('loop')")
+                self.page.wait_for_timeout(150)
+                box = self.page.evaluate("() => { const r=document.querySelector('#pfd-cv-overlay .p20-cv-box'); return r ? r.getAttribute('data-p20-envelope') : null; }")
+                checked += 1
+                if box != "loop": problems.append("P20 envelope box data-p20-envelope=%r, expected loop" % box)
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p20_me_balance", "blocking", checked, problems[:12])
+
     def phase_new_invariants(self, only=None):
         fns = {"cross_surface_truth_drift": self._check_cross_surface,
                "state_signal_contradiction": self._check_state_signal,
@@ -2832,7 +2896,9 @@ class Crawler:
                "p24_glossary_lifecycle": self._check_p24_glossary_lifecycle,
                "p24_ui_feel_progressive": self._check_p24_ui_feel_progressive,
                "p18_missions_snapshot": self._check_p18_missions_snapshot,
-               "p23_pfd_overlays": self._check_p23_pfd_overlays}
+               "p23_pfd_overlays": self._check_p23_pfd_overlays,
+               "p19_wonder": self._check_p19_wonder,
+               "p20_me_balance": self._check_p20_me_balance}
         for spec in NEW_INVARIANTS:
             if only and spec["id"] not in only:
                 continue
