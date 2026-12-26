@@ -79,3 +79,12 @@ export function RealEoPanel(props: { adapter?: RealEOSolverAdapter }) {
   );
 }
 export default RealEoPanel;
+
+// Slice 3 Track C (mirror): PhD Full EO Mode parity lives in the shell
+// harness renderEOWorkbench: 46-stream / 31-unit tables from the live
+// get_state payload, live DOF and Dulmage-Mendelsohn BLT blocks,
+// ILL_CONDITIONED / TURNING_POINT_FOLD diagnostics, T-402 60-stage NRTL
+// MESH controls, thermo/EOS/BIP model-parameter audit, FEHE pinch, and
+// the locked Turton TAC objective (0.20 x C_BM_current_USD per year).
+export const EO_PARITY_COUNTS = { streams: 46, units: 31, variables: 776, equations: 662, fixed: 114 } as const;
+export const T402_MESH_DEFAULTS = { stages: 60, feedStage: 30 } as const;

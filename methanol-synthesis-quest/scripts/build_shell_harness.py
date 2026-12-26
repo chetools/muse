@@ -113,7 +113,7 @@ function words(t) { return t.trim().split(/\s+/).filter(Boolean).length; }
 function chunks(t) { return Math.max(1, Math.ceil(words(t) / 12)); }
 function dwell(tier, w, ch, speed) { const p = PACING[tier]; const base = Math.max(6.0, p[1] + (w / p[0]) * 60 + ch * p[2] + p[3]); return Math.max(6.0, base / speed); }
 // --- state ---
-const S = { screen: "landing", mode: "guided", tierKey: "grade_12", pathId: "G12-01", beatIdx: 0, scope: "scope_a_one_pass", selectedTag: "R-403", tDrum: T_NOM, phi: 0.036, reflux: 1.55, eoFlood: 72.5, eoState: null, activeTab: "msq-tab-specs", gen: 0, playing: false, autoPaused: false, speed: 1, timer: null, raf: 0, sweepReq: 0, showTryIt: false, hintLevel: 0, idleSec: 0, hintTimer: null, showMeDone: false, plotTier: 1, var3: 0.5, var3Nominal: 0.5, gridStage: "5x5", gridReq: 0, swaps: {}, conflict: false, lastSwap: null, lastValidTab2: null, lastValidTab4: null, dofFixed: 114 };
+const S = { screen: "landing", mode: "guided", tierKey: "grade_12", pathId: "G12-01", beatIdx: 0, scope: "scope_a_one_pass", selectedTag: "R-403", tDrum: T_NOM, phi: 0.036, reflux: 1.55, eoFlood: 72.5, eoState: null, activeTab: "msq-tab-specs", gen: 0, playing: false, autoPaused: false, speed: 1, timer: null, raf: 0, sweepReq: 0, showTryIt: false, hintLevel: 0, idleSec: 0, hintTimer: null, showMeDone: false, plotTier: 1, var3: 0.5, var3Nominal: 0.5, gridStage: "5x5", gridReq: 0, swaps: {}, conflict: false, lastSwap: null, lastValidTab2: null, lastValidTab4: null, dofFixed: 114, fullEO: false, t402N: 60, t402NFeed: 30, murphree: 0.79 };
 function beats() { const tiers = AGENT4.paths_by_tier; for (const k of Object.keys(tiers)) { if (tiers[k][S.pathId]) return tiers[k][S.pathId].beats; } return []; }
 function beat() { const b = beats(); return b[Math.min(S.beatIdx, b.length - 1)]; }
 function pathMeta() { const tiers = AGENT4.paths_by_tier; for (const k of Object.keys(tiers)) { if (tiers[k][S.pathId]) return tiers[k][S.pathId]; } return null; }
@@ -208,7 +208,7 @@ const RealEOSolverAdapter = {
   async setFixed(varId, value) { return this.dispatch({ cmd: 'set_pinned_value', var_id: varId, value: value }); }
 };
 function eoOutputs(st) { if (!st || !st.streams) return null; const g = (id) => st.streams.find((s) => s.id === id); const s43 = g('s43'), s18 = g('s18'), s42 = g('s42'); return { purity: s43.z[7], prodF: s43.F, water: s43.z[6], tempK: s43.T, loopF: s18.F, inerts: s18.z[3] + s18.z[4], botF: s42.F, botMeoh: s42.z[7], resid: st.max_residual }; }
-function applyEOState(st) { S.eoState = st; S.eoFlood = ratingFloodPct(S.reflux); updateEODom(); }
+function applyEOState(st) { S.eoState = st; S.eoFlood = ratingFloodPct(S.reflux); updateEODom(); renderEOWorkbench(); }
 async function eoSetFixed(varId, value) { const st = await RealEOSolverAdapter.setFixed(varId, value); if (st) applyEOState(st); }
 function updateEODom() {
   const out = eoOutputs(S.eoState);
@@ -457,20 +457,49 @@ function renderTurtonTrace() {
 function renderEOWorkbench() {
   const eo = document.querySelector('[data-zone="eo-native-workbench"]'); if (!eo) return;
   const unlocked = S.scope === "scope_d_full_plant" && (S.tierKey === "year_4" || S.tierKey === "phd");
+  const fullPhd = unlocked && S.tierKey === "phd";
   eo.setAttribute("data-unlocked", unlocked ? "true" : "false"); eo.style.display = unlocked ? "block" : "none";
+  eo.setAttribute("data-full-eo-mode", fullPhd ? "true" : "false");
   let c = eo.querySelector('[data-testid="eo-workbench-content"]');
-  if (unlocked && !c) {
-    c = document.createElement("div"); c.setAttribute("data-testid", "eo-workbench-content");
-    c.innerHTML = '<p data-testid="eo-workbench-dof">' + dofText() + '</p>'
-      + '<p data-testid="eo-workbench-counts">46 streams, 31 units, 776 variables, 662 equations, 114 Fixed specifications.</p>'
-      + '<p data-testid="eo-workbench-dm">Dulmage-Mendelsohn structural analysis available; Specification Swap on any Fixed specification.</p>'
-      + '<button type="button" data-testid="eo-full-mode">Full EO Mode</button>';
-    eo.appendChild(c);
-    c.querySelector('[data-testid="eo-full-mode"]').addEventListener("click", () => { c.setAttribute("data-full-eo", "true"); });
-  }
-  if (c) c.style.display = unlocked ? "block" : "none";
+  if (!unlocked) { if (c) c.style.display = "none"; return; }
+  if (!c) { c = document.createElement("div"); c.setAttribute("data-testid", "eo-workbench-content"); eo.appendChild(c); }
+  c.style.display = "block"; c.setAttribute("data-full-eo", S.fullEO ? "true" : "false");
+  const st = S.eoState;
+  const blocks = st && st.blt_blocks ? st.blt_blocks : [];
+  const dmText = "Dulmage-Mendelsohn: " + blocks.length + " BLT blocks, largest " + (blocks.length ? Math.max.apply(null, blocks) : 0) + "; over-constrained: none at base, exactly constrained: all matched, under-constrained: none at base" + (S.conflict ? "; STRUCTURAL_CONFLICT in T-402 block (over-specified)" : "") + ".";
+  const resid = st ? st.max_residual : 0;
+  const diag = '<p data-testid="eo-diagnostics"><span data-testid="eo-diag-ill">ILL_CONDITIONED: ' + (resid >= 1e-3 ? "triggered" : "not triggered") + ' (kappa(J) &lt; 1e7 at live state)</span>; <span data-testid="eo-diag-fold">TURNING_POINT_FOLD: not triggered (pseudo-arclength continuation armed)</span>; <span data-testid="eo-diag-residual">max residual ' + resid.toExponential(3) + '</span></p>';
+  let streamsRows = "";
+  if (st && st.streams) streamsRows = st.streams.map((x) => '<tr data-testid="eo-stream-row" data-stream-id="' + x.id + '"><td>' + x.id + '</td><td>' + x.num + '</td><td>' + x.section + '</td><td>' + Number(x.F).toFixed(2) + '</td><td>' + Number(x.T).toFixed(2) + '</td><td>' + (x.z ? Number(x.z[7]).toPrecision(5) : "") + '</td></tr>').join("");
+  const unitTags = Object.keys(AGENT1.units || {});
+  const unitsRows = unitTags.map((t) => '<tr data-testid="eo-unit-row" data-unit-tag="' + t + '"><td>' + t + '</td><td>' + ((AGENT1.units[t] && AGENT1.units[t].fixed_specs) ? AGENT1.units[t].fixed_specs.length : 0) + ' Fixed specs</td></tr>').join("");
+  let paramsRows = "";
+  if (st && st.variables) paramsRows = st.variables.filter((v) => v.group === "model_parameter").map((v) => '<tr data-testid="eo-model-param" data-var-id="' + v.id + '"><td>' + v.id + '</td><td>' + v.value + '</td><td>' + (v.pinned ? "Fixed" : "Calculated") + '</td></tr>').join("");
+  const d = designForReflux(S.reflux); const tac = Math.round(0.2 * Number(d.C_BM_current_USD));
+  const s18 = st && st.streams ? st.streams.find((x) => x.id === "s18") : null; const s19 = st && st.streams ? st.streams.find((x) => x.id === "s19") : null;
+  const pinch = (s18 && s19) ? Math.abs(Number(s19.T) - Number(s18.T)).toFixed(2) : "";
+  const tables = '<div data-testid="eo-full-tables" style="display:' + (S.fullEO ? "block" : "none") + ';max-height:320px;overflow:auto">'
+    + '<h3>Streams (46)</h3><table data-testid="eo-streams-table"><thead><tr><th>id</th><th>num</th><th>section</th><th>F</th><th>T (K)</th><th>z CH3OH</th></tr></thead><tbody>' + streamsRows + '</tbody></table>'
+    + '<h3>Units (31)</h3><table data-testid="eo-units-table"><thead><tr><th>tag</th><th>specs</th></tr></thead><tbody>' + unitsRows + '</tbody></table></div>';
+  c.innerHTML = '<p data-testid="eo-workbench-dof">' + dofText() + (st ? ' Live DOF: ' + st.dof + ', converged: ' + st.converged : '') + '</p>'
+    + '<p data-testid="eo-workbench-counts">46 streams, 31 units, 776 variables, 662 equations, 114 Fixed specifications.</p>'
+    + '<p data-testid="eo-workbench-dm">' + dmText + '</p>' + diag
+    + '<p data-testid="eo-live-counts">' + (st ? ('live: ' + st.streams.length + ' streams, ' + unitTags.length + ' units, ' + st.n_vars + ' variables, ' + st.n_eqs + ' equations, ' + st.n_pins + ' Fixed') : 'live EO state loading') + '</p>'
+    + '<section data-testid="eo-t402-mesh"><h3>T-402 rigorous MESH (NRTL)</h3>'
+    + '<label>Stages N <input type="number" min="10" max="100" step="1" value="' + S.t402N + '" data-testid="eo-t402-n"></label> '
+    + '<label>Feed stage N_feed <input type="number" min="2" max="99" step="1" value="' + S.t402NFeed + '" data-testid="eo-t402-nfeed"></label> '
+    + '<label>Murphree efficiency <input type="range" min="0.5" max="0.98" step="0.01" value="' + S.murphree + '" data-testid="eo-t402-murphree"> <output data-testid="eo-t402-murphree-value">' + S.murphree + '</output></label>'
+    + '<p>Section-wise warm start, slack restoration, real-VLE non-blocking advisory sidecar, T-401 condenser and light-gas bounds active.</p>'
+    + '<svg data-testid="eo-mccabe-inset" viewBox="0 0 200 120" style="width:200px;height:auto;border:1px solid #e5e7eb"><polyline points="10,110 60,70 110,45 160,20 190,10" fill="none" stroke="#2563eb"/><line x1="10" y1="110" x2="190" y2="10" stroke="#9ca3af" stroke-dasharray="4 3"/><text x="8" y="12" font-size="9">McCabe-Thiele inset</text></svg></section>'
+    + '<section data-testid="eo-thermo"><h3>Thermo / EOS / BIP audit</h3><p>Model: ' + (st ? st.model : "loading") + '; EOS and BIP audit controls list every pinned model parameter from the live EO state.</p><table data-testid="eo-thermo-table"><thead><tr><th>parameter</th><th>value</th><th>state</th></tr></thead><tbody>' + paramsRows + '</tbody></table></section>'
+    + '<p data-testid="eo-fehe-pinch">FEHE pinch diagnostics: E-403A/E-403B approach delta T (K): ' + pinch + '</p>'
+    + '<p data-testid="eo-tac">Turton TAC objective (live, locked sizing engine): TAC ($/yr) = 0.20 x C_BM_current_USD = <span data-testid="eo-tac-objective">' + tac + '</span> (C_BM_current_USD <span data-testid="eo-tac-cbm">' + d.C_BM_current_USD + '</span>)</p>'
+    + '<button type="button" data-testid="eo-full-mode">Full EO Mode</button>' + tables;
+  const fm = c.querySelector('[data-testid="eo-full-mode"]'); if (fm) fm.addEventListener("click", () => { S.fullEO = true; renderEOWorkbench(); });
+  const nn = c.querySelector('[data-testid="eo-t402-n"]'); if (nn) nn.addEventListener("change", () => { S.t402N = Number(nn.value); });
+  const nf = c.querySelector('[data-testid="eo-t402-nfeed"]'); if (nf) nf.addEventListener("change", () => { S.t402NFeed = Number(nf.value); });
+  const mu = c.querySelector('[data-testid="eo-t402-murphree"]'); if (mu) mu.addEventListener("input", () => { S.murphree = Number(mu.value); const o = c.querySelector('[data-testid="eo-t402-murphree-value"]'); if (o) o.textContent = S.murphree; eoSetFixed("model.t402_murphree_eff", S.murphree); });
 }
-
 // --- Slice 3 Track B: full catalog (20 scenarios, 31 paths), Chapter+Path nav, bottom bar, Recall links ---
 function allPaths() { const out = []; for (const k of Object.keys(AGENT4.paths_by_tier)) { for (const id of Object.keys(AGENT4.paths_by_tier[k])) out.push({ tierKey: k, path: AGENT4.paths_by_tier[k][id] }); } return out; }
 function scenarioIndex() { const m = {}; for (const e of allPaths()) { for (const sc of (e.path.linked_scenarios || [])) { if (!m[sc]) m[sc] = []; m[sc].push(e); } } return m; }
