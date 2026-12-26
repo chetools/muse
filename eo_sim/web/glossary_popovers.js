@@ -505,6 +505,15 @@
   // exposed when the portal hides, both re-opened the popover
   // after an explicit close (P15 majors at 1440x900).
   var suppressedAnchor = null;
+  // Global re-show cooldown (epoch milliseconds) set by an explicit
+  // hide: hiding the portal exposes whatever sits behind it and the
+  // browser fires mouseover for that element; when it is a different
+  // glossary trigger, the per-anchor suppression above did not stop
+  // it re-opening the popover at once (the Escape/.gp-close race in
+  // the r2 findings). Until suppressUntil, hover and focusin show()
+  // calls for ANY trigger are blocked; a click (a pinned show) or a
+  // mousemove after the cooldown expires resets it.
+  var suppressUntil = 0;
   var esc = function (s) {
     return String(s).replace(/[&<>"]/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;",
@@ -620,6 +629,12 @@
     }
   }
   function show(el, pinned) {
+    if (pinned) {
+      // A click is fresh, explicit intent: reset the cooldown.
+      suppressUntil = 0;
+    } else if (Date.now() < suppressUntil) {
+      return false;
+    }
     if (!pinned && suppressedAnchor && el === suppressedAnchor) {
       return false;
     }
@@ -665,7 +680,10 @@
   function hide(returnFocus, explicit) {
     // Only explicit dismissals suppress re-show; a grace-timer
     // mouseout close must let a fresh hover re-open the popover.
-    if (explicit && anchor) suppressedAnchor = anchor;
+    if (explicit) {
+      if (anchor) suppressedAnchor = anchor;
+      suppressUntil = Date.now() + 300;
+    }
     cancelClose();
     // Cancel the pending hover revalidation, otherwise it can
     // re-show the popover after an explicit close (Escape, tab
@@ -702,6 +720,8 @@
   document.addEventListener("click", function (ev) {
     if (ev.target && ev.target.closest &&
         ev.target.closest("[data-p17-tab],[data-mode]," +
+          "#eo-explainer-trigger,#eo-help-trigger,#col-optimize," +
+          "#mode-studio," +
           "[data-rung-link],[data-tour-persona],[role='tab']")) {
       hide(false, true);
     }
@@ -899,6 +919,12 @@
     // races above (focus return, hit-test mouseover for the element
     // exposed when the portal hides) happen with no pointer travel.
     document.addEventListener("mousemove", function (event) {
+      // Inside the cooldown a mousemove must not reset suppression:
+      // the re-show races happen with no genuine pointer travel, and
+      // a stray move inside the window would reopen the popover.
+      // The first mousemove after the cooldown expires resets it.
+      if (Date.now() < suppressUntil) return;
+      if (suppressUntil) suppressUntil = 0;
       if (!suppressedAnchor) return;
       var t = event.target;
       if (t === suppressedAnchor ||
