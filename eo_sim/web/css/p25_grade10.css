@@ -1,0 +1,24 @@
+/* P25: Grade 10 panel, spotlight preset, Impact lens, AI cases. */
+.p25-panel{border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;margin:6px 0;background:#ffffff;color:#17202b;box-sizing:border-box;max-width:100%}
+.p25-panel[hidden]{display:none}
+.p25-summary{cursor:pointer;font-size:14px;font-weight:650;line-height:1.3}
+.p25-summary:focus-visible{outline:3px solid #1456c8;outline-offset:2px}
+.p25-body{margin-top:4px}
+.p25-subtitle{margin:6px 0 3px;font-size:13.5px;line-height:1.3}
+.p25-line{margin:4px 0;font-size:12.5px;line-height:1.45;color:#3c4656}
+.p25-cues{margin:4px 0;padding-left:18px;font-size:12.5px;line-height:1.45;color:#3c4656}
+.p25-btn{cursor:pointer;border:1px solid #94a3b8;border-radius:999px;background:#f1f5f9;color:#17202b;padding:4px 10px;font-size:12.5px;font-weight:600}
+.p25-btn:hover{border-color:#1456c8}
+.p25-btn.is-on,.p25-btn[aria-pressed="true"]{background:#1456c8;border-color:#1456c8;color:#ffffff}
+.p25-btn:focus-visible{outline:3px solid #1456c8;outline-offset:2px}
+.p25-case{border-top:1px solid #e2e8f0;padding:4px 0}
+.p25-ask-backwards{margin:4px 0;font-size:12.5px;line-height:1.45;color:#1456c8;font-weight:600}
+.p25-solver-reality{font-size:12.5px;line-height:1.45;color:#3c4656}
+.p25-teacher{margin-top:6px;border-top:1px solid #e2e8f0;padding-top:4px}
+.p25-teacher-summary{cursor:pointer;font-size:12.5px;font-weight:600;line-height:1.3}
+.p25-presets{margin:4px 0;padding-left:18px;font-size:12.5px;line-height:1.5}
+svg.pfd.p25-spotlight-on g.unit{opacity:.22}
+svg.pfd.p25-spotlight-on g.unit[data-unit-id="converter"]{opacity:1}
+svg.pfd.p25-spotlight-on g.stream{opacity:.35}
+@media (max-width:640px){.p25-panel{padding:5px 6px}.p25-line,.p25-cues{font-size:12px}}
+@media (prefers-reduced-motion:reduce){.p25-btn{transition:none}}

@@ -96,6 +96,12 @@ NEW_INVARIANTS = [
      "added": "2026-12-25"},
     {"id": "p20_me_balance", "tier": "blocking",
      "added": "2026-12-25"},
+    {"id": "p25_grade10", "tier": "blocking",
+     "added": "2026-12-25"},
+    {"id": "p21_separations", "tier": "blocking",
+     "added": "2026-12-25"},
+    {"id": "p22_pse_lab", "tier": "blocking",
+     "added": "2026-12-25"},
 ]
 
 SURFACES_JS = r"""async () => {
@@ -2883,6 +2889,89 @@ class Crawler:
             problems.append(str(exc)[:160])
         self._record_invariant("p20_me_balance", "blocking", checked, problems[:12])
 
+    def _check_p25_grade10(self):
+        """P25: Grade 10 panel, guardrails, scale cues, AI cases."""
+        problems = []; checked = 0
+        try:
+            self.open_simulator()
+            self.page.wait_for_timeout(400)
+            probe = self.page.evaluate("""() => {
+              const scripts=[...document.scripts].map(s=>s.src);
+              const w = window.P25Grade10 || {};
+              return {js: scripts.some(u=>u.includes('js/p25_grade10.js')),
+                api: !!window.P25Grade10,
+                guardrails: Array.isArray(w.GUARDRAILS) ? w.GUARDRAILS.length : 0,
+                cues: Array.isArray(w.SCALE_CUES) ? w.SCALE_CUES.length : 0,
+                cases: Array.isArray(w.AI_CASES) ? w.AI_CASES.length : 0,
+                panel: !!document.querySelector('#p25-grade10')};
+            }""")
+            checked += 1
+            if not probe.get("js"): problems.append("P25 script not loaded")
+            if not probe.get("api"): problems.append("P25Grade10 API missing")
+            if (probe.get("guardrails") or 0) != 6: problems.append("P25 guardrails count %r, expected 6" % probe.get("guardrails"))
+            if (probe.get("cues") or 0) < 3: problems.append("P25 scale cues missing")
+            if (probe.get("cases") or 0) != 3: problems.append("P25 AI cases count %r, expected 3" % probe.get("cases"))
+            if not probe.get("panel"): problems.append("P25 panel missing")
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p25_grade10", "blocking", checked, problems[:12])
+
+    def _check_p21_separations(self):
+        """P21: separations panel, profile helpers, CSV/MD export."""
+        problems = []; checked = 0
+        try:
+            self.open_simulator()
+            self.page.wait_for_timeout(400)
+            probe = self.page.evaluate("""() => {
+              const scripts=[...document.scripts].map(s=>s.src);
+              const w = window.P21Separations || {};
+              return {js: scripts.some(u=>u.includes('js/p21_separations.js')),
+                api: !!window.P21Separations,
+                runSolve: typeof w.runSolve === 'function',
+                csv: typeof w.streamCsv === 'function',
+                md: typeof w.streamMarkdown === 'function',
+                panel: !!document.querySelector('#p21-separations')};
+            }""")
+            checked += 1
+            if not probe.get("js"): problems.append("P21 script not loaded")
+            if not probe.get("api"): problems.append("P21Separations API missing")
+            if not probe.get("runSolve"): problems.append("P21 runSolve missing")
+            if not probe.get("csv"): problems.append("P21 streamCsv missing")
+            if not probe.get("md"): problems.append("P21 streamMarkdown missing")
+            if not probe.get("panel"): problems.append("P21 panel missing")
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p21_separations", "blocking", checked, problems[:12])
+
+    def _check_p22_pse_lab(self):
+        """P22: PSE lab panel, BLT helpers, tornado, sweep, teach kit."""
+        problems = []; checked = 0
+        try:
+            self.open_simulator()
+            self.page.wait_for_timeout(400)
+            probe = self.page.evaluate("""() => {
+              const scripts=[...document.scripts].map(s=>s.src);
+              const w = window.P22PseLab || {};
+              return {js: scripts.some(u=>u.includes('js/p22_pse_lab.js')),
+                api: !!window.P22PseLab,
+                blocks: typeof w.blockLayout === 'function',
+                tornado: typeof w.topElasticities === 'function',
+                sweep: typeof w.detectFold === 'function',
+                teach: Array.isArray(w.teachPrompts) ? w.teachPrompts.length : 0,
+                panel: !!document.querySelector('#p22-pse-lab')};
+            }""")
+            checked += 1
+            if not probe.get("js"): problems.append("P22 script not loaded")
+            if not probe.get("api"): problems.append("P22PseLab API missing")
+            if not probe.get("blocks"): problems.append("P22 blockLayout missing")
+            if not probe.get("tornado"): problems.append("P22 topElasticities missing")
+            if not probe.get("sweep"): problems.append("P22 detectFold missing")
+            if (probe.get("teach") or 0) != 3: problems.append("P22 teach prompts count %r, expected 3" % probe.get("teach"))
+            if not probe.get("panel"): problems.append("P22 panel missing")
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p22_pse_lab", "blocking", checked, problems[:12])
+
     def phase_new_invariants(self, only=None):
         fns = {"cross_surface_truth_drift": self._check_cross_surface,
                "state_signal_contradiction": self._check_state_signal,
@@ -2898,7 +2987,10 @@ class Crawler:
                "p18_missions_snapshot": self._check_p18_missions_snapshot,
                "p23_pfd_overlays": self._check_p23_pfd_overlays,
                "p19_wonder": self._check_p19_wonder,
-               "p20_me_balance": self._check_p20_me_balance}
+               "p20_me_balance": self._check_p20_me_balance,
+               "p25_grade10": self._check_p25_grade10,
+               "p21_separations": self._check_p21_separations,
+               "p22_pse_lab": self._check_p22_pse_lab}
         for spec in NEW_INVARIANTS:
             if only and spec["id"] not in only:
                 continue
