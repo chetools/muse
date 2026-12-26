@@ -2364,7 +2364,7 @@ function p27StripSandbox() {
   try {
     var url = new URL(location.href);
     url.searchParams.delete("mode");
-    history.replaceState(null, "", url.toString());
+    window.history.replaceState(null, "", url.toString());
   } catch (e) { /* URL unavailable; badge refresh still applies */ }
   p27UpdateSandboxBadge();
 }
@@ -2395,7 +2395,7 @@ function p27UpdateSandboxBadge() {
 function p27SetSimulatorHash(studio) {
   var target = studio ? "#simulator-studio" : "#simulator";
   if ((location.hash || "") !== target) {
-    try { history.pushState(null, "", target); } catch (e) { location.hash = target; }
+    try { window.history.pushState(null, "", target); } catch (e) { location.hash = target; }
     if ((location.hash || "") !== target) location.hash = target;
   }
 }

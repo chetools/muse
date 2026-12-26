@@ -98,7 +98,7 @@
 .gloss{border:none;background:none;padding:0;color:inherit;font:inherit;
   border-bottom:1.5px dotted var(--blue);cursor:help}
 .gloss:hover,.gloss:focus-visible{color:var(--blue-dark)}
-.glossary-portal{position:fixed;z-index:320;width:min(92vw,380px);
+.glossary-portal{position:fixed;z-index:360;width:min(92vw,380px);
   max-height:min(70vh,520px);overflow:auto;background:var(--panel);
   border:1px solid var(--line);border-radius:var(--radius);
   box-shadow:0 12px 34px rgba(20,30,50,.24);padding:12px 14px}
@@ -323,5 +323,5 @@ header.topbar{position:static}
 /* P27 Track A: modal stays inside the dynamic viewport height. */
 .modal{max-height:calc(100dvh - 32px);overflow-y:auto;
   overscroll-behavior:contain}
-.glossary-portal{z-index:320;max-height:calc(100dvh - 16px);
+.glossary-portal{z-index:360;max-height:calc(100dvh - 16px);
   overflow-y:auto;overscroll-behavior:contain}
