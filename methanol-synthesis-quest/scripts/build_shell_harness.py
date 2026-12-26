@@ -196,7 +196,7 @@ function renderPFD() {
 function selectUnit(tag) { S.selectedTag = tag; interrupt("PFD_SELECT"); renderPFD(); renderTab1(); renderClue(); }
 // --- Tab 1 ---
 function renderTab1() {
-  const panel = $("section[data-testid=msq-tab-specs]"); if (!panel) return;
+  const panel = $("section.msq-docked-panel[data-testid=msq-tab-specs]"); if (!panel) return;
   const meta = pathMeta();
   const banner = meta ? meta.commercial_banner : [];
   let html = "<div data-testid=\"tab1-commercial-banner\">" + banner.map((l) => "<p>" + l + "</p>").join("") + "</div>";
@@ -232,7 +232,7 @@ function renderTab1() {
 }
 // --- Tab 2 ---
 function renderTab2() {
-  const panel = $("section[data-testid=msq-tab-plots]"); if (!panel) return;
+  const panel = $("section.msq-docked-panel[data-testid=msq-tab-plots]"); if (!panel) return;
   const fence = SOLB.bindings.find((b) => b.sol_id === "SOL-R403-HOTSPOT");
   const X0 = 220, X1 = 280, Y0 = 220, Y1 = 310;
   const px = (t) => ((t - X0) / (X1 - X0)) * 600;
@@ -300,7 +300,7 @@ function renderTab2() {
 // --- Tabs 3/4 ---
 function renderTabs34() {
   const meta = pathMeta();
-  const t3 = $("section[data-testid=msq-tab-safety]");
+  const t3 = $("section.msq-docked-panel[data-testid=msq-tab-safety]");
   if (t3) {
     if (S.mode === "guided" && S.beatIdx < 3) { t3.innerHTML = "<section data-testid=\"tab3-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_3.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
     else {
@@ -314,7 +314,7 @@ function renderTabs34() {
       t3.innerHTML = "<table data-testid=\"tab3-table\"><thead><tr><th>SOL</th><th>Nominal</th><th>Amber</th><th>Red</th><th>Unit</th><th>Scope</th><th>Limit direction</th></tr></thead><tbody>" + rows + "</tbody></table>";
     }
   }
-  const t4 = $("section[data-testid=msq-tab-sizing]");
+  const t4 = $("section.msq-docked-panel[data-testid=msq-tab-sizing]");
   if (t4) {
     if (S.mode === "guided" && S.beatIdx < 5) { t4.innerHTML = "<section data-testid=\"tab4-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_4.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
     else { t4.innerHTML = "<section data-testid=\"tab4-slice2-preview-card\"><p data-testid=\"landing-slice2-badge\">Slice 2 Preview</p><div data-testid=\"sizing-mode\">" + MICRO.shell_chrome.sizing_modes.design_label + "</div><p>Design Mode sizing arrives in Slice 2; Slice 1 keeps Rating Mode results.</p></section>"; }
@@ -378,7 +378,7 @@ function setTab(id, silent) {
   S.activeTab = id;
   if (!silent) interrupt("TAB_SWITCH");
   $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.setAttribute("aria-selected", b.getAttribute("data-tab-btn") === id ? "true" : "false"));
-  for (const tid of ["msq-tab-specs", "msq-tab-plots", "msq-tab-safety", "msq-tab-sizing"]) { const el = $("section[data-testid=" + tid + "]"); if (el) el.style.display = tid === id ? "block" : "none"; }
+  for (const tid of ["msq-tab-specs", "msq-tab-plots", "msq-tab-safety", "msq-tab-sizing"]) { const el = $("section.msq-docked-panel[data-testid=" + tid + "]"); if (el) el.style.display = tid === id ? "block" : "none"; }
 }
 function renderAll() { renderPFD(); renderTab1(); renderTab2(); renderTabs34(); renderClue(); renderBeat(); renderQuestBar(); renderHints(); }
 document.addEventListener("DOMContentLoaded", () => {
@@ -405,7 +405,7 @@ HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 <section data-testid="msq-landing" class="msq-landing"></section>
 <div id="workbench-root" style="display:none">
 <header data-testid="msq-top-bar" class="msq-top-bar"><div data-testid="msq-tier-switcher"></div><div data-testid="msq-quest-selector"></div><div data-testid="msq-mode-toggle" id="msq-mode-toggle">__MODE_GUIDED__</div><div data-testid="msq-solver-status">__SOLVER_OK__</div><button data-testid="msq-reset-btn">__RESET__</button><div data-testid="msq-boundary-badge">__BADGE_A__</div></header>
-<nav data-testid="msq-workbench-tabs" class="msq-tab-strip" role="tablist"><button type="button" role="tab" data-tab-btn="msq-tab-specs" aria-controls="panel-msq-tab-specs" aria-selected="true">__TAB1__</button><button type="button" role="tab" data-tab-btn="msq-tab-plots" aria-controls="panel-msq-tab-plots" aria-selected="false">__TAB2__</button><button type="button" role="tab" data-tab-btn="msq-tab-safety" aria-controls="panel-msq-tab-safety" aria-selected="false">__TAB3__</button><button type="button" role="tab" data-tab-btn="msq-tab-sizing" aria-controls="panel-msq-tab-sizing" aria-selected="false">__TAB4__</button></nav>
+<nav data-testid="msq-workbench-tabs" class="msq-tab-strip" role="tablist"><button type="button" role="tab" data-tab-btn="msq-tab-specs" data-testid="msq-tab-specs" aria-controls="panel-msq-tab-specs" aria-selected="true">__TAB1__</button><button type="button" role="tab" data-tab-btn="msq-tab-plots" data-testid="msq-tab-plots" aria-controls="panel-msq-tab-plots" aria-selected="false">__TAB2__</button><button type="button" role="tab" data-tab-btn="msq-tab-safety" data-testid="msq-tab-safety" aria-controls="panel-msq-tab-safety" aria-selected="false">__TAB3__</button><button type="button" role="tab" data-tab-btn="msq-tab-sizing" data-testid="msq-tab-sizing" aria-controls="panel-msq-tab-sizing" aria-selected="false">__TAB4__</button></nav>
 <main class="msq-workbench">
 <section data-testid="pfd-scope-view">
 <div data-testid="pfd-scope-toggle" role="group"><button data-testid="pfd-scope-a">__SCOPE_A_NAME__</button><button data-testid="pfd-scope-b">__SCOPE_B_NAME__</button></div>
