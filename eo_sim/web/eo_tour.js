@@ -9,7 +9,6 @@
     "cheme-yr2": { layer: "intermediate", cap: 75, wpm: 160, chunk: 2.5, orient: 1.5 },
     "cheme-yr4": { layer: "intermediate", cap: 85, wpm: 180, chunk: 2.0, orient: 1.0 },
     "cheme-prof": { layer: "deep_math", cap: 100, wpm: 200, chunk: 1.5, orient: 1.0 },
-    "skeptical-cheme-prof": { layer: "deep_math", cap: 100, wpm: 190, chunk: 1.5, orient: 1.0 }
   };
   function wordsOf(t) { return t.trim().split(/\s+/).filter(Boolean).length; }
   function dwell(route, words, chunks, orient) {
@@ -39,7 +38,7 @@
     "That ends the short tour. Use Step to move one card at a time, or select any stream or vessel to explore the plant at a personal pace.", 1, null));
   // hs-teacher full track (surface, cap 55)
   B.push(beat("hs-teacher", "hst-1", "#pfd", null, { type: "fit" },
-    "Class demo: this sealed plant turns natural gas and steam into liquid methanol. Start at the left of the diagram and follow the numbered streams to the product at the right.", 3, "landing_hook"));
+    "Class demo: this continuous plant turns natural gas and steam into liquid methanol. Start at the left of the diagram and follow the numbered streams to the product at the right.", 3, "landing_hook"));
   B.push(beat("hs-teacher", "hst-2", "#pfd", null, { type: "synthesis" },
     "Pause here. Ask the class why leftover gas returns to the reactor. The recycle loop raises overall conversion while a small purge prevents inert gas from building up.", 3, null));
   B.push(beat("hs-teacher", "hst-3", "#pfd", null, { type: "inspect-stream-43" },
@@ -84,18 +83,6 @@
     "Steady-state scope supports classroom assignment use focused on balance reasoning, specification counting, and solution interpretation. Assignment prompts require stated assumptions, unit checks, and limiting-case checks before numerical acceptance. Steady-state framing excludes transient startup, shutdown, and control response from evaluation.", 3, null));
   B.push(beat("cheme-prof", "prof-5", "#pfd", null, { type: "fit" },
     "Model boundaries: no dynamics, no equipment sizing, no economics. Boundary statement prevents extrapolation beyond validated steady-state balance and separation calculations. Rigor requires declared property method, convergence tolerance, and assumption list with submission package. Results remain instructional estimates within stated scope.", 4, null));
-  // skeptical-cheme-prof full track (P7, cap 100, at most 4 chunks)
-  B.push(beat("skeptical-cheme-prof", "skep-1", "#pfd", null, { type: "synthesis" },
-    "A physical fold marks a boundary where a solution branch turns back. Crossing a fold without detection produces a jump to a distant state or a failed solve. Detection requires monitoring residuals and step size during continuation. A shrinking step with rising residual signals approach to a fold.", 4, null));
-  B.push(beat("skeptical-cheme-prof", "skep-2", "#pfd", null, { type: "fit" },
-    "Rollback must surface through role='alert' messaging, visible without searching logs. Rollback restores the last converged state as the displayed state. Silent stale state is prohibited, and stale values from a failed step must clear or carry an explicit stale flag. Absence of NaN values is required in every displayed field after recovery.", 4, null));
-  B.push(beat("skeptical-cheme-prof", "skep-3", "#pfd", null, { type: "inspect-stream-43" },
-    "Calibration bounds define the validated range for each fitted parameter and operating variable. Values outside calibration bounds carry reduced confidence and require explicit marking. Extrapolation beyond bounds does not invalidate a calculation, but mass balance closure and residual checks gain importance. Fidelity boundaries from calibration limit claims about accuracy near extreme composition or pressure.", 4, "rigor_and_assumptions"));
-  B.push(beat("skeptical-cheme-prof", "skep-4", "#pfd", null, { type: "refining" },
-    "Extreme sweeps test solver behaviour at purity, pressure, and recovery limits. Each sweep step requires residual below 1e-9 before acceptance as converged. A step failing the residual criterion triggers step reduction, then rollback after repeated failure. Recorded sweep results include residual, step size, and convergence flag for every point, without gaps.", 4, null));
-  B.push(beat("skeptical-cheme-prof", "skep-5", "#pfd", null, { type: "synthesis" },
-    "Mass balance closure provides an independent check separate from solver residuals. Inlet molar flow minus outlet molar flow, divided by inlet molar flow, must remain below a tight tolerance at convergence. Closure failure with low residual indicates a specification error, a missing stream, or inconsistent units. Closure must hold across the full flowsheet and across each unit operation.", 4, null));
-
   var STRESS_PROBES = [
   {
     "description": "Pin stream 43 purity at 0.9995 while lowering E_MV to 0.55 and observe solver response near the purity limit.",
@@ -113,6 +100,108 @@
     "id": "t402_recovery_upper_bound"
   }
 ];
+  // Option B (P15): card text lives in tour_content/<persona>.json.
+  // UI anchors, actions and checkpoints stay in this file, keyed by
+  // the JSON beat_id. The hard-coded beats above remain only as an
+  // offline fallback when neither JSON location is reachable; a
+  // successful load replaces the fallback beats for that route.
+  // Deploy note: tour_content/ must be served beside this page
+  // (tour_content/<persona>.json) or one level up (../tour_content/).
+  var ANCHORS = {
+    "g12_hook": { anchor: "#pfd", action: { type: "fit" }, checkpoint: "landing_hook" },
+    "g12_feed_sulfur": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "g12_reforming_smr": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "g12_reforming_atr": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "g12_syngas_cooling": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "g12_synthesis_reactor": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "g12_flash_separator": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "g12_recycle_loop": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "g12_purge_stream": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "g12_distillation_purification": { anchor: "#pfd", action: { type: "refining" }, checkpoint: null },
+    "g12_try_it_scope": { anchor: "#pfd", action: { type: "inspect-stream-43" }, checkpoint: "interactive_causality" },
+    "hst_hook": { anchor: "#pfd", action: { type: "fit" }, checkpoint: "landing_hook" },
+    "hst_feed_sulfur": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "hst_reforming_smr": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "hst_reforming_atr": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "hst_syngas_cooling": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "hst_synthesis_reactor": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "hst_flash_separator": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "hst_recycle_loop": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "hst_purge_stream": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "hst_distillation_purification": { anchor: "#pfd", action: { type: "refining" }, checkpoint: null },
+    "hst_try_it_scope": { anchor: "#pfd", action: { type: "inspect-stream-43" }, checkpoint: "interactive_causality" },
+    "yr2_balance_causality": { anchor: "#pfd", action: { type: "fit" }, checkpoint: "eo_pin_and_swap_clarity" },
+    "yr2_feed_sulfur": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr2_reforming_smr": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr2_reforming_atr": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr2_syngas_cooling": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr2_synthesis_reactor": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr2_flash_separator": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr2_recycle_balance": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr2_purge_balance": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr2_purification_live": { anchor: "#pfd", action: { type: "refining" }, checkpoint: "interactive_causality" },
+    "yr4_eo_pin_swap": { anchor: "#pfd", action: { type: "fit" }, checkpoint: "eo_pin_and_swap_clarity" },
+    "yr4_reforming_duty": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr4_syngas_heat_comp": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr4_converter_tradeoff": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr4_flash_recycle_purge": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "yr4_t401_vs_t402_mesh": { anchor: "#pfd", action: { type: "refining" }, checkpoint: null },
+    "yr4_live_purity_tradeoff": { anchor: "#pfd", action: { type: "inspect-stream-43" }, checkpoint: "interactive_causality" },
+    "yr4_folds_and_scope": { anchor: "#pfd", action: { type: "fit" }, checkpoint: null },
+    "prof_eo_structure": { anchor: "#pfd", action: { type: "fit" }, checkpoint: "rigor_and_assumptions" },
+    "prof_adjoint_elasticity": { anchor: "#pfd", action: { type: "inspect-stream-43" }, checkpoint: null },
+    "prof_loop_thermochemistry": { anchor: "#pfd", action: { type: "synthesis" }, checkpoint: null },
+    "prof_column_fidelity_split": { anchor: "#pfd", action: { type: "refining" }, checkpoint: "rigor_and_assumptions" },
+    "prof_continuation_calibration": { anchor: "#pfd", action: { type: "fit" }, checkpoint: "rigor_and_assumptions" },
+    "prof_boundaries_adoption": { anchor: "#pfd", action: { type: "fit" }, checkpoint: null }
+  };
+  var loadedRoutes = {}, loadingRoutes = {};
+  function anchorFor(id) {
+    return ANCHORS[id] || { anchor: "#pfd", action: { type: "fit" }, checkpoint: null };
+  }
+  function beatsFromJSON(route, data) {
+    if (!data || data.persona_id !== route || !Array.isArray(data.beats)) return null;
+    return data.beats.map(function (jb) {
+      var a = anchorFor(jb.beat_id);
+      var chunks = Math.min(4, Math.max(1, ((jb.layer2_popups || []).length) + 1));
+      var b = beat(route, jb.beat_id, a.anchor, null, a.action,
+        jb.layer1_card || "", chunks, a.checkpoint);
+      b.title = jb.title || ""; b.content_source = "tour_content";
+      b.layer2_popups = jb.layer2_popups || []; b.layer3_basis = jb.layer3_basis || "";
+      return b;
+    });
+  }
+  function loadRoute(route, done) {
+    done = done || function () {};
+    if (!ROUTES[route] || loadedRoutes[route]) { done(!!loadedRoutes[route]); return; }
+    if (loadingRoutes[route]) { loadingRoutes[route].push(done); return; }
+    loadingRoutes[route] = [done];
+    var paths = ["../tour_content/" + route + ".json",
+                 "tour_content/" + route + ".json"];
+    function finish(ok) {
+      var cbs = loadingRoutes[route] || []; delete loadingRoutes[route];
+      cbs.forEach(function (cb) { cb(ok); });
+    }
+    function tryPath(i) {
+      if (i >= paths.length || typeof fetch !== "function") { finish(false); return; }
+      fetch(paths[i]).then(function (r) {
+        if (!r.ok) throw new Error("tour_content " + r.status);
+        return r.json();
+      }).then(function (data) {
+        var nb = beatsFromJSON(route, data);
+        if (!nb || !nb.length) { finish(false); return; }
+        B = B.filter(function (b) { return b.route !== route; }).concat(nb);
+        loadedRoutes[route] = true;
+        // If this route is already on screen from the fallback beats,
+        // re-show the same position with the JSON beats.
+        if (state.route === route && state.beat_index >= 0) {
+          show(Math.min(state.beat_index, nb.length - 1));
+        }
+        finish(true);
+      }).catch(function () { tryPath(i + 1); });
+    }
+    tryPath(0);
+  }
   var state = { playing: false, route: "grade-12", beat_id: null, beat_index: -1,
     actual_dwell_sec: 0, required_dwell_sec: 0 };
   var speed = 1.0, timer = null, beatStarted = 0, elapsedBeforePause = 0;
@@ -230,6 +319,7 @@
     var sel = document.getElementById("route-picker");
     if (sel) sel.value = state.route;
     state.playing = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!loadedRoutes[state.route]) loadRoute(state.route);
     show(0);
     if (!state.playing) render();
   }
@@ -289,6 +379,7 @@
   }
   document.addEventListener("DOMContentLoaded", function () {
     buildCard();
+    Object.keys(ROUTES).forEach(function (r) { loadRoute(r); });
     var sel = document.getElementById("route-picker");
     if (sel) sel.addEventListener("change", function () { state.route = sel.value; pause(); state.beat_index = -1; render(); });
     var btn = document.getElementById("tour-start-btn");
@@ -299,5 +390,5 @@
     syncPills();
   });
   window.__EO_TOUR__ = { start: start, pause: pause, resume: resume, step: step,
-    jump: jump, setSpeed: setSpeed, currentBeat: currentBeat, beats: beats, stressProbes: STRESS_PROBES, state: state };
+    jump: jump, setSpeed: setSpeed, currentBeat: currentBeat, beats: beats, stressProbes: STRESS_PROBES, state: state, loadRoute: loadRoute, anchors: ANCHORS, loadedRoutes: loadedRoutes };
 })();
