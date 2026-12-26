@@ -10,6 +10,14 @@ Rules (see eo_sim/WRITING_CORE.md and P4_GUIDED_TOUR_SPEC.md 3.1):
 - Route max_words_per_card, <= 5 lines per paragraph.
 - Deferred terms banned in Layer 1 (surface).
 - Zero em-dashes (U+2014), zero hype words.
+- Layer 2: all pronouns banned (peer voice is Layer 1 only); inference
+  connectives thus/therefore/consequently/hence and bare 'so' are errors.
+- Layer 3: hype banned; thus/therefore/consequently/hence are hard errors;
+  bare 'so' is a scoped warning only, never an error.
+- Duplicate_Home: the T-402 full spec (60-stage + 0.7931) lives in exactly
+  one beat per tour. base_delta tours keep Layer 3 identical to the base.
+- count_active_load strips only the reaction equation span around an
+  arrow; other numbers in the same clause still count as anchors.
 - Pronoun policy per style delta overrides (default: no I/we/our/you/your;
   grade-12 delta allows you/your in Layer 1 only).
 - Optional dwell: actual_dwell_sec >= 0.85 * required_dwell_sec.
@@ -19,6 +27,8 @@ import argparse, json, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]  # eo_sim/
 EM_DASH = "\u2014"
 HYPE = ["crucial","robust","intricate","interplay","landscape","tapestry","pivotal","delve","showcase","underscore","highlight","ensure","notable","groundbreaking","impressive","seamless"]
+INFERENCE_HARD = ["thus", "therefore", "consequently", "hence"]
+SO_CONJ = re.compile(r"(,\s+so\s+|;\s+so\s+|(^|[.!?]\s+)So\s+)")
 VENDORS = ["AspenTech","Aspen","HYSYS","ChemCAD","UniSim","PRO/II","gPROMS","AVEVA","Honeywell","Emerson"]
 TIER_RANK = {"grade-12":0,"hs-teacher":0,"cheme-yr2":1,"cheme-yr4":2,"cheme-prof":3,"skeptical-cheme-prof":3}
 TIER_OF_KEY = {"cheme-yr2":1,"cheme-yr4":2,"cheme-prof":3}
@@ -70,7 +80,7 @@ def validate_yaml_minimal(path):
 
 def parse_delta(persona):
     p = ROOT / "style_deltas" / f"{persona}.md"
-    if not p.exists(): return {"overrides": [], "deferred": []}
+    if not p.exists(): return {"overrides": [], "deferred": [], "base_delta": None}
     text = p.read_text(encoding="utf-8")
     overrides = []
     m = re.search(r"overrides:\s*\n((?:\s*- .*\n?)+)", text)
@@ -80,24 +90,25 @@ def parse_delta(persona):
     dm = re.search(r"Deferred \(banned[^\n]*\):\*\*\s*([^\n]+)", text)
     if dm:
         deferred = [t.strip() for t in re.findall(r"`([^`]+)`", dm.group(1))]
-    return {"overrides": overrides, "deferred": deferred}
+    bm = re.search(r"base_delta:\s*(\S+)", text)
+    return {"overrides": overrides, "deferred": deferred, "base_delta": bm.group(1).strip('"') if bm else None}
 
 def is_layer1(layer, route_layer=None):
     if layer is None: return route_layer == "surface"
     s = str(layer).lower()
     return s in ("1","layer 1","layer1","surface")
 
+def strip_reaction_spans(work):
+    pat = re.compile(r"(?:\d+(?:\.\d+)?\s*)?[A-Za-z][A-Za-z0-9]*(?:\([^)]*\))?(?:\s*\+\s*(?:\d+(?:\.\d+)?\s*)?[A-Za-z][A-Za-z0-9]*(?:\([^)]*\))?)*\s*(?:<->|->|\u2194|\u2192)\s*(?:\d+(?:\.\d+)?\s*)?[A-Za-z][A-Za-z0-9]*(?:\([^)]*\))?(?:\s*\+\s*(?:\d+(?:\.\d+)?\s*)?[A-Za-z][A-Za-z0-9]*(?:\([^)]*\))?)*")
+    return pat.sub(" ", work)
+
 def count_active_load(text):
     work = text
     reactions = len(re.findall(r"<->|->|\u2194|\u2192", work))
-    # remove reaction equations (a line/clause containing an arrow) so their numbers are not double counted
-    clauses = re.split(r"(?<=[.!?])\s+|\n", work)
-    rest = " ".join(c for c in clauses if not re.search(r"<->|->|\u2194|\u2192", c))
+    rest = strip_reaction_spans(work)
     anchors = 0
-    # ranges first: number to number with optional unit
     range_pat = re.compile(r"\d+(?:\.\d+)?\s*(?:to|\-|\u2013)\s*\d+(?:\.\d+)?\s*(?:[A-Za-z\u00b0%][A-Za-z0-9\u00b0/%\^\-]*)?")
     anchors += len(range_pat.findall(rest)); rest = range_pat.sub(" ", rest)
-    # single number with optional unit / percent / plain number token
     num_pat = re.compile(r"\d+(?:\.\d+)?\s*(?:[A-Za-z\u00b0%][A-Za-z0-9\u00b0/%\^\-]*)?")
     anchors += len(num_pat.findall(rest))
     tags = set(re.findall(r"\b[A-Z]-\d{3}\b", text))
@@ -153,42 +164,65 @@ def lint_text(persona, text, layer=None, actual_dwell_sec=None, required_dwell_s
             errors.append(f"dwell too fast: actual {actual_dwell_sec} < 0.85 * required {required_dwell_sec}")
     return errors
 
-def lint_tour(persona, data):
+def _popup_note(popup):
+    return popup.get("note", "") if isinstance(popup, dict) else str(popup)
+
+def _check_pronouns(text, errors, prefix):
+    for pron in ["I", "we", "our", "you", "your"]:
+        pat = rf"\b{pron}\b" if pron != "I" else r"(?<![A-Za-z])I(?![A-Za-z])"
+        flags = 0 if pron == "I" else re.IGNORECASE
+        if re.search(pat, text, flags=flags):
+            errors.append(f"{prefix}: pronoun not allowed: {pron}")
+
+def _check_hype(text, errors, prefix):
+    low = text.lower()
+    for w in HYPE:
+        if re.search(rf"\b{re.escape(w)}\b", low):
+            errors.append(f"{prefix}: hype word: {w}")
+
+def _check_inference(text, errors, warnings, prefix, so_is_error):
+    for w in INFERENCE_HARD:
+        if re.search(rf"\b{w}\b", text, flags=re.IGNORECASE):
+            errors.append(f"{prefix}: inference connective (hard): {w}")
+    if SO_CONJ.search(text):
+        msg = f"{prefix}: bare 'so' as inference connective"
+        (errors if so_is_error else warnings).append(msg)
+
+def lint_tour_full(persona, data):
     errors = []
+    warnings = []
     beats = data.get("beats", []) if isinstance(data, dict) else []
     if not beats:
-        return ["tour has no beats"]
+        return ["tour has no beats"], warnings
     for idx, beat in enumerate(beats):
         bid = beat.get("beat_id", idx)
         card = beat.get("layer1_card", "")
         for e in lint_text(persona, card, layer="surface"):
             errors.append(f"beat {bid} layer1_card: {e}")
         for j, popup in enumerate(beat.get("layer2_popups", [])):
-            note = popup.get("note", "") if isinstance(popup, dict) else str(popup)
+            note = _popup_note(popup)
+            prefix = f"beat {bid} layer2_popups[{j}]"
             words = len(note.split())
             if not (35 <= words <= 60):
-                errors.append(f"beat {bid} layer2_popups[{j}]: words {words} not in 35-60")
+                errors.append(f"{prefix}: words {words} not in 35-60")
             if EM_DASH in note:
-                errors.append(f"beat {bid} layer2_popups[{j}]: em-dash (U+2014) found")
-            low = note.lower()
-            for w in HYPE:
-                if re.search(rf"\b{re.escape(w)}\b", low):
-                    errors.append(f"beat {bid} layer2_popups[{j}]: hype word: {w}")
+                errors.append(f"{prefix}: em-dash (U+2014) found")
+            _check_hype(note, errors, prefix)
+            _check_pronouns(note, errors, prefix)
+            _check_inference(note, errors, warnings, prefix, so_is_error=True)
             for v in VENDORS:
                 if re.search(rf"\b{re.escape(v)}\b", note):
-                    errors.append(f"beat {bid} layer2_popups[{j}]: vendor name: {v}")
+                    errors.append(f"{prefix}: vendor name: {v}")
         basis = beat.get("layer3_basis", "")
+        prefix = f"beat {bid} layer3_basis"
         if EM_DASH in basis:
-            errors.append(f"beat {bid} layer3_basis: em-dash (U+2014) found")
-        for pron in ["I", "we", "our", "you", "your"]:
-            pat = rf"\b{pron}\b" if pron != "I" else r"(?<![A-Za-z])I(?![A-Za-z])"
-            flags = 0 if pron == "I" else re.IGNORECASE
-            if re.search(pat, basis, flags=flags):
-                errors.append(f"beat {bid} layer3_basis: pronoun not allowed: {pron}")
+            errors.append(f"{prefix}: em-dash (U+2014) found")
+        _check_hype(basis, errors, prefix)
+        _check_pronouns(basis, errors, prefix)
+        _check_inference(basis, errors, warnings, prefix, so_is_error=False)
         for v in VENDORS:
             if re.search(rf"\b{re.escape(v)}\b", basis):
-                errors.append(f"beat {bid} layer3_basis: vendor name: {v}")
-    # cross-beat cadence: consecutive Because
+                errors.append(f"{prefix}: vendor name: {v}")
     run = 0; max_run = 0
     for beat in beats:
         if beat.get("layer1_card", "").lstrip().startswith("Because "):
@@ -197,18 +231,69 @@ def lint_tour(persona, data):
             run = 0
     if max_run >= 2:
         errors.append("cross-beat cadence: 2+ consecutive layer1_card beats open with 'Because '")
-    # forced analogy boilerplate across popups
     pat1 = re.compile(r"\bthe analogy stops at\b", re.IGNORECASE)
     pat2 = re.compile(r"\blike [^.]{3,60}\. Unlike\b", re.IGNORECASE)
     count = 0
     for beat in beats:
         for popup in beat.get("layer2_popups", []):
-            note = popup.get("note", "") if isinstance(popup, dict) else str(popup)
+            note = _popup_note(popup)
             if pat1.search(note) or pat2.search(note):
                 count += 1
     if count >= 3:
         errors.append(f"cross-beat cadence: {count} layer2_popups match forced analogy boilerplate (>= 3)")
-    return errors
+    homes = []
+    for beat in beats:
+        combined = beat.get("layer1_card", "") + " " + " ".join(_popup_note(p) for p in beat.get("layer2_popups", [])) + " " + beat.get("layer3_basis", "")
+        if re.search(r"60[-\s]stage|60 stages", combined) and "0.7931" in combined:
+            homes.append(beat.get("beat_id", "?"))
+    if len(homes) > 1:
+        errors.append(f"Duplicate_Home: T-402 full spec (60-stage + 0.7931) has {len(homes)} homes > 1: {homes}")
+    return errors, warnings
+
+def lint_tour(persona, data):
+    return lint_tour_full(persona, data)[0]
+
+def lint_base_delta_parity(persona="hs-teacher", persona_data=None, base_data=None):
+    if persona_data is None:
+        delta = parse_delta(persona)
+        base = delta.get("base_delta")
+        if not base:
+            return []
+        try:
+            persona_data = json.loads((ROOT / "tour_content" / f"{persona}.json").read_text(encoding="utf-8"))
+            base_data = json.loads((ROOT / "tour_content" / f"{base}.json").read_text(encoding="utf-8"))
+        except Exception as exc:
+            return [f"base_delta L3 parity: cannot load tour JSONs: {exc}"]
+    else:
+        base = (base_data or {}).get("persona_id", "base")
+    pbeats = (persona_data or {}).get("beats", [])
+    bbeats = (base_data or {}).get("beats", [])
+    if len(pbeats) != len(bbeats):
+        return [f"base_delta L3 parity: beat count {len(pbeats)} != {base} beat count {len(bbeats)}"]
+    diff = [pbeats[i].get("beat_id", i) for i in range(len(pbeats)) if pbeats[i].get("layer3_basis", "") != bbeats[i].get("layer3_basis", "")]
+    if diff:
+        return [f"base_delta L3 parity: {len(diff)}/{len(pbeats)} beats differ from {base}: {diff}"]
+    return []
+
+def lint_progressive_full(data):
+    errors = []
+    warnings = []
+    homes = []
+    for rung in data.get("rungs", []):
+        persona = rung.get("persona")
+        texts = [(c.get("id", "?"), c.get("text", "")) for c in rung.get("cards", [])]
+        texts += [(f"step{s.get('step', '?')}-idea", s.get("idea", "")) for s in rung.get("simulator_steps", []) if s.get("idea")]
+        for cid, txt in texts:
+            for e in lint_text(persona, txt, layer=None):
+                errors.append(f"rung {rung.get('rung')} {cid}: {e}")
+            if re.search(r"60[-\s]stage|60 stages", txt) and "0.7931" in txt:
+                homes.append(cid)
+    if len(homes) > 1:
+        errors.append(f"Duplicate_Home: T-402 full spec (60-stage + 0.7931) has {len(homes)} homes > 1: {homes}")
+    return errors, warnings
+
+def lint_progressive(data):
+    return lint_progressive_full(data)[0]
 
 
 def extract_input(path):
@@ -230,6 +315,7 @@ def check_docs():
     for yf in [ROOT / "FACT_SHEET.yaml", ROOT / "objectives.yaml"]:
         errors += validate_yaml_minimal(yf)
     # also confirm objectives parses into routes with unified fields
+    errors += lint_base_delta_parity("hs-teacher")
     routes, _ = parse_objectives()
     for rid, r in routes.items():
         for f in ("reading_speed_wpm","chunk_processing_sec","interaction_orient_sec","max_active_load"):
@@ -249,15 +335,30 @@ def main(argv=None):
     ap.add_argument("--persona")
     ap.add_argument("--input")
     ap.add_argument("--tour-json")
+    ap.add_argument("--progressive-json")
+    ap.add_argument("--check-parity", action="store_true")
     a = ap.parse_args(argv)
     if a.check_docs:
         errs = check_docs()
         if errs:
             print("FAIL check-docs:"); [print(" -", e) for e in errs]; return 1
         print("PASS check-docs"); return 0
+    if a.check_parity:
+        errs = lint_base_delta_parity("hs-teacher")
+        if errs:
+            print("FAIL check-parity:"); [print(" -", e) for e in errs]; return 1
+        print("PASS check-parity: hs-teacher layer3 identical to grade-12"); return 0
+    if a.progressive_json:
+        data = json.loads(pathlib.Path(a.progressive_json).read_text(encoding="utf-8"))
+        errs, warns = lint_progressive_full(data)
+        for w in warns: print("WARN", w)
+        if errs:
+            print("FAIL progressive-json:"); [print(" -", e) for e in errs]; return 1
+        print(f"PASS progressive-json: {len(data.get('rungs', []))} rungs"); return 0
     if a.persona and a.tour_json:
         data = json.loads(pathlib.Path(a.tour_json).read_text(encoding="utf-8"))
-        errs = lint_tour(a.persona, data)
+        errs, warns = lint_tour_full(a.persona, data)
+        for w in warns: print("WARN", w)
         beats = data.get("beats", [])
         if errs:
             print(f"FAIL persona={a.persona} tour-json:"); [print(" -", e) for e in errs]; return 1

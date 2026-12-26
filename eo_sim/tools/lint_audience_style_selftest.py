@@ -2,7 +2,7 @@
 """7-fixture selftest for lint_audience_style. Stdlib only."""
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from lint_audience_style import lint_text, lint_tour
+from lint_audience_style import lint_text, lint_tour, lint_tour_full, lint_base_delta_parity
 
 CASES = []
 def case(name, persona, text, layer, expect_pass, actual=None, required=None):
@@ -19,6 +19,10 @@ case("more than 4 novel terms", "grade-12",
 # 3 >4 active_load on yr4: six separate numeric anchors
 case("more than 4 active_load on yr4", "cheme-yr4",
      "The split uses 7.2 MPa, 250 \u00b0C, 40 \u00b0C, 0.9995 purity, 2.9 ratio and 90.7 kJ per mol in the balance.",
+     "intermediate", False)
+# 3b reaction-only arrow strip: numbers in the same clause as a reaction still count (1 reaction + 4 anchors = 5 > 4)
+case("reaction-only arrow strip keeps same-clause anchors", "cheme-yr4",
+     "CO + 2 H2 <-> CH3OH runs at 250 \u00b0C and 7.2 MPa and 40 \u00b0C and 90.7 kJ per mol in the balance.",
      "intermediate", False)
 # 4 deferred term in Layer 1 for grade-12
 case("deferred term in Layer 1", "grade-12",
@@ -55,6 +59,35 @@ def main():
     ok = bool(errs) and cadence_ok and analogy_ok
     passed += ok
     print(f"{'PASS' if ok else 'FAIL'}: cross-beat cadence and forced analogy boilerplate (expected FAIL, got {'FAIL' if errs else 'PASS'}: {errs})")
+
+    # 8 L2 pronouns/inference and L3 hype/inference (hard thus/therefore)
+    note40 = " ".join(["word"]*40)
+    tour_bad = {"beats": [{"beat_id": "b1", "layer1_card": "Gas cools in the drum.", "layer2_popups": [{"note": note40 + " you therefore see the result."}], "layer3_basis": "Basis is crucial; thus gas cools."}]}
+    errs = lint_tour("grade-12", tour_bad)
+    ok = any("layer2_popups" in e and "pronoun" in e for e in errs) and any("layer2_popups" in e and "therefore" in e for e in errs) and any("layer3_basis" in e and "thus" in e for e in errs) and any("layer3_basis" in e and "hype" in e for e in errs)
+    total += 1; passed += ok
+    print(f"{'PASS' if ok else 'FAIL'}: L2 pronouns/inference + L3 hype/inference hard errors: {errs}")
+    # 9 Duplicate_Home: two beats carrying the full T-402 spec must fail
+    spec = "T-402 is a 60-stage column with E_MV = 0.7931 at the home beat."
+    tour_dup = {"beats": [
+        {"beat_id": "h1", "layer1_card": "Gas cools in the drum.", "layer2_popups": [], "layer3_basis": spec},
+        {"beat_id": "h2", "layer1_card": "Gas cools in the drum.", "layer2_popups": [], "layer3_basis": spec}]}
+    errs = lint_tour("grade-12", tour_dup)
+    ok = any("Duplicate_Home" in e for e in errs)
+    total += 1; passed += ok
+    print(f"{'PASS' if ok else 'FAIL'}: Duplicate_Home two homes flagged: {errs}")
+    # 10 base_delta L3 parity: drift flagged, identical passes
+    base = {"persona_id": "grade-12", "beats": [{"beat_id": "x", "layer3_basis": "Same basis."}]}
+    drift = {"persona_id": "hs-teacher", "beats": [{"beat_id": "x", "layer3_basis": "Different basis."}]}
+    ok = bool(lint_base_delta_parity(persona_data=drift, base_data=base)) and not lint_base_delta_parity(persona_data=base, base_data=base)
+    total += 1; passed += ok
+    print(f"{'PASS' if ok else 'FAIL'}: base_delta L3 parity drift detection")
+    # 11 L3 bare 'so' is a scoped warning, not an error
+    tour_so = {"beats": [{"beat_id": "s1", "layer1_card": "Gas cools in the drum.", "layer2_popups": [], "layer3_basis": "Gas cools in the drum, so liquid forms at the outlet."}]}
+    errs, warns = lint_tour_full("grade-12", tour_so)
+    ok = (not errs) and bool(warns)
+    total += 1; passed += ok
+    print(f"{'PASS' if ok else 'FAIL'}: L3 bare so warns only (errs={errs}, warns={warns})")
     print(f"{passed}/{total} fixtures behaved as expected")
     return 0 if passed == total else 1
 

@@ -1,0 +1,102 @@
+{
+  "persona_id": "cheme-prof",
+  "schema_version": "1.0",
+  "beats": [
+    {
+      "beat_id": "prof_eo_structure",
+      "title": "Equation-Oriented Structure and Admissibility",
+      "layer1_card": "A simultaneous equation-oriented architecture couples the methanol flowsheet through 776 variables, 662 equations, and 114 base degrees-of-freedom pins. Blue pinned inputs fix operating specifications, while dark calculated readouts display the converged state. Reassigning a specification through pin-and-swap exchanges one calculated variable for one released input and maintains zero net degrees of freedom. Hopcroft-Karp bipartite matching and Dulmage-Mendelsohn decomposition screen candidate swaps for structural singularity before sparse block lower-triangular partitioning orders the system for nonlinear solution. Inadmissible swaps fail structural screening immediately.",
+      "layer2_popups": [
+        {
+          "term": "Dulmage-Mendelsohn Decomposition",
+          "note": "Dulmage-Mendelsohn decomposition partitions the bipartite incidence graph of equations and unknowns into underconstrained, well-constrained, and overconstrained blocks. During a pin-and-swap specification change, any non-empty underconstrained or overconstrained subgraph identifies a structurally singular Jacobian before numerical iteration starts. Structural screening eliminates invalid variable exchanges before iteration without launching a singular Newton solve."
+        },
+        {
+          "term": "Block Lower-Triangular Partitioning",
+          "note": "Block lower-triangular (BLT) partitioning reorders equations and variables after a maximum bipartite matching into a sequence of irreducible diagonal blocks. Scalar 1x1 blocks solve sequentially as single-variable equations, whereas strongly connected recycle or column subnetworks form coupled nonlinear blocks. Solving smaller coupled blocks reduces linear-algebra cost relative to factoring the full Jacobian directly."
+        }
+      ],
+      "layer3_basis": "This steady-state plant-specific digital twin formulates 46 process streams as an equation-oriented (EO) nonlinear algebraic system F(x, u) = 0 comprising 776 total variables, 662 governing equations, and 114 base degrees-of-freedom (DOF) pins. Here x denotes the vector of 662 calculated state variables (dark calculated readouts), u denotes the vector of 114 fixed input specifications (blue pinned inputs), and F denotes the vector of steady-state mass, energy, phase-equilibrium, and unit-model residuals. Because the number of unknowns equals the number of equations, the square problem satisfies DOF = 776 - 662 - 114 = 0. Under a pin-and-swap operation, one target variable x_i enters u and one admissible input u_k enters x. Net degrees of freedom remain DOF = 0. Structural admissibility is verified before numerical iteration by Hopcroft-Karp maximum bipartite matching followed by Dulmage-Mendelsohn decomposition; a candidate swap is structurally nonsingular if and only if the induced bipartite graph admits a perfect matching with empty underconstrained and overconstrained components. Admissible partitions are ordered into sparse block lower-triangular (BLT) form. This ordering isolates irreducible recycle and column subsystems for Newton-Raphson solution while solving acyclic 1x1 scalar blocks sequentially. Structural nonsingularity is necessary but not sufficient for numerical nonsingularity at a given operating point."
+    },
+    {
+      "beat_id": "prof_adjoint_elasticity",
+      "title": "Single-Solve Adjoint Elasticity Screening",
+      "layer1_card": "Adjoint sensitivity analysis computes the dimensionless elasticity across every admissible input in a single transposed linear solve. Finite-difference perturbation would require one full nonlinear flowsheet solve per candidate lever, whereas the adjoint vector propagates sensitivities backward from the target output through the converged Jacobian transpose. Elasticity magnitudes separate high-authority process levers from weakly coupled inputs that produce ill-conditioned target swaps. Each pin-and-swap updates the local Jacobian and refreshes the lever ranking.",
+      "layer2_popups": [
+        {
+          "term": "Adjoint Elasticity",
+          "note": "Adjoint elasticity measures the local percentage change in a scalar target output divided by the percentage change in a pinned input at constant values of all other pins. Dimensionless scaling places absolute temperatures (K), absolute pressures, flow rates, and split ratios on a common basis for direct unit-free comparison of lever authority."
+        },
+        {
+          "term": "Adjoint Linear Solve",
+          "note": "Given a converged residual system and its factorized state Jacobian, the adjoint method solves one linear system with the transposed Jacobian against the target gradient. The resulting adjoint vector yields exact first-order sensitivities with respect to all pinned inputs simultaneously. Computational cost stays independent of the number of candidate levers."
+        }
+      ],
+      "layer3_basis": "For a scalar target output y(x, u) evaluated at a converged steady state F(x, u) = 0, total differentiation of the residual system yields J * (dx/du_k) + (partial F / partial u_k) = 0, where J = partial F / partial x denotes the square nonsingular state Jacobian and u_k denotes the k-th pinned input. Defining the adjoint vector lambda as the solution of the single transposed linear system J^T * lambda = (partial y / partial x)^T gives the exact local derivative dy/du_k = (partial y / partial u_k) - lambda^T * (partial F / partial u_k) at constant u_{j != k} for every candidate input u_k at the cost of one transposed triangular solve (forward and back substitution) using the existing Jacobian factorization. The dimensionless adjoint elasticity E_k is defined as E_k = (u_k / y) * (dy / du_k) at constant u_{j != k}, where u_k and y denote nonzero base-case values on absolute SI ratio scales (including temperature in K and absolute pressure in Pa, since elasticity is not invariant to additive origin shifts). Because E_k is a first-order local linearization valid at the converged operating point, finite parameter steps require nonlinear re-solution; after any pin-and-swap, the updated Jacobian refreshes E_k across the new admissible lever set."
+    },
+    {
+      "beat_id": "prof_loop_thermochemistry",
+      "title": "Synthesis Loop Thermochemistry and Recycle Closure",
+      "layer1_card": "Compressed syngas enters the copper-catalyzed synthesis loop at 7.2 MPa and reacts inside the methanol converter across 220 to 270 °C. Exothermic hydrogenation of carbon oxides competes with endothermic reverse water-gas shift, while continuous heat removal prevents equilibrium loss and copper sintering. Downstream coolers chill and condense converter effluent to 40 °C before the flash separator separates crude methanol and water from unreacted vapor. Unreacted gas returns at a mass recycle ratio near 2.9. A steady purge to fuel gas removes non-condensable inerts at the makeup rate.",
+      "layer2_popups": [
+        {
+          "term": "Copper Catalyst Window",
+          "note": "Industrial copper-zinc-alumina catalysts require converter temperatures above 220 °C for industrial reaction rates, whereas exothermic methanol synthesis suffers decreasing equilibrium conversion as temperature rises. Above 270 °C, thermodynamic yield declines and thermal sintering permanently reduces active copper surface area. Upstream sulfur polishing below 0.1 ppmv as H2S prevents irreversible chemisorption poisoning."
+        },
+        {
+          "term": "Inert Purge Balance",
+          "note": "Non-condensable inerts and methane enter with fresh syngas, pass unchanged through the methanol converter, and remain vapor leaving the 40 °C flash separator. At steady state, fuel-gas purge inert mass flow balances inert entry with makeup syngas (minus trace gases dissolved in crude liquid). Higher purge fractions lower loop inert concentration while losing more reactants."
+        }
+      ],
+      "layer3_basis": "Desulfurized makeup syngas (sulfur concentration < 0.1 ppmv, or 100 ppbv, as H2S ahead of the copper catalyst) is compressed into the 7.2 MPa (7,200 kPa) copper-catalyzed synthesis loop, where converter R-403 operates across 220 to 270 °C. Two stoichiometrically independent reactions span three coupled gas-phase equilibria (CO2 hydrogenation equals CO hydrogenation plus RWGS, closing Hess's law: -90.7 + 41.2 = -49.5 kJ/mol; values are standard ideal-gas reaction enthalpies Delta H^0_298 at 298 K): CO + 2 H2 <-> CH3OH (Delta H^0_298 = -90.7 kJ/mol), CO2 + 3 H2 <-> CH3OH + H2O (Delta H^0_298 = -49.5 kJ/mol), and endothermic reverse water-gas shift (RWGS), CO2 + H2 <-> CO + H2O (Delta H^0_298 = +41.2 kJ/mol). Downstream coolers chill and condense converter effluent to 40 °C before flash drum V-402 separates liquid methanol and >99% of the water from unreacted vapor; unreacted vapor returns to R-403 at a mass recycle ratio of ~2.9 (260,000 / 90,000 kg/h), while a continuous purge stream routed to fuel gas closes the steady-state inert mass balance."
+    },
+    {
+      "beat_id": "prof_column_fidelity_split",
+      "title": "Purification Column Fidelity Split",
+      "layer1_card": "Crude liquid purification splits explicitly across two modeling tiers. The topping column strips dissolved light gases through an input-output representation with specified reflux and boilup ratios, where overhead drum and reboiler splits share one composition. Downstream, the refining column (T-402) solves a 60-stage tray-level NRTL MESH model at a calibrated Murphree vapor efficiency of 0.7931 to separate methanol from water to IMPCA Grade AA specification. This fidelity boundary divides bulk degassing from stage-by-stage water rejection.",
+      "layer2_popups": [
+        {
+          "term": "Topping Column T-401 Model",
+          "note": "Topping column T-401 operates at the input-output level rather than as a tray-by-tray column. Reflux and boilup ratios are specified directly, and the overhead drum and reboiler splits share a single composition. This simplified representation captures light-gas stripping and column energy demand without adding tray-by-tray stage equations ahead of final methanol-water fractionation."
+        },
+        {
+          "term": "Murphree Vapor Efficiency",
+          "note": "Murphree vapor efficiency E_MV measures how closely the vapor composition leaving a real tray approaches equilibrium with the liquid leaving that tray, relative to the entering vapor composition. In refining column T-402, the base calibrated value E_MV = 0.7931 (exact 0.79308685) captures non-ideal stage mass transfer inside the 60-stage NRTL MESH column."
+        }
+      ],
+      "layer3_basis": "Purification divides between two modeling tiers. Topping column T-401 uses an input-output model with specified reflux and boilup ratios, in which overhead drum and reboiler splits share one composition to strip dissolved light gases from crude methanol. Refining column T-402 solves a 60-stage tray-level Non-Random Two-Liquid (NRTL) MESH (mass, equilibrium, summation, and enthalpy) model with top-down stage indexing and feed entering on stage 40, pairing NRTL liquid activity coefficients with ideal-vapor VLE. On stage n for each component i, uniform Murphree vapor efficiency (preserving mole-fraction summation across components) is defined as E_MV = (y_{i,n} - y_{i,n+1}) / (y_{i,n}^* - y_{i,n+1}), where y_{i,n} denotes the actual vapor mole fraction of component i leaving stage n, y_{i,n+1} denotes the vapor mole fraction entering from stage n+1 below, and y_{i,n}^* denotes the vapor mole fraction in phase equilibrium with liquid leaving stage n; the base calibrated value is E_MV = 0.7931 (exact 0.79308685). Product stream 43 meets IMPCA Grade AA methanol (>= 99.85 wt% CH3OH, <= 0.10 wt% H2O), with base mole fraction 0.9985 and target pin example 0.9995. Note that heat transfer rate Q_dot (in W) is positive when added to the column. Reboiler duty satisfies Q_dot > 0 and condenser heat removal is reported as the positive magnitude |Q_dot|."
+    },
+    {
+      "beat_id": "prof_continuation_calibration",
+      "title": "Continuation, Physical Folds, and Calibration Bounds",
+      "layer1_card": "Large target excursions or wide parameter sweeps can leave the local Newton convergence basin or reach a physical thermodynamic turning point. Parameter continuation tracks the solution branch across Model & Calibration bounds, including Murphree efficiency from 0.55 to 0.98 and flash pressure drop from 150 to 400 kPa. When a high-purity target such as 0.9995 mole fraction methanol hits a fold, physical fold rollback restores the last converged state and raises an explicit warning rather than returning stale or undefined numbers. Every sweep ends at either a converged residual or a fold alert.",
+      "layer2_popups": [
+        {
+          "term": "Physical Fold Rollback",
+          "note": "A physical fold occurs where the steady-state solution branch turns back because column trays, reflux capacity, or thermodynamic phase boundaries cannot satisfy the requested specification. Instead of diverging to undefined values or leaving stale readouts on screen, physical fold rollback restores the last converged steady state and issues an explicit convergence alert."
+        },
+        {
+          "term": "Calibration Bounds",
+          "note": "Model & Calibration bounds constrain adjustable physical parameters to regimes verified against the underlying plant model. Bounding tray efficiency, flash pressure drop, and distillate recovery prevents unphysical extrapolation during classroom sweeps. Every adjustable parameter exposes its exact base value alongside its permitted lower and upper limits for direct verification."
+        }
+      ],
+      "layer3_basis": "Parameter continuation advances a specification or calibration parameter p along a homotopy path p(s) from its base value toward a target value, where s denotes the dimensionless continuation parameter on [0, 1]. Converged steady states require a finite nonlinear residual norm ||F(x, u)|| < 1e-9 without NaN or silent stale state; if a sweep crosses a physical turning point (fold) where J = partial F / partial x becomes singular (det(J) = 0, with partial F / partial p outside range(J)) and no real steady-state solution exists beyond the turning point, physical fold rollback restores the previous converged state and emits an explicit alert. Three deterministic stress probes verify solver behavior at the calibration limits: (1) pinning stream 43 CH3OH purity to 0.9995 at DOF = 0 (via pin-and-swap) while lowering Murphree vapor efficiency E_MV from its calibrated base value toward its 0.55 lower bound, which either converges with larger reflux and reboiler duty at residual < 1e-9 or triggers physical fold rollback; (2) sweeping flash drum pressure drop (denoted Delta P) from base 150 kPa to upper bound 400 kPa at DOF = 0 with monotonic convergence at residual < 1e-9 and consistent downstream flash pressure reduction; and (3) sweeping refining column distillate recovery factor from base 0.9985 to upper bound 0.9995 to verify monotonic distillate/bottoms split shifts, bottoms methanol loss, column duties, and mass balance closure."
+    },
+    {
+      "beat_id": "prof_boundaries_adoption",
+      "title": "Model Boundaries and Course Adoption",
+      "layer1_card": "This simulator is limited to steady-state operation of one fixed methanol plant. It excludes general-purpose flowsheet authoring, dynamic startup or shutdown transients, mechanical equipment sizing, and plant economics. Faculty can still assign structured exercises across two undergraduate levels. Sophomore mass-and-energy balance courses verify recycle closure and degrees-of-freedom counting around the synthesis loop. Senior design courses audit pin-and-swap admissibility and separation-energy tradeoffs against calibrated physical limits. Students audit where the steady-state model stops before relying on its outputs.",
+      "layer2_popups": [
+        {
+          "term": "Steady-State Twin Boundaries",
+          "note": "A steady-state plant-specific digital twin solves coupled algebraic conservation and phase-equilibrium equations for one fixed topology at constant operating conditions. Because time derivatives are absent, the model omits vessel holdup dynamics, controller tuning, startup sequences, and shutdown upsets. Mechanical equipment rating and capital and operating cost estimation also lie outside the solver boundary."
+        },
+        {
+          "term": "Curriculum Assignment Mapping",
+          "note": "Instructors can structure two distinct lab deliverables around the same steady-state model. Second-year reports document mass-balance closure tables from blue pinned inputs and dark calculated readouts. Fourth-year design memos submit residual-verified swap audits, elasticity-ranked lever selections, and sensitivity tables bounded by calibrated operating limits."
+        }
+      ],
+      "layer3_basis": "This steady-state plant-specific digital twin applies only to continuous steady-state simulation of the fixed methanol synthesis flowsheet and excludes four domains: (1) general-purpose flowsheet authoring IDE capabilities, (2) dynamic startup or shutdown transients (dM_i/dt = 0 for every species i and dU/dt = 0 with negligible kinetic and potential energy accumulation throughout, where M_i denotes unit species holdup mass in kg, U denotes internal energy in J, and t denotes time in s), (3) mechanical equipment sizing or rating, and (4) plant capital or operating economics. For course adoption, two reproducible assignment tracks map directly onto the verified model: a second-year material-and-energy balance track (overall and loop mass closure, inert purge balance verification, and blue-pin versus dark-readout degrees-of-freedom auditing) and a fourth-year process design track (pin-and-swap structural admissibility, single-solve adjoint elasticity ranking of candidate levers, separation-energy tradeoffs on stream 43 purity targets, and stress-probe auditing against Model & Calibration bounds). Both tracks require students to verify residual convergence (< 1e-9) and document any calibration-bound fold reached during sweeps."
+    }
+  ]
+}
