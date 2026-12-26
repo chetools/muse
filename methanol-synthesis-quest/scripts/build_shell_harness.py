@@ -16,21 +16,37 @@ SOLB = load("src/data/sol_bindings.json")
 DATA = {"micro": MICRO, "agent1": AGENT1, "agent4": AGENT4, "solb": SOLB}
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif}
-.msq-shell{min-height:100dvh;display:flex;flex-direction:column}
-.msq-top-bar{height:56px;max-height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid #ccc}
-.msq-tab-strip{height:44px;flex:0 0 44px;display:flex;gap:8px;align-items:center}
-.msq-quest-bar{max-height:124px;flex:0 1 auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid #ccc;overflow:hidden}
-main{flex:1;overflow:auto;padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
-.msq-docked-panel{min-width:0}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;font-size:14px;color:#111827;background:#fff}
+.msq-shell{height:100dvh;height:100svh;display:flex;flex-direction:column;overflow:hidden}
+#workbench-root{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.msq-landing{flex:1;overflow:auto;padding:16px}
+.msq-top-bar{height:56px;max-height:56px;flex:0 0 56px;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid #ccc;background:#fff;overflow:hidden}
+.msq-tab-strip{height:44px;flex:0 0 44px;display:flex;gap:8px;align-items:center;padding:0 12px;border-bottom:1px solid #e5e7eb;background:#f9fafb;overflow:hidden}
+.msq-tab-strip button{height:32px;padding:0 12px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#1f2937;cursor:pointer;font-size:13px;white-space:nowrap}
+.msq-tab-strip button[aria-selected="true"]{background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:600}
+.msq-quest-bar{max-height:124px;flex:0 1 auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid #ccc;background:#fff;overflow:hidden}
+main.msq-workbench{flex:1;min-height:0;overflow:auto;padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
+section[data-testid="pfd-scope-view"]{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px}
+.msq-docked-panel{min-width:0;border:1px solid #e2e8f0;border-radius:6px;padding:10px 12px;background:#fff}
+.msq-docked-panel h2,.msq-docked-panel h3{margin:0 0 6px;font-size:15px}
+.msq-docked-panel p{margin:4px 0}
+.msq-docked-panel dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px 12px;margin:6px 0}
+.msq-docked-panel dl>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px}
+.msq-docked-panel dt{font-weight:600;font-size:12px;color:#374151}
+.msq-docked-panel dd{margin:0;font-size:13px}
+section[data-testid="msq-tab-safety"]{max-height:280px;overflow:auto}
+section[data-testid="pfd-canvas-dock"]{min-width:0;border:1px solid #e2e8f0;border-radius:6px;padding:6px;background:#fff}
+svg[data-testid="pfd-root"]{width:100%;height:auto;max-height:280px;display:block}
+svg[data-testid="tab2-sweep-plot"],svg[data-testid="stress-s1-01-plot"]{width:100%;max-width:600px;height:auto;display:block;border:1px solid #e5e7eb;border-radius:4px;background:#fff}
 .msq-landing-card{display:flex;flex-direction:column;gap:8px}
 .msq-landing-card button{height:38px;margin-top:auto}
 .quest-gen-hidden{width:1px;height:1px;overflow:hidden;white-space:nowrap;opacity:0}
-table[data-testid=tab3-table]{border-collapse:collapse}
-table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:2px 8px;text-align:left}
+table[data-testid=tab3-table]{border-collapse:collapse;width:100%;font-size:12px}
+table[data-testid=tab3-table] thead th{position:sticky;top:0;background:#f8fafc;border-bottom:1px solid #cbd5e1;z-index:1}
+table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8px;text-align:left;border-bottom:1px solid #f1f5f9}
 .msq-viewport-gate{display:none;padding:24px}
 @media (max-width:959px){.msq-viewport-gate{display:block}.msq-workbench,.msq-top-bar,.msq-quest-bar,.msq-tab-strip,.msq-landing{display:none}}
-@media (max-width:959px) and (orientation:landscape) and (min-width:768px) and (min-aspect-ratio:11/10){.msq-viewport-gate{display:none}.msq-workbench{display:block}.msq-top-bar,.msq-quest-bar{display:flex}.msq-tab-strip{display:flex}.msq-landing{display:block}}
+@media (max-width:959px) and (orientation:landscape) and (min-width:768px) and (min-aspect-ratio:11/10){.msq-viewport-gate{display:none}.msq-workbench{display:grid}.msq-top-bar,.msq-quest-bar{display:flex}.msq-tab-strip{display:flex}.msq-landing{display:block}}
 .msq-landing-cards{display:flex;flex-wrap:wrap;gap:12px}
 .msq-landing-card{flex:1 1 200px;border:1px solid #ccc;border-radius:8px;padding:12px}
 .msq-clue{position:relative;display:inline-block}
@@ -120,14 +136,14 @@ function buildLanding() {
     cards.appendChild(card);
   }
 }
-function showWorkbench() { S.screen = "workbench"; $("[data-testid=msq-landing]").style.display = "none"; $("#workbench-root").style.display = "block"; }
+function showWorkbench() { S.screen = "workbench"; $("[data-testid=msq-landing]").style.display = "none"; $("#workbench-root").style.display = "flex"; }
 function startQuest(key, pathId) { S.tierKey = key; S.pathId = pathId; S.beatIdx = 0; S.mode = "guided"; S.scope = "scope_a_one_pass"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_guided; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = ""; setTab("msq-tab-specs", true); renderAll(); play(); }
 function freeExplore(key) { S.tierKey = key; S.mode = "free"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_free; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = "none"; renderAll(); }
 // --- PFD ---
 const POS = { "MX-402": [60, 60], "R-403": [250, 60], "E-403B": [440, 60], "V-402": [630, 60], "E-407": [630, 200], "E-403A": [250, 200], "SP-401": [820, 60], "C-404": [820, 200] };
-const STREAM_PATHS = { s17: "M10,105 L60,105", s18: "M130,105 L250,105", s19: "M330,105 L440,105", s20: "M510,105 L630,105", s21: "M665,150 L665,200", s22: "M700,245 L770,245", s23: "M665,60 L665,20", s24: "M760,105 L900,105", s26: "M890,60 L890,20", s27: "M890,130 L890,200", s28: "M820,245 L130,245 L130,130" };
-const STREAM_LABELS = { s21: [678, 178], s22: [706, 238], s23: [672, 34] };
-const V402_PORTS = { s21: [665, 150], s23: [665, 60] };
+const STREAM_PATHS = { s17: "M10,105 L60,105", s18: "M130,105 L250,105", s19: "M320,105 L440,105", s20: "M510,105 L630,105", s21: "M665,150 L665,200", s22: "M700,245 L770,245", s23: "M665,60 L665,20", s24: "M700,105 L820,105", s26: "M855,60 L855,20", s27: "M855,150 L855,200", s28: "M855,290 L855,314 L95,314 L95,150" };
+const STREAM_LABELS = { s21: [675, 186], s22: [708, 238], s23: [675, 28], s24: [748, 96], s26: [864, 34], s27: [864, 180], s28: [465, 308] };
+const V402_PORTS = { s21: [665, 150, 675, 168], s23: [665, 60, 675, 48] };
 function scopeDef(id) { return AGENT1.flowsheet_scopes.find((s) => s.id === id); }
 function compositeHalo(tag, values) {
   let worst = "green", seen = false;
@@ -145,19 +161,30 @@ function renderPFD() {
   const svg = $("[data-testid=pfd-root]"); if (!svg) return;
   const d = scopeDef(S.scope);
   const tags = d.primary_units_active.concat(d.aux_glyphs_active);
+  const hasRecycle = tags.includes("SP-401");
   const c = calc(S.tDrum);
   const values = { "R403.T_hotspot": c.hotspot };
   let html = "";
-  for (const sid of d.active_streams) { const key = sid.toLowerCase().replace("-", ""); if (STREAM_PATHS[key]) { html += "<path data-testid=\"pfd-stream-" + key + "\" class=\"pfd-stream\" d=\"" + STREAM_PATHS[key] + "\"/>"; if (STREAM_LABELS[key]) html += "<text data-testid=\"pfd-stream-label-" + key + "\" x=\"" + STREAM_LABELS[key][0] + "\" y=\"" + STREAM_LABELS[key][1] + "\">" + sid + "</text>"; } }
-  for (const key of Object.keys(V402_PORTS)) { const pt = V402_PORTS[key]; html += "<circle data-testid=\"pfd-port-V-402-" + key + "\" cx=\"" + pt[0] + "\" cy=\"" + pt[1] + "\" r=\"4\" fill=\"#111827\"/><text data-testid=\"pfd-port-label-V-402-" + key + "\" x=\"" + (pt[0] + 8) + "\" y=\"" + (pt[1] - 6) + "\">V-402 outlet " + key.toUpperCase().replace("S", "S-") + "</text>"; }
+  for (const sid of d.active_streams) {
+    const key = sid.toLowerCase().replace("-", "");
+    if (key === "s24" && !hasRecycle) continue;
+    if (STREAM_PATHS[key]) {
+      html += "<path data-testid=\"pfd-stream-" + key + "\" class=\"pfd-stream\" d=\"" + STREAM_PATHS[key] + "\"/>";
+      if (STREAM_LABELS[key]) html += "<text data-testid=\"pfd-stream-label-" + key + "\" x=\"" + STREAM_LABELS[key][0] + "\" y=\"" + STREAM_LABELS[key][1] + "\" font-size=\"11\" fill=\"#374151\">" + sid + "</text>";
+    }
+  }
+  for (const key of Object.keys(V402_PORTS)) {
+    const pt = V402_PORTS[key];
+    html += "<circle data-testid=\"pfd-port-V-402-" + key + "\" cx=\"" + pt[0] + "\" cy=\"" + pt[1] + "\" r=\"4\" fill=\"#111827\"/><text data-testid=\"pfd-port-label-V-402-" + key + "\" x=\"" + pt[2] + "\" y=\"" + pt[3] + "\" font-size=\"11\" fill=\"#111827\">V-402 outlet " + key.toUpperCase().replace("S", "S-") + "</text>";
+  }
   for (const tag of tags) {
     const pos = POS[tag]; if (!pos) continue;
     const halo = compositeHalo(tag, values);
     html += "<g data-testid=\"pfd-unit-" + tag + "\" class=\"pfd-unit\" data-tag=\"" + tag + "\">";
     if (halo) html += "<rect data-testid=\"pfd-halo-" + tag + "\" class=\"pfd-halo pfd-halo-" + halo + "\" x=\"" + (pos[0] - 6) + "\" y=\"" + (pos[1] - 6) + "\" width=\"82\" height=\"102\" rx=\"14\"/>";
-    html += "<rect x=\"" + pos[0] + "\" y=\"" + pos[1] + "\" width=\"70\" height=\"90\" rx=\"10\" fill=\"none\" stroke=\"currentColor\"/>";
+    html += "<rect x=\"" + pos[0] + "\" y=\"" + pos[1] + "\" width=\"70\" height=\"90\" rx=\"10\" fill=\"#fff\" stroke=\"currentColor\"/>";
     html += "<text x=\"" + (pos[0] + 35) + "\" y=\"" + (pos[1] + 50) + "\" text-anchor=\"middle\">" + tag + "</text>";
-    if (tag === "R-403") html += "<g data-testid=\"pfd-badge-R-403\"><rect x=\"" + pos[0] + "\" y=\"" + (pos[1] + 60) + "\" width=\"70\" height=\"28\" rx=\"14\" fill=\"#e5e7eb\"/><text x=\"" + (pos[0] + 35) + "\" y=\"" + (pos[1] + 79) + "\" text-anchor=\"middle\">" + c.hotspot.toFixed(1) + " C</text></g>";
+    if (tag === "R-403") html += "<g data-testid=\"pfd-badge-R-403\"><rect x=\"" + pos[0] + "\" y=\"" + (pos[1] + 60) + "\" width=\"70\" height=\"28\" rx=\"14\" fill=\"#e5e7eb\"/><text x=\"" + (pos[0] + 35) + "\" y=\"" + (pos[1] + 79) + "\" text-anchor=\"middle\" font-size=\"12\">" + c.hotspot.toFixed(1) + " C</text></g>";
     html += "</g>";
   }
   svg.innerHTML = html;
@@ -169,7 +196,7 @@ function renderPFD() {
 function selectUnit(tag) { S.selectedTag = tag; interrupt("PFD_SELECT"); renderPFD(); renderTab1(); renderClue(); }
 // --- Tab 1 ---
 function renderTab1() {
-  const panel = $("[data-testid=msq-tab-specs]"); if (!panel) return;
+  const panel = $("section[data-testid=msq-tab-specs]"); if (!panel) return;
   const meta = pathMeta();
   const banner = meta ? meta.commercial_banner : [];
   let html = "<div data-testid=\"tab1-commercial-banner\">" + banner.map((l) => "<p>" + l + "</p>").join("") + "</div>";
@@ -205,7 +232,7 @@ function renderTab1() {
 }
 // --- Tab 2 ---
 function renderTab2() {
-  const panel = $("[data-testid=msq-tab-plots]"); if (!panel) return;
+  const panel = $("section[data-testid=msq-tab-plots]"); if (!panel) return;
   const fence = SOLB.bindings.find((b) => b.sol_id === "SOL-R403-HOTSPOT");
   const X0 = 220, X1 = 280, Y0 = 220, Y1 = 310;
   const px = (t) => ((t - X0) / (X1 - X0)) * 600;
@@ -226,19 +253,41 @@ function renderTab2() {
   // fenced at 270 C (amber, dashed) and 300 C (red, solid); the Calculated
   // conversion curve turns over (kinetics rise, equilibrium falls) inside
   // the plotted range, peaking before 285 C.
-  const SX0 = 220, SX1 = 285, SY0 = 220, SY1 = 310;
-  const spx = (t) => ((t - SX0) / (SX1 - SX0)) * 600;
-  const spy = (v) => 300 - ((v - SY0) / (SY1 - SY0)) * 300;
-  const scy = (v) => 300 - ((v - 10) / 20) * 300;
+  const SX0 = 220, SX1 = 285, SY0 = 220, SY1 = 310, SC0 = 0, SC1 = 30;
+  const ML = 52, MR = 52, MT = 18, MB = 40, PW = 600 - ML - MR, PH = 300 - MT - MB;
+  const spx = (t) => ML + ((t - SX0) / (SX1 - SX0)) * PW;
+  const spy = (v) => MT + PH - ((v - SY0) / (SY1 - SY0)) * PH;
+  const scy = (v) => MT + PH - ((v - SC0) / (SC1 - SC0)) * PH;
   let hsPath = "", cvPath = "";
   for (let i = 0; i <= 26; i++) { const t = SX0 + (SX1 - SX0) * i / 26; hsPath += (i === 0 ? "M" : "L") + spx(t).toFixed(1) + "," + spy(hotspot(t)).toFixed(1) + " "; cvPath += (i === 0 ? "M" : "L") + spx(t).toFixed(1) + "," + scy(conv(t)).toFixed(1) + " "; }
   html += "<section data-testid=\"stress-s1-01\"><h3>STRESS-S1-01: R-403 T_drum sweep 220-285 C, conversion turnover, hot-spot fences 270 C / 300 C</h3>";
   html += "<svg data-testid=\"stress-s1-01-plot\" viewBox=\"0 0 600 300\">";
-  html += "<line data-testid=\"stress-s1-01-fence-amber\" x1=\"0\" x2=\"600\" y1=\"" + spy(270) + "\" y2=\"" + spy(270) + "\" stroke=\"#d97706\" stroke-dasharray=\"6 4\"/>";
-  html += "<line data-testid=\"stress-s1-01-fence-red\" x1=\"0\" x2=\"600\" y1=\"" + spy(300) + "\" y2=\"" + spy(300) + "\" stroke=\"#dc2626\"/>";
+  html += "<line x1=\"" + ML + "\" y1=\"" + (MT + PH) + "\" x2=\"" + (ML + PW) + "\" y2=\"" + (MT + PH) + "\" stroke=\"#6b7280\" stroke-width=\"1\"/>";
+  html += "<line x1=\"" + ML + "\" y1=\"" + MT + "\" x2=\"" + ML + "\" y2=\"" + (MT + PH) + "\" stroke=\"#6b7280\" stroke-width=\"1\"/>";
+  html += "<line x1=\"" + (ML + PW) + "\" y1=\"" + MT + "\" x2=\"" + (ML + PW) + "\" y2=\"" + (MT + PH) + "\" stroke=\"#059669\" stroke-width=\"1\"/>";
+  for (const xt of [220, 235, 250, 265, 285]) {
+    const x = spx(xt).toFixed(1);
+    html += "<line x1=\"" + x + "\" y1=\"" + (MT + PH) + "\" x2=\"" + x + "\" y2=\"" + (MT + PH + 5) + "\" stroke=\"#6b7280\"/>";
+    html += "<text x=\"" + x + "\" y=\"" + (MT + PH + 17) + "\" text-anchor=\"middle\" font-size=\"10\" fill=\"#374151\">" + xt + "</text>";
+  }
+  for (const yt of [220, 250, 270, 300, 310]) {
+    const y = spy(yt).toFixed(1);
+    html += "<line x1=\"" + (ML - 5) + "\" y1=\"" + y + "\" x2=\"" + ML + "\" y2=\"" + y + "\" stroke=\"#6b7280\"/>";
+    html += "<text x=\"" + (ML - 8) + "\" y=\"" + (Number(y) + 3).toFixed(1) + "\" text-anchor=\"end\" font-size=\"10\" fill=\"#374151\">" + yt + "</text>";
+  }
+  for (const ct of [0, 10, 20, 30]) {
+    const y = scy(ct).toFixed(1);
+    html += "<line x1=\"" + (ML + PW) + "\" y1=\"" + y + "\" x2=\"" + (ML + PW + 5) + "\" y2=\"" + y + "\" stroke=\"#059669\"/>";
+    html += "<text x=\"" + (ML + PW + 8) + "\" y=\"" + (Number(y) + 3).toFixed(1) + "\" text-anchor=\"start\" font-size=\"10\" fill=\"#059669\">" + ct + "%</text>";
+  }
+  html += "<text x=\"" + (ML + PW / 2) + "\" y=\"294\" text-anchor=\"middle\" font-size=\"11\" fill=\"#111827\">T_drum (C)</text>";
+  html += "<text x=\"14\" y=\"" + (MT + PH / 2) + "\" text-anchor=\"middle\" font-size=\"11\" fill=\"#2563eb\" transform=\"rotate(-90 14 " + (MT + PH / 2) + ")\">T_hotspot (C)</text>";
+  html += "<text x=\"586\" y=\"" + (MT + PH / 2) + "\" text-anchor=\"middle\" font-size=\"11\" fill=\"#059669\" transform=\"rotate(90 586 " + (MT + PH / 2) + ")\">X_sp (%)</text>";
+  html += "<line data-testid=\"stress-s1-01-fence-amber\" x1=\"" + ML + "\" x2=\"" + (ML + PW) + "\" y1=\"" + spy(270).toFixed(1) + "\" y2=\"" + spy(270).toFixed(1) + "\" stroke=\"#d97706\" stroke-dasharray=\"6 4\"/>";
+  html += "<line data-testid=\"stress-s1-01-fence-red\" x1=\"" + ML + "\" x2=\"" + (ML + PW) + "\" y1=\"" + spy(300).toFixed(1) + "\" y2=\"" + spy(300).toFixed(1) + "\" stroke=\"#dc2626\"/>";
   html += "<path data-testid=\"stress-s1-01-hotspot\" d=\"" + hsPath + "\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/>";
   html += "<path data-testid=\"stress-s1-01-turnover\" d=\"" + cvPath + "\" fill=\"none\" stroke=\"#059669\" stroke-width=\"2\"/>";
-  html += "<text x=\"6\" y=\"" + (spy(270) - 4) + "\">270 C amber fence</text><text x=\"6\" y=\"" + (spy(300) - 4) + "\">300 C red fence</text>";
+  html += "<text x=\"" + (ML + 6) + "\" y=\"" + (spy(270) - 4).toFixed(1) + "\" font-size=\"10\" fill=\"#b45309\">270 C amber fence</text><text x=\"" + (ML + 6) + "\" y=\"" + (spy(300) - 4).toFixed(1) + "\" font-size=\"10\" fill=\"#b91c1c\">300 C red fence</text>";
   html += "</svg></section>";
   html += "<dl data-testid=\"tab2-calculated-outputs\">" +
     "<div><dt>T_hotspot (C)</dt><dd data-testid=\"tab2-calc-R403.T_hotspot\">" + c.hotspot.toFixed(1) + "</dd></div>" +
@@ -251,7 +300,7 @@ function renderTab2() {
 // --- Tabs 3/4 ---
 function renderTabs34() {
   const meta = pathMeta();
-  const t3 = $("[data-testid=msq-tab-safety]");
+  const t3 = $("section[data-testid=msq-tab-safety]");
   if (t3) {
     if (S.mode === "guided" && S.beatIdx < 3) { t3.innerHTML = "<section data-testid=\"tab3-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_3.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
     else {
@@ -265,7 +314,7 @@ function renderTabs34() {
       t3.innerHTML = "<table data-testid=\"tab3-table\"><thead><tr><th>SOL</th><th>Nominal</th><th>Amber</th><th>Red</th><th>Unit</th><th>Scope</th><th>Limit direction</th></tr></thead><tbody>" + rows + "</tbody></table>";
     }
   }
-  const t4 = $("[data-testid=msq-tab-sizing]");
+  const t4 = $("section[data-testid=msq-tab-sizing]");
   if (t4) {
     if (S.mode === "guided" && S.beatIdx < 5) { t4.innerHTML = "<section data-testid=\"tab4-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_4.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
     else { t4.innerHTML = "<section data-testid=\"tab4-slice2-preview-card\"><p data-testid=\"landing-slice2-badge\">Slice 2 Preview</p><div data-testid=\"sizing-mode\">" + MICRO.shell_chrome.sizing_modes.design_label + "</div><p>Design Mode sizing arrives in Slice 2; Slice 1 keeps Rating Mode results.</p></section>"; }
@@ -328,15 +377,15 @@ function startHintTimer() {
 function setTab(id, silent) {
   S.activeTab = id;
   if (!silent) interrupt("TAB_SWITCH");
-  $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.setAttribute("aria-selected", b.getAttribute("data-testid") === id ? "true" : "false"));
-  for (const tid of ["msq-tab-specs", "msq-tab-plots", "msq-tab-safety", "msq-tab-sizing"]) { const el = $("[data-testid=" + tid + "]"); if (el) el.style.display = tid === id ? "block" : "none"; }
+  $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.setAttribute("aria-selected", b.getAttribute("data-tab-btn") === id ? "true" : "false"));
+  for (const tid of ["msq-tab-specs", "msq-tab-plots", "msq-tab-safety", "msq-tab-sizing"]) { const el = $("section[data-testid=" + tid + "]"); if (el) el.style.display = tid === id ? "block" : "none"; }
 }
 function renderAll() { renderPFD(); renderTab1(); renderTab2(); renderTabs34(); renderClue(); renderBeat(); renderQuestBar(); renderHints(); }
 document.addEventListener("DOMContentLoaded", () => {
   buildLanding();
   $$("[data-testid=pfd-scope-a]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_a_one_pass"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=pfd-scope-b]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_b_recycle"; interrupt("QUEST_SWITCH"); renderPFD(); }));
-  $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-testid"), false)));
+  $$("[data-testid=msq-workbench-tabs] button").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-tab-btn"), false)));
   $("[data-testid=quest-play]").addEventListener("click", play);
   $("[data-testid=quest-pause]").addEventListener("click", () => { S.playing = false; renderQuestBar(); });
   $("[data-testid=quest-back]").addEventListener("click", () => { S.beatIdx = Math.max(0, S.beatIdx - 1); applyBeat(); });
@@ -356,17 +405,17 @@ HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 <section data-testid="msq-landing" class="msq-landing"></section>
 <div id="workbench-root" style="display:none">
 <header data-testid="msq-top-bar" class="msq-top-bar"><div data-testid="msq-tier-switcher"></div><div data-testid="msq-quest-selector"></div><div data-testid="msq-mode-toggle" id="msq-mode-toggle">__MODE_GUIDED__</div><div data-testid="msq-solver-status">__SOLVER_OK__</div><button data-testid="msq-reset-btn">__RESET__</button><div data-testid="msq-boundary-badge">__BADGE_A__</div></header>
-<nav data-testid="msq-workbench-tabs" class="msq-tab-strip"><button data-testid="msq-tab-specs">__TAB1__</button><button data-testid="msq-tab-plots">__TAB2__</button><button data-testid="msq-tab-safety">__TAB3__</button><button data-testid="msq-tab-sizing">__TAB4__</button></nav>
+<nav data-testid="msq-workbench-tabs" class="msq-tab-strip" role="tablist"><button type="button" role="tab" data-tab-btn="msq-tab-specs" aria-controls="panel-msq-tab-specs" aria-selected="true">__TAB1__</button><button type="button" role="tab" data-tab-btn="msq-tab-plots" aria-controls="panel-msq-tab-plots" aria-selected="false">__TAB2__</button><button type="button" role="tab" data-tab-btn="msq-tab-safety" aria-controls="panel-msq-tab-safety" aria-selected="false">__TAB3__</button><button type="button" role="tab" data-tab-btn="msq-tab-sizing" aria-controls="panel-msq-tab-sizing" aria-selected="false">__TAB4__</button></nav>
 <main class="msq-workbench">
 <section data-testid="pfd-scope-view">
 <div data-testid="pfd-scope-toggle" role="group"><button data-testid="pfd-scope-a">__SCOPE_A_NAME__</button><button data-testid="pfd-scope-b">__SCOPE_B_NAME__</button></div>
 <div data-testid="pfd-boundary-badge">__BADGE_A__</div><div data-testid="pfd-boundary-stream">S-18</div><span data-testid="pfd-boundary-fixed" class="msq-pill">Fixed</span>
 </section>
-<section data-testid="msq-tab-specs" class="msq-docked-panel"></section>
-<section data-testid="msq-tab-plots" class="msq-docked-panel" style="display:none"></section>
-<section data-testid="msq-tab-safety" class="msq-docked-panel" style="display:none"></section>
-<section data-testid="msq-tab-sizing" class="msq-docked-panel" style="display:none"></section>
-<section data-testid="pfd-canvas-dock"><svg data-testid="pfd-root" viewBox="0 0 1000 320" role="img"></svg></section>
+<section id="panel-msq-tab-specs" data-testid="msq-tab-specs" class="msq-docked-panel" role="tabpanel"></section>
+<section id="panel-msq-tab-plots" data-testid="msq-tab-plots" class="msq-docked-panel" role="tabpanel" style="display:none"></section>
+<section id="panel-msq-tab-safety" data-testid="msq-tab-safety" class="msq-docked-panel" role="tabpanel" style="display:none"></section>
+<section id="panel-msq-tab-sizing" data-testid="msq-tab-sizing" class="msq-docked-panel" role="tabpanel" style="display:none"></section>
+<section data-testid="pfd-canvas-dock"><svg data-testid="pfd-root" viewBox="0 0 1000 340" role="img"></svg></section>
 <div id="clue-host"></div>
 <p data-testid="quest-beat-script" id="quest-beat-script"></p>
 <section data-testid="try-it-panel" style="display:none"></section>

@@ -39,11 +39,50 @@ export function Tab2Plots(props: Tab2PlotsProps) {
         </svg>
       </PlotContourOverlay>
       <section data-testid="stress-s1-01"><h3>STRESS-S1-01: R-403 T_drum sweep 220-285 C, conversion turnover, hot-spot fences 270 C / 300 C</h3>
-        <svg data-testid="stress-s1-01-plot" viewBox="0 0 600 300" role="img">
-          <line data-testid="stress-s1-01-fence-amber" x1={0} x2={600} y1={300 - ((270 - 220) / 90) * 300} y2={300 - ((270 - 220) / 90) * 300} stroke="#d97706" strokeDasharray="6 4" />
-          <line data-testid="stress-s1-01-fence-red" x1={0} x2={600} y1={300 - ((300 - 220) / 90) * 300} y2={300 - ((300 - 220) / 90) * 300} stroke="#dc2626" />
-          <path data-testid="stress-s1-01-turnover" d={sweepTDrum(220, 285, 27).map((p, i) => (i === 0 ? "M" : "L") + (((p.tDrumC - 220) / 65) * 600).toFixed(1) + "," + (300 - ((p.xSpPct - 10) / 20) * 300).toFixed(1)).join(" ")} fill="none" stroke="#059669" strokeWidth={2} />
-        </svg>
+        {(() => {
+          const SX0 = 220, SX1 = 285, SY0 = 220, SY1 = 310, SC0 = 0, SC1 = 30;
+          const ML = 52, MR = 52, MT = 18, MB = 40, PW = 600 - ML - MR, PH = 300 - MT - MB;
+          const spx = (t: number) => ML + ((t - SX0) / (SX1 - SX0)) * PW;
+          const spy = (v: number) => MT + PH - ((v - SY0) / (SY1 - SY0)) * PH;
+          const scy = (v: number) => MT + PH - ((v - SC0) / (SC1 - SC0)) * PH;
+          const stressPts = sweepTDrum(SX0, SX1, 27);
+          const hsD = stressPts.map((p, i) => (i === 0 ? "M" : "L") + spx(p.tDrumC).toFixed(1) + "," + spy(p.tHotspotC).toFixed(1)).join(" ");
+          const cvD = stressPts.map((p, i) => (i === 0 ? "M" : "L") + spx(p.tDrumC).toFixed(1) + "," + scy(p.xSpPct).toFixed(1)).join(" ");
+          return (
+            <svg data-testid="stress-s1-01-plot" viewBox="0 0 600 300" role="img">
+              <line x1={ML} y1={MT + PH} x2={ML + PW} y2={MT + PH} stroke="#6b7280" strokeWidth={1} />
+              <line x1={ML} y1={MT} x2={ML} y2={MT + PH} stroke="#6b7280" strokeWidth={1} />
+              <line x1={ML + PW} y1={MT} x2={ML + PW} y2={MT + PH} stroke="#059669" strokeWidth={1} />
+              {[220, 235, 250, 265, 285].map((xt) => (
+                <g key={`x-${xt}`}>
+                  <line x1={spx(xt)} y1={MT + PH} x2={spx(xt)} y2={MT + PH + 5} stroke="#6b7280" />
+                  <text x={spx(xt)} y={MT + PH + 17} textAnchor="middle" fontSize={10} fill="#374151">{xt}</text>
+                </g>
+              ))}
+              {[220, 250, 270, 300, 310].map((yt) => (
+                <g key={`y-${yt}`}>
+                  <line x1={ML - 5} y1={spy(yt)} x2={ML} y2={spy(yt)} stroke="#6b7280" />
+                  <text x={ML - 8} y={spy(yt) + 3} textAnchor="end" fontSize={10} fill="#374151">{yt}</text>
+                </g>
+              ))}
+              {[0, 10, 20, 30].map((ct) => (
+                <g key={`c-${ct}`}>
+                  <line x1={ML + PW} y1={scy(ct)} x2={ML + PW + 5} y2={scy(ct)} stroke="#059669" />
+                  <text x={ML + PW + 8} y={scy(ct) + 3} textAnchor="start" fontSize={10} fill="#059669">{ct}%</text>
+                </g>
+              ))}
+              <text x={ML + PW / 2} y={294} textAnchor="middle" fontSize={11} fill="#111827">T_drum (C)</text>
+              <text x={14} y={MT + PH / 2} textAnchor="middle" fontSize={11} fill="#2563eb" transform={`rotate(-90 14 ${MT + PH / 2})`}>T_hotspot (C)</text>
+              <text x={586} y={MT + PH / 2} textAnchor="middle" fontSize={11} fill="#059669" transform={`rotate(90 586 ${MT + PH / 2})`}>X_sp (%)</text>
+              <line data-testid="stress-s1-01-fence-amber" x1={ML} x2={ML + PW} y1={spy(270)} y2={spy(270)} stroke="#d97706" strokeDasharray="6 4" />
+              <line data-testid="stress-s1-01-fence-red" x1={ML} x2={ML + PW} y1={spy(300)} y2={spy(300)} stroke="#dc2626" />
+              <path data-testid="stress-s1-01-hotspot" d={hsD} fill="none" stroke="#2563eb" strokeWidth={2} />
+              <path data-testid="stress-s1-01-turnover" d={cvD} fill="none" stroke="#059669" strokeWidth={2} />
+              <text x={ML + 6} y={spy(270) - 4} fontSize={10} fill="#b45309">270 C amber fence</text>
+              <text x={ML + 6} y={spy(300) - 4} fontSize={10} fill="#b91c1c">300 C red fence</text>
+            </svg>
+          );
+        })()}
       </section>
       <dl data-testid="tab2-calculated-outputs">
         <div><dt>T_hotspot (C)</dt><dd data-testid="tab2-calc-R403.T_hotspot">{calc.tHotspotC.toFixed(1)}</dd></div>
