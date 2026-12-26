@@ -84,6 +84,14 @@ NEW_INVARIANTS = [
      "added": "2026-12-25"},
     {"id": "progressive_4tier", "tier": "blocking",
      "added": "2026-12-25"},
+    {"id": "p24_glossary_lifecycle", "tier": "blocking",
+     "added": "2026-12-25"},
+    {"id": "p24_ui_feel_progressive", "tier": "blocking",
+     "added": "2026-12-25"},
+    {"id": "p18_missions_snapshot", "tier": "blocking",
+     "added": "2026-12-25"},
+    {"id": "p23_pfd_overlays", "tier": "blocking",
+     "added": "2026-12-25"},
 ]
 
 SURFACES_JS = r"""async () => {
@@ -161,6 +169,10 @@ PROG_STATE_JS = r"""() => {
     (counterEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
   const cm = counterText.match(
     /(\d+)\s*pins?\s*\/\s*(\d+)\s*equations?/i);
+  const attrPins = counterEl ?
+    Number(counterEl.getAttribute('data-pins')) : NaN;
+  const attrEqs = counterEl ?
+    Number(counterEl.getAttribute('data-equations')) : NaN;
   const activeTab = document.querySelector('[data-p17-tab].active');
   const activeStep = document.querySelector(
     '[data-prog-stage-btn].active, [data-prog-stage-btn][aria-current]');
@@ -180,8 +192,16 @@ PROG_STATE_JS = r"""() => {
       '#progressive-pin-drawer [data-prog-pin], ' +
       '#progressive-pin-drawer input[type="range"]').length,
     counterText: counterText,
-    counterPins: cm ? Number(cm[1]) : null,
-    counterEqs: cm ? Number(cm[2]) : null,
+    counterPins: cm ? Number(cm[1]) :
+      (Number.isFinite(attrPins) ? attrPins : null),
+    counterEqs: cm ? Number(cm[2]) :
+      (Number.isFinite(attrEqs) ? attrEqs : null),
+    counterAttrPins: Number.isFinite(attrPins) ? attrPins : null,
+    counterAttrEqs: Number.isFinite(attrEqs) ? attrEqs : null,
+    storyText: ((document.querySelector('#prog-story-numbers') || {})
+      .textContent || '').replace(/\s+/g, ' ').trim(),
+    storyVisible: vis(document.querySelector('#prog-story-numbers')),
+    counterVisible: vis(counterEl),
     columnCardVisible: vis(document.getElementById('column-card')),
     barVisible: vis(document.getElementById('progressive-ui')),
     drawerVisible: vis(
@@ -1325,10 +1345,16 @@ GLOSSARY_POPOVER_STATE_JS = r"""() => {
       zIndex: s.zIndex, scrollTop: e.scrollTop,
       scrollHeight: e.scrollHeight, clientHeight: e.clientHeight,
       overflowY: s.overflowY,
+      stage: e.getAttribute('data-gp-stage') || null,
       text: (e.textContent || '').replace(/\s+/g, ' ')
         .trim().slice(0, 80)};
   });
-  return {featurePresent, portalCount: portals.length, open};
+  const gp = window.GlossaryPopovers || window.EOGlossaryPopovers;
+  return {featurePresent, portalCount: portals.length, open,
+    openMs: gp ? gp.openMs : null, warmMs: gp ? gp.warmMs : null,
+    graceMs: gp ? gp.graceMs : null,
+    gpStage: gp && gp.stage ? gp.stage() : null};
+
 }"""
 
 GLOSSARY_TRIGGER_JS = r"""() => {
@@ -2630,6 +2656,153 @@ class Crawler:
         self._record_invariant("progressive_4tier", "blocking",
                                checked, problems[:12])
 
+
+    def _check_p24_glossary_lifecycle(self):
+        """P24.1 glossary lifecycle: OPEN 350-450 ms, Stage 1 peek
+        <=280x140 px, Stage 2 pinned 420 px card, shrink back."""
+        problems = []; checked = 0
+        try:
+            state = self._glossary_popover_state()
+            checked += 1
+            if not state["featurePresent"]:
+                problems.append("glossary_popovers.js not loaded")
+            elif state.get("openMs") is None or not (350 <= state["openMs"] <= 450):
+                problems.append("OPEN_MS %r outside 350-450 ms" % state.get("openMs"))
+            trigger = self._glossary_trigger_refresh(None)
+            if not trigger:
+                problems.append("no visible glossary trigger")
+            else:
+                state = self._glossary_popover_open(trigger)
+                checked += 1
+                if not state["open"]:
+                    problems.append("Stage 1 peek did not open on hover")
+                else:
+                    pop = state["open"][0]
+                    if str(pop.get("stage")) not in ("1",):
+                        problems.append("Stage 1 stage=%r, expected 1" % pop.get("stage"))
+                    if pop["width"] > 281 or pop["height"] > 141:
+                        problems.append("Stage 1 peek %.0fx%.0f px exceeds 280x140" % (pop["width"], pop["height"]))
+                    # Expand to Stage 2 pinned.
+                    self.page.evaluate("() => { const b=document.querySelector('[data-gp-action=expand]'); if(b) b.click(); }")
+                    self.page.wait_for_timeout(300)
+                    state2 = self._glossary_popover_state()
+                    checked += 1
+                    if not state2["open"]:
+                        problems.append("Stage 2 pinned card did not open on expand")
+                    else:
+                        pop2 = state2["open"][0]
+                        if str(pop2.get("stage")) not in ("2",):
+                            problems.append("Stage 2 stage=%r, expected 2" % pop2.get("stage"))
+                        if not (380 <= pop2["width"] <= 422):
+                            problems.append("Stage 2 width %.0f px, expected about 420" % pop2["width"])
+                        self.page.evaluate("() => { const b=document.querySelector('[data-gp-action=shrink]'); if(b) b.click(); }")
+                        self.page.wait_for_timeout(300)
+                        state3 = self._glossary_popover_state()
+                        checked += 1
+                        if state3["open"] and str(state3["open"][0].get("stage")) not in ("1",):
+                            problems.append("shrink did not return to Stage 1")
+                    self.page.keyboard.press("Escape")
+                    self.page.wait_for_timeout(400)
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p24_glossary_lifecycle", "blocking", checked, problems[:12])
+
+    def _check_p24_ui_feel_progressive(self):
+        """P24.2/P24.3: ui_feel assets, Rung 1 strip, story numbers,
+        Hover Hints slot, Rung 4 / Sandbox jump controls."""
+        problems = []; checked = 0
+        try:
+            self._goto_query("?rung=1")
+            st = self._prog_state()
+            checked += 1
+            if not st.get("storyVisible") or not st.get("storyText"):
+                problems.append("Rung 1: story numbers not visible (%r)" % st.get("storyText"))
+            if st.get("counterVisible"):
+                problems.append("Rung 1: #prog-counter visible; strip should hide it (values via data-pins/data-equations)")
+            if st.get("counterAttrPins") is None or st.get("counterAttrEqs") != 662:
+                problems.append("Rung 1: counter attributes pins=%r eqs=%r, expected eqs 662" % (st.get("counterAttrPins"), st.get("counterAttrEqs")))
+            probe = self.page.evaluate("""() => {
+              const scripts=[...document.scripts].map(s=>s.src);
+              const links=[...document.querySelectorAll('link[rel=stylesheet]')].map(l=>l.href);
+              return {uiFeelJs: scripts.some(u=>u.includes('js/ui_feel.js')),
+                uiFeelCss: links.some(u=>u.includes('css/ui_feel.css')),
+                hints: !!document.querySelector('[data-hover-hints-toggle]'),
+                jump4: !!document.querySelector('[data-prog-jump=rung4]'),
+                jumpSandbox: !!document.querySelector('[data-prog-jump=sandbox]'),
+                fullPlant: !!document.querySelector('#prog-exit-full'),
+                reset: !!document.querySelector('#prog-reset')};
+            }""")
+            checked += 1
+            for k in ("uiFeelJs","uiFeelCss","hints","jump4","jumpSandbox","fullPlant","reset"):
+                if not probe.get(k):
+                    problems.append("Rung 1 probe missing %s" % k)
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p24_ui_feel_progressive", "blocking", checked, problems[:12])
+
+    def _check_p18_missions_snapshot(self):
+        """P18: mission/trap cards present, snapshot URL round-trip
+        carries ?rung= and pins= via P18Missions API."""
+        problems = []; checked = 0
+        try:
+            self._goto_query("?rung=1")
+            self.page.wait_for_timeout(400)
+            probe = self.page.evaluate("""() => {
+              const api = window.P18Missions || null;
+              let snap = null, parsed = null;
+              try { snap = api ? api.buildSnapshotUrl(window.__eo && window.__eo.getState()) : null; } catch(e) {}
+              try { parsed = snap && api ? api.parseSnapshotUrl(snap) : null; } catch(e) {}
+              return {api: !!api, host: !!document.querySelector('#p18-missions'),
+                mission: !!document.querySelector('[data-p18-mission]'),
+                badge: !!document.querySelector('[data-p18-mission-badge]'),
+                trap: !!document.querySelector('[data-p18-trap]'),
+                snap: snap, parsed: parsed};
+            }""")
+            checked += 1
+            for k in ("api","host","mission","badge","trap"):
+                if not probe.get(k):
+                    problems.append("P18 probe missing %s" % k)
+            snap = probe.get("snap") or ""
+            checked += 1
+            if "rung=" not in snap or "pins=" not in snap:
+                problems.append("snapshot URL %r lacks rung=/pins=" % snap[:120])
+            if probe.get("parsed") is not None and not probe["parsed"]:
+                problems.append("snapshot URL did not parse back")
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p18_missions_snapshot", "blocking", checked, problems[:12])
+
+    def _check_p23_pfd_overlays(self):
+        """P23: Flow/Thermal toggles, reserved cv overlay group,
+        overlay state flips on eo:solved-driven page."""
+        problems = []; checked = 0
+        try:
+            self.open_simulator()
+            self.page.wait_for_timeout(400)
+            probe = self.page.evaluate("""() => {
+              const scripts=[...document.scripts].map(s=>s.src);
+              return {js: scripts.some(u=>u.includes('js/pfd_overlays.js')),
+                flow: !!document.querySelector('#pfd-overlay-flow-toggle'),
+                thermal: !!document.querySelector('#pfd-overlay-thermal-toggle'),
+                cv: !!document.querySelector('#pfd-cv-overlay'),
+                api: !!window.PfdOverlays};
+            }""")
+            checked += 1
+            for k in ("js","flow","thermal","cv","api"):
+                if not probe.get(k):
+                    problems.append("P23 probe missing %s" % k)
+            if probe.get("flow"):
+                self.page.evaluate("() => document.querySelector('#pfd-overlay-flow-toggle').click()")
+                self.page.wait_for_timeout(200)
+                on = self.page.evaluate("() => document.querySelector('#pfd-overlay-flow-toggle').getAttribute('aria-pressed')")
+                checked += 1
+                if on != "true":
+                    problems.append("flow toggle aria-pressed=%r after click, expected true" % on)
+                self.page.evaluate("() => document.querySelector('#pfd-overlay-flow-toggle').click()")
+        except Exception as exc:
+            problems.append(str(exc)[:160])
+        self._record_invariant("p23_pfd_overlays", "blocking", checked, problems[:12])
+
     def phase_new_invariants(self, only=None):
         fns = {"cross_surface_truth_drift": self._check_cross_surface,
                "state_signal_contradiction": self._check_state_signal,
@@ -2639,7 +2812,11 @@ class Crawler:
                    self._check_drawer_closed_on_tab_switch,
                "tour_mode_b_dwell": self._check_tour_mode_b_dwell,
                "p6_fold_and_tour_persona": self._check_p6_fold_and_tour,
-               "progressive_4tier": self._check_progressive_4tier}
+               "progressive_4tier": self._check_progressive_4tier,
+               "p24_glossary_lifecycle": self._check_p24_glossary_lifecycle,
+               "p24_ui_feel_progressive": self._check_p24_ui_feel_progressive,
+               "p18_missions_snapshot": self._check_p18_missions_snapshot,
+               "p23_pfd_overlays": self._check_p23_pfd_overlays}
         for spec in NEW_INVARIANTS:
             if only and spec["id"] not in only:
                 continue

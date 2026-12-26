@@ -2157,6 +2157,10 @@ async function applyStateResponse(resp, successText) {
       + "and pressures; fractions between 0 and 1).", "error");
     return true;
   }
+  document.dispatchEvent(new CustomEvent("eo:solved", {
+    detail: {state: currentState, streams: currentState.streams,
+             variables: currentState.variables,
+             values: currentState.variables, converged: true}}));
   if (successText) showMessage(successText, "ok");
   return true;
 }
@@ -2802,6 +2806,12 @@ initPanZoom();
     selectedOwner = currentState.streams[currentState.streams.length - 1].id;
   }
   renderAll();
+  if (currentState.converged) {
+    document.dispatchEvent(new CustomEvent("eo:solved", {
+      detail: {state: currentState, streams: currentState.streams,
+               variables: currentState.variables,
+               values: currentState.variables, converged: true}}));
+  }
   try {
     const resp2 = await fetch("data/grounding.json");
     if (resp2.ok) grounding = await resp2.json();

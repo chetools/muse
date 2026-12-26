@@ -1,0 +1,19 @@
+/* P24.2 UI feel: 3-state grammar, delta flashes, pin contrast. */
+.ui-feel-hover,[data-ui-feel-state="hover"]{cursor:pointer;outline:2px solid rgba(20,86,200,.45);outline-offset:2px;transition:outline-color 100ms ease,box-shadow 100ms ease,transform 100ms ease;box-shadow:0 2px 8px rgba(20,30,50,.14)}
+.ui-feel-selected,[data-ui-feel-state="selected"]{outline:3px solid #1456c8;outline-offset:2px;box-shadow:0 0 0 4px rgba(20,86,200,.18)}
+.ui-feel-dimmed{opacity:.45;transition:opacity 100ms ease}
+.ui-feel-has-selected .ui-feel-dimmed{opacity:.45}
+@keyframes ui-feel-flash-up{0%{background-color:rgba(20,140,140,.28)}100%{background-color:transparent}}
+@keyframes ui-feel-flash-down{0%{background-color:rgba(217,164,32,.32)}100%{background-color:transparent}}
+.ui-feel-flash-up{animation:ui-feel-flash-up 600ms ease-out}
+.ui-feel-flash-down{animation:ui-feel-flash-down 600ms ease-out}
+.ui-feel-delta-chip{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:650;vertical-align:2px;pointer-events:none}
+.ui-feel-delta-chip.is-up{background:#dff3f0;color:#0b5f56}
+.ui-feel-delta-chip.is-down{background:#fdf0d0;color:#7a5200}
+.ui-feel-ghost{display:inline-block;margin-left:6px;font-size:11px;color:#5b6470;font-style:normal;opacity:.85;pointer-events:none}
+.ui-feel-pinned{background:#e8f0fd;color:#1456c8;border:1px solid #1456c8;border-radius:999px;font-weight:650}
+.ui-feel-pinned input{border:1px solid #1456c8}
+td.ui-feel-pinned,.badge-line.ui-feel-pinned{border-radius:4px}
+.ui-feel-calc{color:#111111;font-variant-numeric:tabular-nums}
+.ui-feel-calc:hover{cursor:pointer;text-decoration:underline dotted}
+@media (prefers-reduced-motion:reduce){.ui-feel-flash-up,.ui-feel-flash-down{animation-duration:1ms}.ui-feel-hover,.ui-feel-dimmed{transition:none}}

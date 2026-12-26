@@ -46,6 +46,54 @@
       window.EoExplainer.mount(host, { headingLevel: 2 });
     }
   }
+  function hoverOn() { try { return localStorage.getItem("eo-hover-hints") !== "off"; } catch (e) { return true; } }
+  function setHover(on) {
+    document.body.setAttribute("data-hover-hints", on ? "on" : "off");
+    try { localStorage.setItem("eo-hover-hints", on ? "on" : "off"); } catch (e) {}
+    document.querySelectorAll("[data-hover-hints-toggle]").forEach(function (b) { b.textContent = "Hover Hints: " + (on ? "On" : "Off"); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+    try { document.dispatchEvent(new CustomEvent("eo:hover-hints", { detail: { enabled: on } })); } catch (e) {}
+  }
+  function ensureShellSlots() {
+    var tabs = document.querySelector(".p17-tabs");
+    if (tabs && !document.getElementById("p17-hover-hints-slot")) {
+      var slot = document.createElement("span");
+      slot.id = "p17-hover-hints-slot"; slot.className = "p17-hover-hints-slot";
+      slot.innerHTML = "<button type='button' id='p17-hover-hints-toggle' data-hover-hints-toggle aria-pressed='true'>Hover Hints: On</button>";
+      tabs.appendChild(slot);
+      slot.querySelector("button").addEventListener("click", function () { setHover(!hoverOn()); });
+      var jump = document.createElement("span"); jump.className = "p17-jump-links";
+      jump.innerHTML = "<button type='button' data-p17-jump='rung4'>Rung 4</button> <button type='button' data-p17-jump='sandbox'>Sandbox</button>";
+      tabs.appendChild(jump);
+      jump.querySelectorAll("[data-p17-jump]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var kind = b.getAttribute("data-p17-jump");
+          if (kind === "sandbox") { if (window.ProgressiveUI && window.ProgressiveUI.enterSandbox) window.ProgressiveUI.enterSandbox(); else location.href = "?mode=sandbox#simulator"; }
+          else { if (window.ProgressiveUI && window.ProgressiveUI.enterRung) window.ProgressiveUI.enterRung(4); else location.href = "?rung=4#simulator"; }
+          location.hash = "simulator";
+        });
+      });
+      setHover(hoverOn());
+    }
+  }
+  function trimOverview() {
+    var panel = document.getElementById("panel-overview");
+    if (!panel || panel.getAttribute("data-p17-trimmed") === "1") return;
+    panel.setAttribute("data-p17-trimmed", "1");
+    var prog = document.getElementById("progressive-overview");
+    var lead = document.createElement("p");
+    lead.id = "p17-curiosity-lead"; lead.className = "p17-curiosity-lead";
+    lead.textContent = "Can a hotter reactor make more methanol, or less? Start with Rung 1, move one slider, and watch the story numbers answer.";
+    var h1 = panel.querySelector("h1");
+    if (h1 && h1.parentNode) h1.parentNode.insertBefore(lead, h1.nextSibling);
+    if (prog && lead.parentNode) lead.parentNode.insertBefore(prog, lead.nextSibling);
+    var counter = document.getElementById("progressive-counter");
+    if (counter) { counter.hidden = true; counter.setAttribute("data-p17-stripped", "1"); }
+    if (prog && !document.getElementById("p17-story-teaser")) {
+      var teaser = document.createElement("p"); teaser.id = "p17-story-teaser"; teaser.className = "p17-story-teaser";
+      teaser.textContent = "Rung 1 story numbers: Reactor Temperature, Methanol Made, Unreacted Gas Left Over.";
+      prog.insertBefore(teaser, prog.firstChild);
+    }
+  }
   function apply() {
     var route = (location.hash || "#simulator").slice(1);
     if (ROUTES.indexOf(route) < 0) route = "simulator";
@@ -63,6 +111,7 @@
       if (route === "simulator") n.removeAttribute("data-p17-hidden");
       else n.setAttribute("data-p17-hidden", "1");
     });
+    ensureShellSlots(); if (route === "overview") trimOverview();
     if (route === "how-eo-works") mountExplainer();
     if (route === "theory") buildTheory();
     if (route !== "simulator") window.scrollTo(0, 0);

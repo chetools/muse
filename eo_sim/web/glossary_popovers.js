@@ -494,9 +494,16 @@
   }
 
   // ---------- portal ----------
-  var GRACE_MS = 350;
+  var GRACE_MS = 225;
+  var OPEN_MS = 400;
+  var WARM_MS = 120;
+  var WARM_WINDOW_MS = 300;
   var portal = null, anchor = null, pinnedOpen = false;
   var closeTimer = null, pointerInPortal = false;
+  var openTimer = null, pendingEl = null, stage = 0;
+  var currentEntry = null, lastPeekAt = 0, lastHideAt = 0;
+  var hintsEnabled = true, dragSuppress = false;
+  var downPos = null, lastPointerType = "mouse";
   // Anchor of the last explicit dismissal (close button, Escape,
   // outside click, tab/rung switch). Hover and focusin must not
   // re-show that same anchor until the pointer leaves it or a
@@ -521,8 +528,22 @@
     });
   };
   var CSS = [
-    ".gp-portal{position:fixed;z-index:360;width:min(430px,calc(100vw - 24px));",
+    ".gp-portal{position:fixed;z-index:360;width:min(420px,calc(100vw - 24px));",
     "max-height:min(74dvh,660px);overflow:auto;overscroll-behavior:contain;",
+    "transition:width 150ms ease-out,max-height 150ms ease-out}",
+    ".gp-portal.gp-stage1{width:min(280px,calc(100vw - 24px));",
+    "max-height:140px;overflow:hidden}",
+    ".gp-portal.gp-stage1 h3{font-size:15px}",
+    ".gp-portal.gp-stage1 .gp-peek{margin:0}",
+    ".gp-expand-bar{display:block;width:100%;margin-top:8px;padding:6px 2px 0;",
+    "border:none;border-top:1px solid var(--line,#c9d1dc);background:none;",
+    "color:var(--muted,#5b6470);font-size:12px;text-align:left;cursor:pointer}",
+    ".gp-shrink{position:absolute;top:6px;right:46px;border:none;",
+    "background:none;color:var(--muted,#5b6470);font-size:18px;",
+    "line-height:1;min-width:36px;min-height:36px;cursor:pointer}",
+    ".gp-shrink-bar{display:block;width:100%;margin-top:8px;padding:6px 2px 0;",
+    "border:none;border-top:1px solid var(--line,#c9d1dc);background:none;",
+    "color:var(--muted,#5b6470);font-size:12px;text-align:left;cursor:pointer}",
     "background:var(--panel,#fff);color:var(--ink,#23272e);",
     "border:1px solid var(--line,#c9d1dc);border-radius:12px;",
     "box-shadow:0 16px 44px rgba(20,30,50,.30);padding:14px 16px 12px;",
@@ -586,6 +607,15 @@
     portal.addEventListener("wheel", function (event) {
       event.stopPropagation();
     }, { passive: true });
+    portal.addEventListener("click", function (event) {
+      var btn = event.target && event.target.closest
+        ? event.target.closest("[data-gp-action]") : null;
+      if (!btn) return;
+      var act = btn.getAttribute("data-gp-action");
+      if (act === "expand" && anchor) show(anchor, true);
+      else if (act === "shrink" && anchor) show(anchor, false);
+      else if (act === "close") hide(true, true);
+    });
     return portal;
   }
   function cancelClose() {
@@ -615,6 +645,89 @@
     portal.style.top = top + "px";
   }
   var hoverTimer = null;
+  function peekText(entry) {
+    var first = (entry.body || "").split(/\n\n+/)[0] || "";
+    var plain = first.replace(/<[^>]+>/g, " ")
+      .replace(/&[a-z]+;/g, " ").replace(/\s+/g, " ").trim();
+    var parts = plain.match(/[^.!?]+[.!?]+/g) || [plain];
+    var out = parts.slice(0, 2).join(" ").trim();
+    if (out.length > 220) out = out.slice(0, 217).trim() + "...";
+    return out;
+  }
+  function renderPortal(el, entry, pinned) {
+    stage = pinned ? 2 : 1;
+    currentEntry = entry;
+    portal.classList.toggle("gp-stage1", !pinned);
+    portal.classList.toggle("gp-stage2", !!pinned);
+    portal.setAttribute("data-gp-stage", String(stage));
+    if (pinned) {
+      var paras = entry.body.split(/\n\n+/).map(function (t) {
+        return "<p>" + t + "</p>";
+      }).join("");
+      portal.innerHTML =
+        '<button class="gp-shrink" type="button" data-gp-action="shrink" ' +
+        'aria-label="Shrink to summary">-</button>' +
+        '<button class="gp-close" type="button" data-gp-action="close" ' +
+        'aria-label="Close definition">&times;</button>' +
+        "<h3>" + esc(entry.term) + "</h3>" +
+        (entry.where
+          ? '<p class="gp-where"><b>Where it sits.</b> ' +
+            esc(entry.where) + "</p>" : "") + paras +
+        '<button class="gp-shrink-bar" type="button" ' +
+        'data-gp-action="shrink">Shrink to summary</button>';
+    } else {
+      lastPeekAt = Date.now();
+      var label = lastPointerType === "touch"
+        ? "Tap to expand (full explanation & math)" 
+        : "Click to expand (full explanation & math)";
+      portal.innerHTML =
+        '<button class="gp-close" type="button" data-gp-action="close" ' +
+        'aria-label="Close definition">&times;</button>' +
+        "<h3>" + esc(entry.term) + "</h3>" +
+        '<p class="gp-peek">' + esc(peekText(entry)) + "</p>" +
+        '<button class="gp-expand-bar" type="button" ' +
+        'data-gp-action="expand">' + label +
+        " &middot; Esc / x</button>";
+    }
+    portal.setAttribute("aria-label", "Definition: " + entry.term);
+    portal.hidden = false;
+    portal.style.display = "";
+    portal.style.visibility = "";
+    portal.style.pointerEvents = "";
+    portal.removeAttribute("aria-hidden");
+    portal.scrollTop = 0;
+    el.setAttribute("aria-expanded", "true");
+    el.setAttribute("aria-describedby", portal.id);
+    position();
+  }
+  function cancelOpen() {
+    if (openTimer) { clearTimeout(openTimer); openTimer = null; }
+    pendingEl = null;
+  }
+  function scheduleOpen(el) {
+    if (!hintsEnabled || dragSuppress) return false;
+    if (anchor === el && isOpen()) { cancelClose(); return true; }
+    cancelOpen();
+    pendingEl = el;
+    var warm = (Date.now() - lastHideAt <= WARM_WINDOW_MS) ||
+               (lastPeekAt && Date.now() - lastPeekAt <= WARM_WINDOW_MS);
+    var delay = warm ? WARM_MS : OPEN_MS;
+    var startX = lastMoveX, startY = lastMoveY;
+    openTimer = setTimeout(function () {
+      openTimer = null;
+      // Stationary check: large pointer travel during the delay
+      // resets intent, so a fast traverse never fires a bubble.
+      if (Math.abs(lastMoveX - startX) > 24 ||
+          Math.abs(lastMoveY - startY) > 24) {
+        scheduleOpen(el);
+        return;
+      }
+      pendingEl = null;
+      show(el, false);
+    }, delay);
+    return true;
+  }
+  var lastMoveX = 0, lastMoveY = 0;
   function revalidateHover() {
     // A fast pointer traverse fires mouseover for every trigger it
     // crosses, and a re-render can replace the anchor node mid-hover;
@@ -625,7 +738,7 @@
     var el = document.querySelector(
       "[data-gloss-term]:hover, [data-glossary]:hover");
     if (el && el !== anchor && !(portal && portal.contains(el))) {
-      show(el, false);
+      scheduleOpen(el);
     }
   }
   function show(el, pinned) {
@@ -651,30 +764,10 @@
     }
     anchor = el;
     pinnedOpen = !!pinned;
-    var paras = entry.body.split(/\n\n+/).map(function (p) {
-      return "<p>" + p + "</p>";
-    }).join("");
-    portal.innerHTML =
-      '<button class="gp-close" type="button" ' +
-      'aria-label="Close definition">&times;</button>' +
-      "<h3>" + esc(entry.term) + "</h3>" +
-      (entry.where
-        ? '<p class="gp-where"><b>Where it sits.</b> ' +
-          esc(entry.where) + "</p>" : "") + paras;
-    portal.setAttribute("aria-label", "Definition: " + entry.term);
-    portal.hidden = false;
-    portal.style.display = "";
-    portal.style.visibility = "";
-    portal.style.pointerEvents = "";
-    portal.removeAttribute("aria-hidden");
-    portal.scrollTop = 0;
+    cancelOpen();
+    renderPortal(el, entry, pinned);
     if (hoverTimer) clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(revalidateHover, 500);
-    el.setAttribute("aria-expanded", "true");
-    el.setAttribute("aria-describedby", portal.id);
-    position();
-    portal.querySelector(".gp-close")
-      .addEventListener("click", function () { hide(true, true); });
+    if (!pinned) hoverTimer = setTimeout(revalidateHover, 500);
     return true;
   }
   function hide(returnFocus, explicit) {
@@ -685,6 +778,10 @@
       suppressUntil = Date.now() + 300;
     }
     cancelClose();
+    cancelOpen();
+    lastHideAt = Date.now();
+    stage = 0;
+    currentEntry = null;
     // Cancel the pending hover revalidation, otherwise it can
     // re-show the popover after an explicit close (Escape, tab
     // change, tour step) while the pointer still rests on the
@@ -889,10 +986,66 @@
       (el.classList && (el.classList.contains("gloss") ||
                         el.classList.contains("gp-trigger")));
   }
+  function setHoverHints(on) {
+    hintsEnabled = !!on;
+    if (!hintsEnabled) { cancelOpen(); if (isOpen() && !pinnedOpen) hide(false); }
+    var t = document.querySelector("[data-hover-hints-toggle]");
+    if (t) t.setAttribute("aria-pressed", hintsEnabled ? "true" : "false");
+    return hintsEnabled;
+  }
   function init() {
     ensurePortal();
     if (init.done) return portal;
     init.done = true;
+    // Hover Hints toggle: render into a shell slot when present,
+    // and honour an external toggle or event from the shell.
+    var slot = document.querySelector(
+      "[data-hover-hints-slot],#hover-hints-slot");
+    if (slot && !slot.querySelector("[data-hover-hints-toggle]")) {
+      var toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "gp-hints-toggle";
+      toggle.setAttribute("data-hover-hints-toggle", "");
+      toggle.setAttribute("aria-pressed", "true");
+      toggle.textContent = "Hover Hints: On";
+      toggle.addEventListener("click", function () {
+        setHoverHints(!hintsEnabled);
+        toggle.textContent = hintsEnabled
+          ? "Hover Hints: On" : "Hover Hints: Off";
+      });
+      slot.appendChild(toggle);
+    }
+    document.addEventListener("click", function (event) {
+      var t = event.target && event.target.closest
+        ? event.target.closest("[data-hover-hints-toggle]") : null;
+      if (t && !slot) setHoverHints(!hintsEnabled);
+    });
+    window.addEventListener("eo:hover-hints", function (event) {
+      setHoverHints(!(event.detail && event.detail.enabled === false));
+    });
+    // Drag and pan suppression for the PFD.
+    document.addEventListener("pointerdown", function (event) {
+      lastPointerType = event.pointerType || "mouse";
+      downPos = { x: event.clientX || 0, y: event.clientY || 0 };
+    }, true);
+    window.addEventListener("pointerup", function () {
+      downPos = null;
+      setTimeout(function () { dragSuppress = false; }, 150);
+    }, true);
+    window.addEventListener("pointercancel", function () {
+      downPos = null;
+      dragSuppress = false;
+    }, true);
+    ["eo:drag-start", "eo:pan-start"].forEach(function (type) {
+      window.addEventListener(type, function () {
+        dragSuppress = true;
+        cancelOpen();
+        if (isOpen() && !pinnedOpen) hide(false);
+      });
+      window.addEventListener(type.replace("start", "end"), function () {
+        dragSuppress = false;
+      });
+    });
 
     // Capture phase: claim legacy data-glossary triggers before the
     // older glossary portal (z-index 320, closes on mouseout) also
@@ -909,8 +1062,12 @@
         if (el.hasAttribute("data-glossary")) {
           event.stopPropagation();
         }
-        if (anchor !== el) show(el, pinnedOpen && anchor === el);
-        else cancelClose();
+        if (type === "focusin") {
+          if (anchor !== el) show(el, false);
+          else cancelClose();
+        } else if (anchor !== el) {
+          scheduleOpen(el);
+        } else cancelClose();
       }, true);
     });
     // Suppression ends as soon as the pointer genuinely moves over
@@ -919,6 +1076,16 @@
     // races above (focus return, hit-test mouseover for the element
     // exposed when the portal hides) happen with no pointer travel.
     document.addEventListener("mousemove", function (event) {
+      lastMoveX = event.clientX || 0;
+      lastMoveY = event.clientY || 0;
+      if (downPos) {
+        var dx = lastMoveX - downPos.x, dy = lastMoveY - downPos.y;
+        if (!dragSuppress && dx * dx + dy * dy > 36) {
+          dragSuppress = true;
+          cancelOpen();
+          if (isOpen() && !pinnedOpen) hide(false);
+        }
+      }
       // Inside the cooldown a mousemove must not reset suppression:
       // the re-show races happen with no genuine pointer travel, and
       // a stray move inside the window would reopen the popover.
@@ -934,6 +1101,7 @@
     }, true);
     document.addEventListener("mouseout", function (event) {
       var el = triggerOf(event);
+      if (el && pendingEl === el) cancelOpen();
       if (el && el === suppressedAnchor &&
           !el.contains(event.relatedTarget)) suppressedAnchor = null;
       if (!el || anchor !== el || pinnedOpen) return;
@@ -956,7 +1124,17 @@
       if (el && isLegacyGloss(el)) {
         event.preventDefault();
         event.stopPropagation();
-        if (anchor === el && pinnedOpen) hide(true, true);
+        if (lastPointerType === "touch" &&
+            !(anchor === el && isOpen())) {
+          // Single tap: Stage 1 peek first; a second tap expands.
+          suppressedAnchor = null;
+          show(el, false);
+        } else if (anchor === el && pinnedOpen) hide(true, true);
+        else if (anchor === el && isOpen() &&
+                 lastPointerType === "touch") {
+          suppressedAnchor = null;
+          show(el, true);
+        }
         else { suppressedAnchor = null; show(el, true); }
         return;
       }
@@ -1049,7 +1227,13 @@
     hide: hide,
     isOpen: isOpen,
     init: init,
-    graceMs: GRACE_MS
+    graceMs: GRACE_MS,
+    openMs: OPEN_MS,
+    warmMs: WARM_MS,
+    closeMs: GRACE_MS,
+    stage: function () { return stage; },
+    setHoverHints: setHoverHints,
+    hoverHints: function () { return hintsEnabled; }
   };
   global.GlossaryPopovers = api;
   global.EOGlossaryPopovers = api;

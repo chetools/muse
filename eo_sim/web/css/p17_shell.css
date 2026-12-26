@@ -50,3 +50,16 @@ header.topbar{box-sizing:border-box;max-width:100vw}
   padding:6px 12px;text-decoration:none;color:inherit;font-weight:600}
 .progressive-rung-link:hover{border-color:#E00122;color:#E00122}
 .progressive-exit{background:#E00122;color:#fff !important;border-color:#E00122}
+
+/* P24.3: Rung 1 strip, trimmed Overview, 1-click jumps, Hover Hints slot. */
+body[data-rung="1"] #dof-pill,body[data-rung="1"] #vitals-pill,body[data-rung="1"] #calibration-toggle,body[data-rung="1"] .p17-tabs [data-p17-tab="how-eo-works"],body[data-rung="1"] .p17-tabs [data-p17-tab="theory"]{display:none !important}
+.p17-curiosity-lead{font-size:19px;font-weight:600;margin:10px 0}
+.p17-story-teaser{font-weight:600;margin:0 0 6px}
+.p17-hover-hints-slot{margin-left:auto}
+.p17-hover-hints-slot button,.p17-jump-links button{border:1px solid var(--line,#c9d1dc);background:transparent;color:inherit;padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit}
+.p17-jump-links button{font-weight:600}
+@keyframes p17-prog-pulse{0%,100%{box-shadow:0 0 0 0 rgba(29,78,216,.45)}50%{box-shadow:0 0 0 8px rgba(29,78,216,0)}}
+.prog-pulse{animation:p17-prog-pulse 1.6s ease-in-out 3}
+#prog-story-numbers{font-weight:600}
+#prog-reset{background:#1d4ed8;color:#fff;border:1px solid #1d4ed8;border-radius:6px;padding:6px 14px;font-weight:600;cursor:pointer}
+.prog-full-plant-quiet{background:none !important;border:none !important;color:#475569 !important;text-decoration:underline;font-weight:400;cursor:pointer}

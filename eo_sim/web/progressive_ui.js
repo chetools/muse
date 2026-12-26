@@ -107,12 +107,25 @@
   function updateCounter() {
     var el = document.getElementById("prog-counter"); if (!el) return;
     var stage = state.stage;
+    if (state.rung === 1) { var cp = STAGE_PINS[stage] || 114; el.setAttribute("data-pins", String(cp)); el.setAttribute("data-equations", "662"); el.hidden = true; el.style.display = "none"; return; }
+    el.hidden = false; el.style.display = "";
     if (stage >= 1 && stage <= 3) { var p = STAGE_PINS[stage]; el.textContent = p + (p === 1 ? " pin" : " pins") + " / 662 equations"; el.setAttribute("data-pins", String(p)); el.setAttribute("data-equations", "662"); return; }
     var c = liveCounts(); el.textContent = c.pins + " pins / " + c.equations + " equations"; el.setAttribute("data-pins", String(c.pins)); el.setAttribute("data-equations", String(c.equations));
   }
   function streamById(st, id) { if (!st || !st.streams) return null; for (var i = 0; i < st.streams.length; i++) if (st.streams[i].id === id) return st.streams[i]; return null; }
   function fmt(n, d) { return (typeof n === "number" && isFinite(n)) ? n.toFixed(d) : "n/a"; }
+  function storyNumbersText() {
+    var temp = "n/a", made = "n/a", left = "n/a";
+    try { var st = window.__eo && window.__eo.getState && window.__eo.getState();
+      var s20 = streamById(st, "s20"), s43 = streamById(st, "s43"), s27 = streamById(st, "s27");
+      if (s20 && typeof s20.T === "number") temp = String(Math.round(s20.T - 273.15)) + " degC";
+      if (s43 && typeof s43.F === "number") made = fmt(s43.F, 1) + " kmol/h";
+      if (s27 && typeof s27.F === "number") left = fmt(s27.F, 1) + " kmol/h";
+    } catch (e) {}
+    return "Reactor Temperature: " + temp + " | Methanol Made: " + made + " | Unreacted Gas Left Over: " + left;
+  }
   function stageReadoutText() {
+    if (state.rung === 1) return storyNumbersText();
     var txt = "Stage " + (state.stage || 1) + " readout: ";
     try { var st = window.__eo && window.__eo.getState && window.__eo.getState(); var s20 = streamById(st, "s20"), s43 = streamById(st, "s43");
       if (s20) txt += "s20 flow F = " + fmt(s20.F, 1) + " kmol/h, methanol mole fraction = " + fmt(s20.z && s20.z[7], 4) + ". ";
@@ -121,7 +134,7 @@
     } catch (e) { txt += "solved values appear here after the first solve."; }
     return txt;
   }
-  function updateReadout() { var ro = document.getElementById("prog-stage-readout"); if (ro) ro.textContent = stageReadoutText(); var compact = document.getElementById("prog-compact-readout"); if (compact && !compact.hidden) compact.textContent = stageReadoutText(); }
+  function updateReadout() { var ro = document.getElementById("prog-stage-readout"); if (ro) ro.textContent = stageReadoutText(); var compact = document.getElementById("prog-compact-readout"); if (compact && !compact.hidden) compact.textContent = stageReadoutText(); var story = document.getElementById("prog-story-numbers"); if (story) { story.hidden = state.rung !== 1; if (state.rung === 1) story.textContent = storyNumbersText(); } }
   function showSolveMsg(text) { var m = document.getElementById("prog-solve-msg"); if (m) { m.textContent = text || ""; m.hidden = !text; } }
   function applyInspectorMode() {
     var insp = document.getElementById("inspector"); var compact = document.getElementById("prog-compact-readout");
@@ -144,7 +157,7 @@
       $all("#pfd g.stream").forEach(function (g) { var on = !streams || streams.indexOf(g.getAttribute("data-stream-id")) >= 0; g.classList.toggle("prog-hidden", !on); g.style.opacity = on ? "" : "0.07"; g.style.pointerEvents = on ? "" : "none"; });
     }
     var col = document.getElementById("column-card"); if (col) col.style.display = (state.rung === 1 || state.rung === 2) ? "none" : "";
-    renderDrawer(stage, opts); updateCounter(); applyInspectorMode();
+    renderDrawer(stage, opts); updateCounter(); applyInspectorMode(); var rst = document.getElementById("prog-reset"); if (rst) rst.hidden = state.rung !== 1; updateReadout();
     if (opts.zoom !== false) animateZoom(ZOOMS[stage] || FULL);
     $all("[data-prog-stage-btn]").forEach(function (b) { var on = Number(b.getAttribute("data-prog-stage-btn")) === stage; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
   }
@@ -169,13 +182,26 @@
     try { var url = new URL(location.href); url.searchParams.set("rung", String(rung)); url.searchParams.delete("mode"); history.replaceState(null, "", url.toString()); } catch (e) {}
     applyStage(stage);
   }
+  function setHoverHints(on) {
+    document.body.setAttribute("data-hover-hints", on ? "on" : "off");
+    try { localStorage.setItem("eo-hover-hints", on ? "on" : "off"); } catch (e) {}
+    $all("[data-hover-hints-toggle]").forEach(function (b) { b.textContent = "Hover Hints: " + (on ? "On" : "Off"); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+    try { document.dispatchEvent(new CustomEvent("eo:hover-hints", { detail: { enabled: on } })); } catch (e) {}
+  }
+  function hoverHintsOn() { try { return localStorage.getItem("eo-hover-hints") !== "off"; } catch (e) { return true; } }
+  function resetProgressive() {
+    var drawer = document.getElementById("progressive-pin-drawer"); if (!drawer) return;
+    var sliders = STAGE_SLIDERS[state.stage] || STAGE_SLIDERS[1]; var delay = 0;
+    sliders.forEach(function (def) { state.pinned[def.key] = true; var input = drawer.querySelector("[data-prog-pin='" + def.key + "']"); var out = drawer.querySelector("[data-prog-pin-out='" + def.key + "']"); if (input) { input.disabled = false; input.value = def.value; } if (out) out.textContent = String(def.value); setTimeout(function () { solveSlider(def, def.value); }, delay); delay += 180; });
+    showSolveMsg("Reset to starting values.");
+  }
   function ensureChrome() {
     if (document.getElementById("progressive-ui")) return;
     var style = document.createElement("style"); style.id = "progressive-ui-style";
-    style.textContent = "#progressive-ui{margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}#progressive-ui button{cursor:pointer}#progressive-ui button.active{background:#1d4ed8;color:#fff}#progressive-pin-drawer{margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:10px}#progressive-pin-drawer label{display:block;margin:6px 0}#progressive-pin-drawer input[type=range]{width:min(420px,90vw)}#prog-gate{margin:8px 0;padding:10px;border:1px solid #94a3b8;border-radius:10px}#prog-solve-msg{margin:6px 0;padding:8px;border:1px solid #f59e0b;border-radius:8px}#prog-compact-readout{margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:10px}.prog-hidden{transition:opacity .45s ease}";
+    style.textContent = "#progressive-ui{margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}#progressive-ui button{cursor:pointer}#progressive-ui button.active{background:#1d4ed8;color:#fff}#progressive-pin-drawer{margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:10px}#progressive-pin-drawer label{display:block;margin:6px 0}#progressive-pin-drawer input[type=range]{width:min(420px,90vw)}#prog-gate{margin:8px 0;padding:10px;border:1px solid #94a3b8;border-radius:10px}#prog-solve-msg{margin:6px 0;padding:8px;border:1px solid #f59e0b;border-radius:8px}#prog-compact-readout{margin:8px 0;padding:10px;border:1px solid #cbd5e1;border-radius:10px}.prog-hidden{transition:opacity .45s ease}@keyframes prog-pulse{0%,100%{box-shadow:0 0 0 0 rgba(29,78,216,.45)}50%{box-shadow:0 0 0 8px rgba(29,78,216,0)}}.prog-pulse{animation:prog-pulse 1.6s ease-in-out 3}#prog-story-numbers{font-weight:600}#prog-reset{background:#1d4ed8;color:#fff;border:1px solid #1d4ed8;border-radius:6px;padding:6px 14px;font-weight:600}.prog-full-plant-quiet{background:none!important;border:none!important;color:#475569!important;text-decoration:underline;font-weight:400}body[data-rung='1'] #dof-pill,body[data-rung='1'] #vitals-pill,body[data-rung='1'] #calibration-toggle,body[data-rung='1'] .p17-tabs [data-p17-tab='how-eo-works'],body[data-rung='1'] .p17-tabs [data-p17-tab='theory']{display:none!important}";
     document.head.appendChild(style);
     var bar = document.createElement("div"); bar.id = "progressive-ui"; bar.setAttribute("aria-label", "Progressive stages");
-    bar.innerHTML = "<strong>Progressive view</strong>" + [1, 2, 3, 4].map(function (n) { return "<button type='button' data-prog-stage-btn='" + n + "' aria-pressed='false'>Step " + n + "</button>"; }).join("") + "<span id='prog-counter' role='status'>114 pins / 662 equations</span>" + "<button type='button' id='prog-exit-full'>Exit to Full Plant</button>";
+    bar.innerHTML = "<strong>Progressive view</strong>" + [1, 2, 3, 4].map(function (n) { return "<button type='button' data-prog-stage-btn='" + n + "' aria-pressed='false'>Step " + n + "</button>"; }).join("") + "<span id='prog-story-numbers' role='status' hidden></span>" + "<span id='prog-counter' role='status'>114 pins / 662 equations</span>" + "<button type='button' id='prog-reset' hidden>Reset</button>" + "<span id='prog-hover-hints-slot' class='hover-hints-slot'><button type='button' id='prog-hover-hints-toggle' data-hover-hints-toggle aria-pressed='true'>Hover Hints: On</button></span>" + "<button type='button' data-prog-jump='rung4'>Rung 4</button>" + "<button type='button' data-prog-jump='sandbox'>Sandbox</button>" + "<button type='button' id='prog-exit-full' class='prog-full-plant-quiet' title='Exit to Full Plant'>Full Plant</button>";
     var host = document.getElementById("pfd"); if (host && host.parentNode) host.parentNode.insertBefore(bar, host); else document.body.appendChild(bar);
     var drawer = document.createElement("section"); drawer.id = "progressive-pin-drawer"; drawer.setAttribute("aria-label", "Pin drawer"); bar.parentNode.insertBefore(drawer, bar.nextSibling);
     var gate = document.createElement("div"); gate.id = "prog-gate"; gate.hidden = true;
@@ -183,7 +209,9 @@
     drawer.parentNode.insertBefore(gate, drawer.nextSibling);
     gate.querySelector("#prog-gate-yes").addEventListener("click", function () { gate.hidden = true; if (state.pendingStage) applyStage(state.pendingStage); });
     gate.querySelector("#prog-gate-stay").addEventListener("click", function () { gate.hidden = true; state.pendingStage = 0; });
-    bar.addEventListener("click", function (ev) { var b = ev.target.closest("[data-prog-stage-btn]"); if (b) { requestStage(Number(b.getAttribute("data-prog-stage-btn"))); return; } if (ev.target.id === "prog-exit-full") exitToFullPlant(); });
+    bar.addEventListener("click", function (ev) { var j = ev.target.closest("[data-prog-jump]"); if (j) { if (j.getAttribute("data-prog-jump") === "sandbox") enterSandbox(); else enterRung(4); return; } if (ev.target.id === "prog-reset") { resetProgressive(); return; } if (ev.target.id === "prog-hover-hints-toggle") { setHoverHints(!hoverHintsOn()); return; } var b = ev.target.closest("[data-prog-stage-btn]"); if (b) { requestStage(Number(b.getAttribute("data-prog-stage-btn"))); return; } if (ev.target.id === "prog-exit-full") exitToFullPlant(); });
+    setHoverHints(hoverHintsOn());
+    document.addEventListener("eo:solved", function () { updateReadout(); });
     var compact = document.createElement("div"); compact.id = "prog-compact-readout"; compact.hidden = true; compact.setAttribute("aria-label", "Compact stage readout");
     var insp = document.getElementById("inspector"); var inspSection = insp && insp.parentNode;
     // The compact readout replaces the inspector content in Rung 1, so it
@@ -211,7 +239,7 @@
       if (!ok || (st && st.converged === false)) { showSolveMsg("That value could not be solved from here. The plant kept its last good values. Try a smaller move."); return; }
       showSolveMsg(""); updateCounter(); updateReadout();
       if (state.stage === 1 && def.key === "converter-t" && value >= def.max) { var s20 = streamById(st, "s20"); var y = s20 && s20.z ? s20.z[7] : null;
-        showSolveMsg("You are at the top of this step. A hotter converter runs faster, but equilibrium caps the methanol yield: stream 20 now carries a methanol mole fraction of " + fmt(y, 4) + ". A higher once-through yield is out of reach on this step; the recycle in Step 2 is what lifts the overall yield."); }
+        showSolveMsg(state.rung === 1 ? "Top of this step reached. A hotter reactor runs faster, but equilibrium caps methanol yield. The recycle in Step 2 lifts overall yield." : "You are at the top of this step. A hotter converter runs faster, but equilibrium caps the methanol yield: stream 20 now carries a methanol mole fraction of " + fmt(y, 4) + ". A higher once-through yield is out of reach on this step; the recycle in Step 2 is what lifts the overall yield."); }
     }).catch(function () { state.solving = false; showSolveMsg("That value could not be solved from here. The plant kept its last good values. Try a smaller move."); });
   }
   function renderDrawer(stage, opts) {
@@ -219,12 +247,14 @@
     var sliders = STAGE_SLIDERS[stage] || STAGE_SLIDERS[1];
     if (opts.keepDrawer && drawer.getAttribute("data-stage") === String(stage) && drawer.querySelector("[data-prog-pin]")) { updateReadout(); return; }
     drawer.setAttribute("data-stage", String(stage)); drawer.setAttribute("data-slider-count", String(sliders.length));
-    drawer.innerHTML = "<strong>Pin drawer: " + sliders.length + (sliders.length === 1 ? " slider" : " sliders") + "</strong>" + sliders.map(function (s) {
+    drawer.innerHTML = (state.rung === 1 ? "<strong>Try a change</strong>" : "<strong>Pin drawer: " + sliders.length + (sliders.length === 1 ? " slider" : " sliders") + "</strong>") + sliders.map(function (s) {
       if (state.pinned[s.key] === undefined) state.pinned[s.key] = true; var val = currentSolverValue(s);
       return "<div class='prog-pin-row' data-prog-pin-row='" + s.key + "'><label>" + s.label + " <input type='range' data-prog-pin='" + s.key + "' min='" + s.min + "' max='" + s.max + "' step='" + s.step + "' value='" + val + "'> <output data-prog-pin-out='" + s.key + "'>" + val + "</output></label> <button type='button' data-prog-pin-toggle='" + s.key + "' aria-pressed='" + (state.pinned[s.key] ? "true" : "false") + "'>" + (state.pinned[s.key] ? "Pinned" : "Unpinned") + "</button></div>";
     }).join("") + "<p id='prog-stage-readout' role='status'></p><p id='prog-solve-msg' role='status' hidden></p>";
     updateReadout();
-    $all("[data-prog-pin]", drawer).forEach(function (input) {
+    $all("[data-prog-pin]", drawer).forEach(function (input, idx) {
+      if (state.rung === 1 && idx === 0) input.classList.add("prog-pulse");
+      input.addEventListener("input", function () { input.classList.remove("prog-pulse"); }, { once: true });
       input.disabled = state.pinned[input.getAttribute("data-prog-pin")] === false;
       input.addEventListener("input", function () { var key = input.getAttribute("data-prog-pin"); var out = drawer.querySelector("[data-prog-pin-out='" + key + "']"); if (out) out.textContent = input.value; var def = sliderDef(key); if (!def) return; if (state.solveTimer) clearTimeout(state.solveTimer); var v = Number(input.value); state.solveTimer = setTimeout(function () { solveSlider(def, v); }, 120); });
     });

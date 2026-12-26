@@ -1,0 +1,20 @@
+/* P23: Live ISO 10628-2 PFD data-overlay toggles. Flat tints only. */
+.pfd-overlays-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font-size:13px;color:#111}
+.pfd-overlays-label{font-weight:650;color:#3a424e}
+.pfd-overlay-toggle{background:#f4f6f9;border:1px solid #c9d1dc;border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer;color:#111}
+.pfd-overlay-toggle:hover{border-color:#1456c8;color:#1456c8}
+.pfd-overlay-toggle.is-on,.pfd-overlay-toggle[aria-pressed="true"]{background:#1456c8;border-color:#1456c8;color:#fff;font-weight:650}
+.pfd-overlay-toggle:focus-visible{outline:3px solid #1456c8;outline-offset:2px}
+.pfd-overlays-legend{flex-basis:100%;font-size:12.5px;color:#5b6470;line-height:1.4}
+.pfd-overlays-legend[hidden]{display:none}
+svg.pfd .pfd-cv-overlay{pointer-events:none;fill:none;stroke:none}
+svg.pfd .pfd-overlay-layer{pointer-events:none}
+svg.pfd .pfd-flow-badge-text{font-size:13px;font-weight:650;fill:#1456c8;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;pointer-events:none;font-variant-numeric:tabular-nums}
+svg.pfd g.stream.pfd-flow-on .badge-box{stroke:#1456c8}
+svg.pfd g.unit.pfd-thermal-on .glyph-outline{transition:stroke 120ms ease,fill 120ms ease}
+svg.pfd g.unit.pfd-thermal-1 .glyph-outline{stroke:#8a6d00;fill:rgba(255,214,64,.10)}
+svg.pfd g.unit.pfd-thermal-2 .glyph-outline{stroke:#b7791f;fill:rgba(255,179,0,.14)}
+svg.pfd g.unit.pfd-thermal-3 .glyph-outline{stroke:#c75b00;fill:rgba(255,138,0,.16)}
+svg.pfd g.unit.pfd-thermal-4 .glyph-outline{stroke:#b33a00;fill:rgba(230,81,0,.18)}
+svg.pfd g.unit.pfd-thermal-5 .glyph-outline{stroke:#8e0000;fill:rgba(198,40,40,.20)}
+@media (prefers-reduced-motion:reduce){svg.pfd g.unit.pfd-thermal-on .glyph-outline{transition:none}}
