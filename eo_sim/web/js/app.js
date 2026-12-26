@@ -2405,7 +2405,11 @@ var P27_SIM_CONTROLS = [".mode-switch", "#tutorial-launcher-top", "#vitals-pill"
 function applyTabScoping() {
   var route = p27Route();
   var isSim = route === "simulator";
-  if (route === "overview") p27StripSandbox();
+  if (route === "overview") {
+    p27StripSandbox();
+    setTimeout(function () { if (p27Route() === "overview") p27StripSandbox(); }, 60);
+    setTimeout(function () { if (p27Route() === "overview") p27StripSandbox(); }, 300);
+  }
   if (!isSim) {
     if (swapMode) { swapMode = null; try { renderAll(); } catch (e) {} }
     if (window.__EO_TOUR__ && window.__EO_TOUR__.closeTour) {
