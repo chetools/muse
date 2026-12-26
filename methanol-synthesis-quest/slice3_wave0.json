@@ -1,0 +1,33 @@
+{
+ "base_sha": "5a52faafda07dca1e5379da74e2f37ad5cf1b312",
+ "slice2_base_sha": "f2ce58619f39d5b238ecb91919e948eb7169d314",
+ "s2_polish_sha": "91a8f4cdc6fb738a0d73232b75645d7d1f1c0d6c",
+ "wasm_hash": "ff93073a",
+ "spec_path": "methanol-synthesis-quest/contracts/ACTIVE_CONTRACT.yaml slice_3 + PLOT_AND_EO_PARITY_CONTRACT.md v1.2.0 contract 8356bea48a9bbb38866bca75d7da007d90bf4c2fd0f23a526a9283bb9817b9ac",
+ "worktrees": {
+  "slice2_merge": "~/workspace/wt-msq-s3base",
+  "slice3": "~/workspace/wt-msq-slice3"
+ },
+ "ownership_map": {
+  "track_a_plots_t5_t6": "scripts/build_shell_harness.py renderPlotTiers/contourSVG/setPlotTier + src/workbench/Slice2Plots.tsx (renamed slice3 constants) + CSS .slice3-* in harness",
+  "track_b_catalog_nav": "scripts/build_shell_harness.py buildCatalog/renderBottomBar + HTML_TEMPLATE bottom-bar/catalog host + src/data/index.ts (no data edits)",
+  "track_c_phd_eo_parity": "scripts/build_shell_harness.py renderEOWorkbench + src/workbench/RealEoPanel.tsx mirror constants"
+ },
+ "shared_contract": {
+  "tier_buttons": "plot-tier-1..6",
+  "transition_ms": 760,
+  "global_scale_text": "Global scale: all 9 cases",
+  "var3_testid": "var3-slider",
+  "eo_zone": "eo-native-workbench",
+  "bottom_bar_format": "#mode/chapter/path"
+ },
+ "baseline_findings": {
+  "gate": "check_locks PASS, check_copy PASS, check_pfd PASS at merged 5a52faa",
+  "node_check": "PASS base parity diff 4.900027050780409e-10",
+  "scope_c_viewbox_src": "pfdLayout.ts scope_c_synthesis_purification {x:540,y:445,w:1900,h:1100} verified post-merge",
+  "plot_overlay": "src/workbench/PlotContourOverlay.tsx (AG S2-POLISH) present; harness Tab2 plot-contour-overlay present above the fold",
+  "catalog_data": "copy.locked.json paths_by_tier = 31 paths (G12-01..05, Y2-01..08, Y4-01..10, PHD-01..08); scenarios S1-01..S5-04 = 20 in copy.locked/Agent1",
+  "eo_state": "get_state: 46 streams, n_vars/n_eqs/pins from wasm, blt_blocks for DM, variables include model_parameter pins (t402 Murphree)"
+ },
+ "ownership_collisions": "All three tracks touch build_shell_harness.py but in disjoint functions; implemented as sequential per-track commits on feat/msq-slice3 to avoid merge conflicts in the single-file harness."
+}

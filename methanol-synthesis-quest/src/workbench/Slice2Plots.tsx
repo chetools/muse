@@ -14,3 +14,12 @@ export const PLOT_TIERS = [1, 2, 3, 4] as const;
 export function slice2TierLabel(tier: number): string {
   return tier === 2 ? "Tier 2 (2-Var Hero)" : tier === 3 ? "Tier 3 (2-Var Array)" : tier === 4 ? "Tier 4 (3-Var Dynamic)" : "Tier 1 (1-Var)";
 }
+
+// Slice 3 (Track A): Tier 5 strategic strip (1x3 x 2x2) and Tier 6
+// boardroom/PhD matrix (3x3 x 2x2) share ONE locked global color scale.
+export const SLICE3_PLOT_TIERS = [1, 2, 3, 4, 5, 6] as const;
+export const TIER6_GLOBAL_SCALE_TEXT = "Global scale: all 9 cases" as const;
+export const GLOBAL_COLOR_RANGE = { min: 220, max: 310 } as const;
+export function slice3TierLabel(tier: number): string {
+  return tier === 5 ? "Tier 5 (4-Var Strategic Strip)" : tier === 6 ? "Tier 6 (5-Var Boardroom / PhD Matrix)" : slice2TierLabel(tier);
+}

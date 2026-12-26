@@ -68,6 +68,10 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8p
 .msq-tier-bar button{padding:4px 10px;border:1px solid #d1d5db;border-radius:6px;background:#fff;cursor:pointer}
 .msq-tier-bar button[aria-selected="true"]{background:#1d4ed8;color:#fff}
 .slice2-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.slice3-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.slice3-matrix{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.slice3-cell{border:1px solid #e5e7eb;border-radius:4px;padding:4px;min-width:0}
+.slice3-cell h4{margin:2px 0 4px;font-size:12px}
 .slice2-panel{border:1px solid #e5e7eb;border-radius:4px;padding:4px}
 .slice2-panel h4{margin:2px 0 4px;font-size:12px}
 .slice2-anim{transition:opacity 760ms ease,transform 760ms ease}
@@ -359,7 +363,7 @@ function renderPlotTiers() {
   if (!wrap) { wrap = document.createElement("div"); wrap.setAttribute("data-testid", "slice2-plots"); panel.appendChild(wrap); }
   wrap.setAttribute("data-plot-tier", String(S.plotTier)); wrap.setAttribute("data-transition-ms", "760");
   let h = '<div class="msq-tier-bar" data-testid="plot-tier-bar" role="group">'
-    + [1, 2, 3, 4].map((n) => '<button type="button" data-testid="plot-tier-' + n + '" aria-selected="' + (S.plotTier === n) + '">Tier ' + n + '</button>').join("")
+    + [1, 2, 3, 4, 5, 6].map((n) => '<button type="button" data-testid="plot-tier-' + n + '" aria-selected="' + (S.plotTier === n) + '">Tier ' + n + '</button>').join("")
     + '<span>Grid: <span data-testid="grid-stage" data-grid-points="' + Math.pow(Number(S.gridStage.split("x")[0]), 2) + '">' + S.gridStage + '</span></span>'
     + '<span data-testid="plot-margin-badge">$' + Math.round(calc(S.tDrum).margin) + '/hr</span></div>';
   if (S.plotTier === 2) {
@@ -372,6 +376,24 @@ function renderPlotTiers() {
   } else if (S.plotTier === 4) {
     h += '<section data-testid="tier4-dynamic"><h3>Tier 4 (3-Var Dynamic)</h3><div class="slice2-grid">'
       + PLOT_OUTPUTS.map((o, i) => '<div class="slice2-panel" data-testid="tier4-panel-' + i + '" data-color-locked="true" data-color-min="220" data-color-max="310"><h4>' + o + '</h4>' + contourSVG("tier4-p" + i, i) + '</div>').join("") + '</div>'
+      + '<label style="display:flex;gap:10px;align-items:center">Variable 3 Contour Shifter <input type="range" min="0" max="1" step="0.05" value="' + S.var3 + '" data-testid="var3-slider"> <output data-testid="var3-value">' + S.var3 + '</output></label></section>';
+  } else if (S.plotTier === 5) {
+    const cells5 = ["Low", "Mid", "High"];
+    h += '<section data-testid="tier5-strategic" data-global-scale="true"><h3>Tier 5 (4-Var Strategic Strip)</h3>'
+      + '<p><span data-testid="tier5-global-scale" data-color-min="220" data-color-max="310">Global scale: shared (locked)</span></p>'
+      + '<div class="slice3-strip">'
+      + cells5.map((lab, ci) => '<div class="slice3-cell" data-testid="tier5-cell-' + ci + '" data-outer-value="' + lab + '"><h4>' + lab + '</h4><div class="slice2-grid">'
+        + PLOT_OUTPUTS.map((o, i) => '<div class="slice2-panel" data-testid="tier5-cell-' + ci + '-panel-' + i + '" data-color-locked="true" data-color-min="220" data-color-max="310"><h4>' + o + '</h4>' + contourSVG("tier5-c" + ci + "p" + i, i) + '</div>').join("") + '</div></div>').join("")
+      + '</div>'
+      + '<label style="display:flex;gap:10px;align-items:center">Variable 3 Contour Shifter <input type="range" min="0" max="1" step="0.05" value="' + S.var3 + '" data-testid="var3-slider"> <output data-testid="var3-value">' + S.var3 + '</output></label></section>';
+  } else if (S.plotTier === 6) {
+    const lv = ["Low", "Mid", "High"];
+    h += '<section data-testid="tier6-matrix" data-global-scale="true" data-local-scale="forbidden"><h3>Tier 6 (5-Var Boardroom / PhD Matrix)</h3>'
+      + '<p><span data-testid="tier6-global-scale" data-color-min="220" data-color-max="310">Global scale: all 9 cases</span></p>'
+      + '<div class="slice3-matrix">'
+      + lv.map((rl, r) => lv.map((cl, c) => '<div class="slice3-cell" data-testid="tier6-cell-' + r + '-' + c + '" data-outer-row="' + rl + '" data-outer-col="' + cl + '"><h4>' + rl + ' / ' + cl + '</h4><div class="slice2-grid">'
+        + PLOT_OUTPUTS.map((o, i) => '<div class="slice2-panel" data-testid="tier6-cell-' + r + '-' + c + '-panel-' + i + '" data-color-locked="true" data-color-min="220" data-color-max="310"><h4>' + o + '</h4>' + contourSVG("tier6-r" + r + "c" + c + "p" + i, i) + '</div>').join("") + '</div></div>').join("")).join("")
+      + '</div>'
       + '<label style="display:flex;gap:10px;align-items:center">Variable 3 Contour Shifter <input type="range" min="0" max="1" step="0.05" value="' + S.var3 + '" data-testid="var3-slider"> <output data-testid="var3-value">' + S.var3 + '</output></label></section>';
   } else {
     h += '<p data-testid="tier1-note">Tier 1 (1-Var): 1D Sensitivity Curve above. Unfold to Tier 2, 3 or 4 for contour maps.</p>';
