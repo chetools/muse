@@ -186,7 +186,12 @@
     bar.addEventListener("click", function (ev) { var b = ev.target.closest("[data-prog-stage-btn]"); if (b) { requestStage(Number(b.getAttribute("data-prog-stage-btn"))); return; } if (ev.target.id === "prog-exit-full") exitToFullPlant(); });
     var compact = document.createElement("div"); compact.id = "prog-compact-readout"; compact.hidden = true; compact.setAttribute("aria-label", "Compact stage readout");
     var insp = document.getElementById("inspector"); var inspSection = insp && insp.parentNode;
-    if (inspSection && inspSection.parentNode) inspSection.parentNode.insertBefore(compact, inspSection.nextSibling); else document.body.appendChild(compact);
+    // The compact readout replaces the inspector content in Rung 1, so it
+    // must live inside section.inspector. Inserting it as a sibling after
+    // that section makes it a third flex item of <main>: at 1280px wide it
+    // took ~910px, squeezed .pfd-panel (flex:7 1 0) to 22px wide, and the
+    // panel's stacked children pushed #pfd to y=1459px (above-fold 0.000).
+    if (inspSection) inspSection.appendChild(compact); else document.body.appendChild(compact);
   }
   function requestStage(next) {
     if (state.stage && next === state.stage + 1 && next <= 4 && state.rung === 1) { state.pendingStage = next; var gate = document.getElementById("prog-gate"); if (gate) { gate.hidden = false; gate.scrollIntoView({ block: "nearest" }); } return; }
