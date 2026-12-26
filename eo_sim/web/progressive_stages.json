@@ -7,7 +7,9 @@
     "overview": "#overview",
     "rung_query": "?rung=1..4",
     "sandbox_query": "?mode=sandbox",
-    "sandbox_route": "#simulator"
+    "sandbox_route": "#simulator",
+    "rung_route": "#simulator",
+    "sandbox_effect": "dismisses the progressive bar and pin drawer and clears rung state"
   },
   "counter": {
     "pins": 114,
@@ -19,7 +21,8 @@
   },
   "exit_to_full_plant": {
     "label": "Exit to Full Plant",
-    "route": "#simulator"
+    "route": "#simulator",
+    "effect": "dismisses the progressive bar and pin drawer and clears rung state"
   },
   "rungs": [
     {
@@ -37,10 +40,21 @@
         {"id": "r1-c5", "kind": "bridge", "text": "University ChemE starts here. The full plant fixes 114 values, called pins, and solves 662 equations at once. You do not need those equations yet. You only need the habit you just built: fix some values, track what stays free."}
       ],
       "simulator_steps": [
-        {"step": 1, "label": "Once-through converter", "units": ["R-403"], "idea": "Gas passes through the methanol converter (R-403) once. Part reacts, part leaves unreacted."},
-        {"step": 2, "label": "Add the condenser and recycle", "units": ["R-403", "V-402"], "idea": "Cooling in the flash drum (V-402) drops liquid methanol out, and the leftover gas loops back for another pass."},
-        {"step": 3, "label": "Add the purge split", "units": ["SP-401"], "idea": "A small purge stream leaves at the splitter (SP-401), so inert gas cannot build up in the loop."}
+        {"step": 1, "label": "Once-through converter", "units": ["R-403"], "unit_ids": ["converter"], "sliders": 1, "counter": "1 pin / 662 equations", "zoom": "tight on R-403", "idea": "Gas passes through the methanol converter (R-403) once. Part reacts, part leaves unreacted."},
+        {"step": 2, "label": "Add the condenser and recycle", "units": ["R-403", "V-402"], "unit_ids": ["converter", "flash", "effluent-cooler", "loop-mixer", "recycle-compressor"], "sliders": 2, "counter": "2 pins / 662 equations", "idea": "Cooling in the flash drum (V-402) drops liquid methanol out, and the leftover gas loops back for another pass."},
+        {"step": 3, "label": "Add the purge split", "units": ["R-403", "V-402", "SP-401"], "unit_ids": ["converter", "flash", "effluent-cooler", "loop-mixer", "recycle-compressor", "purge-splitter"], "sliders": 3, "counter": "3 pins / 662 equations", "column_card": "hidden in Rungs 1 and 2", "idea": "A small purge stream leaves at the splitter (SP-401), so inert gas cannot build up in the loop."},
+        {"step": 4, "label": "Full plant", "units": ["all"], "unit_ids": ["all"], "sliders": 3, "counter": "114 pins / 662 equations", "zoom": "full plant", "idea": "The whole plant is in view: 114 pins and 662 equations, solved at once."}
       ],
+      "pin_drawer": {
+        "sliders": [
+          {"key": "converter-t", "label": "Converter temperature T (degC)", "min": 200, "max": 280, "step": 1, "value": 255, "var_id": "s20.T", "solver_unit": "K", "conversion": "K = degC + 273.15"},
+          {"key": "flash-p", "label": "Flash pressure P (kPa)", "min": 4000, "max": 9000, "step": 50, "value": 7150, "var_id": "s20.P", "note": "Loop pressure pin upstream of the cooler and flash drum; the flash feed pressure itself is calculated."},
+          {"key": "purge-phi", "label": "Purge fraction (dimensionless)", "min": 0, "max": 0.2, "step": 0.005, "value": 0.036, "var_id": "phi"}
+        ],
+        "solve": "Each slider sends set_pinned_value through the solver bridge and updates the s20 and s43 badges and readouts from the solved state.",
+        "step_1_ceiling": "At the top of the Step 1 temperature slider, a friendly message states that equilibrium caps the once-through methanol yield and that a higher yield is out of reach on this step.",
+        "inspector": "In Rung 1, Steps 1 to 3, the full s43 composition pins in the right inspector are hidden and a compact stage readout is shown instead."
+      },
       "gate": {"prompt": "Are you ready to move on?", "advance_label": "Move to Rung 2", "stay_label": "Stay on Rung 1"}
     },
     {
