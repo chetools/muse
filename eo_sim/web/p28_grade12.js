@@ -247,6 +247,21 @@
     reveal.hidden = false;
     renderR403Card();
   }
+  function refreshReveal() {
+    var reveal = document.getElementById("p28-story1-reveal");
+    if (!story.active || !reveal || reveal.hidden || !story.base) return;
+    var now = metrics(); var base = story.base;
+    function delta(label, a, b, unit, d) {
+      if (typeof a !== "number" || typeof b !== "number") return label + ": Base n/a, Now n/a " + unit;
+      var dlt = a - b;
+      return label + ": Base " + fmt(b, d) + ", Now " + fmt(a, d) + " (" + (dlt >= 0 ? "+" : "") + fmt(dlt, d) + ") " + unit;
+    }
+    var el = document.getElementById("p28-story1-delta");
+    if (el) el.textContent = "Base vs Now. " +
+      delta("Reactor Temperature", now.tempC, base.tempC, "\u00b0C", 0) + ". " +
+      delta("Methanol Made", now.made, base.made, "kmol/h", 1) + ". " +
+      delta("Unreacted Gas Left Over", now.left, base.left, "kmol/h", 1) + ".";
+  }
 
   function boot() {
     applyPersona();
@@ -261,7 +276,7 @@
       if (card && isG12()) { ev.preventDefault(); ev.stopPropagation(); openStory1(); }
     }, true);
     document.addEventListener("input", onSliderInput, true);
-    document.addEventListener("eo:solved", function () { if (story.active) renderR403Card(); });
+    document.addEventListener("eo:solved", function () { if (story.active) { renderR403Card(); refreshReveal(); } });
     setInterval(renderProgress, 700);
     window.__p28OpenStory1 = openStory1;
     window.__p28EndStory = endStory;

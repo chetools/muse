@@ -29,7 +29,9 @@ body.p28-g12 #inspector .pin-btn,
 body.p28-g12 #inspector .pinned-tag,
 body.p28-g12 #inspector .basis-toggle,
 body.p28-g12 #inspector .remainder-row,
-body.p28-g12 #inspector .owner-kind { display: none !important; }
+body.p28-g12 #inspector .owner-kind,
+body.p28-g12 #p25-solver-reality,
+body.p28-g12 #p18-missions { display: none !important; }
 body.p28-g12 .symbols-details { display: none !important; }
 body.p28-g12 .symbols-details.p28-open { display: block !important; }
 #p28-legend-btn {

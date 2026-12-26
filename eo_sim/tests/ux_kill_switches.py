@@ -55,6 +55,21 @@ def serve():
 BANNED = re.compile(r"114 pins|662 equations|Step [1-4]\b|Rung 4|Sandbox|Hover Hints|Overlays:|Mole Fraction|\u03a3i zi = 1")
 
 
+def shot(page, name):
+    try:
+        session = page.context.new_cdp_session(page)
+        result = session.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False})
+        import base64
+        (SHOTS / name).write_bytes(base64.b64decode(result["data"]))
+        return
+    except Exception as e:
+        print("CDP_SHOT_FAIL", name, str(e)[:120], flush=True)
+    try:
+        page.screenshot(path=str(SHOTS / name), full_page=False, timeout=10000, animations="disabled")
+    except Exception as e:
+        print("SHOT_FAIL", name, str(e)[:120], flush=True)
+
+
 def visible_text(page):
     return page.evaluate("() => document.body.innerText || ''")
 
@@ -99,7 +114,7 @@ def run_viewport(browser, port, w, h, first):
     record("UX-003", vp, txt.strip() == "Rungs visited: 0 of 4.", txt.strip())
 
     if first:
-        page.screenshot(path=str(SHOTS / "01_overview.png"), full_page=False)
+        shot(page, "01_overview.png")
 
     # UX-005: Grade 12 subtraction on the simulator.
     page.goto(base + "#simulator", wait_until="load")
@@ -123,12 +138,12 @@ def run_viewport(browser, port, w, h, first):
         page.wait_for_function("() => window.__eo && window.__eo.getState && window.__eo.getState().streams", timeout=30000)
     except Exception:
         pass
-    page.click("[data-launcher-unit='R-403']")
+    page.evaluate("() => document.querySelector(\"[data-launcher-unit='R-403']\").click()")
     page.wait_for_timeout(2500)
     if first:
-        page.screenshot(path=str(SHOTS / "02_story1_load.png"), full_page=False)
+        shot(page, "02_story1_load.png")
     else:
-        page.screenshot(path=str(SHOTS / "05_1366_load.png"), full_page=False)
+        shot(page, "05_1366_load.png")
 
     r = page.evaluate("""() => {
       const svg = document.querySelector('#pfd svg');
@@ -183,7 +198,7 @@ def run_viewport(browser, port, w, h, first):
             page.keyboard.press("ArrowRight")
         page.wait_for_timeout(600)
         if first:
-            page.screenshot(path=str(SHOTS / "03_story1_drag.png"), full_page=False)
+            shot(page, "03_story1_drag.png")
         page.wait_for_timeout(2500)
     r2 = page.evaluate("""() => {
       const reveal = document.getElementById('p28-story1-reveal');
@@ -194,8 +209,8 @@ def run_viewport(browser, port, w, h, first):
                nextBtn: !!document.getElementById('p28-story1-next'), backBtn: !!document.getElementById('p28-story1-back') };
     }""")
     if first:
-        page.screenshot(path=str(SHOTS / "04_story1_reveal.png"), full_page=False)
-    post_ok = (r2["revealVisible"] and "Base" in r2["delta"] and "Now" in r2["delta"]
+        shot(page, "04_story1_reveal.png")
+    post_ok = (r2["revealVisible"] and "Base" in r2["delta"] and "Now" in r2["delta"] and "Now 255" not in r2["delta"]
                and "Le Chatelier" in r2["take"] and r2["nextBtn"] and r2["backBtn"])
     record("UX-007", vp, pre_ok and post_ok, json.dumps({"pre": r, "post": r2})[:500])
 
