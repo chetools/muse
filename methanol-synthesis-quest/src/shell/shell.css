@@ -14,3 +14,5 @@
 .msq-clue{position:relative;display:inline-block}
 .msq-clue-popover{position:static;display:block;width:260px;max-width:100%;background:#fff;border:1px solid #999;border-radius:6px;padding:8px;margin-top:6px}
 @media (hover:none){.msq-clue-popover{width:220px}}
+
+.msq-pill{display:inline-block;border:1px solid #6b7280;border-radius:999px;padding:0 8px;font-size:12px;background:#eef2ff}

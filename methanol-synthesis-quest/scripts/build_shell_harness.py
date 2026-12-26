@@ -39,6 +39,7 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:2px 8p
 .pfd-halo{fill:none;stroke-width:6}
 .pfd-halo-green{stroke:#16a34a}.pfd-halo-amber{stroke:#d97706}.pfd-halo-red{stroke:#dc2626}
 .pfd-stream{stroke:#374151;fill:none;stroke-width:3}
+.msq-pill{display:inline-block;border:1px solid #6b7280;border-radius:999px;padding:0 8px;font-size:12px;background:#eef2ff}
 """
 
 JS = r"""

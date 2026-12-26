@@ -1,180 +1,218 @@
 {
-  "schema_version": "1.0.0",
-  "project": "methanol-synthesis-quest",
-  "slice": "slice0_foundation_and_wave0_freeze",
-  "repo": "chetools/muse",
-  "base_sha_expected": "57670bb",
-  "base_tag_expected": "v21-p21-p22-p25-p26-p27",
-  "wasm_asset": {
-    "path": "eo_sim/web/eo_core.wasm",
-    "sha256_prefix_expected": "ff93073a",
-    "edits_allowed": false
+ "schema_version": "1.0.0",
+ "project": "methanol-synthesis-quest",
+ "slice": "slice0_foundation_and_wave0_freeze",
+ "repo": "chetools/muse",
+ "base_sha_expected": "57670bb",
+ "base_tag_expected": "v21-p21-p22-p25-p26-p27",
+ "wasm_asset": {
+  "path": "eo_sim/web/eo_core.wasm",
+  "sha256_prefix_expected": "ff93073a",
+  "edits_allowed": false
+ },
+ "frozen_legacy_files": [
+  "methanol-synthesis-plant/template.html"
+ ],
+ "host_target": "nvidia4060",
+ "hard_spend_usd": 0,
+ "canonical_contracts": {
+  "agent1_pfd_dof": "src/data/MSQ_Agent1_PFD_Specs_and_DOF.json",
+  "agent2_sizing_engine": "src/engine/MSQ_Agent2_Sizing_Costing_Engine.js",
+  "agent3_safety_sol": "src/data/MSQ_Agent3_Safety_IOW_SOL.json",
+  "agent4_walkthroughs": "src/data/MSQ_Agent4_Learning_Paths_and_Scripts.json",
+  "sol_bindings": "src/data/sol_bindings.json",
+  "microcopy_hints": "src/data/MSQ_UI_Microcopy_and_Hints.json",
+  "objectives": "audit/objectives.yaml"
+ },
+ "tracks": {
+  "track_a_pfd": {
+   "role": "PFD & Choreography",
+   "owned_globs": [
+    "src/pfd/**"
+   ],
+   "ag_seam_files": [
+    "src/pfd/PfdCanvas.tsx",
+    "src/pfd/pfdLayout.ts",
+    "src/pfd/pfdTokens.css"
+   ]
   },
-  "frozen_legacy_files": [
-    "methanol-synthesis-plant/template.html"
+  "track_b_solver_tab1": {
+   "role": "Solver Bridge, Contract Validators & Tab 1",
+   "owned_globs": [
+    "src/solver/**",
+    "src/engine/**",
+    "src/workbench/Tab1Specs.*",
+    "scripts/validate_contracts.mjs",
+    "scripts/validate_contracts.py"
+   ]
+  },
+  "track_c_tabs234": {
+   "role": "Tabs 2, 3 & 4 (Plots, Safety, Sizing)",
+   "owned_globs": [
+    "src/workbench/Tab2Plots.*",
+    "src/workbench/PlotContourOverlay.tsx",
+    "src/workbench/Tab3Safety.*",
+    "src/workbench/Tab4Sizing.*"
+   ],
+   "ag_seam_files": [
+    "src/workbench/PlotContourOverlay.tsx"
+   ]
+  },
+  "track_d_quest_shell": {
+   "role": "App Shell, Quest Runner, Hints & Microcopy",
+   "owned_globs": [
+    "src/App.tsx",
+    "src/shell/**",
+    "src/quest/**",
+    "src/data/**"
+   ]
+  }
+ },
+ "ag_frozen_seam": {
+  "max_files": 4,
+  "files": [
+   "src/pfd/PfdCanvas.tsx",
+   "src/pfd/pfdLayout.ts",
+   "src/pfd/pfdTokens.css",
+   "src/workbench/PlotContourOverlay.tsx"
   ],
-  "host_target": "nvidia4060",
-  "hard_spend_usd": 0,
-  "canonical_contracts": {
-    "agent1_pfd_dof": "src/data/MSQ_Agent1_PFD_Specs_and_DOF.json",
-    "agent2_sizing_engine": "src/engine/MSQ_Agent2_Sizing_Costing_Engine.js",
-    "agent3_safety_sol": "src/data/MSQ_Agent3_Safety_IOW_SOL.json",
-    "agent4_walkthroughs": "src/data/MSQ_Agent4_Learning_Paths_and_Scripts.json",
-    "sol_bindings": "src/data/sol_bindings.json",
-    "microcopy_hints": "src/data/MSQ_UI_Microcopy_and_Hints.json",
-    "objectives": "audit/objectives.yaml"
-  },
-  "tracks": {
-    "track_a_pfd": {
-      "role": "PFD & Choreography",
-      "owned_globs": [
-        "src/pfd/**"
-      ],
-      "ag_seam_files": [
-        "src/pfd/PfdCanvas.tsx",
-        "src/pfd/pfdLayout.ts",
-        "src/pfd/pfdTokens.css"
-      ]
-    },
-    "track_b_solver_tab1": {
-      "role": "Solver Bridge, Contract Validators & Tab 1",
-      "owned_globs": [
-        "src/solver/**",
-        "src/engine/**",
-        "src/workbench/Tab1Specs.*",
-        "scripts/validate_contracts.mjs",
-        "scripts/validate_contracts.py"
-      ]
-    },
-    "track_c_tabs234": {
-      "role": "Tabs 2, 3 & 4 (Plots, Safety, Sizing)",
-      "owned_globs": [
-        "src/workbench/Tab2Plots.*",
-        "src/workbench/PlotContourOverlay.tsx",
-        "src/workbench/Tab3Safety.*",
-        "src/workbench/Tab4Sizing.*"
-      ],
-      "ag_seam_files": [
-        "src/workbench/PlotContourOverlay.tsx"
-      ]
-    },
-    "track_d_quest_shell": {
-      "role": "App Shell, Quest Runner, Hints & Microcopy",
-      "owned_globs": [
-        "src/App.tsx",
-        "src/shell/**",
-        "src/quest/**",
-        "src/data/**"
-      ]
-    }
-  },
-  "ag_frozen_seam": {
-    "max_files": 4,
-    "files": [
-      "src/pfd/PfdCanvas.tsx",
-      "src/pfd/pfdLayout.ts",
-      "src/pfd/pfdTokens.css",
-      "src/workbench/PlotContourOverlay.tsx"
-    ],
-    "pfd_canvas_props_invariants": [
-      "pure_presentation_only",
-      "zero_solver_hooks",
-      "zero_internal_selection_state",
-      "zero_hardcoded_prose",
-      "max_1_composite_sol_halo_per_unit",
-      "max_1_primary_kpi_pill_per_unit"
-    ],
-    "locked_testids": [
-      "pfd-root",
-      "pfd-unit-{TAG}",
-      "pfd-stream-{ID}",
-      "pfd-halo-{TAG}",
-      "pfd-badge-{TAG}"
-    ]
-  },
-  "shared_contract": {
-    "shell_testids": [
-      "msq-viewport-gate",
-      "msq-top-bar",
-      "msq-tier-switcher",
-      "msq-quest-selector",
-      "msq-mode-toggle",
-      "msq-solver-status",
-      "msq-reset-btn",
-      "msq-boundary-badge",
-      "msq-quest-bar",
-      "msq-workbench-tabs",
-      "msq-tab-specs",
-      "msq-tab-plots",
-      "msq-tab-safety",
-      "msq-tab-sizing"
-    ],
-    "layout_caps": {
-      "viewport_min_width_px": 960,
-      "viewport_landscape_min_width_px": 768,
-      "viewport_landscape_min_aspect": 1.1,
-      "top_bar_max_height_px": 56,
-      "quest_bar_max_height_px_at_1024x768": 124,
-      "tab_strip_height_px": 44
-    }
-  },
-  "slice0_gates": [
-    "dof_776_662_114",
-    "canonical_31_glyph_tag_parity",
-    "scenarios_20_count",
-    "sol_16_numeric_bindings",
-    "zero_unresolved_tokens_and_banned_jargon",
-    "dwell_x60_and_turton_rating_monotonicity"
+  "pfd_canvas_props_invariants": [
+   "pure_presentation_only",
+   "zero_solver_hooks",
+   "zero_internal_selection_state",
+   "zero_hardcoded_prose",
+   "max_1_composite_sol_halo_per_unit",
+   "max_1_primary_kpi_pill_per_unit"
   ],
-  "base_sha": "57670bbad8bf4ec29ffa50f29c450f29c1e89c87",
+  "locked_testids": [
+   "pfd-root",
+   "pfd-unit-{TAG}",
+   "pfd-stream-{ID}",
+   "pfd-halo-{TAG}",
+   "pfd-badge-{TAG}"
+  ]
+ },
+ "shared_contract": {
+  "shell_testids": [
+   "msq-viewport-gate",
+   "msq-top-bar",
+   "msq-tier-switcher",
+   "msq-quest-selector",
+   "msq-mode-toggle",
+   "msq-solver-status",
+   "msq-reset-btn",
+   "msq-boundary-badge",
+   "msq-quest-bar",
+   "msq-workbench-tabs",
+   "msq-tab-specs",
+   "msq-tab-plots",
+   "msq-tab-safety",
+   "msq-tab-sizing"
+  ],
+  "layout_caps": {
+   "viewport_min_width_px": 960,
+   "viewport_landscape_min_width_px": 768,
+   "viewport_landscape_min_aspect": 1.1,
+   "top_bar_max_height_px": 56,
+   "quest_bar_max_height_px_at_1024x768": 124,
+   "tab_strip_height_px": 44
+  }
+ },
+ "slice0_gates": [
+  "dof_776_662_114",
+  "canonical_31_glyph_tag_parity",
+  "scenarios_20_count",
+  "sol_16_numeric_bindings",
+  "zero_unresolved_tokens_and_banned_jargon",
+  "dwell_x60_and_turton_rating_monotonicity"
+ ],
+ "base_sha": "57670bbad8bf4ec29ffa50f29c450f29c1e89c87",
+ "wasm_hash": "ff93073af11384255d0be3400b8e9eabf00bcf7e12160180833ecb20ef8ad125",
+ "spec_path": "methanol-synthesis-quest",
+ "worktrees": {
+  "a": "/home/chetools/workspace/msq-wt-a",
+  "b": "/home/chetools/workspace/msq-wt-b",
+  "c": "/home/chetools/workspace/msq-wt-c",
+  "d": "/home/chetools/workspace/msq-wt-d",
+  "slice0_join": "/home/chetools/workspace/msq-wt-slice0"
+ },
+ "track_commits": {
+  "track_a": "5b59733db446471f7f5573ee05ecbb9893bab8cf",
+  "track_b": "550dae616e5a408d67b255ebd4561dda6cc5a8a7",
+  "track_c": "c08e817f2450b831a72c0a5df410632c7aaea00b",
+  "track_d": "fe360d37d61bd73ceadda5f93c02cc0b6acbdcd7"
+ },
+ "ownership_map": {
+  "track_a": [
+   "methanol-synthesis-quest/src/pfd/**"
+  ],
+  "track_b": [
+   "methanol-synthesis-quest/src/solver/**",
+   "methanol-synthesis-quest/src/engine/**",
+   "methanol-synthesis-quest/scripts/validate_contracts.mjs",
+   "methanol-synthesis-quest/scripts/validate_contracts.py",
+   "methanol-synthesis-quest/src/workbench/Tab1Specs.tsx"
+  ],
+  "track_c": [
+   "methanol-synthesis-quest/src/workbench/PlotContourOverlay.tsx",
+   "methanol-synthesis-quest/src/workbench/Tab2Plots.tsx",
+   "methanol-synthesis-quest/src/workbench/Tab3Safety.tsx",
+   "methanol-synthesis-quest/src/workbench/Tab4Sizing.tsx"
+  ],
+  "track_d": [
+   "methanol-synthesis-quest/src/App.tsx",
+   "methanol-synthesis-quest/src/shell/**",
+   "methanol-synthesis-quest/src/quest/**",
+   "methanol-synthesis-quest/src/data/**",
+   "methanol-synthesis-quest/audit/**",
+   "methanol-synthesis-quest/scripts/build_shell_harness.py",
+   "methanol-synthesis-quest/scripts/shell_smoke.py"
+  ]
+ },
+ "baseline_findings": [
+  "Local working-tree eo_core.wasm in ~/workspace/muse differs from origin/main (stale checkout); origin/main blob sha256 verified ff93073a and used as the only basis.",
+  "Agent2 baseline as delivered: R-403 T_peak_C=274 and dP_bar=4.7 (not nominal green); buildBaselineSuite now passes delta_T_hotspot_C=12 and mass_flow_kg_s=160 so nominal is T_peak_C=262, dP_bar<=4.5.",
+  "Agent2 baseline services for C-401/C-402/C-403/C-404, E-403 (canonical split is E-403A/E-403B), P-401/P-403 were inverted or non-canonical; remapped in buildBaselineSuite, canonical 31-tag registry exported.",
+  "Agent2 calcIRR as delivered was undamped Newton with no domain guards; replaced with damped Newton plus bisection fallback and finite-input guards.",
+  "No TS build toolchain is configured in chetools/muse for this new app root; Playwright smoke runs against the faithful static shell harness at methanol-synthesis-quest/index.html using the same testids, microcopy strings and layout caps as src/App.tsx and src/shell/*.",
+  "sol_bindings.json canonical_tag_registry field is a source filename string, not a tag list; validators derive the canonical 31 tags from Agent1 units and the live PFD glyph registry instead."
+ ],
+ "slice1_polish_r2": {
+  "job_id": "muse_msq_s1polish_20261226_r2",
+  "base_sha": "926a415bfd1e0452891236e260e3638c2a5a9803",
   "wasm_hash": "ff93073af11384255d0be3400b8e9eabf00bcf7e12160180833ecb20ef8ad125",
-  "spec_path": "methanol-synthesis-quest",
   "worktrees": {
-    "a": "/home/chetools/workspace/msq-wt-a",
-    "b": "/home/chetools/workspace/msq-wt-b",
-    "c": "/home/chetools/workspace/msq-wt-c",
-    "d": "/home/chetools/workspace/msq-wt-d",
-    "slice0_join": "/home/chetools/workspace/msq-wt-slice0"
-  },
-  "track_commits": {
-    "track_a": "5b59733db446471f7f5573ee05ecbb9893bab8cf",
-    "track_b": "550dae616e5a408d67b255ebd4561dda6cc5a8a7",
-    "track_c": "c08e817f2450b831a72c0a5df410632c7aaea00b",
-    "track_d": "fe360d37d61bd73ceadda5f93c02cc0b6acbdcd7"
+   "a": "~/workspace/wt-msq-a (msq-s1polish-a)",
+   "b": "~/workspace/wt-msq-b (msq-s1polish-b)",
+   "c": "~/workspace/wt-msq-c (msq-s1polish-c)",
+   "join": "~/workspace/wt-msq-join (msq-s1polish-join)"
   },
   "ownership_map": {
-    "track_a": [
-      "methanol-synthesis-quest/src/pfd/**"
-    ],
-    "track_b": [
-      "methanol-synthesis-quest/src/solver/**",
-      "methanol-synthesis-quest/src/engine/**",
-      "methanol-synthesis-quest/scripts/validate_contracts.mjs",
-      "methanol-synthesis-quest/scripts/validate_contracts.py",
-      "methanol-synthesis-quest/src/workbench/Tab1Specs.tsx"
-    ],
-    "track_c": [
-      "methanol-synthesis-quest/src/workbench/PlotContourOverlay.tsx",
-      "methanol-synthesis-quest/src/workbench/Tab2Plots.tsx",
-      "methanol-synthesis-quest/src/workbench/Tab3Safety.tsx",
-      "methanol-synthesis-quest/src/workbench/Tab4Sizing.tsx"
-    ],
-    "track_d": [
-      "methanol-synthesis-quest/src/App.tsx",
-      "methanol-synthesis-quest/src/shell/**",
-      "methanol-synthesis-quest/src/quest/**",
-      "methanol-synthesis-quest/src/data/**",
-      "methanol-synthesis-quest/audit/**",
-      "methanol-synthesis-quest/scripts/build_shell_harness.py",
-      "methanol-synthesis-quest/scripts/shell_smoke.py"
-    ]
+   "track_a": [
+    "scripts/build_shell_harness.py (CSS/layout, Tab2 STRESS, Tab3)",
+    "src/workbench/Tab2Plots.tsx",
+    "src/workbench/Tab3Safety.tsx",
+    "src/shell/shell.css"
+   ],
+   "track_b": [
+    "scripts/build_shell_harness.py (PFD geometry, landing)",
+    "src/data/MSQ_Agent1_PFD_Specs_and_DOF.json",
+    "src/pfd/PfdScopeView.tsx",
+    "src/shell/LandingChooser.tsx"
+   ],
+   "track_c": [
+    "scripts/build_shell_harness.py (Tab1, beat tokens, quest bar, Tab4)",
+    "src/data/MSQ_Agent4_Learning_Paths_and_Scripts.json",
+    "src/solver/sweepModel.ts",
+    "src/quest/questRunner.ts",
+    "src/workbench/Tab1Specs.tsx",
+    "src/workbench/Tab4Sizing.tsx",
+    "src/shell/QuestBar.tsx",
+    "src/shell/Clue.tsx",
+    "src/App.tsx"
+   ]
   },
-  "baseline_findings": [
-    "Local working-tree eo_core.wasm in ~/workspace/muse differs from origin/main (stale checkout); origin/main blob sha256 verified ff93073a and used as the only basis.",
-    "Agent2 baseline as delivered: R-403 T_peak_C=274 and dP_bar=4.7 (not nominal green); buildBaselineSuite now passes delta_T_hotspot_C=12 and mass_flow_kg_s=160 so nominal is T_peak_C=262, dP_bar<=4.5.",
-    "Agent2 baseline services for C-401/C-402/C-403/C-404, E-403 (canonical split is E-403A/E-403B), P-401/P-403 were inverted or non-canonical; remapped in buildBaselineSuite, canonical 31-tag registry exported.",
-    "Agent2 calcIRR as delivered was undamped Newton with no domain guards; replaced with damped Newton plus bisection fallback and finite-input guards.",
-    "No TS build toolchain is configured in chetools/muse for this new app root; Playwright smoke runs against the faithful static shell harness at methanol-synthesis-quest/index.html using the same testids, microcopy strings and layout caps as src/App.tsx and src/shell/*.",
-    "sol_bindings.json canonical_tag_registry field is a source filename string, not a tag list; validators derive the canonical 31 tags from Agent1 units and the live PFD glyph registry instead."
-  ]
+  "shared_contract": "frozen testids from slice1.json shared_contract; STRESS-S1-01/02 added",
+  "baseline_findings_file": "~/.cache/muse-baselines/msq-926a415b.json"
+ }
 }
