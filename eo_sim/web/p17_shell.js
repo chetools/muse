@@ -54,26 +54,10 @@
     try { document.dispatchEvent(new CustomEvent("eo:hover-hints", { detail: { enabled: on } })); } catch (e) {}
   }
   function ensureShellSlots() {
-    var tabs = document.querySelector(".p17-tabs");
-    if (tabs && !document.getElementById("p17-hover-hints-slot")) {
-      var slot = document.createElement("span");
-      slot.id = "p17-hover-hints-slot"; slot.className = "p17-hover-hints-slot";
-      slot.innerHTML = "<button type='button' id='p17-hover-hints-toggle' data-hover-hints-toggle aria-pressed='true'>Hover Hints: On</button>";
-      tabs.appendChild(slot);
-      slot.querySelector("button").addEventListener("click", function () { setHover(!hoverOn()); });
-      var jump = document.createElement("span"); jump.className = "p17-jump-links";
-      jump.innerHTML = "<button type='button' data-p17-jump='rung4'>Rung 4</button> <button type='button' data-p17-jump='sandbox'>Sandbox</button>";
-      tabs.appendChild(jump);
-      jump.querySelectorAll("[data-p17-jump]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var kind = b.getAttribute("data-p17-jump");
-          if (kind === "sandbox") { if (window.ProgressiveUI && window.ProgressiveUI.enterSandbox) window.ProgressiveUI.enterSandbox(); else location.href = "?mode=sandbox#simulator"; }
-          else { if (window.ProgressiveUI && window.ProgressiveUI.enterRung) window.ProgressiveUI.enterRung(4); else location.href = "?rung=4#simulator"; }
-          location.hash = "simulator";
-        });
-      });
-      setHover(hoverOn());
-    }
+    // P26-1: Hover Hints / Rung 4 / Sandbox are rendered exactly once,
+    // by the Progressive view bar in progressive_ui.js. The tab bar
+    // must not render a second duplicate set.
+    setHover(hoverOn());
   }
   function trimOverview() {
     var panel = document.getElementById("panel-overview");

@@ -537,7 +537,6 @@ header.topbar .btn{white-space:nowrap;padding:4px 8px}
 /* P7: compact route select at 1280px so Start Tour never clips */
 @media (max-width:1400px){
   header.topbar{overflow-x:hidden}
-  header.topbar .route-picker-label{display:none}
   header.topbar #tour-start-btn{flex:none}
 }
 

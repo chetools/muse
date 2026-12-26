@@ -250,7 +250,7 @@
     root.setAttribute("class", "p21-separations");
     root.setAttribute("aria-label", "Year 4 separations and capstone panel");
     var html = "";
-    html += "<summary class=\"p21-summary\">T-402 Separations and Capstone (P21)</summary>";
+    html += "<summary class=\"p21-summary\">T-402 Separations and Capstone</summary>";
     html += '<div class="p21-body">';
     html += '<p class="p21-note">Live 60-stage T-402 profile at the base stage count. Stage count N, feed stage N_feed, Murphree efficiency E_M, and reflux ratio R are set in the controls. A sensitivity case uses effective stage count N_eff in place of N.</p>';
     html += '<div class="p21-controls">';

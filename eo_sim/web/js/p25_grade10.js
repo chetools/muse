@@ -292,13 +292,17 @@
   }
 
   function applySolverLine() {
-    var info = document.getElementById("solve-info");
     var existing = document.getElementById("p25-solver-reality");
     if (getRung() !== 1) { if (existing) existing.remove(); return; }
-    if (!info || existing) return;
-    var line = el("span", "p25-solver-reality", " " + SOLVER_REALITY_LINE);
+    if (existing) return;
+    var topbar = document.querySelector("header.topbar");
+    if (!topbar || !topbar.parentNode) return;
+    // P26-1: the solver-reality line lives in its own sub-bar directly
+    // below the topbar, never inside the single-row header.topbar, so
+    // the topbar cannot overflow horizontally at 1440px or 1280px.
+    var line = el("div", "p25-solver-reality", SOLVER_REALITY_LINE);
     line.id = "p25-solver-reality";
-    if (info.parentNode) info.parentNode.insertBefore(line, info.nextSibling);
+    topbar.parentNode.insertBefore(line, topbar.nextSibling);
   }
 
   function buildPanel() {
