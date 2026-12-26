@@ -1,0 +1,102 @@
+{
+ "schema_version": "1.0.0",
+ "project": "methanol-synthesis-quest",
+ "slice": "slice1_g12_01_s1_01",
+ "job_id": "muse_msq_slice1_20261226_r1",
+ "base_sha": "12ed4bd710cc12de17991699f4a1b878f9fff924",
+ "wasm_hash": "ff93073af11384255d0be3400b8e9eabf00bcf7e12160180833ecb20ef8ad125",
+ "wasm_path": "eo_sim/web/eo_core.wasm",
+ "app_root": "methanol-synthesis-quest",
+ "src_prefix": "methanol-synthesis-quest/src/",
+ "wave0_verification": {
+  "origin_feat_msq_slice0": "12ed4bd710cc12de17991699f4a1b878f9fff924 PASS",
+  "validate_contracts_mjs": "6/6 PASS",
+  "validate_contracts_py": "6/6 PASS",
+  "node_check": "PASS parity diff=4.900027050780409e-10 <= 1e-9"
+ },
+ "ownership_map": {
+  "track_a": [
+   "methanol-synthesis-quest/src/pfd/**"
+  ],
+  "track_b": [
+   "methanol-synthesis-quest/src/solver/**",
+   "methanol-synthesis-quest/src/workbench/Tab1Specs.tsx"
+  ],
+  "track_c": [
+   "methanol-synthesis-quest/src/workbench/Tab2Plots.tsx",
+   "methanol-synthesis-quest/src/workbench/PlotContourOverlay.tsx"
+  ],
+  "track_d": [
+   "methanol-synthesis-quest/src/App.tsx",
+   "methanol-synthesis-quest/src/shell/**",
+   "methanol-synthesis-quest/src/quest/**",
+   "methanol-synthesis-quest/src/data/**",
+   "methanol-synthesis-quest/scripts/build_shell_harness.py",
+   "methanol-synthesis-quest/scripts/shell_smoke.py"
+  ]
+ },
+ "ag_frozen_seam_files": [
+  "src/pfd/PfdCanvas.tsx",
+  "src/pfd/pfdLayout.ts",
+  "src/pfd/pfdTokens.css",
+  "src/workbench/PlotContourOverlay.tsx"
+ ],
+ "testids": [
+  "pfd-root",
+  "pfd-unit-{TAG}",
+  "pfd-halo-{TAG}",
+  "pfd-badge-{TAG}",
+  "pfd-stream-{ID}",
+  "pfd-scope-toggle",
+  "pfd-scope-a",
+  "pfd-scope-b",
+  "msq-boundary-badge",
+  "msq-landing",
+  "landing-tier-grade_12",
+  "landing-tier-year_2",
+  "landing-tier-year_4",
+  "landing-tier-phd",
+  "landing-start-quest",
+  "landing-free-explore",
+  "msq-top-bar",
+  "msq-quest-bar",
+  "msq-workbench-tabs",
+  "msq-tab-specs",
+  "msq-tab-plots",
+  "msq-tab-safety",
+  "msq-tab-sizing",
+  "tab1-unit-filter",
+  "tab1-control-R403.T_drum",
+  "tab1-commercial-banner",
+  "tab1-calculated-outputs",
+  "tab2-sweep-plot",
+  "tab2-sweep-point",
+  "sol-amber-SOL-R403-HOTSPOT",
+  "sol-red-SOL-R403-HOTSPOT",
+  "tab3-preview-card",
+  "tab4-preview-card",
+  "quest-resume",
+  "quest-try-it",
+  "hint-nudge-1",
+  "hint-nudge-2",
+  "hint-show-me",
+  "clue-popover",
+  "clue-button-{TAG}"
+ ],
+ "baseline_findings": [
+  "Slice0 has no TS build toolchain; Playwright gate runs against the faithful static shell harness (scripts/build_shell_harness.py -> index.html) using the same testids, microcopy strings and layout caps as the TSX sources, per wave0.json baseline_findings.",
+  "eo_core.wasm exposes no R403.T_drum pin (node_check pins are stream/reflux variables); the 1D sweep Calculated model is anchored to Agent1 nominals: T_drum nominal 250.4 C, T_hotspot nominal 262 C (offset 11.6 C, matching Agent2 delta_T_hotspot_C=12 baseline), X_sp nominal 24%.",
+  "Agent4 G12-01 commercial_banner is exactly 2 lines and is used verbatim for the Tab 1 Commercial Relevance banner; no improvised prose.",
+  "Agent4 G12-01 linked_units lists E-402, but Agent1 Scope A active units are R-403, E-403B, V-402 + aux E-407 with boundary feed S-18; the brief Scope A chain R-403->E-403B->V-402->E-407 follows Agent1 flowsheet_scopes and wins over the Agent4 list.",
+  "Microcopy hover_clues.units has no E-403B entry; E-403B clue falls back to no clue (no improvised prose).",
+  "Validator surface scan covers src/App.tsx, src/shell, src/pfd, src/workbench, src/quest only; banned terms include Worker, modal, Jacobian - scanned files avoid them."
+ ],
+ "worktrees": {
+  "join": "/home/chetools/workspace/msq-slice1-join",
+  "a": "/home/chetools/workspace/msq-slice1-a",
+  "b": "/home/chetools/workspace/msq-slice1-b",
+  "c": "/home/chetools/workspace/msq-slice1-c",
+  "d": "/home/chetools/workspace/msq-slice1-d"
+ },
+ "branch": "feat/msq-slice1"
+}
