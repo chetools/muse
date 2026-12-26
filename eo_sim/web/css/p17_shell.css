@@ -18,3 +18,35 @@
   border-radius:8px;padding:14px;background:var(--panel,#fff);cursor:pointer;text-align:left;font:inherit}
 .p17-card:hover{border-color:#E00122}
 .p17-card h3{margin:0 0 6px;color:#E00122}
+
+/* Track 2 (P10/P12a): Overview default chrome, 1280px topbar fix,
+   progressive stages. Loaded after app.css, so these rules win ties. */
+/* Hide simulator-only chrome while the Overview panel is visible.
+   #calibration-toggle is injected into the topbar by calibration_drawer.js;
+   the body:has() rule covers it without editing that script. */
+body:has(#panel-overview:not([hidden])) #vitals-pill,
+body:has(#panel-overview:not([hidden])) #dof-pill,
+body:has(#panel-overview:not([hidden])) #active-inputs-btn,
+body:has(#panel-overview:not([hidden])) #tour-start-btn,
+body:has(#panel-overview:not([hidden])) #calibration-toggle{display:none !important}
+/* 1280px topbar overflow fix: allow a second row instead of a clipped
+   single row; no horizontal scrolling of the header at any width. */
+header.topbar{box-sizing:border-box;max-width:100vw}
+@media (max-width:1400px){
+  header.topbar{flex-wrap:wrap;overflow-x:hidden;overflow-y:visible;
+    max-height:none;row-gap:4px}
+  header.topbar>*{min-width:0;flex-shrink:1}
+  header.topbar .spacer{display:none}
+  header.topbar .brand{min-width:0}
+  header.topbar .mode-switch{flex-shrink:1}
+}
+/* Progressive stages block on Overview. */
+.progressive-overview{margin:18px 0;padding:14px 16px;
+  border:1px solid var(--line,#c9d1dc);border-top:4px solid #E00122;
+  border-radius:8px;background:var(--panel,#fff)}
+.progressive-counter{font-size:17px;margin:0 0 6px}
+.progressive-rungs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.progressive-rung-link{border:1px solid var(--line,#c9d1dc);border-radius:6px;
+  padding:6px 12px;text-decoration:none;color:inherit;font-weight:600}
+.progressive-rung-link:hover{border-color:#E00122;color:#E00122}
+.progressive-exit{background:#E00122;color:#fff !important;border-color:#E00122}
