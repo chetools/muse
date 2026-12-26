@@ -604,6 +604,20 @@ body .popover{max-width:min(92vw,420px,calc(100vw - 16px))}
   body>header.topbar>*{flex-shrink:1}
   body .inspector{position:static;max-height:none}
   body .tour-card{position:static;max-height:none}
+  /* P15 Track 1: at 768px the nowrap PFD toolbar kept the persona
+     nav and the view pills on one row; the nav (flex:1, min-width:0,
+     overflow:hidden) shrank until the Professor pill was clipped
+     past the nav edge and the Reformer pill, stretched to the full
+     42px row height beside it, won the hit test at the Professor
+     pill centre. Wrap the toolbar at this band instead: personas
+     take a full row, view pills flow on the next row, and no pill
+     is clipped or overlapped. Desktop (>1024px) keeps the single
+     nowrap row, so the 1280px topbar and 1280x720 folds are
+     untouched. */
+  body .pfd-toolbar{flex-wrap:wrap;overflow:visible;height:auto}
+  body .tour-personas{flex:1 1 100%;flex-wrap:wrap;overflow:visible}
+  body .tour-persona-pill{flex-shrink:0}
+  body .pfd-toolbar .pill{flex-shrink:0}
 }
 /* Overview fold at desktop widths: compact panel head and the
    progressive stages block so the four Rung links sit above the
