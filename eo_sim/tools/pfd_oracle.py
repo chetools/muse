@@ -1067,7 +1067,7 @@ def main():
             page.on("console", lambda m: errors.append(m.text)
                     if m.type == "error" else None)
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.goto(base)
+            page.goto(base + "#simulator")
             page.wait_for_selector("#pfd .stream-line", state="attached",
                                    timeout=60000)
             page.wait_for_function(
