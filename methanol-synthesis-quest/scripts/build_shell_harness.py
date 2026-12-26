@@ -43,7 +43,7 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 // --- anchored Calculated model (Agent 1 nominals) ---
 const T_NOM = 250.4, HOT_OFF = 11.6;
 function hotspot(t) { return t + HOT_OFF; }
-function conv(t) { const k = 1 / (1 + Math.exp(-(t - 232) / 10)); const eq = 1 - 0.012 * Math.max(0, t - 255); return 30 * k * eq; }
+function conv(t) { const k = 1 / (1 + Math.exp(-(t - 232) / 10)); const eq = 1 - 0.012 * Math.max(0, t - 255); const kNom = 1 / (1 + Math.exp(-(T_NOM - 232) / 10)); return 24 * (k / kNom) * eq; }
 function calc(t) { const x = conv(t); return { tDrum: t, hotspot: hotspot(t), x: x, steam: 1650 * x / 24, purge: 113, margin: 53500 * x / 24 }; }
 // --- dwell (audit/objectives.yaml pacing_contract) ---
 const PACING = { grade_12: [150, 1.5, 2.5, 1.8], year_2: [175, 1.2, 1.8, 1.5], year_4: [200, 1.0, 1.0, 1.2], phd: [200, 1.0, 1.0, 1.2] };
@@ -77,7 +77,8 @@ function applyBeat() {
   const m = /Tab (\d)/.exec(b.workbench_tab); if (m) setTab("msq-tab-" + ["specs", "plots", "safety", "sizing"][Number(m[1]) - 1], true);
   renderBeat(); renderQuestBar(); renderTabs34();
 }
-function renderBeat() { const b = beat(); const el = $("#quest-beat-script"); if (el && b) el.textContent = b.script; const bl = $("#quest-beat-label"); if (bl && b) bl.textContent = b.beat_number + " / " + beats().length; }
+function resolveTokens(s) { return s.replace(/\[(unit|sol|stream|eq):([^\]]+)\]/g, "$2"); }
+function renderBeat() { const b = beat(); const el = $("#quest-beat-script"); if (el && b) el.textContent = resolveTokens(b.script); const bl = $("#quest-beat-label"); if (bl && b) bl.textContent = b.beat_number + " / " + beats().length; }
 function renderQuestBar() {
   const bar = $("[data-testid=msq-quest-bar]"); if (!bar) return;
   const b = beat();
@@ -112,8 +113,8 @@ function buildLanding() {
   }
 }
 function showWorkbench() { S.screen = "workbench"; $("[data-testid=msq-landing]").style.display = "none"; $("#workbench-root").style.display = "block"; }
-function startQuest(key, pathId) { S.tierKey = key; S.pathId = pathId; S.beatIdx = 0; S.mode = "guided"; S.scope = "scope_a_one_pass"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_guided; setTab("msq-tab-specs", true); renderAll(); play(); }
-function freeExplore(key) { S.tierKey = key; S.mode = "free"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_free; renderAll(); }
+function startQuest(key, pathId) { S.tierKey = key; S.pathId = pathId; S.beatIdx = 0; S.mode = "guided"; S.scope = "scope_a_one_pass"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_guided; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = ""; setTab("msq-tab-specs", true); renderAll(); play(); }
+function freeExplore(key) { S.tierKey = key; S.mode = "free"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_free; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = "none"; renderAll(); }
 // --- PFD ---
 const POS = { "MX-402": [60, 60], "R-403": [250, 60], "E-403B": [440, 60], "V-402": [630, 60], "E-407": [630, 200], "E-403A": [250, 200], "SP-401": [820, 60], "C-404": [820, 200] };
 const STREAM_PATHS = { s17: "M10,105 L60,105", s18: "M130,105 L250,105", s19: "M330,105 L440,105", s20: "M510,105 L630,105", s21: "M700,130 L700,200", s22: "M630,245 L700,245", s23: "M700,60 L700,20", s24: "M760,105 L900,105", s26: "M890,60 L890,20", s27: "M890,130 L890,200", s28: "M820,245 L130,245 L130,130" };
@@ -171,8 +172,8 @@ function renderTab1() {
   for (const spec of unit.fixed_specs) {
     const unlocked = spec.id === "R403.T_drum";
     const val = unlocked ? S.tDrum : spec.nominal;
-    html += "<label data-testid=\"tab1-control-" + spec.id + "\" data-locked=\"" + (unlocked ? "false" : "true") + "\"><span>" + spec.symbol + " (" + spec.units + ")</span>" +
-      "<input type=\"range\" min=\"" + spec.range[0] + "\" max=\"" + spec.range[1] + "\" step=\"0.1\" value=\"" + val + "\"" + (unlocked ? "" : " disabled") + " data-spec=\"" + spec.id + "\"><output>" + val + "</output></label>";
+    html += "<label data-testid=\"tab1-control-" + spec.id + "\" data-locked=\"" + (unlocked ? "false" : "true") + "\" style=\"display:flex;gap:10px;align-items:center;margin:4px 0\"><span>" + spec.symbol + " (" + spec.units + ")</span> <span data-testid=\"tab1-pill-" + spec.id + "\" class=\"msq-pill\">Fixed</span> " +
+      "<input type=\"range\" min=\"" + spec.range[0] + "\" max=\"" + spec.range[1] + "\" step=\"0.1\" value=\"" + val + "\"" + (unlocked ? "" : " disabled") + " data-spec=\"" + spec.id + "\"> <output data-testid=\"tab1-output-" + spec.id + "\">" + val + " " + spec.units + "</output></label>";
   }
   html += "</div>";
   const c = calc(S.tDrum);
@@ -181,10 +182,12 @@ function renderTab1() {
     let val = v.nominal;
     if (v.id === "R403.T_hotspot") val = c.hotspot.toFixed(1);
     if (v.id === "R403.X_sp") val = c.x.toFixed(1);
-    html += "<div><dt>" + v.symbol + " (" + v.units + ")</dt><dd data-testid=\"tab1-calc-" + v.id + "\">" + val + "</dd></div>";
+    html += "<div><dt>" + v.symbol + " (" + v.units + ")</dt><dd data-testid=\"tab1-calc-" + v.id + "\">" + val + "</dd> <span class=\"msq-pill\">Calculated</span></div>";
   }
   html += "<div><dt>steam_credit (USD/hr)</dt><dd data-testid=\"tab1-calc-steam-credit\">" + c.steam.toFixed(0) + "</dd></div>";
   html += "<div><dt>margin (USD/hr)</dt><dd data-testid=\"tab1-calc-margin\">" + c.margin.toFixed(0) + "</dd></div></dl>";
+  html += "<p data-testid=\"tab1-margin-basis\">Margin basis: solver margin field at the current state; steam credit is a separate Calculated readout and is not added to margin. <span class=\"msq-pill\">Calculated</span></p>";
+  html += "<p data-testid=\"tab1-steady-state-caption\">Steady-state readout: drum pressure P_drum is in bara (abs).</p>";
   panel.innerHTML = html;
   const slider = $("input[data-spec=R403\\.T_drum]", panel);
   if (slider) slider.addEventListener("input", () => { S.tDrum = Number(slider.value); interrupt("SLIDER_DRAG"); renderTab1(); renderTab2(); renderPFD(); });
@@ -231,7 +234,7 @@ function renderTabs34() {
   const t4 = $("[data-testid=msq-tab-sizing]");
   if (t4) {
     if (S.mode === "guided" && S.beatIdx < 5) { t4.innerHTML = "<section data-testid=\"tab4-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_4.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
-    else { t4.innerHTML = "<div data-testid=\"sizing-mode\">" + MICRO.shell_chrome.sizing_modes.design_label + "</div>"; }
+    else { t4.innerHTML = "<section data-testid=\"tab4-slice2-preview-card\"><p data-testid=\"landing-slice2-badge\">Slice 2 Preview</p><div data-testid=\"sizing-mode\">" + MICRO.shell_chrome.sizing_modes.design_label + "</div><p>Design Mode sizing arrives in Slice 2; Slice 1 keeps Rating Mode results.</p></section>"; }
   }
 }
 // --- clues ---
@@ -243,7 +246,7 @@ function renderClue() {
   const text = entry.surface;
   if (text.trim().split(/\s+/).filter(Boolean).length > MICRO.max_clue_words) return;
   const span = document.createElement("span"); span.className = "msq-clue"; span.setAttribute("data-testid", "clue-" + S.selectedTag);
-  const btn = document.createElement("button"); btn.type = "button"; btn.setAttribute("data-testid", "clue-button-" + S.selectedTag); btn.setAttribute("aria-label", MICRO.shell_chrome.quest_controls.touch_clue_button); btn.textContent = "?";
+  const btn = document.createElement("button"); btn.type = "button"; btn.setAttribute("data-testid", "clue-button-" + S.selectedTag); btn.setAttribute("aria-label", "Clue for " + S.selectedTag); btn.setAttribute("title", "Clue for " + S.selectedTag); btn.textContent = "? Clue";
   const pop = document.createElement("span"); pop.className = "msq-clue-popover"; pop.setAttribute("role", "tooltip"); pop.setAttribute("data-testid", "clue-popover"); pop.textContent = text; pop.style.display = "none";
   span.appendChild(btn); span.appendChild(pop); host.appendChild(span);
   let timer = null;
@@ -334,7 +337,7 @@ HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 <p data-testid="quest-beat-script" id="quest-beat-script"></p>
 <section data-testid="try-it-panel" style="display:none"></section>
 </main>
-<footer data-testid="msq-quest-bar" class="msq-quest-bar"><button data-testid="quest-play">__PLAY__</button><button data-testid="quest-pause">__PAUSE__</button><button data-testid="quest-back">__BACK__</button><button data-testid="quest-next">__NEXT__</button><button data-testid="quest-replay">__REPLAY__</button><button data-testid="quest-try-it">__TRY_IT__</button><span data-testid="quest-beat-label" id="quest-beat-label"></span><span data-testid="quest-dwell" id="quest-dwell"></span><span data-testid="quest-gen" id="quest-gen">0</span><span class="msq-speed-group"><button class="msq-speed-btn" data-testid="quest-speed-0.75" data-speed="0.75">0.75x</button><button class="msq-speed-btn" data-testid="quest-speed-1" data-speed="1">1x</button><button class="msq-speed-btn" data-testid="quest-speed-1.25" data-speed="1.25">1.25x</button></span></footer>
+<footer data-testid="msq-quest-bar" class="msq-quest-bar"><button data-testid="quest-play">__PLAY__</button><button data-testid="quest-pause">__PAUSE__</button><button data-testid="quest-back">__BACK__</button><button data-testid="quest-next">__NEXT__</button><button data-testid="quest-replay">__REPLAY__</button><button data-testid="quest-try-it">__TRY_IT__</button><span data-testid="quest-beat-label" id="quest-beat-label"></span><span data-testid="quest-dwell" id="quest-dwell"></span><span data-testid="quest-gen" id="quest-gen" class="quest-gen-hidden" aria-hidden="true">0</span><span class="msq-speed-group"><button class="msq-speed-btn" data-testid="quest-speed-0.75" data-speed="0.75">0.75x</button><button class="msq-speed-btn" data-testid="quest-speed-1" data-speed="1">1x</button><button class="msq-speed-btn" data-testid="quest-speed-1.25" data-speed="1.25">1.25x</button></span></footer>
 </div>
 </div><script>__JS__</script></body></html>"""
 

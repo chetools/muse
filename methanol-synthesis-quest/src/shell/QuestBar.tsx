@@ -31,7 +31,7 @@ export function QuestBar(props: QuestBarProps) {
       <button data-testid="quest-try-it" onClick={props.onTryIt}>{q.try_it_yourself}</button>
       <span data-testid="quest-beat-label">{props.beatLabel ?? ""}</span>
       <span data-testid="quest-dwell">{props.dwellSec !== undefined ? props.dwellSec.toFixed(1) : ""}</span>
-      <span data-testid="quest-gen">{props.generation ?? 0}</span>
+      <span data-testid="quest-gen" className="quest-gen-hidden" aria-hidden="true">{props.generation ?? 0}</span>
       <span className="msq-speed-group">
         {PLAYBACK_SPEEDS.map((s) => (
           <button key={s} data-testid={"quest-speed-" + s} aria-pressed={props.speed === s} onClick={() => props.onSpeedChange && props.onSpeedChange(s)}>{s + "x"}</button>

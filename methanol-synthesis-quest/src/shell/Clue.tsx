@@ -33,7 +33,7 @@ export function Clue(props: ClueProps) {
     <span ref={rootRef} className="msq-clue" data-testid={"clue-" + props.tag}
       onMouseEnter={() => { if (fineHover) { timer.current = setTimeout(() => setOpen(true), CLUE_DELAY_MS); } }}
       onMouseLeave={() => { if (timer.current) clearTimeout(timer.current); setOpen(false); }}>
-      <button type="button" data-testid={"clue-button-" + props.tag} aria-label={label} onClick={() => setOpen(!open)}>?</button>
+      <button type="button" data-testid={"clue-button-" + props.tag} aria-label={"Clue for " + props.tag} title={"Clue for " + props.tag} onClick={() => setOpen(!open)}>? Clue</button>
       {open ? <span role="tooltip" data-testid="clue-popover" className="msq-clue-popover">{text}</span> : null}
     </span>
   );

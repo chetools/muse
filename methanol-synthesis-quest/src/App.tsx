@@ -99,13 +99,13 @@ export function App() {
             {beat ? <p data-testid="quest-beat-script">{beat.script}</p> : null}
             {showTryIt ? <TryItHints pathId={pathId} hintLevel={hintLevel} showMeDone={showMeDone} onShowMe={() => { hintsRef.current?.showMe(); const target: any = (microcopy as any).stuck_hint_ladders.quests[pathId]; if (target) setTDrum(target.nudge_3_show_me.animation_target.value); setShowMeDone(true); }} /> : null}
           </main>
-          <QuestBar autoPaused={ctl.autoPaused} generation={ctl.generation} speed={ctl.speed}
+          {mode === "guided" ? <QuestBar autoPaused={ctl.autoPaused} generation={ctl.generation} speed={ctl.speed}
             beatLabel={beat ? beat.beatNumber + " / " + beats.length : ""}
             dwellSec={beat ? beatDwellSec(beat, ctl.speed) : undefined}
             onResume={() => ctl.resume()} onPlay={() => ctl.play()} onPause={() => ctl.pause()}
             onBack={() => setBeatIdx(Math.max(0, beatIdx - 1))} onNext={() => setBeatIdx(Math.min(beats.length - 1, beatIdx + 1))}
             onReplay={() => setBeatIdx(beatIdx)} onSpeedChange={(s) => ctl.setSpeed(s)}
-            onTryIt={() => { setShowTryIt(true); hintsRef.current?.start(); }} />
+            onTryIt={() => { setShowTryIt(true); hintsRef.current?.start(); }} /> : null}
           <button data-testid="msq-reset-btn-2" onClick={reset}>{c.shell_chrome.top_bar.reset_full}</button>
         </div>
       ) : null}
