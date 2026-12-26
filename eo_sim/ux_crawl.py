@@ -236,6 +236,42 @@ PROG_FOLD_JS = r"""() => {
           top: r.top, height: r.height};
 }"""
 
+# P6 fold measurement, scoped to the active #simulator view.  The
+# PFD lives in #flowsheet-view; the P17 shell hides the simulator
+# nodes (data-p17-hidden) on every other route and the Overview
+# panel is the landing state for ?rung= links, so measuring the
+# first section.pfd-panel without a visibility / route check reads
+# the hidden Overview-state panel (rect height 0, ratio 0.000).
+# Pick the visible panel in the simulator view instead and report
+# the routing signals alongside the ratio, so a routing failure is
+# distinguishable from a genuine fold failure.  Threshold unchanged.
+P6_FOLD_JS = r"""() => {
+  const vis = e => !!e && !e.hidden &&
+    !e.hasAttribute('data-p17-hidden') &&
+    getComputedStyle(e).display !== 'none' &&
+    getComputedStyle(e).visibility !== 'hidden';
+  const flow = document.querySelector('#flowsheet-view');
+  const panels = [...document.querySelectorAll('section.pfd-panel')]
+    .filter(e => vis(e) &&
+      e.getBoundingClientRect().height > 0);
+  const p = panels[0] || null;
+  const onb = document.querySelector('#onboarding');
+  const r = p ? p.getBoundingClientRect() : null;
+  const visiblePx = r ? Math.max(0, Math.min(r.bottom, 720) -
+    Math.max(r.top, 0)) : 0;
+  const svg = document.querySelector('#pfd svg');
+  return {ratio: (r && r.height > 0) ? visiblePx / r.height : 0,
+          found: !!p,
+          hash: location.hash,
+          simVisible: vis(flow),
+          overviewHidden: (() => { const o =
+            document.getElementById('panel-overview');
+            return !o || !!o.hidden || !vis(o); })(),
+          onb: onb ? (onb.offsetParent !== null && !onb.hidden &&
+            getComputedStyle(onb).display !== 'none') : false,
+          vb: svg ? svg.getAttribute('viewBox') : null};
+}"""
+
 COPY_JS = r"""() => {
   const ob = document.querySelector('#onboarding');
   if (!ob) return {found: false};
@@ -2280,22 +2316,51 @@ class Crawler:
         problems = []
         checked = 0
         try:
+            # Route to the active #simulator view before measuring,
+            # matching the P10 studio-check routing: the PFD lives
+            # in the simulator view, while the Overview landing
+            # state hides the simulator nodes, so a fold measured
+            # there reads ratio 0.000 for a hidden panel.  Verify
+            # the routing took effect (hash, active tab, visible
+            # flowsheet) instead of trusting open_simulator's
+            # fire-and-forget hash set, scroll to the top so the
+            # fold is measured from the page top, and fail closed
+            # with a routing problem when the view never activates.
             self.open_simulator()
+            routed = False
+            for _attempt in range(2):
+                try:
+                    self.wait_fn(
+                        "() => location.hash === '#simulator' &&"
+                        " (() => { const b = document.querySelector("
+                        "'[data-p17-tab=\"simulator\"]');"
+                        " const f = document.querySelector("
+                        "'#flowsheet-view'); return !!b &&"
+                        " b.classList.contains('active') && !!f &&"
+                        " !f.hasAttribute('data-p17-hidden') &&"
+                        " getComputedStyle(f).display !== 'none'; })()",
+                        timeout=5000)
+                    routed = True
+                    break
+                except Exception:
+                    self.click('[data-p17-tab="simulator"]')
+                    self.page.wait_for_timeout(300)
             self.page.set_viewport_size({"width": 1280, "height": 720})
+            self.page.evaluate("() => window.scrollTo(0, 0)")
             self.page.wait_for_timeout(400)
-            m = self.page.evaluate(
-                "() => { const p = document.querySelector("
-                "'section.pfd-panel'); const onb = document.querySelector("
-                "'#onboarding'); const r = p ? p.getBoundingClientRect()"
-                " : null; const vis = r ? Math.max(0, Math.min(r.bottom,"
-                " 720) - Math.max(r.top, 0)) : 0; return {ratio: (r &&"
-                " r.height > 0) ? vis / r.height : 0, onb: onb ?"
-                " (onb.offsetParent !== null && !onb.hidden &&"
-                " getComputedStyle(onb).display !== 'none') : false,"
-                " vb: (document.querySelector('#pfd svg') || {}).getAttribute"
-                " ? document.querySelector('#pfd svg').getAttribute("
-                "'viewBox') : null}; }")
+            m = self.page.evaluate(P6_FOLD_JS)
             checked += 1
+            if not routed or not m["simVisible"] or \
+                    m["hash"] != "#simulator":
+                problems.append(
+                    "p6 fold not measured in #simulator view "
+                    "(hash=%r, simVisible=%s); PFD is hidden in the "
+                    "Overview landing state" % (m["hash"],
+                                                 m["simVisible"]))
+            if not m["found"]:
+                problems.append(
+                    "no visible PFD panel in #simulator view at "
+                    "1280x720")
             if m["onb"]:
                 problems.append("onboarding visible by default (P6)")
             if m["ratio"] < 0.65:
