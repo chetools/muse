@@ -1,0 +1,56 @@
+/* P28 Grade 12 UX lock. Contract: eo_sim/docs/ux/GRADE12_CONTRACT.md */
+
+/* UX-001: one unified pill style for every header control. */
+.topbar { flex-wrap: wrap; max-width: 100%; }
+.topbar button, .topbar select, .topbar .btn, .topbar .vitals-pill {
+  border-radius: 999px; border: 1px solid #cbd5e1; font-size: 14px;
+  padding: 6px 12px; line-height: 1.25; white-space: nowrap;
+}
+.topbar select { max-width: 240px; text-overflow: ellipsis; }
+/* The pill bar duplicated #route-picker; the select is the one selector. */
+.tour-personas { display: none !important; }
+
+/* UX-002: rung CTAs and hidden Layer 2 disclosures on Overview cards. */
+.p28-rung-cta { margin-top: 8px; cursor: pointer; border-radius: 999px; padding: 8px 16px; font-weight: 600; }
+.p23-rung.p28-visited { outline: 2px solid #15803d; }
+#panel-overview .p23-layer2 { display: none !important; }
+
+/* UX-005: Grade 12 subtraction. */
+body.p28-g12 #progressive-counter,
+body.p28-g12 #prog-counter,
+body.p28-g12 #progressive-ui,
+body.p28-g12 [data-rung-link="4"],
+body.p28-g12 #rung-full-plant-eo,
+body.p28-g12 #p27-sandbox-badge,
+body.p28-g12 [data-hover-hints-toggle],
+body.p28-g12 #pfd-overlays-controls,
+body.p28-g12 [data-prog-pin-toggle],
+body.p28-g12 #inspector .pin-btn,
+body.p28-g12 #inspector .pinned-tag,
+body.p28-g12 #inspector .basis-toggle,
+body.p28-g12 #inspector .remainder-row,
+body.p28-g12 #inspector .owner-kind { display: none !important; }
+body.p28-g12 .symbols-details { display: none !important; }
+body.p28-g12 .symbols-details.p28-open { display: block !important; }
+#p28-legend-btn {
+  position: absolute; top: 8px; right: 8px; width: 32px; height: 32px;
+  border-radius: 999px; border: 1px solid #94a3b8; background: #fff;
+  font-weight: 700; cursor: pointer; z-index: 5;
+}
+.pfd-panel { position: relative; }
+.p28-full-plant-link { color: #475569; font-size: 13px; margin-left: auto; }
+body:not(.p28-g12) .p28-full-plant-link { display: none; }
+
+/* UX-004 / UX-007: Story 1 panel and R-403 summary card. */
+.p28-story1 {
+  margin: 8px 0; padding: 10px 14px; border: 2px solid #1d4ed8;
+  border-radius: 10px; background: #eff6ff; color: #0f172a;
+}
+.p28-story1 p { margin: 4px 0; }
+.p28-story1 button { cursor: pointer; margin-right: 8px; border-radius: 999px; padding: 6px 12px; }
+.p28-r403-card {
+  margin: 8px 0; padding: 10px 14px; border: 2px solid #1d4ed8;
+  border-radius: 10px; background: #eff6ff; color: #0f172a;
+}
+/* UX-006: PFD canvas keeps at least 60% of the viewport on Story 1. */
+body.p28-story1 #pfd { height: 64vh; }

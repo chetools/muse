@@ -86,7 +86,7 @@
       lever: "Reactor temperature at converter R-403 (K; \u00b0C shown alongside)",
       beats: [
         "Beat 1 \u2014 Zoom: the simulator is zoomed onto converter R-403, the methanol synthesis reactor. This story asks: Does hotter always mean faster?",
-        "Beat 2 \u2014 Focused lever: move the reactor temperature at R-403, the focused lever for this story, a few degrees and re-solve.",
+        "Beat 2 \u2014 Focused lever: move the reactor temperature at R-403, the focused lever for this story, a few degrees.",
         "Beat 3 \u2014 Before/after tradeoff: before the move, rate and equilibrium are balanced at the base case; after raising temperature, the reaction rate rises but the equilibrium methanol yield per pass falls, because methanol formation releases heat and Le Chatelier's principle pushes equilibrium backward. Hotter is faster, not necessarily more methanol."
       ],
       tradeoff: "Before: base-case reactor temperature. After: higher rate, lower equilibrium conversion per pass at R-403.",
@@ -97,7 +97,7 @@
       lever: "Purge fraction \u03c6 (dimensionless) at separator V-402, the vent/purge split of the recycle gas",
       beats: [
         "Beat 1 \u2014 Zoom: the simulator is zoomed onto separator V-402, where condensed methanol leaves and unreacted gas splits between recycle and the vent (purge). This story asks: What happens if you close the vent?",
-        "Beat 2 \u2014 Focused lever: lower the purge fraction \u03c6 at V-402, the focused lever for this story, toward closed and re-solve.",
+        "Beat 2 \u2014 Focused lever: lower the purge fraction \u03c6 at V-402, the focused lever for this story, toward closed.",
         "Beat 3 \u2014 Before/after tradeoff: before the move, the vent carries away a small stream of hydrogen and carbon monoxide with the inerts; after closing it, less reactant is lost, but methane and nitrogen inerts accumulate in the loop, diluting the reactants and lowering conversion per pass at R-403."
       ],
       tradeoff: "Before: purge open, inerts leave with some reactant loss. After: vent closed, reactants are kept but inerts build up in the recycle loop around V-402.",

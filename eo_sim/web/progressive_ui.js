@@ -56,13 +56,13 @@
     4: null
   };
   var STAGE_SLIDERS = {
-    1: [{ key: "converter-t", label: "Converter temperature T (degC)", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
+    1: [{ key: "converter-t", label: "Converter temperature T (°C (K))", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
           toSolver: function (v) { return v + 273.15; }, fromSolver: function (v) { return v - 273.15; } }],
-    2: [{ key: "converter-t", label: "Converter temperature T (degC)", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
+    2: [{ key: "converter-t", label: "Converter temperature T (°C (K))", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
           toSolver: function (v) { return v + 273.15; }, fromSolver: function (v) { return v - 273.15; } },
         { key: "flash-p", label: "Flash pressure P (kPa)", min: 4000, max: 9000, step: 50, value: 7150, varId: "s20.P",
           toSolver: function (v) { return v; }, fromSolver: function (v) { return v; } }],
-    3: [{ key: "converter-t", label: "Converter temperature T (degC)", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
+    3: [{ key: "converter-t", label: "Converter temperature T (°C (K))", min: 200, max: 280, step: 1, value: 255, varId: "s20.T",
           toSolver: function (v) { return v + 273.15; }, fromSolver: function (v) { return v - 273.15; } },
         { key: "flash-p", label: "Flash pressure P (kPa)", min: 4000, max: 9000, step: 50, value: 7150, varId: "s20.P",
           toSolver: function (v) { return v; }, fromSolver: function (v) { return v; } },
