@@ -118,7 +118,7 @@
     var temp = "n/a", made = "n/a", left = "n/a";
     try { var st = window.__eo && window.__eo.getState && window.__eo.getState();
       var s20 = streamById(st, "s20"), s43 = streamById(st, "s43"), s27 = streamById(st, "s27");
-      if (s20 && typeof s20.T === "number") temp = String(Math.round(s20.T - 273.15)) + " degC";
+      if (s20 && typeof s20.T === "number") temp = String(Math.round(s20.T - 273.15)) + " \u00b0C (" + String(Math.round(s20.T)) + " K)";
       if (s43 && typeof s43.F === "number") made = fmt(s43.F, 1) + " kmol/h";
       if (s27 && typeof s27.F === "number") left = fmt(s27.F, 1) + " kmol/h";
     } catch (e) {}

@@ -9,7 +9,7 @@
 "use strict";
 (function () {
   var VISITS_KEY = "p28-rungs-visited";
-  var story = { active: false, baseTemp: null, base: null };
+  var story = { active: false, baseTemp: null, base: null, lockedViewBox: null, sliderHome: null };
 
   function $(s, r) { return (r || document).querySelector(s); }
   function $all(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -72,7 +72,7 @@
   /* ---------- UX-005: legend corner button + Full Plant link ---------- */
   function ensureLegendBtn() {
     if (document.getElementById("p28-legend-btn")) return;
-    var panel = $(".pfd-panel"); if (!panel) return;
+    var panel = $(".pfd-toolbar") || $(".pfd-panel"); if (!panel) return;
     var b = document.createElement("button");
     b.type = "button"; b.id = "p28-legend-btn"; b.textContent = "?";
     b.title = "Symbols, pin legend, and sections A, B, C";
@@ -139,6 +139,7 @@
     var cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
     var w = 760, h = 460;
     var r = { x: Math.max(0, Math.min(2480 - w, cx - w / 2)), y: Math.max(0, Math.min(1575 - h, cy - h / 2)), w: w, h: h };
+    story.lockedViewBox = r.x + " " + r.y + " " + r.w + " " + r.h;
     if (window.ProgressiveUI && window.ProgressiveUI.animateZoom) window.ProgressiveUI.animateZoom(r);
     else svg.setAttribute("viewBox", r.x + " " + r.y + " " + r.w + " " + r.h);
     // Dim sections A (top band) and C (bottom band) to opacity 0.25.
@@ -185,7 +186,31 @@
       }
     });
   }
+  function lockViewBox() {
+    if (!story.active || !story.lockedViewBox) return;
+    var svg = $("#pfd svg"); if (!svg) return;
+    if (svg.getAttribute("viewBox") !== story.lockedViewBox) svg.setAttribute("viewBox", story.lockedViewBox);
+  }
+  function moveSliderIntoStory(panel) {
+    var slider = document.querySelector("[data-prog-pin='converter-t']");
+    if (!slider || !panel) return;
+    var lab = slider.closest ? slider.closest("label") : null;
+    if (!lab || panel.contains(lab)) return;
+    if (!story.sliderHome) story.sliderHome = { parent: lab.parentNode, next: lab.nextSibling };
+    var prompt = document.getElementById("p28-story1-prompt");
+    if (prompt && prompt.nextSibling) panel.insertBefore(lab, prompt.nextSibling); else panel.appendChild(lab);
+    lab.id = "p28-story-slider";
+  }
+  function restoreSlider() {
+    var lab = document.getElementById("p28-story-slider");
+    if (lab && story.sliderHome && story.sliderHome.parent) {
+      if (story.sliderHome.next) story.sliderHome.parent.insertBefore(lab, story.sliderHome.next);
+      else story.sliderHome.parent.appendChild(lab);
+    }
+    story.sliderHome = null;
+  }
   function openStory1() {
+    window.scrollTo(0, 0);
     story.active = true; story.base = metrics(); story.baseTemp = story.base.tempC;
     if (story.baseTemp === null) {
       var iv = setInterval(function () {
@@ -200,7 +225,7 @@
       var sl = document.querySelector("[data-prog-pin='converter-t']");
       if (sl) story.baseTemp = Number(sl.value);
     }
-    var panel = ensureStoryPanel(); if (panel) panel.hidden = false;
+    var panel = ensureStoryPanel(); if (panel) { panel.hidden = false; moveSliderIntoStory(panel); }
     var reveal = document.getElementById("p28-story1-reveal"); if (reveal) reveal.hidden = true;
     // Inspector: Grade 12 R-403 summary card replaces the stream inspector.
     var insp = document.getElementById("inspector");
@@ -208,7 +233,7 @@
     if (section && !document.getElementById("p28-r403-card")) {
       var card = document.createElement("div");
       card.id = "p28-r403-card"; card.className = "p28-r403-card";
-      section.appendChild(card);
+      if (section.firstChild) section.insertBefore(card, section.firstChild); else section.appendChild(card);
     }
     if (insp) insp.style.display = "none";
     renderR403Card();
@@ -218,15 +243,21 @@
   }
   function endStory() {
     if (!story.active) return;
-    story.active = false; story.base = null; story.baseTemp = null;
+    story.active = false; story.base = null; story.baseTemp = null; story.lockedViewBox = null; restoreSlider();
     document.body.classList.remove("p28-story1");
     var panel = document.getElementById("p28-story1"); if (panel) panel.hidden = true;
     var card = document.getElementById("p28-r403-card"); if (card) card.remove();
     var insp = document.getElementById("inspector"); if (insp) insp.style.display = "";
     $all("#pfd [data-unit-id], #pfd g.stream").forEach(function (g) { g.style.opacity = ""; });
   }
+  function tempDelta(now, base) {
+    if (typeof now.tempC !== "number" || typeof base.tempC !== "number") return "Reactor Temperature: Base n/a, Now n/a \u00b0C (K)";
+    var dlt = now.tempC - base.tempC;
+    return "Reactor Temperature: Base " + fmt(base.tempC, 0) + " \u00b0C (" + fmt(base.tempC + 273.15, 0) + " K), Now " + fmt(now.tempC, 0) + " \u00b0C (" + fmt(now.tempC + 273.15, 0) + " K) (" + (dlt >= 0 ? "+" : "") + fmt(dlt, 0) + " \u00b0C)";
+  }
   function onSliderInput(ev) {
     if (!story.active) return;
+    lockViewBox();
     var t = ev.target;
     if (!t || t.getAttribute("data-prog-pin") !== "converter-t") return;
     var v = Number(t.value);
@@ -241,7 +272,7 @@
     }
     var el = document.getElementById("p28-story1-delta");
     if (el) el.textContent = "Base vs Now. " +
-      delta("Reactor Temperature", now.tempC, base.tempC, "\u00b0C", 0) + ". " +
+      tempDelta(now, base) + ". " +
       delta("Methanol Made", now.made, base.made, "kmol/h", 1) + ". " +
       delta("Unreacted Gas Left Over", now.left, base.left, "kmol/h", 1) + ".";
     reveal.hidden = false;
@@ -258,7 +289,7 @@
     }
     var el = document.getElementById("p28-story1-delta");
     if (el) el.textContent = "Base vs Now. " +
-      delta("Reactor Temperature", now.tempC, base.tempC, "\u00b0C", 0) + ". " +
+      tempDelta(now, base) + ". " +
       delta("Methanol Made", now.made, base.made, "kmol/h", 1) + ". " +
       delta("Unreacted Gas Left Over", now.left, base.left, "kmol/h", 1) + ".";
   }
@@ -276,7 +307,11 @@
       if (card && isG12()) { ev.preventDefault(); ev.stopPropagation(); openStory1(); }
     }, true);
     document.addEventListener("input", onSliderInput, true);
-    document.addEventListener("eo:solved", function () { if (story.active) { renderR403Card(); refreshReveal(); } });
+    document.addEventListener("eo:solved", function () { if (story.active) { lockViewBox(); renderR403Card(); refreshReveal(); } });
+    document.addEventListener("click", function (ev) {
+      var fit = ev.target && ev.target.closest ? ev.target.closest("[data-view='fit']") : null;
+      if (fit) story.lockedViewBox = null;
+    }, true);
     setInterval(renderProgress, 700);
     window.__p28OpenStory1 = openStory1;
     window.__p28EndStory = endStory;

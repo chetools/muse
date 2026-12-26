@@ -15,3 +15,6 @@ WASM: eo_sim/web/eo_core.wasm sha256 ff93073a (verified at base, unchanged by P2
 
 Status changes to CLOSED only when eo_sim/tests/ux_kill_switches.py passes the
 item at both 1440x900 and 1366x768 with zero console errors.
+| UX-008 | Scroll to top on Overview to Simulator story or rung launch (window.scrollY is 0 on launch) | CLOSED |
+| UX-009 | Preserve the R-403 zoomed PFD viewBox across slider drag re-solves (release only on Fit to view or story exit) | CLOSED |
+| UX-010 | Temperature slider sits directly below the story prompt inside the story card; no duplicate readout strips; question-mark legend button has zero overlap with the Full Plant link | CLOSED |

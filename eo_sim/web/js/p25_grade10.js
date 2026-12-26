@@ -260,8 +260,8 @@
     },
     {
       id: "ai-reactor-heat", pin: "s20.T", value: 593.15,
-      title: "Raise R-403 temperature to 320 degC for faster reaction",
-      limit: "Rate and equilibrium crossover: per-pass conversion at 320 degC falls below the pre-run solved value once equilibrium caps conversion.",
+      title: "Raise R-403 temperature to 320 \u00b0C (593 K) for faster reaction",
+      limit: "Rate and equilibrium crossover: per-pass conversion at 320 \u00b0C (593 K) falls below the pre-run solved value once equilibrium caps conversion.",
       evaluate: function (st, base) {
         var conv = perPassConversion(st);
         if (conv == null || base.conversion == null) return { status: "pending", detail: "Waiting for a solve with s19 and s20 carbon flows." };

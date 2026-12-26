@@ -85,9 +85,9 @@
       unit: "R-403", headline: "Does hotter always mean faster?",
       lever: "Reactor temperature at converter R-403 (K; \u00b0C shown alongside)",
       beats: [
-        "Beat 1 \u2014 Zoom: the simulator is zoomed onto converter R-403, the methanol synthesis reactor. This story asks: Does hotter always mean faster?",
-        "Beat 2 \u2014 Focused lever: move the reactor temperature at R-403, the focused lever for this story, a few degrees.",
-        "Beat 3 \u2014 Before/after tradeoff: before the move, rate and equilibrium are balanced at the base case; after raising temperature, the reaction rate rises but the equilibrium methanol yield per pass falls, because methanol formation releases heat and Le Chatelier's principle pushes equilibrium backward. Hotter is faster, not necessarily more methanol."
+        "the simulator is zoomed onto converter R-403, the methanol synthesis reactor. This story asks: Does hotter always mean faster?",
+        "move the reactor temperature at R-403, the focused lever for this story, a few degrees.",
+        "before the move, rate and equilibrium are balanced at the base case; after raising temperature, the reaction rate rises but the equilibrium methanol yield per pass falls, because methanol formation releases heat and Le Chatelier's principle pushes equilibrium backward. Hotter is faster, not necessarily more methanol."
       ],
       tradeoff: "Before: base-case reactor temperature. After: higher rate, lower equilibrium conversion per pass at R-403.",
       nextUnit: "V-402", nextHeadline: "What happens if you close the vent?"
@@ -96,9 +96,9 @@
       unit: "V-402", headline: "What happens if you close the vent?",
       lever: "Purge fraction \u03c6 (dimensionless) at separator V-402, the vent/purge split of the recycle gas",
       beats: [
-        "Beat 1 \u2014 Zoom: the simulator is zoomed onto separator V-402, where condensed methanol leaves and unreacted gas splits between recycle and the vent (purge). This story asks: What happens if you close the vent?",
-        "Beat 2 \u2014 Focused lever: lower the purge fraction \u03c6 at V-402, the focused lever for this story, toward closed.",
-        "Beat 3 \u2014 Before/after tradeoff: before the move, the vent carries away a small stream of hydrogen and carbon monoxide with the inerts; after closing it, less reactant is lost, but methane and nitrogen inerts accumulate in the loop, diluting the reactants and lowering conversion per pass at R-403."
+        "the simulator is zoomed onto separator V-402, where condensed methanol leaves and unreacted gas splits between recycle and the vent (purge). This story asks: What happens if you close the vent?",
+        "lower the purge fraction \u03c6 at V-402, the focused lever for this story, toward closed.",
+        "before the move, the vent carries away a small stream of hydrogen and carbon monoxide with the inerts; after closing it, less reactant is lost, but methane and nitrogen inerts accumulate in the loop, diluting the reactants and lowering conversion per pass at R-403."
       ],
       tradeoff: "Before: purge open, inerts leave with some reactant loss. After: vent closed, reactants are kept but inerts build up in the recycle loop around V-402.",
       nextUnit: "T-402", nextHeadline: "How much heat does extra purity cost?"
@@ -107,9 +107,9 @@
       unit: "T-402", headline: "How much heat does extra purity cost?",
       lever: "Reflux ratio R (dimensionless) of refining column T-402, with reboiler duty (MW) as the heat readout",
       beats: [
-        "Beat 1 \u2014 Zoom: the simulator is zoomed onto refining column T-402, the 60-stage column that separates methanol from water. This story asks: How much heat does extra purity cost?",
-        "Beat 2 \u2014 Focused lever: pin the stream 43 product purity higher and let the reflux ratio R of T-402, the focused lever for this story, re-solve, watching reboiler duty.",
-        "Beat 3 \u2014 Before/after tradeoff: before the move, T-402 makes the base 0.9985 methanol mole fraction (IMPCA Grade AA) at base reflux and duty; after pushing purity toward 0.9995, each extra increment of purity costs a disproportionately larger reflux and reboiler duty, so heat cost rises steeply near the purity wall."
+        "the simulator is zoomed onto refining column T-402, the 60-stage column that separates methanol from water. This story asks: How much heat does extra purity cost?",
+        "pin the stream 43 product purity higher and let the reflux ratio R of T-402, the focused lever for this story, re-solve, watching reboiler duty.",
+        "before the move, T-402 makes the base 0.9985 methanol mole fraction (IMPCA Grade AA) at base reflux and duty; after pushing purity toward 0.9995, each extra increment of purity costs a disproportionately larger reflux and reboiler duty, so heat cost rises steeply near the purity wall."
       ],
       tradeoff: "Before: base purity 0.9985 at base reflux ratio and reboiler duty. After: higher purity from T-402 at materially higher reflux and heat duty.",
       nextUnit: "R-403", nextHeadline: "Does hotter always mean faster?"
@@ -178,6 +178,7 @@
     if (card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
   }
   function openStory(unit) {
+    window.scrollTo(0, 0);
     var story = STORIES[unit];
     if (!story) return;
     if ((location.hash || "") !== "#simulator") location.hash = "simulator";

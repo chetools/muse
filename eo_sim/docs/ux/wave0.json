@@ -1,1 +1,14 @@
-{"base_sha":"57670bbad8bf4ec29ffa50f29c450f29c1e89c87","wasm_hash":"ff93073af11384255d0be3400b8e9eabf00bcf7e12160180833ecb20ef8ad125","worktrees":{"join":"~/bridge-work/muse-p28"},"ownership_map":{"UX-001":["eo_sim/web/index.html","eo_sim/web/css/p28_grade12.css","eo_sim/web/p28_grade12.js"],"UX-002":["eo_sim/web/index.html","eo_sim/web/p28_grade12.js"],"UX-003":["eo_sim/web/p28_grade12.js","eo_sim/web/p23_ladder.js"],"UX-004":["eo_sim/web/p28_grade12.js","eo_sim/web/p17_shell.js"],"UX-005":["eo_sim/web/css/p28_grade12.css","eo_sim/web/p28_grade12.js"],"UX-006":["eo_sim/web/css/p28_grade12.css","eo_sim/web/p28_grade12.js"],"UX-007":["eo_sim/web/p28_grade12.js","eo_sim/web/progressive_ui.js","eo_sim/web/p17_shell.js"]},"shared_contract":{"persona_body_class":"p28-g12","story_panel":"#p28-story1","r403_card":"#p28-r403-card","legend_btn":"#p28-legend-btn","full_plant_link":"#p28-full-plant-link","visits_key":"p28-rungs-visited"},"baseline_findings":["route-picker select plus duplicate .tour-personas pill bar both present","p23 rung cards have no primary CTA; rung-2 card text says launcher cards below","p23-progress is overwritten by p18/p19 sessionStorage counters","default inspector owner is s43 (Stream 43)","progressive bar renders Step 1-4, 114 pins / 662 equations, Hover Hints, Rung 4, Sandbox in one bar","converter slider label reads degC only; p17 story Beat 2 copy says and re-solve","symbols-details bar sits above the PFD for all personas"]}
+{
+  "base_sha": "c0c52434c4631cf9dd39da50dd87424c2cce63b1",
+  "job_id": "muse_meo_p28_grade12_w11_20261226_r1",
+  "wasm_hash": "ff93073a",
+  "items": [
+    "UX-001",
+    "UX-005",
+    "UX-007",
+    "UX-008",
+    "UX-009",
+    "UX-010"
+  ],
+  "wave": "P28-W1.1"
+}

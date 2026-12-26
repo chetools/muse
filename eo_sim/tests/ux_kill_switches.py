@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P28 kill-switch suite: UX-001..UX-007 at 1440x900 and 1366x768.
+"""P28 kill-switch suite: UX-001..UX-010 at 1440x900 and 1366x768.
 
 Serves eo_sim/web locally and drives headless Chromium. Each UX item
 must PASS at both viewports, with zero console errors overall.
@@ -94,9 +94,10 @@ def run_viewport(browser, port, w, h, first):
       document.querySelectorAll('.topbar button, .topbar select').forEach(el => {
         if (el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1) trunc.push(el.id || el.textContent.trim());
       });
-      return { hdrOk: hdr.scrollWidth <= hdr.clientWidth, selVisible: !!sel && sel.offsetParent !== null,
+      return { pickerW: sel ? sel.getBoundingClientRect().width : 0, hdrOk: hdr.scrollWidth <= hdr.clientWidth, selVisible: !!sel && sel.offsetParent !== null,
                pillsHidden: !pills || pills.offsetParent === null, trunc };
     }""")
+    picker_w = r.get("pickerW", 0)
     record("UX-001", vp, r["hdrOk"] and r["selVisible"] and r["pillsHidden"] and not r["trunc"], json.dumps(r))
 
     # UX-002: rung CTAs, no dead copy, Layer 2 hidden.
@@ -158,7 +159,14 @@ def run_viewport(browser, port, w, h, first):
         try { const b = g.getBBox(); const cy = b.y + b.height/2;
           if ((cy < 400 || cy > 900) && g.getAttribute('data-unit-id') !== 'converter') { dimTotal++; if (parseFloat(g.style.opacity || '1') <= 0.3) dimmed++; } } catch(e) {}
       });
-      return { bbox, vb, dimmed, dimTotal,
+      vbStr = svg ? (svg.getAttribute('viewBox')||'') : '';
+      const leg = document.getElementById('p28-legend-btn');
+      const fp = document.getElementById('p28-full-plant-link');
+      const lr = leg ? leg.getBoundingClientRect() : null;
+      const fr = fp ? fp.getBoundingClientRect() : null;
+      const overlap = (lr && fr) ? Math.max(0, Math.min(lr.right, fr.right) - Math.max(lr.left, fr.left)) * Math.max(0, Math.min(lr.bottom, fr.bottom) - Math.max(lr.top, fr.top)) : 0;
+      return { bbox, vb, dimmed, dimTotal, scrollY: window.scrollY, vbStr,
+               cardTop: card ? card.getBoundingClientRect().top : 9999, overlap,
                cardVisible: !!card && card.offsetParent !== null,
                cardText: card ? card.innerText : '',
                inspHidden: !insp || insp.offsetParent === null || insp.style.display === 'none',
@@ -175,6 +183,8 @@ def run_viewport(browser, port, w, h, first):
     ok = (inside and r["cardVisible"] and "Stream 43" not in r["cardText"]
           and "Reactor Temperature" in r["cardText"] and r["dimTotal"] > 0 and r["dimmed"] == r["dimTotal"])
     record("UX-004", vp, ok, json.dumps(r)[:400])
+    record("UX-008", vp, r["scrollY"] == 0, "scrollY=" + str(r["scrollY"]))
+    story_ctx = {"cardTop": r["cardTop"], "overlap": r["overlap"], "pickerW": picker_w}
 
     ratio = r["pfdH"] / r["vh"] if r["vh"] else 0
     need = 0.60 if h == 900 else 0.58
@@ -187,7 +197,8 @@ def run_viewport(browser, port, w, h, first):
       const slider = document.querySelector("[data-prog-pin='converter-t']");
       let label = '';
       if (slider) { const lab = slider.closest('label'); if (lab) label = lab.textContent; }
-      return { revealHidden: !!reveal && reveal.hidden, promptVisible: !!prompt && prompt.offsetParent !== null,
+      const svgB = document.querySelector('#pfd svg');
+      return { vbBefore: svgB ? (svgB.getAttribute('viewBox')||'') : '', revealHidden: !!reveal && reveal.hidden, promptVisible: !!prompt && prompt.offsetParent !== null,
                promptText: prompt ? prompt.innerText : '', label };
     }""")
     pre_ok = r["revealHidden"] and r["promptVisible"] and "°C (K)" in r["promptText"] and "°C (K)" in r["label"]
@@ -204,7 +215,8 @@ def run_viewport(browser, port, w, h, first):
       const reveal = document.getElementById('p28-story1-reveal');
       const delta = document.getElementById('p28-story1-delta');
       const take = document.getElementById('p28-story1-takeaway');
-      return { revealVisible: !!reveal && !reveal.hidden && reveal.offsetParent !== null,
+      const svgA = document.querySelector('#pfd svg');
+      return { vbAfter: svgA ? (svgA.getAttribute('viewBox')||'') : '', revealVisible: !!reveal && !reveal.hidden && reveal.offsetParent !== null,
                delta: delta ? delta.textContent : '', take: take ? take.textContent : '',
                nextBtn: !!document.getElementById('p28-story1-next'), backBtn: !!document.getElementById('p28-story1-back') };
     }""")
@@ -213,6 +225,21 @@ def run_viewport(browser, port, w, h, first):
     post_ok = (r2["revealVisible"] and "Base" in r2["delta"] and "Now" in r2["delta"] and "Now 255" not in r2["delta"]
                and "Le Chatelier" in r2["take"] and r2["nextBtn"] and r2["backBtn"])
     record("UX-007", vp, pre_ok and post_ok, json.dumps({"pre": r, "post": r2})[:500])
+    record("UX-009", vp, bool(r["vbBefore"]) and r["vbBefore"] == r2["vbAfter"],
+           "before=" + r["vbBefore"] + " after=" + r2["vbAfter"])
+    vis = visible_text(page)
+    banned2 = [s for s in ["Control Volume", "Enthalpy balance", "PSE Internals", "DOF = 0", "Pinned"] if s in vis]
+    story2_text = ""
+    try:
+        page.click("#p28-story1-next", timeout=3000)
+        page.wait_for_timeout(1200)
+        story2_text = page.evaluate("() => { const c = document.getElementById('p26-story-card'); return c ? c.innerText : ''; }")
+    except Exception as e:
+        story2_text = "CLICK_FAIL " + str(e)[:100]
+    ux010_ok = (story_ctx["overlap"] == 0 and story_ctx["cardTop"] < 250 and story_ctx["pickerW"] >= 170
+                and not banned2 and "Beat 1" not in story2_text and bool(story2_text))
+    record("UX-010", vp, ux010_ok, json.dumps({"cardTop": story_ctx["cardTop"], "overlap": story_ctx["overlap"],
+           "pickerW": story_ctx["pickerW"], "banned": banned2, "story2Beat": "Beat 1" in story2_text})[:400])
 
     record("CONSOLE", vp, not errors, "; ".join(errors[:5]) if errors else "0 console errors")
     ctx.close()
@@ -230,15 +257,15 @@ def main():
         for i, (w, h) in enumerate(VIEWPORTS):
             all_errors += run_viewport(browser, port, w, h, first=(i == 0))
         browser.close()
-    ux_ids = [f"UX-00{i}" for i in range(1, 8)]
+    ux_ids = [f"UX-00{i}" for i in range(1, 10)] + ["UX-010"]
     passed = []
     for ux in ux_ids:
         rows = [r for r in RESULTS if r["ux"] == ux]
         if rows and all(r["status"] == "PASS" for r in rows) and len(rows) == len(VIEWPORTS):
             passed.append(ux)
-    print(f"UX kill switches: {len(passed)}/7 PASS ({', '.join(passed)})")
+    print(f"UX kill switches: {len(passed)}/10 PASS ({', '.join(passed)})")
     print("Shots: " + ", ".join(sorted(p.name for p in SHOTS.glob("*.png"))))
-    sys.exit(0 if len(passed) == 7 and not all_errors else 1)
+    sys.exit(0 if len(passed) == 10 and not all_errors else 1)
 
 
 if __name__ == "__main__":

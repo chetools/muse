@@ -56,3 +56,31 @@ body:not(.p28-g12) .p28-full-plant-link { display: none; }
 }
 /* UX-006: PFD canvas keeps at least 60% of the viewport on Story 1. */
 body.p28-story1 #pfd { height: 64vh; }
+
+/* P28-W1.1 */
+/* T1: route picker fully readable */
+body > header.topbar #route-picker { min-width: 195px !important; width: auto !important; flex: 0 0 auto !important; white-space: nowrap; max-width: none !important; }
+/* T2: Grade 12 subtraction of expert panels */
+body.p28-g12 #p20-me-balance,
+body.p28-g12 #p21-separations,
+body.p28-g12 #p22-pse-lab,
+body.p28-g12 #p25-grade10,
+body.p28-g12 #p25-solver-reality,
+body.p28-g12 #drawer,
+body.p28-g12 #column-card,
+body.p28-g12 footer,
+body.p28-g12 #dof-pill,
+body.p28-g12 .pfd-legend,
+body.p28-g12 #pfd-cv-overlay,
+body.p28-g12 #prog-story-numbers,
+body.p28-g12 #prog-stage-readout,
+body.p28-g12 #prog-compact-readout { display: none !important; }
+/* R-403 card first in right panel */
+section.inspector { display: flex; flex-direction: column; }
+.p28-r403-card { order: -1; }
+/* T2: legend button inline in toolbar, never absolute */
+.pfd-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#p28-legend-btn { position: static; flex: 0 0 auto; }
+/* T2/T3: story slider inside story card */
+#p28-story-slider { display: block; margin: 8px 0; }
+#p28-story-slider input[type="range"] { width: min(420px, 90vw); }
