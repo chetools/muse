@@ -165,11 +165,13 @@ export const FULL_PLANT_VIEWBOX_RECT: ViewBoxRect = {
 
 // Focused Band B / Band B+C / Full-Plant framing boxes in canonical 2480x1575 SVG user units.
 // Sized with clearance for SOL halos, below-unit KPI pills, and boundary stream stubs.
-// Scope C crops out Band A (y <= 330) and faded E-405 (x <= 540) to frame strictly Band B + Band C.
+// Every scope box encloses the active units, stream paths and stream badges (STREAM_GEO b + 138x68)
+// with padding: Scope A reaches the S-24 badge (right edge 2383), Scope B the S-26 purge path (2425),
+// Scope C the S-25 stub (x 476), the S-43 path (2400) and the Band C bottom badges (bottom edge 1535).
 export const SCOPE_VIEWBOXES: Record<PfdScopeId, ViewBoxRect> = {
-  scope_a_one_pass: { x: 1160, y: 480, w: 1180, h: 440 },
-  scope_b_recycle: { x: 580, y: 410, w: 1820, h: 500 },
-  scope_c_synthesis_purification: { x: 540, y: 445, w: 1900, h: 1100 },
+  scope_a_one_pass: { x: 800, y: 480, w: 1620, h: 440 },
+  scope_b_recycle: { x: 500, y: 430, w: 1960, h: 480 },
+  scope_c_synthesis_purification: { x: 430, y: 445, w: 2000, h: 1105 },
   scope_d_full_plant: FULL_PLANT_VIEWBOX_RECT,
 };
 
