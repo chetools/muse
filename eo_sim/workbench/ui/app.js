@@ -278,7 +278,7 @@ function renderPlantResponses(sol) {
         const oid = btn.dataset.outid;
         if (sc.tier >= 4) {
           state.plottedOutputs = [oid];
-          triggerHeavySweep(() => { buildPlotStage(); return updateLive(true); });
+          triggerHeavySweep((token) => { buildPlotStage(); return updateLive(true, token); });
         } else {
           state.plottedOutputs[state.targetSlot] = oid;
           buildPlotStage();
@@ -313,7 +313,7 @@ function renderSideControls(sol) {
       (val) => { state.values[v.key] = val; updateFastPointOnly(); },
       (val) => {
         state.values[v.key] = val;
-        if (heavy) triggerHeavySweep(() => updateLive(true));
+        if (heavy) triggerHeavySweep((token) => updateLive(true, token));
         else updateLive(false);
       }
     );
@@ -327,7 +327,7 @@ function renderSideControls(sol) {
     fixedList.appendChild(mRow);
     mRow.querySelectorAll("[data-smode]").forEach(b => b.addEventListener("click", () => {
       state.solvMode = b.dataset.smode;
-      triggerHeavySweep(() => { buildPlotStage(); return updateLive(true); });
+      triggerHeavySweep((token) => { buildPlotStage(); return updateLive(true, token); });
     }));
   }
 
@@ -348,7 +348,7 @@ function renderSideControls(sol) {
       },
       (nextStops) => {
         state.var4Stops = nextStops;
-        triggerHeavySweep(() => { buildPlotStage(); return updateLive(true); });
+        triggerHeavySweep((token) => { buildPlotStage(); return updateLive(true, token); });
       },
       () => { if (state.lastSolution) renderSideControls(state.lastSolution); }
     );
@@ -366,7 +366,7 @@ function renderSideControls(sol) {
       },
       (nextStops) => {
         state.var5Stops = nextStops;
-        triggerHeavySweep(() => { buildPlotStage(); return updateLive(true); });
+        triggerHeavySweep((token) => { buildPlotStage(); return updateLive(true, token); });
       },
       () => { if (state.lastSolution) renderSideControls(state.lastSolution); }
     );
@@ -414,7 +414,7 @@ function wireSliceStepper(sc) {
     const next = clamp(Math.round((cur + dir * z.step) / z.step) * z.step, z.min, z.max);
     if (Math.abs(next - cur) < 1e-9) return;
     state.values[z.key] = next;
-    triggerHeavySweep(() => updateLive(true));
+    triggerHeavySweep((token) => updateLive(true, token));
   };
   const decBtn = document.getElementById("tb-slice-dec");
   const incBtn = document.getElementById("tb-slice-inc");
@@ -700,7 +700,30 @@ function attachSquareDrag(cvs, sc, onPick) {
   cvs.addEventListener("pointerup",   e => { if (!dragging) return; dragging = false; applyEv(e, true); });
 }
 
+function isAbortError(e) {
+  return !!e && (e.name === "AbortError" || e.code === 20);
+}
+
+function cancelActiveSolver() {
+  try { getActiveSolver().cancelAll?.(); }
+  catch (e) { if (!isAbortError(e)) throw e; }
+}
+
+function clearSweepBar(token) {
+  if (token !== undefined && token !== state.sweepToken) return;
+  const bar = document.getElementById("sweep-bar");
+  if (bar) bar.classList.remove("active");
+}
+
 async function drawCurrentPlots(sol, recomputeGrids = true, token = state.sweepToken) {
+  try {
+    await drawCurrentPlotsInner(sol, recomputeGrids, token);
+  } catch (e) {
+    if (!isAbortError(e)) throw e;
+  }
+}
+
+async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.sweepToken) {
   const sc = getScenario();
   const solver = getActiveSolver();
 
@@ -856,41 +879,62 @@ async function drawCurrentPlots(sol, recomputeGrids = true, token = state.sweepT
 
 function triggerHeavySweep(fn) {
   const token = ++state.sweepToken;
+  // Kill any in-flight EO batch from the superseded sweep instead of
+  // letting it grind on behind the new one; its AbortError is caught
+  // cleanly by updateLive / drawCurrentPlots.
+  cancelActiveSolver();
   const bar = document.getElementById("sweep-bar");
   bar.classList.add("active");
   requestAnimationFrame(async () => {
-    if (token !== state.sweepToken) return;
-    await fn();
-    setTimeout(() => { if (token === state.sweepToken) bar.classList.remove("active"); }, 160);
+    try {
+      if (token !== state.sweepToken) return;
+      await fn(token);
+    } catch (e) {
+      if (!isAbortError(e)) throw e;
+    } finally {
+      clearSweepBar(token);
+    }
   });
 }
 
 async function updateFastPointOnly() {
   const pTok = ++pointToken;
   const sc = getScenario();
-  const { sol, ms } = await getActiveSolver().solvePoint(buildPlantParams(sc), sc);
-  if (pTok !== pointToken) return;
-  state.lastSolution = sol;
-  state.lastSolveMs = ms;
-  renderHeaderStatus(sol);
-  renderPlantResponses(sol);
-  renderPfdState(sol);
-  await drawCurrentPlots(sol, false, state.sweepToken);
+  try {
+    const { sol, ms } = await getActiveSolver().solvePoint(buildPlantParams(sc), sc);
+    if (pTok !== pointToken) return;
+    state.lastSolution = sol;
+    state.lastSolveMs = ms;
+    renderHeaderStatus(sol);
+    renderPlantResponses(sol);
+    renderPfdState(sol);
+    await drawCurrentPlots(sol, false, state.sweepToken);
+  } catch (e) {
+    if (!isAbortError(e)) throw e;
+  }
 }
 
-async function updateLive(recomputeGrids = true) {
-  const token = recomputeGrids ? ++state.sweepToken : state.sweepToken;
+async function updateLive(recomputeGrids = true, tokenOverride = null) {
+  // triggerHeavySweep / selectScenario / reset pass their token in so
+  // one sweep increments state.sweepToken exactly once.
+  const token = tokenOverride ?? (recomputeGrids ? ++state.sweepToken : state.sweepToken);
   const sc = getScenario();
-  const { sol, ms } = await getActiveSolver().solvePoint(buildPlantParams(sc), sc);
-  if (recomputeGrids && token !== state.sweepToken) return;
-  state.lastSolution = sol;
-  state.lastSolveMs = ms;
-  renderPfdState(sol);
-  renderSideControls(sol);
-  await drawCurrentPlots(sol, recomputeGrids, token);
+  try {
+    const { sol, ms } = await getActiveSolver().solvePoint(buildPlantParams(sc), sc);
+    if (recomputeGrids && token !== state.sweepToken) return;
+    state.lastSolution = sol;
+    state.lastSolveMs = ms;
+    renderPfdState(sol);
+    renderSideControls(sol);
+    await drawCurrentPlots(sol, recomputeGrids, token);
+  } catch (e) {
+    if (!isAbortError(e)) throw e;
+  }
 }
 
 async function selectScenario(id) {
+  const token = ++state.sweepToken;
+  cancelActiveSolver();
   state.scenarioId = id;
   const sc = getScenario();
   state.visitedCases.add(sc.id);
@@ -899,7 +943,11 @@ async function selectScenario(id) {
   initScenario(sc);
   renderScenarioStrip();
   buildPlotStage();
-  await updateLive(true);
+  try {
+    await updateLive(true, token);
+  } finally {
+    clearSweepBar(token);
+  }
   if (state.readerOpen) await renderReaderContent(readerCallbacks());
 }
 
@@ -914,7 +962,7 @@ document.getElementById("plot-stage").addEventListener("wheel", (e) => {
   const next = clamp(Math.round((cur + dir * z.step) / z.step) * z.step, z.min, z.max);
   if (Math.abs(next - cur) < 1e-9) return;
   state.values[z.key] = next;
-  triggerHeavySweep(() => updateLive(true));
+  triggerHeavySweep((token) => updateLive(true, token));
 }, { passive: false });
 
 const statusBtn = document.getElementById("status-pill");
@@ -1059,11 +1107,13 @@ document.getElementById("flowsheet-jump-btn").addEventListener("click", () => {
 });
 
 document.getElementById("reset-btn").addEventListener("click", () => {
+  const token = ++state.sweepToken;
+  cancelActiveSolver();
   initScenario(getScenario());
   state.viewBox = { ...SECTION_RECTS.fit };
   applyViewBox();
   buildPlotStage();
-  updateLive(true);
+  updateLive(true, token).finally(() => clearSweepBar(token));
 });
 
 // PFD Zoom & Pan
@@ -1106,8 +1156,15 @@ vp.addEventListener("pointermove", e => {
 vp.addEventListener("pointerup", () => { panStart = null; });
 vp.addEventListener("wheel", e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.12 : 0.89); }, { passive: false });
 
+let resizeTimer = null;
 window.addEventListener("resize", () => {
-  if (state.lastSolution) drawCurrentPlots(state.lastSolution, true);
+  // Debounced redraw from cached grids only: a resize must never
+  // recompute WASM grids.
+  if (resizeTimer) clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    resizeTimer = null;
+    if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
+  }, 150);
 });
 
 // Boot sequence

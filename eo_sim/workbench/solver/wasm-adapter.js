@@ -48,6 +48,11 @@ const MW_H2O = 18.015;
 let worker = null;
 let nextId = 1;
 const pending = new Map();
+// Live EO grid batches keyed by EO pin identity only (see eoPinKey):
+// Tier 4/5 cells that differ only in economics/surrogate parameters
+// share one EO solve and merge their own economics per cell.
+const eoGridCache = new Map();
+const precomputedEoCache = new WeakMap();
 
 function spawnWorker(wasmUrl) {
   const w = new Worker(new URL("./eo-worker.js", import.meta.url), { type: "module" });
@@ -78,6 +83,7 @@ function callWorker(job) {
 }
 
 export function cancelAll() {
+  eoGridCache.clear();
   if (worker) { worker.terminate(); worker = null; }
   const err = new DOMException("EO solve cancelled", "AbortError");
   for (const entry of pending.values()) entry.reject(err);
@@ -198,9 +204,29 @@ function eoFromPrecomputedRow(row) {
   return eo;
 }
 
-// Exact precomputed-grid match: same scenario and axes, and every
-// non-axis entry of baseParams within 1e-9 of the stored nominal
-// signature. Returns the stored entry or null.
+// EO-pinned parameter keys: the only baseParams entries pinsFor /
+// swapFor turn into kernel pins. Everything else (P_NG, capexPerTpy,
+// SN, P_CO2, ccsCapFrac, a_cat, marginPct, includeNonGas,
+// isCarbonPenalty, steam/elec prices, ...) reaches the solution only
+// through the surrogate/economics merge, so it must not key the EO
+// grid: editing NG price on S5-01 reuses the stored EO grid and
+// re-merges economics per cell instead of re-solving the kernel.
+const EO_PIN_KEYS = ["T_R403", "phi", "T_flash", "P_loop", "RR"];
+
+function eoPinKeysFor(sc) {
+  const keys = EO_PIN_KEYS.filter(k => k !== sc.xVar.key && k !== sc.yVar.key);
+  if (sc.id === "S1-03" && sc.isSpecSwap) keys.push("x_target");
+  return keys;
+}
+
+function eoPinKey(sc, baseParams) {
+  return JSON.stringify(eoPinKeysFor(sc).map(k => [k, (baseParams || {})[k] ?? null]));
+}
+
+// Precomputed-grid match: same scenario and axes, and every EO-pinned
+// non-axis entry of baseParams within 1e-9 of the stored signature.
+// Economics/surrogate-only signature entries are ignored (they are
+// re-merged per cell from baseParams). Returns the entry or null.
 function precomputedEntryFor(sc, baseParams) {
   if (!PRECOMPUTED_GRIDS || PRECOMPUTED_GRIDS.wasm_sha256_prefix !== "ff93073a") return null;
   if (!sc || !sc.xVar || !sc.yVar || sc.isSolvability) return null;
@@ -210,10 +236,8 @@ function precomputedEntryFor(sc, baseParams) {
     if (Math.abs(entry.xMin - sc.xVar.min) > 1e-9 || Math.abs(entry.xMax - sc.xVar.max) > 1e-9) continue;
     if (Math.abs(entry.yMin - sc.yVar.min) > 1e-9 || Math.abs(entry.yMax - sc.yVar.max) > 1e-9) continue;
     const sig = entry.signature || {};
-    const keys = new Set([...Object.keys(sig), ...Object.keys(baseParams || {})]);
     let ok = true;
-    for (const key of keys) {
-      if (key === sc.xVar.key || key === sc.yVar.key) continue;
+    for (const key of eoPinKeysFor(sc)) {
       const a = sig[key], b = (baseParams || {})[key];
       if (a === undefined || b === undefined) {
         if (a !== b) { ok = false; break; }
@@ -275,11 +299,19 @@ export function createWasmEOSolverAdapter(options = {}) {
     },
 
     async evaluateGrid(sc, outMeta, baseParams, nx, ny, solvMode = "A") {
-      // Step 2: exact nominal match -> precomputed 11x11 EO grid, 0 ms
-      // worker time. Any moved non-axis slider misses the signature
-      // and falls through to the live serpentine worker below.
+      // Step 2: EO-pin match -> precomputed 11x11 EO grid, 0 ms
+      // worker time. Only a moved EO-pinned non-axis slider misses
+      // and falls through to the live serpentine worker below;
+      // economics/surrogate-only edits re-merge against stored EO.
       const pre = precomputedEntryFor(sc, baseParams);
       if (pre) {
+        // Decode the stored EO grid once per entry; Tier 4/5 cells
+        // sharing it merge their own economics against the same rows.
+        let preEo = precomputedEoCache.get(pre);
+        if (!preEo) {
+          preEo = pre.eo.map(row => eoFromPrecomputedRow(row));
+          precomputedEoCache.set(pre, preEo);
+        }
         const pnx = PRECOMPUTED_GRIDS.nx, pny = PRECOMPUTED_GRIDS.ny;
         const pVals = new Float64Array((pnx + 1) * (pny + 1));
         const pFences = new Uint8Array((pnx + 1) * (pny + 1));
@@ -295,7 +327,7 @@ export function createWasmEOSolverAdapter(options = {}) {
           }
         }
         pParams.forEach((pp, idx) => {
-          const merged = mergeSolution(pp, eoFromPrecomputedRow(pre.eo[idx]));
+          const merged = mergeSolution(pp, preEo[idx]);
           const val = outMeta.fn(merged);
           pVals[idx] = val;
           if (val < pvMin) pvMin = val;
@@ -345,21 +377,40 @@ export function createWasmEOSolverAdapter(options = {}) {
         return { nx, ny, vals, fences, cVals, vMin, vMax };
       }
       const paramsList = [];
-      const points = [];
       for (let j = 0; j <= ny; j++) {
         const yv = sc.yVar.min + (j / ny) * (sc.yVar.max - sc.yVar.min);
         for (let i = 0; i <= nx; i++) {
           const xv = sc.xVar.min + (i / nx) * (sc.xVar.max - sc.xVar.min);
-          const p = await pointParams(baseParams, sc,
-            { key: sc.xVar.key, value: xv }, { key: sc.yVar.key, value: yv });
-          paramsList.push(p);
-          points.push({ pins: [...(await feedPinsFor(p, sc)), ...pinsFor(p, sc)], swap: swapFor(p, sc) });
+          paramsList.push(await pointParams(baseParams, sc,
+            { key: sc.xVar.key, value: xv }, { key: sc.yVar.key, value: yv }));
         }
       }
-      const gridOrder = serpentineOrder(nx, ny);
-      const { eoPoints } = await callWorker({ type: "points", points: gridOrder.map((idx) => points[idx]), wasmUrl });
-      const eoByIdx = new Array(points.length);
-      eoPoints.forEach((eo, k) => { eoByIdx[gridOrder[k]] = eo; });
+      // Deduplicate identical EO pin grids across Tier 4/5 cells:
+      // cells differing only in economics/surrogate parameters await
+      // the same in-flight EO batch, then merge per-cell below.
+      const eoCacheKey = [sc.id, sc.xVar.key, sc.xVar.min, sc.xVar.max,
+        sc.yVar.key, sc.yVar.min, sc.yVar.max, nx, ny,
+        eoPinKey(sc, baseParams)].join("|");
+      let eoPromise = eoGridCache.get(eoCacheKey);
+      if (!eoPromise) {
+        eoPromise = (async () => {
+          const points = [];
+          for (const p of paramsList) {
+            points.push({ pins: [...(await feedPinsFor(p, sc)), ...pinsFor(p, sc)], swap: swapFor(p, sc) });
+          }
+          const gridOrder = serpentineOrder(nx, ny);
+          const { eoPoints } = await callWorker({ type: "points", points: gridOrder.map((idx) => points[idx]), wasmUrl });
+          const byIdx = new Array(points.length);
+          eoPoints.forEach((eo, k) => { byIdx[gridOrder[k]] = eo; });
+          return byIdx;
+        })();
+        if (eoGridCache.size >= 8) eoGridCache.delete(eoGridCache.keys().next().value);
+        eoGridCache.set(eoCacheKey, eoPromise);
+        eoPromise.catch(() => {
+          if (eoGridCache.get(eoCacheKey) === eoPromise) eoGridCache.delete(eoCacheKey);
+        });
+      }
+      const eoByIdx = await eoPromise;
       paramsList.forEach((p, idx) => {
         const s = mergeSolution(p, eoByIdx[idx]);
         const val = outMeta.fn(s);

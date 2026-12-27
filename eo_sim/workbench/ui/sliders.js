@@ -157,6 +157,10 @@ import { state } from "./state.js";
     if (isEditing) {
       const inputs = Array.from(container.querySelectorAll("input[data-eidx]"));
       const errEl = container.querySelector("[data-serr]");
+      // Blur fires before the Apply click lands, so the same edit
+      // would commit twice (two heavy sweeps) without this guard:
+      // each distinct stop triple commits at most once per mount.
+      let committedKey = null;
       const tryCommit = () => {
         const vals = inputs.map(inp => parseFloat(inp.value));
         if (vals.some(v => !Number.isFinite(v))) { errEl.textContent = "Enter valid numbers"; return; }
@@ -165,6 +169,9 @@ import { state } from "./state.js";
           return;
         }
         errEl.textContent = "";
+        const key = vals.join("|");
+        if (key === committedKey) return;
+        committedKey = key;
         if (vals.some((v, idx) => Math.abs(v - stops[idx]) > 1e-9)) {
           onUpdateStops(vals);
         }
