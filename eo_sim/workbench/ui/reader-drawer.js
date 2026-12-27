@@ -1,4 +1,4 @@
-// Slide-over Engineering Textbook Reader (lazy-loads content/*.json on demand)
+// Inline Engineering Textbook panel under Plant Responses (lazy-loads content/*.json on demand)
 import { fmt, fmtUSD, cleanVarLabel } from "../data/formatters.js";
 import { OUTPUT_CATALOG, OUT_BY_ID } from "../data/output-catalog.js";
 import { SCENARIOS } from "../data/scenarios.js";
@@ -64,7 +64,9 @@ export function updateReaderLiveStrip(sol) {
 export async function renderReaderContent({ onProgressChange, onSelectScenario } = {}) {
   const sc = getScenario();
   const body = document.getElementById("reader-body");
-  document.getElementById("reader-breadcrumb").textContent = `${sc.id} · ${sc.shortTitle}`;
+  if (!body) return;
+  const crumb = document.getElementById("reader-breadcrumb");
+  if (crumb) crumb.textContent = `${sc.id} · ${sc.shortTitle}`;
   document.querySelectorAll(".reader-tab").forEach(t => t.classList.toggle("active", t.dataset.rtab === state.readerTab));
 
   const sol = state.lastSolution;
@@ -205,20 +207,13 @@ export function openReader(tab = "guide", metricId = null, callbacks = {}) {
   state.readerTab = tab;
   if (metricId) state.readerMetricId = metricId;
   state.readerOpen = true;
-  const drawer = document.getElementById("textbook-drawer");
-  drawer.classList.add("open");
-  drawer.setAttribute("aria-hidden", "false");
-  document.getElementById("reader-backdrop").hidden = state.readerPinned;
-  return renderReaderContent(callbacks);
+  const panel = document.getElementById("inline-textbook-panel");
+  const done = renderReaderContent(callbacks);
+  if (panel) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  return done;
 }
 
 export function closeReader() {
-  state.readerOpen = false;
-  state.readerPinned = false;
-  document.body.classList.remove("reader-pinned");
-  document.getElementById("reader-pin-btn").classList.remove("active");
-  const drawer = document.getElementById("textbook-drawer");
-  drawer.classList.remove("open");
-  drawer.setAttribute("aria-hidden", "true");
-  document.getElementById("reader-backdrop").hidden = true;
+  // Inline textbook is always mounted under Plant Responses; nothing to close.
+  state.readerOpen = true;
 }

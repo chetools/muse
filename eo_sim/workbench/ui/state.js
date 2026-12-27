@@ -24,10 +24,10 @@ export const state = {
   sweepToken: 0,
   viewBox: { ...SECTION_RECTS.fit },
   railCollapsed: false,
-  openChapters: { 1: true, 2: true, 3: false, 4: false, 5: false },
+  openChapters: { 1: true, 2: true, 3: true, 4: true, 5: true },
   visitedCases: new Set(["S1-01"]),
   readCases: new Set(),
-  readerOpen: false,
+  readerOpen: true,
   readerPinned: false,
   readerTab: "guide",
   readerMetricId: "margin"

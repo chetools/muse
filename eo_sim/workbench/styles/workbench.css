@@ -986,19 +986,9 @@
   .plots-workspace.rail-collapsed {
     grid-template-columns: 48px minmax(0, 2.05fr) minmax(325px, 1fr);
   }
-  body.reader-pinned .plots-workspace {
-    padding-right: clamp(460px, 41vw, 600px);
-  }
-  body.reader-pinned .pfd-section {
-    padding-right: clamp(460px, 41vw, 600px);
-  }
   @media (max-width: 1240px) {
     .plots-workspace, .plots-workspace.rail-collapsed {
       grid-template-columns: minmax(0, 2.05fr) minmax(320px, 1fr);
-    }
-    body.reader-pinned .plots-workspace,
-    body.reader-pinned .pfd-section {
-      padding-right: 14px;
     }
   }
   @media (max-width: 980px) {
@@ -1056,26 +1046,6 @@
     flex-shrink: 0;
   }
   .rail-collapse-btn:hover { border-color: var(--blue); color: var(--blue-dark); background: var(--blue-bg); }
-  .rail-progress-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 10.5px;
-    color: var(--muted);
-    font-weight: 600;
-  }
-  .rail-progress-bar {
-    height: 5px;
-    background: #e2e8f0;
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .rail-progress-fill {
-    height: 100%;
-    background: var(--blue);
-    border-radius: 999px;
-    transition: width 0.25s ease;
-  }
   .rail-body {
     overflow-y: auto;
     padding: 7px 8px 10px;
@@ -1111,17 +1081,6 @@
     display: block;
     margin-top: 1px;
   }
-  .rail-ch-badge {
-    font-family: var(--mono);
-    font-size: 10px;
-    font-weight: 700;
-    background: #fff;
-    border: 1px solid var(--line);
-    color: var(--muted);
-    padding: 1px 5px;
-    border-radius: 999px;
-    flex-shrink: 0;
-  }
   .rail-ch-list {
     display: flex;
     flex-direction: column;
@@ -1153,9 +1112,6 @@
     gap: 4px;
   }
   .rail-case-left { display: inline-flex; align-items: center; gap: 4px; }
-  .rail-status-mark { font-size: 10.5px; font-weight: 800; color: #94a3b8; }
-  .rail-status-mark.visited { color: var(--blue); }
-  .rail-status-mark.read { color: var(--ok); }
   .rail-swap-chip {
     font-size: 8.5px;
     font-weight: 750;
@@ -1203,13 +1159,6 @@
   }
   .rail-mini-ch:hover { border-color: var(--blue); color: var(--blue-dark); background: var(--blue-bg); }
   .rail-mini-ch.active { background: var(--blue); border-color: var(--blue); color: #fff; }
-  .rail-mini-prog {
-    font-family: var(--mono);
-    font-size: 9.5px;
-    font-weight: 700;
-    color: var(--blue-dark);
-    margin-top: 2px;
-  }
 
   /* Off-Canvas Rail Drawer on Tablet/Mobile (<1240px) */
   .rail-backdrop {
@@ -1500,4 +1449,82 @@
     background: var(--blue);
     border-color: var(--blue);
     color: #ffffff;
+  }
+
+  /* ---------- Playbook scroll isolation + resizable sub-panels ---------- */
+  .plots-workspace {
+    position: relative;
+    grid-template-columns: var(--rail-w, 262px) minmax(0, 2.05fr) var(--right-w, 420px);
+  }
+  .plots-workspace.rail-collapsed {
+    grid-template-columns: 48px minmax(0, 2.05fr) var(--right-w, 420px);
+  }
+  .chapter-rail {
+    max-height: calc(100vh - 58px);
+    max-height: calc(100dvh - 58px);
+  }
+  .rail-full {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .rail-head { flex: 0 0 auto; }
+  .rail-chapter { flex: 0 0 auto; }
+  .right-scroll > * { flex: 0 0 auto; }
+  .rail-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    max-height: calc(100vh - 58px);
+    max-height: calc(100dvh - 58px);
+  }
+  #plots-card { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .plots-scroll {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    overscroll-behavior: contain; padding: 10px 13px;
+  }
+  #right-aside {
+    position: sticky; top: 50px; padding: 0; overflow: hidden;
+    max-height: calc(100vh - 58px); max-height: calc(100dvh - 58px);
+    display: flex; flex-direction: column;
+  }
+  .right-scroll {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    overscroll-behavior: contain; padding: 10px 13px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  #pfd-card { position: relative; }
+  .col-splitter {
+    position: absolute; top: 10px; bottom: 12px; width: 10px; z-index: 40;
+    cursor: col-resize; touch-action: none; border-radius: 5px;
+  }
+  .col-splitter:hover, body.panel-resizing .col-splitter { background: rgba(20, 86, 200, 0.18); }
+  .splitter-rail { left: calc(15px + var(--rail-w, 262px)); }
+  .splitter-right { right: calc(15px + var(--right-w, 420px)); }
+  .plots-workspace.rail-collapsed .splitter-rail { display: none; }
+  .resize-handle { position: absolute; z-index: 40; touch-action: none; }
+  .resize-handle:hover, body.panel-resizing .resize-handle { background: rgba(20, 86, 200, 0.18); }
+  .handle-bottom { left: 0; right: 0; bottom: 0; height: 10px; cursor: ns-resize; }
+  .handle-top { left: 0; right: 0; top: 0; height: 10px; cursor: ns-resize; }
+  .handle-right { top: 0; bottom: 0; right: 0; width: 10px; cursor: ew-resize; }
+  .handle-corner { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 41; }
+  body.panel-resizing { user-select: none; }
+  body.panel-resizing * { cursor: inherit !important; }
+  @media (max-width: 1240px) {
+    .plots-workspace, .plots-workspace.rail-collapsed {
+      grid-template-columns: minmax(0, 2.05fr) var(--right-w, 340px);
+    }
+    .splitter-rail { display: none; }
+    .chapter-rail { height: auto !important; max-height: 100dvh !important; }
+  }
+  @media (max-width: 980px) {
+    .plots-workspace, .plots-workspace.rail-collapsed { grid-template-columns: 1fr; }
+    .col-splitter, .handle-right, .handle-corner { display: none; }
+    #plots-card, #right-aside { height: auto !important; max-height: none !important; }
+    #right-aside { position: static; }
+    #pfd-card { width: auto !important; }
+    .plots-scroll, .right-scroll { overflow-y: visible; }
   }

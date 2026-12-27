@@ -68,14 +68,10 @@ function renderLegend(sc) {
 function renderScenarioStrip() {
   const cur = getScenario();
   const curIdx = SCENARIOS.findIndex(s => s.id === cur.id);
-  const exploredCount = state.visitedCases.size;
 
   document.getElementById("scen-dd-id").textContent = cur.id;
   document.getElementById("scen-dd-label").textContent = cur.shortTitle;
   document.getElementById("toc-btn-prog").textContent = `${curIdx + 1}/${SCENARIOS.length}`;
-  document.getElementById("rail-progress-text").textContent = `${exploredCount} / ${SCENARIOS.length} cases explored`;
-  document.getElementById("rail-progress-fill").style.width = `${Math.round((exploredCount / SCENARIOS.length) * 100)}%`;
-  document.getElementById("rail-mini-prog").textContent = `${exploredCount}/${SCENARIOS.length}`;
 
   const prevTop = document.getElementById("prev-case-top");
   const nextTop = document.getElementById("next-case-top");
@@ -100,20 +96,14 @@ function renderScenarioStrip() {
   railBody.innerHTML = CHAPTERS.map(ch => {
     const cases = SCENARIOS.filter(s => s.tier === ch.tier);
     const isOpen = !!state.openChapters[ch.tier];
-    const visitedInCh = cases.filter(s => state.visitedCases.has(s.id)).length;
     return `
       <div class="rail-chapter">
         <button type="button" class="rail-ch-head" data-ch-toggle="${ch.tier}" aria-expanded="${isOpen}">
           <span><strong>${ch.num} · ${ch.title}</strong><span class="rail-ch-sub">${ch.sub}</span></span>
-          <span class="rail-ch-badge">${visitedInCh}/${cases.length}</span>
         </button>
         <div class="rail-ch-list" ${isOpen ? "" : "hidden"}>
           ${cases.map(sc => {
             const g = getCachedScenarioGuide(sc.id);
-            const isRead = state.readCases.has(sc.id);
-            const isVis = state.visitedCases.has(sc.id);
-            const mark = isRead ? "✓" : (isVis ? "●" : "○");
-            const markCls = isRead ? "read" : (isVis ? "visited" : "");
             return `
               <button type="button" class="rail-case-btn ${sc.id === state.scenarioId ? "active" : ""}" data-scen="${sc.id}">
                 <div class="rail-case-top">
@@ -121,7 +111,6 @@ function renderScenarioStrip() {
                     <span class="scen-id">${sc.id}</span>
                     ${sc.isSpecSwap ? `<span class="rail-swap-chip">Spec Swap</span>` : ""}
                   </span>
-                  <span class="rail-status-mark ${markCls}" title="${isRead ? "Textbook read" : (isVis ? "Explored" : "Unvisited")}">${mark}</span>
                 </div>
                 <div class="rail-case-title">${sc.title}</div>
                 <div class="rail-case-teaser">${g.stakesTeaser || sc.varsHint}</div>
@@ -948,7 +937,7 @@ async function selectScenario(id) {
   } finally {
     clearSweepBar(token);
   }
-  if (state.readerOpen) await renderReaderContent(readerCallbacks());
+  await renderReaderContent(readerCallbacks());
 }
 
 // ---------- Event Wiring ----------
@@ -993,7 +982,7 @@ function toggleChapterRail() {
   } else {
     state.railCollapsed = !state.railCollapsed;
     workspaceEl.classList.toggle("rail-collapsed", state.railCollapsed);
-    setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, true); }, 200);
+    setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, false); }, 200);
   }
 }
 
@@ -1005,7 +994,7 @@ document.getElementById("rail-collapse-btn").addEventListener("click", () => {
 document.getElementById("rail-expand-btn").addEventListener("click", () => {
   state.railCollapsed = false;
   workspaceEl.classList.remove("rail-collapsed");
-  setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, true); }, 200);
+  setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, false); }, 200);
 });
 railBackdrop.addEventListener("click", closeMobileRail);
 
@@ -1033,18 +1022,8 @@ document.getElementById("next-case-foot").addEventListener("click", () => stepCa
 // Textbook Reader Triggers
 document.getElementById("plot-flip-badge").addEventListener("click", () => openReader("flip", null, readerCallbacks()));
 document.getElementById("open-full-chapter-btn").addEventListener("click", () => openReader("guide", null, readerCallbacks()));
-document.getElementById("open-reader-top").addEventListener("click", () => openReader("guide", null, readerCallbacks()));
 document.getElementById("open-model-guide-btn").addEventListener("click", () => { closeAllPopovers(); openReader("system", null, readerCallbacks()); });
 document.getElementById("open-dof-guide-btn").addEventListener("click", () => { closeAllPopovers(); openReader("system", null, readerCallbacks()); });
-document.getElementById("reader-close-btn").addEventListener("click", closeReader);
-document.getElementById("reader-backdrop").addEventListener("click", () => { if (!state.readerPinned) closeReader(); });
-document.getElementById("reader-pin-btn").addEventListener("click", () => {
-  state.readerPinned = !state.readerPinned;
-  document.body.classList.toggle("reader-pinned", state.readerPinned);
-  document.getElementById("reader-pin-btn").classList.toggle("active", state.readerPinned);
-  document.getElementById("reader-backdrop").hidden = state.readerPinned;
-  setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, true); }, 200);
-});
 document.querySelectorAll(".reader-tab").forEach(tab => {
   tab.addEventListener("click", () => {
     state.readerTab = tab.dataset.rtab;
@@ -1097,7 +1076,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeAllPopovers();
     closeMobileRail();
-    if (state.readerOpen && !state.readerPinned) closeReader();
   }
 });
 
@@ -1154,7 +1132,20 @@ vp.addEventListener("pointermove", e => {
   applyViewBox();
 });
 vp.addEventListener("pointerup", () => { panStart = null; });
-vp.addEventListener("wheel", e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.12 : 0.89); }, { passive: false });
+vp.addEventListener("wheel", e => {
+  // Zoom only when the pointer is inside one of the 3 drawn plant
+  // bands (Section A/B/C .band-bg rects as rendered); in the margins
+  // around them the wheel scrolls the page normally.
+  const bands = document.querySelectorAll("#pfd-svg .band-bg");
+  let inside = false;
+  bands.forEach(b => {
+    const r = b.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) inside = true;
+  });
+  if (!inside) return;
+  e.preventDefault();
+  zoomBy(e.deltaY > 0 ? 1.12 : 0.89);
+}, { passive: false });
 
 let resizeTimer = null;
 window.addEventListener("resize", () => {
@@ -1167,8 +1158,136 @@ window.addEventListener("resize", () => {
   }, 150);
 });
 
+
+// ---------- Resizable sub-panels (width + height; top bar fixed) ----------
+const LAYOUT_KEY = "meoh_wb_layout_v1";
+let layoutPrefs = {};
+try { layoutPrefs = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}") || {}; } catch (_) { layoutPrefs = {}; }
+let layoutRedrawTimer = null;
+function saveLayoutPrefs() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layoutPrefs)); } catch (_) {}
+}
+function scheduleCachedRedraw() {
+  if (layoutRedrawTimer) clearTimeout(layoutRedrawTimer);
+  layoutRedrawTimer = setTimeout(() => {
+    layoutRedrawTimer = null;
+    if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
+  }, 80);
+}
+function applyLayoutPrefs() {
+  const ws = document.getElementById("plots-workspace");
+  const rail = document.getElementById("chapter-rail");
+  const plots = document.getElementById("plots-card");
+  const right = document.getElementById("right-aside");
+  const textbook = document.getElementById("inline-textbook-panel");
+  const pfdCard = document.getElementById("pfd-card");
+  const pfdVp = document.getElementById("pfd-viewport");
+  if (layoutPrefs.railW) ws.style.setProperty("--rail-w", layoutPrefs.railW + "px");
+  else ws.style.removeProperty("--rail-w");
+  if (layoutPrefs.rightW) ws.style.setProperty("--right-w", layoutPrefs.rightW + "px");
+  else if (right && window.innerWidth > 1240) ws.style.setProperty("--right-w", Math.round(right.getBoundingClientRect().width) + "px");
+  const setH = (el, v) => {
+    if (!el) return;
+    if (v) { el.style.height = v + "px"; el.style.maxHeight = "none"; }
+    else { el.style.height = ""; el.style.maxHeight = ""; }
+  };
+  setH(rail, layoutPrefs.railH);
+  setH(plots, layoutPrefs.plotsH);
+  setH(right, layoutPrefs.rightH);
+  if (textbook) textbook.style.height = layoutPrefs.textbookH ? layoutPrefs.textbookH + "px" : "";
+  if (pfdCard) {
+    if (layoutPrefs.pfdW) { pfdCard.style.width = layoutPrefs.pfdW + "px"; pfdCard.style.marginLeft = "auto"; pfdCard.style.marginRight = "auto"; }
+    else { pfdCard.style.width = ""; pfdCard.style.marginLeft = ""; pfdCard.style.marginRight = ""; }
+  }
+  if (pfdVp) pfdVp.style.height = layoutPrefs.pfdH ? layoutPrefs.pfdH + "px" : "";
+}
+function initPanelResize() {
+  applyLayoutPrefs();
+  const ws = document.getElementById("plots-workspace");
+  const dims = {
+    "col-rail":       { keys: ["railW"],     axis: "x", sign: 1 },
+    "col-right":      { keys: ["rightW"],    axis: "x", sign: -1 },
+    "rail-bottom":    { keys: ["railH"],     axis: "y", sign: 1 },
+    "plots-bottom":   { keys: ["plotsH"],    axis: "y", sign: 1 },
+    "right-bottom":   { keys: ["rightH"],    axis: "y", sign: 1 },
+    "textbook-top":   { keys: ["textbookH"], axis: "y", sign: 1 },
+    "textbook-bottom":{ keys: ["textbookH"], axis: "y", sign: 1 },
+    "pfd-right":      { keys: ["pfdW"],      axis: "x", sign: 1 },
+    "pfd-bottom":     { keys: ["pfdH"],      axis: "y", sign: 1 },
+    "pfd-corner":     { keys: ["pfdW", "pfdH"], axis: "xy", sign: 1 }
+  };
+  const bounds = {
+    railW: [180, 440], rightW: [300, 680], railH: [240, 1400],
+    plotsH: [320, 1800], rightH: [320, 1600], textbookH: [200, 1000],
+    pfdW: [520, 4000], pfdH: [220, 1000]
+  };
+  const measure = (key) => {
+    const el = {
+      railW: document.getElementById("chapter-rail"),
+      rightW: document.getElementById("right-aside"),
+      railH: document.getElementById("chapter-rail"),
+      plotsH: document.getElementById("plots-card"),
+      rightH: document.getElementById("right-aside"),
+      textbookH: document.getElementById("inline-textbook-panel"),
+      pfdW: document.getElementById("pfd-card"),
+      pfdH: document.getElementById("pfd-viewport")
+    }[key];
+    if (!el) return 300;
+    const r = el.getBoundingClientRect();
+    return Math.round(key.endsWith("W") ? r.width : r.height);
+  };
+  document.querySelectorAll("[data-resize]").forEach(handle => {
+    const cfg = dims[handle.dataset.resize];
+    if (!cfg) return;
+    handle.addEventListener("pointerdown", (e) => {
+      if (window.innerWidth <= 980) return;
+      e.preventDefault();
+      const startX = e.clientX, startY = e.clientY;
+      const starts = {};
+      cfg.keys.forEach(k => { starts[k] = layoutPrefs[k] || measure(k); });
+      document.body.classList.add("panel-resizing");
+      handle.setPointerCapture(e.pointerId);
+      const onMove = (ev) => {
+        cfg.keys.forEach(k => {
+          const delta = k.endsWith("W") ? (ev.clientX - startX) : (ev.clientY - startY);
+          const signed = (k === "rightW" ? -delta : delta);
+          let v = starts[k] + signed;
+          let [lo, hi] = bounds[k];
+          if (k === "pfdW") hi = Math.max(lo, document.getElementById("pfd-section").clientWidth - 28);
+          if (k === "railW" || k === "rightW") {
+            const other = k === "railW" ? (layoutPrefs.rightW || measure("rightW")) : (layoutPrefs.railW || measure("railW"));
+            hi = Math.min(hi, Math.max(lo, ws.clientWidth - other - 460));
+          }
+          layoutPrefs[k] = Math.round(clamp(v, lo, hi));
+        });
+        applyLayoutPrefs();
+        scheduleCachedRedraw();
+      };
+      const onUp = () => {
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onUp);
+        document.body.classList.remove("panel-resizing");
+        saveLayoutPrefs();
+        scheduleCachedRedraw();
+      };
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onUp);
+    });
+    handle.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      cfg.keys.forEach(k => { delete layoutPrefs[k]; });
+      saveLayoutPrefs();
+      applyLayoutPrefs();
+      scheduleCachedRedraw();
+    });
+  });
+}
+
 // Boot sequence
 loadProgress();
+initPanelResize();
 buildPfdSvg();
 selectScenario("S1-01");
 // Prefetch textbook JSON in background so teasers & Chapter Guide preview hydrate immediately
