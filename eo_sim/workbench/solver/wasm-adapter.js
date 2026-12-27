@@ -20,9 +20,10 @@
 //                      pressure of the synthesis loop outlet
 //   P_col (bar)     -> T-402 stream pressure pins, scaled by ratio
 //   (F_tpd has no feed-pin mapping: the kernel base product rate
-//    is about 1,372 t/day, not the 5,000 t/day Workbench basis, so
-//    forcing the feeds up by that ratio would extrapolate the
-//    verified kernel far outside its basis. See the gap list.)
+//    is about 1,372 t/day at the nominal pins, which is the
+//    Workbench basis since Step 2; forcing the feeds up to a larger
+//    nameplate would extrapolate the verified kernel far outside
+//    its basis. See the gap list.)
 //   x_target (wt%)  -> commit_swap: pin s43.z.CH3OH (mole fraction
 //                      converted from wt%), unpin reflux_ratio
 //                      (scenario S1-03 only)
@@ -39,6 +40,7 @@
 // report for the full gap list.
 
 import { evalPlant } from "./surrogate-adapter.js";
+import { PRECOMPUTED_GRIDS, PRECOMPUTED_EO_FIELDS } from "../data/precomputed-grids.js";
 
 const MW_CH3OH = 32.042;
 const MW_H2O = 18.015;
@@ -137,6 +139,10 @@ function mergeSolution(p, eo) {
   // per-pass conversion matching the Workbench definition
   // (net methanol per loop carbon is returned in eo.conv_sp).
   sol.RR = eo.reflux_ratio;
+  // Step 2 basis: EO absolute rate and reboiler duty are the single
+  // source of truth at the kernel basis (~1,372 t/day nominal).
+  sol.F_tpd = eo.product_tpd;
+  sol.Q_reb_MW = eo.Q_reb_MW;
   sol.phi = eo.phi_frac * 100;
   sol.x_MeOH_wt = eo.x_MeOH_wt;
   sol.x_H2O_wt = eo.x_H2O_wt;
@@ -168,6 +174,58 @@ async function pointParams(baseParams, sc, xv, yv) {
   return p;
 }
 
+
+// Serpentine (snake) traversal of a 2D grid: even rows (j) run
+// left-to-right, odd rows right-to-left, so consecutive cells in the
+// returned order differ by one axis step and the worker continuation
+// batch stays warm. Returns cell indices in traversal order.
+function serpentineOrder(nx, ny) {
+  const order = [];
+  for (let j = 0; j <= ny; j++) {
+    if (j % 2 === 0) {
+      for (let i = 0; i <= nx; i++) order.push(j * (nx + 1) + i);
+    } else {
+      for (let i = nx; i >= 0; i--) order.push(j * (nx + 1) + i);
+    }
+  }
+  return order;
+}
+
+function eoFromPrecomputedRow(row) {
+  const eo = {};
+  PRECOMPUTED_EO_FIELDS.forEach((field, k) => { eo[field] = row[k]; });
+  eo.converged = row[0] === 1;
+  return eo;
+}
+
+// Exact precomputed-grid match: same scenario and axes, and every
+// non-axis entry of baseParams within 1e-9 of the stored nominal
+// signature. Returns the stored entry or null.
+function precomputedEntryFor(sc, baseParams) {
+  if (!PRECOMPUTED_GRIDS || PRECOMPUTED_GRIDS.wasm_sha256_prefix !== "ff93073a") return null;
+  if (!sc || !sc.xVar || !sc.yVar || sc.isSolvability) return null;
+  for (const entry of Object.values(PRECOMPUTED_GRIDS.entries)) {
+    if (entry.scenario !== sc.id) continue;
+    if (entry.xKey !== sc.xVar.key || entry.yKey !== sc.yVar.key) continue;
+    if (Math.abs(entry.xMin - sc.xVar.min) > 1e-9 || Math.abs(entry.xMax - sc.xVar.max) > 1e-9) continue;
+    if (Math.abs(entry.yMin - sc.yVar.min) > 1e-9 || Math.abs(entry.yMax - sc.yVar.max) > 1e-9) continue;
+    const sig = entry.signature || {};
+    const keys = new Set([...Object.keys(sig), ...Object.keys(baseParams || {})]);
+    let ok = true;
+    for (const key of keys) {
+      if (key === sc.xVar.key || key === sc.yVar.key) continue;
+      const a = sig[key], b = (baseParams || {})[key];
+      if (a === undefined || b === undefined) {
+        if (a !== b) { ok = false; break; }
+      } else if (typeof a === "number" && typeof b === "number") {
+        if (Math.abs(a - b) > 1e-9) { ok = false; break; }
+      } else if (a !== b) { ok = false; break; }
+    }
+    if (ok) return entry;
+  }
+  return null;
+}
+
 export function createWasmEOSolverAdapter(options = {}) {
   const wasmUrl = options.wasmUrl;
   return {
@@ -190,6 +248,9 @@ export function createWasmEOSolverAdapter(options = {}) {
     },
 
     async evaluate1D(sc, outMeta, baseParams, nSteps = 64) {
+      // Monotonic ascending sweep: points are sent in x order so the
+      // worker continuation batch walks from the nearest warm anchor
+      // (the previous point) at every step.
       const paramsList = [];
       for (let i = 0; i <= nSteps; i++) {
         const xv = sc.xVar.min + (i / nSteps) * (sc.xVar.max - sc.xVar.min);
@@ -214,6 +275,43 @@ export function createWasmEOSolverAdapter(options = {}) {
     },
 
     async evaluateGrid(sc, outMeta, baseParams, nx, ny, solvMode = "A") {
+      // Step 2: exact nominal match -> precomputed 11x11 EO grid, 0 ms
+      // worker time. Any moved non-axis slider misses the signature
+      // and falls through to the live serpentine worker below.
+      const pre = precomputedEntryFor(sc, baseParams);
+      if (pre) {
+        const pnx = PRECOMPUTED_GRIDS.nx, pny = PRECOMPUTED_GRIDS.ny;
+        const pVals = new Float64Array((pnx + 1) * (pny + 1));
+        const pFences = new Uint8Array((pnx + 1) * (pny + 1));
+        const pCVals = (sc.constraints || []).map(() => new Float64Array((pnx + 1) * (pny + 1)));
+        let pvMin = Infinity, pvMax = -Infinity;
+        const pParams = [];
+        for (let j = 0; j <= pny; j++) {
+          const yv = sc.yVar.min + (j / pny) * (sc.yVar.max - sc.yVar.min);
+          for (let i = 0; i <= pnx; i++) {
+            const xv = sc.xVar.min + (i / pnx) * (sc.xVar.max - sc.xVar.min);
+            pParams.push(await pointParams(baseParams, sc,
+              { key: sc.xVar.key, value: xv }, { key: sc.yVar.key, value: yv }));
+          }
+        }
+        pParams.forEach((pp, idx) => {
+          const merged = mergeSolution(pp, eoFromPrecomputedRow(pre.eo[idx]));
+          const val = outMeta.fn(merged);
+          pVals[idx] = val;
+          if (val < pvMin) pvMin = val;
+          if (val > pvMax) pvMax = val;
+          pFences[idx] = sc.fenceFn ? sc.fenceFn(merged) : 0;
+          if (sc.constraints) {
+            for (let c = 0; c < sc.constraints.length; c++) pCVals[c][idx] = sc.constraints[c].fn(merged);
+          }
+        });
+        globalThis.__mwbLastGridSource = "precomputed";
+        return { nx: pnx, ny: pny, vals: pVals, fences: pFences, cVals: pCVals, vMin: pvMin, vMax: pvMax, precomputed: true };
+      }
+      // Live fallback cap: at most 7x7 points per interactive sweep
+      // (cancellable via cancelAll(), which terminates the worker).
+      if (!sc.isSolvability) { nx = Math.min(nx, 6); ny = Math.min(ny, 6); }
+      globalThis.__mwbLastGridSource = "live";
       const vals = new Float64Array((nx + 1) * (ny + 1));
       const fences = new Uint8Array((nx + 1) * (ny + 1));
       const cVals = (sc.constraints || []).map(() => new Float64Array((nx + 1) * (ny + 1)));
@@ -232,8 +330,11 @@ export function createWasmEOSolverAdapter(options = {}) {
             });
           }
         }
-        const { solvPoints } = await callWorker({ type: "solv_batch", cells, wasmUrl });
-        solvPoints.forEach((sv, idx) => {
+        const solvOrder = serpentineOrder(nx, ny);
+        const { solvPoints } = await callWorker({ type: "solv_batch", cells: solvOrder.map((idx) => cells[idx]), wasmUrl });
+        const solvByIdx = new Array(cells.length);
+        solvPoints.forEach((sv, k) => { solvByIdx[solvOrder[k]] = sv; });
+        solvByIdx.forEach((sv, idx) => {
           vals[idx] = sv.logK;
           fences[idx] = sv.code;
           if (sv.code !== 3) {
@@ -255,9 +356,12 @@ export function createWasmEOSolverAdapter(options = {}) {
           points.push({ pins: [...(await feedPinsFor(p, sc)), ...pinsFor(p, sc)], swap: swapFor(p, sc) });
         }
       }
-      const { eoPoints } = await callWorker({ type: "points", points, wasmUrl });
+      const gridOrder = serpentineOrder(nx, ny);
+      const { eoPoints } = await callWorker({ type: "points", points: gridOrder.map((idx) => points[idx]), wasmUrl });
+      const eoByIdx = new Array(points.length);
+      eoPoints.forEach((eo, k) => { eoByIdx[gridOrder[k]] = eo; });
       paramsList.forEach((p, idx) => {
-        const s = mergeSolution(p, eoPoints[idx]);
+        const s = mergeSolution(p, eoByIdx[idx]);
         const val = outMeta.fn(s);
         vals[idx] = val;
         if (val < vMin) vMin = val;

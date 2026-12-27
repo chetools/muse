@@ -14,7 +14,7 @@
  * @property {number} [Q_R]              T-402 reboiler duty (MW)
  * @property {number} [T_CW=28.0]        Cooling water supply temperature (°C)
  * @property {number} [T_flash=38.0]     V-402 HP flash temperature (°C)
- * @property {number} [F_tpd=5000]       Refined methanol rate (tpd)
+ * @property {number} [F_tpd=1372]       Refined methanol rate (tpd, EO single-train basis)
  * @property {number} [SN=2.05]          Syngas Stoichiometric Number
  * @property {number} [a_cat=1.00]       Normalized Cu catalyst activity (0..1)
  * @property {number} [P_NG=3.53]        Natural gas price ($/MMBtu)

@@ -20,6 +20,23 @@ export const CONSTRAINTS = {
     co2_750_sol: { kind: "bad",  label: "CO2 = 750 tpd", fn: s => s.F_CO2 - 750 }
   };
 
+// Verified EO nominal basis (Step 2): eo_core.wasm converged point
+// at the nominal Workbench pins (T_R403 = 250.0 degC, purge phi =
+// 3.5%, T-402 reflux ratio RR = 1.35, T_flash = 38 degC). Product
+// rate, purity, inerts and reactor outlet are kernel outputs; the
+// reboiler duty is the worker derivation from the T-402 boilup.
+export const EO_NOMINAL_BASIS = {
+  product_tpd: 1372,
+  Q_reb_MW: 37.4,
+  RR: 1.35,
+  x_MeOH_wt: 99.822,
+  x_H2O_wt: 0.178,
+  y_inerts_pct: 3.07,
+  T_reactor_out_C: 250.0,
+  phi_pct: 3.5,
+  T_flash_C: 38.0
+};
+
 export const SCENARIOS = [
     // --- 1-VARIABLE (Curated 4-plot coupled sets) ---
     {

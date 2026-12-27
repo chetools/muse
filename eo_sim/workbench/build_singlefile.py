@@ -8,8 +8,8 @@ REQUIRED = [
     "index.html",
     "styles/workbench.css", "styles/pfd.css", "styles/reader.css",
     "content/scenario-guides.json", "content/output-docs.json", "content/system-guides.json",
-    "data/formatters.js", "data/pfd-geometry.js", "data/output-catalog.js", "data/scenarios.js",
-    "solver/contract.js", "solver/surrogate-adapter.js", "solver/wasm-adapter.stub.js",
+    "data/formatters.js", "data/pfd-geometry.js", "data/output-catalog.js", "data/scenarios.js", "data/precomputed-grids.js",
+    "solver/contract.js", "solver/surrogate-adapter.js", "solver/wasm-adapter.stub.js", "solver/wasm-adapter.js", "solver/eo-worker.js",
     "ui/state.js", "ui/sliders.js", "ui/plots-1d.js", "ui/plots-2d.js",
     "ui/pfd-renderer.js", "ui/reader-drawer.js", "ui/app.js",
 ]

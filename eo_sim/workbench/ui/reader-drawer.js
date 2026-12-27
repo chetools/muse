@@ -81,7 +81,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
       <h2>${sc.id}: ${sc.title}</h2>
       <p class="reader-lead">${guide.curiosityHook || sc.story}</p>
       <div class="reader-section">
-        <h3>1. Commercial Relevance — Why a 5,000 tpd Plant Cares</h3>
+        <h3>1. Commercial Relevance — Why a 1,372 t/day Plant Cares</h3>
         ${(guide.commercialRelevance || [sc.story]).map(p => `<p>${p}</p>`).join("")}
       </div>
       <div class="reader-section">

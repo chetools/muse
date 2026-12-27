@@ -19,8 +19,12 @@
 //
 // A swap is { pin_var_id, unpin_var_id, value } and is applied with
 // commit_swap after reset_base; pins are applied with
-// set_pinned_value after reset_base. Every point starts from
+// set_pinned_value after reset_base. Batch points start from
 // reset_base, so no state leaks between Workbench scenarios.
+// Single point jobs use applyPointWarm: with the same swap and no
+// dropped pins only changed pins are applied (no reset_base), with
+// an automatic reset_base + full-apply fallback when the warm solve
+// does not converge to max_residual <= 1e-8.
 
 let kernel = null;
 let kernelPromise = null;
@@ -100,6 +104,43 @@ function compact(state) {
     Q_reb_MW: qRebMW,
     V_int_t402_kmol_h: vMax
   };
+}
+
+// Warm single-point tracking (Step 2): the last point applied through
+// the point path, so a follow-up point with the same spec swap and
+// no dropped pins can skip reset_base and apply only changed pins.
+let lastPoint = null;
+
+function swapKeyOf(point) {
+  return point.swap ? point.swap.pin_var_id + "=" + point.swap.value : "";
+}
+
+function applyPointWarm(ex, point) {
+  const want = new Map(point.pins || []);
+  const swapKey = swapKeyOf(point);
+  if (lastPoint && lastPoint.swapKey === swapKey) {
+    let dropped = false;
+    for (const id of lastPoint.pins.keys()) if (!want.has(id)) { dropped = true; break; }
+    if (!dropped) {
+      let state = null;
+      for (const [id, value] of want) {
+        if (lastPoint.pins.get(id) !== value) {
+          state = call(ex, { cmd: "set_pinned_value", var_id: id, value });
+          if (!state.ok) throw new Error("set_pinned_value failed for " + id);
+        }
+      }
+      if (!state) state = call(ex, { cmd: "get_state" });
+      if (state.converged && state.max_residual <= 1e-8) {
+        lastPoint = { swapKey, pins: want };
+        return state;
+      }
+      // Fail-safe: warm path did not converge cleanly; fall through
+      // to the full reset_base + full pin apply below.
+    }
+  }
+  const state = applyPoint(ex, point);
+  lastPoint = { swapKey, pins: want };
+  return state;
 }
 
 function applyPoint(ex, point) {
@@ -201,9 +242,10 @@ onmessage = async (event) => {
     // executed atomically in arrival order.
     if (job.type === "point") {
       const t0 = performance.now();
-      const state = applyPoint(ex, job);
+      const state = applyPointWarm(ex, job);
       postMessage({ type: "result", id: job.id, result: { eo: compact(state), ms: performance.now() - t0 } });
     } else if (job.type === "points") {
+      lastPoint = null;
       // Continuation batch: points arrive in sweep order (adjacent
       // points differ in one pin), so reset once and apply only the
       // pins that changed from the previous point, exactly as the
@@ -239,8 +281,10 @@ onmessage = async (event) => {
       });
       postMessage({ type: "result", id: job.id, result: { eoPoints: results, ms: performance.now() - t0 } });
     } else if (job.type === "solvability") {
+      lastPoint = null;
       postMessage({ type: "result", id: job.id, result: solvability(ex, job) });
     } else if (job.type === "solv_batch") {
+      lastPoint = null;
       const results = job.cells.map((cell) => solvability(ex, cell));
       postMessage({ type: "result", id: job.id, result: { solvPoints: results } });
     } else {
