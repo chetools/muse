@@ -29,6 +29,9 @@ import {
 // Cache of precomputed 1D curves per canvas ID for fast crosshair drags
 const curve1DCache = new Map();
 let pointToken = 0;
+const panelTokens = new Map();
+// Last active-cell S5-04 solvability code, for the mode-aware CTA.
+let lastSolvCode = null;
 
 function readerCallbacks() {
   return {
@@ -163,7 +166,7 @@ function renderHeaderStatus(sol) {
   const statusPill = document.getElementById("status-pill");
   const statusText = document.getElementById("status-text");
   const popBadge = document.getElementById("status-pop-badge");
-  const msStr = `${Math.max(0.1, state.lastSolveMs).toFixed(1)} ms`;
+  const msStr = `${(state.lastSolveMs === 0 ? 0 : Math.max(0.1, state.lastSolveMs)).toFixed(1)} ms`;
 
   if (sc.isSolvability && state.solvMode === "C") {
     statusPill.className = "pill-status bad";
@@ -265,13 +268,30 @@ function renderPlantResponses(sol) {
       });
       btn.addEventListener("click", () => {
         const oid = btn.dataset.outid;
+        // Metric-card switch: never cancel/terminate the EO worker
+        // and never re-solve the point. The current solution is
+        // reused; only the contour/curve for the new Plant Response
+        // is drawn, served from precomputed EO data at 0 ms.
         if (sc.tier >= 4) {
           state.plottedOutputs = [oid];
-          triggerHeavySweep((token) => { buildPlotStage(); return updateLive(true, token); });
+          if (state.lastSolution) {
+            renderPlantResponses(state.lastSolution);
+            updateContourBanner(sc, OUT_BY_ID[oid] || OUTPUT_CATALOG[0]);
+            triggerHeavySweep(
+              (token) => drawCurrentPlots(state.lastSolution, true, token),
+              { cancel: false });
+          } else {
+            triggerHeavySweep((token) => { buildPlotStage(); return updateLive(true, token); });
+          }
         } else {
           state.plottedOutputs[state.targetSlot] = oid;
-          buildPlotStage();
-          updateLive(true);
+          if (state.lastSolution) {
+            renderPlantResponses(state.lastSolution);
+            redrawSinglePanel(state.targetSlot);
+          } else {
+            buildPlotStage();
+            updateLive(true);
+          }
         }
       });
     });
@@ -316,6 +336,7 @@ function renderSideControls(sol) {
     fixedList.appendChild(mRow);
     mRow.querySelectorAll("[data-smode]").forEach(b => b.addEventListener("click", () => {
       state.solvMode = b.dataset.smode;
+      lastSolvCode = null;
       triggerHeavySweep((token) => { buildPlotStage(); return updateLive(true, token); });
     }));
   }
@@ -421,6 +442,92 @@ function renderChapterGuidePreview(sc) {
   `;
 }
 
+// S5-04 banner CTA is mode-aware: a converged Mode A cell is
+// well-posed, so it must not invite "Why it won't solve".
+function updateFlipChip(sc) {
+  const chip = document.getElementById("flip-action-chip");
+  if (!chip) return;
+  if (!sc.isSolvability) {
+    chip.textContent = "Explain this threshold →";
+  } else if (state.solvMode === "C") {
+    chip.textContent = "Why it won't solve →";
+  } else if (state.solvMode === "B") {
+    chip.textContent = "Why it is ill-conditioned →";
+  } else if (lastSolvCode === 0) {
+    chip.textContent = "Why it is well-posed →";
+  } else if (lastSolvCode === 2) {
+    chip.textContent = "Why it is near a fold →";
+  } else if (lastSolvCode === 1) {
+    chip.textContent = "Why it is on the boundary →";
+  } else {
+    chip.textContent = "How conditioning is checked →";
+  }
+}
+
+function updateContourBanner(sc, outMeta) {
+  const banner = document.getElementById("contour-active-banner");
+  if (sc.tier < 4) { banner.hidden = true; return; }
+  banner.hidden = false;
+  if (sc.isSolvability) {
+    document.getElementById("contour-active-text").innerHTML =
+      `<strong>Contours show:</strong> log10 κ(J) Jacobian Conditioning (${state.solvMode === "C" ? "STRUCTURAL_CONFLICT" : "Mode " + state.solvMode})`;
+    document.getElementById("contour-active-hint").textContent =
+      "Numerical conditioning matrix (toggle Mode A / B / C on right)";
+  } else if (sc.tier === 4) {
+    document.getElementById("contour-active-text").innerHTML =
+      `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across L / M / H)</span>`;
+    document.getElementById("contour-active-hint").textContent =
+      "Click any Plant Response on the right to switch contour metric";
+  } else {
+    document.getElementById("contour-active-text").innerHTML =
+      `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across 3×3 matrix)</span>`;
+    document.getElementById("contour-active-hint").textContent =
+      "Click any Plant Response on the right to switch contour metric";
+  }
+}
+
+// Redraw exactly one Tier 1-3 panel after a metric/panel switch,
+// preserving the other panels' canvases and curves untouched.
+async function redrawSinglePanel(idx) {
+  const sc = getScenario();
+  const solver = getActiveSolver();
+  const sol = state.lastSolution;
+  if (!sol || sc.tier > 3) return;
+  const oid = state.plottedOutputs[idx];
+  const outMeta = OUT_BY_ID[oid] || OUTPUT_CATALOG[0];
+  const tok = (panelTokens.get(idx) || 0) + 1;
+  panelTokens.set(idx, tok);
+  const sel = document.querySelector(`.panel-select[data-pidx="${idx}"]`);
+  if (sel) sel.value = oid;
+  const cols = state.gridLayout === "3x2" ? 3 : 2;
+  const total = state.plottedOutputs.length;
+  const baseParams = buildPlantParams(sc);
+  try {
+    if (sc.tier === 1) {
+      const cvs = document.getElementById(`c1d-${idx}`);
+      if (!cvs) return;
+      const curve = await solver.evaluate1D(sc, outMeta, baseParams, 64);
+      if (panelTokens.get(idx) !== tok || getScenario().id !== sc.id) return;
+      curve1DCache.set(`c1d-${idx}`, curve);
+      const isBottomRow = state.heroPanelIdx !== null || idx >= total - cols;
+      draw1DCurvePlot(cvs, sc, outMeta, curve, sol, isBottomRow);
+    } else {
+      const cvs = document.getElementById(`c2d-${idx}`);
+      if (!cvs) return;
+      const nGrid = cols === 3 ? 16 : 22;
+      const grid = await solver.evaluateGrid(sc, outMeta, baseParams, nGrid, nGrid, state.solvMode);
+      if (panelTokens.get(idx) !== tok || getScenario().id !== sc.id) return;
+      const isLeftCol = state.heroPanelIdx !== null || (idx % cols === 0);
+      const isBottomRow = state.heroPanelIdx !== null || (idx >= total - cols);
+      drawContourPlot(cvs, sc, outMeta, grid, { compact: cols === 3, showXTicks: isBottomRow, showYTicks: isLeftCol });
+    }
+    const cr = document.getElementById(`cr-${idx}`);
+    if (cr) cr.textContent = outMeta.fmt(outMeta.fn(sol));
+  } catch (e) {
+    if (!isAbortError(e)) throw e;
+  }
+}
+
 function buildPlotStage() {
   const sc = getScenario();
   curve1DCache.clear();
@@ -430,7 +537,7 @@ function buildPlotStage() {
 
   document.getElementById("flip-kicker").textContent = sc.isSolvability ? "SOLVABILITY & CONDITIONING TRAP" : "ECONOMIC TIPPING POINT";
   document.getElementById("flip-summary-text").textContent = sc.flip;
-  document.getElementById("flip-action-chip").textContent = sc.isSolvability ? "Why it won't solve →" : "Explain this threshold →";
+  updateFlipChip(sc);
 
   renderChapterGuidePreview(sc);
   renderLegend(sc);
@@ -525,9 +632,7 @@ function buildPlotStage() {
     stage.querySelectorAll("canvas[data-pidx]").forEach(cvs => attachSquareDrag(cvs, sc));
   } else if (sc.tier === 4) {
     const outMeta = OUT_BY_ID[state.plottedOutputs[0]] || OUTPUT_CATALOG[0];
-    banner.hidden = false;
-    document.getElementById("contour-active-text").innerHTML = `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across L / M / H)</span>`;
-    document.getElementById("contour-active-hint").textContent = "Click any Plant Response on the right to switch contour metric";
+    updateContourBanner(sc, outMeta);
 
     const stopLabels = ["L", "M", "H"];
     stage.innerHTML = `
@@ -562,14 +667,7 @@ function buildPlotStage() {
     }));
   } else if (sc.tier === 5) {
     const outMeta = OUT_BY_ID[state.plottedOutputs[0]] || OUTPUT_CATALOG[0];
-    banner.hidden = false;
-    if (sc.isSolvability) {
-      document.getElementById("contour-active-text").innerHTML = `<strong>Contours show:</strong> log10 κ(J) Jacobian Conditioning (${state.solvMode === "C" ? "STRUCTURAL_CONFLICT" : "Mode " + state.solvMode})`;
-      document.getElementById("contour-active-hint").textContent = "Numerical conditioning matrix (toggle Mode A / B / C on right)";
-    } else {
-      document.getElementById("contour-active-text").innerHTML = `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across 3×3 matrix)</span>`;
-      document.getElementById("contour-active-hint").textContent = "Click any Plant Response on the right to switch contour metric";
-    }
+    updateContourBanner(sc, outMeta);
 
     const stopNames = ["L", "M", "H"];
     const rowSub = cleanVarLabel(sc.var5.label);
@@ -581,7 +679,7 @@ function buildPlotStage() {
       state.var4Stops.forEach((v4, c) => {
         const sel = r === state.activeMatrixRow && c === state.activeMatrixCol;
         gridHtml += `<div class="m-cell ${sel ? "selected" : ""}" data-r="${r}" data-c="${c}">
-          <div class="m-cell-top"><span id="mc-val-${r}-${c}">—</span><span class="active-dot-pill" ${sel ? "" : "hidden"}>ACTIVE</span></div>
+          <div class="m-cell-top"><span id="mc-val-${r}-${c}">—</span><span class="active-dot-pill" title="Active cell" ${sel ? "" : "hidden"}>●</span></div>
           <div class="m-cell-canvas"><canvas id="c5-${r}-${c}" data-r="${r}" data-c="${c}"></canvas></div>
         </div>`;
       });
@@ -647,8 +745,15 @@ function wireCommonGridControls(stage, sc) {
       const idx = parseInt(sel.dataset.pidx, 10);
       state.plottedOutputs[idx] = sel.value;
       state.targetSlot = idx;
-      curve1DCache.delete(`c1d-${idx}`);
-      updateLive(true);
+      // Single-panel switch: redraw only this panel, preserve the
+      // other panels (and their cached curves) exactly as drawn.
+      if (state.lastSolution) {
+        renderPlantResponses(state.lastSolution);
+        redrawSinglePanel(idx);
+      } else {
+        curve1DCache.delete(`c1d-${idx}`);
+        updateLive(true);
+      }
     });
   });
 }
@@ -851,8 +956,14 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
           if (valEl) {
             if (sc.isSolvability) {
               const sv = await solver.solveSolvabilityPoint(state.values.tray_k, state.values.DF, v5, v4, state.solvMode);
-              valEl.textContent = sv.code === 3 ? "CONFLICT" : `${sv.status} (${fmt(sv.logK, 1)})`;
+              const shortTag = { CONVERGED: "OK", BOUNDARY: "EDGE", INFEASIBLE: "FOLD", STRUCTURAL_CONFLICT: "CONFLICT" }[sv.status] || sv.status;
+              valEl.textContent = sv.code === 3 ? "CONFLICT" : `${shortTag}·${fmt(sv.logK, 1)}`;
+              valEl.title = `${sv.status} · log10 κ(J) = ${fmt(sv.logK, 2)}`;
               valEl.style.color = sv.code === 0 ? "var(--ok)" : (sv.code === 1 ? "var(--amber)" : "var(--bad)");
+              if (r === state.activeMatrixRow && c === state.activeMatrixCol) {
+                lastSolvCode = sv.code;
+                updateFlipChip(sc);
+              }
             } else {
               const { sol: sCell } = await solver.solvePoint(buildPlantParams(sc, patch), sc);
               valEl.textContent = outMeta.fmt(outMeta.fn(sCell));
@@ -866,12 +977,14 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
   }
 }
 
-function triggerHeavySweep(fn) {
+function triggerHeavySweep(fn, options = {}) {
   const token = ++state.sweepToken;
   // Kill any in-flight EO batch from the superseded sweep instead of
   // letting it grind on behind the new one; its AbortError is caught
-  // cleanly by updateLive / drawCurrentPlots.
-  cancelActiveSolver();
+  // cleanly by updateLive / drawCurrentPlots. Metric-card switches
+  // pass { cancel: false }: they reuse the current solution and
+  // precomputed EO data, so the worker must not be terminated.
+  if (options.cancel !== false) cancelActiveSolver();
   const bar = document.getElementById("sweep-bar");
   bar.classList.add("active");
   requestAnimationFrame(async () => {
@@ -924,6 +1037,7 @@ async function updateLive(recomputeGrids = true, tokenOverride = null) {
 async function selectScenario(id) {
   const token = ++state.sweepToken;
   cancelActiveSolver();
+  lastSolvCode = null;
   state.scenarioId = id;
   const sc = getScenario();
   state.visitedCases.add(sc.id);

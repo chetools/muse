@@ -12,8 +12,20 @@
 // compact EO point for every cell. The wasm-adapter returns these
 // grids immediately when the live request signature matches the
 // stored nominal signature exactly (within 1e-9).
+//
+// Job 1 (20-case 0 ms precomputation): the 46 nominal 2D entries
+// share only 16 distinct EO grids (Tier 4/5 regime/matrix cells
+// differ only in economics/surrogate parameters), so entries carry
+// a gridId into the deduplicated `grids` table. Floats are rounded
+// to 6 decimals (max_residual to 3 significant figures). Tier 1
+// 1D curves (S1-01..S1-03, nSteps=64, raw 18-field EO records),
+// the S5-04 solvability table (3 P_col stops x 60 tray_k x 3 modes
+// = 540 tuples; the DF/feedWater fold test is applied in JS), and
+// one exact nominal base-point EO record per scenario are stored
+// alongside, so every base case serves at 0 ms EO time.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { SCENARIOS } from "../data/scenarios.js";
 
 const WASM_PATH = new URL("../../web/eo_core.wasm", import.meta.url).pathname;
@@ -150,6 +162,56 @@ function solveBatchWarm(points) {
   });
 }
 
+// S5-04 solvability kernel evaluation, mirroring solver/eo-worker.js
+// solvability() without the DF/feedWater fold test: foldNear depends
+// only on DF and feedWater, so the adapter recomputes it in JS from
+// the stored pre-fold tuple [logK, code, dm_singular_candidates].
+function solvabilityBase(cell) {
+  const trayK = Math.min(60, Math.max(1, Math.round(cell.tray_k || 42)));
+  const stageId = "t402.stage" + String(trayK).padStart(2, "0") + ".T";
+  const nextId = trayK < 60
+    ? "t402.stage" + String(trayK + 1).padStart(2, "0") + ".T" : null;
+  call({ cmd: "reset_base" });
+  if (cell.P_col) {
+    const base = call({ cmd: "get_state" });
+    for (const id of ["s36.P", "s37.P", "s38.P", "s39.P", "s40.P", "s41.P", "s42.P", "s43.P", "s46.P"]) {
+      const v = base.variables.find((x) => x.id === id);
+      if (v && v.pinned) {
+        call({ cmd: "set_pinned_value", var_id: id, value: v.base_value * (cell.P_col / 1.5) });
+      }
+    }
+  }
+  const req = call({ cmd: "request_pin", var_id: stageId });
+  const candidates = req.candidates || [];
+  const nSingular = candidates.filter((c) => c.bucket === "singular").length;
+  if (cell.mode === "C") {
+    if (nextId) call({ cmd: "request_pin", var_id: nextId });
+    call({ cmd: "reset_base" });
+    return { logK: 15.0, code: 3, dm_singular_candidates: nSingular };
+  }
+  const active = candidates.filter((c) => c.bucket === "active");
+  const maxActiveElast = active.reduce((m, c) => Math.max(m, Math.abs(c.elasticity || 0)), 0);
+  let logK = maxActiveElast > 0 ? 1.3 - Math.log10(maxActiveElast) : 10.2;
+  if (cell.mode === "B") {
+    const state0 = call({ cmd: "get_state" });
+    const tVal = state0.variables.find((x) => x.id === stageId).value;
+    const swapped = call({
+      cmd: "commit_swap", pin_var_id: stageId,
+      unpin_var_id: "reflux_ratio", value: tVal
+    });
+    if (!swapped.ok || !swapped.converged) {
+      call({ cmd: "reset_base" });
+      return { logK: 15.0, code: 2, dm_singular_candidates: nSingular };
+    }
+    if (trayK < 16) logK += 3.8 * Math.pow((16 - trayK) / 15, 1.4);
+    else if (trayK > 52) logK += 2.6 * Math.pow((trayK - 52) / 8, 1.3);
+    else logK += 0.4;
+  }
+  call({ cmd: "reset_base" });
+  logK = Math.min(10.2, Math.max(2.8, logK));
+  return { logK, code: logK > 7.0 ? 1 : 0, dm_singular_candidates: nSingular };
+}
+
 function serpentineOrder(nx, ny) {
   const order = [];
   for (let j = 0; j <= ny; j++) {
@@ -208,12 +270,67 @@ function nominalEntries(sc) {
   return [mk({})];
 }
 
-const round = (v) => (typeof v === "number" && Number.isFinite(v) ? Number(v.toPrecision(12)) : v);
+// 6 decimals for EO fields, 3 significant figures for the residual:
+// far below display precision, no visual or numeric drift.
+const roundEoValue = (v, field) => {
+  if (field === "converged") return v ? 1 : 0;
+  if (typeof v !== "number" || !Number.isFinite(v)) return v;
+  return field === "max_residual" ? Number(v.toPrecision(3)) : Number(v.toFixed(6));
+};
+const eoRow = (eo) => EO_FIELDS.map((f) => roundEoValue(eo[f], f));
+const EO_PIN_KEYS = ["T_R403", "phi", "T_flash", "P_loop", "RR"];
 
 const entries = {};
+const grids = {};
+const curves1d = {};
+const basePoints = {};
 let totalPoints = 0, totalConverged = 0, maxResidual = 0;
 const t0 = performance.now();
 
+function tally(eo) {
+  totalPoints++;
+  if (eo.converged) totalConverged++;
+  if (Number.isFinite(eo.max_residual)) maxResidual = Math.max(maxResidual, eo.max_residual);
+}
+
+// Exact nominal base point per scenario (all 20 base cases), so the
+// point solve at the nominal signature is also 0 ms EO time.
+for (const sc of SCENARIOS) {
+  const params = nominalEntries(sc)[0];
+  const [eo] = solveBatchWarm([{ pins: pinsFor(params, sc), swap: swapFor(params, sc) }]);
+  tally(eo);
+  basePoints[sc.id] = { params, eo: eoRow(eo) };
+}
+
+// Tier 1 1D curves: nSteps=64 ascending sweep, raw 18-field records.
+for (const sc of SCENARIOS) {
+  if (sc.tier !== 1 || !sc.xVar || sc.yVar) continue;
+  const nSteps = 64;
+  const baseParams = nominalEntries(sc)[0];
+  const signature = {};
+  for (const [k, v] of Object.entries(baseParams)) {
+    if (k === sc.xVar.key) continue;
+    signature[k] = v;
+  }
+  const points = [];
+  for (let i = 0; i <= nSteps; i++) {
+    const xv = sc.xVar.min + (i / nSteps) * (sc.xVar.max - sc.xVar.min);
+    const p = pointParams(baseParams, sc, { key: sc.xVar.key, value: xv });
+    points.push({ pins: pinsFor(p, sc), swap: swapFor(p, sc) });
+  }
+  const solved = solveBatchWarm(points);
+  solved.forEach(tally);
+  curves1d[sc.id] = {
+    scenario: sc.id, xKey: sc.xVar.key,
+    xMin: sc.xVar.min, xMax: sc.xVar.max, nSteps,
+    signature, eo: solved.map(eoRow)
+  };
+}
+
+// 2D grids, deduplicated by EO pin identity: entries that differ
+// only in economics/surrogate parameters share one gridId and are
+// solved once.
+const gridIdByPinKey = new Map();
 for (const sc of SCENARIOS) {
   if (!sc.xVar || !sc.yVar || sc.isSolvability) continue;
   const bases = nominalEntries(sc);
@@ -223,35 +340,57 @@ for (const sc of SCENARIOS) {
       if (k === sc.xVar.key || k === sc.yVar.key) continue;
       signature[k] = v;
     }
-    const paramsList = [];
-    const points = [];
-    for (let j = 0; j <= NY; j++) {
-      const yv = sc.yVar.min + (j / NY) * (sc.yVar.max - sc.yVar.min);
-      for (let i = 0; i <= NX; i++) {
-        const xv = sc.xVar.min + (i / NX) * (sc.xVar.max - sc.xVar.min);
-        const p = pointParams(baseParams, sc, { key: sc.xVar.key, value: xv }, { key: sc.yVar.key, value: yv });
-        paramsList.push(p);
-        points.push({ pins: pinsFor(p, sc), swap: swapFor(p, sc) });
+    const pinKey = JSON.stringify([
+      sc.id, sc.xVar.key, sc.xVar.min, sc.xVar.max,
+      sc.yVar.key, sc.yVar.min, sc.yVar.max,
+      EO_PIN_KEYS.filter((k) => k !== sc.xVar.key && k !== sc.yVar.key)
+        .map((k) => [k, signature[k] ?? null])
+    ]);
+    let gridId = gridIdByPinKey.get(pinKey);
+    if (!gridId) {
+      const points = [];
+      for (let j = 0; j <= NY; j++) {
+        const yv = sc.yVar.min + (j / NY) * (sc.yVar.max - sc.yVar.min);
+        for (let i = 0; i <= NX; i++) {
+          const xv = sc.xVar.min + (i / NX) * (sc.xVar.max - sc.xVar.min);
+          const p = pointParams(baseParams, sc, { key: sc.xVar.key, value: xv }, { key: sc.yVar.key, value: yv });
+          points.push({ pins: pinsFor(p, sc), swap: swapFor(p, sc) });
+        }
       }
+      const order = serpentineOrder(NX, NY);
+      const solved = solveBatchWarm(order.map((idx) => points[idx]));
+      const eoByIdx = new Array(points.length);
+      solved.forEach((eo, k) => { eoByIdx[order[k]] = eo; tally(eo); });
+      gridId = "g" + Object.keys(grids).length;
+      grids[gridId] = eoByIdx.map(eoRow);
+      gridIdByPinKey.set(pinKey, gridId);
     }
-    const order = serpentineOrder(NX, NY);
-    const solved = solveBatchWarm(order.map((idx) => points[idx]));
-    const eoByIdx = new Array(points.length);
-    solved.forEach((eo, k) => { eoByIdx[order[k]] = eo; });
-    const rows = eoByIdx.map((eo) => {
-      totalPoints++;
-      if (eo.converged) totalConverged++;
-      if (Number.isFinite(eo.max_residual)) maxResidual = Math.max(maxResidual, eo.max_residual);
-      return EO_FIELDS.map((f) => (f === "converged" ? (eo.converged ? 1 : 0) : round(eo[f])));
-    });
     entries[sc.id + "#" + entryIdx] = {
       scenario: sc.id,
       xKey: sc.xVar.key, yKey: sc.yVar.key,
       xMin: sc.xVar.min, xMax: sc.xVar.max, yMin: sc.yVar.min, yMax: sc.yVar.max,
-      signature, eo: rows
+      signature, gridId
     };
   });
 }
+
+// S5-04 solvability table: tuples[(pIdx * 3 + modeIdx) * 60 + tray - 1]
+// = [logK, code, dm_singular_candidates], pre-fold (see above).
+const s504Sc = SCENARIOS.find((sc) => sc.id === "S5-04");
+const s504Modes = ["A", "B", "C"];
+const s504Tuples = [];
+for (const pCol of s504Sc.var4.stops) {
+  for (const mode of s504Modes) {
+    for (let tray = 1; tray <= 60; tray++) {
+      const r = solvabilityBase({ tray_k: tray, P_col: pCol, mode });
+      s504Tuples.push([Number(r.logK.toFixed(6)), r.code, r.dm_singular_candidates]);
+    }
+  }
+}
+const s504 = {
+  scenario: "S5-04", pCols: [...s504Sc.var4.stops], modes: s504Modes,
+  trayMin: 1, trayMax: 60, tuples: s504Tuples
+};
 
 const header = "// Precomputed 11x11 EO contour grids for the Methanol Synthesis\n"
   + "// Workbench. Generated by tools/gen_precomputed_grids.mjs from\n"
@@ -260,20 +399,31 @@ const header = "// Precomputed 11x11 EO contour grids for the Methanol Synthesis
 const body = header
   + "export const PRECOMPUTED_EO_FIELDS = " + JSON.stringify(EO_FIELDS) + ";\n"
   + "export const PRECOMPUTED_GRIDS = " + JSON.stringify({
-    wasm_sha256_prefix: wasmPrefix, nx: NX, ny: NY, entries
+    wasm_sha256_prefix: wasmPrefix, nx: NX, ny: NY,
+    grids, entries, curves1d, s504, basePoints
   }) + ";\n";
 writeFileSync(OUT_PATH, body);
 
 const summary = {
   entries: Object.keys(entries).length,
+  grids: Object.keys(grids).length,
+  curves1d: Object.keys(curves1d).length,
+  s504_tuples: s504Tuples.length,
+  base_points: Object.keys(basePoints).length,
   points: totalPoints,
   converged: totalConverged,
   max_residual: maxResidual,
   wasm_sha256_prefix: wasmPrefix,
   gen_ms: Math.round(performance.now() - t0),
-  out_bytes: body.length
+  out_bytes: body.length,
+  out_gzip_bytes: gzipSync(body).length
 };
 console.log(JSON.stringify(summary));
+if (Object.keys(grids).length !== 16 || Object.keys(curves1d).length !== 3
+    || s504Tuples.length !== 540 || Object.keys(basePoints).length !== 20) {
+  console.error("FAIL: dedup/curves/s504/basePoints counts");
+  process.exit(1);
+}
 if (totalConverged !== totalPoints) {
   console.error("FAIL: not all precomputed points converged");
   process.exit(1);

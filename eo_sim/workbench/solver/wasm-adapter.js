@@ -52,7 +52,45 @@ const pending = new Map();
 // Tier 4/5 cells that differ only in economics/surrogate parameters
 // share one EO solve and merge their own economics per cell.
 const eoGridCache = new Map();
+const eo1DCache = new Map();
+const eoPointCache = new Map();
+const EO_GRID_CACHE_MAX = 24;
+const EO_1D_CACHE_MAX = 16;
+const EO_POINT_CACHE_MAX = 32;
 const precomputedEoCache = new WeakMap();
+
+// Verification hooks (same precedent as __mwbLastGridSource): EO
+// time is 0 exactly when a request is served from precomputed data
+// or an EO cache, and > 0 only for a live worker solve.
+const eoStats = {
+  workerJobs: 0, precomputedHits: 0, cacheHits: 0,
+  cancelCount: 0, workerTerminations: 0,
+  lastEoMs: null, lastSource: null
+};
+globalThis.__mwbEoStats = eoStats;
+globalThis.__mwbCacheStats = () => ({
+  grid: eoGridCache.size, gridMax: EO_GRID_CACHE_MAX,
+  oneD: eo1DCache.size, oneDMax: EO_1D_CACHE_MAX,
+  point: eoPointCache.size, pointMax: EO_POINT_CACHE_MAX
+});
+function noteEo(source, ms) {
+  eoStats.lastSource = source;
+  eoStats.lastEoMs = ms;
+  if (source === "precomputed") eoStats.precomputedHits++;
+  if (source === "cache") eoStats.cacheHits++;
+}
+function lruGet(map, key) {
+  if (!map.has(key)) return undefined;
+  const value = map.get(key);
+  map.delete(key);
+  map.set(key, value);
+  return value;
+}
+function lruSet(map, key, value, max) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > max) map.delete(map.keys().next().value);
+}
 
 function spawnWorker(wasmUrl) {
   const w = new Worker(new URL("./eo-worker.js", import.meta.url), { type: "module" });
@@ -74,6 +112,7 @@ function spawnWorker(wasmUrl) {
 }
 
 function callWorker(job) {
+  eoStats.workerJobs++;
   if (!worker) worker = spawnWorker(job.wasmUrl);
   const id = nextId++;
   return new Promise((resolve, reject) => {
@@ -83,8 +122,11 @@ function callWorker(job) {
 }
 
 export function cancelAll() {
-  eoGridCache.clear();
-  if (worker) { worker.terminate(); worker = null; }
+  // EO caches survive cancellation: they hold converged EO records
+  // keyed by pin identity, independent of the worker lifecycle, so
+  // a later metric/panel switch still serves at 0 ms EO time.
+  eoStats.cancelCount++;
+  if (worker) { eoStats.workerTerminations++; worker.terminate(); worker = null; }
   const err = new DOMException("EO solve cancelled", "AbortError");
   for (const entry of pending.values()) entry.reject(err);
   pending.clear();
@@ -121,11 +163,16 @@ async function feedPinsFor(p, sc) {
   return [];
 }
 
-async function eoPoint(p, sc) {
+async function eoPoint(p, sc, wasmUrl) {
   const feedPins = await feedPinsFor(p, sc);
   const pins = [...feedPins, ...pinsFor(p, sc)];
-  const { eo, ms } = await callWorker({ type: "point", pins, swap: swapFor(p, sc) });
-  return { eo, ms };
+  const swap = swapFor(p, sc);
+  const cacheKey = JSON.stringify([pins, swap || null]);
+  const cached = lruGet(eoPointCache, cacheKey);
+  if (cached) return { eo: cached, ms: 0, source: "cache" };
+  const { eo, ms } = await callWorker({ type: "point", pins, swap, wasmUrl });
+  lruSet(eoPointCache, cacheKey, eo, EO_POINT_CACHE_MAX);
+  return { eo, ms, source: "live" };
 }
 
 function mergeSolution(p, eo) {
@@ -214,8 +261,13 @@ function eoFromPrecomputedRow(row) {
 const EO_PIN_KEYS = ["T_R403", "phi", "T_flash", "P_loop", "RR"];
 
 function eoPinKeysFor(sc) {
-  const keys = EO_PIN_KEYS.filter(k => k !== sc.xVar.key && k !== sc.yVar.key);
-  if (sc.id === "S1-03" && sc.isSpecSwap) keys.push("x_target");
+  const xKey = sc?.xVar?.key;
+  const yKey = sc?.yVar?.key;
+  let keys = EO_PIN_KEYS.filter(k => k !== xKey && k !== yKey);
+  // S1-03 spec swap: x_target is the axis variable and RR is derived
+  // from it per point (mapToPlant) while reflux_ratio is unpinned in
+  // the kernel, so neither keys the stored EO curve/grid identity.
+  if (sc?.id === "S1-03" && sc.isSpecSwap) keys = keys.filter(k => k !== "RR");
   return keys;
 }
 
@@ -223,31 +275,91 @@ function eoPinKey(sc, baseParams) {
   return JSON.stringify(eoPinKeysFor(sc).map(k => [k, (baseParams || {})[k] ?? null]));
 }
 
-// Precomputed-grid match: same scenario and axes, and every EO-pinned
-// non-axis entry of baseParams within 1e-9 of the stored signature.
-// Economics/surrogate-only signature entries are ignored (they are
-// re-merged per cell from baseParams). Returns the entry or null.
+// Precomputed match helpers. A stored record serves a live request
+// when scenario/axes match and every EO-pinned non-axis entry of
+// baseParams is within 1e-9 of the stored signature; economics /
+// surrogate-only entries are ignored and re-merged per cell.
+function precomputedOk() {
+  return !!(PRECOMPUTED_GRIDS && PRECOMPUTED_GRIDS.wasm_sha256_prefix === "ff93073a");
+}
+function signatureMatches(sig, baseParams, keys) {
+  for (const key of keys) {
+    const a = (sig || {})[key], b = (baseParams || {})[key];
+    if (a === undefined || b === undefined) {
+      if (a !== b) return false;
+    } else if (typeof a === "number" && typeof b === "number") {
+      if (Math.abs(a - b) > 1e-9) return false;
+    } else if (a !== b) return false;
+  }
+  return true;
+}
+function decodeEoRows(rows) {
+  let decoded = precomputedEoCache.get(rows);
+  if (!decoded) {
+    decoded = rows.map(row => eoFromPrecomputedRow(row));
+    precomputedEoCache.set(rows, decoded);
+  }
+  return decoded;
+}
 function precomputedEntryFor(sc, baseParams) {
-  if (!PRECOMPUTED_GRIDS || PRECOMPUTED_GRIDS.wasm_sha256_prefix !== "ff93073a") return null;
+  if (!precomputedOk()) return null;
   if (!sc || !sc.xVar || !sc.yVar || sc.isSolvability) return null;
-  for (const entry of Object.values(PRECOMPUTED_GRIDS.entries)) {
+  for (const entry of Object.values(PRECOMPUTED_GRIDS.entries || {})) {
     if (entry.scenario !== sc.id) continue;
     if (entry.xKey !== sc.xVar.key || entry.yKey !== sc.yVar.key) continue;
     if (Math.abs(entry.xMin - sc.xVar.min) > 1e-9 || Math.abs(entry.xMax - sc.xVar.max) > 1e-9) continue;
     if (Math.abs(entry.yMin - sc.yVar.min) > 1e-9 || Math.abs(entry.yMax - sc.yVar.max) > 1e-9) continue;
-    const sig = entry.signature || {};
-    let ok = true;
-    for (const key of eoPinKeysFor(sc)) {
-      const a = sig[key], b = (baseParams || {})[key];
-      if (a === undefined || b === undefined) {
-        if (a !== b) { ok = false; break; }
-      } else if (typeof a === "number" && typeof b === "number") {
-        if (Math.abs(a - b) > 1e-9) { ok = false; break; }
-      } else if (a !== b) { ok = false; break; }
-    }
-    if (ok) return entry;
+    if (!PRECOMPUTED_GRIDS.grids?.[entry.gridId]) continue;
+    if (signatureMatches(entry.signature, baseParams, eoPinKeysFor(sc))) return entry;
   }
   return null;
+}
+function precomputedCurveFor(sc, baseParams, nSteps) {
+  if (!precomputedOk() || !sc?.xVar || sc.yVar) return null;
+  const curve = PRECOMPUTED_GRIDS.curves1d?.[sc.id];
+  if (!curve || curve.nSteps !== nSteps) return null;
+  if (curve.xKey !== sc.xVar.key) return null;
+  if (Math.abs(curve.xMin - sc.xVar.min) > 1e-9 || Math.abs(curve.xMax - sc.xVar.max) > 1e-9) return null;
+  if (!signatureMatches(curve.signature, baseParams, eoPinKeysFor(sc))) return null;
+  return curve;
+}
+// Exact nominal base point: serves when every EO-pinned parameter
+// (axis keys included) matches the stored nominal params, so Tier
+// 4/5 cells that differ only in economics reuse the same EO record
+// and re-merge their own economics.
+function precomputedBasePointFor(sc, params) {
+  if (!precomputedOk() || !sc?.id) return null;
+  const bp = PRECOMPUTED_GRIDS.basePoints?.[sc.id];
+  if (!bp) return null;
+  const keys = [...EO_PIN_KEYS, "x_target"]
+    .filter(k => bp.params?.[k] !== undefined || (params || {})[k] !== undefined);
+  if (!signatureMatches(bp.params, params, keys)) return null;
+  return eoFromPrecomputedRow(bp.eo);
+}
+// S5-04 solvability from the precomputed table. Tuples are pre-fold;
+// foldNear (DF vs feed methanol fraction) is computed here in JS,
+// exactly as the worker does after the kernel evaluation.
+function precomputedSolvability(tray_k, DF, feedWater, P_col, mode) {
+  if (!precomputedOk()) return null;
+  const table = PRECOMPUTED_GRIDS.s504;
+  if (!table) return null;
+  const pIdx = table.pCols.findIndex(v => Math.abs(v - P_col) <= 1e-9);
+  const modeIdx = table.modes.indexOf(mode);
+  if (pIdx < 0 || modeIdx < 0) return null;
+  const trayK = Math.min(60, Math.max(1, Math.round(tray_k || 42)));
+  const tuple = table.tuples[(pIdx * table.modes.length + modeIdx) * 60 + (trayK - 1)];
+  if (!tuple) return null;
+  const [logK, code, dmSingular] = tuple;
+  const base = { logK, dm_singular_candidates: dmSingular, precomputed: true, eoMs: 0 };
+  if (mode === "C" || code === 3) {
+    return { ...base, status: "STRUCTURAL_CONFLICT", code: 3, dof_if_pinned: -2 };
+  }
+  if (code === 2) return { ...base, status: "INFEASIBLE", code: 2 };
+  const zMeoh = (100 - (feedWater ?? 18)) / 100;
+  const foldNear = Math.abs((DF ?? 0.8) - zMeoh) < 0.018;
+  if (foldNear) return { ...base, status: "INFEASIBLE", code: 2 };
+  if (code === 1) return { ...base, status: "BOUNDARY", code: 1 };
+  return { ...base, status: "CONVERGED", code: 0 };
 }
 
 export function createWasmEOSolverAdapter(options = {}) {
@@ -258,44 +370,82 @@ export function createWasmEOSolverAdapter(options = {}) {
     cancelAll,
 
     async solvePoint(params, sc) {
+      const preEo = precomputedBasePointFor(sc, params);
+      if (preEo) {
+        noteEo("precomputed", 0);
+        return { sol: mergeSolution(params, preEo), ms: 0, eo: preEo, precomputed: true };
+      }
       const t0 = performance.now();
-      const { eo } = await eoPoint(params, sc);
+      const { eo, source } = await eoPoint(params, sc, wasmUrl);
+      const ms = source === "cache" ? 0 : performance.now() - t0;
+      noteEo(source, ms);
       const sol = mergeSolution(params, eo);
-      return { sol, ms: performance.now() - t0, eo };
+      return { sol, ms, eo };
     },
 
     async solveSolvabilityPoint(tray_k, DF, feedWater, P_col, mode) {
+      const pre = precomputedSolvability(tray_k, DF, feedWater, P_col, mode);
+      if (pre) { noteEo("precomputed", 0); return pre; }
+      const t0 = performance.now();
       const result = await callWorker({
         type: "solvability", tray_k, DF, feedWater, P_col, mode, wasmUrl
       });
+      noteEo("live", performance.now() - t0);
       return result;
     },
 
     async evaluate1D(sc, outMeta, baseParams, nSteps = 64) {
-      // Monotonic ascending sweep: points are sent in x order so the
-      // worker continuation batch walks from the nearest warm anchor
-      // (the previous point) at every step.
       const paramsList = [];
       for (let i = 0; i <= nSteps; i++) {
         const xv = sc.xVar.min + (i / nSteps) * (sc.xVar.max - sc.xVar.min);
         paramsList.push(await pointParams(baseParams, sc, { key: sc.xVar.key, value: xv }));
       }
-      const points = [];
-      for (const p of paramsList) {
-        points.push({ pins: [...(await feedPinsFor(p, sc)), ...pinsFor(p, sc)], swap: swapFor(p, sc) });
+      // Tier 1 nominal curves are precomputed (raw EO records);
+      // off-nominal sweeps share one EO batch per pin identity in
+      // the 16-entry LRU, merged per requested Plant Response.
+      let eoPoints = null, eoMs = 0, source = "precomputed";
+      const curve = precomputedCurveFor(sc, baseParams, nSteps);
+      if (curve) {
+        eoPoints = decodeEoRows(curve.eo);
+      } else {
+        const cacheKey = [sc.id, sc.xVar.key, sc.xVar.min, sc.xVar.max,
+          nSteps, eoPinKey(sc, baseParams)].join("|");
+        let eoPromise = lruGet(eo1DCache, cacheKey);
+        if (eoPromise) {
+          source = "cache";
+        } else {
+          source = "live";
+          const t0 = performance.now();
+          eoPromise = (async () => {
+            const points = [];
+            for (const pp of paramsList) {
+              points.push({ pins: [...(await feedPinsFor(pp, sc)), ...pinsFor(pp, sc)], swap: swapFor(pp, sc) });
+            }
+            const { eoPoints: livePoints } = await callWorker({ type: "points", points, wasmUrl });
+            return livePoints;
+          })();
+          lruSet(eo1DCache, cacheKey, eoPromise, EO_1D_CACHE_MAX);
+          eoPromise.catch(() => {
+            if (eo1DCache.get(cacheKey) === eoPromise) eo1DCache.delete(cacheKey);
+          });
+          eoPoints = await eoPromise;
+          eoMs = performance.now() - t0;
+        }
+        if (!eoPoints) eoPoints = await eoPromise;
       }
-      const { eoPoints } = await callWorker({ type: "points", points, wasmUrl });
+      noteEo(source, eoMs);
+      globalThis.__mwbLastCurveSource = source;
       const pts = [];
       let yMin = Infinity, yMax = -Infinity;
-      paramsList.forEach((p, i) => {
-        const s = mergeSolution(p, eoPoints[i]);
-        const v = outMeta.fn(s);
+      paramsList.forEach((pp, i) => {
+        const merged = mergeSolution(pp, eoPoints[i]);
+        const v = outMeta.fn(merged);
         const xv = sc.xVar.min + (i / nSteps) * (sc.xVar.max - sc.xVar.min);
         pts.push({ xv, v });
         if (v < yMin) yMin = v;
         if (v > yMax) yMax = v;
       });
-      return { pts, yMin, yMax };
+      return { pts, yMin, yMax, precomputed: source === "precomputed", eoMs };
     },
 
     async evaluateGrid(sc, outMeta, baseParams, nx, ny, solvMode = "A") {
@@ -307,11 +457,7 @@ export function createWasmEOSolverAdapter(options = {}) {
       if (pre) {
         // Decode the stored EO grid once per entry; Tier 4/5 cells
         // sharing it merge their own economics against the same rows.
-        let preEo = precomputedEoCache.get(pre);
-        if (!preEo) {
-          preEo = pre.eo.map(row => eoFromPrecomputedRow(row));
-          precomputedEoCache.set(pre, preEo);
-        }
+        const preEo = decodeEoRows(PRECOMPUTED_GRIDS.grids[pre.gridId]);
         const pnx = PRECOMPUTED_GRIDS.nx, pny = PRECOMPUTED_GRIDS.ny;
         const pVals = new Float64Array((pnx + 1) * (pny + 1));
         const pFences = new Uint8Array((pnx + 1) * (pny + 1));
@@ -338,7 +484,8 @@ export function createWasmEOSolverAdapter(options = {}) {
           }
         });
         globalThis.__mwbLastGridSource = "precomputed";
-        return { nx: pnx, ny: pny, vals: pVals, fences: pFences, cVals: pCVals, vMin: pvMin, vMax: pvMax, precomputed: true };
+        noteEo("precomputed", 0);
+        return { nx: pnx, ny: pny, vals: pVals, fences: pFences, cVals: pCVals, vMin: pvMin, vMax: pvMax, precomputed: true, eoMs: 0 };
       }
       // Live fallback cap: at most 7x7 points per interactive sweep
       // (cancellable via cancelAll(), which terminates the worker).
@@ -349,6 +496,31 @@ export function createWasmEOSolverAdapter(options = {}) {
       const cVals = (sc.constraints || []).map(() => new Float64Array((nx + 1) * (ny + 1)));
       let vMin = Infinity, vMax = -Infinity;
       if (sc.isSolvability) {
+        // Nominal P_col stop: serve the whole tray/DF grid from the
+        // S5-04 table (foldNear computed in JS per cell) at 0 ms.
+        const preProbe = precomputedSolvability(
+          baseParams.tray_k ?? 42, baseParams.DF ?? 0.8,
+          baseParams.feedWater ?? 18, baseParams.P_col ?? 1.5, solvMode);
+        if (preProbe) {
+          for (let j = 0; j <= ny; j++) {
+            const yv = sc.yVar.min + (j / ny) * (sc.yVar.max - sc.yVar.min);
+            for (let i = 0; i <= nx; i++) {
+              const xv = sc.xVar.min + (i / nx) * (sc.xVar.max - sc.xVar.min);
+              const sv = precomputedSolvability(xv, yv,
+                baseParams.feedWater ?? 18, baseParams.P_col ?? 1.5, solvMode);
+              const idx = j * (nx + 1) + i;
+              vals[idx] = sv.logK;
+              fences[idx] = sv.code;
+              if (sv.code !== 3) {
+                if (sv.logK < vMin) vMin = sv.logK;
+                if (sv.logK > vMax) vMax = sv.logK;
+              }
+            }
+          }
+          globalThis.__mwbLastGridSource = "precomputed";
+          noteEo("precomputed", 0);
+          return { nx, ny, vals, fences, cVals, vMin, vMax, precomputed: true, eoMs: 0 };
+        }
         const cells = [];
         for (let j = 0; j <= ny; j++) {
           const yv = sc.yVar.min + (j / ny) * (sc.yVar.max - sc.yVar.min);
@@ -374,7 +546,8 @@ export function createWasmEOSolverAdapter(options = {}) {
             if (sv.logK > vMax) vMax = sv.logK;
           }
         });
-        return { nx, ny, vals, fences, cVals, vMin, vMax };
+        noteEo("live", null);
+        return { nx, ny, vals, fences, cVals, vMin, vMax, eoMs: null };
       }
       const paramsList = [];
       for (let j = 0; j <= ny; j++) {
@@ -391,7 +564,8 @@ export function createWasmEOSolverAdapter(options = {}) {
       const eoCacheKey = [sc.id, sc.xVar.key, sc.xVar.min, sc.xVar.max,
         sc.yVar.key, sc.yVar.min, sc.yVar.max, nx, ny,
         eoPinKey(sc, baseParams)].join("|");
-      let eoPromise = eoGridCache.get(eoCacheKey);
+      let eoPromise = lruGet(eoGridCache, eoCacheKey);
+      const gridCacheHit = !!eoPromise;
       if (!eoPromise) {
         eoPromise = (async () => {
           const points = [];
@@ -404,13 +578,13 @@ export function createWasmEOSolverAdapter(options = {}) {
           eoPoints.forEach((eo, k) => { byIdx[gridOrder[k]] = eo; });
           return byIdx;
         })();
-        if (eoGridCache.size >= 8) eoGridCache.delete(eoGridCache.keys().next().value);
-        eoGridCache.set(eoCacheKey, eoPromise);
+        lruSet(eoGridCache, eoCacheKey, eoPromise, EO_GRID_CACHE_MAX);
         eoPromise.catch(() => {
           if (eoGridCache.get(eoCacheKey) === eoPromise) eoGridCache.delete(eoCacheKey);
         });
       }
       const eoByIdx = await eoPromise;
+      noteEo(gridCacheHit ? "cache" : "live", gridCacheHit ? 0 : null);
       paramsList.forEach((p, idx) => {
         const s = mergeSolution(p, eoByIdx[idx]);
         const val = outMeta.fn(s);
@@ -422,7 +596,7 @@ export function createWasmEOSolverAdapter(options = {}) {
           for (let c = 0; c < sc.constraints.length; c++) cVals[c][idx] = sc.constraints[c].fn(s);
         }
       });
-      return { nx, ny, vals, fences, cVals, vMin, vMax };
+      return { nx, ny, vals, fences, cVals, vMin, vMax, eoMs: gridCacheHit ? 0 : null };
     }
   };
 }
