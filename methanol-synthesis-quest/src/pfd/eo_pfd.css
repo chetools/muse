@@ -168,3 +168,757 @@ svg.pfd g.unit.pfd-thermal-on .glyph-outline{transition:none}
 .unit-tag{font-size:12px;font-weight:700;fill:var(--muted);
   font-family:ui-monospace,Menlo,Consolas,monospace}
 .glyph-label{font-size:11px;fill:var(--ink);font-weight:600}
+/* =========================================================================
+   MSQ-P2B Visual Parity Layer (aligned to methanol-synthesis-plant/template.html)
+   ========================================================================= */
+:root {
+  --ink: #000000;
+  --ink2: #3f4750;
+  --rule: #d4d8de;
+  --paper: #FFFFFF;
+  --tint: #F8FAFC;
+  --accent: #E00122;
+  --accent-soft: #FDECEF;
+  --err: #b42318;
+  --err-bg: #fef3f2;
+  --ok: #067647;
+  --ok-bg: #ecfdf3;
+  --warn: #b54708;
+  --warn-bg: #fffaeb;
+  --oi-blue: #1450A0;
+  --oi-orange: #E69F00;
+  --oi-verm: #E00122;
+  --oi-green: #0F766E;
+  --oi-purple: #CC79A7;
+  --radius: 6px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 2px 8px rgba(15, 23, 42, 0.08);
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Arial, Helvetica, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--tint);
+}
+
+code, pre, output, .mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Global polished buttons (template.html primary/secondary palette) */
+.msq-shell button {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.msq-shell button:hover:not(:disabled) {
+  background: var(--tint);
+  border-color: var(--ink2);
+}
+
+.msq-shell button:focus-visible {
+  outline: 2px solid var(--oi-blue);
+  outline-offset: 2px;
+}
+
+.msq-shell button[aria-selected="true"],
+.msq-shell button[aria-pressed="true"],
+.msq-shell button[data-active="true"],
+.msq-shell button.active {
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+/* Top bar */
+.msq-top-bar {
+  height: 56px;
+  max-height: 56px;
+  background: var(--paper);
+  border-bottom: 2px solid var(--accent);
+  box-shadow: var(--shadow-sm);
+  gap: 8px;
+  padding: 0 12px;
+}
+
+[data-testid="msq-mode-toggle"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  border: 1px solid #F3B8C2;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+[data-testid="msq-solver-status"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--ok-bg);
+  border: 1px solid #abefc6;
+  color: var(--ok);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+[data-testid="msq-boundary-badge"],
+[data-testid="pfd-boundary-badge"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+[data-testid="pfd-boundary-stream"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* Landing Chooser */
+.msq-landing {
+  background: var(--tint);
+  padding: 24px 20px;
+}
+
+.msq-landing h1,
+.msq-landing h2 {
+  font-family: var(--font-sans);
+  color: var(--ink);
+  margin: 0 0 6px;
+}
+
+.msq-landing h1 {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  border-left: 4px solid var(--accent);
+  padding-left: 12px;
+}
+
+.msq-landing p {
+  color: var(--ink2);
+  max-width: 78ch;
+  margin: 6px 0 14px;
+}
+
+.msq-landing-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.msq-landing-card {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--rule);
+  border-radius: 8px;
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.msq-landing-card:hover {
+  border-color: var(--ink2);
+  border-top-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.msq-landing-card button {
+  height: 36px;
+  margin-top: auto;
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: var(--accent);
+  font-weight: 700;
+  border-radius: 4px;
+}
+
+.msq-landing-card button:hover:not(:disabled) {
+  background: #b8011c;
+  border-color: #b8011c;
+  color: #FFFFFF;
+}
+
+/* Main workspace */
+.msq-main-row {
+  background: var(--tint);
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+/* Scope & Tier pill bars */
+section[data-testid="pfd-scope-view"] {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 6px 10px;
+  gap: 6px 8px;
+}
+
+[data-testid="pfd-scope-toggle"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+[data-testid="pfd-scope-toggle"] button {
+  border-radius: 99px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  color: var(--ink2);
+}
+
+[data-testid="pfd-scope-toggle"] button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+[data-testid="pfd-scope-toggle"] button[aria-selected="true"],
+[data-testid="pfd-scope-toggle"] button[aria-pressed="true"],
+[data-testid="pfd-scope-toggle"] button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.msq-tier-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 4px 0 6px;
+}
+
+.msq-tier-bar button {
+  border-radius: 99px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  color: var(--ink2);
+}
+
+.msq-tier-bar button[aria-selected="true"],
+.msq-tier-bar button[aria-pressed="true"],
+.msq-tier-bar button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+/* PFD Stage card */
+section[data-zone="pfd-stage"] {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 8px;
+}
+
+/* Guided Quest Beat Narration Card (template.html .eq-detail-card style) */
+.quest-beat-card {
+  background: var(--paper);
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 10px 14px;
+}
+
+.quest-beat-card h1 {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0 0 4px;
+}
+
+.quest-beat-card p {
+  color: var(--ink2);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+/* Workbench tab strip (template.html nav.tabs style) */
+.msq-tab-strip {
+  height: 40px;
+  flex: 0 0 40px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-bottom: 2px solid var(--accent);
+  border-radius: var(--radius) var(--radius) 0 0;
+  padding: 5px 8px 0;
+  gap: 4px;
+  align-items: flex-end;
+}
+
+.msq-tab-strip button {
+  height: 33px;
+  padding: 0 11px;
+  border: 1px solid var(--rule);
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  background: var(--tint);
+  color: var(--ink2);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.msq-tab-strip button:hover:not(:disabled) {
+  background: #eef2f6;
+  color: var(--ink);
+  border-color: #cbd5e1;
+}
+
+.msq-tab-strip button[aria-selected="true"] {
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+@media (max-width: 1279px) {
+  .msq-tab-strip button {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+
+/* Docked workbench panels & sub-cards */
+.msq-docked-panel {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-top: none;
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 10px 12px;
+}
+
+.msq-docked-panel h2,
+.msq-docked-panel h3 {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 8px 0 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.msq-docked-panel > h2:first-child,
+.msq-docked-panel > h3:first-child {
+  margin-top: 0;
+}
+
+.msq-docked-panel dl > div {
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 4px 7px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.msq-docked-panel dt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+
+.msq-docked-panel dd {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.slice2-panel,
+.slice3-cell {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.slice2-panel h4,
+.slice3-cell h4 {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+  margin: 0 0 4px;
+}
+
+/* Badges: Fixed / Calculated (template.html .badge-spec / .badge-calc) */
+.msq-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+[data-testid="pfd-boundary-fixed"],
+label .msq-pill {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+dl[data-testid="eo-calculated-outputs"] .msq-pill {
+  background: #f1f5f9;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+/* Polished sliders & inputs */
+.msq-shell input[type="range"] {
+  accent-color: var(--accent);
+  cursor: pointer;
+  height: 18px;
+  min-width: 80px;
+}
+
+.msq-shell input[type="number"],
+.msq-shell input[type="text"],
+.msq-shell select {
+  padding: 3px 7px;
+  font-size: 12.5px;
+  border: 1px solid #9aa7b8;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.msq-shell output {
+  display: inline-block;
+  min-width: 44px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: right;
+}
+
+/* Compact styled tables (Tab 3 Safety, Tab 4 Turton CAPCOST, PhD tables) */
+.msq-docked-panel table,
+section[data-zone="eo-native-workbench"] table,
+table[data-testid="tab3-table"] {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+
+.msq-docked-panel table thead th,
+section[data-zone="eo-native-workbench"] table thead th,
+table[data-testid="tab3-table"] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--tint);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 11.5px;
+  text-align: left;
+  padding: 5px 7px;
+  border: 1px solid var(--rule);
+}
+
+.msq-docked-panel table tbody td,
+section[data-zone="eo-native-workbench"] table tbody td,
+table[data-testid="tab3-table"] tbody td {
+  padding: 4px 7px;
+  border: 1px solid #e5e7eb;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.msq-docked-panel table tbody tr:nth-child(even),
+section[data-zone="eo-native-workbench"] table tbody tr:nth-child(even),
+table[data-testid="tab3-table"] tbody tr:nth-child(even) {
+  background: #fafbfc;
+}
+
+.msq-docked-panel table tbody tr:hover,
+section[data-zone="eo-native-workbench"] table tbody tr:hover,
+table[data-testid="tab3-table"] tbody tr:hover {
+  background: #f1f5f9;
+}
+
+/* Structural conflict & graduation callouts */
+[data-testid="structural-conflict"] {
+  background: var(--err-bg);
+  border: 1px solid #fecdca;
+  border-left: 4px solid var(--err);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  color: var(--err);
+  margin: 6px 0;
+}
+
+.msq-graduation {
+  background: var(--accent-soft);
+  border: 1px solid #F3B8C2;
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* EO Native Workbench card & trim stale placeholder when unlocked */
+section[data-zone="eo-native-workbench"] {
+  background: var(--paper);
+  border: 1px dashed #9aa7b8;
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin: 0 12px 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+section[data-zone="eo-native-workbench"][data-unlocked="true"] {
+  border-style: solid;
+  border-color: var(--rule);
+  border-left: 4px solid var(--oi-blue);
+  color: var(--ink);
+}
+
+section[data-zone="eo-native-workbench"][data-unlocked="true"] > p {
+  display: none;
+}
+
+section[data-zone="eo-native-workbench"] h2 {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--oi-blue);
+  margin: 0 0 6px;
+}
+
+section[data-zone="eo-native-workbench"] h3 {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 10px 0 4px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* Catalog panel & bottom link bar */
+.msq-catalog {
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  padding: 6px 12px;
+}
+
+.msq-catalog button {
+  border-radius: 99px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  color: var(--ink2);
+}
+
+.msq-catalog button[aria-selected="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.msq-bottom-bar {
+  background: var(--tint);
+  border-top: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink2);
+  padding: 4px 12px;
+}
+
+.msq-bottom-bar a {
+  color: var(--oi-blue);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.msq-bottom-bar a:hover {
+  text-decoration: underline;
+}
+
+/* Bottom Guided Quest transport bar */
+.msq-quest-bar {
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  box-shadow: 0 -1px 4px rgba(15, 23, 42, 0.05);
+  padding: 6px 12px;
+  gap: 6px;
+}
+
+.msq-quest-bar [data-testid="quest-play"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.msq-quest-bar [data-testid="quest-play"]:hover:not(:disabled) {
+  background: #b8011c;
+  border-color: #b8011c;
+  color: #FFFFFF;
+}
+
+#quest-beat-label,
+#quest-dwell {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink2);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+}
+
+.msq-speed-group {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  border-radius: 99px;
+  padding: 2px;
+}
+
+.msq-speed-btn {
+  border: none !important;
+  border-radius: 99px !important;
+  padding: 2px 8px !important;
+  font-size: 11.5px !important;
+  background: transparent;
+  color: var(--ink2);
+}
+
+.msq-speed-btn[aria-pressed="true"],
+.msq-speed-btn[aria-selected="true"],
+.msq-speed-btn.active {
+  background: var(--ink) !important;
+  color: #FFFFFF !important;
+  font-weight: 700;
+}
+
+/* Clue popover */
+.msq-clue-popover {
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  font-size: 12.5px;
+}
+
+/* Plot SVGs */
+svg[data-testid="tab2-sweep-plot"],
+svg[data-testid="stress-s1-01-plot"],
+svg[data-testid="eo-mccabe-inset"] {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--paper);
+}
+
+/* Landing card button hierarchy & horizontal alignment */
+.msq-landing-card button[data-testid="landing-start-quest"] {
+  margin-top: auto;
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.msq-landing-card button[data-testid="landing-free-explore"] {
+  margin-top: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  font-weight: 600;
+}
+
+.msq-landing-card button[data-testid="landing-free-explore"]:hover:not(:disabled) {
+  background: var(--tint);
+  border-color: var(--ink2);
+  color: var(--ink);
+}
+
+/* MSQ-P2B visual audit fixes:
+   1. Fit all 4 full tab labels cleanly at >=1280px inside the 40% right column.
+   2. Bound unlocked EO Native Workbench drawer height so Scope D 3-band PFD stays visible. */
+.msq-tab-strip button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+}
+
+section[data-zone="eo-native-workbench"][data-unlocked="true"] {
+  flex: 0 0 auto;
+  max-height: 32vh;
+  overflow-y: auto;
+}
