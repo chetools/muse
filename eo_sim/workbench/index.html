@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Methanol Synthesis Workbench</title>
+<link rel="stylesheet" href="./styles/workbench.css">
+<link rel="stylesheet" href="./styles/pfd.css">
+<link rel="stylesheet" href="./styles/reader.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <h1>Methanol Synthesis Workbench</h1>
+    <span class="subtitle">5,000 tpd IMPCA Grade AA</span>
+  </div>
+
+  <!-- Chapter Rail Toggle + Compact Prev/Next Case Nav -->
+  <div class="case-nav-group">
+    <button id="toc-toggle-btn" class="scen-dropdown-btn" type="button" aria-expanded="true" title="Toggle Capstone Playbook (20 Case Studies)">
+      <span class="scen-dd-id" id="scen-dd-id">S1-01</span>
+      <span class="scen-dd-label" id="scen-dd-label">Reactor Temperature Domino</span>
+      <span class="toc-btn-prog" id="toc-btn-prog">1/20</span>
+    </button>
+    <button id="prev-case-top" class="case-nav-step" type="button" aria-label="Previous case study" title="Previous case study">‹</button>
+    <button id="next-case-top" class="case-nav-step" type="button" aria-label="Next case study" title="Next case study">›</button>
+  </div>
+
+  <!-- Plain-Language Operating Status Pill + Popover -->
+  <div class="dropdown-wrap" id="status-dd-wrap">
+    <button id="status-pill" class="pill-status ok" type="button" aria-haspopup="true" aria-expanded="false" title="Click to inspect operating limits and model basis">
+      <span class="dot"></span><span id="status-text">Within Safe Limits</span>
+    </button>
+    <div id="status-popover" class="popover-panel status-popover" hidden>
+      <h3>Operating Status &amp; Active Limits <span id="status-pop-badge" style="font-family:var(--mono);font-size:11px;color:var(--ok)">SAFE</span></h3>
+      <div class="status-check-list" id="status-check-list"></div>
+      <div class="status-model-box" id="status-model-box">
+        <strong>Model Basis:</strong> Fast calibrated surrogate physics model approximating the full 46-stream mass/energy balance &amp; 60-stage NRTL column for instant live exploration.
+      </div>
+      <div class="popover-cta-row">
+        <button id="open-model-guide-btn" class="btn sm active" type="button">Explain Surrogate Model &amp; Limits →</button>
+        <button id="close-status-pop" class="btn sm" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clickable DOF Pill + Breakdown Popover -->
+  <div class="dropdown-wrap" id="dof-dd-wrap">
+    <button id="dof-pill" class="pill-status" type="button" aria-haspopup="true" aria-expanded="false" title="Click for Equation-Oriented DOF breakdown">
+      DOF: 0 (776 − 662 = 114 fixed)
+    </button>
+    <div id="dof-popover" class="popover-panel dof-popover" hidden>
+      <h3>EO Degrees of Freedom <span style="font-family:var(--mono);color:var(--ok)">DOF = 0</span></h3>
+      <table class="dof-table">
+        <tr><td>Total Plant Variables (N_var)</td><td>776</td></tr>
+        <tr><td>Independent Equations (N_eq)</td><td>662</td></tr>
+        <tr><td>Fixed / Specified Variables (N_spec)</td><td>114</td></tr>
+        <tr><td>Net Degrees of Freedom (N_var − N_eq − N_spec)</td><td style="color:var(--ok)">0</td></tr>
+      </table>
+      <div class="dof-note" id="dof-swap-note">Standard Rating Mode: 46-stream full-plant balance + 60-stage NRTL MESH column T-402.</div>
+      <div class="popover-cta-row">
+        <button id="open-dof-guide-btn" class="btn sm active" type="button">Read EO &amp; Spec Swap Textbook Guide →</button>
+      </div>
+    </div>
+  </div>
+
+  <span id="swap-pill" class="pill-status swap" hidden>Spec Swap Active</span>
+  <span class="spacer"></span>
+  <span id="margin-pill" class="pill-status margin">Margin: <span class="val" id="margin-pill-val">$53,500/hr</span></span>
+  <button id="flowsheet-jump-btn" class="btn" type="button">Flowsheet ↓</button>
+  <button id="reset-btn" class="btn" type="button">Reset Base Case</button>
+</header>
+
+<!-- ABOVE THE FOLD: Capstone Playbook Rail (Left) + Interactive Plots (Center) + Operating Point & Responses (Right) -->
+<div id="rail-backdrop" class="rail-backdrop" hidden></div>
+<section class="plots-workspace" id="plots-workspace" aria-label="Interactive workspace">
+  <aside class="chapter-rail" id="chapter-rail" aria-label="Capstone Playbook Chapters">
+    <div class="rail-full">
+      <div class="rail-head">
+        <div class="rail-head-top">
+          <span class="rail-title">Capstone Playbook · 20 Cases</span>
+          <button id="rail-collapse-btn" class="rail-collapse-btn" type="button" title="Collapse chapter rail" aria-label="Collapse chapter rail">«</button>
+        </div>
+        <div class="rail-progress-row">
+          <span id="rail-progress-text">1 / 20 cases explored</span>
+          <button id="open-reader-top" class="edit-stops-btn" type="button">Textbook Reader</button>
+        </div>
+        <div class="rail-progress-bar"><div class="rail-progress-fill" id="rail-progress-fill" style="width:5%"></div></div>
+      </div>
+      <div class="rail-body" id="chapter-rail-body"></div>
+    </div>
+    <div class="rail-mini" id="rail-mini">
+      <button id="rail-expand-btn" class="rail-collapse-btn" type="button" title="Expand Capstone Playbook (20 cases)" aria-label="Expand chapter rail">»</button>
+      <button class="rail-mini-ch active" data-mini-ch="1" type="button" title="Ch. 1: Single-Knob Dominoes (3)">C1</button>
+      <button class="rail-mini-ch" data-mini-ch="2" type="button" title="Ch. 2: Two-Knob Trade-Offs (5)">C2</button>
+      <button class="rail-mini-ch" data-mini-ch="3" type="button" title="Ch. 3: Moving Targets &amp; Slices (5)">C3</button>
+      <button class="rail-mini-ch" data-mini-ch="4" type="button" title="Ch. 4: Regime Shifts (3)">C4</button>
+      <button class="rail-mini-ch" data-mini-ch="5" type="button" title="Ch. 5: Boardroom &amp; Solvability (4)">C5</button>
+      <span class="rail-mini-prog" id="rail-mini-prog">1/20</span>
+    </div>
+  </aside>
+
+  <div class="card">
+    <div class="plots-header">
+      <div>
+        <div class="plots-title-row">
+          <span id="plot-scen-id" class="scen-id">S1-01</span>
+          <h2 id="plot-scen-title">The Single-Knob Domino Effect (Reactor Temperature)</h2>
+        </div>
+        <p class="plots-story" id="plot-scen-story"></p>
+      </div>
+      <div class="fence-legend" id="fence-legend"></div>
+    </div>
+
+    <div id="legend-def-box" class="legend-def-box" hidden></div>
+
+    <div class="sweep-bar" id="sweep-bar"><div class="sweep-bar-fill"></div></div>
+
+    <div id="contour-active-banner" class="contour-active-banner" hidden>
+      <span id="contour-active-text">Contours show: Gross Margin ($/hr)</span>
+      <span id="contour-active-hint" style="font-size:11px">Click any Plant Response on the right to switch contour metric</span>
+    </div>
+
+    <div id="plot-stage"></div>
+
+    <button type="button" class="flip-callout" id="plot-flip-badge" title="Click for full 4th-year chemical engineering breakdown of this threshold">
+      <div class="flip-callout-left">
+        <span class="flip-kicker" id="flip-kicker">ECONOMIC TIPPING POINT</span>
+        <span id="flip-summary-text"></span>
+      </div>
+      <span class="flip-action-chip" id="flip-action-chip">Explain this threshold →</span>
+    </button>
+
+    <div class="chapter-guide-card" id="chapter-guide-card">
+      <div class="chapter-guide-head">
+        <h3>Chapter Guide · Commercial Relevance &amp; Plant Physics</h3>
+        <button id="open-full-chapter-btn" class="btn sm active" type="button">Open Full Textbook Chapter →</button>
+      </div>
+      <div class="chapter-guide-grid" id="chapter-guide-preview"></div>
+    </div>
+
+    <div class="case-footer-nav">
+      <button id="prev-case-foot" class="case-nav-btn" type="button">← Previous Case</button>
+      <button id="next-case-foot" class="case-nav-btn" type="button">Next Case →</button>
+    </div>
+  </div>
+
+  <aside class="card side-controls" aria-label="Operating point and responses">
+    <div class="insp-head">
+      <h2>Operating Point &amp; Responses</h2>
+      <span class="insp-sub" id="insp-sub">S1-01</span>
+    </div>
+
+    <div>
+      <div class="var-section-title fixed">
+        <span>Manipulated Variables</span>
+        <span class="var-section-hint" id="manip-hint">Drag X/Y · Release SLICE</span>
+      </div>
+      <div class="var-list" id="fixed-vars-list"></div>
+    </div>
+
+    <div>
+      <div class="var-section-title calc">
+        <span>Plant Responses</span>
+        <span class="var-section-hint" id="calc-hint">Targets P1</span>
+      </div>
+      <div class="calc-grid" id="calc-vars-grid"></div>
+    </div>
+  </aside>
+</section>
+
+<!-- BELOW WORKSPACE: Persistent Full-Plant Process Flow Diagram -->
+<section class="pfd-section" id="pfd-section" aria-label="Process flow diagram">
+  <div class="card">
+    <div class="pfd-header">
+      <h2>Process Flow Diagram — Full Plant (Streams 1–46, 18 Primary Units)</h2>
+      <span class="spacer"></span>
+      <span id="pfd-active-badge" class="pill-status swap">Active Units: R-403</span>
+    </div>
+    <div class="pfd-toolbar">
+      <button class="pill active" data-view="fit" type="button">Fit to view</button>
+      <button class="pill" data-view="reformer" type="button">A: Reformer</button>
+      <button class="pill" data-view="synthesis" type="button">B: Synthesis Loop</button>
+      <button class="pill" data-view="refining" type="button">C: Refining</button>
+      <button class="pill" id="focus-scenario-btn" type="button">Zoom to scenario units</button>
+      <span class="spacer"></span>
+      <button class="btn sm" id="zoom-in" type="button" aria-label="Zoom in">+</button>
+      <button class="btn sm" id="zoom-out" type="button" aria-label="Zoom out">−</button>
+    </div>
+    <div class="pfd-viewport" id="pfd-viewport">
+      <svg id="pfd-svg" viewBox="0 0 2480 1575" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+    <div class="pfd-footer">
+      <span class="leg-item"><span class="leg-swatch" style="background:#1456c8"></span> Fixed / Active</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#475569"></span> Calculated</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#22c55e"></span> Nominal SOL</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#f59e0b"></span> Amber · Warning (IOW)</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#dc2626"></span> Red · Hard Limit (SOL)</span>
+      <span class="spacer"></span>
+      <span class="unit-inline-info" id="unit-inline-info"><b>R-403 · Converter</b> — Click any unit on the PFD to inspect</span>
+    </div>
+  </div>
+</section>
+
+
+<!-- SLIDE-OVER TEXTBOOK READER DRAWER -->
+<div id="reader-backdrop" class="reader-backdrop" hidden></div>
+<aside id="textbook-drawer" class="textbook-drawer" aria-label="Engineering Textbook Reader" aria-hidden="true">
+  <div class="reader-header">
+    <div class="reader-header-top">
+      <span class="reader-breadcrumb" id="reader-breadcrumb">S1-01 · Reactor Temperature Domino</span>
+      <div class="reader-actions">
+        <button id="reader-pin-btn" class="btn sm" type="button" title="Pin textbook side-by-side on wide screens">Pin</button>
+        <button id="reader-close-btn" class="btn sm" type="button" aria-label="Close textbook reader">✕</button>
+      </div>
+    </div>
+    <div class="reader-tabs" role="tablist">
+      <button type="button" class="reader-tab active" data-rtab="guide">Chapter Guide</button>
+      <button type="button" class="reader-tab" data-rtab="flip">Tipping Point</button>
+      <button type="button" class="reader-tab" data-rtab="metric">Metric Ref</button>
+      <button type="button" class="reader-tab" data-rtab="system">Model &amp; DOF</button>
+    </div>
+  </div>
+  <div class="reader-live-strip" id="reader-live-strip"></div>
+  <div class="reader-body" id="reader-body"></div>
+</aside>
+
+<script type="module" src="./ui/app.js"></script>
+</body>
+</html>

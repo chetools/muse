@@ -1,0 +1,40 @@
+{
+  "modelStatus": {
+    "title": "Calibrated Surrogate Model vs. Rigorous EO / NRTL Simulator",
+    "paragraphs": [
+      "In a full rigorous steady-state flowsheet simulator (such as Aspen Plus EO, ChemCAD, or gPROMS), solving this 5,000 tpd methanol plant requires assembling and simultaneously converging 662 coupled nonlinear algebraic equations across 46 streams and 18 primary units—including 60 equilibrium stages of NRTL vapor-liquid phase equilibrium in column T-402, packed-bed kinetics in converter R-403, and centrifugal compressor curves. A single rigorous solve takes tens of milliseconds to several seconds.",
+      "To let you drag sliders live across a 22×22 contour grid (529 plant solves per plot) or a 5-variable 3×3 boardroom matrix (2,601 plant solves) with zero lag, this workbench uses a **Calibrated Surrogate Physics Model** anchored directly to the rigorous 5,000 tpd base case (250 °C, 80 bar, φ = 3.5%, RR = 1.35, 99.88 wt% MeOH, 0.080 wt% H2O). It preserves the exact governing physical shapes—Arrhenius/Van 't Hoff domes, Antoine vapor pressures, 1/φ inert hyperbolas, Fair jet-flood scaling, and API 617 surge slopes—while solving a single operating point in < 1 ms."
+    ],
+    "statusMeanings": [
+      {
+        "label": "Within Safe Limits",
+        "cls": "ok",
+        "desc": "The model solved cleanly and every monitored equipment, safety, and IMPCA Grade AA product constraint is inside its normal operating window."
+      },
+      {
+        "label": "Operating Warning (IOW)",
+        "cls": "warn",
+        "desc": "Integrity Operating Window (IOW) breached: the plant still runs, but accelerated catalyst sintering (>270 °C), elevated inerts (>20%), high tray loading (>80% flood), or tight surge margin (<12%) is eroding equipment life or efficiency."
+      },
+      {
+        "label": "Limit Breached (SOL)",
+        "cls": "bad",
+        "desc": "Safe Operating Limit (SOL) or IMPCA Grade AA product specification violated (>300 °C sintering, >24% inerts, <10% API 617 surge, >85% jet flood, S/C < 2.40 coking, SN < 2.00, or off-spec purity/water). Never operate here in a real plant."
+      },
+      {
+        "label": "Impossible Specs (DOF Conflict)",
+        "cls": "bad",
+        "desc": "Appears in Scenario S5-04 Mode C when two adjacent tray temperatures are fixed simultaneously, creating a Dulmage-Mendelsohn structural conflict (|M+| > 0, det J = 0 identically) that no initial guess can solve."
+      }
+    ],
+    "accuracyBoundary": "Use this surrogate for rapid engineering intuition, trade-off mapping, and sensitivity discovery. Before issuing final equipment datasheets or EPC bids, always verify your chosen operating point inside a rigorous MESH/NRTL simulator with full trace-component thermodynamics."
+  },
+  "eoDof": {
+    "title": "Equation-Oriented Degrees of Freedom (DOF = 0) & Spec Swaps",
+    "paragraphs": [
+      "Every steady-state chemical plant model is a giant system of algebraic equations f(x) = 0. Across this 46-stream, 18-unit methanol plant (including the 60-stage NRTL refining column T-402), there are N_var = 776 unknown stream and equipment variables linked by N_eq = 662 independent material balances, energy balances, phase equilibria, and unit-operation equations.",
+      "By basic linear algebra, to obtain a unique square solution (DOF = 0), you must fix exactly N_spec = 776 − 662 = 114 independent specifications (such as feed conditions, reactor temperatures, pressures, purge fraction, and column reflux/boilup). If you fix fewer than 114 variables, the system is under-specified (infinitely many solutions); if you fix more than 114, it is over-specified (no solution)."
+    ],
+    "specSwapExplain": "In a traditional Sequential-Modular (SM) simulator, streams must flow strictly forward from Stream 1 to Stream 43; solving 'backwards' from a target product rate or purity requires slow nested guess-and-check design-spec loops. In an **Equation-Oriented (EO)** solver, all 662 equations are solved simultaneously via Newton's method—so performing a **Specification Swap** (like Scenario S1-03 fixing S-43 purity and freeing RR, or Scenario S2-05 fixing S-43 product rate F_MeOH and freeing Stream 1 natural gas F_NG) simply swaps one fixed column for one free column while keeping DOF = 776 − 662 − 114 = 0! Just remember S5-04: DOF = 0 is *necessary*, not sufficient—the chosen 114 specs must also be structurally independent (Dulmage-Mendelsohn |M+| = 0)."
+  }
+}

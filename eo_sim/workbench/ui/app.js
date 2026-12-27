@@ -1,0 +1,1121 @@
+// Methanol Synthesis Workbench — Main UI Orchestration (async SolverAdapter ready)
+import { CANVAS, SECTION_RECTS } from "../data/pfd-geometry.js";
+import { clamp, fmt, fmtUSD, cleanVarLabel } from "../data/formatters.js";
+import { OUTPUT_CATALOG, OUT_BY_ID } from "../data/output-catalog.js";
+import { CHAPTERS, SCENARIOS } from "../data/scenarios.js";
+import { getActiveSolver } from "../solver/contract.js";
+import {
+  state,
+  loadProgress,
+  saveProgress,
+  getScenario,
+  ensurePlottedCount,
+  initScenario,
+  buildPlantParams
+} from "./state.js";
+import { buildPfdSvg, applyViewBox, renderPfdState } from "./pfd-renderer.js";
+import { mountSlider, mountSegmentedThreeStop } from "./sliders.js";
+import { niceStep, draw1DCurvePlot } from "./plots-1d.js";
+import { drawContourPlot, drawCrosshairOverlay } from "./plots-2d.js";
+import {
+  ensureTextbookContent,
+  getCachedScenarioGuide,
+  updateReaderLiveStrip,
+  renderReaderContent,
+  openReader,
+  closeReader
+} from "./reader-drawer.js";
+
+// Cache of precomputed 1D curves per canvas ID for fast crosshair drags
+const curve1DCache = new Map();
+let pointToken = 0;
+
+function readerCallbacks() {
+  return {
+    onProgressChange: () => renderScenarioStrip(),
+    onSelectScenario: (id) => selectScenario(id)
+  };
+}
+
+function renderLegend(sc) {
+  const leg = document.getElementById("fence-legend");
+  const defBox = document.getElementById("legend-def-box");
+  defBox.hidden = true;
+
+  if (sc.isSolvability) {
+    leg.innerHTML = `
+      <button type="button" class="legend-pill ok-pill" data-def="Well-Posed: Jacobian κ(J) < 10⁵ — Newton solver converges quadratically."><span class="legend-dot" style="background:#22c55e"></span>Well-Posed</button>
+      <button type="button" class="legend-pill warn-pill" data-def="Ill-Conditioned: 10⁵ ≤ κ(J) < 10⁷ — high sensitivity to small spec perturbations."><span class="fence-swatch-warn"></span>Ill-Conditioned</button>
+      <button type="button" class="legend-pill bad-pill" data-def="Turning-Point Fold: κ(J) ≥ 10⁷ — near-singular Jacobian boundary."><span class="fence-swatch-bad"></span>Turning-Point Fold</button>
+      <button type="button" class="legend-pill slate-pill" data-def="Structural Conflict: Dulmage-Mendelsohn |M+| > 0 (det J = 0 identically; unsolvable by any initial guess)."><span class="legend-dot" style="background:#64748b"></span>Structural Conflict</button>
+    `;
+  } else {
+    leg.innerHTML = `
+      <button type="button" class="legend-pill warn-pill" title="Early warning band: accelerated wear, fouling, or efficiency loss" data-def="Amber · Warning (IOW — Integrity Operating Window): Early warning band indicating accelerated catalyst wear, fouling, or efficiency loss."><span class="fence-swatch-warn"></span>Amber · Warning (IOW)</button>
+      <button type="button" class="legend-pill bad-pill" title="Hard safety, equipment, or product-spec ceiling: never cross" data-def="Red · Hard Limit (SOL — Safe Operating Limit): Hard safety, equipment, or IMPCA product-spec ceiling — never cross."><span class="fence-swatch-bad"></span>Red · Hard Limit (SOL)</button>
+    `;
+  }
+  leg.querySelectorAll(".legend-pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const txt = btn.dataset.def;
+      if (!defBox.hidden && defBox.textContent === txt) { defBox.hidden = true; return; }
+      defBox.textContent = txt;
+      defBox.hidden = false;
+    });
+  });
+}
+
+function renderScenarioStrip() {
+  const cur = getScenario();
+  const curIdx = SCENARIOS.findIndex(s => s.id === cur.id);
+  const exploredCount = state.visitedCases.size;
+
+  document.getElementById("scen-dd-id").textContent = cur.id;
+  document.getElementById("scen-dd-label").textContent = cur.shortTitle;
+  document.getElementById("toc-btn-prog").textContent = `${curIdx + 1}/${SCENARIOS.length}`;
+  document.getElementById("rail-progress-text").textContent = `${exploredCount} / ${SCENARIOS.length} cases explored`;
+  document.getElementById("rail-progress-fill").style.width = `${Math.round((exploredCount / SCENARIOS.length) * 100)}%`;
+  document.getElementById("rail-mini-prog").textContent = `${exploredCount}/${SCENARIOS.length}`;
+
+  const prevTop = document.getElementById("prev-case-top");
+  const nextTop = document.getElementById("next-case-top");
+  const prevFoot = document.getElementById("prev-case-foot");
+  const nextFoot = document.getElementById("next-case-foot");
+  if (prevTop) prevTop.disabled = curIdx <= 0;
+  if (nextTop) nextTop.disabled = curIdx >= SCENARIOS.length - 1;
+  if (prevFoot) {
+    prevFoot.disabled = curIdx <= 0;
+    prevFoot.textContent = curIdx > 0 ? `← ${SCENARIOS[curIdx - 1].id}: ${SCENARIOS[curIdx - 1].shortTitle}` : "← First Case";
+  }
+  if (nextFoot) {
+    nextFoot.disabled = curIdx >= SCENARIOS.length - 1;
+    nextFoot.textContent = curIdx < SCENARIOS.length - 1 ? `${SCENARIOS[curIdx + 1].id}: ${SCENARIOS[curIdx + 1].shortTitle} →` : "Final Case ✓";
+  }
+
+  document.querySelectorAll(".rail-mini-ch").forEach(btn => {
+    btn.classList.toggle("active", parseInt(btn.dataset.miniCh, 10) === cur.tier);
+  });
+
+  const railBody = document.getElementById("chapter-rail-body");
+  railBody.innerHTML = CHAPTERS.map(ch => {
+    const cases = SCENARIOS.filter(s => s.tier === ch.tier);
+    const isOpen = !!state.openChapters[ch.tier];
+    const visitedInCh = cases.filter(s => state.visitedCases.has(s.id)).length;
+    return `
+      <div class="rail-chapter">
+        <button type="button" class="rail-ch-head" data-ch-toggle="${ch.tier}" aria-expanded="${isOpen}">
+          <span><strong>${ch.num} · ${ch.title}</strong><span class="rail-ch-sub">${ch.sub}</span></span>
+          <span class="rail-ch-badge">${visitedInCh}/${cases.length}</span>
+        </button>
+        <div class="rail-ch-list" ${isOpen ? "" : "hidden"}>
+          ${cases.map(sc => {
+            const g = getCachedScenarioGuide(sc.id);
+            const isRead = state.readCases.has(sc.id);
+            const isVis = state.visitedCases.has(sc.id);
+            const mark = isRead ? "✓" : (isVis ? "●" : "○");
+            const markCls = isRead ? "read" : (isVis ? "visited" : "");
+            return `
+              <button type="button" class="rail-case-btn ${sc.id === state.scenarioId ? "active" : ""}" data-scen="${sc.id}">
+                <div class="rail-case-top">
+                  <span class="rail-case-left">
+                    <span class="scen-id">${sc.id}</span>
+                    ${sc.isSpecSwap ? `<span class="rail-swap-chip">Spec Swap</span>` : ""}
+                  </span>
+                  <span class="rail-status-mark ${markCls}" title="${isRead ? "Textbook read" : (isVis ? "Explored" : "Unvisited")}">${mark}</span>
+                </div>
+                <div class="rail-case-title">${sc.title}</div>
+                <div class="rail-case-teaser">${g.stakesTeaser || sc.varsHint}</div>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  railBody.querySelectorAll("[data-ch-toggle]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const t = parseInt(btn.dataset.chToggle, 10);
+      state.openChapters[t] = !state.openChapters[t];
+      renderScenarioStrip();
+    });
+  });
+  railBody.querySelectorAll(".rail-case-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      selectScenario(btn.dataset.scen);
+      closeMobileRail();
+    });
+  });
+}
+
+function renderHeaderStatus(sol) {
+  const sc = getScenario();
+  const solver = getActiveSolver();
+  const marginVal = document.getElementById("margin-pill-val");
+  marginVal.textContent = fmtUSD(sol.margin_hr);
+  document.getElementById("margin-pill").classList.toggle("neg", sol.margin_hr < 0);
+
+  const activeChecks = [];
+  if (sc.isSolvability && state.solvMode === "C") {
+    activeChecks.push({ lvl: "bad", label: "T-402 Adjacent Tray Specs", detail: "Dulmage-Mendelsohn |M+| > 0 (det J = 0)", metricId: "flood", isSystem: true });
+  }
+  if (sol.sol.hotspot !== "ok") activeChecks.push({ lvl: sol.sol.hotspot, label: "R-403 Hot-Spot", detail: `${fmt(sol.T_hotspot, 1)} °C (IOW 270 / SOL 300 °C)`, metricId: "hotspot" });
+  if (sol.sol.inerts !== "ok")  activeChecks.push({ lvl: sol.sol.inerts,  label: "Loop Inerts", detail: `${fmt(sol.y_inerts, 1)} mol% (IOW 20 / SOL 24%)`, metricId: "inerts" });
+  if (sol.sol.surge !== "ok")   activeChecks.push({ lvl: sol.sol.surge,   label: "C-404 Surge Margin", detail: `${fmt(sol.surge_margin, 1)}% (IOW 12 / SOL 10%)`, metricId: "surge" });
+  if (sol.sol.flood !== "ok")   activeChecks.push({ lvl: sol.sol.flood,   label: "T-402 Jet Flood", detail: `${fmt(sol.jet_flood, 1)}% (IOW 80 / SOL 85%)`, metricId: "flood" });
+  if (sol.sol.spec === "bad")   activeChecks.push({ lvl: "bad",           label: "IMPCA Grade AA Spec", detail: `${fmt(sol.x_MeOH_wt, 2)}% MeOH / ${fmt(sol.x_H2O_wt, 3)}% H2O`, metricId: "water" });
+  if (sol.sol.coking === "bad") activeChecks.push({ lvl: "bad",           label: "SMR Boudouard Coking", detail: `S/C = ${fmt(sol.S_C, 2)} (Hard floor ≥ 2.40)`, metricId: "ngcost" });
+  if (sol.sol.sn === "bad")     activeChecks.push({ lvl: "bad",           label: "Syngas SN Floor", detail: `SN = ${fmt(sol.SN, 2)} (Hard floor ≥ 2.00)`, metricId: "inerts" });
+  if (sol.margin_hr < 0)        activeChecks.push({ lvl: "bad",           label: "Negative Cash Margin", detail: `${fmtUSD(sol.margin_hr)} (plant losing cash)`, metricId: "margin" });
+
+  const badCount = activeChecks.filter(c => c.lvl === "bad").length;
+  const warnCount = activeChecks.filter(c => c.lvl === "warn").length;
+
+  const statusPill = document.getElementById("status-pill");
+  const statusText = document.getElementById("status-text");
+  const popBadge = document.getElementById("status-pop-badge");
+  const msStr = `${Math.max(0.1, state.lastSolveMs).toFixed(1)} ms`;
+
+  if (sc.isSolvability && state.solvMode === "C") {
+    statusPill.className = "pill-status bad";
+    statusText.textContent = "Impossible Specs (DOF Conflict)";
+    popBadge.textContent = "CONFLICT"; popBadge.style.color = "var(--bad)";
+  } else if (badCount > 0) {
+    statusPill.className = "pill-status bad";
+    statusText.textContent = `Limit Breached (${badCount})`;
+    popBadge.textContent = `${badCount} BREACH`; popBadge.style.color = "var(--bad)";
+  } else if (warnCount > 0) {
+    statusPill.className = "pill-status warn";
+    statusText.textContent = `Operating Warning (${warnCount})`;
+    popBadge.textContent = `${warnCount} WARNING`; popBadge.style.color = "var(--amber)";
+  } else {
+    statusPill.className = "pill-status ok";
+    statusText.textContent = "Within Safe Limits";
+    popBadge.textContent = "SAFE"; popBadge.style.color = "var(--ok)";
+  }
+
+  const checkList = document.getElementById("status-check-list");
+  if (activeChecks.length === 0) {
+    checkList.innerHTML = `<div class="status-check-item ok"><span><strong>All monitored limits nominal</strong><br>No IOW warnings or SOL breaches active.</span></div>`;
+  } else {
+    checkList.innerHTML = activeChecks.map(c => `
+      <div class="status-check-item ${c.lvl}">
+        <span><strong>${c.label}</strong><br>${c.detail}</span>
+        <button type="button" class="btn sm" data-status-explain="${c.isSystem ? "SYSTEM" : c.metricId}">Explain →</button>
+      </div>
+    `).join("");
+    checkList.querySelectorAll("[data-status-explain]").forEach(b => {
+      b.addEventListener("click", () => {
+        closeAllPopovers();
+        if (b.dataset.statusExplain === "SYSTEM") openReader("system", null, readerCallbacks());
+        else openReader("metric", b.dataset.statusExplain, readerCallbacks());
+      });
+    });
+  }
+  document.getElementById("status-model-box").innerHTML =
+    `<strong>Model Basis (${solver.name}):</strong> ${solver.description} (solved in ${msStr}).`;
+
+  const swapPill = document.getElementById("swap-pill");
+  const dofNote = document.getElementById("dof-swap-note");
+  if (sc.isSpecSwap) {
+    swapPill.hidden = false;
+    swapPill.textContent = sc.swapBadge || "Spec Swap Active";
+    dofNote.innerHTML = `<strong>Active Spec Swap (${sc.id}):</strong> ${sc.swapNote}`;
+  } else {
+    swapPill.hidden = true;
+    dofNote.textContent = "Standard Rating Mode: 46-stream full-plant balance + 60-stage NRTL MESH column T-402.";
+  }
+
+  if (state.readerOpen) updateReaderLiveStrip(sol);
+}
+
+function renderPlantResponses(sol) {
+  const sc = getScenario();
+  const locked = !!sc.isSolvability;
+  document.getElementById("calc-hint").textContent = locked
+    ? "Matrix locked to log10 κ(J)"
+    : (sc.tier >= 4 ? "Click value · ? Explain" : `Value → P${state.targetSlot + 1} · ? Explain`);
+
+  const calcGrid = document.getElementById("calc-vars-grid");
+  calcGrid.innerHTML = OUTPUT_CATALOG.map(o => {
+    const pIdx = state.plottedOutputs.indexOf(o.id);
+    const isPlotted = !locked && pIdx !== -1;
+    const badgeTxt = !isPlotted ? "" : (sc.tier >= 4 ? "CONTOUR" : `P${pIdx + 1}`);
+    return `<div class="calc-tile ${o.st(sol)} ${isPlotted ? "plotted" : ""} ${locked ? "locked" : ""}" role="group" aria-label="${o.label}" data-outid="${o.id}">
+      <div class="calc-tile-top">
+        <button type="button" class="tile-plot-head" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 κ(J)" : "Click to plot this response"}">
+          <span class="calc-tile-label">${o.short}</span>
+          ${isPlotted ? `<span class="plotted-tag">${badgeTxt}</span>` : ""}
+        </button>
+        <button type="button" class="tile-explain-btn" data-action="explain" data-outid="${o.id}" aria-label="Explain ${o.label}" title="Read textbook explanation for ${o.label}">? Explain</button>
+      </div>
+      <button type="button" class="tile-plot-body" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 κ(J)" : "Click to plot this response"}">
+        <div class="calc-tile-val">${o.fmt(o.fn(sol))}</div>
+        <div class="calc-tile-sub">${o.sub(sol)}</div>
+      </button>
+    </div>`;
+  }).join("");
+
+  calcGrid.querySelectorAll('[data-action="explain"]').forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openReader("metric", btn.dataset.outid, readerCallbacks());
+    });
+  });
+
+  if (!locked) {
+    calcGrid.querySelectorAll('[data-action="plot"]').forEach(btn => {
+      btn.addEventListener("pointerenter", () => {
+        if (sc.tier <= 3) {
+          const tp = document.querySelector(`.contour-panel[data-slot="${state.targetSlot}"]`);
+          if (tp) tp.classList.add("preview-target");
+        }
+      });
+      btn.addEventListener("pointerleave", () => {
+        document.querySelectorAll(".contour-panel.preview-target").forEach(el => el.classList.remove("preview-target"));
+      });
+      btn.addEventListener("click", () => {
+        const oid = btn.dataset.outid;
+        if (sc.tier >= 4) {
+          state.plottedOutputs = [oid];
+          triggerHeavySweep(() => { buildPlotStage(); return updateLive(true); });
+        } else {
+          state.plottedOutputs[state.targetSlot] = oid;
+          buildPlotStage();
+          updateLive(true);
+        }
+      });
+    });
+  }
+}
+
+function renderSideControls(sol) {
+  const sc = getScenario();
+  document.getElementById("insp-sub").textContent = `${sc.id} · ${sc.tier}-Var`;
+  document.getElementById("manip-hint").textContent = sc.zVar ? "Drag X/Y · Release SLICE" : "Drag live";
+  renderHeaderStatus(sol);
+
+  const fixedList = document.getElementById("fixed-vars-list");
+  fixedList.innerHTML = "";
+
+  const sliderSpecs = [
+    sc.xVar ? { v: sc.xVar, role: { text: "X-AXIS", cls: "role-x" }, heavy: false } : null,
+    sc.yVar ? { v: sc.yVar, role: { text: "Y-AXIS", cls: "role-y" }, heavy: false } : null,
+    sc.zVar ? { v: sc.zVar, role: { text: "SLICE",  cls: "role-slice" }, heavy: true } : null
+  ].filter(Boolean);
+
+  sliderSpecs.forEach(({ v, role, heavy }) => {
+    const row = document.createElement("div");
+    row.className = `fixed-row ${heavy ? "tier-heavy" : ""}`;
+    fixedList.appendChild(row);
+    mountSlider(
+      row, v, state.values[v.key] ?? v.base, role, heavy,
+      (val) => { state.values[v.key] = val; updateFastPointOnly(); },
+      (val) => {
+        state.values[v.key] = val;
+        if (heavy) triggerHeavySweep(() => updateLive(true));
+        else updateLive(false);
+      }
+    );
+  });
+
+  if (sc.isSolvability) {
+    const mRow = document.createElement("div");
+    mRow.className = "fixed-row tier-heavy";
+    mRow.innerHTML = `<div class="fixed-row-top"><span class="var-name"><span class="role-badge role-slice">SLICE</span><span>Spec-Swap Mode</span></span></div>
+      <div class="mode-btn-group">${sc.modes.map(m => `<button type="button" class="btn sm ${state.solvMode === m.id ? "active" : ""}" data-smode="${m.id}">${m.label}</button>`).join("")}</div>`;
+    fixedList.appendChild(mRow);
+    mRow.querySelectorAll("[data-smode]").forEach(b => b.addEventListener("click", () => {
+      state.solvMode = b.dataset.smode;
+      triggerHeavySweep(() => { buildPlotStage(); return updateLive(true); });
+    }));
+  }
+
+  if (sc.var4) {
+    const row4 = document.createElement("div");
+    row4.className = "fixed-row discrete3";
+    fixedList.appendChild(row4);
+    const is5Var = sc.tier === 5;
+    const role4 = is5Var ? { text: "COL", cls: "role-col" } : { text: "REGIME", cls: "role-regime" };
+    const activeIdx4 = is5Var ? state.activeMatrixCol : state.activeRegimeIdx;
+    mountSegmentedThreeStop(
+      row4, sc.var4, state.var4Stops, activeIdx4, role4, "var4",
+      (idx) => {
+        if (is5Var) state.activeMatrixCol = idx;
+        else state.activeRegimeIdx = idx;
+        syncMultiPanelHighlight();
+        updateLive(false);
+      },
+      (nextStops) => {
+        state.var4Stops = nextStops;
+        triggerHeavySweep(() => { buildPlotStage(); return updateLive(true); });
+      },
+      () => { if (state.lastSolution) renderSideControls(state.lastSolution); }
+    );
+  }
+  if (sc.var5) {
+    const row5 = document.createElement("div");
+    row5.className = "fixed-row discrete3";
+    fixedList.appendChild(row5);
+    mountSegmentedThreeStop(
+      row5, sc.var5, state.var5Stops, state.activeMatrixRow, { text: "ROW", cls: "role-row" }, "var5",
+      (idx) => {
+        state.activeMatrixRow = idx;
+        syncMultiPanelHighlight();
+        updateLive(false);
+      },
+      (nextStops) => {
+        state.var5Stops = nextStops;
+        triggerHeavySweep(() => { buildPlotStage(); return updateLive(true); });
+      },
+      () => { if (state.lastSolution) renderSideControls(state.lastSolution); }
+    );
+  }
+
+  renderPlantResponses(sol);
+}
+
+function syncMultiPanelHighlight() {
+  const stage = document.getElementById("plot-stage");
+  stage.querySelectorAll(".regime-col").forEach((c, idx) => {
+    const sel = idx === state.activeRegimeIdx;
+    c.classList.toggle("selected", sel);
+    const tag = c.querySelector(".active-dot-pill");
+    if (tag) tag.hidden = !sel;
+  });
+  stage.querySelectorAll(".m-cell").forEach(el => {
+    const sel = parseInt(el.dataset.r, 10) === state.activeMatrixRow && parseInt(el.dataset.c, 10) === state.activeMatrixCol;
+    el.classList.toggle("selected", sel);
+    const tag = el.querySelector(".active-dot-pill");
+    if (tag) tag.hidden = !sel;
+  });
+}
+
+function buildSliceStepperHtml(sc) {
+  if (!sc.zVar) return "";
+  const z = sc.zVar;
+  const dec = z.step < 0.05 ? 2 : (z.step < 1 ? 1 : 0);
+  const val = state.values[z.key] ?? z.base;
+  return `
+    <div class="slice-stepper" title="Step SLICE variable (or Shift + Scroll on plots)">
+      <span class="slice-lbl">Slice: ${cleanVarLabel(z.label)} =</span>
+      <span class="slice-val" id="tb-slice-val">${fmt(val, dec)}${z.unit ? " " + z.unit : ""}</span>
+      <button type="button" id="tb-slice-dec" aria-label="Decrease slice">−</button>
+      <button type="button" id="tb-slice-inc" aria-label="Increase slice">+</button>
+    </div>
+  `;
+}
+
+function wireSliceStepper(sc) {
+  if (!sc.zVar) return;
+  const z = sc.zVar;
+  const stepBy = (dir) => {
+    const cur = state.values[z.key] ?? z.base;
+    const next = clamp(Math.round((cur + dir * z.step) / z.step) * z.step, z.min, z.max);
+    if (Math.abs(next - cur) < 1e-9) return;
+    state.values[z.key] = next;
+    triggerHeavySweep(() => updateLive(true));
+  };
+  const decBtn = document.getElementById("tb-slice-dec");
+  const incBtn = document.getElementById("tb-slice-inc");
+  if (decBtn) decBtn.addEventListener("click", () => stepBy(-1));
+  if (incBtn) incBtn.addEventListener("click", () => stepBy(1));
+}
+
+function renderChapterGuidePreview(sc) {
+  const guide = getCachedScenarioGuide(sc.id);
+  const commText = (guide.commercialRelevance && guide.commercialRelevance[0]) || sc.story;
+  const watchText = (guide.whyTheseVariables && guide.whyTheseVariables[0]) || (sc.deep[0] ? sc.deep[0].p : "");
+  document.getElementById("chapter-guide-preview").innerHTML = `
+    <div class="cg-block"><h4>Why This Matters Commercially</h4><p>${commText}</p></div>
+    <div class="cg-block"><h4>Variables &amp; Plant Coupling</h4><p>${watchText}</p></div>
+  `;
+}
+
+function buildPlotStage() {
+  const sc = getScenario();
+  curve1DCache.clear();
+  document.getElementById("plot-scen-id").textContent = sc.id;
+  document.getElementById("plot-scen-title").textContent = sc.title;
+  document.getElementById("plot-scen-story").textContent = sc.story;
+
+  document.getElementById("flip-kicker").textContent = sc.isSolvability ? "SOLVABILITY & CONDITIONING TRAP" : "ECONOMIC TIPPING POINT";
+  document.getElementById("flip-summary-text").textContent = sc.flip;
+  document.getElementById("flip-action-chip").textContent = sc.isSolvability ? "Why it won't solve →" : "Explain this threshold →";
+
+  renderChapterGuidePreview(sc);
+  renderLegend(sc);
+
+  const banner = document.getElementById("contour-active-banner");
+  const stage = document.getElementById("plot-stage");
+  const optsHtml = (selectedId) => OUTPUT_CATALOG.map(o => `<option value="${o.id}" ${o.id === selectedId ? "selected" : ""}>${o.label}</option>`).join("");
+
+  if (sc.tier === 1) {
+    banner.hidden = true;
+    const gridCls = state.gridLayout === "3x2" ? "plot-grid-3x2" : "plot-grid-2x2";
+    const isHero = state.heroPanelIdx !== null;
+
+    stage.innerHTML = `
+      <div class="plot-toolbar">
+        <div class="toolbar-group">
+          <span>Drag across any curve to sweep <strong>${cleanVarLabel(sc.xVar.label)}</strong> · Click a panel header to target slot</span>
+        </div>
+        <div class="toolbar-group">
+          ${isHero ? `<button id="back-grid-btn" class="btn sm active" type="button">← Back to ${state.gridLayout}</button>` : ""}
+          <div class="grid-toggle" role="group" aria-label="Grid layout">
+            <button type="button" data-gl="2x2" class="${state.gridLayout === "2x2" ? "active" : ""}">2×2</button>
+            <button type="button" data-gl="3x2" class="${state.gridLayout === "3x2" ? "active" : ""}">3×2</button>
+          </div>
+        </div>
+      </div>
+      <div class="multi-axis-shell no-y">
+        <div class="${gridCls} ${isHero ? "hero-1x1" : ""}">
+          ${state.plottedOutputs.map((oid, i) => `
+            <div class="contour-panel ${i === state.targetSlot ? "target-slot" : ""} ${isHero && state.heroPanelIdx === i ? "expanded" : ""}" data-slot="${i}" ${isHero && state.heroPanelIdx !== i ? "hidden" : ""}>
+              <div class="contour-panel-head" data-slot-head="${i}" title="Click to set P${i + 1} as target slot for Plant Responses">
+                <div class="panel-head-left">
+                  <span class="slot-badge">P${i + 1}</span>
+                  <select class="panel-select" data-pidx="${i}" aria-label="Select output for P${i + 1}">${optsHtml(oid)}</select>
+                </div>
+                <div class="panel-head-right">
+                  <span class="contour-readout" id="cr-${i}">—</span>
+                  <button type="button" class="expand-btn" data-expand="${i}" title="${isHero ? "Collapse" : "Expand 1×1"}">${isHero ? "Grid" : "⤢"}</button>
+                </div>
+              </div>
+              <div class="curve1d-canvas-box"><canvas id="c1d-${i}" data-pidx="${i}"></canvas></div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    wireCommonGridControls(stage, sc);
+    stage.querySelectorAll("canvas[data-pidx]").forEach(cvs => attach1DDrag(cvs, sc));
+  } else if (sc.tier === 2 || sc.tier === 3) {
+    banner.hidden = true;
+    const gridCls = state.gridLayout === "3x2" ? "plot-grid-3x2" : "plot-grid-2x2";
+    const isHero = state.heroPanelIdx !== null;
+
+    stage.innerHTML = `
+      <div class="plot-toolbar">
+        <div class="toolbar-group">
+          ${buildSliceStepperHtml(sc)}
+          <span>Drag crosshair inside any plot · Click header to target slot</span>
+        </div>
+        <div class="toolbar-group">
+          ${isHero ? `<button id="back-grid-btn" class="btn sm active" type="button">← Back to ${state.gridLayout}</button>` : ""}
+          <div class="grid-toggle" role="group" aria-label="Grid layout">
+            <button type="button" data-gl="2x2" class="${state.gridLayout === "2x2" ? "active" : ""}">2×2</button>
+            <button type="button" data-gl="3x2" class="${state.gridLayout === "3x2" ? "active" : ""}">3×2</button>
+          </div>
+        </div>
+      </div>
+      <div class="multi-axis-shell no-y">
+        <div class="${gridCls} ${isHero ? "hero-1x1" : ""}">
+          ${state.plottedOutputs.map((oid, i) => `
+            <div class="contour-panel ${i === state.targetSlot ? "target-slot" : ""} ${isHero && state.heroPanelIdx === i ? "expanded" : ""}" data-slot="${i}" ${isHero && state.heroPanelIdx !== i ? "hidden" : ""}>
+              <div class="contour-panel-head" data-slot-head="${i}" title="Click to set P${i + 1} as target slot for Plant Responses">
+                <div class="panel-head-left">
+                  <span class="slot-badge">P${i + 1}</span>
+                  <select class="panel-select" data-pidx="${i}" aria-label="Select output for P${i + 1}">${optsHtml(oid)}</select>
+                </div>
+                <div class="panel-head-right">
+                  <span class="contour-readout" id="cr-${i}">—</span>
+                  <button type="button" class="expand-btn" data-expand="${i}" title="${isHero ? "Collapse" : "Expand 1×1"}">${isHero ? "Grid" : "⤢"}</button>
+                </div>
+              </div>
+              <div class="contour-canvas-box"><canvas id="c2d-${i}" data-pidx="${i}"></canvas></div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    wireCommonGridControls(stage, sc);
+    wireSliceStepper(sc);
+    stage.querySelectorAll("canvas[data-pidx]").forEach(cvs => attachSquareDrag(cvs, sc));
+  } else if (sc.tier === 4) {
+    const outMeta = OUT_BY_ID[state.plottedOutputs[0]] || OUTPUT_CATALOG[0];
+    banner.hidden = false;
+    document.getElementById("contour-active-text").innerHTML = `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across L / M / H)</span>`;
+    document.getElementById("contour-active-hint").textContent = "Click any Plant Response on the right to switch contour metric";
+
+    const stopLabels = ["L", "M", "H"];
+    stage.innerHTML = `
+      <div class="plot-toolbar">
+        <div class="toolbar-group">${buildSliceStepperHtml(sc)}<span>Drag crosshair inside any regime panel</span></div>
+      </div>
+      <div class="multi-axis-shell no-y">
+        <div class="strip-1x3">
+          ${state.var4Stops.map((v4, i) => `
+            <div class="regime-col ${i === state.activeRegimeIdx ? "selected" : ""}" data-ridx="${i}">
+              <div class="regime-col-head">
+                <span class="regime-col-title">${stopLabels[i]}: ${sc.var4.fmtStop(v4)} <span class="active-dot-pill" ${i === state.activeRegimeIdx ? "" : "hidden"}>ACTIVE</span></span>
+                <span class="regime-col-val" id="rm-${i}">—</span>
+              </div>
+              <div class="regime-canvas-box"><canvas id="c4-${i}" data-ridx="${i}"></canvas></div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+    wireSliceStepper(sc);
+    stage.querySelectorAll(".regime-col").forEach(col => {
+      col.addEventListener("click", () => {
+        state.activeRegimeIdx = parseInt(col.dataset.ridx, 10);
+        syncMultiPanelHighlight();
+        updateLive(false);
+      });
+    });
+    stage.querySelectorAll("canvas[data-ridx]").forEach(cvs => attachSquareDrag(cvs, sc, () => {
+      state.activeRegimeIdx = parseInt(cvs.dataset.ridx, 10);
+      syncMultiPanelHighlight();
+    }));
+  } else if (sc.tier === 5) {
+    const outMeta = OUT_BY_ID[state.plottedOutputs[0]] || OUTPUT_CATALOG[0];
+    banner.hidden = false;
+    if (sc.isSolvability) {
+      document.getElementById("contour-active-text").innerHTML = `<strong>Contours show:</strong> log10 κ(J) Jacobian Conditioning (${state.solvMode === "C" ? "STRUCTURAL_CONFLICT" : "Mode " + state.solvMode})`;
+      document.getElementById("contour-active-hint").textContent = "Numerical conditioning matrix (toggle Mode A / B / C on right)";
+    } else {
+      document.getElementById("contour-active-text").innerHTML = `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across 3×3 matrix)</span>`;
+      document.getElementById("contour-active-hint").textContent = "Click any Plant Response on the right to switch contour metric";
+    }
+
+    const stopNames = ["L", "M", "H"];
+    const rowSub = cleanVarLabel(sc.var5.label);
+    const colSub = cleanVarLabel(sc.var4.label);
+    let gridHtml = `<div class="m-corner">${rowSub} ↓<br>${colSub} →</div>`
+      + state.var4Stops.map((v4, c) => `<div class="m-col-head">${stopNames[c]}: ${sc.var4.fmtStop(v4)}</div>`).join("");
+    state.var5Stops.forEach((v5, r) => {
+      gridHtml += `<div class="m-row-head">${stopNames[r]}: ${sc.var5.fmtStop(v5)}</div>`;
+      state.var4Stops.forEach((v4, c) => {
+        const sel = r === state.activeMatrixRow && c === state.activeMatrixCol;
+        gridHtml += `<div class="m-cell ${sel ? "selected" : ""}" data-r="${r}" data-c="${c}">
+          <div class="m-cell-top"><span id="mc-val-${r}-${c}">—</span><span class="active-dot-pill" ${sel ? "" : "hidden"}>ACTIVE</span></div>
+          <div class="m-cell-canvas"><canvas id="c5-${r}-${c}" data-r="${r}" data-c="${c}"></canvas></div>
+        </div>`;
+      });
+    });
+    stage.innerHTML = `
+      ${sc.zVar ? `<div class="plot-toolbar"><div class="toolbar-group">${buildSliceStepperHtml(sc)}<span>Drag crosshair inside any matrix cell</span></div></div>` : ""}
+      <div class="multi-axis-shell no-y">
+        <div class="matrix-3x3-wrap"><div class="matrix-3x3">${gridHtml}</div></div>
+      </div>
+    `;
+    wireSliceStepper(sc);
+    stage.querySelectorAll(".m-cell").forEach(cell => {
+      cell.addEventListener("click", () => {
+        state.activeMatrixRow = parseInt(cell.dataset.r, 10);
+        state.activeMatrixCol = parseInt(cell.dataset.c, 10);
+        syncMultiPanelHighlight();
+        updateLive(false);
+      });
+    });
+    stage.querySelectorAll("canvas[data-r]").forEach(cvs => attachSquareDrag(cvs, sc, () => {
+      state.activeMatrixRow = parseInt(cvs.dataset.r, 10);
+      state.activeMatrixCol = parseInt(cvs.dataset.c, 10);
+      syncMultiPanelHighlight();
+    }));
+  }
+}
+
+function wireCommonGridControls(stage, sc) {
+  const backBtn = document.getElementById("back-grid-btn");
+  if (backBtn) backBtn.addEventListener("click", () => { state.heroPanelIdx = null; buildPlotStage(); updateLive(true); });
+
+  stage.querySelectorAll(".grid-toggle button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.gridLayout = btn.dataset.gl;
+      state.heroPanelIdx = null;
+      ensurePlottedCount(sc, state.gridLayout === "3x2" ? 6 : 4);
+      buildPlotStage();
+      updateLive(true);
+    });
+  });
+
+  stage.querySelectorAll("[data-slot-head]").forEach(hd => {
+    hd.addEventListener("click", (e) => {
+      if (e.target.closest("select, button")) return;
+      state.targetSlot = parseInt(hd.dataset.slotHead, 10);
+      stage.querySelectorAll(".contour-panel").forEach(p => p.classList.toggle("target-slot", parseInt(p.dataset.slot, 10) === state.targetSlot));
+      document.getElementById("calc-hint").textContent = `Value → P${state.targetSlot + 1} · ? Explain`;
+    });
+  });
+
+  stage.querySelectorAll(".expand-btn").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const idx = parseInt(btn.dataset.expand, 10);
+      state.heroPanelIdx = state.heroPanelIdx === idx ? null : idx;
+      buildPlotStage();
+      updateLive(true);
+    });
+  });
+
+  stage.querySelectorAll(".panel-select").forEach(sel => {
+    sel.addEventListener("change", () => {
+      const idx = parseInt(sel.dataset.pidx, 10);
+      state.plottedOutputs[idx] = sel.value;
+      state.targetSlot = idx;
+      curve1DCache.delete(`c1d-${idx}`);
+      updateLive(true);
+    });
+  });
+}
+
+function attach1DDrag(cvs, sc) {
+  let dragging = false;
+  const applyEv = (e, commit) => {
+    const rect = cvs.getBoundingClientRect();
+    const box = cvs._plotBox || { ox: 52, pw: rect.width - 64 };
+    const frac = clamp((e.clientX - rect.left - box.ox) / box.pw, 0, 1);
+    const raw = sc.xVar.min + frac * (sc.xVar.max - sc.xVar.min);
+    state.values[sc.xVar.key] = Math.round(raw / sc.xVar.step) * sc.xVar.step;
+    if (commit) updateLive(false);
+    else updateFastPointOnly();
+  };
+  cvs.addEventListener("pointerdown", e => { dragging = true; cvs.setPointerCapture(e.pointerId); applyEv(e, false); });
+  cvs.addEventListener("pointermove", e => { if (dragging) applyEv(e, false); });
+  cvs.addEventListener("pointerup",   e => { if (!dragging) return; dragging = false; applyEv(e, true); });
+}
+
+function attachSquareDrag(cvs, sc, onPick) {
+  let dragging = false;
+  const applyEv = (e, commit) => {
+    if (onPick) onPick();
+    const rect = cvs.getBoundingClientRect();
+    const box = cvs._plotBox || { ox: 12, oy: 12, size: Math.min(rect.width, rect.height) - 24 };
+    const fx = clamp((e.clientX - rect.left - box.ox) / box.size, 0, 1);
+    const fy = clamp(1 - (e.clientY - rect.top - box.oy) / box.size, 0, 1);
+    const vx = sc.xVar.min + fx * (sc.xVar.max - sc.xVar.min);
+    const vy = sc.yVar.min + fy * (sc.yVar.max - sc.yVar.min);
+    state.values[sc.xVar.key] = Math.round(vx / sc.xVar.step) * sc.xVar.step;
+    state.values[sc.yVar.key] = Math.round(vy / sc.yVar.step) * sc.yVar.step;
+    if (commit) updateLive(false);
+    else updateFastPointOnly();
+  };
+  cvs.addEventListener("pointerdown", e => { dragging = true; cvs.setPointerCapture(e.pointerId); applyEv(e, false); });
+  cvs.addEventListener("pointermove", e => { if (dragging) applyEv(e, false); });
+  cvs.addEventListener("pointerup",   e => { if (!dragging) return; dragging = false; applyEv(e, true); });
+}
+
+async function drawCurrentPlots(sol, recomputeGrids = true, token = state.sweepToken) {
+  const sc = getScenario();
+  const solver = getActiveSolver();
+
+  const tbSlice = document.getElementById("tb-slice-val");
+  if (tbSlice && sc.zVar) {
+    const dec = sc.zVar.step < 0.05 ? 2 : (sc.zVar.step < 1 ? 1 : 0);
+    const val = state.values[sc.zVar.key] ?? sc.zVar.base;
+    tbSlice.textContent = `${fmt(val, dec)}${sc.zVar.unit ? " " + sc.zVar.unit : ""}`;
+  }
+
+  if (sc.tier === 1) {
+    const cols = state.gridLayout === "3x2" ? 3 : 2;
+    const total = state.plottedOutputs.length;
+    const baseParams = buildPlantParams(sc);
+
+    await Promise.all(state.plottedOutputs.map(async (oid, i) => {
+      if (state.heroPanelIdx !== null && state.heroPanelIdx !== i) return;
+      const outMeta = OUT_BY_ID[oid] || OUTPUT_CATALOG[0];
+      const cvs = document.getElementById(`c1d-${i}`);
+      if (!cvs) return;
+      const cacheKey = `c1d-${i}`;
+      let curve = curve1DCache.get(cacheKey);
+      if (recomputeGrids || !curve) {
+        curve = await solver.evaluate1D(sc, outMeta, baseParams, 64);
+        if (token !== state.sweepToken && recomputeGrids) return;
+        curve1DCache.set(cacheKey, curve);
+      }
+      const isBottomRow = state.heroPanelIdx !== null || i >= total - cols;
+      draw1DCurvePlot(cvs, sc, outMeta, curve, sol, isBottomRow);
+      const cr = document.getElementById(`cr-${i}`);
+      if (cr) cr.textContent = outMeta.fmt(outMeta.fn(sol));
+    }));
+  } else if (sc.tier === 2 || sc.tier === 3) {
+    const cols = state.gridLayout === "3x2" ? 3 : 2;
+    const total = state.plottedOutputs.length;
+    const baseParams = buildPlantParams(sc);
+    const nGrid = cols === 3 ? 16 : 22;
+
+    await Promise.all(state.plottedOutputs.map(async (oid, i) => {
+      if (state.heroPanelIdx !== null && state.heroPanelIdx !== i) return;
+      const outMeta = OUT_BY_ID[oid] || OUTPUT_CATALOG[0];
+      const cvs = document.getElementById(`c2d-${i}`);
+      if (cvs) {
+        if (recomputeGrids || !cvs._offscreen) {
+          const grid = await solver.evaluateGrid(sc, outMeta, baseParams, nGrid, nGrid, state.solvMode);
+          if (token !== state.sweepToken) return;
+          const isLeftCol = state.heroPanelIdx !== null || (i % cols === 0);
+          const isBottomRow = state.heroPanelIdx !== null || (i >= total - cols);
+          drawContourPlot(cvs, sc, outMeta, grid, { compact: cols === 3, showXTicks: isBottomRow, showYTicks: isLeftCol });
+        } else {
+          drawCrosshairOverlay(cvs, sc, cols === 3);
+        }
+      }
+      const cr = document.getElementById(`cr-${i}`);
+      if (cr) cr.textContent = outMeta.fmt(outMeta.fn(sol));
+    }));
+  } else if (sc.tier === 4) {
+    const outMeta = OUT_BY_ID[state.plottedOutputs[0]] || OUTPUT_CATALOG[0];
+    let grids = null, fixedScale = null;
+    if (recomputeGrids) {
+      grids = await Promise.all(state.var4Stops.map(v4 => {
+        const patch = { [sc.var4.key]: v4, ...(sc.var4.extraPatch ? sc.var4.extraPatch(v4) : {}) };
+        return solver.evaluateGrid(sc, outMeta, buildPlantParams(sc, patch), 20, 20, state.solvMode);
+      }));
+      if (token !== state.sweepToken) return;
+      const gMin = Math.min(...grids.map(g => g.vMin));
+      const gMax = Math.max(...grids.map(g => g.vMax));
+      fixedScale = { vMin: gMin, vMax: gMax, step: niceStep(gMax - gMin, 6) };
+    }
+    await Promise.all(state.var4Stops.map(async (v4, i) => {
+      const patch = { [sc.var4.key]: v4, ...(sc.var4.extraPatch ? sc.var4.extraPatch(v4) : {}) };
+      const cvs = document.getElementById(`c4-${i}`);
+      if (cvs) {
+        if (recomputeGrids || !cvs._offscreen) {
+          drawContourPlot(cvs, sc, outMeta, grids ? grids[i] : null, {
+            compact: false, showXTicks: true, showYTicks: i === 0, fixedScale
+          });
+        } else {
+          drawCrosshairOverlay(cvs, sc, false);
+        }
+      }
+      const { sol: sReg } = await solver.solvePoint(buildPlantParams(sc, patch), sc);
+      const rm = document.getElementById(`rm-${i}`);
+      if (rm) rm.textContent = outMeta.fmt(outMeta.fn(sReg));
+    }));
+  } else if (sc.tier === 5) {
+    const outMeta = OUT_BY_ID[state.plottedOutputs[0]] || OUTPUT_CATALOG[0];
+    let grids = null, fixedScale = null;
+    if (recomputeGrids) {
+      const gridPromises = [];
+      state.var5Stops.forEach((v5, r) => {
+        state.var4Stops.forEach((v4, c) => {
+          const patch = {
+            [sc.var4.key]: v4, ...(sc.var4.extraPatch ? sc.var4.extraPatch(v4) : {}),
+            [sc.var5.key]: v5, ...(sc.var5.extraPatch ? sc.var5.extraPatch(v5) : {})
+          };
+          gridPromises.push(
+            solver.evaluateGrid(sc, outMeta, buildPlantParams(sc, patch), 16, 16, state.solvMode)
+              .then(g => ({ r, c, g }))
+          );
+        });
+      });
+      const resolved = await Promise.all(gridPromises);
+      if (token !== state.sweepToken) return;
+      grids = [[], [], []];
+      let gMin = Infinity, gMax = -Infinity;
+      for (const { r, c, g } of resolved) {
+        grids[r][c] = g;
+        if (g.vMin < gMin) gMin = g.vMin;
+        if (g.vMax > gMax) gMax = g.vMax;
+      }
+      if (Number.isFinite(gMin) && gMax > gMin) {
+        fixedScale = { vMin: gMin, vMax: gMax, step: niceStep(gMax - gMin, 4) };
+      }
+    }
+
+    const cellTasks = [];
+    state.var5Stops.forEach((v5, r) => {
+      state.var4Stops.forEach((v4, c) => {
+        cellTasks.push((async () => {
+          const patch = {
+            [sc.var4.key]: v4, ...(sc.var4.extraPatch ? sc.var4.extraPatch(v4) : {}),
+            [sc.var5.key]: v5, ...(sc.var5.extraPatch ? sc.var5.extraPatch(v5) : {})
+          };
+          const cvs = document.getElementById(`c5-${r}-${c}`);
+          if (cvs) {
+            if (recomputeGrids || !cvs._offscreen) {
+              drawContourPlot(cvs, sc, outMeta, grids ? grids[r][c] : null, {
+                compact: true, showXTicks: r === 2, showYTicks: c === 0, fixedScale
+              });
+            } else {
+              drawCrosshairOverlay(cvs, sc, true);
+            }
+          }
+          const valEl = document.getElementById(`mc-val-${r}-${c}`);
+          if (valEl) {
+            if (sc.isSolvability) {
+              const sv = await solver.solveSolvabilityPoint(state.values.tray_k, state.values.DF, v5, v4, state.solvMode);
+              valEl.textContent = sv.code === 3 ? "CONFLICT" : `${sv.status} (${fmt(sv.logK, 1)})`;
+              valEl.style.color = sv.code === 0 ? "var(--ok)" : (sv.code === 1 ? "var(--amber)" : "var(--bad)");
+            } else {
+              const { sol: sCell } = await solver.solvePoint(buildPlantParams(sc, patch), sc);
+              valEl.textContent = outMeta.fmt(outMeta.fn(sCell));
+              valEl.style.color = "var(--blue-dark)";
+            }
+          }
+        })());
+      });
+    });
+    await Promise.all(cellTasks);
+  }
+}
+
+function triggerHeavySweep(fn) {
+  const token = ++state.sweepToken;
+  const bar = document.getElementById("sweep-bar");
+  bar.classList.add("active");
+  requestAnimationFrame(async () => {
+    if (token !== state.sweepToken) return;
+    await fn();
+    setTimeout(() => { if (token === state.sweepToken) bar.classList.remove("active"); }, 160);
+  });
+}
+
+async function updateFastPointOnly() {
+  const pTok = ++pointToken;
+  const sc = getScenario();
+  const { sol, ms } = await getActiveSolver().solvePoint(buildPlantParams(sc), sc);
+  if (pTok !== pointToken) return;
+  state.lastSolution = sol;
+  state.lastSolveMs = ms;
+  renderHeaderStatus(sol);
+  renderPlantResponses(sol);
+  renderPfdState(sol);
+  await drawCurrentPlots(sol, false, state.sweepToken);
+}
+
+async function updateLive(recomputeGrids = true) {
+  const token = recomputeGrids ? ++state.sweepToken : state.sweepToken;
+  const sc = getScenario();
+  const { sol, ms } = await getActiveSolver().solvePoint(buildPlantParams(sc), sc);
+  if (recomputeGrids && token !== state.sweepToken) return;
+  state.lastSolution = sol;
+  state.lastSolveMs = ms;
+  renderPfdState(sol);
+  renderSideControls(sol);
+  await drawCurrentPlots(sol, recomputeGrids, token);
+}
+
+async function selectScenario(id) {
+  state.scenarioId = id;
+  const sc = getScenario();
+  state.visitedCases.add(sc.id);
+  state.openChapters[sc.tier] = true;
+  saveProgress();
+  initScenario(sc);
+  renderScenarioStrip();
+  buildPlotStage();
+  await updateLive(true);
+  if (state.readerOpen) await renderReaderContent(readerCallbacks());
+}
+
+// ---------- Event Wiring ----------
+document.getElementById("plot-stage").addEventListener("wheel", (e) => {
+  const sc = getScenario();
+  if (!e.shiftKey || !sc.zVar) return;
+  e.preventDefault();
+  const z = sc.zVar;
+  const dir = e.deltaY < 0 ? 1 : -1;
+  const cur = state.values[z.key] ?? z.base;
+  const next = clamp(Math.round((cur + dir * z.step) / z.step) * z.step, z.min, z.max);
+  if (Math.abs(next - cur) < 1e-9) return;
+  state.values[z.key] = next;
+  triggerHeavySweep(() => updateLive(true));
+}, { passive: false });
+
+const statusBtn = document.getElementById("status-pill");
+const statusPop = document.getElementById("status-popover");
+const dofBtn = document.getElementById("dof-pill");
+const dofPop = document.getElementById("dof-popover");
+const chapterRail = document.getElementById("chapter-rail");
+const railBackdrop = document.getElementById("rail-backdrop");
+const workspaceEl = document.getElementById("plots-workspace");
+
+function closeAllPopovers() {
+  statusPop.hidden = true;
+  statusBtn.setAttribute("aria-expanded", "false");
+  dofPop.hidden = true;
+  dofBtn.setAttribute("aria-expanded", "false");
+}
+
+function closeMobileRail() {
+  chapterRail.classList.remove("mobile-open");
+  railBackdrop.hidden = true;
+}
+
+function toggleChapterRail() {
+  if (window.innerWidth <= 1240) {
+    const opening = !chapterRail.classList.contains("mobile-open");
+    chapterRail.classList.toggle("mobile-open", opening);
+    railBackdrop.hidden = !opening;
+  } else {
+    state.railCollapsed = !state.railCollapsed;
+    workspaceEl.classList.toggle("rail-collapsed", state.railCollapsed);
+    setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, true); }, 200);
+  }
+}
+
+document.getElementById("toc-toggle-btn").addEventListener("click", toggleChapterRail);
+document.getElementById("rail-collapse-btn").addEventListener("click", () => {
+  if (window.innerWidth <= 1240) closeMobileRail();
+  else toggleChapterRail();
+});
+document.getElementById("rail-expand-btn").addEventListener("click", () => {
+  state.railCollapsed = false;
+  workspaceEl.classList.remove("rail-collapsed");
+  setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, true); }, 200);
+});
+railBackdrop.addEventListener("click", closeMobileRail);
+
+document.querySelectorAll(".rail-mini-ch").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const tier = parseInt(btn.dataset.miniCh, 10);
+    state.openChapters[tier] = true;
+    state.railCollapsed = false;
+    workspaceEl.classList.remove("rail-collapsed");
+    const first = SCENARIOS.find(s => s.tier === tier);
+    if (first) selectScenario(first.id);
+  });
+});
+
+function stepCase(dir) {
+  const idx = SCENARIOS.findIndex(s => s.id === state.scenarioId);
+  const next = idx + dir;
+  if (next >= 0 && next < SCENARIOS.length) selectScenario(SCENARIOS[next].id);
+}
+document.getElementById("prev-case-top").addEventListener("click", () => stepCase(-1));
+document.getElementById("next-case-top").addEventListener("click", () => stepCase(1));
+document.getElementById("prev-case-foot").addEventListener("click", () => stepCase(-1));
+document.getElementById("next-case-foot").addEventListener("click", () => stepCase(1));
+
+// Textbook Reader Triggers
+document.getElementById("plot-flip-badge").addEventListener("click", () => openReader("flip", null, readerCallbacks()));
+document.getElementById("open-full-chapter-btn").addEventListener("click", () => openReader("guide", null, readerCallbacks()));
+document.getElementById("open-reader-top").addEventListener("click", () => openReader("guide", null, readerCallbacks()));
+document.getElementById("open-model-guide-btn").addEventListener("click", () => { closeAllPopovers(); openReader("system", null, readerCallbacks()); });
+document.getElementById("open-dof-guide-btn").addEventListener("click", () => { closeAllPopovers(); openReader("system", null, readerCallbacks()); });
+document.getElementById("reader-close-btn").addEventListener("click", closeReader);
+document.getElementById("reader-backdrop").addEventListener("click", () => { if (!state.readerPinned) closeReader(); });
+document.getElementById("reader-pin-btn").addEventListener("click", () => {
+  state.readerPinned = !state.readerPinned;
+  document.body.classList.toggle("reader-pinned", state.readerPinned);
+  document.getElementById("reader-pin-btn").classList.toggle("active", state.readerPinned);
+  document.getElementById("reader-backdrop").hidden = state.readerPinned;
+  setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, true); }, 200);
+});
+document.querySelectorAll(".reader-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    state.readerTab = tab.dataset.rtab;
+    renderReaderContent(readerCallbacks());
+  });
+});
+
+dofBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const willOpen = dofPop.hidden;
+  closeAllPopovers();
+  if (willOpen) { dofPop.hidden = false; dofBtn.setAttribute("aria-expanded", "true"); }
+});
+
+document.getElementById("close-status-pop").addEventListener("click", closeAllPopovers);
+
+statusBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const willOpen = statusPop.hidden;
+  closeAllPopovers();
+  if (willOpen) { statusPop.hidden = false; statusBtn.setAttribute("aria-expanded", "true"); }
+
+  const sol = state.lastSolution;
+  if (!sol) return;
+  const breachTiles = Array.from(document.querySelectorAll("#calc-vars-grid .calc-tile.bad, #calc-vars-grid .calc-tile.warn"));
+  if (breachTiles.length > 0) {
+    breachTiles.forEach(t => {
+      t.classList.remove("flash-breach");
+      void t.offsetWidth;
+      t.classList.add("flash-breach");
+    });
+  }
+  const unitPriority = [
+    ["hotspot", "R-403"], ["inerts", "SP-401"], ["surge", "C-404"],
+    ["flood", "T-402"], ["spec", "T-402"], ["coking", "R-401"], ["sn", "R-402"]
+  ];
+  for (const [key, uid] of unitPriority) {
+    if (sol.sol[key] === "bad" || sol.sol[key] === "warn") {
+      state.selectedUnit = uid;
+      renderPfdState(sol);
+      break;
+    }
+  }
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#status-dd-wrap") && !e.target.closest("#dof-dd-wrap")) closeAllPopovers();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeAllPopovers();
+    closeMobileRail();
+    if (state.readerOpen && !state.readerPinned) closeReader();
+  }
+});
+
+document.getElementById("flowsheet-jump-btn").addEventListener("click", () => {
+  const el = document.getElementById("pfd-section");
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+document.getElementById("reset-btn").addEventListener("click", () => {
+  initScenario(getScenario());
+  state.viewBox = { ...SECTION_RECTS.fit };
+  applyViewBox();
+  buildPlotStage();
+  updateLive(true);
+});
+
+// PFD Zoom & Pan
+document.querySelectorAll(".pfd-toolbar .pill[data-view]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".pfd-toolbar .pill[data-view]").forEach(b => b.classList.toggle("active", b === btn));
+    state.viewBox = { ...SECTION_RECTS[btn.dataset.view] };
+    applyViewBox();
+  });
+});
+document.getElementById("focus-scenario-btn").addEventListener("click", () => {
+  state.viewBox = { ...SECTION_RECTS[getScenario().zoomView || "fit"] };
+  applyViewBox();
+});
+function zoomBy(factor) {
+  const vb = state.viewBox;
+  const nw = clamp(vb.w * factor, 520, CANVAS.w), nh = nw * (CANVAS.h / CANVAS.w);
+  vb.x = clamp(vb.x + (vb.w - nw) / 2, 0, CANVAS.w - nw);
+  vb.y = clamp(vb.y + (vb.h - nh) / 2, 0, CANVAS.h - nh);
+  vb.w = nw; vb.h = nh;
+  applyViewBox();
+}
+document.getElementById("zoom-in").addEventListener("click", () => zoomBy(0.78));
+document.getElementById("zoom-out").addEventListener("click", () => zoomBy(1.28));
+
+const vp = document.getElementById("pfd-viewport");
+let panStart = null;
+vp.addEventListener("pointerdown", e => {
+  if (e.target.closest(".unit-group")) return;
+  panStart = { x: e.clientX, y: e.clientY, vx: state.viewBox.x, vy: state.viewBox.y };
+  vp.setPointerCapture(e.pointerId);
+});
+vp.addEventListener("pointermove", e => {
+  if (!panStart) return;
+  const rect = vp.getBoundingClientRect();
+  state.viewBox.x = clamp(panStart.vx - (e.clientX - panStart.x) * (state.viewBox.w / rect.width), 0, CANVAS.w - state.viewBox.w);
+  state.viewBox.y = clamp(panStart.vy - (e.clientY - panStart.y) * (state.viewBox.h / rect.height), 0, CANVAS.h - state.viewBox.h);
+  applyViewBox();
+});
+vp.addEventListener("pointerup", () => { panStart = null; });
+vp.addEventListener("wheel", e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.12 : 0.89); }, { passive: false });
+
+window.addEventListener("resize", () => {
+  if (state.lastSolution) drawCurrentPlots(state.lastSolution, true);
+});
+
+// Boot sequence
+loadProgress();
+buildPfdSvg();
+selectScenario("S1-01");
+// Prefetch textbook JSON in background so teasers & Chapter Guide preview hydrate immediately
+ensureTextbookContent().then(() => {
+  renderScenarioStrip();
+  renderChapterGuidePreview(getScenario());
+}).catch(() => {});

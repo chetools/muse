@@ -1,0 +1,275 @@
+// Rust/WASM EO solver adapter for the Methanol Synthesis Workbench.
+//
+// Wires the verified eo_core.wasm kernel (776 variables, 662
+// equations, 114 base pins, 46 streams, 60-stage T-402 MESH) into the
+// async ActiveSolver contract in ./contract.js, through a dedicated
+// Web Worker (./eo-worker.js) running the same JSON dispatch protocol
+// as eo_sim/web/js/solver_worker.js (reset_base, set_pinned_value,
+// commit_swap, request_pin, get_state). The main thread never blocks:
+// every call is a worker message, and cancelAll() terminates the
+// worker, rejecting every pending call with an AbortError.
+//
+// Pin mapping (Workbench PlantParams -> kernel pinned variables):
+//   T_R403 (degC)   -> s20.T (K), reactor outlet stream temperature
+//   phi (%)         -> phi (fraction of flash vapour purged)
+//   RR              -> reflux_ratio (T-402)
+//   (S_C is not sc_ratio: the kernel sc_ratio base value is 0.703,
+//    a different ratio from the Workbench steam-to-carbon 2.80.)
+//   T_flash (degC)  -> s22.T and s23.T (K), flash drum streams
+//   P_loop (bar)    -> s20.P (kPa), scaled from the kernel base
+//                      pressure of the synthesis loop outlet
+//   P_col (bar)     -> T-402 stream pressure pins, scaled by ratio
+//   (F_tpd has no feed-pin mapping: the kernel base product rate
+//    is about 1,372 t/day, not the 5,000 t/day Workbench basis, so
+//    forcing the feeds up by that ratio would extrapolate the
+//    verified kernel far outside its basis. See the gap list.)
+//   x_target (wt%)  -> commit_swap: pin s43.z.CH3OH (mole fraction
+//                      converted from wt%), unpin reflux_ratio
+//                      (scenario S1-03 only)
+// Outputs taken from the converged kernel state: loop inerts,
+// reactor outlet temperature, single-pass conversion, recycle and
+// purge flows, product rate and purity (mass), T-402 reboiler duty
+// and peak internal vapour flow, flash vapour methanol, reflux ratio.
+//
+// Parameters with no kernel pin (documented gaps, values retained
+// from the calibrated surrogate so the full PlantSolution contract
+// is still satisfied): R_rec, Q_R, T_CW, SN, a_cat, O2_CH4, S_C, F_tpd and all
+// price / economics parameters. Their EO-side effects are observed
+// outputs (recycle flow, reboiler duty), not inputs. See the commit
+// report for the full gap list.
+
+import { evalPlant } from "./surrogate-adapter.js";
+
+const MW_CH3OH = 32.042;
+const MW_H2O = 18.015;
+
+let worker = null;
+let nextId = 1;
+const pending = new Map();
+
+function spawnWorker(wasmUrl) {
+  const w = new Worker(new URL("./eo-worker.js", import.meta.url), { type: "module" });
+  w.onmessage = (event) => {
+    const msg = event.data || {};
+    if (msg.type === "pong") return;
+    const entry = pending.get(msg.id);
+    if (!entry) return;
+    pending.delete(msg.id);
+    if (msg.type === "result") entry.resolve(msg.result);
+    else entry.reject(new Error(msg.error || "EO worker error"));
+  };
+  w.onerror = (err) => {
+    for (const entry of pending.values()) entry.reject(new Error("EO worker failed: " + (err.message || "unknown")));
+    pending.clear();
+  };
+  w._wasmUrl = wasmUrl;
+  return w;
+}
+
+function callWorker(job) {
+  if (!worker) worker = spawnWorker(job.wasmUrl);
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    worker.postMessage({ ...job, id });
+  });
+}
+
+export function cancelAll() {
+  if (worker) { worker.terminate(); worker = null; }
+  const err = new DOMException("EO solve cancelled", "AbortError");
+  for (const entry of pending.values()) entry.reject(err);
+  pending.clear();
+}
+
+function pinsFor(p, sc) {
+  const pins = [];
+  const add = (id, value) => { if (Number.isFinite(value)) pins.push([id, value]); };
+  if (p.T_R403 !== undefined) add("s20.T", p.T_R403 + 273.15);
+  if (p.phi !== undefined) add("phi", p.phi / 100);
+  if (p.T_flash !== undefined) { add("s22.T", p.T_flash + 273.15); add("s23.T", p.T_flash + 273.15); }
+  if (p.P_loop !== undefined) add("s20.P", 7150 * (p.P_loop / 71.5));
+  if (p.P_col !== undefined) {
+    // Scaled in the worker solvability path; for plant points the
+    // column pressure pins are set from base values there only.
+    // Plant-point P_col is a documented gap (see header).
+  }
+  const isPuritySwap = sc && sc.isSpecSwap && sc.id === "S1-03" && p.x_target !== undefined;
+  if (!isPuritySwap && p.RR !== undefined) add("reflux_ratio", p.RR);
+  return pins;
+}
+
+function swapFor(p, sc) {
+  if (!(sc && sc.isSpecSwap && sc.id === "S1-03" && p.x_target !== undefined)) return undefined;
+  const xw = p.x_target / 100;
+  const moleFrac = (xw / MW_CH3OH) / (xw / MW_CH3OH + (1 - xw) / MW_H2O);
+  return { pin_var_id: "s43.z.CH3OH", unpin_var_id: "reflux_ratio", value: moleFrac };
+}
+
+async function feedPinsFor(p, sc) {
+  // No feed pins are set from F_tpd (see the header gap note): the
+  // kernel runs at its own verified basis and reports its product
+  // rate in the returned eo object for side-by-side comparison.
+  return [];
+}
+
+async function eoPoint(p, sc) {
+  const feedPins = await feedPinsFor(p, sc);
+  const pins = [...feedPins, ...pinsFor(p, sc)];
+  const { eo, ms } = await callWorker({ type: "point", pins, swap: swapFor(p, sc) });
+  return { eo, ms };
+}
+
+function mergeSolution(p, eo) {
+  const sol = evalPlant(p);
+  if (!eo || !eo.converged) {
+    sol.flash_infeasible = true;
+    sol.overall = "bad";
+    return sol;
+  }
+  // Only scale-independent EO outputs override the surrogate:
+  // mole/mass fractions, percentages, temperatures, pressures and
+  // ratios. Absolute duties and rates stay on the Workbench basis
+  // (surrogate) and the kernel values are returned in `eo`.
+  sol.y_inerts = eo.y_inerts;
+  sol.T_hotspot = eo.T_reactor_out_C;
+  // conv_sp stays with the surrogate: the kernel exports no
+  // per-pass conversion matching the Workbench definition
+  // (net methanol per loop carbon is returned in eo.conv_sp).
+  sol.RR = eo.reflux_ratio;
+  sol.phi = eo.phi_frac * 100;
+  sol.x_MeOH_wt = eo.x_MeOH_wt;
+  sol.x_H2O_wt = eo.x_H2O_wt;
+  sol.y_meoh_v = eo.y_meoh_v;
+  sol.P_loop = eo.P_reactor_out_bar;
+  sol.T_flash = eo.T_flash_C;
+  // Re-derive the status flags for the EO-overridden fields using
+  // the same thresholds as the surrogate, so fences stay consistent.
+  sol.sol = {
+    ...sol.sol,
+    hotspot: sol.T_hotspot > 300 ? "bad" : (sol.T_hotspot > 270 ? "warn" : "ok"),
+    inerts: sol.y_inerts > 24 ? "bad" : (sol.y_inerts > 20 ? "warn" : "ok"),
+    spec: (sol.x_MeOH_wt < 99.85 || sol.x_H2O_wt > 0.100) ? "bad" : "ok",
+    flood: sol.jet_flood > 85 ? "bad" : (sol.jet_flood > 80 ? "warn" : "ok")
+  };
+  const states = Object.values(sol.sol);
+  sol.overall = states.includes("bad") ? "bad" : (states.includes("warn") ? "warn" : "ok");
+  return sol;
+}
+
+async function pointParams(baseParams, sc, xv, yv) {
+  const p = { ...baseParams };
+  if (xv) { p[xv.key] = xv.value; }
+  if (yv) { p[yv.key] = yv.value; }
+  if (sc && sc.mapToPlant) {
+    if (xv) Object.assign(p, sc.mapToPlant(xv.value));
+    if (yv && yv.key === sc.xVar?.key) Object.assign(p, sc.mapToPlant(yv.value));
+  }
+  return p;
+}
+
+export function createWasmEOSolverAdapter(options = {}) {
+  const wasmUrl = options.wasmUrl;
+  return {
+    name: "Rust/WASM EO",
+    description: "Rigorous 46-stream Equation-Oriented plant & 60-stage MESH column (eo_core.wasm via Web Worker, 776 variables / 662 equations / 114 pins). Economics and unpinned parameters use the calibrated surrogate (see adapter header for the pin map and gaps).",
+    cancelAll,
+
+    async solvePoint(params, sc) {
+      const t0 = performance.now();
+      const { eo } = await eoPoint(params, sc);
+      const sol = mergeSolution(params, eo);
+      return { sol, ms: performance.now() - t0, eo };
+    },
+
+    async solveSolvabilityPoint(tray_k, DF, feedWater, P_col, mode) {
+      const result = await callWorker({
+        type: "solvability", tray_k, DF, feedWater, P_col, mode, wasmUrl
+      });
+      return result;
+    },
+
+    async evaluate1D(sc, outMeta, baseParams, nSteps = 64) {
+      const paramsList = [];
+      for (let i = 0; i <= nSteps; i++) {
+        const xv = sc.xVar.min + (i / nSteps) * (sc.xVar.max - sc.xVar.min);
+        paramsList.push(await pointParams(baseParams, sc, { key: sc.xVar.key, value: xv }));
+      }
+      const points = [];
+      for (const p of paramsList) {
+        points.push({ pins: [...(await feedPinsFor(p, sc)), ...pinsFor(p, sc)], swap: swapFor(p, sc) });
+      }
+      const { eoPoints } = await callWorker({ type: "points", points, wasmUrl });
+      const pts = [];
+      let yMin = Infinity, yMax = -Infinity;
+      paramsList.forEach((p, i) => {
+        const s = mergeSolution(p, eoPoints[i]);
+        const v = outMeta.fn(s);
+        const xv = sc.xVar.min + (i / nSteps) * (sc.xVar.max - sc.xVar.min);
+        pts.push({ xv, v });
+        if (v < yMin) yMin = v;
+        if (v > yMax) yMax = v;
+      });
+      return { pts, yMin, yMax };
+    },
+
+    async evaluateGrid(sc, outMeta, baseParams, nx, ny, solvMode = "A") {
+      const vals = new Float64Array((nx + 1) * (ny + 1));
+      const fences = new Uint8Array((nx + 1) * (ny + 1));
+      const cVals = (sc.constraints || []).map(() => new Float64Array((nx + 1) * (ny + 1)));
+      let vMin = Infinity, vMax = -Infinity;
+      if (sc.isSolvability) {
+        const cells = [];
+        for (let j = 0; j <= ny; j++) {
+          const yv = sc.yVar.min + (j / ny) * (sc.yVar.max - sc.yVar.min);
+          for (let i = 0; i <= nx; i++) {
+            const xv = sc.xVar.min + (i / nx) * (sc.xVar.max - sc.xVar.min);
+            cells.push({
+              tray_k: xv, DF: yv,
+              feedWater: baseParams.feedWater ?? 18,
+              P_col: baseParams.P_col ?? 1.5,
+              mode: solvMode
+            });
+          }
+        }
+        const { solvPoints } = await callWorker({ type: "solv_batch", cells, wasmUrl });
+        solvPoints.forEach((sv, idx) => {
+          vals[idx] = sv.logK;
+          fences[idx] = sv.code;
+          if (sv.code !== 3) {
+            if (sv.logK < vMin) vMin = sv.logK;
+            if (sv.logK > vMax) vMax = sv.logK;
+          }
+        });
+        return { nx, ny, vals, fences, cVals, vMin, vMax };
+      }
+      const paramsList = [];
+      const points = [];
+      for (let j = 0; j <= ny; j++) {
+        const yv = sc.yVar.min + (j / ny) * (sc.yVar.max - sc.yVar.min);
+        for (let i = 0; i <= nx; i++) {
+          const xv = sc.xVar.min + (i / nx) * (sc.xVar.max - sc.xVar.min);
+          const p = await pointParams(baseParams, sc,
+            { key: sc.xVar.key, value: xv }, { key: sc.yVar.key, value: yv });
+          paramsList.push(p);
+          points.push({ pins: [...(await feedPinsFor(p, sc)), ...pinsFor(p, sc)], swap: swapFor(p, sc) });
+        }
+      }
+      const { eoPoints } = await callWorker({ type: "points", points, wasmUrl });
+      paramsList.forEach((p, idx) => {
+        const s = mergeSolution(p, eoPoints[idx]);
+        const val = outMeta.fn(s);
+        vals[idx] = val;
+        if (val < vMin) vMin = val;
+        if (val > vMax) vMax = val;
+        fences[idx] = sc.fenceFn ? sc.fenceFn(s) : 0;
+        if (sc.constraints) {
+          for (let c = 0; c < sc.constraints.length; c++) cVals[c][idx] = sc.constraints[c].fn(s);
+        }
+      });
+      return { nx, ny, vals, fences, cVals, vMin, vMax };
+    }
+  };
+}
+
+export const WasmEOSolverAdapter = createWasmEOSolverAdapter();
