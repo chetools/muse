@@ -1,4 +1,4 @@
-// Inline Engineering Textbook panel under Plant Responses (lazy-loads content/*.json on demand)
+// Full-height Textbook column (lazy-loads content/*.json on demand)
 import { fmt, fmtUSD, cleanVarLabel } from "../data/formatters.js";
 import { OUTPUT_CATALOG, OUT_BY_ID } from "../data/output-catalog.js";
 import { SCENARIOS } from "../data/scenarios.js";
@@ -208,12 +208,14 @@ export function openReader(tab = "guide", metricId = null, callbacks = {}) {
   if (metricId) state.readerMetricId = metricId;
   state.readerOpen = true;
   const panel = document.getElementById("inline-textbook-panel");
+  const ws = document.getElementById("plots-workspace");
+  if (ws) ws.classList.remove("textbook-collapsed");
   const done = renderReaderContent(callbacks);
-  if (panel) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (panel && window.innerWidth <= 980) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   return done;
 }
 
 export function closeReader() {
-  // Inline textbook is always mounted under Plant Responses; nothing to close.
+  // Textbook column is always mounted; nothing to close.
   state.readerOpen = true;
 }

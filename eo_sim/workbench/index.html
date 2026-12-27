@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Methanol Synthesis Workbench</title>
 <link rel="icon" href="data:,">
+<script>try{var t=localStorage.getItem("meoh_wb_theme");if(t!=="dark"&&t!=="light")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme="light";}</script>
 <link rel="stylesheet" href="./styles/workbench.css">
 <link rel="stylesheet" href="./styles/pfd.css">
 <link rel="stylesheet" href="./styles/reader.css">
@@ -70,6 +71,7 @@
   <span class="spacer"></span>
   <span id="margin-pill" class="pill-status margin">Margin: <span class="val" id="margin-pill-val">$53,500/hr</span></span>
   <button id="flowsheet-jump-btn" class="btn" type="button">Flowsheet ↓</button>
+  <button id="theme-toggle" class="btn theme-toggle" type="button" aria-label="Toggle dark mode" aria-pressed="false" title="Toggle dark mode">&#9789;</button>
   <button id="reset-btn" class="btn" type="button">Reset Base Case</button>
 </header>
 
@@ -80,23 +82,22 @@
     <div class="rail-full">
       <div class="rail-head">
         <div class="rail-head-top">
-          <span class="rail-title">Capstone Playbook · 20 Cases</span>
-          <button id="rail-collapse-btn" class="rail-collapse-btn" type="button" title="Collapse chapter rail" aria-label="Collapse chapter rail">«</button>
+          <span class="rail-title">Capstone Playbook &middot; 20 Cases</span>
+          <button id="rail-collapse-btn" class="rail-collapse-btn" type="button" title="Collapse Playbook ([)" aria-label="Collapse chapter rail">&laquo;</button>
         </div>
       </div>
       <div class="rail-body" id="chapter-rail-body"></div>
     </div>
     <div class="rail-mini" id="rail-mini">
-      <button id="rail-expand-btn" class="rail-collapse-btn" type="button" title="Expand Capstone Playbook (20 cases)" aria-label="Expand chapter rail">»</button>
+      <button id="rail-expand-btn" class="rail-collapse-btn" type="button" title="Expand Capstone Playbook ([)" aria-label="Expand chapter rail">&raquo;</button>
       <button class="rail-mini-ch active" data-mini-ch="1" type="button" title="Ch. 1: Single-Knob Dominoes (3)">C1</button>
       <button class="rail-mini-ch" data-mini-ch="2" type="button" title="Ch. 2: Two-Knob Trade-Offs (5)">C2</button>
       <button class="rail-mini-ch" data-mini-ch="3" type="button" title="Ch. 3: Moving Targets &amp; Slices (5)">C3</button>
       <button class="rail-mini-ch" data-mini-ch="4" type="button" title="Ch. 4: Regime Shifts (3)">C4</button>
       <button class="rail-mini-ch" data-mini-ch="5" type="button" title="Ch. 5: Boardroom &amp; Solvability (4)">C5</button>
     </div>
-    <div class="resize-handle handle-bottom" data-resize="rail-bottom" title="Drag to resize Playbook height · Double-click to reset"></div>
   </aside>
-  <div class="col-splitter splitter-rail" data-resize="col-rail" title="Drag to resize Playbook width · Double-click to reset"></div>
+  <div class="col-splitter splitter-rail" data-resize="col-rail" role="separator" aria-orientation="vertical" title="Drag to resize Playbook width &middot; Double-click to reset"></div>
 
   <div class="card" id="plots-card">
    <div class="plots-scroll">
@@ -110,42 +111,27 @@
       </div>
       <div class="fence-legend" id="fence-legend"></div>
     </div>
-
     <div id="legend-def-box" class="legend-def-box" hidden></div>
-
     <div class="sweep-bar" id="sweep-bar"><div class="sweep-bar-fill"></div></div>
-
     <div id="contour-active-banner" class="contour-active-banner" hidden>
       <span id="contour-active-text">Contours show: Gross Margin ($/hr)</span>
-      <span id="contour-active-hint" style="font-size:11px">Click any Plant Response on the right to switch contour metric</span>
+      <span id="contour-active-hint" style="font-size:11px">Click any Plant Response to switch contour metric</span>
     </div>
-
     <div id="plot-stage"></div>
-
     <button type="button" class="flip-callout" id="plot-flip-badge" title="Click for full 4th-year chemical engineering breakdown of this threshold">
       <div class="flip-callout-left">
         <span class="flip-kicker" id="flip-kicker">ECONOMIC TIPPING POINT</span>
         <span id="flip-summary-text"></span>
       </div>
-      <span class="flip-action-chip" id="flip-action-chip">Explain this threshold →</span>
+      <span class="flip-action-chip" id="flip-action-chip">Explain this threshold &rarr;</span>
     </button>
-
-    <div class="chapter-guide-card" id="chapter-guide-card">
-      <div class="chapter-guide-head">
-        <h3>Chapter Guide · Commercial Relevance &amp; Plant Physics</h3>
-        <button id="open-full-chapter-btn" class="btn sm active" type="button">Open Full Textbook Chapter →</button>
-      </div>
-      <div class="chapter-guide-grid" id="chapter-guide-preview"></div>
-    </div>
-
     <div class="case-footer-nav">
-      <button id="prev-case-foot" class="case-nav-btn" type="button">← Previous Case</button>
-      <button id="next-case-foot" class="case-nav-btn" type="button">Next Case →</button>
+      <button id="prev-case-foot" class="case-nav-btn" type="button">&larr; Previous Case</button>
+      <button id="next-case-foot" class="case-nav-btn" type="button">Next Case &rarr;</button>
     </div>
    </div>
-   <div class="resize-handle handle-bottom" data-resize="plots-bottom" title="Drag to resize Plots height · Double-click to reset"></div>
   </div>
-  <div class="col-splitter splitter-right" data-resize="col-right" title="Drag to resize right panel width · Double-click to reset"></div>
+  <div class="col-splitter splitter-controls" data-resize="col-controls" role="separator" aria-orientation="vertical" title="Drag to resize Controls width &middot; Double-click to reset"></div>
 
   <aside class="card side-controls" id="right-aside" aria-label="Operating point and responses">
    <div class="right-scroll" id="right-scroll">
@@ -153,39 +139,42 @@
       <h2>Operating Point &amp; Responses</h2>
       <span class="insp-sub" id="insp-sub">S1-01</span>
     </div>
-
-    <div>
+    <section class="controls-pane controls-vars" id="controls-vars" aria-label="Manipulated variables">
       <div class="var-section-title fixed">
         <span>Manipulated Variables</span>
-        <span class="var-section-hint" id="manip-hint">Drag X/Y · Release SLICE</span>
+        <span class="var-section-hint" id="manip-hint">Drag X/Y &middot; Release SLICE</span>
       </div>
       <div class="var-list" id="fixed-vars-list"></div>
-    </div>
-
-    <div>
+    </section>
+    <div class="controls-splitter" data-resize="controls-split" role="separator" aria-orientation="horizontal" title="Drag to resize Controls panes &middot; Double-click to reset"></div>
+    <section class="controls-pane controls-responses" id="controls-responses" aria-label="Plant responses">
       <div class="var-section-title calc">
         <span>Plant Responses</span>
         <span class="var-section-hint" id="calc-hint">Targets P1</span>
       </div>
       <div class="calc-grid" id="calc-vars-grid"></div>
-      <section id="inline-textbook-panel" aria-label="Engineering Textbook">
-        <div class="resize-handle handle-top" data-resize="textbook-top" title="Drag to resize Textbook height · Double-click to reset"></div>
-        <div class="reader-header">
-          <div class="reader-header-top">
-            <span class="reader-breadcrumb" id="reader-breadcrumb">S1-01 · Reactor Temperature Domino</span>
-            <span class="inline-textbook-label">Textbook</span>
-          </div>
-          <div class="reader-tabs" role="tablist">
-            <button type="button" class="reader-tab active" data-rtab="guide">Chapter Guide</button>
-            <button type="button" class="reader-tab" data-rtab="flip">Tipping Point</button>
-            <button type="button" class="reader-tab" data-rtab="metric">Metric Ref</button>
-            <button type="button" class="reader-tab" data-rtab="system">Model &amp; DOF</button>
-          </div>
-        </div>
-        <div class="reader-live-strip" id="reader-live-strip"></div>
-        <div class="reader-body" id="reader-body"></div>
-        <div class="resize-handle handle-bottom" data-resize="textbook-bottom" title="Drag to resize Textbook height · Double-click to reset"></div>
-      </section>
+    </section>
+   </div>
+  </aside>
+  <div class="col-splitter splitter-textbook" data-resize="col-textbook" role="separator" aria-orientation="vertical" title="Drag to resize Textbook width &middot; Double-click to reset"></div>
+
+  <section id="inline-textbook-panel" aria-label="Engineering Textbook">
+    <div class="reader-header">
+      <div class="reader-header-top">
+        <span class="reader-breadcrumb" id="reader-breadcrumb">S1-01 &middot; Reactor Temperature Domino</span>
+        <span class="inline-textbook-label">Textbook</span>
+      </div>
+      <div class="reader-tabs" role="tablist">
+        <button type="button" class="reader-tab active" data-rtab="guide">Guide</button>
+        <button type="button" class="reader-tab" data-rtab="flip">Tipping</button>
+        <button type="button" class="reader-tab" data-rtab="metric">Metrics</button>
+        <button type="button" class="reader-tab" data-rtab="system">Model</button>
+      </div>
+    </div>
+    <div class="reader-live-strip" id="reader-live-strip"></div>
+    <div class="reader-body" id="reader-body"></div>
+  </section>
+</section>
     </div>
    </div>
    <div class="resize-handle handle-bottom" data-resize="right-bottom" title="Drag to resize right panel height · Double-click to reset"></div>

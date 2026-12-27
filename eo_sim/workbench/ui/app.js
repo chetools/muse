@@ -234,17 +234,15 @@ function renderPlantResponses(sol) {
     const isPlotted = !locked && pIdx !== -1;
     const badgeTxt = !isPlotted ? "" : (sc.tier >= 4 ? "CONTOUR" : `P${pIdx + 1}`);
     return `<div class="calc-tile ${o.st(sol)} ${isPlotted ? "plotted" : ""} ${locked ? "locked" : ""}" role="group" aria-label="${o.label}" data-outid="${o.id}">
-      <div class="calc-tile-top">
-        <button type="button" class="tile-plot-head" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 κ(J)" : "Click to plot this response"}">
+        <button type="button" class="tile-plot-head" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 \u03ba(J)" : "Click to plot this response"}">
           <span class="calc-tile-label">${o.short}</span>
           ${isPlotted ? `<span class="plotted-tag">${badgeTxt}</span>` : ""}
         </button>
-        <button type="button" class="tile-explain-btn" data-action="explain" data-outid="${o.id}" aria-label="Explain ${o.label}" title="Read textbook explanation for ${o.label}">? Explain</button>
-      </div>
-      <button type="button" class="tile-plot-body" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 κ(J)" : "Click to plot this response"}">
-        <div class="calc-tile-val">${o.fmt(o.fn(sol))}</div>
-        <div class="calc-tile-sub">${o.sub(sol)}</div>
-      </button>
+        <button type="button" class="tile-plot-body" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 \u03ba(J)" : "Click to plot this response"}">
+          <span class="calc-tile-val">${o.fmt(o.fn(sol))}</span>
+          <span class="calc-tile-sub">${o.sub(sol)}</span>
+        </button>
+        <button type="button" class="tile-explain-btn" data-action="explain" data-outid="${o.id}" aria-label="Explain ${o.label}" title="Read textbook explanation for ${o.label}">?</button>
     </div>`;
   }).join("");
 
@@ -436,7 +434,9 @@ function renderChapterGuidePreview(sc) {
   const guide = getCachedScenarioGuide(sc.id);
   const commText = (guide.commercialRelevance && guide.commercialRelevance[0]) || sc.story;
   const watchText = (guide.whyTheseVariables && guide.whyTheseVariables[0]) || (sc.deep[0] ? sc.deep[0].p : "");
-  document.getElementById("chapter-guide-preview").innerHTML = `
+  const cgEl = document.getElementById("chapter-guide-preview");
+  if (!cgEl) return;
+  cgEl.innerHTML = `
     <div class="cg-block"><h4>Why This Matters Commercially</h4><p>${commText}</p></div>
     <div class="cg-block"><h4>Variables &amp; Plant Coupling</h4><p>${watchText}</p></div>
   `;
@@ -769,9 +769,12 @@ function attach1DDrag(cvs, sc) {
     if (commit) updateLive(false);
     else updateFastPointOnly();
   };
-  cvs.addEventListener("pointerdown", e => { dragging = true; cvs.setPointerCapture(e.pointerId); applyEv(e, false); });
+  cvs.addEventListener("pointerdown", e => { if (e.button !== 0) return; dragging = true; try { cvs.setPointerCapture(e.pointerId); } catch (_) {} applyEv(e, false); });
   cvs.addEventListener("pointermove", e => { if (dragging) applyEv(e, false); });
   cvs.addEventListener("pointerup",   e => { if (!dragging) return; dragging = false; applyEv(e, true); });
+  const cancelDrag = () => { dragging = false; };
+  cvs.addEventListener("pointercancel", cancelDrag);
+  cvs.addEventListener("lostpointercapture", cancelDrag);
 }
 
 function attachSquareDrag(cvs, sc, onPick) {
@@ -789,9 +792,12 @@ function attachSquareDrag(cvs, sc, onPick) {
     if (commit) updateLive(false);
     else updateFastPointOnly();
   };
-  cvs.addEventListener("pointerdown", e => { dragging = true; cvs.setPointerCapture(e.pointerId); applyEv(e, false); });
+  cvs.addEventListener("pointerdown", e => { if (e.button !== 0) return; dragging = true; try { cvs.setPointerCapture(e.pointerId); } catch (_) {} applyEv(e, false); });
   cvs.addEventListener("pointermove", e => { if (dragging) applyEv(e, false); });
   cvs.addEventListener("pointerup",   e => { if (!dragging) return; dragging = false; applyEv(e, true); });
+  const cancelDrag = () => { dragging = false; };
+  cvs.addEventListener("pointercancel", cancelDrag);
+  cvs.addEventListener("lostpointercapture", cancelDrag);
 }
 
 function isAbortError(e) {
@@ -1135,7 +1141,7 @@ document.getElementById("next-case-foot").addEventListener("click", () => stepCa
 
 // Textbook Reader Triggers
 document.getElementById("plot-flip-badge").addEventListener("click", () => openReader("flip", null, readerCallbacks()));
-document.getElementById("open-full-chapter-btn").addEventListener("click", () => openReader("guide", null, readerCallbacks()));
+document.getElementById("open-full-chapter-btn")?.addEventListener("click", () => openReader("guide", null, readerCallbacks()));
 document.getElementById("open-model-guide-btn").addEventListener("click", () => { closeAllPopovers(); openReader("system", null, readerCallbacks()); });
 document.getElementById("open-dof-guide-btn").addEventListener("click", () => { closeAllPopovers(); openReader("system", null, readerCallbacks()); });
 document.querySelectorAll(".reader-tab").forEach(tab => {
@@ -1187,6 +1193,12 @@ document.addEventListener("click", (e) => {
   if (!e.target.closest("#status-dd-wrap") && !e.target.closest("#dof-dd-wrap")) closeAllPopovers();
 });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "[" || e.key === "]") {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (e.key === "[") toggleChapterRail(); else toggleTextbook();
+    return;
+  }
   if (e.key === "Escape") {
     closeAllPopovers();
     closeMobileRail();
@@ -1234,6 +1246,7 @@ document.getElementById("zoom-out").addEventListener("click", () => zoomBy(1.28)
 const vp = document.getElementById("pfd-viewport");
 let panStart = null;
 vp.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
   if (e.target.closest(".unit-group")) return;
   panStart = { x: e.clientX, y: e.clientY, vx: state.viewBox.x, vy: state.viewBox.y };
   vp.setPointerCapture(e.pointerId);
@@ -1246,6 +1259,8 @@ vp.addEventListener("pointermove", e => {
   applyViewBox();
 });
 vp.addEventListener("pointerup", () => { panStart = null; });
+vp.addEventListener("pointercancel", () => { panStart = null; });
+vp.addEventListener("lostpointercapture", () => { panStart = null; });
 vp.addEventListener("wheel", e => {
   // Zoom only when the pointer is inside one of the 3 drawn plant
   // bands (Section A/B/C .band-bg rects as rendered); in the margins
@@ -1273,76 +1288,98 @@ window.addEventListener("resize", () => {
 });
 
 
-// ---------- Resizable sub-panels (width + height; top bar fixed) ----------
-const LAYOUT_KEY = "meoh_wb_layout_v1";
+// ---------- 7-track layout, splitters, theme (Job 2) ----------
+const LAYOUT_KEY = "meoh_wb_layout_v2";
+const THEME_KEY = "meoh_wb_theme";
 let layoutPrefs = {};
 try { layoutPrefs = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}") || {}; } catch (_) { layoutPrefs = {}; }
-let layoutRedrawTimer = null;
 function saveLayoutPrefs() {
   try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layoutPrefs)); } catch (_) {}
 }
+let layoutRaf = null;
 function scheduleCachedRedraw() {
-  if (layoutRedrawTimer) clearTimeout(layoutRedrawTimer);
-  layoutRedrawTimer = setTimeout(() => {
-    layoutRedrawTimer = null;
+  if (layoutRaf) return;
+  layoutRaf = requestAnimationFrame(() => {
+    layoutRaf = null;
     if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
-  }, 80);
+  });
 }
 function applyLayoutPrefs() {
   const ws = document.getElementById("plots-workspace");
-  const rail = document.getElementById("chapter-rail");
-  const plots = document.getElementById("plots-card");
-  const right = document.getElementById("right-aside");
-  const textbook = document.getElementById("inline-textbook-panel");
+  if (!ws) return;
+  const setVar = (name, v) => { if (v) ws.style.setProperty(name, v + "px"); else ws.style.removeProperty(name); };
+  setVar("--rail-w", layoutPrefs.railW);
+  setVar("--controls-w", layoutPrefs.controlsW);
+  setVar("--textbook-w", layoutPrefs.textbookW);
+  ws.classList.toggle("textbook-collapsed", !!layoutPrefs.textbookCollapsed);
+  const vars = document.getElementById("controls-vars");
+  if (vars) vars.style.flex = layoutPrefs.controlsSplit ? `0 0 ${layoutPrefs.controlsSplit}px` : "";
   const pfdCard = document.getElementById("pfd-card");
   const pfdVp = document.getElementById("pfd-viewport");
-  if (layoutPrefs.railW) ws.style.setProperty("--rail-w", layoutPrefs.railW + "px");
-  else ws.style.removeProperty("--rail-w");
-  if (layoutPrefs.rightW) ws.style.setProperty("--right-w", layoutPrefs.rightW + "px");
-  else if (right && window.innerWidth > 1240) ws.style.setProperty("--right-w", Math.round(right.getBoundingClientRect().width) + "px");
-  const setH = (el, v) => {
-    if (!el) return;
-    if (v) { el.style.height = v + "px"; el.style.maxHeight = "none"; }
-    else { el.style.height = ""; el.style.maxHeight = ""; }
-  };
-  setH(rail, layoutPrefs.railH);
-  setH(plots, layoutPrefs.plotsH);
-  setH(right, layoutPrefs.rightH);
-  if (textbook) textbook.style.height = layoutPrefs.textbookH ? layoutPrefs.textbookH + "px" : "";
   if (pfdCard) {
-    if (layoutPrefs.pfdW) { pfdCard.style.width = layoutPrefs.pfdW + "px"; pfdCard.style.marginLeft = "auto"; pfdCard.style.marginRight = "auto"; }
-    else { pfdCard.style.width = ""; pfdCard.style.marginLeft = ""; pfdCard.style.marginRight = ""; }
+    // Anchored left (never auto-centered) so the PFD card left edge
+    // stays aligned with the workspace track edge on resize.
+    pfdCard.style.width = layoutPrefs.pfdW ? layoutPrefs.pfdW + "px" : "";
+    pfdCard.style.marginLeft = "0";
+    pfdCard.style.marginRight = "";
   }
   if (pfdVp) pfdVp.style.height = layoutPrefs.pfdH ? layoutPrefs.pfdH + "px" : "";
 }
+function toggleTextbook() {
+  layoutPrefs.textbookCollapsed = !layoutPrefs.textbookCollapsed;
+  saveLayoutPrefs();
+  applyLayoutPrefs();
+  setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, false); }, 200);
+}
+function applyTheme(theme, persist) {
+  document.documentElement.dataset.theme = theme;
+  if (persist) { try { localStorage.setItem(THEME_KEY, theme); } catch (_) {} }
+  const btn = document.getElementById("theme-toggle");
+  if (btn) {
+    btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+    btn.innerHTML = theme === "dark" ? "&#9788;" : "&#9789;";
+    btn.title = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  }
+}
+function initTheme() {
+  let theme = document.documentElement.dataset.theme;
+  if (theme !== "dark" && theme !== "light") {
+    try { theme = localStorage.getItem(THEME_KEY); } catch (_) { theme = null; }
+    if (theme !== "dark" && theme !== "light") {
+      theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+  }
+  applyTheme(theme, false);
+  const btn = document.getElementById("theme-toggle");
+  if (btn) btn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(next, true);
+    if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
+  });
+}
 function initPanelResize() {
   applyLayoutPrefs();
+  saveLayoutPrefs();
   const ws = document.getElementById("plots-workspace");
   const dims = {
-    "col-rail":       { keys: ["railW"],     axis: "x", sign: 1 },
-    "col-right":      { keys: ["rightW"],    axis: "x", sign: -1 },
-    "rail-bottom":    { keys: ["railH"],     axis: "y", sign: 1 },
-    "plots-bottom":   { keys: ["plotsH"],    axis: "y", sign: 1 },
-    "right-bottom":   { keys: ["rightH"],    axis: "y", sign: 1 },
-    "textbook-top":   { keys: ["textbookH"], axis: "y", sign: 1 },
-    "textbook-bottom":{ keys: ["textbookH"], axis: "y", sign: 1 },
-    "pfd-right":      { keys: ["pfdW"],      axis: "x", sign: 1 },
-    "pfd-bottom":     { keys: ["pfdH"],      axis: "y", sign: 1 },
-    "pfd-corner":     { keys: ["pfdW", "pfdH"], axis: "xy", sign: 1 }
+    "col-rail":       { keys: ["railW"],         axis: "x", sign: 1 },
+    "col-controls":   { keys: ["controlsW"],     axis: "x", sign: -1 },
+    "col-textbook":   { keys: ["textbookW"],     axis: "x", sign: -1 },
+    "controls-split": { keys: ["controlsSplit"], axis: "y", sign: 1 },
+    "pfd-right":      { keys: ["pfdW"],          axis: "x", sign: 1 },
+    "pfd-bottom":     { keys: ["pfdH"],          axis: "y", sign: 1 },
+    "pfd-corner":     { keys: ["pfdW", "pfdH"],  axis: "xy", sign: 1 }
   };
   const bounds = {
-    railW: [180, 440], rightW: [300, 680], railH: [240, 1400],
-    plotsH: [320, 1800], rightH: [320, 1600], textbookH: [200, 1000],
-    pfdW: [520, 4000], pfdH: [220, 1000]
+    railW: [160, 360], controlsW: [200, 380], textbookW: [260, 560],
+    controlsSplit: [110, 900], pfdW: [520, 4000], pfdH: [220, 1000]
   };
   const measure = (key) => {
     const el = {
       railW: document.getElementById("chapter-rail"),
-      rightW: document.getElementById("right-aside"),
-      railH: document.getElementById("chapter-rail"),
-      plotsH: document.getElementById("plots-card"),
-      rightH: document.getElementById("right-aside"),
-      textbookH: document.getElementById("inline-textbook-panel"),
+      controlsW: document.getElementById("right-aside"),
+      textbookW: document.getElementById("inline-textbook-panel"),
+      controlsSplit: document.getElementById("controls-vars"),
       pfdW: document.getElementById("pfd-card"),
       pfdH: document.getElementById("pfd-viewport")
     }[key];
@@ -1354,23 +1391,33 @@ function initPanelResize() {
     const cfg = dims[handle.dataset.resize];
     if (!cfg) return;
     handle.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
       if (window.innerWidth <= 980) return;
       e.preventDefault();
       const startX = e.clientX, startY = e.clientY;
       const starts = {};
       cfg.keys.forEach(k => { starts[k] = layoutPrefs[k] || measure(k); });
       document.body.classList.add("panel-resizing");
-      handle.setPointerCapture(e.pointerId);
+      handle.classList.add("active");
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+      let finished = false;
       const onMove = (ev) => {
+        if (finished) return;
         cfg.keys.forEach(k => {
           const delta = k.endsWith("W") ? (ev.clientX - startX) : (ev.clientY - startY);
-          const signed = (k === "rightW" ? -delta : delta);
+          const signed = cfg.sign * delta;
           let v = starts[k] + signed;
           let [lo, hi] = bounds[k];
           if (k === "pfdW") hi = Math.max(lo, document.getElementById("pfd-section").clientWidth - 28);
-          if (k === "railW" || k === "rightW") {
-            const other = k === "railW" ? (layoutPrefs.rightW || measure("rightW")) : (layoutPrefs.railW || measure("railW"));
-            hi = Math.min(hi, Math.max(lo, ws.clientWidth - other - 460));
+          if (k === "railW" || k === "controlsW" || k === "textbookW") {
+            const others = ["railW", "controlsW", "textbookW"]
+              .filter(o => o !== k)
+              .reduce((sum, o) => sum + (layoutPrefs[o] || measure(o)), 0);
+            hi = Math.min(hi, Math.max(lo, ws.clientWidth - others - 24 - 420));
+          }
+          if (k === "controlsSplit") {
+            const aside = document.getElementById("right-aside");
+            hi = Math.min(hi, Math.max(lo, aside.clientHeight - 220));
           }
           layoutPrefs[k] = Math.round(clamp(v, lo, hi));
         });
@@ -1378,16 +1425,22 @@ function initPanelResize() {
         scheduleCachedRedraw();
       };
       const onUp = () => {
+        if (finished) return;
+        finished = true;
         handle.removeEventListener("pointermove", onMove);
         handle.removeEventListener("pointerup", onUp);
         handle.removeEventListener("pointercancel", onUp);
+        handle.removeEventListener("lostpointercapture", onUp);
+        handle.classList.remove("active");
         document.body.classList.remove("panel-resizing");
         saveLayoutPrefs();
-        scheduleCachedRedraw();
+        // Crisp redraw at final geometry (not the RAF-throttled one).
+        if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
       };
       handle.addEventListener("pointermove", onMove);
       handle.addEventListener("pointerup", onUp);
       handle.addEventListener("pointercancel", onUp);
+      handle.addEventListener("lostpointercapture", onUp);
     });
     handle.addEventListener("dblclick", (e) => {
       e.preventDefault();
@@ -1401,6 +1454,7 @@ function initPanelResize() {
 
 // Boot sequence
 loadProgress();
+initTheme();
 initPanelResize();
 buildPfdSvg();
 selectScenario("S1-01");

@@ -2,8 +2,10 @@
 import { clamp, fmtTickVal } from "../data/formatters.js";
 import { state } from "./state.js";
 import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
+import { plotTheme } from "./theme.js";
 
   function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
+    const T = plotTheme();
     const compact = !!opts.compact;
     const showXTicks = opts.showXTicks !== undefined ? opts.showXTicks : true;
     const showYTicks = opts.showYTicks !== undefined ? opts.showYTicks : true;
@@ -35,7 +37,7 @@ import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
     octx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     octx.clearRect(0, 0, w, h);
-    octx.fillStyle = "#ffffff";
+    octx.fillStyle = T.bg;
     octx.fillRect(ox, oy, size, size);
 
     const cw = size / nx, ch = size / ny;
@@ -45,21 +47,21 @@ import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
         const px = ox + i * cw;
         const f = fences[j * (nx + 1) + i];
         if (f === 3) {
-          octx.fillStyle = "#e2e8f0";
+          octx.fillStyle = T.empty;
           octx.fillRect(px, py, cw + 0.5, ch + 0.5);
-          octx.strokeStyle = "#64748b"; octx.lineWidth = 0.8;
+          octx.strokeStyle = T.emptyLine; octx.lineWidth = 0.8;
           octx.beginPath(); octx.moveTo(px, py + ch); octx.lineTo(px + cw, py); octx.stroke();
         } else if (f === 2) {
-          octx.fillStyle = "rgba(220, 38, 38, 0.13)";
+          octx.fillStyle = T.fenceBad;
           octx.fillRect(px, py, cw + 0.5, ch + 0.5);
         } else if (f === 1) {
-          octx.fillStyle = "rgba(245, 158, 11, 0.13)";
+          octx.fillStyle = T.fenceWarn;
           octx.fillRect(px, py, cw + 0.5, ch + 0.5);
         }
       }
     }
 
-    octx.strokeStyle = "#edf2f7"; octx.lineWidth = 1;
+    octx.strokeStyle = T.grid; octx.lineWidth = 1;
     for (let k = 1; k < 4; k++) {
       const d = (k / 4) * size;
       octx.beginPath();
@@ -82,7 +84,7 @@ import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
       octx.lineWidth = compact ? 1.1 : 1.4;
       levels.forEach((lv, lIdx) => {
         const segs = [];
-        octx.strokeStyle = lIdx % 2 === 0 ? "#1e3a8a" : "#475569";
+        octx.strokeStyle = lIdx % 2 === 0 ? T.contourA : T.contourB;
         octx.beginPath();
         for (let j = 0; j < ny; j++) {
           for (let i = 0; i < nx; i++) {
@@ -115,9 +117,9 @@ import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
             octx.font = compact ? "bold 9px monospace" : "bold 10px monospace";
             const tw = octx.measureText(txt).width + 5;
             const th = compact ? 11 : 13;
-            octx.fillStyle = "rgba(255, 255, 255, 0.92)";
+            octx.fillStyle = T.labelBg;
             octx.fillRect(lx - tw / 2, ly - th / 2, tw, th);
-            octx.fillStyle = lIdx % 2 === 0 ? "#0f2966" : "#334155";
+            octx.fillStyle = lIdx % 2 === 0 ? T.labelInkA : T.labelInkB;
             octx.textAlign = "center"; octx.textBaseline = "middle";
             octx.fillText(txt, lx, ly + 0.5);
           }
@@ -129,8 +131,8 @@ import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
         sc.constraints.forEach((con, cIdx) => {
           const arr = cVals[cIdx];
           const isBad = con.kind === "bad";
-          const color = isBad ? "#b91c1c" : "#b45f06";
-          const bgCol = isBad ? "rgba(251,236,236,0.95)" : "rgba(253,240,224,0.95)";
+          const color = isBad ? T.bad : T.warn;
+          const bgCol = isBad ? T.badBg : T.warnBg;
           const segs = [];
           octx.strokeStyle = color;
           octx.lineWidth = compact ? 1.5 : 2.0;
@@ -213,15 +215,15 @@ import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
             octx.fillText(tagTxt, tx, ty + 0.5);
           }
         };
-        drawNumEdge(1, "#b45f06", "rgba(253,240,224,0.95)", "Ill-Cond", true);
-        drawNumEdge(2, "#b91c1c", "rgba(251,236,236,0.95)", "Fold", false);
+        drawNumEdge(1, T.warn, T.warnBg, "Ill-Cond", true);
+        drawNumEdge(2, T.bad, T.badBg, "Fold", false);
       }
     }
 
-    octx.strokeStyle = "#94a3b8"; octx.lineWidth = 1.2;
+    octx.strokeStyle = T.axis; octx.lineWidth = 1.2;
     octx.strokeRect(ox, oy, size, size);
     const nTicks = compact ? 2 : 3;
-    octx.fillStyle = "#475569"; octx.strokeStyle = "#94a3b8"; octx.lineWidth = 1;
+    octx.fillStyle = T.label; octx.strokeStyle = T.axis; octx.lineWidth = 1;
     if (showXTicks) {
       octx.font = compact ? "9px monospace" : "9.5px monospace";
       octx.textBaseline = "top";
@@ -261,7 +263,7 @@ import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
     const cx = ox + fx * size;
     const cy = oy + (1 - fy) * size;
 
-    ctx.strokeStyle = "rgba(20, 86, 200, 0.55)"; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = plotTheme().crossBlue; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
     ctx.beginPath();
     ctx.moveTo(cx, oy); ctx.lineTo(cx, oy + size);
     ctx.moveTo(ox, cy); ctx.lineTo(ox + size, cy);
@@ -269,8 +271,8 @@ import { setupHiDpiCanvas, niceStep } from "./plots-1d.js";
 
     ctx.beginPath();
     ctx.arc(cx, cy, compact ? 4 : 5, 0, Math.PI * 2);
-    ctx.fillStyle = "#1456c8"; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+    ctx.fillStyle = plotTheme().blue; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = plotTheme().dotRing; ctx.stroke();
   }
 
 export { drawContourPlot, drawCrosshairOverlay };

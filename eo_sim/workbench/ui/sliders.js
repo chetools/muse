@@ -46,8 +46,9 @@ import { state } from "./state.js";
     let lastPreviewVal = currentVal;
 
     wrap.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
       dragging = true;
-      wrap.setPointerCapture(e.pointerId);
+      try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
       const { snapped, snappedF } = calcFromEvent(e);
       lastPreviewVal = snapped;
       if (isHeavy) {
@@ -96,6 +97,15 @@ import { state } from "./state.js";
       tip.style.display = "none";
       onCommit(lastPreviewVal);
     });
+
+    const cancelSliderDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      ghost.style.display = "none";
+      tip.style.display = "none";
+    };
+    wrap.addEventListener("pointercancel", cancelSliderDrag);
+    wrap.addEventListener("lostpointercapture", cancelSliderDrag);
 
     wrap.addEventListener("pointerleave", () => {
       if (dragging) return;

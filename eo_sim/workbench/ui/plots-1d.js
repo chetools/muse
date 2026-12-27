@@ -1,6 +1,7 @@
 // Pure 1D sensitivity curve canvas renderer (zero direct solver calls)
 import { clamp, fmtTickVal } from "../data/formatters.js";
 import { state } from "./state.js";
+import { plotTheme } from "./theme.js";
 
 export function setupHiDpiCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
@@ -30,6 +31,7 @@ export function niceStep(range, targetLines = 6) {
 }
 
 export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) {
+  const T = plotTheme();
   const { ctx, w, h } = setupHiDpiCanvas(canvas);
   const padL = 52, padR = 12, padT = 10, padB = showXTicks ? 22 : 10;
   const pw = Math.max(60, w - padL - padR);
@@ -37,7 +39,7 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   canvas._plotBox = { ox: padL, oy: padT, pw, ph };
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = T.bg;
   ctx.fillRect(padL, padT, pw, ph);
 
   const pts = curve.pts;
@@ -52,7 +54,7 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   const xPx = x => padL + ((x - sc.xVar.min) / (sc.xVar.max - sc.xVar.min)) * pw;
   const yPx = y => padT + (1 - (y - yMin) / (yMax - yMin)) * ph;
 
-  ctx.strokeStyle = "#edf2f7"; ctx.lineWidth = 1;
+  ctx.strokeStyle = T.grid; ctx.lineWidth = 1;
   for (let g = 1; g < 4; g++) {
     const gy = padT + (g / 4) * ph;
     ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + pw, gy); ctx.stroke();
@@ -64,11 +66,11 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
     if (val === undefined || val < yMin || val > yMax) return;
     const py = yPx(val);
     if (isBad) {
-      ctx.fillStyle = "rgba(220, 38, 38, 0.10)";
+      ctx.fillStyle = T.fenceBad;
       if (isLow) ctx.fillRect(padL, py, pw, Math.max(0, padT + ph - py));
       else ctx.fillRect(padL, padT, pw, Math.max(0, py - padT));
     }
-    const col = isBad ? "#dc2626" : "#d97706";
+    const col = isBad ? T.bad : T.warn;
     ctx.strokeStyle = col;
     ctx.lineWidth = 1.5;
     ctx.setLineDash(isBad ? [] : [5, 3]);
@@ -80,11 +82,11 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
     const tw = ctx.measureText(tag).width + 7;
     const tx = isBad ? (padL + pw - tw - 4) : (padL + 4);
     const ty = clamp(py - 7, padT + 7, padT + ph - 7);
-    ctx.fillStyle = isBad ? "rgba(251,236,236,0.96)" : "rgba(253,240,224,0.96)";
+    ctx.fillStyle = isBad ? T.badBg : T.warnBg;
     ctx.fillRect(tx, ty - 6, tw, 12);
     ctx.strokeStyle = col; ctx.lineWidth = 0.9;
     ctx.strokeRect(tx, ty - 6, tw, 12);
-    ctx.fillStyle = isBad ? "#991b1b" : "#92400e";
+    ctx.fillStyle = isBad ? T.badInk : T.warnInk;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(tag, tx + tw / 2, ty + 0.5);
   };
@@ -93,7 +95,7 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   drawHLimit(outMeta.bad, true, false);
   drawHLimit(outMeta.badLow, true, true);
 
-  ctx.strokeStyle = "#1456c8"; ctx.lineWidth = 2.4;
+  ctx.strokeStyle = T.blue; ctx.lineWidth = 2.4;
   ctx.beginPath();
   pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(xPx(p.xv), yPx(p.v)) : ctx.lineTo(xPx(p.xv), yPx(p.v)));
   ctx.stroke();
@@ -101,13 +103,13 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   const curX = state.values[sc.xVar.key];
   const cx = xPx(curX);
   const cy = yPx(outMeta.fn(curSol));
-  ctx.strokeStyle = "rgba(15, 23, 42, 0.72)"; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = T.cross; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]);
   ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke(); ctx.setLineDash([]);
   ctx.beginPath(); ctx.arc(cx, cy, 4.8, 0, Math.PI * 2);
-  ctx.fillStyle = "#1456c8"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+  ctx.fillStyle = T.blue; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.dotRing; ctx.stroke();
 
-  ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.1; ctx.strokeRect(padL, padT, pw, ph);
-  ctx.font = "9.5px monospace"; ctx.fillStyle = "#475569"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ctx.strokeStyle = T.axis; ctx.lineWidth = 1.1; ctx.strokeRect(padL, padT, pw, ph);
+  ctx.font = "9.5px monospace"; ctx.fillStyle = T.label; ctx.textAlign = "right"; ctx.textBaseline = "middle";
   for (let t = 0; t <= 2; t++) {
     const frac = t / 2;
     const ty = padT + (1 - frac) * ph;
