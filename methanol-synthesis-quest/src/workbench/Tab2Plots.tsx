@@ -1,4 +1,6 @@
+import { useState } from "react";
 import solBindings from "../data/sol_bindings.json";
+import { slice3TierLabel } from "./Slice2Plots";
 import { PlotContourOverlay } from "./PlotContourOverlay";
 import { calculatedForTDrum, sweepTDrum, T_DRUM_NOMINAL_C, type CalculatedOutputs } from "../solver/sweepModel";
 export interface Tab2PlotsProps {
@@ -24,8 +26,13 @@ export function Tab2Plots(props: Tab2PlotsProps) {
   const px = (t: number) => ((t - X_MIN) / (X_MAX - X_MIN)) * 600;
   const py = (v: number) => 300 - ((v - Y_MIN) / (Y_MAX - Y_MIN)) * 300;
   const path = pts.map((p, i) => (i === 0 ? "M" : "L") + px(p.tDrumC).toFixed(1) + "," + py(p.tHotspotC).toFixed(1)).join(" ");
+  const [tier, setTier] = useState(1);
   return (
     <section data-testid="msq-tab-plots">
+      <div data-testid="slice2-plots" data-plot-tier={tier}>
+        {[1, 2, 3, 4, 5, 6].map((n) => <button key={n} type="button" data-testid={"plot-tier-" + n} onClick={() => setTier(n)}>{slice3TierLabel(n)}</button>)}
+        <p data-testid="plot-tier-label">{slice3TierLabel(tier)}</p>
+      </div>
       <PlotContourOverlay fences={[fence]} yMin={Y_MIN} yMax={Y_MAX}>
         <svg data-testid="tab2-sweep-plot" viewBox="0 0 600 300" role="img">
           <line data-testid="sol-amber-SOL-R403-HOTSPOT" x1={0} x2={600} y1={py(fence.amber_value)} y2={py(fence.amber_value)} stroke="#d97706" strokeDasharray="6 4" />

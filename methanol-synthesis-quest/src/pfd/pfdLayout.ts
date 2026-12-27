@@ -156,12 +156,7 @@ export interface UnitBoxGeo {
   cy: number;
 }
 
-export const FULL_PLANT_VIEWBOX_RECT: ViewBoxRect = {
-  x: 0,
-  y: 0,
-  w: CANVAS.w,
-  h: CANVAS.h,
-};
+export const FULL_PLANT_VIEWBOX_RECT: ViewBoxRect = { x: 8, y: 18, width: 2464, height: 1539 };
 
 // Focused Band B / Band B+C / Full-Plant framing boxes in canonical 2480x1575 SVG user units.
 // Sized with clearance for SOL halos, below-unit KPI pills, and boundary stream stubs.
@@ -234,7 +229,8 @@ export function computeScopeViewBox(
 }
 
 export function formatViewBox(rect: ViewBoxRect): string {
-  return `${rect.x.toFixed(1)} ${rect.y.toFixed(1)} ${rect.w.toFixed(1)} ${rect.h.toFixed(1)}`;
+  return `${Math.round(rect.x)} ${Math.round(rect.y)} ${Math.round(rect.width)} ${Math.round(rect.height)}`;
+} ${rect.y.toFixed(1)} ${rect.w.toFixed(1)} ${rect.h.toFixed(1)}`;
 }
 
 export function interpolateViewBox(from: ViewBoxRect, to: ViewBoxRect, t: number): ViewBoxRect {

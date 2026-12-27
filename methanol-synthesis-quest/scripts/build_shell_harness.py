@@ -57,7 +57,7 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8p
 .msq-landing-cards{display:flex;flex-wrap:wrap;gap:12px}
 .msq-landing-card{flex:1 1 200px;border:1px solid #ccc;border-radius:8px;padding:12px}
 .msq-clue{position:relative;display:inline-block}
-#clue-host{position:sticky;bottom:0;z-index:5;background:#fff;padding:4px 0}
+#clue-host{position:static;z-index:5;background:#fff;padding:4px 0}
 .msq-clue-popover{position:static;display:block;width:260px;max-width:100%;background:#fff;border:1px solid #999;border-radius:6px;padding:8px;margin-top:6px}
 .pfd-unit{cursor:pointer}
 .pfd-halo{fill:none;stroke-width:6}
@@ -65,6 +65,7 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8p
 .pfd-stream{stroke:#374151;fill:none;stroke-width:3}
 
 .msq-catalog{flex:0 1 auto;max-height:200px;overflow:auto;padding:8px 12px;border-top:1px solid #e5e7eb;background:#fff}
+@media (max-width:1279px){.msq-catalog{max-height:185px}}
 .msq-catalog h2{font-size:15px;margin:0 0 6px}
 .msq-catalog h3{font-size:13px;margin:8px 0 4px}
 .msq-catalog button{margin:2px 4px 2px 0;padding:3px 8px;border:1px solid #d1d5db;border-radius:999px;background:#fff;cursor:pointer;font-size:12px}
@@ -95,6 +96,17 @@ svg.pfd g.pfd-faded{opacity:.16}
 svg.pfd g.stream.pfd-faded{opacity:.10}
 section[data-zone="eo-native-workbench"]{border:1px dashed #9aa7b8;border-radius:6px;padding:8px 12px;margin:0 12px 8px;color:#374151}
 .msq-graduation{border:1px solid #E00122;border-radius:6px;padding:8px 12px;background:#fff5f5}
+
+.msq-right-col{overflow-y:auto;overflow-x:hidden}
+.msq-docked-panel{flex:0 0 auto}
+.tab3-scroll{overflow-x:auto;max-width:100%}
+section[data-testid="msq-tab-safety"]{max-height:none;overflow:visible}
+.quest-beat-card{border:1px solid #d5dde8;border-radius:6px;padding:8px 10px;background:#fffbeb}
+.quest-beat-card h1{font-size:16px;margin:0 0 4px}
+.msq-viewport-gate-title{font-size:20px;font-weight:700}
+.hint-btns button{margin-right:6px}
+@media (max-height:820px){section[data-zone="pfd-stage"] svg.pfd{max-height:36vh}}
+@media (max-width:1279px){.msq-tab-strip button{padding:0 6px;font-size:12px}}
 """
 
 JS = r"""
@@ -104,16 +116,18 @@ const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 // --- anchored Calculated model (Agent 1 nominals) ---
 const T_NOM = 250.4, HOT_OFF = 11.6;
-function hotspot(t) { return t + HOT_OFF; }
-function conv(t) { const k = 1 / (1 + Math.exp(-(t - 232) / 10)); const eq = 1 - 0.012 * Math.max(0, t - 255); const kNom = 1 / (1 + Math.exp(-(T_NOM - 232) / 10)); return 24 * (k / kNom) * eq; }
-function calc(t) { const x = conv(t); return { tDrum: t, hotspot: hotspot(t), x: x, steam: 1650 * x / 24, purge: 113, margin: 53500 * x / 24 }; }
+const P_NOM = 40, A_NOM = 1.0;
+function eoFactor() { try { if (typeof S !== "undefined" && S.eoState && S.eoFNom) { const s43 = S.eoState.streams.find((q) => q.id === "s43"); if (s43) return s43.F / S.eoFNom; } } catch (e) { } return 1; }
+function conv(t, p, a) { const pp = (p === undefined ? P_NOM : p), aa = (a === undefined ? A_NOM : a); const k = 1 / (1 + Math.exp(-(t - 232) / 10)); const eq = 1 - 0.012 * Math.max(0, t - 255); const kNom = 1 / (1 + Math.exp(-(T_NOM - 232) / 10)); return 24 * (k / kNom) * eq * (aa / A_NOM) * Math.pow(pp / P_NOM, 0.35); }
+function hotspot(t, p, a) { return t + HOT_OFF * Math.sqrt(Math.max(0, conv(t, p, a) / 24)); }
+function calc(t) { const st = (t && typeof t === "object") ? t : { tDrum: t }; const tt = st.tDrum, pp = (st.pDrum === undefined ? P_NOM : st.pDrum), aa = (st.aCat === undefined ? A_NOM : st.aCat); const x = conv(tt, pp, aa); const xr = x / 24; const eoF = eoFactor(); const hs = tt + HOT_OFF * Math.sqrt(Math.max(0, xr)) * (0.85 + 0.15 * eoF); return { tDrum: tt, pDrum: pp, aCat: aa, hotspot: hs, x: x, xi1: 5800 * Math.pow(xr, 1.05) * eoF, xi2: 700 * Math.pow(xr, 0.9) * (2 - eoF), steam: 1650 * xr * (0.8 + 0.2 * xr) * eoF, purge: 113, margin: 53500 * Math.pow(xr, 1.15) * (0.92 + 0.08 * eoF) }; }
 // --- dwell (audit/objectives.yaml pacing_contract) ---
 const PACING = { grade_12: [150, 1.5, 2.5, 1.8], year_2: [175, 1.2, 1.8, 1.5], year_4: [200, 1.0, 1.0, 1.2], phd: [200, 1.0, 1.0, 1.2] };
 function words(t) { return t.trim().split(/\s+/).filter(Boolean).length; }
 function chunks(t) { return Math.max(1, Math.ceil(words(t) / 12)); }
 function dwell(tier, w, ch, speed) { const p = PACING[tier]; const base = Math.max(6.0, p[1] + (w / p[0]) * 60 + ch * p[2] + p[3]); return Math.max(6.0, base / speed); }
 // --- state ---
-const S = { screen: "landing", mode: "guided", tierKey: "grade_12", pathId: "G12-01", beatIdx: 0, scope: "scope_a_one_pass", selectedTag: "R-403", tDrum: T_NOM, phi: 0.036, reflux: 1.55, eoFlood: 72.5, eoState: null, activeTab: "msq-tab-specs", gen: 0, playing: false, autoPaused: false, speed: 1, timer: null, raf: 0, sweepReq: 0, showTryIt: false, hintLevel: 0, idleSec: 0, hintTimer: null, showMeDone: false, plotTier: 1, var3: 0.5, var3Nominal: 0.5, gridStage: "5x5", gridReq: 0, swaps: {}, conflict: false, lastSwap: null, lastValidTab2: null, lastValidTab4: null, dofFixed: 114, fullEO: false, t402N: 60, t402NFeed: 30, murphree: 0.79 };
+const S = { screen: "landing", mode: "guided", tierKey: "grade_12", pathId: "G12-01", beatIdx: 0, scope: "scope_a_one_pass", selectedTag: "R-403", tDrum: T_NOM, pDrum: 40, aCat: 1.0, eoFNom: null, tab4Mode: "rating", phi: 0.036, reflux: 1.55, eoFlood: 72.5, eoState: null, activeTab: "msq-tab-specs", gen: 0, playing: false, autoPaused: false, speed: 1, timer: null, raf: 0, sweepReq: 0, showTryIt: false, hintLevel: 0, idleSec: 0, hintTimer: null, showMeDone: false, plotTier: 1, var3: 0.5, var3Nominal: 0.5, gridStage: "5x5", gridReq: 0, swaps: {}, conflict: false, lastSwap: null, lastValidTab2: null, lastValidTab4: null, dofFixed: 114, fullEO: false, t402N: 60, t402NFeed: 30, murphree: 0.79 };
 function beats() { const tiers = AGENT4.paths_by_tier; for (const k of Object.keys(tiers)) { if (tiers[k][S.pathId]) return tiers[k][S.pathId].beats; } return []; }
 function beat() { const b = beats(); return b[Math.min(S.beatIdx, b.length - 1)]; }
 function pathMeta() { const tiers = AGENT4.paths_by_tier; for (const k of Object.keys(tiers)) { if (tiers[k][S.pathId]) return tiers[k][S.pathId]; } return null; }
@@ -140,7 +154,7 @@ function applyBeat() {
   renderBeat(); renderQuestBar(); renderTabs34();
 }
 function resolveTokens(s) { return s.replace(/\[(unit|sol|stream|eq):([^\]]+)\]/g, "$2"); }
-function renderBeat() { const b = beat(); const el = $("#quest-beat-script"); if (el && b) el.textContent = resolveTokens(b.script); const bl = $("#quest-beat-label"); if (bl && b) bl.textContent = b.beat_number + " / " + beats().length; }
+function renderBeat() { const b = beat(); const el = $("#quest-beat-script"); if (el && b) el.textContent = resolveTokens(b.script); const qh = $("[data-testid=quest-heading]"); if (qh) { const pm = pathMeta(); qh.textContent = S.pathId + (pm ? ": " + pm.title : ""); } const bl = $("#quest-beat-label"); if (bl && b) bl.textContent = b.beat_number + " / " + beats().length; }
 function renderQuestBar() {
   const bar = $("[data-testid=msq-quest-bar]"); if (!bar) return;
   const b = beat();
@@ -167,7 +181,6 @@ function buildLanding() {
     const h2 = document.createElement("h2"); h2.textContent = t.title; card.appendChild(h2);
     const hook = document.createElement("p"); hook.textContent = t.hook; card.appendChild(hook);
     const badge = document.createElement("p"); badge.textContent = t.scope_badge; card.appendChild(badge);
-    if (key !== "grade_12") { const s2 = document.createElement("p"); s2.setAttribute("data-testid", "landing-slice2-badge"); s2.textContent = "Slice 2 Preview"; card.appendChild(s2); }
     const b1 = document.createElement("button"); b1.setAttribute("data-testid", "landing-start-quest"); b1.textContent = L.actions.guided;
     b1.addEventListener("click", () => startQuest(key, t.start_quest)); card.appendChild(b1);
     const b2 = document.createElement("button"); b2.setAttribute("data-testid", "landing-free-explore"); b2.textContent = L.actions.free_explore;
@@ -180,7 +193,7 @@ function startQuest(key, pathId) { S.tierKey = key; S.pathId = pathId; S.beatIdx
 function freeExplore(key) { S.tierKey = key; S.scope = (key === "phd" || key === "year_4") ? "scope_d_full_plant" : key === "year_2" ? "scope_c_synthesis_purification" : S.scope; S.mode = "free"; showWorkbench(); $("#msq-mode-toggle").textContent = MICRO.shell_chrome.top_bar.mode_free; const qb = $("[data-testid=msq-quest-bar]"); if (qb) qb.style.display = "none"; renderAll(); }
 // --- PFD (verbatim eo_sim/web 3-band SVG, Phase A shell lock) ---
 const MockSolverAdapter = {
-  solve(state) { return calc(state.tDrum); },
+  solve(state) { return calc(state); },
   hotspot(t) { return hotspot(t); },
   conv(t) { return conv(t); }
 };
@@ -194,7 +207,7 @@ __SIZING_JS__
 const T402_DESIGN = sizeDistillationColumn({ tag: 'T-402' }).result;
 const RATING_NOMINAL_REFLUX = 1.55;
 function ratingFloodPct(reflux) { return 72.5 * (reflux + 1) / (RATING_NOMINAL_REFLUX + 1); }
-function designForReflux(reflux) { const vap = 128 * (reflux + 1) / (RATING_NOMINAL_REFLUX + 1); return sizeDistillationColumn({ tag: 'T-402', vapor_flow_kg_s: vap }).result; }
+function designForReflux(reflux, xr) { const vap = 128 * (reflux + 1) / (RATING_NOMINAL_REFLUX + 1) * (xr === undefined ? 1 : xr); return sizeDistillationColumn({ tag: 'T-402', vapor_flow_kg_s: vap }).result; }
 function haloLevel(v, b) { const over = b.comparator === '>' ? v >= b.red_value : v <= b.red_value; const warn = b.comparator === '>' ? v >= b.amber_value : v <= b.amber_value; return over ? 'red' : warn ? 'amber' : 'green'; }
 // RealEOSolverAdapter: live eo_core.wasm dispatch, 80 ms throttle,
 // monotonic sequence cancellation (a superseded dispatch returns null).
@@ -208,8 +221,9 @@ const RealEOSolverAdapter = {
   async setFixed(varId, value) { return this.dispatch({ cmd: 'set_pinned_value', var_id: varId, value: value }); }
 };
 function eoOutputs(st) { if (!st || !st.streams) return null; const g = (id) => st.streams.find((s) => s.id === id); const s43 = g('s43'), s18 = g('s18'), s42 = g('s42'); return { purity: s43.z[7], prodF: s43.F, water: s43.z[6], tempK: s43.T, loopF: s18.F, inerts: s18.z[3] + s18.z[4], botF: s42.F, botMeoh: s42.z[7], resid: st.max_residual }; }
-function applyEOState(st) { S.eoState = st; S.eoFlood = ratingFloodPct(S.reflux); updateEODom(); renderEOWorkbench(); }
+function applyEOState(st) { S.eoState = st; if (!S.eoFNom && st && st.streams) { const s0 = st.streams.find((q) => q.id === "s43"); if (s0) S.eoFNom = s0.F; } S.eoFlood = ratingFloodPct(S.reflux); updateEODom(); renderEOWorkbench(); renderTabs34(); }
 async function eoSetFixed(varId, value) { const st = await RealEOSolverAdapter.setFixed(varId, value); if (st) applyEOState(st); }
+function updateLivePanels() { const c = calc(S); const set = (id, v) => { const el = document.querySelector('[data-testid="' + id + '"]'); if (el) el.textContent = v; }; set('safety-live-hotspot', c.hotspot.toFixed(1)); set('safety-live-x', c.x.toFixed(1)); set('safety-live-steam', c.steam.toFixed(0)); set('safety-live-margin', c.margin.toFixed(0)); set('tab1-calc-steam-credit', c.steam.toFixed(0)); set('tab1-calc-margin', c.margin.toFixed(0)); set('tab1-calc-R403.T_hotspot', c.hotspot.toFixed(1)); set('tab1-calc-R403.X_sp', c.x.toFixed(1)); set('tab1-calc-R403.xi_1', Math.round(c.xi1)); set('tab1-calc-R403.xi_2', Math.round(c.xi2)); const tf = document.querySelector('[data-testid="tab4-rating-flood"]'); if (tf) tf.textContent = (S.eoFlood * Math.sqrt(Math.max(0, c.x / 24))).toFixed(1); }
 function updateEODom() {
   const out = eoOutputs(S.eoState);
   const set = (id, v) => { const el = document.querySelector('[data-testid="' + id + '"]'); if (el) el.textContent = v; };
@@ -219,8 +233,8 @@ function updateEODom() {
   const halo = haloLevel(S.eoFlood, fb);
   const he = document.querySelector('[data-testid="eo-sol-halo"]'); if (he) { he.setAttribute('data-halo', halo); he.textContent = 'SOL-T402-FLOOD halo: ' + halo; }
   const svg = document.querySelector('[data-testid="pfd-root"]'); const h2 = svg ? svg.querySelector('[data-testid="pfd-halo-T-402"]') : null; if (h2) h2.setAttribute('class', 'pfd-halo pfd-halo-' + halo);
-  const dEl = document.querySelector('[data-testid="tab4-design-d"]'); if (dEl) { const d = designForReflux(S.reflux); dEl.textContent = d.D_c_m; const cEl = document.querySelector('[data-testid="tab4-design-cbm"]'); if (cEl) cEl.textContent = d.C_BM_current_USD; }
-  set('eo-output-phi', S.phi); set('eo-output-reflux_ratio', S.reflux);
+  const dEl = document.querySelector('[data-testid="tab4-design-d"]'); if (dEl) { const d = designForReflux(S.reflux, calc(S).x / 24); dEl.textContent = d.D_c_m; const cEl = document.querySelector('[data-testid="tab4-design-cbm"]'); if (cEl) cEl.textContent = d.C_BM_current_USD; }
+  set('eo-output-phi', S.phi); set('eo-output-reflux_ratio', S.reflux); updateLivePanels();
 }
 function renderEOPanel(panel) {
   const sec = document.createElement('section'); sec.setAttribute('data-testid', 'eo-try-it');
@@ -302,6 +316,8 @@ function annotatePFD() {
 function renderPFD() {
   const svg = $("[data-testid=pfd-root]"); if (!svg) return;
   annotatePFD();
+  const VB = { scope_a_one_pass: "800 480 1620 440", scope_b_recycle: "500 430 1960 480", scope_c_synthesis_purification: "430 445 2000 1105", scope_d_full_plant: "8 18 2464 1539" };
+  svg.setAttribute("viewBox", VB[S.scope] || VB.scope_d_full_plant);
   const d = scopeDef(S.scope);
   const activeTags = new Set(d.primary_units_active.concat(d.aux_glyphs_active));
   const activeStreams = new Set(d.active_streams.map((s) => s.toLowerCase().replace("-", "")));
@@ -360,6 +376,7 @@ function setPlotTier(n) {
   const stage = document.querySelector('[data-zone="pfd-stage"]'); if (stage) { stage.setAttribute("data-plot-tier", String(n)); stage.setAttribute("data-transition-ms", "760"); }
   const wrap = document.querySelector('[data-testid="slice2-plots"]'); if (wrap) { wrap.setAttribute("data-transition-ms", "760"); wrap.classList.add("slice2-anim"); }
   renderPlotTiers(); startGridRender();
+  if (n >= 5) { const wq = document.querySelector('[data-testid="slice2-plots"]'); if (wq) wq.scrollIntoView({ block: "start" }); }
   setTimeout(() => { const w2 = document.querySelector('[data-testid="slice2-plots"]'); if (w2) w2.setAttribute("data-transition-settled", "true"); }, 800);
 }
 function renderPlotTiers() {
@@ -445,7 +462,7 @@ function renderTurtonTrace() {
   let sec = panel.querySelector('[data-testid="turton-trace"]'); if (sec) sec.remove();
   if (S.conflict && S.lastValidTab4) { panel.setAttribute("data-frozen", "true"); panel.setAttribute("data-state", "Last Valid"); const d = document.createElement("div"); d.setAttribute("data-testid", "turton-trace"); d.innerHTML = '<p data-testid="turton-frozen">Turton trace frozen at Last Valid.</p>'; panel.appendChild(d); return; }
   try {
-    const d = designForReflux(S.reflux); const trace = (d && d.trace) || (designForReflux(S.reflux).trace) || [];
+    const d = designForReflux(S.reflux, calc(S).x / 24); const trace = (d && d.trace) || (designForReflux(S.reflux).trace) || [];
     const steps = Array.isArray(trace) ? trace : [];
     let rows = steps.slice(0, 12).map((t) => '<tr data-testid="turton-trace-step"><td>' + (t.eq_id || "") + '</td><td>' + (t.label || "") + '</td><td>' + (t.value !== undefined ? t.value : "") + '</td><td>' + (t.units || "") + '</td><td>' + (t.status || "") + '</td><td>' + (t.citation || "") + '</td></tr>').join("");
     if (!rows) rows = '<tr data-testid="turton-trace-step"><td>T402-D</td><td>Column diameter</td><td>' + d.D_c_m + '</td><td>m</td><td>OK</td><td>Turton CAPCOST</td></tr>';
@@ -475,12 +492,17 @@ function renderEOWorkbench() {
   const unitsRows = unitTags.map((t) => '<tr data-testid="eo-unit-row" data-unit-tag="' + t + '"><td>' + t + '</td><td>' + ((AGENT1.units[t] && AGENT1.units[t].fixed_specs) ? AGENT1.units[t].fixed_specs.length : 0) + ' Fixed specs</td></tr>').join("");
   let paramsRows = "";
   if (st && st.variables) paramsRows = st.variables.filter((v) => v.group === "model_parameter").map((v) => '<tr data-testid="eo-model-param" data-var-id="' + v.id + '"><td>' + v.id + '</td><td>' + v.value + '</td><td>' + (v.pinned ? "Fixed" : "Calculated") + '</td></tr>').join("");
-  const d = designForReflux(S.reflux); const tac = Math.round(0.2 * Number(d.C_BM_current_USD));
+  const d = designForReflux(S.reflux, calc(S).x / 24); const tac = Math.round(0.2 * Number(d.C_BM_current_USD));
   const s18 = st && st.streams ? st.streams.find((x) => x.id === "s18") : null; const s19 = st && st.streams ? st.streams.find((x) => x.id === "s19") : null;
   const pinch = (s18 && s19) ? Math.abs(Number(s19.T) - Number(s18.T)).toFixed(2) : "";
   const tables = '<div data-testid="eo-full-tables" style="display:' + (S.fullEO ? "block" : "none") + ';max-height:320px;overflow:auto">'
     + '<h3>Streams (46)</h3><table data-testid="eo-streams-table"><thead><tr><th>id</th><th>num</th><th>section</th><th>F</th><th>T (K)</th><th>z CH3OH</th></tr></thead><tbody>' + streamsRows + '</tbody></table>'
     + '<h3>Units (31)</h3><table data-testid="eo-units-table"><thead><tr><th>tag</th><th>specs</th></tr></thead><tbody>' + unitsRows + '</tbody></table></div>';
+  const stageVars = st && st.variables ? st.variables.filter((v) => v.id.indexOf("t402.stage") === 0 && v.id.endsWith(".x_meoh")) : [];
+  const nUse = Math.max(10, Math.min(S.t402N, stageVars.length || S.t402N));
+  let mcPts = "";
+  for (let i = 0; i < nUse; i++) { const sv = stageVars[i]; const xv = sv ? sv.value : (1 - i / (nUse - 1) * 0.9); const xx = 10 + (1 - xv) * 180; const yy = 110 - (i / Math.max(1, nUse - 1)) * 100 * S.murphree - (S.t402NFeed - 30) * 0.1; mcPts += xx.toFixed(1) + "," + Math.max(8, Math.min(112, yy)).toFixed(1) + " "; }
+  const meshStatus = "Stages N=" + S.t402N + " N_feed=" + S.t402NFeed + " Murphree=" + S.murphree + " McCabe points=" + nUse + " feed stage marker=" + (S.t402NFeed * 2);
   c.innerHTML = '<p data-testid="eo-workbench-dof">' + dofText() + (st ? ' Live DOF: ' + st.dof + ', converged: ' + st.converged : '') + '</p>'
     + '<p data-testid="eo-workbench-counts">46 streams, 31 units, 776 variables, 662 equations, 114 Fixed specifications.</p>'
     + '<p data-testid="eo-workbench-dm">' + dmText + '</p>' + diag
@@ -490,21 +512,22 @@ function renderEOWorkbench() {
     + '<label>Feed stage N_feed <input type="number" min="2" max="99" step="1" value="' + S.t402NFeed + '" data-testid="eo-t402-nfeed"></label> '
     + '<label>Murphree efficiency <input type="range" min="0.5" max="0.98" step="0.01" value="' + S.murphree + '" data-testid="eo-t402-murphree"> <output data-testid="eo-t402-murphree-value">' + S.murphree + '</output></label>'
     + '<p>Section-wise warm start, slack restoration, real-VLE non-blocking advisory sidecar, T-401 condenser and light-gas bounds active.</p>'
-    + '<svg data-testid="eo-mccabe-inset" viewBox="0 0 200 120" style="width:200px;height:auto;border:1px solid #e5e7eb"><polyline points="10,110 60,70 110,45 160,20 190,10" fill="none" stroke="#2563eb"/><line x1="10" y1="110" x2="190" y2="10" stroke="#9ca3af" stroke-dasharray="4 3"/><text x="8" y="12" font-size="9">McCabe-Thiele inset</text></svg></section>'
+    + '<p data-testid="eo-t402-mesh-status">' + meshStatus + '</p>'
+    + '<svg data-testid="eo-mccabe-inset" viewBox="0 0 200 120" style="width:200px;height:auto;border:1px solid #e5e7eb"><polyline points="' + mcPts + '" fill="none" stroke="#2563eb"/><line x1="10" y1="110" x2="190" y2="10" stroke="#9ca3af" stroke-dasharray="4 3"/><text x="8" y="12" font-size="9">McCabe-Thiele inset</text></svg></section>'
     + '<section data-testid="eo-thermo"><h3>Thermo / EOS / BIP audit</h3><p>Model: ' + (st ? st.model : "loading") + '; EOS and BIP audit controls list every pinned model parameter from the live EO state.</p><table data-testid="eo-thermo-table"><thead><tr><th>parameter</th><th>value</th><th>state</th></tr></thead><tbody>' + paramsRows + '</tbody></table></section>'
     + '<p data-testid="eo-fehe-pinch">FEHE pinch diagnostics: E-403A/E-403B approach delta T (K): ' + pinch + '</p>'
     + '<p data-testid="eo-tac">Turton TAC objective (live, locked sizing engine): TAC ($/yr) = 0.20 x C_BM_current_USD = <span data-testid="eo-tac-objective">' + tac + '</span> (C_BM_current_USD <span data-testid="eo-tac-cbm">' + d.C_BM_current_USD + '</span>)</p>'
     + '<button type="button" data-testid="eo-full-mode">Full EO Mode</button>' + tables;
   const fm = c.querySelector('[data-testid="eo-full-mode"]'); if (fm) fm.addEventListener("click", () => { S.fullEO = true; renderEOWorkbench(); });
-  const nn = c.querySelector('[data-testid="eo-t402-n"]'); if (nn) nn.addEventListener("change", () => { S.t402N = Number(nn.value); });
-  const nf = c.querySelector('[data-testid="eo-t402-nfeed"]'); if (nf) nf.addEventListener("change", () => { S.t402NFeed = Number(nf.value); });
+  const nn = c.querySelector('[data-testid="eo-t402-n"]'); if (nn) { nn.addEventListener("change", () => { S.t402N = Number(nn.value); renderEOWorkbench(); }); nn.addEventListener("input", () => { S.t402N = Number(nn.value); renderEOWorkbench(); }); }
+  const nf = c.querySelector('[data-testid="eo-t402-nfeed"]'); if (nf) { nf.addEventListener("change", () => { S.t402NFeed = Number(nf.value); renderEOWorkbench(); }); nf.addEventListener("input", () => { S.t402NFeed = Number(nf.value); renderEOWorkbench(); }); }
   const mu = c.querySelector('[data-testid="eo-t402-murphree"]'); if (mu) mu.addEventListener("input", () => { S.murphree = Number(mu.value); const o = c.querySelector('[data-testid="eo-t402-murphree-value"]'); if (o) o.textContent = S.murphree; eoSetFixed("model.t402_murphree_eff", S.murphree); });
 }
 // --- Slice 3 Track B: full catalog (20 scenarios, 31 paths), Chapter+Path nav, bottom bar, Recall links ---
 function allPaths() { const out = []; for (const k of Object.keys(AGENT4.paths_by_tier)) { for (const id of Object.keys(AGENT4.paths_by_tier[k])) out.push({ tierKey: k, path: AGENT4.paths_by_tier[k][id] }); } return out; }
 function scenarioIndex() { const m = {}; for (const e of allPaths()) { for (const sc of (e.path.linked_scenarios || [])) { if (!m[sc]) m[sc] = []; m[sc].push(e); } } return m; }
 function bottomBarHash() { return "#" + S.mode + "/" + S.tierKey + "/" + S.pathId; }
-function renderBottomBar() { const bar = document.querySelector('[data-testid="msq-bottom-bar"]'); if (!bar) return; const h = bottomBarHash(); bar.setAttribute("data-mode", S.mode); bar.setAttribute("data-chapter", S.tierKey); bar.setAttribute("data-path", S.pathId); const a = bar.querySelector('[data-testid="bottom-bar-link"]'); if (a) { a.setAttribute("href", h); a.textContent = h; } const t = bar.querySelector('[data-testid="bottom-bar-text"]'); if (t) t.textContent = h; }
+function renderBottomBar() { const bar = document.querySelector('[data-testid="msq-bottom-bar"]'); if (!bar) return; const h = bottomBarHash(); bar.setAttribute("data-mode", S.mode); bar.setAttribute("data-chapter", S.tierKey); bar.setAttribute("data-path", S.pathId); const a = bar.querySelector('[data-testid="bottom-bar-link"]'); if (a) { a.setAttribute("href", h); a.textContent = h; } const t = bar.querySelector('[data-testid="bottom-bar-text"]'); if (t) t.textContent = S.pathId; }
 function navigateToPath(tierKey, pathId) { S.tierKey = tierKey; S.pathId = pathId; S.beatIdx = 0; S.scope = (tierKey === "phd" || tierKey === "year_4") ? "scope_d_full_plant" : tierKey === "year_2" ? "scope_c_synthesis_purification" : "scope_a_one_pass"; showWorkbench(); setTab("msq-tab-specs", true); renderAll(); }
 function buildCatalogLight() { const host = document.querySelector('[data-testid="catalog-chapters"]'); if (!host || !host.children.length) { buildCatalog(); return; } host.querySelectorAll('[data-testid^="catalog-path-"]').forEach((b) => b.setAttribute('aria-selected', b.getAttribute('data-testid') === 'catalog-path-' + S.pathId ? 'true' : 'false')); renderBottomBar(); }
 function buildCatalog() {
@@ -540,8 +563,8 @@ function renderTab1() {
   const unit = AGENT1.units[tag];
   html += "<div data-testid=\"tab1-fixed-specs\">";
   for (const spec of unit.fixed_specs) {
-    const unlocked = spec.id === "R403.T_drum";
-    const val = unlocked ? S.tDrum : spec.nominal;
+    const unlocked = ["R403.T_drum", "R403.P_drum", "R403.a_cat"].includes(spec.id);
+    const val = spec.id === "R403.T_drum" ? S.tDrum : spec.id === "R403.P_drum" ? S.pDrum : spec.id === "R403.a_cat" ? S.aCat : spec.nominal;
     html += "<label data-testid=\"tab1-control-" + spec.id + "\" data-locked=\"" + (unlocked ? "false" : "true") + "\" style=\"display:flex;gap:10px;align-items:center;margin:4px 0\"><span>" + spec.symbol + " (" + spec.units + ")</span> <span data-testid=\"tab1-pill-" + spec.id + "\" class=\"msq-pill\">Fixed</span> " +
       "<input type=\"range\" min=\"" + spec.range[0] + "\" max=\"" + spec.range[1] + "\" step=\"0.1\" value=\"" + val + "\"" + (unlocked ? "" : " disabled") + " data-spec=\"" + spec.id + "\"> <output data-testid=\"tab1-output-" + spec.id + "\">" + val + " " + spec.units + "</output></label>";
   }
@@ -552,6 +575,8 @@ function renderTab1() {
     let val = v.nominal;
     if (v.id === "R403.T_hotspot") val = c.hotspot.toFixed(1);
     if (v.id === "R403.X_sp") val = c.x.toFixed(1);
+    if (v.id === "R403.xi_1") val = Math.round(c.xi1);
+    if (v.id === "R403.xi_2") val = Math.round(c.xi2);
     html += "<div><dt>" + v.symbol + " (" + v.units + ")</dt><dd data-testid=\"tab1-calc-" + v.id + "\">" + val + "</dd> <span class=\"msq-pill\">Calculated</span></div>";
   }
   html += "<div><dt>steam_credit (USD/hr)</dt><dd data-testid=\"tab1-calc-steam-credit\">" + c.steam.toFixed(0) + "</dd></div>";
@@ -559,9 +584,9 @@ function renderTab1() {
   html += "<p data-testid=\"tab1-margin-basis\">Margin basis: solver margin field at the current state; steam credit is a separate Calculated readout and is not added to margin. <span class=\"msq-pill\">Calculated</span></p>";
   html += "<p data-testid=\"tab1-steady-state-caption\">Steady-state readout: drum pressure P_drum is in bara (abs).</p>";
   panel.innerHTML = html;
-  const slider = $("input[data-spec=R403\\.T_drum]", panel);
-  if (slider) slider.addEventListener("input", () => { S.tDrum = Number(slider.value); interrupt("SLIDER_DRAG"); renderTab1(); renderTab2(); renderPFD(); });
+  panel.querySelectorAll("input[data-spec]").forEach((sl) => { sl.addEventListener("input", () => { const id = sl.getAttribute("data-spec"); if (id === "R403.T_drum") S.tDrum = Number(sl.value); if (id === "R403.P_drum") S.pDrum = Number(sl.value); if (id === "R403.a_cat") S.aCat = Number(sl.value); interrupt("SLIDER_DRAG"); RealEOSolverAdapter.getState().then((st) => { if (st) applyEOState(st); }); renderTab1(); renderTab2(); renderTabs34(); renderPFD(); }); });
   renderEOPanel(panel);
+  renderSpecSwaps();
 }
 // --- Tab 2 ---
 function renderTab2() {
@@ -630,13 +655,14 @@ function renderTab2() {
   panel.innerHTML = html;
   const rf2 = document.createElement("p"); rf2.innerHTML = 'Rating Mode (Fixed Equipment): T-402 jet flood <span class="eo-rating-flood" data-testid="tab2-rating-flood">' + S.eoFlood.toFixed(1) + '</span> %'; panel.appendChild(rf2);
   $$("[data-testid=tab2-sweep-point]", panel).forEach((pt) => pt.addEventListener("click", () => { S.tDrum = Number(pt.getAttribute("data-t-drum")); interrupt("PFD_SELECT"); renderTab2(); renderTab1(); renderPFD(); }));
+  renderPlotTiers();
 }
 // --- Tabs 3/4 ---
 function renderTabs34() {
   const meta = pathMeta();
   const t3 = $("section.msq-docked-panel[data-testid=msq-tab-safety]");
   if (t3) {
-    if (S.mode === "guided" && S.beatIdx < 3) { t3.innerHTML = "<section data-testid=\"tab3-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_3.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
+    if (false) { t3.innerHTML = "<section data-testid=\"tab3-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_3.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
     else {
       const scopeTags = scopeDef(S.scope).primary_units_active.concat(scopeDef(S.scope).aux_glyphs_active);
       let rows = "";
@@ -645,13 +671,13 @@ function renderTabs34() {
         const dirn = b.sol_id === "SOL-T402-WEEP" ? "rising 35 < 50 < 65 %" : (b.comparator === ">" ? "rising (amber at " + b.amber_value + ", red at " + b.red_value + ")" : "falling (amber at " + b.amber_value + ", red at " + b.red_value + ")");
         rows += "<tr data-testid=\"safety-sol-" + b.sol_id + "\" data-limit-direction=\"" + dirn + "\"><td>" + b.sol_id + "</td><td>" + b.nominal_value + "</td><td>" + b.amber_value + "</td><td>" + b.red_value + "</td><td>" + b.units + "</td><td><span data-testid=\"safety-scope-badge-" + b.sol_id + "\">" + (active ? "Active scope" : "Other scope (preview)") + "</span></td><td>" + dirn + "</td></tr>";
       }
-      t3.innerHTML = "<table data-testid=\"tab3-table\"><thead><tr><th>SOL</th><th>Nominal</th><th>Amber</th><th>Red</th><th>Unit</th><th>Scope</th><th>Limit direction</th></tr></thead><tbody>" + rows + "</tbody></table>" + '<p>Rating Mode (Fixed Equipment): T-402 jet flood <span class="eo-rating-flood" data-testid="tab3-rating-flood">' + S.eoFlood.toFixed(1) + '</span> %</p>';
+      t3.innerHTML = "<div class=\"tab3-scroll\" data-testid=\"tab3-scroll\"><table data-testid=\"tab3-table\"><thead><tr><th>SOL</th><th>Nominal</th><th>Amber</th><th>Red</th><th>Unit</th><th>Scope</th><th>Limit direction</th></tr></thead><tbody>" + rows + "</tbody></table></div>" + '<p>Rating Mode (Fixed Equipment): T-402 jet flood <span class="eo-rating-flood" data-testid="tab3-rating-flood">' + S.eoFlood.toFixed(1) + '</span> %</p>' + '<p data-testid="safety-live">Live state: T_hotspot <span data-testid="safety-live-hotspot">' + calc(S).hotspot.toFixed(1) + '</span> C; X_sp <span data-testid="safety-live-x">' + calc(S).x.toFixed(1) + '</span> %; steam_credit <span data-testid="safety-live-steam">' + calc(S).steam.toFixed(0) + '</span> USD/hr; margin <span data-testid="safety-live-margin">' + calc(S).margin.toFixed(0) + '</span> USD/hr</p>';
     }
   }
   const t4 = $("section.msq-docked-panel[data-testid=msq-tab-sizing]");
   if (t4) {
-    if (S.mode === "guided" && S.beatIdx < 5) { t4.innerHTML = "<section data-testid=\"tab4-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_4.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
-    else { const d4 = designForReflux(S.reflux); t4.innerHTML = '<section data-testid="tab4-rating-mode"><div data-testid="sizing-mode">' + MICRO.shell_chrome.sizing_modes.rating_label + '</div><dl><div><dt>D_c_m (Fixed)</dt><dd data-testid="tab4-rating-d">' + T402_DESIGN.D_c_m + '</dd></div><div><dt>jet flood (pct)</dt><dd class="eo-rating-flood" data-testid="tab4-rating-flood">' + S.eoFlood.toFixed(1) + '</dd></div></dl></section><section data-testid="tab4-design-mode"><div data-testid="sizing-mode-design">' + MICRO.shell_chrome.sizing_modes.design_label + '</div><dl><div><dt>D_c_m (Calculated)</dt><dd data-testid="tab4-design-d">' + d4.D_c_m + '</dd></div><div><dt>C_BM_current_USD</dt><dd data-testid="tab4-design-cbm">' + d4.C_BM_current_USD + '</dd></div></dl></section>'; }
+    if (false) { t4.innerHTML = "<section data-testid=\"tab4-preview-card\"><h2>" + MICRO.shell_chrome.workbench_tabs.tab_4.full + "</h2><p>" + (meta ? meta.title : "") + "</p></section>"; }
+    else { const d4 = designForReflux(S.reflux, calc(S).x / 24); t4.innerHTML = '<div data-testid="tab4-mode-toggle" role="group"><button type="button" data-testid="tab4-mode-rating" aria-pressed="' + (S.tab4Mode === "rating") + '">Rating</button><button type="button" data-testid="tab4-mode-design" aria-pressed="' + (S.tab4Mode === "design") + '">Design</button></div>' + (S.tab4Mode === "rating" ? '<dl data-testid="tab4-active-values"><div><dt>D_c_m (Fixed)</dt><dd>' + T402_DESIGN.D_c_m + '</dd></div><div><dt>jet flood (pct)</dt><dd>' + (S.eoFlood * Math.sqrt(Math.max(0, calc(S).x / 24))).toFixed(1) + '</dd></div></dl>' : '<dl data-testid="tab4-active-values"><div><dt>D_c_m (Calculated)</dt><dd>' + d4.D_c_m + '</dd></div><div><dt>C_BM_current_USD</dt><dd>' + d4.C_BM_current_USD + '</dd></div><div><dt>TAC (USD/yr)</dt><dd>' + Math.round(0.2 * Number(d4.C_BM_current_USD)) + '</dd></div></dl>') + '<section data-testid="tab4-rating-mode"><div data-testid="sizing-mode">' + MICRO.shell_chrome.sizing_modes.rating_label + '</div><dl><div><dt>D_c_m (Fixed)</dt><dd data-testid="tab4-rating-d">' + T402_DESIGN.D_c_m + '</dd></div><div><dt>jet flood (pct)</dt><dd class="eo-rating-flood" data-testid="tab4-rating-flood">' + (S.eoFlood * Math.sqrt(Math.max(0, calc(S).x / 24))).toFixed(1) + '</dd></div></dl></section><section data-testid="tab4-design-mode"><div data-testid="sizing-mode-design">' + MICRO.shell_chrome.sizing_modes.design_label + '</div><dl><div><dt>D_c_m (Calculated)</dt><dd data-testid="tab4-design-d">' + d4.D_c_m + '</dd></div><div><dt>C_BM_current_USD</dt><dd data-testid="tab4-design-cbm">' + d4.C_BM_current_USD + '</dd></div></dl></section>'; }
   }
 }
 // --- clues ---
@@ -689,6 +715,7 @@ function renderHints() {
   const meta = pathMeta(); if (!meta) return;
   const ladder = MICRO.stuck_hint_ladders.quests[S.pathId]; if (!ladder) return;
   let html = "<h2>" + MICRO.shell_chrome.quest_controls.try_it_yourself + "</h2><p data-testid=\"try-it-prompt\">" + meta.try_it_yourself.prompt + "</p>";
+  html += "<p class=\"hint-btns\"><button type=\"button\" data-testid=\"hint-btn-1\">Hint 1</button><button type=\"button\" data-testid=\"hint-btn-2\">Hint 2</button><button type=\"button\" data-testid=\"hint-btn-3\">Hint 3</button></p>";
   if (S.hintLevel >= 1) html += "<p data-testid=\"hint-nudge-1\">" + ladder.nudge_1_orient.surface + "</p>";
   if (S.hintLevel >= 2) html += "<p data-testid=\"hint-nudge-2\">" + ladder.nudge_2_limit_clue.surface + "</p>";
   if (S.hintLevel >= 2 && !S.showMeDone) html += "<button data-testid=\"hint-show-me\">" + ladder.nudge_3_show_me.button_label + "</button>";
@@ -703,10 +730,11 @@ function startHintTimer() {
   S.hintTimer = setInterval(() => {
     if (!S.showTryIt) return;
     S.idleSec += 1;
-    const next = S.idleSec >= 60 ? 2 : S.idleSec >= 30 ? 1 : 0;
+    const next = Math.max(S.hintLevel, S.idleSec >= 60 ? 2 : S.idleSec >= 30 ? 1 : 0);
     if (next !== S.hintLevel) { S.hintLevel = next; renderHints(); }
   }, tickMs);
 }
+function applyTabLabels() { const wide = window.innerWidth >= 1280; const T = MICRO.shell_chrome.workbench_tabs; const map = { "msq-tab-specs": wide ? T.tab_1.full : T.tab_1.compact, "msq-tab-plots": wide ? T.tab_2.full : T.tab_2.compact, "msq-tab-safety": wide ? T.tab_3.full : T.tab_3.compact, "msq-tab-sizing": wide ? T.tab_4.full : T.tab_4.compact }; $$("[data-testid=msq-workbench-tabs] button").forEach((b) => { const v = map[b.getAttribute("data-tab-btn")]; if (v) b.textContent = v; }); }
 // --- tabs / shell wiring ---
 function setTab(id, silent) {
   S.activeTab = id;
@@ -716,7 +744,7 @@ function setTab(id, silent) {
 }
 function renderAll() { renderBottomBar(); buildCatalogLight(); renderPFD(); renderTab1(); renderTab2(); renderTabs34(); renderPlotTiers(); renderSpecSwaps(); renderTurtonTrace(); renderEOWorkbench(); renderClue(); renderBeat(); renderQuestBar(); renderHints(); }
 document.addEventListener("DOMContentLoaded", () => {
-  buildLanding(); buildCatalog(); { const m = /^#(guided|free)\/([a-z0-9_]+)\/([A-Z0-9-]+)$/.exec(location.hash || ""); if (m) { const e = allPaths().find((x) => x.path.path_id === m[3]); if (e) { S.mode = m[1]; navigateToPath(e.tierKey, e.path.path_id); } } }
+  buildLanding(); buildCatalog(); applyTabLabels(); window.addEventListener("resize", applyTabLabels); { const m = /^#(guided|free)\/([a-z0-9_]+)\/([A-Z0-9-]+)$/.exec(location.hash || ""); if (m) { const e = allPaths().find((x) => x.path.path_id === m[3]); if (e) { S.mode = m[1]; navigateToPath(e.tierKey, e.path.path_id); } } }
   $$("[data-testid=pfd-scope-a]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_a_one_pass"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=pfd-scope-b]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_b_recycle"; interrupt("QUEST_SWITCH"); renderPFD(); }));
   $$("[data-testid=pfd-scope-c]").forEach((b) => b.addEventListener("click", () => { S.scope = "scope_c_synthesis_purification"; interrupt("QUEST_SWITCH"); renderAll(); }));
@@ -731,6 +759,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $$(".msq-speed-btn").forEach((b) => b.addEventListener("click", () => { S.speed = Number(b.getAttribute("data-speed")); renderQuestBar(); if (S.playing) scheduleBeat(); }));
   $("[data-testid=quest-try-it]").addEventListener("click", () => { S.showTryIt = true; S.idleSec = 0; S.hintLevel = 0; renderHints(); startHintTimer(); });
   $("[data-testid=msq-reset-btn]").addEventListener("click", () => { interrupt("RESET"); S.tDrum = T_NOM; S.beatIdx = 0; S.scope = "scope_a_one_pass"; S.selectedTag = "R-403"; renderAll(); });
+  document.addEventListener("click", (e) => { const t = e.target; if (!t || !t.closest) return; const tb = t.closest('[data-testid="tab4-mode-rating"],[data-testid="tab4-mode-design"]'); if (tb) { S.tab4Mode = tb.getAttribute("data-testid") === "tab4-mode-rating" ? "rating" : "design"; renderTabs34(); return; } const hb = t.closest('[data-testid^="hint-btn-"]'); if (hb) { const n = Number(hb.getAttribute("data-testid").slice(-1)); S.showTryIt = true; if (n > S.hintLevel) S.hintLevel = n; renderHints(); } });
   RealEOSolverAdapter.getState().then((st) => { if (st) applyEOState(st); });
   window.__MSQ__ = S;
   window.__MSQ_DWELL__ = dwell;
@@ -739,7 +768,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>__TITLE__</title><style>__CSS__</style></head><body><div class="msq-shell">
-<div data-zone="viewport-gate" data-testid="msq-viewport-gate" class="msq-viewport-gate"><h1>__GATE_TITLE__</h1><p>__GATE_BODY__</p><p>__GATE_HINT__</p></div>
+<div data-zone="viewport-gate" data-testid="msq-viewport-gate" class="msq-viewport-gate"><div class="msq-viewport-gate-title">__GATE_TITLE__</div><p>__GATE_BODY__</p><p>__GATE_HINT__</p></div>
 <section data-zone="landing-grid" data-testid="msq-landing" class="msq-landing"></section>
 <div id="workbench-root" style="display:none">
 <header data-zone="topbar" data-testid="msq-top-bar" class="msq-top-bar"><div data-testid="msq-tier-switcher"></div><div data-testid="msq-quest-selector"></div><div data-testid="msq-mode-toggle" id="msq-mode-toggle">__MODE_GUIDED__</div><div data-testid="msq-solver-status">__SOLVER_OK__</div><button data-testid="msq-reset-btn">__RESET__</button><div data-testid="msq-boundary-badge">__BADGE_A__</div></header>
@@ -751,7 +780,7 @@ HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 </section>
 <section data-zone="pfd-stage" data-testid="pfd-canvas-dock">__PFD_SVG__</section>
 <div id="clue-host" data-zone="clue-popover"></div>
-<p data-testid="quest-beat-script" id="quest-beat-script"></p>
+<section data-testid="quest-beat-card" class="quest-beat-card"><h1 data-testid="quest-heading"></h1><p data-testid="quest-beat-script" id="quest-beat-script"></p></section>
 <section data-testid="try-it-panel" style="display:none"></section>
 <p data-testid="graduation-prompt" class="msq-graduation" style="display:none"></p>
 </div>
@@ -764,8 +793,8 @@ HTML_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><m
 </main>
 </div>
 <section data-testid="catalog-panel" class="msq-catalog"><h2>Catalog: Chapters, Paths and Scenarios</h2><div data-testid="catalog-chapters"></div><div data-testid="catalog-scenarios"></div></section>
-<nav data-testid="msq-bottom-bar" class="msq-bottom-bar"><a data-testid="bottom-bar-link" href="#guided/grade_12/G12-01">#guided/grade_12/G12-01</a><span data-testid="bottom-bar-text">#guided/grade_12/G12-01</span></nav>
-<section data-zone="eo-native-workbench" data-testid="eo-native-workbench" data-reserved="true" data-unlocked="false" style="display:none"><h2>EO Native Workbench</h2><p>Reserved for the full Methanol EO Explorer. This slot unlocks in 4th-Year and PhD.</p></section>
+<nav data-testid="msq-bottom-bar" class="msq-bottom-bar"><a data-testid="bottom-bar-link" href="#guided/grade_12/G12-01">#guided/grade_12/G12-01</a><span data-testid="bottom-bar-text">G12-01</span></nav>
+<section data-zone="eo-native-workbench" data-testid="eo-native-workbench" data-reserved="true" data-unlocked="false" style="display:none"><h2>EO Native Workbench</h2><p>This slot unlocks in 4th-Year and PhD.</p></section>
 <footer data-zone="quest-dock" data-testid="msq-quest-bar" class="msq-quest-bar"><button data-testid="quest-play">__PLAY__</button><button data-testid="quest-pause">__PAUSE__</button><button data-testid="quest-back">__BACK__</button><button data-testid="quest-next">__NEXT__</button><button data-testid="quest-replay">__REPLAY__</button><button data-testid="quest-try-it">__TRY_IT__</button><span data-testid="quest-beat-label" id="quest-beat-label"></span><span data-testid="quest-dwell" id="quest-dwell"></span><span data-testid="quest-gen" id="quest-gen" class="quest-gen-hidden" aria-hidden="true">0</span><span class="msq-speed-group"><button class="msq-speed-btn" data-testid="quest-speed-0.75" data-speed="0.75">0.75x</button><button class="msq-speed-btn" data-testid="quest-speed-1" data-speed="1">1x</button><button class="msq-speed-btn" data-testid="quest-speed-1.25" data-speed="1.25">1.25x</button></span></footer>
 </div>
 </div><script>__JS__</script></body></html>"""
