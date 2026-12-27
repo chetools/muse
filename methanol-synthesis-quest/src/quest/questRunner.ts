@@ -37,7 +37,14 @@ export class PlaybackController {
   private emit(): void { if (this.onChange) this.onChange(); }
   schedule(fn: () => void, delayMs: number): void {
     const gen = this.generation;
-    const t = setTimeout(() => { if (gen === this.generation && this.playing && !this.autoPaused) fn(); }, delayMs);
+    const startedAt = performance.now();
+    const fire = () => {
+      if (gen !== this.generation || !this.playing || this.autoPaused) return;
+      const elapsedMs = performance.now() - startedAt;
+      if (elapsedMs < delayMs - 20) { const t2 = setTimeout(fire, delayMs - elapsedMs); this.timers.push(t2); return; }
+      fn();
+    };
+    const t = setTimeout(fire, delayMs);
     this.timers.push(t);
   }
   scheduleFrame(fn: () => void): void {

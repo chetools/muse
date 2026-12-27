@@ -64,7 +64,7 @@ table[data-testid=tab3-table] th,table[data-testid=tab3-table] td{padding:3px 8p
 .pfd-halo-green{stroke:#16a34a}.pfd-halo-amber{stroke:#d97706}.pfd-halo-red{stroke:#dc2626}
 .pfd-stream{stroke:#374151;fill:none;stroke-width:3}
 
-.msq-catalog{flex:0 1 auto;max-height:200px;overflow:auto;padding:8px 12px;border-top:1px solid #e5e7eb;background:#fff}
+.msq-catalog{flex:0 0 200px;height:200px;overflow:auto;padding:8px 12px;border-top:1px solid #e5e7eb;background:#fff}
 @media (max-width:1279px){.msq-catalog{max-height:185px}}
 .msq-catalog h2{font-size:15px;margin:0 0 6px}
 .msq-catalog h3{font-size:13px;margin:8px 0 4px}
@@ -127,7 +127,7 @@ function words(t) { return t.trim().split(/\s+/).filter(Boolean).length; }
 function chunks(t) { return Math.max(1, Math.ceil(words(t) / 12)); }
 function dwell(tier, w, ch, speed) { const p = PACING[tier]; const base = Math.max(6.0, p[1] + (w / p[0]) * 60 + ch * p[2] + p[3]); return Math.max(6.0, base / speed); }
 // --- state ---
-const S = { screen: "landing", mode: "guided", tierKey: "grade_12", pathId: "G12-01", beatIdx: 0, scope: "scope_a_one_pass", selectedTag: "R-403", tDrum: T_NOM, pDrum: 40, aCat: 1.0, eoFNom: null, tab4Mode: "rating", phi: 0.036, reflux: 1.55, eoFlood: 72.5, eoState: null, activeTab: "msq-tab-specs", gen: 0, playing: false, autoPaused: false, speed: 1, timer: null, raf: 0, sweepReq: 0, showTryIt: false, hintLevel: 0, idleSec: 0, hintTimer: null, showMeDone: false, plotTier: 1, var3: 0.5, var3Nominal: 0.5, gridStage: "5x5", gridReq: 0, swaps: {}, conflict: false, lastSwap: null, lastValidTab2: null, lastValidTab4: null, dofFixed: 114, fullEO: false, t402N: 60, t402NFeed: 30, murphree: 0.79 };
+const S = { screen: "landing", mode: "guided", tierKey: "grade_12", pathId: "G12-01", beatIdx: 0, scope: "scope_a_one_pass", selectedTag: "R-403", tDrum: T_NOM, pDrum: 40, aCat: 1.0, eoFNom: null, tab4Mode: "rating", phi: 0.036, reflux: 1.55, eoFlood: 72.5, eoState: null, activeTab: "msq-tab-specs", gen: 0, playing: false, autoPaused: false, speed: 1, timer: null, raf: 0, sweepReq: 0, showTryIt: false, hintLevel: 0, idleSec: 0, hintTimer: null, showMeDone: false, beatRenderedAt: 0, plotTier: 1, var3: 0.5, var3Nominal: 0.5, gridStage: "5x5", gridReq: 0, swaps: {}, conflict: false, lastSwap: null, lastValidTab2: null, lastValidTab4: null, dofFixed: 114, fullEO: false, t402N: 60, t402NFeed: 30, murphree: 0.79 };
 function beats() { const tiers = AGENT4.paths_by_tier; for (const k of Object.keys(tiers)) { if (tiers[k][S.pathId]) return tiers[k][S.pathId].beats; } return []; }
 function beat() { const b = beats(); return b[Math.min(S.beatIdx, b.length - 1)]; }
 function pathMeta() { const tiers = AGENT4.paths_by_tier; for (const k of Object.keys(tiers)) { if (tiers[k][S.pathId]) return tiers[k][S.pathId]; } return null; }
@@ -144,7 +144,13 @@ function scheduleBeat() {
   const b = beat(); if (!b) return;
   const d = dwell(S.tierKey, words(b.script), chunks(b.script), S.speed);
   const gen = S.gen;
-  S.timer = setTimeout(() => { if (gen === S.gen && S.playing && !S.autoPaused) { nextBeat(); } }, d * 1000);
+  const fire = () => {
+    if (gen !== S.gen || !S.playing || S.autoPaused) return;
+    const elapsed = (performance.now() - (S.beatRenderedAt || performance.now())) / 1000;
+    if (elapsed < d - 0.02) { S.timer = setTimeout(fire, Math.max(50, (d - elapsed) * 1000)); return; }
+    nextBeat();
+  };
+  S.timer = setTimeout(fire, d * 1000);
 }
 function play() { S.playing = true; S.autoPaused = false; renderQuestBar(); scheduleBeat(); }
 function nextBeat() { const b = beats(); if (S.beatIdx < b.length - 1) { S.beatIdx += 1; applyBeat(); if (S.playing) scheduleBeat(); } else { S.playing = false; renderQuestBar(); } }
@@ -154,7 +160,7 @@ function applyBeat() {
   renderBeat(); renderQuestBar(); renderTabs34();
 }
 function resolveTokens(s) { return s.replace(/\[(unit|sol|stream|eq):([^\]]+)\]/g, "$2"); }
-function renderBeat() { const b = beat(); const el = $("#quest-beat-script"); if (el && b) el.textContent = resolveTokens(b.script); const qh = $("[data-testid=quest-heading]"); if (qh) { const pm = pathMeta(); qh.textContent = S.pathId + (pm ? ": " + pm.title : ""); } const bl = $("#quest-beat-label"); if (bl && b) bl.textContent = b.beat_number + " / " + beats().length; }
+function renderBeat() { const b = beat(); S.beatRenderedAt = performance.now(); const el = $("#quest-beat-script"); if (el && b) el.textContent = resolveTokens(b.script); const qh = $("[data-testid=quest-heading]"); if (qh) { const pm = pathMeta(); qh.textContent = S.pathId + (pm ? ": " + pm.title : ""); } const bl = $("#quest-beat-label"); if (bl && b) bl.textContent = b.beat_number + " / " + beats().length; }
 function renderQuestBar() {
   const bar = $("[data-testid=msq-quest-bar]"); if (!bar) return;
   const b = beat();
@@ -690,17 +696,17 @@ function renderClue() {
   if (text.trim().split(/\s+/).filter(Boolean).length > MICRO.max_clue_words) return;
   const span = document.createElement("span"); span.className = "msq-clue"; span.setAttribute("data-testid", "clue-" + S.selectedTag);
   const btn = document.createElement("button"); btn.type = "button"; btn.setAttribute("data-testid", "clue-button-" + S.selectedTag); btn.setAttribute("aria-label", "Clue for " + S.selectedTag); btn.setAttribute("title", "Clue for " + S.selectedTag); btn.textContent = "? Clue";
-  const pop = document.createElement("span"); pop.className = "msq-clue-popover"; pop.setAttribute("role", "tooltip"); pop.setAttribute("data-testid", "clue-popover"); pop.textContent = text; pop.style.display = "none";
-  span.appendChild(btn); span.appendChild(pop); host.appendChild(span);
+  span.appendChild(btn); host.appendChild(span);
   let timer = null;
-  const show = () => { pop.style.display = "block"; };
-  const hide = () => { pop.style.display = "none"; };
+  let pop = null;
+  const show = () => { if (pop) return; pop = document.createElement("span"); pop.className = "msq-clue-popover"; pop.setAttribute("role", "tooltip"); pop.setAttribute("data-testid", "clue-popover"); pop.textContent = text; pop.style.display = "block"; span.appendChild(pop); };
+  const hide = () => { if (pop) { pop.remove(); pop = null; } };
   span.addEventListener("mouseenter", () => { if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) { timer = setTimeout(show, 350); } });
   span.addEventListener("mouseleave", () => { if (timer) clearTimeout(timer); hide(); });
-  btn.addEventListener("click", () => { if (pop.style.display === "none") show(); else hide(); });
+  btn.addEventListener("click", () => { if (pop) hide(); else show(); });
   if (!window.__msqClueDismiss) {
     window.__msqClueDismiss = true;
-    const dismissAll = () => $$(".msq-clue-popover").forEach((p) => { p.style.display = "none"; });
+    const dismissAll = () => $$(".msq-clue-popover").forEach((p) => { p.remove(); });
     window.addEventListener("scroll", dismissAll, true);
     window.addEventListener("resize", dismissAll);
     window.addEventListener("keydown", (e) => { if (e.key === "Escape") dismissAll(); });

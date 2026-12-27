@@ -93,7 +93,7 @@ total_checked = 0
 states = 0
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(args=["--disable-gpu-compositing", "--disable-software-rasterizer"])
         for (w, h) in [(1440, 900), (1024, 768)]:
             pg = browser.new_page(viewport={"width": w, "height": h}, reduced_motion="reduce")
             errors = []
@@ -142,7 +142,7 @@ try:
         pg.wait_for_function("document.querySelector('[data-testid=\"eo-solver-status\"]') && document.querySelector('[data-testid=\"eo-solver-status\"]').textContent === 'solved'", timeout=30000)
     try:
         with sync_playwright() as pw2:
-            browser2 = pw2.chromium.launch()
+            browser2 = pw2.chromium.launch(args=["--disable-gpu-compositing", "--disable-software-rasterizer"])
             pg = browser2.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
             errsA = []
             pg.on("pageerror", lambda e: errsA.append("pageerror:" + str(e)))

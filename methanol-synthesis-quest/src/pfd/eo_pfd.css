@@ -922,3 +922,54 @@ section[data-zone="eo-native-workbench"][data-unlocked="true"] {
   max-height: 32vh;
   overflow-y: auto;
 }
+
+/* Phase 3B layout stabilization: reserve the boxes whose content changes
+   at runtime so scope, tier, beat and workbench changes never move the
+   surrounding layout (CLS). The PFD stage keeps a fixed height at every
+   scope (the SVG letterboxes inside it, glyph scale unchanged); the
+   catalog keeps a fixed height; the EO workbench, when it unlocks,
+   overlays the shell instead of pushing the catalog and bottom bar; the
+   clue popover overlays the beat card; the Resume button is taken out of
+   flow so its appearance cannot shift the transport controls. */
+section[data-zone="pfd-stage"] svg.pfd {
+  height: 52vh;
+  max-height: 52vh;
+}
+.msq-catalog {
+  height: 200px;
+  flex: 0 0 200px;
+  overflow-y: auto;
+}
+section[data-zone="eo-native-workbench"] {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 64px;
+  max-height: 42vh;
+  overflow-y: auto;
+  z-index: 20;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+.quest-beat-card {
+  min-height: 118px;
+}
+#clue-host {
+  min-height: 34px;
+}
+.msq-clue-popover {
+  position: absolute;
+  z-index: 30;
+}
+.msq-quest-bar {
+  position: relative;
+  min-height: 48px;
+}
+.msq-quest-bar [data-testid="quest-resume"] {
+  position: absolute;
+  right: 12px;
+  top: 6px;
+}
+section[data-testid="pfd-scope-view"] {
+  min-height: 54px;
+}
