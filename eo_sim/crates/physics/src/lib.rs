@@ -17,6 +17,8 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
+pub mod reactors;
+
 fn at_f64(a: &[f64], i: usize) -> f64 {
     match a.get(i) {
         Some(v) => *v,

@@ -1,13 +1,14 @@
 r"""ChemCAD NXT COM sweep for R-401 / R-402 / R-403 reactor parity fixtures.
 
-STATUS (2026-12-27): Gate 1 BLOCKED. This script is complete as a driver
-and fails loudly at preflight; it does not produce
-reactor_parity_fixtures.json until every REQUIRED_INPUTS entry below is
-filled from a verified source and the donor simulations named in
-DONORS contain the required unit operations. No value in this file is
-invented: sourced values carry their source; unsourced values are None.
+STATUS (2026-12-27, updated): the design basis and sweep grids are
+LOCKED (user direction, 2026-12-27, second task) and recorded in
+LOCKED below. Gate 1 remains blocked only on the three donor
+simulations: this script does not produce reactor_parity_fixtures.json
+until the donor files named in DONORS exist in
+C:\ChemCAD-scratch\methanol-masters\ on LG-laptop and contain the
+required unit operations. No fixture number is fabricated.
 
-Why it is blocked (verified 2026-12-27 on LG-laptop):
+Why the donors are still missing (verified 2026-12-27 on LG-laptop):
   * The only staged donor simulations are
       C:\ChemCAD-scratch\methanol-masters\sim_ab_srk.ccsim  (one EREA
         unit, the lumped equilibrium R-403; SRK, mode index 9)
@@ -19,10 +20,10 @@ Why it is blocked (verified 2026-12-27 on LG-laptop):
     cannot create a flowsheet or a unit operation from scratch, and a
     unit operation's type is not a settable parameter (proven
     2026-12-12, nvidia4060 Session 1: the vendor EREA donor runs
-    clean; GIBS showed no conversion). R-401 (GIBS, or EREA with
-    SMR + WGS), R-402 (adiabatic GIBS) and R-403 (cooled KREA in PFR
-    mode) must therefore first be built in the ChemCAD GUI on
-    LG-laptop and saved as the donor files listed in DONORS.
+    clean; GIBS showed no conversion). R-401 (GIBS), R-402 (adiabatic
+    GIBS) and R-403 (cooled KREA in PFR mode) must therefore first be
+    built in the ChemCAD GUI on LG-laptop and saved under the exact
+    donor file names in DONORS.
 
 Pattern: this file is the Windows-side worker, run inside interactive
 Session 1 on the ChemCAD host, serialised via
@@ -93,43 +94,60 @@ SOURCED = {
 }
 
 # ---------------------------------------------------------------------------
-# REQUIRED_INPUTS: every entry must be filled from a verified source
-# before --run can pass preflight. None = not yet available. Do NOT
-# fill any entry with a remembered, typical, or literature-default
-# value without recording its source in the comment beside it.
+# LOCKED design basis (user direction, 2026-12-27, second task).
+# Donor file names are paths to be built in the ChemCAD GUI on
+# LG-laptop; preflight checks their existence and unit types.
 # ---------------------------------------------------------------------------
-REQUIRED_INPUTS = {
-    # Donor simulations to be built in the ChemCAD GUI on LG-laptop
-    # and staged in C:\ChemCAD-scratch\methanol-masters\ :
-    "donor_r401": None,   # .ccsim with a GIBS unit (or EREA carrying
-                          # SMR + WGS), SRK mode 9, R-401 feed per
-                          # SOURCED above, outlet spec 850 degC / 38 bar
-    "donor_r402": None,   # .ccsim with an adiabatic GIBS unit (Q = 0),
-                          # SRK mode 9, fed by R-401 effluent + O2
-    "donor_r403_krea": None,  # .ccsim with a KREA unit in PFR mode,
-                          # SRK mode 9, geometry + kinetics below
-    # Sweep points the task left unspecified (plant basis gives only
-    # the single operating points in SOURCED):
-    "r401_sc_grid": None,        # 3 S/C values for the R-401 sweep
-    "r402_o2_ng_grid": None,     # 3 O2/NG molar ratios, R-402 sweep
-    "r402_sc_grid": None,        # 3 S/C values, R-402 sweep
-    # R-403 Lurgi boiling-water reactor geometry (none of these values
-    # exists anywhere in this repository; searched 2026-12-27):
-    "r403_tube_count": None,     # number of tubes (dimensionless)
-    "r403_tube_id_m": None,      # tube inside diameter, m
-    "r403_tube_length_m": None,  # tube length L, m
-    "r403_rho_b_kg_m3": None,    # catalyst bulk density rho_b, kg/m^3
-    "r403_U_W_m2K": None,        # overall coefficient U, W/(m^2 K)
-    # Vanden Bussche & Froment kinetics, J. Catal. 161 (1996) 1-10:
-    # rate constants, activation energies, adsorption constants and
-    # their temperature dependences for CO2 hydrogenation and RWGS,
-    # transcribed from the paper and checked digit by digit. The
-    # ChemCAD KREA kinetic entry format and its unit basis (partial
-    # pressures in bar vs Pa vs psia; rate per catalyst mass vs per
-    # catalyst volume; per second vs per hour) must be confirmed
-    # against the KREA donor before any number is entered here.
-    "vbf1996_kinetics": None,
+LOCKED = {
+    "donor_r401": "r401_gibs.ccsim",        # GIBS, SRK mode 9
+    "donor_r402": "r402_atr_gibs.ccsim",    # adiabatic GIBS (Q = 0)
+    "donor_r403_krea": "r403_krea_pfr.ccsim",  # KREA, PFR mode
+    # R-403 Lurgi boiling-water reactor geometry:
+    "r403_tube_count": 3000,          # N_t, tubes (dimensionless)
+    "r403_tube_id_m": 0.038,          # D_i, tube inside diameter, m
+    "r403_tube_length_m": 7.0,       # L, tube length, m
+    "r403_rho_b_kg_m3": 1190.0,       # rho_b, catalyst bulk density
+    "r403_U_W_m2K": 400.0,            # U, overall coefficient
+    "r403_Tc_C": 250.3,               # T_c, coolant temperature, degC
+    "r403_dP_bar": 0.0,               # isobaric base case
+    "r403_T_in_C": 220.0,             # feed inlet temperature, degC
+    # Sweep grids:
+    "r401_sc_grid": [0.55, 0.703, 0.90],   # overall S/C, at 850 C / 38 bar
+    "r402_o2_ng_grid": [0.50, 0.58, 0.66],  # O2/NG MASS ratio
+    "r402_sc_grid": [0.55, 0.703, 0.90],    # overall S/C
+    "r403_Tc_C_grid": [230.0, 250.3, 265.0],
+    "r403_P_bar_grid": [50.0, 65.0, 80.0],
 }
+
+# Vanden Bussche & Froment (1996) LHHW kinetics, locked 2026-12-27.
+# Basis: partial pressures p_i in bar, T in kelvin,
+# R = 8.31446 J/(mol K), rates in mol/(kg_cat s).
+# Rate law (form verified against the UMD worksheet for the paper's
+# Table 2 and Processes 2024, 12, 1598, Table 2):
+#   DEN = 1 + k3 * (p_H2O / p_H2) + k1 * sqrt(p_H2) + k2 * p_H2O
+#   r_MeOH = k4 * p_CO2 * p_H2
+#            * (1 - (p_CH3OH * p_H2O) / (K_E1 * p_CO2 * p_H2^3)) / DEN^3
+#   r_RWGS = k5 * p_CO2
+#            * (1 - (p_H2O * p_CO) / (K_E2 * p_CO2 * p_H2)) / DEN
+# where K_E1 and K_E2 are the equilibrium constants of the CO2
+# hydrogenation and of the reverse water-gas shift respectively, in
+# the log10 forms below. Roles: k1 hydrogen adsorption (bar^-0.5),
+# k2 water adsorption (bar^-1), k3 water/hydrogen site-blocking ratio
+# (dimensionless), k4 methanol rate constant (mol/(kg_cat s bar^2)),
+# k5 RWGS rate constant (mol/(kg_cat s bar)).
+VBF1996 = {
+    "R_J_molK": 8.31446,
+    "k1": (0.499, 17197.0),        # 0.499 * exp(17197 / (R T))
+    "k2": (6.62e-11, 124119.0),    # 6.62e-11 * exp(124119 / (R T))
+    "k3": 3453.38,                 # constant
+    "k4": (1.07, 36696.0),         # 1.07 * exp(36696 / (R T))
+    "k5": (1.22e10, -94765.0),     # 1.22e10 * exp(-94765 / (R T))
+    "log10_K_E1": (3066.0, -10.592),   # 3066.0 / T - 10.592
+    "log10_K_E2": (-2073.0, 2.029),    # -2073.0 / T + 2.029
+}
+
+REQUIRED_INPUTS = dict(LOCKED)
+REQUIRED_INPUTS["vbf1996_kinetics"] = VBF1996
 
 DONORS = {
     # unit type each donor must contain, checked from its .ccsim XML
@@ -195,8 +213,9 @@ def check_basis():
     print(f"EREA reference pressure: {CHECK_BASIS['psia']} psia = "
           f"{got_bar:.3f} bar (stated {CHECK_BASIS['bar']} bar): "
           f"{'PASS' if ok else 'FAIL'}")
-    print("KREA kinetic unit basis: NOT CHECKABLE - no KREA donor exists; "
-          "bar/Pa/psia and per-mass/per-volume basis remain unverified.")
+    print("KREA kinetic unit basis: LOCKED to bar and mol/(kg_cat s) "
+          "(user direction, 2026-12-27); still NOT VERIFIED against a "
+          "KREA donor, because no KREA donor exists yet.")
     print("SRK enthalpy / Cp parity vs eo_sim physics: NOT CHECKABLE "
           "without the R-401/R-402/R-403 runs this script cannot yet make.")
     return 0 if ok else 1

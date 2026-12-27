@@ -274,7 +274,7 @@ report and the last converged state preserved, exactly as in Phase 1.
 
 ## Phase 2: full-plant schema
 
-The registry grows from the four-unit loop to the full ChemCAD-verified
+The registry grows from the four-unit loop to the full verified
 46-stream Methanol Synthesis plant, mapped section by section onto
 `eo_core` and reusing the verified Rust thermo and MESH routines through
 `eo_physics`. The existing kernel's Antoine and equilibrium code stays
