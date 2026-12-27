@@ -928,9 +928,11 @@ section[data-zone="eo-native-workbench"][data-unlocked="true"] {
    surrounding layout (CLS). The PFD stage keeps a fixed height at every
    scope (the SVG letterboxes inside it, glyph scale unchanged); the
    catalog keeps a fixed height; the EO workbench, when it unlocks,
-   overlays the shell instead of pushing the catalog and bottom bar; the
-   clue popover overlays the beat card; the Resume button is taken out of
-   flow so its appearance cannot shift the transport controls. */
+   sits in normal flow (bounded to 32vh, scrolling internally) above
+   the catalog instead of overlaying it; the clue popover overlays
+   the beat card; the Resume button keeps a reserved inline flex slot
+   next to Try It Yourself so its appearance cannot shift the
+   transport controls or overlap the speed pills. */
 section[data-zone="pfd-stage"] svg.pfd {
   height: 52vh;
   max-height: 52vh;
@@ -941,13 +943,10 @@ section[data-zone="pfd-stage"] svg.pfd {
   overflow-y: auto;
 }
 section[data-zone="eo-native-workbench"] {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: 64px;
-  max-height: 42vh;
+  position: static;
+  max-height: 32vh;
   overflow-y: auto;
-  z-index: 20;
+  z-index: auto;
   background: var(--paper);
   box-shadow: var(--shadow-sm);
 }
@@ -966,9 +965,19 @@ section[data-zone="eo-native-workbench"] {
   min-height: 48px;
 }
 .msq-quest-bar [data-testid="quest-resume"] {
-  position: absolute;
-  right: 12px;
-  top: 6px;
+  position: static;
+  flex: 0 0 auto;
+  visibility: visible;
+}
+/* Reserve the Resume Guided Play slot inline, next to Try It Yourself,
+   so the transport controls do not move when it appears: Try It Yourself
+   carries the slot as its left margin while Resume is inactive, and the
+   margin is released (via :has) when Resume occupies the slot itself. */
+.msq-quest-bar [data-testid="quest-try-it"] {
+  margin-left: 168px;
+}
+.msq-quest-bar:has([data-testid="quest-resume"]) [data-testid="quest-try-it"] {
+  margin-left: 0;
 }
 section[data-testid="pfd-scope-view"] {
   min-height: 54px;
