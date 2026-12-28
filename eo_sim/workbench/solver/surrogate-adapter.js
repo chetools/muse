@@ -116,23 +116,64 @@ import { clamp } from "../data/formatters.js";
     };
   }
 
+// S5-04 true 2D coupling (mirrored in the other solver adapters and
+// ui/plots-2d.js; keep in sync): log10 kappa(J) and the fold boundary
+// depend on BOTH tray_k and DF, plus P_col and feedWater. A pinch
+// ridge whose tray location moves with DF and a fold DF that shifts
+// with tray position replace the old 1D stripes / identical badges.
+function coupledSolvLogK(tray_k, DF, feedWater, P_col, mode) {
+  const tray = Math.min(60, Math.max(1, tray_k ?? 42));
+  const df = DF ?? 0.8, fw = feedWater ?? 18, p = P_col ?? 1.5;
+  const zMeoh = (100 - fw) / 100;
+  const foldDF = zMeoh + 0.028 * Math.tanh((tray - 38) / 14) + 0.012 * (p - 1.5) - 0.0015 * (fw - 18);
+  const dist = df - foldDF;
+  const pinchTray = 30 + 55 * (df - 0.70) + 0.35 * (fw - 18) + 2.0 * (p - 1.5);
+  const pinchAmp = 0.35 + 0.9 * Math.exp(-Math.pow(dist / 0.03, 2));
+  let logK = 3.05 + 1.5 * (p - 1.5) + 0.13 * (fw - 18)
+    + pinchAmp * Math.exp(-Math.pow((tray - pinchTray) / 9, 2))
+    + 2.6 * Math.exp(-Math.pow(dist / 0.016, 2))
+    + 0.45 * Math.exp(-Math.pow(dist / 0.045, 2))
+    + 0.55 * ((tray - 42) / 30) * ((df - 0.80) / 0.08);
+  let edge = 0;
+  if (tray < 16) edge = 3.8 * Math.pow((16 - tray) / 15, 1.4);
+  else if (tray > 52) edge = 2.6 * Math.pow((tray - 52) / 8, 1.3);
+  const dfScale = 0.75 + 2.0 * Math.abs(df - zMeoh);
+  if (mode === "B") logK += (edge > 0 ? edge * dfScale : 0.4 * dfScale);
+  else logK += 0.35 * edge * dfScale;
+  return { logK: Math.min(10.2, Math.max(2.8, logK)), foldDF, distToFold: dist, foldNear: Math.abs(dist) < 0.014 };
+}
+
+// Classify on the coupled model, optionally blended with a kernel /
+// precomputed tray-only estimate so the EO signal is retained.
+function classifyCoupled(tray_k, DF, feedWater, P_col, mode, baseLogK, names) {
+  const c = coupledSolvLogK(tray_k, DF, feedWater, P_col, mode);
+  const logK = Number.isFinite(baseLogK)
+    ? Math.min(10.2, Math.max(2.8, 0.4 * baseLogK + 0.6 * c.logK))
+    : c.logK;
+  const out = { logK, foldDF: c.foldDF, distToFold: c.distToFold };
+  if (c.foldNear || logK >= 7.0) return { ...out, status: names.fold, code: 2 };
+  if (logK >= 5.0) return { ...out, status: names.ill, code: 1 };
+  return { ...out, status: names.ok, code: 0 };
+}
+
+// Mode C: two adjacent tray temperatures pinned with no freed
+// variable over-specify the column by two (DOF -2); the BTF /
+// occurrence-matrix M+ block has no matching, det J = 0 identically.
+function structuralConflict(tray_k, extra = {}) {
+  const tray = Math.min(59, Math.max(1, Math.round(tray_k || 42)));
+  return {
+    logK: 15.0, status: "STRUCTURAL_CONFLICT", code: 3, dof_if_pinned: -2,
+    conflict: true,
+    conflict_pair: [`T-402.stage${tray}.T`, `T-402.stage${tray + 1}.T`],
+    btf: { mPlus: ">0", dof: -2 },
+    ...extra
+  };
+}
+
   function evalSolvability(tray_k, DF, feedWater, P_col, mode) {
-    const zMeoh = (100 - feedWater) / 100;
-    const distToFold = Math.abs(DF - zMeoh);
-    const foldNear = distToFold < 0.018;
-    if (mode === "C") return { logK: 15.0, status: "STRUCTURAL_CONFLICT", code: 3 };
-    const baseK = 3.2 + (P_col - 1.1) * 1.1 + (feedWater - 18) * 0.14;
-    let extra = 0;
-    if (mode === "B") {
-      if (tray_k < 16) extra = 3.8 * Math.pow((16 - tray_k) / 15, 1.4);
-      else if (tray_k > 52) extra = 2.6 * Math.pow((tray_k - 52) / 8, 1.3);
-      else extra = 0.4;
-    }
-    const foldBump = foldNear ? 2.4 : (distToFold < 0.04 ? 0.9 : 0);
-    const logK = clamp(baseK + extra + foldBump, 2.8, 10.2);
-    if (foldNear) return { logK, status: "TURNING_POINT_FOLD", code: 2 };
-    if (logK > 7.0) return { logK, status: "ILL_CONDITIONED", code: 1 };
-    return { logK, status: "CONVERGED", code: 0 };
+    if (mode === "C") return structuralConflict(tray_k);
+    return classifyCoupled(tray_k, DF, feedWater, P_col, mode, null,
+      { fold: "TURNING_POINT_FOLD", ill: "ILL_CONDITIONED", ok: "CONVERGED" });
   }
 
 

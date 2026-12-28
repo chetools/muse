@@ -15,8 +15,8 @@ import {
 } from "./state.js";
 import { buildPfdSvg, applyViewBox, renderPfdState } from "./pfd-renderer.js";
 import { mountSlider, mountSegmentedThreeStop } from "./sliders.js";
-import { niceStep, draw1DCurvePlot } from "./plots-1d.js";
-import { drawContourPlot, drawCrosshairOverlay } from "./plots-2d.js";
+import { draw1DCurvePlot } from "./plots-1d.js";
+import { drawContourPlot, drawCrosshairOverlay, chooseMatrixContourStep } from "./plots-2d.js";
 import {
   ensureTextbookContent,
   getCachedScenarioGuide,
@@ -464,23 +464,51 @@ function updateFlipChip(sc) {
   }
 }
 
-function updateContourBanner(sc, outMeta) {
+function fmtLatticeStep(v) {
+  if (!Number.isFinite(v)) return "—";
+  if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString("en-US");
+  return String(Number(v.toPrecision(3)));
+}
+
+// Tag a matrix/regime header "(local Δ)" when its cell is too flat
+// for the shared lattice (< 3 lines) and fell back to a local step.
+function tagLocalDelta(headerEl, grid, fixedScale) {
+  if (!headerEl || !grid || !fixedScale || !fixedScale.minor) return;
+  if (!Number.isFinite(grid.vMin) || !Number.isFinite(grid.vMax)) return;
+  const count = Math.floor(grid.vMax / fixedScale.minor) - Math.ceil(grid.vMin / fixedScale.minor) + 1;
+  let tag = headerEl.querySelector(".local-delta-tag");
+  if (count < 3 && grid.vMax > grid.vMin + 1e-12) {
+    if (!tag) {
+      tag = document.createElement("span");
+      tag.className = "local-delta-tag";
+      tag.textContent = " (local Δ)";
+      headerEl.appendChild(tag);
+    }
+  } else if (tag) {
+    tag.remove();
+  }
+}
+
+function updateContourBanner(sc, outMeta, lattice = null) {
   const banner = document.getElementById("contour-active-banner");
   if (sc.tier < 4) { banner.hidden = true; return; }
   banner.hidden = false;
+  const latticeTxt = lattice
+    ? ` · Shared lattice: major ${fmtLatticeStep(lattice.major)} · minor ${fmtLatticeStep(lattice.minor)}`
+    : "";
   if (sc.isSolvability) {
     document.getElementById("contour-active-text").innerHTML =
-      `<strong>Contours show:</strong> log10 κ(J) Jacobian Conditioning (${state.solvMode === "C" ? "STRUCTURAL_CONFLICT" : "Mode " + state.solvMode})`;
+      `<strong>Contours show:</strong> log10 κ(J) Jacobian Conditioning (${state.solvMode === "C" ? "STRUCTURAL_CONFLICT" : "Mode " + state.solvMode})${latticeTxt}`;
     document.getElementById("contour-active-hint").textContent =
       "Numerical conditioning matrix (toggle Mode A / B / C on right)";
   } else if (sc.tier === 4) {
     document.getElementById("contour-active-text").innerHTML =
-      `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across L / M / H)</span>`;
+      `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across L / M / H)</span>${latticeTxt}`;
     document.getElementById("contour-active-hint").textContent =
       "Click any Plant Response on the right to switch contour metric";
   } else {
     document.getElementById("contour-active-text").innerHTML =
-      `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across 3×3 matrix)</span>`;
+      `<strong>Contours show:</strong> ${outMeta.label} <span style="opacity:0.78">(shared scale across 3×3 matrix)</span>${latticeTxt}`;
     document.getElementById("contour-active-hint").textContent =
       "Click any Plant Response on the right to switch contour metric";
   }
@@ -891,7 +919,8 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
       if (token !== state.sweepToken) return;
       const gMin = Math.min(...grids.map(g => g.vMin));
       const gMax = Math.max(...grids.map(g => g.vMax));
-      fixedScale = { vMin: gMin, vMax: gMax, step: niceStep(gMax - gMin, 6) };
+      fixedScale = { vMin: gMin, vMax: gMax, ...chooseMatrixContourStep(grids, 5) };
+      updateContourBanner(sc, outMeta, fixedScale);
     }
     await Promise.all(state.var4Stops.map(async (v4, i) => {
       const patch = { [sc.var4.key]: v4, ...(sc.var4.extraPatch ? sc.var4.extraPatch(v4) : {}) };
@@ -904,6 +933,8 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
         } else {
           drawCrosshairOverlay(cvs, sc, false);
         }
+        tagLocalDelta(document.querySelector(`.regime-col[data-ridx="${i}"] .regime-col-title`),
+          grids ? grids[i] : null, fixedScale);
       }
       const { sol: sReg } = await solver.solvePoint(buildPlantParams(sc, patch), sc);
       const rm = document.getElementById(`rm-${i}`);
@@ -936,8 +967,13 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
         if (g.vMax > gMax) gMax = g.vMax;
       }
       if (Number.isFinite(gMin) && gMax > gMin) {
-        fixedScale = { vMin: gMin, vMax: gMax, step: niceStep(gMax - gMin, 4) };
+        fixedScale = { vMin: gMin, vMax: gMax, ...chooseMatrixContourStep(grids, 5) };
+      } else if (sc.isSolvability && state.solvMode === "C") {
+        // Structural-conflict cells carry no finite logK range; state
+        // the lattice the conditioning contours would use.
+        fixedScale = { vMin: 2.8, vMax: 10.2, ...chooseMatrixContourStep([{ vMin: 2.8, vMax: 7.0 }], 5) };
       }
+      if (fixedScale) updateContourBanner(sc, outMeta, fixedScale);
     }
 
     const cellTasks = [];
@@ -957,6 +993,8 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
             } else {
               drawCrosshairOverlay(cvs, sc, true);
             }
+            tagLocalDelta(document.getElementById(`mc-val-${r}-${c}`)?.parentElement,
+              grids ? grids[r][c] : null, fixedScale);
           }
           const valEl = document.getElementById(`mc-val-${r}-${c}`);
           if (valEl) {

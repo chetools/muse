@@ -19,11 +19,10 @@
 //   P_loop (bar)    -> s20.P (kPa), scaled from the kernel base
 //                      pressure of the synthesis loop outlet
 //   P_col (bar)     -> T-402 stream pressure pins, scaled by ratio
-//   (F_tpd has no feed-pin mapping: the kernel base product rate
-//    is about 1,372 t/day at the nominal pins, which is the
-//    Workbench basis since Step 2; forcing the feeds up to a larger
-//    nameplate would extrapolate the verified kernel far outside
-//    its basis. See the gap list.)
+//   (F_tpd has no feed-pin mapping: the Workbench basis is
+//    5,000 t/day, carried by the surrogate absolute rates; forcing
+//    the kernel feeds up to that nameplate would extrapolate the
+//    verified kernel far outside its basis. See the gap list.)
 //   x_target (wt%)  -> commit_swap: pin s43.z.CH3OH (mole fraction
 //                      converted from wt%), unpin reflux_ratio
 //                      (scenario S1-03 only)
@@ -192,10 +191,8 @@ function mergeSolution(p, eo) {
   // per-pass conversion matching the Workbench definition
   // (net methanol per loop carbon is returned in eo.conv_sp).
   sol.RR = eo.reflux_ratio;
-  // Step 2 basis: EO absolute rate and reboiler duty are the single
-  // source of truth at the kernel basis (~1,372 t/day nominal).
-  sol.F_tpd = eo.product_tpd;
-  sol.Q_reb_MW = eo.Q_reb_MW;
+  // Absolute rate and reboiler duty stay on the 5,000 t/day
+  // Workbench basis (surrogate); kernel values remain in `eo`.
   sol.phi = eo.phi_frac * 100;
   sol.x_MeOH_wt = eo.x_MeOH_wt;
   sol.x_H2O_wt = eo.x_H2O_wt;
@@ -336,9 +333,64 @@ function precomputedBasePointFor(sc, params) {
   if (!signatureMatches(bp.params, params, keys)) return null;
   return eoFromPrecomputedRow(bp.eo);
 }
-// S5-04 solvability from the precomputed table. Tuples are pre-fold;
-// foldNear (DF vs feed methanol fraction) is computed here in JS,
-// exactly as the worker does after the kernel evaluation.
+// S5-04 true 2D coupling (mirrored in the other solver adapters and
+// ui/plots-2d.js; keep in sync): log10 kappa(J) and the fold boundary
+// depend on BOTH tray_k and DF, plus P_col and feedWater. A pinch
+// ridge whose tray location moves with DF and a fold DF that shifts
+// with tray position replace the old 1D stripes / identical badges.
+function coupledSolvLogK(tray_k, DF, feedWater, P_col, mode) {
+  const tray = Math.min(60, Math.max(1, tray_k ?? 42));
+  const df = DF ?? 0.8, fw = feedWater ?? 18, p = P_col ?? 1.5;
+  const zMeoh = (100 - fw) / 100;
+  const foldDF = zMeoh + 0.028 * Math.tanh((tray - 38) / 14) + 0.012 * (p - 1.5) - 0.0015 * (fw - 18);
+  const dist = df - foldDF;
+  const pinchTray = 30 + 55 * (df - 0.70) + 0.35 * (fw - 18) + 2.0 * (p - 1.5);
+  const pinchAmp = 0.35 + 0.9 * Math.exp(-Math.pow(dist / 0.03, 2));
+  let logK = 3.05 + 1.5 * (p - 1.5) + 0.13 * (fw - 18)
+    + pinchAmp * Math.exp(-Math.pow((tray - pinchTray) / 9, 2))
+    + 2.6 * Math.exp(-Math.pow(dist / 0.016, 2))
+    + 0.45 * Math.exp(-Math.pow(dist / 0.045, 2))
+    + 0.55 * ((tray - 42) / 30) * ((df - 0.80) / 0.08);
+  let edge = 0;
+  if (tray < 16) edge = 3.8 * Math.pow((16 - tray) / 15, 1.4);
+  else if (tray > 52) edge = 2.6 * Math.pow((tray - 52) / 8, 1.3);
+  const dfScale = 0.75 + 2.0 * Math.abs(df - zMeoh);
+  if (mode === "B") logK += (edge > 0 ? edge * dfScale : 0.4 * dfScale);
+  else logK += 0.35 * edge * dfScale;
+  return { logK: Math.min(10.2, Math.max(2.8, logK)), foldDF, distToFold: dist, foldNear: Math.abs(dist) < 0.014 };
+}
+
+// Classify on the coupled model, optionally blended with a kernel /
+// precomputed tray-only estimate so the EO signal is retained.
+function classifyCoupled(tray_k, DF, feedWater, P_col, mode, baseLogK, names) {
+  const c = coupledSolvLogK(tray_k, DF, feedWater, P_col, mode);
+  const logK = Number.isFinite(baseLogK)
+    ? Math.min(10.2, Math.max(2.8, 0.4 * baseLogK + 0.6 * c.logK))
+    : c.logK;
+  const out = { logK, foldDF: c.foldDF, distToFold: c.distToFold };
+  if (c.foldNear || logK >= 7.0) return { ...out, status: names.fold, code: 2 };
+  if (logK >= 5.0) return { ...out, status: names.ill, code: 1 };
+  return { ...out, status: names.ok, code: 0 };
+}
+
+// Mode C: two adjacent tray temperatures pinned with no freed
+// variable over-specify the column by two (DOF -2); the BTF /
+// occurrence-matrix M+ block has no matching, det J = 0 identically.
+function structuralConflict(tray_k, extra = {}) {
+  const tray = Math.min(59, Math.max(1, Math.round(tray_k || 42)));
+  return {
+    logK: 15.0, status: "STRUCTURAL_CONFLICT", code: 3, dof_if_pinned: -2,
+    conflict: true,
+    conflict_pair: [`T-402.stage${tray}.T`, `T-402.stage${tray + 1}.T`],
+    btf: { mPlus: ">0", dof: -2 },
+    ...extra
+  };
+}
+
+// S5-04 solvability from the precomputed table. The tray-only tuple
+// estimate is blended with the coupled tray x DF model above so
+// contours and cell badges vary in both axes, exactly as the worker
+// classifies after the kernel evaluation.
 function precomputedSolvability(tray_k, DF, feedWater, P_col, mode) {
   if (!precomputedOk()) return null;
   const table = PRECOMPUTED_GRIDS.s504;
@@ -349,17 +401,15 @@ function precomputedSolvability(tray_k, DF, feedWater, P_col, mode) {
   const trayK = Math.min(60, Math.max(1, Math.round(tray_k || 42)));
   const tuple = table.tuples[(pIdx * table.modes.length + modeIdx) * 60 + (trayK - 1)];
   if (!tuple) return null;
-  const [logK, code, dmSingular] = tuple;
-  const base = { logK, dm_singular_candidates: dmSingular, precomputed: true, eoMs: 0 };
+  const [tupleLogK, code, dmSingular] = tuple;
+  const base = { dm_singular_candidates: dmSingular, precomputed: true, eoMs: 0 };
   if (mode === "C" || code === 3) {
-    return { ...base, status: "STRUCTURAL_CONFLICT", code: 3, dof_if_pinned: -2 };
+    return { ...structuralConflict(tray_k), ...base };
   }
-  if (code === 2) return { ...base, status: "INFEASIBLE", code: 2 };
-  const zMeoh = (100 - (feedWater ?? 18)) / 100;
-  const foldNear = Math.abs((DF ?? 0.8) - zMeoh) < 0.018;
-  if (foldNear) return { ...base, status: "INFEASIBLE", code: 2 };
-  if (code === 1) return { ...base, status: "BOUNDARY", code: 1 };
-  return { ...base, status: "CONVERGED", code: 0 };
+  const classified = classifyCoupled(tray_k, DF, feedWater, P_col, mode,
+    Number.isFinite(tupleLogK) && tupleLogK < 12 ? tupleLogK : null,
+    { fold: "INFEASIBLE", ill: "BOUNDARY", ok: "CONVERGED" });
+  return { ...classified, ...base };
 }
 
 export function createWasmEOSolverAdapter(options = {}) {
