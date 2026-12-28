@@ -1914,3 +1914,121 @@
   @media (min-width: 981px) {
     .plots-workspace.rail-collapsed .splitter-rail { display: block; }
   }
+
+  /* ---------- Wave 2 Track 1: fixed chrome, 2-col responses, sticky MV ---------- */
+  :root {
+    --surface-panel: var(--bg-card);
+    --surface-card: var(--bg-card);
+    --border-subtle: var(--border-soft);
+    --iow-stroke: #b45309;
+    --sol-stroke: #dc2626;
+  }
+  [data-theme="dark"] {
+    --surface-panel: var(--bg-card);
+    --surface-card: var(--bg-card);
+    --border-subtle: var(--border-soft);
+    --iow-stroke: #f59e0b;
+    --sol-stroke: #f87171;
+  }
+
+  /* Fixed-width case stepper & status pill: the < / > buttons never move
+     as case titles and status text change across all 20 cases. */
+  .case-stepper { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .case-btn { width: 28px; height: 28px; flex-shrink: 0; }
+  .scen-dropdown-btn, .case-pill {
+    width: 240px; min-width: 240px; max-width: 240px; flex-shrink: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .scen-dd-label { flex: 1 1 auto; min-width: 0; text-align: left; }
+  .toc-btn-prog { flex-shrink: 0; }
+  .pill-status { flex-shrink: 0; }
+  #status-pill, .status-pill {
+    width: 172px; min-width: 172px; flex-shrink: 0;
+    text-align: center; justify-content: center; white-space: nowrap;
+  }
+  #status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brand { flex-shrink: 0; }
+  [data-theme="dark"] .brand .subtitle,
+  [data-theme="dark"] .header-subtitle { color: #cbd5e1; }
+  /* A visible spec-swap pill must not push Reset off the bar. */
+  .topbar:has(#swap-pill:not([hidden])) #margin-pill { display: none; }
+  @media (max-width: 1400px) {
+    .brand .subtitle { display: none; }
+  }
+
+  /* Sticky Manipulated Variables header: sliders stay in reach while the
+     Plant Responses pane scrolls beneath it. */
+  #controls-vars { max-height: 48%; overflow-y: auto; }
+  .mv-header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--surface-panel);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 6px 8px; margin: 0 -2px 5px;
+  }
+  .resp-header { padding: 2px 0 0; }
+  .var-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Compact 2-column Plant Responses: hero + 4x2 (~298px for 9 cards).
+     The catalog renders 12 responses; cards 10-12 continue in the same
+     grid below the first nine. */
+  #calc-vars-grid, .calc-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px; padding: 6px 8px;
+  }
+  .resp-card, .calc-tile {
+    display: block; position: relative; overflow: hidden;
+    height: 52px; padding: 5px 7px;
+    background: var(--surface-card); color: var(--ink-primary);
+  }
+  .calc-grid .resp-card:first-child, .calc-grid .calc-tile:first-child {
+    grid-column: 1 / -1; height: 56px;
+  }
+  .resp-card .tile-plot-head, .calc-tile .tile-plot-head {
+    display: block; width: 100%; min-width: 0; padding-right: 17px;
+  }
+  .resp-card .calc-tile-label, .calc-tile .calc-tile-label {
+    display: block; font-size: 10px; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .calc-grid .resp-card:first-child .calc-tile-label { font-size: 11px; }
+  .resp-card .tile-plot-body, .calc-tile .tile-plot-body {
+    display: block; width: 100%; min-width: 0; text-align: left;
+  }
+  .resp-card .calc-tile-val, .calc-tile .calc-tile-val {
+    display: block; margin-top: 1px;
+    font: 600 12.5px/1.15 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .calc-grid .resp-card:first-child .calc-tile-val { font-size: 16px; }
+  .resp-card .calc-tile-sub, .calc-tile .calc-tile-sub {
+    display: block; font-size: 9.5px; line-height: 1.15; margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .resp-card .tile-explain-btn, .calc-tile .tile-explain-btn {
+    position: absolute; top: 4px; right: 5px;
+    width: 16px; height: 16px; font-size: 10px; opacity: 0.7;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .resp-card .plotted-tag, .calc-tile .plotted-tag {
+    position: absolute; bottom: 4px; right: 5px;
+  }
+  /* Healthy alert cards: neutral surface, 3px left accent, colored value.
+     No muddy full-card maroon/amber fill in either theme. */
+  .resp-card.warn, .calc-tile.warn {
+    background: var(--surface-card);
+    border-left: 3px solid var(--iow-stroke);
+  }
+  .resp-card.bad, .calc-tile.bad {
+    background: var(--surface-card);
+    border-left: 3px solid var(--sol-stroke);
+  }
+  .resp-card.warn .calc-tile-val { color: var(--status-iow); }
+  .resp-card.bad .calc-tile-val { color: var(--status-sol); }
+  [data-theme="dark"] .resp-card, [data-theme="dark"] .calc-tile,
+  [data-theme="dark"] .resp-card.warn, [data-theme="dark"] .calc-tile.warn,
+  [data-theme="dark"] .resp-card.bad, [data-theme="dark"] .calc-tile.bad {
+    background: var(--surface-card);
+  }
+  [data-theme="dark"] .resp-card:hover:not(.locked),
+  [data-theme="dark"] .calc-tile:hover:not(.locked) { background: var(--subtle2); }

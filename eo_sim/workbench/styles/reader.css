@@ -244,3 +244,65 @@
   .related-chip:hover { background: var(--interactive); color: var(--on-accent); }
   [data-theme="dark"] .reader-tab.active { background: var(--bg-card); color: var(--blue-dark); }
   [data-theme="dark"] .trap-callout { color: var(--status-iow); }
+
+  /* ---------- Wave 2 Track 1: Terms glossary drawer, unclipped TEXTBOOK,
+     non-scrolling KaTeX ---------- */
+  .reader-header { position: relative; }
+  .reader-header-top { min-width: 0; }
+  .reader-breadcrumb { flex: 1 1 auto; }
+  .textbook-head-actions {
+    display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
+  }
+  .inline-textbook-label {
+    white-space: nowrap; overflow: visible; padding-right: 8px; flex-shrink: 0;
+  }
+  .glossary-details { position: relative; flex-shrink: 0; }
+  .glossary-summary {
+    list-style: none; cursor: pointer; user-select: none;
+    font-size: 11px; font-weight: 700; line-height: 1.2;
+    color: var(--blue-dark); background: var(--blue-bg);
+    border: 1px solid var(--blue-line); border-radius: 999px;
+    padding: 3px 10px; white-space: nowrap;
+  }
+  .glossary-summary::-webkit-details-marker { display: none; }
+  .glossary-summary:hover { border-color: var(--blue); }
+  .glossary-details[open ] .glossary-summary {
+    background: var(--blue); color: var(--on-accent); border-color: var(--blue);
+  }
+  .glossary-popover {
+    position: absolute; top: calc(100% + 6px); right: -76px;
+    width: 310px; max-width: calc(100vw - 24px);
+    max-height: 300px; overflow-y: auto; z-index: 30;
+    background: var(--bg-card); color: var(--ink-primary);
+    border: 1px solid var(--border-default); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+    padding: 10px 12px;
+  }
+  .glossary-list { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .glossary-list dt {
+    font-size: 11.5px; font-weight: 750; color: var(--ink-primary);
+  }
+  .glossary-list dd {
+    margin: 1px 0 0; font-size: 11.5px; line-height: 1.45;
+    color: var(--ink-secondary);
+  }
+  [data-theme="dark"] .glossary-popover {
+    background: var(--bg-card); color: var(--ink-primary);
+    border-color: var(--border-default);
+  }
+  [data-theme="dark"] .glossary-list dd { color: var(--ink-secondary); }
+
+  /* Display equations never grow a horizontal scrollbar. */
+  .textbook-pane .katex-display,
+  #inline-textbook-panel .katex-display,
+  .reader-body .katex-display {
+    margin: 0.5rem 0; overflow-x: hidden; overflow-y: hidden;
+    font-size: clamp(0.76em, 2.2vw, 0.90em); line-height: 1.35;
+    max-width: 100%; padding: 2px 0;
+  }
+  .textbook-pane .katex-display > .katex,
+  #inline-textbook-panel .katex-display > .katex {
+    white-space: normal; max-width: 100%;
+  }
+  .reader-body .katex { max-width: 100%; }
+  .eq-callout { overflow-x: hidden; max-width: 100%; }

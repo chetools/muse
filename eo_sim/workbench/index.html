@@ -18,23 +18,23 @@
 <header class="topbar">
   <div class="brand">
     <h1>Methanol Synthesis Workbench</h1>
-    <span class="subtitle">5,000 t/day IMPCA Grade AA</span>
+    <span class="subtitle header-subtitle">5,000 t/day IMPCA Grade AA</span>
   </div>
 
   <!-- Chapter Rail Toggle + Compact Prev/Next Case Nav -->
-  <div class="case-nav-group">
-    <button id="toc-toggle-btn" class="scen-dropdown-btn" type="button" aria-expanded="true" title="Toggle Capstone Playbook (20 Case Studies)">
+  <div class="case-nav-group case-stepper">
+    <button id="toc-toggle-btn" class="scen-dropdown-btn case-pill" type="button" aria-expanded="true" title="Toggle Capstone Playbook (20 Case Studies)">
       <span class="scen-dd-id" id="scen-dd-id">S1-01</span>
       <span class="scen-dd-label" id="scen-dd-label">Reactor Temperature Domino</span>
       <span class="toc-btn-prog" id="toc-btn-prog">1/20</span>
     </button>
-    <button id="prev-case-top" class="case-nav-step" type="button" aria-label="Previous case study" title="Previous case study">‹</button>
-    <button id="next-case-top" class="case-nav-step" type="button" aria-label="Next case study" title="Next case study">›</button>
+    <button id="prev-case-top" class="case-nav-step case-btn" type="button" aria-label="Previous case study" title="Previous case study">‹</button>
+    <button id="next-case-top" class="case-nav-step case-btn" type="button" aria-label="Next case study" title="Next case study">›</button>
   </div>
 
   <!-- Plain-Language Operating Status Pill + Popover -->
   <div class="dropdown-wrap" id="status-dd-wrap">
-    <button id="status-pill" class="pill-status ok" type="button" aria-haspopup="true" aria-expanded="false" title="Click to inspect operating limits and model basis">
+    <button id="status-pill" class="pill-status status-pill ok" type="button" aria-haspopup="true" aria-expanded="false" title="Click to inspect operating limits and model basis">
       <span class="dot"></span><span id="status-text">Within Safe Limits</span>
     </button>
     <div id="status-popover" class="popover-panel status-popover" hidden>
@@ -143,7 +143,7 @@
       <span class="insp-sub" id="insp-sub">S1-01</span>
     </div>
     <section class="controls-pane controls-vars" id="controls-vars" aria-label="Manipulated variables">
-      <div class="var-section-title fixed">
+      <div class="var-section-title fixed mv-header">
         <span>Manipulated Variables</span>
         <span class="var-section-hint" id="manip-hint">Drag X/Y &middot; Release SLICE</span>
       </div>
@@ -151,7 +151,7 @@
     </section>
     <div class="controls-splitter" data-resize="controls-split" role="separator" aria-orientation="horizontal" title="Drag to resize Controls panes &middot; Double-click to reset"></div>
     <section class="controls-pane controls-responses" id="controls-responses" aria-label="Plant responses">
-      <div class="var-section-title calc">
+      <div class="var-section-title calc resp-header">
         <span>Plant Responses</span>
         <span class="var-section-hint" id="calc-hint">Targets P1</span>
       </div>
@@ -161,11 +161,36 @@
   </aside>
   <div class="col-splitter splitter-textbook" data-resize="col-textbook" role="separator" aria-orientation="vertical" title="Drag to resize Textbook width &middot; Double-click to reset"></div>
 
-  <section id="inline-textbook-panel" aria-label="Engineering Textbook">
+  <section id="inline-textbook-panel" class="textbook-pane" aria-label="Engineering Textbook">
     <div class="reader-header">
       <div class="reader-header-top">
         <span class="reader-breadcrumb" id="reader-breadcrumb">S1-01 &middot; Reactor Temperature Domino</span>
-        <span class="inline-textbook-label">Textbook</span>
+        <div class="textbook-head-actions">
+          <details class="glossary-details">
+            <summary class="glossary-summary" title="Plant glossary">Terms</summary>
+            <div class="glossary-popover" role="note" aria-label="Plant glossary">
+              <dl class="glossary-list">
+                <div><dt>IMPCA Grade AA</dt><dd>International Methanol Producers &amp; Consumers Association purity specification for merchant methanol (99.85 wt% minimum here).</dd></div>
+                <div><dt>MMBtu (HHV)</dt><dd>Million British thermal units on a higher-heating-value basis; the energy unit for natural-gas pricing and SEC.</dd></div>
+                <div><dt>USGC</dt><dd>U.S. Gulf Coast, the pricing and logistics basis for feed gas and product.</dd></div>
+                <div><dt>IOW</dt><dd>Integrity Operating Window: the amber warning band. Crossing it is recoverable, but margin and equipment life suffer.</dd></div>
+                <div><dt>SOL</dt><dd>Safe Operating Limit: the red hard limit. Beyond it the operating point is not acceptable.</dd></div>
+                <div><dt>SEC</dt><dd>Specific Energy Consumption, MMBtu of feed plus fuel per metric ton of methanol.</dd></div>
+                <div><dt>SN</dt><dd>Stoichiometric number of the synthesis gas, (H<sub>2</sub> &minus; CO<sub>2</sub>) / (CO + CO<sub>2</sub>); about 2.05 is ideal for the converter.</dd></div>
+                <div><dt>RR</dt><dd>Reflux ratio of column T-402: reflux flow divided by distillate flow.</dd></div>
+                <div><dt>SM</dt><dd>Surge margin of recycle compressor C-404: distance from the surge line, kept at or above 10%.</dd></div>
+                <div><dt>SOR / MOR / EOR</dt><dd>Start / middle / end of run: catalyst age states from fresh to spent.</dd></div>
+                <div><dt>RTO</dt><dd>Real-time optimization: re-solving the plant model to move setpoints to the economic optimum.</dd></div>
+                <div><dt>NRTL MESH</dt><dd>Column model: Non-Random Two-Liquid activity coefficients with Material, Equilibrium, Summation and Heat (MESH) equations per stage.</dd></div>
+                <div><dt>EO</dt><dd>Equation-oriented modelling: all unit equations solved simultaneously, so specified variables must exactly close the degrees of freedom.</dd></div>
+                <div><dt>Methane slip</dt><dd>Unconverted methane leaving with the synthesis loop; it accumulates as a loop inert until purged.</dd></div>
+                <div><dt>&phi; (phi)</dt><dd>Purge fraction: the share of loop gas vented to reject inerts, trading feed loss against inert build-up.</dd></div>
+                <div><dt>DOF</dt><dd>Degrees of freedom: variables minus equations minus specifications. Zero means the case is exactly determined.</dd></div>
+              </dl>
+            </div>
+          </details>
+          <span class="inline-textbook-label">Textbook</span>
+        </div>
       </div>
       <div class="reader-tabs" role="tablist">
         <button type="button" class="reader-tab active" data-rtab="guide">Guide</button>
@@ -217,6 +242,22 @@
 
 
 
+<script>
+/* Wave 2 Track 1 chrome hook: Plant Response tiles are rendered by
+   ui/app.js as .calc-tile; tag them .resp-card so the response-grid
+   chrome (and the regression gate) has a stable selector. Idempotent. */
+(function () {
+  var grid = document.getElementById("calc-vars-grid");
+  if (!grid) return;
+  function tag() {
+    grid.querySelectorAll(".calc-tile:not(.resp-card)").forEach(function (el) {
+      el.classList.add("resp-card");
+    });
+  }
+  new MutationObserver(tag).observe(grid, { childList: true });
+  tag();
+})();
+</script>
 <script type="module" src="./ui/app.js"></script>
 </body>
 </html>
