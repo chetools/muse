@@ -29,6 +29,17 @@ export const STREAM_GEO = {
     s43: { d: "M2077,990 L2400,990" }, s44: { d: "M1671,1440 L1970,1440" }, s45: { d: "M1044,1122 L707,1122" }, s46: { d: "M1814,1122 L1477,1122" }
   };
 
+// Stream-tag centre overrides: resolve callout/label collisions and keep
+// tag 1 inside the Section-A zoom viewport (x >= 240).
+export const TAG_POS = {
+    s01: { x: 302, y: 250 },   // was 198 (cropped by Section-A viewBox x=240)
+    s04: { x: 846, y: 108 },   // clear of S/C KPI pill (x 859-1141, y 158-194)
+    s23: { x: 2165, y: 598 },  // clear of SP-401 / Purge Splitter label
+    s24: { x: 2110, y: 782 },  // clear of V-402 / HP Flash label
+    s08: { x: 1215, y: 234 },  // clear of C-402 aux label
+    s42: { x: 1512, y: 1450 }  // clear of T-402 KPI pill
+  };
+
 export const UNITS = [
     { id: "C-401", sec: "A", kind: "compressor", cx: 375, cy: 250, label: "NG Comp.", desc: "Compresses natural gas feedstock (Stream 1) to reformer pressure." },
     { id: "E-401", sec: "A", kind: "exchanger",  cx: 685, cy: 250, label: "Feed Preheater", desc: "Preheats compressed natural gas ahead of steam mixing." },

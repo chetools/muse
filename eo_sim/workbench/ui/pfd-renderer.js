@@ -1,5 +1,5 @@
 // Full-Plant Process Flow Diagram SVG renderer (pure view over PlantSolution)
-import { STREAM_GEO, UNITS, AUX_GLYPHS, STREAM_INFO, UTILITY_STUBS } from "../data/pfd-geometry.js";
+import { STREAM_GEO, UNITS, AUX_GLYPHS, STREAM_INFO, UTILITY_STUBS, TAG_POS } from "../data/pfd-geometry.js";
 import { fmt, fmtUSD } from "../data/formatters.js";
 import { state, getScenario } from "./state.js";
 
@@ -27,7 +27,8 @@ import { state, getScenario } from "./state.js";
     }
     html += `</g><g id="pfd-aux">`;
     for (const g of AUX_GLYPHS) {
-      html += `<g class="unit-group" data-unit="${g.owner}">`;
+      html += `<g class="unit-group pfd-unit" data-unit="${g.owner}" data-unit-tag="${g.tag}" tabindex="0" role="button" aria-label="${g.tag} details">`
+        + `<rect class="pfd-unit-hit" x="${g.cx-55}" y="${g.cy-32}" width="110" height="82"/>`;
       if (g.kind === "exchanger") html += `<circle class="glyph-outline" cx="${g.cx}" cy="${g.cy}" r="22"/><path class="glyph-internal" d="M${g.cx-14},${g.cy} L${g.cx-6},${g.cy-8} L${g.cx+6},${g.cy+8} L${g.cx+14},${g.cy}"/>`;
       else if (g.kind === "compressor") html += `<polygon class="glyph-outline" points="${g.cx-18},${g.cy-16} ${g.cx+18},${g.cy-10} ${g.cx+18},${g.cy+10} ${g.cx-18},${g.cy+16}"/>`;
       else if (g.kind === "pump") html += `<circle class="glyph-outline" cx="${g.cx}" cy="${g.cy}" r="16"/><polygon class="glyph-internal" points="${g.cx-7},${g.cy} ${g.cx+6},${g.cy-7} ${g.cx+6},${g.cy+7}"/>`;
@@ -63,13 +64,19 @@ import { state, getScenario } from "./state.js";
         body = `<rect class="glyph-outline" x="${u.cx-u.rx}" y="${u.top}" width="${u.rx*2}" height="${h}" rx="34"/>${trays}`;
         halo = `<rect class="sol-halo" data-halo="${u.id}" x="${u.cx-u.rx-8}" y="${u.top-8}" width="${u.rx*2+16}" height="${h+16}" rx="40" hidden/>`;
       } else if (u.kind === "mixer" || u.kind === "splitter") {
-        body = `<circle class="glyph-outline" cx="${u.cx}" cy="${u.cy}" r="18"/><text x="${u.cx}" y="${u.cy+5}" font-size="14" font-weight="800" text-anchor="middle" fill="#1e293b">${u.kind === "mixer" ? "+" : "÷"}</text>`;
+        body = `<circle class="glyph-outline" cx="${u.cx}" cy="${u.cy}" r="18"/><text x="${u.cx}" y="${u.cy+5}" font-size="14" font-weight="800" text-anchor="middle" class="glyph-symbol">${u.kind === "mixer" ? "+" : "÷"}</text>`;
         halo = `<circle class="sol-halo" data-halo="${u.id}" cx="${u.cx}" cy="${u.cy}" r="26" hidden/>`;
       } else {
         body = `<polygon class="glyph-outline" points="${u.cx-20},${u.cy-14} ${u.cx},${u.cy} ${u.cx-20},${u.cy+14}"/><polygon class="glyph-outline" points="${u.cx+20},${u.cy-14} ${u.cx},${u.cy} ${u.cx+20},${u.cy+14}"/>`;
         halo = `<circle class="sol-halo" data-halo="${u.id}" cx="${u.cx}" cy="${u.cy}" r="28" hidden/>`;
       }
-      html += `<g class="unit-group" data-unit="${u.id}">${halo}${body}
+      let hx, hy, hw, hh;
+      if (u.kind === "column") { hx = u.cx-u.rx-6; hy = u.top-30; hw = u.rx*2+12; hh = (u.bottom-u.top)+38; }
+      else if (u.kind === "vessel") { hx = u.cx-u.rx-6; hy = u.top-6; hw = u.rx*2+12; hh = (u.bottom-u.top)+56; }
+      else if (u.kind === "reactor" || u.kind === "reactor-bed") { hx = u.cx-u.w/2-6; hy = u.cy-u.h/2-6; hw = u.w+12; hh = u.h+56; }
+      else { hx = u.cx-58; hy = u.cy-38; hw = 116; hh = 110; }
+      html += `<g class="unit-group pfd-unit" data-unit="${u.id}" data-unit-tag="${u.id}" tabindex="0" role="button" aria-label="${u.id} ${u.label} details">`
+        + `<rect class="pfd-unit-hit" x="${hx}" y="${hy}" width="${hw}" height="${hh}"/>${halo}${body}
         <text class="unit-tag" x="${u.cx}" y="${u.kind === "column" ? u.top - 12 : labelY}">${u.id}</text>
         <text class="unit-sub" x="${u.cx}" y="${u.kind === "column" ? u.top + 28 : labelY + 17}">${u.label}</text>
       </g>`;
@@ -77,7 +84,7 @@ import { state, getScenario } from "./state.js";
     html += `</g><g id="pfd-utility">` + UTILITY_STUBS.map(u =>
       `<path class="utility-stub" d="${u.d}"/><text class="utility-label" x="${u.lx}" y="${u.ly}">${u.label}</text>`).join("") + `</g>`;
     html += `<g id="pfd-stream-tags">` + Object.entries(STREAM_GEO).map(([sid, sg]) => {
-      const n = parseInt(sid.slice(1), 10), c = tagCenter(sg.d), w = n < 10 ? 24 : 30;
+      const n = parseInt(sid.slice(1), 10), c = TAG_POS[sid] || tagCenter(sg.d), w = n < 10 ? 24 : 30;
       return `<g class="stream-tag" data-stream-tag="${sid}" tabindex="0" role="button" aria-label="Stream ${n} details">`
         + `<rect class="stream-tag-halo" x="${c.x-w/2-3}" y="${c.y-12}" width="${w+6}" height="24" rx="6"/>`
         + `<rect class="stream-tag-hit" x="${c.x-Math.max(w,24)/2}" y="${c.y-12}" width="${Math.max(w,24)}" height="24"/>`
@@ -86,32 +93,43 @@ import { state, getScenario } from "./state.js";
     }).join("") + `</g><g id="pfd-telemetry"></g>`;
     svg.innerHTML = html;
 
-    svg.querySelectorAll(".unit-group").forEach(el => {
-      el.addEventListener("click", (e) => {
+    svg.querySelectorAll(".pfd-unit").forEach(el => {
+      const key = "u:" + el.dataset.unitTag;
+      el.addEventListener("pointerdown", e => e.stopPropagation());
+      el.addEventListener("pointerenter", () => onEnter(key));
+      el.addEventListener("pointerleave", () => onLeave(key));
+      el.addEventListener("click", e => {
         e.stopPropagation();
         state.selectedUnit = el.dataset.unit;
+        onClickKey(key);
         if (state.lastSolution) renderPfdState(state.lastSolution);
       });
+      el.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClickKey(key); }
+      });
+      el.addEventListener("focus", () => onEnter(key));
+      el.addEventListener("blur", () => onLeave(key));
     });
     ensureTagChrome();
     svg.querySelectorAll(".stream-tag").forEach(el => {
-      const sid = el.dataset.streamTag;
+      const key = "s:" + el.dataset.streamTag;
       el.addEventListener("pointerdown", e => e.stopPropagation());
-      el.addEventListener("pointerenter", () => onTagEnter(sid));
-      el.addEventListener("pointerleave", () => onTagLeave(sid));
-      el.addEventListener("click", e => { e.stopPropagation(); onTagClick(sid); });
+      el.addEventListener("pointerenter", () => onEnter(key));
+      el.addEventListener("pointerleave", () => onLeave(key));
+      el.addEventListener("click", e => { e.stopPropagation(); onClickKey(key); });
       el.addEventListener("keydown", e => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTagClick(sid); }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClickKey(key); }
       });
-      el.addEventListener("focus", () => onTagEnter(sid));
-      el.addEventListener("blur", () => onTagLeave(sid));
+      el.addEventListener("focus", () => onEnter(key));
+      el.addEventListener("blur", () => onLeave(key));
     });
     applyTagMode();
     refreshTagHighlight();
   }
 
-  // ---- Stream tags: hover preview + click-to-pin ----
-  let tagMode = "All", pinnedSid = null, previewSid = null, suppressSid = null;
+  // ---- Stream tags + unit ops: hover preview + click-to-pin (46 + 31) ----
+  // Keys are "s:s01".."s:s46" and "u:<TAG>" for all 18 primary + 13 aux units.
+  let tagMode = "All", pinnedKey = null, previewKey = null, suppressKey = null;
   let enterTimer = null, leaveTimer = null;
 
   function tagCenter(d) {
@@ -143,17 +161,18 @@ import { state, getScenario } from "./state.js";
     }
     if (!document.getElementById("pfd-stream-popover")) {
       const pop = document.createElement("div");
-      pop.id = "pfd-stream-popover"; pop.hidden = true;
+      pop.id = "pfd-stream-popover"; pop.className = "pfd-popover"; pop.hidden = true;
       pop.setAttribute("role", "dialog");
       document.body.appendChild(pop);
       pop.addEventListener("click", e => {
         e.stopPropagation();
-        if (e.target.closest(".pfd-pop-close")) unpin(true);
+        if (e.target.closest(".pfd-pop-close")) unpin();
       });
       document.addEventListener("click", e => {
-        if (pinnedSid && !e.target.closest(".stream-tag") && !e.target.closest("#pfd-stream-popover")) unpin(true);
+        if (pinnedKey && !e.target.closest(".stream-tag") &&
+            !e.target.closest(".pfd-unit") && !e.target.closest("#pfd-stream-popover")) unpin();
       });
-      document.addEventListener("keydown", e => { if (e.key === "Escape") unpin(true); });
+      document.addEventListener("keydown", e => { if (e.key === "Escape") unpin(); });
     }
   }
 
@@ -162,33 +181,36 @@ import { state, getScenario } from "./state.js";
     if (svg) svg.classList.toggle("stream-tags-off", tagMode === "Off");
     document.querySelectorAll("[data-tag-mode]").forEach(b =>
       b.classList.toggle("active", b.dataset.tagMode === tagMode));
-    if (tagMode === "Off") { pinnedSid = null; previewSid = null; hidePopover(); refreshTagHighlight(); }
+    if (tagMode === "Off" && pinnedKey && pinnedKey.startsWith("s:")) unpin();
+    if (tagMode === "Off" && previewKey && previewKey.startsWith("s:")) {
+      previewKey = null; hidePopover(); refreshTagHighlight();
+    }
   }
 
-  function onTagEnter(sid) {
+  function onEnter(key) {
     clearTimeout(leaveTimer);
-    if (tagMode === "Off" || pinnedSid || sid === suppressSid) return;
+    if (pinnedKey || key === suppressKey) return;
+    if (tagMode === "Off" && key.startsWith("s:")) return;
     clearTimeout(enterTimer);
-    enterTimer = setTimeout(() => { previewSid = sid; showPopover(sid, false); refreshTagHighlight(); }, 100);
+    enterTimer = setTimeout(() => { previewKey = key; showPopover(key, false); refreshTagHighlight(); }, 100);
   }
-  function onTagLeave(sid) {
+  function onLeave(key) {
     clearTimeout(enterTimer);
-    if (suppressSid === sid) suppressSid = null;
-    if (pinnedSid) return;
+    if (suppressKey === key) suppressKey = null;
+    if (pinnedKey) return;
     clearTimeout(leaveTimer);
     leaveTimer = setTimeout(() => {
-      if (!pinnedSid && previewSid === sid) { previewSid = null; hidePopover(); refreshTagHighlight(); }
+      if (!pinnedKey && previewKey === key) { previewKey = null; hidePopover(); refreshTagHighlight(); }
     }, 120);
   }
-  function onTagClick(sid) {
+  function onClickKey(key) {
     clearTimeout(enterTimer); clearTimeout(leaveTimer);
-    if (pinnedSid === sid) { unpin(false); suppressSid = sid; return; }
-    pinnedSid = sid; previewSid = null; suppressSid = null;
-    showPopover(sid, true); refreshTagHighlight();
+    if (pinnedKey === key) { unpin(); suppressKey = key; return; }
+    pinnedKey = key; previewKey = null; suppressKey = null;
+    showPopover(key, true); refreshTagHighlight();
   }
-  function unpin(fromOutside) {
-    if (!pinnedSid && !previewSid) { hidePopover(); return; }
-    pinnedSid = null; previewSid = null; hidePopover(); refreshTagHighlight();
+  function unpin() {
+    pinnedKey = null; previewKey = null; hidePopover(); refreshTagHighlight();
   }
   function hidePopover() {
     const pop = document.getElementById("pfd-stream-popover");
@@ -196,42 +218,241 @@ import { state, getScenario } from "./state.js";
   }
   function refreshTagHighlight() {
     const svg = document.getElementById("pfd-svg"); if (!svg) return;
+    const pSid = pinnedKey && pinnedKey.startsWith("s:") ? pinnedKey.slice(2) : null;
+    const vSid = previewKey && previewKey.startsWith("s:") ? previewKey.slice(2) : null;
+    const pUnit = pinnedKey && pinnedKey.startsWith("u:") ? pinnedKey.slice(2) : null;
+    const vUnit = previewKey && previewKey.startsWith("u:") ? previewKey.slice(2) : null;
     svg.querySelectorAll(".pipe").forEach(p => {
-      p.classList.toggle("stream-pinned", p.dataset.stream === pinnedSid);
-      p.classList.toggle("stream-preview", !pinnedSid && p.dataset.stream === previewSid);
+      p.classList.toggle("stream-pinned", p.dataset.stream === pSid);
+      p.classList.toggle("stream-preview", !pSid && p.dataset.stream === vSid);
     });
     svg.querySelectorAll(".stream-tag").forEach(t => {
-      t.classList.toggle("pinned", t.dataset.streamTag === pinnedSid);
-      t.classList.toggle("preview", !pinnedSid && t.dataset.streamTag === previewSid);
+      t.classList.toggle("pinned", t.dataset.streamTag === pSid);
+      t.classList.toggle("preview", !pSid && t.dataset.streamTag === vSid);
+    });
+    svg.querySelectorAll(".pfd-unit").forEach(t => {
+      t.classList.toggle("pinned", t.dataset.unitTag === pUnit);
+      t.classList.toggle("preview", !pUnit && t.dataset.unitTag === vUnit);
     });
   }
-  function showPopover(sid, pinned) {
+
+  const num = (v, d) => Number(v).toLocaleString("en-US",
+    { minimumFractionDigits: d, maximumFractionDigits: d });
+  const subChem = t => String(t)
+    .replace(/C2H6/g, "C₂H₆").replace(/CH3OH/g, "CH₃OH").replace(/MeOH/g, "CH₃OH")
+    .replace(/CH4/g, "CH₄").replace(/CO2/g, "CO₂").replace(/H2O/g, "H₂O")
+    .replace(/H2/g, "H₂").replace(/N2/g, "N₂").replace(/O2/g, "O₂");
+  const popRow = (k, v) => `<div class="pfd-pop-row"><span>${k}</span><b>${v}</b></div>`;
+  const popHead = (title, pinned) =>
+    `<div class="pfd-pop-head"><b>${title}</b>` +
+    `<span class="pfd-pop-badge ${pinned ? "pinned" : "preview"}">${pinned ? "PINNED" : "PREVIEW"}</span>` +
+    (pinned ? `<button class="pfd-pop-close" type="button" aria-label="Close">×</button>` : ``) + `</div>`;
+
+  // Inlet/outlet stream ids per unit (live values come from STREAM_INFO + sol).
+  const UNIT_IO = {
+    "C-401": ["s01", "s02"], "E-401": ["s02", "s03"], "R-401": ["s05", "s06"],
+    "R-402": ["s06", "s09"], "E-402": ["s09", "s10"], "V-401": ["s10", "s11"],
+    "MX-401": ["s11", "s12"], "C-403": ["s15", "s16"], "MX-402": ["s17", "s18"],
+    "R-403": ["s19", "s20"], "E-403B": ["s20", "s21"], "V-402": ["s22", "s23"],
+    "SP-401": ["s23", "s27"], "C-404": ["s27", "s28"], "VLV-401": ["s24", "s25"],
+    "T-401": ["s25", "s29"], "T-402": ["s35", "s36"], "E-404": ["s39", "s43"],
+    "C-402": ["s07", "s08"], "E-405": ["s16", "s17"], "E-403A": ["s18", "s19"],
+    "E-407": ["s21", "s22"], "E-408": ["s29", "s30"], "V-403": ["s30", "s31"],
+    "P-401": ["s31", "s45"], "E-409": ["s33", "s34"], "E-410": ["s36", "s37"],
+    "V-404": ["s37", "s38"], "P-402": ["s38", "s46"], "E-411": ["s40", "s41"],
+    "P-403": ["s42", "s44"]
+  };
+  const AUX_META = {
+    "C-402": ["Oxygen Compressor", "Centrifugal compressor", "Boosts ASU oxygen to ATR pressure."],
+    "E-405": ["Make-Up Intercooler", "Shell-and-tube exchanger", "Cools compressed make-up syngas before the loop mixer."],
+    "E-403A": ["Feed–Effluent Exchanger", "Shell-and-tube exchanger", "Preheats loop feed against hot converter effluent (paired with E-403B)."],
+    "E-407": ["Effluent Condenser", "Shell-and-tube exchanger", "Condenses crude methanol ahead of the HP flash."],
+    "E-408": ["T-401 Overhead Condenser", "Shell-and-tube exchanger", "Condenses topping-column overhead vapor."],
+    "V-403": ["T-401 Reflux Drum", "Horizontal reflux drum", "Separates light-ends vent from T-401 reflux liquid."],
+    "P-401": ["T-401 Reflux Pump", "Centrifugal pump", "Returns reflux liquid to the topping column."],
+    "E-409": ["T-401 Reboiler", "Kettle reboiler (LP steam)", "Boils T-401 bottoms; topped crude leaves to T-402."],
+    "E-410": ["T-402 Overhead Condenser", "Shell-and-tube exchanger", "Condenses refined-methanol overhead vapor."],
+    "V-404": ["T-402 Reflux Drum", "Horizontal reflux drum", "Splits T-402 condensate into reflux and refined product."],
+    "P-402": ["T-402 Reflux Pump", "Centrifugal pump", "Returns reflux liquid to the refining column."],
+    "E-411": ["T-402 Reboiler", "Kettle reboiler (LP steam)", "Boils T-402 bottoms; wastewater leaves via P-403."],
+    "P-403": ["Bottoms Pump", "Centrifugal pump", "Exports T-402 bottoms water to wastewater treatment."]
+  };
+  const KIND_NAME = {
+    compressor: "Centrifugal compressor", exchanger: "Shell-and-tube exchanger",
+    reactor: "Fixed-bed reactor", "reactor-bed": "Boiling-water reactor",
+    vessel: "Vertical separator drum", column: "Tray distillation column",
+    mixer: "Static mixer", splitter: "Flow splitter", valve: "Pressure let-down valve",
+    pump: "Centrifugal pump", drum: "Horizontal reflux drum"
+  };
+
+  function unitMeta(tag) {
+    const u = UNITS.find(x => x.id === tag);
+    if (u) return { tag, name: u.label, type: KIND_NAME[u.kind] || u.kind,
+                    desc: subChem(u.desc), sec: u.sec, kind: u.kind };
+    const g = AUX_GLYPHS.find(x => x.tag === tag);
+    const owner = g ? UNITS.find(x => x.id === g.owner) : null;
+    const m = AUX_META[tag] || [tag, KIND_NAME[g?.kind] || "Equipment", ""];
+    return { tag, name: m[0], type: m[1], desc: subChem(m[2]),
+             sec: owner ? owner.sec : "—", kind: g ? g.kind : "" };
+  }
+
+  function unitStatus(tag, sol) {
+    const st = sol?.sol || {};
+    const map = { "R-403": st.hotspot, "SP-401": st.inerts, "C-404": st.surge,
+      "R-401": st.coking, "R-402": st.sn,
+      "T-402": (st.flood === "bad" || st.spec === "bad") ? "bad"
+             : (st.flood === "warn" ? "warn" : st.spec) };
+    const v = map[tag] || "ok";
+    return v === "bad" ? ["bad", "SOL breach"] : v === "warn" ? ["warn", "IOW warning"] : ["ok", "Normal"];
+  }
+
+  function unitRows(meta, sol, scale) {
+    const [inId, outId] = UNIT_IO[meta.tag] || [];
+    const i = STREAM_INFO[inId], o = STREAM_INFO[outId];
+    const tph = x => x.tpd * scale / 24;
+    const rows = [];
+    const [cls, label] = unitStatus(meta.tag, sol);
+    rows.push(["Status", `<span class="pfd-pop-status ${cls}">${label}</span>`]);
+    rows.push(["Equipment", meta.type]);
+    const g = (k, dflt) => (sol && sol[k] != null ? sol[k] : dflt);
+    if (meta.kind === "exchanger") {
+      const reboiler = meta.tag === "E-409" || meta.tag === "E-411";
+      const duty = reboiler
+        ? tph(o) * 1000 / 3600 * 1050 / 1000
+        : tph(i) * 1000 / 3600 * (i.phase === "L" ? 2.6 : 2.2) * Math.abs(o.T - i.T) / 1000;
+      rows.push(["Duty", `≈ ${num(duty, 1)} MW`],
+        ["T in / out", `${num(i.T, 0)} → ${num(o.T, 0)} °C`],
+        ["P in", `${num(i.P, i.P < 10 ? 1 : 0)} bar`],
+        ["Flow", `${num(tph(i), 1)} t/hr`]);
+    } else if (meta.kind === "compressor") {
+      const ratio = o.P / i.P, mDot = tph(i) * 1000 / 3600;
+      const est = mDot * (8.314 / i.mw) * (i.T + 273) * 3.86 *
+        (Math.pow(ratio, 0.259) - 1) / 0.75 / 1000;
+      const power = meta.tag === "C-404" && sol?.c404_MW != null ? sol.c404_MW : est;
+      rows.push(["Shaft power", `${meta.tag === "C-404" && sol ? "" : "≈ "}${num(power, 1)} MW`],
+        ["Pressure ratio", num(ratio, 2)],
+        ["Suction → discharge", `${num(i.P, 0)} → ${num(o.P, 0)} bar`],
+        ["Discharge T", `${num(o.T, 0)} °C`],
+        ["Flow", `${num(tph(i), 1)} t/hr`]);
+      if (meta.tag === "C-404")
+        rows.push(["Surge margin", `${num(g("surge_margin", 18), 1)}% (SOL ≥ 10%)`]);
+    } else if (meta.tag === "R-401") {
+      rows.push(["Steam/carbon S/C", `${num(g("S_C", 2.8), 2)} (floor 2.40)`],
+        ["Specific energy", `${num(g("sec", 29.5), 1)} MMBtu/t`],
+        ["Outlet T / P", `${num(o.T, 0)} °C · ${num(o.P, 0)} bar`],
+        ["Feed flow", `${num(tph(i), 1)} t/hr`]);
+    } else if (meta.tag === "R-402") {
+      rows.push(["Stoich. number SN", `${num(g("SN", 2.05), 2)} (floor 2.00)`],
+        ["Outlet T / P", `${num(o.T, 0)} °C · ${num(o.P, 0)} bar`],
+        ["O₂ feed", `${num(tph(STREAM_INFO.s08), 1)} t/hr`],
+        ["Effluent flow", `${num(tph(o), 1)} t/hr`]);
+    } else if (meta.tag === "R-403") {
+      rows.push(["T<sub>hot</sub>", `${num(g("T_hotspot", 255), 1)} °C (IOW 270 / SOL 300)`],
+        ["Bed inlet T", `${num(i.T, 0)} °C`],
+        ["Single-pass conv.", `${num(g("conv_sp", 22), 1)}%`],
+        ["Loop P / ΔP bed", `${num(g("P_loop", 80), 0)} bar · ${num(i.P - o.P, 0)} bar`],
+        ["Loop inerts", `${num(g("y_inerts", 8), 1)} mol%`],
+        ["Catalyst", "Cu/ZnO/Al₂O₃ · age case-dependent"]);
+    } else if (meta.kind === "vessel" || meta.kind === "drum") {
+      const T = meta.tag === "V-402" ? g("T_flash", i.T) : i.T;
+      const P = meta.tag === "V-402" ? g("P_loop", i.P) : i.P;
+      rows.push(["T / P", `${num(T, 0)} °C · ${num(P, P < 10 ? 1 : 0)} bar`],
+        ["Vapor fraction (feed)", num(i.vf, 2)],
+        ["Vapor out", `${num(tph(o), 1)} t/hr`],
+        ["Feed flow", `${num(tph(i), 1)} t/hr`]);
+      if (meta.tag === "V-402")
+        rows.push(["CH₃OH in vapor", `${num(g("y_meoh_v", 4), 1)} mol%`],
+          ["Crude liquid out", `${num(tph(STREAM_INFO.s24), 1)} t/hr`]);
+    } else if (meta.tag === "T-401") {
+      rows.push(["Overhead / bottoms T", `${num(o.T, 0)} / ${num(STREAM_INFO.s33.T, 0)} °C`],
+        ["Feed flow", `${num(tph(i), 1)} t/hr`],
+        ["Reflux return", `${num(tph(STREAM_INFO.s45), 1)} t/hr`],
+        ["Topped crude out", `${num(tph(STREAM_INFO.s35), 1)} t/hr`]);
+    } else if (meta.tag === "T-402") {
+      rows.push(["Stages", "60 (NRTL MESH)"],
+        ["Reflux ratio R", num(g("RR", 1.2), 2)],
+        ["Jet flood", `${num(g("jet_flood", 65), 0)}% (IOW 80 / SOL 85)`],
+        ["Distillate purity", `${num(g("x_MeOH_wt", 99.85), 2)} wt% CH₃OH`],
+        ["Water in product", `${num(g("x_H2O_wt", 0.1), 3)} wt% (max 0.100)`],
+        ["Reboiler steam", sol?.t402_steam_hr != null ? `${fmtUSD(sol.t402_steam_hr)}/hr` : "—"],
+        ["Product rate", `${num(g("F_tpd", 5000), 0)} t/day`]);
+    } else if (meta.kind === "splitter") {
+      const phi = g("phi", 3);
+      rows.push(["Purge fraction φ", `${num(phi, 1)}% of flash vapor`],
+        ["Loop inerts", `${num(g("y_inerts", 8), 1)} mol% (IOW 20 / SOL 24)`],
+        ["Purge flow", `≈ ${num(tph(i) * phi / 100, 1)} t/hr`],
+        ["Recycle flow", `≈ ${num(tph(i) * (1 - phi / 100), 1)} t/hr`]);
+    } else if (meta.kind === "valve") {
+      rows.push(["ΔP", `${num(i.P - o.P, 0)} bar (${num(i.P, 0)} → ${num(o.P, 0)})`],
+        ["T in / out", `${num(i.T, 0)} → ${num(o.T, 0)} °C`],
+        ["Flow", `${num(tph(i), 1)} t/hr`],
+        ["Outlet vapor fraction", num(o.vf, 2)]);
+    } else if (meta.kind === "pump") {
+      const dP = o.P - i.P, mDot = tph(i) * 1000 / 3600;
+      rows.push(["ΔP", `${num(dP, 1)} bar (${num(i.P, 1)} → ${num(o.P, 1)})`],
+        ["Power", `≈ ${num(mDot / 800 * dP * 100 / 0.7, 0)} kW`],
+        ["Flow", `${num(tph(i), 1)} t/hr`],
+        ["T", `${num(i.T, 0)} °C`]);
+    } else if (meta.kind === "mixer") {
+      const second = meta.tag === "MX-401" ? STREAM_INFO.s14 : STREAM_INFO.s28;
+      rows.push(["Inlet 1", `${num(i.T, 0)} °C · ${num(i.P, 0)} bar · ${num(tph(i), 1)} t/hr`],
+        ["Inlet 2", `${num(second.T, 0)} °C · ${num(second.P, 0)} bar · ${num(tph(second), 1)} t/hr`],
+        ["Outlet T / P", `${num(o.T, 0)} °C · ${num(o.P, 0)} bar`],
+        ["Total out", `${num(tph(o), 1)} t/hr`]);
+    } else if (i && o) {
+      rows.push(["T in / out", `${num(i.T, 0)} → ${num(o.T, 0)} °C`],
+        ["P in / out", `${num(i.P, 0)} → ${num(o.P, 0)} bar`],
+        ["Flow", `${num(tph(i), 1)} t/hr`]);
+    }
+    return rows;
+  }
+
+  function showPopover(key, pinned, keepPos) {
     const pop = document.getElementById("pfd-stream-popover");
-    const tag = document.querySelector(`#pfd-svg .stream-tag[data-stream-tag="${sid}"]`);
-    const info = STREAM_INFO[sid]; if (!pop || !tag || !info) return;
-    const n = parseInt(sid.slice(1), 10);
-    const F = state.lastSolution?.F_tpd;
+    if (!pop) return;
+    const sol = state.lastSolution;
+    const F = sol?.F_tpd;
     const scale = (F && F >= 2000) ? F / 5000 : 1;
-    const tpd = info.tpd * scale, tph = tpd / 24, kmol = tpd * 1000 / 24 / info.mw;
-    const num = (v, d) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
-    const comp = info.comp.split(" · ").map(c => {
-      const i = c.lastIndexOf(" ");
-      return `<div class="pfd-pop-row"><span>${c.slice(0, i)}</span><b>${c.slice(i + 1)} mol%</b></div>`;
-    }).join("");
-    pop.innerHTML =
-      `<div class="pfd-pop-head"><b>Stream ${n} · ${info.name}</b>` +
-      `<span class="pfd-pop-badge ${pinned ? "pinned" : "preview"}">${pinned ? "PINNED" : "PREVIEW"}</span>` +
-      (pinned ? `<button class="pfd-pop-close" type="button" aria-label="Close">×</button>` : ``) + `</div>` +
-      `<div class="pfd-pop-row"><span>Phase</span><b>${info.phase}</b></div>` +
-      `<div class="pfd-pop-row"><span>T</span><b>${num(info.T, 0)} °C</b></div>` +
-      `<div class="pfd-pop-row"><span>P</span><b>${num(info.P, info.P < 10 ? 1 : 0)} bar</b></div>` +
-      `<div class="pfd-pop-row"><span>Mass flow</span><b>${num(tph, 1)} t/hr · ${num(tpd, 0)} t/day</b></div>` +
-      `<div class="pfd-pop-row"><span>Molar flow</span><b>${num(kmol, 0)} kmol/hr</b></div>` +
-      `<div class="pfd-pop-row"><span>Vapor fraction</span><b>${num(info.vf, 2)}</b></div>` +
-      `<div class="pfd-pop-comp">${comp}</div>` +
-      `<div class="pfd-pop-route">${info.from} → ${info.to}</div>`;
+    let anchor = null, html = "";
+    if (key.startsWith("s:")) {
+      const sid = key.slice(2), info = STREAM_INFO[sid];
+      anchor = document.querySelector(`#pfd-svg .stream-tag[data-stream-tag="${sid}"]`);
+      if (!anchor || !info) return;
+      const n = parseInt(sid.slice(1), 10);
+      const tpd = info.tpd * scale, tph = tpd / 24, kmol = tpd * 1000 / 24 / info.mw;
+      const phase = { V: "Vapor", L: "Liquid", "2Φ": "Two-phase" }[info.phase] || info.phase;
+      const comp = info.comp.split(" · ").map(c => {
+        const i = c.lastIndexOf(" ");
+        return popRow(subChem(c.slice(0, i)), `${c.slice(i + 1)} mol%`);
+      }).join("");
+      html = popHead(`Stream ${n} · ${info.name}`, pinned) +
+        popRow("Route", `${info.from} → ${info.to}`) +
+        popRow("Phase", phase) +
+        popRow("T", `${num(info.T, 0)} °C`) +
+        popRow("P", `${num(info.P, info.P < 10 ? 1 : 0)} bar`) +
+        popRow("Mass flow", `${num(tph, 1)} t/hr · ${num(tpd, 0)} t/day`) +
+        popRow("Molar flow", `${num(kmol, 0)} kmol/hr`) +
+        popRow("Vapor fraction", num(info.vf, 2)) +
+        `<div class="pfd-pop-comp">${comp}</div>`;
+    } else {
+      const tag = key.slice(2), meta = unitMeta(tag);
+      anchor = document.querySelector(`#pfd-svg .pfd-unit[data-unit-tag="${tag}"]`);
+      if (!anchor) return;
+      html = popHead(`${tag} · ${meta.name}`, pinned) +
+        `<div class="pfd-pop-desc">Section ${meta.sec} — ${meta.desc}</div>` +
+        unitRows(meta, sol, scale).map(r => popRow(r[0], r[1])).join("");
+    }
+    pop.innerHTML = html;
+    const wasHidden = pop.hidden;
     pop.hidden = false;
-    const r = tag.getBoundingClientRect(), w = 260, h = pop.offsetHeight;
+    if (keepPos && !wasHidden) {
+      const h = pop.offsetHeight;
+      const top = parseFloat(pop.style.top) || 12;
+      if (top + h > window.innerHeight - 12)
+        pop.style.top = Math.max(12, window.innerHeight - h - 12) + "px";
+      return;
+    }
+    const r = anchor.getBoundingClientRect(), w = 276, h = pop.offsetHeight;
     let x = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12);
     let y = r.bottom + 10;
     if (y + h > window.innerHeight - 12) y = Math.max(12, r.top - h - 10);
@@ -275,7 +496,7 @@ import { state, getScenario } from "./state.js";
 
     const pills = [
       { x: 1000, y: 176, text: `S/C ${fmt(sol.S_C,2)} · ${fmt(sol.sec,1)} MMBtu/t`, cls: sol.sol.coking === "bad" ? "bad" : (sc.xVar?.key === "S_C" ? "fixed" : "calc") },
-      { x: 1350, y: 590, text: `T_hot ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%`, cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : (sc.xVar?.key === "T_R403" ? "fixed" : "calc") },
+      { x: 1350, y: 590, text: `Thot ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%`, html: `T<tspan dy="4" font-size="72%">hot</tspan><tspan dy="-4"> ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%</tspan>`, cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : (sc.xVar?.key === "T_R403" ? "fixed" : "calc") },
       { x: 2165, y: 452, text: `φ ${fmt(sol.phi,1)}% · Inerts ${fmt(sol.y_inerts,1)}%`, cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : (sc.xVar?.key === "phi" || sc.yVar?.key === "phi" ? "fixed" : "calc") },
       { x: 760,  y: 452, text: `C-404 ${fmt(sol.c404_MW,1)} MW · SM ${fmt(sol.surge_margin,1)}%`, cls: sol.sol.surge !== "ok" ? sol.sol.surge : "calc" },
       { x: 1415, y: 1492,text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}% · ${fmtUSD(sol.t402_steam_hr)}`, cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
@@ -283,7 +504,7 @@ import { state, getScenario } from "./state.js";
     ];
     document.getElementById("pfd-telemetry").innerHTML = pills.map(pl => {
       const w = Math.max(190, pl.text.length * 11.2 + 24);
-      return `<g class="pfd-kpi-pill ${pl.cls}"><rect x="${pl.x-w/2}" y="${pl.y-18}" width="${w}" height="36"/><text x="${pl.x}" y="${pl.y+6}">${pl.text}</text></g>`;
+      return `<g class="pfd-kpi-pill ${pl.cls}"><rect x="${pl.x-w/2}" y="${pl.y-18}" width="${w}" height="36"/><text x="${pl.x}" y="${pl.y+6}">${pl.html || pl.text}</text></g>`;
     }).join("");
 
     const reasonPos = { "R-403": [1350, 806], "SP-401": [1850, 462], "C-404": [1030, 478],
@@ -308,6 +529,7 @@ import { state, getScenario } from "./state.js";
     document.getElementById("pfd-active-badge").textContent = `Active Units: ${sc.activeUnits.join(", ")}`;
     const u = UNITS.find(x => x.id === state.selectedUnit) || UNITS[9];
     document.getElementById("unit-inline-info").innerHTML = `<b>${u.id} · ${u.label}</b> (Section ${u.sec}) — ${u.desc}`;
+    if (pinnedKey) showPopover(pinnedKey, true, true);
   }
 
 export { buildPfdSvg, applyViewBox, renderPfdState };
