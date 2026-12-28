@@ -26,8 +26,8 @@
 //   x_target (wt%)  -> commit_swap: pin s43.z.CH3OH (mole fraction
 //                      converted from wt%), unpin reflux_ratio
 //                      (scenario S1-03 only)
-// Outputs taken from the converged kernel state: loop inerts,
-// reactor outlet temperature, single-pass conversion, recycle and
+// Outputs taken from the converged kernel state: reactor outlet
+// temperature, single-pass conversion, recycle and
 // purge flows, product rate and purity (mass), T-402 reboiler duty
 // and peak internal vapour flow, flash vapour methanol, reflux ratio.
 //
@@ -185,7 +185,17 @@ function mergeSolution(p, eo) {
   // mole/mass fractions, percentages, temperatures, pressures and
   // ratios. Absolute duties and rates stay on the Workbench basis
   // (surrogate) and the kernel values are returned in `eo`.
-  sol.y_inerts = eo.y_inerts;
+  // Loop inerts deliberately stay with the surrogate inert balance
+  // (y_inert = F_makeup*y_inert,in / (phi*V_flash), calibrated as
+  // 50.75/phi mol%): the kernel holds s19 CH4+N2 near 3 mol% at every
+  // phi because its circulation snowballs without bound as phi drops
+  // (recycle ~200k vs ~75k kmol/h at phi 1.2% vs 3.5%), keeping the
+  // purge inert molar flow constant. The Workbench basis fixes the
+  // recycle ratio / compressor throughput, so pinching the purge
+  // concentrates inerts hyperbolically instead. Overriding with
+  // eo.y_inerts flat-lined S1-02 Loop Inerts at ~3 mol% while margin
+  // and conversion collapsed. Kernel value remains available as
+  // eo.y_inerts for side-by-side comparison.
   sol.T_hotspot = eo.T_reactor_out_C;
   // conv_sp stays with the surrogate: the kernel exports no
   // per-pass conversion matching the Workbench definition
@@ -201,6 +211,7 @@ function mergeSolution(p, eo) {
   sol.T_flash = eo.T_flash_C;
   // Re-derive the status flags for the EO-overridden fields using
   // the same thresholds as the surrogate, so fences stay consistent.
+  // (inerts flag follows the surrogate inert balance kept above.)
   sol.sol = {
     ...sol.sol,
     hotspot: sol.T_hotspot > 300 ? "bad" : (sol.T_hotspot > 270 ? "warn" : "ok"),
