@@ -353,3 +353,16 @@
     font-size: clamp(0.66em, 1.8vw, 0.76em);
   }
   #inline-textbook-panel .reader-body .eq-callout .katex-display > .katex { white-space: nowrap; }
+
+  /* Wave 3 join fix: metric picker must shrink inside reader-body.
+     The select's intrinsic min-content (longest option label) otherwise
+     forces it ~60px past the reader's right edge at 1280px. */
+  .metric-picker-bar {
+    max-width: 100%; min-width: 0; box-sizing: border-box;
+  }
+  .metric-picker-bar label { flex: 0 1 auto; min-width: 0; }
+  .metric-picker-bar select, #reader-metric-select {
+    flex: 1 1 0; min-width: 0; max-width: 100%; width: auto;
+    box-sizing: border-box; text-overflow: ellipsis;
+  }
+  .reader-body select { max-width: 100%; box-sizing: border-box; }

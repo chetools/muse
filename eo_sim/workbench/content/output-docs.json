@@ -158,6 +158,21 @@
       "S5-01"
     ]
   },
+  "sei": {
+    "unitTag": "Full Plant (S-01 → S-43)",
+    "whatItMeans": [
+      "Specific Energy Intensity (SEI, in MMBtu/t MeOH) is the total natural-gas energy the plant consumes — feedstock plus reformer fuel — for every metric ton of Grade AA methanol it produces, on a higher heating value (HHV) basis. It is the same quantity the NG Feed Cost tile calls Specific Energy Consumption (SEC).",
+      "SEI is the plant's energy-efficiency scorecard: lower is better, because gas is 60–80% of cash production cost. But chasing the lowest SEI by starving steam or over-firing the ATR trades directly against coking, hot-spot, and catalyst-life limits elsewhere in the plant."
+    ],
+    "howCalculated": "First principles: SEI = (feed + fuel energy, HHV) / methanol produced. In the workbench surrogate: SEI starts from <span class=\"num-unit\">29.50 MMBtu/t</span> (or CAPEX-mapped 32.0 / 30.0 / 27.57 in S5-01), adjusted by S/C (+1.15 above 2.8, −0.75 below 2.8), ATR O<sub>2</sub>/CH<sub>4</sub> (−3.2 per unit above 0.56), and turndown heat loss below <span class=\"num-unit\">3,000 t/day</span>. $$\\begin{aligned}\\mathrm{SEI}\\\\ =\\frac{E_{\\text{feed}}+E_{\\text{fuel}}}{\\dot{m}_{\\mathrm{MeOH}}}\\end{aligned}$$<span class=\"eq-symbols\">Symbols: \\(\\mathrm{SEI}\\) specific energy intensity (MMBtu HHV/t MeOH); \\(E_{\\text{feed}}\\), \\(E_{\\text{fuel}}\\) natural-gas feedstock and reformer-fuel energy rates on an HHV basis (MMBtu/hr); \\(\\dot{m}_{\\mathrm{MeOH}}\\) methanol production rate (t/hr).</span>",
+    "thresholds": "Typical value: ~<span class=\"num-unit\">29.5 MMBtu/t</span> at the <span class=\"num-unit\">5,000 t/day</span> base case (~28–<span class=\"num-unit\">31 MMBtu/t</span> for modern combined reforming). The tile warns above <span class=\"num-unit\">31.5 MMBtu/t</span>. Danger on the low side is indirect: cutting steam methane reformer (SMR) S/C below 2.40 to save energy invites Boudouard coking, and pushing ATR O<sub>2</sub>/CH<sub>4</sub> up to cut SEI drives the R-403 hot spot toward its limit.",
+    "commercialRelevance": "At <span class=\"num-unit\">5,000 t/day</span>, every <span class=\"num-unit\">1.0 MMBtu/t</span> of SEI is <span class=\"num-unit\">$735/hr</span> ($6.18M/yr at 8,400 hr/yr) at <span class=\"num-unit\">$3.53/MMBtu</span> USGC gas — and <span class=\"num-unit\">$2,500/hr</span> ($21.0M/yr) at <span class=\"num-unit\">$12.00/MMBtu</span> LNG. That spread is why SEI, not gas price alone, decides whether a high-gas-price plant survives.",
+    "relatedCases": [
+      "S2-05",
+      "S3-04",
+      "S5-01"
+    ]
+  },
   "compMW": {
     "unitTag": "C-403 (Make-Up) + C-404 (Recycle)",
     "whatItMeans": [

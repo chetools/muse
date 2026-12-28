@@ -2109,3 +2109,27 @@
     }
     .resp-card .calc-tile-val, .calc-tile .calc-tile-val { font-size: 12px; }
   }
+
+  /* Wave 3 join fix: response-card values fit without ellipsis.
+     Longest values ("29.50 MMBtu/t", "$449.0MM/yr") overflowed the
+     ~80px value box at 12.5px mono; 11px + tighter tracking and
+     slimmer card/grid padding fit them with the unit intact. */
+  #calc-vars-grid, .calc-grid { padding: 5px 6px 6px; }
+  .resp-card, .calc-tile,
+  .calc-grid .resp-card:first-child, .calc-grid .calc-tile:first-child {
+    padding: 4px 5px;
+  }
+  .resp-card .calc-tile-val, .calc-tile .calc-tile-val,
+  .calc-grid .resp-card:first-child .calc-tile-val,
+  .calc-grid .calc-tile:first-child .calc-tile-val {
+    font-size: 11px; letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    min-width: 0; max-width: 100%;
+  }
+  @media (max-height: 820px) {
+    .resp-card, .calc-tile,
+    .calc-grid .resp-card:first-child, .calc-grid .calc-tile:first-child {
+      padding: 3px 5px;
+    }
+    .resp-card .calc-tile-val, .calc-tile .calc-tile-val { font-size: 11px; }
+  }
