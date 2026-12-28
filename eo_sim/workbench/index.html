@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Methanol Synthesis Workbench</title>
 <link rel="icon" href="data:,">
-<script>try{var t=localStorage.getItem("meoh_wb_theme");if(t!=="dark"&&t!=="light")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme="light";}</script>
+<script>try{localStorage.setItem("meoh_wb_theme","light");}catch(e){}document.documentElement.dataset.theme="light";</script>
 <link rel="stylesheet" href="./styles/workbench.css">
 <link rel="stylesheet" href="./styles/pfd.css">
 <link rel="stylesheet" href="./styles/reader.css">
@@ -22,6 +22,13 @@
   </div>
 
 
+  <button id="cases-btn" class="btn" type="button" aria-haspopup="true" aria-expanded="false" title="Open Playbook (20 cases)">Cases</button>
+  <div class="case-switcher" role="group" aria-label="Case switcher">
+    <button id="prev-case-top" class="btn case-step" type="button" aria-label="Previous case">&#9664;</button>
+    <button id="btn-case-label" class="btn" type="button" title="Open Playbook">S1-01</button>
+    <button id="next-case-top" class="btn case-step" type="button" aria-label="Next case">&#9654;</button>
+  </div>
+  <span id="dimension-badge" class="pill-status dim-badge">1-Var &middot; 2&times;2</span>
   <!-- Plain-Language Operating Status Pill + Popover -->
   <div class="dropdown-wrap" id="status-dd-wrap">
     <button id="status-pill" class="pill-status status-pill ok" type="button" aria-haspopup="true" aria-expanded="false" title="Click to inspect operating limits and model basis">
@@ -63,15 +70,43 @@
   <span id="swap-pill" class="pill-status swap" hidden>Spec Swap Active</span>
   <span class="spacer"></span>
   <span id="margin-pill" class="pill-status margin">Plant Operating Margin: <span class="val" id="margin-pill-val">$449.4MM/yr</span></span>
-  <button id="flowsheet-jump-btn" class="btn" type="button">Flowsheet ↓</button>
-  <button id="theme-toggle" class="btn theme-toggle" type="button" aria-label="Toggle dark mode" aria-pressed="false" title="Toggle dark mode">&#9789;</button>
-  <button id="reset-btn" class="btn" type="button">Reset Base Case</button>
+  <div class="layout-pills" role="group" aria-label="Layout">
+    <button class="pill active" data-layout="split" type="button">Split</button>
+    <button class="pill" data-layout="plots" type="button">Focus Plots</button>
+    <button class="pill" data-layout="pfd" type="button">Focus PFD</button>
+  </div>
+  <div class="stage-tabs" role="tablist" aria-label="Stage view">
+    <button class="pill active" data-stage-tab="plots" type="button" role="tab" aria-selected="true">Plots</button>
+    <button class="pill" data-stage-tab="pfd" type="button" role="tab" aria-selected="false">PFD</button>
+  </div>
+  <button id="guide-btn" class="btn" type="button" aria-haspopup="true" aria-expanded="false" title="Open Guide (Model / Metrics / EO System)">Guide</button>
+<button id="flowsheet-jump-btn" class="btn" type="button" hidden>Flowsheet ↓</button>
+  <button id="reset-btn" class="btn" type="button">Reset</button>
 </header>
+
+<div id="variable-console" class="variable-console" aria-label="Variable control console">
+<section class="controls-pane controls-vars" id="controls-vars" aria-label="Manipulated variables">
+      <div class="var-section-title fixed mv-header">
+        <span>Manipulated Variables</span>
+        <span class="var-section-hint" id="manip-hint">Drag X/Y &middot; Release SLICE</span>
+      </div>
+      <div class="var-list" id="fixed-vars-list"></div>
+    </section>
+      <span class="spacer"></span>
+  <div class="palette-pills" role="group" aria-label="Contour palette">
+    <button class="pill active" data-palette="whisper" type="button">Whisper Ice</button>
+    <button class="pill" data-palette="ink" type="button">Pure White</button>
+    <button class="pill" data-palette="rdbu" type="button">&Delta; Base</button>
+  </div>
+  <button id="breakpoint-jump-btn" class="btn sm" type="button" title="Jump to this case breakpoint analysis">&#9889; Breakpoint &rarr;</button>
+</div>
+<div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
 
 <!-- ABOVE THE FOLD: Capstone Playbook Rail (Left) + Interactive Plots (Center) + Operating Point & Responses (Right) -->
 <div id="rail-backdrop" class="rail-backdrop" hidden></div>
 <section class="plots-workspace" id="plots-workspace" aria-label="Interactive workspace">
-  <aside class="chapter-rail" id="chapter-rail" aria-label="Capstone Playbook Chapters">
+  <aside class="chapter-rail drawer drawer-left" id="chapter-rail" aria-hidden="true" aria-label="Capstone Playbook Chapters">
     <div class="rail-full">
       <div class="rail-head">
         <div class="rail-head-top">
@@ -90,14 +125,15 @@
       <button class="rail-mini-ch" data-mini-ch="5" type="button" title="Ch. 5: Boardroom &amp; Solvability (4)">C5</button>
     </div>
   </aside>
-  <div class="col-splitter splitter-rail" data-resize="col-rail" role="separator" aria-orientation="vertical" title="Drag to resize Playbook width &middot; Double-click to reset"></div>
 
+  <div id="stage-body">
+  <div id="plots-pane">
   <div class="card" id="plots-card">
    <div class="plots-scroll">
     <div class="plots-header">
       <div>
         <div class="plots-title-row">
-          <span id="plot-scen-id" class="scen-id">S1-01</span>
+          <span id="plot-scen-id" class="scen-id">S1-01</span><span class="insp-sub" id="insp-sub" hidden>S1-01</span>
           <h2 id="plot-scen-title">The Single-Knob Domino Effect (Reactor Temperature)</h2>
           <div class="fence-legend" id="fence-legend"></div>
         </div>
@@ -110,7 +146,20 @@
       <span id="contour-active-text">Contours show: Plant Operating Margin ($MM/yr)</span>
       <span id="contour-active-hint" style="font-size:11px">Click any Plant Response to switch contour metric</span>
     </div>
-    <div id="plot-stage"></div>
+    <section class="controls-pane controls-responses" id="controls-responses" aria-label="Plant responses">
+      <div class="var-section-title calc resp-header">
+        <span>Plant Response KPIs</span>
+        <span class="var-section-hint" id="calc-hint">Targets P1</span>
+      </div>
+      <div class="calc-grid kpi-grid" id="calc-vars-grid"></div>
+      <div class="kpi-micro-legend">
+        <span class="pin-pills">Pin <button class="pin-pill" data-pin-slot="0" type="button">P1</button><button class="pin-pill" data-pin-slot="1" type="button">P2</button><button class="pin-pill" data-pin-slot="2" type="button">P3</button><button class="pin-pill" data-pin-slot="3" type="button">P4</button></span>
+        <span class="micro-legend">&#9675; Base &middot; &#9679; Live &middot; &#9670; Peak &middot; --- IOW &middot; &mdash; SOL</span>
+        <span class="spacer"></span>
+        <span id="aspect-badge" class="aspect-badge">2&times;2 &middot; 1:1 Open-L</span>
+      </div>
+    </section>
+    <div id="plot-surface"><div id="plot-stage"></div></div>
     <button type="button" class="flip-callout" id="plot-flip-badge" title="Click for full 4th-year chemical engineering breakdown of this threshold">
       <div class="flip-callout-left">
         <span class="flip-kicker" id="flip-kicker">ECONOMIC BREAKPOINT</span>
@@ -120,75 +169,10 @@
     </button>
    </div>
   </div>
-  <div class="col-splitter splitter-controls" data-resize="col-controls" role="separator" aria-orientation="vertical" title="Drag to resize Controls width &middot; Double-click to reset"></div>
 
-  <aside class="card side-controls" id="right-aside" aria-label="Operating point and responses">
-   <div class="right-scroll" id="right-scroll">
-    <div class="insp-head">
-      <h2>Operating Point &amp; Responses</h2>
-      <span class="insp-sub" id="insp-sub">S1-01</span>
-    </div>
-    <section class="controls-pane controls-vars" id="controls-vars" aria-label="Manipulated variables">
-      <div class="var-section-title fixed mv-header">
-        <span>Manipulated Variables</span>
-        <span class="var-section-hint" id="manip-hint">Drag X/Y &middot; Release SLICE</span>
-      </div>
-      <div class="var-list" id="fixed-vars-list"></div>
-    </section>
-    <div class="controls-splitter" data-resize="controls-split" role="separator" aria-orientation="horizontal" title="Drag to resize Controls panes &middot; Double-click to reset"></div>
-    <section class="controls-pane controls-responses" id="controls-responses" aria-label="Plant responses">
-      <div class="var-section-title calc resp-header">
-        <span>Plant Responses</span>
-        <span class="var-section-hint" id="calc-hint">Targets P1</span>
-      </div>
-      <div class="calc-grid" id="calc-vars-grid"></div>
-    </section>
-   </div>
-  </aside>
-  <div class="col-splitter splitter-textbook" data-resize="col-textbook" role="separator" aria-orientation="vertical" title="Drag to resize Guide width &middot; Double-click to reset"></div>
-
-  <section id="inline-textbook-panel" class="textbook-pane" aria-label="Case Guide">
-    <div class="reader-header">
-      <div class="reader-header-top">
-        <span class="reader-breadcrumb" id="reader-breadcrumb">S1-01 &middot; Reactor Temperature Domino</span>
-        <div class="textbook-head-actions">
-          <details class="glossary-details">
-            <summary class="glossary-summary" title="Plant glossary">Terms</summary>
-            <div class="glossary-popover" role="note" aria-label="Plant glossary">
-              <dl class="glossary-list">
-                <div><dt>IMPCA Grade AA</dt><dd>International Methanol Producers &amp; Consumers Association purity specification for merchant methanol (99.85 wt% minimum here).</dd></div>
-                <div><dt>MMBtu (HHV)</dt><dd>Million British thermal units on a higher-heating-value basis; the energy unit for natural-gas pricing and SEC.</dd></div>
-                <div><dt>USGC</dt><dd>U.S. Gulf Coast, the pricing and logistics basis for feed gas and product.</dd></div>
-                <div><dt>IOW</dt><dd>Integrity Operating Window: the amber warning band. Crossing it is recoverable, but margin and equipment life suffer.</dd></div>
-                <div><dt>SOL</dt><dd>Safe Operating Limit: the red hard limit. Beyond it the operating point is not acceptable.</dd></div>
-                <div><dt>SEC</dt><dd>Specific Energy Consumption, MMBtu of feed plus fuel per metric ton of methanol.</dd></div>
-                <div><dt>SN</dt><dd>Stoichiometric number of the synthesis gas, (H<sub>2</sub> &minus; CO<sub>2</sub>) / (CO + CO<sub>2</sub>); about 2.05 is ideal for the converter.</dd></div>
-                <div><dt>RR</dt><dd>Reflux ratio of column T-402: reflux flow divided by distillate flow.</dd></div>
-                <div><dt>SM</dt><dd>Surge margin of recycle compressor C-404: distance from the surge line, kept at or above 10%.</dd></div>
-                <div><dt>SOR / MOR / EOR</dt><dd>Start / middle / end of run: catalyst age states from fresh to spent.</dd></div>
-                <div><dt>RTO</dt><dd>Real-time optimization: re-solving the plant model to move setpoints to the economic optimum.</dd></div>
-                <div><dt>NRTL MESH</dt><dd>Column model: Non-Random Two-Liquid activity coefficients with Material, Equilibrium, Summation and Heat (MESH) equations per stage.</dd></div>
-                <div><dt>EO</dt><dd>Equation-oriented modelling: all unit equations solved simultaneously, so specified variables must exactly close the degrees of freedom.</dd></div>
-                <div><dt>Methane slip</dt><dd>Unconverted methane leaving with the synthesis loop; it accumulates as a loop inert until purged.</dd></div>
-                <div><dt>&phi; (phi)</dt><dd>Purge fraction: the share of loop gas vented to reject inerts, trading feed loss against inert build-up.</dd></div>
-                <div><dt>DOF</dt><dd>Degrees of freedom: variables minus equations minus specifications. Zero means the case is exactly determined.</dd></div>
-              </dl>
-            </div>
-          </details>
-        </div>
-      </div>
-      <div class="reader-tabs" role="tablist">
-        <button type="button" class="reader-tab active" data-rtab="guide">Guide</button>
-        <button type="button" class="reader-tab" data-rtab="flip">Breakpoints</button>
-        <button type="button" class="reader-tab" data-rtab="metric">Metrics</button>
-        <button type="button" class="reader-tab" data-rtab="system">Model</button>
-      </div>
-    </div>
-    <div class="reader-live-strip" id="reader-live-strip"></div>
-    <div class="reader-body" id="reader-body"></div>
-  </section>
-</section>
-
+  </div>
+  <div id="splitter-bar" role="separator" aria-orientation="vertical" aria-label="Resize PFD pane" title="Drag to resize PFD pane; double-click to reset"></div>
+  <div id="pfd-pane">
 <!-- BELOW WORKSPACE: Persistent Full-Plant Process Flow Diagram -->
 <section class="pfd-section" id="pfd-section" aria-label="Process flow diagram">
   <div class="card" id="pfd-card">
@@ -227,6 +211,50 @@
 
 
 
+  </div>
+</div>
+<section id="inline-textbook-panel" class="textbook-pane drawer drawer-right" aria-hidden="true" aria-label="Case Guide">
+    <div class="reader-header">
+      <div class="reader-header-top">
+        <span class="reader-breadcrumb" id="reader-breadcrumb">S1-01 &middot; Reactor Temperature Domino</span>
+        <div class="textbook-head-actions"><button id="guide-close-btn" class="btn sm" type="button" aria-label="Close Guide">&times;</button>
+          <details class="glossary-details">
+            <summary class="glossary-summary" title="Plant glossary">Terms</summary>
+            <div class="glossary-popover" role="note" aria-label="Plant glossary">
+              <dl class="glossary-list">
+                <div><dt>IMPCA Grade AA</dt><dd>International Methanol Producers &amp; Consumers Association purity specification for merchant methanol (99.85 wt% minimum here).</dd></div>
+                <div><dt>MMBtu (HHV)</dt><dd>Million British thermal units on a higher-heating-value basis; the energy unit for natural-gas pricing and SEC.</dd></div>
+                <div><dt>USGC</dt><dd>U.S. Gulf Coast, the pricing and logistics basis for feed gas and product.</dd></div>
+                <div><dt>IOW</dt><dd>Integrity Operating Window: the amber warning band. Crossing it is recoverable, but margin and equipment life suffer.</dd></div>
+                <div><dt>SOL</dt><dd>Safe Operating Limit: the red hard limit. Beyond it the operating point is not acceptable.</dd></div>
+                <div><dt>SEC</dt><dd>Specific Energy Consumption, MMBtu of feed plus fuel per metric ton of methanol.</dd></div>
+                <div><dt>SN</dt><dd>Stoichiometric number of the synthesis gas, (H<sub>2</sub> &minus; CO<sub>2</sub>) / (CO + CO<sub>2</sub>); about 2.05 is ideal for the converter.</dd></div>
+                <div><dt>RR</dt><dd>Reflux ratio of column T-402: reflux flow divided by distillate flow.</dd></div>
+                <div><dt>SM</dt><dd>Surge margin of recycle compressor C-404: distance from the surge line, kept at or above 10%.</dd></div>
+                <div><dt>SOR / MOR / EOR</dt><dd>Start / middle / end of run: catalyst age states from fresh to spent.</dd></div>
+                <div><dt>RTO</dt><dd>Real-time optimization: re-solving the plant model to move setpoints to the economic optimum.</dd></div>
+                <div><dt>NRTL MESH</dt><dd>Column model: Non-Random Two-Liquid activity coefficients with Material, Equilibrium, Summation and Heat (MESH) equations per stage.</dd></div>
+                <div><dt>EO</dt><dd>Equation-oriented modelling: all unit equations solved simultaneously, so specified variables must exactly close the degrees of freedom.</dd></div>
+                <div><dt>Methane slip</dt><dd>Unconverted methane leaving with the synthesis loop; it accumulates as a loop inert until purged.</dd></div>
+                <div><dt>&phi; (phi)</dt><dd>Purge fraction: the share of loop gas vented to reject inerts, trading feed loss against inert build-up.</dd></div>
+                <div><dt>DOF</dt><dd>Degrees of freedom: variables minus equations minus specifications. Zero means the case is exactly determined.</dd></div>
+              </dl>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="reader-tabs" role="tablist">
+        <button type="button" class="reader-tab active" data-rtab="guide">Case Guide</button>
+        <button type="button" class="reader-tab" data-rtab="flip">Breakpoints</button>
+        <button type="button" class="reader-tab" data-rtab="metric">Metrics</button>
+        <button type="button" class="reader-tab" data-rtab="system">Model &amp; EO System</button>
+      </div>
+    </div>
+    <div class="reader-live-strip" id="reader-live-strip"></div>
+    <div class="reader-body" id="reader-body"></div>
+  </section>
+</section>
+
 <script>
 /* Wave 3 Track 1 chrome: duplicate scenario nav bars and the circular
    "?" explain badges are removed; the left sidebar is the sole scenario
@@ -238,7 +266,7 @@
    and tags tiles .resp-card (stable selector for the response grid). */
 (function () {
   var removedIds = ["toc-toggle-btn", "scen-dd-id", "scen-dd-label",
-    "toc-btn-prog", "prev-case-top", "next-case-top",
+    "toc-btn-prog", "right-aside",
     "prev-case-foot", "next-case-foot"];
   var sinks = {};
   var origById = document.getElementById.bind(document);
@@ -253,7 +281,7 @@
   function clean() {
     if (grid) {
       grid.querySelectorAll(".calc-tile:not(.resp-card)").forEach(function (el) {
-        el.classList.add("resp-card");
+        el.classList.add("resp-card"); el.classList.add("kpi-chip");
       });
       grid.querySelectorAll(".tile-explain-btn").forEach(function (el) {
         el.remove();
@@ -268,6 +296,150 @@
   if (grid) new MutationObserver(clean).observe(grid, { childList: true, subtree: true });
   if (hint) new MutationObserver(clean).observe(hint, { childList: true, characterData: true, subtree: true });
   clean();
+  /* W5 Track 1 shell wiring: drawers, layout pills, responsive tabs,
+     palette pills, splitter drag, case-label/badge sync. Integration
+     tracks may replace these listeners with app-state wiring; the DOM
+     ids/classes and CustomEvents below are the contract. */
+  var backdrop = document.getElementById("drawer-backdrop");
+  var playbook = document.getElementById("chapter-rail");
+  var guide = document.getElementById("inline-textbook-panel");
+  function syncBackdrop() {
+    var open = (playbook && playbook.classList.contains("drawer-open")) ||
+               (guide && guide.classList.contains("drawer-open"));
+    if (backdrop) backdrop.hidden = !open;
+  }
+  function setDrawer(el, open, btnId) {
+    if (!el) return;
+    el.classList.toggle("drawer-open", open);
+    el.setAttribute("aria-hidden", open ? "false" : "true");
+    var btn = btnId && document.getElementById(btnId);
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    syncBackdrop();
+  }
+  window.__wbShell = { setDrawer: setDrawer, syncBackdrop: syncBackdrop };
+  function togglePlaybook(force) {
+    var open = typeof force === "boolean" ? force :
+      !(playbook && playbook.classList.contains("drawer-open"));
+    setDrawer(playbook, open, "cases-btn");
+  }
+  function toggleGuide(force) {
+    var open = typeof force === "boolean" ? force :
+      !(guide && guide.classList.contains("drawer-open"));
+    setDrawer(guide, open, "guide-btn");
+    if (open) document.dispatchEvent(new CustomEvent("wb:open-guide"));
+  }
+  var casesBtn = document.getElementById("cases-btn");
+  if (casesBtn) casesBtn.addEventListener("click", function () { togglePlaybook(); });
+  var caseLabel = document.getElementById("btn-case-label");
+  if (caseLabel) caseLabel.addEventListener("click", function () { togglePlaybook(true); });
+  var guideBtn = document.getElementById("guide-btn");
+  if (guideBtn) guideBtn.addEventListener("click", function () { toggleGuide(); });
+  var guideClose = document.getElementById("guide-close-btn");
+  if (guideClose) guideClose.addEventListener("click", function () { toggleGuide(false); });
+  if (backdrop) backdrop.addEventListener("click", function () {
+    togglePlaybook(false); toggleGuide(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { togglePlaybook(false); toggleGuide(false); }
+  });
+  if (playbook) playbook.addEventListener("click", function (e) {
+    if (e.target.closest(".rail-case-btn")) togglePlaybook(false);
+  });
+  /* Layout pills: split / focus plots (PFD 28%) / focus PFD (100%). */
+  document.querySelectorAll("[data-layout]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("[data-layout]").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      document.body.dataset.layout = btn.dataset.layout;
+      document.dispatchEvent(new CustomEvent("wb:layout",
+        { detail: { layout: btn.dataset.layout } }));
+      window.dispatchEvent(new Event("resize"));
+    });
+  });
+  document.body.dataset.layout = "split";
+  /* Responsive 2-tab stage (<1024px CSS shows these). */
+  document.body.dataset.stageTab = "plots";
+  document.querySelectorAll("[data-stage-tab]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("[data-stage-tab]").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-selected", b === btn ? "true" : "false");
+      });
+      document.body.dataset.stageTab = btn.dataset.stageTab;
+      window.dispatchEvent(new Event("resize"));
+    });
+  });
+  /* Contour palette pills (plot engine listens for wb:palette). */
+  document.body.dataset.palette = "whisper";
+  document.querySelectorAll("[data-palette]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("[data-palette]").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+      document.body.dataset.palette = btn.dataset.palette;
+      document.dispatchEvent(new CustomEvent("wb:palette",
+        { detail: { palette: btn.dataset.palette } }));
+    });
+  });
+  var bpBtn = document.getElementById("breakpoint-jump-btn");
+  if (bpBtn) bpBtn.addEventListener("click", function () {
+    var flip = document.getElementById("plot-flip-badge");
+    if (flip) flip.click();
+  });
+  /* Splitter drag: sets PFD flex-basis %, marks user-dragged split. */
+  var splitter = document.getElementById("splitter-bar");
+  var stageBody = document.getElementById("stage-body");
+  var pfdPane = document.getElementById("pfd-pane");
+  if (splitter && stageBody && pfdPane) {
+    splitter.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      splitter.setPointerCapture(e.pointerId);
+      function move(ev) {
+        var r = stageBody.getBoundingClientRect();
+        var pct = Math.min(75, Math.max(20,
+          (r.right - ev.clientX) / Math.max(1, r.width) * 100));
+        pfdPane.style.flex = "0 0 " + pct + "%";
+        document.body.dataset.userDraggedSplit = "true";
+      }
+      function up() {
+        splitter.removeEventListener("pointermove", move);
+        splitter.removeEventListener("pointerup", up);
+        window.dispatchEvent(new Event("resize"));
+      }
+      splitter.addEventListener("pointermove", move);
+      splitter.addEventListener("pointerup", up);
+    });
+    splitter.addEventListener("dblclick", function () {
+      pfdPane.style.flex = "";
+      delete document.body.dataset.userDraggedSplit;
+      window.dispatchEvent(new Event("resize"));
+    });
+  }
+  /* Case label + dimension/aspect badges follow the live scenario. */
+  var DIM = { 1: ["1-Var \u00b7 2\u00d72", "2\u00d72 \u00b7 1:1 Open-L"],
+              2: ["2-Var \u00b7 2\u00d72 1:1", "2\u00d72 \u00b7 Strict 1:1"],
+              3: ["3-Var \u00b7 2\u00d72 1:1", "2\u00d72 \u00b7 Strict 1:1"],
+              4: ["4-Var \u00b7 1\u00d73 1:1", "1\u00d73 \u00b7 Strict 1:1 \u00b7 Auto 64/36"],
+              5: ["5-Var \u00b7 3\u00d73 1:1", "3\u00d73 \u00b7 Strict 1:1 \u00b7 Auto 61/39"] };
+  function syncCaseChrome() {
+    var idEl = document.getElementById("plot-scen-id");
+    var titleEl = document.getElementById("plot-scen-title");
+    if (!idEl || !caseLabel) return;
+    var id = idEl.textContent.trim();
+    var label = id + (titleEl ? " \u00b7 " + titleEl.textContent.trim() : "");
+    if (caseLabel.textContent !== label) caseLabel.textContent = label;
+    caseLabel.title = label;
+    var tier = parseInt((id.match(/^S(\d)/) || [])[1], 10) || 1;
+    var dim = document.getElementById("dimension-badge");
+    var asp = document.getElementById("aspect-badge");
+    if (dim && DIM[tier]) dim.textContent = DIM[tier][0];
+    if (asp && DIM[tier]) asp.textContent = DIM[tier][1];
+  }
+  var scenIdEl = document.getElementById("plot-scen-id");
+  if (scenIdEl) new MutationObserver(syncCaseChrome)
+    .observe(scenIdEl, { childList: true, characterData: true, subtree: true });
+  syncCaseChrome();
 })();
 </script>
 <script type="module" src="./ui/app.js"></script>

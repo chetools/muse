@@ -486,12 +486,29 @@ export function openReader(tab = "guide", metricId = null, callbacks = {}) {
   const panel = document.getElementById("inline-textbook-panel");
   const ws = document.getElementById("plots-workspace");
   if (ws) ws.classList.remove("textbook-collapsed");
-  const done = renderReaderContent(callbacks);
-  if (panel && window.innerWidth <= 980) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  return done;
+  if (panel) {
+    panel.classList.add("drawer-open");
+    panel.setAttribute("aria-hidden", "false");
+  }
+  const backdrop = document.getElementById("drawer-backdrop");
+  if (backdrop) backdrop.hidden = false;
+  const guideBtn = document.getElementById("guide-btn");
+  if (guideBtn) guideBtn.setAttribute("aria-expanded", "true");
+  return renderReaderContent(callbacks);
 }
 
 export function closeReader() {
-  // Guide column is always mounted; nothing to close.
-  state.readerOpen = true;
+  state.readerOpen = false;
+  const panel = document.getElementById("inline-textbook-panel");
+  if (panel) {
+    panel.classList.remove("drawer-open");
+    panel.setAttribute("aria-hidden", "true");
+  }
+  const playbook = document.getElementById("chapter-rail");
+  const backdrop = document.getElementById("drawer-backdrop");
+  if (backdrop && !(playbook && playbook.classList.contains("drawer-open"))) {
+    backdrop.hidden = true;
+  }
+  const guideBtn = document.getElementById("guide-btn");
+  if (guideBtn) guideBtn.setAttribute("aria-expanded", "false");
 }
