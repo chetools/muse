@@ -58,3 +58,26 @@ export function fmtTickVal(val, step) {
   const dec = step < 0.05 ? 2 : (step < 1 ? 1 : 0);
   return Math.abs(val) >= 1000 ? Math.round(val).toString() : val.toFixed(dec);
 }
+
+// Plant Operating Margin reporting basis: the solver carries an hourly
+// margin rate (margin_hr, $/hr); the workbench reports it as Gross /
+// Plant Operating Margin in $MM/yr at 8,400 hr/yr on-stream and in
+// $/t MeOH at the live methanol rate. Unit-level $/hr figures (e.g.
+// E-411 reboiler steam) stay $/hr and are labelled utility cost.
+export const ON_STREAM_HR_PER_YR = 8400;
+export const fmtOperatingMarginAnnual = (marginHr) => {
+  if (!Number.isFinite(marginHr)) return "—";
+  const mmYr = (marginHr * ON_STREAM_HR_PER_YR) / 1e6;
+  const sign = mmYr < 0 ? "-" : "";
+  return `${sign}$${Math.abs(mmYr).toFixed(1)}MM/yr`;
+};
+export const fmtOperatingMarginPerTonne = (marginHr, rateTpd = 5000) => {
+  if (!Number.isFinite(marginHr) || !Number.isFinite(rateTpd) || rateTpd <= 0) return "—";
+  const perT = marginHr / (rateTpd / 24);
+  const sign = perT < 0 ? "-" : "";
+  return `${sign}$${Math.round(Math.abs(perT)).toLocaleString("en-US")}/t MeOH`;
+};
+export const fmtOperatingMarginHtml = (marginHr, rateTpd = 5000) =>
+  `<span class="num-unit">${fmtOperatingMarginAnnual(marginHr)}</span>` +
+  ` (<span class="num-unit">${fmtOperatingMarginPerTonne(marginHr, rateTpd)}</span>` +
+  ` at ${ON_STREAM_HR_PER_YR.toLocaleString("en-US")} hr/yr on-stream)`;
