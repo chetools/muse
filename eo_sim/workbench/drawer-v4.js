@@ -60,6 +60,23 @@ export function sanitizeHtml(text) {
     .replace(/"/g, "&quot;")
     .replace(/&lt;(\/?(?:sub|sup|i))&gt;/gi, "<$1>");
 }
+// Frozen shell has no KaTeX: render guide equations as readable plain text.
+function plainFormula(f) {
+  return String(f || "")
+    .replace(/\$\$/g, "").replace(/\$/g, "")
+    .replace(/\\text\{([^}]*)\}/g, "$1")
+    .replace(/\\mathrm\{([^}]*)\}/g, "$1")
+    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1)/($2)")
+    .replace(/\\cdot/g, "·").replace(/\\Delta/g, "Δ")
+    .replace(/\\phi/g, "φ").replace(/\\tau/g, "τ")
+    .replace(/\\ln/g, "ln").replace(/\\exp/g, "exp")
+    .replace(/\\approx/g, "≈").replace(/\\leq/g, "≤").replace(/\\geq/g, "≥")
+    .replace(/\\times/g, "×").replace(/\\%/g, "%")
+    .replace(/_\{([^}]*)\}/g, "_$1").replace(/\^\{([^}]*)\}/g, "^$1")
+    .replace(/\\[a-zA-Z]+/g, "").replace(/[{}]/g, "")
+    .replace(/\s+/g, " ").trim();
+}
+
 const esc = sanitizeHtml;
 
 function isNum(v) { return typeof v === "number" && Number.isFinite(v); }
@@ -501,7 +518,7 @@ function modelTabHtml(ctx, caseObj, tb) {
   const equations = (tb.governingEquations || []).map(eq => `
       <div style="margin:8px 0">
         <strong>${esc(eq.name)}</strong>
-        <div class="eq-callout" style="margin:4px 0">${esc(eq.formula)}</div>
+        <div class="eq-callout mono" style="margin:4px 0;font-size:11px;white-space:pre-wrap">${esc(plainFormula(eq.formula))}</div>
         ${eq.note ? `<p style="font-size:12px;color:var(--ink-muted,#64748b);margin:2px 0">${esc(eq.note)}</p>` : ""}
       </div>`).join("");
   const physics = PHYSICS_SUMMARY.map(([name, text]) =>
