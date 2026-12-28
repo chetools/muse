@@ -283,6 +283,8 @@
     margin-bottom: 8px;
   }
   .plots-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+  .plots-header > div { flex: 1 1 auto; min-width: 0; }
+  .plots-title-row .fence-legend { margin-left: auto; }
   .plots-title-row h2 { margin: 0; font-size: 15px; font-weight: 700; }
   .plots-story { margin: 4px 0 0; font-size: 12px; color: var(--ink2); }
 
@@ -846,7 +848,7 @@
   .expand-btn:hover { border-color: var(--blue); color: var(--blue-dark); background: var(--blue-bg); }
 
   .contour-canvas-box { position: relative; width: 100%; aspect-ratio: 1 / 1; }
-  .curve1d-canvas-box { position: relative; width: 100%; aspect-ratio: 1.55 / 1; }
+  .curve1d-canvas-box { position: relative; width: 100%; aspect-ratio: 1.25 / 1; }
   .contour-canvas-box canvas, .curve1d-canvas-box canvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
 
   /* 4-Variable 1x3 Strip (Opacity 1.0 always; crisp blue border + active header pill) */
@@ -1277,7 +1279,7 @@
     flex-wrap: wrap;
   }
 
-  /* Unmistakably Clickable Commercial Flip / Tipping Point Callout */
+  /* Unmistakably Clickable Commercial Flip / Breakpoint Callout */
   .flip-callout {
     width: 100%;
     text-align: left;
@@ -1617,17 +1619,17 @@
     padding: 0;
     gap: 0;
     align-items: stretch;
-    grid-template-columns: var(--rail-w, 210px) 8px minmax(0, 1fr) 8px var(--controls-w, 232px) 8px var(--textbook-w, 340px);
+    grid-template-columns: var(--rail-w, 196px) 8px minmax(0, 1fr) 8px var(--controls-w, 212px) 8px var(--textbook-w, 370px);
     transition: grid-template-columns 0.18s ease;
   }
   .plots-workspace.rail-collapsed {
-    grid-template-columns: 48px 8px minmax(0, 1fr) 8px var(--controls-w, 232px) 8px var(--textbook-w, 340px);
+    grid-template-columns: 48px 8px minmax(0, 1fr) 8px var(--controls-w, 212px) 8px var(--textbook-w, 370px);
   }
   .plots-workspace.textbook-collapsed {
-    grid-template-columns: var(--rail-w, 210px) 8px minmax(0, 1fr) 8px var(--controls-w, 232px) 0 0;
+    grid-template-columns: var(--rail-w, 196px) 8px minmax(0, 1fr) 8px var(--controls-w, 212px) 0 0;
   }
   .plots-workspace.rail-collapsed.textbook-collapsed {
-    grid-template-columns: 48px 8px minmax(0, 1fr) 8px var(--controls-w, 232px) 0 0;
+    grid-template-columns: 48px 8px minmax(0, 1fr) 8px var(--controls-w, 212px) 0 0;
   }
   .plots-workspace.textbook-collapsed #inline-textbook-panel,
   .plots-workspace.textbook-collapsed .splitter-textbook { visibility: hidden; overflow: hidden; }
@@ -1730,11 +1732,11 @@
   @media (max-width: 1240px) {
     .plots-workspace, .plots-workspace.rail-collapsed,
     .plots-workspace.textbook-collapsed, .plots-workspace.rail-collapsed.textbook-collapsed {
-      grid-template-columns: minmax(0, 1fr) 8px var(--controls-w, 232px) 8px var(--textbook-w, 300px);
+      grid-template-columns: minmax(0, 1fr) 8px var(--controls-w, 212px) 8px var(--textbook-w, 320px);
     }
     .plots-workspace.textbook-collapsed,
     .plots-workspace.rail-collapsed.textbook-collapsed {
-      grid-template-columns: minmax(0, 1fr) 8px var(--controls-w, 232px) 0 0;
+      grid-template-columns: minmax(0, 1fr) 8px var(--controls-w, 212px) 0 0;
     }
     .splitter-rail { display: none; }
     .chapter-rail { height: auto; max-height: 100dvh; }
@@ -1892,10 +1894,10 @@
   .reader-tab { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   @media (min-width: 981px) and (max-width: 1439px) {
     .plots-workspace, .plots-workspace.rail-collapsed {
-      grid-template-columns: 48px 8px minmax(0, 1fr) 8px var(--controls-w, 232px) 8px var(--textbook-w, 320px);
+      grid-template-columns: 48px 8px minmax(0, 1fr) 8px var(--controls-w, 212px) 8px var(--textbook-w, 340px);
     }
     .plots-workspace.textbook-collapsed, .plots-workspace.rail-collapsed.textbook-collapsed {
-      grid-template-columns: 48px 8px minmax(0, 1fr) 8px var(--controls-w, 232px) 0 0;
+      grid-template-columns: 48px 8px minmax(0, 1fr) 8px var(--controls-w, 212px) 0 0;
     }
     .chapter-rail { position: relative; transform: none; width: auto; height: 100%; max-height: none; }
     .plots-workspace .rail-full { display: none; }
@@ -2042,10 +2044,10 @@
        column; overlaying it left-clipped the centre plots at 1280px
        in the default (expanded) steady state. */
     .plots-workspace:not(.rail-collapsed) {
-      grid-template-columns: 210px 8px minmax(0, 1fr) 8px var(--controls-w, 232px) 8px var(--textbook-w, 320px);
+      grid-template-columns: 196px 8px minmax(0, 1fr) 8px var(--controls-w, 212px) 8px var(--textbook-w, 340px);
     }
     .plots-workspace:not(.rail-collapsed).textbook-collapsed {
-      grid-template-columns: 210px 8px minmax(0, 1fr) 8px var(--controls-w, 232px) 0 0;
+      grid-template-columns: 196px 8px minmax(0, 1fr) 8px var(--controls-w, 212px) 0 0;
     }
     .plots-workspace:not(.rail-collapsed) .chapter-rail { position: relative; overflow: hidden; }
     .plots-workspace:not(.rail-collapsed) .rail-full {
