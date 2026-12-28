@@ -306,3 +306,50 @@
   }
   .reader-body .katex { max-width: 100%; }
   .eq-callout { overflow-x: hidden; max-width: 100%; }
+
+  /* ---------- Wave 3 Track 2: hover glossary popovers + margin copy ---------- */
+  .hover-glossary-toggle {
+    font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+    color: var(--blue-dark); background: var(--blue-bg);
+    border: 1px solid var(--blue-line); border-radius: 999px;
+    padding: 3px 10px; cursor: pointer; flex-shrink: 0;
+  }
+  .hover-glossary-toggle:hover { border-color: var(--blue); }
+  .hover-glossary-toggle.off { color: var(--ink-muted, var(--muted)); background: transparent; }
+  .glossary-term {
+    text-decoration: underline dotted var(--blue) 1px;
+    text-underline-offset: 2px; cursor: help; border-radius: 2px;
+  }
+  .glossary-term:hover, .glossary-term:focus-visible {
+    background: var(--blue-bg); outline: none;
+  }
+  body.glossary-off .glossary-term { text-decoration: none; cursor: inherit; background: none; }
+  .glossary-hover-popover {
+    position: fixed; z-index: 120; width: 280px; max-width: calc(100vw - 16px);
+    background: var(--bg-card); color: var(--ink-primary);
+    border: 1px solid var(--border-default, var(--line)); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+    padding: 10px 28px 10px 12px; font-size: 12px; line-height: 1.45;
+  }
+  .glossary-hover-popover[hidden] { display: none; }
+  .glossary-hover-popover.pinned { border-color: var(--blue); }
+  .glossary-hover-title { font-weight: 800; color: var(--blue-dark); margin-bottom: 3px; }
+  .glossary-hover-def { color: var(--ink-secondary, var(--ink-primary)); }
+  .glossary-hover-close {
+    position: absolute; top: 4px; right: 6px; border: none; background: none;
+    font-size: 16px; line-height: 1; cursor: pointer; color: var(--ink-muted, var(--muted));
+    padding: 2px 4px;
+  }
+  .glossary-hover-close:hover { color: var(--ink-primary); }
+  .glossary-hover-jump {
+    margin-top: 7px; font-size: 11px; font-weight: 700; cursor: pointer;
+    color: var(--blue-dark); background: var(--blue-bg);
+    border: 1px solid var(--blue-line); border-radius: 999px; padding: 2px 9px;
+  }
+  .glossary-flash { background: var(--blue-bg); border-radius: 3px; }
+  /* Hot-spot equation: one continuous line, never clipped. */
+  #inline-textbook-panel .reader-body .eq-callout .katex-display {
+    overflow-x: hidden; overflow-y: hidden; max-width: 100%;
+    font-size: clamp(0.66em, 1.8vw, 0.76em);
+  }
+  #inline-textbook-panel .reader-body .eq-callout .katex-display > .katex { white-space: nowrap; }
