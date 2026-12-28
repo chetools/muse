@@ -94,4 +94,62 @@ mod tests {
             assert!((bal - want).abs() <= 1e-3, "species {i}: {bal} vs {want}");
         }
     }
+    #[test]
+    fn flash_separator_gate1_fixture() {
+        // Reference-simulator Gate 1 point V402 85 bar 40 C,
+        // feed scaled to 1000 kmol/h (fixture table in
+        // eo_physics::flash tests holds the 100 kmol/h basis).
+        let feed = StreamState {
+            flows_kmol_h: [660.0, 90.0, 50.0, 40.0, 15.0, 0.0, 10.0, 135.0],
+            t_k: 313.15,
+            p_kpa: 8500.0,
+            vapor_frac: 0.0,
+        };
+        let (vap, liq, result) = flash_separator(&feed, None);
+        let psi_ref = 0.854921639;
+        assert!(
+            (result.vapor_frac - psi_ref).abs() / psi_ref < 0.001,
+            "psi {} vs {psi_ref}",
+            result.vapor_frac
+        );
+        let vap_ref = [
+            659.5430039,
+            89.86162073,
+            46.13646104,
+            39.69662999,
+            14.97555362,
+            0.0,
+            0.2339938025,
+            4.474882421,
+        ];
+        let liq_ref = [
+            0.4570413863,
+            0.1383874538,
+            3.863539323,
+            0.3033701928,
+            0.0244473596,
+            0.0,
+            9.766005389,
+            130.5251132,
+        ];
+        for i in 0..NC {
+            for (got, want) in [
+                (
+                    vap.flows_kmol_h.get(i).copied().unwrap_or(0.0),
+                    vap_ref.get(i).copied().unwrap_or(0.0),
+                ),
+                (
+                    liq.flows_kmol_h.get(i).copied().unwrap_or(0.0),
+                    liq_ref.get(i).copied().unwrap_or(0.0),
+                ),
+            ] {
+                if want > 0.1 {
+                    assert!(
+                        (got - want).abs() / want < 0.005,
+                        "species {i}: {got} vs {want}"
+                    );
+                }
+            }
+        }
+    }
 }
