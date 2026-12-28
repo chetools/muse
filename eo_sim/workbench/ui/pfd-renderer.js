@@ -23,7 +23,7 @@ import { state, getScenario } from "./state.js";
       html += `<path class="pipe" data-stream="${sid}" d="${sg.d}" marker-end="url(#arr)"/>`;
       if (sg.flags) {
         for (const fl of sg.flags) {
-          const fx = Math.min(fl.x, 2480 - 118 - 14);
+          const fx = Math.max(24, Math.min(fl.x, 2460 - 118 - 8)); // clamp inside section band (x20..2460)
           html += `<g><rect x="${fx}" y="${fl.y}" width="118" height="38" rx="19" fill="${fl.color}"/><text x="${fx+59}" y="${fl.y+24}" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">${fl.label}</text></g>`;
         }
       }
@@ -620,8 +620,8 @@ import { state, getScenario } from "./state.js";
       return `<g class="pfd-kpi-pill ${pl.cls}"><rect x="${pl.x-w/2}" y="${pl.y-21}" width="${w}" height="42"/><text x="${pl.x}" y="${pl.y+7}">${pl.html || pl.text}</text></g>`;
     }).join("");
 
-    const reasonPos = { "R-403": [1350, 806], "SP-401": [1850, 545], "C-404": [1030, 545],
-      "T-402": [1735, 1210], "R-401": [1000, 120], "R-402": [1365, 120] };
+    const reasonPos = { "R-403": [1350, 848], "SP-401": [1850, 545], "C-404": [1030, 545],
+      "T-402": [1735, 1210], "R-401": [1060, 82], "R-402": [1410, 82] };
     const reasons = {
       "R-403": `▲ SOL: Hotspot ${fmt(sol.T_hotspot, 0)} °C`,
       "SP-401": `▲ SOL: Inerts ${fmt(sol.y_inerts, 1)}%`,

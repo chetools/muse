@@ -467,7 +467,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
       <h2 style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft)">${eo.title}</h2>
       <div class="reader-section">
         ${eo.paragraphs.map(p => `<p>${p}</p>`).join("")}
-        <div class="eq-callout"><div>$$\begin{aligned}N_{\mathrm{var}}-N_{\mathrm{eq}}-N_{\mathrm{spec}}&=776-662-114\\ &=\mathrm{DOF}=0\end{aligned}$$<span class="eq-symbols">Symbols: <i>N</i><sub>var</sub>, <i>N</i><sub>eq</sub> and <i>N</i><sub>spec</sub> counts of variables, equations and specifications (776, 662 and 114; dimensionless); DOF degrees of freedom.</span></div></div>
+        <div class="eq-callout"><div>$$\\begin{aligned}N_{\\mathrm{var}}-N_{\\mathrm{eq}}\\\\ -N_{\\mathrm{spec}}\\\\ =776-662-114\\\\ =\\mathrm{DOF}=0\\end{aligned}$$<span class="eq-symbols">Symbols: <i>N</i><sub>var</sub>, <i>N</i><sub>eq</sub> and <i>N</i><sub>spec</sub> counts of variables, equations and specifications (776, 662 and 114; dimensionless); DOF degrees of freedom.</span></div></div>
         <p style="margin-top:10px">${eo.specSwapExplain}</p>
       </div>
     `;
