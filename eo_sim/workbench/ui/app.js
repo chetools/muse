@@ -2,6 +2,19 @@
 import { CANVAS, SECTION_RECTS } from "../data/pfd-geometry.js";
 import { clamp, fmt, fmtUSD, cleanVarLabel } from "../data/formatters.js";
 import { OUTPUT_CATALOG, OUT_BY_ID } from "../data/output-catalog.js";
+
+// Wave 3 Track 3: 10th Plant Response — Specific Energy Intensity.
+if (!OUT_BY_ID.sei) {
+  const sei = {
+    id: "sei", label: "Specific Energy Intensity (MMBtu/t MeOH)",
+    short: "Energy MMBtu/t", fn: s => s.sec,
+    fmt: v => `${fmt(v, 2)} MMBtu/t`, cFmt: v => v.toFixed(1), step: 1,
+    sub: s => `NG ${fmtUSD(s.ng_cost_hr)}`,
+    st: s => s.sec > 31.5 ? "warn" : ""
+  };
+  OUTPUT_CATALOG.splice(Math.min(9, OUTPUT_CATALOG.length), 0, sei);
+  OUT_BY_ID.sei = sei;
+}
 import { CHAPTERS, SCENARIOS } from "../data/scenarios.js";
 import { getActiveSolver } from "../solver/contract.js";
 import {
@@ -598,11 +611,11 @@ function buildPlotStage() {
             <div class="contour-panel ${i === state.targetSlot ? "target-slot" : ""} ${isHero && state.heroPanelIdx === i ? "expanded" : ""}" data-slot="${i}" ${isHero && state.heroPanelIdx !== i ? "hidden" : ""}>
               <div class="contour-panel-head" data-slot-head="${i}" title="Click to set P${i + 1} as target slot for Plant Responses">
                 <div class="panel-head-left">
-                  <span class="slot-badge">P${i + 1}</span>
-                  <select class="panel-select" data-pidx="${i}" aria-label="Select output for P${i + 1}">${optsHtml(oid)}</select>
+                  <span class="slot-badge" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums">P${i + 1}</span>
+                  <select class="panel-select" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" data-pidx="${i}" aria-label="Select output for P${i + 1}">${optsHtml(oid)}</select>
                 </div>
                 <div class="panel-head-right">
-                  <span class="contour-readout" id="cr-${i}">—</span>
+                  <span class="contour-readout" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="cr-${i}">—</span>
                   <button type="button" class="expand-btn" data-expand="${i}" title="${isHero ? "Collapse" : "Expand 1×1"}">${isHero ? "Grid" : "⤢"}</button>
                 </div>
               </div>
@@ -640,11 +653,11 @@ function buildPlotStage() {
             <div class="contour-panel ${i === state.targetSlot ? "target-slot" : ""} ${isHero && state.heroPanelIdx === i ? "expanded" : ""}" data-slot="${i}" ${isHero && state.heroPanelIdx !== i ? "hidden" : ""}>
               <div class="contour-panel-head" data-slot-head="${i}" title="Click to set P${i + 1} as target slot for Plant Responses">
                 <div class="panel-head-left">
-                  <span class="slot-badge">P${i + 1}</span>
-                  <select class="panel-select" data-pidx="${i}" aria-label="Select output for P${i + 1}">${optsHtml(oid)}</select>
+                  <span class="slot-badge" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums">P${i + 1}</span>
+                  <select class="panel-select" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" data-pidx="${i}" aria-label="Select output for P${i + 1}">${optsHtml(oid)}</select>
                 </div>
                 <div class="panel-head-right">
-                  <span class="contour-readout" id="cr-${i}">—</span>
+                  <span class="contour-readout" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="cr-${i}">—</span>
                   <button type="button" class="expand-btn" data-expand="${i}" title="${isHero ? "Collapse" : "Expand 1×1"}">${isHero ? "Grid" : "⤢"}</button>
                 </div>
               </div>
@@ -672,8 +685,8 @@ function buildPlotStage() {
           ${state.var4Stops.map((v4, i) => `
             <div class="regime-col ${i === state.activeRegimeIdx ? "selected" : ""}" data-ridx="${i}">
               <div class="regime-col-head">
-                <span class="regime-col-title">${stopLabels[i]}: ${sc.var4.fmtStop(v4)} <span class="active-dot-pill" ${i === state.activeRegimeIdx ? "" : "hidden"}>ACTIVE</span></span>
-                <span class="regime-col-val" id="rm-${i}">—</span>
+                <span class="regime-col-title" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums">${stopLabels[i]}: ${sc.var4.fmtStop(v4)} <span class="active-dot-pill" ${i === state.activeRegimeIdx ? "" : "hidden"}>ACTIVE</span></span>
+                <span class="regime-col-val" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="rm-${i}">—</span>
               </div>
               <div class="regime-canvas-box"><canvas id="c4-${i}" data-ridx="${i}"></canvas></div>
             </div>

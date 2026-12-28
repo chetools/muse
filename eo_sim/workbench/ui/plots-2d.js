@@ -1,7 +1,7 @@
 // Pure 2D contour + constraint fence + crosshair canvas renderer (zero direct solver calls)
-import { clamp, fmtTickVal, axisTitle } from "../data/formatters.js";
+import { clamp, fmtTickVal } from "../data/formatters.js";
 import { state } from "./state.js";
-import { setupHiDpiCanvas, niceStep, cleanTicks, plotTokens, applyPlotCssVars } from "./plots-1d.js";
+import { setupHiDpiCanvas, niceStep, cleanTicks, plotTokens, applyPlotCssVars, badgeStyle, cleanAxisTitle } from "./plots-1d.js";
 import { plotTheme } from "./theme.js";
 
 // Two-layer shared-lattice contour stepper: choose the minor step from
@@ -72,62 +72,19 @@ function fitFont(ctx, text, maxW, basePx, weight = "bold", family = "sans-serif"
   return px;
 }
 
-// ---- Smooth SVG diagonal hatching for IOW / SOL regions ----
-// One shared pair of <pattern> defs (hatch-iow at -45deg, hatch-sol at
-// +45deg) lives in a hidden SVG in the document; each contour canvas
-// gets a pointer-transparent SVG overlay sibling whose paths are the
-// marching-squares polygons of the constraint fields (smooth diagonal
-// boundaries, never stair-stepped grid-cell rectangles), filled with
-// those patterns. Pattern stroke colors follow the active theme.
-const SVGNS = "http://www.w3.org/2000/svg";
-function ensureHatchDefs(tok) {
-  let svg = document.getElementById("contour-hatch-defs");
-  if (!svg) {
-    svg = document.createElementNS(SVGNS, "svg");
-    svg.id = "contour-hatch-defs";
-    svg.setAttribute("width", "0");
-    svg.setAttribute("height", "0");
-    svg.setAttribute("aria-hidden", "true");
-    svg.style.position = "absolute";
-    svg.innerHTML =
-      '<defs>' +
-      '<pattern id="hatch-iow" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">' +
-      '<path d="M0,0 L0,7" stroke-width="2.2"/></pattern>' +
-      '<pattern id="hatch-sol" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
-      '<path d="M0,0 L0,7" stroke-width="2.2"/></pattern>' +
-      '</defs>';
-    document.body.appendChild(svg);
-  }
-  const iow = svg.querySelector("#hatch-iow path");
-  const sol = svg.querySelector("#hatch-sol path");
-  if (iow) iow.setAttribute("stroke", tok.iowHatch);
-  if (sol) sol.setAttribute("stroke", tok.solHatch);
-  return svg;
-}
-
+// ---- IOW / SOL region fills ----
+// Deep Graphite (Control Room HMI): constraint regions are clean
+// veil/tint fills painted on the canvas (see drawContourPlot) with
+// ZERO diagonal cross-hatching. Any legacy SVG hatch overlay is
+// cleared here so a theme redraw can never resurrect it.
 function setHatchOverlay(canvas, w, h, iowD, solD, tok) {
-  ensureHatchDefs(tok);
   const parent = canvas.parentElement;
-  if (!parent) return;
-  let svg = parent.querySelector(":scope > svg.contour-hatch-overlay");
-  if (!svg) {
-    svg = document.createElementNS(SVGNS, "svg");
-    svg.setAttribute("class", "contour-hatch-overlay");
-    svg.setAttribute("aria-hidden", "true");
-    svg.style.position = "absolute";
-    svg.style.inset = "0";
-    svg.style.width = "100%";
-    svg.style.height = "100%";
-    svg.style.pointerEvents = "none";
-    parent.appendChild(svg);
-  }
-  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.innerHTML =
-    (iowD ? `<path d="${iowD}" fill="url(#hatch-iow)"/>` : "") +
-    (solD ? `<path d="${solD}" fill="url(#hatch-sol)"/>` : "");
-  canvas.dataset.hatchIow = iowD ? "1" : "0";
-  canvas.dataset.hatchSol = solD ? "1" : "0";
+  const svg = parent && parent.querySelector(":scope > svg.contour-hatch-overlay");
+  if (svg) svg.innerHTML = "";
+  canvas.dataset.hatchIow = "0";
+  canvas.dataset.hatchSol = "0";
+  canvas.dataset.regionIow = iowD ? "1" : "0";
+  canvas.dataset.regionSol = solD ? "1" : "0";
 }
 
 // Marching-squares filled-region path: polygon of the part of each
@@ -271,10 +228,10 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
   const modeC = !!(sc.isSolvability && state.solvMode === "C");
 
   const { ctx, w, h } = setupHiDpiCanvas(canvas);
-  const padL = showYTicks ? 32 : 8;
-  // Room for round x ticks (when shown) plus an explicit x-axis
-  // title with units on every plot/cell.
-  const padB = showXTicks ? (compact ? 32 : 36) : (compact ? 20 : 24);
+  const padL = showYTicks ? 56 : 10;
+  // >=38px bottom padding: 11px x-ticks + 12px x-axis title with
+  // units never clip at 100% zoom.
+  const padB = showXTicks ? 42 : 26;
   const padR = 8, padT = 8;
 
   const availW = Math.max(55, w - padL - padR);
@@ -299,8 +256,14 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   octx.clearRect(0, 0, w, h);
-  // Theme-aware plot background: Light #F8FAFC / Dark #0F172A.
+  // Deep Graphite: --bg-plot #141B24 surround, clean elevated
+  // feasible window #1A242F (+5% teal tint, zero hatching). SOL/IOW
+  // veils are painted over the feasible fill below.
   octx.fillStyle = tok.bg;
+  octx.fillRect(0, 0, w, h);
+  octx.fillStyle = tok.feasible;
+  octx.fillRect(ox, oy, size, size);
+  octx.fillStyle = tok.feasibleTint;
   octx.fillRect(ox, oy, size, size);
 
   octx.strokeStyle = tok.grid; octx.lineWidth = 1;
@@ -316,25 +279,38 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
   const yPx = j => oy + size - (j / ny) * size;
   const interp = (a, b, lv) => (Math.abs(b - a) < 1e-9 ? 0.5 : clamp((lv - a) / (b - a), 0, 1));
 
-  // IOW/SOL regions as smooth marching-squares polygons filled with
-  // SVG diagonal hatching (hatch-iow -45deg / hatch-sol +45deg),
-  // replacing the old stair-stepped fence cell rectangles. Prefer the
-  // continuous constraint fields (boundary matches the badge line);
-  // fall back to the fence field (thr 0.5 / 1.5 between nodal codes).
+  // Prefer the continuous constraint fields (boundary matches the
+  // badge line); fall back to the fence field (thr 0.5 / 1.5).
   if (modeC) {
     setHatchOverlay(canvas, w, h, "", "", tok);
   } else {
+    // IOW/SOL regions as smooth marching-squares polygons filled
+    // with clean veil/tint (Flood: #0C1016 veil + 9% #DC4C56;
+    // H2O: veil + 8% #7AA8E8; IOW: rgba(229,168,59,0.10)).
+    // Zero diagonal cross-hatching in either theme.
     let iowD = "", solD = "";
+    const fills = [];
     if (!sc.isSolvability && sc.constraints && sc.constraints.length && cVals && cVals.length) {
       sc.constraints.forEach((con, cIdx) => {
         if (!cVals[cIdx]) return;
         const d = regionPath(cVals[cIdx], nx, ny, xPx, yPx, 0);
+        if (!d) return;
+        const bs = badgeStyle(tok, con.label, con.kind);
+        fills.push({ d, fill: bs.fill, veil: con.kind === "bad" });
         if (con.kind === "bad") solD += d; else iowD += d;
       });
     } else if (fences) {
       const capped = Float64Array.from(fences, f => Math.min(f, 2));
       iowD = regionPath(capped, nx, ny, xPx, yPx, 0.5);
       solD = regionPath(capped, nx, ny, xPx, yPx, 1.5);
+      if (iowD) fills.push({ d: iowD, fill: tok.iowFill, veil: false });
+      if (solD) fills.push({ d: solD, fill: tok.solFill, veil: true });
+    }
+    // IOW tint first, then SOL veil+tint on top.
+    for (const f of [...fills.filter(f => !f.veil), ...fills.filter(f => f.veil)]) {
+      const path = new Path2D(f.d);
+      if (f.veil) { octx.fillStyle = tok.solVeil; octx.fill(path); }
+      octx.fillStyle = f.fill; octx.fill(path);
     }
     setHatchOverlay(canvas, w, h, iowD, solD, tok);
   }
@@ -379,42 +355,64 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
 
   if (modeC) {
     drawModeCInset(octx, T, ox, oy, size, compact);
-  } else if (Number.isFinite(vMin) && vMax > vMin + 1e-6) {
+  } else if (Number.isFinite(vMin)) { // flat fields still get constraint lines/badges
     // Collision-aware labels: seed placed rects with the crosshair
     // exclusion zone, then constraint badges, before contour labels.
     const fx = clamp((state.values[sc.xVar.key] - sc.xVar.min) / (sc.xVar.max - sc.xVar.min), 0, 1);
     const fy = clamp((state.values[sc.yVar.key] - sc.yVar.min) / (sc.yVar.max - sc.yVar.min), 0, 1);
     const cx = ox + fx * size, cy = oy + (1 - fy) * size;
-    const placedLabels = [{ x: cx - 12, y: cy - 12, w: 24, h: 24 }];
+    const placedLabels = [{ x: cx - 18, y: cy - 18, w: 36, h: 36 }]; // +/-18px op-dot buffer
 
-    const placeBadge = (segs, label, pref) => {
-      octx.font = compact ? "bold 8px sans-serif" : "bold 9px sans-serif";
-      const tw = octx.measureText(label).width + 7;
-      const th = compact ? 11.5 : 13.5;
-      const fracs = pref === "left" ? [0.2, 0.35, 0.5, 0.65, 0.8]
-        : pref === "right" ? [0.8, 0.65, 0.5, 0.35, 0.2]
-        : [0.5, 0.35, 0.65, 0.2, 0.8];
-      for (const frac of fracs) {
-        for (const dy of [0, 16, -16, 32, -32]) {
-          const s = segs[Math.floor((segs.length - 1) * frac)];
-          const bx = clamp((s[0] + s[2]) / 2, ox + tw / 2 + 3,
-            Math.max(ox + tw / 2 + 3, ox + size - tw / 2 - 3));
-          const by = clamp((s[1] + s[3]) / 2 + dy, oy + th / 2 + 3,
-            Math.max(oy + th / 2 + 3, oy + size - th / 2 - 3));
-          const rect = { x: bx - tw / 2, y: by - th / 2, w: tw, h: th };
-          if (!placedLabels.some(p => rectsOverlap(rect, p))) {
-            placedLabels.push(rect);
-            return { ...rect, cx: bx, cy: by };
+    // 3-tier vertical stagger for clustered constraint badges:
+    // Flood = 85% near 88% height (nudged right), Flood = 80% near
+    // 64%, H2O = 0.100 wt% near 38% (nudged left); other constraints
+    // take the same tiers in order. Badges sit on their own line
+    // (nearest segment to the tier height) and must clear every
+    // placed label plus the +/-18px operating-point buffer.
+    const badgeTier = (label, idx) => {
+      if (/Flood = 85/.test(label)) return { hFrac: 0.88, nudge: 14 };
+      if (/Flood = 80|80% IOW/.test(label)) return { hFrac: 0.64, nudge: 0 };
+      if (/H\u2082O|H2O/.test(label)) return { hFrac: 0.38, nudge: -14 };
+      return { hFrac: [0.88, 0.64, 0.38, 0.52][idx % 4], nudge: idx % 2 ? -14 : 14 };
+    };
+    const placeBadge = (segs, label, pref, idx = 0) => {
+      const fontPx = compact ? 10.5 : 11;
+      octx.font = `600 ${fontPx}px sans-serif`;
+      const tw = octx.measureText(label).width + 10;
+      const th = compact ? 16 : 17;
+      const tier = badgeTier(label, idx);
+      const targetY = oy + (1 - tier.hFrac) * size;
+      const byDist = segs
+        .map(sg => ({ x: (sg[0] + sg[2]) / 2, y: (sg[1] + sg[3]) / 2 }))
+        .sort((a, b) => Math.abs(a.y - targetY) - Math.abs(b.y - targetY));
+      const candidates = [];
+      for (const pt of byDist.slice(0, 24)) {
+        for (const dx of [tier.nudge, 0, -tier.nudge, tier.nudge * 2, -tier.nudge * 2]) {
+          for (const dy of [0, 18, -18, 36, -36]) {
+            candidates.push({ x: pt.x + dx, y: pt.y + dy });
           }
         }
       }
-      // Forced fallback: left-aligned Fold / right-aligned Ill-Cond,
-      // stacked with a >= 16 px vertical gap if they would overlap.
+      // Tier-height anchors as a fallback if the line is far away.
+      for (const fx of [0.5, 0.3, 0.7, 0.18, 0.82]) {
+        candidates.push({ x: ox + fx * size + tier.nudge, y: targetY });
+      }
+      for (const c of candidates) {
+        const bx = clamp(c.x, ox + tw / 2 + 3,
+          Math.max(ox + tw / 2 + 3, ox + size - tw / 2 - 3));
+        const by = clamp(c.y, oy + th / 2 + 3,
+          Math.max(oy + th / 2 + 3, oy + size - th / 2 - 3));
+        const rect = { x: bx - tw / 2, y: by - th / 2, w: tw, h: th };
+        if (!placedLabels.some(p => rectsOverlap(rect, p))) {
+          placedLabels.push(rect);
+          return { ...rect, cx: bx, cy: by };
+        }
+      }
       let bx = pref === "right" ? ox + size - tw / 2 - 3 : ox + tw / 2 + 3;
-      let by = oy + th / 2 + 3;
+      let by = clamp(targetY, oy + th / 2 + 3, oy + size - th / 2 - 3);
       let rect = { x: bx - tw / 2, y: by - th / 2, w: tw, h: th };
-      while (placedLabels.some(p => rectsOverlap(rect, p)) && by + 16 < oy + size - th / 2) {
-        by += 16;
+      while (placedLabels.some(p => rectsOverlap(rect, p)) && by + 18 < oy + size - th / 2) {
+        by += 18;
         rect = { x: bx - tw / 2, y: by - th / 2, w: tw, h: th };
       }
       placedLabels.push(rect);
@@ -428,12 +426,13 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
         const segs = fieldSegs(cVals[cIdx], 0);
         if (!segs.length) return;
         const isBad = con.kind === "bad";
-        const label = badgeLabel(con.label);
+        let label = badgeLabel(con.label);
+        if (/Flood = 80/.test(label) && size < 320) label = "80% IOW";
+        const bs = badgeStyle(tok, con.label, con.kind);
         badges.push({
           segs, label, dashed: !isBad,
-          color: isBad ? tok.solStroke : tok.iowStroke,
-          bg: isBad ? T.badBg : T.warnBg,
-          rect: size >= 95 ? placeBadge(segs, label, cIdx % 2 === 0 ? "left" : "right") : null
+          color: bs.stroke, bg: bs.bg, fg: bs.fg,
+          rect: size >= 95 ? placeBadge(segs, label, cIdx % 2 === 0 ? "left" : "right", cIdx) : null
         });
       });
     } else if (sc.isSolvability) {
@@ -441,15 +440,15 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
       const foldSegs = fenceEdgeSegs(2);
       if (foldSegs.length) {
         badges.push({
-          segs: foldSegs, label: "Fold", dashed: false, color: tok.solStroke, bg: T.badBg,
-          rect: size >= 95 ? placeBadge(foldSegs, "Fold", "left") : null
+          segs: foldSegs, label: "Fold", dashed: false, color: tok.solStroke, bg: tok.badgeBadBg, fg: tok.badgeBadFg,
+          rect: size >= 95 ? placeBadge(foldSegs, "Fold", "left", 0) : null
         });
       }
       const illSegs = fenceEdgeSegs(1);
       if (illSegs.length) {
         badges.push({
-          segs: illSegs, label: "Ill-Cond", dashed: true, color: tok.iowStroke, bg: T.warnBg,
-          rect: size >= 95 ? placeBadge(illSegs, "Ill-Cond", "right") : null
+          segs: illSegs, label: "Ill-Cond", dashed: true, color: tok.iowStroke, bg: tok.badgeWarnBg, fg: tok.badgeWarnFg,
+          rect: size >= 95 ? placeBadge(illSegs, "Ill-Cond", "right", 1) : null
         });
       }
     }
@@ -493,7 +492,7 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
     }
     for (const { segs, isMajor } of levels) {
       octx.strokeStyle = isMajor ? tok.majStroke : tok.minStroke;
-      octx.lineWidth = isMajor ? (compact ? 1.5 : 1.9) : (compact ? 0.55 : 0.7);
+      octx.lineWidth = isMajor ? 1.75 : 1;
       octx.beginPath();
       for (const s of segs) { octx.moveTo(s[0], s[1]); octx.lineTo(s[2], s[3]); }
       octx.stroke();
@@ -509,9 +508,9 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
     const placeContourLabel = ({ lv, segs, isMajor }) => {
       const txt = sc.isSolvability ? lv.toFixed(1) : outMeta.cFmt(lv);
       if (labelledTxt.has(txt)) return false;
-      octx.font = compact ? "bold 9px monospace" : "bold 10px monospace";
-      const tw = octx.measureText(txt).width + 5;
-      const th = compact ? 11 : 13;
+      octx.font = compact ? "600 10.5px monospace" : "600 11px monospace";
+      const tw = octx.measureText(txt).width + 8;
+      const th = compact ? 15 : 16;
       let chosen = null;
       for (const frac of [0.2, 0.35, 0.5, 0.65, 0.8]) {
         const s = segs[Math.floor((segs.length - 1) * frac)];
@@ -556,7 +555,7 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
     // Constraint lines + badges on top of contours.
     for (const b of badges) {
       octx.strokeStyle = b.color;
-      octx.lineWidth = compact ? 1.5 : 2.0;
+      octx.lineWidth = b.dashed ? 1.5 : 2;
       octx.setLineDash(b.dashed ? [5, 3] : []);
       octx.beginPath();
       for (const s of b.segs) { octx.moveTo(s[0], s[1]); octx.lineTo(s[2], s[3]); }
@@ -567,13 +566,32 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
         octx.fillRect(b.rect.x, b.rect.y, b.rect.w, b.rect.h);
         octx.strokeStyle = b.color; octx.lineWidth = 0.9;
         octx.strokeRect(b.rect.x, b.rect.y, b.rect.w, b.rect.h);
-        octx.fillStyle = b.color;
-        octx.font = compact ? "bold 8px sans-serif" : "bold 9px sans-serif";
+        octx.fillStyle = b.fg || b.color;
+        octx.font = compact ? "600 10.5px sans-serif" : "600 11px sans-serif";
         octx.textAlign = "center"; octx.textBaseline = "middle";
         octx.fillText(b.label, b.rect.cx, b.rect.cy + 0.5);
       }
     }
 
+    if (!(vMax > vMin + 1e-6)) {
+      // Flat response in these axes (e.g. Specific Energy Intensity
+      // vs reflux/reboiler): name the constant instead of blank plot.
+      const txt = `flat · ${sc.isSolvability ? vMin.toFixed(1) : outMeta.cFmt(vMin)}`;
+      octx.font = "600 11px monospace";
+      const tw = octx.measureText(txt).width + 10;
+      octx.fillStyle = tok.majPillBg;
+      octx.fillRect(ox + size - tw - 6, oy + 6, tw, 17);
+      octx.strokeStyle = tok.majPillBd; octx.lineWidth = 0.8;
+      octx.strokeRect(ox + size - tw - 6, oy + 6, tw, 17);
+      octx.fillStyle = tok.majPillFg;
+      octx.textAlign = "center"; octx.textBaseline = "middle";
+      octx.fillText(txt, ox + size - tw / 2 - 6, oy + 15);
+      canvas.dataset.flatField = txt;
+    } else canvas.dataset.flatField = "";
+    canvas.dataset.badgeRects = JSON.stringify(badges.filter(b => b.rect).map(b => ({
+      label: b.label, x: Math.round(b.rect.x), y: Math.round(b.rect.y),
+      w: Math.round(b.rect.w), h: Math.round(b.rect.h) })));
+    canvas.dataset.opDot = JSON.stringify({ x: Math.round(cx), y: Math.round(cy) });
     if (localDelta) {
       const txt = "(local Δ)";
       octx.font = "bold 8px sans-serif";
@@ -591,7 +609,7 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
   const nTicks = compact ? 3 : 4;
   octx.fillStyle = T.label; octx.strokeStyle = T.axis; octx.lineWidth = 1;
   if (showXTicks) {
-    octx.font = compact ? "9px monospace" : "9.5px monospace";
+    octx.font = "11px monospace"; octx.fillStyle = tok.axisInk;
     octx.textBaseline = "top";
     const { vals: tickVals, step: tickStep } = cleanTicks(sc.xVar.min, sc.xVar.max, nTicks);
     for (const val of tickVals) {
@@ -603,7 +621,7 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
     }
   }
   if (showYTicks) {
-    octx.font = compact ? "9px monospace" : "9.5px monospace";
+    octx.font = "11px monospace"; octx.fillStyle = tok.axisInk;
     octx.textAlign = "right"; octx.textBaseline = "middle";
     const { vals: tickVals, step: tickStep } = cleanTicks(sc.yVar.min, sc.yVar.max, nTicks);
     for (const val of tickVals) {
@@ -614,13 +632,25 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
     }
   }
 
-  // Explicit x-axis title with units on every plot/cell.
-  octx.font = compact ? "bold 8.5px sans-serif" : "bold 10px sans-serif";
-  octx.fillStyle = T.label;
+  // Explicit axis titles with units (12px floor). Y title carries
+  // the missing unit on e.g. the 120-240 MW reboiler axis.
+  octx.font = "600 12px sans-serif";
+  octx.fillStyle = tok.titleInk;
   octx.textAlign = "center"; octx.textBaseline = "top";
-  octx.fillText(axisTitle(sc.xVar), ox + size / 2,
-    oy + size + (showXTicks ? (compact ? 17 : 19) : 4));
-  canvas.dataset.xAxisTitle = axisTitle(sc.xVar);
+  octx.fillText(cleanAxisTitle(sc.xVar), ox + size / 2,
+    oy + size + (showXTicks ? 21 : 5));
+  canvas.dataset.xAxisTitle = cleanAxisTitle(sc.xVar);
+  if (showYTicks && sc.yVar) {
+    octx.save();
+    octx.translate(Math.max(8, ox - 44), oy + size / 2);
+    octx.rotate(-Math.PI / 2);
+    octx.textAlign = "center"; octx.textBaseline = "middle";
+    octx.fillText(cleanAxisTitle(sc.yVar), 0, 0);
+    octx.restore();
+    canvas.dataset.yAxisTitle = cleanAxisTitle(sc.yVar);
+  } else {
+    canvas.dataset.yAxisTitle = sc.yVar ? cleanAxisTitle(sc.yVar) : "";
+  }
 
   drawCrosshairOverlay(canvas, sc, compact);
 }
@@ -646,12 +676,15 @@ function drawCrosshairOverlay(canvas, sc, compact = false) {
   const cx = ox + fx * size;
   const cy = oy + (1 - fy) * size;
 
-  ctx.strokeStyle = plotTheme().crossBlue; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = tokNow.crosshair; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
   ctx.beginPath();
   ctx.moveTo(cx, oy); ctx.lineTo(cx, oy + size);
   ctx.moveTo(ox, cy); ctx.lineTo(ox + size, cy);
   ctx.stroke(); ctx.setLineDash([]);
 
+  ctx.beginPath();
+  ctx.arc(cx, cy, (compact ? 4 : 5) + 2.5, 0, Math.PI * 2);
+  ctx.fillStyle = tokNow.opHalo; ctx.fill();
   ctx.beginPath();
   ctx.arc(cx, cy, compact ? 4 : 5, 0, Math.PI * 2);
   ctx.fillStyle = tokNow.opDot; ctx.fill();
