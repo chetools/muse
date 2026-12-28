@@ -1,87 +1,78 @@
 // Pure 1D sensitivity curve canvas renderer (zero direct solver calls)
+// Wave 5: light-only clean paper, strict 1:1 square inner plot box,
+// unshaded interior, 3.5px right-edge severity rail, regime-colored
+// curve segments. Shared palette/geometry helpers for plots-2d.js.
 import { clamp, fmtTickVal, axisTitle } from "../data/formatters.js";
 import { state } from "./state.js";
-import { plotTheme } from "./theme.js";
 
-// Wave 2 theme tokens for contour/curve plots (spec values). Read at
-// draw time from the document theme so a Light/Dark toggle recolors
-// on redraw. plots-2d.js imports this so both renderers agree.
+// Approved contour palettes (HANDOFF_SPEC Section 5.3). State names
+// are exactly whisper | ink | rdbu; whisper is the default.
+export const PLOT_PALETTES = {
+  whisper: [[255,255,255],[244,249,255],[226,239,254],[202,226,252],[174,209,248]],
+  ink: [[255,255,255],[255,255,255]],
+  rdbu: [[186,218,248],[226,240,252],[255,255,255],[253,231,235],[246,192,202]]
+};
+
+export function resolvePaletteName(explicit) {
+  const cand = explicit || state.palette ||
+    (typeof document !== "undefined" && document.documentElement.dataset.palette) ||
+    "whisper";
+  return Object.prototype.hasOwnProperty.call(PLOT_PALETTES, cand) ? cand : "whisper";
+}
+
+// Interpolated palette color at t in [0,1] as an rgb() string.
+export function paletteColor(name, t) {
+  const stops = PLOT_PALETTES[resolvePaletteName(name)];
+  const x = clamp(Number.isFinite(t) ? t : 0, 0, 1) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x));
+  const f = x - i;
+  const a = stops[i], b = stops[i + 1];
+  const c = a.map((v, k) => Math.round(v + (b[k] - v) * f));
+  return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")";
+}
+
+// Light-only plot tokens (Daylight Engineering Paper): the
+// canonical theme is light, so every draw uses these values.
 export function plotTokens() {
-  const dark = typeof document !== "undefined" &&
-    document.documentElement.dataset.theme === "dark";
-  if (dark) {
-    // Deep Graphite (Control Room HMI): clean elevated feasible
-    // window, veil+tint SOL/IOW regions, ZERO cross-hatching.
-    return {
-      dark: true,
-      bgApp: "#0B0F14", bgCard: "#111720", bg: "#141B24",
-      grid: "#263342", feasible: "#1A242F",
-      feasibleTint: "rgba(45,212,191,0.05)",
-      majStroke: "#8AB4D6", majPillBg: "rgba(15,22,32,0.95)",
-      majPillFg: "#E6EEF6", majPillBd: "#3A5068",
-      minStroke: "#4E6A85", minPillBg: "rgba(15,22,32,0.95)",
-      minPillFg: "#E6EEF6", minPillBd: "#3A5068",
-      iowStroke: "#E5A83B", iowFill: "rgba(229,168,59,0.10)",
-      iowHatch: "rgba(229,168,59,0.10)",
-      solStroke: "#E86B74", solFill: "rgba(220,76,86,0.09)",
-      solVeil: "rgba(12,16,22,0.55)", solHatch: "rgba(220,76,86,0.09)",
-      floodStroke: "#E86B74", floodFill: "rgba(220,76,86,0.09)",
-      h2oStroke: "#7AA8E8", h2oFill: "rgba(122,168,232,0.08)",
-      badgeBadBg: "rgba(42,20,24,0.95)", badgeBadFg: "#F9B4B9",
-      badgeWarnBg: "rgba(38,30,15,0.95)", badgeWarnFg: "#F5D082",
-      badgeH2oBg: "rgba(19,31,46,0.95)", badgeH2oFg: "#B8D4F7",
-      curve: "#38BDF8",
-      opDot: "#38BDF8", opRing: "#E0F2FE", opHalo: "#0B0F14",
-      crosshair: "rgba(56,189,248,0.55)",
-      axisInk: "#A7B8CC", titleInk: "#D7E3F0"
-    };
-  }
   return {
-    dark: false,
-    bgApp: "#F1F5F9", bgCard: "#FFFFFF", bg: "#EEF2F7",
-    grid: "rgba(15,23,42,0.10)", feasible: "#FFFFFF",
-    feasibleTint: "rgba(13,148,136,0.04)",
-    majStroke: "#1E3A5F", majPillBg: "rgba(255,255,255,0.95)",
-    majPillFg: "#0F172A", majPillBd: "#64748B",
-    minStroke: "#4A6582", minPillBg: "rgba(255,255,255,0.95)",
-    minPillFg: "#1E293B", minPillBd: "#64748B",
-    iowStroke: "#B45309", iowFill: "rgba(217,119,6,0.12)",
-    iowHatch: "rgba(217,119,6,0.12)",
-    solStroke: "#B91C1C", solFill: "rgba(220,38,38,0.10)",
-    solVeil: "rgba(255,255,255,0.25)", solHatch: "rgba(220,38,38,0.10)",
-    floodStroke: "#B91C1C", floodFill: "rgba(220,38,38,0.10)",
-    h2oStroke: "#1D4ED8", h2oFill: "rgba(37,99,235,0.10)",
-    badgeBadBg: "rgba(254,226,226,0.95)", badgeBadFg: "#7F1D1D",
-    badgeWarnBg: "rgba(254,243,199,0.95)", badgeWarnFg: "#713F12",
-    badgeH2oBg: "rgba(219,234,254,0.95)", badgeH2oFg: "#1E3A8A",
-    curve: "#1456C8",
-    opDot: "#0284C7", opRing: "#FFFFFF", opHalo: "#0F172A",
-    crosshair: "rgba(2,132,199,0.55)",
-    axisInk: "#334155", titleInk: "#0F172A"
+    bgApp: "#f8fafc", bgCard: "#ffffff", bg: "#ffffff",
+    grid: "rgba(15,23,42,0.08)", axis: "#94a3b8", feasible: "#ffffff",
+    majStroke: "#153257", majPillBg: "rgba(255,255,255,0.92)",
+    majPillFg: "#153257", majPillBd: "rgba(21,50,87,0.35)",
+    minStroke: "#153257", minPillBg: "rgba(255,255,255,0.92)",
+    minPillFg: "#153257", minPillBd: "rgba(21,50,87,0.25)",
+    iowStroke: "#b45309", solStroke: "#b91c1c", solStroke2d: "#dc2626",
+    floodStroke: "#b91c1c", h2oStroke: "#1d4ed8",
+    badgeBadBg: "rgba(254,226,226,0.95)", badgeBadFg: "#7f1d1d",
+    badgeWarnBg: "rgba(254,243,199,0.95)", badgeWarnFg: "#713f12",
+    badgeH2oBg: "rgba(219,234,254,0.95)", badgeH2oFg: "#1e3a8a",
+    curveSafe: "#1d4ed8", curveIow: "#b45309", curveSol: "#b91c1c",
+    curve: "#1d4ed8", peak: "#15803d",
+    railSafe: "rgba(15,23,42,0.09)", railIow: "#b45309", railSol: "#b91c1c",
+    opDot: "#1d4ed8", opRing: "#ffffff", opHalo: "#ffffff",
+    crosshair: "rgba(29,78,216,0.45)",
+    axisInk: "#334155", titleInk: "#0f172a"
   };
 }
 
-// Badge colours by constraint family (Flood SOL / IOW / H2O SOL),
-// shared by the 1D limit tags and the 2D constraint badges.
+// Badge colours by constraint family, shared by 1D tags and 2D badges.
 export function badgeStyle(tok, label, kind) {
   const l = String(label || "");
-  if (/H\u2082O|H2O/.test(l)) return { bg: tok.badgeH2oBg, fg: tok.badgeH2oFg, stroke: tok.h2oStroke, fill: tok.h2oFill };
-  if (kind === "bad") return { bg: tok.badgeBadBg, fg: tok.badgeBadFg, stroke: tok.floodStroke, fill: tok.floodFill };
-  return { bg: tok.badgeWarnBg, fg: tok.badgeWarnFg, stroke: tok.iowStroke, fill: tok.iowFill };
+  if (/H\u2082O|H2O/.test(l)) return { bg: tok.badgeH2oBg, fg: tok.badgeH2oFg, stroke: tok.h2oStroke };
+  if (kind === "bad") return { bg: tok.badgeBadBg, fg: tok.badgeBadFg, stroke: tok.floodStroke };
+  return { bg: tok.badgeWarnBg, fg: tok.badgeWarnFg, stroke: tok.iowStroke };
 }
 
-// Clean canvas axis title: drop the "(X)"/"(Y)" role suffix, keep unit.
+// Clean canvas axis title: drop the (X)/(Y) role suffix, keep unit.
 export function cleanAxisTitle(v) {
   return axisTitle(v).replace(/ \([XY]\)(?= \()/, "").replace(/ \([XY]\)$/, "");
 }
 
-// Mirror the tokens into CSS custom properties on the canvas element
-// so surrounding chrome / inspection sees the same values the canvas
-// was painted with.
+// Mirror tokens into CSS custom properties on the canvas element.
 export function applyPlotCssVars(el, tok) {
   if (!el || !el.style) return;
   const vars = {
-    "--plot-bg": tok.bg, "--plot-grid": tok.grid,
+    "--plot-bg": tok.bg, "--plot-grid": tok.grid, "--plot-axis": tok.axis,
     "--contour-maj-stroke": tok.majStroke,
     "--contour-maj-pill-bg": tok.majPillBg,
     "--contour-maj-pill-fg": tok.majPillFg,
@@ -89,20 +80,16 @@ export function applyPlotCssVars(el, tok) {
     "--contour-min-stroke": tok.minStroke,
     "--contour-min-pill-bg": tok.minPillBg,
     "--contour-min-pill-fg": tok.minPillFg,
-    "--iow-stroke": tok.iowStroke, "--iow-hatch": tok.iowHatch,
-    "--sol-stroke": tok.solStroke, "--sol-hatch": tok.solHatch,
+    "--iow-stroke": tok.iowStroke, "--sol-stroke": tok.solStroke,
     "--op-dot": tok.opDot, "--op-ring": tok.opRing,
     "--bg-app": tok.bgApp, "--bg-card": tok.bgCard, "--bg-plot": tok.bg,
     "--grid-major": tok.grid, "--feasible-window": tok.feasible,
-    "--iow-fill": tok.iowFill, "--sol-fill": tok.solFill,
     "--h2o-stroke": tok.h2oStroke, "--crosshair": tok.crosshair
   };
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
 }
 
-// Clean round axis ticks: nice 1-2-5 values inside [min, max] instead
-// of fractional positions of an odd range (2, 4, 6, 8 for phi
-// 1.2-8.0, not 1.2, 2.9, 4.6, 6.3, 8.0).
+// Clean round axis ticks: nice 1-2-5 values inside [min, max].
 export function cleanTicks(min, max, target = 4) {
   const step = niceStep(max - min, target);
   const vals = [];
@@ -140,113 +127,200 @@ export function niceStep(range, targetLines = 6) {
   return mult * pow10;
 }
 
+// Strict 1:1 square inner plot box centred in the padded area.
+// Card-level square sizing is container-query CSS (Track 1); this
+// guarantees the drawn plot area is pixel-exact square regardless.
+export function squarePlotBox(w, h, padL, padR, padT, padB) {
+  const availW = Math.max(55, w - padL - padR);
+  const availH = Math.max(55, h - padT - padB);
+  const side = Math.min(availW, availH);
+  return {
+    ox: Math.floor(padL + (availW - side) / 2),
+    oy: Math.floor(padT + (availH - side) / 2),
+    side, pw: side, ph: side
+  };
+}
+
+// Regime of a response value against IOW (warn) / SOL (bad) limits,
+// high-side and low-side. Returns safe | iow | sol.
+export function regimeOf(outMeta, v) {
+  if (!Number.isFinite(v)) return "safe";
+  if (outMeta.bad !== undefined && v >= outMeta.bad) return "sol";
+  if (outMeta.badLow !== undefined && v <= outMeta.badLow) return "sol";
+  if (outMeta.warn !== undefined && v >= outMeta.warn) return "iow";
+  if (outMeta.warnLow !== undefined && v <= outMeta.warnLow) return "iow";
+  return "safe";
+}
+
+export function regimeColor(tok, regime) {
+  return regime === "sol" ? tok.curveSol : regime === "iow" ? tok.curveIow : tok.curveSafe;
+}
+
 export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) {
-  const T = plotTheme();
   const tok = plotTokens();
   applyPlotCssVars(canvas, tok);
-  canvas.dataset.plotTheme = tok.dark ? "dark" : "light";
+  canvas.dataset.plotTheme = "light";
+  canvas.dataset.palette = resolvePaletteName();
   const { ctx, w, h } = setupHiDpiCanvas(canvas);
-  // Room for round x ticks plus an explicit x-axis title on every plot.
-  const padL = 62, padR = 12, padT = 10, padB = 42;
-  const pw = Math.max(60, w - padL - padR);
-  const ph = Math.max(50, h - padT - padB);
-  canvas._plotBox = { ox: padL, oy: padT, pw, ph };
+  const box = squarePlotBox(w, h, 62, 12, 10, 42);
+  const padL = box.ox, padT = box.oy, pw = box.pw, ph = box.ph;
+  canvas._plotBox = { ox: padL, oy: padT, pw, ph, size: box.side };
+  canvas.dataset.squareSide = String(Math.round(box.side));
 
+  // Unshaded clean paper: pure white interior, no shaded bands.
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = tok.bg;
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, w, h);
-  // Clean elevated feasible window (no hatching in either theme).
-  ctx.fillStyle = tok.feasible;
-  ctx.fillRect(padL, padT, pw, ph);
-  ctx.fillStyle = tok.feasibleTint;
   ctx.fillRect(padL, padT, pw, ph);
 
   const pts = curve.pts;
   let yMin = curve.yMin;
   let yMax = curve.yMax;
   if (outMeta.warn !== undefined) { yMax = Math.max(yMax, outMeta.warn * 1.03); yMin = Math.min(yMin, outMeta.warn * 0.97); }
-  if (outMeta.bad  !== undefined) { yMax = Math.max(yMax, outMeta.bad * 1.04); }
+  if (outMeta.bad !== undefined) { yMax = Math.max(yMax, outMeta.bad * 1.04); }
   if (outMeta.badLow !== undefined) { yMin = Math.min(yMin, outMeta.badLow * 0.96); }
+  if (outMeta.warnLow !== undefined) { yMin = Math.min(yMin, outMeta.warnLow * 0.97); }
   const yPad = (yMax - yMin) * 0.12 || 1;
   yMin -= yPad; yMax += yPad;
 
   const xPx = x => padL + ((x - sc.xVar.min) / (sc.xVar.max - sc.xVar.min)) * pw;
   const yPx = y => padT + (1 - (y - yMin) / (yMax - yMin)) * ph;
+  const yClampPx = y => clamp(yPx(y), padT, padT + ph);
+
+  // Two subtle horizontal gridlines only.
+  ctx.strokeStyle = tok.grid; ctx.lineWidth = 1;
+  for (const frac of [1 / 3, 2 / 3]) {
+    const gy = padT + frac * ph;
+    ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + pw, gy); ctx.stroke();
+  }
+
+  const hasLimits = [outMeta.warn, outMeta.warnLow, outMeta.bad, outMeta.badLow]
+    .some(v => v !== undefined);
+  const railX = padL + pw - 3.5;
+  canvas.dataset.severityRail = hasLimits ? "3.5" : "0";
+
+  // Threshold hairlines terminating at railX - 3, 8.5px labels above.
+  const drawHairline = (val, isBad) => {
+    if (val === undefined || val < yMin || val > yMax) return;
+    const py = yPx(val);
+    ctx.strokeStyle = isBad ? tok.solStroke : tok.iowStroke;
+    ctx.lineWidth = isBad ? 1.3 : 1.15;
+    ctx.setLineDash(isBad ? [] : [4, 3]);
+    ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(railX - 3, py); ctx.stroke();
+    ctx.setLineDash([]);
+    const tag = (isBad ? "SOL " : "IOW ") + outMeta.cFmt(val);
+    ctx.font = "600 8.5px sans-serif";
+    ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+    const lx = railX - 5, ly = Math.max(padT + 9, py - 2);
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    const tw = ctx.measureText(tag).width;
+    ctx.fillRect(lx - tw - 2, ly - 10, tw + 4, 11);
+    ctx.fillStyle = isBad ? tok.solStroke : tok.iowStroke;
+    ctx.fillText(tag, lx, ly);
+  };
+  drawHairline(outMeta.warn, false);
+  drawHairline(outMeta.warnLow, false);
+  drawHairline(outMeta.bad, true);
+  drawHairline(outMeta.badLow, true);
+
+  // Regime-colored curve, segment by segment.
+  ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (let i = 1; i < pts.length; i++) {
+    const mid = (pts[i - 1].v + pts[i].v) / 2;
+    ctx.strokeStyle = regimeColor(tok, regimeOf(outMeta, mid));
+    ctx.beginPath();
+    ctx.moveTo(xPx(pts[i - 1].xv), yPx(pts[i - 1].v));
+    ctx.lineTo(xPx(pts[i].xv), yPx(pts[i].v));
+    ctx.stroke();
+  }
+  ctx.lineCap = "butt";
+
+  // Right-edge severity rail: 3.5px vertical bar, safe/IOW/SOL spans.
+  if (hasLimits) {
+    ctx.fillStyle = tok.railSafe;
+    ctx.fillRect(railX, padT, 3.5, ph);
+    const span = (vLo, vHi, color) => {
+      const top = yClampPx(vHi), bot = yClampPx(vLo);
+      if (bot > top) { ctx.fillStyle = color; ctx.fillRect(railX, top, 3.5, bot - top); }
+    };
+    if (outMeta.warn !== undefined) span(outMeta.warn, outMeta.bad !== undefined ? outMeta.bad : yMax, tok.railIow);
+    if (outMeta.bad !== undefined) span(outMeta.bad, yMax, tok.railSol);
+    if (outMeta.warnLow !== undefined) span(outMeta.badLow !== undefined ? outMeta.badLow : yMin, outMeta.warnLow, tok.railIow);
+    if (outMeta.badLow !== undefined) span(yMin, outMeta.badLow, tok.railSol);
+  }
+
+  // Base-case ghost circle at the base x value (interpolated curve y).
+  const interpY = x => {
+    if (!pts.length) return NaN;
+    if (x <= pts[0].xv) return pts[0].v;
+    for (let i = 1; i < pts.length; i++) {
+      if (x <= pts[i].xv) {
+        const a = pts[i - 1], b = pts[i];
+        const t = (x - a.xv) / Math.max(1e-12, b.xv - a.xv);
+        return a.v + (b.v - a.v) * t;
+      }
+    }
+    return pts[pts.length - 1].v;
+  };
+  if (sc.xVar.base !== undefined && pts.length) {
+    const bx = xPx(sc.xVar.base), by = yPx(interpY(sc.xVar.base));
+    ctx.beginPath(); ctx.arc(bx, by, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff"; ctx.fill();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = "#475569"; ctx.stroke();
+    canvas.dataset.baseMarker = "ghost";
+  }
+
+  // Peak optimum diamond on non-monotonic Margin / Conv. curves.
+  canvas.dataset.peakMarker = "";
+  if ((outMeta.id === "margin" || outMeta.id === "conv") && pts.length > 4) {
+    let pk = 0;
+    for (let i = 1; i < pts.length; i++) if (pts[i].v > pts[pk].v) pk = i;
+    const range = Math.max(...pts.map(p => p.v)) - Math.min(...pts.map(p => p.v));
+    const interior = pk > 0 && pk < pts.length - 1;
+    const aboveEnds = pts[pk].v > Math.max(pts[0].v, pts[pts.length - 1].v) + 0.02 * (range || 1);
+    if (interior && aboveEnds) {
+      const px = xPx(pts[pk].xv), py = yPx(pts[pk].v), r = 5;
+      ctx.beginPath();
+      ctx.moveTo(px, py - r); ctx.lineTo(px + r, py);
+      ctx.lineTo(px, py + r); ctx.lineTo(px - r, py);
+      ctx.closePath();
+      ctx.fillStyle = tok.peak; ctx.fill();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+      canvas.dataset.peakMarker = "diamond";
+    }
+  }
+
+  // Live operating point with dashed drop-lines to both axes.
+  const curX = state.values[sc.xVar.key];
+  const curV = outMeta.fn(curSol);
+  const cx = xPx(curX), cy = yPx(curV);
+  const liveRegime = regimeOf(outMeta, curV);
+  canvas.dataset.regime = liveRegime;
+  ctx.strokeStyle = tok.crosshair; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(cx, cy); ctx.lineTo(cx, padT + ph);
+  ctx.moveTo(padL, cy); ctx.lineTo(cx, cy);
+  ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.fillStyle = regimeColor(tok, liveRegime); ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+  canvas.dataset.opDot = JSON.stringify({ x: Math.round(cx), y: Math.round(cy) });
+
+  // Despined open-L frame: left and bottom spines only, 1px.
+  ctx.strokeStyle = tok.axis; ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padL, padT); ctx.lineTo(padL, padT + ph); ctx.lineTo(padL + pw, padT + ph);
+  ctx.stroke();
 
   const xTicks = cleanTicks(sc.xVar.min, sc.xVar.max, 4);
   const yTicks = cleanTicks(yMin, yMax, 4);
-  ctx.strokeStyle = tok.grid; ctx.lineWidth = 1;
-  for (const v of yTicks.vals) {
-    const gy = yPx(v);
-    ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + pw, gy); ctx.stroke();
-  }
-  for (const v of xTicks.vals) {
-    const gx = xPx(v);
-    ctx.beginPath(); ctx.moveTo(gx, padT); ctx.lineTo(gx, padT + ph); ctx.stroke();
-  }
-
-  const drawHLimit = (val, isBad, isLow) => {
-    if (val === undefined || val < yMin || val > yMax) return;
-    const py = yPx(val);
-    {
-      // SOL: dark veil + tint. IOW: amber tint. No hatching.
-      const ry = isLow ? py : padT;
-      const rh = isLow ? Math.max(0, padT + ph - py) : Math.max(0, py - padT);
-      if (isBad) { ctx.fillStyle = tok.solVeil; ctx.fillRect(padL, ry, pw, rh); }
-      ctx.fillStyle = isBad ? tok.solFill : tok.iowFill;
-      ctx.fillRect(padL, ry, pw, rh);
-    }
-    const col = isBad ? tok.solStroke : tok.iowStroke;
-    ctx.strokeStyle = col;
-    ctx.lineWidth = isBad ? 2 : 1.5;
-    ctx.setLineDash(isBad ? [] : [5, 3]);
-    ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pw, py); ctx.stroke();
-    ctx.setLineDash([]);
-
-    const tag = `${isBad ? "SOL" : "IOW"} ${outMeta.cFmt(val)}`;
-    ctx.font = "600 10.5px sans-serif";
-    const tw = ctx.measureText(tag).width + 9;
-    const tx = clamp(isBad ? (padL + pw - tw - 4) : (padL + 4),
-      padL + 2, Math.max(padL + 2, padL + pw - tw - 2));
-    const ty = clamp(py - 9, padT + 9, padT + ph - 9);
-    const bs = badgeStyle(tok, outMeta.label, isBad ? "bad" : "warn");
-    ctx.fillStyle = bs.bg;
-    ctx.fillRect(tx, ty - 8, tw, 16);
-    ctx.strokeStyle = col; ctx.lineWidth = 0.9;
-    ctx.strokeRect(tx, ty - 8, tw, 16);
-    ctx.fillStyle = bs.fg;
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(tag, tx + tw / 2, ty + 0.5);
-  };
-  drawHLimit(outMeta.warn, false, false);
-  drawHLimit(outMeta.warnLow, false, true);
-  drawHLimit(outMeta.bad, true, false);
-  drawHLimit(outMeta.badLow, true, true);
-
-  ctx.strokeStyle = tok.curve; ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(xPx(p.xv), yPx(p.v)) : ctx.lineTo(xPx(p.xv), yPx(p.v)));
-  ctx.stroke();
-
-  const curX = state.values[sc.xVar.key];
-  const cx = xPx(curX);
-  const cy = yPx(outMeta.fn(curSol));
-  ctx.strokeStyle = tok.crosshair; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]);
-  ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke(); ctx.setLineDash([]);
-  ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2);
-  ctx.fillStyle = tok.opHalo; ctx.fill();
-  ctx.beginPath(); ctx.arc(cx, cy, 4.8, 0, Math.PI * 2);
-  ctx.fillStyle = tok.opDot; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = tok.opRing; ctx.stroke();
-  canvas.dataset.opDot = JSON.stringify({ x: Math.round(cx), y: Math.round(cy) });
-
-  ctx.strokeStyle = T.axis; ctx.lineWidth = 1.1; ctx.strokeRect(padL, padT, pw, ph);
-  ctx.font = "11px monospace"; ctx.fillStyle = tok.axisInk; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ctx.font = "11px monospace"; ctx.fillStyle = tok.axisInk;
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
   for (const v of yTicks.vals) {
     const ty = yPx(v);
     ctx.beginPath(); ctx.moveTo(padL, ty); ctx.lineTo(padL - 3.5, ty); ctx.stroke();
     ctx.fillText(outMeta.cFmt(v), padL - 5, ty);
   }
-  // Round x ticks + explicit axis title with units on every plot.
   ctx.textBaseline = "top";
   for (const val of xTicks.vals) {
     const tx = xPx(val);
@@ -260,8 +334,6 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   ctx.textAlign = "center"; ctx.textBaseline = "top";
   ctx.fillText(cleanAxisTitle(sc.xVar), padL + pw / 2, padT + ph + 21);
   canvas.dataset.xAxisTitle = cleanAxisTitle(sc.xVar);
-  // Y-axis title with unit (response label carries the unit).
-  // Shorten an over-long y title rather than clip it (SEI label).
   let yTitle = outMeta.label || "";
   for (const cand of [yTitle, yTitle.replace(" MeOH", ""), outMeta.short || yTitle]) {
     yTitle = cand;
