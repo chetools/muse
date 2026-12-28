@@ -28,6 +28,10 @@ import { clamp } from "../data/formatters.js";
     const P_col       = p.P_col       ?? 1.5; // bar
     const nonGasOpex  = p.includeNonGas ? 45.0 : 0.0;
 
+    // Hyperbolic inert accumulation at fixed circulation:
+    // y_inert,loop = (F_makeup * y_inert,in) / (phi * V_flash).
+    // Calibrated 14.5 mol% at phi=3.5%, 20.2% at 2.5% (IOW 20),
+    // 25.3% at 2.0% (SOL 24), 42.3% at the 1.2% slider minimum.
     const y_inerts = clamp(50.75 / Math.max(phi, 0.7), 5.0, 48.0);
     const T_fl_eff = Math.max(T_flash, T_CW + 5.0);
     const P_sat_bar = Math.pow(10, 5.20409 - 1581.341 / (T_fl_eff + 273.15 - 33.50));

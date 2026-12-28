@@ -1,7 +1,73 @@
 // Pure 1D sensitivity curve canvas renderer (zero direct solver calls)
-import { clamp, fmtTickVal } from "../data/formatters.js";
+import { clamp, fmtTickVal, axisTitle } from "../data/formatters.js";
 import { state } from "./state.js";
 import { plotTheme } from "./theme.js";
+
+// Wave 2 theme tokens for contour/curve plots (spec values). Read at
+// draw time from the document theme so a Light/Dark toggle recolors
+// on redraw. plots-2d.js imports this so both renderers agree.
+export function plotTokens() {
+  const dark = typeof document !== "undefined" &&
+    document.documentElement.dataset.theme === "dark";
+  if (dark) {
+    return {
+      dark: true,
+      bg: "#0F172A", grid: "rgba(148,163,184,0.12)",
+      majStroke: "#93C5FD", majPillBg: "rgba(15,23,42,0.92)",
+      majPillFg: "#F1F5F9", majPillBd: "#334155",
+      minStroke: "rgba(147,197,253,0.28)", minPillBg: "rgba(15,23,42,0.82)",
+      minPillFg: "#94A3B8", minPillBd: "#334155",
+      iowStroke: "#FB923C", iowHatch: "rgba(251,146,60,0.22)",
+      solStroke: "#F87171", solHatch: "rgba(248,113,113,0.24)",
+      opDot: "#38BDF8", opRing: "#0F172A"
+    };
+  }
+  return {
+    dark: false,
+    bg: "#F8FAFC", grid: "rgba(15,23,42,0.08)",
+    majStroke: "#1E3A5F", majPillBg: "rgba(255,255,255,0.94)",
+    majPillFg: "#0F172A", majPillBd: "#CBD5E1",
+    minStroke: "rgba(30,58,95,0.34)", minPillBg: "rgba(248,250,252,0.88)",
+    minPillFg: "#475569", minPillBd: "#CBD5E1",
+    iowStroke: "#D97706", iowHatch: "rgba(234,88,12,0.24)",
+    solStroke: "#DC2626", solHatch: "rgba(220,38,38,0.26)",
+    opDot: "#0284C7", opRing: "#FFFFFF"
+  };
+}
+
+// Mirror the tokens into CSS custom properties on the canvas element
+// so surrounding chrome / inspection sees the same values the canvas
+// was painted with.
+export function applyPlotCssVars(el, tok) {
+  if (!el || !el.style) return;
+  const vars = {
+    "--plot-bg": tok.bg, "--plot-grid": tok.grid,
+    "--contour-maj-stroke": tok.majStroke,
+    "--contour-maj-pill-bg": tok.majPillBg,
+    "--contour-maj-pill-fg": tok.majPillFg,
+    "--contour-maj-pill-bd": tok.majPillBd,
+    "--contour-min-stroke": tok.minStroke,
+    "--contour-min-pill-bg": tok.minPillBg,
+    "--contour-min-pill-fg": tok.minPillFg,
+    "--iow-stroke": tok.iowStroke, "--iow-hatch": tok.iowHatch,
+    "--sol-stroke": tok.solStroke, "--sol-hatch": tok.solHatch,
+    "--op-dot": tok.opDot, "--op-ring": tok.opRing
+  };
+  for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
+}
+
+// Clean round axis ticks: nice 1-2-5 values inside [min, max] instead
+// of fractional positions of an odd range (2, 4, 6, 8 for phi
+// 1.2-8.0, not 1.2, 2.9, 4.6, 6.3, 8.0).
+export function cleanTicks(min, max, target = 4) {
+  const step = niceStep(max - min, target);
+  const vals = [];
+  for (let v = Math.ceil(min / step - 1e-9) * step; v <= max + 1e-9; v += step) {
+    vals.push(Number(v.toPrecision(12)));
+  }
+  if (vals.length < 2) return { vals: [min, max], step: (max - min) / target };
+  return { vals, step };
+}
 
 export function setupHiDpiCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
@@ -32,14 +98,18 @@ export function niceStep(range, targetLines = 6) {
 
 export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) {
   const T = plotTheme();
+  const tok = plotTokens();
+  applyPlotCssVars(canvas, tok);
+  canvas.dataset.plotTheme = tok.dark ? "dark" : "light";
   const { ctx, w, h } = setupHiDpiCanvas(canvas);
-  const padL = 52, padR = 12, padT = 10, padB = showXTicks ? 22 : 10;
+  // Room for round x ticks plus an explicit x-axis title on every plot.
+  const padL = 52, padR = 12, padT = 10, padB = 36;
   const pw = Math.max(60, w - padL - padR);
   const ph = Math.max(50, h - padT - padB);
   canvas._plotBox = { ox: padL, oy: padT, pw, ph };
 
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = T.bg;
+  ctx.fillStyle = tok.bg;
   ctx.fillRect(padL, padT, pw, ph);
 
   const pts = curve.pts;
@@ -54,11 +124,15 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   const xPx = x => padL + ((x - sc.xVar.min) / (sc.xVar.max - sc.xVar.min)) * pw;
   const yPx = y => padT + (1 - (y - yMin) / (yMax - yMin)) * ph;
 
-  ctx.strokeStyle = T.grid; ctx.lineWidth = 1;
-  for (let g = 1; g < 4; g++) {
-    const gy = padT + (g / 4) * ph;
+  const xTicks = cleanTicks(sc.xVar.min, sc.xVar.max, 4);
+  const yTicks = cleanTicks(yMin, yMax, 4);
+  ctx.strokeStyle = tok.grid; ctx.lineWidth = 1;
+  for (const v of yTicks.vals) {
+    const gy = yPx(v);
     ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + pw, gy); ctx.stroke();
-    const gx = padL + (g / 4) * pw;
+  }
+  for (const v of xTicks.vals) {
+    const gx = xPx(v);
     ctx.beginPath(); ctx.moveTo(gx, padT); ctx.lineTo(gx, padT + ph); ctx.stroke();
   }
 
@@ -66,11 +140,21 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
     if (val === undefined || val < yMin || val > yMax) return;
     const py = yPx(val);
     if (isBad) {
-      ctx.fillStyle = T.fenceBad;
-      if (isLow) ctx.fillRect(padL, py, pw, Math.max(0, padT + ph - py));
-      else ctx.fillRect(padL, padT, pw, Math.max(0, py - padT));
+      // Diagonal hatch over the forbidden region, not a solid block.
+      const ry = isLow ? py : padT;
+      const rh = isLow ? Math.max(0, padT + ph - py) : Math.max(0, py - padT);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(padL, ry, pw, rh); ctx.clip();
+      ctx.strokeStyle = tok.solHatch; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let d = -rh; d < pw + rh; d += 7) {
+        ctx.moveTo(padL + d, ry + rh);
+        ctx.lineTo(padL + d + rh, ry);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
-    const col = isBad ? T.bad : T.warn;
+    const col = isBad ? tok.solStroke : tok.iowStroke;
     ctx.strokeStyle = col;
     ctx.lineWidth = 1.5;
     ctx.setLineDash(isBad ? [] : [5, 3]);
@@ -80,7 +164,8 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
     const tag = `${isBad ? "SOL" : "IOW"} ${outMeta.cFmt(val)}`;
     ctx.font = "bold 9px sans-serif";
     const tw = ctx.measureText(tag).width + 7;
-    const tx = isBad ? (padL + pw - tw - 4) : (padL + 4);
+    const tx = clamp(isBad ? (padL + pw - tw - 4) : (padL + 4),
+      padL + 2, Math.max(padL + 2, padL + pw - tw - 2));
     const ty = clamp(py - 7, padT + 7, padT + ph - 7);
     ctx.fillStyle = isBad ? T.badBg : T.warnBg;
     ctx.fillRect(tx, ty - 6, tw, 12);
@@ -106,25 +191,27 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   ctx.strokeStyle = T.cross; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]);
   ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke(); ctx.setLineDash([]);
   ctx.beginPath(); ctx.arc(cx, cy, 4.8, 0, Math.PI * 2);
-  ctx.fillStyle = T.blue; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.dotRing; ctx.stroke();
+  ctx.fillStyle = tok.opDot; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = tok.opRing; ctx.stroke();
 
   ctx.strokeStyle = T.axis; ctx.lineWidth = 1.1; ctx.strokeRect(padL, padT, pw, ph);
   ctx.font = "9.5px monospace"; ctx.fillStyle = T.label; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-  for (let t = 0; t <= 2; t++) {
-    const frac = t / 2;
-    const ty = padT + (1 - frac) * ph;
+  for (const v of yTicks.vals) {
+    const ty = yPx(v);
     ctx.beginPath(); ctx.moveTo(padL, ty); ctx.lineTo(padL - 3.5, ty); ctx.stroke();
-    ctx.fillText(outMeta.cFmt(yMin + frac * (yMax - yMin)), padL - 5, ty);
+    ctx.fillText(outMeta.cFmt(v), padL - 5, ty);
   }
-  if (showXTicks) {
-    ctx.textBaseline = "top";
-    for (let t = 0; t <= 4; t++) {
-      const frac = t / 4;
-      const tx = padL + frac * pw;
-      const xv = sc.xVar.min + frac * (sc.xVar.max - sc.xVar.min);
-      ctx.beginPath(); ctx.moveTo(tx, padT + ph); ctx.lineTo(tx, padT + ph + 3.5); ctx.stroke();
-      ctx.textAlign = t === 0 ? "left" : (t === 4 ? "right" : "center");
-      ctx.fillText(fmtTickVal(xv, sc.xVar.step), tx, padT + ph + 5);
-    }
+  // Round x ticks + explicit axis title with units on every plot.
+  ctx.textBaseline = "top";
+  for (const val of xTicks.vals) {
+    const tx = xPx(val);
+    ctx.beginPath(); ctx.moveTo(tx, padT + ph); ctx.lineTo(tx, padT + ph + 3.5); ctx.stroke();
+    const frac = (val - sc.xVar.min) / (sc.xVar.max - sc.xVar.min);
+    ctx.textAlign = frac <= 0.01 ? "left" : (frac >= 0.99 ? "right" : "center");
+    ctx.fillText(fmtTickVal(val, xTicks.step), tx, padT + ph + 5);
   }
+  ctx.font = "bold 10px sans-serif";
+  ctx.fillStyle = T.label;
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  ctx.fillText(axisTitle(sc.xVar), padL + pw / 2, padT + ph + 19);
+  canvas.dataset.xAxisTitle = axisTitle(sc.xVar);
 }
