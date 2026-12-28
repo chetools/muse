@@ -14,7 +14,10 @@ import {
   initScenario,
   buildPlantParams
 } from "./state.js";
-import { buildPfdSvg, applyViewBox, renderPfdState } from "./pfd-renderer.js";
+// Namespace import: W8 interaction API (contract S1) is accessed
+// defensively via pfdApi so app.js links before/after Track 1 merge.
+import * as pfdApi from "./pfd-renderer.js";
+const { buildPfdSvg, applyViewBox, renderPfdState } = pfdApi;
 import { mountSlider, mountSegmentedThreeStop } from "./sliders.js";
 import { draw1DCurvePlot } from "./plots-1d.js";
 import { drawContourPlot, drawCrosshairOverlay, chooseMatrixContourStep, drawColorbar, regimeShiftSummary } from "./plots-2d.js";
@@ -40,6 +43,85 @@ state.hoveredUnit = null;
 state.hoveredVar = null;
 state.userDraggedSplit = false;
 state.readerOpen = false;
+
+// ---- W8 PFD interaction hooks (contract Section 1; defensive) ----
+function pfdCall(name, ...args) {
+  try {
+    const fn = pfdApi[name];
+    if (typeof fn === "function") return fn(...args);
+  } catch (_) { /* renderer API optional pre-merge; never break UI */ }
+  return undefined;
+}
+// Free-parameter key -> bound PFD unit (only confident bindings;
+// label-prefix unit tags win, ambiguous knobs stay null).
+const FREE_PARAM_UNIT = {
+  T_R403: "R-403", a_cat: "R-403", phi: "SP-401",
+  RR: "T-402", x_target: "T-402", P_col: "T-402", tray_k: "T-402",
+  Q_R: "E-411", T_flash: "V-402", R_rec: "C-404"
+};
+function freeUnitForVar(v) {
+  if (!v) return null;
+  const m = /^([A-Z]{1,3}-\d{3}[A-Z]?)\b/.exec(String(v.label || ""));
+  if (m) return m[1];
+  return FREE_PARAM_UNIT[v.key] || null;
+}
+function fmtFreeValue(v, val) {
+  if (!Number.isFinite(val)) return null;
+  const step = Math.abs(v.step || 0);
+  const dec = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
+  return `${fmt(val, dec)}${v.unit ? " " + v.unit : ""}`;
+}
+function activeFreeList(sc) {
+  return [
+    sc.xVar ? { v: sc.xVar, axis: "X" } : null,
+    sc.yVar ? { v: sc.yVar, axis: "Y" } : null,
+    sc.zVar ? { v: sc.zVar, axis: "S" } : null
+  ].filter(Boolean).map(({ v, axis }) => ({
+    unit: freeUnitForVar(v), axis, param: v.key
+  }));
+}
+function publishActiveFreeParams(sc) {
+  pfdCall("setActiveFreeParams", activeFreeList(sc || getScenario()));
+}
+function liveKpiValue(meta) {
+  const sol = state.lastSolution;
+  if (!meta || !sol) return null;
+  try { return meta.fmt(meta.fn(sol)); } catch (_) { return null; }
+}
+function setCalcHover(source, oid, secondaryFreeUnit) {
+  const meta = OUT_BY_ID[oid];
+  state.hoveredVar = oid;
+  state.hoveredUnit = meta ? meta.unit : null;
+  pfdCall("setInteractionHover", {
+    hoverSource: source,
+    hoveredUnit: meta ? meta.unit : null,
+    hoveredStream: meta ? (meta.stream || null) : null,
+    hoveredMetric: meta ? (meta.kpi || meta.short || oid) : oid,
+    hoveredValue: liveKpiValue(meta),
+    hoveredRole: "calculated",
+    secondaryFreeUnit: secondaryFreeUnit || null
+  });
+}
+function clearCalcHover(source, oid) {
+  state.hoveredVar = null; state.hoveredUnit = null;
+  pfdCall("clearInteractionHover", source, oid);
+}
+function resetPfdInteraction() {
+  state.hoveredVar = null; state.hoveredUnit = null;
+  pfdCall("resetInteractionState");
+}
+window.addEventListener("blur", () => {
+  state.hoveredVar = null; state.hoveredUnit = null;
+  pfdCall("clearInteractionHover");
+  pfdCall("clearSliderDragging");
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden") return;
+  state.hoveredVar = null; state.hoveredUnit = null;
+  pfdCall("clearInteractionHover");
+  pfdCall("clearSliderDragging");
+});
+
 let lastColorbar = null; // {tier, grids, outMeta, vMin, vMax}
 function getSmartPfdPct(tier) { return tier === 4 ? 36 : tier === 5 ? 39 : 49; }
 function applySmartSplit() {
@@ -293,13 +375,8 @@ function renderPlantResponses(sol) {
 
   calcGrid.querySelectorAll(".calc-tile[data-kpi]").forEach(tile => {
     const meta = OUT_BY_ID[tile.dataset.kpi];
-    tile.addEventListener("pointerenter", () => {
-      state.hoveredVar = tile.dataset.kpi;
-      state.hoveredUnit = meta ? meta.unit : null;
-    });
-    tile.addEventListener("pointerleave", () => {
-      state.hoveredVar = null; state.hoveredUnit = null;
-    });
+    tile.addEventListener("pointerenter", () => setCalcHover("kpi", tile.dataset.kpi, null));
+    tile.addEventListener("pointerleave", () => clearCalcHover("kpi", tile.dataset.kpi));
   });
   if (!locked) {
     calcGrid.querySelectorAll('[data-action="plot"]').forEach(btn => {
@@ -354,24 +431,62 @@ function renderSideControls(sol) {
   fixedList.innerHTML = "";
 
   const sliderSpecs = [
-    sc.xVar ? { v: sc.xVar, role: { text: "X-AXIS", cls: "role-x" }, heavy: false } : null,
-    sc.yVar ? { v: sc.yVar, role: { text: "Y-AXIS", cls: "role-y" }, heavy: false } : null,
-    sc.zVar ? { v: sc.zVar, role: { text: "SLICE",  cls: "role-slice" }, heavy: true } : null
+    sc.xVar ? { v: sc.xVar, axis: "X", role: { text: "X-AXIS", cls: "role-x" }, heavy: false } : null,
+    sc.yVar ? { v: sc.yVar, axis: "Y", role: { text: "Y-AXIS", cls: "role-y" }, heavy: false } : null,
+    sc.zVar ? { v: sc.zVar, axis: "S", role: { text: "SLICE",  cls: "role-slice" }, heavy: true } : null
   ].filter(Boolean);
+  publishActiveFreeParams(sc);
 
-  sliderSpecs.forEach(({ v, role, heavy }) => {
+  sliderSpecs.forEach(({ v, axis, role, heavy }) => {
     const row = document.createElement("div");
     row.className = `fixed-row ${heavy ? "tier-heavy" : ""}`;
     fixedList.appendChild(row);
+    let sliderDragging = false;
+    const sliderHover = () => pfdCall("setInteractionHover", {
+      hoverSource: "slider",
+      hoveredUnit: freeUnitForVar(v),
+      hoveredStream: null,
+      hoveredMetric: cleanVarLabel(v.label),
+      hoveredValue: fmtFreeValue(v, state.values[v.key] ?? v.base),
+      hoveredRole: "free",
+      secondaryFreeUnit: null
+    });
     mountSlider(
       row, v, state.values[v.key] ?? v.base, role, heavy,
-      (val) => { state.values[v.key] = val; updateFastPointOnly(); },
+      (val) => {
+        state.values[v.key] = val;
+        if (sliderDragging) pfdCall("setSliderDragging", v.key, freeUnitForVar(v), cleanVarLabel(v.label), fmtFreeValue(v, val));
+        updateFastPointOnly();
+      },
       (val) => {
         state.values[v.key] = val;
         if (heavy) triggerHeavySweep((token) => updateLive(true, token));
         else updateLive(false);
       }
     );
+    row.addEventListener("pointerenter", sliderHover);
+    row.addEventListener("pointerleave", () => {
+      if (!sliderDragging) pfdCall("clearInteractionHover", "slider", v.key);
+    });
+    // Drag surface is .hover-track-wrap (sliders.js captures there);
+    // row-level bubbling hooks cover wrap + native range alike.
+    row.addEventListener("pointerdown", (e) => {
+      sliderDragging = true;
+      try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
+      pfdCall("setSliderDragging", v.key, freeUnitForVar(v), cleanVarLabel(v.label),
+        fmtFreeValue(v, state.values[v.key] ?? v.base));
+    });
+    row.addEventListener("pointerup", () => {
+      if (!sliderDragging) return;
+      sliderDragging = false;
+      pfdCall("clearSliderDragging");
+      sliderHover();
+    });
+    row.addEventListener("pointercancel", () => {
+      sliderDragging = false;
+      pfdCall("clearSliderDragging");
+      pfdCall("clearInteractionHover", "slider", v.key);
+    });
     if (heavy) mountSliceStepper(row, sc);
   });
 
@@ -767,14 +882,12 @@ function buildPlotStage() {
     if (oid) panel.dataset.kpi = oid;
   });
   stage.querySelectorAll("[data-kpi]").forEach(el => {
-    el.addEventListener("pointerenter", () => {
-      const meta = OUT_BY_ID[el.dataset.kpi];
-      state.hoveredVar = el.dataset.kpi;
-      state.hoveredUnit = meta ? meta.unit : null;
-    });
-    el.addEventListener("pointerleave", () => {
-      state.hoveredVar = null; state.hoveredUnit = null;
-    });
+    const plotOid = () => (el.dataset.slot !== undefined
+      ? (state.plottedOutputs[parseInt(el.dataset.slot, 10)] || el.dataset.kpi)
+      : el.dataset.kpi);
+    el.addEventListener("pointerenter", () =>
+      setCalcHover("plot", plotOid(), freeUnitForVar(sc.xVar)));
+    el.addEventListener("pointerleave", () => clearCalcHover("plot", plotOid()));
   });
 }
 
@@ -1124,6 +1237,7 @@ async function updateLive(recomputeGrids = true, tokenOverride = null) {
 }
 
 async function selectScenario(id) {
+  resetPfdInteraction();
   const token = ++state.sweepToken;
   cancelActiveSolver();
   lastSolvCode = null;
@@ -1294,6 +1408,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
+    resetPfdInteraction();
     closeAllPopovers();
     closeMobileRail();
   }
@@ -1305,6 +1420,7 @@ document.getElementById("flowsheet-jump-btn").addEventListener("click", () => {
 });
 
 document.getElementById("reset-btn").addEventListener("click", () => {
+  resetPfdInteraction();
   const token = ++state.sweepToken;
   cancelActiveSolver();
   state.userDraggedSplit = false;
