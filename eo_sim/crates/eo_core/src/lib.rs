@@ -27,6 +27,7 @@ pub mod sequential;
 pub mod subflowsheet;
 pub mod sim;
 pub mod solver;
+pub mod units;
 pub mod structural;
 pub mod wasm;
 
