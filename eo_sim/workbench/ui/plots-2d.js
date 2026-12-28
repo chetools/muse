@@ -648,11 +648,14 @@ function drawContourPlot(canvas, sc, outMeta, precomputedGrid, opts = {}) {
 function drawCrosshairOverlay(canvas, sc, compact = false) {
   if (!canvas || !canvas._offscreen || !canvas._plotBox) return;
   const tokNow = plotTokens();
-  const paletteNow = resolvePaletteName(canvas._lastContour && canvas._lastContour.opts
-    ? canvas._lastContour.opts.palette : undefined);
+  // Current palette comes from live state (wb:palette updates it
+  // before redraw), never from the stale opts captured when the
+  // offscreen bitmap was first drawn.
+  const paletteNow = resolvePaletteName();
   if (canvas._lastContour && canvas.dataset.palette !== paletteNow) {
     const last = canvas._lastContour;
-    drawContourPlot(canvas, last.sc, last.outMeta, last.grid, last.opts);
+    drawContourPlot(canvas, last.sc, last.outMeta, last.grid,
+      { ...last.opts, palette: paletteNow });
     return;
   }
   const { ctx, w, h } = setupHiDpiCanvas(canvas);

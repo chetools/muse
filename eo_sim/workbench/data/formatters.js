@@ -55,7 +55,7 @@ export function axisTitle(v) {
 }
 
 export function fmtTickVal(val, step) {
-  const dec = step < 0.05 ? 2 : (step < 1 ? 1 : 0);
+  const dec = step <= 0.05 + 1e-12 ? 2 : (step < 1 ? 1 : 0);
   return Math.abs(val) >= 1000 ? Math.round(val).toString() : val.toFixed(dec);
 }
 

@@ -67,6 +67,14 @@ function readerCallbacks() {
   };
 }
 
+// Scenario stories carry <sub>/<sup> markup; escape everything,
+// then restore only those safe inline tags.
+function storyHtml(story) {
+  return String(story || "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/&lt;(\/?(?:sub|sup|i|b|em|strong))&gt;/g, "<$1>");
+}
+
 function renderLegend(sc) {
   const leg = document.getElementById("fence-legend");
   const defBox = document.getElementById("legend-def-box");
@@ -80,10 +88,9 @@ function renderLegend(sc) {
       <button type="button" class="legend-pill slate-pill" data-def="Structural Conflict: Dulmage-Mendelsohn |M+| > 0 (det J = 0 identically; unsolvable by any initial guess)."><span class="legend-dot" style="background:#64748b"></span>Structural Conflict</button>
     `;
   } else {
-    leg.innerHTML = `
-      <button type="button" class="legend-pill warn-pill" title="Early warning band: accelerated wear, fouling, or efficiency loss" data-def="Amber · Warning (IOW: Integrity Operating Window): Early warning band indicating accelerated catalyst wear, fouling, or efficiency loss."><span class="fence-swatch-warn"></span>Amber · Warning (IOW)</button>
-      <button type="button" class="legend-pill bad-pill" title="Hard safety, equipment, or product-spec ceiling: never cross" data-def="Red · Hard Limit (SOL: Safe Operating Limit): Hard safety, equipment, or IMPCA product-spec ceiling: never cross."><span class="fence-swatch-bad"></span>Red · Hard Limit (SOL)</button>
-    `;
+    // IOW/SOL are already in the status pill, the KPI micro-legend
+    // and the in-plot labels; no duplicate Amber/Red pills here.
+    leg.innerHTML = "";
   }
   leg.querySelectorAll(".legend-pill").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -262,7 +269,7 @@ function renderPlantResponses(sol) {
   const calcGrid = document.getElementById("calc-vars-grid");
   calcGrid.innerHTML = OUTPUT_CATALOG.map(o => {
     const pIdx = state.plottedOutputs.indexOf(o.id);
-    const isPlotted = !locked && pIdx !== -1;
+    const isPlotted = pIdx !== -1;
     const badgeTxt = !isPlotted ? "+" : (sc.tier >= 4 ? "CTR" : `P${pIdx + 1}`);
     return `<div class="calc-tile kpi-chip ${o.st(sol)} ${isPlotted ? "plotted" : ""} ${locked ? "locked" : ""}" role="group" aria-label="${o.label}" data-outid="${o.id}" data-kpi="${o.id}">
         <button type="button" class="tile-plot-head" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 \u03ba(J)" : "Click to plot this response"}">
@@ -365,6 +372,7 @@ function renderSideControls(sol) {
         else updateLive(false);
       }
     );
+    if (heavy) mountSliceStepper(row, sc);
   });
 
   if (sc.isSolvability) {
@@ -440,24 +448,14 @@ function syncMultiPanelHighlight() {
   });
 }
 
-function buildSliceStepperHtml(sc) {
-  if (!sc.zVar) return "";
+// SLICE stepper lives in the variable console, flanking the SLICE
+// slider's readout (HANDOFF 3.2), not duplicated in a plot toolbar.
+function mountSliceStepper(row, sc) {
+  if (!sc.zVar || !row) return;
   const z = sc.zVar;
-  const dec = z.step < 0.05 ? 2 : (z.step < 1 ? 1 : 0);
-  const val = state.values[z.key] ?? z.base;
-  return `
-    <div class="slice-stepper" title="Step SLICE variable (or Shift + Scroll on plots)">
-      <span class="slice-lbl">Slice: ${cleanVarLabel(z.label)} =</span>
-      <span class="slice-val" id="tb-slice-val">${fmt(val, dec)}${z.unit ? " " + z.unit : ""}</span>
-      <button type="button" id="tb-slice-dec" aria-label="Decrease slice">−</button>
-      <button type="button" id="tb-slice-inc" aria-label="Increase slice">+</button>
-    </div>
-  `;
-}
-
-function wireSliceStepper(sc) {
-  if (!sc.zVar) return;
-  const z = sc.zVar;
+  const valDisp = row.querySelector(".var-val-display");
+  if (!valDisp) return;
+  valDisp.id = "tb-slice-val";
   const stepBy = (dir) => {
     const cur = state.values[z.key] ?? z.base;
     const next = clamp(Math.round((cur + dir * z.step) / z.step) * z.step, z.min, z.max);
@@ -465,10 +463,22 @@ function wireSliceStepper(sc) {
     state.values[z.key] = next;
     triggerHeavySweep((token) => updateLive(true, token));
   };
-  const decBtn = document.getElementById("tb-slice-dec");
-  const incBtn = document.getElementById("tb-slice-inc");
-  if (decBtn) decBtn.addEventListener("click", () => stepBy(-1));
-  if (incBtn) incBtn.addEventListener("click", () => stepBy(1));
+  const mkBtn = (id, label, dir) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = id;
+    b.textContent = label;
+    b.setAttribute("aria-label", dir < 0 ? "Decrease slice" : "Increase slice");
+    b.addEventListener("click", () => stepBy(dir));
+    return b;
+  };
+  const wrap = document.createElement("span");
+  wrap.className = "slice-stepper";
+  wrap.title = "Step SLICE variable";
+  wrap.style.cssText = "display:inline-flex;align-items:center;gap:3px;padding:0 2px;flex:0 0 auto";
+  valDisp.replaceWith(wrap);
+  wrap.append(mkBtn("tb-slice-dec", "\u2212", -1), valDisp,
+    mkBtn("tb-slice-inc", "+", 1));
 }
 
 function renderChapterGuidePreview(sc) {
@@ -568,7 +578,7 @@ async function redrawSinglePanel(idx) {
   panelTokens.set(idx, tok);
   const sel = document.querySelector(`.panel-select[data-pidx="${idx}"]`);
   if (sel) sel.value = oid;
-  const cols = state.gridLayout === "3x2" ? 3 : 2;
+  const cols = 2;
   const total = state.plottedOutputs.length;
   const baseParams = buildPlantParams(sc);
   try {
@@ -602,7 +612,7 @@ function buildPlotStage() {
   curve1DCache.clear();
   document.getElementById("plot-scen-id").textContent = sc.id;
   document.getElementById("plot-scen-title").textContent = sc.title;
-  document.getElementById("plot-scen-story").textContent = sc.story;
+  document.getElementById("plot-scen-story").innerHTML = storyHtml(sc.story);
 
   document.getElementById("flip-kicker").textContent = sc.isSolvability ? "SOLVABILITY & CONDITIONING TRAP" : "ECONOMIC BREAKPOINT";
   document.getElementById("flip-summary-text").textContent = sc.flip;
@@ -620,22 +630,11 @@ function buildPlotStage() {
 
   if (sc.tier === 1) {
     banner.hidden = true;
-    const gridCls = state.gridLayout === "3x2" ? "plot-grid-3x2" : "plot-grid-2x2";
+    const gridCls = "plot-grid-2x2";
     const isHero = state.heroPanelIdx !== null;
 
     stage.innerHTML = `
-      <div class="plot-toolbar">
-        <div class="toolbar-group">
-          <span>Drag across any curve to sweep <strong>${cleanVarLabel(sc.xVar.label)}</strong> · Click a panel header to target slot</span>
-        </div>
-        <div class="toolbar-group">
-          ${isHero ? `<button id="back-grid-btn" class="btn sm active" type="button">← Back to ${state.gridLayout}</button>` : ""}
-          <div class="grid-toggle" role="group" aria-label="Grid layout">
-            <button type="button" data-gl="2x2" class="${state.gridLayout === "2x2" ? "active" : ""}">2×2</button>
-            <button type="button" data-gl="3x2" class="${state.gridLayout === "3x2" ? "active" : ""}">3×2</button>
-          </div>
-        </div>
-      </div>
+      ${isHero ? `<div class="plot-toolbar"><div class="toolbar-group"><button id="back-grid-btn" class="btn sm active" type="button">\u2190 Back to 2\u00d72</button></div></div>` : ""}
       <div class="multi-axis-shell no-y">
         <div class="${gridCls} ${isHero ? "hero-1x1" : ""}">
           ${state.plottedOutputs.map((oid, i) => `
@@ -661,23 +660,11 @@ function buildPlotStage() {
     stage.querySelectorAll("canvas[data-pidx]").forEach(cvs => attach1DDrag(cvs, sc));
   } else if (sc.tier === 2 || sc.tier === 3) {
     banner.hidden = true;
-    const gridCls = state.gridLayout === "3x2" ? "plot-grid-3x2" : "plot-grid-2x2";
+    const gridCls = "plot-grid-2x2";
     const isHero = state.heroPanelIdx !== null;
 
     stage.innerHTML = `
-      <div class="plot-toolbar">
-        <div class="toolbar-group">
-          ${buildSliceStepperHtml(sc)}
-          <span>Drag crosshair inside any plot · Click header to target slot</span>
-        </div>
-        <div class="toolbar-group">
-          ${isHero ? `<button id="back-grid-btn" class="btn sm active" type="button">← Back to ${state.gridLayout}</button>` : ""}
-          <div class="grid-toggle" role="group" aria-label="Grid layout">
-            <button type="button" data-gl="2x2" class="${state.gridLayout === "2x2" ? "active" : ""}">2×2</button>
-            <button type="button" data-gl="3x2" class="${state.gridLayout === "3x2" ? "active" : ""}">3×2</button>
-          </div>
-        </div>
-      </div>
+      ${isHero ? `<div class="plot-toolbar"><div class="toolbar-group"><button id="back-grid-btn" class="btn sm active" type="button">\u2190 Back to 2\u00d72</button></div></div>` : ""}
       <div class="multi-axis-shell no-y">
         <div class="${gridCls} ${isHero ? "hero-1x1" : ""}">
           ${state.plottedOutputs.map((oid, i) => `
@@ -700,7 +687,6 @@ function buildPlotStage() {
     `;
 
     wireCommonGridControls(stage, sc);
-    wireSliceStepper(sc);
     stage.querySelectorAll("canvas[data-pidx]").forEach(cvs => attachSquareDrag(cvs, sc));
   } else if (sc.tier === 4) {
     const outMeta = OUT_BY_ID[state.plottedOutputs[0]] || OUTPUT_CATALOG[0];
@@ -708,9 +694,6 @@ function buildPlotStage() {
 
     const stopLabels = ["L", "M", "H"];
     stage.innerHTML = `
-      <div class="plot-toolbar">
-        <div class="toolbar-group">${buildSliceStepperHtml(sc)}<span>Drag crosshair inside any regime panel</span></div>
-      </div>
       <div class="multi-axis-shell no-y">
         <div class="strip-1x3" data-kpi="${outMeta.id}">
           ${state.var4Stops.map((v4, i) => `
@@ -728,7 +711,6 @@ function buildPlotStage() {
     stage.insertAdjacentHTML("beforeend",
       `<div class="colorbar-row"><canvas id="colorbar-s4" class="colorbar-h" aria-label="Shared contour colorbar"></canvas></div>
        <div id="regime-summary" class="regime-summary" aria-label="Regime shift summary"></div>`);
-    wireSliceStepper(sc);
     stage.querySelectorAll(".regime-col").forEach(col => {
       col.addEventListener("click", () => {
         state.activeRegimeIdx = parseInt(col.dataset.ridx, 10);
@@ -760,13 +742,11 @@ function buildPlotStage() {
       });
     });
     stage.innerHTML = `
-      ${sc.zVar ? `<div class="plot-toolbar"><div class="toolbar-group">${buildSliceStepperHtml(sc)}<span>Drag crosshair inside any matrix cell</span></div></div>` : ""}
       <div class="multi-axis-shell no-y">
         <div class="matrix-3x3-wrap" data-kpi="${outMeta.id}"><div class="matrix-3x3">${gridHtml}</div>
         <canvas id="colorbar-s5" class="colorbar-v" aria-label="Shared contour colorbar"></canvas></div>
       </div>
     `;
-    wireSliceStepper(sc);
     stage.querySelectorAll(".m-cell").forEach(cell => {
       cell.addEventListener("click", () => {
         state.activeMatrixRow = parseInt(cell.dataset.r, 10);
@@ -801,16 +781,6 @@ function buildPlotStage() {
 function wireCommonGridControls(stage, sc) {
   const backBtn = document.getElementById("back-grid-btn");
   if (backBtn) backBtn.addEventListener("click", () => { state.heroPanelIdx = null; buildPlotStage(); updateLive(true); });
-
-  stage.querySelectorAll(".grid-toggle button").forEach(btn => {
-    btn.addEventListener("click", () => {
-      state.gridLayout = btn.dataset.gl;
-      state.heroPanelIdx = null;
-      ensurePlottedCount(sc, state.gridLayout === "3x2" ? 6 : 4);
-      buildPlotStage();
-      updateLive(true);
-    });
-  });
 
   stage.querySelectorAll("[data-slot-head]").forEach(hd => {
     hd.addEventListener("click", (e) => {
@@ -926,7 +896,7 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
   }
 
   if (sc.tier === 1) {
-    const cols = state.gridLayout === "3x2" ? 3 : 2;
+    const cols = 2;
     const total = state.plottedOutputs.length;
     const baseParams = buildPlantParams(sc);
 
@@ -948,7 +918,7 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
       if (cr) cr.textContent = outMeta.fmt(outMeta.fn(sol));
     }));
   } else if (sc.tier === 2 || sc.tier === 3) {
-    const cols = state.gridLayout === "3x2" ? 3 : 2;
+    const cols = 2;
     const total = state.plottedOutputs.length;
     const baseParams = buildPlantParams(sc);
     const nGrid = cols === 3 ? 16 : 22;
@@ -1589,6 +1559,9 @@ document.addEventListener("wb:palette", (e) => {
   if (!["whisper", "ink", "rdbu"].includes(palette)) return;
   state.palette = palette;
   document.documentElement.dataset.palette = palette;
+  document.body.dataset.palette = palette;
+  document.querySelectorAll("[data-palette]").forEach(b =>
+    b.classList.toggle("active", b.dataset.palette === palette));
   if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
   redrawColorbar();
 });

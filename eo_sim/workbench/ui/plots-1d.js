@@ -162,7 +162,7 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   canvas.dataset.plotTheme = "light";
   canvas.dataset.palette = resolvePaletteName();
   const { ctx, w, h } = setupHiDpiCanvas(canvas);
-  const box = squarePlotBox(w, h, 62, 12, 10, 42);
+  const box = squarePlotBox(w, h, 70, 12, 10, 42);
   const padL = box.ox, padT = box.oy, pw = box.pw, ph = box.ph;
   canvas._plotBox = { ox: padL, oy: padT, pw, ph, size: box.side };
   canvas.dataset.squareSide = String(Math.round(box.side));
@@ -337,10 +337,21 @@ export function draw1DCurvePlot(canvas, sc, outMeta, curve, curSol, showXTicks) 
   let yTitle = outMeta.label || "";
   for (const cand of [yTitle, yTitle.replace(" MeOH", ""), outMeta.short || yTitle]) {
     yTitle = cand;
-    if (ctx.measureText(cand).width <= ph - 4) break;
+    if (ctx.measureText(cand).width <= ph - 8) break;
+  }
+  // Guarantee the rotated Y title fits the plot height (900x700
+  // left-edge clipping): shrink the font, then ellipsize, rather
+  // than letting either end run off the canvas.
+  let yFontPx = 12;
+  while (yFontPx > 9 && ctx.measureText(yTitle).width > ph - 8) {
+    yFontPx -= 1;
+    ctx.font = `600 ${yFontPx}px sans-serif`;
+  }
+  while (yTitle.length > 4 && ctx.measureText(yTitle).width > ph - 8) {
+    yTitle = yTitle.slice(0, -2).trimEnd() + "\u2026";
   }
   ctx.save();
-  ctx.translate(13, padT + ph / 2);
+  ctx.translate(14, padT + ph / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(yTitle, 0, 0);

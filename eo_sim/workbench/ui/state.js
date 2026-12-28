@@ -7,7 +7,6 @@ export const state = {
   tierFilter: "all",
   scenarioId: "S1-01",
   selectedUnit: "R-403",
-  gridLayout: "2x2",
   targetSlot: 0,
   heroPanelIdx: null,
   activeRegimeIdx: 1,
@@ -75,7 +74,6 @@ export function initScenario(sc) {
   state.var4Stops = sc.var4 ? [...sc.var4.stops] : [];
   state.var5Stops = sc.var5 ? [...sc.var5.stops] : [];
   state.editingStops = { var4: false, var5: false };
-  state.gridLayout = "2x2";
   state.plottedOutputs = [...sc.defaultOutputs];
   if (sc.tier <= 3) ensurePlottedCount(sc, 4);
   state.targetSlot = 0;
