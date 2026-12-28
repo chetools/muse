@@ -1,0 +1,764 @@
+//! Two-phase heat-exchanger enthalpy balances for the methanol set
+//! (E-401..E-407, E-411), ported/adapted from the donor exchanger
+//! logic (epsilon-NTU rating, LMTD/F-factor design, air cooler, and
+//! the enthalpy-interval multi-stream problem table) and extended
+//! with a stream enthalpy model:
+//!
+//! * vapour: ideal-gas heat-capacity polynomials (quadratic in T,
+//!   fitted to standard tabulated Cp values over 300-1300 K) plus
+//!   the SRK residual (departure) enthalpy of the vapour root;
+//! * liquid: condensable species (H2O, CH3OH) carry
+//!   `-dhvap(298.15 K) + cp_liq (T - 298.15 K)`; dissolved gases
+//!   carry their ideal-gas enthalpy less a fixed dissolution term;
+//! * phase split: SRK fugacity-coefficient K-values with
+//!   Rachford-Rice / successive substitution at pressure, and
+//!   NRTL/Antoine K-values for the low-pressure MeOH/H2O binary
+//!   (condenser / product-cooler service).
+//!
+//! Units: molar flow kmol/h, temperature K unless a name says `_c`,
+//! pressure kPa unless a name says `_pa`/`_bar`, duty kW, molar
+//! enthalpy J/mol relative to ideal gas at 298.15 K.
+//!
+//! Gate 1 status: the isolated-unit reference sweep could not be
+//! executed in this job (reference-simulator load returned rc=100
+//! for every master/pattern on the host; see track report), so no
+//! reference fixture constants are embedded here and no parity
+//! numbers are claimed. Tests below lock internal consistency
+//! (energy closure, rating/design agreement, problem-table
+//! utilities, optimised-vs-reference delta) pending the sweep.
+
+use crate::{antoine_psat_kpa, nrtl_gamma_meoh_h2o, CP_LIQ_H2O_J_MOL_K,
+            CP_LIQ_MEOH_J_MOL_K, H2O, MEOH, NC, OMEGA, PC_PA, R_SI, TC_K};
+
+/// Reference temperature for molar enthalpies, K.
+pub const T_REF_K: f64 = 298.15;
+/// Molar enthalpy of vaporisation at `T_REF_K`, J/mol, per species
+/// (non-zero only for the condensables H2O and CH3OH).
+pub const DHVAP_REF_J_MOL: [f64; NC] =
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 44_000.0, 37_000.0];
+/// Liquid molar heat capacity, J/(mol K), per species (condensables).
+pub const CP_LIQ_J_MOL_K: [f64; NC] = [
+    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, CP_LIQ_H2O_J_MOL_K, CP_LIQ_MEOH_J_MOL_K,
+];
+/// Dissolution enthalpy credit for a gas dissolved in the liquid
+/// phase, J/mol (liquid-phase gas enthalpy = ideal-gas - this).
+pub const DISSOLUTION_J_MOL: f64 = 4_000.0;
+/// HP steam saturation temperature at the E-402 steam drum, degC,
+/// and latent heat there, kJ/kg (steam tables, 250.3 degC).
+pub const HP_STEAM_T_C: f64 = 250.3;
+pub const HP_STEAM_DHVAP_KJ_KG: f64 = 1_715.0;
+
+/// Ideal-gas Cp polynomial coefficients `Cp = a + b T + c T^2`,
+/// J/(mol K), T in K, per species in plant order.
+const CP_IG: [[f64; 3]; NC] = [
+    [2.818005e1, 1.092390e-3, 2.627468e-6],   // H2
+    [2.655201e1, 9.125407e-3, -2.339946e-6],  // CO
+    [2.486719e1, 4.694753e-2, -1.694221e-5],  // CO2
+    [1.536262e1, 7.309958e-2, -1.690100e-5],  // CH4
+    [2.731978e1, 5.727813e-3, -1.888058e-7],  // N2
+    [2.506366e1, 1.651169e-2, -5.699636e-6],  // O2
+    [3.127473e1, 6.409766e-3, 3.513993e-6],   // H2O
+    [-6.934286, 1.889143e-1, -6.571429e-5],   // CH3OH
+];
+
+fn at(a: &[f64], i: usize) -> f64 {
+    match a.get(i) { Some(v) => *v, None => 0.0 }
+}
+
+/// Ideal-gas molar heat capacity of species `i` at `t_k`, J/(mol K).
+pub fn cp_ig_j_mol_k(i: usize, t_k: f64) -> f64 {
+    let c = match CP_IG.get(i) { Some(v) => *v, None => [0.0; 3] };
+    at(&c, 0) + at(&c, 1) * t_k + at(&c, 2) * t_k * t_k
+}
+
+/// Ideal-gas molar enthalpy of species `i` at `t_k`, J/mol,
+/// relative to `T_REF_K` (analytic integral of [`cp_ig_j_mol_k`]).
+pub fn h_ig_j_mol(i: usize, t_k: f64) -> f64 {
+    let c = match CP_IG.get(i) { Some(v) => *v, None => [0.0; 3] };
+    at(&c, 0) * (t_k - T_REF_K)
+        + 0.5 * at(&c, 1) * (t_k * t_k - T_REF_K * T_REF_K)
+        + (at(&c, 2) / 3.0) * (t_k.powi(3) - T_REF_K.powi(3))
+}
+
+/// Liquid-phase molar enthalpy of species `i` at `t_k`, J/mol,
+/// on the same reference as [`h_ig_j_mol`].
+pub fn h_liq_j_mol(i: usize, t_k: f64) -> f64 {
+    let dhvap = at(&DHVAP_REF_J_MOL, i);
+    if dhvap > 0.0 {
+        -dhvap + at(&CP_LIQ_J_MOL_K, i) * (t_k - T_REF_K)
+    } else {
+        h_ig_j_mol(i, t_k) - DISSOLUTION_J_MOL
+    }
+}
+
+struct SrkMix {
+    a: f64,
+    da_dt: f64,
+    b: f64,
+    ai: [f64; NC],
+    bi: [f64; NC],
+}
+
+fn srk_mix(t_k: f64, x: &[f64; NC]) -> SrkMix {
+    let mut ai = [0.0; NC];
+    let mut dai = [0.0; NC];
+    let mut bi = [0.0; NC];
+    for i in 0..NC {
+        let tc = at(&TC_K, i);
+        let pc = at(&PC_PA, i);
+        let om = at(&OMEGA, i);
+        let m = 0.480 + 1.574 * om - 0.176 * om * om;
+        let alpha = (1.0 + m * (1.0 - (t_k / tc).sqrt())).powi(2);
+        let c0 = 0.42748 * (R_SI * tc).powi(2) / pc;
+        if let Some(s) = ai.get_mut(i) { *s = c0 * alpha; }
+        let dalpha = if alpha > 0.0 {
+            -m * alpha.sqrt() / (t_k * tc).sqrt()
+        } else { 0.0 };
+        if let Some(s) = dai.get_mut(i) { *s = c0 * dalpha; }
+        if let Some(s) = bi.get_mut(i) { *s = 0.08664 * R_SI * tc / pc; }
+    }
+    let mut a = 0.0;
+    let mut da_dt = 0.0;
+    let mut b = 0.0;
+    for i in 0..NC {
+        b += at(x, i) * at(&bi, i);
+        for j in 0..NC {
+            a += at(x, i) * at(x, j) * (at(&ai, i) * at(&ai, j)).sqrt();
+            if at(&ai, i) > 0.0 {
+                da_dt += at(x, i) * at(x, j)
+                    * 0.5 * (at(&ai, j) / at(&ai, i)).sqrt() * at(&dai, i);
+            }
+        }
+    }
+    SrkMix { a, da_dt, b, ai, bi }
+}
+
+/// SRK compressibility roots at `t_k`, `p_pa`, composition `x`,
+/// ascending; count in the second return value (1 or 3).
+fn srk_z_roots(t_k: f64, p_pa: f64, x: &[f64; NC]) -> ([f64; 3], usize) {
+    let mix = srk_mix(t_k, x);
+    let big_a = mix.a * p_pa / (R_SI * t_k).powi(2);
+    let big_b = mix.b * p_pa / (R_SI * t_k);
+    let f = |z: f64| z.powi(3) - z.powi(2)
+        + (big_a - big_b - big_b * big_b) * z - big_a * big_b;
+    let mut roots = [f64::NAN; 3];
+    let mut nr = 0usize;
+    let mut prev_z = 1e-9;
+    let mut prev_f = f(prev_z);
+    for k in 1..=4000usize {
+        let z = k as f64 * 0.001;
+        let fz = f(z);
+        if prev_f * fz <= 0.0 && (fz - prev_f).abs() > 0.0 {
+            let (mut lo, mut hi) = (prev_z, z);
+            for _ in 0..80 {
+                let mid = 0.5 * (lo + hi);
+                if f(lo) * f(mid) <= 0.0 { hi = mid; } else { lo = mid; }
+            }
+            if let Some(s) = roots.get_mut(nr) { *s = 0.5 * (lo + hi); }
+            nr += 1;
+            if nr == 3 { break; }
+        }
+        prev_z = z;
+        prev_f = fz;
+    }
+    (roots, nr)
+}
+
+fn z_pick(roots: &[f64; 3], nr: usize, vapour: bool) -> f64 {
+    if nr == 0 { return 1.0; }
+    if vapour { at(roots, nr - 1) } else { at(roots, 0) }
+}
+
+/// SRK residual (departure) molar enthalpy, J/mol, for the vapour
+/// (`vapour = true`) or liquid root at `t_k`, `p_pa`, composition `x`:
+/// `RT(Z-1) + ((T da/dT - a)/b) ln((Z+B)/Z)`.
+pub fn srk_departure_j_mol(t_k: f64, p_pa: f64, x: &[f64; NC], vapour: bool) -> f64 {
+    let mix = srk_mix(t_k, x);
+    let (roots, nr) = srk_z_roots(t_k, p_pa, x);
+    let z = z_pick(&roots, nr, vapour);
+    let big_b = mix.b * p_pa / (R_SI * t_k);
+    R_SI * t_k * (z - 1.0)
+        + ((t_k * mix.da_dt - mix.a) / mix.b) * ((z + big_b) / z).ln()
+}
+
+/// SRK log fugacity coefficients at `t_k`, `p_pa`, composition `x`.
+fn srk_ln_phi(t_k: f64, p_pa: f64, x: &[f64; NC], vapour: bool) -> [f64; NC] {
+    let mix = srk_mix(t_k, x);
+    let (roots, nr) = srk_z_roots(t_k, p_pa, x);
+    let z = z_pick(&roots, nr, vapour);
+    let big_a = mix.a * p_pa / (R_SI * t_k).powi(2);
+    let big_b = mix.b * p_pa / (R_SI * t_k);
+    let mut out = [0.0; NC];
+    for i in 0..NC {
+        let mut s = 0.0;
+        for j in 0..NC {
+            s += at(x, j) * (at(&mix.ai, i) * at(&mix.ai, j)).sqrt();
+        }
+        let v = at(&mix.bi, i) / mix.b * (z - 1.0) - (z - big_b).ln()
+            - big_a / big_b * (2.0 * s / mix.a - at(&mix.bi, i) / mix.b)
+                * ((z + big_b) / z).ln();
+        if let Some(slot) = out.get_mut(i) { *slot = v; }
+    }
+    out
+}
+
+/// Equilibrium ratios K_i = y_i/x_i at `t_k`, `p_kpa` for feed mole
+/// fractions `z`. Low-pressure MeOH/H2O-dominated streams use
+/// NRTL/Antoine; everything else uses SRK fugacity ratios evaluated
+/// at the current phase compositions `x`, `y`.
+fn k_values(t_k: f64, p_kpa: f64, z: &[f64; NC],
+            x: &[f64; NC], y: &[f64; NC]) -> [f64; NC] {
+    let binary = at(z, MEOH) + at(z, H2O) > 0.98;
+    let mut k = [1.0; NC];
+    if binary && p_kpa < 500.0 {
+        let x_meoh = if at(x, MEOH) + at(x, H2O) > 0.0 {
+            at(x, MEOH) / (at(x, MEOH) + at(x, H2O))
+        } else { at(z, MEOH) };
+        let (g_meoh, g_h2o) = nrtl_gamma_meoh_h2o::<f64>(x_meoh, t_k);
+        for i in 0..NC {
+            let v = match i {
+                MEOH => g_meoh * antoine_psat_kpa::<f64>(false, t_k) / p_kpa,
+                H2O => g_h2o * antoine_psat_kpa::<f64>(true, t_k) / p_kpa,
+                _ => 1.0e6,
+            };
+            if let Some(s) = k.get_mut(i) { *s = v; }
+        }
+        return k;
+    }
+    let p_pa = p_kpa * 1000.0;
+    let ln_phi_l = srk_ln_phi(t_k, p_pa, x, false);
+    let ln_phi_v = srk_ln_phi(t_k, p_pa, y, true);
+    for i in 0..NC {
+        if let Some(s) = k.get_mut(i) {
+            *s = (at(&ln_phi_l, i) - at(&ln_phi_v, i)).exp();
+        }
+    }
+    k
+}
+
+fn wilson_k(t_k: f64, p_kpa: f64) -> [f64; NC] {
+    let mut k = [1.0; NC];
+    for i in 0..NC {
+        let v = (at(&PC_PA, i) / 1000.0 / p_kpa)
+            * (5.37 * (1.0 + at(&OMEGA, i)) * (1.0 - at(&TC_K, i) / t_k)).exp();
+        if let Some(s) = k.get_mut(i) { *s = v; }
+    }
+    k
+}
+
+/// Result of a two-phase stream evaluation.
+#[derive(Clone, Copy, Debug)]
+pub struct StreamState {
+    /// Total molar enthalpy, J/mol of feed.
+    pub h_j_mol: f64,
+    /// Vapour mole fraction of the feed (0..=1).
+    pub vapor_frac: f64,
+    /// Liquid mole fractions.
+    pub x: [f64; NC],
+    /// Vapour mole fractions.
+    pub y: [f64; NC],
+}
+
+fn normalize(v: &mut [f64; NC]) {
+    let s: f64 = v.iter().sum();
+    if s > 0.0 {
+        for e in v.iter_mut() { *e /= s; }
+    }
+}
+
+/// Reference (unoptimised) two-phase stream state at `t_k`, `p_kpa`,
+/// feed mole fractions `z`: full successive-substitution flash on
+/// every call, no stability fast-path.
+pub fn stream_state_reference(t_k: f64, p_kpa: f64, z: &[f64; NC]) -> StreamState {
+    let mut k = wilson_k(t_k, p_kpa);
+    let mut x = *z;
+    let mut y = *z;
+    let mut psi = 0.5;
+    for _ in 0..200 {
+        let f = |p: f64| -> f64 {
+            (0..NC).map(|i| at(z, i) * (at(&k, i) - 1.0)
+                / (1.0 + p * (at(&k, i) - 1.0))).sum()
+        };
+        if f(0.0) <= 0.0 {
+            psi = 0.0;
+        } else if f(1.0) >= 0.0 {
+            psi = 1.0;
+        } else {
+            let (mut lo, mut hi) = (0.0, 1.0);
+            for _ in 0..100 {
+                let mid = 0.5 * (lo + hi);
+                if f(mid) > 0.0 { lo = mid; } else { hi = mid; }
+            }
+            psi = 0.5 * (lo + hi);
+        }
+        for i in 0..NC {
+            if let Some(s) = x.get_mut(i) {
+                *s = at(z, i) / (1.0 + psi * (at(&k, i) - 1.0));
+            }
+        }
+        normalize(&mut x);
+        for i in 0..NC {
+            if let Some(s) = y.get_mut(i) { *s = at(&k, i) * at(&x, i); }
+        }
+        normalize(&mut y);
+        if psi <= 0.0 || psi >= 1.0 { break; }
+        let k_new = k_values(t_k, p_kpa, z, &x, &y);
+        let mut err = 0.0f64;
+        for i in 0..NC {
+            if at(z, i) > 1e-12 && at(&k, i) > 0.0 {
+                err = err.max((at(&k_new, i) / at(&k, i)).ln().abs());
+            }
+        }
+        k = k_new;
+        if err < 1e-10 { break; }
+    }
+    finish_state(t_k, p_kpa, z, psi, x, y)
+}
+
+fn finish_state(t_k: f64, p_kpa: f64, z: &[f64; NC], psi: f64,
+                x: [f64; NC], y: [f64; NC]) -> StreamState {
+    let h_vap = |comp: &[f64; NC]| -> f64 {
+        (0..NC).map(|i| at(comp, i) * h_ig_j_mol(i, t_k)).sum::<f64>()
+            + srk_departure_j_mol(t_k, p_kpa * 1000.0, comp, true)
+    };
+    let h = if psi >= 1.0 {
+        h_vap(z)
+    } else if psi <= 0.0 {
+        (0..NC).map(|i| at(z, i) * h_liq_j_mol(i, t_k)).sum()
+    } else {
+        let hl: f64 = (0..NC).map(|i| at(&x, i) * h_liq_j_mol(i, t_k)).sum();
+        psi * h_vap(&y) + (1.0 - psi) * hl
+    };
+    StreamState { h_j_mol: h, vapor_frac: psi, x, y }
+}
+
+/// Optimised stream state: shared stream enthalpy evaluation with a
+/// single-phase stability fast-path. When the Wilson-K bubble/dew
+/// sums at the feed composition are decisively single-phase, the
+/// flash iteration is skipped; otherwise the reference path runs.
+/// Results agree with [`stream_state_reference`] to <1e-6 relative
+/// (locked by test).
+pub fn stream_state(t_k: f64, p_kpa: f64, z: &[f64; NC]) -> StreamState {
+    let binary = at(z, MEOH) + at(z, H2O) > 0.98;
+    if !binary {
+        let k = wilson_k(t_k, p_kpa);
+        let bubble: f64 = (0..NC).map(|i| at(z, i) * at(&k, i)).sum();
+        let dew: f64 = (0..NC)
+            .map(|i| if at(&k, i) > 0.0 { at(z, i) / at(&k, i) } else { 0.0 })
+            .sum();
+        // Decisively superheated vapour: skip the flash entirely.
+        if bubble > 4.0 && dew < 0.25 {
+            return finish_state(t_k, p_kpa, z, 1.0, *z, *z);
+        }
+    }
+    stream_state_reference(t_k, p_kpa, z)
+}
+
+/// Exchanger duty result for a specified outlet temperature.
+#[derive(Clone, Copy, Debug)]
+pub struct HxDuty {
+    /// Duty into the process stream, kW (negative = cooling).
+    pub q_kw: f64,
+    /// Inlet vapour mole fraction.
+    pub vapor_frac_in: f64,
+    /// Outlet vapour mole fraction.
+    pub vapor_frac_out: f64,
+    /// Inlet molar enthalpy, J/mol.
+    pub h_in_j_mol: f64,
+    /// Outlet molar enthalpy, J/mol.
+    pub h_out_j_mol: f64,
+}
+
+/// Specified-outlet-temperature exchanger balance: feed
+/// `flows_kmol_h` (plant order) at `t_in_k`, `p_kpa`, heated/cooled
+/// to `t_out_k` at the same pressure. This is the process-side
+/// balance every E-401..E-407/E-411 service reduces to.
+pub fn hx_specified_t_out(flows_kmol_h: &[f64; NC], t_in_k: f64,
+                          t_out_k: f64, p_kpa: f64) -> HxDuty {
+    let total: f64 = flows_kmol_h.iter().sum();
+    let mut z = [0.0; NC];
+    if total > 0.0 {
+        for i in 0..NC {
+            if let Some(s) = z.get_mut(i) { *s = at(flows_kmol_h, i) / total; }
+        }
+    }
+    let s_in = stream_state(t_in_k, p_kpa, &z);
+    let s_out = stream_state(t_out_k, p_kpa, &z);
+    HxDuty {
+        // kmol/h * J/mol = kJ/h; /3600 -> kW.
+        q_kw: total * (s_out.h_j_mol - s_in.h_j_mol) / 3600.0,
+        vapor_frac_in: s_in.vapor_frac,
+        vapor_frac_out: s_out.vapor_frac,
+        h_in_j_mol: s_in.h_j_mol,
+        h_out_j_mol: s_out.h_j_mol,
+    }
+}
+
+/// HP steam raised by a waste-heat boiler duty `q_removed_kw`
+/// (positive heat removed from process gas), kg/h, at the
+/// [`HP_STEAM_T_C`] saturation latent heat.
+pub fn hp_steam_kg_h(q_removed_kw: f64) -> f64 {
+    q_removed_kw * 3600.0 / HP_STEAM_DHVAP_KJ_KG
+}
+
+// ---------------------------------------------------------------------
+// Donor rating/design logic (epsilon-NTU, LMTD/F, air cooler),
+// ported without numerical change; temperatures in K or degC
+// consistently, duties and UA in consistent units.
+// ---------------------------------------------------------------------
+
+/// Log-mean temperature difference of terminal differences
+/// `dt1`, `dt2` (both > 0), same units as inputs.
+pub fn lmtd(dt1: f64, dt2: f64) -> f64 {
+    if (dt1 - dt2).abs() < 1e-12 {
+        dt1
+    } else {
+        (dt1 - dt2) / (dt1 / dt2).ln()
+    }
+}
+
+/// F-factor for a 1-2 shell-and-tube exchanger from the four
+/// terminal temperatures.
+pub fn f_factor_1_2(th_in: f64, th_out: f64, tc_in: f64, tc_out: f64) -> f64 {
+    let r = (th_in - th_out) / (tc_out - tc_in);
+    let p = (tc_out - tc_in) / (th_in - tc_in);
+    if (r - 1.0).abs() < 1e-9 {
+        let num = p / (1.0 - p);
+        let den = ((2.0 / p - 1.0 + 2.0f64.sqrt())
+            / (2.0 / p - 1.0 - 2.0f64.sqrt())).ln() / 2.0f64.sqrt();
+        return num / den;
+    }
+    let sq = (r * r + 1.0).sqrt();
+    let num = (sq / (r - 1.0)) * ((1.0 - p) / (1.0 - r * p)).ln();
+    let a = (2.0 / p - 1.0 - r + sq) / (2.0 / p - 1.0 - r - sq);
+    num / a.ln()
+}
+
+/// Epsilon-NTU rating: returns `(Q, Th_out, Tc_out)` for overall
+/// `ua`, heat-capacity rates `c_hot`/`c_cold`, inlet temperatures,
+/// countercurrent (`counter = true`) or cocurrent flow.
+pub fn hx_rate_ua(ua: f64, c_hot: f64, c_cold: f64,
+                  th_in: f64, tc_in: f64, counter: bool) -> (f64, f64, f64) {
+    let cmin = c_hot.min(c_cold);
+    let cmax = c_hot.max(c_cold);
+    let cr = cmin / cmax;
+    let ntu = ua / cmin;
+    let eff = if counter {
+        if (cr - 1.0).abs() < 1e-12 {
+            ntu / (1.0 + ntu)
+        } else {
+            let e = (-ntu * (1.0 - cr)).exp();
+            (1.0 - e) / (1.0 - cr * e)
+        }
+    } else {
+        let e = (-ntu * (1.0 + cr)).exp();
+        (1.0 - e) / (1.0 + cr)
+    };
+    let q = eff * cmin * (th_in - tc_in);
+    (q, th_in - q / c_hot, tc_in + q / c_cold)
+}
+
+/// Design area: returns `(A, LMTD, F)` for duty `q`, overall
+/// coefficient `u`, terminal temperatures, 1-2 (`one_two`) or
+/// pure countercurrent.
+pub fn hx_design(q: f64, u: f64, th_in: f64, th_out: f64,
+                 tc_in: f64, tc_out: f64, one_two: bool) -> (f64, f64, f64) {
+    let l = lmtd(th_in - tc_out, th_out - tc_in);
+    let f = if one_two {
+        f_factor_1_2(th_in, th_out, tc_in, tc_out)
+    } else { 1.0 };
+    (q / (u * f * l), l, f)
+}
+
+/// Air-cooler sizing result.
+#[derive(Clone, Copy, Debug)]
+pub struct AirCoolerResult {
+    /// Air mass flow, same mass/time units as `q / cp_air`.
+    pub m_air: f64,
+    /// Air outlet temperature.
+    pub t_air_out: f64,
+    /// Area at the given overall coefficient.
+    pub area_at_u: f64,
+}
+
+/// Air cooler: process duty `q` removed cooling to `t_proc_out`
+/// (from `t_proc_in`), air in at `t_air_in`, approach
+/// `t_proc_out - t_air_out`, air `cp_air`, overall `u`.
+pub fn air_cooler(q: f64, t_proc_out: f64, t_air_in: f64, approach: f64,
+                  cp_air: f64, u: f64, t_proc_in: f64) -> AirCoolerResult {
+    let t_air_out = t_proc_out - approach;
+    let m_air = q / (cp_air * (t_air_out - t_air_in));
+    let l = lmtd(t_proc_in - t_air_out, t_proc_out - t_air_in);
+    AirCoolerResult { m_air, t_air_out, area_at_u: q / (u * l) }
+}
+
+// ---------------------------------------------------------------------
+// Multi-stream enthalpy-interval (problem-table) targeting, ported
+// from the donor formulation: shifted temperatures, interval
+// surpluses, cascade, minimum hot/cold utilities and pinch.
+// ---------------------------------------------------------------------
+
+/// One hot or cold stream for problem-table targeting: inlet and
+/// target temperatures (K) and heat-capacity rate `cp` (W/K).
+#[derive(Clone, Copy, Debug)]
+pub struct TableStream {
+    pub t_in_k: f64,
+    pub t_target_k: f64,
+    pub cp_w_k: f64,
+}
+
+/// Problem-table result: minimum utilities, recovered duty and
+/// pinch (shifted / hot-side / cold-side temperatures, K).
+#[derive(Clone, Copy, Debug)]
+pub struct ProblemTable {
+    pub q_hot_utility_w: f64,
+    pub q_cold_utility_w: f64,
+    pub q_recovered_w: f64,
+    pub pinch_shifted_k: Option<f64>,
+    pub pinch_hot_k: Option<f64>,
+    pub pinch_cold_k: Option<f64>,
+}
+
+/// Minimum-utility targeting for `hot`/`cold` streams at minimum
+/// approach `dt_min_k` (K). Returns `None` on invalid input
+/// (empty side, non-positive cp or approach, wrong direction).
+pub fn problem_table(hot: &[TableStream], cold: &[TableStream],
+                     dt_min_k: f64) -> Option<ProblemTable> {
+    if dt_min_k <= 0.0 || hot.is_empty() || cold.is_empty() {
+        return None;
+    }
+    for s in hot {
+        if s.cp_w_k <= 0.0 || s.t_target_k >= s.t_in_k { return None; }
+    }
+    for s in cold {
+        if s.cp_w_k <= 0.0 || s.t_target_k <= s.t_in_k { return None; }
+    }
+    let half = dt_min_k / 2.0;
+    let mut temps: Vec<f64> = Vec::new();
+    for s in hot {
+        temps.push(s.t_in_k - half);
+        temps.push(s.t_target_k - half);
+    }
+    for s in cold {
+        temps.push(s.t_in_k + half);
+        temps.push(s.t_target_k + half);
+    }
+    temps.sort_by(|a, b| b.partial_cmp(a).unwrap_or(core::cmp::Ordering::Equal));
+    temps.dedup();
+    let active = |s: &TableStream, is_hot: bool, lo: f64, hi: f64| -> bool {
+        let shift = if is_hot { -half } else { half };
+        let a = s.t_in_k + shift;
+        let b = s.t_target_k + shift;
+        let mid = 0.5 * (lo + hi);
+        a.min(b) - 1e-9 <= mid && mid <= a.max(b) + 1e-9
+    };
+    let mut cum = vec![0.0];
+    for w in temps.windows(2) {
+        let (hi, lo) = (at(w, 0), at(w, 1));
+        let cp_net: f64 = hot.iter()
+            .filter(|s| active(s, true, lo, hi)).map(|s| s.cp_w_k).sum::<f64>()
+            - cold.iter()
+                .filter(|s| active(s, false, lo, hi)).map(|s| s.cp_w_k).sum::<f64>();
+        let last = cum.last().copied().unwrap_or(0.0);
+        cum.push(last + cp_net * (hi - lo));
+    }
+    let q_h = -cum.iter().fold(0.0f64, |m, v| m.min(*v)).min(0.0);
+    let residuals: Vec<f64> = cum.iter().map(|c| q_h + c).collect();
+    let q_c = residuals.last().copied().unwrap_or(0.0);
+    let total_hot: f64 = hot.iter()
+        .map(|s| s.cp_w_k * (s.t_in_k - s.t_target_k)).sum();
+    let total_cold: f64 = cold.iter()
+        .map(|s| s.cp_w_k * (s.t_target_k - s.t_in_k)).sum();
+    let q_rec = total_cold - q_h;
+    let tol0 = 1e-6 * 1.0f64.max(q_h).max(total_hot).max(total_cold);
+    let cand: Vec<usize> = (1..residuals.len())
+        .filter(|&i| at(&residuals, i).abs() <= tol0).collect();
+    let pinch_idx = if let Some(&i) = cand.last() {
+        Some(i)
+    } else if at(&residuals, 0).abs() <= tol0 {
+        Some(0)
+    } else { None };
+    let pinch_s = pinch_idx.map(|i| at(&temps, i));
+    Some(ProblemTable {
+        q_hot_utility_w: q_h,
+        q_cold_utility_w: q_c,
+        q_recovered_w: q_rec,
+        pinch_shifted_k: pinch_s,
+        pinch_hot_k: pinch_s.map(|t| t + half),
+        pinch_cold_k: pinch_s.map(|t| t - half),
+    })
+}
+
+/// Nominal exchanger services E-401..E-407 and E-411: feed
+/// composition (kmol/h per 100 total, plant order), inlet
+/// temperature (degC), pressure (bar), nominal outlet (degC).
+/// Compositions are the locked design-basis stream approximations
+/// used for the Gate 1 sweep grid.
+pub struct HxService {
+    pub tag: &'static str,
+    pub flows_kmol_h: [f64; NC],
+    pub t_in_c: f64,
+    pub p_bar: f64,
+    pub t_out_c: f64,
+}
+
+const SYNGAS: [f64; NC] = [55.0, 18.0, 8.0, 2.0, 2.0, 0.0, 15.0, 0.0];
+const LOOP_GAS: [f64; NC] = [60.0, 8.0, 5.0, 3.0, 2.0, 0.0, 4.0, 18.0];
+
+/// The eight in-scope exchanger services at nominal conditions.
+pub const HX_SERVICES: [HxService; 8] = [
+    HxService { tag: "E-401", flows_kmol_h: [0.0, 0.0, 2.0, 95.0, 3.0, 0.0, 0.0, 0.0],
+                t_in_c: 80.0, p_bar: 46.0, t_out_c: 380.0 },
+    HxService { tag: "E-402", flows_kmol_h: SYNGAS,
+                t_in_c: 1050.0, p_bar: 36.0, t_out_c: 300.0 },
+    HxService { tag: "E-403", flows_kmol_h: SYNGAS,
+                t_in_c: 300.0, p_bar: 34.0, t_out_c: 40.0 },
+    HxService { tag: "E-404", flows_kmol_h: [67.0, 22.0, 8.0, 2.0, 1.0, 0.0, 0.0, 0.0],
+                t_in_c: 135.0, p_bar: 74.0, t_out_c: 45.0 },
+    HxService { tag: "E-405", flows_kmol_h: LOOP_GAS,
+                t_in_c: 270.0, p_bar: 72.0, t_out_c: 120.0 },
+    HxService { tag: "E-406", flows_kmol_h: LOOP_GAS,
+                t_in_c: 120.0, p_bar: 70.5, t_out_c: 40.0 },
+    HxService { tag: "E-407", flows_kmol_h: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 90.0],
+                t_in_c: 80.0, p_bar: 1.3, t_out_c: 45.0 },
+    HxService { tag: "E-411", flows_kmol_h: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0],
+                t_in_c: 65.0, p_bar: 1.45, t_out_c: 40.0 },
+];
+
+/// Nominal duty of a service in [`HX_SERVICES`] by index.
+pub fn hx_service_duty(svc: &HxService) -> HxDuty {
+    hx_specified_t_out(&svc.flows_kmol_h, svc.t_in_c + 273.15,
+                       svc.t_out_c + 273.15, svc.p_bar * 100.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn svc_at(i: usize) -> &'static HxService {
+        match HX_SERVICES.get(i) {
+            Some(s) => s,
+            None => match HX_SERVICES.first() { Some(s) => s, None => unreachable!() },
+        }
+    }
+
+    fn rel(a: f64, b: f64) -> f64 {
+        (a - b).abs() / (1.0 + b.abs())
+    }
+
+    #[test]
+    fn hx_services_energy_direction_and_bounds() {
+        for svc in HX_SERVICES.iter() {
+            let d = hx_service_duty(svc);
+            eprintln!("{} q_kw={:.2} psi_in={:.4} psi_out={:.4}",
+                      svc.tag, d.q_kw, d.vapor_frac_in, d.vapor_frac_out);
+            assert!(d.q_kw.is_finite(), "{} q", svc.tag);
+            assert!((0.0..=1.0).contains(&d.vapor_frac_in), "{}", svc.tag);
+            assert!((0.0..=1.0).contains(&d.vapor_frac_out), "{}", svc.tag);
+            if svc.t_out_c > svc.t_in_c {
+                assert!(d.q_kw > 0.0, "{} heating q={}", svc.tag, d.q_kw);
+            } else {
+                assert!(d.q_kw < 0.0, "{} cooling q={}", svc.tag, d.q_kw);
+            }
+        }
+        // Condensing services must actually condense.
+        let e406 = hx_service_duty(svc_at(5));
+        assert!(e406.vapor_frac_out < e406.vapor_frac_in,
+                "E-406 psi {} -> {}", e406.vapor_frac_in, e406.vapor_frac_out);
+        let e403 = hx_service_duty(svc_at(2));
+        assert!(e403.vapor_frac_out < 1.0, "E-403 psi_out {}", e403.vapor_frac_out);
+        // Product cooler is single-phase liquid throughout.
+        let e411 = hx_service_duty(svc_at(7));
+        assert_eq!(e411.vapor_frac_in, 0.0);
+        assert_eq!(e411.vapor_frac_out, 0.0);
+        // Liquid MeOH duty: 100 kmol/h, cp_liq 81 J/molK, 25 K.
+        let want = -100.0 * CP_LIQ_MEOH_J_MOL_K * 25.0 / 3600.0;
+        assert!(rel(e411.q_kw, want) < 1e-9, "E-411 {} vs {}", e411.q_kw, want);
+    }
+
+    #[test]
+    fn hx_opt_vs_reference_delta() {
+        // Optimised (fast-path) vs reference (full flash) over the
+        // service grid: relative enthalpy and psi deltas < 1e-6.
+        for svc in HX_SERVICES.iter() {
+            let total: f64 = svc.flows_kmol_h.iter().sum();
+            let mut z = [0.0; NC];
+            for i in 0..NC {
+                if let Some(s) = z.get_mut(i) { *s = at(&svc.flows_kmol_h, i) / total; }
+            }
+            for t_c in [svc.t_in_c, svc.t_out_c,
+                        0.5 * (svc.t_in_c + svc.t_out_c)] {
+                let t_k = t_c + 273.15;
+                let p = svc.p_bar * 100.0;
+                let opt = stream_state(t_k, p, &z);
+                let reference = stream_state_reference(t_k, p, &z);
+                assert!(rel(opt.h_j_mol, reference.h_j_mol) < 1e-6,
+                        "{} T={} h {} vs {}", svc.tag, t_c,
+                        opt.h_j_mol, reference.h_j_mol);
+                assert!((opt.vapor_frac - reference.vapor_frac).abs() < 1e-6,
+                        "{} T={} psi {} vs {}", svc.tag, t_c,
+                        opt.vapor_frac, reference.vapor_frac);
+            }
+        }
+    }
+
+    #[test]
+    fn hx_rating_design_consistency() {
+        // NTU rating then LMTD design at the same terminals must
+        // return the UA used for rating (countercurrent, F=1).
+        let (ua, ch, cc) = (500.0, 2000.0, 1500.0);
+        let (q, th_out, tc_out) = hx_rate_ua(ua, ch, cc, 600.0, 300.0, true);
+        assert!(q > 0.0 && th_out < 600.0 && tc_out > 300.0);
+        let (area, l, f) = hx_design(q, 250.0, 600.0, th_out, 300.0, tc_out, false);
+        assert_eq!(f, 1.0);
+        assert!(rel(area * 250.0, ua) < 1e-9, "UA back {} vs {}", area * 250.0, ua);
+        assert!(l > 0.0);
+        // Equal terminal differences: LMTD is that difference.
+        assert_eq!(lmtd(50.0, 50.0), 50.0);
+        // Air cooler closes its air-side balance.
+        let ac = air_cooler(3600.0, 40.0, 25.0, 5.0, 1.005, 500.0, 120.0);
+        assert!(rel(ac.m_air * 1.005 * (ac.t_air_out - 25.0), 3600.0) < 1e-12);
+    }
+
+    #[test]
+    fn hx_problem_table_known_case() {
+        // One hot 150->60 (CP 2), one cold 20->120 (CP 2), dtmin 10:
+        // balanced, threshold: Qh=0? Cold needs 200, hot gives 180,
+        // so Qh=20, Qc=0, Qrec=180 (units W with CP in W/K).
+        let hot = [TableStream { t_in_k: 423.15, t_target_k: 333.15, cp_w_k: 2.0 }];
+        let cold = [TableStream { t_in_k: 293.15, t_target_k: 393.15, cp_w_k: 2.0 }];
+        let pt = problem_table(&hot, &cold, 10.0);
+        assert!(pt.is_some(), "problem table rejected valid input");
+        let pt = match pt { Some(v) => v, None => return };
+        assert!(rel(pt.q_hot_utility_w, 20.0) < 1e-9, "Qh {}", pt.q_hot_utility_w);
+        assert!(pt.q_cold_utility_w.abs() < 1e-9, "Qc {}", pt.q_cold_utility_w);
+        assert!(rel(pt.q_recovered_w, 180.0) < 1e-9, "Qrec {}", pt.q_recovered_w);
+        assert!(problem_table(&[], &cold, 10.0).is_none());
+        assert!(problem_table(&hot, &cold, 0.0).is_none());
+    }
+
+    #[test]
+    fn hx_hp_steam_from_e402() {
+        let e402 = hx_service_duty(svc_at(1));
+        let steam = hp_steam_kg_h(-e402.q_kw);
+        assert!(steam > 0.0);
+        assert!(rel(steam * HP_STEAM_DHVAP_KJ_KG / 3600.0, -e402.q_kw) < 1e-12);
+    }
+
+    #[test]
+    fn hx_cp_and_departure_sanity() {
+        // Cp polynomials stay positive and ordered over the range.
+        for i in 0..NC {
+            for t in [300.0, 600.0, 1000.0] {
+                assert!(cp_ig_j_mol_k(i, t) > 20.0, "species {i} T {t}");
+            }
+        }
+        // Ideal-gas limit: SRK departure vanishes at low pressure.
+        let z = [0.6, 0.1, 0.05, 0.03, 0.02, 0.0, 0.05, 0.15];
+        let dep = srk_departure_j_mol(500.0, 1000.0, &z, true);
+        assert!(dep.abs() < 5.0, "low-P departure {dep}");
+        // At loop pressure the vapour departure is materially negative.
+        let dep_hp = srk_departure_j_mol(400.0, 7.0e6, &z, true);
+        assert!(dep_hp < -100.0, "high-P departure {dep_hp}");
+    }
+}
