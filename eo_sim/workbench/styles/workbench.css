@@ -2048,3 +2048,9 @@
     .plots-workspace.rail-collapsed .rail-full { display: none; }
     .plots-workspace.rail-collapsed .rail-mini { display: flex; }
   }
+
+
+  /* Wave 2 join fix: native range input synced with custom slider
+     (keyboard/screen-reader access + programmatic sweep). */
+  .native-range { display: block; width: 100%; height: 14px; margin: 0; opacity: 0.0; cursor: pointer; }
+  .native-range:focus-visible { opacity: 1; outline: 2px solid var(--interactive, #6ba6ff); outline-offset: 1px; }

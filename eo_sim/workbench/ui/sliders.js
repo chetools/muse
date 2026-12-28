@@ -19,6 +19,7 @@ import { state } from "./state.js";
           <div class="track-ghost"></div>
         </div>
       </div>
+      <input class="native-range" type="range" min="${cfg.min}" max="${cfg.max}" step="${cfg.step}" value="${currentVal}" aria-label="${cleanName}">
       <div class="slider-bounds">
         <span>${cfg.min}${cfg.unit ? " " + cfg.unit : ""}</span>
         <span class="tier-hint-tag">${isHeavy ? "drag preview · release to sweep" : "drag live"}</span>
@@ -32,6 +33,24 @@ import { state } from "./state.js";
     const ghost = container.querySelector(".track-ghost");
     const tip = container.querySelector(".track-tooltip");
     const valDisp = container.querySelector(".var-val-display");
+    let lastPreviewVal = currentVal;
+    const native = container.querySelector(".native-range");
+    const syncNative = (v) => { if (native && parseFloat(native.value) !== v) native.value = v; };
+    if (native) {
+      const applyNative = (commit) => {
+        const v = clamp(parseFloat(native.value), cfg.min, cfg.max);
+        if (!isFinite(v)) return;
+        const f = (v - cfg.min) / (cfg.max - cfg.min);
+        fill.style.width = `${f * 100}%`;
+        thumb.style.left = `${f * 100}%`;
+        valDisp.textContent = `${fmt(v, dec)}${cfg.unit ? " " + cfg.unit : ""}`;
+        lastPreviewVal = v;
+        onLivePoint(v);
+        if (commit) onCommit(v);
+      };
+      native.addEventListener("input", () => applyNative(false));
+      native.addEventListener("change", () => applyNative(true));
+    }
 
     const calcFromEvent = (e) => {
       const rect = rail.getBoundingClientRect();
@@ -43,7 +62,6 @@ import { state } from "./state.js";
     };
 
     let dragging = false;
-    let lastPreviewVal = currentVal;
 
     wrap.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -61,7 +79,7 @@ import { state } from "./state.js";
         fill.style.width = `${snappedF * 100}%`;
         thumb.style.left = `${snappedF * 100}%`;
         valDisp.textContent = `${fmt(snapped, dec)}${cfg.unit ? " " + cfg.unit : ""}`;
-        onLivePoint(snapped);
+        syncNative(snapped); onLivePoint(snapped);
       }
     });
 
@@ -79,7 +97,7 @@ import { state } from "./state.js";
           fill.style.width = `${snappedF * 100}%`;
           thumb.style.left = `${snappedF * 100}%`;
           valDisp.textContent = `${fmt(snapped, dec)}${cfg.unit ? " " + cfg.unit : ""}`;
-          onLivePoint(snapped);
+          syncNative(snapped); onLivePoint(snapped);
         }
       } else {
         ghost.style.display = "block";
@@ -95,7 +113,7 @@ import { state } from "./state.js";
       dragging = false;
       ghost.style.display = "none";
       tip.style.display = "none";
-      onCommit(lastPreviewVal);
+      syncNative(lastPreviewVal); onCommit(lastPreviewVal);
     });
 
     const cancelSliderDrag = () => {
