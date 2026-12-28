@@ -3,7 +3,7 @@
     position: relative;
     margin-top: 10px;
     height: 430px;
-    background: #fcfcfd;
+    background: var(--bg-card);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     display: flex;
@@ -16,7 +16,7 @@
   }
   .reader-header {
     padding: 14px 12px 8px;
-    background: #ffffff;
+    background: var(--bg-card);
     border-bottom: 1px solid var(--line);
     display: flex;
     flex-direction: column;
@@ -45,7 +45,7 @@
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 4px;
-    background: #f1f5f9;
+    background: var(--subtle2);
     padding: 3px;
     border-radius: 7px;
   }
@@ -61,13 +61,13 @@
   }
   .reader-tab:hover { color: var(--ink); }
   .reader-tab.active {
-    background: #ffffff;
+    background: var(--bg-card);
     color: var(--blue-dark);
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
   }
   .reader-live-strip {
-    background: #f0f5ff;
-    border-bottom: 1px solid #cdddf7;
+    background: var(--blue-bg);
+    border-bottom: 1px solid var(--blue-line);
     padding: 6px 12px;
     font-family: var(--mono);
     font-size: 11px;
@@ -85,19 +85,19 @@
     padding: 12px 14px 22px;
     font-size: 13.5px;
     line-height: 1.65;
-    color: #1f242b;
+    color: var(--ink);
   }
   .reader-body h2 {
     margin: 0 0 6px;
     font-size: 19px;
     font-weight: 800;
     line-height: 1.25;
-    color: #0f172a;
+    color: var(--ink);
     letter-spacing: -0.015em;
   }
   .reader-lead {
     font-size: 14px;
-    color: #334155;
+    color: var(--ink2);
     font-style: italic;
     margin: 0 0 14px;
     padding-bottom: 12px;
@@ -115,15 +115,15 @@
   .reader-section p { margin: 0 0 10px; }
   .reader-section p:last-child { margin-bottom: 0; }
   .eq-callout {
-    background: #f4f7fb;
-    border: 1px solid #d5e2f5;
+    background: var(--blue-soft);
+    border: 1px solid var(--blue-line);
     border-left: 3.5px solid var(--blue);
     border-radius: 0 6px 6px 0;
     padding: 10px 13px;
     font-family: var(--mono);
     font-size: 12px;
     line-height: 1.55;
-    color: #0f2966;
+    color: var(--blue-dark);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -136,7 +136,7 @@
     padding: 10px 13px;
     font-size: 13.5px;
     line-height: 1.55;
-    color: #6b3500;
+    color: var(--amber);
   }
   .metric-picker-bar {
     display: flex;
@@ -144,7 +144,7 @@
     justify-content: space-between;
     gap: 8px;
     margin-bottom: 12px;
-    background: #f1f5f9;
+    background: var(--subtle2);
     padding: 7px 10px;
     border-radius: 7px;
   }
@@ -157,20 +157,20 @@
     padding: 4px 8px;
     border-radius: 5px;
     border: 1px solid var(--line);
-    background: #fff;
+    background: var(--bg-card);
     color: var(--ink);
   }
   .related-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .related-chip {
     background: var(--blue-bg);
-    border: 1px solid #aac3f2;
+    border: 1px solid var(--blue-line);
     color: var(--blue-dark);
     font-size: 11.5px;
     font-weight: 700;
     padding: 3px 9px;
     border-radius: 999px;
   }
-  .related-chip:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .related-chip:hover { background: var(--blue); color: var(--on-accent); border-color: var(--blue); }
 
   /* ---------- Job 2: full-height Textbook column + dark mode ---------- */
   #inline-textbook-panel {
@@ -190,29 +190,57 @@
   }
   .reader-tabs {
     grid-template-columns: repeat(4, 1fr);
-    background: var(--subtle2, #f1f5f9);
+    background: var(--subtle2);
   }
   .reader-tab { font-size: 11px; padding: 4px 2px; }
   .reader-tab.active { background: var(--panel); }
   .reader-live-strip {
     background: var(--blue-bg);
-    border-bottom-color: var(--blue-line, #cdddf7);
+    border-bottom-color: var(--blue-line, var(--blue-line));
     color: var(--blue-dark);
   }
   .reader-body { color: var(--ink); }
   .reader-body h2 { color: var(--ink); }
-  .reader-lead { color: var(--ink2, #334155); }
+  .reader-lead { color: var(--ink2); }
   .eq-callout {
-    background: var(--blue-soft, #f4f7fb);
-    border-color: var(--blue-line, #d5e2f5);
+    background: var(--blue-soft);
+    border-color: var(--blue-line, var(--blue-line));
     color: var(--blue-dark);
   }
-  .metric-picker-bar { background: var(--subtle2, #f1f5f9); }
+  .metric-picker-bar { background: var(--subtle2); }
   .metric-picker-bar select { background: var(--panel); }
-  .related-chip { border-color: var(--blue-line, #aac3f2); }
+  .related-chip { border-color: var(--blue-line, var(--blue-line)); }
   [data-theme="dark"] .trap-callout { color: #fcd9a0; }
   [data-theme="dark"] .reader-tab.active { background: var(--panel); color: var(--blue-dark); }
   @media (max-width: 980px) {
     #inline-textbook-panel { height: 480px; border: 1px solid var(--line); }
   }
 
+  /* ---------- Track A: reader surface, contrast & clip fixes ---------- */
+  #inline-textbook-panel { background: var(--bg-reader); color: var(--ink-primary); min-width: 0; overflow: hidden; }
+  .reader-header { background: var(--bg-reader); }
+  .reader-tabs { background: var(--subtle2); }
+  .reader-tab { color: var(--ink-muted); min-width: 0; }
+  .reader-tab:hover { color: var(--ink-primary); }
+  .reader-tab.active { background: var(--bg-card); color: var(--blue-dark); }
+  .reader-live-strip { background: var(--blue-bg); color: var(--blue-dark); border-bottom-color: var(--blue-line); }
+  .reader-body {
+    color: var(--ink-primary);
+    overflow-x: hidden;
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+  .reader-body h1, .reader-body h2 { color: var(--ink-primary); }
+  .reader-body h3 { color: var(--blue-dark); }
+  .reader-body p { color: var(--ink-primary); }
+  .reader-lead { color: var(--ink2); }
+  .reader-body img, .reader-body table, .reader-body pre { max-width: 100%; }
+  .reader-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .eq-callout { background: var(--blue-soft); border-color: var(--blue-line); color: var(--blue-dark); }
+  .trap-callout { color: var(--amber); }
+  .metric-picker-bar { background: var(--subtle2); }
+  .metric-picker-bar select { background: var(--bg-card); color: var(--ink-primary); }
+  .related-chip { background: var(--blue-bg); color: var(--blue-dark); border-color: var(--blue-line); }
+  .related-chip:hover { background: var(--interactive); color: var(--on-accent); }
+  [data-theme="dark"] .reader-tab.active { background: var(--bg-card); color: var(--blue-dark); }
+  [data-theme="dark"] .trap-callout { color: var(--status-iow); }
