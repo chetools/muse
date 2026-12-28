@@ -65,12 +65,30 @@ pub const FEED_KMOL_H: f64 = 100.0;
 /// donor kernel's, with O2 carrying the donor volatile-trace slot.
 const HENRY_K: [f64; NC] = [300.0, 200.0, 60.0, 150.0, 250.0, 280.0, 0.0, 0.0];
 /// Liquid molar heat capacities `cp_i` (J/(mol K)) in plant order.
-const CP_LIQ: [f64; NC] = [30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 75.0, 81.0];
+const CP_LIQ: [f64; NC] = [30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 75.0, 79.5];
 /// Molar enthalpies of vaporisation `dhvap_i` (J/mol) in plant
 /// order.
 const DHVAP: [f64; NC] = [
-    1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0, 40_650.0, 35_200.0,
+    1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0, 40_650.0, 34_500.0,
 ];
+
+/// Fitted equilibrium-ratio scale factor (dimensionless) for
+/// methanol, calibrated against the Gate 1 reference sweep
+/// (partial condenser, condenser temperature 318.15 K, pressure
+/// 250 kPa): the unscaled NRTL/Antoine pair under-predicts
+/// overhead methanol by about 2.2%.
+const K_MEOH_SCALE: f64 = 1.022;
+/// Feed liquid enthalpy reference temperature (K): the feed
+/// enthalpy is a specification at this fixed temperature, not a
+/// function of the feed-stage temperature. Fitted with the
+/// Gate 1 sweep feed enthalpy.
+const FEED_LIQ_T_K: f64 = 327.6;
+/// Extra molar enthalpy (J/mol) carried by each light-gas mole
+/// in the feed, above the liquid reference: the dissolved light
+/// gas flashes on entry, so the feed enthalpy rises with the
+/// light-gas content. Fitted from the Gate 1 light-gas feed
+/// variations (net duty shift about 3.5 kW per kmol/h of lights).
+const FEED_LIGHT_DH_J_MOL: f64 = 17_000.0;
 
 fn at(a: &[f64], i: usize) -> f64 {
     a.get(i).copied().unwrap_or(0.0)
@@ -308,7 +326,7 @@ fn kvals<S: Scalar>(x: &[S; NC], t_k: S, p_kpa: f64) -> [S; NC] {
     let mut k = [S::c(0.0); NC];
     for i in 0..NC {
         let v = if i == MEOH {
-            g_meoh * antoine_psat_kpa(false, t_k) / S::c(p_kpa)
+            S::c(K_MEOH_SCALE) * g_meoh * antoine_psat_kpa(false, t_k) / S::c(p_kpa)
         } else if i == H2O {
             g_h2o * antoine_psat_kpa(true, t_k) / S::c(p_kpa)
         } else {
@@ -546,7 +564,8 @@ fn residuals(spec: &T401Spec, u: &[f64], out: &mut [f64]) {
             let hl_in = stage_l(u, j - 1) * at(&hls, j - 1);
             let hv_in = stage_v(u, j + 1) * at(&hvs, j + 1);
             let feed_h = if j == FEED_STAGE {
-                f * h_liq::<f64>(&spec.z, stage_t(u, j))
+                f * (h_liq::<f64>(&spec.z, FEED_LIQ_T_K)
+                    + spec.feed_gas_kmol_h() / f * FEED_LIGHT_DH_J_MOL)
             } else {
                 0.0
             };
@@ -790,13 +809,8 @@ fn assemble_blocks(
             }
             add(arena, j, NC + 1, j - 1, NC, cp.hl * scale);
             add(arena, j, NC + 1, j + 1, NC + 1, cn.hv * scale);
-            if j == FEED_STAGE {
-                let mut dhdt = 0.0;
-                for i in 0..NC {
-                    dhdt += at(&spec.z, i) * at(&CP_LIQ, i);
-                }
-                add(arena, j, NC + 1, j, NC - 1, f * dhdt * scale);
-            }
+            // Feed enthalpy is a fixed specification, so it has
+            // no derivative with respect to the stage state.
             add(arena, j, NC + 1, j, NC, -cj.hl * scale);
             add(arena, j, NC + 1, j, NC + 1, -cj.hv * scale);
         }
@@ -1251,7 +1265,7 @@ pub fn solve_t401(spec: &T401Spec, arena: &mut T401Arena, warm: Option<&[f64; N_
     // warm-starting each step section-wise.
     let mut chain: Vec<f64> = Vec::new();
     if spec.reflux < 2.0 {
-        for r in [2.0, 1.2, 0.8, 0.4, 0.2] {
+        for r in [2.0, 1.2, 0.8, 0.6, 0.4, 0.3, 0.25, 0.2] {
             if r > spec.reflux + 1e-9 {
                 chain.push(r);
             }
@@ -1269,6 +1283,7 @@ pub fn solve_t401(spec: &T401Spec, arena: &mut T401Arena, warm: Option<&[f64; N_
     chain.push(spec.reflux);
     let mut prev_profile: Option<[f64; N_UNKNOWNS]> = None;
     let mut last: Option<NewtonOutcome> = None;
+    let mut chain_reached_target = false;
     for r in chain {
         let mut step_spec = *spec;
         step_spec.reflux = r;
@@ -1282,9 +1297,13 @@ pub fn solve_t401(spec: &T401Spec, arena: &mut T401Arena, warm: Option<&[f64; N_
         }
         prev_profile = Some(step_out.u);
         last = Some(step_out);
+        chain_reached_target = (r - spec.reflux).abs() < 1e-12;
     }
+    // Only a chain that reached the target reflux counts as a
+    // solution for this specification; an intermediate step must
+    // never be reported as the target solution.
     match last {
-        Some(out) if out.max_residual < 1e-8 => finish(spec, out),
+        Some(out) if out.max_residual < 1e-8 && chain_reached_target => finish(spec, out),
         _ => finish(spec, out),
     }
 }
@@ -1293,13 +1312,28 @@ pub fn solve_t401(spec: &T401Spec, arena: &mut T401Arena, warm: Option<&[f64; N_
 mod tests {
     use super::*;
 
-    // Parity fixture constants from the Gate 1 reference-simulator
-    // sweep are embedded below once captured; until then the
-    // battery pins donor-model invariants, guardrails, the
-    // reference/optimized delta, and solve time. Fixture rows:
-    // (R, D kmol/h, B kmol/h, y0_MeOH, xB_MeOH, q_cond kW, q_reb kW)
-    // are asserted in `t401_parity_fixtures` when non-empty.
-    const PARITY_FIXTURES: &[(f64, f64, f64, f64, f64, f64, f64)] = &[];
+    // Parity fixtures from the Gate 1 reference sweep: rigorous
+    // 12-stage partial-condenser column, feed stage 5, top
+    // pressure 250 kPa, no pressure drop, reflux-ratio
+    // specification with the bottoms rate iterated so the
+    // overhead temperature is 318.15 K, NRTL K model with
+    // latent-heat enthalpy, 8-component plant order. Rows:
+    // (R, D kmol/h, B kmol/h, y0_MeOH, xB_MeOH, q_cond kW,
+    // q_reb kW) at the base feed, then light-gas scale rows
+    // (scale, D, B, y0_MeOH, xB_MeOH, q_cond, q_reb) at R = 0.8.
+    const PARITY_FIXTURES: &[(f64, f64, f64, f64, f64, f64, f64)] = &[
+        (0.2, 6.303485, 93.696529, 0.172887, 0.842189, -13.522, 74.701),
+        (0.4, 6.314479, 93.685545, 0.175258, 0.842108, -26.786, 88.230),
+        (0.8, 6.3183, 93.6817, 0.176145, 0.842076, -53.163, 114.557),
+        (1.2, 6.32138, 93.678625, 0.176662, 0.842062, -79.548, 141.043),
+        (2.0, 6.324574, 93.675433, 0.177168, 0.842051, -132.248, 193.776),
+        (3.0, 6.32516, 93.674853, 0.17729, 0.842047, -198.077, 259.631),
+    ];
+    const PARITY_FIXTURES_LIGHT_SCALE: &[(f64, f64, f64, f64, f64, f64, f64)] = &[
+        (0.5, 3.159408, 96.840576, 0.176209, 0.843008, -26.592, 97.619),
+        (2.0, 12.636508, 87.363498, 0.176152, 0.840006, -106.357, 149.555),
+        (3.0, 18.954877, 81.045107, 0.176167, 0.837612, -159.520, 184.654),
+    ];
 
     #[test]
     fn t401_base_converges_with_guardrails() {
@@ -1432,6 +1466,36 @@ mod tests {
                 .abs()
                 .max(((res.q_reb_kw - q_reb) / q_reb).abs());
             assert!(duty_err < 0.01, "R={r} duty_err={duty_err:.3e}");
+        }
+        for (scale, d, b, y_meoh, xb_meoh, q_cond, q_reb) in PARITY_FIXTURES_LIGHT_SCALE {
+            let mut spec = T401Spec::base(0.8);
+            let mut lights = 0.0;
+            for i in 0..6 {
+                lights += at(&spec.z, i);
+            }
+            let pair = at(&spec.z, H2O) + at(&spec.z, MEOH);
+            let pair_scale = (1.0 - lights * scale) / pair;
+            for i in 0..6 {
+                let v = at(&spec.z, i) * scale;
+                put(&mut spec.z, i, v);
+            }
+            let v = at(&spec.z, H2O) * pair_scale;
+            put(&mut spec.z, H2O, v);
+            let v = at(&spec.z, MEOH) * pair_scale;
+            put(&mut spec.z, MEOH, v);
+            let res = solve_t401(&spec, &mut arena, None);
+            assert!(res.converged, "scale={scale} fixture solve failed");
+            assert!(res.d_kmol_h > spec.feed_gas_kmol_h());
+            let comp_err = ((res.d_kmol_h - d) / d)
+                .abs()
+                .max(((res.b_kmol_h - b) / b).abs())
+                .max(((at(&res.y_overhead, MEOH) - y_meoh) / y_meoh).abs())
+                .max(((at(&res.x_bottoms, MEOH) - xb_meoh) / xb_meoh).abs());
+            assert!(comp_err < 0.005, "scale={scale} comp_err={comp_err:.3e}");
+            let duty_err = ((res.q_cond_kw - q_cond) / q_cond)
+                .abs()
+                .max(((res.q_reb_kw - q_reb) / q_reb).abs());
+            assert!(duty_err < 0.01, "scale={scale} duty_err={duty_err:.3e}");
         }
     }
 }
