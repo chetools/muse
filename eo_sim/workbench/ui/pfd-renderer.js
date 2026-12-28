@@ -13,6 +13,16 @@ import { state, getScenario } from "./state.js";
   let pfdLayout = "stacked", pfdResizeObserver = null, spotlight = null;
   let currentView = { mode: "fit", sec: null };
 
+  // W8 canonical 5-layer interaction state (single source of truth).
+  const INITIAL_INTERACTION_STATE = {
+    hoverSource: null, hoveredUnit: null, hoveredStream: null,
+    hoveredMetric: null, hoveredValue: null, hoveredRole: null,
+    secondaryFreeUnit: null, pinnedUnit: null, draggingSlider: null,
+    activeFreeUnits: []
+  };
+  let interactionState = { ...INITIAL_INTERACTION_STATE, activeFreeUnits: [] };
+  let activeFreeSource = "auto", activeFreeScenario = null;
+
   const ALL_UNITS = [
     ...UNITS.map(u => ({ tag: u.id, owner: u.id, kind: u.kind, label: u.label })),
     ...AUX_GLYPHS.map(a => ({ tag: a.tag, owner: a.owner, kind: a.kind, label: a.tag }))
@@ -28,7 +38,8 @@ import { state, getScenario } from "./state.js";
     RR: "T-402", flood: "T-402", jet_flood: "T-402", spec: "T-402",
     water: "T-402", steam: "E-411",
     x_MeOH_wt: "T-402", x_H2O_wt: "T-402", x_target: "T-402",
-    F_tpd: "E-404", product: "T-402", P_loop: "V-402", T_flash: "V-402"
+    F_tpd: "E-404", product: "T-402", P_loop: "V-402", T_flash: "V-402",
+    comp: "C-404", h2o: "T-402", steamCost: "E-411"
   };
   const KPI_META = {
     margin: ["Margin", sol => "$" + fmt(sol.margin_hr * 8000 / 1e6, 1) + "MM/yr"],
@@ -40,11 +51,13 @@ import { state, getScenario } from "./state.js";
     steam: ["Steam", sol => fmtUSD(sol.t402_steam_hr)],
     compMW: ["Comp.", sol => fmt(sol.c404_MW + sol.makeup_MW, 1) + " MW"],
     surge: ["Surge", sol => fmt(sol.surge_margin, 1) + "%"],
-    purgeLoss: ["Purge", sol => fmtUSD(sol.purge_loss_hr)]
+    purgeLoss: ["Purge", sol => fmtUSD(sol.purge_loss_hr)],
+    h2o: ["H2O wt%", sol => fmt(sol.x_H2O_wt, 3) + " wt%"],
+    comp: ["Comp.", sol => fmt(sol.c404_MW + sol.makeup_MW, 1) + " MW"]
   };
   const KPI_STREAM = { phi: "purge", purge: "purge", purgeLoss: "purge",
     inerts: "recycle", y_inerts: "recycle", recycle: "recycle",
-    water: "product", product: "product",
+    water: "product", h2o: "product", product: "product",
     F_tpd: "product", x_MeOH_wt: "product", spec: "product" };
 
   function unitPos(layout, tag) {
@@ -143,6 +156,111 @@ import { state, getScenario } from "./state.js";
       : PFD_LAYOUTS[kind];
   }
 
+
+  // ---- ISO 10628 parameterized equipment silhouettes (W8) ----
+  // Git-history check: pre-W5 renderer (8e7df7ad) used a different
+  // 2480-wide geometry with no verbatim-restorable dual-SVG symbols,
+  // and 09f2c985 has no pfd-renderer.js; symbols are parameterized
+  // inside each unit's frozen [x,x+w]x[y,y+h] slot instead.
+  const r1 = v => Math.round(v * 10) / 10;
+  function isoClass(tag) {
+    if (tag.startsWith("VLV-")) return "valve";
+    if (tag.startsWith("T-")) return "column";
+    if (tag.startsWith("R-")) return "reactor";
+    if (tag.startsWith("C-")) return "compressor";
+    if (tag.startsWith("E-")) return "exchanger";
+    if (tag.startsWith("P-")) return "pump";
+    if (tag.startsWith("MX-")) return "mixer";
+    if (tag.startsWith("SP-")) return "splitter";
+    if (tag.startsWith("V-")) return "vessel";
+    return "vessel";
+  }
+  function domedPath(cx, cy, bw, bh, dome) {
+    const x0 = cx - bw / 2, x1 = cx + bw / 2, y0 = cy - bh / 2, y1 = cy + bh / 2;
+    return `M${r1(x0)},${r1(y0 + dome)} A${r1(bw / 2)},${dome} 0 0 1 ${r1(x1)},${r1(y0 + dome)}`
+      + ` L${r1(x1)},${r1(y1 - dome)} A${r1(bw / 2)},${dome} 0 0 1 ${r1(x0)},${r1(y1 - dome)} Z`;
+  }
+  function isoSymbol(tag, kind, x, y, w, h) {
+    const cx = x + w / 2, cy = y + h / 2, cls = isoClass(tag);
+    const B = d => `<path class="pfd-sym-body glyph-outline" data-iso-body="${cls}" d="${d}"/>`;
+    const D = d => `<path class="pfd-sym-detail glyph-internal" d="${d}"/>`;
+    if (cls === "column") {
+      const bw = Math.min(w * 0.62, 42), bh = h - 1;
+      let trays = "";
+      [0.30, 0.45, 0.60, 0.75].forEach((f, i) => {
+        const ty = cy - bh / 2 + bh * f, dir = i % 2 ? -1 : 1;
+        const sx = cx - dir * bw / 2, ex = cx + dir * bw * 0.22;
+        trays += `M${r1(sx)},${r1(ty)} L${r1(ex)},${r1(ty)} L${r1(ex)},${r1(ty + 4)} `;
+      });
+      return B(domedPath(cx, cy, bw, bh, 7)) + D(trays);
+    }
+    if (cls === "reactor") {
+      const bw = Math.min(w * 0.74, 52), bh = h - 4;
+      const bt = cy - bh * 0.20, bb = cy + bh * 0.24;
+      return B(domedPath(cx, cy, bw, bh, 7))
+        + `<rect class="pfd-sym-detail pfd-hatch" x="${r1(cx - bw / 2 + 2)}" y="${r1(bt)}" width="${r1(bw - 4)}" height="${r1(bb - bt)}" fill="url(#iso-hatch-${kind})"/>`
+        + D(`M${r1(cx - bw / 2)},${r1(bt)} L${r1(cx + bw / 2)},${r1(bt)} M${r1(cx - bw / 2)},${r1(bb)} L${r1(cx + bw / 2)},${r1(bb)}`);
+    }
+    if (cls === "compressor") {
+      const bw = Math.min(w * 0.78, 54), bh = h * 0.62, m = tag === "C-404" ? -1 : 1;
+      const pts = [[cx - m * bw / 2, cy - bh / 2], [cx + m * bw / 2, cy - bh * 0.27],
+                   [cx + m * bw / 2, cy + bh * 0.27], [cx - m * bw / 2, cy + bh / 2]];
+      return `<polygon class="pfd-sym-body glyph-outline" data-iso-body="compressor" points="${pts.map(q => q.map(r1).join(",")).join(" ")}"/>`
+        + D(`M${r1(cx - m * bw * 0.28)},${r1(cy - bh * 0.34)} L${r1(cx + m * bw * 0.28)},${r1(cy - bh * 0.16)} M${r1(cx - m * bw * 0.28)},${r1(cy + bh * 0.34)} L${r1(cx + m * bw * 0.28)},${r1(cy + bh * 0.16)}`);
+    }
+    if (cls === "exchanger") {
+      const r = Math.min(w, h) / 2 - 2;
+      const z = [[-0.58, -0.38], [-0.18, 0.38], [0.22, -0.38], [0.58, 0.38]]
+        .map(q => `${r1(cx + q[0] * r)},${r1(cy + q[1] * r)}`).join(" L");
+      return `<circle class="pfd-sym-body glyph-outline" data-iso-body="exchanger" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}"/>`
+        + D(`M${z}`);
+    }
+    if (cls === "vessel") {
+      const bw = Math.min(w * 0.58, 40), bh = h - 4;
+      return B(domedPath(cx, cy, bw, bh, 7))
+        + `<path class="pfd-sym-detail pfd-level-line" d="M${r1(cx - bw / 2 + 2)},${r1(cy + 7)} L${r1(cx + bw / 2 - 2)},${r1(cy + 7)}"/>`
+        + D(`M${r1(cx - bw * 0.25)},${r1(cy + 11)} L${r1(cx + bw * 0.25)},${r1(cy + 11)}`);
+    }
+    if (cls === "pump") {
+      const r = Math.min(w, h) * 0.34, py = cy - 3;
+      return `<circle class="pfd-sym-body glyph-outline" data-iso-body="pump" cx="${r1(cx)}" cy="${r1(py)}" r="${r1(r)}"/>`
+        + D(`M${r1(cx + r * 0.72)},${r1(py - r * 0.72)} L${r1(cx + r * 0.72)},${r1(y + 3)} L${r1(x + w - 4)},${r1(y + 3)}`
+          + ` M${r1(cx - r * 0.8)},${r1(y + h - 3)} L${r1(cx + r * 0.8)},${r1(y + h - 3)}`
+          + ` M${r1(cx - r * 0.45)},${r1(py + r * 0.89)} L${r1(cx - r * 0.45)},${r1(y + h - 3)}`
+          + ` M${r1(cx + r * 0.45)},${r1(py + r * 0.89)} L${r1(cx + r * 0.45)},${r1(y + h - 3)}`);
+    }
+    if (cls === "valve") {
+      const bw = Math.min(w * 0.72, 48), bh = h * 0.44, vy = cy + 7;
+      const bow = `M${r1(cx - bw / 2)},${r1(vy - bh / 2)} L${r1(cx - bw / 2)},${r1(vy + bh / 2)} L${r1(cx)},${r1(vy)}`
+        + ` L${r1(cx + bw / 2)},${r1(vy + bh / 2)} L${r1(cx + bw / 2)},${r1(vy - bh / 2)} L${r1(cx)},${r1(vy)} Z`;
+      const dome = `M${r1(cx - 13)},${r1(cy - 8)} A13,10 0 0 1 ${r1(cx + 13)},${r1(cy - 8)} Z`;
+      return B(bow) + B(dome) + D(`M${r1(cx)},${r1(cy - 8)} L${r1(cx)},${r1(vy)}`);
+    }
+    // mixer / splitter junction node with chevrons
+    const r = Math.min(w, h) * 0.37;
+    const chev = cls === "mixer"
+      ? `M${r1(cx - r * 0.62)},${r1(cy - r * 0.5)} L${r1(cx - r * 0.1)},${r1(cy)} L${r1(cx - r * 0.62)},${r1(cy + r * 0.5)} M${r1(cx + r * 0.62)},${r1(cy - r * 0.5)} L${r1(cx + r * 0.1)},${r1(cy)} L${r1(cx + r * 0.62)},${r1(cy + r * 0.5)}`
+      : `M${r1(cx - r * 0.1)},${r1(cy - r * 0.5)} L${r1(cx - r * 0.62)},${r1(cy)} L${r1(cx - r * 0.1)},${r1(cy + r * 0.5)} M${r1(cx + r * 0.1)},${r1(cy - r * 0.5)} L${r1(cx + r * 0.62)},${r1(cy)} L${r1(cx + r * 0.1)},${r1(cy + r * 0.5)}`;
+    return `<circle class="pfd-sym-body glyph-outline" data-iso-body="${cls}" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}"/>` + D(chev);
+  }
+  // Bridge each frozen box-edge pipe anchor inward to the unit centre;
+  // the segment inside the white ISO silhouette is covered by the body,
+  // so every visible pipe closes on the silhouette perimeter (<=4px).
+  function drawPortStubs(layout, kind) {
+    let html = `<g class="pfd-port-stubs">`;
+    for (const sid of Object.keys(STREAM_ENDPOINTS)) {
+      const [from, to] = STREAM_ENDPOINTS[sid];
+      const points = routePoints(sid, layout, kind);
+      const stub = (tag, pt) => {
+        const c = unitPos(layout, tag);
+        return `<path class="pfd-port-stub" data-stream="${sid}" d="M${r1(pt[0])},${r1(pt[1])} L${r1(c.x)},${r1(c.y)}"/>`;
+      };
+      if (from && UNIT_GRID[from]) html += stub(from, points[0]);
+      if (to && UNIT_GRID[to]) html += stub(to, points[points.length - 1]);
+    }
+    return html + `</g>`;
+  }
+
   function buildOneSvg(kind, layoutOverride) {
     const layout = layoutOverride || PFD_LAYOUTS[kind];
     const bw = layout.boxW, bh = layout.boxH;
@@ -150,6 +268,7 @@ import { state, getScenario } from "./state.js";
       <marker id="arr-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#64748b"/></marker>
       <marker id="arr-active-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#1456c8"/></marker>
       <marker id="arr-cont-ab-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#1456c8"/></marker>
+      <pattern id="iso-hatch-${kind}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#f1f5f9"/><line x1="0" y1="0" x2="0" y2="7" stroke="#94a3b8" stroke-width="1.6"/></pattern>
       <marker id="arr-cont-bc-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#475569"/></marker>
     </defs>`;
     for (const [sec, s] of Object.entries(layout.sections)) {
@@ -178,17 +297,18 @@ import { state, getScenario } from "./state.js";
       const sem = Object.keys(SEMANTIC_STREAMS).find(k => SEMANTIC_STREAMS[k] === sid);
       html += `<path class="pipe" data-stream="${sid}"${sem ? ` data-stream-name="${sem}"` : ""} d="${d}" marker-end="url(#arr-${kind})"/>`;
       if (sem) html += `<path class="pfd-stream-glow" data-stream="${sem}" data-stream-id="${sid}" d="${d}"/>`;
+      html += `<path class="pfd-stream-hit" data-stream="${sid}"${sem ? ` data-stream-name="${sem}"` : ""} d="${d}"/>`;
     }
-    html += `</g><g class="pfd-units">`;
+    html += `</g>` + drawPortStubs(layout, kind) + `<g class="pfd-units">`;
     for (const u of ALL_UNITS) {
       const p = unitPos(layout, u.tag), x = p.x - bw / 2, y = p.y - bh / 2;
-      html += `<g class="unit-group pfd-unit" data-unit="${u.owner}" data-unit-tag="${u.tag}" data-bind="${u.tag}" data-bind-box="${u.tag}" data-cx="${p.x}" data-cy="${p.y}" tabindex="0" role="button" aria-label="${u.tag} ${UNIT_SHORT[u.tag] || u.label} details">`
-        + `<rect class="pfd-unit-hit" x="${x - 4}" y="${y - 4}" width="${bw + 8}" height="${bh + 8}"/>`
-        + `<rect class="sol-halo" data-halo="${u.tag}" x="${x - 5}" y="${y - 5}" width="${bw + 10}" height="${bh + 10}" rx="12" hidden/>`
-        + `<rect class="glyph-outline pfd-node-box" data-bind-box="${u.tag}" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="9"/>`
-        + `<rect class="pfd-node-accent sec-${p.sec.toLowerCase()}" x="${x}" y="${y + 7}" width="4" height="${bh - 14}" rx="2"/>`
-        + `<text class="unit-tag" x="${p.x + 2}" y="${p.y - 2}">${u.tag}</text>`
-        + `<text class="unit-sub" x="${p.x + 2}" y="${p.y + 13}">${UNIT_SHORT[u.tag] || u.label}</text></g>`;
+      html += `<g class="unit-group pfd-unit" data-unit="${u.owner}" data-unit-tag="${u.tag}" data-bind="${u.tag}" data-bind-box="${u.tag}" data-iso="${isoClass(u.tag)}" data-cx="${p.x}" data-cy="${p.y}" tabindex="0" role="button" aria-label="${u.tag} ${UNIT_SHORT[u.tag] || u.label} details">`
+        + `<rect class="pfd-unit-hit" x="${x}" y="${y}" width="${bw}" height="${bh}" fill="transparent" stroke="none" pointer-events="all"/>`
+        + `<rect class="sol-halo" data-halo="${u.tag}" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="10" hidden/>`
+        + isoSymbol(u.tag, kind, x, y, bw, bh)
+        + `<g class="pfd-free-chip" hidden><rect x="${x + bw - 13}" y="${y + 2}" width="11" height="11" rx="3"/><text x="${x + bw - 7.5}" y="${y + 10.5}"></text></g>`
+        + `<text class="unit-tag" x="${p.x}" y="${p.y - 1}">${u.tag}</text>`
+        + `<text class="unit-sub" x="${p.x}" y="${p.y + 12}">${UNIT_SHORT[u.tag] || u.label}</text></g>`;
     }
     html += `</g><g class="pfd-stream-tags">`;
     for (const sid of Object.keys(STREAM_ENDPOINTS)) {
@@ -200,7 +320,7 @@ import { state, getScenario } from "./state.js";
     }
     html += `</g><g class="pfd-telemetry" id="pfd-telemetry-${kind}"></g>`
       + `<g class="pfd-hover-beacon" id="${layout.beaconId}" hidden>`
-      + `<rect class="pfd-beacon-rect" rx="12"/><g class="pfd-callout"><rect class="pfd-callout-pill" rx="12"/><text class="pfd-callout-text"></text></g></g>`;
+      + `<rect class="pfd-secondary-ring" rx="10" hidden/><rect class="pfd-beacon-rect" rx="12"/><g class="pfd-callout"><rect class="pfd-callout-pill" rx="12"/><text class="pfd-callout-text"></text></g></g>`;
     return `<svg id="${layout.id}" class="pfd-svg pfd-svg-${kind}" viewBox="${layout.viewBox}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Methanol plant process flow diagram, ${kind} layout">${html}</svg>`;
   }
 
@@ -229,7 +349,7 @@ import { state, getScenario } from "./state.js";
       applyTagMode();
       refreshTagHighlight();
       if (state.lastSolution) renderPfdState(state.lastSolution);
-      if (spotlight) drawSpotlight();
+      applyInteraction();
     } finally { rebuildingWide = false; }
   }
   function evaluatePfdLayout() {
@@ -259,7 +379,7 @@ import { state, getScenario } from "./state.js";
       if (svg) svg.toggleAttribute("hidden", kind !== next);
     }
     applyViewBox();
-    if (spotlight) drawSpotlight();
+    applyInteraction();
     syncOverlay();
   }
 
@@ -274,11 +394,11 @@ import { state, getScenario } from "./state.js";
       + `<button type="button" class="pfd-overlay-btn" id="pfd-tags-btn" aria-pressed="true">Tags</button>`
       + `<button type="button" class="pfd-overlay-btn" id="pfd-expand-btn" aria-label="Expand PFD" title="Expand PFD">${OVERLAY_EXPAND_ICON}</button></div>`
       + `<div class="pfd-overlay pfd-overlay-bl pfd-legend" aria-label="PFD legend">`
-      + `<span class="leg-item"><span class="pfd-leg-line leg-active"></span>Active</span>`
-      + `<span class="leg-item"><span class="pfd-leg-line leg-calc"></span>Calculated</span>`
-      + `<span class="leg-item"><span class="pfd-leg-line leg-iow"></span>IOW</span>`
-      + `<span class="leg-item"><span class="pfd-leg-line leg-sol"></span>SOL</span></div>`
-      + `<div class="pfd-overlay pfd-overlay-br pfd-selected-pill" id="pfd-selected-pill">Selected: R-403</div>`;
+      + `<span class="leg-item"><span class="pfd-leg-line leg-free"></span>Free Knob (X/Y/S)</span>`
+      + `<span class="leg-item"><span class="pfd-leg-line leg-calc"></span>Metric Focus (Hover)</span>`
+      + `<span class="leg-item"><span class="pfd-leg-line leg-iow"></span>IOW Warn</span>`
+      + `<span class="leg-item"><span class="pfd-leg-line leg-sol"></span>SOL Danger</span></div>`
+      + `<div class="pfd-overlay pfd-overlay-br pfd-selected-pill" id="pfd-selected-pill">Selected: Click unit to inspect</div>`;
   }
   function syncOverlay() {
     const badge = document.getElementById("pfd-orient-badge");
@@ -299,9 +419,10 @@ import { state, getScenario } from "./state.js";
     if (ex) ex.setAttribute("aria-pressed", String(layoutModeIsPfd()));
     const sel = document.getElementById("pfd-selected-pill");
     if (sel) {
-      const tag = state.selectedUnit || "R-403";
-      sel.textContent = `Selected: ${tag}` +
-        (UNIT_SHORT[tag] ? ` \u00b7 ${UNIT_SHORT[tag]}` : "");
+      const tag = interactionState.pinnedUnit;
+      sel.textContent = tag
+        ? `Selected: ${tag}` + (UNIT_SHORT[tag] ? ` \u00b7 ${UNIT_SHORT[tag]}` : "")
+        : "Selected: Click unit to inspect";
     }
   }
   function wirePfdOverlay(box) {
@@ -336,35 +457,49 @@ import { state, getScenario } from "./state.js";
 
   function wirePfdInteractions(root) {
     root.querySelectorAll(".pfd-unit").forEach(el => {
-      const key = "u:" + el.dataset.unitTag;
+      const key = "u:" + el.dataset.unitTag, tag = el.dataset.unitTag;
+      const enter = () => { setInteractionHover({ hoverSource: "pfd_unit",
+        hoveredUnit: tag, hoveredRole: "inspect" }); onEnter(key); };
+      const leave = () => { clearInteractionHover("pfd_unit", tag); onLeave(key); };
       el.addEventListener("pointerdown", e => e.stopPropagation());
-      el.addEventListener("pointerenter", () => { onEnter(key); setSpotlight(el.dataset.unitTag, null); });
-      el.addEventListener("pointerleave", () => { onLeave(key); clearSpotlight(); });
+      el.addEventListener("pointerenter", enter);
+      el.addEventListener("pointerleave", leave);
       el.addEventListener("click", e => {
         e.stopPropagation();
-        state.selectedUnit = el.dataset.unit;
-        syncOverlay();
         onClickKey(key);
+        if (pinnedKey === key) state.selectedUnit = el.dataset.unit;
         if (state.lastSolution) renderPfdState(state.lastSolution);
+        else { syncOverlay(); applyInteraction(); }
       });
       el.addEventListener("keydown", e => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClickKey(key); }
       });
-      el.addEventListener("focus", () => { onEnter(key); setSpotlight(el.dataset.unitTag, null); });
-      el.addEventListener("blur", () => { onLeave(key); clearSpotlight(); });
+      el.addEventListener("focus", enter);
+      el.addEventListener("blur", leave);
     });
-    root.querySelectorAll(".stream-tag").forEach(el => {
-      const key = "s:" + el.dataset.streamTag;
+    const wireStream = (el, sid) => {
+      const key = "s:" + sid;
+      const enter = () => { setInteractionHover({ hoverSource: "pfd_stream",
+        hoveredStream: sid, hoveredRole: "inspect" }); onEnter(key); };
+      const leave = () => { clearInteractionHover("pfd_stream", sid); onLeave(key); };
       el.addEventListener("pointerdown", e => e.stopPropagation());
-      el.addEventListener("pointerenter", () => onEnter(key));
-      el.addEventListener("pointerleave", () => onLeave(key));
+      el.addEventListener("pointerenter", enter);
+      el.addEventListener("pointerleave", leave);
       el.addEventListener("click", e => { e.stopPropagation(); onClickKey(key); });
       el.addEventListener("keydown", e => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClickKey(key); }
       });
-      el.addEventListener("focus", () => onEnter(key));
-      el.addEventListener("blur", () => onLeave(key));
-    });
+      el.addEventListener("focus", enter);
+      el.addEventListener("blur", leave);
+    };
+    root.querySelectorAll(".stream-tag").forEach(el => wireStream(el, el.dataset.streamTag));
+    root.querySelectorAll(".pfd-stream-hit").forEach(el => wireStream(el, el.dataset.stream));
+    root.querySelectorAll(".pfd-svg").forEach(svg =>
+      svg.addEventListener("click", e => {
+        if (pinnedKey && (e.target === svg || e.target.classList?.contains("band-bg"))) {
+          e.stopPropagation(); unpin(); clearInteractionHover();
+        }
+      }));
   }
 
   function buildPfdSvg() {
@@ -397,31 +532,276 @@ import { state, getScenario } from "./state.js";
       window.addEventListener("layoutmodechange", evaluatePfdLayout);
       window.addEventListener("resize", evaluatePfdLayout);
       document.addEventListener("pointerup", () => requestAnimationFrame(evaluatePfdLayout), true);
+      document.addEventListener("pointerover", onConsolePointerOver, true);
+      document.addEventListener("pointerout", onConsolePointerOut, true);
+      document.addEventListener("pointerdown", onConsolePointerDown, true);
+      document.addEventListener("pointermove", onConsolePointerMove, true);
+      document.addEventListener("input", onConsoleInput, true);
+      window.addEventListener("pointerup", () => { if (interactionState.draggingSlider) clearSliderDragging(); }, true);
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") resetInteractionState();
+      });
     }
     applyTagMode();
     refreshTagHighlight();
+    deriveActiveFreeParams();
     evaluatePfdLayout();
+    applyInteraction();
+  }
+
+  // ---- 5-layer interaction state machine (W8) ----
+  const PARAM_UNIT = { T_R403: "R-403", phi: "SP-401", RR: "T-402",
+    Q_R: "E-411", T_CW: "E-407", T_flash: "V-402", P_loop: "C-404",
+    R_rec: "C-404", a_cat: "R-403", SN: "R-402", S_C: "R-401",
+    F_tpd: "E-404", x_target: "T-402", tray_k: "T-402" };
+  function paramUnit(key, label) {
+    if (label) {
+      const hit = Object.keys(UNIT_GRID).find(t => label.includes(t));
+      if (hit) return hit;
+    }
+    return PARAM_UNIT[key] || KPI_UNIT[key] || null;
+  }
+  function cleanParamLabel(v) {
+    return String(v?.label || v?.key || "")
+      .replace(/^Var\s*\d+(\s*\([^)]*\))?:\s*/, "")
+      .replace(/\s*\((X|Y|SLICE)\)\s*$/, "").trim();
+  }
+  function scenarioFreeParams() {
+    const sc = getScenario(); if (!sc) return [];
+    return [[sc.xVar, "X"], [sc.yVar, "Y"], [sc.zVar, "S"]]
+      .filter(([v]) => v && paramUnit(v.key, v.label))
+      .map(([v, axis]) => ({ unit: paramUnit(v.key, v.label), axis,
+        param: v.key, label: cleanParamLabel(v), varDef: v }));
+  }
+  function deriveActiveFreeParams() {
+    const sc = getScenario();
+    if (activeFreeSource === "api" && activeFreeScenario === sc?.id) return;
+    activeFreeSource = "auto"; activeFreeScenario = sc?.id || null;
+    interactionState.activeFreeUnits = scenarioFreeParams()
+      .map(({ unit, axis, param, label }) => ({ unit, axis, param, label }));
+  }
+  const normStreamName = st => !st ? null
+    : (SEMANTIC_STREAMS[st] ? st
+      : (Object.keys(SEMANTIC_STREAMS).find(k => SEMANTIC_STREAMS[k] === st) || st));
+  const streamSidOf = st => SEMANTIC_STREAMS[st] || st;
+
+  function setActiveFreeParams(list) {
+    activeFreeSource = "api";
+    activeFreeScenario = getScenario()?.id || null;
+    interactionState.activeFreeUnits = (Array.isArray(list) ? list : [])
+      .map(e => typeof e === "string"
+        ? { unit: paramUnit(e), axis: "X", param: e }
+        : { unit: e.unit || e.unitTag || e.tag || paramUnit(e.param || e.key, e.label),
+            axis: e.axis || "X", param: e.param || e.key || null,
+            label: e.label || null })
+      .filter(e => e.unit && UNIT_GRID[e.unit]);
+    applyInteraction();
+  }
+  function setInteractionHover(h) {
+    if (!h) return;
+    const src = h.hoverSource || null;
+    if ((src === "kpi" || src === "plot" || src === "slider")
+        && previewKey && !pinnedKey) {
+      previewKey = null; hidePopover(); refreshTagHighlight();
+    }
+    interactionState.hoverSource = src;
+    interactionState.hoveredUnit = h.hoveredUnit || null;
+    interactionState.hoveredStream = normStreamName(h.hoveredStream);
+    interactionState.hoveredMetric = h.hoveredMetric || null;
+    interactionState.hoveredValue = h.hoveredValue ?? null;
+    interactionState.hoveredRole = h.hoveredRole
+      || (src === "slider" ? "free"
+        : (src === "kpi" || src === "plot") ? "calculated" : "inspect");
+    interactionState.secondaryFreeUnit = h.secondaryFreeUnit || null;
+    applyInteraction();
+  }
+  function clearInteractionHover(expectedSource, expectedKey) {
+    const st = interactionState;
+    if (expectedSource && st.hoverSource !== expectedSource) return;
+    if (expectedKey != null) {
+      const keys = [st.hoveredUnit, st.hoveredStream,
+        streamSidOf(st.hoveredStream), st.hoveredMetric, st.draggingSlider];
+      if (!keys.includes(expectedKey)) return;
+    }
+    st.hoverSource = st.hoveredUnit = st.hoveredStream = null;
+    st.hoveredMetric = st.hoveredValue = st.hoveredRole = null;
+    st.secondaryFreeUnit = null;
+    applyInteraction();
+  }
+  function setSliderDragging(paramKey, unitTag, metricLabel, liveValue) {
+    if (paramKey && typeof paramKey === "object") {
+      const o = paramKey;
+      paramKey = o.param || o.key || o.paramKey;
+      unitTag = o.unit || o.unitTag; metricLabel = o.label || o.metric;
+      liveValue = o.value ?? o.liveValue;
+    }
+    interactionState.draggingSlider = paramKey || "slider";
+    setInteractionHover({ hoverSource: "slider",
+      hoveredUnit: unitTag || paramUnit(paramKey, metricLabel),
+      hoveredMetric: metricLabel || paramKey,
+      hoveredValue: liveValue ?? null, hoveredRole: "free" });
+  }
+  function clearSliderDragging() {
+    interactionState.draggingSlider = null;
+    if (interactionState.hoverSource === "slider") clearInteractionHover("slider");
+    else applyInteraction();
+  }
+  function resetInteractionState() {
+    interactionState = { ...INITIAL_INTERACTION_STATE, activeFreeUnits: [] };
+    activeFreeSource = "auto"; activeFreeScenario = null;
+    pinnedKey = null; previewKey = null; suppressKey = null;
+    hidePopover(); refreshTagHighlight();
+    deriveActiveFreeParams();
+    applyInteraction();
+  }
+  function getInteractionState() {
+    return { ...interactionState,
+      activeFreeUnits: interactionState.activeFreeUnits.map(e => ({ ...e })) };
+  }
+  // Backward-compatible wrapper: legacy callers spotlight a calculated
+  // metric (KPI/plot); direct PFD hover uses setInteractionHover instead.
+  function setSpotlight(tag, stream, metric) {
+    if (!UNIT_GRID[tag]) return;
+    setInteractionHover({
+      hoverSource: metric?.hoverSource || "kpi", hoveredUnit: tag,
+      hoveredStream: stream || KPI_STREAM[tag] || null,
+      hoveredMetric: metric?.metricLabel
+        || (metric?.metricId && KPI_META[metric.metricId]?.[0]) || null,
+      hoveredValue: metric?.metricValue ?? null,
+      hoveredRole: metric?.hoveredRole || "calculated",
+      secondaryFreeUnit: metric?.secondaryFreeUnit || null });
+  }
+  function clearSpotlight() { clearInteractionHover(); }
+  function drawSpotlight() { applyInteraction(); }
+
+  function applyInteraction() {
+    const st = interactionState;
+    const dragging = !!st.draggingSlider;
+    const source = dragging ? "slider" : st.hoverSource;
+    const role = dragging ? "free" : st.hoveredRole;
+    const target = st.hoveredUnit;
+    const dimCalc = (source === "kpi" || source === "plot") && !!target;
+    const sid = st.hoveredStream ? streamSidOf(st.hoveredStream) : null;
+    spotlight = target ? { tag: target, stream: st.hoveredStream } : null;
+    const freeMap = {};
+    for (const e of st.activeFreeUnits) if (!freeMap[e.unit]) freeMap[e.unit] = e.axis;
+    for (const kind of ["stacked", "wide"]) {
+      const layout = effectiveLayout(kind);
+      const svg = document.getElementById(layout.id); if (!svg) continue;
+      svg.dataset.hoverSource = source || "";
+      svg.dataset.role = role || "";
+      svg.querySelectorAll(".pfd-unit").forEach(el => {
+        const tag = el.dataset.unitTag;
+        const on = !!target && tag === target;
+        const secondary = !!st.secondaryFreeUnit && tag === st.secondaryFreeUnit && !on;
+        el.classList.toggle("highlighted", on && source !== "pfd_unit");
+        el.classList.toggle("is-calc", on && role === "calculated");
+        el.classList.toggle("is-free", on && role === "free");
+        el.classList.toggle("is-inspect", on && source === "pfd_unit");
+        el.classList.toggle("hover-muted", dimCalc && !on && !secondary);
+        el.classList.toggle("drag-muted", dragging && !on && !secondary);
+        el.classList.toggle("pinned", st.pinnedUnit === tag);
+        const chip = el.querySelector(".pfd-free-chip");
+        if (chip) {
+          chip.toggleAttribute("hidden", !freeMap[tag]);
+          const t = chip.querySelector("text");
+          if (t) t.textContent = freeMap[tag] || "";
+        }
+      });
+      svg.querySelectorAll(".pipe").forEach(el => {
+        const isStream = !!sid && el.dataset.stream === sid;
+        el.classList.toggle("hover-muted", dimCalc && !isStream);
+        el.classList.toggle("drag-muted", dragging && !isStream);
+        el.classList.toggle("stream-preview", isStream && !!source);
+      });
+      svg.querySelectorAll(".pfd-stream-glow").forEach(el =>
+        el.classList.toggle("pfd-stream-active",
+          !!st.hoveredStream && el.dataset.stream === st.hoveredStream));
+      svg.querySelectorAll(".pfd-port-stub").forEach(el =>
+        el.classList.toggle("pfd-stub-active", !!sid && el.dataset.stream === sid));
+      const beacon = svg.querySelector(".pfd-hover-beacon");
+      if (!beacon) continue;
+      const showBeacon = !!target && (dimCalc || role === "free");
+      if (!showBeacon) { beacon.setAttribute("hidden", ""); continue; }
+      const p = unitPos(layout, target), pad = 7;
+      const rx = p.x - layout.boxW / 2 - pad, ry = p.y - layout.boxH / 2 - pad;
+      const rw = layout.boxW + pad * 2, rh = layout.boxH + pad * 2;
+      const rect = beacon.querySelector(".pfd-beacon-rect");
+      rect.setAttribute("x", rx); rect.setAttribute("y", ry);
+      rect.setAttribute("width", rw); rect.setAttribute("height", rh);
+      rect.setAttribute("rx", 12);
+      rect.setAttribute("class", "pfd-beacon-rect "
+        + (role === "free" ? "beacon-free" : "beacon-calc"));
+      const ring = beacon.querySelector(".pfd-secondary-ring");
+      if (ring) {
+        const sec = st.secondaryFreeUnit;
+        if (source === "plot" && sec && sec !== target && UNIT_GRID[sec]) {
+          const sp = unitPos(layout, sec);
+          ring.setAttribute("x", sp.x - layout.boxW / 2 - 4);
+          ring.setAttribute("y", sp.y - layout.boxH / 2 - 4);
+          ring.setAttribute("width", layout.boxW + 8);
+          ring.setAttribute("height", layout.boxH + 8);
+          ring.removeAttribute("hidden");
+        } else ring.setAttribute("hidden", "");
+      }
+      if (role === "free" && st.draggingSlider
+          && state.values && Number.isFinite(state.values[st.draggingSlider])) {
+        const info = scenarioFreeParams().find(e => e.param === st.draggingSlider);
+        if (info) {
+          const step = info.varDef?.step || 1;
+          const dec = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+          st.hoveredValue = fmt(state.values[st.draggingSlider], dec)
+            + (info.varDef?.unit ? " " + info.varDef.unit : "");
+        }
+      }
+      let label = target + " \u00b7 " + (UNIT_SHORT[target] || "");
+      if (st.hoveredMetric && st.hoveredValue != null && st.hoveredValue !== "")
+        label = `${target} \u00b7 ${st.hoveredMetric}: ${st.hoveredValue}`
+          + (role === "free" ? " \u00b7 FREE" : "");
+      else if (st.hoveredMetric) label = `${target} \u00b7 ${st.hoveredMetric}`;
+      const pillW = Math.max(96, label.length * 6.9 + 22), pillH = 24;
+      const pillX = Math.max(4, Math.min(p.x - pillW / 2, layout.w - pillW - 4));
+      const pillY = Math.max(4, Math.min(ry < 44 ? ry + rh + 8 : ry - pillH - 8,
+        layout.h - pillH - 4));
+      const pill = beacon.querySelector(".pfd-callout-pill");
+      pill.setAttribute("x", pillX); pill.setAttribute("y", pillY);
+      pill.setAttribute("width", pillW); pill.setAttribute("height", pillH);
+      pill.setAttribute("class", "pfd-callout-pill "
+        + (role === "free" ? "pill-free" : "pill-calc"));
+      const text = beacon.querySelector(".pfd-callout-text");
+      text.setAttribute("x", pillX + pillW / 2);
+      text.setAttribute("y", pillY + 16);
+      text.textContent = label;
+      beacon.removeAttribute("hidden");
+    }
     syncOverlay();
   }
 
-  // ---- KPI / Plot hover spotlight ----
+  // ---- KPI / Plot hover delegation (outside the PFD) ----
   function spotTarget(el) {
     if (!el || !el.closest) return null;
-    const t = el.closest("[data-bind],[data-bind-box],[data-unit-tag],[data-unit],[data-kpi],[data-metric],[data-plot-unit],[data-stream]");
-    if (!t || t.closest(".pfd-svg")) return null;
-    const v = t.dataset.bind || t.dataset.bindBox || t.dataset.unitTag || t.dataset.unit
-      || t.dataset.kpi || t.dataset.metric || t.dataset.plotUnit || t.dataset.stream || "";
+    const t = el.closest("[data-kpi],[data-metric],[data-plot-unit],[data-bind],[data-bind-box],[data-unit-tag],[data-unit],[data-stream]");
+    if (!t || t.closest(".pfd-svg") || t.closest("#pfd-pane")) return null;
+    const v = t.dataset.kpi || t.dataset.metric || t.dataset.plotUnit
+      || t.dataset.bind || t.dataset.bindBox || t.dataset.unitTag
+      || t.dataset.unit || t.dataset.stream || "";
     const tile = t.closest(".kpi-chip, .calc-tile");
-    const metric = {
-      metricId: KPI_META[v] ? v : null,
-      metricLabel: tile?.querySelector(".calc-tile-label")?.textContent.trim() || null,
-      metricValue: tile?.querySelector(".calc-tile-val")?.textContent.trim() || null
-    };
-    if (SEMANTIC_STREAMS[v]) return { tag: KPI_UNIT[v], stream: v, el: t, ...metric };
-    if (UNIT_GRID[v]) return { tag: v, stream: KPI_STREAM[v] || null, el: t, ...metric };
-    if (KPI_UNIT[v]) return { tag: KPI_UNIT[v], stream: KPI_STREAM[v] || null, el: t, ...metric };
+    const isPlot = !tile && !!t.closest(
+      ".contour-panel, .strip-1x3, .matrix-3x3-wrap, #plot-stage, .plot-card");
+    const meta = KPI_META[v];
+    const metricLabel = tile?.querySelector(".calc-tile-label")?.textContent.trim()
+      || (meta && meta[0]) || null;
+    const metricValue = tile?.querySelector(".calc-tile-val")?.textContent.trim()
+      || ((meta && state.lastSolution) ? meta[1](state.lastSolution) : null);
+    const secondaryFreeUnit = isPlot
+      ? (scenarioFreeParams().find(e => e.axis === "X")?.unit || null) : null;
+    const base = { el: t, metricId: meta ? v : null, metricLabel, metricValue,
+      hoverSource: isPlot ? "plot" : "kpi", secondaryFreeUnit };
+    if (SEMANTIC_STREAMS[v]) return { tag: KPI_UNIT[v], stream: v, ...base };
+    if (UNIT_GRID[v]) return { tag: v, stream: KPI_STREAM[v] || null, ...base };
+    if (KPI_UNIT[v]) return { tag: KPI_UNIT[v], stream: KPI_STREAM[v] || null, ...base };
     const hit = Object.keys(UNIT_GRID).find(tag => v.includes(tag));
-    return hit ? { tag: hit, stream: KPI_STREAM[hit] || null, el: t } : null;
+    return hit ? { tag: hit, stream: KPI_STREAM[hit] || null, ...base } : null;
   }
   function onSpotPointerOver(e) {
     const s = spotTarget(e.target);
@@ -429,59 +809,67 @@ import { state, getScenario } from "./state.js";
   }
   function onSpotPointerOut(e) {
     const s = spotTarget(e.target);
-    if (s && !(e.relatedTarget && s.el.contains(e.relatedTarget))) clearSpotlight();
+    if (s && !(e.relatedTarget && s.el.contains(e.relatedTarget)))
+      clearInteractionHover(s.hoverSource, s.tag);
   }
-  function setSpotlight(tag, stream, metric) {
-    if (!UNIT_GRID[tag]) return;
-    spotlight = { tag, stream: stream || KPI_STREAM[tag] || null,
-      metricId: metric?.metricId || null,
-      metricLabel: metric?.metricLabel || null,
-      metricValue: metric?.metricValue || null };
-    drawSpotlight();
-  }
-  function clearSpotlight() { spotlight = null; drawSpotlight(); }
-  function drawSpotlight() {
-    for (const kind of ["stacked", "wide"]) {
-      const layout = effectiveLayout(kind);
-      const svg = document.getElementById(layout.id); if (!svg) continue;
-      svg.querySelectorAll(".pfd-unit").forEach(el => {
-        const on = !!spotlight && el.dataset.unitTag === spotlight.tag;
-        el.classList.toggle("highlighted", on);
-        el.classList.toggle("hover-muted", !!spotlight && !on);
-      });
-      svg.querySelectorAll(".pipe").forEach(el =>
-        el.classList.toggle("hover-muted", !!spotlight));
-      svg.querySelectorAll(".pfd-stream-glow").forEach(el =>
-        el.classList.toggle("pfd-stream-active",
-          !!spotlight && !!spotlight.stream && el.dataset.stream === spotlight.stream));
-      const beacon = svg.querySelector(".pfd-hover-beacon");
-      if (!beacon) continue;
-      if (!spotlight) { beacon.setAttribute("hidden", ""); continue; }
-      const p = unitPos(layout, spotlight.tag), pad = 7;
-      const rx = p.x - layout.boxW / 2 - pad, ry = p.y - layout.boxH / 2 - pad;
-      const rw = layout.boxW + pad * 2, rh = layout.boxH + pad * 2;
-      const rect = beacon.querySelector(".pfd-beacon-rect");
-      rect.setAttribute("x", rx); rect.setAttribute("y", ry);
-      rect.setAttribute("width", rw); rect.setAttribute("height", rh);
-      rect.setAttribute("rx", 12);
-      let label = spotlight.tag + " \u00b7 " + (UNIT_SHORT[spotlight.tag] || "");
-      const meta = spotlight.metricId && KPI_META[spotlight.metricId];
-      const mName = spotlight.metricLabel || (meta && meta[0]);
-      const mVal = (meta && state.lastSolution)
-        ? meta[1](state.lastSolution) : spotlight.metricValue;
-      if (mName && mVal) label = `${spotlight.tag} \u00b7 ${mName}: ${mVal}`;
-      const pillW = Math.max(96, label.length * 6.9 + 22), pillH = 24;
-      const pillX = Math.max(4, Math.min(p.x - pillW / 2, layout.w - pillW - 4));
-      const pillY = ry < 44 ? ry + rh + 8 : ry - pillH - 8;
-      const pill = beacon.querySelector(".pfd-callout-pill");
-      pill.setAttribute("x", pillX); pill.setAttribute("y", Math.max(4, Math.min(pillY, layout.h - pillH - 4)));
-      pill.setAttribute("width", pillW); pill.setAttribute("height", pillH);
-      const text = beacon.querySelector(".pfd-callout-text");
-      text.setAttribute("x", pillX + pillW / 2);
-      text.setAttribute("y", Math.max(4, Math.min(pillY, layout.h - pillH - 4)) + 16);
-      text.textContent = label;
-      beacon.removeAttribute("hidden");
+
+  // ---- 44px console slider hover/drag delegation (Layer 2) ----
+  function consoleSliderInfo(e) {
+    const cons = e.target?.closest?.("#variable-console");
+    if (!cons) return null;
+    let range = e.target.closest?.("input[type=range]");
+    if (!range) {
+      let node = e.target;
+      for (let i = 0; i < 4 && node && node !== cons; i++, node = node.parentElement) {
+        range = node.querySelector?.("input[type=range]");
+        if (range) break;
+      }
     }
+    if (!range) return null;
+    const ranges = [...cons.querySelectorAll("input[type=range]")];
+    const vars = scenarioFreeParams();
+    const info = vars[ranges.indexOf(range)] || vars[0];
+    if (!info) return null;
+    const raw = parseFloat(range.value);
+    const step = info.varDef?.step || 1;
+    const dec = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+    const value = Number.isFinite(raw)
+      ? fmt(raw, dec) + (info.varDef?.unit ? " " + info.varDef.unit : "") : null;
+    return { ...info, range, value };
+  }
+  function onConsolePointerOver(e) {
+    if (interactionState.draggingSlider) return;
+    const info = consoleSliderInfo(e);
+    if (info) setInteractionHover({ hoverSource: "slider",
+      hoveredUnit: info.unit, hoveredMetric: info.label,
+      hoveredValue: info.value, hoveredRole: "free" });
+  }
+  function onConsolePointerOut(e) {
+    if (interactionState.draggingSlider) return;
+    const info = consoleSliderInfo(e);
+    if (info && !(e.relatedTarget && info.range.parentElement?.contains(e.relatedTarget)))
+      clearInteractionHover("slider", info.unit);
+  }
+  function onConsolePointerDown(e) {
+    if (e.target.closest?.("button")) return;
+    const info = consoleSliderInfo(e);
+    if (info && e.target.closest?.(
+        "input[type=range], .hover-track-wrap, .hover-track-rail, .fixed-row"))
+      setSliderDragging(info.param, info.unit, info.label, info.value);
+  }
+  function onConsolePointerMove(e) {
+    if (!interactionState.draggingSlider) return;
+    const info = consoleSliderInfo(e);
+    if (info) setSliderDragging(info.param, info.unit, info.label, info.value);
+  }
+  function onConsoleInput(e) {
+    const info = consoleSliderInfo(e);
+    if (!info) return;
+    if (interactionState.draggingSlider)
+      setSliderDragging(info.param, info.unit, info.label, info.value);
+    else if (interactionState.hoverSource === "slider")
+      setInteractionHover({ hoverSource: "slider", hoveredUnit: info.unit,
+        hoveredMetric: info.label, hoveredValue: info.value, hoveredRole: "free" });
   }
 
   function refreshTagHighlight() {
@@ -499,7 +887,8 @@ import { state, getScenario } from "./state.js";
         t.classList.toggle("preview", !pSid && t.dataset.streamTag === vSid);
       });
       svg.querySelectorAll(".pfd-unit").forEach(t => {
-        t.classList.toggle("pinned", t.dataset.unitTag === pUnit);
+        t.classList.toggle("pinned", t.dataset.unitTag === pUnit
+          || t.dataset.unitTag === interactionState.pinnedUnit);
         t.classList.toggle("preview", !pUnit && t.dataset.unitTag === vUnit);
       });
     });
@@ -632,7 +1021,7 @@ import { state, getScenario } from "./state.js";
         if (pinnedKey && !e.target.closest(".stream-tag") &&
             !e.target.closest(".pfd-unit") && !e.target.closest("#pfd-stream-popover")) unpin();
       });
-      document.addEventListener("keydown", e => { if (e.key === "Escape") unpin(); });
+      document.addEventListener("keydown", e => { if (e.key === "Escape") resetInteractionState(); });
     }
   }
 
@@ -667,14 +1056,17 @@ import { state, getScenario } from "./state.js";
     clearTimeout(enterTimer); clearTimeout(leaveTimer);
     if (pinnedKey === key) { unpin(); suppressKey = key; return; }
     pinnedKey = key; previewKey = null; suppressKey = null;
-    showPopover(key, true); refreshTagHighlight();
+    interactionState.pinnedUnit = key.startsWith("u:") ? key.slice(2) : null;
+    showPopover(key, true); refreshTagHighlight(); applyInteraction();
   }
   function unpin() {
-    pinnedKey = null; previewKey = null; hidePopover(); refreshTagHighlight();
+    pinnedKey = null; previewKey = null;
+    interactionState.pinnedUnit = null;
+    hidePopover(); refreshTagHighlight(); applyInteraction();
   }
   function hidePopover() {
     const pop = document.getElementById("pfd-stream-popover");
-    if (pop) pop.hidden = true;
+    if (pop) { pop.hidden = true; pop.classList.remove("is-pinned"); }
   }
   const num = (v, d) => Number(v).toLocaleString("en-US",
     { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -883,6 +1275,7 @@ import { state, getScenario } from "./state.js";
         unitRows(meta, sol, scale).map(r => popRow(r[0], r[1])).join("");
     }
     pop.innerHTML = html;
+    pop.classList.toggle("is-pinned", !!pinned);
     const wasHidden = pop.hidden;
     pop.hidden = false;
     if (keepPos && !wasHidden) {
@@ -896,6 +1289,17 @@ import { state, getScenario } from "./state.js";
     let x = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12);
     let y = r.bottom + 10;
     if (y + h > window.innerHeight - 12) y = Math.max(12, r.top - h - 10);
+    // Never overlap the 4 overlay clusters (All|A|B|C|Tags, Stack
+    // A/B/C, legend, Selected:) — shift clear of any intersected pill.
+    document.querySelectorAll(".pfd-overlay").forEach(ov => {
+      const o = ov.getBoundingClientRect();
+      if (x < o.right && x + w > o.left && y < o.bottom && y + h > o.top) {
+        y = (o.bottom + 6 + h <= window.innerHeight - 12)
+          ? o.bottom + 6 : Math.max(12, o.top - h - 6);
+      }
+    });
+    x = Math.min(Math.max(12, x), window.innerWidth - w - 12);
+    y = Math.min(Math.max(12, y), window.innerHeight - h - 12);
     pop.style.left = x + "px"; pop.style.top = y + "px";
   }
 
@@ -924,7 +1328,6 @@ import { state, getScenario } from "./state.js";
   function renderPfdState(sol) {
     if (!sol || !sol.sol) return;
     const sc = getScenario();
-    const activeU = new Set(sc.activeUnits), activeS = new Set(sc.activeStreams);
     const unitSolMap = {
       "R-403": sol.sol.hotspot, "SP-401": sol.sol.inerts, "C-404": sol.sol.surge,
       "T-402": (sol.sol.flood === "bad" || sol.sol.spec === "bad") ? "bad" : (sol.sol.flood === "warn" ? "warn" : "ok"),
@@ -933,22 +1336,23 @@ import { state, getScenario } from "./state.js";
     for (const kind of ["stacked", "wide"]) {
       const layout = effectiveLayout(kind);
       const svg = document.getElementById(layout.id); if (!svg) continue;
+      // Layer 0 idle: NO permanent Active/Calculated borders or blue
+      // loop pipes at rest (W8). Only live IOW/SOL alarms (Layer 1).
       svg.querySelectorAll(".pipe").forEach(p => {
-        const isAct = activeS.has(p.dataset.stream);
-        p.classList.toggle("active-stream", isAct);
-        // No default dimming: muting is hover-spotlight only (W6-11).
-        p.classList.toggle("dimmed", false);
-        p.setAttribute("marker-end", isAct ? `url(#arr-active-${kind})` : `url(#arr-${kind})`);
+        p.classList.remove("active-stream", "dimmed");
+        p.setAttribute("marker-end", `url(#arr-${kind})`);
       });
       svg.querySelectorAll(".unit-group").forEach(g => {
-        const uid = g.dataset.unit;
-        g.classList.toggle("scenario-active", activeU.has(uid));
-        g.classList.toggle("selected", uid === state.selectedUnit);
-        g.classList.toggle("dimmed", false);
+        const st = unitSolMap[g.dataset.unitTag];
+        g.classList.remove("scenario-active", "selected", "dimmed");
+        g.dataset.alarm = (st === "warn" || st === "bad") ? st : "";
+        g.classList.toggle("has-alarm", st === "warn" || st === "bad");
+        g.classList.toggle("alarm-warn", st === "warn");
+        g.classList.toggle("alarm-bad", st === "bad");
       });
       svg.querySelectorAll(".sol-halo").forEach(h => {
         const st = unitSolMap[h.dataset.halo];
-        if (st && (activeU.has(h.dataset.halo) || st !== "ok")) {
+        if (st === "warn" || st === "bad") {
           h.removeAttribute("hidden"); h.setAttribute("class", `sol-halo ${st}`);
         } else h.setAttribute("hidden", "");
       });
@@ -956,19 +1360,19 @@ import { state, getScenario } from "./state.js";
       const pills = [
         { at: pillAt("A", layout.sections.A.w - 92, 44), sec: "A", bind: "R-401",
           text: `S/C ${fmt(sol.S_C,2)} · ${fmt(sol.sec,1)} MMBtu/t`,
-          cls: sol.sol.coking === "bad" ? "bad" : (sc.xVar?.key === "S_C" ? "fixed" : "calc") },
+          cls: sol.sol.coking === "bad" ? "bad" : (sol.sol.coking === "warn" ? "warn" : "neutral") },
         { at: pillAt("B", layout.sections.B.w - 92, 44), sec: "B", bind: "R-403",
           text: `Thot ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%`,
-          cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : (sc.xVar?.key === "T_R403" ? "fixed" : "calc") },
+          cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : "neutral" },
         { at: pillAt("B", kind === "stacked" ? layout.colX[2] : 150, kind === "stacked" ? 40 : 68), sec: "B", bind: "SP-401",
           text: `φ ${fmt(sol.phi,1)}% · Inerts ${fmt(sol.y_inerts,1)}%`,
-          cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : (sc.xVar?.key === "phi" || sc.yVar?.key === "phi" ? "fixed" : "calc") },
+          cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : "neutral" },
         { at: pillAt("C", layout.sections.C.w - 110, 44), sec: "C", bind: "T-402",
           text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}%`,
-          cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
+          cls: sol.sol.flood !== "ok" ? sol.sol.flood : "neutral" },
         { at: pillAt("C", layout.sections.C.w - 110, kind === "stacked" ? 66 : layout.bottomLane), sec: "C", bind: "E-404",
           text: `S-43 ${fmt(sol.F_tpd,0)} tpd · ${fmt(sol.x_MeOH_wt,2)}%`,
-          cls: sol.sol.spec === "bad" ? "bad" : (sc.xVar?.key === "F_tpd" || sc.xVar?.key === "x_target" ? "fixed" : "calc") }
+          cls: sol.sol.spec === "bad" ? "bad" : "neutral" }
       ];
       const tel = svg.querySelector(".pfd-telemetry");
       if (tel) tel.innerHTML = pills.map(pl => {
@@ -984,11 +1388,14 @@ import { state, getScenario } from "./state.js";
     const badge = document.getElementById("pfd-active-badge");
     if (badge) badge.textContent = `Active Units: ${sc.activeUnits.join(", ")}`;
     const info = document.getElementById("unit-inline-info");
-    const u = UNITS.find(x => x.id === state.selectedUnit) || UNITS[9];
+    const u = UNITS.find(x => x.id === (interactionState.pinnedUnit || state.selectedUnit)) || UNITS[9];
     if (info && u) info.innerHTML = `<b>${u.id} · ${u.label}</b> (Section ${u.sec}) – ${u.desc}`;
     if (pinnedKey) showPopover(pinnedKey, true, true);
-    if (spotlight) drawSpotlight();
-    syncOverlay();
+    deriveActiveFreeParams();
+    applyInteraction();
   }
 
-export { buildPfdSvg, applyViewBox, renderPfdState };
+export { buildPfdSvg, applyViewBox, renderPfdState,
+  setActiveFreeParams, setInteractionHover, clearInteractionHover,
+  setSliderDragging, clearSliderDragging, resetInteractionState,
+  setSpotlight, clearSpotlight, getInteractionState };

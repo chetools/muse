@@ -363,3 +363,98 @@
     .pfd-overlay { font-size: 10px; padding: 1px 4px; }
     .pfd-legend { gap: 5px; }
   }
+
+  /* ---- Wave 8 Track 1: ISO 10628 symbols + 5-layer state machine ---- */
+  /* Layer 0 idle: crisp neutral units/pipes, zero permanent
+     Active/Calculated blue/green borders or blue loop pipes. */
+  .pipe { stroke: #cbd5e1; stroke-width: 1.5; }
+  .pipe.active-stream { stroke: #cbd5e1; stroke-width: 1.5; }
+  .pfd-port-stub { fill: none; stroke: #cbd5e1; stroke-width: 1.5;
+    stroke-linecap: round; pointer-events: none; }
+  .pfd-port-stub.pfd-stub-active { stroke: #047857; stroke-width: 2.6; }
+  .pfd-svg[data-role="free"] .pfd-port-stub.pfd-stub-active,
+  .pfd-svg[data-hover-source="pfd_stream"] .pfd-port-stub.pfd-stub-active { stroke: #1d4ed8; }
+  .pfd-stream-hit { fill: none; stroke: transparent; stroke-width: 14;
+    stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+  .pfd-sym-body { fill: #ffffff; stroke: #64748b; stroke-width: 1.5;
+    stroke-linejoin: round; }
+  .pfd-sym-detail { fill: none; stroke: #94a3b8; stroke-width: 1.1;
+    pointer-events: none; }
+  .pfd-hatch { stroke: none; pointer-events: none; }
+  .pfd-level-line { stroke-dasharray: 4 3; }
+  .unit-group.scenario-active .pfd-sym-body,
+  .unit-group.selected .pfd-sym-body { stroke: #64748b; stroke-width: 1.5; fill: #ffffff; }
+  .unit-tag, .unit-sub { paint-order: stroke; stroke: #ffffff;
+    stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+  .pfd-unit-hit { fill: transparent; stroke: none; pointer-events: all; }
+
+  /* Layer 1: live IOW/SOL alarms always win, never wiped by hover. */
+  .sol-halo { pointer-events: none; opacity: 1; }
+  .sol-halo.warn { fill: #fffbeb; stroke: #b45309; stroke-width: 2; stroke-dasharray: 6 4; }
+  .sol-halo.bad { fill: #fef2f2; stroke: #b91c1c; stroke-width: 2.5; stroke-dasharray: none; }
+  .pfd-unit.alarm-warn .pfd-sym-body { fill: #fffbeb; stroke: #b45309; }
+  .pfd-unit.alarm-bad .pfd-sym-body { fill: #fef2f2; stroke: #b91c1c; stroke-width: 2; }
+
+  /* Layer 2: free-knob rest chip; blue promotion on hover/drag. */
+  .pfd-free-chip { pointer-events: none; }
+  .pfd-free-chip[hidden] { display: none; }
+  .pfd-free-chip rect { fill: #eff6ff; stroke: #1d4ed8; stroke-width: 0.8; }
+  .pfd-free-chip text { fill: #1d4ed8; font-size: 8px; font-weight: 800;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-anchor: middle; }
+  .pfd-unit.highlighted.is-free .pfd-sym-body,
+  .pfd-unit.is-free .pfd-sym-body { stroke: #1d4ed8; stroke-width: 2.5; fill: #eff6ff; }
+
+  /* Layer 3: calculated-metric hover spotlight (hover only). */
+  .pfd-unit.highlighted.is-calc .pfd-sym-body,
+  .pfd-unit.is-calc .pfd-sym-body { stroke: #047857; stroke-width: 2.8; fill: #ecfdf5; }
+  .pfd-unit.hover-muted, .pipe.hover-muted { opacity: 0.24; }
+  .pfd-unit.hover-muted.has-alarm { opacity: 0.55; }
+  .pfd-unit.drag-muted, .pipe.drag-muted { opacity: 0.55; }
+  .pfd-unit.drag-muted.has-alarm { opacity: 0.75; }
+  .pfd-secondary-ring { fill: none; stroke: #1d4ed8; stroke-width: 1.5;
+    stroke-dasharray: 5 4; pointer-events: none; }
+  .pfd-secondary-ring[hidden] { display: none; }
+  .pfd-beacon-rect.beacon-calc { stroke: #047857; }
+  .pfd-beacon-rect.beacon-free { stroke: #1d4ed8; }
+  .pfd-callout-pill.pill-calc { fill: #047857; }
+  .pfd-callout-pill.pill-free { fill: #1d4ed8; }
+  .pfd-stream-glow.pfd-stream-active, .pfd-stream-active {
+    stroke: #047857; stroke-width: 4.2; opacity: 1;
+    filter: drop-shadow(0 0 5px rgba(4,120,87,0.55)); }
+  .pfd-svg[data-role="free"] .pfd-stream-active,
+  .pfd-svg[data-hover-source="pfd_stream"] .pfd-stream-active {
+    stroke: #1d4ed8; filter: drop-shadow(0 0 5px rgba(29,78,216,0.55)); }
+  .pipe.stream-preview { stroke: #047857; stroke-width: 3.2;
+    stroke-dasharray: none; opacity: 1; }
+  .pfd-svg[data-hover-source="pfd_stream"] .pipe.stream-preview,
+  .pfd-svg[data-role="free"] .pipe.stream-preview { stroke: #1d4ed8; }
+  .pipe.stream-pinned { stroke: #1d4ed8; stroke-width: 3.4; opacity: 1;
+    filter: drop-shadow(0 0 5px rgba(29,78,216,0.6)); }
+
+  /* Layer 4: direct PFD hover/pin, opaque clamped popover. */
+  .pfd-unit:hover .pfd-sym-body, .pfd-unit:focus .pfd-sym-body,
+  .pfd-unit.preview .pfd-sym-body, .pfd-unit.is-inspect .pfd-sym-body {
+    stroke: #1d4ed8; stroke-width: 2.5; fill: #eff6ff; }
+  .pfd-unit.pinned .pfd-sym-body { stroke: #1d4ed8; stroke-width: 2.8;
+    fill: #eff6ff; filter: drop-shadow(0 0 5px rgba(29,78,216,0.55)); }
+  .pfd-unit:focus-visible .pfd-sym-body { stroke: #1d4ed8; stroke-width: 2.8; }
+  #pfd-stream-popover { background: #ffffff; z-index: 3000;
+    pointer-events: none; }
+  #pfd-stream-popover.is-pinned { pointer-events: auto; }
+
+  /* Telemetry pills neutral at rest; alarm tints only. */
+  .pfd-kpi-pill.neutral rect, .pfd-kpi-pill.fixed rect,
+  .pfd-kpi-pill.calc rect { fill: #ffffff; stroke: #94a3b8; }
+  .pfd-kpi-pill.neutral text, .pfd-kpi-pill.fixed text,
+  .pfd-kpi-pill.calc text { fill: #334155; }
+
+  /* Legend (bottom-left) W8 labels. */
+  .pfd-leg-line.leg-free { border-top: 3px solid #1d4ed8; }
+  .pfd-leg-line.leg-calc { border-top: 3px solid #047857; }
+  .pfd-leg-line.leg-iow { border-top: 3px dashed #b45309; }
+  .pfd-leg-line.leg-sol { border-top: 3px solid #b91c1c; }
+
+  /* Layer 1 precedence over hover/pin body tint. */
+  .pfd-unit.has-alarm.alarm-warn .pfd-sym-body { fill: #fffbeb; stroke: #b45309; }
+  .pfd-unit.has-alarm.alarm-bad .pfd-sym-body { fill: #fef2f2; stroke: #b91c1c; stroke-width: 2.5; }
