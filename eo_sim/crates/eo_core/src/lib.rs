@@ -25,6 +25,7 @@ pub mod linalg;
 pub mod registry;
 pub mod sequential;
 pub mod subflowsheet;
+pub mod units;
 pub mod sim;
 pub mod solver;
 pub mod structural;
