@@ -1,5 +1,5 @@
 // Full-height Textbook column (lazy-loads content/*.json on demand)
-import { fmt, fmtUSD, cleanVarLabel } from "../data/formatters.js";
+import { fmt, fmtUSD, fmtUSDHtml, numUnit, cleanVarLabel } from "../data/formatters.js";
 import { OUTPUT_CATALOG, OUT_BY_ID } from "../data/output-catalog.js";
 import { SCENARIOS } from "../data/scenarios.js";
 import { state, getScenario, saveProgress } from "./state.js";
@@ -14,6 +14,32 @@ const contentCache = {
 /**
  * Load textbook JSON files once on demand (or read from window.__INLINE_CONTENT__ in single-file builds).
  */
+
+const TERMS_HTML = `<p class="reader-terms"><strong>Plant basis:</strong> 5,000 t/day (~208.3 t/hr) refined methanol. <strong>Terms:</strong> IMPCA Grade AA (≥ 99.85 wt% methanol, ≤ 0.100 wt% water); MMBtu (million British thermal units, HHV basis); U.S. Gulf Coast (USGC); Integrity Operating Window (IOW); Safe Operating Limit (SOL); hourly gross profit; Specific Energy Consumption (SEC); Stoichiometric Number (SN); Reflux Ratio (RR); Surge Margin (SM); Start/Middle/End of Catalyst Run (SOR/MOR/EOR); Real-Time Optimizer (RTO); NRTL MESH (Non-Random Two-Liquid activity model with Material, Equilibrium, Summation and Heat equations); Equation-Oriented (EO).</p>`;
+
+// KaTeX auto-render, currency-safe: only $$...$$ display and \(...\) inline;
+// bare $...$ stays disabled so $/hr figures never enter math mode. Guarded
+// with a brief poll because the KaTeX CDN scripts may load after first render.
+function renderMath(el, attemptsLeft = 20) {
+  if (!el) return;
+  const fn = (typeof window !== "undefined") && window.renderMathInElement;
+  if (typeof fn === "function") {
+    try {
+      fn(el, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "\\(", right: "\\)", display: false }
+        ],
+        throwOnError: false
+      });
+    } catch (e) { /* never break the reader on a math typeset failure */ }
+    return;
+  }
+  if (attemptsLeft > 0 && typeof setTimeout === "function") {
+    setTimeout(() => renderMath(el, attemptsLeft - 1), 250);
+  }
+}
+
 export async function ensureTextbookContent() {
   if (contentCache.scenarioGuides && contentCache.outputDocs && contentCache.systemGuides) {
     return contentCache;
@@ -50,14 +76,14 @@ export function updateReaderLiveStrip(sol) {
   const parts = [];
   if (sc.xVar) {
     const dec = sc.xVar.step < 0.05 ? 2 : (sc.xVar.step < 1 ? 1 : 0);
-    parts.push(`${cleanVarLabel(sc.xVar.label)}: ${fmt(state.values[sc.xVar.key], dec)}${sc.xVar.unit ? " " + sc.xVar.unit : ""}`);
+    parts.push(`${cleanVarLabel(sc.xVar.label)}: ${numUnit(fmt(state.values[sc.xVar.key], dec), sc.xVar.unit)}`);
   }
   if (sc.yVar) {
     const dec = sc.yVar.step < 0.05 ? 2 : (sc.yVar.step < 1 ? 1 : 0);
-    parts.push(`${cleanVarLabel(sc.yVar.label)}: ${fmt(state.values[sc.yVar.key], dec)}${sc.yVar.unit ? " " + sc.yVar.unit : ""}`);
+    parts.push(`${cleanVarLabel(sc.yVar.label)}: ${numUnit(fmt(state.values[sc.yVar.key], dec), sc.yVar.unit)}`);
   }
-  parts.push(`Margin: ${fmtUSD(sol.margin_hr)}`);
-  parts.push(`Hot-Spot: ${fmt(sol.T_hotspot, 1)} °C`);
+  parts.push(`Hourly gross profit: ${fmtUSDHtml(sol.margin_hr)}`);
+  parts.push(`Hot-Spot: ${numUnit(fmt(sol.T_hotspot, 1), "°C")}`);
   strip.innerHTML = parts.map(p => `<span>${p}</span>`).join("");
 }
 
@@ -82,8 +108,9 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
     body.innerHTML = `
       <h2>${sc.id}: ${sc.title}</h2>
       <p class="reader-lead">${guide.curiosityHook || sc.story}</p>
+      ${TERMS_HTML}
       <div class="reader-section">
-        <h3>1. Commercial Relevance — Why a 1,372 t/day Plant Cares</h3>
+        <h3>1. Commercial Relevance — Why a 5,000 t/day Plant Cares</h3>
         ${(guide.commercialRelevance || [sc.story]).map(p => `<p>${p}</p>`).join("")}
       </div>
       <div class="reader-section">
@@ -111,6 +138,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
     body.innerHTML = `
       <h2>${sc.isSolvability ? "Solvability & Conditioning Trap" : "Economic Tipping Point"} · ${sc.id}</h2>
       <p class="reader-lead">${sc.flip}</p>
+      ${TERMS_HTML}
       <div class="reader-section">
         <h3>Step-by-Step Mechanism Behind the Threshold</h3>
         ${(guide.commercialFlipDeepDive || [sc.flip]).map(p => `<p>${p}</p>`).join("")}
@@ -137,6 +165,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
         </select>
       </div>
       <h2>${oMeta.label}</h2>
+      ${TERMS_HTML}
       <p class="reader-lead"><strong>Current Live Value:</strong> ${liveVal} &nbsp;·&nbsp; <strong>Plant Location:</strong> ${mDoc.unitTag}</p>
       <div class="reader-section">
         <h3>What This Metric Means</h3>
@@ -147,7 +176,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
         <div class="eq-callout"><div>${mDoc.howCalculated}</div></div>
       </div>
       <div class="reader-section">
-        <h3>Operating Limits (IOW Warning &amp; SOL Hard Limit)</h3>
+        <h3>Operating Limits (Integrity Operating Window (IOW) Warning &amp; Safe Operating Limit (SOL) Hard Limit)</h3>
         <div class="trap-callout">${mDoc.thresholds}</div>
       </div>
       <div class="reader-section">
@@ -179,6 +208,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
     const eo = systemGuides.eoDof;
     body.innerHTML = `
       <h2>${ms.title}</h2>
+      ${TERMS_HTML}
       <div class="reader-section">
         ${ms.paragraphs.map(p => `<p>${p}</p>`).join("")}
       </div>
@@ -195,11 +225,12 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
       <h2 style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft)">${eo.title}</h2>
       <div class="reader-section">
         ${eo.paragraphs.map(p => `<p>${p}</p>`).join("")}
-        <div class="eq-callout"><div>N_var (776) − N_eq (662) − N_spec (114) = DOF (0)</div></div>
+        <div class="eq-callout"><div>$$N_{\\text{var}} - N_{\\text{eq}} - N_{\\text{spec}} = 776 - 662 - 114 = \\text{DOF} = 0$$<span class="eq-symbols">Symbols: counts of variables, equations and specifications (dimensionless); DOF = degrees of freedom.</span></div></div>
         <p style="margin-top:10px">${eo.specSwapExplain}</p>
       </div>
     `;
   }
+  renderMath(body);
   body.scrollTop = 0;
 }
 

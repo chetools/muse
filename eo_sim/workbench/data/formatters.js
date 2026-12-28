@@ -10,17 +10,40 @@ export const fmtUSD = (v, suffix = "/hr") => {
   return `${sign}$${Math.round(Math.abs(v)).toLocaleString("en-US")}${suffix}`;
 };
 
+const VAR_SUBSCRIPTS = [
+  [/T_hotspot/g, "<i>T</i><sub>hotspot</sub>"], [/T_hot\b/g, "<i>T</i><sub>hot</sub>"],
+  [/T_R403/g, "<i>T</i><sub>R-403</sub>"], [/T_flash/g, "<i>T</i><sub>flash</sub>"],
+  [/T_CW/g, "<i>T</i><sub>CW</sub>"], [/P_loop/g, "<i>P</i><sub>loop</sub>"],
+  [/P_col/g, "<i>P</i><sub>col</sub>"], [/F_MeOH/g, "<i>F</i><sub>MeOH</sub>"],
+  [/F_CO2/g, "<i>F</i><sub>CO<sub>2</sub></sub>"], [/Q_R\b/g, "<i>Q</i><sub>R</sub>"],
+  [/R_rec/g, "<i>R</i><sub>rec</sub>"], [/a_cat/g, "<i>a</i><sub>cat</sub>"],
+  [/x_MeOH,D/g, "<i>x</i><sub>MeOH,D</sub>"], [/log10\s*κ\(J\)/g, "log<sub>10</sub> κ(<i>J</i>)"],
+  [/log10/g, "log<sub>10</sub>"],
+];
+export function varLabelHtml(raw) {
+  let s = String(raw || "");
+  for (const [re, html] of VAR_SUBSCRIPTS) s = s.replace(re, html);
+  return s;
+}
 export function cleanVarLabel(raw) {
   if (!raw) return "";
-  return raw
+  const plain = raw
     .replace(/^Var\s*\d+\s*(\([^)]*\))?\s*:\s*/i, "")
     .replace(/\s*\((X|Y|Cols|Rows)\)\s*$/i, "")
     .replace(/\s*3-STOP\s*/ig, "")
     .trim();
+  return varLabelHtml(plain);
 }
+// Number + unit kept together (non-breaking space, tabular numerals via CSS).
+export const numUnit = (value, unit) =>
+  unit ? `<span class="num-unit">${value}\u00A0${unit}</span>` : `<span class="num-unit">${value}</span>`;
+export const fmtWithUnit = (v, d, unit) => numUnit(fmt(v, d), unit);
+// HTML variant for innerHTML contexts; fmtUSD stays plain for textContent/SVG/canvas.
+export const fmtUSDHtml = (v, suffix = "/hr") => `<span class="num-unit">${fmtUSD(v, suffix)}</span>`;
 
 export function axisTitle(v) {
-  const base = cleanVarLabel(v.label);
+  // Canvas axis text: strip any subscript HTML back to plain text.
+  const base = cleanVarLabel(v.label).replace(/<[^>]+>/g, "");
   return v.unit ? `${base} (${v.unit})` : base;
 }
 

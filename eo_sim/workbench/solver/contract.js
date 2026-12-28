@@ -14,18 +14,18 @@
  * @property {number} [Q_R]              T-402 reboiler duty (MW)
  * @property {number} [T_CW=28.0]        Cooling water supply temperature (°C)
  * @property {number} [T_flash=38.0]     V-402 HP flash temperature (°C)
- * @property {number} [F_tpd=1372]       Refined methanol rate (tpd, EO single-train basis)
+ * @property {number} [F_tpd=5000]       Refined methanol rate (t/day; unified 5,000 t/day ≈ 208.3 t/hr plant basis)
  * @property {number} [SN=2.05]          Syngas Stoichiometric Number
  * @property {number} [a_cat=1.00]       Normalized Cu catalyst activity (0..1)
  * @property {number} [P_NG=3.53]        Natural gas price ($/MMBtu)
  * @property {number} [P_MeOH=361.0]     Methanol netback price ($/t)
  * @property {number} [S_C=2.80]         SMR Steam-to-Carbon ratio
  * @property {number} [O2_CH4=0.56]      ATR O2/CH4 molar ratio
- * @property {number} [F_CO2=0.0]        CO2 make-up injection (tpd)
+ * @property {number} [F_CO2=0.0]        CO2 make-up injection (t/day)
  * @property {number} [P_CO2=0.0]        Carbon credit or fee ($/tCO2)
  * @property {number} [elecP=0.060]      Electricity tariff ($/kWh)
  * @property {number} [steamP=10.0]      LP steam tariff ($/t)
- * @property {number} [capexPerTpy=765]  CAPEX tier ($/tpy)
+ * @property {number} [capexPerTpy=765]  CAPEX tier ($ per metric ton per year of installed capacity)
  * @property {number} [ccsCapFrac=0.0]   CCS capture intensity (tCO2/tMeOH)
  * @property {number} [marginPct=10]     Equipment design margin (%)
  * @property {number} [feedWater=18]     Crude methanol feed water to T-402 (wt%)
@@ -111,6 +111,10 @@
 
 import { SurrogateSolverAdapter } from "./surrogate-adapter.js";
 import { WasmEOSolverAdapter } from "./wasm-adapter.js";
+
+// Unified plant basis: 5,000 t/day (~208.3 t/hr) refined methanol.
+export const PLANT_BASIS_T_PER_DAY = 5000;
+export const PLANT_BASIS_T_PER_HR = 208.3;
 
 // Solver selection: ?solver=surrogate forces the calibrated
 // surrogate; ?solver=wasm (and the default) selects the Rust/WASM
