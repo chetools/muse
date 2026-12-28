@@ -197,7 +197,9 @@ fn plant_registry_shape_and_structure() {
         val(&vars, &values, "s43.z.CH3OH"),
         val(&vars, &values, "s20.z.CH3OH"),
     );
-    assert!((val(&vars, &values, "s15.F") - 8400.723).abs() < 1.0);
+    // Fresh syngas on the verified-reactor basis (38 % R-401 split,
+    // R-402 adiabatic equilibrium): 5931.541 kmol/h at base.
+    assert!((val(&vars, &values, "s15.F") - 5931.541).abs() < 1.0);
     assert!((val(&vars, &values, "s43.z.CH3OH") - 0.9985114360884075).abs() < 1e-8);
 }
 

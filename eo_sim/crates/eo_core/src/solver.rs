@@ -98,6 +98,11 @@ thread_local! {
     }) };
 }
 
+thread_local! {
+    static BLT_FAIL_PIN: std::cell::RefCell<Option<u64>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 pub fn profile_reset() {
     PROFILE.with(|c| c.set(Profile::default()));
 }
@@ -315,7 +320,40 @@ fn jacobian_colored(
                 }
             }
         }
-        let rd = (model.residuals_dual)(&xd);
+        // Row-restricted evaluation when available: only rows
+        // touched by this colour seeded columns can carry a
+        // nonzero derivative, so expensive row blocks are skipped
+        // for colours that do not touch them. Exact by incidence.
+        let rd: Vec<Dual> = match model.residuals_rows_dual {
+            Some(rows_dual) => {
+                let mut touched: Vec<usize> = Vec::new();
+                for (col, _var) in free.iter().enumerate() {
+                    if color_of.get(col).copied() != Some(color) {
+                        continue;
+                    }
+                    if let Some(rows) = col_rows.get(col) {
+                        for &row in rows {
+                            if !touched.contains(&row) {
+                                touched.push(row);
+                            }
+                        }
+                    }
+                }
+                touched.sort_unstable();
+                let subset = rows_dual(&xd, &touched);
+                let mut full: Vec<Dual> =
+                    vec![Dual::constant(0.0); model.n_eqs];
+                for (pos, &row) in touched.iter().enumerate() {
+                    if let Some(slot) = full.get_mut(row) {
+                        if let Some(d) = subset.get(pos) {
+                            *slot = *d;
+                        }
+                    }
+                }
+                full
+            }
+            None => (model.residuals_dual)(&xd),
+        };
         for (col, _var) in free.iter().enumerate() {
             if color_of.get(col).copied() != Some(color) {
                 continue;
@@ -452,16 +490,35 @@ pub fn solve_eo_model_capped(
     // P10: incidence-graph dirty-block BLT Newton first when the
     // structure is available and no gauge anchor is needed; the
     // dense solver below remains the verified fallback.
-    if gauge_col.is_none() && r_max >= RESIDUAL_TOL {
+    // BLT failure cache: continuation stages of one edit share a
+    // pin set; when the windowed BLT Newton stalls for that pin
+    // set once, later stages go straight to the exact dense
+    // solver instead of paying the stall at every stage.
+    let pin_hash = {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for v in vars.iter() {
+            h ^= if v.pinned { 1 } else { 0 };
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h ^ (model.n_eqs as u64)
+    };
+    let blt_known_bad = BLT_FAIL_PIN.with(|c| *c.borrow() == Some(pin_hash));
+    if gauge_col.is_none() && r_max >= RESIDUAL_TOL && !blt_known_bad {
         let (blt_report, blt_best) =
             solve_blt(vars, &x, model, &free, &scales, max_iterations);
         match blt_report {
             Some(report) => {
                 profile_add(|p| p.blt_success += 1);
+                BLT_FAIL_PIN.with(|c| {
+                    if *c.borrow() == Some(pin_hash) {
+                        *c.borrow_mut() = None;
+                    }
+                });
                 return report;
             }
             None => {
                 profile_add(|p| p.blt_fail += 1);
+                BLT_FAIL_PIN.with(|c| *c.borrow_mut() = Some(pin_hash));
                 // Dense fallback warm-starts from the BLT best
                 // point when it improved the exact residual.
                 let blt_r = (model.residuals_f64)(&blt_best);
@@ -475,6 +532,12 @@ pub fn solve_eo_model_capped(
         }
     }
     profile_add(|p| p.dense_solves += 1);
+    // Modified Newton: reuse the dense Jacobian for a few accepted
+    // iterations (residual physics dominates Jacobian assembly at
+    // plant scale); refresh on stagnation or after five reuses.
+    // Acceptance still requires exact residual merit reduction.
+    let mut jac_cached: Option<Vec<Vec<f64>>> = None;
+    let mut jac_age = usize::MAX;
     let mut iterations = 0usize;
     while r_max >= RESIDUAL_TOL {
         if iterations >= max_iterations {
@@ -490,18 +553,27 @@ pub fn solve_eo_model_capped(
         }
         iterations += 1;
         profile_add(|p| p.newton_iterations += 1);
-        // Column-scaled Jacobian: J_scaled[i][j] = J[i][j] * scale_j, so
-        // the solved step is in units of each variable's typical size.
-        let mut jac = jacobian_model(&x, &free, model);
-        for row in jac.iter_mut() {
-            for (col, entry) in row.iter_mut().enumerate() {
-                let s = match scales.get(col) {
-                    Some(v) => *v,
-                    None => 1.0,
-                };
-                *entry *= s;
+        if jac_cached.is_none() {
+            // Column-scaled Jacobian: J_scaled[i][j] = J[i][j] *
+            // scale_j, so the solved step is in units of each
+            // variable typical size.
+            let mut fresh = jacobian_model(&x, &free, model);
+            for row in fresh.iter_mut() {
+                for (col, entry) in row.iter_mut().enumerate() {
+                    let s = match scales.get(col) {
+                        Some(v) => *v,
+                        None => 1.0,
+                    };
+                    *entry *= s;
+                }
             }
+            jac_cached = Some(fresh);
+            jac_age = 0;
         }
+        let jac = match &jac_cached {
+            Some(j) => j,
+            None => continue,
+        };
         let neg: Vec<f64> = r.iter().map(|v| -v).collect();
         let current_merit = merit(&r);
         // Unclipped damped Newton with diagonal PTC/LM regularisation
@@ -528,7 +600,7 @@ pub fn solve_eo_model_capped(
             }
         };
         if gauge_col.is_none() {
-            if let Some(step) = solve_dense(&jac, &neg) {
+            if let Some(step) = solve_dense(jac, &neg) {
                 tried_any = true;
                 for lambda in [1.0, 0.7, 0.5, 0.35, 0.25, 0.17, 0.12, 0.08, 0.05] {
                     let cand =
@@ -548,7 +620,7 @@ pub fn solve_eo_model_capped(
             // Damping grid over one shared normal matrix; stop as
             // soon as a candidate cuts the merit decisively.
             profile_add(|p| p.lm_grid_calls += 1);
-            let normal = LmNormal::build(&jac, &neg, gauge_col);
+            let normal = LmNormal::build(jac, &neg, gauge_col);
             // Wider damping grid on small systems (slice gauge
             // anchoring needs the extremes; each factorisation is
             // cheap there), trimmed grid at full-plant size.
@@ -560,7 +632,7 @@ pub fn solve_eo_model_capped(
             for &mu_rel in mu_grid {
                 let step = match &normal {
                     Some(normal) => normal.solve(mu_rel),
-                    None => lm_step(&jac, &neg, mu_rel, gauge_col),
+                    None => lm_step(jac, &neg, mu_rel, gauge_col),
                 };
                 if let Some(step) = step {
                     tried_any = true;
@@ -590,7 +662,7 @@ pub fn solve_eo_model_capped(
         if accepted.is_none() {
             // Last resort: any improving fraction of a heavily damped
             // step (gauge anchoring included when active).
-            if let Some(step) = lm_step(&jac, &neg, 1e-2, gauge_col) {
+            if let Some(step) = lm_step(jac, &neg, 1e-2, gauge_col) {
                 tried_any = true;
                 accepted =
                     line_search(vars, model, &x, &free, &scales, &step, current_merit, 0.0)
@@ -612,7 +684,7 @@ pub fn solve_eo_model_capped(
             };
         }
         match accepted {
-            Some((cand, cand_r, cand_max, _cand_merit)) => {
+            Some((cand, cand_r, cand_max, cand_merit)) => {
                 if cand_max > 1e12 {
                     return SolveReport {
                         converged: false,
@@ -625,8 +697,16 @@ pub fn solve_eo_model_capped(
                 x = cand;
                 r = cand_r;
                 r_max = cand_max;
+                jac_age += 1;
+                if jac_age >= 5 || cand_merit > 0.3 * current_merit || model.n_eqs < 300 {
+                    jac_cached = None;
+                }
             }
             None => {
+                if jac_age > 0 {
+                    jac_cached = None;
+                    continue;
+                }
                 return SolveReport {
                     converged: false,
                     iterations,
@@ -1120,6 +1200,28 @@ fn jacobian_rows_mode(
         p.jacobian_colors += n_colors as u64;
     });
     for color in 0..n_colors {
+        // Evaluate only the rows touched by this colour seeded
+        // columns: untouched rows have zero derivative for every
+        // seeded column by the incidence, so the Jacobian is exact
+        // while expensive row blocks (reactors, column stages) are
+        // skipped for colours that do not touch them.
+        let mut touched: Vec<usize> = Vec::new();
+        for (col, _var) in cols.iter().enumerate() {
+            if color_of.get(col).copied() != Some(color) {
+                continue;
+            }
+            if let Some(local_rows) = col_rows.get(col) {
+                for &local_row in local_rows {
+                    if !touched.contains(&local_row) {
+                        touched.push(local_row);
+                    }
+                }
+            }
+        }
+        if touched.is_empty() {
+            continue;
+        }
+        touched.sort_unstable();
         let mut xd: Vec<Dual> = x.iter().map(|v| Dual::constant(*v)).collect();
         for (col, &var) in cols.iter().enumerate() {
             if color_of.get(col).copied() == Some(color) {
@@ -1131,8 +1233,12 @@ fn jacobian_rows_mode(
                 }
             }
         }
+        let subset_rows: Vec<usize> = touched
+            .iter()
+            .filter_map(|&local_row| rows.get(local_row).copied())
+            .collect();
         let rd = match model.residuals_rows_dual {
-            Some(rows_fn) => rows_fn(&xd, rows),
+            Some(rows_fn) => rows_fn(&xd, &subset_rows),
             None => (model.residuals_dual)(&xd),
         };
         let rd_is_local = model.residuals_rows_dual.is_some();
@@ -1146,7 +1252,15 @@ fn jacobian_rows_mode(
                         Some(r) => *r,
                         None => continue,
                     };
-                    let der = match rd.get(if rd_is_local { local_row } else { row }) {
+                    let rd_idx = if rd_is_local {
+                        match touched.binary_search(&local_row) {
+                            Ok(pos) => pos,
+                            Err(_) => continue,
+                        }
+                    } else {
+                        row
+                    };
+                    let der = match rd.get(rd_idx) {
                         Some(d) => d.der,
                         None => 0.0,
                     };
@@ -1506,6 +1620,8 @@ fn solve_blt(
                 // drifted chained states can stall the windowed
                 // block Newton while the exact block Newton closes.
                 let mut exact_ok = false;
+                let mut jac_exact_cached: Option<Vec<Vec<f64>>> = None;
+                let mut jac_exact_age = usize::MAX;
                 for _exact in 0..25 {
                     let r_local = eval_block(&x, &block.rows);
                     if max_abs(&r_local) < RESIDUAL_TOL {
@@ -1517,25 +1633,33 @@ fn solve_blt(
                         total_iterations += 1;
                     }
                     profile_add(|p| p.newton_iterations += 1);
-                    let mut jac_exact = jacobian_rows_mode(
-                        &x,
-                        &block.rows,
-                        &block.vars,
-                        model,
-                        true,
-                    );
-                    for row in jac_exact.iter_mut() {
-                        for (col, entry) in row.iter_mut().enumerate() {
-                            let sc = match block_scales.get(col) {
-                                Some(v) => *v,
-                                None => 1.0,
-                            };
-                            *entry *= sc;
+                    if jac_exact_cached.is_none() {
+                        let mut fresh = jacobian_rows_mode(
+                            &x,
+                            &block.rows,
+                            &block.vars,
+                            model,
+                            true,
+                        );
+                        for row in fresh.iter_mut() {
+                            for (col, entry) in row.iter_mut().enumerate() {
+                                let sc = match block_scales.get(col) {
+                                    Some(v) => *v,
+                                    None => 1.0,
+                                };
+                                *entry *= sc;
+                            }
                         }
+                        jac_exact_cached = Some(fresh);
+                        jac_exact_age = 0;
                     }
+                    let jac_exact = match &jac_exact_cached {
+                        Some(j) => j,
+                        None => break,
+                    };
                     let neg: Vec<f64> =
                         r_local.iter().map(|v| -*v).collect();
-                    let step = match solve_dense(&jac_exact, &neg) {
+                    let step = match solve_dense(jac_exact, &neg) {
                         Some(step) => step,
                         None => break,
                     };
@@ -1573,7 +1697,15 @@ fn solve_blt(
                         }
                     }
                     if !improved {
+                        if jac_exact_age > 0 {
+                            jac_exact_cached = None;
+                            continue;
+                        }
                         break;
+                    }
+                    jac_exact_age += 1;
+                    if jac_exact_age >= 3 {
+                        jac_exact_cached = None;
                     }
                 }
                 if !exact_ok {

@@ -407,8 +407,12 @@ impl Sim {
                     max_log_change.max(log_fraction_change(old, var.value));
             }
         }
-        let stages = (((max_rel_change / 0.01)
-            .max(max_span_change / 0.01)
+        // Stage size: 4 % relative/span per stage. The verified
+        // reactor residuals make each stage expensive, and
+        // solve_path recursive halving still rescues any substep
+        // that stalls at this stage size.
+        let stages = (((max_rel_change / 0.04)
+            .max(max_span_change / 0.04)
             .max(max_log_change / 2.2f64.ln())
             .ceil() as usize)
             .clamp(1, 24)

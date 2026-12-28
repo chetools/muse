@@ -86,7 +86,8 @@
         65.0,
         80.0
       ]
-    }
+    },
+    "job_id_r403_iso": "muse_methanol_r403_e2e_20261228_r3"
   },
   "r401": {
     "status": "done",
@@ -747,9 +748,280 @@
     ]
   },
   "r403": {
-    "status": "blocked",
-    "runs": [],
-    "blocker": "KREA custom LHHW kinetics cannot be patched via XML or COM: the donor KREA units carry the position-based esterification power-law reaction pair (GetKineticReactionPar exposes only par 1 frequency factor and par 2 activation energy per reaction: rxn1 29000/7150, rxn2 7380/7150; stoichiometry and orders are not exposed, and the XML eqs values are encoded). The Vanden Bussche & Froment LHHW rate law therefore needs a user rate expression entered and compiled in the ChemCAD GUI (or a donor built there with the two methanol reactions, 3000 tubes, D_i=0.038 m, L=7.0 m, rho_b=1190 kg/m3, U=400 W/(m2 K), T_c=250.3 C).  Re-specified scratch donor loads and runs, but with esterification stoichiometry mapped onto species positions 1-4 and a reactor mass-balance error, so no R-403 fixture numbers are reported.",
+    "status": "partial_isothermal_only",
+    "runs": [
+      {
+        "mode": "isothermal",
+        "T_C": 230.0,
+        "P_bar": 65.0,
+        "T_in_C": 220.0,
+        "run_rc": 0,
+        "krea_error": [
+          0,
+          ""
+        ],
+        "inlet_stream_1": {
+          "T_C": 220.0,
+          "P_bar": 65.0,
+          "vap_frac": 1.0,
+          "H_kW": -1700.099,
+          "components_kmol_h": {
+            "H2": 90.718474,
+            "CO": 27.215542,
+            "CO2": 9.071847,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.0,
+            "CH3OH": 0.0
+          },
+          "total_kmol_h": 133.809749
+        },
+        "outlet_stream_2": {
+          "T_C": 230.0,
+          "P_bar": 65.0,
+          "vap_frac": 1.0,
+          "H_kW": -2306.898,
+          "components_kmol_h": {
+            "H2": 45.08357,
+            "CO": 5.279341,
+            "CO2": 8.484338,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.587507,
+            "CH3OH": 22.523703
+          },
+          "total_kmol_h": 88.762345
+        },
+        "elemental_closure_kmol_h": 1.8000000011397788e-05,
+        "pass": true,
+        "geometry": {
+          "tube_count": 3000,
+          "tube_id_m": 0.038,
+          "tube_length_m": 7.0,
+          "rescale_factor": 1.0
+        },
+        "unit_pressure_par5_psia": 942.7452969999999
+      },
+      {
+        "mode": "isothermal",
+        "T_C": 250.3,
+        "P_bar": 50.0,
+        "T_in_C": 220.0,
+        "run_rc": 0,
+        "krea_error": [
+          0,
+          ""
+        ],
+        "inlet_stream_1": {
+          "T_C": 220.0,
+          "P_bar": 50.0,
+          "vap_frac": 1.0,
+          "H_kW": -1700.394,
+          "components_kmol_h": {
+            "H2": 90.718474,
+            "CO": 27.215542,
+            "CO2": 9.071847,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.0,
+            "CH3OH": 0.0
+          },
+          "total_kmol_h": 133.809749
+        },
+        "outlet_stream_2": {
+          "T_C": 250.3,
+          "P_bar": 50.0,
+          "vap_frac": 1.0,
+          "H_kW": -2092.487,
+          "components_kmol_h": {
+            "H2": 58.91876,
+            "CO": 12.052746,
+            "CO2": 8.58047,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.491377,
+            "CH3OH": 15.654171
+          },
+          "total_kmol_h": 102.50141
+        },
+        "elemental_closure_kmol_h": 9.999999974752427e-06,
+        "pass": true,
+        "geometry": {
+          "tube_count": 3000,
+          "tube_id_m": 0.038,
+          "tube_length_m": 7.0,
+          "rescale_factor": 1.0
+        },
+        "unit_pressure_par5_psia": 725.18869
+      },
+      {
+        "mode": "isothermal",
+        "T_C": 250.3,
+        "P_bar": 65.0,
+        "T_in_C": 220.0,
+        "run_rc": 0,
+        "krea_error": [
+          0,
+          ""
+        ],
+        "inlet_stream_1": {
+          "T_C": 220.0,
+          "P_bar": 65.0,
+          "vap_frac": 1.0,
+          "H_kW": -1700.099,
+          "components_kmol_h": {
+            "H2": 90.718474,
+            "CO": 27.215542,
+            "CO2": 9.071847,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.0,
+            "CH3OH": 0.0
+          },
+          "total_kmol_h": 133.809749
+        },
+        "outlet_stream_2": {
+          "T_C": 250.3,
+          "P_bar": 65.0,
+          "vap_frac": 1.0,
+          "H_kW": -2173.224,
+          "components_kmol_h": {
+            "H2": 53.095933,
+            "CO": 9.260747,
+            "CO2": 8.500877,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.570973,
+            "CH3OH": 18.525777
+          },
+          "total_kmol_h": 96.758193
+        },
+        "elemental_closure_kmol_h": 2.7999999986150215e-05,
+        "pass": true,
+        "geometry": {
+          "tube_count": 3000,
+          "tube_id_m": 0.038,
+          "tube_length_m": 7.0,
+          "rescale_factor": 1.0
+        },
+        "unit_pressure_par5_psia": 942.7452969999999
+      },
+      {
+        "mode": "isothermal",
+        "T_C": 250.3,
+        "P_bar": 80.0,
+        "T_in_C": 220.0,
+        "run_rc": 0,
+        "krea_error": [
+          0,
+          ""
+        ],
+        "inlet_stream_1": {
+          "T_C": 220.0,
+          "P_bar": 80.0,
+          "vap_frac": 1.0,
+          "H_kW": -1699.78,
+          "components_kmol_h": {
+            "H2": 90.718474,
+            "CO": 27.215542,
+            "CO2": 9.071847,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.0,
+            "CH3OH": 0.0
+          },
+          "total_kmol_h": 133.809749
+        },
+        "outlet_stream_2": {
+          "T_C": 250.3,
+          "P_bar": 80.0,
+          "vap_frac": 1.0,
+          "H_kW": -2231.155,
+          "components_kmol_h": {
+            "H2": 48.957076,
+            "CO": 7.323153,
+            "CO2": 8.412974,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.658876,
+            "CH3OH": 20.551262
+          },
+          "total_kmol_h": 92.707227
+        },
+        "elemental_closure_kmol_h": 3.999999989900971e-06,
+        "pass": true,
+        "geometry": {
+          "tube_count": 3000,
+          "tube_id_m": 0.038,
+          "tube_length_m": 7.0,
+          "rescale_factor": 1.0
+        },
+        "unit_pressure_par5_psia": 1160.301904
+      },
+      {
+        "mode": "isothermal",
+        "T_C": 265.0,
+        "P_bar": 65.0,
+        "T_in_C": 220.0,
+        "run_rc": 0,
+        "krea_error": [
+          0,
+          ""
+        ],
+        "inlet_stream_1": {
+          "T_C": 220.0,
+          "P_bar": 65.0,
+          "vap_frac": 1.0,
+          "H_kW": -1700.099,
+          "components_kmol_h": {
+            "H2": 90.718474,
+            "CO": 27.215542,
+            "CO2": 9.071847,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.0,
+            "CH3OH": 0.0
+          },
+          "total_kmol_h": 133.809749
+        },
+        "outlet_stream_2": {
+          "T_C": 265.0,
+          "P_bar": 65.0,
+          "vap_frac": 1.0,
+          "H_kW": -2062.473,
+          "components_kmol_h": {
+            "H2": 59.813203,
+            "CO": 12.664726,
+            "CO2": 8.470627,
+            "CH4": 4.535924,
+            "N2": 2.267962,
+            "O2": 0.0,
+            "H2O": 0.601216,
+            "CH3OH": 15.152026
+          },
+          "total_kmol_h": 103.505684
+        },
+        "elemental_closure_kmol_h": 1.3999999993075107e-05,
+        "pass": true,
+        "geometry": {
+          "tube_count": 3000,
+          "tube_id_m": 0.038,
+          "tube_length_m": 7.0,
+          "rescale_factor": 1.0
+        },
+        "unit_pressure_par5_psia": 942.7452969999999
+      }
+    ],
+    "blocker": "Adiabatic KREA PFR integration fails with ODE solver error 4813 (run_rc=-2) at 210/220 C, 50/65 bar in the original geometry, at equivalence-validated x10 (L=70 m, 300 tubes) and x20 (L=140 m, 150 tubes) rescaled geometries (isothermal validation point 250.3 C/65 bar identical to original geometry, max species delta 0.0%), in specified-duty Q=0 mode, and with explicit 2000 steps/stepsize (900 s timeout). Isothermal fixtures are verified; no adiabatic fixture numbers are reported.",
     "geometry_locked": {
       "r403_tube_count": 3000,
       "r403_tube_id_m": 0.038,
@@ -797,6 +1069,19 @@
         -2073.0,
         2.029
       ]
+    },
+    "rescale_validation": {
+      "point": {
+        "mode": "isothermal",
+        "T_C": 250.3,
+        "P_bar": 65.0
+      },
+      "factors": [
+        10.0,
+        20.0
+      ],
+      "max_species_delta_pct": 0.0,
+      "note": "total catalyst volume, feed, W/F and unit pressure preserved; outlet identical at reported precision"
     }
   }
 }

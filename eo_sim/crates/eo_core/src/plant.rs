@@ -33,16 +33,32 @@
 //!
 //! Species order is the plant order (H2, CO, CO2, CH4, N2, O2, H2O,
 //! CH3OH); molar flows are kmol/h, temperature K, pressure kPa.
+//!
+//! Reactor wiring (r4): R-401, R-402 and R-403 are the verified
+//! eo_physics reactors models in both the sequential solver and
+//! the EO residuals, evaluated once per residual call and cached
+//! across rows. The natural-gas feed splits 38 % to R-401 with all
+//! steam (local steam-to-carbon 1.85 at base) and 62 % bypasses to
+//! R-402 at 380 C, matching the locked reactor fixture basis; the
+//! registry stream set is unchanged, so s05 is the R-401 feed and
+//! the bypass enters the ATR balance directly from s03. R-403 runs
+//! the analytical cooling-jacket mode with coolant temperature
+//! T_s20 - 4.7 K, so the pinned converter temperature lever sets
+//! 250.3 C coolant at the 255 C base. The promoted reformer / ATR /
+//! converter model parameters remain as calibration factors that
+//! are exactly unity at their base values.
 
 use crate::linalg::solve_dense;
 use crate::registry::{Equation, Variable};
-use crate::sequential::solve_extents;
+use eo_physics::reactors::{
+    solve_r401_eq, solve_r402_atr_eq, solve_r403_pfr, species_cp_j_mol_k,
+    total_enthalpy_p_j_s, R403_BASE_GEOM,
+};
 use eo_physics::{
-    antoine_psat_kpa, equilibrium_residuals, eta_kinetic, eta_kinetic_params,
-    flash_split_fraction, h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o,
-    nrtl_gamma_meoh_h2o, Scalar, CH4, CO, CO2, CONVERTER_ALPHA_BASE,
-    CONVERTER_EA_BASE_J_MOL, CONVERTER_K_REF_BASE, H2, H2O, MEOH, MW, N2, NC, NU1,
-    NU2, O2, SPECIES,
+    antoine_psat_kpa, eta_kinetic_params, flash_split_fraction, h_liq_meoh_h2o,
+    h_vap_meoh_h2o, k_meoh_h2o, nrtl_gamma_meoh_h2o, Scalar, CH4, CO, CO2,
+    CONVERTER_ALPHA_BASE, CONVERTER_EA_BASE_J_MOL, CONVERTER_K_REF_BASE, H2, H2O,
+    MEOH, MW, N2, NC, O2, SPECIES,
 };
 
 /// Number of streams.
@@ -224,7 +240,7 @@ pub const MODEL_PARAMETERS: [ModelParameter; N_MODEL_PARAMS] = [
     },
     ModelParameter {
         id: "model.smr_conversion_coeff",
-        label: "Primary reformer steam-reforming conversion coefficient c_SMR at base steam-to-carbon ratio (dimensionless)",
+        label: "Primary reformer extent calibration coefficient c_SMR, unity-scaled at base 0.32 (dimensionless)",
         unit: "dimensionless",
         scale: 0.1,
         span: 0.1,
@@ -235,7 +251,7 @@ pub const MODEL_PARAMETERS: [ModelParameter; N_MODEL_PARAMS] = [
     },
     ModelParameter {
         id: "model.wgs_extent_frac",
-        label: "Reformer water-gas-shift extent fraction f_WGS per unit steam-reforming extent (dimensionless)",
+        label: "Reformer shift extent calibration fraction f_WGS, unity-scaled at base 0.25 (dimensionless)",
         unit: "dimensionless",
         scale: 0.1,
         span: 0.1,
@@ -246,7 +262,7 @@ pub const MODEL_PARAMETERS: [ModelParameter; N_MODEL_PARAMS] = [
     },
     ModelParameter {
         id: "model.atr_co2_frac",
-        label: "ATR carbon-dioxide fraction f_CO2_ATR of oxidized carbon at base conditions (dimensionless)",
+        label: "ATR approach calibration fraction f_CO2_ATR, unity-scaled at base 0.175 (dimensionless)",
         unit: "dimensionless",
         scale: 0.05,
         span: 0.05,
@@ -918,25 +934,26 @@ pub enum EqKind {
     MixTemp,
     /// Steam flow from the steam-to-carbon ratio.
     ScRatio,
-    /// Reformer extents from the conversion correlation.
+    /// R-401 feed component: 38 % of s03 plus all of s04 steam.
+    ReformerFeedComp { i: usize, scale: f64 },
+    /// Reformer extents from the verified R-401 equilibrium model.
     XiSmr,
     XiWgs,
     /// Reformer effluent component balance with extents.
     ReformerComp { i: usize, scale: f64 },
-    /// ATR outlet temperature correlation.
+    /// ATR outlet temperature from the verified R-402 model.
     Tatr,
     /// ATR effluent temperature equals t_atr.
     AtrStreamTemp,
-    /// ATR effluent component from atom balances and correlations.
+    /// ATR effluent component from the verified R-402 model.
     AtrComp { i: usize, scale: f64 },
     /// Separated syngas water content (saturation at 40 C).
     SepWater { scale: f64 },
     /// Condensate water balance.
     CondWater { scale: f64 },
-    /// Converter component balance with equilibrium extents and the
-    /// kinetic approach factor.
+    /// Converter component balance from the verified R-403 PFR.
     ConverterComp { i: usize, scale: f64 },
-    /// Converter equilibrium residual j (1 or 2).
+    /// Converter extent definition j (1 or 2) from the R-403 outlet.
     ConverterEq { j: usize },
     /// Flash vapour component from the split fraction.
     FlashVapComp { i: usize, scale: f64 },
@@ -990,6 +1007,7 @@ impl EqBuilder {
             | EqKind::ConstRatioComp { scale, .. }
             | EqKind::ZeroComp { scale, .. }
             | EqKind::PressEq { scale, .. }
+            | EqKind::ReformerFeedComp { scale, .. }
             | EqKind::ReformerComp { scale, .. }
             | EqKind::AtrComp { scale, .. }
             | EqKind::SepWater { scale }
@@ -1164,19 +1182,27 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
         vec![f_idx(3), z_idx(3, H2O), SC_RATIO, f_idx(2), z_idx(2, CH4)],
         EqKind::ScRatio,
     );
-    b.mix_comp("reformer", 4, 2, 3); // s05 = s03 + s04
-    b.push(
-        "reformer.xi_smr".to_string(),
-        "reformer",
-        vec![XI_SMR, SC_RATIO, f_idx(4), z_idx(4, CH4), PARAM_SMR_CONVERSION_COEFF],
-        EqKind::XiSmr,
-    );
-    b.push(
-        "reformer.xi_wgs".to_string(),
-        "reformer",
-        vec![XI_WGS, XI_SMR, PARAM_WGS_EXTENT_FRAC],
-        EqKind::XiWgs,
-    );
+    // s05 R-401 feed: 38 % of the preheated natural gas s03 plus all
+    // steam s04; the remaining 62 % bypasses to R-402 (fixture basis).
+    for i in 0..NC {
+        let scale = b.comp_scale(4);
+        b.push(
+            format!("reformer.{}.balance.{}", stream_id(4), species_name(i)),
+            "reformer",
+            vec![f_idx(4), z_idx(4, i), f_idx(2), z_idx(2, i), f_idx(3), z_idx(3, i)],
+            EqKind::ReformerFeedComp { i, scale },
+        );
+    }
+    {
+        let mut vars = vec![XI_SMR, f_idx(4), t_idx(4), t_idx(5), p_idx(5), PARAM_SMR_CONVERSION_COEFF];
+        for k in 0..NC { vars.push(z_idx(4, k)); }
+        b.push("reformer.xi_smr".to_string(), "reformer", vars, EqKind::XiSmr);
+    }
+    {
+        let mut vars = vec![XI_WGS, f_idx(4), t_idx(4), t_idx(5), p_idx(5), PARAM_WGS_EXTENT_FRAC];
+        for k in 0..NC { vars.push(z_idx(4, k)); }
+        b.push("reformer.xi_wgs".to_string(), "reformer", vars, EqKind::XiWgs);
+    }
     for i in 0..NC {
         let scale = b.comp_scale(5);
         let mut vars = vec![f_idx(5), z_idx(5, i), f_idx(4), z_idx(4, i)];
@@ -1196,15 +1222,26 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
         );
     }
     b.copy_comp("atr", 7, 6); // s08 = s07 (oxygen compression)
-    {
-        // t_atr correlation: oxygen-to-natural-gas mass ratio and
-        // steam-to-carbon ratio.
-        let mut vars = vec![T_ATR, f_idx(7), z_idx(7, O2), SC_RATIO, f_idx(0)];
-        for i in 0..NC {
-            vars.push(z_idx(0, i));
+    // R-402 feed: R-401 effluent s06 + 62 % bypass of s03 + oxygen
+    // s08, enthalpy-mixed; outlet temperature and composition from
+    // the verified adiabatic equilibrium model.
+    let atr_feed_vars = |head: Vec<usize>| -> Vec<usize> {
+        let mut vars = head;
+        for stream in [5usize, 2, 7] {
+            vars.push(f_idx(stream));
+            vars.push(t_idx(stream));
+            for k in 0..NC { vars.push(z_idx(stream, k)); }
         }
-        b.push("atr.t_atr".to_string(), "atr", vars, EqKind::Tatr);
-    }
+        vars.push(p_idx(8));
+        vars.push(PARAM_ATR_CO2_FRAC);
+        vars
+    };
+    b.push(
+        "atr.t_atr".to_string(),
+        "atr",
+        atr_feed_vars(vec![T_ATR]),
+        EqKind::Tatr,
+    );
     b.push(
         "atr.s09.temperature".to_string(),
         "atr",
@@ -1213,19 +1250,10 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     );
     for i in 0..NC {
         let scale = b.comp_scale(8);
-        let vars = if i == O2 || i == MEOH {
-            vec![f_idx(8), z_idx(8, i)]
-        } else {
-            let mut vars = vec![f_idx(8), z_idx(8, i), f_idx(5), f_idx(7), z_idx(7, O2), T_ATR, SC_RATIO, PARAM_ATR_CO2_FRAC];
-            for k in 0..NC {
-                vars.push(z_idx(5, k));
-            }
-            vars
-        };
         b.push(
             format!("atr.s09.balance.{}", species_name(i)),
             "atr",
-            vars,
+            atr_feed_vars(vec![f_idx(8), z_idx(8, i)]),
             EqKind::AtrComp { i, scale },
         );
     }
@@ -1307,53 +1335,33 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     b.press_eq("loop-mixer", 17, 19, 200.0);
     b.copy_comp("loop-mixer", 18, 17); // s19 = s18
     b.press_eq("loop-mixer", 18, 19, 150.0);
-    // Converter s19 -> s20.
+    // Converter s19 -> s20: verified R-403 cooling-jacket PFR.
+    let conv_feed_vars = |head: Vec<usize>| -> Vec<usize> {
+        let mut vars = head;
+        vars.push(f_idx(18));
+        for k in 0..NC { vars.push(z_idx(18, k)); }
+        vars.push(t_idx(18));
+        vars.push(t_idx(19));
+        vars.push(p_idx(19));
+        vars.push(PARAM_CONVERTER_K_REF);
+        vars.push(PARAM_CONVERTER_EA);
+        vars.push(PARAM_CONVERTER_ALPHA);
+        vars
+    };
     for i in 0..NC {
         let scale = b.comp_scale(19);
-        let mut vars = vec![f_idx(19), z_idx(19, i), f_idx(18), z_idx(18, i)];
-        let nu1 = match NU1.get(i) {
-            Some(v) => *v,
-            None => 0.0,
-        };
-        let nu2 = match NU2.get(i) {
-            Some(v) => *v,
-            None => 0.0,
-        };
-        if nu1 != 0.0 || nu2 != 0.0 {
-            vars.push(t_idx(19));
-            // Centered kinetic parameters `k_ref` (dimensionless),
-            // `Ea` (J/mol), and `alpha` (dimensionless) enter
-            // through the approach factor `eta` (dimensionless).
-            vars.push(PARAM_CONVERTER_K_REF);
-            vars.push(PARAM_CONVERTER_EA);
-            vars.push(PARAM_CONVERTER_ALPHA);
-            if nu1 != 0.0 {
-                vars.push(XI_1);
-            }
-            if nu2 != 0.0 {
-                vars.push(XI_2);
-            }
-        }
         b.push(
             format!("converter.s20.balance.{}", species_name(i)),
             "converter",
-            vars,
+            conv_feed_vars(vec![f_idx(19), z_idx(19, i)]),
             EqKind::ConverterComp { i, scale },
         );
     }
     for j in 1..=2usize {
-        let mut vars = vec![f_idx(18)];
-        for i in 0..NC {
-            vars.push(z_idx(18, i));
-        }
-        vars.push(XI_1);
-        vars.push(XI_2);
-        vars.push(t_idx(19));
-        vars.push(p_idx(19));
         b.push(
             format!("converter.equilibrium.{j}"),
             "converter",
-            vars,
+            conv_feed_vars(vec![XI_1, XI_2]),
             EqKind::ConverterEq { j },
         );
     }
@@ -1627,6 +1635,206 @@ fn mass_flow<S: Scalar>(x: &[S], s: usize) -> S {
     total
 }
 
+/// Natural-gas fraction routed to R-401 (locked fixture basis); the
+/// remainder bypasses R-401 and enters R-402 directly.
+pub const R401_NG_SPLIT: f64 = 0.38;
+/// Coolant offset below the pinned converter temperature s20.T, K:
+/// at the 255 C base the R-403 coolant is the locked 250.3 C.
+pub const R403_COOLANT_OFFSET_K: f64 = 4.7;
+
+fn at_s<S: Scalar>(a: &[S; NC], i: usize) -> S {
+    match a.get(i) {
+        Some(v) => *v,
+        None => S::c(0.0),
+    }
+}
+
+/// Component flows of stream `s` (kmol/h) as an array.
+fn comp_array<S: Scalar>(x: &[S], s: usize) -> [S; NC] {
+    let mut out = [S::c(0.0); NC];
+    for i in 0..NC {
+        if let Some(slot) = out.get_mut(i) {
+            *slot = comp(x, s, i);
+        }
+    }
+    out
+}
+
+/// kmol/h to mol/s (factor 1000/3600).
+fn to_mol_s<S: Scalar>(n: &[S; NC]) -> [S; NC] {
+    let mut out = [S::c(0.0); NC];
+    for i in 0..NC {
+        if let Some(slot) = out.get_mut(i) {
+            *slot = at_s(n, i) * S::c(1000.0 / 3600.0);
+        }
+    }
+    out
+}
+
+/// mol/s to kmol/h (factor 3.6).
+fn to_kmol_h<S: Scalar>(n: &[S; NC]) -> [S; NC] {
+    let mut out = [S::c(0.0); NC];
+    for i in 0..NC {
+        if let Some(slot) = out.get_mut(i) {
+            *slot = at_s(n, i) * S::c(3.6);
+        }
+    }
+    out
+}
+
+/// Enthalpy-mixed temperature (K) of feed parts (mol/s at their own
+/// temperatures) combined into `feed` (mol/s) at pressure `p_bar`:
+/// Newton on the total-enthalpy balance with a plain-value heat
+/// capacity slope, so Dual derivatives flow through the residual.
+fn mix_temperature<S: Scalar>(
+    parts: &[([S; NC], S)],
+    feed: &[S; NC],
+    p_bar: S,
+) -> S {
+    let mut h_mix = S::c(0.0);
+    for (n, t_k) in parts {
+        h_mix = h_mix + total_enthalpy_p_j_s(n, *t_k, p_bar);
+    }
+    let mut t_k = S::c(900.0);
+    for _ in 0..50 {
+        let mut cp_flow = 0.0f64;
+        for i in 0..NC {
+            cp_flow += at_s(feed, i).val() * species_cp_j_mol_k(i, t_k).val();
+        }
+        if cp_flow == 0.0 {
+            break;
+        }
+        let step = (total_enthalpy_p_j_s(feed, t_k, p_bar) - h_mix) / S::c(cp_flow);
+        t_k = t_k - step;
+        if step.val().abs() < 1e-12 {
+            break;
+        }
+    }
+    t_k
+}
+
+/// Cached verified-reactor outputs for one residual evaluation, in
+/// plant units (kmol/h, K). Only the blocks whose rows are selected
+/// are evaluated; the rest stay zero.
+struct ReactorBlock<S> {
+    xi_smr_kmol_h: S,
+    xi_wgs_kmol_h: S,
+    atr_out_kmol_h: [S; NC],
+    atr_t_out_k: S,
+    conv_out_kmol_h: [S; NC],
+    conv_d_co_kmol_h: S,
+    conv_d_meoh_kmol_h: S,
+}
+
+fn reactor_block<S: Scalar>(
+    x: &[S],
+    need_r401: bool,
+    need_atr: bool,
+    need_conv: bool,
+) -> ReactorBlock<S> {
+    let mut block = ReactorBlock {
+        xi_smr_kmol_h: S::c(0.0),
+        xi_wgs_kmol_h: S::c(0.0),
+        atr_out_kmol_h: [S::c(0.0); NC],
+        atr_t_out_k: S::c(0.0),
+        conv_out_kmol_h: [S::c(0.0); NC],
+        conv_d_co_kmol_h: S::c(0.0),
+        conv_d_meoh_kmol_h: S::c(0.0),
+    };
+    if need_r401 {
+        let feed = to_mol_s(&comp_array(x, 4));
+        let out = solve_r401_eq(
+            &feed,
+            gv(x, t_idx(4)),
+            gv(x, t_idx(5)),
+            gv(x, p_idx(5)) / S::c(100.0),
+            0.0,
+        );
+        // Promoted calibration coefficients, unity at base values.
+        block.xi_smr_kmol_h =
+            out.xi_smr * S::c(3.6) * (gv(x, PARAM_SMR_CONVERSION_COEFF) / S::c(0.32));
+        block.xi_wgs_kmol_h =
+            out.xi_wgs * S::c(3.6) * (gv(x, PARAM_WGS_EXTENT_FRAC) / S::c(0.25));
+    }
+    if need_atr {
+        let effluent = comp_array(x, 5);
+        let ng = comp_array(x, 2);
+        let oxy = comp_array(x, 7);
+        let mut bypass = [S::c(0.0); NC];
+        let mut feed_kmol_h = [S::c(0.0); NC];
+        for i in 0..NC {
+            if let Some(slot) = bypass.get_mut(i) {
+                *slot = at_s(&ng, i) * S::c(1.0 - R401_NG_SPLIT);
+            }
+            if let Some(slot) = feed_kmol_h.get_mut(i) {
+                *slot = at_s(&effluent, i) + at_s(&bypass, i) + at_s(&oxy, i);
+            }
+        }
+        let feed = to_mol_s(&feed_kmol_h);
+        let p_bar = gv(x, p_idx(8)) / S::c(100.0);
+        let t_mix = mix_temperature(
+            &[
+                (to_mol_s(&effluent), gv(x, t_idx(5))),
+                (to_mol_s(&bypass), gv(x, t_idx(2))),
+                (to_mol_s(&oxy), gv(x, t_idx(7))),
+            ],
+            &feed,
+            p_bar,
+        );
+        let out = solve_r402_atr_eq(&feed, t_mix, p_bar);
+        let reactor_out = to_kmol_h(&out.n_out);
+        // Approach calibration, unity at the base parameter value:
+        // blend feed to reactor outlet so atoms stay conserved.
+        let f = gv(x, PARAM_ATR_CO2_FRAC) / S::c(0.175);
+        for i in 0..NC {
+            if let Some(slot) = block.atr_out_kmol_h.get_mut(i) {
+                *slot = at_s(&feed_kmol_h, i)
+                    + f * (at_s(&reactor_out, i) - at_s(&feed_kmol_h, i));
+            }
+        }
+        block.atr_t_out_k = t_mix + f * (out.t_out_k - t_mix);
+    }
+    if need_conv {
+        let feed_kmol_h = comp_array(x, 18);
+        let feed = to_mol_s(&feed_kmol_h);
+        let t_spec_k = gv(x, t_idx(19));
+        let out = solve_r403_pfr(
+            &R403_BASE_GEOM,
+            &feed,
+            gv(x, t_idx(18)),
+            gv(x, p_idx(19)) / S::c(100.0),
+            t_spec_k - S::c(R403_COOLANT_OFFSET_K),
+        );
+        let reactor_out = to_kmol_h(&out.n_out);
+        // Kinetic calibration activity, unity at base parameters:
+        // approach-factor ratio blending feed to PFR outlet.
+        let eta = eta_kinetic_params(
+            t_spec_k,
+            gv(x, PARAM_CONVERTER_K_REF),
+            gv(x, PARAM_CONVERTER_EA),
+            gv(x, PARAM_CONVERTER_ALPHA),
+        );
+        let eta_base = eta_kinetic_params(
+            t_spec_k,
+            S::c(CONVERTER_K_REF_BASE),
+            S::c(CONVERTER_EA_BASE_J_MOL),
+            S::c(CONVERTER_ALPHA_BASE),
+        );
+        let activity = eta / eta_base;
+        for i in 0..NC {
+            if let Some(slot) = block.conv_out_kmol_h.get_mut(i) {
+                *slot = at_s(&feed_kmol_h, i)
+                    + activity * (at_s(&reactor_out, i) - at_s(&feed_kmol_h, i));
+            }
+        }
+        block.conv_d_co_kmol_h =
+            at_s(&block.conv_out_kmol_h, CO) - at_s(&feed_kmol_h, CO);
+        block.conv_d_meoh_kmol_h =
+            at_s(&block.conv_out_kmol_h, MEOH) - at_s(&feed_kmol_h, MEOH);
+    }
+    block
+}
+
 /// Antoine boiling point (degrees Celsius) of water or methanol at
 /// pressure `p_kpa`; constants as in `eo_physics::antoine_psat_kpa`.
 fn boiling_point_c(water: bool, p_kpa: f64) -> f64 {
@@ -1861,6 +2069,23 @@ fn residuals_impl<S: Scalar>(
     } else {
         Vec::new()
     };
+    // Verified reactor models, evaluated once per call for the
+    // selected rows only (row-restricted Jacobian colouring and
+    // block line searches do not pay for unselected reactors).
+    let (mut need_r401, mut need_atr, mut need_conv) =
+        (rows.is_none(), rows.is_none(), rows.is_none());
+    if let Some(rows) = rows {
+        for &r in rows {
+            match kinds.get(r) {
+                Some(EqKind::XiSmr) | Some(EqKind::XiWgs) => need_r401 = true,
+                Some(EqKind::Tatr) | Some(EqKind::AtrComp { .. }) => need_atr = true,
+                Some(EqKind::ConverterComp { .. })
+                | Some(EqKind::ConverterEq { .. }) => need_conv = true,
+                _ => {}
+            }
+        }
+    }
+    let reactors = reactor_block(x, need_r401, need_atr, need_conv);
     let n_out = match rows {
         Some(rows) => rows.len(),
         None => kinds.len(),
@@ -1930,13 +2155,17 @@ fn residuals_impl<S: Scalar>(
             EqKind::ScRatio => {
                 (comp(x, 3, H2O) - gv(x, SC_RATIO) * comp(x, 2, CH4)) / S::c(1000.0)
             }
+            EqKind::ReformerFeedComp { i, scale } => {
+                (comp(x, 4, *i)
+                    - S::c(R401_NG_SPLIT) * comp(x, 2, *i)
+                    - comp(x, 3, *i))
+                    / S::c(*scale)
+            }
             EqKind::XiSmr => {
-                let conv = (gv(x, PARAM_SMR_CONVERSION_COEFF) * (gv(x, SC_RATIO) / S::c(0.703)).powf(0.35))
-                    .clamp(0.18, 0.55);
-                (gv(x, XI_SMR) - conv * comp(x, 4, CH4)) / S::c(1000.0)
+                (gv(x, XI_SMR) - reactors.xi_smr_kmol_h) / S::c(1000.0)
             }
             EqKind::XiWgs => {
-                (gv(x, XI_WGS) - gv(x, PARAM_WGS_EXTENT_FRAC) * gv(x, XI_SMR)) / S::c(1000.0)
+                (gv(x, XI_WGS) - reactors.xi_wgs_kmol_h) / S::c(1000.0)
             }
             EqKind::ReformerComp { i, scale } => {
                 // SMR: CH4 + H2O -> CO + 3 H2. WGS: CO + H2O -> CO2 + H2.
@@ -1961,54 +2190,11 @@ fn residuals_impl<S: Scalar>(
                     / S::c(*scale)
             }
             EqKind::Tatr => {
-                let o2_kg = comp(x, 7, O2) * S::c(mw(O2));
-                let ng_kg = mass_flow(x, 0);
-                let o2_ref = S::c(22000.0) * (ng_kg / S::c(38000.0));
-                let t_atr_c = (S::c(1050.0)
-                    + S::c(520.0) * (o2_kg / o2_ref - S::c(1.0))
-                    - S::c(110.0) * (gv(x, SC_RATIO) - S::c(0.703)))
-                .clamp(750.0, 1350.0);
-                (gv(x, T_ATR) - (t_atr_c + S::c(273.15))) / S::c(100.0)
+                (gv(x, T_ATR) - reactors.atr_t_out_k) / S::c(100.0)
             }
             EqKind::AtrStreamTemp => (gv(x, t_idx(8)) - gv(x, T_ATR)) / S::c(100.0),
             EqKind::AtrComp { i, scale } => {
-                // Atom totals from reformer effluent s06 plus oxygen s08.
-                let c_tot = comp(x, 5, CO) + comp(x, 5, CO2) + comp(x, 5, CH4)
-                    + comp(x, 5, MEOH);
-                let h_tot = S::c(2.0) * comp(x, 5, H2)
-                    + S::c(4.0) * comp(x, 5, CH4)
-                    + S::c(2.0) * comp(x, 5, H2O)
-                    + S::c(4.0) * comp(x, 5, MEOH);
-                let o_tot = comp(x, 5, CO)
-                    + S::c(2.0) * comp(x, 5, CO2)
-                    + comp(x, 5, H2O)
-                    + comp(x, 5, MEOH)
-                    + S::c(2.0) * comp(x, 7, O2);
-                let t_atr_c = gv(x, T_ATR) - S::c(273.15);
-                let slip = (S::c(0.025)
-                    * (S::c(-0.0085) * (t_atr_c - S::c(1050.0))).exp())
-                .clamp(0.005, 0.25);
-                let ch4_out = slip * c_tot;
-                let c_ox = c_tot - ch4_out;
-                let f_co2 = (gv(x, PARAM_ATR_CO2_FRAC)
-                    + S::c(0.14) * (gv(x, SC_RATIO) - S::c(0.703))
-                    - S::c(0.00025) * (t_atr_c - S::c(1050.0)))
-                .clamp(0.08, 0.45);
-                let co2_out = f_co2 * c_ox;
-                let co_out = c_ox - co2_out;
-                let h2o_out = o_tot - co_out - S::c(2.0) * co2_out;
-                let h2_out =
-                    S::c(0.5) * (h_tot - S::c(4.0) * ch4_out - S::c(2.0) * h2o_out);
-                let formula = match *i {
-                    H2 => h2_out,
-                    CO => co_out,
-                    CO2 => co2_out,
-                    CH4 => ch4_out,
-                    N2 => comp(x, 5, N2),
-                    H2O => h2o_out,
-                    _ => S::c(0.0),
-                };
-                (comp(x, 8, *i) - formula) / S::c(*scale)
+                (comp(x, 8, *i) - at_s(&reactors.atr_out_kmol_h, *i)) / S::c(*scale)
             }
             EqKind::SepWater { scale } => {
                 let mut n_dry = S::c(0.0);
@@ -2025,45 +2211,17 @@ fn residuals_impl<S: Scalar>(
                     / S::c(*scale)
             }
             EqKind::ConverterComp { i, scale } => {
-                // Approach factor `eta` (dimensionless) from the
-                // centered kinetic parameters, coupled to the
-                // thermodynamic equilibrium constant through
-                // `eo_physics::converter_rate_coefficients`.
-                let eta = eta_kinetic_params(
-                    gv(x, t_idx(19)),
-                    gv(x, PARAM_CONVERTER_K_REF),
-                    gv(x, PARAM_CONVERTER_EA),
-                    gv(x, PARAM_CONVERTER_ALPHA),
-                );
-                let nu1 = match NU1.get(*i) {
-                    Some(v) => *v,
-                    None => 0.0,
-                };
-                let nu2 = match NU2.get(*i) {
-                    Some(v) => *v,
-                    None => 0.0,
-                };
-                let reaction =
-                    eta * (S::c(nu1) * gv(x, XI_1) + S::c(nu2) * gv(x, XI_2));
-                (comp(x, 19, *i) - comp(x, 18, *i) - reaction) / S::c(*scale)
+                (comp(x, 19, *i) - at_s(&reactors.conv_out_kmol_h, *i)) / S::c(*scale)
             }
             EqKind::ConverterEq { j } => {
-                let mut n_in = [S::c(0.0); NC];
-                for i in 0..NC {
-                    if let Some(slot) = n_in.get_mut(i) {
-                        *slot = comp(x, 18, i);
-                    }
-                }
-                let eq = equilibrium_residuals(
-                    &n_in,
-                    gv(x, XI_1),
-                    gv(x, XI_2),
-                    gv(x, t_idx(19)),
-                    gv(x, p_idx(19)),
-                );
-                match eq.get(if *j == 1 { 0 } else { 1 }) {
-                    Some(v) => *v,
-                    None => S::c(0.0),
+                // Registry extents in the NU1/NU2 basis from the PFR
+                // outlet: xi_1 = -dCO, xi_2 = dCH3OH + dCO (kmol/h).
+                if *j == 1 {
+                    (gv(x, XI_1) + reactors.conv_d_co_kmol_h) / S::c(1000.0)
+                } else {
+                    (gv(x, XI_2)
+                        - (reactors.conv_d_meoh_kmol_h + reactors.conv_d_co_kmol_h))
+                        / S::c(1000.0)
                 }
             }
             EqKind::FlashVapComp { i, scale } => {
@@ -2497,7 +2655,7 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     {
         return Err("sequential plant: inputs outside the physical range".to_string());
     }
-    // ---- Section A ----
+    // ---- Section A: verified R-401 / R-402 reactor models ----
     let mw_ng = 0.985 * mw(CH4) + 0.015 * mw(N2);
     let n_ng = inp.ng_kg_h / mw_ng;
     let n_ch4_in = 0.985 * n_ng;
@@ -2505,44 +2663,45 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     let n_stm_in = inp.sc_ratio * n_ch4_in;
     let n_o2_in = inp.o2_kg_h / mw(O2);
     let n_co2_add = inp.co2_kg_h / mw(CO2);
-    let conv_r401 = (0.32 * (inp.sc_ratio / 0.703).powf(0.35)).clamp(0.18, 0.55);
-    let xi_smr = conv_r401 * n_ch4_in;
-    let xi_wgs = 0.25 * xi_smr;
-    let mut n_r401 = [0.0; NC];
-    set_at(&mut n_r401, H2, 3.0 * xi_smr + xi_wgs);
-    set_at(&mut n_r401, CO, xi_smr - xi_wgs);
-    set_at(&mut n_r401, CO2, xi_wgs);
-    set_at(&mut n_r401, CH4, n_ch4_in - xi_smr);
-    set_at(&mut n_r401, N2, n_n2_in);
-    set_at(&mut n_r401, H2O, n_stm_in - xi_smr - xi_wgs);
-    let o2_ref = 22000.0 * (inp.ng_kg_h / 38000.0);
-    let t_atr_c = (1050.0 + 520.0 * (inp.o2_kg_h / o2_ref.max(1.0) - 1.0)
-        - 110.0 * (inp.sc_ratio - 0.703))
-        .clamp(750.0, 1350.0);
-    let slip_frac = (0.025 * (-0.0085 * (t_atr_c - 1050.0)).exp()).clamp(0.005, 0.25);
-    let n_ch4_out = slip_frac * n_ch4_in;
-    let c_tot = n_ch4_in;
-    let h_tot = 4.0 * n_ch4_in + 2.0 * n_stm_in;
-    let o_tot = n_stm_in + 2.0 * n_o2_in;
-    let c_ox = c_tot - n_ch4_out;
-    let f_co2_atr = (0.175 + 0.14 * (inp.sc_ratio - 0.703)
-        - 0.00025 * (t_atr_c - 1050.0))
-        .clamp(0.08, 0.45);
-    let n_co2_atr = f_co2_atr * c_ox;
-    let n_co_atr = c_ox - n_co2_atr;
-    let n_h2o_atr = o_tot - n_co_atr - 2.0 * n_co2_atr;
-    let n_h2_atr = 0.5 * (h_tot - 4.0 * n_ch4_out - 2.0 * n_h2o_atr);
-    let mut n_atr = [0.0; NC];
-    set_at(&mut n_atr, H2, n_h2_atr);
-    set_at(&mut n_atr, CO, n_co_atr);
-    set_at(&mut n_atr, CO2, n_co2_atr);
-    set_at(&mut n_atr, CH4, n_ch4_out);
-    set_at(&mut n_atr, N2, n_n2_in);
-    set_at(&mut n_atr, H2O, n_h2o_atr);
+    // 38 % of natural gas plus all steam to R-401 (fixture basis).
+    let mut n_r401_feed = [0.0; NC];
+    set_at(&mut n_r401_feed, CH4, R401_NG_SPLIT * n_ch4_in);
+    set_at(&mut n_r401_feed, N2, R401_NG_SPLIT * n_n2_in);
+    set_at(&mut n_r401_feed, H2O, n_stm_in);
+    let r401 = solve_r401_eq::<f64>(
+        &to_mol_s(&n_r401_feed),
+        653.15,
+        1123.15,
+        38.0,
+        0.0,
+    );
+    let xi_smr = r401.xi_smr * 3.6;
+    let xi_wgs = r401.xi_wgs * 3.6;
+    let n_r401 = to_kmol_h(&r401.n_out);
+    // R-402 feed: R-401 effluent + 62 % bypass gas at 380 C + oxygen
+    // at 150 C, enthalpy-mixed, adiabatic equilibrium at 36 bar.
+    let mut n_bypass = [0.0; NC];
+    set_at(&mut n_bypass, CH4, (1.0 - R401_NG_SPLIT) * n_ch4_in);
+    set_at(&mut n_bypass, N2, (1.0 - R401_NG_SPLIT) * n_n2_in);
+    let mut n_oxy = [0.0; NC];
+    set_at(&mut n_oxy, O2, n_o2_in);
+    let n_atr_feed = add(&add(&n_r401, &n_bypass), &n_oxy);
+    let t_mix_k = mix_temperature::<f64>(
+        &[
+            (to_mol_s(&n_r401), 1123.15),
+            (to_mol_s(&n_bypass), 653.15),
+            (to_mol_s(&n_oxy), 423.15),
+        ],
+        &to_mol_s(&n_atr_feed),
+        36.0,
+    );
+    let r402 = solve_r402_atr_eq::<f64>(&to_mol_s(&n_atr_feed), t_mix_k, 36.0);
+    let t_atr_c = r402.t_out_k - 273.15;
+    let n_atr = to_kmol_h(&r402.n_out);
     let psat_w40 = antoine_psat_kpa(true, 313.15);
-    let n_dry = n_h2_atr + n_co_atr + n_co2_atr + n_ch4_out + n_n2_in;
+    let n_dry = total(&n_atr) - at(&n_atr, H2O);
     let n_w_vap = n_dry * (psat_w40 / 3350.0);
-    let n_cond = n_h2o_atr - n_w_vap;
+    let n_cond = at(&n_atr, H2O) - n_w_vap;
     let mut n_sep = n_atr;
     set_at(&mut n_sep, H2O, n_w_vap);
     let mut n_fresh = n_sep;
@@ -2552,28 +2711,22 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     let t_conv_k = inp.t_syn_c + 273.15;
     let p_sep = inp.p_syn_kpa - 150.0;
     let phi = inp.purge_frac;
-    let eval_loop = |recycle: &[f64; NC],
-                     xi_warm: &mut [f64; 2]|
+    let eval_loop = |recycle: &[f64; NC]|
      -> Result<([f64; NC], [f64; NC], [f64; NC], [f64; NC], [f64; NC], [f64; 2], [f64; NC]), String> {
         let feed = add(&n_fresh, recycle);
-        let xi = solve_extents(&feed, t_conv_k, inp.p_syn_kpa, *xi_warm)?;
-        *xi_warm = xi;
-        let eta = eta_kinetic::<f64>(t_conv_k);
-        let mut converted = [0.0; NC];
-        for i in 0..NC {
-            let nu1 = match NU1.get(i) {
-                Some(v) => *v,
-                None => 0.0,
-            };
-            let nu2 = match NU2.get(i) {
-                Some(v) => *v,
-                None => 0.0,
-            };
-            let reaction = eta
-                * (nu1 * xi.first().copied().unwrap_or(0.0)
-                    + nu2 * xi.get(1).copied().unwrap_or(0.0));
-            set_at(&mut converted, i, at(&feed, i) + reaction);
-        }
+        // Verified R-403 cooling-jacket PFR: feed at 220 C, coolant
+        // 4.7 K below the converter temperature specification.
+        let conv = solve_r403_pfr::<f64>(
+            &R403_BASE_GEOM,
+            &to_mol_s(&feed),
+            493.15,
+            inp.p_syn_kpa / 100.0,
+            t_conv_k - R403_COOLANT_OFFSET_K,
+        );
+        let converted = to_kmol_h(&conv.n_out);
+        let d_co = at(&converted, CO) - at(&feed, CO);
+        let d_meoh = at(&converted, MEOH) - at(&feed, MEOH);
+        let xi = [-d_co, d_meoh + d_co];
         let mut splits = [0.0; NC];
         let mut vapour = [0.0; NC];
         let mut crude = [0.0; NC];
@@ -2587,13 +2740,14 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         Ok((feed, converted, vapour, crude, recycle_new, xi, splits))
     };
     let fresh_total = total(&n_fresh);
-    let scale = fresh_total / 8400.72334650526;
+    let scale = fresh_total / 5931.541;
+    // Base-case recycle component flows (kmol/h) on the reactor
+    // basis, scaled by fresh syngas flow for off-base inputs.
     let base_guess: [f64; NC] = [
-        59673.0, 678.0, 12516.0, 1498.0, 976.0, 0.0, 3.0, 28.0,
+        12526.5, 3517.4, 5481.3, 21386.2, 940.9, 0.0, 0.6, 18.7,
     ];
     let mut recycle = scale_n(&base_guess, scale);
-    let mut xi_warm = [0.5 * (at(&n_fresh, CO) + at(&recycle, CO)), 0.0];
-    let mut state = eval_loop(&recycle, &mut xi_warm)?;
+    let mut state = eval_loop(&recycle)?;
     let tear_residual = |st: &([f64; NC], [f64; NC], [f64; NC], [f64; NC], [f64; NC], [f64; 2], [f64; NC]),
                          rec: &[f64; NC]|
      -> [f64; NC] {
@@ -2605,31 +2759,62 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     };
     let mut residual = tear_residual(&state, &recycle);
     let mut tear_iterations = 0usize;
+    // Newton tear with a finite-difference Jacobian refreshed only
+    // on stagnation and Broyden rank-1 updates between refreshes:
+    // each tear evaluation runs the R-403 PFR, so the former
+    // Jacobian-per-iteration form would dominate solve latency.
+    // Warm-start tear Jacobian measured by finite differences at
+    // the base recycle (rows: residual species, columns: recycle
+    // species); Broyden updates carry it off base, with a fresh
+    // finite-difference Jacobian on stagnation or slow progress.
+    let base_jac: [[f64; NC]; NC] = [
+        [-0.168657, -0.188628, -0.017629, 0.034360, 0.037625, 0.037386, 1.433202, 0.837836],
+        [-0.029325, -0.217810, 0.050844, 0.013400, 0.015257, 0.015125, -0.513740, 0.358917],
+        [-0.024177, 0.055998, -0.092492, 0.002453, 0.002303, 0.002310, 0.806306, 0.038691],
+        [0.0, 0.0, 0.0, -0.038410, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, -0.036000, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, -0.036000, 0.0, 0.0],
+        [0.000049, -0.000114, 0.000080, -0.000005, -0.000005, -0.000005, -0.999714, -0.000079],
+        [0.000810, 0.001842, -0.000167, -0.000239, -0.000265, -0.000263, -0.004591, -0.991528],
+    ];
+    let mut jac: Option<Vec<Vec<f64>>> =
+        Some(base_jac.iter().map(|row| row.to_vec()).collect());
+    let mut fd_refreshes = 0usize;
     for _ in 0..50 {
         let r_max = residual.iter().fold(0.0f64, |acc, v| acc.max(v.abs()));
         if r_max < 1e-10 {
             break;
         }
         tear_iterations += 1;
-        let mut jac: Vec<Vec<f64>> = vec![vec![0.0; NC]; NC];
-        for j in 0..NC {
-            let h = (1e-7 * at(&recycle, j).abs()).max(1e-6);
-            let mut perturbed = recycle;
-            set_at(&mut perturbed, j, at(&recycle, j) + h);
-            let p_state = eval_loop(&perturbed, &mut xi_warm)?;
-            let p_residual = tear_residual(&p_state, &perturbed);
-            for i in 0..NC {
-                if let Some(row) = jac.get_mut(i) {
-                    if let Some(slot) = row.get_mut(j) {
-                        *slot = (at(&p_residual, i) - at(&residual, i)) / h;
+        if jac.is_none() {
+            fd_refreshes += 1;
+            let mut fresh_jac: Vec<Vec<f64>> = vec![vec![0.0; NC]; NC];
+            for j in 0..NC {
+                let h = (1e-7 * at(&recycle, j).abs()).max(1e-6);
+                let mut perturbed = recycle;
+                set_at(&mut perturbed, j, at(&recycle, j) + h);
+                let p_state = eval_loop(&perturbed)?;
+                let p_residual = tear_residual(&p_state, &perturbed);
+                for i in 0..NC {
+                    if let Some(row) = fresh_jac.get_mut(i) {
+                        if let Some(slot) = row.get_mut(j) {
+                            *slot = (at(&p_residual, i) - at(&residual, i)) / h;
+                        }
                     }
                 }
             }
+            jac = Some(fresh_jac);
         }
         let neg: Vec<f64> = residual.iter().map(|v| -v).collect();
-        let step = match solve_dense(&jac, &neg) {
-            Some(s) => s,
-            None => return Err("sequential plant tear: singular Jacobian".to_string()),
+        let step = match jac.as_ref().and_then(|j| solve_dense(j, &neg)) {
+            Some(step) => step,
+            None => {
+                if fd_refreshes < 3 {
+                    jac = None;
+                    continue;
+                }
+                return Err("sequential plant tear: singular Jacobian".to_string());
+            }
         };
         let merit = |r: &[f64; NC]| -> f64 {
             r.iter().map(|v| (v / 1000.0) * (v / 1000.0)).sum::<f64>().sqrt()
@@ -2648,9 +2833,40 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
                 set_at(&mut cand, i, v.max(0.0));
             }
             if non_negative {
-                if let Ok(cand_state) = eval_loop(&cand, &mut xi_warm) {
+                if let Ok(cand_state) = eval_loop(&cand) {
                     let cand_residual = tear_residual(&cand_state, &cand);
                     if merit(&cand_residual) < current_merit {
+                        // Broyden update J += (y - J s) s^T / (s^T s).
+                        if let Some(j) = jac.as_mut() {
+                            let mut s_vec = [0.0; NC];
+                            let mut y_vec = [0.0; NC];
+                            for i in 0..NC {
+                                set_at(&mut s_vec, i, at(&cand, i) - at(&recycle, i));
+                                set_at(&mut y_vec, i, at(&cand_residual, i) - at(&residual, i));
+                            }
+                            let denom: f64 = s_vec.iter().map(|v| v * v).sum();
+                            if denom > 0.0 {
+                                for i in 0..NC {
+                                    let js: f64 = (0..NC)
+                                        .map(|k| {
+                                            j.get(i)
+                                                .and_then(|row| row.get(k))
+                                                .copied()
+                                                .unwrap_or(0.0)
+                                                * at(&s_vec, k)
+                                        })
+                                        .sum();
+                                    let coeff = (at(&y_vec, i) - js) / denom;
+                                    if let Some(row) = j.get_mut(i) {
+                                        for k in 0..NC {
+                                            if let Some(slot) = row.get_mut(k) {
+                                                *slot += coeff * at(&s_vec, k);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         recycle = cand;
                         state = cand_state;
                         residual = cand_residual;
@@ -2661,7 +2877,14 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
             }
             lambda *= 0.5;
         }
+        if accepted && tear_iterations == 12 && fd_refreshes == 0 {
+            jac = None;
+        }
         if !accepted {
+            if fd_refreshes < 3 {
+                jac = None;
+                continue;
+            }
             let r_max = residual.iter().fold(0.0f64, |acc, v| acc.max(v.abs()));
             if r_max < 1e-8 {
                 break;
@@ -2732,7 +2955,7 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         (n_ng_stream, 353.15, 4200.0),
         (n_ng_stream, 653.15, 4100.0),
         (n_stm_stream, 653.15, 4200.0),
-        (add(&n_ng_stream, &n_stm_stream), 653.15, 4050.0),
+        (n_r401_feed, 653.15, 4050.0),
         (n_r401, 1123.15, 3800.0),
         (n_o2_stream, 298.15, 101.0),
         (n_o2_stream, 423.15, 3900.0),
