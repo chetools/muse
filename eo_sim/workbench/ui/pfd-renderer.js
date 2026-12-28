@@ -1,113 +1,205 @@
-// Full-Plant Process Flow Diagram SVG renderer (pure view over PlantSolution)
-import { STREAM_GEO, UNITS, AUX_GLYPHS, STREAM_INFO, UTILITY_STUBS, TAG_POS } from "../data/pfd-geometry.js";
+// Full-Plant Process Flow Diagram: dual-SVG container-aware renderer
+// (pure view over PlantSolution; solver/content untouched).
+// The renderer generates and owns BOTH SVGs inside #pfd-pane (falling back
+// to #pfd-viewport), so index.html PFD markup changes cannot break it.
+import { STREAM_GEO, UNITS, AUX_GLYPHS, STREAM_INFO, UTILITY_STUBS, TAG_POS,
+  PFD_LAYOUTS, UNIT_GRID, UNIT_SHORT, STREAM_ENDPOINTS, SEMANTIC_STREAMS }
+  from "../data/pfd-geometry.js";
 import { fmt, fmtUSD } from "../data/formatters.js";
 import { state, getScenario } from "./state.js";
 
-  function buildPfdSvg() {
-    const svg = document.getElementById("pfd-svg");
-    const vb0 = state.viewBox || { x: 0, y: 0, w: 2480, h: 1575 };
+  let tagMode = "All", pinnedKey = null, previewKey = null, suppressKey = null;
+  let enterTimer = null, leaveTimer = null;
+  let pfdLayout = "stacked", pfdResizeObserver = null, spotlight = null;
+  let currentView = { mode: "fit", sec: null };
+
+  const ALL_UNITS = [
+    ...UNITS.map(u => ({ tag: u.id, owner: u.id, kind: u.kind, label: u.label })),
+    ...AUX_GLYPHS.map(a => ({ tag: a.tag, owner: a.owner, kind: a.kind, label: a.tag }))
+  ];
+  const KPI_UNIT = {
+    S_C: "R-401", sec: "R-401", coking: "R-401", SN: "R-402", sn: "R-402",
+    T_hotspot: "R-403", T_R403: "R-403", hotspot: "R-403", conv_sp: "R-403",
+    phi: "SP-401", inerts: "SP-401", y_inerts: "SP-401", purge: "SP-401",
+    surge: "C-404", surge_margin: "C-404", c404_MW: "C-404", recycle: "C-404",
+    RR: "T-402", flood: "T-402", jet_flood: "T-402", spec: "T-402",
+    x_MeOH_wt: "T-402", x_H2O_wt: "T-402", x_target: "T-402",
+    F_tpd: "E-404", product: "E-404", P_loop: "V-402", T_flash: "V-402"
+  };
+  const KPI_STREAM = { phi: "purge", purge: "purge", inerts: "purge",
+    y_inerts: "purge", recycle: "recycle", surge: "recycle",
+    surge_margin: "recycle", c404_MW: "recycle", product: "product",
+    F_tpd: "product", x_MeOH_wt: "product", spec: "product" };
+
+  function unitPos(layout, tag) {
+    const g = UNIT_GRID[tag], s = layout.sections[g.sec];
+    return { x: s.x + layout.colX[g.col], y: s.y + layout.rowY[g.row], sec: g.sec, col: g.col, row: g.row };
+  }
+  const pts = a => a.map(p => p.join(",")).join(" L");
+  const pathOf = a => "M" + pts(a);
+
+  function routePoints(sid, layout, kind) {
+    const [from, to] = STREAM_ENDPOINTS[sid];
+    const S = layout.sections, bw = layout.boxW / 2, bh = layout.boxH / 2;
+    const lane = { s03: -12, s05: 12, s33: -10, s34: 10, s40: -10, s41: 10,
+      s31: -7, s45: 7, s38: -7, s46: 7, s27: -8, s28: 8 }[sid] || 0;
+    if (sid === "s15" || sid === "s25") {
+      const a = unitPos(layout, from), b = unitPos(layout, to);
+      if (kind === "stacked") {
+        const ax = layout.arrowX;
+        return [[a.x - bw, a.y], [ax, a.y], [ax, b.y], [b.x - bw, b.y]];
+      }
+      const secA = S[UNIT_GRID[from].sec], secB = S[UNIT_GRID[to].sec];
+      const gy = secA.y + layout.bottomLane, ax = secB.x + layout.arrowX;
+      return [[a.x, a.y + bh], [a.x, gy], [ax, gy], [ax, b.y], [b.x - bw, b.y]];
+    }
+    if (sid === "s12") { const a = unitPos(layout, from);
+      return [[a.x - bw, a.y + 12], [layout.arrowX + (kind === "wide" ? S.A.x : 0), a.y + 12]]; }
+    if (sid === "s24") { const a = unitPos(layout, from), b = unitPos(layout, to);
+      const gy = S.B.y + layout.bottomLane - 14;
+      return [[a.x - 12, a.y + bh], [a.x - 12, gy], [b.x, gy], [b.x, b.y + bh]]; }
+    if (sid === "s26") { const a = unitPos(layout, from);
+      const gy = S.B.y + layout.bottomLane;
+      return [[a.x + 14, a.y + bh], [a.x + 14, gy], [S.B.x + S.B.w - 6, gy]]; }
+    if (sid === "s35") { const a = unitPos(layout, from), b = unitPos(layout, to);
+      const gy = S.C.y + layout.bottomLane, cx = (unitPos(layout, "P-403").x + unitPos(layout, "E-411").x) / 2;
+      return [[a.x, a.y + bh], [a.x, gy], [cx, gy], [cx, b.y], [b.x - bw, b.y]]; }
+    if (!from || !to) {
+      const tag = from || to, p = unitPos(layout, tag), sec = S[p.sec];
+      if (sid === "s01") return [[sec.x + 6, p.y], [p.x - bw, p.y]];
+      if (sid === "s04") return [[p.x + 16, sec.y + 6], [p.x + 16, p.y - bh]];
+      if (sid === "s07") return [[p.x - 16, sec.y + 6], [p.x - 16, p.y - bh]];
+      if (sid === "s13") return [[p.x, p.y + bh], [p.x, sec.y + sec.h - 6]];
+      if (sid === "s14") return [[p.x + 32, sec.y + sec.h - 6], [p.x + 32, p.y + bh]];
+      if (sid === "s32") return [[p.x + 16, p.y - bh], [p.x + 16, sec.y + 6]];
+      if (sid === "s43") return [[p.x + bw, p.y], [sec.x + sec.w - 6, p.y]];
+      if (sid === "s44") return [[p.x, p.y + bh], [p.x, sec.y + sec.h - 6]];
+      return [[p.x, p.y], [p.x + bw + 18, p.y]];
+    }
+    const a = unitPos(layout, from), b = unitPos(layout, to);
+    if (a.y === b.y) {
+      const dir = b.x > a.x ? 1 : -1;
+      return [[a.x + dir * bw, a.y + lane], [b.x - dir * bw, b.y + lane]];
+    }
+    if (a.x === b.x) {
+      const dir = b.y > a.y ? 1 : -1;
+      return [[a.x + lane, a.y + dir * bh], [b.x + lane, b.y - dir * bh]];
+    }
+    const midY = S[a.sec].y + layout.midLane + lane;
+    const aDir = b.y > a.y ? 1 : -1;
+    return [[a.x + lane, a.y + aDir * bh], [a.x + lane, midY],
+            [b.x - lane, midY], [b.x - lane, b.y - aDir * bh]];
+  }
+
+  function tagPoint(points) {
+    let total = 0; const segs = [];
+    for (let i = 1; i < points.length; i++) {
+      const len = Math.hypot(points[i][0] - points[i-1][0], points[i][1] - points[i-1][1]);
+      segs.push(len); total += len;
+    }
+    let want = total / 2;
+    for (let i = 0; i < segs.length; i++) {
+      if (want <= segs[i] || i === segs.length - 1) {
+        const t = segs[i] ? Math.min(1, want / segs[i]) : 0;
+        return [points[i][0] + (points[i+1][0] - points[i][0]) * t,
+                points[i][1] + (points[i+1][1] - points[i][1]) * t];
+      }
+      want -= segs[i];
+    }
+    return points[0];
+  }
+
+  function buildOneSvg(kind) {
+    const layout = PFD_LAYOUTS[kind], bw = layout.boxW, bh = layout.boxH;
     let html = `<defs>
-      <clipPath id="pfd-view-clip"><rect id="pfd-clip-rect" x="${vb0.x}" y="${vb0.y}" width="${vb0.w}" height="${vb0.h}"/></clipPath>
-      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#475569"/></marker>
-      <marker id="arr-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#1456c8"/></marker>
-    </defs><g clip-path="url(#pfd-view-clip)">
-    <rect class="band-bg" x="20" y="18" width="2440" height="415" rx="12"/>
-    <text class="band-label" x="42" y="52">Section A · Reformer &amp; Syngas Preparation</text>
-    <rect class="band-bg" x="20" y="450" width="2440" height="450" rx="12"/>
-    <text class="band-label" x="42" y="484">Section B · Synthesis Loop &amp; HP Flash</text>
-    <rect class="band-bg" x="20" y="918" width="2440" height="638" rx="12"/>
-    <text class="band-label" x="42" y="952">Section C · Topping (T-401) &amp; 60-Stage NRTL Refining (T-402)</text>`;
+      <marker id="arr-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#64748b"/></marker>
+      <marker id="arr-active-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#1456c8"/></marker>
+    </defs>`;
+    for (const [sec, s] of Object.entries(layout.sections)) {
+      const hx = kind === "stacked" ? layout.headerX : s.x + layout.headerX;
+      html += `<rect class="band-bg" data-section="${sec}" x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="12"/>`
+        + `<path class="pfd-contour" d="M${s.x + s.w - 150},${s.y + s.h - 8} q60,-46 142,-30 M${s.x + s.w - 120},${s.y + s.h - 8} q48,-34 112,-22"/>`
+        + `<text class="band-label" x="${hx}" y="${s.y + 28}">${kind === "wide" ? s.title.replace(" & SYNGAS", "") : s.title}</text>`;
+    }
+    // Continuation flags: clear of headers (stacked arrow x=54, titles x=72).
+    if (kind === "stacked") {
+      html += `<g class="pfd-continuation"><rect x="72" y="242" width="196" height="20" rx="10"/><text x="170" y="256">A1 &#8594; TO [B1] &#183; 15</text></g>`
+        + `<g class="pfd-continuation"><rect x="72" y="498" width="196" height="20" rx="10"/><text x="170" y="512">B2 &#8594; TO [C1] &#183; 25</text></g>`;
+    } else {
+      const gy = layout.sections.A.y + layout.bottomLane;
+      html += `<g class="pfd-continuation"><rect x="386" y="${gy - 34}" width="118" height="20" rx="10"/><text x="445" y="${gy - 20}">TO [B1] &#183; 15</text></g>`
+        + `<g class="pfd-continuation"><rect x="826" y="${gy - 34}" width="118" height="20" rx="10"/><text x="885" y="${gy - 20}">TO [C1] &#183; 25</text></g>`;
+    }
+    html += `<g class="pfd-streams">`;
+    for (const sid of Object.keys(STREAM_ENDPOINTS)) {
+      const d = pathOf(routePoints(sid, layout, kind));
+      const sem = Object.keys(SEMANTIC_STREAMS).find(k => SEMANTIC_STREAMS[k] === sid);
+      html += `<path class="pipe" data-stream="${sid}"${sem ? ` data-stream-name="${sem}"` : ""} d="${d}" marker-end="url(#arr-${kind})"/>`;
+      if (sem) html += `<path class="pfd-stream-glow" data-stream="${sem}" data-stream-id="${sid}" d="${d}"/>`;
+    }
+    html += `</g><g class="pfd-units">`;
+    for (const u of ALL_UNITS) {
+      const p = unitPos(layout, u.tag), x = p.x - bw / 2, y = p.y - bh / 2;
+      html += `<g class="unit-group pfd-unit" data-unit="${u.owner}" data-unit-tag="${u.tag}" data-bind="${u.tag}" data-bind-box="${u.tag}" data-cx="${p.x}" data-cy="${p.y}" tabindex="0" role="button" aria-label="${u.tag} ${UNIT_SHORT[u.tag] || u.label} details">`
+        + `<rect class="pfd-unit-hit" x="${x - 4}" y="${y - 4}" width="${bw + 8}" height="${bh + 8}"/>`
+        + `<rect class="sol-halo" data-halo="${u.tag}" x="${x - 5}" y="${y - 5}" width="${bw + 10}" height="${bh + 10}" rx="12" hidden/>`
+        + `<rect class="glyph-outline pfd-node-box" data-bind-box="${u.tag}" x="${x}" y="${y}" width="${bw}" height="${bh}" rx="9"/>`
+        + `<rect class="pfd-node-accent sec-${p.sec.toLowerCase()}" x="${x}" y="${y + 7}" width="4" height="${bh - 14}" rx="2"/>`
+        + `<text class="unit-tag" x="${p.x + 2}" y="${p.y - 2}">${u.tag}</text>`
+        + `<text class="unit-sub" x="${p.x + 2}" y="${p.y + 13}">${UNIT_SHORT[u.tag] || u.label}</text></g>`;
+    }
+    html += `</g><g class="pfd-stream-tags">`;
+    for (const sid of Object.keys(STREAM_ENDPOINTS)) {
+      const n = parseInt(sid.slice(1), 10);
+      const [tx, ty] = tagPoint(routePoints(sid, layout, kind));
+      html += `<g class="stream-tag" data-stream-tag="${sid}" tabindex="0" role="button" aria-label="Stream ${n} details">`
+        + `<circle class="stream-tag-bg" cx="${tx}" cy="${ty}" r="9.5"/>`
+        + `<text class="stream-tag-text" x="${tx}" y="${ty + 3.5}">${n}</text></g>`;
+    }
+    html += `</g><g class="pfd-telemetry" id="pfd-telemetry-${kind}"></g>`
+      + `<g class="pfd-hover-beacon" id="${layout.beaconId}" hidden>`
+      + `<rect class="pfd-beacon-rect" rx="12"/><g class="pfd-callout"><rect class="pfd-callout-pill" rx="12"/><text class="pfd-callout-text"></text></g></g>`;
+    return `<svg id="${layout.id}" class="pfd-svg pfd-svg-${kind}" viewBox="${layout.viewBox}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Methanol plant process flow diagram, ${kind} layout">${html}</svg>`;
+  }
 
-    html += `<g id="pfd-streams">`;
-    for (const [sid, sg] of Object.entries(STREAM_GEO)) {
-      html += `<path class="pipe" data-stream="${sid}" d="${sg.d}" marker-end="url(#arr)"/>`;
-      if (sg.flags) {
-        for (const fl of sg.flags) {
-          const fx = Math.max(24, Math.min(fl.x, 2460 - 118 - 8)); // clamp inside section band (x20..2460)
-          html += `<g><rect x="${fx}" y="${fl.y}" width="118" height="38" rx="19" fill="${fl.color}"/><text x="${fx+59}" y="${fl.y+24}" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">${fl.label}</text></g>`;
-        }
-      }
+  function pfdContainer() {
+    return document.getElementById("pfd-pane") || document.getElementById("pfd-viewport")
+      || document.getElementById("pfd-card");
+  }
+  function layoutModeIsPfd() {
+    const vals = [state.layoutMode, document.body?.dataset?.layoutMode,
+      document.documentElement?.dataset?.layoutMode, pfdContainer()?.dataset?.layoutMode];
+    if (vals.some(v => v === "pfd" || v === "focus-pfd" || v === "Focus PFD")) return true;
+    const cls = (document.body?.className || "") + " " + (document.documentElement?.className || "");
+    return /(^|\s)(layout-pfd|focus-pfd|pfd-focus)(\s|$)/.test(cls)
+      || !!document.querySelector("#pfd-card.pfd-fullscreen");
+  }
+  function evaluatePfdLayout() {
+    const box = pfdContainer(); if (!box) return;
+    const r = box.getBoundingClientRect();
+    const aspect = r.height > 0 ? r.width / r.height : 0;
+    const next = (layoutModeIsPfd() || aspect >= 1.22) ? "wide" : "stacked";
+    pfdLayout = next;
+    box.dataset.pfdLayout = next;
+    box.classList.toggle("pfd-layout-wide", next === "wide");
+    box.classList.toggle("pfd-layout-stacked", next === "stacked");
+    for (const kind of ["stacked", "wide"]) {
+      const svg = document.getElementById(PFD_LAYOUTS[kind].id);
+      if (svg) svg.hidden = kind !== next;
     }
-    html += `</g><g id="pfd-aux">`;
-    // Label offsets keep aux tags off vertical pipe centrelines.
-    const AUX_LABEL_DX = { "C-402": -75, "E-409": -70, "E-411": -70, "V-403": -75, "V-404": -75 };
-    for (const g of AUX_GLYPHS) {
-      html += `<g class="unit-group pfd-unit" data-unit="${g.owner}" data-unit-tag="${g.tag}" tabindex="0" role="button" aria-label="${g.tag} details">`
-        + `<rect class="pfd-unit-hit" x="${g.cx-55}" y="${g.cy-32}" width="110" height="82"/>`;
-      if (g.kind === "exchanger") html += `<circle class="glyph-outline" cx="${g.cx}" cy="${g.cy}" r="22"/><path class="glyph-internal" d="M${g.cx-14},${g.cy} L${g.cx-6},${g.cy-8} L${g.cx+6},${g.cy+8} L${g.cx+14},${g.cy}"/>`;
-      else if (g.kind === "compressor") html += `<polygon class="glyph-outline" points="${g.cx-18},${g.cy-16} ${g.cx+18},${g.cy-10} ${g.cx+18},${g.cy+10} ${g.cx-18},${g.cy+16}"/>`;
-      else if (g.kind === "pump") html += `<circle class="glyph-outline" cx="${g.cx}" cy="${g.cy}" r="16"/><polygon class="glyph-internal" points="${g.cx-7},${g.cy} ${g.cx+6},${g.cy-7} ${g.cx+6},${g.cy+7}"/>`;
-      else html += `<rect class="glyph-outline" x="${g.cx-38}" y="${g.cy-18}" width="76" height="36" rx="14"/>`;
-      html += `<text class="aux-label" x="${g.cx + (AUX_LABEL_DX[g.tag] || 0)}" y="${g.cy + (g.tag === "C-402" ? 46 : 42)}">${g.tag}</text></g>`;
-    }
-    html += `</g><g id="pfd-units">`;
-    for (const u of UNITS) {
-      let body = "", halo = "", labelY = u.cy + 50;
-      if (u.kind === "compressor") {
-        body = `<polygon class="glyph-outline" points="${u.cx-24},${u.cy-22} ${u.cx+24},${u.cy-13} ${u.cx+24},${u.cy+13} ${u.cx-24},${u.cy+22}"/>`;
-        halo = `<circle class="sol-halo" data-halo="${u.id}" cx="${u.cx}" cy="${u.cy}" r="33" hidden/>`;
-      } else if (u.kind === "exchanger") {
-        body = `<circle class="glyph-outline" cx="${u.cx}" cy="${u.cy}" r="26"/><path class="glyph-internal" d="M${u.cx-17},${u.cy} L${u.cx-7},${u.cy-10} L${u.cx+7},${u.cy+10} L${u.cx+17},${u.cy}"/>`;
-        halo = `<circle class="sol-halo" data-halo="${u.id}" cx="${u.cx}" cy="${u.cy}" r="34" hidden/>`;
-      } else if (u.kind === "reactor" || u.kind === "reactor-bed") {
-        const x = u.cx - u.w / 2, y = u.cy - u.h / 2;
-        let ints = "";
-        const nL = u.kind === "reactor-bed" ? 5 : 3;
-        for (let i = 1; i <= nL; i++) ints += `<line class="glyph-internal" x1="${x+(u.w*i)/(nL+1)}" y1="${y+10}" x2="${x+(u.w*i)/(nL+1)}" y2="${y+u.h-10}"/>`;
-        body = `<rect class="glyph-outline" x="${x}" y="${y}" width="${u.w}" height="${u.h}" rx="12"/>${ints}`;
-        halo = `<rect class="sol-halo" data-halo="${u.id}" x="${x-7}" y="${y-7}" width="${u.w+14}" height="${u.h+14}" rx="16" hidden/>`;
-        labelY = y + u.h + 26;
-      } else if (u.kind === "vessel") {
-        const h = u.bottom - u.top;
-        body = `<rect class="glyph-outline" x="${u.cx-u.rx}" y="${u.top}" width="${u.rx*2}" height="${h}" rx="${u.rx}"/>`;
-        halo = `<rect class="sol-halo" data-halo="${u.id}" x="${u.cx-u.rx-7}" y="${u.top-7}" width="${u.rx*2+14}" height="${h+14}" rx="${u.rx+6}" hidden/>`;
-        labelY = u.bottom + 28;
-      } else if (u.kind === "column") {
-        const h = u.bottom - u.top;
-        let trays = "";
-        for (let ty = u.top + 45; ty < u.bottom - 30; ty += 30) trays += `<line class="glyph-internal" x1="${u.cx-u.rx+8}" y1="${ty}" x2="${u.cx+u.rx-8}" y2="${ty}"/>`;
-        body = `<rect class="glyph-outline" x="${u.cx-u.rx}" y="${u.top}" width="${u.rx*2}" height="${h}" rx="34"/>${trays}`;
-        halo = `<rect class="sol-halo" data-halo="${u.id}" x="${u.cx-u.rx-8}" y="${u.top-8}" width="${u.rx*2+16}" height="${h+16}" rx="40" hidden/>`;
-      } else if (u.kind === "mixer" || u.kind === "splitter") {
-        body = `<circle class="glyph-outline" cx="${u.cx}" cy="${u.cy}" r="18"/><text x="${u.cx}" y="${u.cy+5}" font-size="20" font-weight="800" text-anchor="middle" class="glyph-symbol">${u.kind === "mixer" ? "+" : "÷"}</text>`;
-        halo = `<circle class="sol-halo" data-halo="${u.id}" cx="${u.cx}" cy="${u.cy}" r="26" hidden/>`;
-      } else {
-        body = `<polygon class="glyph-outline" points="${u.cx-20},${u.cy-14} ${u.cx},${u.cy} ${u.cx-20},${u.cy+14}"/><polygon class="glyph-outline" points="${u.cx+20},${u.cy-14} ${u.cx},${u.cy} ${u.cx+20},${u.cy+14}"/>`;
-        halo = `<circle class="sol-halo" data-halo="${u.id}" cx="${u.cx}" cy="${u.cy}" r="28" hidden/>`;
-      }
-      let hx, hy, hw, hh;
-      if (u.kind === "column") { hx = u.cx-u.rx-6; hy = u.top-30; hw = u.rx*2+12; hh = (u.bottom-u.top)+38; }
-      else if (u.kind === "vessel") { hx = u.cx-u.rx-6; hy = u.top-6; hw = u.rx*2+12; hh = (u.bottom-u.top)+56; }
-      else if (u.kind === "reactor" || u.kind === "reactor-bed") { hx = u.cx-u.w/2-6; hy = u.cy-u.h/2-6; hw = u.w+12; hh = u.h+56; }
-      else { hx = u.cx-58; hy = u.cy-38; hw = 116; hh = 110; }
-      // Tag/sub offsets keep labels off vertical pipe centrelines
-      // (column overheads, vessel bottoms, splitter/recycle drops).
-      const LABEL_DX = { "T-401": -105, "T-402": -105, "V-401": -95,
-        "SP-401": -110, "C-404": -110, "V-402": -110 };
-      const ldx = LABEL_DX[u.id] || 0;
-      html += `<g class="unit-group pfd-unit" data-unit="${u.id}" data-unit-tag="${u.id}" tabindex="0" role="button" aria-label="${u.id} ${u.label} details">`
-        + `<rect class="pfd-unit-hit" x="${hx}" y="${hy}" width="${hw}" height="${hh}"/>${halo}${body}
-        <text class="unit-tag" x="${u.cx + ldx}" y="${u.kind === "column" ? u.top - 12 : labelY}">${u.id}</text>
-        <text class="unit-sub" x="${u.cx + (u.kind === "column" ? 0 : ldx)}" y="${u.kind === "column" ? u.top + 30 : labelY + 27}">${u.label}</text>
-      </g>`;
-    }
-    html += `</g><g id="pfd-utility">` + UTILITY_STUBS.map(u =>
-      `<path class="utility-stub" d="${u.d}"/><text class="utility-label" x="${u.lx}" y="${u.ly}">${u.label}</text>`).join("") + `</g>`;
-    html += `<g id="pfd-stream-tags">` + Object.entries(STREAM_GEO).map(([sid, sg]) => {
-      const n = parseInt(sid.slice(1), 10), c = TAG_POS[sid] || tagCenter(sg.d), w = n < 10 ? 40 : 50;
-      return `<g class="stream-tag" data-stream-tag="${sid}" tabindex="0" role="button" aria-label="Stream ${n} details">`
-        + `<rect class="stream-tag-halo" x="${c.x-w/2-3}" y="${c.y-19}" width="${w+6}" height="38" rx="9"/>`
-        + `<rect class="stream-tag-hit" x="${c.x-Math.max(w,28)/2}" y="${c.y-19}" width="${Math.max(w,28)}" height="38"/>`
-        + `<rect class="stream-tag-bg" x="${c.x-w/2}" y="${c.y-16}" width="${w}" height="32" rx="7"/>`
-        + `<text class="stream-tag-text" x="${c.x}" y="${c.y+7}">${n}</text></g>`;
-    }).join("") + `</g><g id="pfd-telemetry"></g></g>`;
-    svg.innerHTML = html;
+    applyViewBox();
+    if (spotlight) drawSpotlight();
+  }
 
-    svg.querySelectorAll(".pfd-unit").forEach(el => {
+  function buildPfdSvg() {
+    const box = pfdContainer(); if (!box) return;
+    box.classList.add("pfd-pane");
+    box.innerHTML = buildOneSvg("stacked") + buildOneSvg("wide");
+    box.querySelectorAll(".pfd-unit").forEach(el => {
       const key = "u:" + el.dataset.unitTag;
       el.addEventListener("pointerdown", e => e.stopPropagation());
-      el.addEventListener("pointerenter", () => onEnter(key));
-      el.addEventListener("pointerleave", () => onLeave(key));
+      el.addEventListener("pointerenter", () => { onEnter(key); setSpotlight(el.dataset.unitTag, null); });
+      el.addEventListener("pointerleave", () => { onLeave(key); clearSpotlight(); });
       el.addEventListener("click", e => {
         e.stopPropagation();
         state.selectedUnit = el.dataset.unit;
@@ -117,11 +209,11 @@ import { state, getScenario } from "./state.js";
       el.addEventListener("keydown", e => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClickKey(key); }
       });
-      el.addEventListener("focus", () => onEnter(key));
-      el.addEventListener("blur", () => onLeave(key));
+      el.addEventListener("focus", () => { onEnter(key); setSpotlight(el.dataset.unitTag, null); });
+      el.addEventListener("blur", () => { onLeave(key); clearSpotlight(); });
     });
     ensureTagChrome();
-    svg.querySelectorAll(".stream-tag").forEach(el => {
+    box.querySelectorAll(".stream-tag").forEach(el => {
       const key = "s:" + el.dataset.streamTag;
       el.addEventListener("pointerdown", e => e.stopPropagation());
       el.addEventListener("pointerenter", () => onEnter(key));
@@ -133,47 +225,140 @@ import { state, getScenario } from "./state.js";
       el.addEventListener("focus", () => onEnter(key));
       el.addEventListener("blur", () => onLeave(key));
     });
+    if (pfdResizeObserver) pfdResizeObserver.disconnect();
+    if (typeof ResizeObserver !== "undefined") {
+      pfdResizeObserver = new ResizeObserver(() => evaluatePfdLayout());
+      pfdResizeObserver.observe(box);
+      const card = document.getElementById("pfd-card");
+      if (card && card !== box) pfdResizeObserver.observe(card);
+    }
+    if (!document.documentElement.dataset.pfdSpotWired) {
+      document.documentElement.dataset.pfdSpotWired = "1";
+      document.addEventListener("pointerover", onSpotPointerOver, true);
+      document.addEventListener("pointerout", onSpotPointerOut, true);
+      document.addEventListener("focusin", onSpotPointerOver, true);
+      document.addEventListener("focusout", onSpotPointerOut, true);
+      new MutationObserver(() => evaluatePfdLayout()).observe(document.documentElement,
+        { attributes: true, attributeFilter: ["class", "data-layout-mode"] });
+      if (document.body) new MutationObserver(() => evaluatePfdLayout()).observe(document.body,
+        { attributes: true, attributeFilter: ["class", "data-layout-mode"] });
+      window.addEventListener("layoutmodechange", evaluatePfdLayout);
+      window.addEventListener("resize", evaluatePfdLayout);
+      document.addEventListener("pointerup", () => requestAnimationFrame(evaluatePfdLayout), true);
+    }
     applyTagMode();
     refreshTagHighlight();
+    evaluatePfdLayout();
   }
 
-  // ---- Stream tags + unit ops: hover preview + click-to-pin (46 + 31) ----
-  // Keys are "s:s01".."s:s46" and "u:<TAG>" for all 18 primary + 13 aux units.
-  let tagMode = "All", pinnedKey = null, previewKey = null, suppressKey = null;
-  let enterTimer = null, leaveTimer = null;
-
-  function tagCenter(d) {
-    const pts = [...d.matchAll(/([ML])\s*(-?[\d.]+)[ ,](-?[\d.]+)/g)]
-      .map(m => ({ cmd: m[1], x: +m[2], y: +m[3] }));
-    let best = null, prev = null;
-    for (const pt of pts) {
-      if (pt.cmd === "L" && prev) {
-        const len = Math.hypot(pt.x - prev.x, pt.y - prev.y);
-        if (!best || len > best.len) best = { len, x: (pt.x + prev.x) / 2, y: (pt.y + prev.y) / 2 };
-      }
-      prev = pt;
+  // ---- KPI / Plot hover spotlight ----
+  function spotTarget(el) {
+    if (!el || !el.closest) return null;
+    const t = el.closest("[data-bind],[data-bind-box],[data-unit-tag],[data-unit],[data-kpi],[data-metric],[data-plot-unit],[data-stream]");
+    if (!t || t.closest(".pfd-svg")) return null;
+    const v = t.dataset.bind || t.dataset.bindBox || t.dataset.unitTag || t.dataset.unit
+      || t.dataset.kpi || t.dataset.metric || t.dataset.plotUnit || t.dataset.stream || "";
+    if (SEMANTIC_STREAMS[v]) return { tag: KPI_UNIT[v], stream: v, el: t };
+    if (UNIT_GRID[v]) return { tag: v, stream: KPI_STREAM[v] || null, el: t };
+    if (KPI_UNIT[v]) return { tag: KPI_UNIT[v], stream: KPI_STREAM[v] || null, el: t };
+    const hit = Object.keys(UNIT_GRID).find(tag => v.includes(tag));
+    return hit ? { tag: hit, stream: KPI_STREAM[hit] || null, el: t } : null;
+  }
+  function onSpotPointerOver(e) {
+    const s = spotTarget(e.target);
+    if (s && s.tag) setSpotlight(s.tag, s.stream);
+  }
+  function onSpotPointerOut(e) {
+    const s = spotTarget(e.target);
+    if (s && !(e.relatedTarget && s.el.contains(e.relatedTarget))) clearSpotlight();
+  }
+  function setSpotlight(tag, stream) {
+    if (!UNIT_GRID[tag]) return;
+    spotlight = { tag, stream: stream || KPI_STREAM[tag] || null };
+    drawSpotlight();
+  }
+  function clearSpotlight() { spotlight = null; drawSpotlight(); }
+  function drawSpotlight() {
+    for (const kind of ["stacked", "wide"]) {
+      const layout = PFD_LAYOUTS[kind];
+      const svg = document.getElementById(layout.id); if (!svg) continue;
+      svg.querySelectorAll(".pfd-unit").forEach(el => {
+        const on = !!spotlight && el.dataset.unitTag === spotlight.tag;
+        el.classList.toggle("highlighted", on);
+        el.classList.toggle("hover-muted", !!spotlight && !on);
+      });
+      svg.querySelectorAll(".pipe").forEach(el =>
+        el.classList.toggle("hover-muted", !!spotlight));
+      svg.querySelectorAll(".pfd-stream-glow").forEach(el =>
+        el.classList.toggle("pfd-stream-active",
+          !!spotlight && !!spotlight.stream && el.dataset.stream === spotlight.stream));
+      const beacon = svg.querySelector(".pfd-hover-beacon");
+      if (!beacon) continue;
+      if (!spotlight) { beacon.hidden = true; continue; }
+      const p = unitPos(layout, spotlight.tag), pad = 7;
+      const rx = p.x - layout.boxW / 2 - pad, ry = p.y - layout.boxH / 2 - pad;
+      const rw = layout.boxW + pad * 2, rh = layout.boxH + pad * 2;
+      const rect = beacon.querySelector(".pfd-beacon-rect");
+      rect.setAttribute("x", rx); rect.setAttribute("y", ry);
+      rect.setAttribute("width", rw); rect.setAttribute("height", rh);
+      rect.setAttribute("rx", 12);
+      const label = spotlight.tag + " · " + (UNIT_SHORT[spotlight.tag] || "");
+      const pillW = Math.max(96, label.length * 7 + 20), pillH = 24;
+      const pillX = Math.max(4, Math.min(p.x - pillW / 2, layout.w - pillW - 4));
+      const pillY = ry < 44 ? ry + rh + 8 : ry - pillH - 8;
+      const pill = beacon.querySelector(".pfd-callout-pill");
+      pill.setAttribute("x", pillX); pill.setAttribute("y", Math.max(4, Math.min(pillY, layout.h - pillH - 4)));
+      pill.setAttribute("width", pillW); pill.setAttribute("height", pillH);
+      const text = beacon.querySelector(".pfd-callout-text");
+      text.setAttribute("x", pillX + pillW / 2);
+      text.setAttribute("y", Math.max(4, Math.min(pillY, layout.h - pillH - 4)) + 16);
+      text.textContent = label;
+      beacon.hidden = false;
     }
-    return best || { x: 0, y: 0 };
+  }
+
+  function refreshTagHighlight() {
+    const pSid = pinnedKey && pinnedKey.startsWith("s:") ? pinnedKey.slice(2) : null;
+    const vSid = previewKey && previewKey.startsWith("s:") ? previewKey.slice(2) : null;
+    const pUnit = pinnedKey && pinnedKey.startsWith("u:") ? pinnedKey.slice(2) : null;
+    const vUnit = previewKey && previewKey.startsWith("u:") ? previewKey.slice(2) : null;
+    document.querySelectorAll(".pfd-svg").forEach(svg => {
+      svg.querySelectorAll(".pipe").forEach(p => {
+        p.classList.toggle("stream-pinned", p.dataset.stream === pSid);
+        p.classList.toggle("stream-preview", !pSid && p.dataset.stream === vSid);
+      });
+      svg.querySelectorAll(".stream-tag").forEach(t => {
+        t.classList.toggle("pinned", t.dataset.streamTag === pSid);
+        t.classList.toggle("preview", !pSid && t.dataset.streamTag === vSid);
+      });
+      svg.querySelectorAll(".pfd-unit").forEach(t => {
+        t.classList.toggle("pinned", t.dataset.unitTag === pUnit);
+        t.classList.toggle("preview", !pUnit && t.dataset.unitTag === vUnit);
+      });
+    });
   }
 
   // ---- Full-screen PFD overlay + expandable docked height (Wave 3 T4) ----
   let pfdFullscreen = false, dockedHeightStep = 0, pfdFsExitTimer = null;
   const DOCKED_HEIGHTS = ["", "62vh", "82vh"];
+  const EXPAND_ICON = `<svg class="pfd-expand-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   function syncPfdChrome() {
     const btn = document.querySelector(".pfd-fullscreen-btn");
     if (btn) {
-      btn.textContent = pfdFullscreen ? "Exit Full Screen [F]" : "Full Screen [F]";
+      btn.innerHTML = EXPAND_ICON + (pfdFullscreen ? " Exit Full Screen [F]" : " Focus PFD [F]");
       btn.setAttribute("aria-pressed", String(pfdFullscreen));
       btn.classList.toggle("active", pfdFullscreen);
     }
     const ex = document.querySelector(".pfd-expand-btn");
-    if (ex) ex.textContent = dockedHeightStep === 0 ? "Expand PFD" :
-      dockedHeightStep === 1 ? "PFD height: tall" : "PFD height: max";
+    if (ex) ex.innerHTML = EXPAND_ICON + (dockedHeightStep === 0 ? " Expand PFD" :
+      dockedHeightStep === 1 ? " PFD height: tall" : " PFD height: max");
   }
   function setPfdFullscreen(on) {
     const card = document.getElementById("pfd-card");
     if (!card || on === pfdFullscreen) { syncPfdChrome(); return; }
     pfdFullscreen = on;
+    document.documentElement.dataset.layoutMode = on ? "pfd" : "";
+    if (typeof evaluatePfdLayout === "function") requestAnimationFrame(evaluatePfdLayout);
     if (on) {
       if (pfdFsExitTimer) { clearTimeout(pfdFsExitTimer); pfdFsExitTimer = null; }
       // Paint one frame at opacity 0 with the transition disabled, force
@@ -285,8 +470,8 @@ import { state, getScenario } from "./state.js";
   }
 
   function applyTagMode() {
-    const svg = document.getElementById("pfd-svg");
-    if (svg) svg.classList.toggle("stream-tags-off", tagMode === "Off");
+    document.querySelectorAll(".pfd-svg").forEach(svg =>
+      svg.classList.toggle("stream-tags-off", tagMode === "Off"));
     document.querySelectorAll("[data-tag-mode]").forEach(b =>
       b.classList.toggle("active", b.dataset.tagMode === tagMode));
     if (tagMode === "Off" && pinnedKey && pinnedKey.startsWith("s:")) unpin();
@@ -324,26 +509,6 @@ import { state, getScenario } from "./state.js";
     const pop = document.getElementById("pfd-stream-popover");
     if (pop) pop.hidden = true;
   }
-  function refreshTagHighlight() {
-    const svg = document.getElementById("pfd-svg"); if (!svg) return;
-    const pSid = pinnedKey && pinnedKey.startsWith("s:") ? pinnedKey.slice(2) : null;
-    const vSid = previewKey && previewKey.startsWith("s:") ? previewKey.slice(2) : null;
-    const pUnit = pinnedKey && pinnedKey.startsWith("u:") ? pinnedKey.slice(2) : null;
-    const vUnit = previewKey && previewKey.startsWith("u:") ? previewKey.slice(2) : null;
-    svg.querySelectorAll(".pipe").forEach(p => {
-      p.classList.toggle("stream-pinned", p.dataset.stream === pSid);
-      p.classList.toggle("stream-preview", !pSid && p.dataset.stream === vSid);
-    });
-    svg.querySelectorAll(".stream-tag").forEach(t => {
-      t.classList.toggle("pinned", t.dataset.streamTag === pSid);
-      t.classList.toggle("preview", !pSid && t.dataset.streamTag === vSid);
-    });
-    svg.querySelectorAll(".pfd-unit").forEach(t => {
-      t.classList.toggle("pinned", t.dataset.unitTag === pUnit);
-      t.classList.toggle("preview", !pUnit && t.dataset.unitTag === vUnit);
-    });
-  }
-
   const num = (v, d) => Number(v).toLocaleString("en-US",
     { minimumFractionDigits: d, maximumFractionDigits: d });
   const subChem = t => String(t)
@@ -524,7 +689,7 @@ import { state, getScenario } from "./state.js";
     let anchor = null, html = "";
     if (key.startsWith("s:")) {
       const sid = key.slice(2), info = STREAM_INFO[sid];
-      anchor = document.querySelector(`#pfd-svg .stream-tag[data-stream-tag="${sid}"]`);
+      anchor = document.querySelector(`.pfd-svg:not([hidden]) .stream-tag[data-stream-tag="${sid}"]`);
       if (!anchor || !info) return;
       const n = parseInt(sid.slice(1), 10);
       const tpd = info.tpd * scale, tph = tpd / 24, kmol = tpd * 1000 / 24 / info.mw;
@@ -544,7 +709,7 @@ import { state, getScenario } from "./state.js";
         `<div class="pfd-pop-comp">${comp}</div>`;
     } else {
       const tag = key.slice(2), meta = unitMeta(tag);
-      anchor = document.querySelector(`#pfd-svg .pfd-unit[data-unit-tag="${tag}"]`);
+      anchor = document.querySelector(`.pfd-svg:not([hidden]) .pfd-unit[data-unit-tag="${tag}"]`);
       if (!anchor) return;
       html = popHead(`${tag} · ${meta.name}`, pinned) +
         `<div class="pfd-pop-desc">Section ${meta.sec} – ${meta.desc}</div>` +
@@ -567,82 +732,90 @@ import { state, getScenario } from "./state.js";
     pop.style.left = x + "px"; pop.style.top = y + "px";
   }
 
+
   function applyViewBox() {
-    const vb = state.viewBox;
-    document.getElementById("pfd-svg").setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
-    const clip = document.getElementById("pfd-clip-rect");
-    if (clip) {
-      clip.setAttribute("x", vb.x); clip.setAttribute("y", vb.y);
-      clip.setAttribute("width", vb.w); clip.setAttribute("height", vb.h);
+    const vb = state.viewBox || { x: 0, y: 0, w: 2480, h: 1575 };
+    const secOf = vb.h < 700 && vb.w > 2000
+      ? (vb.y < 200 ? "A" : vb.y < 700 ? "B" : "C") : null;
+    currentView = secOf ? { mode: "section", sec: secOf } : { mode: "fit", sec: null };
+    for (const kind of ["stacked", "wide"]) {
+      const layout = PFD_LAYOUTS[kind];
+      const svg = document.getElementById(layout.id); if (!svg) continue;
+      if (currentView.mode === "section") {
+        const s = layout.sections[currentView.sec];
+        svg.setAttribute("viewBox", `${Math.max(0, s.x - 4)} ${Math.max(0, s.y - 4)} ${s.w + 8} ${s.h + 8}`);
+      } else if (vb.w < 2400) {
+        const scale = Math.max(0.22, vb.w / 2480);
+        const w = layout.w * scale, h = layout.h * scale;
+        const x = Math.max(0, Math.min((vb.x / 2480) * layout.w, layout.w - w));
+        const y = Math.max(0, Math.min((vb.y / 1575) * layout.h, layout.h - h));
+        svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+      } else svg.setAttribute("viewBox", layout.viewBox);
     }
   }
 
   function renderPfdState(sol) {
+    if (!sol || !sol.sol) return;
     const sc = getScenario();
-    const activeU = new Set(sc.activeUnits);
-    const activeS = new Set(sc.activeStreams);
-    const svg = document.getElementById("pfd-svg");
-
-    svg.querySelectorAll(".pipe").forEach(p => {
-      const isAct = activeS.has(p.dataset.stream);
-      p.classList.toggle("active-stream", isAct);
-      p.classList.toggle("dimmed", !isAct);
-      p.setAttribute("marker-end", isAct ? "url(#arr-active)" : "url(#arr)");
-    });
-    svg.querySelectorAll(".unit-group").forEach(g => {
-      const uid = g.dataset.unit;
-      g.classList.toggle("scenario-active", activeU.has(uid));
-      g.classList.toggle("selected", uid === state.selectedUnit);
-      g.classList.toggle("dimmed", !activeU.has(uid) && uid !== state.selectedUnit);
-    });
-
+    const activeU = new Set(sc.activeUnits), activeS = new Set(sc.activeStreams);
     const unitSolMap = {
       "R-403": sol.sol.hotspot, "SP-401": sol.sol.inerts, "C-404": sol.sol.surge,
       "T-402": (sol.sol.flood === "bad" || sol.sol.spec === "bad") ? "bad" : (sol.sol.flood === "warn" ? "warn" : "ok"),
       "R-401": sol.sol.coking, "R-402": sol.sol.sn
     };
-    svg.querySelectorAll(".sol-halo").forEach(h => {
-      const uid = h.dataset.halo, st = unitSolMap[uid];
-      if (st && (activeU.has(uid) || st !== "ok")) { h.removeAttribute("hidden"); h.setAttribute("class", `sol-halo ${st}`); }
-      else h.setAttribute("hidden", "");
-    });
-
-    const pills = [
-      { x: 1000, y: 176, text: `S/C ${fmt(sol.S_C,2)} · ${fmt(sol.sec,1)} MMBtu/t`, cls: sol.sol.coking === "bad" ? "bad" : (sc.xVar?.key === "S_C" ? "fixed" : "calc") },
-      { x: 1350, y: 590, text: `Thot ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%`, html: `T<tspan dy="4" font-size="72%">hot</tspan><tspan dy="-4"> ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%</tspan>`, cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : (sc.xVar?.key === "T_R403" ? "fixed" : "calc") },
-      { x: 1975, y: 478, text: `φ ${fmt(sol.phi,1)}% · Inerts ${fmt(sol.y_inerts,1)}%`, cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : (sc.xVar?.key === "phi" || sc.yVar?.key === "phi" ? "fixed" : "calc") },
-      { x: 1035, y: 478, text: `C-404 ${fmt(sol.c404_MW,1)} MW · SM ${fmt(sol.surge_margin,1)}%`, cls: sol.sol.surge !== "ok" ? sol.sol.surge : "calc" },
-      { x: 1820, y: 1512,text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}% · Steam utility cost ${fmtUSD(sol.t402_steam_hr)}`, cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
-      { x: 2260, y: 940, text: `S-43: ${fmt(sol.F_tpd,0)} tpd · ${fmt(sol.x_MeOH_wt,2)}% MeOH`, cls: sol.sol.spec === "bad" ? "bad" : (sc.xVar?.key === "F_tpd" || sc.xVar?.key === "x_target" ? "fixed" : "calc") }
-    ];
-    document.getElementById("pfd-telemetry").innerHTML = pills.map(pl => {
-      const w = Math.max(230, pl.text.length * 13 + 26);
-      return `<g class="pfd-kpi-pill ${pl.cls}"><rect x="${pl.x-w/2}" y="${pl.y-21}" width="${w}" height="42"/><text x="${pl.x}" y="${pl.y+7}">${pl.html || pl.text}</text></g>`;
-    }).join("");
-
-    const reasonPos = { "R-403": [1350, 848], "SP-401": [1850, 545], "C-404": [1030, 545],
-      "T-402": [1735, 1210], "R-401": [1060, 82], "R-402": [1410, 82] };
-    const reasons = {
-      "R-403": `▲ SOL: Hotspot ${fmt(sol.T_hotspot, 0)} °C`,
-      "SP-401": `▲ SOL: Inerts ${fmt(sol.y_inerts, 1)}%`,
-      "C-404": `▲ SOL: Surge margin ${fmt(sol.surge_margin, 1)}%`,
-      "T-402": sol.sol.spec === "bad" ? "▲ SOL: Purity < 99.85%" : `▲ SOL: Flood ${fmt(sol.jet_flood, 0)}%`,
-      "R-401": `▲ SOL: S/C ${fmt(sol.S_C, 2)} coking risk`,
-      "R-402": `▲ SOL: SN off-target`
-    };
-    const reasonHtml = Object.entries(unitSolMap)
-      .filter(([uid, st]) => (st === "warn" || st === "bad") && reasonPos[uid])
-      .map(([uid, st]) => {
-        const [x, y] = reasonPos[uid], text = reasons[uid];
-        const w = text.length * 11.5 + 36;
-        return `<g class="sol-reason-pill ${st}"><rect x="${x-w/2}" y="${y-17}" width="${w}" height="34" rx="17"/><text x="${x}" y="${y+6.5}">${text}</text></g>`;
+    for (const kind of ["stacked", "wide"]) {
+      const layout = PFD_LAYOUTS[kind];
+      const svg = document.getElementById(layout.id); if (!svg) continue;
+      svg.querySelectorAll(".pipe").forEach(p => {
+        const isAct = activeS.has(p.dataset.stream);
+        p.classList.toggle("active-stream", isAct);
+        p.classList.toggle("dimmed", !isAct);
+        p.setAttribute("marker-end", isAct ? `url(#arr-active-${kind})` : `url(#arr-${kind})`);
+      });
+      svg.querySelectorAll(".unit-group").forEach(g => {
+        const uid = g.dataset.unit;
+        g.classList.toggle("scenario-active", activeU.has(uid));
+        g.classList.toggle("selected", uid === state.selectedUnit);
+        g.classList.toggle("dimmed", !activeU.has(uid) && uid !== state.selectedUnit);
+      });
+      svg.querySelectorAll(".sol-halo").forEach(h => {
+        const st = unitSolMap[h.dataset.halo];
+        if (st && (activeU.has(h.dataset.halo) || st !== "ok")) {
+          h.removeAttribute("hidden"); h.setAttribute("class", `sol-halo ${st}`);
+        } else h.setAttribute("hidden", "");
+      });
+      const pillAt = (sec, dx, dy) => [layout.sections[sec].x + dx, layout.sections[sec].y + dy];
+      const pills = [
+        { at: pillAt("A", layout.sections.A.w - 92, 20), bind: "R-401",
+          text: `S/C ${fmt(sol.S_C,2)} · ${fmt(sol.sec,1)} MMBtu/t`,
+          cls: sol.sol.coking === "bad" ? "bad" : (sc.xVar?.key === "S_C" ? "fixed" : "calc") },
+        { at: pillAt("B", layout.sections.B.w - 92, 20), bind: "R-403",
+          text: `Thot ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%`,
+          cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : (sc.xVar?.key === "T_R403" ? "fixed" : "calc") },
+        { at: pillAt("B", kind === "stacked" ? layout.colX[2] : 150, kind === "stacked" ? 40 : 68), bind: "SP-401",
+          text: `φ ${fmt(sol.phi,1)}% · Inerts ${fmt(sol.y_inerts,1)}%`,
+          cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : (sc.xVar?.key === "phi" || sc.yVar?.key === "phi" ? "fixed" : "calc") },
+        { at: pillAt("C", layout.sections.C.w - 110, 20), bind: "T-402",
+          text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}%`,
+          cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
+        { at: pillAt("C", layout.sections.C.w - 110, layout.bottomLane), bind: "E-404",
+          text: `S-43 ${fmt(sol.F_tpd,0)} tpd · ${fmt(sol.x_MeOH_wt,2)}%`,
+          cls: sol.sol.spec === "bad" ? "bad" : (sc.xVar?.key === "F_tpd" || sc.xVar?.key === "x_target" ? "fixed" : "calc") }
+      ];
+      const tel = svg.querySelector(".pfd-telemetry");
+      if (tel) tel.innerHTML = pills.map(pl => {
+        const w = Math.max(118, pl.text.length * 6.4 + 18);
+        const x = Math.max(6, Math.min(pl.at[0] - w / 2, layout.w - w - 6));
+        return `<g class="pfd-kpi-pill ${pl.cls}" data-bind="${pl.bind}" data-bind-box="${pl.bind}"><rect x="${x}" y="${pl.at[1] - 12}" width="${w}" height="24" rx="12"/><text x="${x + w / 2}" y="${pl.at[1] + 4}">${pl.text}</text></g>`;
       }).join("");
-    if (reasonHtml) document.getElementById("pfd-telemetry").innerHTML += reasonHtml;
-
-    document.getElementById("pfd-active-badge").textContent = `Active Units: ${sc.activeUnits.join(", ")}`;
+    }
+    const badge = document.getElementById("pfd-active-badge");
+    if (badge) badge.textContent = `Active Units: ${sc.activeUnits.join(", ")}`;
+    const info = document.getElementById("unit-inline-info");
     const u = UNITS.find(x => x.id === state.selectedUnit) || UNITS[9];
-    document.getElementById("unit-inline-info").innerHTML = `<b>${u.id} · ${u.label}</b> (Section ${u.sec}) – ${u.desc}`;
+    if (info && u) info.innerHTML = `<b>${u.id} · ${u.label}</b> (Section ${u.sec}) – ${u.desc}`;
     if (pinnedKey) showPopover(pinnedKey, true, true);
+    if (spotlight) drawSpotlight();
   }
 
 export { buildPfdSvg, applyViewBox, renderPfdState };

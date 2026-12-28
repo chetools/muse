@@ -141,3 +141,90 @@ export const STREAM_INFO = {
     s45: S("T-401 Reflux Return","L",42,3,480,31.0,0,"MeOH 90.0 · H2O 7.0 · CO2 1.5 · CH4 0.8","P-401","T-401"),
     s46: S("T-402 Reflux Return","L",44,3,1800,31.9,0,"MeOH 99.2 · H2O 0.6 · CO2 0.1","P-402","T-402")
   };
+
+
+// ---- Wave 5 Track 3: dual-SVG container-aware layouts ----
+// Stacked: section headers at absolute x=72, continuation arrows at x=54,
+// so a vertical continuation line can never cross a section title.
+// Wide: panoramic sections side by side, headers offset +72 per section.
+export const PFD_LAYOUTS = {
+  stacked: {
+    id: "pfd-svg-stacked", beaconId: "pfd-hover-beacon-stacked", viewBox: "0 0 560 760", w: 560, h: 760,
+    boxW: 68, boxH: 44, headerX: 72, arrowX: 54,
+    colX: [84, 164, 244, 324, 404, 484],
+    rowY: { 0: 52, 1: 100, 2: 188 }, midLane: 144, bottomLane: 218,
+    sections: {
+      A: { x: 8, y: 8, w: 544, h: 232, title: "A · REFORMER & SYNGAS" },
+      B: { x: 8, y: 264, w: 544, h: 232, title: "B · SYNTHESIS LOOP" },
+      C: { x: 8, y: 520, w: 544, h: 232, title: "C · REFINING" }
+    }
+  },
+  wide: {
+    id: "pfd-svg-wide", beaconId: "pfd-hover-beacon-wide", viewBox: "0 0 1320 390", w: 1320, h: 390,
+    boxW: 60, boxH: 44, headerX: 72, arrowX: 24,
+    colX: [76, 140, 204, 268, 332, 396],
+    rowY: { 0: 76, 1: 132, 2: 264 }, midLane: 198, bottomLane: 340,
+    sections: {
+      A: { x: 8, y: 8, w: 432, h: 374, title: "A · REFORMER & SYNGAS" },
+      B: { x: 448, y: 8, w: 432, h: 374, title: "B · SYNTHESIS LOOP" },
+      C: { x: 888, y: 8, w: 424, h: 374, title: "C · REFINING" }
+    }
+  }
+};
+
+// Grid cell (section, column, row) for all 18 primary + 13 auxiliary units.
+export const UNIT_GRID = {
+  "C-401": { sec: "A", col: 0, row: 1 }, "E-401": { sec: "A", col: 1, row: 1 },
+  "R-401": { sec: "A", col: 2, row: 1 }, "R-402": { sec: "A", col: 3, row: 1 },
+  "E-402": { sec: "A", col: 4, row: 1 }, "C-402": { sec: "A", col: 3, row: 0 },
+  "V-401": { sec: "A", col: 3, row: 2 }, "MX-401": { sec: "A", col: 2, row: 2 },
+  "C-403": { sec: "B", col: 0, row: 1 }, "E-405": { sec: "B", col: 1, row: 1 },
+  "MX-402": { sec: "B", col: 2, row: 1 }, "E-403A": { sec: "B", col: 3, row: 1 },
+  "R-403": { sec: "B", col: 4, row: 1 }, "E-403B": { sec: "B", col: 5, row: 1 },
+  "VLV-401": { sec: "B", col: 0, row: 2 }, "C-404": { sec: "B", col: 1, row: 2 },
+  "SP-401": { sec: "B", col: 3, row: 2 }, "V-402": { sec: "B", col: 4, row: 2 },
+  "E-407": { sec: "B", col: 5, row: 2 },
+  "T-401": { sec: "C", col: 0, row: 1 }, "E-408": { sec: "C", col: 1, row: 1 },
+  "V-403": { sec: "C", col: 2, row: 1 }, "T-402": { sec: "C", col: 3, row: 1 },
+  "E-410": { sec: "C", col: 4, row: 1 }, "V-404": { sec: "C", col: 5, row: 1 },
+  "E-409": { sec: "C", col: 0, row: 2 }, "P-401": { sec: "C", col: 1, row: 2 },
+  "P-403": { sec: "C", col: 2, row: 2 }, "E-411": { sec: "C", col: 3, row: 2 },
+  "P-402": { sec: "C", col: 4, row: 2 }, "E-404": { sec: "C", col: 5, row: 2 }
+};
+
+export const UNIT_SHORT = {
+  "C-401": "NG Comp.", "E-401": "Preheater", "R-401": "Primary SMR",
+  "R-402": "ATR", "E-402": "WHB / Cooler", "C-402": "O2 Comp.",
+  "V-401": "Syngas KO", "MX-401": "CO2 Mixer", "C-403": "Syngas Comp.",
+  "E-405": "Intercooler", "MX-402": "Loop Mixer", "E-403A": "FEHE Heater",
+  "R-403": "Converter", "E-403B": "FEHE Cooler", "VLV-401": "Let-Down",
+  "C-404": "Recycle Comp.", "SP-401": "Purge Split", "V-402": "HP Flash",
+  "E-407": "Condenser", "T-401": "Topping", "E-408": "Condenser",
+  "V-403": "Reflux Drum", "T-402": "Refining", "E-410": "Condenser",
+  "V-404": "Reflux Drum", "E-409": "Reboiler", "P-401": "Reflux Pump",
+  "P-403": "Bottoms Pump", "E-411": "Reboiler", "P-402": "Reflux Pump",
+  "E-404": "Product Cool."
+};
+
+// Routing endpoints for all 46 streams (null = battery limit / off-page).
+export const STREAM_ENDPOINTS = {
+  s01: [null, "C-401"], s02: ["C-401", "E-401"], s03: ["E-401", "R-401"],
+  s04: [null, "R-401"], s05: ["E-401", "R-401"], s06: ["R-401", "R-402"],
+  s07: [null, "C-402"], s08: ["C-402", "R-402"], s09: ["R-402", "E-402"],
+  s10: ["E-402", "V-401"], s11: ["V-401", "MX-401"], s12: ["MX-401", null],
+  s13: ["V-401", null], s14: [null, "MX-401"], s15: ["MX-401", "C-403"],
+  s16: ["C-403", "E-405"], s17: ["E-405", "MX-402"], s18: ["MX-402", "E-403A"],
+  s19: ["E-403A", "R-403"], s20: ["R-403", "E-403B"], s21: ["E-403B", "E-407"],
+  s22: ["E-407", "V-402"], s23: ["V-402", "SP-401"], s24: ["V-402", "VLV-401"],
+  s25: ["VLV-401", "T-401"], s26: ["SP-401", null], s27: ["SP-401", "C-404"],
+  s28: ["C-404", "MX-402"], s29: ["T-401", "E-408"], s30: ["E-408", "V-403"],
+  s31: ["V-403", "P-401"], s32: ["V-403", null], s33: ["T-401", "E-409"],
+  s34: ["E-409", "T-401"], s35: ["E-409", "T-402"], s36: ["T-402", "E-410"],
+  s37: ["E-410", "V-404"], s38: ["V-404", "P-402"], s39: ["V-404", "E-404"],
+  s40: ["T-402", "E-411"], s41: ["E-411", "T-402"], s42: ["E-411", "P-403"],
+  s43: ["E-404", null], s44: ["P-403", null], s45: ["P-401", "T-401"],
+  s46: ["P-402", "T-402"]
+};
+
+// Semantic stream aliases used by KPI/plot hover spotlight.
+export const SEMANTIC_STREAMS = { purge: "s26", product: "s43", recycle: "s27" };
