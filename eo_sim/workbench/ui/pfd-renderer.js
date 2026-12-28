@@ -5,10 +5,12 @@ import { state, getScenario } from "./state.js";
 
   function buildPfdSvg() {
     const svg = document.getElementById("pfd-svg");
+    const vb0 = state.viewBox || { x: 0, y: 0, w: 2480, h: 1575 };
     let html = `<defs>
+      <clipPath id="pfd-view-clip"><rect id="pfd-clip-rect" x="${vb0.x}" y="${vb0.y}" width="${vb0.w}" height="${vb0.h}"/></clipPath>
       <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#475569"/></marker>
       <marker id="arr-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#1456c8"/></marker>
-    </defs>
+    </defs><g clip-path="url(#pfd-view-clip)">
     <rect class="band-bg" x="20" y="18" width="2440" height="415" rx="12"/>
     <text class="band-label" x="42" y="52">Section A · Reformer &amp; Syngas Preparation</text>
     <rect class="band-bg" x="20" y="450" width="2440" height="450" rx="12"/>
@@ -84,13 +86,13 @@ import { state, getScenario } from "./state.js";
     html += `</g><g id="pfd-utility">` + UTILITY_STUBS.map(u =>
       `<path class="utility-stub" d="${u.d}"/><text class="utility-label" x="${u.lx}" y="${u.ly}">${u.label}</text>`).join("") + `</g>`;
     html += `<g id="pfd-stream-tags">` + Object.entries(STREAM_GEO).map(([sid, sg]) => {
-      const n = parseInt(sid.slice(1), 10), c = TAG_POS[sid] || tagCenter(sg.d), w = n < 10 ? 24 : 30;
+      const n = parseInt(sid.slice(1), 10), c = TAG_POS[sid] || tagCenter(sg.d), w = n < 10 ? 30 : 38;
       return `<g class="stream-tag" data-stream-tag="${sid}" tabindex="0" role="button" aria-label="Stream ${n} details">`
-        + `<rect class="stream-tag-halo" x="${c.x-w/2-3}" y="${c.y-12}" width="${w+6}" height="24" rx="6"/>`
-        + `<rect class="stream-tag-hit" x="${c.x-Math.max(w,24)/2}" y="${c.y-12}" width="${Math.max(w,24)}" height="24"/>`
-        + `<rect class="stream-tag-bg" x="${c.x-w/2}" y="${c.y-9}" width="${w}" height="18" rx="4"/>`
-        + `<text class="stream-tag-text" x="${c.x}" y="${c.y+3.5}">${n}</text></g>`;
-    }).join("") + `</g><g id="pfd-telemetry"></g>`;
+        + `<rect class="stream-tag-halo" x="${c.x-w/2-3}" y="${c.y-14}" width="${w+6}" height="28" rx="7"/>`
+        + `<rect class="stream-tag-hit" x="${c.x-Math.max(w,28)/2}" y="${c.y-14}" width="${Math.max(w,28)}" height="28"/>`
+        + `<rect class="stream-tag-bg" x="${c.x-w/2}" y="${c.y-11}" width="${w}" height="22" rx="5"/>`
+        + `<text class="stream-tag-text" x="${c.x}" y="${c.y+4}">${n}</text></g>`;
+    }).join("") + `</g><g id="pfd-telemetry"></g></g>`;
     svg.innerHTML = html;
 
     svg.querySelectorAll(".pfd-unit").forEach(el => {
@@ -146,7 +148,91 @@ import { state, getScenario } from "./state.js";
     return best || { x: 0, y: 0 };
   }
 
+  // ---- Full-screen PFD overlay + expandable docked height (Wave 3 T4) ----
+  let pfdFullscreen = false, dockedHeightStep = 0;
+  const DOCKED_HEIGHTS = ["", "62vh", "82vh"];
+  function syncPfdChrome() {
+    const btn = document.querySelector(".pfd-fullscreen-btn");
+    if (btn) {
+      btn.textContent = pfdFullscreen ? "Exit Full Screen [F]" : "Full Screen [F]";
+      btn.setAttribute("aria-pressed", String(pfdFullscreen));
+      btn.classList.toggle("active", pfdFullscreen);
+    }
+    const ex = document.querySelector(".pfd-expand-btn");
+    if (ex) ex.textContent = dockedHeightStep === 0 ? "Expand PFD" :
+      dockedHeightStep === 1 ? "PFD height: tall" : "PFD height: max";
+  }
+  function setPfdFullscreen(on) {
+    const card = document.getElementById("pfd-card");
+    if (!card || on === pfdFullscreen) { syncPfdChrome(); return; }
+    pfdFullscreen = on;
+    if (on) {
+      card.classList.add("pfd-fullscreen");
+      document.documentElement.classList.add("pfd-fs-open");
+      // ~120ms opacity fade-in (CSS transition), no zoom/bounce.
+      requestAnimationFrame(() => requestAnimationFrame(() =>
+        card.classList.add("pfd-fs-visible")));
+    } else {
+      card.classList.remove("pfd-fullscreen", "pfd-fs-visible");
+      document.documentElement.classList.remove("pfd-fs-open");
+    }
+    syncPfdChrome();
+  }
+  function ensurePfdChrome() {
+    const tb = document.querySelector(".pfd-toolbar");
+    if (tb && !tb.querySelector(".pfd-fullscreen-btn")) {
+      const spacer = tb.querySelector(".spacer");
+      const fsBtn = document.createElement("button");
+      fsBtn.className = "pill pfd-fullscreen-btn"; fsBtn.type = "button";
+      fsBtn.title = "Full-screen flowsheet (F toggles, Esc exits)";
+      fsBtn.addEventListener("click", () => setPfdFullscreen(!pfdFullscreen));
+      const exBtn = document.createElement("button");
+      exBtn.className = "pill pfd-expand-btn"; exBtn.type = "button";
+      exBtn.title = "Expand the docked flowsheet height";
+      exBtn.addEventListener("click", () => {
+        dockedHeightStep = (dockedHeightStep + 1) % DOCKED_HEIGHTS.length;
+        const vp = document.getElementById("pfd-viewport");
+        if (vp) vp.style.height = DOCKED_HEIGHTS[dockedHeightStep];
+        syncPfdChrome();
+      });
+      tb.insertBefore(exBtn, spacer);
+      tb.insertBefore(fsBtn, spacer);
+    }
+    const vp = document.getElementById("pfd-viewport");
+    if (vp && !vp.dataset.pfdFsWired) {
+      vp.dataset.pfdFsWired = "1";
+      let downAt = null;
+      vp.addEventListener("pointerdown", e => {
+        downAt = { x: e.clientX, y: e.clientY, t: Date.now() };
+      });
+      vp.addEventListener("pointerup", e => {
+        // A plain click (not a pan drag, not a unit/stream inspection)
+        // on the docked canvas expands to full screen.
+        if (pfdFullscreen || !downAt) return;
+        const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+        const dt = Date.now() - downAt.t;
+        downAt = null;
+        if (moved > 6 || dt > 600) return;
+        if (e.target.closest(".pfd-unit, .stream-tag, button")) return;
+        setPfdFullscreen(true);
+      });
+    }
+    if (!document.documentElement.dataset.pfdFsKeys) {
+      document.documentElement.dataset.pfdFsKeys = "1";
+      document.addEventListener("keyup", e => {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        const t = e.target;
+        if (t && (t.isContentEditable ||
+            /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""))) return;
+        if (e.key === "Escape" && pfdFullscreen) setPfdFullscreen(false);
+        else if (e.key === "f" || e.key === "F") setPfdFullscreen(!pfdFullscreen);
+      });
+    }
+    syncPfdChrome();
+  }
+
   function ensureTagChrome() {
+    ensurePfdChrome();
     const tb = document.querySelector(".pfd-toolbar");
     if (tb && !tb.querySelector(".stream-tag-toggle")) {
       const wrap = document.createElement("span");
@@ -320,7 +406,7 @@ import { state, getScenario } from "./state.js";
       const duty = reboiler
         ? tph(o) * 1000 / 3600 * 1050 / 1000
         : tph(i) * 1000 / 3600 * (i.phase === "L" ? 2.6 : 2.2) * Math.abs(o.T - i.T) / 1000;
-      rows.push(["Duty", `≈ ${num(duty, 1)} MW`],
+      rows.push([reboiler ? "Duty (steam utility)" : "Duty", `≈ ${num(duty, 1)} MW`],
         ["T in / out", `${num(i.T, 0)} → ${num(o.T, 0)} °C`],
         ["P in", `${num(i.P, i.P < 10 ? 1 : 0)} bar`],
         ["Flow", `${num(tph(i), 1)} t/hr`]);
@@ -374,7 +460,7 @@ import { state, getScenario } from "./state.js";
         ["Jet flood", `${num(g("jet_flood", 65), 0)}% (IOW 80 / SOL 85)`],
         ["Distillate purity", `${num(g("x_MeOH_wt", 99.85), 2)} wt% CH₃OH`],
         ["Water in product", `${num(g("x_H2O_wt", 0.1), 3)} wt% (max 0.100)`],
-        ["Reboiler steam", sol?.t402_steam_hr != null ? `${fmtUSD(sol.t402_steam_hr)}/hr` : "—"],
+        ["Steam utility cost", sol?.t402_steam_hr != null ? `${fmtUSD(sol.t402_steam_hr)}/hr` : "—"],
         ["Product rate", `${num(g("F_tpd", 5000), 0)} t/day`]);
     } else if (meta.kind === "splitter") {
       const phi = g("phi", 3);
@@ -462,6 +548,11 @@ import { state, getScenario } from "./state.js";
   function applyViewBox() {
     const vb = state.viewBox;
     document.getElementById("pfd-svg").setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    const clip = document.getElementById("pfd-clip-rect");
+    if (clip) {
+      clip.setAttribute("x", vb.x); clip.setAttribute("y", vb.y);
+      clip.setAttribute("width", vb.w); clip.setAttribute("height", vb.h);
+    }
   }
 
   function renderPfdState(sol) {
@@ -497,18 +588,18 @@ import { state, getScenario } from "./state.js";
     const pills = [
       { x: 1000, y: 176, text: `S/C ${fmt(sol.S_C,2)} · ${fmt(sol.sec,1)} MMBtu/t`, cls: sol.sol.coking === "bad" ? "bad" : (sc.xVar?.key === "S_C" ? "fixed" : "calc") },
       { x: 1350, y: 590, text: `Thot ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%`, html: `T<tspan dy="4" font-size="72%">hot</tspan><tspan dy="-4"> ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%</tspan>`, cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : (sc.xVar?.key === "T_R403" ? "fixed" : "calc") },
-      { x: 2165, y: 452, text: `φ ${fmt(sol.phi,1)}% · Inerts ${fmt(sol.y_inerts,1)}%`, cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : (sc.xVar?.key === "phi" || sc.yVar?.key === "phi" ? "fixed" : "calc") },
-      { x: 760,  y: 452, text: `C-404 ${fmt(sol.c404_MW,1)} MW · SM ${fmt(sol.surge_margin,1)}%`, cls: sol.sol.surge !== "ok" ? sol.sol.surge : "calc" },
-      { x: 1415, y: 1492,text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}% · ${fmtUSD(sol.t402_steam_hr)}`, cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
-      { x: 2245, y: 948, text: `S-43: ${fmt(sol.F_tpd,0)} tpd · ${fmt(sol.x_MeOH_wt,2)}% MeOH`, cls: sol.sol.spec === "bad" ? "bad" : (sc.xVar?.key === "F_tpd" || sc.xVar?.key === "x_target" ? "fixed" : "calc") }
+      { x: 1975, y: 478, text: `φ ${fmt(sol.phi,1)}% · Inerts ${fmt(sol.y_inerts,1)}%`, cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : (sc.xVar?.key === "phi" || sc.yVar?.key === "phi" ? "fixed" : "calc") },
+      { x: 1035, y: 478, text: `C-404 ${fmt(sol.c404_MW,1)} MW · SM ${fmt(sol.surge_margin,1)}%`, cls: sol.sol.surge !== "ok" ? sol.sol.surge : "calc" },
+      { x: 1820, y: 1505,text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}% · Steam utility cost ${fmtUSD(sol.t402_steam_hr)}/hr`, cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
+      { x: 2260, y: 948, text: `S-43: ${fmt(sol.F_tpd,0)} tpd · ${fmt(sol.x_MeOH_wt,2)}% MeOH`, cls: sol.sol.spec === "bad" ? "bad" : (sc.xVar?.key === "F_tpd" || sc.xVar?.key === "x_target" ? "fixed" : "calc") }
     ];
     document.getElementById("pfd-telemetry").innerHTML = pills.map(pl => {
       const w = Math.max(190, pl.text.length * 11.2 + 24);
       return `<g class="pfd-kpi-pill ${pl.cls}"><rect x="${pl.x-w/2}" y="${pl.y-18}" width="${w}" height="36"/><text x="${pl.x}" y="${pl.y+6}">${pl.html || pl.text}</text></g>`;
     }).join("");
 
-    const reasonPos = { "R-403": [1350, 806], "SP-401": [1850, 462], "C-404": [1030, 478],
-      "T-402": [1415, 1032], "R-401": [1000, 140], "R-402": [1315, 140] };
+    const reasonPos = { "R-403": [1350, 806], "SP-401": [1850, 545], "C-404": [1030, 545],
+      "T-402": [1735, 1210], "R-401": [1000, 138], "R-402": [1365, 138] };
     const reasons = {
       "R-403": `▲ SOL: Hotspot ${fmt(sol.T_hotspot, 0)} °C`,
       "SP-401": `▲ SOL: Inerts ${fmt(sol.y_inerts, 1)}%`,
