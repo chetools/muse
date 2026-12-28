@@ -28,6 +28,7 @@ pub mod subflowsheet;
 pub mod sim;
 pub mod solver;
 pub mod structural;
+pub mod units;
 pub mod wasm;
 
 pub use sim::Sim;
