@@ -2032,3 +2032,19 @@
   }
   [data-theme="dark"] .resp-card:hover:not(.locked),
   [data-theme="dark"] .calc-tile:hover:not(.locked) { background: var(--subtle2); }
+
+  /* Wave 2 join fix: at 981-1439px the playbook rail must remain
+     reachable. Previously .rail-full was hidden unconditionally in this
+     band, so the toc toggle could never reveal case buttons at 1280px.
+     Expanded rail now overlays the plots column; collapsed keeps mini. */
+  @media (min-width: 981px) and (max-width: 1439px) {
+    .plots-workspace:not(.rail-collapsed) .chapter-rail { position: relative; z-index: 40; overflow: visible; }
+    .plots-workspace:not(.rail-collapsed) .rail-full {
+      display: flex; flex-direction: column; position: absolute; top: 0; left: 0;
+      width: 210px; height: 100%; z-index: 40;
+      background: var(--bg-sidebar, var(--bg-card)); box-shadow: 4px 0 18px rgba(0,0,0,0.18);
+    }
+    .plots-workspace:not(.rail-collapsed) .rail-mini { display: none; }
+    .plots-workspace.rail-collapsed .rail-full { display: none; }
+    .plots-workspace.rail-collapsed .rail-mini { display: flex; }
+  }
