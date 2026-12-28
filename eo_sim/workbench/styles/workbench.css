@@ -2259,3 +2259,112 @@
     #stage-body { height: 100%; }
     #plots-pane, #pfd-pane { height: 100%; overflow-y: auto; }
   }
+
+  /* ===== W7 Track 1 clean-room fixes (W6-01/02/04/05/07/09/13/15/16/18/19/21/23) =====
+     Legacy rules above are overridden here rather than rewritten, so the
+     join history stays readable; each rule names the defect it resets. */
+
+  /* W6-04: popovers must escape the 48px top bar. */
+  .topbar { overflow: visible; }
+  /* W6-05: dimension badge + DOF pill stay visible at 1280px (the
+     shortened Margin/DOF text in index.html frees the width). */
+  @media (min-width: 1024px) {
+    #dof-dd-wrap { display: block; }
+    .dim-badge { display: inline-flex; align-items: center; }
+  }
+
+  /* W6-01/09/16: console slider rail visible + draggable, right cluster
+     right-aligned, palette pills in-viewport in S5. The legacy
+     #controls-vars max-height:48% cap clipped the 38px slider row. */
+  #controls-vars { max-height: none; overflow: visible; }
+  .variable-console #controls-vars { flex: 1 1 auto; min-width: 0; }
+  .variable-console .spacer { flex: 0 0 0; }
+  .variable-console .var-list,
+  .variable-console #fixed-vars-list { min-width: 0; }
+  .variable-console .fixed-row { flex: 1 1 0; min-width: 0; }
+  .variable-console .fixed-row-top,
+  .variable-console .var-name { min-width: 0; }
+  .variable-console .var-name > span:last-child {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .variable-console .seg-group { min-width: 0; }
+  .variable-console .seg-btn {
+    min-width: 0; padding: 2px 2px; overflow: hidden; }
+  .variable-console .seg-btn .seg-v { font-size: 10px; }
+  .variable-console .palette-pills,
+  .variable-console #breakpoint-jump-btn { flex: 0 0 auto; }
+
+  /* W6-21: KPI badge on Line 1, top-right of the tile head. */
+  .kpi-grid .tile-plot-head {
+    display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .kpi-grid .calc-tile-label { flex: 1 1 auto; min-width: 0; }
+  .kpi-grid .plotted-tag,
+  .resp-card .plotted-tag, .calc-tile .plotted-tag {
+    position: static; flex: 0 0 auto; margin-left: auto; }
+
+  /* W6-23 (tile drift): spec padding/font at every viewport, including
+     the first tile (legacy first-child + short-viewport rules won). */
+  #calc-vars-grid.kpi-grid .calc-tile,
+  #calc-vars-grid.kpi-grid .calc-tile:first-child {
+    padding: 4px 7px; }
+  #calc-vars-grid.kpi-grid .calc-tile-val,
+  #calc-vars-grid.kpi-grid .calc-tile:first-child .calc-tile-val {
+    font-size: 11.5px; }
+
+  /* W6-02/07/23: true above-the-fold caps. The plots pane is a fixed
+     height flex column; #plot-surface takes the leftover height as a
+     size container, and every grid is sized from cqh (minus the plot
+     toolbar / colorbar / summary rows inside the surface), so canvas
+     bottoms can never pass the fold at 1280x800 or 1440x900. */
+  @media (min-width: 1024px) {
+    #plots-pane { overflow: hidden; }
+    #plots-card { height: 100%; }
+    .plots-scroll {
+      height: 100%; display: flex; flex-direction: column;
+      overflow: hidden; padding: 6px 13px; }
+    .plots-scroll > * { flex: 0 0 auto; }
+    .plots-title-row h2 { font-size: 14px; }
+    .plots-story { font-size: 11.5px; line-height: 1.35; margin-top: 2px; }
+    .sweep-bar { margin-bottom: 4px; }
+    .contour-active-banner {
+      padding: 4px 8px; margin-bottom: 6px; font-size: 11.5px; }
+    .kpi-micro-legend { padding: 2px 0 0; font-size: 10.5px; }
+    .flip-callout {
+      margin-top: 6px; padding: 6px 10px;
+      font-size: 11.5px; line-height: 1.35; }
+    #plot-surface {
+      flex: 1 1 auto; min-height: 0; container-type: size; }
+    #plot-stage { height: 100%; display: flex; flex-direction: column; }
+    #plot-stage > .plot-toolbar { flex: 0 0 auto; }
+    #plot-stage > .multi-axis-shell {
+      flex: 1 1 auto; min-height: 0; width: 100%; }
+    .plot-grid-2x2 {
+      width: min(100cqw, calc(100cqh - 44px));
+      height: min(100cqw, calc(100cqh - 44px));
+      min-width: 0; margin: 0 auto; }
+    .plot-grid-3x2 {
+      width: min(100cqw, calc((100cqh - 44px) * 3 / 2));
+      min-width: 0; margin: 0 auto; }
+    .plot-grid-2x2.hero-1x1, .plot-grid-3x2.hero-1x1 {
+      width: min(100cqw, calc(100cqh - 44px), 540px);
+      height: min(100cqw, calc(100cqh - 44px), 540px); }
+    .strip-1x3, .colorbar-row, .regime-summary {
+      width: min(100cqw, calc((100cqh - 122px) * 3));
+      min-width: 0; margin-left: auto; margin-right: auto; }
+    .matrix-3x3-wrap {
+      height: 100%; overflow: hidden; justify-content: center; }
+    .matrix-3x3 {
+      flex: 0 1 auto; min-width: 0; margin: 0 auto;
+      width: min(calc(100cqw - 76px), calc(100cqh - 12px)); }
+    .colorbar-v { min-height: 0; height: 100%; }
+  }
+
+  /* W7 Track 1 (visual pass): segmented COL/ROW/REGIME controls fit the
+     44px console; S4 colorbar/summary never flex-shrink inside surface. */
+  .variable-console .fixed-row { padding: 1px 6px; }
+  .variable-console .fixed-row-top { margin-bottom: 0; line-height: 1.15; }
+  .variable-console .var-val-display { font-size: 11px; }
+  .variable-console .seg-group { margin-top: 1px; }
+  .variable-console .seg-btn { padding: 0 2px; line-height: 1.2; }
+  #plot-stage > .colorbar-row, #plot-stage > .regime-summary { flex: 0 0 auto; }
+  .variable-console .seg-btn { flex-direction: row; flex-wrap: nowrap; gap: 3px; }
+  .variable-console .seg-btn .seg-v { white-space: nowrap; font-size: 9.5px; }

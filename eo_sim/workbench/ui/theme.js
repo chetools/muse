@@ -1,22 +1,6 @@
-// Canvas plot theme tokens (light/dark), read at draw time so a
-// theme toggle + redraw recolors plots without recomputing grids.
+// Canvas plot theme tokens (light-only canonical theme), read at
+// draw time so plots recolor without recomputing grids.
 export function plotTheme() {
-  const dark = typeof document !== "undefined" &&
-    document.documentElement.dataset.theme === "dark";
-  if (dark) {
-    return {
-      bg: "#161c26", grid: "#263042", axis: "#5b6b82", label: "#a7b4c6",
-      blue: "#5b9dff", contourA: "#93c5fd", contourB: "#a7b4c6",
-      labelBg: "rgba(22,28,38,0.92)", labelInkA: "#dbeafe", labelInkB: "#c4d0e0",
-      bad: "#f87171", warn: "#fbbf24",
-      badBg: "rgba(90,20,20,0.88)", warnBg: "rgba(90,55,8,0.88)",
-      badInk: "#fecaca", warnInk: "#fde68a",
-      fenceBad: "rgba(248,113,113,0.16)", fenceWarn: "rgba(251,191,36,0.16)",
-      empty: "#263042", emptyLine: "#5b6b82",
-      cross: "rgba(230,237,247,0.75)", crossBlue: "rgba(91,157,255,0.65)",
-      dotRing: "#161c26"
-    };
-  }
   return {
     bg: "#ffffff", grid: "#edf2f7", axis: "#94a3b8", label: "#475569",
     blue: "#1456c8", contourA: "#1e3a8a", contourB: "#475569",

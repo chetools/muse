@@ -50,7 +50,7 @@
   <!-- Clickable DOF Pill + Breakdown Popover -->
   <div class="dropdown-wrap" id="dof-dd-wrap">
     <button id="dof-pill" class="pill-status" type="button" aria-haspopup="true" aria-expanded="false" title="Click for Equation-Oriented DOF breakdown">
-      DOF: 0 (776 − 662 = 114 fixed)
+      DOF: 0
     </button>
     <div id="dof-popover" class="popover-panel dof-popover" hidden>
       <h3>EO Degrees of Freedom <span style="font-family:var(--mono);color:var(--ok)">DOF = 0</span></h3>
@@ -69,7 +69,7 @@
 
   <span id="swap-pill" class="pill-status swap" hidden>Spec Swap Active</span>
   <span class="spacer"></span>
-  <span id="margin-pill" class="pill-status margin">Plant Operating Margin: <span class="val" id="margin-pill-val">$449.4MM/yr</span></span>
+  <span id="margin-pill" class="pill-status margin" title="Plant Operating Margin"><span class="val" id="margin-pill-val">$449.4MM/yr</span></span>
   <div class="layout-pills" role="group" aria-label="Layout">
     <button class="pill active" data-layout="split" type="button">Split</button>
     <button class="pill" data-layout="plots" type="button">Focus Plots</button>
@@ -147,10 +147,6 @@
       <span id="contour-active-hint" style="font-size:11px">Click any Plant Response to switch contour metric</span>
     </div>
     <section class="controls-pane controls-responses" id="controls-responses" aria-label="Plant responses">
-      <div class="var-section-title calc resp-header">
-        <span>Plant Response KPIs</span>
-        <span class="var-section-hint" id="calc-hint">Targets P1</span>
-      </div>
       <div class="calc-grid kpi-grid" id="calc-vars-grid"></div>
       <div class="kpi-micro-legend">
         <span class="pin-pills">Pin <button class="pin-pill" data-pin-slot="0" type="button">P1</button><button class="pin-pill" data-pin-slot="1" type="button">P2</button><button class="pin-pill" data-pin-slot="2" type="button">P3</button><button class="pin-pill" data-pin-slot="3" type="button">P4</button></span>
@@ -244,10 +240,9 @@
         </div>
       </div>
       <div class="reader-tabs" role="tablist">
-        <button type="button" class="reader-tab active" data-rtab="guide">Case Guide</button>
-        <button type="button" class="reader-tab" data-rtab="flip">Breakpoints</button>
+        <button type="button" class="reader-tab active" data-rtab="guide">Model</button>
         <button type="button" class="reader-tab" data-rtab="metric">Metrics</button>
-        <button type="button" class="reader-tab" data-rtab="system">Model &amp; EO System</button>
+        <button type="button" class="reader-tab" data-rtab="system">EO System</button>
       </div>
     </div>
     <div class="reader-live-strip" id="reader-live-strip"></div>
@@ -267,7 +262,7 @@
 (function () {
   var removedIds = ["toc-toggle-btn", "scen-dd-id", "scen-dd-label",
     "toc-btn-prog", "right-aside",
-    "prev-case-foot", "next-case-foot"];
+    "prev-case-foot", "next-case-foot", "calc-hint"];
   var sinks = {};
   var origById = document.getElementById.bind(document);
   document.getElementById = function (id) {
@@ -382,10 +377,44 @@
         { detail: { palette: btn.dataset.palette } }));
     });
   });
+  /* Breakpoint jump: move the active swept (X) variable slider to the
+     case breakpoint value. Known X breakpoints are tabulated from each
+     case flip text; otherwise the first in-range number in the flip
+     text is used, falling back to 65% of the slider span. Setting the
+     native range + input/change events drives the same commit path as
+     a manual drag (ui/sliders.js). */
+  var BP_X = { "S1-01": 258, "S1-02": 2.5, "S1-03": 99.88,
+               "S2-01": 252.5, "S2-02": 1.6, "S2-05": 5200,
+               "S3-02": 1.15, "S4-03": 1.2 };
   var bpBtn = document.getElementById("breakpoint-jump-btn");
   if (bpBtn) bpBtn.addEventListener("click", function () {
-    var flip = document.getElementById("plot-flip-badge");
-    if (flip) flip.click();
+    var range = document.querySelector(
+      "#variable-console .native-range, input[type=range]");
+    if (!range) return;
+    var min = parseFloat(range.min), max = parseFloat(range.max);
+    var step = parseFloat(range.step) || 1;
+    var idEl = document.getElementById("plot-scen-id");
+    var target = idEl ? BP_X[idEl.textContent.trim()] : undefined;
+    if (target === undefined || target < min || target > max) {
+      target = undefined;
+      var flipText = document.getElementById("flip-summary-text");
+      var nums = flipText
+        ? (flipText.textContent.match(/[\d,]+(?:\.\d+)?/g) || []) : [];
+      for (var i = 0; i < nums.length; i++) {
+        var n = parseFloat(nums[i].replace(/,/g, ""));
+        if (n >= min && n <= max) { target = n; break; }
+      }
+      if (target === undefined) target = min + 0.65 * (max - min);
+    }
+    target = Math.min(max, Math.max(min,
+      Math.round(target / step) * step));
+    if (parseFloat(range.value) === target) {
+      target = target + 2 * step <= max ? target + 2 * step
+                                        : target - 2 * step;
+    }
+    range.value = String(target);
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+    range.dispatchEvent(new Event("change", { bubbles: true }));
   });
   /* Splitter drag: sets PFD flex-basis %, marks user-dragged split. */
   var splitter = document.getElementById("splitter-bar");
