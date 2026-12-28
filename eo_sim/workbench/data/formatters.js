@@ -2,10 +2,10 @@
 
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export const fmt = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : "—");
+export const fmt = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : "–");
 
 export const fmtUSD = (v, suffix = "/hr") => {
-  if (!Number.isFinite(v)) return "—";
+  if (!Number.isFinite(v)) return "–";
   const sign = v < 0 ? "-" : "";
   return `${sign}$${Math.round(Math.abs(v)).toLocaleString("en-US")}${suffix}`;
 };
@@ -66,13 +66,13 @@ export function fmtTickVal(val, step) {
 // E-411 reboiler steam) stay $/hr and are labelled utility cost.
 export const ON_STREAM_HR_PER_YR = 8400;
 export const fmtOperatingMarginAnnual = (marginHr) => {
-  if (!Number.isFinite(marginHr)) return "—";
+  if (!Number.isFinite(marginHr)) return "–";
   const mmYr = (marginHr * ON_STREAM_HR_PER_YR) / 1e6;
   const sign = mmYr < 0 ? "-" : "";
   return `${sign}$${Math.abs(mmYr).toFixed(1)}MM/yr`;
 };
 export const fmtOperatingMarginPerTonne = (marginHr, rateTpd = 5000) => {
-  if (!Number.isFinite(marginHr) || !Number.isFinite(rateTpd) || rateTpd <= 0) return "—";
+  if (!Number.isFinite(marginHr) || !Number.isFinite(rateTpd) || rateTpd <= 0) return "–";
   const perT = marginHr / (rateTpd / 24);
   const sign = perT < 0 ? "-" : "";
   return `${sign}$${Math.round(Math.abs(perT)).toLocaleString("en-US")}/t MeOH`;

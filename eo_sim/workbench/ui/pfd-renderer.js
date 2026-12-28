@@ -401,7 +401,7 @@ import { state, getScenario } from "./state.js";
     const owner = g ? UNITS.find(x => x.id === g.owner) : null;
     const m = AUX_META[tag] || [tag, KIND_NAME[g?.kind] || "Equipment", ""];
     return { tag, name: m[0], type: m[1], desc: subChem(m[2]),
-             sec: owner ? owner.sec : "—", kind: g ? g.kind : "" };
+             sec: owner ? owner.sec : "–", kind: g ? g.kind : "" };
   }
 
   function unitStatus(tag, sol) {
@@ -482,7 +482,7 @@ import { state, getScenario } from "./state.js";
         ["Jet flood", `${num(g("jet_flood", 65), 0)}% (IOW 80 / SOL 85)`],
         ["Distillate purity", `${num(g("x_MeOH_wt", 99.85), 2)} wt% CH₃OH`],
         ["Water in product", `${num(g("x_H2O_wt", 0.1), 3)} wt% (max 0.100)`],
-        ["Steam utility cost", sol?.t402_steam_hr != null ? `${fmtUSD(sol.t402_steam_hr)}/hr` : "—"],
+        ["Steam utility cost", sol?.t402_steam_hr != null ? `${fmtUSD(sol.t402_steam_hr)}/hr` : "–"],
         ["Product rate", `${num(g("F_tpd", 5000), 0)} t/day`]);
     } else if (meta.kind === "splitter") {
       const phi = g("phi", 3);
@@ -547,7 +547,7 @@ import { state, getScenario } from "./state.js";
       anchor = document.querySelector(`#pfd-svg .pfd-unit[data-unit-tag="${tag}"]`);
       if (!anchor) return;
       html = popHead(`${tag} · ${meta.name}`, pinned) +
-        `<div class="pfd-pop-desc">Section ${meta.sec} — ${meta.desc}</div>` +
+        `<div class="pfd-pop-desc">Section ${meta.sec} – ${meta.desc}</div>` +
         unitRows(meta, sol, scale).map(r => popRow(r[0], r[1])).join("");
     }
     pop.innerHTML = html;
@@ -641,7 +641,7 @@ import { state, getScenario } from "./state.js";
 
     document.getElementById("pfd-active-badge").textContent = `Active Units: ${sc.activeUnits.join(", ")}`;
     const u = UNITS.find(x => x.id === state.selectedUnit) || UNITS[9];
-    document.getElementById("unit-inline-info").innerHTML = `<b>${u.id} · ${u.label}</b> (Section ${u.sec}) — ${u.desc}`;
+    document.getElementById("unit-inline-info").innerHTML = `<b>${u.id} · ${u.label}</b> (Section ${u.sec}) – ${u.desc}`;
     if (pinnedKey) showPopover(pinnedKey, true, true);
   }
 

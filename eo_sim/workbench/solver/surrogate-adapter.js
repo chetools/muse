@@ -183,7 +183,7 @@ function structuralConflict(tray_k, extra = {}) {
 
 export const SurrogateSolverAdapter = {
   name: "Surrogate",
-  description: "Calibrated Surrogate Physics Model — approximates the full 46-stream balance & 60-stage NRTL column for instant interactive sweeps.",
+  description: "Calibrated Surrogate Physics Model – approximates the full 46-stream balance & 60-stage NRTL column for instant interactive sweeps.",
 
   async solvePoint(params, _sc) {
     const t0 = performance.now();
