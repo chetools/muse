@@ -1,11 +1,13 @@
 // PFD Geometry: Exact 46 streams, 18 primary units, 13 auxiliary glyphs
 
 export const CANVAS = { w: 2480, h: 1575 };
+// Section views span the full band width (with padding) so band labels,
+// boundary flags and utility labels are never cropped by a section zoom.
 export const SECTION_RECTS = {
-    fit:       { x: 0,   y: 0,   w: 2480, h: 1575 },
-    reformer:  { x: 240, y: 20,  w: 2140, h: 420 },
-    synthesis: { x: 110, y: 445, w: 2330, h: 465 },
-    refining:  { x: 380, y: 915, w: 2050, h: 640 }
+    fit:       { x: 0, y: 0,   w: 2480, h: 1575 },
+    reformer:  { x: 8, y: 8,   w: 2464, h: 437 },
+    synthesis: { x: 8, y: 440, w: 2464, h: 470 },
+    refining:  { x: 8, y: 908, w: 2464, h: 659 }
   };
 
 export const STREAM_GEO = {
@@ -35,7 +37,7 @@ export const TAG_POS = {
     s01: { x: 302, y: 250 },   // was 198 (cropped by Section-A viewBox x=240)
     s04: { x: 846, y: 108 },   // clear of S/C KPI pill (x 859-1141, y 158-194)
     s23: { x: 2165, y: 598 },  // clear of SP-401 / Purge Splitter label
-    s24: { x: 2110, y: 782 },  // clear of V-402 / HP Flash label
+    s24: { x: 2085, y: 782 },  // clear of V-402 / HP Flash label
     s08: { x: 1215, y: 234 },  // clear of C-402 aux label
     s42: { x: 1512, y: 1450 }  // clear of T-402 KPI pill
   };
@@ -81,9 +83,9 @@ export const AUX_GLYPHS = [
 export const UTILITY_STUBS = [
     { label: "LP Steam",   d: "M618,1492 L618,1444", lx: 618,  ly: 1512 },
     { label: "LP Steam",   d: "M1388,1492 L1388,1444", lx: 1388, ly: 1512 },
-    { label: "CW in",      d: "M2032,1052 L2032,1014", lx: 2032, ly: 1072 },
-    { label: "CW out",     d: "M2078,966 L2078,928",  lx: 2078, ly: 918 },
-    { label: "Light Ends", d: "M1210,940 L1296,940",  lx: 1253, ly: 926 },
+    { label: "CW in",      d: "M2115,1052 L2115,1014", lx: 2115, ly: 1074 },
+    { label: "CW out",     d: "M2078,966 L2078,928",  lx: 2012, ly: 950 },
+    { label: "Light Ends", d: "M1210,940 L1296,940",  lx: 1253, ly: 968 },
     { label: "Wastewater", d: "M1970,1440 L2076,1440", lx: 2023, ly: 1466 }
   ];
 

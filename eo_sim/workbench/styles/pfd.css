@@ -203,3 +203,86 @@
   [data-theme="dark"] .sol-reason-pill.warn text, .dark .sol-reason-pill.warn text { fill: #fcd34d; }
   [data-theme="dark"] .sol-reason-pill.bad rect, .dark .sol-reason-pill.bad rect { fill: #3b1616; stroke: #f87171; }
   [data-theme="dark"] .sol-reason-pill.bad text, .dark .sol-reason-pill.bad text { fill: #fca5a5; }
+
+  /* ---- Wave 3 Track 4: full-screen PFD, expandable dock, Deep Graphite ---- */
+  .pfd-viewport { resize: vertical; min-height: 260px; max-height: 88vh; }
+  .pfd-fullscreen-btn, .pfd-expand-btn { font-weight: 600; }
+  .pfd-fullscreen-btn:focus-visible, .pfd-expand-btn:focus-visible {
+    outline: 2px solid var(--pfd-accent, #1456c8); outline-offset: 2px;
+  }
+  html.pfd-fs-open, html.pfd-fs-open body { overflow: hidden; }
+  #pfd-card.pfd-fullscreen {
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    box-sizing: border-box; z-index: 2000; margin: 0; border-radius: 0;
+    display: flex; flex-direction: column; padding: 10px 14px 8px;
+    background: #f7f9fc; opacity: 0; transition: opacity 120ms ease;
+  }
+  #pfd-card.pfd-fullscreen.pfd-fs-visible { opacity: 1; }
+  [data-theme="dark"] #pfd-card.pfd-fullscreen, .dark #pfd-card.pfd-fullscreen {
+    background: #0B0F14;
+  }
+  #pfd-card.pfd-fullscreen .pfd-header,
+  #pfd-card.pfd-fullscreen .pfd-toolbar,
+  #pfd-card.pfd-fullscreen .pfd-footer { flex: none; }
+  #pfd-card.pfd-fullscreen .pfd-viewport {
+    flex: 1 1 auto; height: auto !important; min-height: 0;
+    max-height: none; resize: none; width: 100%;
+  }
+  #pfd-card.pfd-fullscreen .resize-handle { display: none; }
+  #pfd-stream-popover { z-index: 3000; }
+
+  /* Larger, legible PFD type (both themes) */
+  .band-label { font-size: 19px; }
+  .unit-tag { font-size: 18px; }
+  .unit-sub { font-size: 14px; }
+  .aux-label { font-size: 13px; }
+  .utility-label { font-size: 14px; }
+  .stream-tag-text { font-size: 12px; }
+
+  /* Deep Graphite (Control Room HMI) dark tokens for the PFD */
+  [data-theme="dark"] .pfd-viewport, .dark .pfd-viewport {
+    background: #0B0F14;
+    --pfd-band-ink: #E6EDF5; --pfd-tag-bg: #18222E;
+    --pfd-tag-ink: #E2EBF5; --pfd-tag-line: #3B4D61;
+    --pfd-accent: #38BDF8; --pfd-on-accent: #0B0F14;
+  }
+  [data-theme="dark"] .band-bg, .dark .band-bg { fill: #141B24; stroke: #263342; }
+  [data-theme="dark"] .band-label, .dark .band-label { fill: #E6EDF5; }
+  [data-theme="dark"] .pipe, .dark .pipe { stroke: #8FA3B8; }
+  [data-theme="dark"] .pipe.active-stream, .dark .pipe.active-stream { stroke: #38BDF8; }
+  [data-theme="dark"] .glyph-outline, .dark .glyph-outline {
+    fill: #151D27; stroke: #6B7E93; stroke-width: 2.3;
+  }
+  [data-theme="dark"] .glyph-internal, .dark .glyph-internal { stroke: #6B7E93; }
+  [data-theme="dark"] .glyph-symbol, .dark .glyph-symbol { fill: #E6EDF5; }
+  [data-theme="dark"] .unit-tag, .dark .unit-tag { fill: #E6EDF5; }
+  [data-theme="dark"] .unit-sub, .dark .unit-sub { fill: #9BAAB9; }
+  [data-theme="dark"] .aux-label, .dark .aux-label { fill: #C7D3E0; }
+  [data-theme="dark"] .utility-label, .dark .utility-label { fill: #9BAAB9; }
+  [data-theme="dark"] .utility-stub, .dark .utility-stub { stroke: #3B4D61; }
+  [data-theme="dark"] .unit-group:hover .glyph-outline,
+  .dark .unit-group:hover .glyph-outline { stroke: #38BDF8; fill: #18222E; }
+  [data-theme="dark"] .unit-group.scenario-active .glyph-outline,
+  .dark .unit-group.scenario-active .glyph-outline { stroke: #38BDF8; fill: #16283A; }
+  [data-theme="dark"] .unit-group.selected .glyph-outline,
+  .dark .unit-group.selected .glyph-outline { stroke: #38BDF8; fill: #1B3348; }
+  [data-theme="dark"] .pfd-unit:hover .glyph-outline,
+  [data-theme="dark"] .pfd-unit:focus .glyph-outline,
+  [data-theme="dark"] .pfd-unit.preview .glyph-outline,
+  .dark .pfd-unit:hover .glyph-outline,
+  .dark .pfd-unit:focus .glyph-outline,
+  .dark .pfd-unit.preview .glyph-outline { stroke: #38BDF8; }
+  [data-theme="dark"] .pfd-unit.pinned .glyph-outline,
+  .dark .pfd-unit.pinned .glyph-outline { stroke: #38BDF8; }
+  [data-theme="dark"] .stream-tag.pinned .stream-tag-bg,
+  .dark .stream-tag.pinned .stream-tag-bg { fill: #38BDF8; stroke: #38BDF8; }
+  [data-theme="dark"] .stream-tag.pinned .stream-tag-text,
+  .dark .stream-tag.pinned .stream-tag-text { fill: #0B0F14; }
+  [data-theme="dark"] .pfd-kpi-pill.calc rect, .dark .pfd-kpi-pill.calc rect {
+    fill: #18222E; stroke: #3B4D61;
+  }
+  [data-theme="dark"] .pfd-kpi-pill.calc text, .dark .pfd-kpi-pill.calc text { fill: #E6EDF5; }
+  [data-theme="dark"] .pfd-kpi-pill.fixed rect, .dark .pfd-kpi-pill.fixed rect {
+    fill: #12304A; stroke: #38BDF8;
+  }
+  [data-theme="dark"] .pfd-kpi-pill.fixed text, .dark .pfd-kpi-pill.fixed text { fill: #E0F2FE; }
