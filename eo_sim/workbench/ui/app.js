@@ -108,7 +108,7 @@ function renderScenarioStrip() {
           ${cases.map(sc => {
             const g = getCachedScenarioGuide(sc.id);
             return `
-              <button type="button" class="rail-case-btn ${sc.id === state.scenarioId ? "active" : ""}" data-scen="${sc.id}">
+              <button type="button" class="rail-case-btn ${sc.id === state.scenarioId ? "active" : ""}" data-scen="${sc.id}" data-scenario="${sc.id}">
                 <div class="rail-case-top">
                   <span class="rail-case-left">
                     <span class="scen-id">${sc.id}</span>
@@ -448,7 +448,7 @@ function updateFlipChip(sc) {
   const chip = document.getElementById("flip-action-chip");
   if (!chip) return;
   if (!sc.isSolvability) {
-    chip.textContent = "Explain this threshold →";
+    chip.textContent = "Read tipping analysis →";
   } else if (state.solvMode === "C") {
     chip.textContent = "Why it won't solve →";
   } else if (state.solvMode === "B") {
