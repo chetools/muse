@@ -34,7 +34,7 @@ const NX = 10, NY = 10; // 11x11 points
 
 const bytes = readFileSync(WASM_PATH);
 const wasmPrefix = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
-if (wasmPrefix !== "ff93073a") throw new Error("eo_core.wasm prefix " + wasmPrefix + " != ff93073a");
+if (wasmPrefix !== "d964bef6") throw new Error("eo_core.wasm prefix " + wasmPrefix + " != d964bef6");
 const { instance } = await WebAssembly.instantiate(bytes, {});
 const ex = instance.exports;
 
@@ -296,6 +296,7 @@ function tally(eo) {
 // Exact nominal base point per scenario (all 20 base cases), so the
 // point solve at the nominal signature is also 0 ms EO time.
 for (const sc of SCENARIOS) {
+  console.error("base", sc.id, Math.round(performance.now()-t0));
   const params = nominalEntries(sc)[0];
   const [eo] = solveBatchWarm([{ pins: pinsFor(params, sc), swap: swapFor(params, sc) }]);
   tally(eo);
@@ -318,6 +319,7 @@ for (const sc of SCENARIOS) {
     const p = pointParams(baseParams, sc, { key: sc.xVar.key, value: xv });
     points.push({ pins: pinsFor(p, sc), swap: swapFor(p, sc) });
   }
+  console.error("curve", sc.id, Math.round(performance.now()-t0));
   const solved = solveBatchWarm(points);
   solved.forEach(tally);
   curves1d[sc.id] = {
@@ -357,6 +359,7 @@ for (const sc of SCENARIOS) {
           points.push({ pins: pinsFor(p, sc), swap: swapFor(p, sc) });
         }
       }
+      console.error("grid", sc.id, entryIdx, Math.round(performance.now()-t0));
       const order = serpentineOrder(NX, NY);
       const solved = solveBatchWarm(order.map((idx) => points[idx]));
       const eoByIdx = new Array(points.length);
@@ -381,6 +384,7 @@ const s504Modes = ["A", "B", "C"];
 const s504Tuples = [];
 for (const pCol of s504Sc.var4.stops) {
   for (const mode of s504Modes) {
+    console.error("s504", pCol, mode, Math.round(performance.now()-t0));
     for (let tray = 1; tray <= 60; tray++) {
       const r = solvabilityBase({ tray_k: tray, P_col: pCol, mode });
       s504Tuples.push([Number(r.logK.toFixed(6)), r.code, r.dm_singular_candidates]);
