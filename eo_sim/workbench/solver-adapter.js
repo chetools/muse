@@ -148,6 +148,17 @@ export function evalVar(v, x, y, sl, colV, rowV, caseObj) {
     }
     const cat = CATALOG_BY_ID[KPI_ALIAS[v.id] || v.id];
     if (!cat) return undefined;
+    // Exact live point: when params match the last EO point solve,
+    // return its EO-merged KPI (base-case parity with eo_core.wasm).
+    const lr = globalThis.W9Solver && globalThis.W9Solver.lastResult;
+    if (lr && lr.kpis && lr.params &&
+        JSON.stringify(lr.params) === JSON.stringify(params) &&
+        Number.isFinite(lr.kpis[v.id])) return lr.kpis[v.id];
+    // Hot-spot grid parity: mergeSolution sets T_hotspot to the EO
+    // reactor outlet, pinned at T_R403 when that axis is swept.
+    if (v.id === "hotspot" && Number.isFinite(params.T_R403)) {
+      return params.T_R403;
+    }
     const val = cat.fn(solFor(c, params));
     return Number.isFinite(val) ? val : NaN;
   } catch (_) {

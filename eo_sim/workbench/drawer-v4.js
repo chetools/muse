@@ -150,14 +150,19 @@ function axesFor(caseObj, state) {
     ["X", caseObj.x || caseObj.xVar],
     ["Y", caseObj.y || caseObj.yVar],
     ["Slice", caseObj.slice || caseObj.zVar],
-    ["Col", caseObj.col || caseObj.var4],
-    ["Row", caseObj.row || caseObj.var5]
+    ["Col", caseObj.colAxis || caseObj.col || caseObj.var4],
+    ["Row", caseObj.rowAxis || caseObj.row || caseObj.var5]
   ];
   const axes = [];
   for (const [role, axis] of raw) {
     if (!axis || !axis.key) continue;
     let live;
-    if (state && state.values && isNum(state.values[axis.key])) {
+    if (role === "X" && state && isNum(state.xVal)) live = state.xVal;
+    else if (role === "Y" && state && isNum(state.yVal)) live = state.yVal;
+    else if (role === "Slice" && state && isNum(state.sliceVal)) live = state.sliceVal;
+    else if (role === "Col" && Array.isArray(axis.stops)) live = axis.stops[axis.activeIdx ?? 1];
+    else if (role === "Row" && Array.isArray(axis.stops)) live = axis.stops[axis.activeIdx ?? 1];
+    else if (state && state.values && isNum(state.values[axis.key])) {
       live = state.values[axis.key];
     } else if (role === "Col" && state && Array.isArray(state.var4Stops)) {
       live = state.var4Stops[state.activeMatrixCol];
@@ -193,8 +198,21 @@ function evalKpi(ctx, def, baseOverrides) {
                     : [[def.key, baseOverrides]];
     for (const args of tries) {
       try {
-        const out = baseOverrides ? ctx.evalVar(args[0], args[1])
-                                  : ctx.evalVar(args[0]);
+        let out;
+        if (baseOverrides && typeof args[0] === "object") {
+          // Frozen shell evalVar(v,x,y,slice,col,row): map base
+          // overrides (keyed by solver param) onto case axes.
+          const c = ctx.case || {};
+          const ax = (a) => a && a.key && isNum(baseOverrides[a.key])
+            ? baseOverrides[a.key]
+            : (a && Array.isArray(a.stops) ? a.stops[a.activeIdx ?? 1]
+               : (a ? a.base : null));
+          out = ctx.evalVar(args[0], ax(c.x), ax(c.y), ax(c.slice),
+                            ax(c.colAxis), ax(c.rowAxis));
+        } else {
+          out = baseOverrides ? ctx.evalVar(args[0], args[1])
+                              : ctx.evalVar(args[0]);
+        }
         if (isNum(out)) return out;
         if (out && isNum(out.value)) return out.value;
       } catch (_) { /* fall through to solver values */ }
