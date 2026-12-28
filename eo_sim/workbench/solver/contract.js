@@ -69,7 +69,7 @@
  * @property {number} jet_flood
  * @property {number} cond_util
  * @property {number} lmtd
- * @property {number} sec
+ * @property {number} sec                 Specific Energy Intensity (MMBtu/t MeOH; NG specific energy consumption, ~29.5 at base)
  * @property {number} gross_rev_hr
  * @property {number} ng_cost_hr
  * @property {number} purge_loss_hr
