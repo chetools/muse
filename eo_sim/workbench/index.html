@@ -55,7 +55,7 @@
       </table>
       <div class="dof-note" id="dof-swap-note">Standard Rating Mode: 46-stream full-plant balance + 60-stage NRTL MESH column T-402.</div>
       <div class="popover-cta-row">
-        <button id="open-dof-guide-btn" class="btn sm active" type="button">Read EO &amp; Spec Swap Textbook Guide →</button>
+        <button id="open-dof-guide-btn" class="btn sm active" type="button">Read EO &amp; Spec Swap Guide →</button>
       </div>
     </div>
   </div>
@@ -99,10 +99,10 @@
         <div class="plots-title-row">
           <span id="plot-scen-id" class="scen-id">S1-01</span>
           <h2 id="plot-scen-title">The Single-Knob Domino Effect (Reactor Temperature)</h2>
+          <div class="fence-legend" id="fence-legend"></div>
         </div>
         <p class="plots-story" id="plot-scen-story"></p>
       </div>
-      <div class="fence-legend" id="fence-legend"></div>
     </div>
     <div id="legend-def-box" class="legend-def-box" hidden></div>
     <div class="sweep-bar" id="sweep-bar"><div class="sweep-bar-fill"></div></div>
@@ -113,10 +113,10 @@
     <div id="plot-stage"></div>
     <button type="button" class="flip-callout" id="plot-flip-badge" title="Click for full 4th-year chemical engineering breakdown of this threshold">
       <div class="flip-callout-left">
-        <span class="flip-kicker" id="flip-kicker">ECONOMIC TIPPING POINT</span>
+        <span class="flip-kicker" id="flip-kicker">ECONOMIC BREAKPOINT</span>
         <span id="flip-summary-text"></span>
       </div>
-      <span class="flip-action-chip" id="flip-action-chip">Read tipping analysis &rarr;</span>
+      <span class="flip-action-chip" id="flip-action-chip">Read breakpoint analysis &rarr;</span>
     </button>
    </div>
   </div>
@@ -145,9 +145,9 @@
     </section>
    </div>
   </aside>
-  <div class="col-splitter splitter-textbook" data-resize="col-textbook" role="separator" aria-orientation="vertical" title="Drag to resize Textbook width &middot; Double-click to reset"></div>
+  <div class="col-splitter splitter-textbook" data-resize="col-textbook" role="separator" aria-orientation="vertical" title="Drag to resize Guide width &middot; Double-click to reset"></div>
 
-  <section id="inline-textbook-panel" class="textbook-pane" aria-label="Engineering Textbook">
+  <section id="inline-textbook-panel" class="textbook-pane" aria-label="Case Guide">
     <div class="reader-header">
       <div class="reader-header-top">
         <span class="reader-breadcrumb" id="reader-breadcrumb">S1-01 &middot; Reactor Temperature Domino</span>
@@ -175,12 +175,11 @@
               </dl>
             </div>
           </details>
-          <span class="inline-textbook-label">Textbook</span>
         </div>
       </div>
       <div class="reader-tabs" role="tablist">
         <button type="button" class="reader-tab active" data-rtab="guide">Guide</button>
-        <button type="button" class="reader-tab" data-rtab="flip">Tipping</button>
+        <button type="button" class="reader-tab" data-rtab="flip">Breakpoints</button>
         <button type="button" class="reader-tab" data-rtab="metric">Metrics</button>
         <button type="button" class="reader-tab" data-rtab="system">Model</button>
       </div>
@@ -194,7 +193,7 @@
 <section class="pfd-section" id="pfd-section" aria-label="Process flow diagram">
   <div class="card" id="pfd-card">
     <div class="pfd-header">
-      <h2>Process Flow Diagram — Full Plant (Streams 1–46, 18 Primary Units)</h2>
+      <h2>Process Flow Diagram: Full Plant (46 Streams, 18 Primary + 12 Auxiliary Units)</h2>
       <span class="spacer"></span>
       <span id="pfd-active-badge" class="pill-status swap">Active Units: R-403</span>
     </div>
@@ -214,11 +213,11 @@
     <div class="pfd-footer">
       <span class="leg-item"><span class="leg-swatch" style="background:#1456c8"></span> Fixed / Active</span>
       <span class="leg-item"><span class="leg-swatch" style="background:#475569"></span> Calculated</span>
-      <span class="leg-item"><span class="leg-swatch" style="background:#22c55e"></span> Nominal SOL</span>
+      <span class="leg-item"><span class="leg-swatch" style="background:#22c55e"></span> Within Limits</span>
       <span class="leg-item"><span class="leg-swatch" style="background:#f59e0b"></span> Amber · Warning (IOW)</span>
       <span class="leg-item"><span class="leg-swatch" style="background:#dc2626"></span> Red · Hard Limit (SOL)</span>
       <span class="spacer"></span>
-      <span class="unit-inline-info" id="unit-inline-info"><b>R-403 · Converter</b> — Click any unit on the PFD to inspect</span>
+      <span class="unit-inline-info" id="unit-inline-info"><b>R-403 · Converter</b>: Click any unit on the PFD to inspect</span>
     </div>
     <div class="resize-handle handle-right" data-resize="pfd-right" title="Drag to resize PFD width · Double-click to reset"></div>
     <div class="resize-handle handle-bottom" data-resize="pfd-bottom" title="Drag to resize PFD height · Double-click to reset"></div>

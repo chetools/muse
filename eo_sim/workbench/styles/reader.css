@@ -1,4 +1,4 @@
-  /* ---------- Inline Textbook Panel (under Plant Responses) ---------- */
+  /* ---------- Inline Guide Panel (under Plant Responses) ---------- */
   #inline-textbook-panel {
     position: relative;
     margin-top: 10px;
@@ -9,10 +9,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  .inline-textbook-label {
-    font-size: 10px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.06em; color: var(--muted); flex-shrink: 0;
   }
   .reader-header {
     padding: 14px 12px 8px;
@@ -172,7 +168,7 @@
   }
   .related-chip:hover { background: var(--blue); color: var(--on-accent); border-color: var(--blue); }
 
-  /* ---------- Job 2: full-height Textbook column + dark mode ---------- */
+  /* ---------- Job 2: full-height Guide column + dark mode ---------- */
   #inline-textbook-panel {
     margin-top: 0;
     height: 100%;
@@ -245,16 +241,13 @@
   [data-theme="dark"] .reader-tab.active { background: var(--bg-card); color: var(--blue-dark); }
   [data-theme="dark"] .trap-callout { color: var(--status-iow); }
 
-  /* ---------- Wave 2 Track 1: Terms glossary drawer, unclipped TEXTBOOK,
+  /* ---------- Wave 2 Track 1: Terms glossary drawer, unclipped guide header,
      non-scrolling KaTeX ---------- */
   .reader-header { position: relative; }
   .reader-header-top { min-width: 0; }
   .reader-breadcrumb { flex: 1 1 auto; }
   .textbook-head-actions {
     display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
-  }
-  .inline-textbook-label {
-    white-space: nowrap; overflow: visible; padding-right: 8px; flex-shrink: 0;
   }
   .glossary-details { position: relative; flex-shrink: 0; }
   .glossary-summary {
@@ -292,20 +285,33 @@
   }
   [data-theme="dark"] .glossary-list dd { color: var(--ink-secondary); }
 
-  /* Display equations never grow a horizontal scrollbar. */
+  /* Display equations stay on one line; scroll horizontally only if needed. */
   .textbook-pane .katex-display,
   #inline-textbook-panel .katex-display,
   .reader-body .katex-display {
-    margin: 0.5rem 0; overflow-x: hidden; overflow-y: hidden;
-    font-size: clamp(0.76em, 2.2vw, 0.90em); line-height: 1.35;
-    max-width: 100%; padding: 2px 0;
+    margin: 0.45rem 0;
+    padding: 4px 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    font-size: 0.88em;
+    line-height: 1.35;
+    text-align: center;
+    scrollbar-width: thin;
   }
   .textbook-pane .katex-display > .katex,
-  #inline-textbook-panel .katex-display > .katex {
-    white-space: normal; max-width: 100%;
+  #inline-textbook-panel .katex-display > .katex,
+  .reader-body .katex-display > .katex {
+    white-space: nowrap;
+    display: inline-block;
+    max-width: none;
   }
   .reader-body .katex { max-width: 100%; }
-  .eq-callout { overflow-x: hidden; max-width: 100%; }
+  .eq-callout { overflow-x: visible; max-width: 100%; padding: 10px 12px; }
+  .eq-callout > div + div {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--blue-line);
+  }
 
   /* ---------- Wave 3 Track 2: hover glossary popovers + margin copy ---------- */
   .hover-glossary-toggle {
@@ -349,7 +355,7 @@
   .glossary-flash { background: var(--blue-bg); border-radius: 3px; }
   /* Hot-spot equation: one continuous line, never clipped. */
   #inline-textbook-panel .reader-body .eq-callout .katex-display {
-    overflow-x: hidden; overflow-y: hidden; max-width: 100%;
+    overflow-x: auto; overflow-y: hidden; max-width: 100%;
     font-size: clamp(0.66em, 1.8vw, 0.76em);
   }
   #inline-textbook-panel .reader-body .eq-callout .katex-display > .katex { white-space: nowrap; }
