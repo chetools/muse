@@ -2,3 +2,4 @@
 
 pub mod compressor;
 pub mod flash;
+pub mod hx;
