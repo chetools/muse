@@ -15,9 +15,16 @@ const VAR_SUBSCRIPTS = [
   [/T_R403/g, "<i>T</i><sub>R-403</sub>"], [/T_flash/g, "<i>T</i><sub>flash</sub>"],
   [/T_CW/g, "<i>T</i><sub>CW</sub>"], [/P_loop/g, "<i>P</i><sub>loop</sub>"],
   [/P_col/g, "<i>P</i><sub>col</sub>"], [/F_MeOH/g, "<i>F</i><sub>MeOH</sub>"],
-  [/F_CO2/g, "<i>F</i><sub>CO<sub>2</sub></sub>"], [/Q_R\b/g, "<i>Q</i><sub>R</sub>"],
+  [/F_CO2/g, "<i>F</i><sub>CO₂</sub>"], [/Q_R\b/g, "<i>Q</i><sub>R</sub>"],
   [/R_rec/g, "<i>R</i><sub>rec</sub>"], [/a_cat/g, "<i>a</i><sub>cat</sub>"],
   [/x_MeOH,D/g, "<i>x</i><sub>MeOH,D</sub>"], [/log10\s*κ\(J\)/g, "log<sub>10</sub> κ(<i>J</i>)"],
+  [/F_product/g, "<i>F</i><sub>product</sub>"], [/F_NG/g, "<i>F</i><sub>NG</sub>"],
+  [/x_MeOH,D/g, "<i>x</i><sub>MeOH,D</sub>"], [/x_MeOH/g, "<i>x</i><sub>MeOH</sub>"],
+  [/x_H2O/g, "<i>x</i><sub>H₂O</sub>"], [/y_MeOH,v/g, "<i>y</i><sub>MeOH,v</sub>"],
+  [/P_sat/g, "<i>P</i><sub>sat</sub>"], [/T_CW/g, "<i>T</i><sub>CW</sub>"],
+  [/CH3OH/g, "CH<sub>3</sub>OH"], [/CH4/g, "CH<sub>4</sub>"],
+  [/CO2/g, "CO<sub>2</sub>"], [/H2O/g, "H<sub>2</sub>O"],
+  [/H2\b/g, "H<sub>2</sub>"], [/N2\b/g, "N<sub>2</sub>"],
   [/log10/g, "log<sub>10</sub>"],
 ];
 export function varLabelHtml(raw) {
