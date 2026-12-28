@@ -2054,3 +2054,49 @@
      (keyboard/screen-reader access + programmatic sweep). */
   .native-range { display: block; width: 100%; height: 14px; margin: 0; opacity: 0.0; cursor: pointer; }
   .native-range:focus-visible { opacity: 1; outline: 2px solid var(--interactive, #6ba6ff); outline-offset: 1px; }
+
+
+  /* ---------- Wave 3 Track 1: nav dedup, no "?" badges, 10-card grid ----------
+     Duplicate scenario navigation (top-bar pill + bottom prev/next footer)
+     is removed from index.html; these rules are belt-and-braces so neither
+     bar nor any circular "?" explain badge can reappear via markup drift.
+     The left sidebar remains the sole scenario navigator. */
+  .case-nav-group, .case-stepper, .case-footer-nav { display: none !important; }
+  .tile-explain-btn { display: none !important; }
+
+  /* Plant Responses: uniform 2 x 5 grid (no hero span) so 10 cards fit
+     evenly above the fold at 1440x900 and 1280x800, even when the
+     Manipulated Variables pane is at its max height. Extra responses
+     continue in the same 2-column grid below. */
+  #calc-vars-grid, .calc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 48px;
+    gap: 5px;
+    padding: 5px 8px 6px;
+  }
+  .resp-card, .calc-tile,
+  .calc-grid .resp-card:first-child, .calc-grid .calc-tile:first-child {
+    grid-column: auto;
+    height: 48px;
+    padding: 4px 7px;
+  }
+  .resp-card .tile-plot-head, .calc-tile .tile-plot-head { padding-right: 0; }
+  .calc-grid .resp-card:first-child .calc-tile-label,
+  .calc-grid .calc-tile:first-child .calc-tile-label { font-size: 10px; }
+  .calc-grid .resp-card:first-child .calc-tile-val,
+  .calc-grid .calc-tile:first-child .calc-tile-val { font-size: 12.5px; }
+  /* Plotted P1-P4 tag sits bottom-right; keep the sub-line clear of it. */
+  .resp-card:has(.plotted-tag) .calc-tile-sub,
+  .calc-tile:has(.plotted-tag) .calc-tile-sub { max-width: calc(100% - 38px); }
+
+  /* Short viewports (e.g. 1280x800): slightly tighter rows so all five
+     rows stay above the fold alongside a tall Manipulated Variables pane. */
+  @media (max-height: 820px) {
+    #calc-vars-grid, .calc-grid { grid-auto-rows: 44px; gap: 4px; }
+    .resp-card, .calc-tile,
+    .calc-grid .resp-card:first-child, .calc-grid .calc-tile:first-child {
+      height: 44px; padding: 3px 7px;
+    }
+    .resp-card .calc-tile-val, .calc-tile .calc-tile-val { font-size: 12px; }
+  }

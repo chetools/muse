@@ -21,16 +21,6 @@
     <span class="subtitle header-subtitle">5,000 t/day IMPCA Grade AA</span>
   </div>
 
-  <!-- Chapter Rail Toggle + Compact Prev/Next Case Nav -->
-  <div class="case-nav-group case-stepper">
-    <button id="toc-toggle-btn" class="scen-dropdown-btn case-pill" type="button" aria-expanded="true" title="Toggle Capstone Playbook (20 Case Studies)">
-      <span class="scen-dd-id" id="scen-dd-id">S1-01</span>
-      <span class="scen-dd-label" id="scen-dd-label">Reactor Temperature Domino</span>
-      <span class="toc-btn-prog" id="toc-btn-prog">1/20</span>
-    </button>
-    <button id="prev-case-top" class="case-nav-step case-btn" type="button" aria-label="Previous case study" title="Previous case study">‹</button>
-    <button id="next-case-top" class="case-nav-step case-btn" type="button" aria-label="Next case study" title="Next case study">›</button>
-  </div>
 
   <!-- Plain-Language Operating Status Pill + Popover -->
   <div class="dropdown-wrap" id="status-dd-wrap">
@@ -128,10 +118,6 @@
       </div>
       <span class="flip-action-chip" id="flip-action-chip">Read tipping analysis &rarr;</span>
     </button>
-    <div class="case-footer-nav">
-      <button id="prev-case-foot" class="case-nav-btn" type="button">&larr; Previous Case</button>
-      <button id="next-case-foot" class="case-nav-btn" type="button">Next Case &rarr;</button>
-    </div>
    </div>
   </div>
   <div class="col-splitter splitter-controls" data-resize="col-controls" role="separator" aria-orientation="vertical" title="Drag to resize Controls width &middot; Double-click to reset"></div>
@@ -243,19 +229,46 @@
 
 
 <script>
-/* Wave 2 Track 1 chrome hook: Plant Response tiles are rendered by
-   ui/app.js as .calc-tile; tag them .resp-card so the response-grid
-   chrome (and the regression gate) has a stable selector. Idempotent. */
+/* Wave 3 Track 1 chrome: duplicate scenario nav bars and the circular
+   "?" explain badges are removed; the left sidebar is the sole scenario
+   navigator. ui/app.js (owned by another track) still writes to the
+   removed nav ids and renders .tile-explain-btn / "? Explain" hint text,
+   so: (a) getElementById returns a detached sink element for the removed
+   ids only, keeping app.js error-free until it guards those lookups;
+   (b) a MutationObserver strips "?" badges and hint text as tiles render,
+   and tags tiles .resp-card (stable selector for the response grid). */
 (function () {
+  var removedIds = ["toc-toggle-btn", "scen-dd-id", "scen-dd-label",
+    "toc-btn-prog", "prev-case-top", "next-case-top",
+    "prev-case-foot", "next-case-foot"];
+  var sinks = {};
+  var origById = document.getElementById.bind(document);
+  document.getElementById = function (id) {
+    var el = origById(id);
+    if (el || removedIds.indexOf(id) === -1) return el;
+    if (!sinks[id]) sinks[id] = document.createElement("span");
+    return sinks[id];
+  };
   var grid = document.getElementById("calc-vars-grid");
-  if (!grid) return;
-  function tag() {
-    grid.querySelectorAll(".calc-tile:not(.resp-card)").forEach(function (el) {
-      el.classList.add("resp-card");
-    });
+  var hint = document.getElementById("calc-hint");
+  function clean() {
+    if (grid) {
+      grid.querySelectorAll(".calc-tile:not(.resp-card)").forEach(function (el) {
+        el.classList.add("resp-card");
+      });
+      grid.querySelectorAll(".tile-explain-btn").forEach(function (el) {
+        el.remove();
+      });
+    }
+    if (hint && hint.textContent.indexOf("?") !== -1) {
+      hint.textContent = hint.textContent
+        .replace(/\s*\u00b7\s*\?\s*Explain/g, "")
+        .replace(/\?\s*Explain/g, "Explain");
+    }
   }
-  new MutationObserver(tag).observe(grid, { childList: true });
-  tag();
+  if (grid) new MutationObserver(clean).observe(grid, { childList: true, subtree: true });
+  if (hint) new MutationObserver(clean).observe(hint, { childList: true, characterData: true, subtree: true });
+  clean();
 })();
 </script>
 <script type="module" src="./ui/app.js"></script>
