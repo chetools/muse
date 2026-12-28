@@ -2213,3 +2213,49 @@
       grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #btn-case-label { width: 216px; flex-basis: 216px; }
   }
+
+  /* ===== W5 Track 4 join: square cards, colorbars, pin pills ===== */
+  #plot-surface { container-type: inline-size; min-height: 0; }
+  .plot-grid-2x2 { width: min(100cqw, calc(100dvh - 330px)); min-width: 300px; }
+  .plot-grid-3x2 { width: min(100cqw, calc(100dvh - 330px)); min-width: 300px; }
+  .plot-grid-2x2.hero-1x1, .plot-grid-3x2.hero-1x1 { width: min(100cqw, 540px); }
+  .contour-panel { aspect-ratio: 1 / 1; min-height: 0; }
+  .contour-canvas-box, .curve1d-canvas-box { flex: 1 1 auto; min-height: 0; width: 100%; aspect-ratio: auto; }
+  .strip-1x3 { width: min(100cqw, calc((100dvh - 400px) * 3)); min-width: 300px; }
+  .regime-col { aspect-ratio: 1 / 1; min-height: 0; }
+  .regime-canvas-box { flex: 1 1 auto; min-height: 0; width: 100%; aspect-ratio: auto; }
+  .matrix-3x3-wrap { display: flex; gap: 8px; align-items: stretch; overflow-x: auto; }
+  .matrix-3x3 { flex: 1 1 auto; min-width: 0; }
+  .m-cell { aspect-ratio: 1 / 1; min-height: 0; }
+  .m-cell-canvas { flex: 1 1 auto; min-height: 0; width: 100%; aspect-ratio: auto; }
+  .colorbar-row { width: min(100cqw, calc((100dvh - 400px) * 3)); min-width: 300px; margin: 6px auto 0; }
+  .colorbar-h { display: block; width: 100%; height: 34px; }
+  .colorbar-v { display: block; width: 64px; flex: 0 0 64px; min-height: 240px; }
+  .regime-summary { width: min(100cqw, calc((100dvh - 400px) * 3)); min-width: 300px;
+    margin: 6px auto 0; padding: 6px 10px; font-size: 11.5px; color: var(--text-secondary);
+    background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 7px; }
+  .pin-pill.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  @media (max-width: 1023px) {
+    .plot-grid-2x2, .plot-grid-3x2, .strip-1x3, .colorbar-row, .regime-summary { width: 100%; min-width: 0; }
+  }
+
+  /* W5 join fix cycle 1: drawers fixed (beat legacy rail media rules),
+     topbar no-shrink, contrast, <1024 stage height/overflow. */
+  html, body { overflow-x: hidden; }
+  #chapter-rail.drawer, #inline-textbook-panel.drawer { position: fixed; }
+  .plots-workspace { overflow: hidden; }
+  .topbar > * { flex-shrink: 0; }
+  .topbar .spacer { flex: 1 1 auto; min-width: 0; }
+  .case-step { flex: 0 0 28px; }
+  @media (max-width: 1400px) { #dof-dd-wrap, .dim-badge { display: none; } }
+  .grid-toggle button { color: var(--text-secondary); }
+  #inline-textbook-panel .reader-tab { color: var(--text-secondary); }
+  #inline-textbook-panel .reader-tab.active { color: var(--text-primary); }
+  @media (max-width: 1023px) {
+    #dof-dd-wrap, #margin-pill, .dim-badge { display: none; }
+    .variable-console .fixed-row { min-width: 0; }
+    .variable-console .var-list, .variable-console #fixed-vars-list { flex-wrap: wrap; }
+    .plots-workspace { height: calc(100dvh - 176px); min-height: 380px; }
+    #stage-body { height: 100%; }
+    #plots-pane, #pfd-pane { height: 100%; overflow-y: auto; }
+  }

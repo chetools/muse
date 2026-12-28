@@ -20,15 +20,19 @@ import { state, getScenario } from "./state.js";
   const KPI_UNIT = {
     S_C: "R-401", sec: "R-401", coking: "R-401", SN: "R-402", sn: "R-402",
     T_hotspot: "R-403", T_R403: "R-403", hotspot: "R-403", conv_sp: "R-403",
+    margin: "R-403", conv: "R-403",
     phi: "SP-401", inerts: "SP-401", y_inerts: "SP-401", purge: "SP-401",
-    surge: "C-404", surge_margin: "C-404", c404_MW: "C-404", recycle: "C-404",
+    purgeLoss: "SP-401",
+    surge: "C-404", surge_margin: "C-404", c404_MW: "C-404", compMW: "C-404",
+    recycle: "SP-401",
     RR: "T-402", flood: "T-402", jet_flood: "T-402", spec: "T-402",
+    water: "T-402", steam: "E-411",
     x_MeOH_wt: "T-402", x_H2O_wt: "T-402", x_target: "T-402",
-    F_tpd: "E-404", product: "E-404", P_loop: "V-402", T_flash: "V-402"
+    F_tpd: "E-404", product: "T-402", P_loop: "V-402", T_flash: "V-402"
   };
-  const KPI_STREAM = { phi: "purge", purge: "purge", inerts: "purge",
-    y_inerts: "purge", recycle: "recycle", surge: "recycle",
-    surge_margin: "recycle", c404_MW: "recycle", product: "product",
+  const KPI_STREAM = { phi: "purge", purge: "purge", purgeLoss: "purge",
+    inerts: "recycle", y_inerts: "recycle", recycle: "recycle",
+    water: "product", product: "product",
     F_tpd: "product", x_MeOH_wt: "product", spec: "product" };
 
   function unitPos(layout, tag) {
@@ -185,7 +189,7 @@ import { state, getScenario } from "./state.js";
     box.classList.toggle("pfd-layout-stacked", next === "stacked");
     for (const kind of ["stacked", "wide"]) {
       const svg = document.getElementById(PFD_LAYOUTS[kind].id);
-      if (svg) svg.hidden = kind !== next;
+      if (svg) svg.toggleAttribute("hidden", kind !== next);
     }
     applyViewBox();
     if (spotlight) drawSpotlight();
@@ -294,7 +298,7 @@ import { state, getScenario } from "./state.js";
           !!spotlight && !!spotlight.stream && el.dataset.stream === spotlight.stream));
       const beacon = svg.querySelector(".pfd-hover-beacon");
       if (!beacon) continue;
-      if (!spotlight) { beacon.hidden = true; continue; }
+      if (!spotlight) { beacon.setAttribute("hidden", ""); continue; }
       const p = unitPos(layout, spotlight.tag), pad = 7;
       const rx = p.x - layout.boxW / 2 - pad, ry = p.y - layout.boxH / 2 - pad;
       const rw = layout.boxW + pad * 2, rh = layout.boxH + pad * 2;
@@ -313,7 +317,7 @@ import { state, getScenario } from "./state.js";
       text.setAttribute("x", pillX + pillW / 2);
       text.setAttribute("y", Math.max(4, Math.min(pillY, layout.h - pillH - 4)) + 16);
       text.textContent = label;
-      beacon.hidden = false;
+      beacon.removeAttribute("hidden");
     }
   }
 

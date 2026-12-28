@@ -17,7 +17,7 @@ import {
 import { buildPfdSvg, applyViewBox, renderPfdState } from "./pfd-renderer.js";
 import { mountSlider, mountSegmentedThreeStop } from "./sliders.js";
 import { draw1DCurvePlot } from "./plots-1d.js";
-import { drawContourPlot, drawCrosshairOverlay, chooseMatrixContourStep } from "./plots-2d.js";
+import { drawContourPlot, drawCrosshairOverlay, chooseMatrixContourStep, drawColorbar, regimeShiftSummary } from "./plots-2d.js";
 import {
   ensureTextbookContent,
   getCachedScenarioGuide,
@@ -33,6 +33,32 @@ let pointToken = 0;
 const panelTokens = new Map();
 // Last active-cell S5-04 solvability code, for the mode-aware CTA.
 let lastSolvCode = null;
+// W5 join state: light-only shell wiring (layout / palette / hover).
+state.palette = "whisper";
+state.layoutMode = "split";
+state.hoveredUnit = null;
+state.hoveredVar = null;
+state.userDraggedSplit = false;
+state.readerOpen = false;
+let lastColorbar = null; // {tier, grids, outMeta, vMin, vMax}
+function getSmartPfdPct(tier) { return tier === 4 ? 36 : tier === 5 ? 39 : 49; }
+function applySmartSplit() {
+  const pfd = document.getElementById("pfd-pane");
+  if (!pfd || state.layoutMode !== "split" || state.userDraggedSplit) return;
+  if (window.innerWidth < 1024) { pfd.style.flex = ""; return; }
+  pfd.style.flex = "0 0 " + getSmartPfdPct(getScenario().tier) + "%";
+}
+function redrawColorbar() {
+  if (!lastColorbar) return;
+  const { tier, outMeta, vMin, vMax } = lastColorbar;
+  const cvs = document.getElementById(tier === 4 ? "colorbar-s4" : "colorbar-s5");
+  if (cvs && Number.isFinite(vMin) && Number.isFinite(vMax)) {
+    drawColorbar(cvs, { orientation: tier === 4 ? "horizontal" : "vertical",
+      vMin, vMax, palette: state.palette,
+      fmt: v => (outMeta.cFmt ? outMeta.cFmt(v) : outMeta.fmt(v)),
+      label: outMeta.label });
+  }
+}
 
 function readerCallbacks() {
   return {
@@ -227,17 +253,21 @@ function renderPlantResponses(sol) {
   const locked = !!sc.isSolvability;
   document.getElementById("calc-hint").textContent = locked
     ? "Matrix locked to log10 κ(J)"
-    : (sc.tier >= 4 ? "Click value · ? Explain" : `Value → P${state.targetSlot + 1} · ? Explain`);
+    : (sc.tier >= 4 ? "CONTOUR · Click any tile" : `Pin P${state.targetSlot + 1}`);
+  const pinPills = document.querySelector(".pin-pills");
+  if (pinPills) pinPills.style.display = sc.tier >= 4 ? "none" : "";
+  document.querySelectorAll(".pin-pill").forEach((b, i) =>
+    b.classList.toggle("active", i === state.targetSlot));
 
   const calcGrid = document.getElementById("calc-vars-grid");
   calcGrid.innerHTML = OUTPUT_CATALOG.map(o => {
     const pIdx = state.plottedOutputs.indexOf(o.id);
     const isPlotted = !locked && pIdx !== -1;
-    const badgeTxt = !isPlotted ? "" : (sc.tier >= 4 ? "CONTOUR" : `P${pIdx + 1}`);
-    return `<div class="calc-tile ${o.st(sol)} ${isPlotted ? "plotted" : ""} ${locked ? "locked" : ""}" role="group" aria-label="${o.label}" data-outid="${o.id}">
+    const badgeTxt = !isPlotted ? "+" : (sc.tier >= 4 ? "CTR" : `P${pIdx + 1}`);
+    return `<div class="calc-tile kpi-chip ${o.st(sol)} ${isPlotted ? "plotted" : ""} ${locked ? "locked" : ""}" role="group" aria-label="${o.label}" data-outid="${o.id}" data-kpi="${o.id}">
         <button type="button" class="tile-plot-head" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 \u03ba(J)" : "Click to plot this response"}">
           <span class="calc-tile-label">${o.short}</span>
-          ${isPlotted ? `<span class="plotted-tag">${badgeTxt}</span>` : ""}
+          <span class="plotted-tag">${badgeTxt}</span>
         </button>
         <button type="button" class="tile-plot-body" data-action="plot" data-outid="${o.id}" ${locked ? "disabled" : ""} title="${locked ? "Matrix locked to log10 \u03ba(J)" : "Click to plot this response"}">
           <span class="calc-tile-val">${o.fmt(o.fn(sol))}</span>
@@ -254,6 +284,16 @@ function renderPlantResponses(sol) {
     });
   });
 
+  calcGrid.querySelectorAll(".calc-tile[data-kpi]").forEach(tile => {
+    const meta = OUT_BY_ID[tile.dataset.kpi];
+    tile.addEventListener("pointerenter", () => {
+      state.hoveredVar = tile.dataset.kpi;
+      state.hoveredUnit = meta ? meta.unit : null;
+    });
+    tile.addEventListener("pointerleave", () => {
+      state.hoveredVar = null; state.hoveredUnit = null;
+    });
+  });
   if (!locked) {
     calcGrid.querySelectorAll('[data-action="plot"]').forEach(btn => {
       btn.addEventListener("pointerenter", () => {
@@ -548,7 +588,7 @@ async function redrawSinglePanel(idx) {
       if (panelTokens.get(idx) !== tok || getScenario().id !== sc.id) return;
       const isLeftCol = state.heroPanelIdx !== null || (idx % cols === 0);
       const isBottomRow = state.heroPanelIdx !== null || (idx >= total - cols);
-      drawContourPlot(cvs, sc, outMeta, grid, { compact: cols === 3, showXTicks: isBottomRow, showYTicks: isLeftCol });
+      drawContourPlot(cvs, sc, outMeta, grid, { compact: cols === 3, showXTicks: isBottomRow, showYTicks: isLeftCol, palette: state.palette });
     }
     const cr = document.getElementById(`cr-${idx}`);
     if (cr) cr.textContent = outMeta.fmt(outMeta.fn(sol));
@@ -573,6 +613,9 @@ function buildPlotStage() {
 
   const banner = document.getElementById("contour-active-banner");
   const stage = document.getElementById("plot-stage");
+  const palPills = document.querySelector(".palette-pills");
+  if (palPills) palPills.style.visibility = sc.tier >= 2 ? "visible" : "hidden";
+  applySmartSplit();
   const optsHtml = (selectedId) => OUTPUT_CATALOG.map(o => `<option value="${o.id}" ${o.id === selectedId ? "selected" : ""}>${o.label}</option>`).join("");
 
   if (sc.tier === 1) {
@@ -669,7 +712,7 @@ function buildPlotStage() {
         <div class="toolbar-group">${buildSliceStepperHtml(sc)}<span>Drag crosshair inside any regime panel</span></div>
       </div>
       <div class="multi-axis-shell no-y">
-        <div class="strip-1x3">
+        <div class="strip-1x3" data-kpi="${outMeta.id}">
           ${state.var4Stops.map((v4, i) => `
             <div class="regime-col ${i === state.activeRegimeIdx ? "selected" : ""}" data-ridx="${i}">
               <div class="regime-col-head">
@@ -682,6 +725,9 @@ function buildPlotStage() {
         </div>
       </div>
     `;
+    stage.insertAdjacentHTML("beforeend",
+      `<div class="colorbar-row"><canvas id="colorbar-s4" class="colorbar-h" aria-label="Shared contour colorbar"></canvas></div>
+       <div id="regime-summary" class="regime-summary" aria-label="Regime shift summary"></div>`);
     wireSliceStepper(sc);
     stage.querySelectorAll(".regime-col").forEach(col => {
       col.addEventListener("click", () => {
@@ -716,7 +762,8 @@ function buildPlotStage() {
     stage.innerHTML = `
       ${sc.zVar ? `<div class="plot-toolbar"><div class="toolbar-group">${buildSliceStepperHtml(sc)}<span>Drag crosshair inside any matrix cell</span></div></div>` : ""}
       <div class="multi-axis-shell no-y">
-        <div class="matrix-3x3-wrap"><div class="matrix-3x3">${gridHtml}</div></div>
+        <div class="matrix-3x3-wrap" data-kpi="${outMeta.id}"><div class="matrix-3x3">${gridHtml}</div>
+        <canvas id="colorbar-s5" class="colorbar-v" aria-label="Shared contour colorbar"></canvas></div>
       </div>
     `;
     wireSliceStepper(sc);
@@ -734,6 +781,21 @@ function buildPlotStage() {
       syncMultiPanelHighlight();
     }));
   }
+  // Plot-card hover spotlight state (PFD visual via data-kpi delegation).
+  stage.querySelectorAll(".contour-panel[data-slot]").forEach(panel => {
+    const oid = state.plottedOutputs[parseInt(panel.dataset.slot, 10)];
+    if (oid) panel.dataset.kpi = oid;
+  });
+  stage.querySelectorAll("[data-kpi]").forEach(el => {
+    el.addEventListener("pointerenter", () => {
+      const meta = OUT_BY_ID[el.dataset.kpi];
+      state.hoveredVar = el.dataset.kpi;
+      state.hoveredUnit = meta ? meta.unit : null;
+    });
+    el.addEventListener("pointerleave", () => {
+      state.hoveredVar = null; state.hoveredUnit = null;
+    });
+  });
 }
 
 function wireCommonGridControls(stage, sc) {
@@ -755,7 +817,7 @@ function wireCommonGridControls(stage, sc) {
       if (e.target.closest("select, button")) return;
       state.targetSlot = parseInt(hd.dataset.slotHead, 10);
       stage.querySelectorAll(".contour-panel").forEach(p => p.classList.toggle("target-slot", parseInt(p.dataset.slot, 10) === state.targetSlot));
-      document.getElementById("calc-hint").textContent = `Value → P${state.targetSlot + 1} · ? Explain`;
+      document.getElementById("calc-hint").textContent = `Pin P${state.targetSlot + 1}`;
     });
   });
 
@@ -901,7 +963,7 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
           if (token !== state.sweepToken) return;
           const isLeftCol = state.heroPanelIdx !== null || (i % cols === 0);
           const isBottomRow = state.heroPanelIdx !== null || (i >= total - cols);
-          drawContourPlot(cvs, sc, outMeta, grid, { compact: cols === 3, showXTicks: isBottomRow, showYTicks: isLeftCol });
+          drawContourPlot(cvs, sc, outMeta, grid, { compact: cols === 3, showXTicks: isBottomRow, showYTicks: isLeftCol, palette: state.palette });
         } else {
           drawCrosshairOverlay(cvs, sc, cols === 3);
         }
@@ -922,14 +984,22 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
       const gMax = Math.max(...grids.map(g => g.vMax));
       fixedScale = { vMin: gMin, vMax: gMax, ...chooseMatrixContourStep(grids, 5) };
       updateContourBanner(sc, outMeta, fixedScale);
-    }
+      lastColorbar = { tier: 4, grids, outMeta, vMin: gMin, vMax: gMax };
+      redrawColorbar();
+      const rsEl = document.getElementById("regime-summary");
+      if (rsEl) {
+        const rows = regimeShiftSummary(grids, outMeta);
+        rsEl.innerHTML = `<strong>Regime Shift Summary</strong> ` + rows.map((r, i) =>
+          `<span class="regime-summary-row">${"LMH"[i]}: ${outMeta.fmt(r.vMin)} – ${outMeta.fmt(r.vMax)} (mid ${outMeta.fmt(r.mid)})</span>`).join(" · ");
+      }
+    } else redrawColorbar();
     await Promise.all(state.var4Stops.map(async (v4, i) => {
       const patch = { [sc.var4.key]: v4, ...(sc.var4.extraPatch ? sc.var4.extraPatch(v4) : {}) };
       const cvs = document.getElementById(`c4-${i}`);
       if (cvs) {
         if (recomputeGrids || !cvs._offscreen) {
           drawContourPlot(cvs, sc, outMeta, grids ? grids[i] : null, {
-            compact: false, showXTicks: true, showYTicks: i === 0, fixedScale
+            compact: false, showXTicks: true, showYTicks: i === 0, fixedScale, palette: state.palette
           });
         } else {
           drawCrosshairOverlay(cvs, sc, false);
@@ -975,7 +1045,11 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
         fixedScale = { vMin: 2.8, vMax: 10.2, ...chooseMatrixContourStep([{ vMin: 2.8, vMax: 7.0 }], 5) };
       }
       if (fixedScale) updateContourBanner(sc, outMeta, fixedScale);
-    }
+      if (Number.isFinite(gMin) && gMax > gMin) {
+        lastColorbar = { tier: 5, grids, outMeta, vMin: gMin, vMax: gMax };
+        redrawColorbar();
+      }
+    } else redrawColorbar();
 
     const cellTasks = [];
     state.var5Stops.forEach((v5, r) => {
@@ -989,7 +1063,7 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
           if (cvs) {
             if (recomputeGrids || !cvs._offscreen) {
               drawContourPlot(cvs, sc, outMeta, grids ? grids[r][c] : null, {
-                compact: true, showXTicks: r === 2, showYTicks: c === 0, fixedScale
+                compact: true, showXTicks: r === 2, showYTicks: c === 0, fixedScale, palette: state.palette
               });
             } else {
               drawCrosshairOverlay(cvs, sc, true);
@@ -1012,7 +1086,7 @@ async function drawCurrentPlotsInner(sol, recomputeGrids = true, token = state.s
             } else {
               const { sol: sCell } = await solver.solvePoint(buildPlantParams(sc, patch), sc);
               valEl.textContent = outMeta.fmt(outMeta.fn(sCell));
-              valEl.style.color = "var(--blue-dark)";
+              valEl.style.color = "var(--accent-strong)";
             }
           }
         })());
@@ -1131,29 +1205,17 @@ function closeAllPopovers() {
 function closeMobileRail() {
   chapterRail.classList.remove("mobile-open");
   railBackdrop.hidden = true;
+  if (window.__wbShell) window.__wbShell.setDrawer(chapterRail, false, "cases-btn");
 }
 
 function toggleChapterRail() {
-  if (window.innerWidth <= 1240) {
-    const opening = !chapterRail.classList.contains("mobile-open");
-    chapterRail.classList.toggle("mobile-open", opening);
-    railBackdrop.hidden = !opening;
-  } else {
-    state.railCollapsed = !state.railCollapsed;
-    workspaceEl.classList.toggle("rail-collapsed", state.railCollapsed);
-    setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, false); }, 200);
-  }
+  const opening = !chapterRail.classList.contains("drawer-open");
+  if (window.__wbShell) window.__wbShell.setDrawer(chapterRail, opening, "cases-btn");
 }
 
-document.getElementById("toc-toggle-btn").addEventListener("click", toggleChapterRail);
-document.getElementById("rail-collapse-btn").addEventListener("click", () => {
-  if (window.innerWidth <= 1240) closeMobileRail();
-  else toggleChapterRail();
-});
+document.getElementById("rail-collapse-btn").addEventListener("click", closeMobileRail);
 document.getElementById("rail-expand-btn").addEventListener("click", () => {
-  state.railCollapsed = false;
-  workspaceEl.classList.remove("rail-collapsed");
-  setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, false); }, 200);
+  if (window.__wbShell) window.__wbShell.setDrawer(chapterRail, true, "cases-btn");
 });
 railBackdrop.addEventListener("click", closeMobileRail);
 
@@ -1161,10 +1223,19 @@ document.querySelectorAll(".rail-mini-ch").forEach(btn => {
   btn.addEventListener("click", () => {
     const tier = parseInt(btn.dataset.miniCh, 10);
     state.openChapters[tier] = true;
-    state.railCollapsed = false;
-    workspaceEl.classList.remove("rail-collapsed");
     const first = SCENARIOS.find(s => s.tier === tier);
     if (first) selectScenario(first.id);
+  });
+});
+
+document.querySelectorAll(".pin-pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.targetSlot = parseInt(btn.dataset.pinSlot, 10);
+    document.querySelectorAll(".pin-pill").forEach((b, i) =>
+      b.classList.toggle("active", i === state.targetSlot));
+    document.querySelectorAll(".contour-panel").forEach(p =>
+      p.classList.toggle("target-slot", parseInt(p.dataset.slot, 10) === state.targetSlot));
+    if (state.lastSolution) renderPlantResponses(state.lastSolution);
   });
 });
 
@@ -1177,6 +1248,20 @@ document.getElementById("prev-case-top").addEventListener("click", () => stepCas
 document.getElementById("next-case-top").addEventListener("click", () => stepCase(1));
 document.getElementById("prev-case-foot").addEventListener("click", () => stepCase(-1));
 document.getElementById("next-case-foot").addEventListener("click", () => stepCase(1));
+
+// Guide drawer <-> reader state sync (shell toggles the drawer class;
+ // app owns reader content/state).
+document.getElementById("guide-btn").addEventListener("click", () => {
+  const panel = document.getElementById("inline-textbook-panel");
+  if (panel && panel.classList.contains("drawer-open")) {
+    openReader(state.readerTab || "guide", null, readerCallbacks());
+  } else closeReader();
+});
+document.getElementById("guide-close-btn").addEventListener("click", () => closeReader());
+document.getElementById("drawer-backdrop").addEventListener("click", () => closeReader());
+document.addEventListener("wb:open-guide", () => {
+  openReader(state.readerTab || "guide", null, readerCallbacks());
+});
 
 // Guide Reader Triggers
 document.getElementById("plot-flip-badge").addEventListener("click", () => openReader("flip", null, readerCallbacks()));
@@ -1245,13 +1330,18 @@ document.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("flowsheet-jump-btn").addEventListener("click", () => {
-  const el = document.getElementById("pfd-section");
+  const el = document.getElementById("pfd-pane");
   if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 document.getElementById("reset-btn").addEventListener("click", () => {
   const token = ++state.sweepToken;
   cancelActiveSolver();
+  state.userDraggedSplit = false;
+  delete document.body.dataset.userDraggedSplit;
+  const pfdPaneEl = document.getElementById("pfd-pane");
+  if (pfdPaneEl) pfdPaneEl.style.flex = "";
+  applySmartSplit();
   initScenario(getScenario());
   state.viewBox = { ...SECTION_RECTS.fit };
   applyViewBox();
@@ -1267,7 +1357,7 @@ document.querySelectorAll(".pfd-toolbar .pill[data-view]").forEach(btn => {
     applyViewBox();
   });
 });
-document.getElementById("focus-scenario-btn").addEventListener("click", () => {
+document.getElementById("focus-scenario-btn")?.addEventListener("click", () => {
   state.viewBox = { ...SECTION_RECTS[getScenario().zoomView || "fit"] };
   applyViewBox();
 });
@@ -1279,32 +1369,32 @@ function zoomBy(factor) {
   vb.w = nw; vb.h = nh;
   applyViewBox();
 }
-document.getElementById("zoom-in").addEventListener("click", () => zoomBy(0.78));
-document.getElementById("zoom-out").addEventListener("click", () => zoomBy(1.28));
+document.getElementById("zoom-in")?.addEventListener("click", () => zoomBy(0.78));
+document.getElementById("zoom-out")?.addEventListener("click", () => zoomBy(1.28));
 
 const vp = document.getElementById("pfd-viewport");
 let panStart = null;
-vp.addEventListener("pointerdown", e => {
+if (vp) vp.addEventListener("pointerdown", e => {
   if (e.button !== 0) return;
   if (e.target.closest(".unit-group")) return;
   panStart = { x: e.clientX, y: e.clientY, vx: state.viewBox.x, vy: state.viewBox.y };
   vp.setPointerCapture(e.pointerId);
 });
-vp.addEventListener("pointermove", e => {
+if (vp) vp.addEventListener("pointermove", e => {
   if (!panStart) return;
   const rect = vp.getBoundingClientRect();
   state.viewBox.x = clamp(panStart.vx - (e.clientX - panStart.x) * (state.viewBox.w / rect.width), 0, CANVAS.w - state.viewBox.w);
   state.viewBox.y = clamp(panStart.vy - (e.clientY - panStart.y) * (state.viewBox.h / rect.height), 0, CANVAS.h - state.viewBox.h);
   applyViewBox();
 });
-vp.addEventListener("pointerup", () => { panStart = null; });
-vp.addEventListener("pointercancel", () => { panStart = null; });
-vp.addEventListener("lostpointercapture", () => { panStart = null; });
-vp.addEventListener("wheel", e => {
+if (vp) vp.addEventListener("pointerup", () => { panStart = null; });
+if (vp) vp.addEventListener("pointercancel", () => { panStart = null; });
+if (vp) vp.addEventListener("lostpointercapture", () => { panStart = null; });
+if (vp) vp.addEventListener("wheel", e => {
   // Zoom only when the pointer is inside one of the 3 drawn plant
   // bands (Section A/B/C .band-bg rects as rendered); in the margins
   // around them the wheel scrolls the page normally.
-  const bands = document.querySelectorAll("#pfd-svg .band-bg");
+  const bands = document.querySelectorAll(".pfd-svg:not([hidden]) .band-bg");
   let inside = false;
   bands.forEach(b => {
     const r = b.getBoundingClientRect();
@@ -1365,37 +1455,20 @@ function applyLayoutPrefs() {
   if (pfdVp) pfdVp.style.height = layoutPrefs.pfdH ? layoutPrefs.pfdH + "px" : "";
 }
 function toggleTextbook() {
-  layoutPrefs.textbookCollapsed = !layoutPrefs.textbookCollapsed;
-  saveLayoutPrefs();
-  applyLayoutPrefs();
-  setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, false); }, 200);
-}
-function applyTheme(theme, persist) {
-  document.documentElement.dataset.theme = theme;
-  if (persist) { try { localStorage.setItem(THEME_KEY, theme); } catch (_) {} }
-  const btn = document.getElementById("theme-toggle");
-  if (btn) {
-    btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
-    btn.innerHTML = theme === "dark" ? "&#9788;" : "&#9789;";
-    btn.title = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  const panel = document.getElementById("inline-textbook-panel");
+  const opening = !(panel && panel.classList.contains("drawer-open"));
+  if (opening) openReader(state.readerTab || "guide", null, readerCallbacks());
+  else {
+    closeReader();
+    if (window.__wbShell) window.__wbShell.setDrawer(panel, false, "guide-btn");
   }
 }
-function initTheme() {
-  let theme = document.documentElement.dataset.theme;
-  if (theme !== "dark" && theme !== "light") {
-    try { theme = localStorage.getItem(THEME_KEY); } catch (_) { theme = null; }
-    if (theme !== "dark" && theme !== "light") {
-      theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    }
-  }
-  applyTheme(theme, false);
-  const btn = document.getElementById("theme-toggle");
-  if (btn) btn.addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    applyTheme(next, true);
-    if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
-  });
+function applyTheme() {
+  // Light-only canonical theme (HANDOFF_SPEC Section 1): no toggle.
+  document.documentElement.dataset.theme = "light";
+  try { localStorage.setItem(THEME_KEY, "light"); } catch (_) {}
 }
+function initTheme() { applyTheme(); }
 function initPanelResize() {
   applyLayoutPrefs();
   saveLayoutPrefs();
@@ -1491,11 +1564,50 @@ function initPanelResize() {
   });
 }
 
+// W5 shell events (index.html inline wiring -> app state).
+function handleLayout(layout) {
+  state.layoutMode = layout;
+  document.body.dataset.layoutMode = layout === "pfd" ? "pfd" : "";
+  if (layout === "split") {
+    state.userDraggedSplit = false;
+    delete document.body.dataset.userDraggedSplit;
+    const pfd = document.getElementById("pfd-pane");
+    if (pfd) pfd.style.flex = "";
+    applySmartSplit();
+  }
+  window.dispatchEvent(new Event("resize"));
+  setTimeout(() => {
+    if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
+    redrawColorbar();
+  }, 60);
+}
+document.addEventListener("wb:layout", (e) => handleLayout(e.detail && e.detail.layout));
+document.querySelectorAll(".layout-pills [data-layout]").forEach(btn =>
+  btn.addEventListener("click", () => handleLayout(btn.dataset.layout)));
+document.addEventListener("wb:palette", (e) => {
+  const palette = e.detail && e.detail.palette;
+  if (!["whisper", "ink", "rdbu"].includes(palette)) return;
+  state.palette = palette;
+  document.documentElement.dataset.palette = palette;
+  if (state.lastSolution) drawCurrentPlots(state.lastSolution, false);
+  redrawColorbar();
+});
+const splitterEl = document.getElementById("splitter-bar");
+if (splitterEl) {
+  splitterEl.addEventListener("pointerdown", () => { state.userDraggedSplit = true; });
+  splitterEl.addEventListener("dblclick", () => {
+    state.userDraggedSplit = false;
+    delete document.body.dataset.userDraggedSplit;
+    applySmartSplit();
+    setTimeout(() => { if (state.lastSolution) drawCurrentPlots(state.lastSolution, false); }, 60);
+  });
+}
+
 // Boot sequence
 loadProgress();
 initTheme();
-initPanelResize();
 buildPfdSvg();
+initPanelResize();
 selectScenario("S1-01");
 // Prefetch guide JSON in background so teasers & Chapter Guide preview hydrate immediately
 ensureTextbookContent().then(() => {

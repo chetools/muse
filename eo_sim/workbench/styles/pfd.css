@@ -12,7 +12,7 @@
     font-weight: 500;
     color: var(--ink);
   }
-  .pill:hover { border-color: var(--blue); color: var(--blue-dark); }
+  .pill:hover { border-color: var(--blue); color: var(--accent-strong); }
   .pill.active { background: var(--blue); border-color: var(--blue); color: #fff; }
 
   .pfd-viewport {
@@ -41,7 +41,7 @@
   .unit-group.dimmed { opacity: 0.34; }
   .unit-group:hover .glyph-outline { stroke: var(--blue); fill: #f0f6ff; }
   .unit-group.scenario-active .glyph-outline { stroke: var(--blue); stroke-width: 3.4; fill: #eef4ff; }
-  .unit-group.selected .glyph-outline { stroke: var(--blue-dark); stroke-width: 4; fill: #e4eeff; }
+  .unit-group.selected .glyph-outline { stroke: var(--accent-strong); stroke-width: 4; fill: #e4eeff; }
   .unit-tag { font-size: 16px; font-weight: 800; fill: #0f172a; text-anchor: middle; }
   .unit-sub { font-size: 13px; font-weight: 500; fill: #475569; text-anchor: middle; }
   .aux-label { font-size: 12px; font-weight: 700; fill: #334155; text-anchor: middle; }
