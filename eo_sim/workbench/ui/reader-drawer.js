@@ -1,4 +1,4 @@
-// Full-height Textbook column (lazy-loads content/*.json on demand)
+// Full-height Guide column (lazy-loads content/*.json on demand)
 import { fmt, fmtUSD, fmtUSDHtml, numUnit, cleanVarLabel, fmtOperatingMarginHtml } from "../data/formatters.js";
 import { OUTPUT_CATALOG, OUT_BY_ID } from "../data/output-catalog.js";
 import { SCENARIOS } from "../data/scenarios.js";
@@ -12,34 +12,34 @@ const contentCache = {
 };
 
 /**
- * Load textbook JSON files once on demand (or read from window.__INLINE_CONTENT__ in single-file builds).
+ * Load guide JSON files once on demand (or read from window.__INLINE_CONTENT__ in single-file builds).
  */
 
 const PLANT_BASIS_HTML = `<p class="reader-terms"><strong>Plant basis:</strong> 5,000 metric tons/day (~208.3 t/hr) of IMPCA Grade AA refined methanol. Plant Operating Margin is reported in $MM/yr at 8,400 hr/yr on-stream and in $/t MeOH; unit-level $/hr figures are utility costs. Full term definitions live in the Terms drawer above.</p>`;
 
 
 // ---------- Hover glossary popovers (500 ms stationary hover) ----------
-// Textbook abbreviations get a subtle dotted underline. Hovering one
+// Guide abbreviations get a subtle dotted underline. Hovering one
 // stationarily for 500 ms opens a definition popover; click pins it
 // (Esc / outside-click / close x dismisses). A global On/Off toggle
-// lives in the textbook header. SM is context-sensitive: surge margin
+// lives in the guide header. SM is context-sensitive: surge margin
 // in operations text, Sequential-Modular in simulator-architecture text.
 const GLOSSARY_DEFS = {
-  IMPCA: ["IMPCA — International Methanol Producers & Consumers Association", "Merchant methanol purity specification. Grade AA here means at least 99.85 wt% methanol with water at or below 0.100 wt%."],
-  IOW: ["IOW — Integrity Operating Window", "The amber warning band. Crossing it is recoverable, but operating margin and equipment or catalyst life suffer."],
-  SOL: ["SOL — Safe Operating Limit", "The red hard limit. Beyond it the operating point is not acceptable."],
-  NRTL: ["NRTL — Non-Random Two-Liquid", "Activity-coefficient model for liquid-phase nonideality, used for the methanol/water refining column T-402."],
+  IMPCA: ["IMPCA: International Methanol Producers & Consumers Association", "Merchant methanol purity specification. Grade AA here means at least 99.85 wt% methanol with water at or below 0.100 wt%."],
+  IOW: ["IOW: Integrity Operating Window", "The amber warning band. Crossing it is recoverable, but operating margin and equipment or catalyst life suffer."],
+  SOL: ["SOL: Safe Operating Limit", "The red hard limit. Beyond it the operating point is not acceptable."],
+  NRTL: ["NRTL: Non-Random Two-Liquid", "Activity-coefficient model for liquid-phase nonideality, used for the methanol/water refining column T-402."],
   MESH: ["MESH equations", "Material, Equilibrium, Summation and Heat equations written for every column stage."],
-  EO: ["EO — Equation-Oriented", "All unit equations are solved simultaneously, so specified variables must exactly close the degrees of freedom (DOF = 0)."],
-  SEC: ["SEC — Specific Energy Consumption", "Feed plus fuel energy per metric ton of methanol, in MMBtu/t MeOH on an HHV basis."],
-  SN: ["SN — Stoichiometric Number", "Syngas ratio (H2 - CO2) / (CO + CO2). About 2.05 is ideal for the R-403 converter."],
-  RR: ["RR — Reflux Ratio", "Column T-402 reflux flow divided by distillate flow. Higher RR sharpens separation but raises E-411 reboiler utility cost."],
-  SM: ["SM — Surge Margin", "Distance of recycle compressor C-404 from its surge line; keep at or above 10% (API 617)."],
-  SM_SEQ: ["SM — Sequential-Modular", "Simulator architecture that solves unit operations one at a time, in flowsheet order, iterating recycle tear streams."],
-  USGC: ["USGC — U.S. Gulf Coast", "Pricing and logistics basis for feed natural gas and merchant methanol in this workbench."],
-  HHV: ["HHV — Higher Heating Value", "Combustion energy including condensation of the water formed; the basis for natural-gas pricing and SEC here."],
-  CAPEX: ["CAPEX — Capital Expenditure", "One-time installed cost of equipment and construction, as opposed to recurring operating cost."],
-  OPEX: ["OPEX — Operating Expenditure", "Recurring operating costs such as feedstock, utilities and consumables; non-gas OPEX excludes the natural-gas feed/fuel bill."],
+  EO: ["EO: Equation-Oriented", "All unit equations are solved simultaneously, so specified variables must exactly close the degrees of freedom (DOF = 0)."],
+  SEC: ["SEC: Specific Energy Consumption", "Feed plus fuel energy per metric ton of methanol, in MMBtu/t MeOH on an HHV basis."],
+  SN: ["SN: Stoichiometric Number", "Syngas ratio (H2 - CO2) / (CO + CO2). About 2.05 is ideal for the R-403 converter."],
+  RR: ["RR: Reflux Ratio", "Column T-402 reflux flow divided by distillate flow. Higher RR sharpens separation but raises E-411 reboiler utility cost."],
+  SM: ["SM: Surge Margin", "Distance of recycle compressor C-404 from its surge line; keep at or above 10% (API 617)."],
+  SM_SEQ: ["SM: Sequential-Modular", "Simulator architecture that solves unit operations one at a time, in flowsheet order, iterating recycle tear streams."],
+  USGC: ["USGC: U.S. Gulf Coast", "Pricing and logistics basis for feed natural gas and merchant methanol in this workbench."],
+  HHV: ["HHV: Higher Heating Value", "Combustion energy including condensation of the water formed; the basis for natural-gas pricing and SEC here."],
+  CAPEX: ["CAPEX: Capital Expenditure", "One-time installed cost of equipment and construction, as opposed to recurring operating cost."],
+  OPEX: ["OPEX: Operating Expenditure", "Recurring operating costs such as feedstock, utilities and consumables; non-gas OPEX excludes the natural-gas feed/fuel bill."],
 };
 const GLOSSARY_RE = /\b(IMPCA|IOW|SOL|NRTL|MESH|EO|SEC|SN|RR|SM|USGC|HHV|CAPEX|OPEX)\b/g;
 const GLOSSARY_HOVER_MS = 500;
@@ -234,7 +234,7 @@ function ensureGlossaryToggle() {
   btn.type = "button";
   btn.id = "hover-glossary-toggle";
   btn.className = "hover-glossary-toggle";
-  btn.title = "Toggle hover glossary popovers for textbook abbreviations";
+  btn.title = "Toggle hover definitions for engineering terms";
   btn.addEventListener("click", () => {
     glossaryEnabled = !glossaryEnabled;
     try { window.localStorage.setItem("wb-hover-glossary", glossaryEnabled ? "on" : "off"); } catch (e) { /* ignore */ }
@@ -373,7 +373,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
     saveProgress();
     if (onProgressChange) onProgressChange();
     body.innerHTML = `
-      <h2>${sc.isSolvability ? "Solvability & Conditioning Trap" : "Economic Tipping Point"} · ${sc.id}</h2>
+      <h2>${sc.isSolvability ? "Solvability & Conditioning Trap" : "Economic Breakpoint"} · ${sc.id}</h2>
       <p class="reader-lead">${sc.flip}</p>
       ${PLANT_BASIS_HTML}
       <div class="reader-section">
@@ -395,7 +395,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
     const mDoc = outputDocs[mId];
     const metricTitle = mId === "margin" ? "Plant Operating Margin ($MM/yr & $/t MeOH)"
       : mId === "steam" ? "E-411 Reboiler Utility Cost ($/hr)" : oMeta.label;
-    const liveVal = !sol ? "—"
+    const liveVal = !sol ? "-"
       : mId === "margin" ? fmtOperatingMarginHtml(sol.margin_hr, sol.F_tpd || 5000)
       : mId === "steam" ? `${fmtUSDHtml(sol.t402_steam_hr)} utility cost`
       : oMeta.fmt(oMeta.fn(sol));
@@ -467,7 +467,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
       <h2 style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft)">${eo.title}</h2>
       <div class="reader-section">
         ${eo.paragraphs.map(p => `<p>${p}</p>`).join("")}
-        <div class="eq-callout"><div>$$\\begin{aligned}N_{\\mathrm{var}}-N_{\\mathrm{eq}}\\\\ -N_{\\mathrm{spec}}\\\\ =776-662-114\\\\ =\\mathrm{DOF}=0\\end{aligned}$$<span class="eq-symbols">Symbols: <i>N</i><sub>var</sub>, <i>N</i><sub>eq</sub> and <i>N</i><sub>spec</sub> counts of variables, equations and specifications (776, 662 and 114; dimensionless); DOF degrees of freedom.</span></div></div>
+        <div class="eq-callout"><div>$$N_{\mathrm{var}} - N_{\mathrm{eq}} - N_{\mathrm{spec}} = 776 - 662 - 114 = 0$$<span class="eq-symbols">Symbols: <i>N</i><sub>var</sub>, <i>N</i><sub>eq</sub> and <i>N</i><sub>spec</sub> counts of variables, equations and specifications (776, 662 and 114; dimensionless); DOF degrees of freedom.</span></div></div>
         <p style="margin-top:10px">${eo.specSwapExplain}</p>
       </div>
     `;
@@ -492,6 +492,6 @@ export function openReader(tab = "guide", metricId = null, callbacks = {}) {
 }
 
 export function closeReader() {
-  // Textbook column is always mounted; nothing to close.
+  // Guide column is always mounted; nothing to close.
   state.readerOpen = true;
 }

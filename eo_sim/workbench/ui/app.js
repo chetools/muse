@@ -1,20 +1,8 @@
-// Methanol Synthesis Workbench — Main UI Orchestration (async SolverAdapter ready)
+// Methanol Synthesis Workbench: Main UI Orchestration (async SolverAdapter ready)
 import { CANVAS, SECTION_RECTS } from "../data/pfd-geometry.js";
 import { clamp, fmt, fmtUSD, cleanVarLabel, fmtOperatingMarginAnnual } from "../data/formatters.js";
 import { OUTPUT_CATALOG, OUT_BY_ID } from "../data/output-catalog.js";
 
-// Wave 3 Track 3: 10th Plant Response — Specific Energy Intensity.
-if (!OUT_BY_ID.sei) {
-  const sei = {
-    id: "sei", label: "Specific Energy Intensity (MMBtu/t MeOH)",
-    short: "Energy MMBtu/t", fn: s => s.sec,
-    fmt: v => `${fmt(v, 2)} MMBtu/t`, cFmt: v => v.toFixed(1), step: 1,
-    sub: s => `NG ${fmtUSD(s.ng_cost_hr)}`,
-    st: s => s.sec > 31.5 ? "warn" : ""
-  };
-  OUTPUT_CATALOG.splice(Math.min(9, OUTPUT_CATALOG.length), 0, sei);
-  OUT_BY_ID.sei = sei;
-}
 import { CHAPTERS, SCENARIOS } from "../data/scenarios.js";
 import { getActiveSolver } from "../solver/contract.js";
 import {
@@ -60,15 +48,15 @@ function renderLegend(sc) {
 
   if (sc.isSolvability) {
     leg.innerHTML = `
-      <button type="button" class="legend-pill ok-pill" data-def="Well-Posed: Jacobian κ(J) < 10⁵ — Newton solver converges quadratically."><span class="legend-dot" style="background:#22c55e"></span>Well-Posed</button>
-      <button type="button" class="legend-pill warn-pill" data-def="Ill-Conditioned: 10⁵ ≤ κ(J) < 10⁷ — high sensitivity to small spec perturbations."><span class="fence-swatch-warn"></span>Ill-Conditioned</button>
-      <button type="button" class="legend-pill bad-pill" data-def="Turning-Point Fold: κ(J) ≥ 10⁷ — near-singular Jacobian boundary."><span class="fence-swatch-bad"></span>Turning-Point Fold</button>
+      <button type="button" class="legend-pill ok-pill" data-def="Well-Posed: Jacobian κ(J) < 10⁵: Newton solver converges quadratically."><span class="legend-dot" style="background:#22c55e"></span>Well-Posed</button>
+      <button type="button" class="legend-pill warn-pill" data-def="Ill-Conditioned: 10⁵ ≤ κ(J) < 10⁷: high sensitivity to small spec perturbations."><span class="fence-swatch-warn"></span>Ill-Conditioned</button>
+      <button type="button" class="legend-pill bad-pill" data-def="Turning-Point Fold: κ(J) ≥ 10⁷: near-singular Jacobian boundary."><span class="fence-swatch-bad"></span>Turning-Point Fold</button>
       <button type="button" class="legend-pill slate-pill" data-def="Structural Conflict: Dulmage-Mendelsohn |M+| > 0 (det J = 0 identically; unsolvable by any initial guess)."><span class="legend-dot" style="background:#64748b"></span>Structural Conflict</button>
     `;
   } else {
     leg.innerHTML = `
-      <button type="button" class="legend-pill warn-pill" title="Early warning band: accelerated wear, fouling, or efficiency loss" data-def="Amber · Warning (IOW — Integrity Operating Window): Early warning band indicating accelerated catalyst wear, fouling, or efficiency loss."><span class="fence-swatch-warn"></span>Amber · Warning (IOW)</button>
-      <button type="button" class="legend-pill bad-pill" title="Hard safety, equipment, or product-spec ceiling: never cross" data-def="Red · Hard Limit (SOL — Safe Operating Limit): Hard safety, equipment, or IMPCA product-spec ceiling — never cross."><span class="fence-swatch-bad"></span>Red · Hard Limit (SOL)</button>
+      <button type="button" class="legend-pill warn-pill" title="Early warning band: accelerated wear, fouling, or efficiency loss" data-def="Amber · Warning (IOW: Integrity Operating Window): Early warning band indicating accelerated catalyst wear, fouling, or efficiency loss."><span class="fence-swatch-warn"></span>Amber · Warning (IOW)</button>
+      <button type="button" class="legend-pill bad-pill" title="Hard safety, equipment, or product-spec ceiling: never cross" data-def="Red · Hard Limit (SOL: Safe Operating Limit): Hard safety, equipment, or IMPCA product-spec ceiling: never cross."><span class="fence-swatch-bad"></span>Red · Hard Limit (SOL)</button>
     `;
   }
   leg.querySelectorAll(".legend-pill").forEach(btn => {
@@ -169,7 +157,7 @@ function renderHeaderStatus(sol) {
   if (sol.sol.surge !== "ok")   activeChecks.push({ lvl: sol.sol.surge,   label: "C-404 Surge Margin", detail: `${fmt(sol.surge_margin, 1)}% (IOW 12 / SOL 10%)`, metricId: "surge" });
   if (sol.sol.flood !== "ok")   activeChecks.push({ lvl: sol.sol.flood,   label: "T-402 Jet Flood", detail: `${fmt(sol.jet_flood, 1)}% (IOW 80 / SOL 85%)`, metricId: "flood" });
   if (sol.sol.spec === "bad")   activeChecks.push({ lvl: "bad",           label: "IMPCA Grade AA Spec", detail: `${fmt(sol.x_MeOH_wt, 2)}% MeOH / ${fmt(sol.x_H2O_wt, 3)}% H2O`, metricId: "water" });
-  if (sol.sol.coking === "bad") activeChecks.push({ lvl: "bad",           label: "SMR Boudouard Coking", detail: `S/C = ${fmt(sol.S_C, 2)} (Hard floor ≥ 2.40)`, metricId: "ngcost" });
+  if (sol.sol.coking === "bad") activeChecks.push({ lvl: "bad",           label: "SMR Boudouard Coking", detail: `S/C = ${fmt(sol.S_C, 2)} (Hard floor ≥ 2.40)`, metricId: "margin" });
   if (sol.sol.sn === "bad")     activeChecks.push({ lvl: "bad",           label: "Syngas SN Floor", detail: `SN = ${fmt(sol.SN, 2)} (Hard floor ≥ 2.00)`, metricId: "inerts" });
   if (sol.margin_hr < 0)        activeChecks.push({ lvl: "bad",           label: "Negative Operating Margin", detail: `${fmtOperatingMarginAnnual(sol.margin_hr)} (plant losing cash)`, metricId: "margin" });
 
@@ -225,7 +213,7 @@ function renderHeaderStatus(sol) {
   if (sc.isSpecSwap) {
     swapPill.hidden = false;
     swapPill.textContent = sc.swapBadge || "Spec Swap Active";
-    dofNote.innerHTML = `<strong>Active Spec Swap (${sc.id}):</strong> ${sc.swapNote}`;
+    dofNote.innerHTML = `<strong>Active Spec Swap (${sc.id}):</strong> ${sc.swapNote}` + (sc.id === "S2-05" ? ` Live NG feed ${fmtUSD(sol.ng_cost_hr)} · SEC ${fmt(sol.sec, 2)} MMBtu/t.` : "");
   } else {
     swapPill.hidden = true;
     dofNote.textContent = "Standard Rating Mode: 46-stream full-plant balance + 60-stage NRTL MESH column T-402.";
@@ -255,7 +243,7 @@ function renderPlantResponses(sol) {
           <span class="calc-tile-val">${o.fmt(o.fn(sol))}</span>
           <span class="calc-tile-sub">${o.sub(sol)}</span>
         </button>
-        <button type="button" class="tile-explain-btn" data-action="explain" data-outid="${o.id}" aria-label="Explain ${o.label}" title="Read textbook explanation for ${o.label}">?</button>
+        <button type="button" class="tile-explain-btn" data-action="explain" data-outid="${o.id}" aria-label="Explain ${o.label}" title="Read guide explanation for ${o.label}">?</button>
     </div>`;
   }).join("");
 
@@ -461,7 +449,7 @@ function updateFlipChip(sc) {
   const chip = document.getElementById("flip-action-chip");
   if (!chip) return;
   if (!sc.isSolvability) {
-    chip.textContent = "Read tipping analysis →";
+    chip.textContent = "Read breakpoint analysis →";
   } else if (state.solvMode === "C") {
     chip.textContent = "Why it won't solve →";
   } else if (state.solvMode === "B") {
@@ -478,7 +466,7 @@ function updateFlipChip(sc) {
 }
 
 function fmtLatticeStep(v) {
-  if (!Number.isFinite(v)) return "—";
+  if (!Number.isFinite(v)) return "-";
   if (Math.abs(v) >= 1000) return Math.round(v).toLocaleString("en-US");
   return String(Number(v.toPrecision(3)));
 }
@@ -576,7 +564,7 @@ function buildPlotStage() {
   document.getElementById("plot-scen-title").textContent = sc.title;
   document.getElementById("plot-scen-story").textContent = sc.story;
 
-  document.getElementById("flip-kicker").textContent = sc.isSolvability ? "SOLVABILITY & CONDITIONING TRAP" : "ECONOMIC TIPPING POINT";
+  document.getElementById("flip-kicker").textContent = sc.isSolvability ? "SOLVABILITY & CONDITIONING TRAP" : "ECONOMIC BREAKPOINT";
   document.getElementById("flip-summary-text").textContent = sc.flip;
   updateFlipChip(sc);
 
@@ -615,7 +603,7 @@ function buildPlotStage() {
                   <select class="panel-select" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" data-pidx="${i}" aria-label="Select output for P${i + 1}">${optsHtml(oid)}</select>
                 </div>
                 <div class="panel-head-right">
-                  <span class="contour-readout" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="cr-${i}">—</span>
+                  <span class="contour-readout" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="cr-${i}">-</span>
                   <button type="button" class="expand-btn" data-expand="${i}" title="${isHero ? "Collapse" : "Expand 1×1"}">${isHero ? "Grid" : "⤢"}</button>
                 </div>
               </div>
@@ -657,7 +645,7 @@ function buildPlotStage() {
                   <select class="panel-select" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" data-pidx="${i}" aria-label="Select output for P${i + 1}">${optsHtml(oid)}</select>
                 </div>
                 <div class="panel-head-right">
-                  <span class="contour-readout" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="cr-${i}">—</span>
+                  <span class="contour-readout" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="cr-${i}">-</span>
                   <button type="button" class="expand-btn" data-expand="${i}" title="${isHero ? "Collapse" : "Expand 1×1"}">${isHero ? "Grid" : "⤢"}</button>
                 </div>
               </div>
@@ -686,7 +674,7 @@ function buildPlotStage() {
             <div class="regime-col ${i === state.activeRegimeIdx ? "selected" : ""}" data-ridx="${i}">
               <div class="regime-col-head">
                 <span class="regime-col-title" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums">${stopLabels[i]}: ${sc.var4.fmtStop(v4)} <span class="active-dot-pill" ${i === state.activeRegimeIdx ? "" : "hidden"}>ACTIVE</span></span>
-                <span class="regime-col-val" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="rm-${i}">—</span>
+                <span class="regime-col-val" style="font-size:13px;font-weight:600;font-variant-numeric:tabular-nums" id="rm-${i}">-</span>
               </div>
               <div class="regime-canvas-box"><canvas id="c4-${i}" data-ridx="${i}"></canvas></div>
             </div>
@@ -720,7 +708,7 @@ function buildPlotStage() {
       state.var4Stops.forEach((v4, c) => {
         const sel = r === state.activeMatrixRow && c === state.activeMatrixCol;
         gridHtml += `<div class="m-cell ${sel ? "selected" : ""}" data-r="${r}" data-c="${c}">
-          <div class="m-cell-top"><span id="mc-val-${r}-${c}">—</span><span class="active-dot-pill" title="Active cell" ${sel ? "" : "hidden"}>●</span></div>
+          <div class="m-cell-top"><span id="mc-val-${r}-${c}">-</span><span class="active-dot-pill" title="Active cell" ${sel ? "" : "hidden"}>●</span></div>
           <div class="m-cell-canvas"><canvas id="c5-${r}-${c}" data-r="${r}" data-c="${c}"></canvas></div>
         </div>`;
       });
@@ -1190,7 +1178,7 @@ document.getElementById("next-case-top").addEventListener("click", () => stepCas
 document.getElementById("prev-case-foot").addEventListener("click", () => stepCase(-1));
 document.getElementById("next-case-foot").addEventListener("click", () => stepCase(1));
 
-// Textbook Reader Triggers
+// Guide Reader Triggers
 document.getElementById("plot-flip-badge").addEventListener("click", () => openReader("flip", null, readerCallbacks()));
 document.getElementById("open-full-chapter-btn")?.addEventListener("click", () => openReader("guide", null, readerCallbacks()));
 document.getElementById("open-model-guide-btn").addEventListener("click", () => { closeAllPopovers(); openReader("system", null, readerCallbacks()); });
@@ -1509,7 +1497,7 @@ initTheme();
 initPanelResize();
 buildPfdSvg();
 selectScenario("S1-01");
-// Prefetch textbook JSON in background so teasers & Chapter Guide preview hydrate immediately
+// Prefetch guide JSON in background so teasers & Chapter Guide preview hydrate immediately
 ensureTextbookContent().then(() => {
   renderScenarioStrip();
   renderChapterGuidePreview(getScenario());
