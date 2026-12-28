@@ -15,7 +15,7 @@ const contentCache = {
  * Load textbook JSON files once on demand (or read from window.__INLINE_CONTENT__ in single-file builds).
  */
 
-const TERMS_HTML = `<p class="reader-terms"><strong>Plant basis:</strong> 5,000 t/day (~208.3 t/hr) refined methanol. <strong>Terms:</strong> IMPCA Grade AA (≥ 99.85 wt% methanol, ≤ 0.100 wt% water); MMBtu (million British thermal units, HHV basis); U.S. Gulf Coast (USGC); Integrity Operating Window (IOW); Safe Operating Limit (SOL); hourly gross profit; Specific Energy Consumption (SEC); Stoichiometric Number (SN); Reflux Ratio (RR); Surge Margin (SM); Start/Middle/End of Catalyst Run (SOR/MOR/EOR); Real-Time Optimizer (RTO); NRTL MESH (Non-Random Two-Liquid activity model with Material, Equilibrium, Summation and Heat equations); Equation-Oriented (EO).</p>`;
+const PLANT_BASIS_HTML = `<p class="reader-terms"><strong>Plant basis:</strong> 5,000 metric tons/day (~208.3 t/hr) of IMPCA Grade AA refined methanol. Full term definitions live in the Terms drawer above.</p>`;
 
 // KaTeX auto-render, currency-safe: only $$...$$ display and \(...\) inline;
 // bare $...$ stays disabled so $/hr figures never enter math mode. Guarded
@@ -83,7 +83,7 @@ export function updateReaderLiveStrip(sol) {
     parts.push(`${cleanVarLabel(sc.yVar.label)}: ${numUnit(fmt(state.values[sc.yVar.key], dec), sc.yVar.unit)}`);
   }
   parts.push(`Hourly gross profit: ${fmtUSDHtml(sol.margin_hr)}`);
-  parts.push(`Hot-Spot: ${numUnit(fmt(sol.T_hotspot, 1), "°C")}`);
+  parts.push(`Hot spot: ${numUnit(fmt(sol.T_hotspot, 1), "°C")}`);
   strip.innerHTML = parts.map(p => `<span>${p}</span>`).join("");
 }
 
@@ -108,9 +108,9 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
     body.innerHTML = `
       <h2>${sc.id}: ${sc.title}</h2>
       <p class="reader-lead">${guide.curiosityHook || sc.story}</p>
-      ${TERMS_HTML}
+      ${PLANT_BASIS_HTML}
       <div class="reader-section">
-        <h3>1. Commercial Relevance — Why a 5,000 t/day Plant Cares</h3>
+        <h3>1. Commercial Relevance</h3>
         ${(guide.commercialRelevance || [sc.story]).map(p => `<p>${p}</p>`).join("")}
       </div>
       <div class="reader-section">
@@ -127,7 +127,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
       </div>
       ${sc.isSpecSwap ? `
       <div class="reader-section">
-        <h3>5. Active EO Specification Swap (DOF = 0)</h3>
+        <h3>5. Active Equation-Oriented Specification Swap</h3>
         <p>${sc.swapNote}</p>
       </div>` : ""}
     `;
@@ -138,7 +138,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
     body.innerHTML = `
       <h2>${sc.isSolvability ? "Solvability & Conditioning Trap" : "Economic Tipping Point"} · ${sc.id}</h2>
       <p class="reader-lead">${sc.flip}</p>
-      ${TERMS_HTML}
+      ${PLANT_BASIS_HTML}
       <div class="reader-section">
         <h3>Step-by-Step Mechanism Behind the Threshold</h3>
         ${(guide.commercialFlipDeepDive || [sc.flip]).map(p => `<p>${p}</p>`).join("")}
@@ -165,7 +165,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
         </select>
       </div>
       <h2>${oMeta.label}</h2>
-      ${TERMS_HTML}
+      ${PLANT_BASIS_HTML}
       <p class="reader-lead"><strong>Current Live Value:</strong> ${liveVal} &nbsp;·&nbsp; <strong>Plant Location:</strong> ${mDoc.unitTag}</p>
       <div class="reader-section">
         <h3>What This Metric Means</h3>
@@ -176,7 +176,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
         <div class="eq-callout"><div>${mDoc.howCalculated}</div></div>
       </div>
       <div class="reader-section">
-        <h3>Operating Limits (Integrity Operating Window (IOW) Warning &amp; Safe Operating Limit (SOL) Hard Limit)</h3>
+        <h3>Operating Limits: IOW Warning and SOL Hard Limit</h3>
         <div class="trap-callout">${mDoc.thresholds}</div>
       </div>
       <div class="reader-section">
@@ -208,7 +208,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
     const eo = systemGuides.eoDof;
     body.innerHTML = `
       <h2>${ms.title}</h2>
-      ${TERMS_HTML}
+      ${PLANT_BASIS_HTML}
       <div class="reader-section">
         ${ms.paragraphs.map(p => `<p>${p}</p>`).join("")}
       </div>
@@ -225,7 +225,7 @@ export async function renderReaderContent({ onProgressChange, onSelectScenario }
       <h2 style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft)">${eo.title}</h2>
       <div class="reader-section">
         ${eo.paragraphs.map(p => `<p>${p}</p>`).join("")}
-        <div class="eq-callout"><div>$$N_{\\text{var}} - N_{\\text{eq}} - N_{\\text{spec}} = 776 - 662 - 114 = \\text{DOF} = 0$$<span class="eq-symbols">Symbols: counts of variables, equations and specifications (dimensionless); DOF = degrees of freedom.</span></div></div>
+        <div class="eq-callout"><div>$$\begin{aligned}N_{\mathrm{var}}-N_{\mathrm{eq}}-N_{\mathrm{spec}}&=776-662-114\\ &=\mathrm{DOF}=0\end{aligned}$$<span class="eq-symbols">Symbols: <i>N</i><sub>var</sub>, <i>N</i><sub>eq</sub> and <i>N</i><sub>spec</sub> counts of variables, equations and specifications (776, 662 and 114; dimensionless); DOF degrees of freedom.</span></div></div>
         <p style="margin-top:10px">${eo.specSwapExplain}</p>
       </div>
     `;
