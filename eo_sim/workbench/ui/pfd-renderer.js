@@ -3,7 +3,7 @@
 // The renderer generates and owns BOTH SVGs inside #pfd-pane (falling back
 // to #pfd-viewport), so index.html PFD markup changes cannot break it.
 import { STREAM_GEO, UNITS, AUX_GLYPHS, STREAM_INFO, UTILITY_STUBS, TAG_POS,
-  PFD_LAYOUTS, UNIT_GRID, UNIT_SHORT, STREAM_ENDPOINTS, SEMANTIC_STREAMS }
+  PFD_LAYOUTS, UNIT_GRID, UNIT_SHORT, STREAM_ENDPOINTS, SEMANTIC_STREAMS, SECTION_RECTS }
   from "../data/pfd-geometry.js";
 import { fmt, fmtUSD } from "../data/formatters.js";
 import { state, getScenario } from "./state.js";
@@ -29,6 +29,18 @@ import { state, getScenario } from "./state.js";
     water: "T-402", steam: "E-411",
     x_MeOH_wt: "T-402", x_H2O_wt: "T-402", x_target: "T-402",
     F_tpd: "E-404", product: "T-402", P_loop: "V-402", T_flash: "V-402"
+  };
+  const KPI_META = {
+    margin: ["Margin", sol => "$" + fmt(sol.margin_hr * 8000 / 1e6, 1) + "MM/yr"],
+    hotspot: ["Hot-Spot", sol => fmt(sol.T_hotspot, 1) + " \u00b0C"],
+    conv: ["Conv.", sol => fmt(sol.conv_sp, 1) + "%"],
+    inerts: ["Inerts", sol => fmt(sol.y_inerts, 1) + " mol%"],
+    flood: ["Jet Flood", sol => fmt(sol.jet_flood, 1) + "%"],
+    water: ["H2O wt%", sol => fmt(sol.x_H2O_wt, 3) + " wt%"],
+    steam: ["Steam", sol => fmtUSD(sol.t402_steam_hr)],
+    compMW: ["Comp.", sol => fmt(sol.c404_MW + sol.makeup_MW, 1) + " MW"],
+    surge: ["Surge", sol => fmt(sol.surge_margin, 1) + "%"],
+    purgeLoss: ["Purge", sol => fmtUSD(sol.purge_loss_hr)]
   };
   const KPI_STREAM = { phi: "purge", purge: "purge", purgeLoss: "purge",
     inerts: "recycle", y_inerts: "recycle", recycle: "recycle",
@@ -113,26 +125,52 @@ import { state, getScenario } from "./state.js";
     return points[0];
   }
 
-  function buildOneSvg(kind) {
-    const layout = PFD_LAYOUTS[kind], bw = layout.boxW, bh = layout.boxH;
+  // Focus PFD: derive a taller panoramic layout (same A->B->C topology,
+  // rows spread vertically) so the wide SVG fills the tall pane instead
+  // of letterboxing at ~51% of pane height (W6-26).
+  let focusWideH = 0, focusWideLayout = null, rebuildingWide = false;
+  function makeWideLayout(H) {
+    const base = PFD_LAYOUTS.wide, sections = {};
+    for (const [sec, v] of Object.entries(base.sections))
+      sections[sec] = { ...v, h: H - 16 };
+    return { ...base, h: H, viewBox: `0 0 1320 ${H}`, sections,
+      rowY: { 0: Math.round(H * 0.167), 1: Math.round(H * 0.458),
+              2: Math.round(H * 0.76) },
+      midLane: Math.round(H * 0.61), bottomLane: Math.round(H * 0.90) };
+  }
+  function effectiveLayout(kind) {
+    return (kind === "wide" && focusWideLayout) ? focusWideLayout
+      : PFD_LAYOUTS[kind];
+  }
+
+  function buildOneSvg(kind, layoutOverride) {
+    const layout = layoutOverride || PFD_LAYOUTS[kind];
+    const bw = layout.boxW, bh = layout.boxH;
     let html = `<defs>
       <marker id="arr-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#64748b"/></marker>
       <marker id="arr-active-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#1456c8"/></marker>
+      <marker id="arr-cont-ab-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#1456c8"/></marker>
+      <marker id="arr-cont-bc-${kind}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="#475569"/></marker>
     </defs>`;
     for (const [sec, s] of Object.entries(layout.sections)) {
-      const hx = kind === "stacked" ? layout.headerX : s.x + layout.headerX;
+      const hx = kind === "stacked" ? layout.headerX : s.x + layout.headerX + 38;
       html += `<rect class="band-bg" data-section="${sec}" x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="12"/>`
         + `<path class="pfd-contour" d="M${s.x + s.w - 150},${s.y + s.h - 8} q60,-46 142,-30 M${s.x + s.w - 120},${s.y + s.h - 8} q48,-34 112,-22"/>`
         + `<text class="band-label" x="${hx}" y="${s.y + 28}">${kind === "wide" ? s.title.replace(" & SYNGAS", "") : s.title}</text>`;
     }
-    // Continuation flags: clear of headers (stacked arrow x=54, titles x=72).
+    // Continuation connectors: dashed routing + arrowheads + spec pill
+    // labels (HANDOFF 6.1). Stacked arrows drop at x=54, titles at x=72;
+    // wide flags sit at each exit section's top-right, clear of routing.
     if (kind === "stacked") {
-      html += `<g class="pfd-continuation"><rect x="72" y="242" width="196" height="20" rx="10"/><text x="170" y="256">A1 &#8594; TO [B1] &#183; 15</text></g>`
-        + `<g class="pfd-continuation"><rect x="72" y="498" width="196" height="20" rx="10"/><text x="170" y="512">B2 &#8594; TO [C1] &#183; 25</text></g>`;
+      html += `<path class="pfd-continuation-path cont-ab" d="M54,226 L54,274" marker-end="url(#arr-cont-ab-${kind})"/>`
+        + `<g class="pfd-continuation cont-ab"><rect x="72" y="242" width="272" height="20" rx="10"/><text x="208" y="256">Syngas Continuation A &#8594; B &#183; TO [B1]</text></g>`
+        + `<path class="pfd-continuation-path cont-bc" d="M54,482 L54,530" marker-end="url(#arr-cont-bc-${kind})"/>`
+        + `<g class="pfd-continuation cont-bc"><rect x="72" y="498" width="272" height="20" rx="10"/><text x="208" y="512">Crude MeOH Continuation B &#8594; C &#183; TO [C1]</text></g>`;
     } else {
-      const gy = layout.sections.A.y + layout.bottomLane;
-      html += `<g class="pfd-continuation"><rect x="386" y="${gy - 34}" width="118" height="20" rx="10"/><text x="445" y="${gy - 20}">TO [B1] &#183; 15</text></g>`
-        + `<g class="pfd-continuation"><rect x="826" y="${gy - 34}" width="118" height="20" rx="10"/><text x="885" y="${gy - 20}">TO [C1] &#183; 25</text></g>`;
+      html += `<path class="pfd-continuation-path cont-ab" d="M426,24 L452,24" marker-end="url(#arr-cont-ab-${kind})"/>`
+        + `<g class="pfd-continuation cont-ab"><rect x="308" y="14" width="118" height="20" rx="10"/><text x="367" y="28">TO [B1] &#183; 15</text></g>`
+        + `<path class="pfd-continuation-path cont-bc" d="M866,24 L892,24" marker-end="url(#arr-cont-bc-${kind})"/>`
+        + `<g class="pfd-continuation cont-bc"><rect x="748" y="14" width="118" height="20" rx="10"/><text x="807" y="28">TO [C1] &#183; 25</text></g>`;
     }
     html += `<g class="pfd-streams">`;
     for (const sid of Object.keys(STREAM_ENDPOINTS)) {
@@ -178,11 +216,40 @@ import { state, getScenario } from "./state.js";
     return /(^|\s)(layout-pfd|focus-pfd|pfd-focus)(\s|$)/.test(cls)
       || !!document.querySelector("#pfd-card.pfd-fullscreen");
   }
+  function rebuildWideSvg() {
+    const old = document.getElementById(PFD_LAYOUTS.wide.id);
+    if (!old || rebuildingWide) return;
+    rebuildingWide = true;
+    try {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = buildOneSvg("wide", effectiveLayout("wide"));
+      const neu = tpl.content.firstElementChild;
+      old.replaceWith(neu);
+      wirePfdInteractions(neu);
+      applyTagMode();
+      refreshTagHighlight();
+      if (state.lastSolution) renderPfdState(state.lastSolution);
+      if (spotlight) drawSpotlight();
+    } finally { rebuildingWide = false; }
+  }
   function evaluatePfdLayout() {
     const box = pfdContainer(); if (!box) return;
     const r = box.getBoundingClientRect();
     const aspect = r.height > 0 ? r.width / r.height : 0;
-    const next = (layoutModeIsPfd() || aspect >= 1.22) ? "wide" : "stacked";
+    const focus = layoutModeIsPfd();
+    if (focus && r.width > 0 && r.height > 0) {
+      const desiredH = Math.max(440, Math.min(820,
+        Math.round(1320 / Math.max(0.5, aspect))));
+      if (!focusWideLayout || Math.abs(desiredH - focusWideH) > 36) {
+        focusWideH = desiredH;
+        focusWideLayout = makeWideLayout(desiredH);
+        rebuildWideSvg();
+      }
+    } else if (!focus && focusWideLayout) {
+      focusWideH = 0; focusWideLayout = null;
+      rebuildWideSvg();
+    }
+    const next = (focus || aspect >= 1.22) ? "wide" : "stacked";
     pfdLayout = next;
     box.dataset.pfdLayout = next;
     box.classList.toggle("pfd-layout-wide", next === "wide");
@@ -193,13 +260,82 @@ import { state, getScenario } from "./state.js";
     }
     applyViewBox();
     if (spotlight) drawSpotlight();
+    syncOverlay();
   }
 
-  function buildPfdSvg() {
-    const box = pfdContainer(); if (!box) return;
-    box.classList.add("pfd-pane");
-    box.innerHTML = buildOneSvg("stacked") + buildOneSvg("wide");
-    box.querySelectorAll(".pfd-unit").forEach(el => {
+  const OVERLAY_EXPAND_ICON = `<svg class="pfd-expand-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  function overlayHtml() {
+    const viewBtn = (v, label) =>
+      `<button type="button" class="pfd-overlay-btn" data-pfd-view="${v}" aria-pressed="${v === "all"}">${label}</button>`;
+    return `<div class="pfd-overlay pfd-overlay-tl" id="pfd-orient-badge">Stack A/B/C</div>`
+      + `<div class="pfd-overlay pfd-overlay-tr" role="toolbar" aria-label="PFD view controls">`
+      + viewBtn("all", "All") + viewBtn("A", "A") + viewBtn("B", "B")
+      + viewBtn("C", "C")
+      + `<button type="button" class="pfd-overlay-btn" id="pfd-tags-btn" aria-pressed="true">Tags</button>`
+      + `<button type="button" class="pfd-overlay-btn" id="pfd-expand-btn" aria-label="Expand PFD" title="Expand PFD">${OVERLAY_EXPAND_ICON}</button></div>`
+      + `<div class="pfd-overlay pfd-overlay-bl pfd-legend" aria-label="PFD legend">`
+      + `<span class="leg-item"><span class="pfd-leg-line leg-active"></span>Active</span>`
+      + `<span class="leg-item"><span class="pfd-leg-line leg-calc"></span>Calculated</span>`
+      + `<span class="leg-item"><span class="pfd-leg-line leg-iow"></span>IOW</span>`
+      + `<span class="leg-item"><span class="pfd-leg-line leg-sol"></span>SOL</span></div>`
+      + `<div class="pfd-overlay pfd-overlay-br pfd-selected-pill" id="pfd-selected-pill">Selected: R-403</div>`;
+  }
+  function syncOverlay() {
+    const badge = document.getElementById("pfd-orient-badge");
+    if (badge) badge.textContent = pfdLayout === "wide"
+      ? "Panoramic A\u2192B\u2192C" : "Stack A/B/C";
+    document.querySelectorAll("[data-pfd-view]").forEach(b => {
+      const on = currentView.mode === "fit" ? b.dataset.pfdView === "all"
+        : b.dataset.pfdView === currentView.sec;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    const tags = document.getElementById("pfd-tags-btn");
+    if (tags) {
+      tags.classList.toggle("active", tagMode !== "Off");
+      tags.setAttribute("aria-pressed", String(tagMode !== "Off"));
+    }
+    const ex = document.getElementById("pfd-expand-btn");
+    if (ex) ex.setAttribute("aria-pressed", String(layoutModeIsPfd()));
+    const sel = document.getElementById("pfd-selected-pill");
+    if (sel) {
+      const tag = state.selectedUnit || "R-403";
+      sel.textContent = `Selected: ${tag}` +
+        (UNIT_SHORT[tag] ? ` \u00b7 ${UNIT_SHORT[tag]}` : "");
+    }
+  }
+  function wirePfdOverlay(box) {
+    box.querySelectorAll("[data-pfd-view]").forEach(b =>
+      b.addEventListener("click", e => {
+        e.stopPropagation();
+        const rect = { all: SECTION_RECTS.fit, A: SECTION_RECTS.reformer,
+          B: SECTION_RECTS.synthesis, C: SECTION_RECTS.refining }[b.dataset.pfdView];
+        if (rect) { state.viewBox = { ...rect }; applyViewBox(); }
+        syncOverlay();
+      }));
+    const tags = box.querySelector("#pfd-tags-btn");
+    if (tags) tags.addEventListener("click", e => {
+      e.stopPropagation();
+      tagMode = tagMode === "Off" ? "All" : "Off";
+      applyTagMode(); syncOverlay();
+    });
+    const ex = box.querySelector("#pfd-expand-btn");
+    if (ex) ex.addEventListener("click", e => {
+      e.stopPropagation();
+      const target = document.querySelector(
+        `.layout-pills [data-layout="${layoutModeIsPfd() ? "split" : "pfd"}"]`);
+      if (target) target.click();
+      else {
+        document.documentElement.dataset.layoutMode =
+          layoutModeIsPfd() ? "" : "pfd";
+        evaluatePfdLayout();
+      }
+      requestAnimationFrame(() => { evaluatePfdLayout(); syncOverlay(); });
+    });
+  }
+
+  function wirePfdInteractions(root) {
+    root.querySelectorAll(".pfd-unit").forEach(el => {
       const key = "u:" + el.dataset.unitTag;
       el.addEventListener("pointerdown", e => e.stopPropagation());
       el.addEventListener("pointerenter", () => { onEnter(key); setSpotlight(el.dataset.unitTag, null); });
@@ -207,6 +343,7 @@ import { state, getScenario } from "./state.js";
       el.addEventListener("click", e => {
         e.stopPropagation();
         state.selectedUnit = el.dataset.unit;
+        syncOverlay();
         onClickKey(key);
         if (state.lastSolution) renderPfdState(state.lastSolution);
       });
@@ -216,8 +353,7 @@ import { state, getScenario } from "./state.js";
       el.addEventListener("focus", () => { onEnter(key); setSpotlight(el.dataset.unitTag, null); });
       el.addEventListener("blur", () => { onLeave(key); clearSpotlight(); });
     });
-    ensureTagChrome();
-    box.querySelectorAll(".stream-tag").forEach(el => {
+    root.querySelectorAll(".stream-tag").forEach(el => {
       const key = "s:" + el.dataset.streamTag;
       el.addEventListener("pointerdown", e => e.stopPropagation());
       el.addEventListener("pointerenter", () => onEnter(key));
@@ -229,6 +365,18 @@ import { state, getScenario } from "./state.js";
       el.addEventListener("focus", () => onEnter(key));
       el.addEventListener("blur", () => onLeave(key));
     });
+  }
+
+  function buildPfdSvg() {
+    const box = pfdContainer(); if (!box) return;
+    box.classList.add("pfd-pane");
+    // Dual SVGs plus the 4 spec overlay clusters (HANDOFF 6.1): the
+    // renderer owns the pane contents, overlays included (W6-10).
+    box.innerHTML = buildOneSvg("stacked")
+      + buildOneSvg("wide", effectiveLayout("wide")) + overlayHtml();
+    wirePfdInteractions(box);
+    wirePfdOverlay(box);
+    ensureTagChrome();
     if (pfdResizeObserver) pfdResizeObserver.disconnect();
     if (typeof ResizeObserver !== "undefined") {
       pfdResizeObserver = new ResizeObserver(() => evaluatePfdLayout());
@@ -253,6 +401,7 @@ import { state, getScenario } from "./state.js";
     applyTagMode();
     refreshTagHighlight();
     evaluatePfdLayout();
+    syncOverlay();
   }
 
   // ---- KPI / Plot hover spotlight ----
@@ -262,29 +411,38 @@ import { state, getScenario } from "./state.js";
     if (!t || t.closest(".pfd-svg")) return null;
     const v = t.dataset.bind || t.dataset.bindBox || t.dataset.unitTag || t.dataset.unit
       || t.dataset.kpi || t.dataset.metric || t.dataset.plotUnit || t.dataset.stream || "";
-    if (SEMANTIC_STREAMS[v]) return { tag: KPI_UNIT[v], stream: v, el: t };
-    if (UNIT_GRID[v]) return { tag: v, stream: KPI_STREAM[v] || null, el: t };
-    if (KPI_UNIT[v]) return { tag: KPI_UNIT[v], stream: KPI_STREAM[v] || null, el: t };
+    const tile = t.closest(".kpi-chip, .calc-tile");
+    const metric = {
+      metricId: KPI_META[v] ? v : null,
+      metricLabel: tile?.querySelector(".calc-tile-label")?.textContent.trim() || null,
+      metricValue: tile?.querySelector(".calc-tile-val")?.textContent.trim() || null
+    };
+    if (SEMANTIC_STREAMS[v]) return { tag: KPI_UNIT[v], stream: v, el: t, ...metric };
+    if (UNIT_GRID[v]) return { tag: v, stream: KPI_STREAM[v] || null, el: t, ...metric };
+    if (KPI_UNIT[v]) return { tag: KPI_UNIT[v], stream: KPI_STREAM[v] || null, el: t, ...metric };
     const hit = Object.keys(UNIT_GRID).find(tag => v.includes(tag));
     return hit ? { tag: hit, stream: KPI_STREAM[hit] || null, el: t } : null;
   }
   function onSpotPointerOver(e) {
     const s = spotTarget(e.target);
-    if (s && s.tag) setSpotlight(s.tag, s.stream);
+    if (s && s.tag) setSpotlight(s.tag, s.stream, s);
   }
   function onSpotPointerOut(e) {
     const s = spotTarget(e.target);
     if (s && !(e.relatedTarget && s.el.contains(e.relatedTarget))) clearSpotlight();
   }
-  function setSpotlight(tag, stream) {
+  function setSpotlight(tag, stream, metric) {
     if (!UNIT_GRID[tag]) return;
-    spotlight = { tag, stream: stream || KPI_STREAM[tag] || null };
+    spotlight = { tag, stream: stream || KPI_STREAM[tag] || null,
+      metricId: metric?.metricId || null,
+      metricLabel: metric?.metricLabel || null,
+      metricValue: metric?.metricValue || null };
     drawSpotlight();
   }
   function clearSpotlight() { spotlight = null; drawSpotlight(); }
   function drawSpotlight() {
     for (const kind of ["stacked", "wide"]) {
-      const layout = PFD_LAYOUTS[kind];
+      const layout = effectiveLayout(kind);
       const svg = document.getElementById(layout.id); if (!svg) continue;
       svg.querySelectorAll(".pfd-unit").forEach(el => {
         const on = !!spotlight && el.dataset.unitTag === spotlight.tag;
@@ -306,8 +464,13 @@ import { state, getScenario } from "./state.js";
       rect.setAttribute("x", rx); rect.setAttribute("y", ry);
       rect.setAttribute("width", rw); rect.setAttribute("height", rh);
       rect.setAttribute("rx", 12);
-      const label = spotlight.tag + " · " + (UNIT_SHORT[spotlight.tag] || "");
-      const pillW = Math.max(96, label.length * 7 + 20), pillH = 24;
+      let label = spotlight.tag + " \u00b7 " + (UNIT_SHORT[spotlight.tag] || "");
+      const meta = spotlight.metricId && KPI_META[spotlight.metricId];
+      const mName = spotlight.metricLabel || (meta && meta[0]);
+      const mVal = (meta && state.lastSolution)
+        ? meta[1](state.lastSolution) : spotlight.metricValue;
+      if (mName && mVal) label = `${spotlight.tag} \u00b7 ${mName}: ${mVal}`;
+      const pillW = Math.max(96, label.length * 6.9 + 22), pillH = 24;
       const pillX = Math.max(4, Math.min(p.x - pillW / 2, layout.w - pillW - 4));
       const pillY = ry < 44 ? ry + rh + 8 : ry - pillH - 8;
       const pill = beacon.querySelector(".pfd-callout-pill");
@@ -743,7 +906,7 @@ import { state, getScenario } from "./state.js";
       ? (vb.y < 200 ? "A" : vb.y < 700 ? "B" : "C") : null;
     currentView = secOf ? { mode: "section", sec: secOf } : { mode: "fit", sec: null };
     for (const kind of ["stacked", "wide"]) {
-      const layout = PFD_LAYOUTS[kind];
+      const layout = effectiveLayout(kind);
       const svg = document.getElementById(layout.id); if (!svg) continue;
       if (currentView.mode === "section") {
         const s = layout.sections[currentView.sec];
@@ -768,19 +931,20 @@ import { state, getScenario } from "./state.js";
       "R-401": sol.sol.coking, "R-402": sol.sol.sn
     };
     for (const kind of ["stacked", "wide"]) {
-      const layout = PFD_LAYOUTS[kind];
+      const layout = effectiveLayout(kind);
       const svg = document.getElementById(layout.id); if (!svg) continue;
       svg.querySelectorAll(".pipe").forEach(p => {
         const isAct = activeS.has(p.dataset.stream);
         p.classList.toggle("active-stream", isAct);
-        p.classList.toggle("dimmed", !isAct);
+        // No default dimming: muting is hover-spotlight only (W6-11).
+        p.classList.toggle("dimmed", false);
         p.setAttribute("marker-end", isAct ? `url(#arr-active-${kind})` : `url(#arr-${kind})`);
       });
       svg.querySelectorAll(".unit-group").forEach(g => {
         const uid = g.dataset.unit;
         g.classList.toggle("scenario-active", activeU.has(uid));
         g.classList.toggle("selected", uid === state.selectedUnit);
-        g.classList.toggle("dimmed", !activeU.has(uid) && uid !== state.selectedUnit);
+        g.classList.toggle("dimmed", false);
       });
       svg.querySelectorAll(".sol-halo").forEach(h => {
         const st = unitSolMap[h.dataset.halo];
@@ -790,27 +954,31 @@ import { state, getScenario } from "./state.js";
       });
       const pillAt = (sec, dx, dy) => [layout.sections[sec].x + dx, layout.sections[sec].y + dy];
       const pills = [
-        { at: pillAt("A", layout.sections.A.w - 92, 20), bind: "R-401",
+        { at: pillAt("A", layout.sections.A.w - 92, 44), sec: "A", bind: "R-401",
           text: `S/C ${fmt(sol.S_C,2)} · ${fmt(sol.sec,1)} MMBtu/t`,
           cls: sol.sol.coking === "bad" ? "bad" : (sc.xVar?.key === "S_C" ? "fixed" : "calc") },
-        { at: pillAt("B", layout.sections.B.w - 92, 20), bind: "R-403",
+        { at: pillAt("B", layout.sections.B.w - 92, 44), sec: "B", bind: "R-403",
           text: `Thot ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%`,
           cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : (sc.xVar?.key === "T_R403" ? "fixed" : "calc") },
-        { at: pillAt("B", kind === "stacked" ? layout.colX[2] : 150, kind === "stacked" ? 40 : 68), bind: "SP-401",
+        { at: pillAt("B", kind === "stacked" ? layout.colX[2] : 150, kind === "stacked" ? 40 : 68), sec: "B", bind: "SP-401",
           text: `φ ${fmt(sol.phi,1)}% · Inerts ${fmt(sol.y_inerts,1)}%`,
           cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : (sc.xVar?.key === "phi" || sc.yVar?.key === "phi" ? "fixed" : "calc") },
-        { at: pillAt("C", layout.sections.C.w - 110, 20), bind: "T-402",
+        { at: pillAt("C", layout.sections.C.w - 110, 44), sec: "C", bind: "T-402",
           text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}%`,
           cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
-        { at: pillAt("C", layout.sections.C.w - 110, layout.bottomLane), bind: "E-404",
+        { at: pillAt("C", layout.sections.C.w - 110, kind === "stacked" ? 66 : layout.bottomLane), sec: "C", bind: "E-404",
           text: `S-43 ${fmt(sol.F_tpd,0)} tpd · ${fmt(sol.x_MeOH_wt,2)}%`,
           cls: sol.sol.spec === "bad" ? "bad" : (sc.xVar?.key === "F_tpd" || sc.xVar?.key === "x_target" ? "fixed" : "calc") }
       ];
       const tel = svg.querySelector(".pfd-telemetry");
       if (tel) tel.innerHTML = pills.map(pl => {
-        const w = Math.max(118, pl.text.length * 6.4 + 18);
-        const x = Math.max(6, Math.min(pl.at[0] - w / 2, layout.w - w - 6));
-        return `<g class="pfd-kpi-pill ${pl.cls}" data-bind="${pl.bind}" data-bind-box="${pl.bind}"><rect x="${x}" y="${pl.at[1] - 12}" width="${w}" height="24" rx="12"/><text x="${x + w / 2}" y="${pl.at[1] + 4}">${pl.text}</text></g>`;
+        const w = Math.max(118, pl.text.length * 7.0 + 20);
+        // Clamp inside the owning section's right edge (W6-28: the S-43
+        // pill must never clip past Section C at 900x700 / 1280x800).
+        const sec = layout.sections[pl.sec];
+        const x = Math.max(sec.x + 6,
+          Math.min(pl.at[0] - w / 2, sec.x + sec.w - w - 12));
+        return `<g class="pfd-kpi-pill ${pl.cls}" data-bind="${pl.bind}" data-bind-box="${pl.bind}"><rect x="${x}" y="${pl.at[1] - 10}" width="${w}" height="20" rx="10"/><text x="${x + w / 2}" y="${pl.at[1] + 3.5}">${pl.text}</text></g>`;
       }).join("");
     }
     const badge = document.getElementById("pfd-active-badge");
@@ -820,6 +988,7 @@ import { state, getScenario } from "./state.js";
     if (info && u) info.innerHTML = `<b>${u.id} · ${u.label}</b> (Section ${u.sec}) – ${u.desc}`;
     if (pinnedKey) showPopover(pinnedKey, true, true);
     if (spotlight) drawSpotlight();
+    syncOverlay();
   }
 
 export { buildPfdSvg, applyViewBox, renderPfdState };
