@@ -21,11 +21,11 @@ export const STREAM_GEO = {
     s25: { d: "M2262,809 L2295,809 M476,1170 L583,1170", flags: [{ label: "To C: 25", x: 2295, y: 795, color: "#0f766e" }, { label: "From B: 25", x: 388, y: 1156, color: "#0f766e" }] },
     s26: { d: "M2165,505 L2425,505" }, s27: { d: "M2165,505 L778,505" }, s28: { d: "M760,523 L760,672" },
     s29: { d: "M645,1065 L645,990 L818,990" }, s30: { d: "M862,990 L1012,990" }, s31: { d: "M1060,1012 L1060,1106" },
-    s32: { d: "M1060,968 L1060,940 L1210,940" }, s33: { d: "M645,1355 L645,1387" },
-    s34: { d: "M726,1423 L780,1423 L780,1320 L707,1320" }, s35: { d: "M780,1423 L1180,1423 L1180,1170 L1353,1170" },
+    s32: { d: "M1060,968 L1060,940 L1210,940" }, s33: { d: "M645,1355 L645,1401" },
+    s34: { d: "M663,1412 L780,1412 L780,1320 L707,1320" }, s35: { d: "M645,1445 L645,1462 L1180,1462 L1180,1170 L1353,1170" },
     s36: { d: "M1415,1065 L1415,990 L1588,990" }, s37: { d: "M1632,990 L1782,990" }, s38: { d: "M1830,1012 L1830,1106" },
-    s39: { d: "M1878,990 L2033,990" }, s40: { d: "M1415,1355 L1415,1387" },
-    s41: { d: "M1496,1423 L1550,1423 L1550,1320 L1477,1320" }, s42: { d: "M1496,1423 L1496,1440 L1639,1440" },
+    s39: { d: "M1878,990 L2033,990" }, s40: { d: "M1415,1355 L1415,1401" },
+    s41: { d: "M1433,1412 L1550,1412 L1550,1320 L1477,1320" }, s42: { d: "M1415,1445 L1415,1464 L1610,1464 L1610,1440 L1639,1440" },
     s43: { d: "M2077,990 L2400,990" }, s44: { d: "M1671,1440 L1970,1440" }, s45: { d: "M1044,1122 L707,1122" }, s46: { d: "M1814,1122 L1477,1122" }
   };
 
@@ -45,8 +45,8 @@ export const UNITS = [
     { id: "SP-401",sec: "B", kind: "splitter",   cx: 2165, cy: 505, label: "Purge Splitter", desc: "Vents purge fraction φ to keep loop inerts <20–24 mol%." },
     { id: "C-404", sec: "B", kind: "compressor", cx: 760, cy: 505, label: "Recycle Comp.", desc: "Centrifugal recycle compressor. API 617 hard limit: Surge Margin >= 10%." },
     { id: "VLV-401",sec:"B", kind: "valve",      cx: 2230, cy: 809, label: "Let-Down", desc: "Pressure let-down valve feeding crude methanol to Section C." },
-    { id: "T-401", sec: "C", kind: "column",     cx: 645, cy: 1210, top: 1065, bottom: 1355, rx: 62, label: "T-401 Topping", desc: "Light-ends topping column removing dissolved gases." },
-    { id: "T-402", sec: "C", kind: "column",     cx: 1415, cy: 1210, top: 1065, bottom: 1355, rx: 62, label: "T-402 Refining", desc: "60-stage NRTL MESH column. Grade AA >= 99.85 wt% MeOH, <= 0.100 wt% H2O, <= 85% flood." },
+    { id: "T-401", sec: "C", kind: "column",     cx: 645, cy: 1210, top: 1065, bottom: 1355, rx: 62, label: "Topping", desc: "Light-ends topping column removing dissolved gases." },
+    { id: "T-402", sec: "C", kind: "column",     cx: 1415, cy: 1210, top: 1065, bottom: 1355, rx: 62, label: "Refining", desc: "60-stage NRTL MESH column. Grade AA >= 99.85 wt% MeOH, <= 0.100 wt% H2O, <= 85% flood." },
     { id: "E-404", sec: "C", kind: "exchanger",  cx: 2055, cy: 990, label: "Product Cooler", desc: "Final product cooler delivering refined Grade AA methanol (Stream 43)." }
   ];
 
@@ -65,3 +65,66 @@ export const AUX_GLYPHS = [
     { tag: "E-411", owner: "T-402", kind: "exchanger",  cx: 1415, cy: 1423 },
     { tag: "P-403", owner: "T-402", kind: "pump",       cx: 1655, cy: 1440 }
   ];
+
+// Boundary / utility stubs (dashed, labelled)
+export const UTILITY_STUBS = [
+    { label: "LP Steam",   d: "M618,1492 L618,1444", lx: 618,  ly: 1512 },
+    { label: "LP Steam",   d: "M1388,1492 L1388,1444", lx: 1388, ly: 1512 },
+    { label: "CW in",      d: "M2032,1052 L2032,1014", lx: 2032, ly: 1072 },
+    { label: "CW out",     d: "M2078,966 L2078,928",  lx: 2078, ly: 918 },
+    { label: "Light Ends", d: "M1210,940 L1296,940",  lx: 1253, ly: 926 },
+    { label: "Wastewater", d: "M1970,1440 L2076,1440", lx: 2023, ly: 1466 }
+  ];
+
+// Stream table on the 5,000 t/day refined-methanol basis (S-43 = 5,000 t/day).
+// comp = top-4 mole fractions (mol%). mw -> molar flow = tpd*1000/24/mw kmol/hr.
+const S = (name, phase, T, P, tpd, mw, vf, comp, from, to) =>
+  ({ name, phase, T, P, tpd, mw, vf, comp, from, to });
+export const STREAM_INFO = {
+    s01: S("Natural Gas Feed","V",25,25,3100,17.5,1,"CH4 94.0 · C2H6 3.5 · CO2 1.5 · N2 1.0","Battery limit","C-401"),
+    s02: S("Compressed NG","V",120,32,3100,17.5,1,"CH4 94.0 · C2H6 3.5 · CO2 1.5 · N2 1.0","C-401","E-401"),
+    s03: S("Preheated NG","V",380,31,3100,17.5,1,"CH4 94.0 · C2H6 3.5 · CO2 1.5 · N2 1.0","E-401","Steam mixer"),
+    s04: S("Process Steam","V",420,32,8800,18.0,1,"H2O 100.0","Steam header","Steam mixer"),
+    s05: S("NG + Steam Mix","V",500,30,11900,17.9,1,"H2O 74.7 · CH4 25.0 · CO2 0.2 · N2 0.1","Steam mixer","R-401"),
+    s06: S("SMR Effluent","V",820,26,11900,12.4,1,"H2 52.0 · H2O 30.0 · CO 11.0 · CH4 4.0","R-401","R-402"),
+    s07: S("Oxygen Feed","V",25,30,2600,32.0,1,"O2 99.5 · N2 0.5","ASU","C-402"),
+    s08: S("Compressed O2","V",180,28,2600,32.0,1,"O2 99.5 · N2 0.5","C-402","R-402"),
+    s09: S("ATR Effluent","V",1020,24,14500,11.6,1,"H2 58.0 · CO 16.0 · H2O 15.0 · CO2 8.0","R-402","E-402"),
+    s10: S("Cooled Syngas","V",180,23,14500,11.6,0.82,"H2 58.0 · CO 16.0 · H2O 15.0 · CO2 8.0","E-402","V-401"),
+    s11: S("Dry Syngas","V",45,22,9800,9.8,1,"H2 68.0 · CO 19.0 · CO2 9.4 · CH4 2.0","V-401","MX-401"),
+    s12: S("Fresh Syngas","V",45,22,11300,10.6,1,"H2 64.0 · CO 17.5 · CO2 15.0 · CH4 1.9","MX-401","Section B"),
+    s13: S("Process Condensate","L",45,22,4600,18.1,0,"H2O 98.5 · MeOH 1.0 · CO2 0.5","V-401","Condensate treatment"),
+    s14: S("CO2 Make-Up","V",30,24,1500,44.0,1,"CO2 99.0 · N2 1.0","CO2 import","MX-401"),
+    s15: S("Fresh Syngas to Loop","V",45,22,11300,10.6,1,"H2 64.0 · CO 17.5 · CO2 15.0 · CH4 1.9","Section A","C-403"),
+    s16: S("Compressed Make-Up","V",150,82,11300,10.6,1,"H2 64.0 · CO 17.5 · CO2 15.0 · CH4 1.9","C-403","E-405"),
+    s17: S("Cooled Make-Up","V",60,81,11300,10.6,1,"H2 64.0 · CO 17.5 · CO2 15.0 · CH4 1.9","E-405","MX-402"),
+    s18: S("Loop Feed Gas","V",65,80,38500,11.9,1,"H2 62.0 · CO 13.0 · CO2 7.0 · MeOH 4.0","MX-402","E-403A"),
+    s19: S("Preheated Loop Gas","V",220,79,38500,11.9,1,"H2 62.0 · CO 13.0 · CO2 7.0 · MeOH 4.0","E-403A","R-403"),
+    s20: S("Converter Effluent","V",255,77,38500,13.4,1,"H2 52.0 · MeOH 16.0 · CO 9.0 · H2O 5.0","R-403","E-403B"),
+    s21: S("Cooled Effluent","2Φ",90,76,38500,13.4,0.72,"H2 52.0 · MeOH 16.0 · CO 9.0 · H2O 5.0","E-403B","E-407"),
+    s22: S("Condensed Effluent","2Φ",40,75,38500,13.4,0.68,"H2 52.0 · MeOH 16.0 · CO 9.0 · H2O 5.0","E-407","V-402"),
+    s23: S("Flash Vapor","V",40,75,31500,10.2,1,"H2 66.0 · CO 11.5 · CO2 6.0 · CH4 5.0","V-402","SP-401"),
+    s24: S("Crude Methanol","L",40,75,7000,29.5,0,"MeOH 82.0 · H2O 14.0 · CO2 2.5 · CH4 0.8","V-402","VLV-401"),
+    s25: S("Crude to Refining","2Φ",38,6,7000,29.5,0.06,"MeOH 82.0 · H2O 14.0 · CO2 2.5 · CH4 0.8","VLV-401","T-401"),
+    s26: S("Purge Gas","V",40,75,900,10.2,1,"H2 66.0 · CO 11.5 · CO2 6.0 · CH4 5.0","SP-401","Fuel gas"),
+    s27: S("Recycle Gas","V",40,75,30600,10.2,1,"H2 66.0 · CO 11.5 · CO2 6.0 · CH4 5.0","SP-401","C-404"),
+    s28: S("Boosted Recycle","V",75,81,30600,10.2,1,"H2 66.0 · CO 11.5 · CO2 6.0 · CH4 5.0","C-404","MX-402"),
+    s29: S("T-401 Overhead Vapor","V",68,1.6,650,30.0,1,"MeOH 78.0 · H2O 8.0 · CO2 6.0 · CH4 4.0","T-401","E-408"),
+    s30: S("T-401 Condensate","2Φ",40,1.5,650,30.0,0.12,"MeOH 78.0 · H2O 8.0 · CO2 6.0 · CH4 4.0","E-408","V-403"),
+    s31: S("T-401 Reflux Liquid","L",40,1.5,480,31.0,0,"MeOH 90.0 · H2O 7.0 · CO2 1.5 · CH4 0.8","V-403","P-401"),
+    s32: S("Light Ends Vent","V",40,1.5,170,28.0,1,"CO2 38.0 · CH4 26.0 · MeOH 20.0 · H2 10.0","V-403","Light Ends"),
+    s33: S("T-401 Bottoms to Reboiler","L",96,1.8,11030,29.8,0,"MeOH 80.0 · H2O 19.5 · MeOH-heavies 0.5","T-401","E-409"),
+    s34: S("E-409 Vapor Boil-Up","V",98,1.8,4200,29.6,1,"MeOH 84.0 · H2O 15.5 · CO2 0.3","E-409","T-401 sump"),
+    s35: S("Topped Crude to T-402","L",96,1.8,6830,29.9,0,"MeOH 80.5 · H2O 19.0 · heavies 0.5","E-409","T-402"),
+    s36: S("T-402 Overhead Vapor","V",66,1.4,6800,31.9,1,"MeOH 99.2 · H2O 0.6 · CO2 0.1","T-402","E-410"),
+    s37: S("T-402 Condensate","L",42,1.3,6800,31.9,0,"MeOH 99.2 · H2O 0.6 · CO2 0.1","E-410","V-404"),
+    s38: S("T-402 Reflux Liquid","L",42,1.3,1800,31.9,0,"MeOH 99.2 · H2O 0.6 · CO2 0.1","V-404","P-402"),
+    s39: S("Refined Methanol","L",42,1.3,5000,32.0,0,"MeOH 99.85 · H2O 0.10 · heavies 0.05","V-404","E-404"),
+    s40: S("T-402 Bottoms to Reboiler","L",108,1.7,9200,22.5,0,"H2O 62.0 · MeOH 37.0 · heavies 1.0","T-402","E-411"),
+    s41: S("E-411 Vapor Boil-Up","V",110,1.7,7400,24.0,1,"H2O 55.0 · MeOH 44.0 · heavies 1.0","E-411","T-402 sump"),
+    s42: S("T-402 Bottoms Water","L",108,1.7,1800,18.6,0,"H2O 96.0 · MeOH 3.5 · heavies 0.5","E-411","P-403"),
+    s43: S("Grade AA Methanol Product","L",30,3,5000,32.0,0,"MeOH 99.85 · H2O 0.10 · heavies 0.05","E-404","Product storage"),
+    s44: S("Wastewater","L",45,4,1800,18.6,0,"H2O 96.0 · MeOH 3.5 · heavies 0.5","P-403","Wastewater"),
+    s45: S("T-401 Reflux Return","L",42,3,480,31.0,0,"MeOH 90.0 · H2O 7.0 · CO2 1.5 · CH4 0.8","P-401","T-401"),
+    s46: S("T-402 Reflux Return","L",44,3,1800,31.9,0,"MeOH 99.2 · H2O 0.6 · CO2 0.1","P-402","T-402")
+  };
