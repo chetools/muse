@@ -23,11 +23,14 @@ import { state, getScenario } from "./state.js";
       html += `<path class="pipe" data-stream="${sid}" d="${sg.d}" marker-end="url(#arr)"/>`;
       if (sg.flags) {
         for (const fl of sg.flags) {
-          html += `<g><rect x="${fl.x}" y="${fl.y}" width="88" height="26" rx="13" fill="${fl.color}"/><text x="${fl.x+44}" y="${fl.y+17}" fill="#fff" font-size="12.5" font-weight="700" text-anchor="middle">${fl.label}</text></g>`;
+          const fx = Math.min(fl.x, 2480 - 118 - 14);
+          html += `<g><rect x="${fx}" y="${fl.y}" width="118" height="38" rx="19" fill="${fl.color}"/><text x="${fx+59}" y="${fl.y+24}" fill="#fff" font-size="17" font-weight="700" text-anchor="middle">${fl.label}</text></g>`;
         }
       }
     }
     html += `</g><g id="pfd-aux">`;
+    // Label offsets keep aux tags off vertical pipe centrelines.
+    const AUX_LABEL_DX = { "C-402": -75, "E-409": -70, "E-411": -70, "V-403": -75, "V-404": -75 };
     for (const g of AUX_GLYPHS) {
       html += `<g class="unit-group pfd-unit" data-unit="${g.owner}" data-unit-tag="${g.tag}" tabindex="0" role="button" aria-label="${g.tag} details">`
         + `<rect class="pfd-unit-hit" x="${g.cx-55}" y="${g.cy-32}" width="110" height="82"/>`;
@@ -35,11 +38,11 @@ import { state, getScenario } from "./state.js";
       else if (g.kind === "compressor") html += `<polygon class="glyph-outline" points="${g.cx-18},${g.cy-16} ${g.cx+18},${g.cy-10} ${g.cx+18},${g.cy+10} ${g.cx-18},${g.cy+16}"/>`;
       else if (g.kind === "pump") html += `<circle class="glyph-outline" cx="${g.cx}" cy="${g.cy}" r="16"/><polygon class="glyph-internal" points="${g.cx-7},${g.cy} ${g.cx+6},${g.cy-7} ${g.cx+6},${g.cy+7}"/>`;
       else html += `<rect class="glyph-outline" x="${g.cx-38}" y="${g.cy-18}" width="76" height="36" rx="14"/>`;
-      html += `<text class="aux-label" x="${g.cx}" y="${g.cy+36}">${g.tag}</text></g>`;
+      html += `<text class="aux-label" x="${g.cx + (AUX_LABEL_DX[g.tag] || 0)}" y="${g.cy + (g.tag === "C-402" ? 46 : 42)}">${g.tag}</text></g>`;
     }
     html += `</g><g id="pfd-units">`;
     for (const u of UNITS) {
-      let body = "", halo = "", labelY = u.cy + 46;
+      let body = "", halo = "", labelY = u.cy + 50;
       if (u.kind === "compressor") {
         body = `<polygon class="glyph-outline" points="${u.cx-24},${u.cy-22} ${u.cx+24},${u.cy-13} ${u.cx+24},${u.cy+13} ${u.cx-24},${u.cy+22}"/>`;
         halo = `<circle class="sol-halo" data-halo="${u.id}" cx="${u.cx}" cy="${u.cy}" r="33" hidden/>`;
@@ -53,12 +56,12 @@ import { state, getScenario } from "./state.js";
         for (let i = 1; i <= nL; i++) ints += `<line class="glyph-internal" x1="${x+(u.w*i)/(nL+1)}" y1="${y+10}" x2="${x+(u.w*i)/(nL+1)}" y2="${y+u.h-10}"/>`;
         body = `<rect class="glyph-outline" x="${x}" y="${y}" width="${u.w}" height="${u.h}" rx="12"/>${ints}`;
         halo = `<rect class="sol-halo" data-halo="${u.id}" x="${x-7}" y="${y-7}" width="${u.w+14}" height="${u.h+14}" rx="16" hidden/>`;
-        labelY = y + u.h + 22;
+        labelY = y + u.h + 26;
       } else if (u.kind === "vessel") {
         const h = u.bottom - u.top;
         body = `<rect class="glyph-outline" x="${u.cx-u.rx}" y="${u.top}" width="${u.rx*2}" height="${h}" rx="${u.rx}"/>`;
         halo = `<rect class="sol-halo" data-halo="${u.id}" x="${u.cx-u.rx-7}" y="${u.top-7}" width="${u.rx*2+14}" height="${h+14}" rx="${u.rx+6}" hidden/>`;
-        labelY = u.bottom + 24;
+        labelY = u.bottom + 28;
       } else if (u.kind === "column") {
         const h = u.bottom - u.top;
         let trays = "";
@@ -66,7 +69,7 @@ import { state, getScenario } from "./state.js";
         body = `<rect class="glyph-outline" x="${u.cx-u.rx}" y="${u.top}" width="${u.rx*2}" height="${h}" rx="34"/>${trays}`;
         halo = `<rect class="sol-halo" data-halo="${u.id}" x="${u.cx-u.rx-8}" y="${u.top-8}" width="${u.rx*2+16}" height="${h+16}" rx="40" hidden/>`;
       } else if (u.kind === "mixer" || u.kind === "splitter") {
-        body = `<circle class="glyph-outline" cx="${u.cx}" cy="${u.cy}" r="18"/><text x="${u.cx}" y="${u.cy+5}" font-size="14" font-weight="800" text-anchor="middle" class="glyph-symbol">${u.kind === "mixer" ? "+" : "÷"}</text>`;
+        body = `<circle class="glyph-outline" cx="${u.cx}" cy="${u.cy}" r="18"/><text x="${u.cx}" y="${u.cy+5}" font-size="20" font-weight="800" text-anchor="middle" class="glyph-symbol">${u.kind === "mixer" ? "+" : "÷"}</text>`;
         halo = `<circle class="sol-halo" data-halo="${u.id}" cx="${u.cx}" cy="${u.cy}" r="26" hidden/>`;
       } else {
         body = `<polygon class="glyph-outline" points="${u.cx-20},${u.cy-14} ${u.cx},${u.cy} ${u.cx-20},${u.cy+14}"/><polygon class="glyph-outline" points="${u.cx+20},${u.cy-14} ${u.cx},${u.cy} ${u.cx+20},${u.cy+14}"/>`;
@@ -77,21 +80,26 @@ import { state, getScenario } from "./state.js";
       else if (u.kind === "vessel") { hx = u.cx-u.rx-6; hy = u.top-6; hw = u.rx*2+12; hh = (u.bottom-u.top)+56; }
       else if (u.kind === "reactor" || u.kind === "reactor-bed") { hx = u.cx-u.w/2-6; hy = u.cy-u.h/2-6; hw = u.w+12; hh = u.h+56; }
       else { hx = u.cx-58; hy = u.cy-38; hw = 116; hh = 110; }
+      // Tag/sub offsets keep labels off vertical pipe centrelines
+      // (column overheads, vessel bottoms, splitter/recycle drops).
+      const LABEL_DX = { "T-401": -105, "T-402": -105, "V-401": -95,
+        "SP-401": -110, "C-404": -110, "V-402": -110 };
+      const ldx = LABEL_DX[u.id] || 0;
       html += `<g class="unit-group pfd-unit" data-unit="${u.id}" data-unit-tag="${u.id}" tabindex="0" role="button" aria-label="${u.id} ${u.label} details">`
         + `<rect class="pfd-unit-hit" x="${hx}" y="${hy}" width="${hw}" height="${hh}"/>${halo}${body}
-        <text class="unit-tag" x="${u.cx}" y="${u.kind === "column" ? u.top - 12 : labelY}">${u.id}</text>
-        <text class="unit-sub" x="${u.cx}" y="${u.kind === "column" ? u.top + 28 : labelY + 17}">${u.label}</text>
+        <text class="unit-tag" x="${u.cx + ldx}" y="${u.kind === "column" ? u.top - 12 : labelY}">${u.id}</text>
+        <text class="unit-sub" x="${u.cx + (u.kind === "column" ? 0 : ldx)}" y="${u.kind === "column" ? u.top + 30 : labelY + 27}">${u.label}</text>
       </g>`;
     }
     html += `</g><g id="pfd-utility">` + UTILITY_STUBS.map(u =>
       `<path class="utility-stub" d="${u.d}"/><text class="utility-label" x="${u.lx}" y="${u.ly}">${u.label}</text>`).join("") + `</g>`;
     html += `<g id="pfd-stream-tags">` + Object.entries(STREAM_GEO).map(([sid, sg]) => {
-      const n = parseInt(sid.slice(1), 10), c = TAG_POS[sid] || tagCenter(sg.d), w = n < 10 ? 30 : 38;
+      const n = parseInt(sid.slice(1), 10), c = TAG_POS[sid] || tagCenter(sg.d), w = n < 10 ? 40 : 50;
       return `<g class="stream-tag" data-stream-tag="${sid}" tabindex="0" role="button" aria-label="Stream ${n} details">`
-        + `<rect class="stream-tag-halo" x="${c.x-w/2-3}" y="${c.y-14}" width="${w+6}" height="28" rx="7"/>`
-        + `<rect class="stream-tag-hit" x="${c.x-Math.max(w,28)/2}" y="${c.y-14}" width="${Math.max(w,28)}" height="28"/>`
-        + `<rect class="stream-tag-bg" x="${c.x-w/2}" y="${c.y-11}" width="${w}" height="22" rx="5"/>`
-        + `<text class="stream-tag-text" x="${c.x}" y="${c.y+4}">${n}</text></g>`;
+        + `<rect class="stream-tag-halo" x="${c.x-w/2-3}" y="${c.y-19}" width="${w+6}" height="38" rx="9"/>`
+        + `<rect class="stream-tag-hit" x="${c.x-Math.max(w,28)/2}" y="${c.y-19}" width="${Math.max(w,28)}" height="38"/>`
+        + `<rect class="stream-tag-bg" x="${c.x-w/2}" y="${c.y-16}" width="${w}" height="32" rx="7"/>`
+        + `<text class="stream-tag-text" x="${c.x}" y="${c.y+7}">${n}</text></g>`;
     }).join("") + `</g><g id="pfd-telemetry"></g></g>`;
     svg.innerHTML = html;
 
@@ -149,7 +157,7 @@ import { state, getScenario } from "./state.js";
   }
 
   // ---- Full-screen PFD overlay + expandable docked height (Wave 3 T4) ----
-  let pfdFullscreen = false, dockedHeightStep = 0;
+  let pfdFullscreen = false, dockedHeightStep = 0, pfdFsExitTimer = null;
   const DOCKED_HEIGHTS = ["", "62vh", "82vh"];
   function syncPfdChrome() {
     const btn = document.querySelector(".pfd-fullscreen-btn");
@@ -167,14 +175,28 @@ import { state, getScenario } from "./state.js";
     if (!card || on === pfdFullscreen) { syncPfdChrome(); return; }
     pfdFullscreen = on;
     if (on) {
-      card.classList.add("pfd-fullscreen");
+      if (pfdFsExitTimer) { clearTimeout(pfdFsExitTimer); pfdFsExitTimer = null; }
+      // Paint one frame at opacity 0 with the transition disabled, force
+      // reflow, then enable the 120ms transition to opacity 1. Without
+      // this the transition runs from the docked opacity and only dips.
+      card.classList.add("pfd-fullscreen", "pfd-fs-pre");
+      card.classList.remove("pfd-fs-visible");
       document.documentElement.classList.add("pfd-fs-open");
-      // ~120ms opacity fade-in (CSS transition), no zoom/bounce.
-      requestAnimationFrame(() => requestAnimationFrame(() =>
-        card.classList.add("pfd-fs-visible")));
+      void card.offsetWidth;
+      requestAnimationFrame(() => {
+        card.classList.remove("pfd-fs-pre");
+        card.classList.add("pfd-fs-visible");
+      });
     } else {
-      card.classList.remove("pfd-fullscreen", "pfd-fs-visible");
-      document.documentElement.classList.remove("pfd-fs-open");
+      // Symmetric ~120ms fade-out, then drop the overlay classes.
+      card.classList.remove("pfd-fs-visible", "pfd-fs-pre");
+      pfdFsExitTimer = setTimeout(() => {
+        pfdFsExitTimer = null;
+        if (!pfdFullscreen) {
+          card.classList.remove("pfd-fullscreen");
+          document.documentElement.classList.remove("pfd-fs-open");
+        }
+      }, 130);
     }
     syncPfdChrome();
   }
@@ -590,16 +612,16 @@ import { state, getScenario } from "./state.js";
       { x: 1350, y: 590, text: `Thot ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%`, html: `T<tspan dy="4" font-size="72%">hot</tspan><tspan dy="-4"> ${fmt(sol.T_hotspot,1)}°C · X ${fmt(sol.conv_sp,1)}%</tspan>`, cls: sol.sol.hotspot !== "ok" ? sol.sol.hotspot : (sc.xVar?.key === "T_R403" ? "fixed" : "calc") },
       { x: 1975, y: 478, text: `φ ${fmt(sol.phi,1)}% · Inerts ${fmt(sol.y_inerts,1)}%`, cls: sol.sol.inerts !== "ok" ? sol.sol.inerts : (sc.xVar?.key === "phi" || sc.yVar?.key === "phi" ? "fixed" : "calc") },
       { x: 1035, y: 478, text: `C-404 ${fmt(sol.c404_MW,1)} MW · SM ${fmt(sol.surge_margin,1)}%`, cls: sol.sol.surge !== "ok" ? sol.sol.surge : "calc" },
-      { x: 1820, y: 1505,text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}% · Steam utility cost ${fmtUSD(sol.t402_steam_hr)}/hr`, cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
-      { x: 2260, y: 948, text: `S-43: ${fmt(sol.F_tpd,0)} tpd · ${fmt(sol.x_MeOH_wt,2)}% MeOH`, cls: sol.sol.spec === "bad" ? "bad" : (sc.xVar?.key === "F_tpd" || sc.xVar?.key === "x_target" ? "fixed" : "calc") }
+      { x: 1820, y: 1512,text: `R=${fmt(sol.RR,2)} · Flood ${fmt(sol.jet_flood,0)}% · Steam utility cost ${fmtUSD(sol.t402_steam_hr)}`, cls: sol.sol.flood !== "ok" ? sol.sol.flood : (sc.xVar?.key === "RR" ? "fixed" : "calc") },
+      { x: 2260, y: 940, text: `S-43: ${fmt(sol.F_tpd,0)} tpd · ${fmt(sol.x_MeOH_wt,2)}% MeOH`, cls: sol.sol.spec === "bad" ? "bad" : (sc.xVar?.key === "F_tpd" || sc.xVar?.key === "x_target" ? "fixed" : "calc") }
     ];
     document.getElementById("pfd-telemetry").innerHTML = pills.map(pl => {
-      const w = Math.max(190, pl.text.length * 11.2 + 24);
-      return `<g class="pfd-kpi-pill ${pl.cls}"><rect x="${pl.x-w/2}" y="${pl.y-18}" width="${w}" height="36"/><text x="${pl.x}" y="${pl.y+6}">${pl.html || pl.text}</text></g>`;
+      const w = Math.max(230, pl.text.length * 13 + 26);
+      return `<g class="pfd-kpi-pill ${pl.cls}"><rect x="${pl.x-w/2}" y="${pl.y-21}" width="${w}" height="42"/><text x="${pl.x}" y="${pl.y+7}">${pl.html || pl.text}</text></g>`;
     }).join("");
 
     const reasonPos = { "R-403": [1350, 806], "SP-401": [1850, 545], "C-404": [1030, 545],
-      "T-402": [1735, 1210], "R-401": [1000, 138], "R-402": [1365, 138] };
+      "T-402": [1735, 1210], "R-401": [1000, 120], "R-402": [1365, 120] };
     const reasons = {
       "R-403": `▲ SOL: Hotspot ${fmt(sol.T_hotspot, 0)} °C`,
       "SP-401": `▲ SOL: Inerts ${fmt(sol.y_inerts, 1)}%`,
@@ -612,8 +634,8 @@ import { state, getScenario } from "./state.js";
       .filter(([uid, st]) => (st === "warn" || st === "bad") && reasonPos[uid])
       .map(([uid, st]) => {
         const [x, y] = reasonPos[uid], text = reasons[uid];
-        const w = text.length * 8.6 + 28;
-        return `<g class="sol-reason-pill ${st}"><rect x="${x-w/2}" y="${y-13}" width="${w}" height="26" rx="13"/><text x="${x}" y="${y+4.5}">${text}</text></g>`;
+        const w = text.length * 11.5 + 36;
+        return `<g class="sol-reason-pill ${st}"><rect x="${x-w/2}" y="${y-17}" width="${w}" height="34" rx="17"/><text x="${x}" y="${y+6.5}">${text}</text></g>`;
       }).join("");
     if (reasonHtml) document.getElementById("pfd-telemetry").innerHTML += reasonHtml;
 

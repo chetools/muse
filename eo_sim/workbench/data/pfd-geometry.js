@@ -16,11 +16,11 @@ export const STREAM_GEO = {
     s07: { d: "M1215,103 L1215,156" }, s08: { d: "M1215,192 L1215,250" }, s09: { d: "M1381,250 L1603,250" },
     s10: { d: "M1647,250 L1818,250" }, s11: { d: "M1818,250 L1890,250" }, s12: { d: "M1980,250 L2222,250" },
     s13: { d: "M1935,290 L1935,410" }, s14: { d: "M2240,80 L2240,232" },
-    s15: { d: "M2258,250 L2360,250 M124,690 L227,690", flags: [{ label: "To B: 15", x: 2360, y: 236, color: "#6d28d9" }, { label: "From A: 15", x: 36, y: 676, color: "#6d28d9" }] },
+    s15: { d: "M2258,250 L2360,250 M124,690 L227,690", flags: [{ label: "To B: 15", x: 2360, y: 236, color: "#6d28d9" }, { label: "From A: 15", x: 24, y: 676, color: "#6d28d9" }] },
     s16: { d: "M263,690 L483,690" }, s17: { d: "M527,690 L742,690" }, s18: { d: "M778,690 L1028,690" },
     s19: { d: "M1072,690 L1284,690" }, s20: { d: "M1416,690 L1628,690" }, s21: { d: "M1672,690 L1883,690" },
     s22: { d: "M1927,690 L2120,690" }, s23: { d: "M2165,625 L2165,505" }, s24: { d: "M2165,755 L2165,809 L2198,809" },
-    s25: { d: "M2262,809 L2295,809 M476,1170 L583,1170", flags: [{ label: "To C: 25", x: 2295, y: 795, color: "#0f766e" }, { label: "From B: 25", x: 388, y: 1156, color: "#0f766e" }] },
+    s25: { d: "M2262,809 L2295,809 M476,1170 L583,1170", flags: [{ label: "To C: 25", x: 2295, y: 795, color: "#0f766e" }, { label: "From B: 25", x: 368, y: 1156, color: "#0f766e" }] },
     s26: { d: "M2165,505 L2425,505" }, s27: { d: "M2165,505 L778,505" }, s28: { d: "M760,523 L760,672" },
     s29: { d: "M645,1065 L645,990 L818,990" }, s30: { d: "M862,990 L1012,990" }, s31: { d: "M1060,1012 L1060,1106" },
     s32: { d: "M1060,968 L1060,940 L1210,940" }, s33: { d: "M645,1355 L645,1401" },
@@ -37,7 +37,7 @@ export const TAG_POS = {
     s01: { x: 302, y: 250 },   // was 198 (cropped by Section-A viewBox x=240)
     s04: { x: 846, y: 108 },   // clear of S/C KPI pill (x 859-1141, y 158-194)
     s23: { x: 2165, y: 598 },  // clear of SP-401 / Purge Splitter label
-    s24: { x: 2085, y: 782 },  // clear of V-402 / HP Flash label
+    s24: { x: 1965, y: 782 },  // clear of V-402 / HP Flash label
     s08: { x: 1215, y: 234 },  // clear of C-402 aux label
     s42: { x: 1512, y: 1450 }  // clear of T-402 KPI pill
   };
@@ -83,7 +83,7 @@ export const AUX_GLYPHS = [
 export const UTILITY_STUBS = [
     { label: "LP Steam",   d: "M618,1492 L618,1444", lx: 618,  ly: 1512 },
     { label: "LP Steam",   d: "M1388,1492 L1388,1444", lx: 1388, ly: 1512 },
-    { label: "CW in",      d: "M2115,1052 L2115,1014", lx: 2115, ly: 1074 },
+    { label: "CW in",      d: "M2175,1052 L2175,1014", lx: 2175, ly: 1074 },
     { label: "CW out",     d: "M2078,966 L2078,928",  lx: 2012, ly: 950 },
     { label: "Light Ends", d: "M1210,940 L1296,940",  lx: 1253, ly: 968 },
     { label: "Wastewater", d: "M1970,1440 L2076,1440", lx: 2023, ly: 1466 }

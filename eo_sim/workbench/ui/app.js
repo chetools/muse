@@ -1,6 +1,6 @@
 // Methanol Synthesis Workbench — Main UI Orchestration (async SolverAdapter ready)
 import { CANVAS, SECTION_RECTS } from "../data/pfd-geometry.js";
-import { clamp, fmt, fmtUSD, cleanVarLabel } from "../data/formatters.js";
+import { clamp, fmt, fmtUSD, cleanVarLabel, fmtOperatingMarginAnnual } from "../data/formatters.js";
 import { OUTPUT_CATALOG, OUT_BY_ID } from "../data/output-catalog.js";
 
 // Wave 3 Track 3: 10th Plant Response — Specific Energy Intensity.
@@ -157,7 +157,7 @@ function renderHeaderStatus(sol) {
   const sc = getScenario();
   const solver = getActiveSolver();
   const marginVal = document.getElementById("margin-pill-val");
-  marginVal.textContent = fmtUSD(sol.margin_hr);
+  marginVal.textContent = fmtOperatingMarginAnnual(sol.margin_hr);
   document.getElementById("margin-pill").classList.toggle("neg", sol.margin_hr < 0);
 
   const activeChecks = [];
@@ -171,7 +171,7 @@ function renderHeaderStatus(sol) {
   if (sol.sol.spec === "bad")   activeChecks.push({ lvl: "bad",           label: "IMPCA Grade AA Spec", detail: `${fmt(sol.x_MeOH_wt, 2)}% MeOH / ${fmt(sol.x_H2O_wt, 3)}% H2O`, metricId: "water" });
   if (sol.sol.coking === "bad") activeChecks.push({ lvl: "bad",           label: "SMR Boudouard Coking", detail: `S/C = ${fmt(sol.S_C, 2)} (Hard floor ≥ 2.40)`, metricId: "ngcost" });
   if (sol.sol.sn === "bad")     activeChecks.push({ lvl: "bad",           label: "Syngas SN Floor", detail: `SN = ${fmt(sol.SN, 2)} (Hard floor ≥ 2.00)`, metricId: "inerts" });
-  if (sol.margin_hr < 0)        activeChecks.push({ lvl: "bad",           label: "Negative Cash Margin", detail: `${fmtUSD(sol.margin_hr)} (plant losing cash)`, metricId: "margin" });
+  if (sol.margin_hr < 0)        activeChecks.push({ lvl: "bad",           label: "Negative Operating Margin", detail: `${fmtOperatingMarginAnnual(sol.margin_hr)} (plant losing cash)`, metricId: "margin" });
 
   const badCount = activeChecks.filter(c => c.lvl === "bad").length;
   const warnCount = activeChecks.filter(c => c.lvl === "warn").length;

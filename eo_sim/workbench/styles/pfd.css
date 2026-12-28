@@ -218,6 +218,9 @@
     background: #f7f9fc; opacity: 0; transition: opacity 120ms ease;
   }
   #pfd-card.pfd-fullscreen.pfd-fs-visible { opacity: 1; }
+  /* Entry frame: opacity 0 with NO transition, so the fade to 1 starts
+     from transparent instead of dipping from the docked opacity. */
+  #pfd-card.pfd-fullscreen.pfd-fs-pre { opacity: 0; transition: none; }
   [data-theme="dark"] #pfd-card.pfd-fullscreen, .dark #pfd-card.pfd-fullscreen {
     background: #0B0F14;
   }
@@ -232,12 +235,16 @@
   #pfd-stream-popover { z-index: 3000; }
 
   /* Larger, legible PFD type (both themes) */
-  .band-label { font-size: 19px; }
-  .unit-tag { font-size: 18px; }
-  .unit-sub { font-size: 14px; }
-  .aux-label { font-size: 13px; }
-  .utility-label { font-size: 14px; }
-  .stream-tag-text { font-size: 12px; }
+  /* Sized so EFFECTIVE px at section scale (~0.561 docked 1440x900)
+     meet floors: unit-tag 24*.561=13.5, stream 20*.561=11.2. */
+  .band-label { font-size: 26px; }
+  .unit-tag { font-size: 24px; }
+  .unit-sub { font-size: 19px; }
+  .aux-label { font-size: 18px; }
+  .utility-label { font-size: 19px; }
+  .stream-tag-text { font-size: 20px; }
+  .pfd-kpi-pill text { font-size: 21px; }
+  .sol-reason-pill text { font-size: 19px; }
 
   /* Deep Graphite (Control Room HMI) dark tokens for the PFD */
   [data-theme="dark"] .pfd-viewport, .dark .pfd-viewport {
