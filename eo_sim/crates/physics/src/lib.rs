@@ -17,6 +17,7 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
+pub mod flash;
 pub mod reactors;
 
 fn at_f64(a: &[f64], i: usize) -> f64 {
