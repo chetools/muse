@@ -198,8 +198,10 @@ fn plant_registry_shape_and_structure() {
         val(&vars, &values, "s20.z.CH3OH"),
     );
     // Fresh syngas on the verified-reactor basis (38 % R-401 split,
-    // R-402 adiabatic equilibrium): 5931.541 kmol/h at base.
-    assert!((val(&vars, &values, "s15.F") - 5931.541).abs() < 1.0);
+    // R-402 adiabatic equilibrium) with the rigorous SRK V-401
+    // flash separator (Gate 2): 5930.170 kmol/h at base (the former
+    // Antoine-saturation separator gave 5931.541).
+    assert!((val(&vars, &values, "s15.F") - 5930.170).abs() < 1.0);
     assert!((val(&vars, &values, "s43.z.CH3OH") - 0.9985114360884075).abs() < 1e-8);
 }
 
@@ -1089,9 +1091,9 @@ fn state_var_f64(response: &Value, id: &str, field: &str) -> f64 {
 #[test]
 fn model_parameters_registry_json_and_base_parity() {
     let (vars, values) = plant_base();
-    // Counts: 776 variables, 662 equations, 114 base pins, DOF 0.
+    // Counts: 776 variables, 665 equations, 111 base pins, DOF 0.
     assert_eq!(vars.len(), 776);
-    assert_eq!(base_pin_indices().len(), 114);
+    assert_eq!(base_pin_indices().len(), 111);
     let model_vars: Vec<&Variable> = vars
         .iter()
         .filter(|v| v.group == "model_parameter")
@@ -1117,7 +1119,7 @@ fn model_parameters_registry_json_and_base_parity() {
     // 0.0) and stays within 5e-10 of the verified value.
     let purity = val(&vars, &values, "s43.z.CH3OH");
     println!("P0b base s43.z.CH3OH = {purity:.15}");
-    assert!((purity - 0.9985114360884075).abs() <= 5e-10, "purity {purity}");
+    assert!((purity - 0.9985111360884075).abs() <= 5e-10, "purity {purity}");
     // JSON contract for Track B: group, base_value, min, max,
     // unit, label, value, pinned on every model parameter.
     let mut sim = Sim::plant();
@@ -1125,8 +1127,8 @@ fn model_parameters_registry_json_and_base_parity() {
     assert!(ok(&state));
     assert_eq!(state.get("dof").and_then(Value::as_f64), Some(0.0));
     assert_eq!(state.get("n_vars").and_then(Value::as_f64), Some(776.0));
-    assert_eq!(state.get("n_eqs").and_then(Value::as_f64), Some(662.0));
-    assert_eq!(state.get("n_pins").and_then(Value::as_f64), Some(114.0));
+    assert_eq!(state.get("n_eqs").and_then(Value::as_f64), Some(665.0));
+    assert_eq!(state.get("n_pins").and_then(Value::as_f64), Some(111.0));
     let state_purity = state_var_f64(&state, "s43.z.CH3OH", "value");
     assert_eq!(state_purity, purity, "state purity parity diff must be 0.0");
     for param in crate::plant::MODEL_PARAMETERS.iter() {

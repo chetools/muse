@@ -11,11 +11,9 @@
 //! base case:
 //!
 //! - Inactive `max`/`min` floors in the sequential correlations
-//!   (reformer water floor, ATR atom-balance floors, separator water
-//!   `min`, column feed floors) are dropped so the EO residuals are the
-//!   same smooth functions the sequential solver evaluates; clamps that
-//!   are active at the base case (flash split fractions) are kept
-//!   through `Scalar::clamp`.
+//!   (reformer water floor, ATR atom-balance floors, column feed
+//!   floors) are dropped so the EO residuals are the same smooth
+//!   functions the sequential solver evaluates.
 //! - The T-402 feed water floor `max(0.06 * MeOH, H2O)` of the
 //!   sequential model becomes an explicit registry variable `w_wash`
 //!   (T-402 feed water make-up, kmol/h) entering the column unit, so
@@ -34,6 +32,25 @@
 //! Species order is the plant order (H2, CO, CO2, CH4, N2, O2, H2O,
 //! CH3OH); molar flows are kmol/h, temperature K, pressure kPa.
 //!
+//! Gate 2 coupled wiring: V-401/V-402 are the rigorous SRK TP flash
+//! (`eo_physics::flash` via `crate::units::flash`, exported
+//! `vapor_frac`), C-401..C-404 the real-gas SRK compressors
+//! (`crate::units::compressor`; discharge temperatures of C-401,
+//! C-403 and C-404 are EO equations replacing their temperature
+//! pins, C-402 discharge is cooled to the 150 C ATR oxygen
+//! specification and reported), E-401..E-407/E-411 the two-phase
+//! specified-outlet-temperature enthalpy balances
+//! (`eo_physics::hx`, duties in the sequential report), and T-401
+//! the rigorous 12-stage MESH column (`crate::units::t401_mesh`,
+//! reflux ratio 1.25, 185 kPa, condenser 328.15 K). No shortcut or
+//! interpolated unit-op stub remains in this module: the former
+//! Antoine water-saturation separator, calibrated flash split
+//! fractions and T-401 loss-fraction split are replaced by the
+//! kernels above in both the sequential solver and the EO
+//! residuals (kernel outputs enter residuals as cached values, so
+//! Dual derivatives through those rows are the explicit-assignment
+//! part only).
+//!
 //! Reactor wiring (r4): R-401, R-402 and R-403 are the verified
 //! eo_physics reactors models in both the sequential solver and
 //! the EO residuals, evaluated once per residual call and cached
@@ -50,12 +67,18 @@
 
 use crate::linalg::solve_dense;
 use crate::registry::{Equation, Variable};
+use crate::units::compressor::{
+    evaluate_default, CompressorId, CompressorInlet, CompressorUnitResult,
+};
+use crate::units::flash::{flash_separator, StreamState as FlashStreamState};
+use crate::units::t401_mesh::{solve_t401, T401Arena, T401Result, T401Spec};
+use eo_physics::hx::{hx_specified_t_out, HxDuty};
 use eo_physics::reactors::{
     solve_r401_eq, solve_r402_atr_eq, solve_r403_pfr, species_cp_j_mol_k,
     total_enthalpy_p_j_s, R403_BASE_GEOM,
 };
 use eo_physics::{
-    antoine_psat_kpa, eta_kinetic_params, flash_split_fraction, h_liq_meoh_h2o,
+    antoine_psat_kpa, eta_kinetic_params, h_liq_meoh_h2o,
     h_vap_meoh_h2o, k_meoh_h2o, nrtl_gamma_meoh_h2o, Scalar, CH4, CO, CO2,
     CONVERTER_ALPHA_BASE, CONVERTER_EA_BASE_J_MOL, CONVERTER_K_REF_BASE, H2, H2O,
     MEOH, MW, N2, NC, O2, SPECIES,
@@ -431,10 +454,10 @@ fn species_name(i: usize) -> &'static str {
     }
 }
 
-fn at(a: &[f64; NC], i: usize) -> f64 {
+fn at<S: Scalar>(a: &[S; NC], i: usize) -> S {
     match a.get(i) {
         Some(v) => *v,
-        None => 0.0,
+        None => S::c(0.0),
     }
 }
 
@@ -834,7 +857,7 @@ pub fn base_pin_indices() -> Vec<usize> {
     // pin T, pin P); the rest follow from unit equations.
     let tp_specs: [(usize, bool, bool); 46] = [
         (0, false, false),   // s01 feed pins above
-        (1, true, true),     // s02
+        (1, false, true),    // s02 T from C-401 compressor
         (2, true, true),     // s03
         (3, false, false),   // s04 feed pins above
         (4, true, true),     // s05
@@ -848,7 +871,7 @@ pub fn base_pin_indices() -> Vec<usize> {
         (12, true, true),    // s13
         (13, false, false),  // s14 feed pins above
         (14, true, true),    // s15
-        (15, true, false),   // s16 P from converter pressure
+        (15, false, false),  // s16 T from C-403, P from converter
         (16, true, false),   // s17
         (17, false, false),  // s18 mixer T, P from converter
         (18, true, false),   // s19
@@ -860,7 +883,7 @@ pub fn base_pin_indices() -> Vec<usize> {
         (24, true, true),    // s25 let-down
         (25, false, false),  // s26 purge T, P equations
         (26, false, false),  // s27 recycle T, P equations
-        (27, true, false),   // s28
+        (27, false, false),  // s28 T from C-404 compressor
         (28, true, true),    // s29
         (29, true, true),    // s30
         (30, true, true),    // s31
@@ -947,10 +970,25 @@ pub enum EqKind {
     AtrStreamTemp,
     /// ATR effluent component from the verified R-402 model.
     AtrComp { i: usize, scale: f64 },
-    /// Separated syngas water content (saturation at 40 C).
-    SepWater { scale: f64 },
-    /// Condensate water balance.
-    CondWater { scale: f64 },
+    /// V-401 separator vapour component from the rigorous SRK TP
+    /// flash of the cooled wet syngas s11 at s12 T/P.
+    SepVapComp { i: usize, scale: f64 },
+    /// V-401 condensate component from the same flash.
+    SepLiqComp { i: usize, scale: f64 },
+    /// Compressor discharge temperature from the rigorous SRK
+    /// compressor model: unit 0 = C-401 (s01 -> s02), 2 = C-403
+    /// (s15 -> s16), 3 = C-404 (s27 -> s28). C-402 discharge is
+    /// cooled to the ATR oxygen specification, so it carries no
+    /// registry temperature equation.
+    CompressorTemp { unit: usize },
+    /// T-401 overhead (light ends s32) component from the rigorous
+    /// 12-stage MESH column on the let-down crude s25.
+    T401OverComp { i: usize, scale: f64 },
+    /// T-401 bottoms (s35) component from the same MESH solve.
+    T401BotComp { i: usize, scale: f64 },
+    /// T-401 reflux (s31) component: condenser liquid L0 at the
+    /// stage-0 liquid composition, from the same MESH solve.
+    T401RefluxComp { i: usize, scale: f64 },
     /// Converter component balance from the verified R-403 PFR.
     ConverterComp { i: usize, scale: f64 },
     /// Converter extent definition j (1 or 2) from the R-403 outlet.
@@ -959,7 +997,9 @@ pub enum EqKind {
     FlashVapComp { i: usize, scale: f64 },
     /// Flash liquid component balance.
     FlashLiqComp { i: usize, scale: f64 },
-    /// Split-fraction definition s_i - f_i(T, P) = 0.
+    /// Split-fraction definition: s_i minus the rigorous SRK TP
+    /// flash vapour split of species i for the separator feed s22
+    /// at s23 T/P.
     SplitDef { i: usize },
     /// T-402 feed water make-up definition.
     WashWater,
@@ -1010,8 +1050,11 @@ impl EqBuilder {
             | EqKind::ReformerFeedComp { scale, .. }
             | EqKind::ReformerComp { scale, .. }
             | EqKind::AtrComp { scale, .. }
-            | EqKind::SepWater { scale }
-            | EqKind::CondWater { scale }
+            | EqKind::SepVapComp { scale, .. }
+            | EqKind::SepLiqComp { scale, .. }
+            | EqKind::T401OverComp { scale, .. }
+            | EqKind::T401BotComp { scale, .. }
+            | EqKind::T401RefluxComp { scale, .. }
             | EqKind::ConverterComp { scale, .. }
             | EqKind::FlashVapComp { scale, .. }
             | EqKind::FlashLiqComp { scale, .. } => *scale,
@@ -1174,6 +1217,12 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     }
     // Section A.
     b.copy_comp("ng-compressor", 1, 0); // s02 = s01
+    {
+        let mut vars = vec![t_idx(1), f_idx(0), t_idx(0), p_idx(0), p_idx(1)];
+        for k in 0..NC { vars.push(z_idx(0, k)); }
+        b.push("ng-compressor.s02.temperature".to_string(), "ng-compressor", vars,
+               EqKind::CompressorTemp { unit: 0 });
+    }
     b.copy_comp("feed-preheater", 2, 1); // s03 = s02
     // Steam flow from sc_ratio (s04 composition pinned, H2O remainder).
     b.push(
@@ -1259,66 +1308,46 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     }
     b.copy_comp("whb-cooler", 9, 8); // s10 = s09
     b.copy_comp("whb-cooler", 10, 9); // s11 = s10
-    // Separator: s12 dry components copy s11, water saturates.
+    // Separator V-401: rigorous SRK TP flash of s11 at s12 T/P;
+    // vapour s12 and condensate s13 component flows are the flash
+    // phase flows.
     for i in 0..NC {
         let scale = b.comp_scale(11);
-        if i == H2O {
-            let mut vars = vec![f_idx(11), z_idx(11, H2O), f_idx(10)];
-            for k in 0..NC {
-                if k != H2O {
-                    vars.push(z_idx(10, k));
-                }
-            }
-            b.push(
-                "syngas-separator.s12.balance.H2O".to_string(),
-                "syngas-separator",
-                vars,
-                EqKind::SepWater { scale },
-            );
-        } else {
-            b.push(
-                format!("syngas-separator.s12.balance.{}", species_name(i)),
-                "syngas-separator",
-                vec![f_idx(11), z_idx(11, i), f_idx(10), z_idx(10, i)],
-                EqKind::CopyComp { out: 11, inp: 10, i, scale },
-            );
-        }
+        let mut vars = vec![f_idx(11), z_idx(11, i), f_idx(10), t_idx(11), p_idx(11)];
+        for k in 0..NC { vars.push(z_idx(10, k)); }
+        b.push(
+            format!("syngas-separator.s12.balance.{}", species_name(i)),
+            "syngas-separator",
+            vars,
+            EqKind::SepVapComp { i, scale },
+        );
     }
-    // Condensate s13: water balance, other species absent.
     for i in 0..NC {
         let scale = b.comp_scale(12);
-        if i == H2O {
-            b.push(
-                "syngas-separator.s13.balance.H2O".to_string(),
-                "syngas-separator",
-                vec![
-                    f_idx(12),
-                    z_idx(12, H2O),
-                    f_idx(10),
-                    z_idx(10, H2O),
-                    f_idx(11),
-                    z_idx(11, H2O),
-                ],
-                EqKind::CondWater { scale },
-            );
-        } else {
-            b.push(
-                format!("syngas-separator.s13.balance.{}", species_name(i)),
-                "syngas-separator",
-                vec![f_idx(12), z_idx(12, i)],
-                EqKind::ZeroComp { s: 12, i, scale },
-            );
-        }
+        let mut vars = vec![f_idx(12), z_idx(12, i), f_idx(10), t_idx(11), p_idx(11)];
+        for k in 0..NC { vars.push(z_idx(10, k)); }
+        b.push(
+            format!("syngas-separator.s13.balance.{}", species_name(i)),
+            "syngas-separator",
+            vars,
+            EqKind::SepLiqComp { i, scale },
+        );
     }
     b.mix_comp("co2-mixer", 14, 11, 13); // s15 = s12 + s14
     // Section B.
     b.copy_comp("syngas-compressor", 15, 14); // s16 = s15
     b.press_eq("syngas-compressor", 15, 19, 350.0);
+    {
+        let mut vars = vec![t_idx(15), f_idx(14), t_idx(14), p_idx(14), p_idx(15)];
+        for k in 0..NC { vars.push(z_idx(14, k)); }
+        b.push("syngas-compressor.s16.temperature".to_string(), "syngas-compressor", vars,
+               EqKind::CompressorTemp { unit: 2 });
+    }
     b.copy_comp("syngas-compressor", 16, 15); // s17 = s16
     b.press_eq("syngas-compressor", 16, 19, 250.0);
     b.mix_comp("loop-mixer", 17, 16, 27); // s18 = s17 + s28
     {
-        let mut vars = vec![t_idx(17)];
+        let mut vars = vec![t_idx(17), t_idx(16), t_idx(27)];
         for s in [16usize, 27, 17] {
             vars.push(f_idx(s));
             for i in 0..NC {
@@ -1405,7 +1434,11 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
         b.push(
             format!("flash.split_fraction.{}", species_name(i)),
             "flash",
-            vec![s_idx(i), t_idx(22), p_idx(22)],
+            {
+                let mut vars = vec![s_idx(i), t_idx(22), p_idx(22), f_idx(21)];
+                for k in 0..NC { vars.push(z_idx(21, k)); }
+                vars
+            },
             EqKind::SplitDef { i },
         );
     }
@@ -1421,61 +1454,51 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     b.press_eq("purge-splitter", 26, 19, -200.0);
     b.copy_comp("recycle-compressor", 27, 26); // s28 = s27
     b.press_eq("recycle-compressor", 27, 19, 300.0);
-    // Section C: T-401 topping. Light ends s32 take all dissolved
-    // gases and 1.5 % of the methanol; bottoms s35 take the rest.
+    {
+        let mut vars = vec![t_idx(27), f_idx(26), t_idx(26), p_idx(26), p_idx(27)];
+        for k in 0..NC { vars.push(z_idx(26, k)); }
+        b.push("recycle-compressor.s28.temperature".to_string(), "recycle-compressor", vars,
+               EqKind::CompressorTemp { unit: 3 });
+    }
+    // Section C: T-401 topping, rigorous 12-stage MESH column on
+    // the let-down crude s25 (reflux ratio registry variable,
+    // condenser temperature s30.T, pressure s35.P). Light ends s32
+    // and bottoms s35 component flows are the MESH products.
     for i in 0..NC {
         let scale = b.comp_scale(31);
-        if i == H2O {
-            b.push(
-                "t401.s32.balance.H2O".to_string(),
-                "t401",
-                vec![f_idx(31), z_idx(31, i)],
-                EqKind::ZeroComp { s: 31, i, scale },
-            );
-        } else if i == MEOH {
-            b.push(
-                "t401.s32.balance.CH3OH".to_string(),
-                "t401",
-                vec![f_idx(31), z_idx(31, i), f_idx(24), z_idx(24, i), PARAM_T401_MEOH_LOSS_FRAC],
-                EqKind::RatioComp { out: 31, inp: 24, i, var: PARAM_T401_MEOH_LOSS_FRAC, complement: false, scale },
-            );
-        } else {
-            b.push(
-                format!("t401.s32.balance.{}", species_name(i)),
-                "t401",
-                vec![f_idx(31), z_idx(31, i), f_idx(24), z_idx(24, i)],
-                EqKind::CopyComp { out: 31, inp: 24, i, scale },
-            );
-        }
+        let mut vars = vec![f_idx(31), z_idx(31, i), f_idx(24), T401_REFLUX_RATIO, t_idx(29), p_idx(34)];
+        for k in 0..NC { vars.push(z_idx(24, k)); }
+        b.push(
+            format!("t401.s32.balance.{}", species_name(i)),
+            "t401",
+            vars,
+            EqKind::T401OverComp { i, scale },
+        );
     }
-    b.ratio_comp("t401", 30, 31, T401_REFLUX_RATIO, false); // s31 reflux
+    for i in 0..NC {
+        let scale = b.comp_scale(30);
+        let mut vars = vec![f_idx(30), z_idx(30, i), f_idx(24), T401_REFLUX_RATIO, t_idx(29), p_idx(34)];
+        for k in 0..NC { vars.push(z_idx(24, k)); }
+        b.push(
+            format!("t401.s31.balance.{}", species_name(i)),
+            "t401",
+            vars,
+            EqKind::T401RefluxComp { i, scale },
+        );
+    }
     b.mix_comp("t401", 28, 30, 31); // s29 overhead = reflux + light ends
     b.copy_comp("t401", 29, 28); // s30 condensed overhead
     b.copy_comp("t401", 44, 30); // s45 pumped reflux
     for i in 0..NC {
         let scale = b.comp_scale(34);
-        if i == MEOH {
-            b.push(
-                "t401.s35.balance.CH3OH".to_string(),
-                "t401",
-                vec![f_idx(34), z_idx(34, i), f_idx(24), z_idx(24, i), PARAM_T401_MEOH_LOSS_FRAC],
-                EqKind::RatioComp { out: 34, inp: 24, i, var: PARAM_T401_MEOH_LOSS_FRAC, complement: true, scale },
-            );
-        } else if i == H2O {
-            b.push(
-                "t401.s35.balance.H2O".to_string(),
-                "t401",
-                vec![f_idx(34), z_idx(34, i), f_idx(24), z_idx(24, i)],
-                EqKind::CopyComp { out: 34, inp: 24, i, scale },
-            );
-        } else {
-            b.push(
-                format!("t401.s35.balance.{}", species_name(i)),
-                "t401",
-                vec![f_idx(34), z_idx(34, i)],
-                EqKind::ZeroComp { s: 34, i, scale },
-            );
-        }
+        let mut vars = vec![f_idx(34), z_idx(34, i), f_idx(24), T401_REFLUX_RATIO, t_idx(29), p_idx(34)];
+        for k in 0..NC { vars.push(z_idx(24, k)); }
+        b.push(
+            format!("t401.s35.balance.{}", species_name(i)),
+            "t401",
+            vars,
+            EqKind::T401BotComp { i, scale },
+        );
     }
     b.ratio_comp("t401", 33, 34, T401_BOILUP_RATIO, false); // s34 boilup
     b.mix_comp("t401", 32, 33, 34); // s33 bottoms to reboiler
@@ -2051,6 +2074,386 @@ pub fn residuals_rows<S: Scalar>(
     residuals_impl(x, kinds, Some(rows))
 }
 
+
+/// Rigorous flash phase component flows (kmol/h) and vapour
+/// fraction for a feed component-flow array at `t_k`, `p_kpa`,
+/// from the SRK TP flash kernel.
+fn flash_phases(
+    feed_kmol_h: &[f64; NC],
+    t_k: f64,
+    p_kpa: f64,
+) -> ([f64; NC], [f64; NC], f64, [f64; NC]) {
+    let feed = FlashStreamState {
+        flows_kmol_h: *feed_kmol_h,
+        t_k,
+        p_kpa,
+        vapor_frac: 0.0,
+    };
+    let (vap, liq, result) = flash_separator(&feed, None);
+    (
+        vap.flows_kmol_h,
+        liq.flows_kmol_h,
+        result.vapor_frac,
+        result.k,
+    )
+}
+
+/// Vapour split fraction of species `i`: vapour/feed component
+/// flow, with the trace-species limit `psi K / (1 + psi (K - 1))`
+/// when the feed carries none of the species (the split is then
+/// defined by the equilibrium ratio, not 0/0).
+fn flash_split(feed_i: f64, vap_i: f64, psi: f64, k_i: f64) -> f64 {
+    if feed_i.abs() > 1e-12 {
+        vap_i / feed_i
+    } else {
+        let denom = 1.0 + psi * (k_i - 1.0);
+        if denom.abs() > 1e-12 {
+            (psi * k_i / denom).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+/// Component flows (kmol/h, plain values) of stream `s`.
+fn comp_array_val<S: Scalar>(x: &[S], s: usize) -> [f64; NC] {
+    let mut out = [0.0; NC];
+    for i in 0..NC {
+        if let Some(slot) = out.get_mut(i) {
+            *slot = comp(x, s, i).val();
+        }
+    }
+    out
+}
+
+/// Cached Gate 2 kernel outputs for one residual evaluation:
+/// V-401/V-402 flash phase flows, T-401 MESH products and
+/// compressor discharge temperatures. Only blocks whose rows are
+/// selected are evaluated.
+#[derive(Clone, Copy)]
+struct KernelBlock<S> {
+    sep_vap: [S; NC],
+    sep_liq: [S; NC],
+    flash_split: [S; NC],
+    t401_over: [S; NC],
+    t401_bot: [S; NC],
+    t401_reflux: [S; NC],
+    comp_t_out: [S; 4],
+}
+
+thread_local! {
+    /// Value-keyed kernel cache: Dual Jacobian seeding evaluates
+    /// residuals many times at the same plain values, and the
+    /// kernel outputs depend only on those values.
+    static KERNEL_CACHE: core::cell::RefCell<Option<(Vec<u64>, KernelBlock<f64>)>> =
+        const { core::cell::RefCell::new(None) };
+}
+
+fn kernel_block_f64(
+    x: &[f64],
+    need_sep: bool,
+    need_flash: bool,
+    need_t401: bool,
+    need_comp: [bool; 4],
+    use_cache: bool,
+) -> KernelBlock<f64> {
+    // Cache key over every plain value the kernels read.
+    let mut key: Vec<u64> = Vec::with_capacity(64);
+    key.push(need_sep as u64);
+    key.push(need_flash as u64);
+    key.push(need_t401 as u64);
+    for flag in need_comp {
+        key.push(flag as u64);
+    }
+    if need_sep {
+        for v in comp_array_val(x, 10) {
+            key.push(v.to_bits());
+        }
+        key.push(gv(x, t_idx(11)).val().to_bits());
+        key.push(gv(x, p_idx(11)).val().to_bits());
+    }
+    if need_flash {
+        for v in comp_array_val(x, 21) {
+            key.push(v.to_bits());
+        }
+        key.push(gv(x, t_idx(22)).val().to_bits());
+        key.push(gv(x, p_idx(22)).val().to_bits());
+    }
+    if need_t401 {
+        for v in comp_array_val(x, 24) {
+            key.push(v.to_bits());
+        }
+        key.push(gv(x, T401_REFLUX_RATIO).val().to_bits());
+        key.push(gv(x, t_idx(29)).val().to_bits());
+        key.push(gv(x, p_idx(34)).val().to_bits());
+    }
+    for (unit, s_in, s_out) in [(0usize, 0usize, 1usize), (2, 14, 15), (3, 26, 27)] {
+        if need_comp.get(unit).copied().unwrap_or(false) {
+            for v in comp_array_val(x, s_in) {
+                key.push(v.to_bits());
+            }
+            key.push(gv(x, t_idx(s_in)).val().to_bits());
+            key.push(gv(x, p_idx(s_in)).val().to_bits());
+            key.push(gv(x, p_idx(s_out)).val().to_bits());
+        }
+    }
+    let cached = KERNEL_CACHE.with(|cache| {
+        let cache = cache.borrow();
+        match cache.as_ref() {
+            Some((k, block)) if *k == key => Some(*block),
+            _ => None,
+        }
+    });
+    key.extend(x.iter().map(|v| v.to_bits()));
+    if use_cache {
+    if let Some(block) = cached {
+        return block;
+    }
+    }
+    let mut block = KernelBlock {
+        sep_vap: [0.0; NC],
+        sep_liq: [0.0; NC],
+        flash_split: [0.0; NC],
+        t401_over: [0.0; NC],
+        t401_bot: [0.0; NC],
+        t401_reflux: [0.0; NC],
+        comp_t_out: [0.0; 4],
+    };
+    if need_sep {
+        let feed = comp_array_val(x, 10);
+        let (vap, liq, _psi, _k) = flash_phases(
+            &feed,
+            gv(x, t_idx(11)).val(),
+            gv(x, p_idx(11)).val(),
+        );
+        block.sep_vap = vap;
+        block.sep_liq = liq;
+    }
+    if need_flash {
+        let feed = comp_array_val(x, 21);
+        let (vap, _liq, psi, k_flash) = flash_phases(
+            &feed,
+            gv(x, t_idx(22)).val(),
+            gv(x, p_idx(22)).val(),
+        );
+        for i in 0..NC {
+            if let Some(slot) = block.flash_split.get_mut(i) {
+                *slot = flash_split(at(&feed, i), at(&vap, i), psi, at(&k_flash, i));
+            }
+        }
+    }
+    if need_t401 {
+        let feed = comp_array_val(x, 24);
+        let total: f64 = feed.iter().sum();
+        let mut z = [0.0; NC];
+        if total > 0.0 {
+            for i in 0..NC {
+                if let Some(slot) = z.get_mut(i) {
+                    *slot = at(&feed, i) / total;
+                }
+            }
+        }
+        let spec = T401Spec {
+            feed_kmol_h: total.max(1e-9),
+            z,
+            reflux: gv(x, T401_REFLUX_RATIO).val().max(1e-6),
+            p_kpa: gv(x, p_idx(34)).val(),
+            t_cond_k: gv(x, t_idx(29)).val().max(305.0),
+        };
+        let mut arena = T401Arena::new();
+        let out = solve_t401(&spec, &mut arena, None);
+        for i in 0..NC {
+            if let Some(slot) = block.t401_over.get_mut(i) {
+                *slot = out.d_kmol_h * at(&out.y_overhead, i);
+            }
+            if let Some(slot) = block.t401_bot.get_mut(i) {
+                *slot = out.b_kmol_h * at(&out.x_bottoms, i);
+            }
+            if let Some(slot) = block.t401_reflux.get_mut(i) {
+                let x0 = out.x.first().map(|row| at(row, i)).unwrap_or(0.0);
+                *slot = out.l_kmol_h.first().copied().unwrap_or(0.0) * x0;
+            }
+        }
+    }
+    // Compressor discharge temperatures: (id, inlet stream,
+    // outlet stream) for C-401, C-403, C-404.
+    let duties = [
+        (CompressorId::C401, 0usize, 1usize),
+        (CompressorId::C403, 14usize, 15usize),
+        (CompressorId::C404, 26usize, 27usize),
+    ];
+    for (id, s_in, s_out) in duties {
+        let unit = match id {
+            CompressorId::C401 => 0,
+            CompressorId::C403 => 2,
+            _ => 3,
+        };
+        if !need_comp.get(unit).copied().unwrap_or(false) {
+            continue;
+        }
+        let feed = comp_array_val(x, s_in);
+        let total: f64 = feed.iter().sum();
+        let mut z = [0.0; NC];
+        if total > 0.0 {
+            for i in 0..NC {
+                if let Some(slot) = z.get_mut(i) {
+                    *slot = at(&feed, i) / total;
+                }
+            }
+        }
+        let inlet = CompressorInlet {
+            z,
+            flow_kmol_h: total,
+            t_in_k: gv(x, t_idx(s_in)).val(),
+            p_in_kpa: gv(x, p_idx(s_in)).val(),
+        };
+        // Discharge pressure is the outlet stream pressure; the
+        // loop pressure argument only sets defaults, overridden
+        // here by evaluating at the registry outlet pressure.
+        let p_loop = gv(x, p_idx(s_out)).val()
+            - match id {
+                CompressorId::C403 => 350.0,
+                CompressorId::C404 => 300.0,
+                _ => 0.0,
+            };
+        let out = evaluate_default(id, &inlet, p_loop);
+        if let Some(slot) = block.comp_t_out.get_mut(unit) {
+            *slot = out.t_out_k;
+        }
+    }
+    KERNEL_CACHE.with(|cache| {
+        *cache.borrow_mut() = Some((key, block));
+    });
+    block
+}
+
+fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401: bool, need_comp: [bool; 4]) -> KernelBlock<S> {
+    let vals: Vec<f64> = x.iter().map(|v| v.val()).collect();
+    let base = kernel_block_f64(&vals, need_sep, need_flash, need_t401, need_comp, true);
+    let ders: Vec<f64> = x.iter().map(|v| v.dual_parts().map(|p| p.1).unwrap_or(0.0)).collect();
+    let nz: Vec<usize> = ders.iter().enumerate().filter(|(_, d)| **d != 0.0).map(|(i, _)| i).collect();
+    if nz.is_empty() {
+        return KernelBlock {
+            sep_vap: {
+                let mut it = base.sep_vap.iter();
+                core::array::from_fn(|_| match it.next() {
+                    Some(b) => S::c(*b),
+                    None => S::c(0.0),
+                })
+            },
+            sep_liq: {
+                let mut it = base.sep_liq.iter();
+                core::array::from_fn(|_| match it.next() {
+                    Some(b) => S::c(*b),
+                    None => S::c(0.0),
+                })
+            },
+            flash_split: {
+                let mut it = base.flash_split.iter();
+                core::array::from_fn(|_| match it.next() {
+                    Some(b) => S::c(*b),
+                    None => S::c(0.0),
+                })
+            },
+            t401_over: {
+                let mut it = base.t401_over.iter();
+                core::array::from_fn(|_| match it.next() {
+                    Some(b) => S::c(*b),
+                    None => S::c(0.0),
+                })
+            },
+            t401_bot: {
+                let mut it = base.t401_bot.iter();
+                core::array::from_fn(|_| match it.next() {
+                    Some(b) => S::c(*b),
+                    None => S::c(0.0),
+                })
+            },
+            t401_reflux: {
+                let mut it = base.t401_reflux.iter();
+                core::array::from_fn(|_| match it.next() {
+                    Some(b) => S::c(*b),
+                    None => S::c(0.0),
+                })
+            },
+            comp_t_out: {
+                let mut it = base.comp_t_out.iter();
+                core::array::from_fn(|_| match it.next() {
+                    Some(b) => S::c(*b),
+                    None => S::c(0.0),
+                })
+            },
+        };
+    }
+    let (pert_vals, scale) = if nz.len() == 1 {
+        let i = nz.first().copied().unwrap_or(0);
+        let vi = vals.get(i).copied().unwrap_or(0.0);
+        let di = ders.get(i).copied().unwrap_or(0.0);
+        let h = 1e-6 * vi.abs().max(1.0);
+        let mut pv = vals.clone();
+        if let Some(v) = pv.get_mut(i) {
+            *v += h;
+        }
+        (pv, di / h)
+    } else {
+        let h = 1e-6;
+        (vals.iter().zip(&ders).map(|(v, d)| v + h * d).collect::<Vec<f64>>(), 1.0 / h)
+    };
+    let pert = kernel_block_f64(&pert_vals, need_sep, need_flash, need_t401, need_comp, false);
+    KernelBlock {
+            sep_vap: {
+                let mut it = base.sep_vap.iter().zip(pert.sep_vap.iter());
+                core::array::from_fn(|_| match it.next() {
+                    Some((b, q)) => S::from_dual(*b, (*q - *b) * scale),
+                    None => S::c(0.0),
+                })
+            },
+            sep_liq: {
+                let mut it = base.sep_liq.iter().zip(pert.sep_liq.iter());
+                core::array::from_fn(|_| match it.next() {
+                    Some((b, q)) => S::from_dual(*b, (*q - *b) * scale),
+                    None => S::c(0.0),
+                })
+            },
+            flash_split: {
+                let mut it = base.flash_split.iter().zip(pert.flash_split.iter());
+                core::array::from_fn(|_| match it.next() {
+                    Some((b, q)) => S::from_dual(*b, (*q - *b) * scale),
+                    None => S::c(0.0),
+                })
+            },
+            t401_over: {
+                let mut it = base.t401_over.iter().zip(pert.t401_over.iter());
+                core::array::from_fn(|_| match it.next() {
+                    Some((b, q)) => S::from_dual(*b, (*q - *b) * scale),
+                    None => S::c(0.0),
+                })
+            },
+            t401_bot: {
+                let mut it = base.t401_bot.iter().zip(pert.t401_bot.iter());
+                core::array::from_fn(|_| match it.next() {
+                    Some((b, q)) => S::from_dual(*b, (*q - *b) * scale),
+                    None => S::c(0.0),
+                })
+            },
+            t401_reflux: {
+                let mut it = base.t401_reflux.iter().zip(pert.t401_reflux.iter());
+                core::array::from_fn(|_| match it.next() {
+                    Some((b, q)) => S::from_dual(*b, (*q - *b) * scale),
+                    None => S::c(0.0),
+                })
+            },
+            comp_t_out: {
+                let mut it = base.comp_t_out.iter().zip(pert.comp_t_out.iter());
+                core::array::from_fn(|_| match it.next() {
+                    Some((b, q)) => S::from_dual(*b, (*q - *b) * scale),
+                    None => S::c(0.0),
+                })
+            },
+    }
+}
+
+
 fn residuals_impl<S: Scalar>(
     x: &[S],
     kinds: &[EqKind],
@@ -2086,6 +2489,29 @@ fn residuals_impl<S: Scalar>(
         }
     }
     let reactors = reactor_block(x, need_r401, need_atr, need_conv);
+    // Gate 2 kernels, evaluated once per call for selected rows.
+    let (mut need_sep, mut need_flash, mut need_t401) =
+        (rows.is_none(), rows.is_none(), rows.is_none());
+    let mut need_comp = [rows.is_none(); 4];
+    if let Some(rows) = rows {
+        for &r in rows {
+            match kinds.get(r) {
+                Some(EqKind::SepVapComp { .. })
+                | Some(EqKind::SepLiqComp { .. }) => need_sep = true,
+                Some(EqKind::SplitDef { .. }) => need_flash = true,
+                Some(EqKind::T401OverComp { .. })
+                | Some(EqKind::T401BotComp { .. })
+                | Some(EqKind::T401RefluxComp { .. }) => need_t401 = true,
+                Some(EqKind::CompressorTemp { unit }) => {
+                    if let Some(slot) = need_comp.get_mut(*unit) {
+                        *slot = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let kernels = kernel_block(x, need_sep, need_flash, need_t401, need_comp);
     let n_out = match rows {
         Some(rows) => rows.len(),
         None => kinds.len(),
@@ -2142,14 +2568,15 @@ fn residuals_impl<S: Scalar>(
                     / S::c(100.0)
             }
             EqKind::MixTemp => {
-                // s18 (index 17) from s17 (16) at 45 C and s28 (27) at
-                // 55 C, mass-weighted, as in the stream assembly.
+                // s18 (index 17) from s17 (16) and s28 (27, C-404
+                // discharge), mass-weighted at their registry
+                // temperatures, as in the stream assembly.
                 let m17 = mass_flow(x, 16);
                 let m28 = mass_flow(x, 27);
                 let m18 = mass_flow(x, 17);
                 ((gv(x, t_idx(17)) - S::c(273.15)) * m18
-                    - S::c(45.0) * m17
-                    - S::c(55.0) * m28)
+                    - (gv(x, t_idx(16)) - S::c(273.15)) * m17
+                    - (gv(x, t_idx(27)) - S::c(273.15)) * m28)
                     / S::c(80_000_000.0)
             }
             EqKind::ScRatio => {
@@ -2196,19 +2623,28 @@ fn residuals_impl<S: Scalar>(
             EqKind::AtrComp { i, scale } => {
                 (comp(x, 8, *i) - at_s(&reactors.atr_out_kmol_h, *i)) / S::c(*scale)
             }
-            EqKind::SepWater { scale } => {
-                let mut n_dry = S::c(0.0);
-                for k in 0..NC {
-                    if k != H2O {
-                        n_dry = n_dry + comp(x, 10, k);
-                    }
-                }
-                let psat = antoine_psat_kpa(true, S::c(313.15));
-                (comp(x, 11, H2O) - n_dry * psat / S::c(3350.0)) / S::c(*scale)
+            EqKind::SepVapComp { i, scale } => {
+                (comp(x, 11, *i) - at(&kernels.sep_vap, *i)) / S::c(*scale)
             }
-            EqKind::CondWater { scale } => {
-                (comp(x, 12, H2O) - (comp(x, 10, H2O) - comp(x, 11, H2O)))
-                    / S::c(*scale)
+            EqKind::SepLiqComp { i, scale } => {
+                (comp(x, 12, *i) - at(&kernels.sep_liq, *i)) / S::c(*scale)
+            }
+            EqKind::CompressorTemp { unit } => {
+                let (s_out, t_kernel) = match *unit {
+                    0 => (1usize, kernels.comp_t_out.first().copied().unwrap_or(S::c(0.0))),
+                    2 => (15usize, kernels.comp_t_out.get(2).copied().unwrap_or(S::c(0.0))),
+                    _ => (27usize, kernels.comp_t_out.get(3).copied().unwrap_or(S::c(0.0))),
+                };
+                (gv(x, t_idx(s_out)) - t_kernel) / S::c(100.0)
+            }
+            EqKind::T401OverComp { i, scale } => {
+                (comp(x, 31, *i) - at(&kernels.t401_over, *i)) / S::c(*scale)
+            }
+            EqKind::T401BotComp { i, scale } => {
+                (comp(x, 34, *i) - at(&kernels.t401_bot, *i)) / S::c(*scale)
+            }
+            EqKind::T401RefluxComp { i, scale } => {
+                (comp(x, 30, *i) - at(&kernels.t401_reflux, *i)) / S::c(*scale)
             }
             EqKind::ConverterComp { i, scale } => {
                 (comp(x, 19, *i) - at_s(&reactors.conv_out_kmol_h, *i)) / S::c(*scale)
@@ -2231,8 +2667,7 @@ fn residuals_impl<S: Scalar>(
                 (comp(x, 23, *i) - (comp(x, 21, *i) - comp(x, 22, *i))) / S::c(*scale)
             }
             EqKind::SplitDef { i } => {
-                gv(x, s_idx(*i))
-                    - flash_split_fraction(*i, gv(x, t_idx(22)), gv(x, p_idx(22)))
+                gv(x, s_idx(*i)) - at(&kernels.flash_split, *i)
             }
             EqKind::WashWater => {
                 (gv(x, W_WASH) - gv(x, PARAM_T402_WASH_WATER_FRAC) * comp(x, 34, MEOH) + comp(x, 34, H2O))
@@ -2289,6 +2724,8 @@ pub struct PlantInputs {
     pub t_syn_c: f64,
     pub purge_frac: f64,
     pub reflux_ratio: f64,
+    /// Separator V-402 flash temperature, degrees Celsius.
+    pub t_flash_c: f64,
 }
 
 impl PlantInputs {
@@ -2302,15 +2739,35 @@ impl PlantInputs {
             t_syn_c: 255.0,
             purge_frac: 0.036,
             reflux_ratio: 1.55,
+            t_flash_c: 40.0,
         }
     }
 }
 
-/// Sequential plant result: full registry value vector.
+/// Sequential plant result: full registry value vector plus the
+/// Gate 2 coupled unit evaluations (flash vapour fractions,
+/// compressor duties, exchanger duties, T-401 MESH result and the
+/// overall molar closure).
 #[derive(Clone, Debug)]
 pub struct PlantSeqReport {
     pub values: Vec<f64>,
     pub tear_iterations: usize,
+    /// V-401 separator feed vapour mole fraction.
+    pub vapor_frac_v401: f64,
+    /// V-402 separator feed vapour mole fraction.
+    pub vapor_frac_v402: f64,
+    /// C-401..C-404 evaluations in tag order.
+    pub compressors: [CompressorUnitResult; 4],
+    /// E-401..E-407, E-411 duties in tag order (kW into process).
+    pub hx_duties: [HxDuty; 8],
+    /// T-401 MESH solve on the let-down crude.
+    pub t401: T401Result,
+    /// Overall atom-balance closure: largest absolute C/H/O/N
+    /// atom imbalance (feeds + wash water minus condensate,
+    /// purge, light ends, distillate and bottoms), kmol of
+    /// atoms/h; zero at a closed balance. (Total molar flow is
+    /// not conserved across the reactors.)
+    pub mass_closure_kmol_h: f64,
 }
 
 fn total(n: &[f64; NC]) -> f64 {
@@ -2642,6 +3099,7 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         inp.t_syn_c,
         inp.purge_frac,
         inp.reflux_ratio,
+        inp.t_flash_c,
     ];
     if inputs.iter().any(|v| !v.is_finite())
         || inp.ng_kg_h <= 0.0
@@ -2652,6 +3110,8 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         || inp.purge_frac <= 0.0
         || inp.purge_frac >= 1.0
         || inp.reflux_ratio <= 0.0
+        || inp.t_flash_c <= -50.0
+        || inp.t_flash_c >= 200.0
     {
         return Err("sequential plant: inputs outside the physical range".to_string());
     }
@@ -2698,21 +3158,32 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     let r402 = solve_r402_atr_eq::<f64>(&to_mol_s(&n_atr_feed), t_mix_k, 36.0);
     let t_atr_c = r402.t_out_k - 273.15;
     let n_atr = to_kmol_h(&r402.n_out);
-    let psat_w40 = antoine_psat_kpa(true, 313.15);
-    let n_dry = total(&n_atr) - at(&n_atr, H2O);
-    let n_w_vap = n_dry * (psat_w40 / 3350.0);
-    let n_cond = at(&n_atr, H2O) - n_w_vap;
-    let mut n_sep = n_atr;
-    set_at(&mut n_sep, H2O, n_w_vap);
+    // V-401 syngas separator: rigorous SRK TP flash of the cooled
+    // wet syngas at 40 C / 33.5 bar (s12 specification).
+    let (n_sep, n_cond, vapor_frac_v401, _k401) =
+        flash_phases(&n_atr, 313.15, 3350.0);
     let mut n_fresh = n_sep;
     let fresh_co2 = at(&n_fresh, CO2) + n_co2_add;
     set_at(&mut n_fresh, CO2, fresh_co2);
     // ---- Section B: recycle tear Newton ----
     let t_conv_k = inp.t_syn_c + 273.15;
+    let t_flash_k = inp.t_flash_c + 273.15;
     let p_sep = inp.p_syn_kpa - 150.0;
     let phi = inp.purge_frac;
     let eval_loop = |recycle: &[f64; NC]|
-     -> Result<([f64; NC], [f64; NC], [f64; NC], [f64; NC], [f64; NC], [f64; 2], [f64; NC]), String> {
+     -> Result<
+        (
+            [f64; NC],
+            [f64; NC],
+            [f64; NC],
+            [f64; NC],
+            [f64; NC],
+            [f64; 2],
+            [f64; NC],
+            f64,
+        ),
+        String,
+    > {
         let feed = add(&n_fresh, recycle);
         // Verified R-403 cooling-jacket PFR: feed at 220 C, coolant
         // 4.7 K below the converter temperature specification.
@@ -2727,20 +3198,31 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         let d_co = at(&converted, CO) - at(&feed, CO);
         let d_meoh = at(&converted, MEOH) - at(&feed, MEOH);
         let xi = [-d_co, d_meoh + d_co];
+        // V-402 methanol separator: rigorous SRK TP flash at the
+        // flash temperature / separator pressure.
+        let (vapour, crude, vapor_frac, k_flash) =
+            flash_phases(&converted, t_flash_k, p_sep);
         let mut splits = [0.0; NC];
-        let mut vapour = [0.0; NC];
-        let mut crude = [0.0; NC];
         for i in 0..NC {
-            let s = flash_split_fraction::<f64>(i, 313.15, p_sep);
-            set_at(&mut splits, i, s);
-            set_at(&mut vapour, i, s * at(&converted, i));
-            set_at(&mut crude, i, (1.0 - s) * at(&converted, i));
+            set_at(
+                &mut splits,
+                i,
+                flash_split(
+                    at(&converted, i),
+                    at(&vapour, i),
+                    vapor_frac,
+                    at(&k_flash, i),
+                ),
+            );
         }
         let recycle_new = scale_n(&vapour, 1.0 - phi);
-        Ok((feed, converted, vapour, crude, recycle_new, xi, splits))
+        Ok((
+            feed, converted, vapour, crude, recycle_new, xi, splits,
+            vapor_frac,
+        ))
     };
     let fresh_total = total(&n_fresh);
-    let scale = fresh_total / 5931.541;
+    let scale = fresh_total / 5930.170;
     // Base-case recycle component flows (kmol/h) on the reactor
     // basis, scaled by fresh syngas flow for off-base inputs.
     let base_guess: [f64; NC] = [
@@ -2748,7 +3230,16 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     ];
     let mut recycle = scale_n(&base_guess, scale);
     let mut state = eval_loop(&recycle)?;
-    let tear_residual = |st: &([f64; NC], [f64; NC], [f64; NC], [f64; NC], [f64; NC], [f64; 2], [f64; NC]),
+    let tear_residual = |st: &(
+        [f64; NC],
+        [f64; NC],
+        [f64; NC],
+        [f64; NC],
+        [f64; NC],
+        [f64; 2],
+        [f64; NC],
+        f64,
+    ),
                          rec: &[f64; NC]|
      -> [f64; NC] {
         let mut r = [0.0; NC];
@@ -2900,21 +3391,48 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
             "sequential plant tear: iteration cap reached at residual {r_max:.3e} kmol/h"
         ));
     }
-    let (n_feed, n_converted, n_vapour, n_crude, _recycle_new, xi, splits) = state;
+    let (n_feed, n_converted, n_vapour, n_crude, _recycle_new, xi, splits, vapor_frac_v402) =
+        state;
     let n_purge = scale_n(&n_vapour, phi);
-    // ---- Section C ----
+    // ---- Section C: T-401 topping, rigorous 12-stage MESH ----
+    let crude_total = total(&n_crude);
+    let mut crude_z = [0.0; NC];
+    for i in 0..NC {
+        set_at(&mut crude_z, i, at(&n_crude, i) / crude_total);
+    }
+    let t401_spec = T401Spec {
+        feed_kmol_h: crude_total,
+        z: crude_z,
+        reflux: 1.25,
+        p_kpa: 185.0,
+        t_cond_k: 328.15,
+    };
+    let mut t401_arena = T401Arena::new();
+    let t401 = solve_t401(&t401_spec, &mut t401_arena, None);
+    if !t401.converged {
+        return Err(format!(
+            "sequential plant T-401 MESH did not converge: {:?}",
+            t401.reason
+        ));
+    }
     let mut n_le = [0.0; NC];
     let mut n_top_bot = [0.0; NC];
+    let mut n_reflux401 = [0.0; NC];
     for i in 0..NC {
-        match i {
-            MEOH => {
-                set_at(&mut n_le, i, 0.015 * at(&n_crude, i));
-                set_at(&mut n_top_bot, i, 0.985 * at(&n_crude, i));
-            }
-            H2O => set_at(&mut n_top_bot, i, at(&n_crude, i)),
-            _ => set_at(&mut n_le, i, at(&n_crude, i)),
-        }
+        set_at(&mut n_le, i, t401.d_kmol_h * at(&t401.y_overhead, i));
+        set_at(&mut n_top_bot, i, t401.b_kmol_h * at(&t401.x_bottoms, i));
+        let x0 = t401.x.first().map(|row| at(row, i)).unwrap_or(0.0);
+        set_at(
+            &mut n_reflux401,
+            i,
+            t401.l_kmol_h.first().copied().unwrap_or(0.0) * x0,
+        );
     }
+    let t401_boilup_ratio =
+        t401.v_kmol_h.last().copied().unwrap_or(0.0) / t401.b_kmol_h.max(1e-12);
+    let n_boilup401 = scale_n(&n_top_bot, t401_boilup_ratio);
+    let t401_overhead = add(&n_le, &n_reflux401);
+    let t401_bottom_k = t401.t_k.last().copied().unwrap_or(373.15);
     let me_feed = at(&n_top_bot, MEOH);
     let w_wash = 0.06 * me_feed - at(&n_top_bot, H2O);
     let f_col = total(&n_top_bot) + w_wash;
@@ -2943,16 +3461,79 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     set_at(&mut n_stm_stream, H2O, n_stm_in);
     let mut n_o2_stream = [0.0; NC];
     set_at(&mut n_o2_stream, O2, n_o2_in);
-    let mut n_cond_stream = [0.0; NC];
-    set_at(&mut n_cond_stream, H2O, n_cond);
+    let n_cond_stream = n_cond;
     let mut n_co2_stream = [0.0; NC];
     set_at(&mut n_co2_stream, CO2, n_co2_add);
-    let t_mix_c = (mass_of(&n_fresh) * 45.0 + mass_of(&recycle) * 55.0)
-        / mass_of(&n_feed).max(1.0);
     let p_syn = inp.p_syn_kpa;
+    // ---- Compressors C-401..C-404 (rigorous SRK) ----
+    let comp_inlet = |flows: &[f64; NC], t_k: f64, p_kpa: f64| {
+        let tot = total(flows);
+        let mut z = [0.0; NC];
+        for i in 0..NC {
+            set_at(&mut z, i, at(flows, i) / tot.max(1e-12));
+        }
+        CompressorInlet {
+            z,
+            flow_kmol_h: tot,
+            t_in_k: t_k,
+            p_in_kpa: p_kpa,
+        }
+    };
+    let compressors = [
+        evaluate_default(
+            CompressorId::C401,
+            &comp_inlet(&n_ng_stream, 298.15, 2800.0),
+            p_syn,
+        ),
+        evaluate_default(
+            CompressorId::C402,
+            &comp_inlet(&n_o2_stream, 298.15, 101.0),
+            p_syn,
+        ),
+        evaluate_default(
+            CompressorId::C403,
+            &comp_inlet(&n_fresh, 313.15, 3300.0),
+            p_syn,
+        ),
+        evaluate_default(
+            CompressorId::C404,
+            &comp_inlet(&recycle, t_flash_k, p_syn - 200.0),
+            p_syn,
+        ),
+    ];
+    let t_c401 = compressors.first().map(|c| c.t_out_k).unwrap_or(353.15);
+    let t_c403 = compressors.get(2).map(|c| c.t_out_k).unwrap_or(403.15);
+    let t_c404 = compressors.get(3).map(|c| c.t_out_k).unwrap_or(328.15);
+    let t_mix_c = (mass_of(&n_fresh) * 45.0
+        + mass_of(&recycle) * (t_c404 - 273.15))
+        / mass_of(&n_feed).max(1.0);
+    // ---- Exchangers E-401..E-407/E-411 (two-phase enthalpy) ----
+    let hx_duties = [
+        // E-401 feed preheater s02 -> s03.
+        hx_specified_t_out(&n_ng_stream, t_c401, 653.15, 4200.0),
+        // E-402 waste-heat boiler s09 -> s10.
+        hx_specified_t_out(&n_atr, t_atr_c + 273.15, 573.15, 3600.0),
+        // E-403 syngas cooler s10 -> s11.
+        hx_specified_t_out(&n_atr, 573.15, 313.15, 3500.0),
+        // E-404 make-up cooler s16 -> s17.
+        hx_specified_t_out(&n_fresh, t_c403, 318.15, p_syn + 350.0),
+        // E-405 effluent cooler s20 -> s21.
+        hx_specified_t_out(&n_converted, t_conv_k, 393.15, p_syn),
+        // E-406 separator-feed cooler s21 -> s22.
+        hx_specified_t_out(&n_converted, 393.15, t_flash_k, p_syn - 50.0),
+        // E-407 T-402 condenser s36 -> s37.
+        hx_specified_t_out(
+            &add(&n_reflux402, &n_dist),
+            t_top_k + 4.0,
+            t_top_k,
+            150.0,
+        ),
+        // E-411 refined-methanol cooler s39 -> s43.
+        hx_specified_t_out(&n_dist, t_top_k, 313.15, 130.0),
+    ];
     let streams: [([f64; NC], f64, f64); N_STREAMS] = [
         (n_ng_stream, 298.15, 2800.0),
-        (n_ng_stream, 353.15, 4200.0),
+        (n_ng_stream, t_c401, 4200.0),
         (n_ng_stream, 653.15, 4100.0),
         (n_stm_stream, 653.15, 4200.0),
         (n_r401_feed, 653.15, 4050.0),
@@ -2966,26 +3547,30 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         (n_cond_stream, 313.15, 3300.0),
         (n_co2_stream, 313.15, 3300.0),
         (n_fresh, 313.15, 3300.0),
-        (n_fresh, 403.15, p_syn + 350.0),
+        (n_fresh, t_c403, p_syn + 350.0),
         (n_fresh, 318.15, p_syn + 250.0),
         (n_feed, t_mix_c + 273.15, p_syn + 200.0),
         (n_feed, 493.15, p_syn + 150.0),
         (n_converted, t_conv_k, p_syn),
         (n_converted, 393.15, p_syn - 50.0),
-        (n_converted, 313.15, p_syn - 100.0),
-        (n_vapour, 313.15, p_sep),
-        (n_crude, 313.15, p_sep),
-        (n_crude, 315.15, 190.0),
-        (n_purge, 313.15, p_syn - 200.0),
-        (recycle, 313.15, p_syn - 200.0),
-        (recycle, 328.15, p_syn + 300.0),
-        (scale_n(&n_le, 2.25), 348.15, 180.0),
-        (scale_n(&n_le, 2.25), 328.15, 170.0),
-        (scale_n(&n_le, 1.25), 328.15, 165.0),
+        (n_converted, t_flash_k, p_syn - 100.0),
+        (n_vapour, t_flash_k, p_sep),
+        (n_crude, t_flash_k, p_sep),
+        (n_crude, t_flash_k + 2.0, 190.0),
+        (n_purge, t_flash_k, p_syn - 200.0),
+        (recycle, t_flash_k, p_syn - 200.0),
+        (recycle, t_c404, p_syn + 300.0),
+        (t401_overhead, 348.15, 180.0),
+        (t401_overhead, 328.15, 170.0),
+        (n_reflux401, 328.15, 165.0),
         (n_le, 328.15, 160.0),
-        (scale_n(&n_top_bot, 1.11), 368.15, 190.0),
-        (scale_n(&n_top_bot, 0.11), 378.15, 185.0),
-        (n_top_bot, 373.15, 185.0),
+        (
+            add(&n_boilup401, &n_top_bot),
+            t401_bottom_k,
+            190.0,
+        ),
+        (n_boilup401, t401_bottom_k, 185.0),
+        (n_top_bot, t401_bottom_k, 185.0),
         (
             add(&n_reflux402, &n_dist),
             t_top_k + 4.0,
@@ -2999,7 +3584,7 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         (n_bot, t_bot_k, 155.0),
         (n_dist, 313.15, 125.0),
         (n_bot, t_bot_k, 900.0),
-        (scale_n(&n_le, 1.25), 328.15, 200.0),
+        (n_reflux401, 328.15, 200.0),
         (n_reflux402, t_top_k, 170.0),
     ];
     let mut values = vec![0.0f64; N_VARS];
@@ -3035,7 +3620,7 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         (XI_2, xi.get(1).copied().unwrap_or(0.0)),
         (PHI, phi),
         (T401_REFLUX_RATIO, 1.25),
-        (T401_BOILUP_RATIO, 0.11),
+        (T401_BOILUP_RATIO, t401_boilup_ratio),
         (REFLUX_RATIO, inp.reflux_ratio),
         (W_WASH, w_wash),
     ];
@@ -3062,9 +3647,52 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
             *slot = param.base;
         }
     }
+    // Atom vectors (C, H, O, N) per species in plant order.
+    let atoms: [[f64; 4]; NC] = [
+        [0.0, 2.0, 0.0, 0.0], // H2
+        [1.0, 0.0, 1.0, 0.0], // CO
+        [1.0, 0.0, 2.0, 0.0], // CO2
+        [1.0, 4.0, 0.0, 0.0], // CH4
+        [0.0, 0.0, 0.0, 2.0], // N2
+        [0.0, 0.0, 2.0, 0.0], // O2
+        [0.0, 2.0, 1.0, 0.0], // H2O
+        [1.0, 4.0, 1.0, 0.0], // CH3OH
+    ];
+    let mut wash = [0.0; NC];
+    set_at(&mut wash, H2O, w_wash);
+    let mut imbalance = [0.0; 4];
+    for (flows, sign) in [
+        (&n_ng_stream, 1.0),
+        (&n_stm_stream, 1.0),
+        (&n_o2_stream, 1.0),
+        (&n_co2_stream, 1.0),
+        (&wash, 1.0),
+        (&n_cond_stream, -1.0),
+        (&n_purge, -1.0),
+        (&n_le, -1.0),
+        (&n_dist, -1.0),
+        (&n_bot, -1.0),
+    ] {
+        for i in 0..NC {
+            for (a, slot) in imbalance.iter_mut().enumerate() {
+                *slot += sign
+                    * at(flows, i)
+                    * atoms.get(i).and_then(|row| row.get(a)).copied().unwrap_or(0.0);
+            }
+        }
+    }
+    let mass_closure_kmol_h = imbalance
+        .iter()
+        .fold(0.0f64, |acc, v| acc.max(v.abs()));
     Ok(PlantSeqReport {
         values,
         tear_iterations,
+        vapor_frac_v401,
+        vapor_frac_v402,
+        compressors,
+        hx_duties,
+        t401,
+        mass_closure_kmol_h,
     })
 }
 
@@ -3092,5 +3720,6 @@ pub fn inputs_from_values(values: &[f64]) -> PlantInputs {
         t_syn_c: get(t_idx(19)) - 273.15,
         purge_frac: get(PHI),
         reflux_ratio: get(REFLUX_RATIO),
+        t_flash_c: get(t_idx(22)) - 273.15,
     }
 }
