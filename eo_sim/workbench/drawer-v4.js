@@ -60,21 +60,116 @@ export function sanitizeHtml(text) {
     .replace(/"/g, "&quot;")
     .replace(/&lt;(\/?(?:sub|sup|i))&gt;/gi, "<$1>");
 }
-// Frozen shell has no KaTeX: render guide equations as readable plain text.
-function plainFormula(f) {
-  return String(f || "")
-    .replace(/\$\$/g, "").replace(/\$/g, "")
-    .replace(/\\text\{([^}]*)\}/g, "$1")
-    .replace(/\\mathrm\{([^}]*)\}/g, "$1")
-    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1)/($2)")
-    .replace(/\\cdot/g, "·").replace(/\\Delta/g, "Δ")
-    .replace(/\\phi/g, "φ").replace(/\\tau/g, "τ")
-    .replace(/\\ln/g, "ln").replace(/\\exp/g, "exp")
-    .replace(/\\approx/g, "≈").replace(/\\leq/g, "≤").replace(/\\geq/g, "≥")
-    .replace(/\\times/g, "×").replace(/\\%/g, "%")
-    .replace(/_\{([^}]*)\}/g, "_$1").replace(/\^\{([^}]*)\}/g, "^$1")
-    .replace(/\\[a-zA-Z]+/g, "").replace(/[{}]/g, "")
-    .replace(/\s+/g, " ").trim();
+// Frozen shell has no KaTeX: render guide equations as clean Unicode text.
+// Every LaTeX construct in content/scenario-guides.json is converted (never
+// silently dropped): operators (<, >, ≤, ≥, ∝, ⇌, →, ∂, φ) survive, and no
+// raw backslash escape reaches the Model tab.
+const LATEX_WORDS = {
+  propto: "∝", rightleftharpoons: "⇌", le: "≤", leq: "≤", ge: "≥", geq: "≥",
+  approx: "≈", times: "×", cdot: "·", Delta: "Δ", delta: "δ", phi: "φ",
+  varphi: "φ", tau: "τ", kappa: "κ", partial: "∂", to: "→",
+  rightarrow: "→", leftarrow: "←", implies: "⇒", iff: "⇔", equiv: "≡",
+  lesssim: "≲", gtrsim: "≳", circ: "°", infty: "∞", neq: "≠", ne: "≠",
+  alpha: "α", beta: "β", gamma: "γ", lambda: "λ", mu: "μ", nu: "ν",
+  rho: "ρ", sigma: "σ", theta: "θ", omega: "ω", Omega: "Ω", sum: "Σ",
+  prod: "Π", int: "∫", pm: "±", mp: "∓", sim: "∼", cong: "≅",
+  quad: "  ", qquad: "    ", ln: "ln", exp: "exp", log: "log",
+  max: "max", min: "min", det: "det", lim: "lim", sin: "sin", cos: "cos",
+  tan: "tan", deg: "°", prime: "′"
+};
+const SUB_MAP = { "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅",
+  "6": "₆", "7": "₇", "8": "₈", "9": "₉", a: "ₐ", e: "ₑ", h: "ₕ", i: "ᵢ",
+  j: "ⱼ", k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ", o: "ₒ", p: "ₚ", r: "ᵣ", s: "ₛ",
+  t: "ₜ", u: "ᵤ", v: "ᵥ", x: "ₓ", "+": "₊", "-": "₋", "=": "₌",
+  "(": "₍", ")": "₎", ",": ",", ".": "." };
+const SUP_MAP = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵",
+  "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", a: "ᵃ", b: "ᵇ", c: "ᶜ", d: "ᵈ",
+  e: "ᵉ", f: "ᶠ", g: "ᵍ", h: "ʰ", i: "ⁱ", j: "ʲ", k: "ᵏ", l: "ˡ", m: "ᵐ",
+  n: "ⁿ", o: "ᵒ", p: "ᵖ", r: "ʳ", s: "ˢ", t: "ᵗ", u: "ᵘ", v: "ᵛ", w: "ʷ",
+  x: "ˣ", y: "ʸ", z: "ᶻ", "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+  ",": ",", ".": "." };
+
+// Read a balanced {...} group starting at s[i] === "{"; returns [inner, nextIdx].
+function braceGroup(s, i) {
+  let depth = 0;
+  for (let j = i; j < s.length; j++) {
+    if (s[j] === "{") depth++;
+    else if (s[j] === "}" && --depth === 0) return [s.slice(i + 1, j), j + 1];
+  }
+  return [s.slice(i + 1), s.length];
+}
+
+// Innermost-first \frac{a}{b} -> (a)/(b) and \sqrt{a} -> √(a), balanced braces.
+function expandFracSqrt(s) {
+  let out = s, guard = 0;
+  while (guard++ < 40) {
+    const m = out.match(/\\(frac|sqrt)\s*\{/);
+    if (!m) break;
+    const start = m.index, open = start + m[0].length - 1;
+    const [a, afterA] = braceGroup(out, open);
+    if (m[1] === "sqrt") {
+      out = out.slice(0, start) + "√(" + a + ")" + out.slice(afterA);
+    } else {
+      const rest = out.slice(afterA);
+      const m2 = rest.match(/^\s*\{/);
+      if (!m2) { out = out.slice(0, start) + "(" + a + ")" + rest; continue; }
+      const [b, afterB] = braceGroup(out, afterA + m2[0].length - 1);
+      out = out.slice(0, start) + "(" + a + ")/(" + b + ")" + out.slice(afterB);
+    }
+  }
+  return out;
+}
+
+function scriptConvert(s, marker, map) {
+  // _{...} / ^{...} (and single-char _x / ^x) to Unicode sub/superscripts
+  // when every character maps; otherwise keep a readable _x / ^x form.
+  let out = "", i = 0;
+  while (i < s.length) {
+    if (s[i] === marker && i + 1 < s.length) {
+      let inner, next;
+      if (s[i + 1] === "{") { [inner, next] = braceGroup(s, i + 1); }
+      else { inner = s[i + 1]; next = i + 2; }
+      inner = inner.trim();
+      const chars = [...inner];
+      if (chars.length && chars.every(c => map[c] !== undefined)) {
+        out += chars.map(c => map[c]).join("");
+      } else {
+        out += marker + inner;
+      }
+      i = next;
+    } else { out += s[i++]; }
+  }
+  return out;
+}
+
+export function plainFormula(f) {
+  let s = String(f || "");
+  s = s.replace(/\\\$/g, "\u0002").replace(/\$\$/g, "").replace(/\$/g, "");
+  // Environments: aligned/array rows become lines; alignment & becomes space.
+  s = s.replace(/\\begin\{(?:aligned|array|align|gathered|cases)\}(?:\{[^{}]*\})?/g, "");
+  s = s.replace(/\\end\{(?:aligned|array|align|gathered|cases)\}/g, "");
+  s = s.replace(/\\\\/g, "\n").replace(/&/g, " ");
+  // \text{...} / \mathrm{...} unwrap (balanced, innermost via repeat).
+  for (let k = 0; k < 6; k++) {
+    const next = s.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}/g, "$1");
+    if (next === s) break; s = next;
+  }
+  s = expandFracSqrt(s);
+  s = s.replace(/\\dot\s*([A-Za-z])/g, "$1̇");
+  s = s.replace(/\\(?:left|right|big|Big|bigg|Bigg|bigl|bigr|Bigl|Bigr)\b/g, "");
+  // Spacing / escaped punctuation commands.
+  s = s.replace(/\\[,;:!]/g, " ").replace(/\\ /g, " ")
+       .replace(/\\%/g, "%").replace(/\u0002/g, "$").replace(/\\&/g, "&")
+       .replace(/\\_/g, "_").replace(/\\#/g, "#");
+  // Named commands to Unicode (word commands first, longest-safe via regex).
+  s = s.replace(/\\([A-Za-z]+)/g, (m, w) =>
+    Object.prototype.hasOwnProperty.call(LATEX_WORDS, w) ? LATEX_WORDS[w] : w);
+  s = s.replace(/\^°/g, "°").replace(/(\d)(max|min|ln|exp|log|det)\(/g, "$1 $2(");
+  s = scriptConvert(s, "_", SUB_MAP);
+  s = scriptConvert(s, "^", SUP_MAP);
+  s = s.replace(/[{}]/g, "").replace(/\\/g, "");
+  return s.split("\n").map(line => line.replace(/[ \t]+/g, " ").trim())
+          .filter(Boolean).join("\n").trim();
 }
 
 const esc = sanitizeHtml;
@@ -308,7 +403,7 @@ function guideTabHtml(ctx, caseObj, tb) {
   const chapter = caseObj.chapter ||
     (caseObj.tier ? `Chapter ${caseObj.tier}` : "");
   const dimBadge = caseObj.dimBadge || caseObj.dimLabel || "";
-  const meta = [chapter, dimBadge].filter(Boolean).join(" · ");
+  const meta = [chapter, dimBadge, caseObj.navLabel].filter(Boolean).join(" · ");
   const domino = (tb.dominoChain || []).map(step => `
     <div style="margin:8px 0">
       <button type="button" style="${CHIP}" data-domino-unit="${esc(step.unitId)}"${

@@ -24,16 +24,7 @@ const SEC_C = new Set(["T-401", "E-408", "V-403", "P-401", "E-409", "T-402", "E-
 // Hand-shortened labels where word-boundary truncation of shortTitle reads badly.
 // Every short label (override or derived) is <= 27 chars so it fits the fixed
 // 216px #btn-case-label with 0px jitter; smoke asserts length + uniqueness.
-const SHORT_OVERRIDE = {
-  "S2-01": "S2-01 · Temp vs Purge",
-  "S2-03": "S2-03 · CW vs Flash T",
-  "S2-04": "S2-04 · Loop P vs Surge",
-  "S3-04": "S3-04 · S/C × O₂/CH₄",
-  "S3-05": "S3-05 · Slump vs Surge",
-  "S4-01": "S4-01 · Carbon Credits",
-  "S5-02": "S5-02 · CCS vs Carbon Fee",
-  "S5-04": "S5-04 · Tray Spec Conflict",
-};
+const SHORT_OVERRIDE = {};
 
 // Breakpoint jump targets, derived from each scenario's flip/story thresholds
 // (numeric threshold in flip -> that value; regime stop -> the stop that flips
@@ -233,7 +224,9 @@ export function buildCases(scenarios, chapters) {
       defaultPins: pins,
       defaultContourVar: s.tier >= 4 ? (firstOut || "margin") : "margin",
       breakpoint: breakpointFor(s),
-      summary: stripHtml(s.story),
+      summary: s.cardSummary || stripHtml(s.story),
+      navLabel: s.navLabel || s.shortTitle || "",
+      regimeSummary: s.regimeSummary || null,
       // Carry-through for the Textbook/Guide drawer (Track C).
       activeStreams: [...(s.activeStreams ?? [])],
       story: s.story,

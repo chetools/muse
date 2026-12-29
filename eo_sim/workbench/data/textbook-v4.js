@@ -65,7 +65,7 @@ export function cleanText(html) {
   const kept = String(html == null ? "" : html)
     .replace(/<\s*br\s*\/?\s*>/gi, " ")
     .replace(/<(\/?)(sub|sup|i)(?:\s[^>]*)?>/gi, "<$1$2>")
-    .replace(/<[^>]*>/g, "");
+    .replace(/<\/?[a-zA-Z][^>]*>/g, "");  // tags only; bare < > operators survive
   return decodeEntities(kept).replace(/[ \t\r\n]+/g, " ").trim();
 }
 
@@ -190,6 +190,8 @@ function buildCase(sc, guide, stats) {
   const flip = cleanText(sc.flip || "");
 
   const learningObjective =
+    (typeof g.learningObjective === "string" && g.learningObjective.trim()
+      ? g.learningObjective : "") ||
     cleanText(g.curiosityHook || "") ||
     cleanText(g.stakesTeaser || "") ||
     firstSentence(story) ||
@@ -200,14 +202,25 @@ function buildCase(sc, guide, stats) {
     ...asArray(g.whyTheseVariables).map(cleanText),
     ...asArray(g.commercialRelevance).map(cleanText)
   ].filter(Boolean);
-  const processNarrative = narrativeBlocks.length
-    ? narrativeBlocks.join("\n\n")
-    : flip;
+  const processNarrative =
+    (typeof g.processNarrative === "string" && g.processNarrative.trim()
+      ? g.processNarrative
+      : narrativeBlocks.length ? narrativeBlocks.join("\n\n") : flip);
 
   const units = dominoUnits(sc, g);
   const streams = asArray(sc.activeStreams).filter(s => STREAM_RE.test(String(s)));
   const pool = mechanismPool(sc, g);
-  const dominoChain = units.map((unitId, i) => {
+  // Rewritten guide domino chain verbatim (all steps, never truncated).
+  const guideDomino = Array.isArray(g.dominoChain) && g.dominoChain.length &&
+    g.dominoChain.every(s => s && s.unitId && s.mechanism)
+    ? g.dominoChain.map((s, i) => ({
+        step: Number(s.step) || i + 1,
+        unitId: String(s.unitId),
+        ...(s.streamSid ? { streamSid: String(s.streamSid) } : {}),
+        mechanism: String(s.mechanism)
+      }))
+    : null;
+  const dominoChain = guideDomino || units.map((unitId, i) => {
     const step = {
       step: i + 1,
       unitId,
@@ -227,25 +240,31 @@ function buildCase(sc, guide, stats) {
     }];
   }
 
-  const tradeoffs = [];
+  const tradeoffs = asArray(g.operatingTradeoffs)
+    .map(t => String(t)).filter(t => t.trim());
   const addTradeoff = text => {
     const t = cleanText(text);
     if (t && !tradeoffs.includes(t)) tradeoffs.push(t);
   };
-  addTradeoff(flip);
-  addTradeoff(g.practitionerTrap || "");
+  if (!tradeoffs.length) {
+    addTradeoff(flip);
+    addTradeoff(g.practitionerTrap || "");
+  }
   const deepDive = asArray(g.commercialFlipDeepDive);
-  if (deepDive.length) addTradeoff(firstSentence(deepDive[0]));
+  if (!asArray(g.operatingTradeoffs).length && deepDive.length) {
+    addTradeoff(firstSentence(deepDive[0]));
+  }
   if (!tradeoffs.length && story) addTradeoff(story);
 
   const breakpoint = sc.breakpoint || {};
   const prompt = breakpoint.headline
     ? `Predict before you jump: ${cleanText(breakpoint.headline)} Which response moves first, which limit binds, and what happens to Plant Operating Margin?`
     : `Predict before you sweep: in "${cleanText(sc.title || sc.id)}", which response moves first as you push past the breakpoint, which limit binds, and what happens to Plant Operating Margin?`;
-  const studentCheckQuestion = {
-    prompt,
-    answer: flip || cleanText(g.stakesTeaser || "") || story
-  };
+  const studentCheckQuestion =
+    g.checkYourself && g.checkYourself.prompt && g.checkYourself.answer
+      ? { prompt: String(g.checkYourself.prompt),
+          answer: String(g.checkYourself.answer) }
+      : { prompt, answer: flip || cleanText(g.stakesTeaser || "") || story };
 
   return {
     learningObjective,

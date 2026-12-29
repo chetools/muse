@@ -42,7 +42,8 @@ export const SCENARIOS = [
     // --- 1-VARIABLE (Curated 4-plot coupled sets) ---
     {
       id: "S1-01", tier: 1, dimLabel: "1-Var · 2×2 Coupled Curves",
-      title: "The Single-Knob Domino Effect (Reactor Temperature)", shortTitle: "Reactor Temperature Domino",
+      title: "Turning Up Reactor Temperature Cuts Methanol Output", shortTitle: "Reactor Temp Trade-Off", navLabel: "Reactor Temp Trade-Off",
+      cardSummary: "Operators often raise reactor temperature to speed up a reaction, yet methanol synthesis pulls in the opposite direction above 250.0 °C. Sweep the drum temperature slider to watch equilibrium flip against plant profit and see which loop units feel the shift first.",
       varsHint: "<i>T</i><sub>R-403</sub> (220–280 °C)", activeUnits: ["R-403", "E-403B", "V-402", "SP-401", "C-404"],
       activeStreams: ["s18","s19","s20","s21","s22","s23","s24","s26","s27"], zoomView: "synthesis", isSpecSwap: false,
       story: "Raising R-403 steam-drum temperature speeds up reaction rate at first, then hits exothermic equilibrium and copper sintering (270 °C warning, 300 °C limit).",
@@ -56,7 +57,8 @@ export const SCENARIOS = [
     },
     {
       id: "S1-02", tier: 1, dimLabel: "1-Var · 2×2 Coupled Curves",
-      title: "Why Pinching the Purge Valve Backfires", shortTitle: "Purge Valve Inert Snowball",
+      title: "Pinching the Purge Valve Traps Inerts in the Recycle Loop", shortTitle: "Purge Valve Inert Trap", navLabel: "Purge Valve Inert Trap",
+      cardSummary: "Venting less gas looks like free savings because you stop sending fuel out the stack. Drag the purge fraction slider downward to see how trapped methane and nitrogen choke reactor conversion and force the recycle compressor to work harder.",
       varsHint: "φ purge (1.2–8.0%)", activeUnits: ["SP-401", "V-402", "C-404", "R-403"],
       activeStreams: ["s22","s23","s26","s27","s28","s18","s19","s20"], zoomView: "synthesis", isSpecSwap: false,
       story: "Pinching purge valve SP-401 to save fuel gas traps non-condensable inerts (CH<sub>4</sub>, N<sub>2</sub>, Ar), driving a 1/φ accumulation cliff (>20-24 mol%) that dilutes reactants and chokes R-403.",
@@ -70,7 +72,8 @@ export const SCENARIOS = [
     },
     {
       id: "S1-03", tier: 1, dimLabel: "1-Var · 2×2 Coupled Curves",
-      title: "Why Chasing 99.99% Purity Destroys Operating Margin", shortTitle: "99.99% Purity Steam Wall",
+      title: "Chasing 99.99 wt% Methanol Purity Floods T-402", shortTitle: "Purity Pinch and Flood", navLabel: "Purity Pinch and Flood",
+      cardSummary: "Commercial buyers pay the exact same price for 99.85 wt% and 99.99 wt% methanol, yet the last tenth of a percent asks far more from the distillation column. Drag the purity target upward to watch steam demand and tray flooding shoot past every operating limit.",
       varsHint: "x(MeOH, distillate) (99.50–99.99 wt%)", activeUnits: ["T-402", "E-404"],
       activeStreams: ["s35","s36","s37","s38","s39","s40","s41","s43","s46"], zoomView: "refining",
       isSpecSwap: true, swapBadge: "Spec Swap: x(MeOH)",
@@ -89,7 +92,8 @@ export const SCENARIOS = [
     // --- 2-VARIABLE ---
     {
       id: "S2-01", tier: 2, dimLabel: "2-Var · 2×2 Square Contours",
-      title: "The Reactor-and-Purge Dance", shortTitle: "Reactor Temp vs. Purge",
+      title: "Reactor Temperature vs. Purge Split", shortTitle: "Temp vs Purge", navLabel: "Temp vs Purge",
+      cardSummary: "Balance synthesis reactor drum temperature against the recycle purge fraction to maximize plant margin without overheating the catalyst bed or letting inert gases dilute the loop.",
       varsHint: "<i>T</i><sub>R-403</sub> × φ purge", activeUnits: ["R-403", "SP-401", "V-402", "C-404"],
       activeStreams: ["s18","s19","s20","s22","s23","s26","s27","s28"], zoomView: "synthesis", isSpecSwap: false,
       story: "Sweep R-403 drum temperature against SP-401 purge fraction to locate the peak-margin zone inside the 270 °C hot-spot warning and 20 mol% inert floor.",
@@ -103,7 +107,8 @@ export const SCENARIOS = [
     },
     {
       id: "S2-02", tier: 2, dimLabel: "2-Var · 2×2 Square Contours",
-      title: "The Distillation Tug-of-War (Reflux vs. Reboiler Duty)", shortTitle: "Reflux vs. Reboiler Duty",
+      title: "Reflux Ratio vs. Reboiler Duty in T-402", shortTitle: "Reflux vs Reboiler", navLabel: "Reflux vs Reboiler",
+      cardSummary: "Separate distillate water purity from tray flooding and steam utility cost inside distillation column T-402 by sweeping reflux ratio against reboiler heat input.",
       varsHint: "R (T-402) × reboiler duty (MW)", activeUnits: ["T-402", "E-411"],
       activeStreams: ["s35","s36","s37","s38","s39","s40","s41","s42","s43","s46"], zoomView: "refining", isSpecSwap: false,
       story: "On 60-stage tower T-402, low reflux or boilup misses Grade AA water (0.100 wt%), while excess reflux burns steam and floods trays (>85%).",
@@ -117,7 +122,8 @@ export const SCENARIOS = [
     },
     {
       id: "S2-03", tier: 2, dimLabel: "2-Var · 2×2 Square Contours",
-      title: "A Hot Texas July Afternoon (Cooling Water vs. Flash)", shortTitle: "Cooling Water vs. Flash",
+      title: "Cooling Water Temperature vs. Flash Drum Condensation", shortTitle: "CW vs Flash T", navLabel: "CW vs Flash T",
+      cardSummary: "Follow how rising summer cooling-water temperature warms flash drum V-402, cutting methanol condensation and shifting load onto downstream units.",
       varsHint: "Cooling-water T × Flash T (°C)", activeUnits: ["V-402", "E-407", "SP-401", "R-403"],
       activeStreams: ["s20","s21","s22","s23","s24","s26","s27"], zoomView: "synthesis", isSpecSwap: false,
       story: "When summer cooling water hits 36 °C, V-402 flash temperature rises, doubling methanol vapor lost to purge and recycling methanol back to R-403.",
@@ -131,7 +137,8 @@ export const SCENARIOS = [
     },
     {
       id: "S2-04", tier: 2, dimLabel: "2-Var · 2×2 Square Contours",
-      title: "Pushing Pressure vs. Compressor Surge", shortTitle: "Loop Pressure vs. C-404 Surge",
+      title: "Loop Pressure vs. Recycle Ratio and Compressor Surge", shortTitle: "Loop P vs Surge", navLabel: "Loop P vs Surge",
+      cardSummary: "Weigh the equilibrium boost of higher synthesis-loop pressure against centrifugal compressor surge risk in C-404 as rising gas density lowers volumetric flow.",
       varsHint: "Loop P (bar) × Recycle ratio", activeUnits: ["C-404", "C-403", "R-403", "MX-402"],
       activeStreams: ["s15","s16","s17","s18","s19","s20","s27","s28"], zoomView: "synthesis", isSpecSwap: false,
       story: "Higher loop pressure lifts Le Chatelier conversion, but lowering recycle ratio to save power drives compressor C-404 below the 10% API 617 surge limit.",
@@ -145,7 +152,8 @@ export const SCENARIOS = [
     },
     {
       id: "S2-05", tier: 2, dimLabel: "2-Var · Reverse-DOF Spec Swap",
-      title: "Design-Backwards (Specify the Product, Solve the Plant)", shortTitle: "Design-Backwards (methanol product rate)",
+      title: "Product-Rate Target and Backward Feed Solving", shortTitle: "Product-Rate Swap", navLabel: "Product-Rate Swap",
+      cardSummary: "Swap an equation-oriented specification to pin the customer methanol delivery rate first, solve backward for required natural gas feed, and map both the high-rate flooding ceiling and low-rate turndown surge floor.",
       varsHint: "<i>F</i><sub>MeOH</sub> (t/day) × loop pressure (bar)", activeUnits: ["C-401", "R-401", "R-403", "C-404", "T-402", "E-404"],
       activeStreams: ["s01","s05","s15","s19","s20","s24","s35","s43"], zoomView: "fit",
       isSpecSwap: true, swapBadge: "Spec Swap: MeOH product rate",
@@ -163,7 +171,8 @@ export const SCENARIOS = [
     // --- 3-VARIABLE DYNAMIC ---
     {
       id: "S3-01", tier: 3, dimLabel: "3-Var · Dynamic 2×2 Contours",
-      title: "Balancing the Synthesis Loop When Syngas Drifts", shortTitle: "Syngas SN Drift",
+      title: "Syngas Stoichiometric Number Drift and Purge Compensation", shortTitle: "Syngas SN Drift", navLabel: "Syngas SN Drift",
+      cardSummary: "When makeup syngas drops below a stoichiometric number (SN) of 2.05, hydrogen leaves faster than carbon oxides through the loop purge and pushes the reactor toward CO-rich fouling. Adjusting purge fraction φ recovers loop chemistry before wax and metal carbonyls poison the Cu catalyst.",
       varsHint: "Drum T × φ | Slice: SN", activeUnits: ["R-401", "R-402", "R-403", "SP-401", "V-402"],
       activeStreams: ["s06","s09","s15","s18","s19","s20","s23","s26","s27"], zoomView: "synthesis", isSpecSwap: false,
       story: "When syngas Stoichiometric Number (SN) drifts below 2.00, excess CO triggers wax fouling and metal carbonyl poisoning, forcing higher purge and lower drum temperature.",
@@ -178,7 +187,8 @@ export const SCENARIOS = [
     },
     {
       id: "S3-02", tier: 3, dimLabel: "3-Var · Dynamic 2×2 Contours",
-      title: "Summer Heat Wave on the Refining Tower", shortTitle: "T-402 Summer Heat Wave",
+      title: "Refining Column T-402 Capacity Under Warm Cooling Water", shortTitle: "T-402 Summer Heat", navLabel: "T-402 Summer Heat",
+      cardSummary: "Hot ambient weather raises cooling water temperature T_CW from 28.0 °C toward 36.0 °C, shrinking the overhead condenser E-410 driving force in T-402. Reducing refined CH₃OH throughput preserves distillate purity and avoids column flooding when condenser capacity tightens.",
       varsHint: "RR × <i>F</i><sub>MeOH</sub> | Slice: cooling-water T", activeUnits: ["T-402", "T-401", "E-404"],
       activeStreams: ["s25","s35","s36","s37","s38","s39","s40","s41","s43"], zoomView: "refining", isSpecSwap: false,
       story: "At 36 °C Gulf Coast cooling water, T-402 condenser LMTD drops 41%, squeezing the Grade AA, non-flooding operating region into a narrow sliver.",
@@ -193,7 +203,8 @@ export const SCENARIOS = [
     },
     {
       id: "S3-03", tier: 3, dimLabel: "3-Var · Dynamic 2×2 Contours",
-      title: "Racing the Clock as the Copper Catalyst Ages", shortTitle: "Aging Cu Catalyst",
+      title: "Copper Catalyst Deactivation and Loop Pressure Relief", shortTitle: "Aging Cu Catalyst", navLabel: "Aging Cu Catalyst",
+      cardSummary: "As the Cu/ZnO/Al₂O₃ catalyst loses activity a_cat from 1.00 toward 0.45, single-pass conversion drops across the entire reactor map. Raising loop pressure P_loop recovers conversion far more cheaply than pushing drum temperature toward the 270 °C sintering cliff.",
       varsHint: "Drum T × Loop P | Slice: catalyst activity", activeUnits: ["R-403", "C-404", "C-403"],
       activeStreams: ["s16","s17","s18","s19","s20","s27","s28"], zoomView: "synthesis", isSpecSwap: false,
       story: "As Cu/ZnO/Al<sub>2</sub>O<sub>3</sub> activity halves over four years, raising loop pressure to 85-90 bar beats overheating the bed by ~10:1 in cash flow.",
@@ -208,7 +219,8 @@ export const SCENARIOS = [
     },
     {
       id: "S3-04", tier: 3, dimLabel: "3-Var · Dynamic 2×2 Contours",
-      title: "Reformer Tug-of-War: Cheap US vs. Global Gas", shortTitle: "Reformer S/C × O₂/CH₄",
+      title: "Natural Gas Price Sensitivity and Reformer S/C Coking Floor", shortTitle: "S/C × O₂/CH₄", navLabel: "S/C × O₂/CH₄",
+      cardSummary: "Feedstock natural gas represents 65% to 80% of variable cash cost in CH₃OH production, so gas-price swings dominate plant profitability. As gas moves from cheap US supply ($3.53/MMBtu) toward $11.65/MMBtu, operators trim reformer steam-to-carbon ratio S/C down to the 2.40 Boudouard coking floor to conserve heat and fuel.",
       varsHint: "Reformer S/C × ATR O₂/CH₄ | Slice: gas price", activeUnits: ["R-401", "R-402", "E-402", "E-401"],
       activeStreams: ["s01","s02","s03","s04","s05","s06","s07","s08","s09","s10"], zoomView: "reformer", isSpecSwap: false,
       story: "At $3.53/MMBtu USGC gas, a generous steam-to-carbon ratio is affordable. At $12.00/MMBtu LNG, every 1.0 MMBtu/t of efficiency is worth $60,000/day.",
@@ -223,7 +235,8 @@ export const SCENARIOS = [
     },
     {
       id: "S3-05", tier: 3, dimLabel: "3-Var · Dynamic 2×2 Contours",
-      title: "Pushing Operating Margin vs. Compressor Surge in a Slump", shortTitle: "Market Slump vs. Surge",
+      title: "Methanol Netback Slump vs. C-404 Compressor Surge Floor", shortTitle: "Slump vs Surge", navLabel: "Slump vs Surge",
+      cardSummary: "When methanol netback falls from $361/t toward $280/t, electricity spent pushing high recycle ratios stops paying for itself. Operators dial recycle ratio R_rec down to trim compressor power, stopping just above C-404's 10% API 617 surge margin floor.",
       varsHint: "Loop P × Recycle ratio | Slice: MeOH price", activeUnits: ["C-404", "C-403", "R-403"],
       activeStreams: ["s16","s17","s18","s19","s20","s27","s28"], zoomView: "synthesis", isSpecSwap: false,
       story: "In a $450/t boom, extra compressor MW pays back quickly. At $250/t, trimming recycle power pushes C-404 down to its 10% API 617 surge floor.",
@@ -240,7 +253,9 @@ export const SCENARIOS = [
     // --- 4-VARIABLE ---
     {
       id: "S4-01", tier: 4, dimLabel: "4-Var · 1×3 Regime Contours",
-      title: "When Carbon Credits Turn Imported CO₂ Into Operating Margin", shortTitle: "Carbon Credits × CO₂ Inj.",
+      title: "Imported CO₂ Injection Under Carbon Credit Pricing", shortTitle: "Carbon Credit Regimes", navLabel: "Carbon Credit Regimes",
+      cardSummary: "Imported CO₂ becomes profitable only when policy credits outpace extra H₂ consumption and crude column reboiler duty. Sweep the three side-by-side CO₂ price columns to locate the pricing threshold and watch the methanol refining tower T-402 approach jet flood.",
+      regimeSummary: "Read the three panels from left to right as a single policy sweep with identical axis scales: L is $0/t CO₂, M is $50/t (default), and H is $85/t (U.S. 45Q level). Every panel maps CO₂ injection F_CO2 from 0 to 1,200 t/day (base 400 t/day) horizontally against purge fraction φ from 2% to 14% (base 5.0%) vertically, at a fixed loop pressure P_loop slice of 75 bar. At L ($0/t), the map sits in a flat light-blue band near $443.9MM/yr with a single $426MM/yr contour hugging high purge near φ = 12%. Without a credit, moving left to right along F_CO2 barely shifts operating margin because added CO₂ adds water and H₂ demand without paying for itself. Step right to M ($50/t): the contours tilt diagonally downward toward high F_CO2 and low φ, and margin climbs from $450.9MM/yr at base to $462.3MM/yr at high injection. At H ($85/t), those diagonal lines steepen and pull left, opening a dark-blue high-margin pocket in the lower-right corner reaching $475.2MM/yr.",
       varsHint: "CO₂ price regimes × CO₂ injection × φ | Loop P", activeUnits: ["MX-401", "R-403", "SP-401", "T-402"],
       activeStreams: ["s14","s15","s18","s19","s20","s26","s35","s43"], zoomView: "fit", isSpecSwap: false,
       story: "At $0/t CO<sub>2</sub>, imported CO<sub>2</sub> adds H<sub>2</sub> demand and T-402 water load. At $85/t CO<sub>2</sub> (U.S. 45Q), a profitable operating region opens between 700 and 1,050 t/day CO<sub>2</sub>.",
@@ -256,7 +271,9 @@ export const SCENARIOS = [
     },
     {
       id: "S4-02", tier: 4, dimLabel: "4-Var · 1×3 Regime Contours",
-      title: "Timing the Catalyst Turnaround Across Four Years", shortTitle: "SOR / MOR / EOR Turnaround",
+      title: "Four-Year Catalyst Deactivation and Turnaround Timing", shortTitle: "Catalyst Aging Regimes", navLabel: "Catalyst Aging Regimes",
+      cardSummary: "As copper-zinc catalyst activity fades from SOR to EOR, optimal reactor drum temperature drifts upward while margin declines sharply. Compare the three activity panels to weigh running hot at reduced rate against funding a 14-day turnaround.",
+      regimeSummary: "Scan the three panels from right to left to follow the catalyst over a four-year cycle: H is SOR (a_cat = 1.00), M is MOR (a_cat = 0.72, default), and L is EOR (a_cat = 0.45). Each contour plot puts R-403 boiling-water drum temperature from 237 °C to 266 °C (base 250.4 °C) on the horizontal axis and purge fraction φ from 2% to 14% (base 5.0%) on the vertical axis, sliced at P_loop = 75 bar. At H (SOR, a_cat = 1.00), a broad dark-blue plateau sits in the lower-right corner and base margin reaches $443.9MM/yr. Moving left to M (MOR, a_cat = 0.72) shifts the peak down to a $435.2MM/yr base with a narrower 410/420 ridge in the lower-middle and right regions. By L (EOR, a_cat = 0.45), the contours contract into concentric arcs pushing rightward toward higher drum temperatures, with base margin falling to $423.6MM/yr. Fresh catalyst forgives modest temperature settings; aged catalyst demands thermal compensation just to stay near its shrinking optimum.",
       varsHint: "Catalyst-age regimes × Drum T × φ | Loop P", activeUnits: ["R-403", "SP-401", "C-404"],
       activeStreams: ["s18","s19","s20","s23","s26","s27","s28"], zoomView: "synthesis", isSpecSwap: false,
       story: "Compare depleted EOR, mid-run MOR, and fresh SOR catalyst side by side as the safe margin region shrinks against the 270/300 °C hot-spot limits.",
@@ -272,7 +289,9 @@ export const SCENARIOS = [
     },
     {
       id: "S4-03", tier: 4, dimLabel: "4-Var · 1×3 Regime Contours",
-      title: "Plant-Wide Utility Chess: Power, Steam, and Purge", shortTitle: "Utility Chess (Power & Steam)",
+      title: "Steam Price Spikes, Reflux Ratio, and Loop Compression", shortTitle: "Steam & Power Regimes", navLabel: "Steam & Power Regimes",
+      cardSummary: "Rising steam prices simultaneously inflate reboiler bills and coupled grid electricity costs, forcing tighter reflux ratios in T-402. Watch the three cost panels to see how aggressively cutting reflux pushes distillate methanol purity past its water specification limit.",
+      regimeSummary: "Read the three panels from left to right as a utility price shock: L is $10/t steam, M is $18/t (default), and H is $38/t. Horizontal axes sweep T-402 reflux ratio RR from 1.0 to 2.0 (base 1.30); vertical axes sweep loop pressure P_loop from 55 to 90 bar (base 75 bar) at a fixed purge fraction φ slice of 5.0%. Notice the contour geometry shifting across L, M, and H. At L ($10/t), diagonal contour lines spread wide across the plane, showing weak sensitivity to small reflux adjustments. At M ($18/t), the diagonals tilt steeper. By H ($38/t), the lines pack tightly together, meaning every 0.1 change in RR moves operating cost almost four times as fast.",
       varsHint: "Steam-price regimes × RR × Loop P | φ", activeUnits: ["T-402", "C-404", "SP-401", "R-403"],
       activeStreams: ["s18","s20","s26","s27","s28","s35","s36","s41","s43"], zoomView: "fit", isSpecSwap: false,
       story: "Low utility prices tolerate extra reflux and pressure margin. When steam and grid power spike, optimal operation shifts left against the tight reflux spec.",
@@ -290,7 +309,8 @@ export const SCENARIOS = [
     // --- 5-VARIABLE ---
     {
       id: "S5-01", tier: 5, dimLabel: "5-Var · 3×3 Square Matrix",
-      title: "Build Cheap or Build Smart? (CAPEX vs. Gas Price)", shortTitle: "CAPEX vs. NG Price ($7.06 Flip)",
+      title: "Capital Integration vs. Natural Gas Price", shortTitle: "CAPEX vs. Gas Price", navLabel: "CAPEX vs. Gas Price",
+      cardSummary: "Compares three methanol plant heat-integration tiers ($650, $765, and $835 per t/yr) across natural gas prices from $2.20 to $12.00/MMBtu to locate the payback crossover for incremental capital.",
       varsHint: "NG$ Cols × CAPEX Rows | Slice: SN", activeUnits: ["E-402", "E-403B", "R-401", "R-403", "SP-401"],
       activeStreams: ["s01","s05","s09","s18","s19","s20","s26","s43"], zoomView: "fit", isSpecSwap: false,
       story: "At $3.53/MMBtu gas, a +$120M heat-integration upgrade has an 8.0 yr payback. At $12.00/MMBtu LNG, payback drops to 2.35 yr.",
@@ -307,7 +327,8 @@ export const SCENARIOS = [
     },
     {
       id: "S5-02", tier: 5, dimLabel: "5-Var · 3×3 Square Matrix",
-      title: "Pay the Carbon Fee or Capture the CO₂?", shortTitle: "CCS Capture vs. Carbon Price",
+      title: "Carbon Fee Exposure vs. CO₂ Capture Level", shortTitle: "CCS vs. Carbon Fee", navLabel: "CCS vs. Carbon Fee",
+      cardSummary: "Evaluates unabated, partial, and near-full ATR CO₂ capture (0.00, 0.28, and 0.58 t CO₂/t CH₃OH) across carbon prices from $0 to $90/t CO₂ to separate operating breakeven from greenfield capital payback.",
       varsHint: "CO₂ price cols × CCS rows | Slice: CO₂ injection", activeUnits: ["R-401", "R-402", "MX-401", "R-403", "SP-401"],
       activeStreams: ["s06","s09","s14","s15","s18","s20","s26"], zoomView: "fit", isSpecSwap: false,
       story: "At $0/t CO<sub>2</sub>, CCS adds cost with zero return. At $90/t CO<sub>2</sub> (EU ETS), Full ATR Blue CCS beats unabated operation by $7,129/hr (6.35 yr payback).",
@@ -324,7 +345,8 @@ export const SCENARIOS = [
     },
     {
       id: "S5-03", tier: 5, dimLabel: "5-Var · 3×3 Square Matrix",
-      title: "Buy Breathing Room or Ride the Edge?", shortTitle: "Equipment Margin vs. Catalyst Age",
+      title: "Sizing Equipment Margin for Year-4 Catalyst Aging", shortTitle: "Equipment Margin", navLabel: "Equipment Margin",
+      cardSummary: "Connects catalyst deactivation across start-of-run (a_cat = 1.00), mid-run (0.72), and end-of-run (0.48) to equipment design margin (0%, 10%, 25%), showing how converter and compressor headroom protect throughput late in a catalyst cycle.",
       varsHint: "Catalyst activity cols × Margin % rows | Loop P", activeUnits: ["R-403", "C-404", "SP-401"],
       activeStreams: ["s18","s19","s20","s23","s26","s27","s28"], zoomView: "synthesis", isSpecSwap: false,
       story: "A +0% Tight plant looks cheap on Day 1, then loses its safe operating window by Year 4 EOR between 300 °C sintering and 10% compressor surge.",
@@ -341,7 +363,8 @@ export const SCENARIOS = [
     },
     {
       id: "S5-04", tier: 5, dimLabel: "5-Var · 3×3 Solvability Matrix",
-      title: "Why You Cannot Fix Two Neighboring Trays at Once", shortTitle: "T-402 Dulmage-Mendelsohn EO",
+      title: "Distillation Specification Conditioning and Structural Rank", shortTitle: "Tray Spec Conflict", navLabel: "Tray Spec Conflict",
+      cardSummary: "Demonstrates how tray-specification choices in T-402 drive Jacobian ill-conditioning, turning-point folds, and Dulmage-Mendelsohn structural singularity across column pressure and feed water content.",
       varsHint: "Column P cols × Feed H₂O rows | Mode A/B/C", activeUnits: ["T-402", "T-401", "E-404"],
       activeStreams: ["s35","s36","s37","s38","s39","s40","s41","s42","s43","s46"], zoomView: "refining",
       isSpecSwap: true, swapBadge: "Spec Swap: T-402 Trays",

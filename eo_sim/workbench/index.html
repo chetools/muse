@@ -3486,10 +3486,14 @@
               <span class="font-bold" style="color: var(--text-primary);">Regime Shift Summary · ${c.colAxis.label}</span>
               <span class="mono text-[11px] font-bold" style="color: var(--accent);" id="s4-active-summary"></span>
             </div>
-            <p>At <strong>L ($0/t)</strong>, imported CO₂ adds compression &amp; purge cost without offsetting revenue. Crossing <strong>M ($50/t)</strong> flips the optimum rightward toward higher CO₂ injection, while <strong>H ($85/t)</strong> pushes the synthesis loop directly against the R-403 IOW and Loop Inerts boundaries—visible live in Section B on the right.</p>
+            <p id="s4-regime-summary"></p>
           </div>
         `;
         surface.appendChild(footerBox);
+        // Scenario-specific Regime Shift Summary (W10 P1 #11): text from case
+        // data, set via textContent so plain-text prose can never inject HTML.
+        footerBox.querySelector('#s4-regime-summary').textContent =
+          c.regimeSummary || 'Regime summary for this case is in the Guide drawer.';
 
         document.getElementById('btn-edit-col-stops').addEventListener('click', () => openStopsModal('col'));
         strip.querySelectorAll('.regime-hdr').forEach(btn => {
