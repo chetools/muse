@@ -838,6 +838,7 @@ const W12 = {
   enc: null, guides: null, ready: false,
   tourOpen: true, tourStep: 0, tourCaseId: null, suppressFocusOnce: false,
   popoutUnit: null, kpiKey: null, kpiPinned: false, kpiHoverTimer: null,
+  kpiCloseTimer: null, kpiHoverSuppressKey: null, sliderDown: false,
   theme: "light", themeInUrl: false, mode: null,
   lastUrl: "", lastCopiedUrl: "", escStack: [], escPrev: {},
   hydrated: false, scrollDrawerOnRender: false
@@ -861,6 +862,43 @@ function w12FmtNum(v) {
   return String(parseFloat(Number(v).toFixed(4)));
 }
 function w12Clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+// W13: live Tour button label + per-case Start Tour step counts.
+function w12SyncTourBtn() {
+  const btn = typeof document !== "undefined" && w12El("btn-tour");
+  if (!btn) return;
+  const c = w12Case();
+  const n = c ? w12Steps(c.id).length : 0;
+  const label = W12.tourOpen
+    ? (n ? `Tour ${W12.tourStep + 1}/${n}` : "Tour")
+    : "Start Tour";
+  if (btn.textContent.trim() !== label) btn.textContent = label;
+  btn.classList.toggle("w13-tour-active", !!W12.tourOpen);
+  btn.setAttribute("aria-pressed", W12.tourOpen ? "true" : "false");
+}
+function w12SyncCaseTourButtons() {
+  if (typeof document === "undefined" || !W12.enc) return;
+  document.querySelectorAll(".w13-case-tour-btn[data-start-tour]")
+    .forEach(btn => {
+      const n = w12Steps(btn.dataset.startTour).length;
+      if (!n) return;
+      const label = `Start Tour (${n} steps)`;
+      if (btn.textContent !== label) btn.textContent = label;
+    });
+}
+function w12SyncUnitActive() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll(".pfd-unit.w12-unit-active").forEach(el => {
+    if (!W12.popoutUnit || el.dataset.unit !== W12.popoutUnit)
+      el.classList.remove("w12-unit-active");
+  });
+  if (W12.popoutUnit)
+    document.querySelectorAll(
+      `.pfd-unit[data-unit="${W12.popoutUnit}"]`)
+      .forEach(el => el.classList.add("w12-unit-active"));
+}
+function w12KpiHoverSuppressed() {
+  return !!(W12.sliderDown || W12.tourOpen || W12.popoutUnit);
+}
 
 // ---- Essay section model: single source for bubble + Guide drawer ----
 function w12GuideSectionText(caseId, section) {
@@ -979,18 +1017,25 @@ function w12EnsureOverlay() {
       <div id="w12-bubble-title" class="w12-bubble-title"></div>
       <div id="w12-bubble-body" class="w12-bubble-body"></div>
       <div class="w12-bubble-foot">
+        <button type="button" id="w12-bubble-exit">Exit</button>
         <button type="button" id="w12-bubble-prev">← Prev</button>
         <span id="w12-bubble-ind" data-w12-indicator="1"></span>
         <button type="button" id="w12-bubble-next">Next →</button>
       </div>
+      <div class="w12-bubble-hint">← → to step · Esc to exit</div>
     </div>
     <div id="w12-popout" data-w12-popout="1" role="dialog" hidden></div>
     <div id="w12-kpi-card" data-w12-kpi-card="1" role="dialog" hidden></div>`;
   document.body.appendChild(ov);
   w12El("w12-bubble-prev").addEventListener("click",
     () => w12SetTourStep(W12.tourStep - 1));
-  w12El("w12-bubble-next").addEventListener("click",
-    () => w12SetTourStep(W12.tourStep + 1));
+  w12El("w12-bubble-next").addEventListener("click", () => {
+    const c = w12Case();
+    const steps = c ? w12Steps(c.id) : [];
+    if (steps.length && W12.tourStep >= steps.length - 1) w12CloseTour();
+    else w12SetTourStep(W12.tourStep + 1);
+  });
+  w12El("w12-bubble-exit").addEventListener("click", () => w12CloseTour());
   w12El("w12-bubble-close").addEventListener("click", () => w12CloseTour());
 }
 
@@ -1088,7 +1133,7 @@ function w12RenderTour() {
   w12EnsureOverlay();
   const bubble = w12El("w12-bubble"), ring = w12El("w12-ring");
   const c = w12Case();
-  if (!bubble || !c || !W12.enc) return;
+  if (!bubble || !c || !W12.enc) { w12SyncTourBtn(); return; }
   if (W12.tourCaseId !== c.id) {
     W12.tourCaseId = c.id;
     W12.tourStep = w12Clamp(W12.tourStep, 0,
@@ -1098,6 +1143,7 @@ function w12RenderTour() {
   const steps = w12Steps(c.id);
   if (!W12.tourOpen || !steps.length) {
     bubble.hidden = true; if (ring) ring.hidden = true;
+    w12SyncTourBtn();
     return;
   }
   W12.tourStep = w12Clamp(W12.tourStep, 0, steps.length - 1);
@@ -1115,7 +1161,11 @@ function w12RenderTour() {
   w12El("w12-bubble-ind").textContent =
     `Step ${W12.tourStep + 1} / ${steps.length}`;
   w12El("w12-bubble-prev").disabled = W12.tourStep <= 0;
-  w12El("w12-bubble-next").disabled = W12.tourStep >= steps.length - 1;
+  const nextBtn = w12El("w12-bubble-next");
+  const isFinal = W12.tourStep >= steps.length - 1;
+  nextBtn.disabled = false; // final step: clickable Finish closes tour
+  nextBtn.textContent = isFinal ? "Finish ✓" : "Next →";
+  w12SyncTourBtn();
   const moved = !W12.suppressFocusOnce && w12ApplyPfdFocus(step.pfdFocus);
   W12.suppressFocusOnce = false;
   const place = () => {
@@ -1146,11 +1196,21 @@ function w12CloseTour() {
   const b = w12El("w12-bubble"), r = w12El("w12-ring");
   if (b) b.hidden = true;
   if (r) r.hidden = true;
+  w12SyncTourBtn();
   w12SyncUrl();
 }
 function w12OpenTour() {
   W12.tourOpen = true;
   w12RenderTour();
+  w12SyncTourBtn();
+}
+function w12StartTourForCase(caseId) {
+  W12.tourOpen = true;
+  W12.tourStep = 0;
+  if (caseId) W12.tourCaseId = caseId;
+  w12ClosePopout(); w12CloseKpiCard();
+  w12RenderTour();
+  w12SyncTourBtn();
 }
 
 // ---- Unit pop-out + KPI card (strict mutual exclusion) ----
@@ -1163,15 +1223,29 @@ function w12PlaceCard(el, anchorRect, width) {
   let y = anchorRect ? anchorRect.bottom + 10 : 110;
   if (y + h > window.innerHeight - 8 && anchorRect)
     y = anchorRect.top - h - 10;
-  el.style.left = w12Clamp(x, 8, Math.max(8, window.innerWidth - w - 8)) + "px";
-  el.style.top = w12Clamp(y, 100, Math.max(100, window.innerHeight - h - 8)) + "px";
+  x = w12Clamp(x, 8, Math.max(8, window.innerWidth - w - 8));
+  y = w12Clamp(y, 100, Math.max(100, window.innerHeight - h - 8));
+  // W13: never cover the anchor (re-clicking the same unit/KPI must
+  // toggle its card closed, so the anchor stays clickable).
+  if (anchorRect && anchorRect.right !== undefined &&
+      x < anchorRect.right && x + w > anchorRect.left &&
+      y < anchorRect.bottom && y + h > anchorRect.top) {
+    if (anchorRect.right + 10 + w <= window.innerWidth - 8)
+      x = anchorRect.right + 10;
+    else if (anchorRect.left - 10 - w >= 8)
+      x = anchorRect.left - 10 - w;
+  }
+  el.style.left = x + "px";
+  el.style.top = y + "px";
 }
 function w12ClosePopout() {
   W12.popoutUnit = null;
   const el = w12El("w12-popout");
   if (el) el.hidden = true;
+  w12SyncUnitActive();
 }
 function w12CloseKpiCard() {
+  clearTimeout(W12.kpiHoverTimer); clearTimeout(W12.kpiCloseTimer);
   W12.kpiKey = null; W12.kpiPinned = false;
   const el = w12El("w12-kpi-card");
   if (el) el.hidden = true;
@@ -1197,6 +1271,7 @@ function w12OpenUnitPopout(uid, anchorRect) {
   el.dataset.unit = uid;
   el.querySelector("[data-w12-close]")
     .addEventListener("click", w12ClosePopout);
+  w12SyncUnitActive();
   w12PlaceCard(el, anchorRect, 380);
   return true;
 }
@@ -1211,6 +1286,7 @@ function w12OpenKpiCard(key, anchorRect, pinned) {
   const el = w12El("w12-kpi-card");
   if (!k || !el) return false;
   if (W12.popoutUnit) w12ClosePopout(); // one pop-out at a time
+  clearTimeout(W12.kpiCloseTimer);
   W12.kpiKey = key;
   if (pinned) W12.kpiPinned = true;
   const sec = (h, t) => t ? `<div class="w12-card-sec"><h4>${h}</h4>` +
@@ -1449,6 +1525,22 @@ function w12Init() {
   if (tourBtn) tourBtn.addEventListener("click", () => {
     if (W12.tourOpen) w12CloseTour(); else w12OpenTour();
   });
+  w12SyncTourBtn();
+  document.addEventListener("w13:start-tour", (e) => {
+    w12StartTourForCase(e && e.detail && e.detail.caseId);
+  });
+  // W13: KPI hover is suppressed while a slider is being dragged.
+  document.addEventListener("pointerdown", (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest('input[type="range"]')) {
+      W12.sliderDown = true;
+      clearTimeout(W12.kpiHoverTimer);
+      if (W12.kpiKey && !W12.kpiPinned) w12CloseKpiCard();
+    }
+  }, true);
+  const sliderUp = () => { W12.sliderDown = false; };
+  window.addEventListener("pointerup", sliderUp, true);
+  window.addEventListener("pointercancel", sliderUp, true);
 
   // Pointer-only sliders + tour arrows + LIFO Escape (capture phase).
   window.addEventListener("keydown", (e) => {
@@ -1473,11 +1565,13 @@ function w12Init() {
   }, true);
 
   // Unit pop-out: any PFD unit click (focus, panoramic, folded, mini).
+  // W13: re-clicking the same unit toggles its pop-out closed.
   document.addEventListener("click", (e) => {
     const unitEl = e.target.closest &&
       e.target.closest(".pfd-unit[data-unit]");
     if (unitEl) {
-      w12OpenUnitPopout(unitEl.dataset.unit,
+      if (W12.popoutUnit === unitEl.dataset.unit) w12ClosePopout();
+      else w12OpenUnitPopout(unitEl.dataset.unit,
         unitEl.getBoundingClientRect());
       return;
     }
@@ -1493,7 +1587,8 @@ function w12Init() {
             area < bestArea) { best = el; bestArea = area; }
       });
       if (best) {
-        w12OpenUnitPopout(best.dataset.unit,
+        if (W12.popoutUnit === best.dataset.unit) w12ClosePopout();
+        else w12OpenUnitPopout(best.dataset.unit,
           best.getBoundingClientRect());
         return;
       }
@@ -1502,27 +1597,63 @@ function w12Init() {
       e.target.closest(".kpi-chip[data-var-id]");
     if (chip) {
       const key = w12KpiKeyFor(chip.dataset.varId);
-      if (key) w12OpenKpiCard(key, chip.getBoundingClientRect(), true);
+      if (key && W12.kpiKey === key && W12.kpiPinned) {
+        // W13: re-clicking the pinned KPI toggles it closed; suppress
+        // hover-reopen until the pointer leaves this chip.
+        W12.kpiHoverSuppressKey = key;
+        w12CloseKpiCard();
+      } else if (key) {
+        W12.kpiHoverSuppressKey = null;
+        clearTimeout(W12.kpiHoverTimer);
+        w12OpenKpiCard(key, chip.getBoundingClientRect(), true);
+      }
+      return;
+    }
+    // W13: clicking empty canvas (PFD/plot background, not a control,
+    // unit, stream, pop-out or KPI card) dismisses the open card.
+    if ((W12.popoutUnit || W12.kpiKey) && e.target.closest &&
+        e.target.closest("#pfd-pane, #plot-surface") &&
+        !e.target.closest("button, input, select, a, .pfd-unit, " +
+          ".pfd-stream-hit, #w12-popout, #w12-kpi-card, #w12-bubble")) {
+      w12ClosePopout();
+      w12CloseKpiCard();
     }
   });
   // KPI hover card (unpinned follows hover; pinned stays).
+  // W13: opens after 480ms dwell, 220ms close grace, suppressed while
+  // dragging a slider or while the tour / unit pop-out is open.
   document.addEventListener("mouseover", (e) => {
     const chip = e.target.closest &&
       e.target.closest(".kpi-chip[data-var-id]");
     if (chip) {
       const key = w12KpiKeyFor(chip.dataset.varId);
-      if (key && (W12.kpiKey !== key || !W12.kpiPinned)) {
+      clearTimeout(W12.kpiCloseTimer);
+      if (!key || key === W12.kpiHoverSuppressKey) return;
+      if (W12.kpiKey === key) return; // already showing this KPI
+      if (w12KpiHoverSuppressed()) {
         clearTimeout(W12.kpiHoverTimer);
-        const rect = chip.getBoundingClientRect();
-        W12.kpiHoverTimer = setTimeout(
-          () => w12OpenKpiCard(key, rect, false), 90);
+        return;
       }
+      clearTimeout(W12.kpiHoverTimer);
+      const rect = chip.getBoundingClientRect();
+      W12.kpiHoverTimer = setTimeout(() => {
+        if (!w12KpiHoverSuppressed() &&
+            key !== W12.kpiHoverSuppressKey)
+          w12OpenKpiCard(key, rect, false);
+      }, 480);
       return;
     }
-    if (W12.kpiKey && !W12.kpiPinned &&
-        !(e.target.closest && e.target.closest("#w12-kpi-card"))) {
-      clearTimeout(W12.kpiHoverTimer);
-      w12CloseKpiCard();
+    if (e.target.closest && e.target.closest("#w12-kpi-card")) {
+      clearTimeout(W12.kpiCloseTimer);
+      return;
+    }
+    W12.kpiHoverSuppressKey = null;
+    clearTimeout(W12.kpiHoverTimer);
+    if (W12.kpiKey && !W12.kpiPinned) {
+      clearTimeout(W12.kpiCloseTimer);
+      W12.kpiCloseTimer = setTimeout(() => {
+        if (W12.kpiKey && !W12.kpiPinned) w12CloseKpiCard();
+      }, 220);
     }
   });
   window.addEventListener("resize", () => {
@@ -1547,6 +1678,9 @@ function w12Init() {
       w12RenderTour();
     }
     if (c) lastCaseId = c.id;
+    w12SyncTourBtn();
+    w12SyncCaseTourButtons();
+    w12SyncUnitActive();
     w12SyncUrl();
   }, 300);
 
@@ -1580,6 +1714,7 @@ function w12Init() {
           escStack: [...W12.escStack], lastCopiedUrl: W12.lastCopiedUrl
         }),
         setTourStep: w12SetTourStep, openTour: w12OpenTour,
+        startTourForCase: w12StartTourForCase,
         closeTour: w12CloseTour, openUnit: (uid) =>
           w12OpenUnitPopout(uid, null),
         openKpi: (key) => w12OpenKpiCard(key, null, true),
@@ -1587,6 +1722,8 @@ function w12Init() {
         syncUrl: w12SyncUrl, sectionText: w12GuideSectionText
       };
     }
+    w12SyncCaseTourButtons();
+    w12SyncTourBtn();
     const br = w12Bridge();
     if (br && w12State().guideOpen && br.renderGuideContent)
       br.renderGuideContent();

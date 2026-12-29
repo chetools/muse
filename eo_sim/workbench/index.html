@@ -1034,6 +1034,49 @@
       color: var(--accent); }
     .w12-card-sec div { color: var(--text-secondary); }
     .w12-essay-section.w12-essay-active { background: var(--accent-soft); }
+    /* W13 ergonomics: accent Tour button, full-size Exit/Finish,
+       150ms bubble ease, >=28px close targets, active-unit ring,
+       subtle hover affordances, per-case Start Tour buttons. */
+    #btn-tour { background: var(--accent); color: var(--accent-fg);
+      border-color: var(--accent); font-weight: 700; min-width: 96px;
+      justify-content: center; box-shadow: 0 1px 4px rgba(29,78,216,0.35); }
+    #btn-tour:hover { filter: brightness(1.08);
+      box-shadow: 0 2px 8px rgba(29,78,216,0.45); }
+    #btn-tour.w13-tour-active { background: var(--accent-soft);
+      color: var(--accent); border-color: var(--accent); }
+    #w12-bubble { transition: left 150ms ease, top 150ms ease,
+      opacity 150ms ease; }
+    .w12-bubble-foot { gap: 8px; }
+    .w12-bubble-foot button { min-height: 32px; display: inline-flex;
+      align-items: center; justify-content: center; }
+    .w12-bubble-foot button:hover:not(:disabled) {
+      background: var(--accent); color: var(--accent-fg); }
+    #w12-bubble-ind { flex: 1; text-align: center; }
+    .w12-bubble-hint { margin-top: 6px; text-align: center;
+      font-size: 10px; color: var(--text-muted); letter-spacing: 0.02em; }
+    #w12-bubble-close, .w12-card-head button { min-width: 28px;
+      min-height: 28px; width: 28px; height: 28px; flex: 0 0 auto;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 8px; }
+    #w12-bubble-close:hover, .w12-card-head button:hover {
+      background: var(--bg-subtle); color: var(--text-primary); }
+    .pfd-unit.w12-unit-active { filter: drop-shadow(0 0 5px var(--accent)); }
+    .pfd-unit.w12-unit-active rect.unit-box,
+    .pfd-unit.w12-unit-active circle.unit-box,
+    .pfd-unit.w12-unit-active polygon.unit-box,
+    .pfd-unit.w12-unit-active path.unit-box {
+      stroke: var(--accent); stroke-width: 3.5; }
+    .pfd-unit:hover { filter: drop-shadow(0 0 3px var(--accent-border)); }
+    .kpi-chip:hover { box-shadow: 0 2px 8px rgba(15,23,42,0.14); }
+    .w13-case-row { border-radius: 8px; }
+    .w13-case-tour-btn { display: block; width: calc(100% - 20px);
+      margin: 0 10px 10px; padding: 6px 10px; border-radius: 8px;
+      font-size: 11.5px; font-weight: 700; cursor: pointer;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft); color: var(--accent);
+      transition: background 0.12s ease, color 0.12s ease; }
+    .w13-case-tour-btn:hover { background: var(--accent);
+      color: var(--accent-fg); border-color: var(--accent); }
   </style>
 </head>
 <body>
@@ -1097,9 +1140,9 @@
 
       <button id="btn-tour" type="button"
         class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
-        style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
-        title="Toggle guided bubble tour (arrow keys step)">
-        Tour
+        title="Toggle guided bubble tour (arrow keys step)"
+        aria-pressed="false">
+        Start Tour
       </button>
 
       <button id="btn-copy-link" type="button"
@@ -4294,11 +4337,14 @@
       list.innerHTML = '';
       CASES.forEach((c, idx) => {
         const active = idx === state.caseIdx;
+        const row = document.createElement('div');
+        row.className = 'w13-case-row w-full border transition';
+        row.style.background = active ? 'var(--accent-soft)' : 'var(--bg-subtle)';
+        row.style.borderColor = active ? 'var(--accent)' : 'var(--border)';
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'w-full text-left p-2.5 rounded-lg border transition';
-        btn.style.background = active ? 'var(--accent-soft)' : 'var(--bg-subtle)';
-        btn.style.borderColor = active ? 'var(--accent)' : 'var(--border)';
+        btn.className = 'w-full text-left p-2.5 rounded-lg transition';
+        btn.style.background = 'transparent';
         btn.innerHTML = `
           <div class="text-[10px] font-bold uppercase tracking-wide mb-0.5" style="color: var(--text-muted);">${c.chapter}</div>
           <div class="flex items-center justify-between gap-2 mb-0.5">
@@ -4312,7 +4358,22 @@
           selectCase(idx);
           closeDrawers(); // W12: no auto-open; Guide opens manually only
         });
-        list.appendChild(btn);
+        row.appendChild(btn);
+        const tourBtn = document.createElement('button');
+        tourBtn.type = 'button';
+        tourBtn.className = 'w13-case-tour-btn';
+        tourBtn.dataset.startTour = c.id;
+        tourBtn.dataset.caseIdx = String(idx);
+        tourBtn.textContent = 'Start Tour';
+        tourBtn.title = `Load ${c.id} and start its guided tour at Step 1`;
+        tourBtn.addEventListener('click', () => {
+          selectCase(idx);
+          closeDrawers();
+          document.dispatchEvent(new CustomEvent('w13:start-tour',
+            { detail: { caseId: c.id, caseIdx: idx } }));
+        });
+        row.appendChild(tourBtn);
+        list.appendChild(row);
       });
     }
 
