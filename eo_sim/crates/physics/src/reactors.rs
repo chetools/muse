@@ -1312,7 +1312,14 @@ pub fn solve_r403_pfr_thermal<S: Scalar>(
     let mut dz = l_m / 200.0;
     let dz_min = l_m * 1e-12;
     let mut iterations = 0usize;
-    while z < l_m && iterations < 1_000_000 {
+    // Bounded work: physical solves take a few hundred accepted
+    // steps; the cap only binds at wild EO Newton iterates (feed
+    // flows several times the plant scale), where error control
+    // otherwise forces millions of micro-steps and a single
+    // residual evaluation takes seconds. A truncated profile at
+    // such an iterate is rejected by the EO merit line search,
+    // so the cap changes no converged solution.
+    while z < l_m && iterations < 4_000 {
         iterations += 1;
         if z + dz > l_m {
             dz = l_m - z;

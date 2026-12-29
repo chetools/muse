@@ -71,7 +71,9 @@ use crate::units::compressor::{
     evaluate_default, CompressorId, CompressorInlet, CompressorUnitResult,
 };
 use crate::units::flash::{flash_separator, StreamState as FlashStreamState};
-use crate::units::t401_mesh::{solve_t401, T401Arena, T401Result, T401Spec};
+use crate::units::t401_mesh::{
+    solve_t401, solve_t401_reference, T401Arena, T401Result, T401Spec,
+};
 use eo_physics::hx::{hx_specified_t_out, HxDuty};
 use eo_physics::reactors::{
     solve_r401_eq, solve_r402_atr_eq, solve_r403_pfr, species_cp_j_mol_k,
@@ -2190,6 +2192,31 @@ thread_local! {
         const { core::cell::RefCell::new(None) };
 }
 
+/// Project a kernel feed composition onto the mole-fraction
+/// simplex: trace species the EO Newton iterate carries at a
+/// tiny negative value (an absent species stepped by numerical
+/// noise, e.g. s25.z.O2 by -1e-18) clamp to zero and the rest
+/// renormalise to sum to one. Without the projection the
+/// T-401 specification validator rejects the spec outright and
+/// the kernel returns zero products, an O(1) discontinuity in
+/// the EO residuals that no line search can step across (the
+/// s35.F pin-and-swap stagnation). The projection is the
+/// identity at physical compositions, so converged solutions
+/// and sequential parity are unchanged; the EO summation rows
+/// still enforce the exact registry composition.
+fn simplex_project(z: &mut [f64; NC]) {
+    let mut sum = 0.0f64;
+    for v in z.iter_mut() {
+        *v = v.max(0.0);
+        sum += *v;
+    }
+    if sum > 0.0 {
+        for v in z.iter_mut() {
+            *v /= sum;
+        }
+    }
+}
+
 fn kernel_block_f64(
     x: &[f64],
     need_sep: bool,
@@ -2262,7 +2289,10 @@ fn kernel_block_f64(
         comp_t_out: [0.0; 4],
     };
     if need_sep {
-        let feed = comp_array_val(x, 10);
+        let mut feed = comp_array_val(x, 10);
+        for v in feed.iter_mut() {
+            *v = v.max(0.0);
+        }
         let (vap, liq, _psi, _k) = flash_phases(
             &feed,
             gv(x, t_idx(11)).val(),
@@ -2272,7 +2302,10 @@ fn kernel_block_f64(
         block.sep_liq = liq;
     }
     if need_flash {
-        let feed = comp_array_val(x, 21);
+        let mut feed = comp_array_val(x, 21);
+        for v in feed.iter_mut() {
+            *v = v.max(0.0);
+        }
         let (vap, _liq, psi, k_flash) = flash_phases(
             &feed,
             gv(x, t_idx(22)).val(),
@@ -2295,15 +2328,27 @@ fn kernel_block_f64(
                 }
             }
         }
+        simplex_project(&mut z);
         let spec = T401Spec {
             feed_kmol_h: total.max(1e-9),
             z,
             reflux: gv(x, T401_REFLUX_RATIO).val().max(1e-6),
-            p_kpa: gv(x, p_idx(34)).val(),
+            p_kpa: gv(x, p_idx(34)).val().max(1.0),
             t_cond_k: gv(x, t_idx(29)).val().max(305.0),
         };
         let mut arena = T401Arena::new();
-        let out = solve_t401(&spec, &mut arena, None);
+        let mut out = solve_t401(&spec, &mut arena, None);
+        if !out.converged {
+            // Never feed an unconverged kernel profile into the EO
+            // residuals silently: retry on the reference path and
+            // keep whichever solve actually converged (or came
+            // closer), so a stalled inner Newton cannot masquerade
+            // as a discontinuous residual jump.
+            let reference = solve_t401_reference(&spec);
+            if reference.converged || reference.max_residual < out.max_residual {
+                out = reference;
+            }
+        }
         block.t401_bottom_t = out.t_k.last().copied().unwrap_or(373.15);
         for i in 0..NC {
             if let Some(slot) = block.t401_over.get_mut(i) {
@@ -2351,6 +2396,7 @@ fn kernel_block_f64(
                 }
             }
         }
+        simplex_project(&mut z);
         let inlet = CompressorInlet {
             z,
             flow_kmol_h: total,

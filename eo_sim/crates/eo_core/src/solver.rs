@@ -1443,7 +1443,13 @@ fn solve_blt(
                     converged_block = true;
                     break;
                 }
-                if work_iterations >= max_iterations.saturating_mul(20).max(200) {
+                // Bounded BLT effort: dirty-block solves that are
+                // going to succeed do so within a few dozen work
+                // iterations (near-solution re-solves); a block
+                // crawl past a few hundred is a global move the
+                // dense Newton + continuation handles better, so
+                // fail over instead of burning the stage budget.
+                if work_iterations >= max_iterations.saturating_mul(4).clamp(120, 480) {
                     blt_debug("budget", work_iterations as f64);
                     return (None, x.clone());
                 }
