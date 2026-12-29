@@ -1,0 +1,1745 @@
+// W9 Track C: 4-tab Textbook / Guide-Model drawer renderer.
+//
+// renderDrawer(ctx) fills the frozen guide drawer from real case data:
+//   Guide       learning objective, process narrative, clickable domino
+//               chips (unit + stream), operating trade-offs, check question
+//   Breakpoints breakpoint headline/explanation, Jump/Reset, live
+//               Base vs Live delta table (swept vars + key KPIs)
+//   Metrics     10-KPI Base/Live/Delta/IOW/SOL/Status table plus the live
+//               Selected Unit/Stream Inspector (solver stream T/P/flows/
+//               composition, vapor fraction reported honestly)
+//   Model       live EO solver stats, governing equations, physics summary
+//
+// ctx = { case, state, VARIABLES, getVar, evalVar, checkLimit, bridge }
+//   case      Track B case (or repo scenario): id, title, chapter, dimBadge,
+//             story, flip, deep, activeUnits, activeStreams,
+//             breakpoint {label, headline, explanation, ...},
+//             x/y/slice/col/row axes {key,label,unit,base}
+//             (repo xVar/yVar/zVar/var4/var5 shapes also accepted)
+//   state     guideTab (guide|breakpoints|metrics|model; readerTab aliases
+//             metric->metrics, system->model, flip->breakpoints accepted),
+//             values, selectedUnit, selectedStream, lastSolution
+//   VARIABLES KPI/variable definitions evalVar understands (array or map)
+//   evalVar(v) live value, evalVar(v, baseOverrides) base value
+//   checkLimit(keyOrVar, value) -> status string/boolean/object (optional)
+//   bridge    jumpToUnit(unitId), jumpToStream(sid), jumpBreakpoint(),
+//             resetBase(), renderGuideContent()
+//
+// Textbook content comes from ctx.textbook, else window.W9_TEXTBOOK[case.id]
+// (built by data/textbook-v4.js), else is derived inline from the case
+// story/flip/deep so the drawer never shows placeholder text once a case is
+// present. Returns true when it rendered, false only when there is no case
+// content yet (caller may show its loading placeholder) or no drawer DOM.
+//
+// DOM targets: #guide-header-title + #guide-body (frozen v4 shell), with
+// #reader-breadcrumb + #reader-body accepted as the same drawer under its
+// repo names. Only existing frozen classes (reader-section, reader-lead,
+// eq-callout, trap-callout, btn) and inline styles are used; no new CSS.
+// Importing this module touches no DOM except publishing window.W9Drawer
+// in a browser.
+
+export const KPI_DEFS = [
+  { key: "margin",  aliases: ["margin"],                    label: "Plant Operating Margin", unit: "$MM/yr", dec: 1, iow: "—",          sol: "$0MM/yr",   dir: "low" },
+  { key: "hotspot", aliases: ["hotspot", "hotSpot"],        label: "R-403 Hot Spot",         unit: "°C",     dec: 1, iow: "270 °C",     sol: "300 °C",    dir: "high", iowVal: 270, solVal: 300 },
+  { key: "conv",    aliases: ["conv", "conversion"],        label: "Single-Pass Conversion", unit: "%",      dec: 1, iow: "—",          sol: "—",         dir: "low" },
+  { key: "inerts",  aliases: ["inerts"],                    label: "Loop Inerts",            unit: "mol%",   dec: 1, iow: "20 mol%",    sol: "24 mol%",   dir: "high", iowVal: 20, solVal: 24 },
+  { key: "flood",   aliases: ["flood", "jetFlood"],         label: "T-402 Jet Flood",        unit: "%",      dec: 1, iow: "80%",        sol: "85%",       dir: "high", iowVal: 80, solVal: 85 },
+  { key: "h2o",     aliases: ["h2o", "water", "x_H2O_wt"],  label: "Distillate Water",       unit: "wt%",    dec: 3, iow: "0.095 wt%",  sol: "0.100 wt%", dir: "high", iowVal: 0.095, solVal: 0.1 },
+  { key: "steam",   aliases: ["steam"],                     label: "E-411 Steam Cost",       unit: "$/hr",   dec: 0, iow: "—",          sol: "—",         dir: "high" },
+  { key: "comp",    aliases: ["comp", "compMW"],            label: "Compression Power",      unit: "MW",     dec: 1, iow: "—",          sol: "—",         dir: "high" },
+  { key: "surge",   aliases: ["surge", "surgeMargin"],      label: "C-404 Surge Margin",     unit: "%",      dec: 1, iow: "12%",        sol: "10%",       dir: "low",  iowVal: 12, solVal: 10 },
+  { key: "purge",   aliases: ["purge", "purgeLoss"],        label: "Purge Gas Loss",         unit: "$/hr",   dec: 0, iow: "—",          sol: "—",         dir: "high" }
+];
+const BREAKPOINT_KPIS = ["margin", "hotspot", "inerts", "flood", "h2o", "surge", "purge"];
+// W10 join fix: on S5-04 the flood slot carries log10 kappa(J), not Jet
+// Flood % (T2 solver/index relabel). Drawer tables must say so, with the
+// conditioning IOW/SOL (5/7) instead of the flood 80/85 thresholds.
+function displayDef(caseObj, def) {
+  if (caseObj && caseObj.id === "S5-04" && def.key === "flood") {
+    return { ...def, label: "log10 \u03ba(J) Conditioning", unit: "log10 \u03ba",
+      dec: 2, iow: "5.0", sol: "7.0", iowVal: 5, solVal: 7 };
+  }
+  return def;
+}
+const SPECIES = ["CH4", "H2O", "CO", "CO2", "H2", "CH3OH", "N2"];
+
+// Escape everything, then restore only <sub>/<sup>/<i> inline markup.
+export function sanitizeHtml(text) {
+  return String(text == null ? "" : text)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/&lt;(\/?(?:sub|sup|i))&gt;/gi, "<$1>");
+}
+// Frozen shell has no KaTeX: render guide equations as clean Unicode text.
+// Every LaTeX construct in content/scenario-guides.json is converted (never
+// silently dropped): operators (<, >, ≤, ≥, ∝, ⇌, →, ∂, φ) survive, and no
+// raw backslash escape reaches the Model tab.
+const LATEX_WORDS = {
+  propto: "∝", rightleftharpoons: "⇌", le: "≤", leq: "≤", ge: "≥", geq: "≥",
+  approx: "≈", times: "×", cdot: "·", Delta: "Δ", delta: "δ", phi: "φ",
+  varphi: "φ", tau: "τ", kappa: "κ", partial: "∂", to: "→",
+  rightarrow: "→", leftarrow: "←", implies: "⇒", iff: "⇔", equiv: "≡",
+  lesssim: "≲", gtrsim: "≳", circ: "°", infty: "∞", neq: "≠", ne: "≠",
+  alpha: "α", beta: "β", gamma: "γ", lambda: "λ", mu: "μ", nu: "ν",
+  rho: "ρ", sigma: "σ", theta: "θ", omega: "ω", Omega: "Ω", sum: "Σ",
+  prod: "Π", int: "∫", pm: "±", mp: "∓", sim: "∼", cong: "≅",
+  quad: "  ", qquad: "    ", ln: "ln", exp: "exp", log: "log",
+  max: "max", min: "min", det: "det", lim: "lim", sin: "sin", cos: "cos",
+  tan: "tan", deg: "°", prime: "′"
+};
+const SUB_MAP = { "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅",
+  "6": "₆", "7": "₇", "8": "₈", "9": "₉", a: "ₐ", e: "ₑ", h: "ₕ", i: "ᵢ",
+  j: "ⱼ", k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ", o: "ₒ", p: "ₚ", r: "ᵣ", s: "ₛ",
+  t: "ₜ", u: "ᵤ", v: "ᵥ", x: "ₓ", "+": "₊", "-": "₋", "=": "₌",
+  "(": "₍", ")": "₎", ",": ",", ".": "." };
+const SUP_MAP = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵",
+  "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", a: "ᵃ", b: "ᵇ", c: "ᶜ", d: "ᵈ",
+  e: "ᵉ", f: "ᶠ", g: "ᵍ", h: "ʰ", i: "ⁱ", j: "ʲ", k: "ᵏ", l: "ˡ", m: "ᵐ",
+  n: "ⁿ", o: "ᵒ", p: "ᵖ", r: "ʳ", s: "ˢ", t: "ᵗ", u: "ᵘ", v: "ᵛ", w: "ʷ",
+  x: "ˣ", y: "ʸ", z: "ᶻ", "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+  ",": ",", ".": "." };
+
+// Read a balanced {...} group starting at s[i] === "{"; returns [inner, nextIdx].
+function braceGroup(s, i) {
+  let depth = 0;
+  for (let j = i; j < s.length; j++) {
+    if (s[j] === "{") depth++;
+    else if (s[j] === "}" && --depth === 0) return [s.slice(i + 1, j), j + 1];
+  }
+  return [s.slice(i + 1), s.length];
+}
+
+// Innermost-first \frac{a}{b} -> (a)/(b) and \sqrt{a} -> √(a), balanced braces.
+function expandFracSqrt(s) {
+  let out = s, guard = 0;
+  while (guard++ < 40) {
+    const m = out.match(/\\(frac|sqrt)\s*\{/);
+    if (!m) break;
+    const start = m.index, open = start + m[0].length - 1;
+    const [a, afterA] = braceGroup(out, open);
+    if (m[1] === "sqrt") {
+      out = out.slice(0, start) + "√(" + a + ")" + out.slice(afterA);
+    } else {
+      const rest = out.slice(afterA);
+      const m2 = rest.match(/^\s*\{/);
+      if (!m2) { out = out.slice(0, start) + "(" + a + ")" + rest; continue; }
+      const [b, afterB] = braceGroup(out, afterA + m2[0].length - 1);
+      out = out.slice(0, start) + "(" + a + ")/(" + b + ")" + out.slice(afterB);
+    }
+  }
+  return out;
+}
+
+function scriptConvert(s, marker, map) {
+  // _{...} / ^{...} (and single-char _x / ^x) to Unicode sub/superscripts
+  // when every character maps; otherwise keep a readable _x / ^x form.
+  let out = "", i = 0;
+  while (i < s.length) {
+    if (s[i] === marker && i + 1 < s.length) {
+      let inner, next;
+      if (s[i + 1] === "{") { [inner, next] = braceGroup(s, i + 1); }
+      else { inner = s[i + 1]; next = i + 2; }
+      inner = inner.trim();
+      const chars = [...inner];
+      if (chars.length && chars.every(c => map[c] !== undefined)) {
+        out += chars.map(c => map[c]).join("");
+      } else {
+        out += marker + inner;
+      }
+      i = next;
+    } else { out += s[i++]; }
+  }
+  return out;
+}
+
+export function plainFormula(f) {
+  let s = String(f || "");
+  s = s.replace(/\\\$/g, "\u0002").replace(/\$\$/g, "").replace(/\$/g, "");
+  // Environments: aligned/array rows become lines; alignment & becomes space.
+  s = s.replace(/\\begin\{(?:aligned|array|align|gathered|cases)\}(?:\{[^{}]*\})?/g, "");
+  s = s.replace(/\\end\{(?:aligned|array|align|gathered|cases)\}/g, "");
+  s = s.replace(/\\\\/g, "\n").replace(/&/g, " ");
+  // \text{...} / \mathrm{...} unwrap (balanced, innermost via repeat).
+  for (let k = 0; k < 6; k++) {
+    const next = s.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}/g, "$1");
+    if (next === s) break; s = next;
+  }
+  s = expandFracSqrt(s);
+  s = s.replace(/\\dot\s*([A-Za-z])/g, "$1̇");
+  s = s.replace(/\\(?:left|right|big|Big|bigg|Bigg|bigl|bigr|Bigl|Bigr)\b/g, "");
+  // Spacing / escaped punctuation commands.
+  s = s.replace(/\\[,;:!]/g, " ").replace(/\\ /g, " ")
+       .replace(/\\%/g, "%").replace(/\u0002/g, "$").replace(/\\&/g, "&")
+       .replace(/\\_/g, "_").replace(/\\#/g, "#");
+  // Named commands to Unicode (word commands first, longest-safe via regex).
+  s = s.replace(/\\([A-Za-z]+)/g, (m, w) =>
+    Object.prototype.hasOwnProperty.call(LATEX_WORDS, w) ? LATEX_WORDS[w] : w);
+  s = s.replace(/\^°/g, "°").replace(/(\d)(max|min|ln|exp|log|det)\(/g, "$1 $2(");
+  s = scriptConvert(s, "_", SUB_MAP);
+  s = scriptConvert(s, "^", SUP_MAP);
+  s = s.replace(/[{}]/g, "").replace(/\\/g, "");
+  return s.split("\n").map(line => line.replace(/[ \t]+/g, " ").trim())
+          .filter(Boolean).join("\n").trim();
+}
+
+const esc = sanitizeHtml;
+
+function isNum(v) { return typeof v === "number" && Number.isFinite(v); }
+function fmtVal(v, dec) {
+  if (!isNum(v)) return "—";
+  return v.toLocaleString("en-US", {
+    minimumFractionDigits: dec, maximumFractionDigits: dec
+  });
+}
+function fmtDelta(v, dec) {
+  if (!isNum(v)) return "—";
+  const sign = v > 0 ? "+" : v < 0 ? "−" : "";
+  return sign + fmtVal(Math.abs(v), dec);
+}
+function decForStep(step) {
+  const s = Math.abs(Number(step) || 0);
+  return s >= 1 ? 0 : s >= 0.1 ? 1 : s >= 0.01 ? 2 : 3;
+}
+
+const CARD = "padding:12px;border:1px solid var(--border-subtle,#e2e8f0);" +
+  "border-radius:8px;background:var(--bg-subtle,#f8fafc);margin:10px 0";
+const TABLE = "width:100%;border-collapse:collapse;font-size:12px;margin:8px 0";
+const TH = "padding:4px 6px;text-align:right;border-bottom:1px solid " +
+  "var(--border-subtle,#e2e8f0);color:var(--ink-muted,#64748b);font-weight:600";
+const THL = TH.replace("text-align:right", "text-align:left");
+const TD = "padding:4px 6px;text-align:right;border-bottom:1px solid " +
+  "var(--border-subtle,#e2e8f0);font-variant-numeric:tabular-nums";
+const TDL = TD.replace("text-align:right", "text-align:left");
+const MTABLE = "width:100%;border-collapse:collapse;font-size:10.5px;margin:8px 0;table-layout:auto";
+const MTH = "padding:3px 3px;text-align:right;border-bottom:1px solid var(--border-subtle,#e2e8f0);color:var(--ink-muted,#64748b);font-weight:600;white-space:nowrap";
+const MTHL = MTH.replace("text-align:right", "text-align:left");
+const MTD = "padding:3px 3px;text-align:right;border-bottom:1px solid var(--border-subtle,#e2e8f0);font-variant-numeric:tabular-nums;white-space:nowrap";
+const MTDL = MTD.replace("text-align:right", "text-align:left").replace("white-space:nowrap", "white-space:normal");
+const BTN = "display:inline-block;padding:5px 12px;margin-right:6px;border:1px solid var(--border-strong,#cbd5e1);border-radius:7px;background:var(--bg-surface,#ffffff);color:var(--text-primary,#0f172a);font-size:12px;font-weight:600;cursor:pointer";
+const BTN_PRIMARY = BTN.replace("background:var(--bg-surface,#ffffff)", "background:var(--accent,#1d4ed8)").replace("color:var(--text-primary,#0f172a)", "color:#ffffff").replace("border:1px solid var(--border-strong,#cbd5e1)", "border:1px solid var(--accent,#1d4ed8)");
+function cleanRawLabel(txt) { return String(txt || "").replace(/a_cat/g, "catalyst activity"); }
+const CHIP = "display:inline-block;padding:3px 9px;margin:2px 4px 2px 0;" +
+  "border:1px solid var(--accent-border,#bfdbfe);border-radius:999px;" +
+  "background:var(--accent-soft,#eff6ff);color:var(--accent-strong,#1d4ed8);" +
+  "font-size:12px;font-weight:600;cursor:pointer";
+
+function solverResult(ctx) {
+  if (ctx && ctx.solverResult) return ctx.solverResult;
+  if (typeof window !== "undefined" && window.W9Solver) {
+    return window.W9Solver.lastResult || null;
+  }
+  return null;
+}
+function solverBase(ctx) {
+  if (ctx && ctx.solverBaseResult) return ctx.solverBaseResult;
+  if (typeof window !== "undefined" && window.W9Solver) {
+    return window.W9Solver.baseResult || null;
+  }
+  return null;
+}
+
+function textbookFor(ctx, caseObj) {
+  if (ctx && ctx.textbook) {
+    if (ctx.textbook[caseObj.id]) return ctx.textbook[caseObj.id];
+    if (ctx.textbook.learningObjective) return ctx.textbook;
+  }
+  if (typeof window !== "undefined" && window.W9_TEXTBOOK &&
+      window.W9_TEXTBOOK[caseObj.id]) {
+    return window.W9_TEXTBOOK[caseObj.id];
+  }
+  if (!caseObj.story && !caseObj.flip) return null;
+  // Inline derivation from the case itself (textbook module still loading).
+  const deep = Array.isArray(caseObj.deep) ? caseObj.deep : [];
+  const units = (caseObj.activeUnits || []).slice(0, 5);
+  const streams = caseObj.activeStreams || [];
+  return {
+    learningObjective: caseObj.story || caseObj.flip || "",
+    processNarrative: caseObj.story || "",
+    dominoChain: units.map((unitId, i) => {
+      const d = deep[i] || deep[deep.length - 1] || {};
+      const step = {
+        step: i + 1, unitId,
+        mechanism: d.p ? `${d.h ? d.h + ": " : ""}${d.p}` : (caseObj.flip || "")
+      };
+      if (streams[i]) step.streamSid = streams[i];
+      return step;
+    }),
+    governingEquations: deep
+      .filter(d => d && d.p && String(d.p).includes("="))
+      .map(d => ({ name: d.h || "Case relation", formula: d.p, note: "" })),
+    operatingTradeoffs: [caseObj.flip].filter(Boolean),
+    studentCheckQuestion: {
+      prompt: `Predict before you sweep: in "${caseObj.title || caseObj.id}", which response moves first past the breakpoint, and which limit binds?`,
+      answer: caseObj.flip || ""
+    }
+  };
+}
+
+function axesFor(caseObj, state) {
+  const raw = [
+    ["X", caseObj.x || caseObj.xVar],
+    ["Y", caseObj.y || caseObj.yVar],
+    ["Slice", caseObj.slice || caseObj.zVar],
+    ["Col", caseObj.colAxis || caseObj.col || caseObj.var4],
+    ["Row", caseObj.rowAxis || caseObj.row || caseObj.var5]
+  ];
+  const axes = [];
+  for (const [role, axis] of raw) {
+    if (!axis || !axis.key) continue;
+    let live;
+    if (role === "X" && state && isNum(state.xVal)) live = state.xVal;
+    else if (role === "Y" && state && isNum(state.yVal)) live = state.yVal;
+    else if (role === "Slice" && state && isNum(state.sliceVal)) live = state.sliceVal;
+    else if (role === "Col" && Array.isArray(axis.stops)) live = axis.stops[axis.activeIdx ?? 1];
+    else if (role === "Row" && Array.isArray(axis.stops)) live = axis.stops[axis.activeIdx ?? 1];
+    else if (state && state.values && isNum(state.values[axis.key])) {
+      live = state.values[axis.key];
+    } else if (role === "Col" && state && Array.isArray(state.var4Stops)) {
+      live = state.var4Stops[state.activeMatrixCol];
+    } else if (role === "Row" && state && Array.isArray(state.var5Stops)) {
+      live = state.var5Stops[state.activeMatrixRow];
+    }
+    const stops = Array.isArray(axis.stops) ? axis.stops : null;
+    const base = isNum(axis.base) ? axis.base
+      : stops ? stops[Math.min(1, stops.length - 1)] : undefined;
+    axes.push({
+      role, key: axis.key,
+      label: axis.label || axis.key,
+      unit: axis.unit || "",
+      base, live: isNum(live) ? live : base,
+      dec: decForStep(axis.step)
+    });
+  }
+  return axes;
+}
+
+function varDefFor(ctx, def) {
+  const vars = ctx && ctx.VARIABLES;
+  if (!vars) return null;
+  const list = Array.isArray(vars) ? vars : Object.values(vars);
+  return list.find(v => v && def.aliases.includes(v.key || v.id)) || null;
+}
+
+function evalKpi(ctx, def, baseOverrides) {
+  // 1) Caller evaluator (live: evalVar(v); base: evalVar(v, overrides)).
+  if (ctx && typeof ctx.evalVar === "function") {
+    const v = varDefFor(ctx, def);
+    const tries = v ? [[v, baseOverrides], [def.key, baseOverrides]]
+                    : [[def.key, baseOverrides]];
+    for (const args of tries) {
+      try {
+        let out;
+        if (baseOverrides && typeof args[0] === "object") {
+          // Frozen shell evalVar(v,x,y,slice,col,row): map base
+          // overrides (keyed by solver param) onto case axes.
+          const c = ctx.case || {};
+          const ax = (a) => a && a.key && isNum(baseOverrides[a.key])
+            ? baseOverrides[a.key]
+            : (a && Array.isArray(a.stops) ? a.stops[a.activeIdx ?? 1]
+               : (a ? a.base : null));
+          out = ctx.evalVar(args[0], ax(c.x), ax(c.y), ax(c.slice),
+                            ax(c.colAxis), ax(c.rowAxis));
+        } else {
+          out = baseOverrides ? ctx.evalVar(args[0], args[1])
+                              : ctx.evalVar(args[0]);
+        }
+        if (isNum(out)) return out;
+        if (out && isNum(out.value)) return out.value;
+      } catch (_) { /* fall through to solver values */ }
+    }
+  }
+  // 2) Solver result KPIs (live) / base result KPIs (base).
+  const result = baseOverrides ? solverBase(ctx) : solverResult(ctx);
+  if (result && result.kpis) {
+    for (const alias of def.aliases) {
+      if (isNum(result.kpis[alias])) return result.kpis[alias];
+    }
+  }
+  // 3) Live solution object already on state (known field names only).
+  if (!baseOverrides && ctx && ctx.state && ctx.state.lastSolution) {
+    const sol = ctx.state.lastSolution;
+    const fields = {
+      margin: isNum(sol.margin_hr) ? sol.margin_hr * 8400 / 1e6 : undefined,
+      hotspot: sol.T_hotspot, inerts: sol.y_inerts, flood: sol.jet_flood,
+      h2o: sol.x_H2O_wt, steam: sol.t402_steam_hr,
+      surge: sol.surge_margin, purge: sol.purge_loss_hr
+    };
+    if (isNum(fields[def.key])) return fields[def.key];
+  }
+  return null;
+}
+
+function kpiStatus(ctx, def, live, caseObj) {
+  if (!isNum(live)) return "—";
+  const isLogK = caseObj && caseObj.id === "S5-04" && def.key === "flood";
+  if (!isLogK && ctx && typeof ctx.checkLimit === "function") {
+    const v = varDefFor(ctx, def);
+    for (const arg of [def.key, v]) {
+      if (arg == null) continue;
+      try {
+        const out = ctx.checkLimit(arg, live);
+        if (typeof out === "string" && out) return out;
+        if (typeof out === "boolean") return out ? "SOL" : "OK";
+        if (out && typeof out === "object") {
+          const s = out.status || out.level || out.state;
+          if (s) return String(s);
+          if (out.sol || out.breached) return "SOL";
+          if (out.iow || out.warn) return "IOW";
+          if (out.ok) return "OK";
+        }
+      } catch (_) { /* use built-in thresholds */ }
+    }
+  }
+  if (def.dir === "high") {
+    if (isNum(def.solVal) && live >= def.solVal) return "SOL";
+    if (isNum(def.iowVal) && live >= def.iowVal) return "IOW";
+  } else {
+    if (isNum(def.solVal) && live <= def.solVal) return "SOL";
+    if (isNum(def.iowVal) && live <= def.iowVal) return "IOW";
+  }
+  if (def.key === "margin" && live < 0) return "SOL";
+  return "OK";
+}
+
+function statusStyle(status) {
+  const s = String(status).toUpperCase();
+  if (s.includes("SOL") || s.includes("BREACH") || s.includes("BAD")) {
+    return "color:var(--bad,#dc2626);font-weight:700";
+  }
+  if (s.includes("IOW") || s.includes("WARN") || s.includes("AMBER")) {
+    return "color:var(--amber,#d97706);font-weight:700";
+  }
+  if (s === "OK" || s.includes("SAFE")) return "color:var(--ok,#16a34a);font-weight:600";
+  return "";
+}
+
+function paragraphs(text) {
+  return String(text || "").split(/\n\s*\n/).filter(p => p.trim())
+    .map(p => `<p>${esc(p.trim())}</p>`).join("");
+}
+
+function guideTabHtml(ctx, caseObj, tb) {
+  const chapter = caseObj.chapter ||
+    (caseObj.tier ? `Chapter ${caseObj.tier}` : "");
+  const dimBadge = caseObj.dimBadge || caseObj.dimLabel || "";
+  const meta = [chapter, dimBadge, caseObj.navLabel].filter(Boolean).join(" · ");
+  const domino = (tb.dominoChain || []).map(step => `
+    <div style="margin:8px 0">
+      <button type="button" style="${CHIP}" data-domino-unit="${esc(step.unitId)}"${
+        step.streamSid ? ` data-domino-stream="${esc(step.streamSid)}"` : ""
+      } title="Highlight ${esc(step.unitId)}${step.streamSid ? " / " + esc(step.streamSid) : ""} on the PFD">${
+        esc(step.step)}. ${esc(step.unitId)}${step.streamSid ? " · " + esc(step.streamSid) : ""}</button>
+      <span>${esc(step.mechanism)}</span>
+    </div>`).join("");
+  const tradeoffs = (tb.operatingTradeoffs || [])
+    .map(t => `<li style="margin:6px 0">${esc(t)}</li>`).join("");
+  const check = tb.studentCheckQuestion || {};
+  return `
+    ${meta ? `<p style="color:var(--ink-muted,#64748b);font-size:12px;margin:0 0 6px">${esc(meta)}</p>` : ""}
+    <h2 style="margin:2px 0 8px">${esc(caseObj.id)} · ${esc(caseObj.title || "")}</h2>
+    ${w12GuideSectionsHtml(caseObj)}
+    <div style="${CARD}">
+      <strong>Learning objective</strong>
+      <p class="reader-lead" style="margin:6px 0 0">${esc(tb.learningObjective)}</p>
+    </div>
+    <div class="reader-section">
+      <h3>Process narrative</h3>
+      ${paragraphs(tb.processNarrative)}
+    </div>
+    <div class="reader-section">
+      <h3>Domino chain — click a chip to focus the PFD</h3>
+      ${domino || "<p>No active units recorded for this case.</p>"}
+    </div>
+    <div class="reader-section">
+      <h3>Operating trade-offs</h3>
+      <ul style="margin:6px 0;padding-left:18px">${tradeoffs}</ul>
+    </div>
+    <div class="reader-section">
+      <h3>Check yourself</h3>
+      <p>${esc(check.prompt || "")}</p>
+      <details><summary style="cursor:pointer;font-weight:600">Reveal answer</summary>
+      <p style="margin:6px 0">${esc(check.answer || "")}</p></details>
+    </div>`;
+}
+
+function breakpointsTabHtml(ctx, caseObj, tb) {
+  const bp = caseObj.breakpoint || {};
+  const headline = bp.headline || bp.label ||
+    String(caseObj.flip || "").split(/(?<=[.!?])\s/)[0] || "Breakpoint";
+  const explanation = bp.explanation ||
+    (tb.operatingTradeoffs && tb.operatingTradeoffs[0]) || caseObj.flip || "";
+  const axes = axesFor(caseObj, ctx.state || {});
+  const baseOverrides = {};
+  axes.forEach(a => { if (isNum(a.base)) baseOverrides[a.key] = a.base; });
+
+  const axisRows = axes.map(a => `<tr>
+      <td style="${TDL}">${esc(a.role)} · ${esc(a.label)}${a.unit ? ` (${esc(a.unit)})` : ""}</td>
+      <td style="${TD}">${fmtVal(a.base, a.dec)}</td>
+      <td style="${TD}">${fmtVal(a.live, a.dec)}</td>
+      <td style="${TD}">${isNum(a.base) && isNum(a.live) ? fmtDelta(a.live - a.base, a.dec) : "—"}</td>
+    </tr>`).join("");
+
+  const kpiRows = BREAKPOINT_KPIS.map(key => {
+    const def = displayDef(caseObj, KPI_DEFS.find(d => d.key === key));
+    const base = evalKpi(ctx, def, baseOverrides);
+    const live = evalKpi(ctx, def, null);
+    return `<tr>
+      <td style="${TDL}">${esc(def.label)} (${esc(def.unit)})</td>
+      <td style="${TD}">${fmtVal(base, def.dec)}</td>
+      <td style="${TD}">${fmtVal(live, def.dec)}</td>
+      <td style="${TD}">${isNum(base) && isNum(live) ? fmtDelta(live - base, def.dec) : "—"}</td>
+    </tr>`;
+  }).join("");
+
+  return `
+    <h2 style="margin:2px 0 8px">Breakpoint · ${esc(caseObj.id)}</h2>
+    ${w12ExplainerHtml("breakpoints")}
+    <div style="${CARD}">
+      <strong>${esc(cleanRawLabel(bp.label || "Economic / operating breakpoint"))}</strong>
+      <p class="reader-lead" style="margin:6px 0">${esc(cleanRawLabel(headline))}</p>
+      <p style="margin:6px 0">${esc(explanation)}</p>
+      <div style="margin-top:8px">
+        <button type="button" style="${BTN_PRIMARY}" data-w9-jump-breakpoint="1">Jump to breakpoint</button>
+        <button type="button" style="${BTN}" data-w9-reset-base="1">Reset to base</button>
+      </div>
+    </div>
+    <div class="reader-section">
+      <h3>Base vs Live — swept variables</h3>
+      <table style="${TABLE}"><thead><tr>
+        <th style="${THL}">Variable</th><th style="${TH}">Base</th>
+        <th style="${TH}">Live</th><th style="${TH}">Δ Live − Base</th>
+      </tr></thead><tbody>${axisRows || `<tr><td style="${TDL}" colspan="4">No swept variables on this case.</td></tr>`}</tbody></table>
+    </div>
+    <div class="reader-section">
+      <h3>Base vs Live — key responses</h3>
+      <table style="${TABLE}"><thead><tr>
+        <th style="${THL}">Response</th><th style="${TH}">Base</th>
+        <th style="${TH}">Live</th><th style="${TH}">Δ Live − Base</th>
+      </tr></thead><tbody>${kpiRows}</tbody></table>
+      <p style="font-size:12px;color:var(--ink-muted,#64748b)">Deltas update live as you drag the swept variables; Jump moves the operating point onto the breakpoint, Reset returns it to the case base.</p>
+    </div>`;
+}
+
+function inspectorHtml(ctx, caseObj) {
+  const state = ctx.state || {};
+  const result = solverResult(ctx);
+  const sid = state.selectedStream || state.selectedStreamId || null;
+  if (sid && result && result.streams && result.streams[sid]) {
+    const s = result.streams[sid];
+    const comp = s.composition || {};
+    const compRows = SPECIES.map(sp => {
+      const v = comp[sp];
+      const pct = isNum(v) ? (Math.abs(v) <= 1.5 ? v * 100 : v) : null;
+      return `<tr><td style="${TDL}">${esc(sp)}</td><td style="${TD}">${fmtVal(pct, 2)}</td></tr>`;
+    }).join("");
+    return `
+    <div class="reader-section">
+      <h3>Selected stream inspector · ${esc(sid)}${s.name ? " · " + esc(s.name) : ""}</h3>
+      <table style="${TABLE}"><tbody>
+        <tr><td style="${TDL}">Section</td><td style="${TD}">${esc(s.sec || "—")}</td></tr>
+        <tr><td style="${TDL}">Temperature</td><td style="${TD}">${fmtVal(s.tempC, 1)} °C</td></tr>
+        <tr><td style="${TDL}">Pressure</td><td style="${TD}">${fmtVal(s.pressureBar, 2)} bar</td></tr>
+        <tr><td style="${TDL}">Molar flow</td><td style="${TD}">${fmtVal(s.molarFlowKmolHr, 1)} kmol/hr</td></tr>
+        <tr><td style="${TDL}">Mass flow</td><td style="${TD}">${fmtVal(s.massFlowKgHr, 0)} kg/hr</td></tr>
+        <tr><td style="${TDL}">Vapor fraction</td><td style="${TD}">${
+          isNum(s.vaporFrac) ? fmtVal(s.vaporFrac, 3) : "n/a (not exported by kernel)"}</td></tr>
+      </tbody></table>
+      <h4 style="margin:8px 0 4px">Composition (mol%)</h4>
+      <table style="${TABLE}"><thead><tr><th style="${THL}">Species</th><th style="${TH}">mol%</th></tr></thead>
+      <tbody>${compRows}</tbody></table>
+    </div>`;
+  }
+  const unitId = state.selectedUnit || (caseObj.activeUnits || [])[0] || "R-403";
+  const unit = result && result.units ? result.units[unitId] : null;
+  const UNIT_KEY_LABELS = {
+    outletStream: ["Outlet stream", "", null], tempC: ["Temperature", " °C", 1],
+    pressureBar: ["Pressure", " bar", 2], molarFlowKmolHr: ["Molar flow", " kmol/hr", 1],
+    massFlowKgHr: ["Mass flow", " kg/hr", 0], vaporFrac: ["Vapor fraction", "", 3],
+    dutyMW: ["Duty", " MW", 2], powerMW: ["Power", " MW", 2],
+    flowKmolHr: ["Molar flow", " kmol/hr", 1], conversionPct: ["Conversion", " %", 1], kpiValue: ["KPI value", "", 1], status: ["Status", "", null]
+  };
+  const UNIT_KEY_HIDE = new Set(["id", "title", "sec", "varId", "name", "key"]);
+  const humanKey = (k) => (UNIT_KEY_LABELS[k] && UNIT_KEY_LABELS[k][0]) ||
+    k.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_/g, " ")
+     .replace(/^./, (ch) => ch.toUpperCase());
+  const unitRows = unit && typeof unit === "object"
+    ? Object.entries(unit)
+        .filter(([k, v]) => !UNIT_KEY_HIDE.has(k) && (isNum(v) || typeof v === "string"))
+        .slice(0, 12)
+        .map(([k, v]) => {
+          const meta = UNIT_KEY_LABELS[k] || [null, "", null];
+          const dec = meta[2] != null ? meta[2] : (Math.abs(v) < 10 ? 3 : 1);
+          const shown = isNum(v) ? fmtVal(v, dec) + meta[1] : esc(v);
+          return `<tr><td style="${TDL}">${esc(humanKey(k))}</td><td style="${TD}">${shown}</td></tr>`;
+        }).join("")
+    : "";
+  const kpis = result && result.kpis ? result.kpis : {};
+  return `
+    <div class="reader-section">
+      <h3>Selected unit inspector · ${esc(unitId)}</h3>
+      ${sid && !result ? `<p>Stream ${esc(sid)} selected; solver stream data is still loading.</p>` : ""}
+      ${unitRows
+        ? `<table style="${TABLE}"><tbody>${unitRows}</tbody></table>`
+        : `<p>${result ? "No solver record for this unit in the latest result."
+                        : "Solver loading — unit values appear with the first EO result."}</p>`}
+      <p style="font-size:12px;color:var(--ink-muted,#64748b)">Plant margin ${
+        isNum(kpis.margin) ? (kpis.margin < 0 ? "-$" : "$") + fmtVal(Math.abs(kpis.margin), 1) + "MM/yr" : "—"} ·
+        hot spot ${isNum(kpis.hotspot) ? fmtVal(kpis.hotspot, 1) + " °C" : "—"} ·
+        click any stream on the PFD for its T / P / flow / composition.</p>
+    </div>`;
+}
+
+function metricsTabHtml(ctx, caseObj) {
+  const axes = axesFor(caseObj, ctx.state || {});
+  const baseOverrides = {};
+  axes.forEach(a => { if (isNum(a.base)) baseOverrides[a.key] = a.base; });
+  const rows = KPI_DEFS.map(rawDef => {
+    const def = displayDef(caseObj, rawDef);
+    const base = evalKpi(ctx, def, baseOverrides);
+    const live = evalKpi(ctx, def, null);
+    const status = kpiStatus(ctx, def, live, caseObj);
+    return `<tr>
+      <td style="${MTDL}">${esc(def.label)} (${esc(def.unit)})</td>
+      <td style="${MTD}">${fmtVal(base, def.dec)}</td>
+      <td style="${MTD}">${fmtVal(live, def.dec)}</td>
+      <td style="${MTD}">${isNum(base) && isNum(live) ? fmtDelta(live - base, def.dec) : "—"}</td>
+      <td style="${MTD}">${esc(def.iow)}</td>
+      <td style="${MTD}">${esc(def.sol)}</td>
+      <td style="${MTD};${statusStyle(status)}">${esc(status)}</td>
+    </tr>`;
+  }).join("");
+  return `
+    <h2 style="margin:2px 0 8px">Metrics · ${esc(caseObj.id)}</h2>
+    ${w12ExplainerHtml("metrics")}
+    <div class="reader-section">
+      <h3>Plant responses — Base / Live / Δ vs IOW &amp; SOL</h3>
+      <table style="${MTABLE}"><thead><tr>
+        <th style="${MTHL}">KPI</th><th style="${MTH}">Base</th><th style="${MTH}">Live</th>
+        <th style="${MTH}">Δ</th><th style="${MTH}">IOW</th><th style="${MTH}">SOL</th>
+        <th style="${MTH}">Status</th>
+      </tr></thead><tbody>${rows}</tbody></table>
+      <p style="font-size:12px;color:var(--ink-muted,#64748b)">IOW = Integrity Operating Window (amber warning); SOL = Safe Operating Limit (red, never operate beyond). Values update live with the swept variables.</p>
+    </div>
+    ${inspectorHtml(ctx, caseObj)}`;
+}
+
+const PHYSICS_SUMMARY = [
+  ["Reforming", "SMR + ATR syngas generation; steam-to-carbon ratio guards against coking (S/C SOL 2.40) and sets the stoichiometric number SN ≈ 2.05 into the loop."],
+  ["Synthesis kinetics", "Bussche–Froment Cu/ZnO/Al2O3 kinetics for CO and CO2 hydrogenation in R-403, equilibrium-limited at high drum temperature; hot spot, not drum gauge, drives sintering."],
+  ["Flash / loop balance", "PR/SRK fugacity flash in V-402 splits crude methanol from recycle gas; loop inerts follow the 1/φ purge hyperbola and dilute reactant partial pressures."],
+  ["Refining", "NRTL MESH column T-402 with Fair jet-flood hydraulics; reflux ratio trades E-411 steam against distillate water and flood margin."],
+  ["Compression", "C-404 recycle compressor on its head–flow curve with API 617 surge margin (IOW 12%, SOL 10%)."],
+  ["Economics", "Operating margin = methanol revenue + CO2 credits − feed/fuel gas − steam, power and purge losses, at 8,400 hr/yr."]
+];
+
+function modelTabHtml(ctx, caseObj, tb) {
+  const result = solverResult(ctx);
+  const statsRows = result ? `
+        <tr><td style="${TDL}">Converged</td><td style="${TD}">${result.converged ? "yes" : "no"}</td></tr>
+        <tr><td style="${TDL}">Residual norm</td><td style="${TD}">${
+          isNum(result.residualNorm) ? result.residualNorm.toExponential(2) : "—"}</td></tr>
+        <tr><td style="${TDL}">Degrees of freedom</td><td style="${TD}">${fmtVal(result.dof, 0)}</td></tr>
+        <tr><td style="${TDL}">Variables / equations / fixed specs</td><td style="${TD}">${
+          fmtVal(result.totalVars, 0)} / ${fmtVal(result.totalEqns, 0)} / ${fmtVal(result.fixedSpecs, 0)}</td></tr>
+        <tr><td style="${TDL}">Units / streams in result</td><td style="${TD}">${
+          result.units ? Object.keys(result.units).length : "—"} / ${
+          result.streams ? Object.keys(result.streams).length : "—"}</td></tr>
+        <tr><td style="${TDL}">Solve time</td><td style="${TD}">${
+          isNum(result.solveMs) ? fmtVal(result.solveMs, 1) + " ms" : "—"}</td></tr>
+        <tr><td style="${TDL}">Source</td><td style="${TD}">${esc(result.source || "Rust EO kernel (WASM)")}</td></tr>`
+    : `<tr><td style="${TDL}" colspan="2">Solver loading — live EO statistics appear with the first kernel result.</td></tr>`;
+  const equations = (tb.governingEquations || []).map(eq => `
+      <div style="margin:8px 0">
+        <strong>${esc(eq.name)}</strong>
+        <div class="eq-callout mono" style="margin:4px 0;font-size:11px;white-space:pre-wrap">${esc(plainFormula(eq.formula))}</div>
+        ${eq.note ? `<p style="font-size:12px;color:var(--ink-muted,#64748b);margin:2px 0">${esc(eq.note)}</p>` : ""}
+      </div>`).join("");
+  const physics = PHYSICS_SUMMARY.map(([name, text]) =>
+    `<li style="margin:6px 0"><strong>${esc(name)}:</strong> ${esc(text)}</li>`).join("");
+  return `
+    <h2 style="margin:2px 0 8px">Model · ${esc(caseObj.id)}</h2>
+    <div class="reader-section">
+      <h3>Live equation-oriented solver</h3>
+      <table style="${TABLE}"><tbody>${statsRows}</tbody></table>
+      <p style="font-size:12px;color:var(--ink-muted,#64748b)">All 31 units and 46 streams are solved simultaneously; the fixed specifications exactly close the degrees of freedom (DOF = 0 in rating mode, spec swaps re-close it by freeing a different variable).</p>
+    </div>
+    <div class="reader-section">
+      <h3>Governing equations for this case</h3>
+      ${equations || "<p>No case equations recorded.</p>"}
+    </div>
+    <div class="reader-section">
+      <h3>Plant physics in the kernel</h3>
+      <ul style="margin:6px 0;padding-left:18px">${physics}</ul>
+    </div>`;
+}
+
+function normalizeTab(raw) {
+  const t = String(raw || "guide").toLowerCase();
+  if (t === "metric" || t === "metrics") return "metrics";
+  if (t === "system" || t === "model") return "model";
+  if (t === "flip" || t === "breakpoint" || t === "breakpoints") return "breakpoints";
+  return "guide";
+}
+
+export function renderDrawer(ctx) {
+  if (!ctx || typeof document === "undefined") return false;
+  const caseObj = ctx.case || ctx.scenario || ctx.currentCase;
+  if (!caseObj || !caseObj.id) return false;
+  const tb = textbookFor(ctx, caseObj);
+  if (!tb) return false;
+  const body = document.getElementById("guide-body") ||
+    document.getElementById("reader-body");
+  if (!body) return false;
+  const state = ctx.state || {};
+  const tab = normalizeTab(state.guideTab || state.readerTab || ctx.tab);
+  const bridge = ctx.bridge ||
+    (typeof window !== "undefined" ? window.W9Bridge : null) || {};
+
+  const titleEl = document.getElementById("guide-header-title") ||
+    document.getElementById("reader-breadcrumb");
+  if (titleEl) titleEl.textContent = `${caseObj.id} · ${caseObj.title || ""}`;
+
+  if (typeof document.querySelectorAll === "function") {
+    document.querySelectorAll("[data-guide-tab]").forEach(el => {
+      const active = normalizeTab(el.dataset && el.dataset.guideTab) === tab;
+      if (el.classList) el.classList.toggle("active", active);
+      if (el.setAttribute) el.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.querySelectorAll("[data-rtab]").forEach(el => {
+      const active = normalizeTab(el.dataset && el.dataset.rtab) === tab;
+      if (el.classList) el.classList.toggle("active", active);
+    });
+  }
+
+  body.innerHTML =
+    tab === "breakpoints" ? breakpointsTabHtml(ctx, caseObj, tb)
+    : tab === "metrics" ? metricsTabHtml(ctx, caseObj)
+    : tab === "model" ? modelTabHtml(ctx, caseObj, tb)
+    : guideTabHtml(ctx, caseObj, tb);
+
+  if (typeof body.querySelectorAll === "function") {
+    body.querySelectorAll("[data-domino-unit]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const unitId = btn.dataset.dominoUnit;
+        const sid = btn.dataset.dominoStream;
+        try {
+          if (typeof bridge.jumpToUnit === "function") bridge.jumpToUnit(unitId);
+          else if (typeof bridge.selectUnit === "function") bridge.selectUnit(unitId);
+          if (sid && typeof bridge.jumpToStream === "function") bridge.jumpToStream(sid);
+        } catch (_) { /* PFD focus is best-effort; never break the drawer */ }
+      });
+    });
+    body.querySelectorAll("[data-w9-jump-breakpoint]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        try {
+          if (typeof bridge.jumpBreakpoint === "function") bridge.jumpBreakpoint();
+          else if (typeof bridge.jumpToBreakpoint === "function") bridge.jumpToBreakpoint();
+          else if (typeof document.dispatchEvent === "function" &&
+                   typeof CustomEvent === "function") {
+            document.dispatchEvent(new CustomEvent("wb:jump-breakpoint"));
+          }
+        } catch (_) {}
+      });
+    });
+    body.querySelectorAll("[data-w9-reset-base]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        try {
+          if (typeof bridge.resetBase === "function") bridge.resetBase();
+          else if (typeof bridge.reset === "function") bridge.reset();
+          else if (typeof document.dispatchEvent === "function" &&
+                   typeof CustomEvent === "function") {
+            document.dispatchEvent(new CustomEvent("wb:reset-base"));
+          }
+        } catch (_) {}
+      });
+    });
+  }
+  if (typeof w12AfterDrawerRender === "function")
+    w12AfterDrawerRender(tab);
+  return true;
+}
+
+function guideIsOpen(state) {
+  if (state && (state.guideOpen || state.readerOpen)) return true;
+  if (typeof document === "undefined") return false;
+  const el = document.getElementById("guide-drawer") ||
+    document.getElementById("inline-textbook-panel");
+  if (!el) return false;
+  if (el.classList && (el.classList.contains("drawer-open") ||
+      el.classList.contains("open"))) return true;
+  return el.getAttribute && el.getAttribute("aria-hidden") === "false";
+}
+
+function rerenderIfOpen(ctx) {
+  const bridge = (ctx && ctx.bridge) ||
+    (typeof window !== "undefined" ? window.W9Bridge : null);
+  if (!guideIsOpen(ctx && ctx.state)) return false;
+  if (bridge && typeof bridge.renderGuideContent === "function") {
+    try { bridge.renderGuideContent(); return true; } catch (_) { return false; }
+  }
+  return ctx ? renderDrawer(ctx) : false;
+}
+
+export function onCaseChange(ctx) { return rerenderIfOpen(ctx); }
+export function onSelectUnit(ctx) {
+  const state = ctx && ctx.state;
+  if (state && normalizeTab(state.guideTab || state.readerTab) !== "metrics") {
+    return false;
+  }
+  return rerenderIfOpen(ctx);
+}
+export function onSelectStream(ctx) { return onSelectUnit(ctx); }
+
+// Idempotent: writes the live stream T/P/flow into the PFD inspector metric
+// slot when a stream is selected and solver data exists. Safe to call on
+// every solve; Track A may write the same slot with the same values.
+export function augmentInspector(ctx) {
+  if (typeof document === "undefined") return false;
+  const state = (ctx && ctx.state) || {};
+  const sid = state.selectedStream || state.selectedStreamId;
+  if (!sid) return false;
+  const result = solverResult(ctx || {});
+  const stream = result && result.streams ? result.streams[sid] : null;
+  if (!stream) return false;
+  const el = document.getElementById("insp-unit-metric");
+  if (!el) return false;
+  const text = `${sid}: ${fmtVal(stream.tempC, 1)} °C · ` +
+    `${fmtVal(stream.pressureBar, 2)} bar · ` +
+    `${fmtVal(stream.molarFlowKmolHr, 1)} kmol/hr`;
+  if (el.textContent !== text) el.textContent = text;
+  return true;
+}
+
+export const W9Drawer = {
+  render: renderDrawer,
+  renderDrawer,
+  onCaseChange,
+  onSelectUnit,
+  onSelectStream,
+  augmentInspector
+};
+
+if (typeof window !== "undefined") {
+  window.W9Drawer = W9Drawer;
+}
+
+// =========================================================================
+// W12 T1: shareable URL state, 20-scenario anchored bubble tour synced 1:1
+// with the Guide drawer essay sections, 31-unit textbook pop-outs, 11-KPI
+// hover/pin cards, Metrics/Breakpoints explainers, pointer-only sliders,
+// strict pop-out mutual exclusion and LIFO Escape. Overlay only: PFD
+// sections A/B/C are never hidden or erased by any W12 surface.
+// Data: ./data/encyclopedia-v4.json (31 units / 11 kpis / 20 scenario
+// bubbles) + ./content/scenario-guides.json (canonical essay prose; bubble
+// and drawer section bodies are generated from the same string by
+// construction via w12GuideSectionText, never duplicated).
+// =========================================================================
+const W12 = {
+  enc: null, guides: null, ready: false,
+  tourOpen: true, tourStep: 0, tourCaseId: null, suppressFocusOnce: false,
+  popoutUnit: null, kpiKey: null, kpiPinned: false, kpiHoverTimer: null,
+  kpiCloseTimer: null, kpiHoverSuppressKey: null, sliderDown: false,
+  theme: "light", themeInUrl: false, mode: null,
+  lastUrl: "", lastCopiedUrl: "", escStack: [], escPrev: {},
+  hydrated: false, scrollDrawerOnRender: false
+};
+const W12_KPI_KEYS = ["margin", "hotspot", "conv", "inerts", "flood", "h2o",
+  "steam", "comp", "surge", "purge", "kappa"];
+function w12Bridge() {
+  return (typeof window !== "undefined" && window.W9Bridge) || null;
+}
+function w12State() {
+  const b = w12Bridge();
+  return (b && b.getState && b.getState()) || {};
+}
+function w12Case() {
+  const b = w12Bridge();
+  return (b && b.getCase && b.getCase()) || null;
+}
+function w12El(id) { return document.getElementById(id); }
+function w12FmtNum(v) {
+  if (!isNum(v)) return "";
+  return String(parseFloat(Number(v).toFixed(4)));
+}
+function w12Clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+// W13: live Tour button label + per-case Start Tour step counts.
+function w12SyncTourBtn() {
+  const btn = typeof document !== "undefined" && w12El("btn-tour");
+  if (!btn) return;
+  const c = w12Case();
+  const n = c ? w12Steps(c.id).length : 0;
+  const label = W12.tourOpen
+    ? (n ? `Tour ${W12.tourStep + 1}/${n}` : "Tour")
+    : "Start Tour";
+  if (btn.textContent.trim() !== label) btn.textContent = label;
+  btn.classList.toggle("w13-tour-active", !!W12.tourOpen);
+  btn.setAttribute("aria-pressed", W12.tourOpen ? "true" : "false");
+}
+function w12SyncCaseTourButtons() {
+  if (typeof document === "undefined" || !W12.enc) return;
+  document.querySelectorAll(".w13-case-tour-btn[data-start-tour]")
+    .forEach(btn => {
+      const n = w12Steps(btn.dataset.startTour).length;
+      if (!n) return;
+      const label = `Start Tour (${n} steps)`;
+      if (btn.textContent !== label) btn.textContent = label;
+    });
+}
+function w12SyncUnitActive() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll(".pfd-unit.w12-unit-active").forEach(el => {
+    if (!W12.popoutUnit || el.dataset.unit !== W12.popoutUnit)
+      el.classList.remove("w12-unit-active");
+  });
+  if (W12.popoutUnit)
+    document.querySelectorAll(
+      `.pfd-unit[data-unit="${W12.popoutUnit}"]`)
+      .forEach(el => el.classList.add("w12-unit-active"));
+}
+function w12KpiHoverSuppressed() {
+  return !!(W12.sliderDown || W12.tourOpen || W12.popoutUnit);
+}
+
+// ---- Essay section model: single source for bubble + Guide drawer ----
+function w12GuideSectionText(caseId, section) {
+  const g = (W12.guides && W12.guides[caseId]) || null;
+  const tb = (typeof window !== "undefined" && window.W9_TEXTBOOK &&
+    window.W9_TEXTBOOK[caseId]) || null;
+  const join = (v) => Array.isArray(v) ? v.filter(Boolean).join("\n\n")
+    : String(v || "");
+  if (g) {
+    if (section === "hook")
+      return [g.curiosityHook, g.stakesTeaser].filter(Boolean).join("\n\n");
+    if (section === "physics")
+      return String(g.processNarrative || "").split(/\n\s*\n/)[0] || "";
+    if (section === "kpis") return join(g.operatingTradeoffs);
+    if (section === "action") return join(g.whyTheseVariables);
+    if (section === "breakpoint") return join(g.commercialFlipDeepDive);
+    if (section === "takeaway") return String(g.cardSummary || "");
+  }
+  if (tb) {
+    if (section === "hook") return String(tb.learningObjective || "");
+    if (section === "physics")
+      return String(tb.processNarrative || "").split(/\n\s*\n/)[0] || "";
+    if (section === "kpis" || section === "action")
+      return join(tb.operatingTradeoffs);
+    if (section === "breakpoint")
+      return (tb.dominoChain || []).map(s => s.mechanism).join("\n\n");
+    if (section === "takeaway")
+      return String((tb.studentCheckQuestion || {}).prompt || "");
+  }
+  return "";
+}
+function w12Steps(caseId) {
+  const sb = W12.enc && W12.enc.scenarioBubbles &&
+    W12.enc.scenarioBubbles[caseId];
+  return (sb && Array.isArray(sb.steps)) ? sb.steps : [];
+}
+function w12GuideSectionsHtml(caseObj) {
+  if (!caseObj || !caseObj.id) return "";
+  const steps = w12Steps(caseObj.id);
+  if (!steps.length)
+    return `<div data-w12-essay="loading" style="font-size:12px;` +
+      `color:var(--ink-muted,#64748b)">Loading guided tour sections…</div>`;
+  const secs = steps.map((s, i) => `
+    <section data-guide-section="${esc(s.guideSection)}" data-w12-step="${i + 1}"
+      class="w12-essay-section" style="border:1px solid var(--border,#e2e8f0);
+      border-radius:10px;padding:10px 12px;margin:10px 0;
+      background:var(--bg-surface,#ffffff)">
+      <h3 style="margin:0 0 6px;font-size:12.5px">${i + 1}. ${esc(s.title)}</h3>
+      <div class="w12-essay-body" style="white-space:pre-wrap">${esc(
+        w12GuideSectionText(caseObj.id, s.guideSection))}</div>
+    </section>`).join("");
+  return `<div data-w12-essay="1"><p style="font-size:12px;` +
+    `color:var(--ink-muted,#64748b);margin:4px 0">Guided tour — ` +
+    `${steps.length} steps, synced with the on-screen bubble ` +
+    `(←/→ to step).</p>${secs}</div>`;
+}
+function w12ExplainerHtml(tab) {
+  const src = !W12.enc ? null
+    : tab === "metrics" ? W12.enc.metricsTab : W12.enc.breakpointsTab;
+  if (!src) return "";
+  const parts = [];
+  for (const [k, v] of Object.entries(src)) {
+    if (typeof v === "string" && v.trim())
+      parts.push(`<p style="margin:6px 0">${esc(v)}</p>`);
+    else if (Array.isArray(v) && v.length)
+      parts.push(`<ul style="margin:6px 0;padding-left:18px">` +
+        v.map(x => `<li style="margin:4px 0">${esc(x)}</li>`).join("") +
+        `</ul>`);
+  }
+  if (!parts.length) return "";
+  return `<div data-w12-explainer="${tab}" style="${CARD}">` +
+    `<strong>${tab === "metrics" ? "How to read these metrics"
+      : "How breakpoints work"}</strong>${parts.join("")}</div>`;
+}
+function w12AfterDrawerRender(tab) {
+  try {
+    if (tab !== "guide") return;
+    const c = w12Case();
+    if (!c || !W12.tourOpen) return;
+    const body = w12El("guide-body");
+    if (!body) return;
+    body.querySelectorAll("[data-guide-section]").forEach(el => {
+      const active = Number(el.dataset.w12Step) === W12.tourStep + 1 &&
+        W12.tourCaseId === c.id;
+      el.classList.toggle("w12-essay-active", active);
+      el.style.borderColor = active ? "var(--accent,#1d4ed8)" : "";
+      el.style.boxShadow = active
+        ? "0 0 0 2px var(--accent-border,#93c5fd)" : "";
+      if (active && W12.scrollDrawerOnRender)
+        el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    W12.scrollDrawerOnRender = false;
+  } catch (_) { /* drawer sync is best-effort */ }
+}
+
+// ---- Overlay DOM ----
+function w12EnsureOverlay() {
+  if (typeof document === "undefined" || w12El("w12-overlay")) return;
+  const ov = document.createElement("div");
+  ov.id = "w12-overlay";
+  ov.innerHTML = `
+    <div id="w12-ring" data-w12-ring="1" hidden></div>
+    <div id="w12-bubble" data-w12-bubble="1" role="dialog"
+      aria-label="Guided tour bubble" hidden>
+      <svg id="w12-beak" data-w12-beak="1" width="24" height="40"
+        viewBox="0 0 24 40" aria-hidden="true">
+        <path d="M1 1 L23 20 L1 39 Q9 20 1 1 Z"
+          fill="var(--bg-surface,#ffffff)" stroke="var(--accent,#1d4ed8)"
+          stroke-width="1.6" stroke-linejoin="round"/>
+      </svg>
+      <div class="w12-bubble-head">
+        <span id="w12-bubble-anchor" class="w12-bubble-anchor"></span>
+        <button type="button" id="w12-bubble-close"
+          aria-label="Close tour">✕</button>
+      </div>
+      <div id="w12-bubble-title" class="w12-bubble-title"></div>
+      <div id="w12-bubble-body" class="w12-bubble-body"></div>
+      <div class="w12-bubble-foot">
+        <button type="button" id="w12-bubble-exit">Exit</button>
+        <button type="button" id="w12-bubble-prev">← Prev</button>
+        <span id="w12-bubble-ind" data-w12-indicator="1"></span>
+        <button type="button" id="w12-bubble-next">Next →</button>
+      </div>
+      <div class="w12-bubble-hint">← → to step · Esc to exit</div>
+    </div>
+    <div id="w12-popout" data-w12-popout="1" role="dialog" hidden></div>
+    <div id="w12-kpi-card" data-w12-kpi-card="1" role="dialog" hidden></div>`;
+  document.body.appendChild(ov);
+  w12El("w12-bubble-prev").addEventListener("click",
+    () => w12SetTourStep(W12.tourStep - 1));
+  w12El("w12-bubble-next").addEventListener("click", () => {
+    const c = w12Case();
+    const steps = c ? w12Steps(c.id) : [];
+    if (steps.length && W12.tourStep >= steps.length - 1) w12CloseTour();
+    else w12SetTourStep(W12.tourStep + 1);
+  });
+  w12El("w12-bubble-exit").addEventListener("click", () => w12CloseTour());
+  w12El("w12-bubble-close").addEventListener("click", () => w12CloseTour());
+}
+
+// ---- Target resolution + anchored placement ----
+function w12VisibleRect(el) {
+  if (!el || !el.getBoundingClientRect) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width < 4 || r.height < 4) return null;
+  if (r.bottom < 0 || r.top > window.innerHeight ||
+      r.right < 0 || r.left > window.innerWidth) return null;
+  return r;
+}
+function w12TargetEl(step) {
+  if (!step) return null;
+  if (step.targetType === "pfd-unit") {
+    const sels = ["#pfd-svg-stacked", "#pfd-svg-wide", "#pfd-svg-folded"];
+    let best = null, bestArea = 0;
+    for (const s of sels) {
+      const el = document.querySelector(
+        `${s} .pfd-unit[data-unit="${step.targetId}"]`);
+      const r = w12VisibleRect(el);
+      if (r && r.width * r.height > bestArea) {
+        best = el; bestArea = r.width * r.height;
+      }
+    }
+    if (best) return best;
+    return document.querySelector(
+      `.pfd-unit[data-unit="${step.targetId}"]`);
+  }
+  if (step.targetType === "plot-primary" ||
+      step.targetType === "plot-secondary") {
+    const slot = step.targetId === "P2" ? "1" : "0";
+    return document.querySelector(`.plot-card[data-slot="${slot}"]`) ||
+      document.querySelector("#plot-surface .plot-card.active-regime") ||
+      document.querySelector("#plot-surface .plot-card");
+  }
+  if (step.targetType === "slider-x") return w12El("x-slider");
+  if (step.targetType === "breakpoint-btn") return w12El("btn-breakpoint");
+  return null;
+}
+function w12ApplyPfdFocus(focus) {
+  const st = w12State();
+  if (!focus || st.pfdView === focus || st.layoutMode === "pfd") return false;
+  const btn = document.querySelector(`[data-pfd-view="${focus}"]`);
+  if (!btn) return false;
+  btn.click();
+  return true;
+}
+function w12PositionBubble(step, targetRect) {
+  const bubble = w12El("w12-bubble"), ring = w12El("w12-ring"),
+    beak = w12El("w12-beak");
+  if (!bubble || !targetRect) return;
+  const bw = Math.min(348, window.innerWidth - 16);
+  bubble.style.width = bw + "px";
+  bubble.hidden = false;
+  const bh = bubble.offsetHeight || 220;
+  const gap = 26, vw = window.innerWidth, vh = window.innerHeight;
+  const tcx = targetRect.left + targetRect.width / 2;
+  const tcy = targetRect.top + targetRect.height / 2;
+  let x, y, dir;
+  if (step.placement === "left-of-pfd") {
+    dir = "right"; x = targetRect.left - bw - gap; y = tcy - bh / 2;
+    if (x < 8) { x = targetRect.right + gap; dir = "left"; }
+  } else if (step.placement === "right-of-plots") {
+    dir = "left"; x = targetRect.right + gap; y = tcy - bh / 2;
+    if (x + bw > vw - 8) { x = targetRect.left - bw - gap; dir = "right"; }
+  } else { // below-slider / below-breakpoint
+    dir = "up"; x = tcx - bw / 2; y = targetRect.bottom + gap;
+    if (y + bh > vh - 8) { y = targetRect.top - bh - gap; dir = "down"; }
+  }
+  x = w12Clamp(x, 8, Math.max(8, vw - bw - 8));
+  y = w12Clamp(y, 100, Math.max(100, vh - bh - 8));
+  bubble.style.left = x + "px";
+  bubble.style.top = y + "px";
+  bubble.dataset.placement = step.placement;
+  bubble.dataset.beakDir = dir;
+  // Big 24x40 flared beak on the bubble edge facing the target.
+  beak.style.transform = dir === "right" ? "rotate(0deg)"
+    : dir === "left" ? "rotate(180deg)"
+    : dir === "up" ? "rotate(-90deg)" : "rotate(90deg)";
+  if (dir === "right" || dir === "left") {
+    beak.style.left = dir === "right" ? (bw - 3) + "px" : "-21px";
+    beak.style.top = w12Clamp(tcy - y - 20, 14, Math.max(14, bh - 54)) + "px";
+  } else {
+    beak.style.top = dir === "up" ? "-31px" : (bh - 9) + "px";
+    beak.style.left = w12Clamp(tcx - x - 12, 14, Math.max(14, bw - 38)) + "px";
+  }
+  ring.hidden = false;
+  ring.style.left = (targetRect.left - 5) + "px";
+  ring.style.top = (targetRect.top - 5) + "px";
+  ring.style.width = (targetRect.width + 10) + "px";
+  ring.style.height = (targetRect.height + 10) + "px";
+}
+function w12RenderTour() {
+  w12EnsureOverlay();
+  const bubble = w12El("w12-bubble"), ring = w12El("w12-ring");
+  const c = w12Case();
+  if (!bubble || !c || !W12.enc) { w12SyncTourBtn(); return; }
+  if (W12.tourCaseId !== c.id) {
+    W12.tourCaseId = c.id;
+    W12.tourStep = w12Clamp(W12.tourStep, 0,
+      Math.max(0, w12Steps(c.id).length - 1));
+    w12ClosePopout(); w12CloseKpiCard();
+  }
+  const steps = w12Steps(c.id);
+  if (!W12.tourOpen || !steps.length) {
+    bubble.hidden = true; if (ring) ring.hidden = true;
+    w12SyncTourBtn();
+    return;
+  }
+  W12.tourStep = w12Clamp(W12.tourStep, 0, steps.length - 1);
+  const step = steps[W12.tourStep];
+  w12El("w12-bubble-anchor").textContent = step.anchorLabel || "";
+  w12El("w12-bubble-title").textContent = step.title || "";
+  const bodyEl = w12El("w12-bubble-body");
+  bodyEl.innerHTML = esc(w12GuideSectionText(c.id, step.guideSection));
+  bodyEl.dataset.guideSection = step.guideSection;
+  bubble.dataset.caseId = c.id;
+  bubble.dataset.step = String(W12.tourStep + 1);
+  bubble.dataset.guideSection = step.guideSection;
+  bubble.dataset.targetType = step.targetType;
+  bubble.dataset.targetId = step.targetId;
+  w12El("w12-bubble-ind").textContent =
+    `Step ${W12.tourStep + 1} / ${steps.length}`;
+  w12El("w12-bubble-prev").disabled = W12.tourStep <= 0;
+  const nextBtn = w12El("w12-bubble-next");
+  const isFinal = W12.tourStep >= steps.length - 1;
+  nextBtn.disabled = false; // final step: clickable Finish closes tour
+  nextBtn.textContent = isFinal ? "Finish ✓" : "Next →";
+  w12SyncTourBtn();
+  const moved = !W12.suppressFocusOnce && w12ApplyPfdFocus(step.pfdFocus);
+  W12.suppressFocusOnce = false;
+  const place = () => {
+    const el = w12TargetEl(step);
+    const r = w12VisibleRect(el);
+    if (r) w12PositionBubble(step, r);
+    else { bubble.hidden = false; if (ring) ring.hidden = true; }
+  };
+  if (moved) setTimeout(place, 90); else requestAnimationFrame(place);
+  W12.scrollDrawerOnRender = true;
+  const st = w12State();
+  if (st.guideOpen && normalizeTab(st.guideTab) === "guide")
+    w12AfterDrawerRender("guide");
+  else W12.scrollDrawerOnRender = false;
+  w12SyncUrl();
+}
+function w12SetTourStep(n) {
+  const c = w12Case();
+  if (!c) return;
+  const steps = w12Steps(c.id);
+  if (!steps.length) return;
+  W12.tourOpen = true;
+  W12.tourStep = w12Clamp(n, 0, steps.length - 1);
+  w12RenderTour();
+}
+function w12CloseTour() {
+  W12.tourOpen = false;
+  const b = w12El("w12-bubble"), r = w12El("w12-ring");
+  if (b) b.hidden = true;
+  if (r) r.hidden = true;
+  w12SyncTourBtn();
+  w12SyncUrl();
+}
+function w12OpenTour() {
+  W12.tourOpen = true;
+  w12RenderTour();
+  w12SyncTourBtn();
+}
+function w12StartTourForCase(caseId) {
+  W12.tourOpen = true;
+  W12.tourStep = 0;
+  if (caseId) W12.tourCaseId = caseId;
+  w12ClosePopout(); w12CloseKpiCard();
+  w12RenderTour();
+  w12SyncTourBtn();
+}
+
+// ---- Unit pop-out + KPI card (strict mutual exclusion) ----
+function w12PlaceCard(el, anchorRect, width) {
+  const w = Math.min(width, window.innerWidth - 16);
+  el.style.width = w + "px";
+  el.hidden = false;
+  const h = el.offsetHeight || 260;
+  let x = anchorRect ? anchorRect.left : (window.innerWidth - w) / 2;
+  let y = anchorRect ? anchorRect.bottom + 10 : 110;
+  if (y + h > window.innerHeight - 8 && anchorRect)
+    y = anchorRect.top - h - 10;
+  x = w12Clamp(x, 8, Math.max(8, window.innerWidth - w - 8));
+  y = w12Clamp(y, 100, Math.max(100, window.innerHeight - h - 8));
+  // W13: never cover the anchor (re-clicking the same unit/KPI must
+  // toggle its card closed, so the anchor stays clickable).
+  if (anchorRect && anchorRect.right !== undefined &&
+      x < anchorRect.right && x + w > anchorRect.left &&
+      y < anchorRect.bottom && y + h > anchorRect.top) {
+    if (anchorRect.right + 10 + w <= window.innerWidth - 8)
+      x = anchorRect.right + 10;
+    else if (anchorRect.left - 10 - w >= 8)
+      x = anchorRect.left - 10 - w;
+  }
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+}
+function w12ClosePopout() {
+  W12.popoutUnit = null;
+  const el = w12El("w12-popout");
+  if (el) el.hidden = true;
+  w12SyncUnitActive();
+}
+function w12CloseKpiCard() {
+  clearTimeout(W12.kpiHoverTimer); clearTimeout(W12.kpiCloseTimer);
+  W12.kpiKey = null; W12.kpiPinned = false;
+  const el = w12El("w12-kpi-card");
+  if (el) el.hidden = true;
+}
+function w12OpenUnitPopout(uid, anchorRect) {
+  w12EnsureOverlay();
+  const u = W12.enc && W12.enc.units && W12.enc.units[uid];
+  const el = w12El("w12-popout");
+  if (!u || !el) return false;
+  w12CloseKpiCard(); // one pop-out at a time
+  W12.popoutUnit = uid;
+  const sec = (h, t) => t ? `<div class="w12-card-sec"><h4>${h}</h4>` +
+    `<div style="white-space:pre-wrap">${esc(t)}</div></div>` : "";
+  el.innerHTML = `
+    <div class="w12-card-head"><strong>${esc(uid)} · ${esc(u.title || "")}</strong>
+      <button type="button" data-w12-close aria-label="Close">✕</button></div>
+    ${u.role ? `<p class="w12-card-role">${esc(u.role)}</p>` : ""}
+    ${sec("Why it exists", u.whyItExists)}
+    ${sec("What it does", u.whatItDoes)}
+    ${sec("Why we care", u.whyWeCare)}
+    ${sec("Plant fit", u.plantFit)}
+    ${sec("Real-world nuance", u.realWorldNuance)}`;
+  el.dataset.unit = uid;
+  el.querySelector("[data-w12-close]")
+    .addEventListener("click", w12ClosePopout);
+  w12SyncUnitActive();
+  w12PlaceCard(el, anchorRect, 380);
+  return true;
+}
+function w12KpiKeyFor(varId) {
+  const c = w12Case();
+  if (varId === "flood" && c && c.id === "S5-04") return "kappa";
+  return W12_KPI_KEYS.includes(varId) ? varId : null;
+}
+function w12OpenKpiCard(key, anchorRect, pinned) {
+  w12EnsureOverlay();
+  const k = W12.enc && W12.enc.kpis && W12.enc.kpis[key];
+  const el = w12El("w12-kpi-card");
+  if (!k || !el) return false;
+  if (W12.popoutUnit) w12ClosePopout(); // one pop-out at a time
+  clearTimeout(W12.kpiCloseTimer);
+  W12.kpiKey = key;
+  if (pinned) W12.kpiPinned = true;
+  const sec = (h, t) => t ? `<div class="w12-card-sec"><h4>${h}</h4>` +
+    `<div style="white-space:pre-wrap">${esc(t)}</div></div>` : "";
+  el.innerHTML = `
+    <div class="w12-card-head"><strong>${esc(k.title || key)}</strong>
+      <span class="w12-card-pin">${W12.kpiPinned ? "pinned" : "hover"}</span>
+      <button type="button" data-w12-close aria-label="Close">✕</button></div>
+    ${sec("In plain English", k.plainMeaning)}
+    ${sec("How it is computed", k.howComputed)}
+    ${sec("Limits", k.limits)}
+    ${sec("What moves it", k.whatMovesIt)}
+    ${sec("Why engineers care", k.whyEngineersCare)}`;
+  el.dataset.kpi = key;
+  el.querySelector("[data-w12-close]")
+    .addEventListener("click", w12CloseKpiCard);
+  // Anchor below the whole KPI ribbon so the card never covers the chips
+  // it is explaining (hover must be able to move chip to chip).
+  const ribbon = w12El("kpi-ribbon");
+  if (anchorRect && ribbon) {
+    const rr = ribbon.getBoundingClientRect();
+    if (anchorRect.top >= rr.top - 2 && anchorRect.bottom <= rr.bottom + 2)
+      anchorRect = { left: anchorRect.left, top: rr.top, bottom: rr.bottom };
+  }
+  w12PlaceCard(el, anchorRect, 360);
+  return true;
+}
+
+// ---- Shareable URL state ----
+function w12PfdParam() {
+  const v = w12State().pfdView || "secB";
+  return v === "secA" ? "A" : v === "secC" ? "C" : v === "fit" ? "fit" : "B";
+}
+function w12CurrentMode() {
+  const c = w12Case();
+  if (c && c.id === "S5-04" && window.W9Solver &&
+      typeof window.W9Solver.getSolvMode === "function") {
+    try { return window.W9Solver.getSolvMode() || W12.mode || "A"; }
+    catch (_) { /* fall through */ }
+  }
+  return W12.mode;
+}
+function w12SyncUrl() {
+  if (!W12.hydrated) return; // never clobber incoming share params
+  try {
+    const c = w12Case(), st = w12State();
+    if (!c || !c.id) return;
+    const p = new URLSearchParams();
+    p.set("case", c.id);
+    p.set("x", w12FmtNum(st.xVal));
+    if (c.y) p.set("y", w12FmtNum(st.yVal));
+    if (c.slice) p.set("slice", w12FmtNum(st.sliceVal));
+    const mode = w12CurrentMode();
+    if (mode && (c.id === "S5-04" || W12.mode)) p.set("mode", mode);
+    if (c.rowAxis) p.set("row", String(c.rowAxis.activeIdx));
+    if (c.colAxis) p.set("col", String(c.colAxis.activeIdx));
+    p.set("pfd", w12PfdParam());
+    if (W12.theme === "dark" || W12.themeInUrl) p.set("theme", W12.theme);
+    p.set("tour", W12.tourOpen ? String(W12.tourStep + 1) : "off");
+    const qs = "?" + p.toString();
+    if (qs !== window.location.search) {
+      window.history.replaceState(null, "",
+        window.location.pathname + qs + window.location.hash);
+    }
+    W12.lastUrl = window.location.href;
+  } catch (_) { /* URL sync never breaks the workbench */ }
+}
+function w12ApplyMode(mode) {
+  if (!mode) return;
+  W12.mode = mode;
+  const btn = document.querySelector(`[data-solv-mode="${mode}"]`);
+  if (btn) { btn.click(); return; }
+  let tries = 0;
+  const tick = () => {
+    const b2 = document.querySelector(`[data-solv-mode="${mode}"]`);
+    if (b2) { b2.click(); return; }
+    if (window.W9Solver && window.W9Solver.setSolvMode) {
+      try { window.W9Solver.setSolvMode(mode); } catch (_) {}
+      const br = w12Bridge();
+      if (br && br.renderAll) br.renderAll();
+      return;
+    }
+    if (++tries < 25) setTimeout(tick, 200);
+  };
+  tick();
+}
+function w12HydrateFromUrl() {
+  const br = w12Bridge();
+  const cases = (typeof window !== "undefined" && window.W9_CASES) || null;
+  if (!br || !cases || !cases.length) return false;
+  const p = new URLSearchParams(window.location.search);
+  const caseId = p.get("case");
+  let idx = caseId ? cases.findIndex(c => c.id === caseId) : -1;
+  if (idx < 0) idx = Math.min(w12State().caseIdx || 0, cases.length - 1);
+  const c = cases[idx];
+  const row = parseInt(p.get("row"), 10), col = parseInt(p.get("col"), 10);
+  if (c.rowAxis && Number.isFinite(row))
+    c.rowAxis.activeIdx = w12Clamp(row, 0, c.rowAxis.stops.length - 1);
+  if (c.colAxis && Number.isFinite(col))
+    c.colAxis.activeIdx = w12Clamp(col, 0, c.colAxis.stops.length - 1);
+  br.selectCase(idx);
+  const st = w12State();
+  const num = (name, axis, key, sliderId) => {
+    const v = parseFloat(p.get(name));
+    if (!Number.isFinite(v) || !axis) return;
+    st[key] = w12Clamp(v, axis.min, axis.max);
+    const s = w12El(sliderId);
+    if (s) s.value = st[key];
+  };
+  num("x", c.x, "xVal", "x-slider");
+  num("y", c.y, "yVal", "y-slider");
+  num("slice", c.slice, "sliceVal", "slice-slider");
+  if (p.get("theme")) {
+    W12.themeInUrl = true;
+    W12.theme = p.get("theme") === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = W12.theme;
+  }
+  const tour = p.get("tour");
+  if (tour === "off") W12.tourOpen = false;
+  else {
+    W12.tourOpen = true;
+    const t = parseInt(tour, 10);
+    W12.tourStep = Number.isFinite(t) ? Math.max(0, t - 1) : 0;
+  }
+  W12.tourCaseId = c.id;
+  const pfd = (p.get("pfd") || "").toUpperCase();
+  const focus = pfd === "A" ? "secA" : pfd === "B" ? "secB"
+    : pfd === "C" ? "secC" : pfd === "FIT" ? "fit" : null;
+  if (focus) {
+    W12.suppressFocusOnce = true;
+    w12ApplyPfdFocus(focus);
+  }
+  if (p.get("mode")) w12ApplyMode(p.get("mode").toUpperCase());
+  if (br.renderAll) br.renderAll();
+  if (br.renderLiveValues) br.renderLiveValues();
+  W12.hydrated = true;
+  w12SyncUrl();
+  return true;
+}
+
+// ---- LIFO Escape stack ----
+function w12EscWatchers() {
+  const st = w12State();
+  return [
+    ["popout", () => !!W12.popoutUnit, w12ClosePopout],
+    ["kpi", () => !!W12.kpiKey, w12CloseKpiCard],
+    ["tour", () => W12.tourOpen && W12.ready, w12CloseTour],
+    ["guide", () => !!st.guideOpen,
+      () => { const b = w12Bridge(); if (b) b.closeDrawers(true); }],
+    ["playbook", () => !!st.playbookOpen,
+      () => { const b = w12Bridge(); if (b) b.closeDrawers(); }],
+    ["picker", () => { const e = w12El("pfd-picker-backdrop");
+        return !!(e && e.classList.contains("open")); },
+      () => { const e = w12El("pfd-picker-backdrop");
+        if (e) e.dispatchEvent(new MouseEvent("click",
+          { bubbles: true })); }],
+    ["expand", () => { const e = w12El("expand-modal");
+        return !!(e && e.classList.contains("open")); },
+      () => { const e = w12El("btn-close-modal"); if (e) e.click(); }],
+    ["stops", () => { const e = w12El("stops-modal");
+        return !!(e && e.classList.contains("open")); },
+      () => { const e = w12El("btn-close-stops"); if (e) e.click(); }]
+  ];
+}
+function w12EscPoll() {
+  for (const [id, isOpen] of w12EscWatchers()) {
+    let open = false;
+    try { open = !!isOpen(); } catch (_) {}
+    if (open && !W12.escPrev[id]) {
+      W12.escStack = W12.escStack.filter(x => x !== id);
+      W12.escStack.push(id);
+    } else if (!open) {
+      W12.escStack = W12.escStack.filter(x => x !== id);
+    }
+    W12.escPrev[id] = open;
+  }
+}
+function w12HandleEscape() {
+  w12EscPoll();
+  const watchers = Object.fromEntries(
+    w12EscWatchers().map(([id, isOpen, close]) => [id, { isOpen, close }]));
+  while (W12.escStack.length) {
+    const id = W12.escStack[W12.escStack.length - 1];
+    const w = watchers[id];
+    if (w && w.isOpen()) { w.close(); w12EscPoll(); return true; }
+    W12.escStack.pop();
+  }
+  return false;
+}
+
+// ---- Wiring ----
+function w12IsTextEntry(t) {
+  if (!t) return false;
+  if (t.isContentEditable) return true;
+  const tag = (t.tagName || "").toLowerCase();
+  if (tag === "textarea" || tag === "select") return true;
+  if (tag === "input")
+    return !["range", "button", "checkbox", "radio"].includes(
+      (t.type || "").toLowerCase());
+  return false;
+}
+function w12Init() {
+  if (typeof document === "undefined" || W12._inited) return;
+  W12._inited = true;
+  w12EnsureOverlay();
+  // Guide drawer starts closed (W12 supersedes W11 auto-open).
+  const br0 = w12Bridge();
+  if (br0 && w12State().guideOpen) br0.closeDrawers();
+
+  const copyBtn = w12El("btn-copy-link");
+  if (copyBtn) copyBtn.addEventListener("click", async () => {
+    w12SyncUrl();
+    const url = window.location.href;
+    W12.lastCopiedUrl = url;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch (_) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand("copy");
+        ta.remove();
+      } catch (_) {}
+    }
+    const label = copyBtn.querySelector("[data-copy-label]") || copyBtn;
+    const prev = label.textContent;
+    label.textContent = ok ? "Copied ✓" : "Copy failed";
+    setTimeout(() => { label.textContent = prev; }, 1600);
+  });
+  const tourBtn = w12El("btn-tour");
+  if (tourBtn) tourBtn.addEventListener("click", () => {
+    if (W12.tourOpen) w12CloseTour(); else w12OpenTour();
+  });
+  w12SyncTourBtn();
+  document.addEventListener("w13:start-tour", (e) => {
+    w12StartTourForCase(e && e.detail && e.detail.caseId);
+  });
+  // W13: KPI hover is suppressed while a slider is being dragged.
+  document.addEventListener("pointerdown", (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest('input[type="range"]')) {
+      W12.sliderDown = true;
+      clearTimeout(W12.kpiHoverTimer);
+      if (W12.kpiKey && !W12.kpiPinned) w12CloseKpiCard();
+    }
+  }, true);
+  const sliderUp = () => { W12.sliderDown = false; };
+  window.addEventListener("pointerup", sliderUp, true);
+  window.addEventListener("pointercancel", sliderUp, true);
+
+  // Pointer-only sliders + tour arrows + LIFO Escape (capture phase).
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (w12HandleEscape()) { e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
+    const t = e.target;
+    const isRange = t && (t.tagName || "").toLowerCase() === "input" &&
+      (t.type || "").toLowerCase() === "range";
+    if (isRange && ["ArrowUp", "ArrowDown", "Home", "End",
+        "PageUp", "PageDown"].includes(e.key)) {
+      e.preventDefault(); // sliders are pointer-only
+      return;
+    }
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+        !w12IsTextEntry(t) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault(); // arrows step the tour, never the sliders
+      if (W12.tourOpen)
+        w12SetTourStep(W12.tourStep + (e.key === "ArrowRight" ? 1 : -1));
+    }
+  }, true);
+
+  // Unit pop-out: any PFD unit click (focus, panoramic, folded, mini).
+  // W13: re-clicking the same unit toggles its pop-out closed.
+  document.addEventListener("click", (e) => {
+    const unitEl = e.target.closest &&
+      e.target.closest(".pfd-unit[data-unit]");
+    if (unitEl) {
+      if (W12.popoutUnit === unitEl.dataset.unit) w12ClosePopout();
+      else w12OpenUnitPopout(unitEl.dataset.unit,
+        unitEl.getBoundingClientRect());
+      return;
+    }
+    // Stream hit-paths overlay some unit centres (e.g. T-402): a click
+    // inside a visible unit bounds still opens its textbook pop-out.
+    if (e.target.closest && e.target.closest(".pfd-stream-hit")) {
+      let best = null, bestArea = Infinity;
+      document.querySelectorAll(".pfd-unit[data-unit]").forEach(el => {
+        const r = el.getBoundingClientRect();
+        const area = r.width * r.height;
+        if (area > 600 && e.clientX >= r.left && e.clientX <= r.right &&
+            e.clientY >= r.top && e.clientY <= r.bottom &&
+            area < bestArea) { best = el; bestArea = area; }
+      });
+      if (best) {
+        if (W12.popoutUnit === best.dataset.unit) w12ClosePopout();
+        else w12OpenUnitPopout(best.dataset.unit,
+          best.getBoundingClientRect());
+        return;
+      }
+    }
+    const chip = e.target.closest &&
+      e.target.closest(".kpi-chip[data-var-id]");
+    if (chip) {
+      const key = w12KpiKeyFor(chip.dataset.varId);
+      if (key && W12.kpiKey === key && W12.kpiPinned) {
+        // W13: re-clicking the pinned KPI toggles it closed; suppress
+        // hover-reopen until the pointer leaves this chip.
+        W12.kpiHoverSuppressKey = key;
+        w12CloseKpiCard();
+      } else if (key) {
+        W12.kpiHoverSuppressKey = null;
+        clearTimeout(W12.kpiHoverTimer);
+        w12OpenKpiCard(key, chip.getBoundingClientRect(), true);
+      }
+      return;
+    }
+    // W13: clicking empty canvas (PFD/plot background, not a control,
+    // unit, stream, pop-out or KPI card) dismisses the open card.
+    if ((W12.popoutUnit || W12.kpiKey) && e.target.closest &&
+        e.target.closest("#pfd-pane, #plot-surface") &&
+        !e.target.closest("button, input, select, a, .pfd-unit, " +
+          ".pfd-stream-hit, #w12-popout, #w12-kpi-card, #w12-bubble")) {
+      w12ClosePopout();
+      w12CloseKpiCard();
+    }
+  });
+  // KPI hover card (unpinned follows hover; pinned stays).
+  // W13: opens after 480ms dwell, 220ms close grace, suppressed while
+  // dragging a slider or while the tour / unit pop-out is open.
+  document.addEventListener("mouseover", (e) => {
+    const chip = e.target.closest &&
+      e.target.closest(".kpi-chip[data-var-id]");
+    if (chip) {
+      const key = w12KpiKeyFor(chip.dataset.varId);
+      clearTimeout(W12.kpiCloseTimer);
+      if (!key || key === W12.kpiHoverSuppressKey) return;
+      if (W12.kpiKey === key) return; // already showing this KPI
+      if (w12KpiHoverSuppressed()) {
+        clearTimeout(W12.kpiHoverTimer);
+        return;
+      }
+      clearTimeout(W12.kpiHoverTimer);
+      const rect = chip.getBoundingClientRect();
+      W12.kpiHoverTimer = setTimeout(() => {
+        if (!w12KpiHoverSuppressed() &&
+            key !== W12.kpiHoverSuppressKey)
+          w12OpenKpiCard(key, rect, false);
+      }, 480);
+      return;
+    }
+    if (e.target.closest && e.target.closest("#w12-kpi-card")) {
+      clearTimeout(W12.kpiCloseTimer);
+      return;
+    }
+    W12.kpiHoverSuppressKey = null;
+    clearTimeout(W12.kpiHoverTimer);
+    if (W12.kpiKey && !W12.kpiPinned) {
+      clearTimeout(W12.kpiCloseTimer);
+      W12.kpiCloseTimer = setTimeout(() => {
+        if (W12.kpiKey && !W12.kpiPinned) w12CloseKpiCard();
+      }, 220);
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (W12.tourOpen && W12.ready) w12RenderTour();
+  });
+
+  // Hydrate once bridge + cases exist; then keep URL live by polling
+  // (state changes arrive via many existing paths).
+  let tries = 0;
+  const hydrateTick = () => {
+    if (w12HydrateFromUrl()) { if (W12.ready) w12RenderTour(); return; }
+    if (++tries < 50) setTimeout(hydrateTick, 100);
+  };
+  hydrateTick();
+  let lastCaseId = null;
+  setInterval(() => {
+    w12EscPoll();
+    const c = w12Case();
+    if (c && lastCaseId && c.id !== lastCaseId && W12.ready) {
+      W12.tourStep = 0;
+      W12.tourCaseId = null; // w12RenderTour resets per-case surfaces
+      w12RenderTour();
+    }
+    if (c) lastCaseId = c.id;
+    w12SyncTourBtn();
+    w12SyncCaseTourButtons();
+    w12SyncUnitActive();
+    w12SyncUrl();
+  }, 300);
+
+  // Load encyclopedia + canonical essay prose.
+  const encUrl = new URL("./data/encyclopedia-v4.json", import.meta.url);
+  const guidesUrl = new URL("./content/scenario-guides.json",
+    import.meta.url);
+  Promise.all([
+    fetch(encUrl).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(guidesUrl).then(r => r.ok ? r.json() : null).catch(() => null)
+  ]).then(([enc, guides]) => {
+    W12.enc = enc;
+    W12.guides = guides;
+    W12.ready = !!enc;
+    if (typeof window !== "undefined") {
+      window.__W12_READY = W12.ready;
+      window.W12 = {
+        counts: () => ({
+          units: W12.enc ? Object.keys(W12.enc.units || {}).length : 0,
+          kpis: W12.enc ? Object.keys(W12.enc.kpis || {}).length : 0,
+          cases: W12.enc
+            ? Object.keys(W12.enc.scenarioBubbles || {}).length : 0,
+          steps: W12.enc ? Object.values(W12.enc.scenarioBubbles || {})
+            .reduce((a, v) => a + (v.steps || []).length, 0) : 0
+        }),
+        state: () => ({
+          tourOpen: W12.tourOpen, tourStep: W12.tourStep,
+          tourCaseId: W12.tourCaseId, popoutUnit: W12.popoutUnit,
+          kpiKey: W12.kpiKey, kpiPinned: W12.kpiPinned,
+          theme: W12.theme, mode: w12CurrentMode(),
+          escStack: [...W12.escStack], lastCopiedUrl: W12.lastCopiedUrl
+        }),
+        setTourStep: w12SetTourStep, openTour: w12OpenTour,
+        startTourForCase: w12StartTourForCase,
+        closeTour: w12CloseTour, openUnit: (uid) =>
+          w12OpenUnitPopout(uid, null),
+        openKpi: (key) => w12OpenKpiCard(key, null, true),
+        closePopout: w12ClosePopout, closeKpi: w12CloseKpiCard,
+        syncUrl: w12SyncUrl, sectionText: w12GuideSectionText
+      };
+    }
+    w12SyncCaseTourButtons();
+    w12SyncTourBtn();
+    const br = w12Bridge();
+    if (br && w12State().guideOpen && br.renderGuideContent)
+      br.renderGuideContent();
+    if (W12.hydrated) w12RenderTour();
+    else {
+      let t2 = 0;
+      const wait = () => {
+        if (W12.hydrated) { w12RenderTour(); return; }
+        if (++t2 < 50) setTimeout(wait, 100);
+      };
+      wait();
+    }
+  });
+}
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", w12Init);
+  else w12Init();
+}

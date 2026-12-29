@@ -1,0 +1,384 @@
+  /* ---------- Inline Guide Panel (under Plant Responses) ---------- */
+  #inline-textbook-panel {
+    position: relative;
+    margin-top: 10px;
+    height: 430px;
+    background: var(--bg-card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .reader-header {
+    padding: 14px 12px 8px;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .reader-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .reader-breadcrumb {
+    font-size: 12px;
+    font-weight: 750;
+    color: var(--accent-strong);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .reader-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .reader-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+    background: var(--subtle2);
+    padding: 3px;
+    border-radius: 7px;
+  }
+  .reader-tab {
+    border: none;
+    background: transparent;
+    border-radius: 5px;
+    padding: 5px 4px;
+    font-size: 11.5px;
+    font-weight: 650;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .reader-tab:hover { color: var(--ink); }
+  .reader-tab.active {
+    background: var(--bg-card);
+    color: var(--accent-strong);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  }
+  .reader-live-strip {
+    background: var(--blue-bg);
+    border-bottom: 1px solid var(--blue-line);
+    padding: 6px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent-strong);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    align-items: center;
+  }
+  .reader-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 14px 22px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--ink);
+  }
+  .reader-body h2 {
+    margin: 0 0 6px;
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: var(--ink);
+    letter-spacing: -0.015em;
+  }
+  .reader-lead {
+    font-size: 14px;
+    color: var(--ink2);
+    font-style: italic;
+    margin: 0 0 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .reader-section { margin-bottom: 18px; }
+  .reader-section h3 {
+    margin: 0 0 7px;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--accent-strong);
+  }
+  .reader-section p { margin: 0 0 10px; }
+  .reader-section p:last-child { margin-bottom: 0; }
+  .eq-callout {
+    background: var(--blue-soft);
+    border: 1px solid var(--blue-line);
+    border-left: 3.5px solid var(--blue);
+    border-radius: 0 6px 6px 0;
+    padding: 10px 13px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--accent-strong);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .trap-callout {
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-line);
+    border-left: 3.5px solid #d97706;
+    border-radius: 0 6px 6px 0;
+    padding: 10px 13px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--amber);
+  }
+  .metric-picker-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+    background: var(--subtle2);
+    padding: 7px 10px;
+    border-radius: 7px;
+  }
+  .metric-picker-bar label { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+  .metric-picker-bar select {
+    flex: 1 1 auto;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: var(--bg-card);
+    color: var(--ink);
+  }
+  .related-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .related-chip {
+    background: var(--blue-bg);
+    border: 1px solid var(--blue-line);
+    color: var(--accent-strong);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .related-chip:hover { background: var(--blue); color: var(--on-accent); border-color: var(--blue); }
+
+  /* ---------- Job 2: full-height Guide column + light theme ---------- */
+  #inline-textbook-panel {
+    margin-top: 0;
+    height: 100%;
+    min-height: 0;
+    background: var(--panel);
+    border-top: none;
+    border-bottom: none;
+    border-right: none;
+    border-radius: 0;
+  }
+  .reader-header {
+    padding: 8px 10px 6px;
+    background: var(--panel);
+    gap: 6px;
+  }
+  .reader-tabs {
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--subtle2);
+  }
+  .reader-tab { font-size: 11px; padding: 4px 2px; }
+  .reader-tab.active { background: var(--panel); }
+  .reader-live-strip {
+    background: var(--blue-bg);
+    border-bottom-color: var(--blue-line, var(--blue-line));
+    color: var(--accent-strong);
+  }
+  .reader-body { color: var(--ink); }
+  .reader-body h2 { color: var(--ink); }
+  .reader-lead { color: var(--ink2); }
+  .eq-callout {
+    background: var(--blue-soft);
+    border-color: var(--blue-line, var(--blue-line));
+    color: var(--accent-strong);
+  }
+  .metric-picker-bar { background: var(--subtle2); }
+  .metric-picker-bar select { background: var(--panel); }
+  .related-chip { border-color: var(--blue-line, var(--blue-line)); }
+  
+  
+  @media (max-width: 980px) {
+    #inline-textbook-panel { height: 480px; border: 1px solid var(--line); }
+  }
+
+  /* ---------- Track A: reader surface, contrast & clip fixes ---------- */
+  #inline-textbook-panel { background: var(--bg-reader); color: var(--ink-primary); min-width: 0; overflow: hidden; }
+  .reader-header { background: var(--bg-reader); }
+  .reader-tabs { background: var(--subtle2); }
+  .reader-tab { color: var(--ink-muted); min-width: 0; }
+  .reader-tab:hover { color: var(--ink-primary); }
+  .reader-tab.active { background: var(--bg-card); color: var(--accent-strong); }
+  .reader-live-strip { background: var(--blue-bg); color: var(--accent-strong); border-bottom-color: var(--blue-line); }
+  .reader-body {
+    color: var(--ink-primary);
+    overflow-x: hidden;
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+  .reader-body h1, .reader-body h2 { color: var(--ink-primary); }
+  .reader-body h3 { color: var(--accent-strong); }
+  .reader-body p { color: var(--ink-primary); }
+  .reader-lead { color: var(--ink2); }
+  .reader-body img, .reader-body table, .reader-body pre { max-width: 100%; }
+  .reader-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .eq-callout { background: var(--blue-soft); border-color: var(--blue-line); color: var(--accent-strong); }
+  .trap-callout { color: var(--amber); }
+  .metric-picker-bar { background: var(--subtle2); }
+  .metric-picker-bar select { background: var(--bg-card); color: var(--ink-primary); }
+  .related-chip { background: var(--blue-bg); color: var(--accent-strong); border-color: var(--blue-line); }
+  .related-chip:hover { background: var(--interactive); color: var(--on-accent); }
+  
+  
+
+  /* ---------- Wave 2 Track 1: Terms glossary drawer, unclipped guide header,
+     non-scrolling KaTeX ---------- */
+  .reader-header { position: relative; }
+  .reader-header-top { min-width: 0; }
+  .reader-breadcrumb { flex: 1 1 auto; }
+  .textbook-head-actions {
+    display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
+  }
+  .glossary-details { position: relative; flex-shrink: 0; }
+  .glossary-summary {
+    list-style: none; cursor: pointer; user-select: none;
+    font-size: 11px; font-weight: 700; line-height: 1.2;
+    color: var(--accent-strong); background: var(--blue-bg);
+    border: 1px solid var(--blue-line); border-radius: 999px;
+    padding: 3px 10px; white-space: nowrap;
+  }
+  .glossary-summary::-webkit-details-marker { display: none; }
+  .glossary-summary:hover { border-color: var(--blue); }
+  .glossary-details[open ] .glossary-summary {
+    background: var(--blue); color: var(--on-accent); border-color: var(--blue);
+  }
+  .glossary-popover {
+    position: absolute; top: calc(100% + 6px); right: -76px;
+    width: 310px; max-width: calc(100vw - 24px);
+    max-height: 300px; overflow-y: auto; z-index: 30;
+    background: var(--bg-card); color: var(--ink-primary);
+    border: 1px solid var(--border-default); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+    padding: 10px 12px;
+  }
+  .glossary-list { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .glossary-list dt {
+    font-size: 11.5px; font-weight: 750; color: var(--ink-primary);
+  }
+  .glossary-list dd {
+    margin: 1px 0 0; font-size: 11.5px; line-height: 1.45;
+    color: var(--ink-secondary);
+  }
+  
+  
+
+  /* Display equations stay on one line; scroll horizontally only if needed. */
+  .textbook-pane .katex-display,
+  #inline-textbook-panel .katex-display,
+  .reader-body .katex-display {
+    margin: 0.45rem 0;
+    padding: 4px 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    font-size: 0.88em;
+    line-height: 1.35;
+    text-align: center;
+    scrollbar-width: thin;
+  }
+  .textbook-pane .katex-display > .katex,
+  #inline-textbook-panel .katex-display > .katex,
+  .reader-body .katex-display > .katex {
+    white-space: nowrap;
+    display: inline-block;
+    max-width: none;
+  }
+  .reader-body .katex { max-width: 100%; }
+  .eq-callout { overflow-x: visible; max-width: 100%; padding: 10px 12px; }
+  .eq-callout > div + div {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--blue-line);
+  }
+
+  /* ---------- Wave 3 Track 2: hover glossary popovers + margin copy ---------- */
+  .hover-glossary-toggle {
+    font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+    color: var(--accent-strong); background: var(--blue-bg);
+    border: 1px solid var(--blue-line); border-radius: 999px;
+    padding: 3px 10px; cursor: pointer; flex-shrink: 0;
+  }
+  .hover-glossary-toggle:hover { border-color: var(--blue); }
+  .hover-glossary-toggle.off { color: var(--ink-muted, var(--muted)); background: transparent; }
+  .glossary-term {
+    text-decoration: underline dotted var(--blue) 1px;
+    text-underline-offset: 2px; cursor: help; border-radius: 2px;
+  }
+  .glossary-term:hover, .glossary-term:focus-visible {
+    background: var(--blue-bg); outline: none;
+  }
+  body.glossary-off .glossary-term { text-decoration: none; cursor: inherit; background: none; }
+  .glossary-hover-popover {
+    position: fixed; z-index: 120; width: 280px; max-width: calc(100vw - 16px);
+    background: var(--bg-card); color: var(--ink-primary);
+    border: 1px solid var(--border-default, var(--line)); border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+    padding: 10px 28px 10px 12px; font-size: 12px; line-height: 1.45;
+  }
+  .glossary-hover-popover[hidden] { display: none; }
+  .glossary-hover-popover.pinned { border-color: var(--blue); }
+  .glossary-hover-title { font-weight: 800; color: var(--accent-strong); margin-bottom: 3px; }
+  .glossary-hover-def { color: var(--ink-secondary, var(--ink-primary)); }
+  .glossary-hover-close {
+    position: absolute; top: 4px; right: 6px; border: none; background: none;
+    font-size: 16px; line-height: 1; cursor: pointer; color: var(--ink-muted, var(--muted));
+    padding: 2px 4px;
+  }
+  .glossary-hover-close:hover { color: var(--ink-primary); }
+  .glossary-hover-jump {
+    margin-top: 7px; font-size: 11px; font-weight: 700; cursor: pointer;
+    color: var(--accent-strong); background: var(--blue-bg);
+    border: 1px solid var(--blue-line); border-radius: 999px; padding: 2px 9px;
+  }
+  .glossary-flash { background: var(--blue-bg); border-radius: 3px; }
+  /* Hot-spot equation: one continuous line, never clipped. */
+  #inline-textbook-panel .reader-body .eq-callout .katex-display {
+    overflow-x: auto; overflow-y: hidden; max-width: 100%;
+    font-size: clamp(0.66em, 1.8vw, 0.76em);
+  }
+  #inline-textbook-panel .reader-body .eq-callout .katex-display > .katex { white-space: nowrap; }
+
+  /* Wave 3 join fix: metric picker must shrink inside reader-body.
+     The select's intrinsic min-content (longest option label) otherwise
+     forces it ~60px past the reader's right edge at 1280px. */
+  .metric-picker-bar {
+    max-width: 100%; min-width: 0; box-sizing: border-box;
+  }
+  .metric-picker-bar label { flex: 0 1 auto; min-width: 0; }
+  .metric-picker-bar select, #reader-metric-select {
+    flex: 1 1 0; min-width: 0; max-width: 100%; width: auto;
+    box-sizing: border-box; text-overflow: ellipsis;
+  }
+  .reader-body select { max-width: 100%; box-sizing: border-box; }
+
+  /* ===== W5 Track 1: Guide slide-over drawer (Sections 1,3) ===== */
+  #inline-textbook-panel.drawer-right { right: 0; width: min(560px, 94vw);
+    transform: translateX(105%); display: flex; flex-direction: column;
+    border-left: 1px solid var(--border); background: var(--bg-surface); }
+  #inline-textbook-panel.drawer-right.drawer-open { transform: translateX(0); }
+  #inline-textbook-panel .reader-body { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+  #inline-textbook-panel .reader-header { flex: 0 0 auto; }
+  .textbook-head-actions { display: inline-flex; gap: 6px; align-items: center; }
+  @media (max-width: 980px) {
+    #inline-textbook-panel.drawer-right { height: 100dvh; border: none;
+      border-left: 1px solid var(--border); }
+  }
