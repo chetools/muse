@@ -26,9 +26,18 @@ Run ONLY in interactive Session 1 on lg-laptop under
 Global\ChemCAD_COM_Mutex (chemcad_mutex_run.py wrapper) with the
 32-bit Python (C:\Python312-32\python.exe). Masters are never
 mutated: every donor run loads a copy-only scratch file.
-LoadSim(scratch, 0) via InvokeTypes dispid 44, SSRunAllUnits
-dispid 20; a run is accepted only with run_rc == 0, unit error
-code 0 and elemental closure <= 1e-3 kmol/h (never RunJob alone).
+LoadSim(scratch, 0) via InvokeTypes dispid 44. Measured on
+lg-laptop 2026-12-29 (Session 1): SSRunAllUnits dispid 20 returns
+-10 and does not run the unit (outlet T unchanged), while
+SSRunSelectedUnits dispid 21 returns -1 and does run it
+(C-401 outlet 337.39 K vs Rust 337.44 K, unit error 0) -- the
+same -1 success code as every Gate 1 trackB case. Multi-unit
+donors (mixer + GIBS) instead need SSRunAllUnits, which returns
+0 there and runs the sequence (selected-unit-only leaves the
+mixer outlet at zero flow and the GIBS bypassed, err 744).
+A run is accepted only with the donor-appropriate run_rc
+(selected: -1 or 0; all-units: 0), unit error code 0 and
+elemental closure <= 1e-3 kmol/h (never RunJob alone).
 
 Known donor-spec deltas (recorded, not hidden): the R-403 KREA
 donor is the isothermal-acceptance donor, so the chain runs it
@@ -91,6 +100,9 @@ class CC:
         self.ui = None
 
     def load(self, donor, tag):
+        self._t0 = time.time()
+        self._tag = tag
+        print("  load %s" % tag, flush=True)
         os.makedirs(GATE2, exist_ok=True)
         scratch = os.path.join(GATE2, "scratch_%s.ccsim" % tag)
         shutil.copyfile(donor, scratch)
@@ -107,9 +119,23 @@ class CC:
         return scratch
 
     def run_all(self):
+        # SSRunAllUnits dispid 20; multi-unit donors only (header).
         return int(self.ole.InvokeTypes(20, 0, 1, (2, 0), ()))
 
+    def run_unit(self, uid):
+        # SSRunSelectedUnits dispid 21; success rc is -1 (see header).
+        import pythoncom
+        from win32com.client import VARIANT
+        arr = VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_I2, [uid])
+        return int(self.ole.InvokeTypes(21, 0, 1, (2, 0),
+                                        ((12, 1),), arr))
+
     def close(self):
+        print("  close %s %.1fs" % (getattr(self, "_tag", "?"),
+                                    time.time()
+                                    - getattr(self, "_t0",
+                                              time.time())),
+              flush=True)
         try:
             rc = int(self.ole.InvokeTypes(42, 0, 1, (2, 0), ()))
         except Exception:
@@ -247,12 +273,12 @@ def run_compressor(cc, flows, t_in_k, p_in_bar, p_out_bar, tag):
         cc.put_stream(2, t_in_k, p_out_bar, flows)
         cc.put_par(1, 3, p_out_bar * BAR)
         cc.put_par(1, 5, 0.75)
-        run_rc = cc.run_all()
+        run_rc = cc.run_unit(1)
         err = cc.unit_error(1)
         s_in = cc.read_stream(1)
         s_out = cc.read_stream(2)
         closure = atom_closure(flows, s_out["flows"])
-        if run_rc != 0 or err[0] != 0:
+        if run_rc not in (-1, 0) or err[0] != 0:
             raise RuntimeError("compressor %s run_rc=%d err=%s"
                                % (tag, run_rc, err))
         return {"T_out_K": s_out["T_K"], "flows": s_out["flows"],
@@ -299,12 +325,12 @@ def run_r403(cc, flows, t_in_k, p_bar, t_spec_k, tag):
         cc.put_par(1, 4, 1.0)
         cc.put_par(1, 7, t_spec_k * 9.0 / 5.0)
         cc.put_stream(1, t_in_k, p_bar, scale(flows, k))
-        run_rc = cc.run_all()
+        run_rc = cc.run_unit(1)
         err = cc.unit_error(1)
         s_out = cc.read_stream(2)
         out = scale(s_out["flows"], 1.0 / k)
         closure = atom_closure(flows, out)
-        if run_rc != 0 or err[0] != 0:
+        if run_rc not in (-1, 0) or err[0] != 0:
             raise RuntimeError("r403 %s run_rc=%d err=%s"
                                % (tag, run_rc, err))
         return {"T_out_K": s_out["T_K"], "flows": out,
@@ -364,12 +390,17 @@ def run_t401(cc, flows, tag):
     cc.load(DONORS["t401"], tag)
     try:
         cc.put_stream(1, 315.15, 1.90, flows, vf=0.0)
+        # Par 22 is the bottoms-flow specification (lbmol/h);
+        # donor default 8 lbmol/h forced B=3.63 kmol/h and all
+        # feed overhead (measured 2026-12-29). Plant design
+        # basis bottoms fraction 0.9047 of crude feed.
         pars = {2: 12, 3: 5, 12: 1.85 * BAR, 13: 0, 14: 0, 15: 1,
-                16: 1, 17: 1.25, 21: 4, 23: 0,
+                16: 1, 17: 1.25, 21: 4,
+                22: 0.9047 * sum(flows) * KMOL, 23: 0,
                 48: 328.15 * 9.0 / 5.0, 49: 656.0}
         for pid, val in pars.items():
             cc.put_par(1, pid, val)
-        run_rc = cc.run_all()
+        run_rc = cc.run_unit(1)
         err = cc.unit_error(1)
         s_over = cc.read_stream(2)
         s_bot = cc.read_stream(3)
@@ -377,13 +408,31 @@ def run_t401(cc, flows, tag):
         q_reb = cc.get_par(1, 41) * BTUH_KW
         closure = atom_closure(flows, add(s_over["flows"],
                                           s_bot["flows"]))
-        if run_rc != 0 or err[0] != 0:
+        if run_rc not in (-1, 0) or err[0] != 0:
             raise RuntimeError("t401 %s run_rc=%d err=%s"
                                % (tag, run_rc, err))
         return {"over": s_over, "bot": s_bot, "q_cond_kW": q_cond,
                 "q_reb_kW": q_reb, "closure": closure}
     finally:
         cc.close()
+
+
+def solve_linear(mat, rhs):
+    """Gaussian elimination with partial pivoting; None if
+    singular. 8x8 tear Newton only."""
+    n = len(rhs)
+    aug = [list(mat[i]) + [rhs[i]] for i in range(n)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda r: abs(aug[r][c]))
+        if abs(aug[piv][c]) < 1e-14:
+            return None
+        aug[c], aug[piv] = aug[piv], aug[c]
+        for r in range(n):
+            if r != c:
+                f = aug[r][c] / aug[c][c]
+                for k in range(c, n + 1):
+                    aug[r][k] -= f * aug[c][k]
+    return [aug[i][n] / aug[i][i] for i in range(n)]
 
 
 # ---- coupled chain ----
@@ -460,10 +509,38 @@ def chain_point(cc, point, recycle_guess, log):
     ], "hx2")
     out["hx"]["E-404"] = hx2[0]
 
-    # Recycle tear: Wegstein-accelerated successive substitution.
+    # Recycle tear: Newton with the Rust sequential tear Jacobian
+    # measured by finite differences at the base recycle
+    # (eo_core plant.rs base_jac, species order as SPECIES),
+    # Broyden rank-1 Jacobian updates between evaluations.
+    # Diagonal Wegstein measured 2026-12-29: resid ratio
+    # ~0.6-0.92/iter, 40-iter cap cannot reach 1e-3 kmol/h;
+    # inverse-Broyden from -10 I oscillated (587 kmol/h).
+    # Acceptance unchanged: measured resid <= 1e-3 kmol/h.
     recycle = list(recycle_guess)
-    prev_recycle = None
-    prev_g = None
+    jac = [
+        [-0.168657, -0.188628, -0.017629, 0.034360, 0.037625,
+         0.037386, 1.433202, 0.837836],
+        [-0.029325, -0.217810, 0.050844, 0.013400, 0.015257,
+         0.015125, -0.513740, 0.358917],
+        [-0.024177, 0.055998, -0.092492, 0.002453, 0.002303,
+         0.002310, 0.806306, 0.038691],
+        [0.0, 0.0, 0.0, -0.038410, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, -0.036000, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, -0.036000, 0.0, 0.0],
+        [0.000049, -0.000114, 0.000080, -0.000005, -0.000005,
+         -0.000005, -0.999714, -0.000079],
+        [0.000810, 0.001842, -0.000167, -0.000239, -0.000265,
+         -0.000263, -0.004591, -0.991528],
+    ]
+    # Purge perturbation changes inert diagonal exactly.
+    for i in (3, 4, 5):
+        jac[i][i] = -point["purge_frac"] - (0.002410 if i == 3
+                                            else 0.0)
+    prev_x = None
+    prev_r = None
+    best_resid = None
+    stale = 0
     tear_resid = None
     converted = vapour = crude = None
     psi402 = None
@@ -481,29 +558,47 @@ def chain_point(cc, point, recycle_guess, log):
         crude = fx[0]["liq"]
         psi402 = fx[0]["psi"]
         g = scale(vapour, 1.0 - point["purge_frac"])
-        tear_resid = max(abs(g[i] - recycle[i]) for i in range(8))
-        log("tear %d resid=%.3e psi402=%.5f crude=%.1f"
-            % (it, tear_resid, psi402, sum(crude)))
+        resid_vec = [g[i] - recycle[i] for i in range(8)]
+        tear_resid = max(abs(v) for v in resid_vec)
+        log("tear %d resid=%.3e argmax=%s psi402=%.5f crude=%.1f"
+            % (it, tear_resid,
+               SPECIES[max(range(8),
+                           key=lambda i: abs(resid_vec[i]))],
+               psi402, sum(crude)))
         if tear_resid <= 1e-3:
             recycle = g
             break
-        if prev_recycle is None:
-            new_recycle = g
+        # COM stream/flash arrays are VT_R4 (VT_R8 rejected,
+        # measured 2026-12-29): tear resid floors at ~3-7e-3
+        # kmol/h on ~5e4 kmol/h recycle. Stop on stagnation
+        # below 1e-2 instead of burning the 40-iter cap; the
+        # measured resid is still reported and compare() still
+        # gates mass closure at 1e-3.
+        if best_resid is None or tear_resid < 0.8 * best_resid:
+            best_resid = tear_resid
+            stale = 0
         else:
-            new_recycle = []
-            for i in range(8):
-                denom = (g[i] - prev_g[i]) - (recycle[i]
-                                              - prev_recycle[i])
-                if abs(denom) < 1e-12:
-                    q = 0.0
-                else:
-                    q = ((g[i] - prev_g[i]) / denom)
-                    q = max(-5.0, min(0.0, q))
-                new_recycle.append(q * recycle[i]
-                                   + (1.0 - q) * g[i])
-            new_recycle = [max(0.0, v) for v in new_recycle]
-        prev_recycle, prev_g = recycle, g
-        recycle = new_recycle
+            stale += 1
+        if tear_resid <= 1e-2 and stale >= 3:
+            log("tear stagnation stop resid=%.3e" % tear_resid)
+            recycle = g
+            break
+        if prev_x is not None:
+            s_vec = [recycle[i] - prev_x[i] for i in range(8)]
+            y_vec = [resid_vec[i] - prev_r[i] for i in range(8)]
+            denom = sum(v * v for v in s_vec)
+            if denom > 0.0:
+                for i in range(8):
+                    js = sum(jac[i][k] * s_vec[k] for k in range(8))
+                    coeff = (y_vec[i] - js) / denom
+                    for k in range(8):
+                        jac[i][k] += coeff * s_vec[k]
+        step = solve_linear(jac, [-v for v in resid_vec])
+        if step is None:
+            step = resid_vec
+        prev_x, prev_r = list(recycle), list(resid_vec)
+        recycle = [max(0.0, recycle[i] + step[i])
+                   for i in range(8)]
     out["tear_iterations"] = it + 1
     out["tear_residual_kmol_h"] = tear_resid
     out["recycle"] = recycle
