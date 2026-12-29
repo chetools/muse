@@ -17,6 +17,7 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
+pub mod aux_units;
 pub mod compressor;
 pub mod flash;
 pub mod hx;

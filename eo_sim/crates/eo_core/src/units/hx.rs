@@ -1,4 +1,4 @@
-//! Heat-exchanger unit wrappers (E-401..E-407, E-411) over
+//! Heat-exchanger unit wrappers (UI tags E-401, E-402, E-403B, E-404, E-405, E-407, E-410, E-412) over
 //! `eo_physics::hx`: specified-outlet-temperature enthalpy
 //! balances, epsilon-NTU rating, LMTD/F design, air-cooler sizing,
 //! multi-stream problem-table targeting, and E-402 HP-steam

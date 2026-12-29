@@ -1111,9 +1111,11 @@ fn state_var_f64(response: &Value, id: &str, field: &str) -> f64 {
 #[test]
 fn model_parameters_registry_json_and_base_parity() {
     let (vars, values) = plant_base();
-    // Counts: 776 variables, 669 equations, 107 base pins, DOF 0.
+    // Counts: 776 variables, 671 equations, 105 base pins, DOF 0
+    // (s21.T and s25.T pins replaced by E-403B/VLV-401 kernel
+    // equations, 2026-12-29).
     assert_eq!(vars.len(), 776);
-    assert_eq!(base_pin_indices().len(), 107);
+    assert_eq!(base_pin_indices().len(), 105);
     let model_vars: Vec<&Variable> = vars
         .iter()
         .filter(|v| v.group == "model_parameter")
@@ -1147,8 +1149,8 @@ fn model_parameters_registry_json_and_base_parity() {
     assert!(ok(&state));
     assert_eq!(state.get("dof").and_then(Value::as_f64), Some(0.0));
     assert_eq!(state.get("n_vars").and_then(Value::as_f64), Some(776.0));
-    assert_eq!(state.get("n_eqs").and_then(Value::as_f64), Some(669.0));
-    assert_eq!(state.get("n_pins").and_then(Value::as_f64), Some(107.0));
+    assert_eq!(state.get("n_eqs").and_then(Value::as_f64), Some(671.0));
+    assert_eq!(state.get("n_pins").and_then(Value::as_f64), Some(105.0));
     let state_purity = state_var_f64(&state, "s43.z.CH3OH", "value");
     assert_eq!(state_purity, purity, "state purity parity diff must be 0.0");
     for param in crate::plant::MODEL_PARAMETERS.iter() {
@@ -1414,4 +1416,72 @@ fn kinetic_parameter_continuation_move_and_reset_base() {
         );
     }
     assert_eq!(state_var_f64(&state, "s43.z.CH3OH", "value"), base_purity);
+}
+
+#[test]
+fn plant_aux_units_nominal() {
+    // Every formerly pin-only / UI-only unit has a real model
+    // evaluation in the sequential report at base inputs, and
+    // the three coupled rows (MX-402, VLV-401, E-403B) are EO
+    // equations, not pins.
+    let report = match solve_plant_sequential(&PlantInputs::base()) {
+        Ok(r) => r,
+        Err(reason) => panic!("sequential plant base failed: {reason}"),
+    };
+    let a = &report.aux;
+    println!(
+        "aux: MX401 T={:.2} MX402 T={:.2} VLV T={:.2} psi={:.4} E403 Q={:.0} Thot={:.2} E408={:.0} E409={:.0} E410={:.0} E411={:.0} E413={:.0} V403 psi={:.3} V404 psi={:.4} P401={:.3} P402={:.3} P403={:.3}",
+        a.mx401.t_out_k, a.mx402.t_out_k, a.vlv401.t_out_k,
+        a.vlv401.vapor_frac_out, a.e403.q_kw, a.e403.t_hot_out_k,
+        a.e408_q_cond_kw, a.e409_q_reb_kw, a.e410_q_cond_kw,
+        a.e411_q_reb_kw, a.e413_o2_aftercooler.q_kw,
+        a.v403.vapor_frac, a.v404.vapor_frac, a.p401.shaft_kw,
+        a.p402.shaft_kw, a.p403.shaft_kw,
+    );
+    // Mixers: adiabatic outlet between inlet temperatures.
+    assert!((310.0..316.0).contains(&a.mx401.t_out_k));
+    assert!((315.0..325.0).contains(&a.mx402.t_out_k));
+    // Splitter purge = phi * separator vapour.
+    assert!(a.sp401_purge_kmol_h > 1000.0);
+    // Valve: JT cooling + flashed lights, isenthalpic.
+    assert!(a.vlv401.t_out_k < 313.15 && a.vlv401.t_out_k > 295.0);
+    assert!(a.vlv401.vapor_frac_out > 0.01 && a.vlv401.vapor_frac_out < 0.3);
+    assert!((a.vlv401.h_out_j_mol - a.vlv401.h_in_j_mol).abs() < 5.0);
+    // Feed-effluent: feasible approach, hot outlet predicted
+    // well below the former 393.15 K pin (the pin pair
+    // understated the coupled duty by ~21 MW).
+    assert!(a.e403.q_kw > 80_000.0);
+    assert!(a.e403.min_approach_k > 0.0);
+    assert!(a.e403.t_hot_out_k < 393.15 && a.e403.t_hot_out_k > 330.0);
+    // Column duties: condenser negative, reboiler positive.
+    assert!(a.e408_q_cond_kw < 0.0 && a.e409_q_reb_kw > 0.0);
+    assert!(a.e410_q_cond_kw < 0.0 && a.e411_q_reb_kw > 0.0);
+    // E-410 MESH-basis duty within 15% of the stream-enthalpy
+    // duty hx_duties[6] (different enthalpy bases).
+    let hx410 = report.hx_duties.get(6).map(|d| d.q_kw).unwrap_or(0.0);
+    assert!(((a.e410_q_cond_kw - hx410) / hx410).abs() < 0.15);
+    // E-413 aftercooler removes heat.
+    assert!(a.e413_o2_aftercooler.q_kw < 0.0);
+    // Drums: V-403 vents lights, V-404 total condenser ~liquid.
+    assert!(a.v403.vapor_frac > 0.1 && a.v403.vapor_frac < 0.8);
+    assert!(a.v404.vapor_frac < 0.1);
+    // Pumps: positive shaft power, wastewater head largest.
+    assert!(a.p401.shaft_kw > 0.0 && a.p402.shaft_kw > 0.0);
+    assert!(a.p403.head_m > a.p401.head_m && a.p403.head_m > a.p402.head_m);
+    // EO rows exist and s21.T/s25.T are not base pins.
+    let (vars, values) = plant_base();
+    let (eqs, _kinds) = build_equations(&values);
+    let eq_ids: Vec<&str> = eqs.iter().map(|e| e.id.as_str()).collect();
+    for id in [
+        "loop-mixer.s18.temperature",
+        "letdown.s25.temperature",
+        "effluent-cooler.s21.temperature",
+    ] {
+        assert!(eq_ids.contains(&id), "missing EO row {id}");
+    }
+    let pins = base_pin_indices();
+    for id in ["s21.T", "s25.T", "s18.T"] {
+        let idx = must(var_index(&vars, id), id);
+        assert!(!pins.contains(&idx), "{id} must not be a base pin");
+    }
 }

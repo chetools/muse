@@ -1,5 +1,5 @@
 //! Two-phase heat-exchanger enthalpy balances for the methanol set
-//! (E-401..E-407, E-411), ported/adapted from the donor exchanger
+//! (E-401, E-402, E-403B, E-404, E-405, E-407, E-410, E-412; UI/registry tags), ported/adapted from the donor exchanger
 //! logic (epsilon-NTU rating, LMTD/F-factor design, air cooler, and
 //! the enthalpy-interval multi-stream problem table) and extended
 //! with a stream enthalpy model:
@@ -22,7 +22,7 @@
 //! Gate 1 status: isolated-unit reference sweep executed
 //! 2026-12-28 (process-side equivalent: TP-flash enthalpy at the
 //! inlet/outlet states of each service, SRK 8-component set for
-//! E-401..E-406 and the MeOH/H2O binary for E-407/E-411, three
+//! E-401/E-402/E-403B/E-405/E-407/E-412 and the MeOH/H2O binary for E-404/E-410, three
 //! outlet temperatures per service, 100 kmol/h basis; closure
 //! <=1.1e-5 kmol/h, save/reload repeat exact). The enthalpy/K
 //! parameters in this file are calibrated to that sweep; the
@@ -338,7 +338,12 @@ pub fn stream_state_reference(t_k: f64, p_kpa: f64, z: &[f64; NC]) -> StreamStat
             }
         }
         k = k_new;
-        if err < 1e-10 { break; }
+        // Tightened from 1e-10 (2026-12-29): the auxiliary
+        // enthalpy-flash kernels (valve/mixer/feed-effluent)
+        // invert this enthalpy for temperature inside EO
+        // residual rows with a 1e-12 scaled tolerance, so the
+        // flash stopping noise must sit well below that.
+        if err < 1e-13 { break; }
     }
     finish_state(t_k, p_kpa, z, psi, x, y)
 }
@@ -405,7 +410,7 @@ pub struct HxDuty {
 /// Specified-outlet-temperature exchanger balance: feed
 /// `flows_kmol_h` (plant order) at `t_in_k`, `p_kpa`, heated/cooled
 /// to `t_out_k` at the same pressure. This is the process-side
-/// balance every E-401..E-407/E-411 service reduces to.
+/// balance every specified-outlet-T service reduces to.
 pub fn hx_specified_t_out(flows_kmol_h: &[f64; NC], t_in_k: f64,
                           t_out_k: f64, p_kpa: f64) -> HxDuty {
     let total: f64 = flows_kmol_h.iter().sum();
@@ -622,7 +627,7 @@ pub fn problem_table(hot: &[TableStream], cold: &[TableStream],
     })
 }
 
-/// Nominal exchanger services E-401..E-407 and E-411: feed
+/// Nominal exchanger services (UI/registry tags; E-412 is the syngas cooler s10 -> s11, formerly untagged in the UI and kernel-tagged E-403; kernel tags were unified to UI tags 2026-12-29 with no numeric change): feed
 /// composition (kmol/h per 100 total, plant order), inlet
 /// temperature (degC), pressure (bar), nominal outlet (degC).
 /// Compositions are the locked design-basis stream approximations
@@ -644,17 +649,17 @@ pub const HX_SERVICES: [HxService; 8] = [
                 t_in_c: 80.0, p_bar: 46.0, t_out_c: 380.0 },
     HxService { tag: "E-402", flows_kmol_h: SYNGAS,
                 t_in_c: 1050.0, p_bar: 36.0, t_out_c: 300.0 },
-    HxService { tag: "E-403", flows_kmol_h: SYNGAS,
+    HxService { tag: "E-412", flows_kmol_h: SYNGAS,
                 t_in_c: 300.0, p_bar: 34.0, t_out_c: 40.0 },
-    HxService { tag: "E-404", flows_kmol_h: [67.0, 22.0, 8.0, 2.0, 1.0, 0.0, 0.0, 0.0],
+    HxService { tag: "E-405", flows_kmol_h: [67.0, 22.0, 8.0, 2.0, 1.0, 0.0, 0.0, 0.0],
                 t_in_c: 135.0, p_bar: 74.0, t_out_c: 45.0 },
-    HxService { tag: "E-405", flows_kmol_h: LOOP_GAS,
+    HxService { tag: "E-403B", flows_kmol_h: LOOP_GAS,
                 t_in_c: 270.0, p_bar: 72.0, t_out_c: 120.0 },
-    HxService { tag: "E-406", flows_kmol_h: LOOP_GAS,
+    HxService { tag: "E-407", flows_kmol_h: LOOP_GAS,
                 t_in_c: 120.0, p_bar: 70.5, t_out_c: 40.0 },
-    HxService { tag: "E-407", flows_kmol_h: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 90.0],
+    HxService { tag: "E-410", flows_kmol_h: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 90.0],
                 t_in_c: 80.0, p_bar: 1.3, t_out_c: 45.0 },
-    HxService { tag: "E-411", flows_kmol_h: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0],
+    HxService { tag: "E-404", flows_kmol_h: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0],
                 t_in_c: 65.0, p_bar: 1.45, t_out_c: 40.0 },
 ];
 
@@ -695,17 +700,17 @@ mod tests {
             }
         }
         // Condensing services must actually condense.
-        let e406 = hx_service_duty(svc_at(5));
-        assert!(e406.vapor_frac_out < e406.vapor_frac_in,
-                "E-406 psi {} -> {}", e406.vapor_frac_in, e406.vapor_frac_out);
-        let e403 = hx_service_duty(svc_at(2));
-        assert!(e403.vapor_frac_out < 1.0, "E-403 psi_out {}", e403.vapor_frac_out);
+        let e407 = hx_service_duty(svc_at(5));
+        assert!(e407.vapor_frac_out < e407.vapor_frac_in,
+                "E-407 psi {} -> {}", e407.vapor_frac_in, e407.vapor_frac_out);
+        let e412 = hx_service_duty(svc_at(2));
+        assert!(e412.vapor_frac_out < 1.0, "E-412 psi_out {}", e412.vapor_frac_out);
         // Product cooler is single-phase liquid throughout.
-        let e411 = hx_service_duty(svc_at(7));
-        assert_eq!(e411.vapor_frac_in, 0.0);
-        assert_eq!(e411.vapor_frac_out, 0.0);
+        let e404 = hx_service_duty(svc_at(7));
+        assert_eq!(e404.vapor_frac_in, 0.0);
+        assert_eq!(e404.vapor_frac_out, 0.0);
         // Liquid MeOH duty magnitude is locked by the Gate 1
-        // fixture below (E-411 nominal -85.23 kW).
+        // fixture below (E-404 nominal -85.23 kW).
     }
 
     /// Gate 1 reference fixture: (tag, outlet degC, reference
@@ -718,21 +723,21 @@ mod tests {
         ("E-401", 380.0, 397.735, 1.0),
         ("E-402", 280.0, -746.155, 1.0), ("E-402", 300.0, -728.022, 1.0),
         ("E-402", 320.0, -709.849, 1.0),
-        ("E-403", 35.0, -412.972, 0.851211),
-        ("E-403", 40.0, -407.300, 0.851617),
-        ("E-403", 50.0, -395.534, 0.852789),
-        ("E-404", 40.0, -82.391, 1.0), ("E-404", 45.0, -78.056, 1.0),
-        ("E-404", 55.0, -69.388, 1.0),
-        ("E-405", 110.0, -306.483, 0.846583),
-        ("E-405", 120.0, -269.472, 0.873385),
-        ("E-405", 135.0, -200.694, 0.931287),
-        ("E-406", 35.0, -205.358, 0.778004),
-        ("E-406", 40.0, -197.425, 0.779245),
-        ("E-406", 50.0, -180.815, 0.782390),
-        ("E-407", 40.0, -1181.461, 0.0), ("E-407", 45.0, -1165.248, 0.0),
-        ("E-407", 55.0, -1132.573, 0.0),
-        ("E-411", 35.0, -101.999, 0.0), ("E-411", 40.0, -85.230, 0.0),
-        ("E-411", 45.0, -68.377, 0.0),
+        ("E-412", 35.0, -412.972, 0.851211),
+        ("E-412", 40.0, -407.300, 0.851617),
+        ("E-412", 50.0, -395.534, 0.852789),
+        ("E-405", 40.0, -82.391, 1.0), ("E-405", 45.0, -78.056, 1.0),
+        ("E-405", 55.0, -69.388, 1.0),
+        ("E-403B", 110.0, -306.483, 0.846583),
+        ("E-403B", 120.0, -269.472, 0.873385),
+        ("E-403B", 135.0, -200.694, 0.931287),
+        ("E-407", 35.0, -205.358, 0.778004),
+        ("E-407", 40.0, -197.425, 0.779245),
+        ("E-407", 50.0, -180.815, 0.782390),
+        ("E-410", 40.0, -1181.461, 0.0), ("E-410", 45.0, -1165.248, 0.0),
+        ("E-410", 55.0, -1132.573, 0.0),
+        ("E-404", 35.0, -101.999, 0.0), ("E-404", 40.0, -85.230, 0.0),
+        ("E-404", 45.0, -68.377, 0.0),
     ];
 
     #[test]
