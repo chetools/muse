@@ -52,14 +52,54 @@ base_url = "http://127.0.0.1:" + port + "/workbench/"
 # Leak patterns, tuned against false positives on legitimate text:
 #  - "x < 5" / "a > b" never match (tag needs <letter ... >)
 #  - lone $ price never matches (needs a paired $...$ with latex-ish chars)
+#  - currency pairs never match: "$446 MM/yr at $38/MMBtu" -- a $ that
+#    opens LaTeX is never immediately followed by a digit (prices are),
+#    and a closing $ is never immediately followed by a digit either.
+#    The old pattern false-positived 58x on cases 11-20 where an
+#    underscore (K_c etc.) sat between two currency amounts.
 #  - "R&D;" never matches (entity name needs >= 2 chars before ;)
 PATTERNS = {
     "html_tag": re.compile(r"</?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?/?>"),
     "html_entity": re.compile(r"&(?:[a-zA-Z][a-zA-Z0-9]{1,31}|#[0-9]+|#[xX][0-9a-fA-F]+);"),
     "latex_command": re.compile(r"\\(?:[a-zA-Z]{2,}|[()\[\]])"),
-    "latex_dollar": re.compile(r"\$(?=[^$\n]*[\\^_{}])[^$\n]{1,80}\$"),
+    "latex_dollar": re.compile(
+        r"\$(?![\d\s])(?=[^$\n]{0,80}?[\\^_{}])[^$\n]{1,80}?\$(?!\d)"),
     "markdown_bold": re.compile(r"\*\*[^*\n]{1,120}\*\*"),
 }
+
+# Pattern self-tests: run at startup, fail loudly on regression.
+# (class, text, must_flag) -- currency/lone-price/inequality text is
+# legitimate guide copy; $-delimited LaTeX is leakage.
+PATTERN_SELF_TESTS = [
+    ("latex_dollar", r"$\kappa$", True),
+    ("latex_dollar", r"$x^2$", True),
+    ("latex_dollar", r"$\frac{a}{b}$", True),
+    ("latex_dollar", r"$K_c$", True),
+    ("latex_dollar", r"gain $K_c$ rises", True),
+    ("latex_dollar", "$446 MM/yr at $38/MMBtu", False),
+    ("latex_dollar", "from $446 MM/yr (K_c tuned) to $38/MMBtu", False),
+    ("latex_dollar", "costs $38/MMBtu", False),
+    ("latex_dollar", "price $5 and tax $2", False),
+    ("latex_dollar", "x < 5", False),
+    ("html_tag", "x < 5 and a > b", False),
+    ("html_tag", '<span class="num-unit">kg</span>', True),
+    ("html_entity", "R&D; group", False),
+    ("html_entity", "5&nbsp;kg &rarr; done", True),
+    ("latex_command", r"\frac{a}{b}", True),
+    ("markdown_bold", "**bold**", True),
+]
+_self_pass = 0
+for _cls, _txt, _must in PATTERN_SELF_TESTS:
+    _hit = bool(PATTERNS[_cls].search(_txt))
+    if _hit != _must:
+        print("PATTERN_SELF_TEST_FAIL class=" + _cls
+              + " must_flag=" + str(_must) + " text=" + repr(_txt),
+              flush=True)
+        sys.exit(3)
+    _self_pass += 1
+PATTERN_SELF_TEST = {"pass": _self_pass, "total": len(PATTERN_SELF_TESTS)}
+print("pattern_self_test %d/%d" % (_self_pass, len(PATTERN_SELF_TESTS)),
+      flush=True)
 
 COLLECT_JS = """() => {
   const bub = document.getElementById('w12-bubble')
@@ -80,6 +120,15 @@ COLLECT_JS = """() => {
     ring: visRect(ring),
     scrollW: bub ? bub.scrollWidth : null,
     clientW: bub ? bub.clientWidth : null,
+    textExcess: bub ? Math.max(0, ...[...bub.querySelectorAll(
+      '.w12-bubble-head,.w12-bubble-title,.w12-bubble-body,'
+      + '.w12-bubble-foot,.w12-bubble-hint')]
+      .map(e => e.scrollWidth - e.clientWidth)) : null,
+    beakExt: (() => { const bk = document.getElementById('w12-beak');
+      if (!bub || !bk) return null;
+      const b = bub.getBoundingClientRect(), k = bk.getBoundingClientRect();
+      return Math.max(0, k.right - b.right, b.left - k.left,
+                      k.bottom - b.bottom, b.top - k.top); })(),
     vw: window.innerWidth, vh: window.innerHeight,
     bodyText: document.body.innerText || '',
     svgText: [...document.querySelectorAll('svg text')]
@@ -117,6 +166,9 @@ async def run_case(browser, sem, idx, case_ids):
            "console_errors": 0, "page_errors": 0, "failed_requests": 0,
            "clamp_fails": 0, "overlap_fails": 0, "overlap_not_applicable": 0,
            "overflow_fails": 0, "max_overflow_px": 0,
+           "beak_extension_px": 0, "bubble_scroll_excess_px": 0,
+           "overlap_max_ox": 0, "overlap_max_oy": 0,
+           "overlap_max_area": 0, "overlap_samples": [],
            "drag_spring_back_ok": False,
            "drag_detail": {}, "space_peek_ok": False, "peek_detail": {},
            "png": None, "error": None}
@@ -190,14 +242,35 @@ async def run_case(browser, sem, idx, case_ids):
                             max(b["top"], ring["top"])
                         if ox > 1 and oy > 1:
                             res["overlap_fails"] += 1
+                            res["overlap_max_ox"] = max(
+                                res["overlap_max_ox"], round(ox, 1))
+                            res["overlap_max_oy"] = max(
+                                res["overlap_max_oy"], round(oy, 1))
+                            res["overlap_max_area"] = max(
+                                res["overlap_max_area"], round(ox * oy))
+                            if len(res["overlap_samples"]) < 5:
+                                res["overlap_samples"].append(
+                                    {"step": n + 1, "ox": round(ox, 1),
+                                     "oy": round(oy, 1)})
                     else:
                         res["overlap_not_applicable"] += 1
-                if d["scrollW"] is not None and d["clientW"] is not None:
-                    excess = d["scrollW"] - d["clientW"]
+                # Text overflow = head/title/body/foot/hint wider than
+                # their box. Raw bubble scroll excess is dominated by
+                # the decorative beak (by design, ~23px on beak=right
+                # steps); report both beak extension and raw excess as
+                # evidence scalars, gate on the text containers.
+                if d["textExcess"] is not None:
                     res["max_overflow_px"] = max(
-                        res["max_overflow_px"], excess)
-                    if excess > 1:
+                        res["max_overflow_px"], d["textExcess"])
+                    if d["textExcess"] > 1:
                         res["overflow_fails"] += 1
+                if d["beakExt"] is not None:
+                    res["beak_extension_px"] = max(
+                        res["beak_extension_px"], round(d["beakExt"], 1))
+                if d["scrollW"] is not None and d["clientW"] is not None:
+                    res["bubble_scroll_excess_px"] = max(
+                        res["bubble_scroll_excess_px"],
+                        d["scrollW"] - d["clientW"])
                 if n == 0:
                     png_name = "case_%02d_%s.png" % (
                         idx + 1, re.sub(r"[^A-Za-z0-9_-]", "_", cid))
@@ -313,6 +386,13 @@ async def main():
             r["overlap_not_applicable"] for r in results),
         "overflow_fails": sum(r["overflow_fails"] for r in results),
         "max_overflow_px": max(r["max_overflow_px"] for r in results),
+        "beak_extension_px": max(r["beak_extension_px"] for r in results),
+        "bubble_scroll_excess_px": max(
+            r["bubble_scroll_excess_px"] for r in results),
+        "overlap_max_ox": max(r["overlap_max_ox"] for r in results),
+        "overlap_max_oy": max(r["overlap_max_oy"] for r in results),
+        "overlap_max_area": max(r["overlap_max_area"] for r in results),
+        "pattern_self_test": PATTERN_SELF_TEST,
         "drag_spring_back_ok": all(
             r["drag_spring_back_ok"] for r in results),
         "drag_spring_back_per_case": {
@@ -326,7 +406,9 @@ async def main():
         "per_case": results,
     }
     summary["pass"] = bool(
-        summary["cases_run"] == len(assigned)
+        summary["pattern_self_test"]["pass"]
+        == summary["pattern_self_test"]["total"]
+        and summary["cases_run"] == len(assigned)
         and summary["steps_checked"] > 0
         and summary["leak_hits"] == 0
         and summary["console_errors"] == 0

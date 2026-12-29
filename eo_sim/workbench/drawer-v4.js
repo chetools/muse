@@ -1248,8 +1248,42 @@ function w12PositionBubble(step, targetRect) {
   }
   x = w12Clamp(x, 8, Math.max(8, vw - bw - 8));
   y = w12Clamp(y, 100, Math.max(100, vh - bh - 8));
-  bubble.style.left = x + "px";
-  bubble.style.top = y + "px";
+  // The 150ms left/top ease must never slide the bubble across the
+  // highlight ring it points at (measured: step-5 ease path crossed
+  // the ring by up to ~84x81px mid-transition; settled overlap was
+  // already zero). If the straight ease path from the current rect
+  // to (x, y) intersects the ring rect, snap for this placement
+  // only; small moves keep the W13 ease.
+  const ringRect = { left: targetRect.left - 5, top: targetRect.top - 5,
+    right: targetRect.right + 5, bottom: targetRect.bottom + 5 };
+  let snap = false;
+  if (!bubble.hidden && !bubble.style.transform) {
+    const cur = bubble.getBoundingClientRect();
+    if (cur.width > 0 && (Math.abs(cur.left - x) > 1 ||
+        Math.abs(cur.top - y) > 1)) {
+      for (let i = 0; i <= 20 && !snap; i++) {
+        const t = i / 20;
+        const l = cur.left + (x - cur.left) * t;
+        const tp = cur.top + (y - cur.top) * t;
+        const ox = Math.min(l + bw, ringRect.right) -
+          Math.max(l, ringRect.left);
+        const oy = Math.min(tp + bh, ringRect.bottom) -
+          Math.max(tp, ringRect.top);
+        if (ox > 1 && oy > 1) snap = true;
+      }
+    }
+  }
+  if (snap) {
+    const prevTransition = bubble.style.transition;
+    bubble.style.transition = "none";
+    bubble.style.left = x + "px";
+    bubble.style.top = y + "px";
+    void bubble.offsetWidth; // commit snap before restoring ease
+    bubble.style.transition = prevTransition;
+  } else {
+    bubble.style.left = x + "px";
+    bubble.style.top = y + "px";
+  }
   bubble.dataset.placement = step.placement;
   bubble.dataset.beakDir = dir;
   // Big 24x40 flared beak on the bubble edge facing the target.

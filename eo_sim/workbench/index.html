@@ -1069,6 +1069,11 @@
     #w12-bubble.w14-dragging .w12-bubble-head { cursor: grabbing; }
     .w12-bubble-head-left, .w12-bubble-head-actions {
       display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    /* Long anchor labels wrap instead of overflowing the head row
+       (measured scrollW-clientW up to 7px before this). */
+    .w12-bubble-head-left { flex: 1 1 auto; }
+    .w12-bubble-head-actions { flex: 0 0 auto; }
+    .w12-bubble-anchor { min-width: 0; overflow-wrap: break-word; }
     .w14-grip { color: var(--text-muted); opacity: 0.55; font-size: 11px;
       line-height: 1; flex: 0 0 auto; }
     #w12-beak { transition: opacity 120ms ease; }
