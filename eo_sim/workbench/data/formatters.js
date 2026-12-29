@@ -43,10 +43,10 @@ export function cleanVarLabel(raw) {
 }
 // Number + unit kept together (non-breaking space, tabular numerals via CSS).
 export const numUnit = (value, unit) =>
-  unit ? `<span class="num-unit">${value}\u00A0${unit}</span>` : `<span class="num-unit">${value}</span>`;
+  unit ? `${value}\u00A0${unit}` : `${value}`;
 export const fmtWithUnit = (v, d, unit) => numUnit(fmt(v, d), unit);
-// HTML variant for innerHTML contexts; fmtUSD stays plain for textContent/SVG/canvas.
-export const fmtUSDHtml = (v, suffix = "/hr") => `<span class="num-unit">${fmtUSD(v, suffix)}</span>`;
+// Plain NBSP-bound variant (name kept for callers); safe in innerHTML and textContent/SVG.
+export const fmtUSDHtml = (v, suffix = "/hr") => fmtUSD(v, suffix);
 
 export function axisTitle(v) {
   // Canvas axis text: strip any subscript HTML back to plain text.
@@ -78,6 +78,6 @@ export const fmtOperatingMarginPerTonne = (marginHr, rateTpd = 5000) => {
   return `${sign}$${Math.round(Math.abs(perT)).toLocaleString("en-US")}/t MeOH`;
 };
 export const fmtOperatingMarginHtml = (marginHr, rateTpd = 5000) =>
-  `<span class="num-unit">${fmtOperatingMarginAnnual(marginHr)}</span>` +
-  ` (<span class="num-unit">${fmtOperatingMarginPerTonne(marginHr, rateTpd)}</span>` +
-  ` at ${ON_STREAM_HR_PER_YR.toLocaleString("en-US")} hr/yr on-stream)`;
+  `${fmtOperatingMarginAnnual(marginHr)}` +
+  ` (${fmtOperatingMarginPerTonne(marginHr, rateTpd)}` +
+  ` at ${ON_STREAM_HR_PER_YR.toLocaleString("en-US")}\u00A0hr/yr on-stream)`;

@@ -1,18 +1,18 @@
 {
   "S1-01": {
     "curiosityHook": "Turning up reactor temperature speeds up the reaction rate, so why does it lower Plant Operating Margin ($MM/yr) and shorten catalyst life?",
-    "stakesTeaser": "Hot spot >270 °C erases $1,000-<span class=\"num-unit\">$2,500/hr</span>; >300 °C risks $0.53M-$0.88M/day outage",
+    "stakesTeaser": "Hot spot >270 °C erases $1,000-$2,500/hr; >300 °C risks $0.53M-$0.88M/day outage",
     "commercialRelevance": [
       "In a boiling-water tubular reactor (R-403), single-pass conversion drives plant margin directly. At base case (~$449MM/yr nominal margin at 8,400 hr/yr, or ~$1.28M/day), even a small conversion dip hurts immediately. Pushing the steam drum past 256-260 °C lifts the bed hot spot past the 270 °C Integrity Operating Window (IOW), costing $1,000-$2,500/hr ($8.4M-$21M/yr) in lost conversion and faster catalyst aging.",
-      "Commercial Cu/ZnO/Al<sub>2</sub>O<sub>3</sub> catalysts lose active surface area permanently above 300 °C due to copper sintering. Breaching that Safe Operating Limit (SOL) risks an unplanned catalyst-replacement outage costing $0.53M-$0.88M/day in lost margin."
+      "Commercial Cu/ZnO/Al₂O₃ catalysts lose active surface area permanently above 300 °C due to copper sintering. Breaching that Safe Operating Limit (SOL) risks an unplanned catalyst-replacement outage costing $0.53M-$0.88M/day in lost margin."
     ],
     "whyTheseVariables": [
-      "<strong>Knob:</strong> R-403 steam-drum temperature, <i>T</i><sub>R-403</sub> (220-280 °C, base 250 °C). Board operators adjust boiling-water shell pressure to set reaction severity.",
-      "<strong>What to do:</strong> Drag <i>T</i><sub>R-403</sub> left to 220 °C, then sweep right past 260 °C to 280 °C. Watch the four curves together: <strong>Margin</strong> ($MM/yr) forms a dome peaking near 250 °C; <strong>Hot Spot</strong> (°C) climbs past the amber 270 °C line while the drum looks mild; <strong>Single-Pass Conv.</strong> (%) rises on the kinetically limited left side and falls on the equilibrium-limited right side; and <strong>Loop Inerts</strong> (mol%) stays flat at 14.5 mol% because purge fraction φ is fixed."
+      "Knob: R-403 steam-drum temperature, T_R-403 (220-280 °C, base 250 °C). Board operators adjust boiling-water shell pressure to set reaction severity.",
+      "What to do: Drag T_R-403 left to 220 °C, then sweep right past 260 °C to 280 °C. Watch the four curves together: Margin ($MM/yr) forms a dome peaking near 250 °C; Hot Spot (°C) climbs past the amber 270 °C line while the drum looks mild; Single-Pass Conv. (%) rises on the kinetically limited left side and falls on the equilibrium-limited right side; and Loop Inerts (mol%) stays flat at 14.5 mol% because purge fraction φ is fixed."
     ],
     "commercialFlipDeepDive": [
-      "The <strong>Economic Breakpoint</strong> falls at 256-260 °C drum temperature (<i>T</i><sub>hotspot</sub> > 270 °C). Below ~250 °C, methanol synthesis is kinetically limited: equilibrium headroom is wide, so raising <i>T</i><sub>R-403</sub> increases the Arrhenius rate constant and boosts conversion. Above ~250-255 °C, the reactor becomes equilibrium-limited. Because both CO and CO<sub>2</sub> hydrogenation release heat, the van 't Hoff relation forces <i>K</i><sub>eq</sub> down exponentially as temperature rises.",
-      "Past 256-260 °C, two penalties stack: falling conversion cuts margin by $1,000-$2,500/hr, and sintering accelerates exponentially (catalyst life drops from ~4.0 yr at 262 °C to ~2.1 yr at 271 °C and <0.9 yr near 285 °C). Pushing <i>T</i><sub>R-403</sub> further risks runaway past the 300 °C SOL ($0.53M-$0.88M/day outage)."
+      "The Economic Breakpoint falls at 256-260 °C drum temperature (T_hotspot > 270 °C). Below ~250 °C, methanol synthesis is kinetically limited: equilibrium headroom is wide, so raising T_R-403 increases the Arrhenius rate constant and boosts conversion. Above ~250-255 °C, the reactor becomes equilibrium-limited. Because both CO and CO₂ hydrogenation release heat, the van 't Hoff relation forces K_eq down exponentially as temperature rises.",
+      "Past 256-260 °C, two penalties stack: falling conversion cuts margin by $1,000-$2,500/hr, and sintering accelerates exponentially (catalyst life drops from ~4.0 yr at 262 °C to ~2.1 yr at 271 °C and <0.9 yr near 285 °C). Pushing T_R-403 further risks runaway past the 300 °C SOL ($0.53M-$0.88M/day outage)."
     ],
     "equations": [
       "<strong>Synthesis reactions:</strong> $$\\mathrm{CO} + 2\\,\\mathrm{H_2} \\rightleftharpoons \\mathrm{CH_3OH} \\quad (\\Delta H^\\circ_{298} = -90.6\\ \\mathrm{kJ/mol})$$ $$\\mathrm{CO_2} + 3\\,\\mathrm{H_2} \\rightleftharpoons \\mathrm{CH_3OH} + \\mathrm{H_2O} \\quad (\\Delta H^\\circ_{298} = -49.5\\ \\mathrm{kJ/mol})$$<span class=\"eq-symbols\">Δ<i>H</i>°<sub>298</sub>: standard reaction enthalpy at 298 K (negative = exothermic).</span>",
@@ -20,7 +20,7 @@
       "<strong>Hot spot:</strong> $$T_{\\mathrm{hot}} = T_{\\mathrm{R\\text{-}403}} + \\Delta T_{\\mathrm{ad}}$$<span class=\"eq-symbols\"><i>T</i><sub>hot</sub>: peak bed temp (°C); Δ<i>T</i><sub>ad</sub>: adiabatic temp rise (°C), increasing with conversion and pressure.</span>",
       "<strong>Thermal sintering:</strong> $$\\frac{da_{\\mathrm{cat}}}{dt} = -k_{d0}\\exp\\!\\left(\\frac{-E_d}{R\\,T_{\\mathrm{hot}}}\\right)a_{\\mathrm{cat}}^{\\,n}$$<span class=\"eq-symbols\"><i>a</i><sub>cat</sub>: catalyst activity (1 = fresh); <i>E</i><sub>d</sub>: deactivation energy (J/mol); <i>k</i><sub>d0</sub>: pre-exponential factor; <i>n</i>: order; <i>T</i><sub>hot</sub> in K.</span>"
     ],
-    "practitionerTrap": "Do not confuse the drum gauge with the catalyst bed. Reading <i>T</i><sub>R-403</sub> = 260 °C feels like 40 °C of headroom below 300 °C, but peak tube thermocouples run 11-18 °C hotter (<i>T</i><sub>hot</sub> = 271-278 °C). Bumping drum temperature near end-of-run masks aging for a few weeks while permanently sintering the remaining copper surface area.",
+    "practitionerTrap": "Do not confuse the drum gauge with the catalyst bed. Reading T_R-403 = 260 °C feels like 40 °C of headroom below 300 °C, but peak tube thermocouples run 11-18 °C hotter (T_hot = 271-278 °C). Bumping drum temperature near end-of-run masks aging for a few weeks while permanently sintering the remaining copper surface area.",
     "title": "Turning Up Reactor Temperature Cuts Methanol Output",
     "navLabel": "Reactor Temp Trade-Off",
     "cardSummary": "Operators often raise reactor temperature to speed up a reaction, yet methanol synthesis pulls in the opposite direction above 250.0 °C. Sweep the drum temperature slider to watch equilibrium flip against plant profit and see which loop units feel the shift first.",
@@ -67,19 +67,19 @@
     }
   },
   "S1-02": {
-    "curiosityHook": "Venting purge gas burns nearly $3,000/hr of H<sub>2</sub> and CO in the reformer furnace. Why does pinching the purge valve closed choke the entire reactor?",
+    "curiosityHook": "Venting purge gas burns nearly $3,000/hr of H₂ and CO in the reformer furnace. Why does pinching the purge valve closed choke the entire reactor?",
     "stakesTeaser": "φ < 2.5% crosses 20.3 mol% inerts; φ > 5.5% wastes $1.26k-$2.1k/hr of syngas",
     "commercialRelevance": [
       "Unconverted methane from the reformer, plus nitrogen and argon from feed and oxygen, pass through R-403 unreacted. Because methanol condenses in flash drum V-402 while inerts stay vapor, purge valve SP-401 is the loop's only exit for inerts. At base case (φ = 3.5%), the plant vents $2,940/hr ($24.7M/yr) of syngas to SMR furnace fuel, downgrading $361/t chemical feedstock to $3.53/MMBtu burner gas.",
-      "Opening SP-401 past φ = 5.5% wastes an extra $1,260-$2,100/hr ($10.6M-$17.6M/yr) of active H<sub>2</sub> and CO. Pinching φ below 2.5% cuts fuel loss briefly, then drives inerts past 20 mol% (IOW) and 24 mol% (SOL), diluting reactants and increasing recycle compressor work."
+      "Opening SP-401 past φ = 5.5% wastes an extra $1,260-$2,100/hr ($10.6M-$17.6M/yr) of active H₂ and CO. Pinching φ below 2.5% cuts fuel loss briefly, then drives inerts past 20 mol% (IOW) and 24 mol% (SOL), diluting reactants and increasing recycle compressor work."
     ],
     "whyTheseVariables": [
-      "<strong>Knob:</strong> SP-401 purge fraction, φ (1.2-8.0%, base 3.5%), the share of V-402 overhead gas vented from the loop. The remaining (1 - φ) recycles through C-404 to R-403.",
-      "<strong>What to do:</strong> Drag φ right to 8.0%, then sweep left down to 1.5%. Compare the curve shapes: <strong>Purge Gas Loss</strong> ($/hr) rises linearly ($2,940/hr at 3.5% to $4,620/hr at 5.5%); <strong>Loop Inerts</strong> (mol%) shoots up hyperbolically as 1/φ (14.5% at 3.5%, 20.3% at 2.5%, 24.2% at 2.1%); <strong>Single-Pass Conv.</strong> (%) drops on the left as inerts dilute CO and H<sub>2</sub>; and <strong>Margin</strong> ($MM/yr) peaks where those two costs balance."
+      "Knob: SP-401 purge fraction, φ (1.2-8.0%, base 3.5%), the share of V-402 overhead gas vented from the loop. The remaining (1 - φ) recycles through C-404 to R-403.",
+      "What to do: Drag φ right to 8.0%, then sweep left down to 1.5%. Compare the curve shapes: Purge Gas Loss ($/hr) rises linearly ($2,940/hr at 3.5% to $4,620/hr at 5.5%); Loop Inerts (mol%) shoots up hyperbolically as 1/φ (14.5% at 3.5%, 20.3% at 2.5%, 24.2% at 2.1%); Single-Pass Conv. (%) drops on the left as inerts dilute CO and H₂; and Margin ($MM/yr) peaks where those two costs balance."
     ],
     "commercialFlipDeepDive": [
-      "The <strong>Economic Breakpoint</strong> is asymmetric because it pits a hyperbolic mass balance against a linear vent cost. At steady state, inerts entering with make-up gas must exit via SP-401 (modeled here as 50.75 / φ mol%). Above φ = 5.5%, more purging barely lowers inerts while linearly burning $1,260-$2,100/hr of good syngas.",
-      "Below φ = 2.5%, you hit the steep wall of the 1/φ curve, crossing 20.3 mol% inerts (IOW) and then 24 mol% (SOL) at φ = 2.1%. Because CO + 2 H<sub>2</sub> ⇌ CH<sub>3</sub>OH turns 3 gas moles into 1 liquid mole, equilibrium driving force scales roughly as (1 - <i>y</i><sub>inert</sub>)<sup>3</sup>. High inerts also replace light H<sub>2</sub> with heavier CH<sub>4</sub>, raising C-404 recycle shaft power."
+      "The Economic Breakpoint is asymmetric because it pits a hyperbolic mass balance against a linear vent cost. At steady state, inerts entering with make-up gas must exit via SP-401 (modeled here as 50.75 / φ mol%). Above φ = 5.5%, more purging barely lowers inerts while linearly burning $1,260-$2,100/hr of good syngas.",
+      "Below φ = 2.5%, you hit the steep wall of the 1/φ curve, crossing 20.3 mol% inerts (IOW) and then 24 mol% (SOL) at φ = 2.1%. Because CO + 2 H₂ ⇌ CH₃OH turns 3 gas moles into 1 liquid mole, equilibrium driving force scales roughly as (1 - y_inert)³. High inerts also replace light H₂ with heavier CH₄, raising C-404 recycle shaft power."
     ],
     "equations": [
       "<strong>Steady-state inert balance:</strong> $$y_{\\mathrm{inert}} = \\frac{F_{\\mathrm{in}}\\,y_{\\mathrm{inert,in}}}{\\varphi\\,V_{\\mathrm{flash}}} \\approx \\frac{50.75}{\\varphi}$$<span class=\"eq-symbols\"><i>y</i><sub>inert</sub>: loop inerts (mol%); <i>F</i><sub>in</sub>: make-up gas flow; <i>V</i><sub>flash</sub>: V-402 vapor flow; φ: purge fraction (%); 50.75: plant-basis constant (mol%·%).</span>",
@@ -128,18 +128,18 @@
   },
   "S1-03": {
     "curiosityHook": "Customers pay the same $361/t for 99.88 wt% and 99.99 wt% methanol. Why does chasing those last two nines burn $10.3M/yr in steam and risk flooding the tower?",
-    "stakesTeaser": "99.88% → 99.99% burns +<span class=\"num-unit\">$1,226/hr</span> ($10.3M/yr) for <span class=\"num-unit\">$0/t</span> extra revenue",
+    "stakesTeaser": "99.88% → 99.99% burns +$1,226/hr ($10.3M/yr) for $0/t extra revenue",
     "commercialRelevance": [
       "Commodity methanol is pass/fail. Under IMPCA Grade AA specs, Stream 43 must hit ≥99.85 wt% methanol and ≤0.100 wt% water. Revenue stays flat at $361/t ($1.805M/day) whether the lab reads 99.88 wt% or 99.99 wt%. Raising the target from 99.88 wt% ($2,505/hr steam) to 99.99 wt% ($3,731/hr) burns an extra $1,226/hr ($10.3M/yr at 350 days/yr) for $0/t extra revenue.",
       "Over-purifying also creates a hydraulic limit in the 60-stage refining tower T-402. Trayed columns run under 80% Fair jet flood (IOW) and 85% hard limit (SOL). Pushing reflux too high drives vapor traffic past 85% flood, causing liquid entrainment, pressure spikes, and wet off-spec distillate overhead."
     ],
     "whyTheseVariables": [
-      "<strong>Knob (EO Spec Swap):</strong> Instead of setting reflux ratio (RR) to see where purity lands, we fix target distillate purity <i>x</i><sub>MeOH,D</sub> (99.50-99.99 wt%, base 99.88 wt%) and free RR at DOF = 0.",
-      "<strong>What to do:</strong> Drag left to 99.84 wt% first to hit the <strong>Distillate Water</strong> red wall (0.100 wt% IMPCA failure). Then sweep right to 99.99 wt%. Watch <strong>E-411 Steam Cost</strong> ($/hr) bend steeply upward, <strong>T-402 Jet Flood</strong> (%) climb from 74% past 80% (IOW) and 85% (SOL), and <strong>Margin</strong> ($MM/yr) fall dollar-for-dollar with wasted steam."
+      "Knob (EO Spec Swap): Instead of setting reflux ratio (RR) to see where purity lands, we fix target distillate purity x_MeOH,D (99.50-99.99 wt%, base 99.88 wt%) and free RR at DOF = 0.",
+      "What to do: Drag left to 99.84 wt% first to hit the Distillate Water red wall (0.100 wt% IMPCA failure). Then sweep right to 99.99 wt%. Watch E-411 Steam Cost ($/hr) bend steeply upward, T-402 Jet Flood (%) climb from 74% past 80% (IOW) and 85% (SOL), and Margin ($MM/yr) fall dollar-for-dollar with wasted steam."
     ],
     "commercialFlipDeepDive": [
-      "Cutting residual water by an order of magnitude (0.12% down to 0.01%) costs roughly half as much steam as the entire rest of the column. Methanol and water form a non-ideal hydrogen-bonding pair (modeled with NRTL). As <i>x</i><sub>MeOH</sub> approaches 1.0, the equilibrium curve pinches tightly toward the <i>y</i> = <i>x</i> diagonal and relative volatility shrinks.",
-      "Crossing that pinch requires roughly doubling external reflux ratio (RR = 1.35 at 99.88 wt% to RR ≈ 3.0 at 99.99 wt%). Because boilup scales as <i>V</i> = <i>D</i>(RR + 1), reboiler duty jumps from 150 MW ($2,505/hr) past 220 MW (+$1,226/hr, +$10.3M/yr) while vapor velocity pushes T-402 past 85% Fair jet flood."
+      "Cutting residual water by an order of magnitude (0.12% down to 0.01%) costs roughly half as much steam as the entire rest of the column. Methanol and water form a non-ideal hydrogen-bonding pair (modeled with NRTL). As x_MeOH approaches 1.0, the equilibrium curve pinches tightly toward the y = x diagonal and relative volatility shrinks.",
+      "Crossing that pinch requires roughly doubling external reflux ratio (RR = 1.35 at 99.88 wt% to RR ≈ 3.0 at 99.99 wt%). Because boilup scales as V = D(RR + 1), reboiler duty jumps from 150 MW ($2,505/hr) past 220 MW (+$1,226/hr, +$10.3M/yr) while vapor velocity pushes T-402 past 85% Fair jet flood."
     ],
     "equations": [
       "<strong>EO spec swap:</strong> Fix <i>x</i><sub>MeOH,D</sub> (Stream 43), free RR: $$\\mathrm{DOF} = 776 - 662 - 114 = 0$$<span class=\"eq-symbols\">776 variables, 662 equations, 114 fixed specs.</span>",
@@ -182,18 +182,18 @@
   },
   "S2-01": {
     "curiosityHook": "If you pinch the SP-401 purge valve to save gas and bump R-403 temperature to keep conversion up, why do you trip two safety limits at the same time?",
-    "stakesTeaser": "Sweet spot (250-<span class=\"num-unit\">255 °C</span>, φ 3-4%) fenced by <span class=\"num-unit\">270 °C</span> sintering & 20% inerts",
+    "stakesTeaser": "Sweet spot (250-255 °C, φ 3-4%) fenced by 270 °C sintering & 20% inerts",
     "commercialRelevance": [
-      "R-403 steam-drum temperature (<i>T</i><sub>R-403</sub>) and SP-401 purge fraction (φ) set both reaction rate and loop inert level. Near 250-255 °C and φ = 3.0-4.0%, the unit holds ~$449MM/yr Plant Operating Margin (~$257/t MeOH) and a ~4-year copper catalyst run.",
-      "Leave that zone and losses compound. Pinching φ < 2.5% pushes inerts past the 20 mol% warning. Raising <i>T</i><sub>R-403</sub> above 258 °C to recover conversion drives <i>T</i><sub>hotspot</sub> past 270 °C, cutting margin by $1,000-$2,500/hr and risking catalyst sintering toward a $0.53M-$0.88M/day outage."
+      "R-403 steam-drum temperature (T_R-403) and SP-401 purge fraction (φ) set both reaction rate and loop inert level. Near 250-255 °C and φ = 3.0-4.0%, the unit holds ~$449MM/yr Plant Operating Margin (~$257/t MeOH) and a ~4-year copper catalyst run.",
+      "Leave that zone and losses compound. Pinching φ < 2.5% pushes inerts past the 20 mol% warning. Raising T_R-403 above 258 °C to recover conversion drives T_hotspot past 270 °C, cutting margin by $1,000-$2,500/hr and risking catalyst sintering toward a $0.53M-$0.88M/day outage."
     ],
     "whyTheseVariables": [
-      "This 2D map pairs <i>T</i><sub>R-403</sub> (230-275 °C, X-axis) with SP-401 purge φ (1.5-7.0%, Y-axis). Start at the base point (250 °C, 3.5%), drag straight down toward φ = 2.2%, then drag right past 260 °C to simulate an operator chasing lost conversion.",
-      "Watch how each panel draws a different fence: <strong>Margin ($MM/yr)</strong> peaks as an oval near (250-255 °C, 3.0-4.0%). <strong>Inerts (mol%)</strong> cuts horizontally across the bottom at φ ≈ 2.54% (20% IOW) and 2.11% (24% SOL). <strong>Hot-Spot (°C)</strong> tilts slightly diagonally: higher purge cuts inerts, raises reactant partial pressure, and increases exothermic heat release at fixed <i>T</i><sub>R-403</sub>. <strong>Conv (%)</strong> climbs toward the upper-center where optimal temperature meets low inerts."
+      "This 2D map pairs T_R-403 (230-275 °C, X-axis) with SP-401 purge φ (1.5-7.0%, Y-axis). Start at the base point (250 °C, 3.5%), drag straight down toward φ = 2.2%, then drag right past 260 °C to simulate an operator chasing lost conversion.",
+      "Watch how each panel draws a different fence: Margin ($MM/yr) peaks as an oval near (250-255 °C, 3.0-4.0%). Inerts (mol%) cuts horizontally across the bottom at φ ≈ 2.54% (20% IOW) and 2.11% (24% SOL). Hot-Spot (°C) tilts slightly diagonally: higher purge cuts inerts, raises reactant partial pressure, and increases exothermic heat release at fixed T_R-403. Conv (%) climbs toward the upper-center where optimal temperature meets low inerts."
     ],
     "commercialFlipDeepDive": [
-      "<strong>Two orthogonal limits:</strong> The bottom edge (φ < 2.5%) is the inert ceiling (20% amber IOW, 24% red SOL), where CH<sub>4</sub>, N<sub>2</sub>, and Ar dilute reactants. The right edge (<i>T</i><sub>R-403</sub> > 256-260 °C) is the thermal limit (270 °C amber, 300 °C red), where equilibrium stalls and copper sinters.",
-      "<strong>Operating trap (diagonal drift):</strong> Pinching purge below 2.5% lowers conversion. If you respond by raising <i>T</i><sub>R-403</sub>, you move diagonally into the bottom-right quadrant: low reactant partial pressure and an overheating catalyst bed at the same time."
+      "Two orthogonal limits: The bottom edge (φ < 2.5%) is the inert ceiling (20% amber IOW, 24% red SOL), where CH₄, N₂, and Ar dilute reactants. The right edge (T_R-403 > 256-260 °C) is the thermal limit (270 °C amber, 300 °C red), where equilibrium stalls and copper sinters.",
+      "Operating trap (diagonal drift): Pinching purge below 2.5% lowers conversion. If you respond by raising T_R-403, you move diagonally into the bottom-right quadrant: low reactant partial pressure and an overheating catalyst bed at the same time."
     ],
     "equations": [
       "<strong>Coupled thermal rise:</strong> $$T_{\\mathrm{hot}} = T_{\\mathrm{R\\text{-}403}} + \\Delta T_{\\mathrm{ad}}(X_{\\mathrm{sp}}, P_{\\mathrm{loop}})$$<span class=\"eq-symbols\"><i>T</i><sub>hot</sub>: peak bed temp (°C); Δ<i>T</i><sub>ad</sub>: adiabatic rise (°C); <i>X</i><sub>sp</sub>(<i>T</i><sub>R-403</sub>, φ): single-pass conversion (%).</span>",
@@ -242,25 +242,25 @@
   },
   "S2-02": {
     "curiosityHook": "When distillate water slips toward 0.100 wt% on 60-stage tower T-402, why can cranking up reboiler steam alone actually make tray flooding and off-spec water worse?",
-    "stakesTeaser": "Narrow green band at (R=1.35, <span class=\"num-unit\">150 MW</span>); R > 1.80 burns +$480-<span class=\"num-unit\">$1,230/hr</span> & floods",
+    "stakesTeaser": "Narrow green band at (R=1.35, 150 MW); R > 1.80 burns +$480-$1,230/hr & floods",
     "commercialRelevance": [
-      "Refining column T-402 separates ~82 wt% crude methanol / ~18 wt% water into IMPCA Grade AA product and is the biggest low-pressure steam user in refining. At base conditions (<i>R</i> = 1.35, <i>Q</i><sub>R</sub> = 150 MW), reboiler steam costs $2,505/hr (~$21.0M/yr at $10/t steam). Over-refluxing above <i>R</i> = 1.80 burns +$480 to +$1,226/hr (+$4.0M-$10.3M/yr) with zero extra product value.",
+      "Refining column T-402 separates ~82 wt% crude methanol / ~18 wt% water into IMPCA Grade AA product and is the biggest low-pressure steam user in refining. At base conditions (R = 1.35, Q_R = 150 MW), reboiler steam costs $2,505/hr (~$21.0M/yr at $10/t steam). Over-refluxing above R = 1.80 burns +$480 to +$1,226/hr (+$4.0M-$10.3M/yr) with zero extra product value.",
       "Starving reflux or boilup pushes distillate water past 0.100 wt% (below 99.85 wt% MeOH), disqualifying the $1.805M/day product stream from Grade AA custody transfer."
     ],
     "whyTheseVariables": [
-      "At fixed feed and pressure, a two-product column has 2 operational degrees of freedom. In Rating Mode, you set external Reflux Ratio <i>R</i> (0.90-3.00, X-axis) and Reboiler Duty <i>Q</i><sub>R</sub> (120-250 MW, Y-axis). Drag left below <i>R</i> = 1.25 to trigger water breakthrough, then drag up-right past <i>R</i> = 1.80 and <i>Q</i><sub>R</sub> = 175 MW to hit tray flooding.",
-      "Read the feasible corridor across the four panels: <strong>H2O (wt%)</strong> marks the hard Grade AA floor (left/bottom red zone where <i>R</i> < 1.25 or <i>Q</i><sub>R</sub> < 140 MW). <strong>Steam ($/hr)</strong> rises linearly with <i>Q</i><sub>R</sub>. <strong>Jet Flood (%)</strong> cuts across the upper-right at 80% (IOW) and 85% (SOL). <strong>Margin ($MM/yr)</strong> confirms that extra reflux beyond the spec edge destroys profit."
+      "At fixed feed and pressure, a two-product column has 2 operational degrees of freedom. In Rating Mode, you set external Reflux Ratio R (0.90-3.00, X-axis) and Reboiler Duty Q_R (120-250 MW, Y-axis). Drag left below R = 1.25 to trigger water breakthrough, then drag up-right past R = 1.80 and Q_R = 175 MW to hit tray flooding.",
+      "Read the feasible corridor across the four panels: H2O (wt%) marks the hard Grade AA floor (left/bottom red zone where R < 1.25 or Q_R < 140 MW). Steam ($/hr) rises linearly with Q_R. Jet Flood (%) cuts across the upper-right at 80% (IOW) and 85% (SOL). Margin ($MM/yr) confirms that extra reflux beyond the spec edge destroys profit."
     ],
     "commercialFlipDeepDive": [
-      "<strong>Under-separation wall:</strong> Clean methanol/water separation in the 60-stage NRTL tower needs both liquid wash (<i>R</i>) and vapor boilup (<i>Q</i><sub>R</sub>). Cut <i>R</i> below ~1.25 and distillate water rises steeply past 0.100 wt%. Cut <i>Q</i><sub>R</sub> below ~140 MW at fixed <i>R</i> and boilup starvation also pushes water off-spec.",
-      "<strong>Over-reflux trap:</strong> Grade AA pays the same $361/t whether water is 0.080 wt% or 0.020 wt%. Pushing <i>R</i> past 1.80 buys no revenue, adds +$480-$1,226/hr in steam, and drives vapor velocity past 85% Fair jet flood. The optimal corridor sits right near (<i>R</i> = 1.35, <i>Q</i><sub>R</sub> = 150 MW)."
+      "Under-separation wall: Clean methanol/water separation in the 60-stage NRTL tower needs both liquid wash (R) and vapor boilup (Q_R). Cut R below ~1.25 and distillate water rises steeply past 0.100 wt%. Cut Q_R below ~140 MW at fixed R and boilup starvation also pushes water off-spec.",
+      "Over-reflux trap: Grade AA pays the same $361/t whether water is 0.080 wt% or 0.020 wt%. Pushing R past 1.80 buys no revenue, adds +$480-$1,226/hr in steam, and drives vapor velocity past 85% Fair jet flood. The optimal corridor sits right near (R = 1.35, Q_R = 150 MW)."
     ],
     "equations": [
       "<strong>Column 2-DOF:</strong> $$\\text{Rating: }(R, Q_R)\\text{ fixed} \\quad \\text{vs.} \\quad \\text{Design: }(x_D, x_B)\\text{ fixed}$$<span class=\"eq-symbols\"><i>R</i>: reflux ratio; <i>Q</i><sub>R</sub>: reboiler duty (MW); <i>x</i><sub>D</sub>, <i>x</i><sub>B</sub>: distillate/bottoms MeOH fractions (DOF = 0).</span>",
       "<strong>Water breakthrough:</strong> $$x_{\\mathrm{H_2O}} = 0.080\\,e^{-2.15(R-1.35)}\\,f_L f_B \\le 0.100\\ \\mathrm{wt\\%}$$<span class=\"eq-symbols\"><i>x</i><sub>H<sub>2</sub>O</sub>: distillate water (wt%); <i>f</i><sub>L</sub>: water-load factor; <i>f</i><sub>B</sub>: boilup-penalty factor (= 1 at base).</span>",
       "<strong>Steam &amp; hydraulics:</strong> $$C_{\\mathrm{stm}} = 1.667\\,Q_R\\,P_{\\mathrm{stm}}, \\quad \\mathrm{Flood} \\propto F_p(R+1)\\sqrt{1.5/P_{\\mathrm{col}}} \\le 85\\%$$<span class=\"eq-symbols\"><i>C</i><sub>stm</sub>: steam cost ($/hr); <i>P</i><sub>stm</sub>: steam price ($/t); <i>F</i><sub>p</sub>: product rate (t/day); <i>P</i><sub>col</sub>: column pressure (bar).</span>"
     ],
-    "practitionerTrap": "Raising <i>Q</i><sub>R</sub> without adjusting <i>R</i> drives more vapor up T-402 and accelerates upper-tray flooding. Near 85% flood, liquid entrainment can actually push overhead water <em>higher</em> when you thought you were drying out the column.",
+    "practitionerTrap": "Raising Q_R without adjusting R drives more vapor up T-402 and accelerates upper-tray flooding. Near 85% flood, liquid entrainment can actually push overhead water higher when you thought you were drying out the column.",
     "title": "Reflux Ratio vs. Reboiler Duty in T-402",
     "navLabel": "Reflux vs Reboiler",
     "cardSummary": "Separate distillate water purity from tray flooding and steam utility cost inside distillation column T-402 by sweeping reflux ratio against reboiler heat input.",
@@ -290,18 +290,18 @@
   },
   "S2-03": {
     "curiosityHook": "On a 36 °C Texas July afternoon, why does a 7 °C jump in flash drum V-402 double methanol lost to the purge gas and quietly cut reactor conversion?",
-    "stakesTeaser": "<i>T</i><sub>flash</sub> > <span class=\"num-unit\">45 °C</span> costs ~<span class=\"num-unit\">$1,500/hr</span>+; impossible where <i>T</i><sub>flash</sub> < <i>T</i><sub>CW</sub> + <span class=\"num-unit\">5 °C</span>",
+    "stakesTeaser": "T_flash > 45 °C costs ~$1,500/hr+; impossible where T_flash < T_CW + 5 °C",
     "commercialRelevance": [
-      "Ambient cooling water temperature (<i>T</i><sub>CW</sub>) sets the floor on high-pressure flash drum V-402. At 28 °C supply water, the effluent cooler chills gas to <i>T</i><sub>flash</sub> = 38 °C and condenses nearly all methanol to crude liquid. When summer humidity lifts <i>T</i><sub>CW</sub> to 36-38 °C, the 5 °C minimum exchanger approach forces <i>T</i><sub>flash</sub> past 43-45 °C.",
+      "Ambient cooling water temperature (T_CW) sets the floor on high-pressure flash drum V-402. At 28 °C supply water, the effluent cooler chills gas to T_flash = 38 °C and condenses nearly all methanol to crude liquid. When summer humidity lifts T_CW to 36-38 °C, the 5 °C minimum exchanger approach forces T_flash past 43-45 °C.",
       "Because methanol vapor pressure rises exponentially with temperature, operating above 45 °C costs ~$1,500/hr+ (~$36,000/day, or >$3M over a 90-day summer). Uncondensed methanol both vents out purge splitter SP-401 (as lost $361/t product) and recycles back to R-403, reducing forward conversion."
     ],
     "whyTheseVariables": [
-      "This map plots Cooling Water Supply <i>T</i><sub>CW</sub> (22-38 °C, X-axis) against V-402 Flash Temperature <i>T</i><sub>flash</sub> (30-55 °C, Y-axis). Start at (28 °C, 38 °C) and drag right to 36 °C: the red diagonal line marks the exchanger limit (<i>T</i><sub>flash</sub> = <i>T</i><sub>CW</sub> + 5 °C). You must climb above it to stay physically feasible without refrigeration.",
-      "Watch three effects as you climb past 45 °C: <strong>Margin ($MM/yr)</strong> drops steadily, <strong>Purge Loss ($/hr)</strong> rises with <i>P</i><sub>sat</sub>(<i>T</i><sub>flash</sub>), and <strong>Conv (%)</strong> dips because recycled methanol vapor increases product partial pressure at the R-403 inlet. <strong>Inerts (mol%)</strong> stays flat unless you also change purge fraction."
+      "This map plots Cooling Water Supply T_CW (22-38 °C, X-axis) against V-402 Flash Temperature T_flash (30-55 °C, Y-axis). Start at (28 °C, 38 °C) and drag right to 36 °C: the red diagonal line marks the exchanger limit (T_flash = T_CW + 5 °C). You must climb above it to stay physically feasible without refrigeration.",
+      "Watch three effects as you climb past 45 °C: Margin ($MM/yr) drops steadily, Purge Loss ($/hr) rises with P_sat(T_flash), and Conv (%) dips because recycled methanol vapor increases product partial pressure at the R-403 inlet. Inerts (mol%) stays flat unless you also change purge fraction."
     ],
     "commercialFlipDeepDive": [
-      "<strong>Exponential VLE loss:</strong> By Antoine's equation, every +5 °C rise in <i>T</i><sub>flash</sub> multiplies methanol <i>P</i><sub>sat</sub> by ~1.25-1.30x. At 80 bar loop pressure, vapor methanol fraction (<i>y</i><sub>MeOH,v</sub>) jumps from ~0.33 mol% at 38 °C to more than double that past 50 °C. Of that vapor, φ = 3.5% burns in the furnace via SP-401 and 96.5% recycles to R-403.",
-      "<strong>Exchanger limit vs. Operating Limit:</strong> The lower-right triangle (<i>T</i><sub>flash</sub> < <i>T</i><sub>CW</sub> + 5 °C) requires mechanical refrigeration. Above <i>T</i><sub>flash</sub> = 45 °C (amber IOW), combined purge and conversion losses exceed ~$1,500/hr, justifying pre-summer cooler cleaning, cooling-tower optimization, or higher <i>P</i><sub>loop</sub>."
+      "Exponential VLE loss: By Antoine's equation, every +5 °C rise in T_flash multiplies methanol P_sat by ~1.25-1.30x. At 80 bar loop pressure, vapor methanol fraction (y_MeOH,v) jumps from ~0.33 mol% at 38 °C to more than double that past 50 °C. Of that vapor, φ = 3.5% burns in the furnace via SP-401 and 96.5% recycles to R-403.",
+      "Exchanger limit vs. Operating Limit: The lower-right triangle (T_flash < T_CW + 5 °C) requires mechanical refrigeration. Above T_flash = 45 °C (amber IOW), combined purge and conversion losses exceed ~$1,500/hr, justifying pre-summer cooler cleaning, cooling-tower optimization, or higher P_loop."
     ],
     "equations": [
       "<strong>Antoine vapor pressure:</strong> $$\\log_{10}(P_{\\mathrm{sat}}/\\mathrm{bar}) = 5.204 - \\frac{1581.3}{T_{\\mathrm{flash}} + 239.65}$$<span class=\"eq-symbols\"><i>P</i><sub>sat</sub>: methanol vapor pressure (bar); <i>T</i><sub>flash</sub>: flash temperature (°C).</span>",
@@ -350,18 +350,18 @@
   },
   "S2-04": {
     "curiosityHook": "Raising loop pressure boosts equilibrium conversion, so why does simultaneously trimming recycle ratio to save power push compressor C-404 into surge?",
-    "stakesTeaser": "<i>R</i><sub>rec</sub> < 2.6-2.8 breaches 10% API 617 surge → bypass waste or $0.53M-$0.88M/day trip",
+    "stakesTeaser": "R_rec < 2.6-2.8 breaches 10% API 617 surge → bypass waste or $0.53M-$0.88M/day trip",
     "commercialRelevance": [
-      "Recycle compressor C-404 (~4.5 MW) and make-up compressor C-403 (~35 MW) draw ~39.5 MW (~$2,370/hr, or ~$20M/yr at $0.060/kWh). Cutting recycle ratio (<i>R</i><sub>rec</sub>) saves shaft power until it hits the API 617 aerodynamic operating envelope of C-404.",
+      "Recycle compressor C-404 (~4.5 MW) and make-up compressor C-403 (~35 MW) draw ~39.5 MW (~$2,370/hr, or ~$20M/yr at $0.060/kWh). Cutting recycle ratio (R_rec) saves shaft power until it hits the API 617 aerodynamic operating envelope of C-404.",
       "API 617 requires a minimum 10% Surge Margin (SOL), with 12% as the amber IOW warning. Below 10%, the anti-surge valve opens to recycle hot gas (wasting power with no extra loop flow) or flow reversal risks bearing/seal damage and a $0.53M-$0.88M/day outage."
     ],
     "whyTheseVariables": [
-      "This map plots Loop Pressure <i>P</i><sub>loop</sub> (55-105 bar, X-axis) against Recycle Ratio <i>R</i><sub>rec</sub> (2.0-6.0, Y-axis). Start at (80 bar, 4.0) and drag down below <i>R</i><sub>rec</sub> = 2.8 to approach the surge wall; then drag right past 90 bar to see how higher pressure shrinks surge margin even at fixed <i>R</i><sub>rec</sub>.",
-      "Watch the trade-off across all four panels: <strong>Margin ($MM/yr)</strong> and <strong>Conv (%)</strong> climb to the right via the <i>P</i><sup>2</sup> equilibrium advantage. <strong>Comp. MW</strong> rises with both <i>P</i><sub>loop</sub> (C-403 work) and <i>R</i><sub>rec</sub> (C-404 work). <strong>Surge (%)</strong> slopes down both when you cut <i>R</i><sub>rec</sub> <em>and</em> when you raise <i>P</i><sub>loop</sub> because higher gas density lowers actual volumetric inlet flow (<i>Q</i><sub>actual</sub> = <i>ṁ</i>/ρ)."
+      "This map plots Loop Pressure P_loop (55-105 bar, X-axis) against Recycle Ratio R_rec (2.0-6.0, Y-axis). Start at (80 bar, 4.0) and drag down below R_rec = 2.8 to approach the surge wall; then drag right past 90 bar to see how higher pressure shrinks surge margin even at fixed R_rec.",
+      "Watch the trade-off across all four panels: Margin ($MM/yr) and Conv (%) climb to the right via the P² equilibrium advantage. Comp. MW rises with both P_loop (C-403 work) and R_rec (C-404 work). Surge (%) slopes down both when you cut R_rec and when you raise P_loop because higher gas density lowers actual volumetric inlet flow (Q_actual = ṁ/ρ)."
     ],
     "commercialFlipDeepDive": [
-      "<strong>Mass vs. volumetric flow:</strong> Centrifugal compressors surge based on <em>actual volumetric flow</em> (m³/hr) at suction, not mass flow. Raising <i>P</i><sub>loop</sub> from 60 to 80 bar multiplies the <i>P</i><sup>2</sup> equilibrium factor by 1.78x, but compresses the recycle gas to higher density and shrinks suction volume through C-404.",
-      "<strong>Surge limit:</strong> Dropping below 12% surge margin triggers the amber IOW; below 10% (red SOL), the anti-surge spillback opens. You keep paying full shaft power with zero extra circulation to R-403, and an upstream upset can trip C-404 at $0.53M-$0.88M/day."
+      "Mass vs. volumetric flow: Centrifugal compressors surge based on actual volumetric flow (m³/hr) at suction, not mass flow. Raising P_loop from 60 to 80 bar multiplies the P² equilibrium factor by 1.78x, but compresses the recycle gas to higher density and shrinks suction volume through C-404.",
+      "Surge limit: Dropping below 12% surge margin triggers the amber IOW; below 10% (red SOL), the anti-surge spillback opens. You keep paying full shaft power with zero extra circulation to R-403, and an upstream upset can trip C-404 at $0.53M-$0.88M/day."
     ],
     "equations": [
       "<strong>Le Chatelier pressure boost:</strong> $$K_y \\propto K_{\\mathrm{eq}}\\,P_{\\mathrm{loop}}^2, \\quad \\frac{K_y(80)}{K_y(60)} = 1.78$$<span class=\"eq-symbols\"><i>K</i><sub>y</sub>: mole-fraction equilibrium group; <i>K</i><sub>eq</sub>: equilibrium constant; <i>P</i><sub>loop</sub>: loop pressure (bar).</span>",
@@ -412,23 +412,23 @@
     "curiosityHook": "Sales orders 5,300 t/day this week and 2,800 t/day next month. When you solve the plant backwards from product rate, where do both the high-rate ceiling and low-rate floor snap shut?",
     "stakesTeaser": ">5,200 t/day floods T-402 (>85%); <2,800-3,100 t/day pushes C-404 below 10% surge",
     "commercialRelevance": [
-      "Commercial teams schedule product deliveries (e.g., 5,300 t/day or a 2,800 t/day turndown), not natural-gas feed rates. Solving backwards from refined methanol <i>F</i><sub>MeOH</sub> (Stream 43) to natural gas feed <i>F</i><sub>NG</sub> (Stream 1) reveals the plant's real stretch and turndown limits.",
+      "Commercial teams schedule product deliveries (e.g., 5,300 t/day or a 2,800 t/day turndown), not natural-gas feed rates. Solving backwards from refined methanol F_MeOH (Stream 43) to natural gas feed F_NG (Stream 1) reveals the plant's real stretch and turndown limits.",
       "Above ~5,200 t/day, T-402 crosses its 85% jet-flood limit and risks off-spec product. Below ~2,800 t/day at 80 bar (~3,100 t/day at 90 bar), C-404 drops below 10% API 617 surge margin. Knowing that ~3,000-5,200 t/day corridor keeps commercial contracts feasible."
     ],
     "whyTheseVariables": [
-      "This case runs a <strong>Reverse-DOF Spec Swap</strong> while keeping DOF = 0 (776 - 662 - 114 = 0): we <strong>free</strong> natural gas feed <i>F</i><sub>NG</sub> (Stream 1) and <strong>fix</strong> refined product <i>F</i><sub>MeOH</sub> (Stream 43, 2,500-5,500 t/day, X-axis) against Loop Pressure <i>P</i><sub>loop</sub> (60-100 bar, Y-axis).",
-      "Drag right past 5,200 t/day to hit the vertical <strong>Jet Flood (%)</strong> red wall (>85%). Then drag left to 2,800 t/day at 90 bar to breach the <strong>Surge (%)</strong> diagonal floor (<10%), and drag straight down to 65 bar to watch surge margin recover. Watch <strong>Margin ($MM/yr)</strong> and the solved <strong>NG Feed Cost</strong> (~$11,000/hr at 2,500 t/day to ~$24,000/hr at 5,500 t/day) scale with your order."
+      "This case runs a Reverse-DOF Spec Swap while keeping DOF = 0 (776 - 662 - 114 = 0): we free natural gas feed F_NG (Stream 1) and fix refined product F_MeOH (Stream 43, 2,500-5,500 t/day, X-axis) against Loop Pressure P_loop (60-100 bar, Y-axis).",
+      "Drag right past 5,200 t/day to hit the vertical Jet Flood (%) red wall (>85%). Then drag left to 2,800 t/day at 90 bar to breach the Surge (%) diagonal floor (<10%), and drag straight down to 65 bar to watch surge margin recover. Watch Margin ($MM/yr) and the solved NG Feed Cost (~$11,000/hr at 2,500 t/day to ~$24,000/hr at 5,500 t/day) scale with your order."
     ],
     "commercialFlipDeepDive": [
-      "<strong>Why EO solves this in one pass:</strong> Sequential-modular simulators wrap slow outer guess-and-check loops around reformer, synthesis loop, and column to hit a product rate. In an Equation-Oriented (EO) solver, freeing Stream 1 and fixing Stream 43 is a single column pivot in the Jacobian.",
-      "<strong>Two-sided operating corridor:</strong> Stretching past 5,200 t/day hits T-402 hydraulics (>85% flood). Turning down below ~2,800-3,100 t/day hits C-404 surge (<10%). Notice the diagonal slope on the left wall: lowering <i>P</i><sub>loop</sub> during turndown expands gas volume and buys extra safe turndown range without opening the anti-surge bypass."
+      "Why EO solves this in one pass: Sequential-modular simulators wrap slow outer guess-and-check loops around reformer, synthesis loop, and column to hit a product rate. In an Equation-Oriented (EO) solver, freeing Stream 1 and fixing Stream 43 is a single column pivot in the Jacobian.",
+      "Two-sided operating corridor: Stretching past 5,200 t/day hits T-402 hydraulics (>85% flood). Turning down below ~2,800-3,100 t/day hits C-404 surge (<10%). Notice the diagonal slope on the left wall: lowering P_loop during turndown expands gas volume and buys extra safe turndown range without opening the anti-surge bypass."
     ],
     "equations": [
       "<strong>Reverse spec swap:</strong> Free <i>F</i><sub>NG</sub> (Stream 1), fix <i>F</i><sub>MeOH</sub> (Stream 43): $$\\mathrm{DOF} = 776 - 662 - 114 = 0$$<span class=\"eq-symbols\"><i>F</i><sub>NG</sub>: natural-gas feed; <i>F</i><sub>MeOH</sub>: refined methanol rate (t/day).</span>",
       "<strong>Upper ceiling (hydraulics):</strong> $$\\mathrm{Flood} \\propto F_{\\mathrm{prod}}(\\mathrm{RR}+1) \\le 85\\% \\implies F_{\\mathrm{prod}} \\lesssim 5{,}200\\ \\mathrm{t/day}$$<span class=\"eq-symbols\"><i>F</i><sub>prod</sub>: refined methanol rate (t/day); RR: reflux ratio.</span>",
       "<strong>Lower floor (aerodynamics):</strong> $$\\mathrm{SM} = 18.5 + 0.0038(F_{\\mathrm{prod}}-5000) - 0.14(P_{\\mathrm{loop}}-80) \\ge 10\\%$$<span class=\"eq-symbols\">SM: C-404 surge margin (%); <i>P</i><sub>loop</sub>: loop pressure (bar). At 80 bar, SM = 10% at 2,763 t/day; at 90 bar, 3,132 t/day.</span>"
     ],
-    "practitionerTrap": "During a market slump, operators often leave <i>P</i><sub>loop</sub> pinned at 80 bar while turning down toward 2,800 t/day. Dropping loop pressure during turndown lowers gas density, restores suction volumetric flow through C-404, and expands safe turndown without opening the anti-surge valve.",
+    "practitionerTrap": "During a market slump, operators often leave P_loop pinned at 80 bar while turning down toward 2,800 t/day. Dropping loop pressure during turndown lowers gas density, restores suction volumetric flow through C-404, and expands safe turndown without opening the anti-surge valve.",
     "title": "Product-Rate Target and Backward Feed Solving",
     "navLabel": "Product-Rate Swap",
     "cardSummary": "Swap an equation-oriented specification to pin the customer methanol delivery rate first, solve backward for required natural gas feed, and map both the high-rate flooding ceiling and low-rate turndown surge floor.",
@@ -482,19 +482,19 @@
       "If an SMR/ATR upset drops SN below 2.00, the loop turns hydrogen-starved and CO-rich. Excess CO accumulates, suppresses conversion, promotes wax fouling, and forms volatile iron and nickel carbonyls that poison copper sites permanently. Spending an extra $3,000-$5,000/hr ($72k-$120k/day) on purge to flush CO avoids a $0.53M-$0.88M/day unplanned outage."
     ],
     "whyTheseVariables": [
-      "Compare three 2D contour slices of Syngas SN (1.85-2.25, base 2.05) side by side: low (1.90), base (2.05), and high (2.20). On every slice, the axes stay fixed: R-403 Drum Temp <i>T</i><sub>R-403</sub> (237-266 °C, X) and Purge Fraction φ (2.0-14.0%, Y).",
-      "Scan across the three SN stops to see what shifts: <strong>Margin ($MM/yr)</strong> drops sharply below SN = 2.00 and its peak moves up toward higher φ. <strong>Loop Inerts (mol%)</strong> holds the hyperbolic 20%/24% floor at low φ; <strong>R-403 Hot-Spot (°C)</strong> guards the 270 °C sintering wall on the right; and <strong>Purge Gas Loss ($/hr)</strong> prices opening SP-401 from 4% to 9%."
+      "Compare three 2D contour slices of Syngas SN (1.85-2.25, base 2.05) side by side: low (1.90), base (2.05), and high (2.20). On every slice, the axes stay fixed: R-403 Drum Temp T_R-403 (237-266 °C, X) and Purge Fraction φ (2.0-14.0%, Y).",
+      "Scan across the three SN stops to see what shifts: Margin ($MM/yr) drops sharply below SN = 2.00 and its peak moves up toward higher φ. Loop Inerts (mol%) holds the hyperbolic 20%/24% floor at low φ; R-403 Hot-Spot (°C) guards the 270 °C sintering wall on the right; and Purge Gas Loss ($/hr) prices opening SP-401 from 4% to 9%."
     ],
     "commercialFlipDeepDive": [
-      "The Stoichiometric Number, SN = (H<sub>2</sub> - CO<sub>2</sub>)/(CO + CO<sub>2</sub>), checks whether make-up syngas carries enough hydrogen to convert both CO and CO<sub>2</sub> to methanol after water-gas shift equilibrium. SN = 2.00 is exact stoichiometry; plants target 2.05 because light H<sub>2</sub> leaves through the purge valve slightly faster than heavier CO and CO<sub>2</sub>.",
-      "Dropping below SN = 2.00 creates a hard operating limit. Unreacted CO builds in the recycle loop, forms Fischer-Tropsch waxes, and reacts with carbon steel piping to generate Fe(CO)<sub>5</sub> and Ni(CO)<sub>4</sub>, which decompose on hot copper catalyst. Strategy shifts from tight purge (3.5-5%) to high purge (8-10%) while reformer operators restore H<sub>2</sub> balance."
+      "The Stoichiometric Number, SN = (H₂ - CO₂)/(CO + CO₂), checks whether make-up syngas carries enough hydrogen to convert both CO and CO₂ to methanol after water-gas shift equilibrium. SN = 2.00 is exact stoichiometry; plants target 2.05 because light H₂ leaves through the purge valve slightly faster than heavier CO and CO₂.",
+      "Dropping below SN = 2.00 creates a hard operating limit. Unreacted CO builds in the recycle loop, forms Fischer-Tropsch waxes, and reacts with carbon steel piping to generate Fe(CO)₅ and Ni(CO)₄, which decompose on hot copper catalyst. Strategy shifts from tight purge (3.5-5%) to high purge (8-10%) while reformer operators restore H₂ balance."
     ],
     "equations": [
       "<strong>Stoichiometric number:</strong> $$\\mathrm{SN} = \\frac{y_{\\mathrm{H_2}} - y_{\\mathrm{CO_2}}}{y_{\\mathrm{CO}} + y_{\\mathrm{CO_2}}} \\quad (\\text{Target } 2.05,\\ \\text{Floor } \\ge 2.00)$$<span class=\"eq-symbols\"><i>y</i><sub>H<sub>2</sub></sub>, <i>y</i><sub>CO<sub>2</sub></sub>, <i>y</i><sub>CO</sub>: make-up syngas mole fractions.</span>",
       "<strong>Water-gas shift:</strong> $$\\mathrm{CO} + \\mathrm{H_2O} \\rightleftharpoons \\mathrm{CO_2} + \\mathrm{H_2} \\quad (\\Delta H^\\circ_{298} = -41.2\\ \\mathrm{kJ/mol})$$<span class=\"eq-symbols\">Δ<i>H</i>°<sub>298</sub>: standard enthalpy at 298 K (kJ/mol).</span>",
       "<strong>Carbonyl poisoning:</strong> $$\\mathrm{Fe} + 5\\,\\mathrm{CO} \\rightarrow \\mathrm{Fe(CO)_5}, \\quad \\mathrm{Ni} + 4\\,\\mathrm{CO} \\rightarrow \\mathrm{Ni(CO)_4}$$<span class=\"eq-symbols\">Volatile metal carbonyls formed from carbon steel that decompose on hot Cu/ZnO/Al<sub>2</sub>O<sub>3</sub> catalyst.</span>"
     ],
-    "practitionerTrap": "When methanol tank level dips during a low-SN upset, junior engineers often pinch the purge valve to \"save gas\" and raise <i>T</i><sub>R-403</sub>. Pinching φ traps excess CO and speeds carbonyl poisoning, while higher <i>T</i><sub>R-403</sub> hurts equilibrium and accelerates sintering.",
+    "practitionerTrap": "When methanol tank level dips during a low-SN upset, junior engineers often pinch the purge valve to \"save gas\" and raise T_R-403. Pinching φ traps excess CO and speeds carbonyl poisoning, while higher T_R-403 hurts equilibrium and accelerates sintering.",
     "title": "Syngas Stoichiometric Number Drift and Purge Compensation",
     "navLabel": "Syngas SN Drift",
     "cardSummary": "When makeup syngas drops below a stoichiometric number (SN) of 2.05, hydrogen leaves faster than carbon oxides through the loop purge and pushes the reactor toward CO-rich fouling. Adjusting purge fraction φ recovers loop chemistry before wax and metal carbonyls poison the Cu catalyst.",
@@ -542,18 +542,18 @@
   },
   "S3-02": {
     "curiosityHook": "When a July heat wave pushes cooling water from 20 °C to 36 °C, why is cutting plant rate 10% smarter than turning down the reflux valve on T-402?",
-    "stakesTeaser": "<i>T</i><sub>CW</sub> > <span class=\"num-unit\">32 °C</span> cuts condenser LMTD 41%; cut rate to ~<span class=\"num-unit\">4,500 t/day</span> rather than RR < 1.15",
+    "stakesTeaser": "T_CW > 32 °C cuts condenser LMTD 41%; cut rate to ~4,500 t/day rather than RR < 1.15",
     "commercialRelevance": [
-      "Refining tower T-402 is the gatekeeper for IMPCA Grade AA methanol (≥99.85 wt% MeOH, ≤0.100 wt% H<sub>2</sub>O). Slipping past 0.100 wt% H<sub>2</sub>O ruins an entire storage tank, halts custody transfer, and forces costly reprocessing.",
+      "Refining tower T-402 is the gatekeeper for IMPCA Grade AA methanol (≥99.85 wt% MeOH, ≤0.100 wt% H₂O). Slipping past 0.100 wt% H₂O ruins an entire storage tank, halts custody transfer, and forces costly reprocessing.",
       "At 36 °C cooling water, overhead condenser E-410 loses 41% of its thermal driving force against 64.7 °C condensing methanol. Cutting throughput from 5,000 to 4,500 t/day sacrifices ~$128k/day in gross margin, which beats pushing past 85% jet flood or running off-spec water and risking a $0.53M-$0.88M/day tower shutdown."
     ],
     "whyTheseVariables": [
-      "Compare three 2D contour slices of Cooling Water Temperature <i>T</i><sub>CW</sub> (18-36 °C, base 28 °C): spring (20 °C), base (28 °C), and heat wave (36 °C). Fixed axes: T-402 Reflux Ratio RR (1.00-2.00, X) and Refined Rate <i>F</i><sub>product</sub> (3,000-5,200 t/day, Y).",
-      "Track the white feasible triangle across the three stops. <strong>Margin ($MM/yr)</strong> pulls toward high <i>F</i><sub>product</sub> and low RR. As <i>T</i><sub>CW</sub> climbs past 32 °C, <strong>T-402 Jet Flood (%)</strong> sweeps down from the upper-right (80% IOW, 85% SOL). <strong>Distillate Water (wt%)</strong> stays fixed as a vertical red wall on the left (<i>x</i><sub>H<sub>2</sub>O</sub> > 0.100 wt% below RR ≈ 1.25). <strong>E-411 Steam Utility ($/hr)</strong> tracks boilup duty."
+      "Compare three 2D contour slices of Cooling Water Temperature T_CW (18-36 °C, base 28 °C): spring (20 °C), base (28 °C), and heat wave (36 °C). Fixed axes: T-402 Reflux Ratio RR (1.00-2.00, X) and Refined Rate F_product (3,000-5,200 t/day, Y).",
+      "Track the white feasible triangle across the three stops. Margin ($MM/yr) pulls toward high F_product and low RR. As T_CW climbs past 32 °C, T-402 Jet Flood (%) sweeps down from the upper-right (80% IOW, 85% SOL). Distillate Water (wt%) stays fixed as a vertical red wall on the left (xH2O > 0.100 wt% below RR ≈ 1.25). E-411 Steam Utility ($/hr) tracks boilup duty."
     ],
     "commercialFlipDeepDive": [
       "Pure methanol condenses near 64.7 °C while cooling water warms by 10 °C across E-410. With 20 °C water, approaches of 44.7 °C and 34.7 °C give LMTD = 39.5 °C. With 36 °C water, approaches shrink to 28.7 °C and 18.7 °C, cutting LMTD to 23.3 °C (a 41% loss in heat-removal capacity for fixed area).",
-      "Above <i>T</i><sub>CW</sub> = 32 °C and 82% jet flood, holding 5,000 t/day by cutting RR below 1.15 starves the top trays of liquid wash and pushes water above 0.100 wt%. Stepping down the vertical spec wall to ~4,500 t/day preserves Grade AA purity and keeps trays below 85% flood."
+      "Above T_CW = 32 °C and 82% jet flood, holding 5,000 t/day by cutting RR below 1.15 starves the top trays of liquid wash and pushes water above 0.100 wt%. Stepping down the vertical spec wall to ~4,500 t/day preserves Grade AA purity and keeps trays below 85% flood."
     ],
     "equations": [
       "<strong>Condenser LMTD:</strong> $$\\mathrm{LMTD} = \\frac{\\Delta T_1 - \\Delta T_2}{\\ln(\\Delta T_1/\\Delta T_2)}$$<span class=\"eq-symbols\">20 °C CW -> 39.5 °C; 36 °C CW -> 23.3 °C (-41%). Δ<i>T</i><sub>1</sub>, Δ<i>T</i><sub>2</sub>: E-410 approaches (°C).</span>",
@@ -602,18 +602,18 @@
   },
   "S3-03": {
     "curiosityHook": "When a 4-year-old copper catalyst loses half its activity, why does raising loop pressure pay back 10-to-1 over raising reactor temperature?",
-    "stakesTeaser": "+<span class=\"num-unit\">10 bar</span> costs ~$3k-$6.5k/d vs. $40k-$64k/d lost from a 5% rate cut",
+    "stakesTeaser": "+10 bar costs ~$3k-$6.5k/d vs. $40k-$64k/d lost from a 5% rate cut",
     "commercialRelevance": [
-      "Over four years, sintering drops normalized Cu/ZnO/Al<sub>2</sub>O<sub>3</sub> activity <i>a</i><sub>cat</sub> from 1.00 (start-of-run) to 0.45 (end-of-run). Operators compensate with loop pressure (<i>P</i><sub>loop</sub>) or drum temperature (<i>T</i><sub>R-403</sub>).",
+      "Over four years, sintering drops normalized Cu/ZnO/Al₂O₃ activity a_cat from 1.00 (start-of-run) to 0.45 (end-of-run). Operators compensate with loop pressure (P_loop) or drum temperature (T_R-403).",
       "The cost asymmetry is roughly 10-to-1: adding +10 bar costs ~$3,000-$6,500/day in compression power, while accepting a 5% rate cut (250 t/day) loses $40,000-$64,000/day in contribution margin. Pushing the bed past 270 °C accelerates irreversible sintering and pulls forward the next $7.4M-$12.3M turnaround by months."
     ],
     "whyTheseVariables": [
-      "Compare three 2D contour slices of Catalyst Activity <i>a</i><sub>cat</sub> (0.45-1.00, base 1.00): fresh (1.00), mid-run (0.70), and end-of-run (0.45). Fixed axes: R-403 Drum Temp <i>T</i><sub>R-403</sub> (230-268 °C, X) and Loop Pressure <i>P</i><sub>loop</sub> (55-90 bar, Y).",
-      "As <i>a</i><sub>cat</sub> falls across the three slices, notice where the best operating point moves. <strong>Margin ($MM/yr)</strong> favors moving up to 85-90 bar rather than right toward 270 °C. <strong>Single-Pass Conv. (%)</strong> recovers under pressure without spending catalyst life. <strong>R-403 Hot-Spot (°C)</strong> creeps left as aging raises the adiabatic delta-T penalty. <strong>Compression Power (MW)</strong> rises on C-403 while dropping on C-404."
+      "Compare three 2D contour slices of Catalyst Activity a_cat (0.45-1.00, base 1.00): fresh (1.00), mid-run (0.70), and end-of-run (0.45). Fixed axes: R-403 Drum Temp T_R-403 (230-268 °C, X) and Loop Pressure P_loop (55-90 bar, Y).",
+      "As a_cat falls across the three slices, notice where the best operating point moves. Margin ($MM/yr) favors moving up to 85-90 bar rather than right toward 270 °C. Single-Pass Conv. (%) recovers under pressure without spending catalyst life. R-403 Hot-Spot (°C) creeps left as aging raises the adiabatic delta-T penalty. Compression Power (MW) rises on C-403 while dropping on C-404."
     ],
     "commercialFlipDeepDive": [
-      "Because CO + 2 H<sub>2</sub> ⇌ CH<sub>3</sub>OH reduces gas moles from 3 to 1, Le Chatelier's principle gives pressure a strong equilibrium and kinetic boost without speeding copper sintering. Higher pressure also raises tube-side gas density (better heat transfer) and lowers volumetric recycle flow through C-404.",
-      "Raising <i>T</i><sub>R-403</sub> does the opposite: it fights van 't Hoff equilibrium and triggers exponential sintering past 270 °C. Spending $3k-$6.5k/day on +10 bar protects $40k-$64k/day of margin and extends catalyst life. Use pressure first and ration temperature last."
+      "Because CO + 2 H₂ ⇌ CH₃OH reduces gas moles from 3 to 1, Le Chatelier's principle gives pressure a strong equilibrium and kinetic boost without speeding copper sintering. Higher pressure also raises tube-side gas density (better heat transfer) and lowers volumetric recycle flow through C-404.",
+      "Raising T_R-403 does the opposite: it fights van 't Hoff equilibrium and triggers exponential sintering past 270 °C. Spending $3k-$6.5k/day on +10 bar protects $40k-$64k/day of margin and extends catalyst life. Use pressure first and ration temperature last."
     ],
     "equations": [
       "<strong>Deactivation kinetics:</strong> $$\\frac{da_{\\mathrm{cat}}}{dt} = -k_{d0}\\exp\\!\\left(\\frac{-E_d}{RT_{\\mathrm{hot}}}\\right)a_{\\mathrm{cat}}^n$$<span class=\"eq-symbols\"><i>a</i><sub>cat</sub>: activity (1.00 to 0.45); <i>t</i>: time (yr); <i>E</i><sub>d</sub>: activation energy (J/mol); <i>T</i><sub>hot</sub>: peak bed temp (K).</span>",
@@ -625,7 +625,7 @@
     "navLabel": "Aging Cu Catalyst",
     "cardSummary": "As the Cu/ZnO/Al₂O₃ catalyst loses activity a_cat from 1.00 toward 0.45, single-pass conversion drops across the entire reactor map. Raising loop pressure P_loop recovers conversion far more cheaply than pushing drum temperature toward the 270 °C sintering cliff.",
     "learningObjective": "Between raising R-403 drum temperature and raising synthesis loop pressure, which lever gives roughly a 10:1 economic advantage when catalyst activity falls to 0.50?",
-    "processNarrative": "Examine the base map (a_cat = 1.00, P_loop = 75 bar, drum temperature T = 250.4 °C). Margin (P1, $443.9MM/yr base) forms a broad oval to U-shaped ridge that peaks toward higher P_loop and middle T. Single-Pass Conversion (P2, 22.5% base) shares a U-shaped equilibrium ridge opening upward: too cold slows kinetics, while too hot lowers the exothermic CH₃OH equilibrium yield.\n\nLook at the two straight-line maps on the bottom row to separate your costs from your thermal limit. R-403 Hot-Spot (P3, 250.4 °C base) consists of vertical straight lines keyed strictly to drum temperature. Compression Power (P4, 38.6 MW base) runs in horizontal straight lines keyed to P_loop. Slide Slice Z (a_cat) down toward 0.50 and watch conversion sag according to X_sp proportional to (P_loop / 80)^0.42 × a_cat^0.38.\n\nThe tempting mistake on an aging bed is to keep turning up the drum temperature to force rate back up. Above 270 °C, copper crystallites sinter rapidly and irreversibly, cutting remaining run length and pulling forward a $7.4M to $12.3M catalyst turnaround. By contrast, adding 10 bar of loop pressure shifts equilibrium favorably and costs only $3k to $6.5k/day in compressor power, versus $40k to $64k/day lost from taking a 5% rate cut.\n\nSelect the Breakpoint preset (a_cat 0.50, P_loop 85 bar, T 250.5 °C) and compare with Δ Base. Margin adjusts from $443.9MM/yr to $431.2MM/yr (-$12.7MM/yr) while staying within safe limits. Single-pass conversion still eases from 22.5% to 17.9% (-4.6%), C-404 surge margin narrows from 19.2% to 14.6% (-4.6%), and compression power increases from 38.6 to 40.4 MW (+1.8 MW). Try stepping T upward from 250.5 °C on the X slider to see how quickly equilibrium and sintering limits restrict thermal recovery.",
+    "processNarrative": "Examine the base map (a_cat = 1.00, P_loop = 75 bar, drum temperature T = 250.4 °C). Margin (P1, $443.9MM/yr base) forms a broad oval to U-shaped ridge that peaks toward higher P_loop and middle T. Single-Pass Conversion (P2, 22.5% base) shares a U-shaped equilibrium ridge opening upward: too cold slows kinetics, while too hot lowers the exothermic CH₃OH equilibrium yield.\n\nLook at the two straight-line maps on the bottom row to separate your costs from your thermal limit. R-403 Hot-Spot (P3, 250.4 °C base) consists of vertical straight lines keyed strictly to drum temperature. Compression Power (P4, 38.6 MW base) runs in horizontal straight lines keyed to P_loop. Slide Slice Z (a_cat) down toward 0.50 and watch conversion sag according to X_sp proportional to (P_loop / 80)⁰·⁴² × a_cat⁰·³⁸.\n\nThe tempting mistake on an aging bed is to keep turning up the drum temperature to force rate back up. Above 270 °C, copper crystallites sinter rapidly and irreversibly, cutting remaining run length and pulling forward a $7.4M to $12.3M catalyst turnaround. By contrast, adding 10 bar of loop pressure shifts equilibrium favorably and costs only $3k to $6.5k/day in compressor power, versus $40k to $64k/day lost from taking a 5% rate cut.\n\nSelect the Breakpoint preset (a_cat 0.50, P_loop 85 bar, T 250.5 °C) and compare with Δ Base. Margin adjusts from $443.9MM/yr to $431.2MM/yr (-$12.7MM/yr) while staying within safe limits. Single-pass conversion still eases from 22.5% to 17.9% (-4.6%), C-404 surge margin narrows from 19.2% to 14.6% (-4.6%), and compression power increases from 38.6 to 40.4 MW (+1.8 MW). Try stepping T upward from 250.5 °C on the X slider to see how quickly equilibrium and sintering limits restrict thermal recovery.",
     "dominoChain": [
       {
         "step": 1,
@@ -656,18 +656,18 @@
   },
   "S3-04": {
     "curiosityHook": "Why can a Gulf Coast plant earn strong margin at S/C = 2.80, while an identical LNG-exposed plant loses money on gas alone above $11.65/MMBtu?",
-    "stakesTeaser": "Above ~<span class=\"num-unit\">$11.65/MMBtu</span> gas, a <span class=\"num-unit\">31 MMBtu/t</span> plant loses cash; never cut S/C < 2.40 (coking)",
+    "stakesTeaser": "Above ~$11.65/MMBtu gas, a 31 MMBtu/t plant loses cash; never cut S/C < 2.40 (coking)",
     "commercialRelevance": [
       "Natural gas serves as both feedstock and reformer fuel, accounting for 65-80% of variable cash cost. At 29.5 MMBtu/t and $3.53/MMBtu USGC gas, gas costs ~$104/t (~$21,700/hr), leaving a ~$257/t spread against $361/t methanol. Cheap shale gas lets plants keep a conservative steam cushion (S/C = 2.80-3.20).",
-      "At $12.00/MMBtu LNG/European gas, each 1.0 MMBtu/t saved across 5,000 t/day is worth $60,000/day ($21M/yr). A 31.0 MMBtu/t plant spends $372/t on gas alone, exceeding the $361/t product price. Engineers must push S/C down toward the 2.40 coking limit and raise autothermal reformer (ATR) O<sub>2</sub>/CH<sub>4</sub>."
+      "At $12.00/MMBtu LNG/European gas, each 1.0 MMBtu/t saved across 5,000 t/day is worth $60,000/day ($21M/yr). A 31.0 MMBtu/t plant spends $372/t on gas alone, exceeding the $361/t product price. Engineers must push S/C down toward the 2.40 coking limit and raise autothermal reformer (ATR) O₂/CH₄."
     ],
     "whyTheseVariables": [
-      "Compare three 2D contour slices of Natural Gas Price <i>P</i><sub>NG</sub> ($2.20-$12.00/MMBtu, base $3.53): cheap gas ($2.50), base ($3.53), and LNG spike ($12.00). Fixed axes: SMR Steam-to-Carbon S/C (2.20-3.60, X) and ATR O<sub>2</sub>/CH<sub>4</sub> (0.45-0.68, Y).",
-      "Watch <strong>Margin ($MM/yr)</strong> across the three stops: it falls from +$449MM/yr down across the amber $0MM/yr breakeven line as <i>P</i><sub>NG</sub> nears $12.00/MMBtu (with live NG $/hr and SEC MMBtu/t tracking the fuel bill). <strong>Single-Pass Conv. (%)</strong> and <strong>R-403 Hot-Spot (°C)</strong> confirm downstream loop stability."
+      "Compare three 2D contour slices of Natural Gas Price P_NG ($2.20-$12.00/MMBtu, base $3.53): cheap gas ($2.50), base ($3.53), and LNG spike ($12.00). Fixed axes: SMR Steam-to-Carbon S/C (2.20-3.60, X) and ATR O₂/CH₄ (0.45-0.68, Y).",
+      "Watch Margin ($MM/yr) across the three stops: it falls from +$449MM/yr down across the amber $0MM/yr breakeven line as P_NG nears $12.00/MMBtu (with live NG $/hr and SEC MMBtu/t tracking the fuel bill). Single-Pass Conv. (%) and R-403 Hot-Spot (°C) confirm downstream loop stability."
     ],
     "commercialFlipDeepDive": [
-      "Two limits bound this map: cash breakeven and tube coking. Setting gas cost equal to product price gives <i>P</i><sub>NG,be</sub> = <i>P</i><sub>MeOH</sub> / SEC. At $361/t methanol and 31.0 MMBtu/t, breakeven is $11.65/MMBtu. Lowering S/C cuts excess steam heating; raising ATR O<sub>2</sub>/CH<sub>4</sub> shifts duty from fired tubes to internal partial oxidation.",
-      "The left boundary is S/C = 2.40 (red SOL). Below 2.40, equilibrium favors solid carbon on nickel SMR catalyst via the Boudouard reaction (2 CO ⇌ C(s) + CO<sub>2</sub>) and methane cracking (CH<sub>4</sub> ⇌ C(s) + 2 H<sub>2</sub>). Carbon whiskers fracture pellets, plug tubes, and can rupture reformer tubes."
+      "Two limits bound this map: cash breakeven and tube coking. Setting gas cost equal to product price gives P_NG,be = P_MeOH / SEC. At $361/t methanol and 31.0 MMBtu/t, breakeven is $11.65/MMBtu. Lowering S/C cuts excess steam heating; raising ATR O₂/CH₄ shifts duty from fired tubes to internal partial oxidation.",
+      "The left boundary is S/C = 2.40 (red SOL). Below 2.40, equilibrium favors solid carbon on nickel SMR catalyst via the Boudouard reaction (2 CO ⇌ C(s) + CO₂) and methane cracking (CH₄ ⇌ C(s) + 2 H₂). Carbon whiskers fracture pellets, plug tubes, and can rupture reformer tubes."
     ],
     "equations": [
       "<strong>Cash breakeven gas price:</strong> $$P_{\\mathrm{NG,be}} = \\frac{P_{\\mathrm{MeOH}}}{\\mathrm{SEC}} = \\frac{\\$361}{31.0} \\approx \\$11.65/\\mathrm{MMBtu}$$<span class=\"eq-symbols\"><i>P</i><sub>NG,be</sub>: breakeven gas price ($/MMBtu, HHV); <i>P</i><sub>MeOH</sub>: methanol price ($/t); SEC: specific energy (MMBtu/t).</span>",
@@ -716,18 +716,18 @@
   },
   "S3-05": {
     "curiosityHook": "In a $450/t boom you run compressors hard for extra output, so why does a $250/t slump push you down onto C-404's 10% API 617 surge floor?",
-    "stakesTeaser": "Below ~<span class=\"num-unit\">$280/t</span> netback, cutting recycle power beats chasing conversion until 10% surge",
+    "stakesTeaser": "Below ~$280/t netback, cutting recycle power beats chasing conversion until 10% surge",
     "commercialRelevance": [
       "Methanol netback prices cycle from $450/t during tight supply down to $250/t in oversupplied markets. At $450/t, each extra percentage point of conversion is worth ~$500/hr or more, easily paying for added shaft megawatts on C-403 and C-404.",
-      "At $250/t, gross margin compresses and electricity becomes a major lever. Trimming recycle ratio <i>R</i><sub>rec</sub> cuts C-404 shaft power right away until the centrifugal compressor nears its 10% API 617 surge floor. Further turndown opens the anti-surge bypass or risks a $0.53M-$0.88M/day mechanical trip."
+      "At $250/t, gross margin compresses and electricity becomes a major lever. Trimming recycle ratio R_rec cuts C-404 shaft power right away until the centrifugal compressor nears its 10% API 617 surge floor. Further turndown opens the anti-surge bypass or risks a $0.53M-$0.88M/day mechanical trip."
     ],
     "whyTheseVariables": [
-      "Compare three 2D contour slices of Methanol Netback <i>P</i><sub>MeOH</sub> ($250-$450/t, base $361/t): slump ($250/t), base ($361/t), and boom ($450/t). Fixed axes: Loop Pressure <i>P</i><sub>loop</sub> (55-90 bar, X) and Recycle Ratio <i>R</i><sub>rec</sub> (2.0-5.5, Y).",
-      "Watch how the optimum rotates as you move from the $450/t slice down to the $250/t slice: <strong>Margin ($MM/yr)</strong> shifts downward toward lower <i>R</i><sub>rec</sub>; <strong>C-404 Surge Margin (%)</strong> guards the bottom-right at 12% (IOW) and 10% (SOL); <strong>Compression Power (MW)</strong> falls as you trim <i>R</i><sub>rec</sub>; and <strong>Single-Pass Conv. (%)</strong> tracks the Le Chatelier pressure boost."
+      "Compare three 2D contour slices of Methanol Netback P_MeOH ($250-$450/t, base $361/t): slump ($250/t), base ($361/t), and boom ($450/t). Fixed axes: Loop Pressure P_loop (55-90 bar, X) and Recycle Ratio R_rec (2.0-5.5, Y).",
+      "Watch how the optimum rotates as you move from the $450/t slice down to the $250/t slice: Margin ($MM/yr) shifts downward toward lower R_rec; C-404 Surge Margin (%) guards the bottom-right at 12% (IOW) and 10% (SOL); Compression Power (MW) falls as you trim R_rec; and Single-Pass Conv. (%) tracks the Le Chatelier pressure boost."
     ],
     "commercialFlipDeepDive": [
-      "During a $450/t boom, marginal revenue from extra conversion outweighs the ~$60/MWh power cost of generous recycle (<i>R</i><sub>rec</sub> = 4.0-5.0). You run high pressure and comfortable surge cushions to maximize output and reliability.",
-      "Below ~$280/t netback, incremental conversion value drops below the electricity cost of over-circulating gas. The optimum moves down along <i>R</i><sub>rec</sub> to cut C-404 shaft power, stopping strictly at the 10-12% API 617 surge fence because crossing 10% opens the anti-surge valve and burns the same power with zero forward flow gain."
+      "During a $450/t boom, marginal revenue from extra conversion outweighs the ~$60/MWh power cost of generous recycle (R_rec = 4.0-5.0). You run high pressure and comfortable surge cushions to maximize output and reliability.",
+      "Below ~$280/t netback, incremental conversion value drops below the electricity cost of over-circulating gas. The optimum moves down along R_rec to cut C-404 shaft power, stopping strictly at the 10-12% API 617 surge fence because crossing 10% opens the anti-surge valve and burns the same power with zero forward flow gain."
     ],
     "equations": [
       "<strong>Recycle power cost:</strong> $$C_{\\mathrm{C\\text{-}404}} = 1{,}000\\,W_{\\mathrm{C\\text{-}404}}\\,P_{\\mathrm{elec}}$$<span class=\"eq-symbols\"><i>C</i><sub>C-404</sub>: recycle power cost ($/hr; ~$270/hr at 4.5 MW base); <i>W</i><sub>C-404</sub>: shaft power (MW); <i>P</i><sub>elec</sub>: power price ($/kWh).</span>",
@@ -769,26 +769,26 @@
     }
   },
   "S4-01": {
-    "curiosityHook": "At $0/t CO<sub>2</sub>, injecting captured CO<sub>2</sub> hurts H<sub>2</sub> balance and floods T-402 with water. At what carbon credit price does CO<sub>2</sub> injection become profitable?",
-    "stakesTeaser": "At $85/t CO<sub>2</sub> (45Q), 700-1,050 t/day adds $21M-$31M/yr up to 85% flood",
+    "curiosityHook": "At $0/t CO₂, injecting captured CO₂ hurts H₂ balance and floods T-402 with water. At what carbon credit price does CO₂ injection become profitable?",
+    "stakesTeaser": "At $85/t CO₂ (45Q), 700-1,050 t/day adds $21M-$31M/yr up to 85% flood",
     "commercialRelevance": [
-      "Steam methane reformer (SMR) plants produce slightly hydrogen-rich syngas (SN > 2.05). Injecting imported CO<sub>2</sub> at mixer MX-401 can utilize that excess H<sub>2</sub> and earn tax credits such as U.S. 45Q ($85/t CO<sub>2</sub>). At $0/t CO<sub>2</sub>, however, CO<sub>2</sub> is a cost penalty: each tonne of methanol made from CO<sub>2</sub> generates 0.562 t of byproduct water, increasing T-402 reboiler steam and hydraulic flood.",
-      "Read the 1x3 strip left to right at $0, $50, and $85/t CO<sub>2</sub>. At $85/t CO<sub>2</sub>, injecting 700-1,050 t/day adds $2,480-$3,720/hr ($21M-$31M/yr at 8,400 hr/yr) in credit revenue, shifting the highest-margin region into the high-CO<sub>2</sub> zone."
+      "Steam methane reformer (SMR) plants produce slightly hydrogen-rich syngas (SN > 2.05). Injecting imported CO₂ at mixer MX-401 can utilize that excess H₂ and earn tax credits such as U.S. 45Q ($85/t CO₂). At $0/t CO₂, however, CO₂ is a cost penalty: each tonne of methanol made from CO₂ generates 0.562 t of byproduct water, increasing T-402 reboiler steam and hydraulic flood.",
+      "Read the 1x3 strip left to right at $0, $50, and $85/t CO₂. At $85/t CO₂, injecting 700-1,050 t/day adds $2,480-$3,720/hr ($21M-$31M/yr at 8,400 hr/yr) in credit revenue, shifting the highest-margin region into the high-CO₂ zone."
     ],
     "whyTheseVariables": [
-      "All three panels share one color scale for <strong>Margin ($MM/yr)</strong> across Carbon Credit regimes ($0, $50, $85/t CO<sub>2</sub>). Each panel plots CO<sub>2</sub> Injection <i>F</i><sub>CO<sub>2</sub></sub> (0-1,200 t/day, X) vs. Purge Fraction φ (2.0-14.0%, Y). Hold Loop Pressure <i>P</i><sub>loop</sub> (Slice Z, 55-90 bar) fixed while comparing columns, then step <i>P</i><sub>loop</sub> up.",
-      "Start on the left ($0/t): margin falls as you move right toward higher CO<sub>2</sub>. In the middle ($50/t), contours flatten near breakeven. On the right ($85/t), margin climbs toward 700-1,050 t/day until it hits the red CO<sub>2</sub> = 1,050 t/day and T-402 85% jet-flood walls. Switch the active response to <strong>Jet Flood %</strong>, <strong>Steam utility $/hr</strong>, and <strong>Inerts mol%</strong> to verify which constraint binds first."
+      "All three panels share one color scale for Margin ($MM/yr) across Carbon Credit regimes ($0, $50, $85/t CO₂). Each panel plots CO₂ Injection FCO2 (0-1,200 t/day, X) vs. Purge Fraction φ (2.0-14.0%, Y). Hold Loop Pressure P_loop (Slice Z, 55-90 bar) fixed while comparing columns, then step P_loop up.",
+      "Start on the left ($0/t): margin falls as you move right toward higher CO₂. In the middle ($50/t), contours flatten near breakeven. On the right ($85/t), margin climbs toward 700-1,050 t/day until it hits the red CO₂ = 1,050 t/day and T-402 85% jet-flood walls. Switch the active response to Jet Flood %, Steam utility $/hr, and Inerts mol% to verify which constraint binds first."
     ],
     "commercialFlipDeepDive": [
-      "By stoichiometry, CO<sub>2</sub> hydrogenation (CO<sub>2</sub> + 3 H<sub>2</sub> ⇌ CH<sub>3</sub>OH + H<sub>2</sub>O) consumes 50% more H<sub>2</sub> per carbon atom than CO hydrogenation and forms one mole of water per mole of methanol (0.562 t H<sub>2</sub>O/t MeOH). That extra water raises the T-402 water-load factor, increasing reboiler duty, pushing tray hydraulics toward 85% jet flood, and lowering syngas SN.",
-      "Above $42-$55/t CO<sub>2</sub>, credit revenue (<i>F</i><sub>CO<sub>2</sub></sub>/24) × <i>P</i><sub>CO<sub>2</sub></sub> exceeds the added H<sub>2</sub> cost and T-402 separation steam. Above ~1,050 t/day CO<sub>2</sub>, economics stop improving because the plant hits the T-402 85% flood limit and SN = 2.00 floor. Going further requires a column revamp and supplemental green or blue H<sub>2</sub>."
+      "By stoichiometry, CO₂ hydrogenation (CO₂ + 3 H₂ ⇌ CH₃OH + H₂O) consumes 50% more H₂ per carbon atom than CO hydrogenation and forms one mole of water per mole of methanol (0.562 t H₂O/t MeOH). That extra water raises the T-402 water-load factor, increasing reboiler duty, pushing tray hydraulics toward 85% jet flood, and lowering syngas SN.",
+      "Above $42-$55/t CO₂, credit revenue (FCO2/24) × PCO2 exceeds the added H₂ cost and T-402 separation steam. Above ~1,050 t/day CO₂, economics stop improving because the plant hits the T-402 85% flood limit and SN = 2.00 floor. Going further requires a column revamp and supplemental green or blue H₂."
     ],
     "equations": [
       "<strong>CO<sub>2</sub> hydrogenation:</strong> $$\\mathrm{CO_2 + 3\\,H_2 \\rightleftharpoons CH_3OH + H_2O}$$<span class=\"eq-symbols\">Mass basis: 1.374 t CO<sub>2</sub> makes 1.0 t MeOH + 0.562 t H<sub>2</sub>O sent to T-402.</span>",
       "<strong>Carbon credit revenue:</strong> $$C_{\\mathrm{credit}} = \\frac{F_{\\mathrm{CO_2}}}{24}\\,P_{\\mathrm{CO_2}}$$<span class=\"eq-symbols\"><i>F</i><sub>CO<sub>2</sub></sub>: imported CO<sub>2</sub> (t/day); <i>P</i><sub>CO<sub>2</sub></sub>: credit ($/t). Example: 1,000 t/day at $85/t = $3,542/hr.</span>",
       "<strong>T-402 water-load factor:</strong> $$f_w = 1 + 0.025(w_f - 18) + 0.12\\,(F_{\\mathrm{CO_2}}/1000)$$<span class=\"eq-symbols\"><i>f</i><sub>w</sub>: overhead-water multiplier; <i>w</i><sub>f</sub>: crude feed water (wt%, 18% base).</span>"
     ],
-    "practitionerTrap": "Teams scoping CO<sub>2</sub>-to-methanol retrofits often size R-403 and the compressor carefully but overlook that T-402 was designed for ~18 wt% crude water. Adding 1,000 t/day CO<sub>2</sub> can flood the refining tower before the reactor hits catalyst or compression limits.",
+    "practitionerTrap": "Teams scoping CO₂-to-methanol retrofits often size R-403 and the compressor carefully but overlook that T-402 was designed for ~18 wt% crude water. Adding 1,000 t/day CO₂ can flood the refining tower before the reactor hits catalyst or compression limits.",
     "title": "Imported CO₂ Injection Under Carbon Credit Pricing",
     "navLabel": "Carbon Credit Regimes",
     "cardSummary": "Imported CO₂ becomes profitable only when policy credits outpace extra H₂ consumption and crude column reboiler duty. Sweep the three side-by-side CO₂ price columns to locate the pricing threshold and watch the methanol refining tower T-402 approach jet flood.",
@@ -833,15 +833,15 @@
     "curiosityHook": "A 14-day catalyst turnaround costs $7.4M-$12.3M. How do you show when running depleted catalyst loses more cash than shutting down?",
     "stakesTeaser": "Once EOR forces a 10% rate cut, lost margin equals a turnaround every 80-130 days",
     "commercialRelevance": [
-      "Catalyst changeout timing is a major cash decision at a 5,000 t/day methanol plant. A 14-day turnaround to cool, unload, reload, and reduce fresh Cu/ZnO/Al<sub>2</sub>O<sub>3</sub> catalyst costs $7.4M-$12.3M in lost margin and turnaround expense. Shutting down six months early wastes usable catalyst life.",
-      "Waiting too long at End-of-Run (EOR, <i>a</i><sub>cat</sub> = 0.45) prevents hitting nameplate without exceeding the 270-300 °C sintering limits. A forced 10% rate cut (500 t/day lost) costs $95k-$128k/day in lost margin, matching the full $7.4M-$12.3M turnaround cost every 80-130 days."
+      "Catalyst changeout timing is a major cash decision at a 5,000 t/day methanol plant. A 14-day turnaround to cool, unload, reload, and reduce fresh Cu/ZnO/Al₂O₃ catalyst costs $7.4M-$12.3M in lost margin and turnaround expense. Shutting down six months early wastes usable catalyst life.",
+      "Waiting too long at End-of-Run (EOR, a_cat = 0.45) prevents hitting nameplate without exceeding the 270-300 °C sintering limits. A forced 10% rate cut (500 t/day lost) costs $95k-$128k/day in lost margin, matching the full $7.4M-$12.3M turnaround cost every 80-130 days."
     ],
     "whyTheseVariables": [
-      "The 1x3 strip places End-of-Run (<i>a</i> = 0.45), Mid-of-Run (<i>a</i> = 0.72), and Start-of-Run (<i>a</i> = 1.00) on one shared margin scale. Each panel plots R-403 Drum Temp (237-266 °C, X) vs. Purge Fraction φ (2.0-14.0%, Y), with Loop Pressure <i>P</i><sub>loop</sub> (55-90 bar) on Slice Z.",
-      "Note that aging moves <strong>right to left</strong>: fresh SOR (right) has a wide, cool margin plateau; MOR (center) shifts slightly hotter; depleted EOR (left) is squeezed leftward by the amber 270 °C and red 300 °C hot-spot walls. Step <i>P</i><sub>loop</sub> up to 85-90 bar to see how higher pressure restores conversion margin at EOR without raising bed temperature. Switch the active response to <strong>Hot-Spot °C</strong>, <strong>Conv. %</strong>, and <strong>Comp. MW</strong> to inspect the thermal vs. compression trade-off."
+      "The 1x3 strip places End-of-Run (a = 0.45), Mid-of-Run (a = 0.72), and Start-of-Run (a = 1.00) on one shared margin scale. Each panel plots R-403 Drum Temp (237-266 °C, X) vs. Purge Fraction φ (2.0-14.0%, Y), with Loop Pressure P_loop (55-90 bar) on Slice Z.",
+      "Note that aging moves right to left: fresh SOR (right) has a wide, cool margin plateau; MOR (center) shifts slightly hotter; depleted EOR (left) is squeezed leftward by the amber 270 °C and red 300 °C hot-spot walls. Step P_loop up to 85-90 bar to see how higher pressure restores conversion margin at EOR without raising bed temperature. Switch the active response to Hot-Spot °C, Conv. %, and Comp. MW to inspect the thermal vs. compression trade-off."
     ],
     "commercialFlipDeepDive": [
-      "As active copper surface area decays over four years, the kinetic optimum drum temperature rises by roughly 14 °C × (1 - <i>a</i><sub>cat</sub>). Raising temperature to chase conversion cuts into the space between the 20% inert floor and the 270 °C hot-spot warning.",
+      "As active copper surface area decays over four years, the kinetic optimum drum temperature rises by roughly 14 °C × (1 - a_cat). Raising temperature to chase conversion cuts into the space between the 20% inert floor and the 270 °C hot-spot warning.",
       "The economic breakpoint occurs when daily EOR derating plus extra purge and compression costs overtake the annualized turnaround cost. At a 10% derate (~$100k/day), deferring a turnaround by 3-4 months loses the same $7.4M-$12.3M the deferment aimed to save, while risking irreversible >300 °C sintering."
     ],
     "equations": [
@@ -886,18 +886,18 @@
   },
   "S4-03": {
     "curiosityHook": "Low Gulf Coast utility costs forgive extra reflux and pressure cushion. How far does the optimal setpoint move when a winter spike drives steam to $38/t?",
-    "stakesTeaser": "Trimming RR 1.60 → 1.20 saves $9.6k/d at <span class=\"num-unit\">$10/t</span> steam vs. $36.5k/d at <span class=\"num-unit\">$38/t</span> steam",
+    "stakesTeaser": "Trimming RR 1.60 → 1.20 saves $9.6k/d at $10/t steam vs. $36.5k/d at $38/t steam",
     "commercialRelevance": [
-      "Plant-wide utility cost balances three loads: T-402 reboiler steam, C-403/C-404 compression power, and SP-401 purge fuel credit. On a $10/t steam, $0.035/kWh day, running T-402 at <i>R</i> = 1.60 instead of <i>R</i> = 1.20 costs about $9,600/day.",
+      "Plant-wide utility cost balances three loads: T-402 reboiler steam, C-403/C-404 compression power, and SP-401 purge fuel credit. On a $10/t steam, $0.035/kWh day, running T-402 at R = 1.60 instead of R = 1.20 costs about $9,600/day.",
       "During a freeze or grid spike when steam reaches $38/t (and power reaches ~$0.14/kWh), that same extra reflux costs $36,500/day ($12.8M/yr at 8,400 hr/yr). Real-time optimizers (RTOs) capture this margin by pulling setpoints toward active constraints as tariffs move."
     ],
     "whyTheseVariables": [
-      "The 1x3 strip compares Low ($10/t), Medium ($18/t), and High ($38/t) steam price regimes (with electricity coupled to steam) on one shared margin scale. Each panel plots T-402 Reflux RR (1.00-2.00, X) vs. Loop Pressure <i>P</i><sub>loop</sub> (55-90 bar, Y), with Purge Fraction φ (2.0-14.0%) on Slice Z.",
-      "Scan left to right: at $10/t, margin contours are widely spaced; at $38/t, contours pack tightly and slope sharply downward to the right. Every 0.10 of extra reflux or excess compressor head carries a much higher penalty, bounded on the left by 0.100 wt% water and on the right by 85% jet flood. Switch the active response to <strong>Steam utility $/hr</strong>, <strong>Comp. MW</strong>, <strong>H2O wt%</strong>, and <strong>Surge %</strong> to see each unit's cost share."
+      "The 1x3 strip compares Low ($10/t), Medium ($18/t), and High ($38/t) steam price regimes (with electricity coupled to steam) on one shared margin scale. Each panel plots T-402 Reflux RR (1.00-2.00, X) vs. Loop Pressure P_loop (55-90 bar, Y), with Purge Fraction φ (2.0-14.0%) on Slice Z.",
+      "Scan left to right: at $10/t, margin contours are widely spaced; at $38/t, contours pack tightly and slope sharply downward to the right. Every 0.10 of extra reflux or excess compressor head carries a much higher penalty, bounded on the left by 0.100 wt% water and on the right by 85% jet flood. Switch the active response to Steam utility $/hr, Comp. MW, H2O wt%, and Surge % to see each unit's cost share."
     ],
     "commercialFlipDeepDive": [
-      "Because T-402 reboiler steam scales linearly with (RR + 1) × <i>P</i><sub>steam</sub>, the margin penalty per unit of reflux rises 3.8x as steam climbs from $10/t to $38/t. Coupled grid power rises with steam tariff, penalizing excess loop pressure at the same time.",
-      "In the simulator, trimming RR from 1.60 to 1.20 saves roughly $400/hr ($9.6k/day) at $10/t steam and $1,520/hr ($36.5k/day) at $38/t steam. The optimal point snaps down-left against the IMPCA 0.100 wt% H<sub>2</sub>O boundary, showing why fixed setpoints lose cash whenever energy tariffs swing."
+      "Because T-402 reboiler steam scales linearly with (RR + 1) × P_steam, the margin penalty per unit of reflux rises 3.8x as steam climbs from $10/t to $38/t. Coupled grid power rises with steam tariff, penalizing excess loop pressure at the same time.",
+      "In the simulator, trimming RR from 1.60 to 1.20 saves roughly $400/hr ($9.6k/day) at $10/t steam and $1,520/hr ($36.5k/day) at $38/t steam. The optimal point snaps down-left against the IMPCA 0.100 wt% H₂O boundary, showing why fixed setpoints lose cash whenever energy tariffs swing."
     ],
     "equations": [
       "<strong>Reflux margin gradient:</strong> $$\\frac{\\partial M}{\\partial \\mathrm{RR}} = -\\frac{F_p}{24}\\,\\frac{1100}{3600}\\,(1.667)\\,P_s$$<span class=\"eq-symbols\"><i>M</i>: margin ($/hr); <i>F</i><sub>p</sub>: rate (t/day); 1,100 kJ/kg boilup enthalpy; 1.667 t LP steam/MWh; <i>P</i><sub>s</sub>: steam price ($/t).</span>",
@@ -953,12 +953,12 @@
       "In an LNG-linked market ($12.00/MMBtu), the same 4.249M MMBtu/yr cuts fuel cost by $51.0M/yr ($6,071/hr), dropping payback to 2.35 yr. Over the $3.53 to $12.00/MMBtu range, a Low-CAPEX plant ($650/(t/yr), 32.0 MMBtu/t) pays $1,471-$5,000/hr more in fuel than Standard."
     ],
     "whyTheseVariables": [
-      "This 3x3 matrix crosses Natural Gas Price (columns: $2.20, $3.53, $12.00/MMBtu) against CAPEX Tier (rows: $650, $765, $835/(t/yr)) on a shared margin scale. Inside each cell you can sweep <i>T</i><sub>R-403</sub> (X), purge φ (Y), and syngas SN (Slice Z).",
+      "This 3x3 matrix crosses Natural Gas Price (columns: $2.20, $3.53, $12.00/MMBtu) against CAPEX Tier (rows: $650, $765, $835/(t/yr)) on a shared margin scale. Inside each cell you can sweep T_R-403 (X), purge φ (Y), and syngas SN (Slice Z).",
       "Scan across columns first. At $2.20/MMBtu, extra steel barely moves margin. At $12.00/MMBtu, the Low-CAPEX row drops sharply while High-Integration holds margin. Push SN below 2.00 (Slice Z) and every cell violates the stoichiometric limit: $120M of heat exchangers cannot fix off-spec syngas."
     ],
     "commercialFlipDeepDive": [
-      "Upgrading from Standard ($765/(t/yr), 30.0 MMBtu/t) to High-Integration ($835/(t/yr), 27.57 MMBtu/t) adds $120M CAPEX to save 4.249M MMBtu/yr. Simple payback is τ<sub>inc</sub> = $120M / (4.249M × <i>P</i><sub>NG</sub>).",
-      "Setting τ<sub>inc</sub> ≤ 4.0 yr gives the exact breakpoint: <i>P</i><sub>NG</sub> ≥ $7.06/MMBtu. Below $7.06/MMBtu (U.S. shale), simpler plants maximize NPV. Above $7.06/MMBtu (Europe/Asia LNG), tight heat integration clears the hurdle and hedges fuel volatility."
+      "Upgrading from Standard ($765/(t/yr), 30.0 MMBtu/t) to High-Integration ($835/(t/yr), 27.57 MMBtu/t) adds $120M CAPEX to save 4.249M MMBtu/yr. Simple payback is τ_inc = $120M / (4.249M × P_NG).",
+      "Setting τ_inc ≤ 4.0 yr gives the exact breakpoint: P_NG ≥ $7.06/MMBtu. Below $7.06/MMBtu (U.S. shale), simpler plants maximize NPV. Above $7.06/MMBtu (Europe/Asia LNG), tight heat integration clears the hurdle and hedges fuel volatility."
     ],
     "equations": [
       "<strong>Incremental payback:</strong> $$\\tau_{\\mathrm{inc}} = \\frac{\\$120\\mathrm{M}}{4.249\\mathrm{M} \\cdot P_{\\mathrm{NG}}}$$<span class=\"eq-symbols\">τ<sub>inc</sub>: simple payback (yr); <i>P</i><sub>NG</sub>: gas price ($/MMBtu, HHV); 4.249M MMBtu/yr annual gas saving.</span>",
@@ -1013,26 +1013,26 @@
     }
   },
   "S5-02": {
-    "curiosityHook": "Every tonne of methanol emits ~0.65 t CO<sub>2</sub>. At what carbon price does capturing it stop draining cash and start paying for its capital?",
-    "stakesTeaser": "Operating cash flips at $31-<span class=\"num-unit\">$43/t CO<sub>2</sub></span>; 4.0 yr CAPEX payback needs $125-<span class=\"num-unit\">$140/t CO<sub>2</sub></span>",
+    "curiosityHook": "Every tonne of methanol emits ~0.65 t CO₂. At what carbon price does capturing it stop draining cash and start paying for its capital?",
+    "stakesTeaser": "Operating cash flips at $31-$43/t CO₂; 4.0 yr CAPEX payback needs $125-$140/t CO₂",
     "commercialRelevance": [
-      "At 5,000 t/day (208.3 t/hr), an unabated plant emits ~0.65 t CO<sub>2</sub>/t MeOH (~3,250 t CO<sub>2</sub>/day). At $0/t CO<sub>2</sub>, capture is pure OPEX: amine regeneration steam and compression cost ~$31/t CO<sub>2</sub> captured, or $3,746/hr ($89,900/day) at 0.58 t/t Full ATR Blue CCS.",
-      "At $90/t CO<sub>2</sub> (EU ETS), the unabated plant pays $12,188/hr ($292,500/day) in emission fees. Full ATR Blue CCS cuts residual emissions to 0.07 t CO<sub>2</sub>/t MeOH, beating unabated operation by ~$7,129/hr ($171,100/day, ~$59.9M/yr), or a 6.35 yr simple payback on ~$380M of capture CAPEX."
+      "At 5,000 t/day (208.3 t/hr), an unabated plant emits ~0.65 t CO₂/t MeOH (~3,250 t CO₂/day). At $0/t CO₂, capture is pure OPEX: amine regeneration steam and compression cost ~$31/t CO₂ captured, or $3,746/hr ($89,900/day) at 0.58 t/t Full ATR Blue CCS.",
+      "At $90/t CO₂ (EU ETS), the unabated plant pays $12,188/hr ($292,500/day) in emission fees. Full ATR Blue CCS cuts residual emissions to 0.07 t CO₂/t MeOH, beating unabated operation by ~$7,129/hr ($171,100/day, ~$59.9M/yr), or a 6.35 yr simple payback on ~$380M of capture CAPEX."
     ],
     "whyTheseVariables": [
-      "This 3x3 matrix crosses Carbon Fee (columns: $0, $50, $90/t CO<sub>2</sub>) against CCS Capture Intensity (rows: 0.00 Unabated, 0.28 Partial Flue, 0.58 t/t Full ATR Blue CCS). Inside each cell, adjust Loop Pressure (X), Purge φ (Y), and CO<sub>2</sub> Make-Up <i>F</i><sub>CO<sub>2</sub></sub> (Slice Z, 0-900 t/day).",
-      "Scan left to right. At $0/t, Unabated wins cleanly. At $50/t, an existing CCS unit beats operating breakeven. At $90/t, Full ATR Blue CCS leads every cell. Push <i>F</i><sub>CO<sub>2</sub></sub> past 750 t/day (Slice Z) to trigger the red CO<sub>2</sub> limit fence."
+      "This 3x3 matrix crosses Carbon Fee (columns: $0, $50, $90/t CO₂) against CCS Capture Intensity (rows: 0.00 Unabated, 0.28 Partial Flue, 0.58 t/t Full ATR Blue CCS). Inside each cell, adjust Loop Pressure (X), Purge φ (Y), and CO₂ Make-Up FCO2 (Slice Z, 0-900 t/day).",
+      "Scan left to right. At $0/t, Unabated wins cleanly. At $50/t, an existing CCS unit beats operating breakeven. At $90/t, Full ATR Blue CCS leads every cell. Push FCO2 past 750 t/day (Slice Z) to trigger the red CO₂ limit fence."
     ],
     "commercialFlipDeepDive": [
-      "Keep two thresholds separate. Operating breakeven is $31-$43/t CO<sub>2</sub>, where avoided carbon fees cover variable amine steam, power, and solvent OPEX. An existing CCS unit runs cash-positive at $50/t CO<sub>2</sub>.",
-      "A greenfield build must also repay absorber, stripper, dehydration, and compression capital (~$380M). At $90/t CO<sub>2</sub> (~$59.9M/yr net advantage), simple payback is 6.35 yr, missing a 4.0 yr hurdle. Clearing 4.0 yr requires $125-$140/t CO<sub>2</sub>, or stacked incentives such as U.S. 45Q ($85/t CO<sub>2</sub> captured) plus a green-methanol premium."
+      "Keep two thresholds separate. Operating breakeven is $31-$43/t CO₂, where avoided carbon fees cover variable amine steam, power, and solvent OPEX. An existing CCS unit runs cash-positive at $50/t CO₂.",
+      "A greenfield build must also repay absorber, stripper, dehydration, and compression capital (~$380M). At $90/t CO₂ (~$59.9M/yr net advantage), simple payback is 6.35 yr, missing a 4.0 yr hurdle. Clearing 4.0 yr requires $125-$140/t CO₂, or stacked incentives such as U.S. 45Q ($85/t CO₂ captured) plus a green-methanol premium."
     ],
     "equations": [
       "<strong>Residual intensity:</strong> $$\\mathrm{CI} = \\mathrm{clamp}(0.65 - c,\\ 0.05,\\ 0.65)$$<span class=\"eq-symbols\">CI: emitted CO<sub>2</sub> (t/t MeOH); <i>c</i>: capture fraction (t CO<sub>2</sub>/t MeOH).</span>",
       "<strong>Hourly carbon fee:</strong> $$\\mathrm{Fee} = \\frac{F_{\\mathrm{MeOH}}}{24} \\cdot \\mathrm{CI} \\cdot P_{\\mathrm{CO_2}}$$<span class=\"eq-symbols\">Fee ($/hr); <i>F</i><sub>MeOH</sub>: output (t/day); <i>P</i><sub>CO<sub>2</sub></sub>: carbon price ($/t CO<sub>2</sub>).</span>",
       "<strong>Variable capture OPEX:</strong> $$\\mathrm{OPEX}_{\\mathrm{cap}} = c \\times \\$31.0/\\mathrm{t\\ CO_2}$$<span class=\"eq-symbols\">Operating breakeven falls at $31-$43/t CO<sub>2</sub>; greenfield 4.0 yr payback needs $125-$140/t CO<sub>2</sub>.</span>"
     ],
-    "practitionerTrap": "Do not confuse EU ETS (a fee per tonne emitted) with U.S. 45Q (a credit per tonne captured and sequestered). Partial pressure also matters: capturing dilute 8-10% CO<sub>2</sub> from a steam methane reformer (SMR) flue stack requires far more reboiler steam than capturing high-pressure process CO<sub>2</sub> from an ATR.",
+    "practitionerTrap": "Do not confuse EU ETS (a fee per tonne emitted) with U.S. 45Q (a credit per tonne captured and sequestered). Partial pressure also matters: capturing dilute 8-10% CO₂ from a steam methane reformer (SMR) flue stack requires far more reboiler steam than capturing high-pressure process CO₂ from an ATR.",
     "title": "Carbon Fee Exposure vs. CO₂ Capture Level",
     "navLabel": "CCS vs. Carbon Fee",
     "cardSummary": "Evaluates unabated, partial, and near-full ATR CO₂ capture (0.00, 0.28, and 0.58 t CO₂/t CH₃OH) across carbon prices from $0 to $90/t CO₂ to separate operating breakeven from greenfield capital payback.",
@@ -1086,12 +1086,12 @@
       "Buying +10% Standard margin (extra converter heat-removal area and compressor head/flow headroom) pays back in 45-75 avoided outage days over a 25-30 yr plant life, less than 2.5 months of prevented downtime."
     ],
     "whyTheseVariables": [
-      "This 3x3 matrix crosses Catalyst Activity (columns: <i>a</i><sub>cat</sub> = 0.48 Year-4 EOR, 0.72 MOR, 1.00 fresh SOR) against Equipment Margin (rows: +0% Tight, +10% Standard, +25% Over-designed). Inside each cell, sweep <i>T</i><sub>R-403</sub> (X), Purge φ (Y), and Loop Pressure <i>P</i><sub>loop</sub> (Slice Z).",
-      "Check <strong>Hot-Spot (°C)</strong> and <strong>Surge Margin (%)</strong> alongside <strong>Margin</strong>. At fresh SOR (<i>a</i><sub>cat</sub> = 1.00), +0% Tight looks identical to +10% Standard. At Year-4 EOR (<i>a</i><sub>cat</sub> = 0.48), the +0% Tight cell is pinched shut by the 270/300 °C sintering wall and 10% surge floor. Stepping down to +10% Standard restores a usable operating window."
+      "This 3x3 matrix crosses Catalyst Activity (columns: a_cat = 0.48 Year-4 EOR, 0.72 MOR, 1.00 fresh SOR) against Equipment Margin (rows: +0% Tight, +10% Standard, +25% Over-designed). Inside each cell, sweep T_R-403 (X), Purge φ (Y), and Loop Pressure P_loop (Slice Z).",
+      "Check Hot-Spot (°C) and Surge Margin (%) alongside Margin. At fresh SOR (a_cat = 1.00), +0% Tight looks identical to +10% Standard. At Year-4 EOR (a_cat = 0.48), the +0% Tight cell is pinched shut by the 270/300 °C sintering wall and 10% surge floor. Stepping down to +10% Standard restores a usable operating window."
     ],
     "commercialFlipDeepDive": [
-      "Design margin insures against end-of-run (EOR) degradation. By Year 4 (<i>a</i><sub>cat</sub> = 0.48), optimal drum temperature shifts up +7.3 °C, adiabatic temperature rise climbs, and a +0% Tight converter adds a +3.8 °C hot-spot penalty while a Tight C-404 loses 4.0 percentage points of surge margin.",
-      "To keep a +0% Tight plant safe at EOR, run an Active-Set Specification Swap: fix <i>T</i><sub>hotspot</sub> = 270 °C and free product rate <i>F</i><sub>MeOH</sub> to find the maximum safe derated throughput."
+      "Design margin insures against end-of-run (EOR) degradation. By Year 4 (a_cat = 0.48), optimal drum temperature shifts up +7.3 °C, adiabatic temperature rise climbs, and a +0% Tight converter adds a +3.8 °C hot-spot penalty while a Tight C-404 loses 4.0 percentage points of surge margin.",
+      "To keep a +0% Tight plant safe at EOR, run an Active-Set Specification Swap: fix T_hotspot = 270 °C and free product rate F_MeOH to find the maximum safe derated throughput."
     ],
     "equations": [
       "<strong>Hot-spot margin penalty:</strong> $$\\Delta T_{\\mathrm{margin}} = 0.38\\,(10 - m)$$<span class=\"eq-symbols\">Δ<i>T</i><sub>margin</sub>: added R-403 hot-spot temp (°C); <i>m</i>: equipment margin (%; 10% base -> +3.8 °C at <i>m</i> = 0%).</span>",
@@ -1134,18 +1134,18 @@
   },
   "S5-04": {
     "curiosityHook": "When an Equation-Oriented distillation solver fails to converge, why can no initial guess rescue specifying two neighboring tray temperatures at once?",
-    "stakesTeaser": "<span class=\"num-unit\">1.5 bar</span> sweet spot (log<sub>10</sub> κ = 3.4); Mode C adjacent trays → det(J) = 0 structurally",
+    "stakesTeaser": "1.5 bar sweet spot (log₁₀ κ = 3.4); Mode C adjacent trays → det(J) = 0 structurally",
     "commercialRelevance": [
-      "T-402 is a 60-stage NRTL MESH refining column. Real-time optimizers (RTOs) depend on fast EO Newton convergence (4-6 iterations). Operating at 1.5 bar hits the practical balance (~71% jet flood, log<sub>10</sub> κ ≈ 3.4), while 1.1 bar risks flooding and 2.2 bar raises reboiler temperature and worsens conditioning.",
-      "When an RTO drops offline due to an ill-conditioned tray-temperature spec (Mode B, κ > 10<sup>7</sup>) or a structurally singular spec pair (Mode C, Dulmage-Mendelsohn conflict), the plant loses closed-loop optimization, wasting steam and reflux margin every hour."
+      "T-402 is a 60-stage NRTL MESH refining column. Real-time optimizers (RTOs) depend on fast EO Newton convergence (4-6 iterations). Operating at 1.5 bar hits the practical balance (~71% jet flood, log₁₀ κ ≈ 3.4), while 1.1 bar risks flooding and 2.2 bar raises reboiler temperature and worsens conditioning.",
+      "When an RTO drops offline due to an ill-conditioned tray-temperature spec (Mode B, κ > 10⁷) or a structurally singular spec pair (Mode C, Dulmage-Mendelsohn conflict), the plant loses closed-loop optimization, wasting steam and reflux margin every hour."
     ],
     "whyTheseVariables": [
-      "Unlike the margin matrices, S5-04 maps Jacobian conditioning log<sub>10</sub> κ(J) across Column Pressure <i>P</i><sub>col</sub> (columns: 1.1, 1.5, 2.2 bar) and Crude Feed Water (rows: 18%, 22%, 25% H<sub>2</sub>O), sweeping Specified Tray <i>k</i> (1-60, X) against <i>D/F</i> ratio (0.70-0.86, Y). Check <strong>Jet Flood (%)</strong> and <strong>H2O (wt%)</strong> to verify physical limits.",
-      "Toggle Mode A / B / C to compare three numerical regimes: <strong>Mode A (Well-Posed)</strong> stays green except along the horizontal turning-point fold <i>D/F</i> ≈ <i>z</i><sub>MeOH</sub> (which shifts down as feed water rises). <strong>Mode B (Single Tray T<sub>k</sub>)</strong> turns amber/red on top trays (<i>k</i> < 16), where nearly pure methanol flattens the <i>T</i>-<i>x</i> slope. <strong>Mode C (Adjacent Trays T<sub>k</sub>, T<sub>k+1</sub>)</strong> turns all nine cells hatched gray: structural conflict."
+      "Unlike the margin matrices, S5-04 maps Jacobian conditioning log₁₀ κ(J) across Column Pressure P_col (columns: 1.1, 1.5, 2.2 bar) and Crude Feed Water (rows: 18%, 22%, 25% H₂O), sweeping Specified Tray k (1-60, X) against D/F ratio (0.70-0.86, Y). Check Jet Flood (%) and H2O (wt%) to verify physical limits.",
+      "Toggle Mode A / B / C to compare three numerical regimes: Mode A (Well-Posed) stays green except along the horizontal turning-point fold D/F ≈ z_MeOH (which shifts down as feed water rises). Mode B (Single Tray Tₖ) turns amber/red on top trays (k < 16), where nearly pure methanol flattens the T-x slope. Mode C (Adjacent Trays Tₖ, Tₖ₊₁) turns all nine cells hatched gray: structural conflict."
     ],
     "commercialFlipDeepDive": [
-      "Mode C fails regardless of initial guess, damping, or solver. In a binary-dominated methanol-water column at fixed pressure, MESH and VLE equations tightly couple adjacent trays. Fixing both <i>T</i><sub>k</sub> and <i>T</i><sub>k+1</sub> creates an over-determined Dulmage-Mendelsohn block (|M<sup>+</sup>| > 0), forcing det(J) ≡ 0 everywhere.",
-      "Mode B on top trays (<i>k</i> < 16) is structurally valid (|M<sup>+</sup>| = 0), so Newton takes steps, but the boiling-point difference between 99.90% and 99.99% methanol is tiny. That drives κ(J) > 10<sup>7</sup> and wipes out >7 digits of precision. Place inferential temperature sensors on a sensitive mid/stripping tray (<i>k</i> ≈ 35-50), never near the pure top."
+      "Mode C fails regardless of initial guess, damping, or solver. In a binary-dominated methanol-water column at fixed pressure, MESH and VLE equations tightly couple adjacent trays. Fixing both Tₖ and Tₖ₊₁ creates an over-determined Dulmage-Mendelsohn block (|M⁺| > 0), forcing det(J) ≡ 0 everywhere.",
+      "Mode B on top trays (k < 16) is structurally valid (|M⁺| = 0), so Newton takes steps, but the boiling-point difference between 99.90% and 99.99% methanol is tiny. That drives κ(J) > 10⁷ and wipes out >7 digits of precision. Place inferential temperature sensors on a sensitive mid/stripping tray (k ≈ 35-50), never near the pure top."
     ],
     "equations": [
       "<strong>Turning-point fold:</strong> $$\\left|\\frac{D}{F} - z_{\\mathrm{MeOH}}\\right| < 0.018$$<span class=\"eq-symbols\"><i>D/F</i>: distillate-to-feed ratio; <i>z</i><sub>MeOH</sub> = (100 - feed wt% H<sub>2</sub>O)/100.</span>",
