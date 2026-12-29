@@ -44,7 +44,7 @@ export const KPI_DEFS = [
   { key: "conv",    aliases: ["conv", "conversion"],        label: "Single-Pass Conversion", unit: "%",      dec: 1, iow: "—",          sol: "—",         dir: "low" },
   { key: "inerts",  aliases: ["inerts"],                    label: "Loop Inerts",            unit: "mol%",   dec: 1, iow: "20 mol%",    sol: "24 mol%",   dir: "high", iowVal: 20, solVal: 24 },
   { key: "flood",   aliases: ["flood", "jetFlood"],         label: "T-402 Jet Flood",        unit: "%",      dec: 1, iow: "80%",        sol: "85%",       dir: "high", iowVal: 80, solVal: 85 },
-  { key: "h2o",     aliases: ["h2o", "water", "x_H2O_wt"],  label: "Distillate Water",       unit: "wt%",    dec: 3, iow: "0.100 wt%",  sol: "0.100 wt%", dir: "high", iowVal: 0.1, solVal: 0.1 },
+  { key: "h2o",     aliases: ["h2o", "water", "x_H2O_wt"],  label: "Distillate Water",       unit: "wt%",    dec: 3, iow: "0.095 wt%",  sol: "0.100 wt%", dir: "high", iowVal: 0.095, solVal: 0.1 },
   { key: "steam",   aliases: ["steam"],                     label: "E-411 Steam Cost",       unit: "$/hr",   dec: 0, iow: "—",          sol: "—",         dir: "high" },
   { key: "comp",    aliases: ["comp", "compMW"],            label: "Compression Power",      unit: "MW",     dec: 1, iow: "—",          sol: "—",         dir: "high" },
   { key: "surge",   aliases: ["surge", "surgeMargin"],      label: "C-404 Surge Margin",     unit: "%",      dec: 1, iow: "12%",        sol: "10%",       dir: "low",  iowVal: 12, solVal: 10 },
@@ -200,6 +200,14 @@ const THL = TH.replace("text-align:right", "text-align:left");
 const TD = "padding:4px 6px;text-align:right;border-bottom:1px solid " +
   "var(--border-subtle,#e2e8f0);font-variant-numeric:tabular-nums";
 const TDL = TD.replace("text-align:right", "text-align:left");
+const MTABLE = "width:100%;border-collapse:collapse;font-size:10.5px;margin:8px 0;table-layout:auto";
+const MTH = "padding:3px 3px;text-align:right;border-bottom:1px solid var(--border-subtle,#e2e8f0);color:var(--ink-muted,#64748b);font-weight:600;white-space:nowrap";
+const MTHL = MTH.replace("text-align:right", "text-align:left");
+const MTD = "padding:3px 3px;text-align:right;border-bottom:1px solid var(--border-subtle,#e2e8f0);font-variant-numeric:tabular-nums;white-space:nowrap";
+const MTDL = MTD.replace("text-align:right", "text-align:left").replace("white-space:nowrap", "white-space:normal");
+const BTN = "display:inline-block;padding:5px 12px;margin-right:6px;border:1px solid var(--border-strong,#cbd5e1);border-radius:7px;background:var(--bg-surface,#ffffff);color:var(--text-primary,#0f172a);font-size:12px;font-weight:600;cursor:pointer";
+const BTN_PRIMARY = BTN.replace("background:var(--bg-surface,#ffffff)", "background:var(--accent,#1d4ed8)").replace("color:var(--text-primary,#0f172a)", "color:#ffffff").replace("border:1px solid var(--border-strong,#cbd5e1)", "border:1px solid var(--accent,#1d4ed8)");
+function cleanRawLabel(txt) { return String(txt || "").replace(/a_cat/g, "catalyst activity"); }
 const CHIP = "display:inline-block;padding:3px 9px;margin:2px 4px 2px 0;" +
   "border:1px solid var(--accent-border,#bfdbfe);border-radius:999px;" +
   "background:var(--accent-soft,#eff6ff);color:var(--accent-strong,#1d4ed8);" +
@@ -474,12 +482,12 @@ function breakpointsTabHtml(ctx, caseObj, tb) {
   return `
     <h2 style="margin:2px 0 8px">Breakpoint · ${esc(caseObj.id)}</h2>
     <div style="${CARD}">
-      <strong>${esc(bp.label || "Economic / operating breakpoint")}</strong>
-      <p class="reader-lead" style="margin:6px 0">${esc(headline)}</p>
+      <strong>${esc(cleanRawLabel(bp.label || "Economic / operating breakpoint"))}</strong>
+      <p class="reader-lead" style="margin:6px 0">${esc(cleanRawLabel(headline))}</p>
       <p style="margin:6px 0">${esc(explanation)}</p>
       <div style="margin-top:8px">
-        <button type="button" class="btn sm active" data-w9-jump-breakpoint="1">Jump to breakpoint</button>
-        <button type="button" class="btn sm" data-w9-reset-base="1">Reset to base</button>
+        <button type="button" style="${BTN_PRIMARY}" data-w9-jump-breakpoint="1">Jump to breakpoint</button>
+        <button type="button" style="${BTN}" data-w9-reset-base="1">Reset to base</button>
       </div>
     </div>
     <div class="reader-section">
@@ -530,12 +538,27 @@ function inspectorHtml(ctx, caseObj) {
   }
   const unitId = state.selectedUnit || (caseObj.activeUnits || [])[0] || "R-403";
   const unit = result && result.units ? result.units[unitId] : null;
+  const UNIT_KEY_LABELS = {
+    outletStream: ["Outlet stream", "", null], tempC: ["Temperature", " °C", 1],
+    pressureBar: ["Pressure", " bar", 2], molarFlowKmolHr: ["Molar flow", " kmol/hr", 1],
+    massFlowKgHr: ["Mass flow", " kg/hr", 0], vaporFrac: ["Vapor fraction", "", 3],
+    dutyMW: ["Duty", " MW", 2], powerMW: ["Power", " MW", 2],
+    flowKmolHr: ["Molar flow", " kmol/hr", 1], conversionPct: ["Conversion", " %", 1], kpiValue: ["KPI value", "", 1], status: ["Status", "", null]
+  };
+  const UNIT_KEY_HIDE = new Set(["id", "title", "sec", "varId", "name", "key"]);
+  const humanKey = (k) => (UNIT_KEY_LABELS[k] && UNIT_KEY_LABELS[k][0]) ||
+    k.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_/g, " ")
+     .replace(/^./, (ch) => ch.toUpperCase());
   const unitRows = unit && typeof unit === "object"
     ? Object.entries(unit)
-        .filter(([, v]) => isNum(v) || typeof v === "string")
+        .filter(([k, v]) => !UNIT_KEY_HIDE.has(k) && (isNum(v) || typeof v === "string"))
         .slice(0, 12)
-        .map(([k, v]) => `<tr><td style="${TDL}">${esc(k)}</td><td style="${TD}">${
-          isNum(v) ? fmtVal(v, Math.abs(v) < 10 ? 3 : 1) : esc(v)}</td></tr>`).join("")
+        .map(([k, v]) => {
+          const meta = UNIT_KEY_LABELS[k] || [null, "", null];
+          const dec = meta[2] != null ? meta[2] : (Math.abs(v) < 10 ? 3 : 1);
+          const shown = isNum(v) ? fmtVal(v, dec) + meta[1] : esc(v);
+          return `<tr><td style="${TDL}">${esc(humanKey(k))}</td><td style="${TD}">${shown}</td></tr>`;
+        }).join("")
     : "";
   const kpis = result && result.kpis ? result.kpis : {};
   return `
@@ -547,7 +570,7 @@ function inspectorHtml(ctx, caseObj) {
         : `<p>${result ? "No solver record for this unit in the latest result."
                         : "Solver loading — unit values appear with the first EO result."}</p>`}
       <p style="font-size:12px;color:var(--ink-muted,#64748b)">Plant margin ${
-        isNum(kpis.margin) ? fmtVal(kpis.margin, 1) + " $MM/yr" : "—"} ·
+        isNum(kpis.margin) ? (kpis.margin < 0 ? "-$" : "$") + fmtVal(Math.abs(kpis.margin), 1) + "MM/yr" : "—"} ·
         hot spot ${isNum(kpis.hotspot) ? fmtVal(kpis.hotspot, 1) + " °C" : "—"} ·
         click any stream on the PFD for its T / P / flow / composition.</p>
     </div>`;
@@ -562,23 +585,23 @@ function metricsTabHtml(ctx, caseObj) {
     const live = evalKpi(ctx, def, null);
     const status = kpiStatus(ctx, def, live);
     return `<tr>
-      <td style="${TDL}">${esc(def.label)} (${esc(def.unit)})</td>
-      <td style="${TD}">${fmtVal(base, def.dec)}</td>
-      <td style="${TD}">${fmtVal(live, def.dec)}</td>
-      <td style="${TD}">${isNum(base) && isNum(live) ? fmtDelta(live - base, def.dec) : "—"}</td>
-      <td style="${TD}">${esc(def.iow)}</td>
-      <td style="${TD}">${esc(def.sol)}</td>
-      <td style="${TD};${statusStyle(status)}">${esc(status)}</td>
+      <td style="${MTDL}">${esc(def.label)} (${esc(def.unit)})</td>
+      <td style="${MTD}">${fmtVal(base, def.dec)}</td>
+      <td style="${MTD}">${fmtVal(live, def.dec)}</td>
+      <td style="${MTD}">${isNum(base) && isNum(live) ? fmtDelta(live - base, def.dec) : "—"}</td>
+      <td style="${MTD}">${esc(def.iow)}</td>
+      <td style="${MTD}">${esc(def.sol)}</td>
+      <td style="${MTD};${statusStyle(status)}">${esc(status)}</td>
     </tr>`;
   }).join("");
   return `
     <h2 style="margin:2px 0 8px">Metrics · ${esc(caseObj.id)}</h2>
     <div class="reader-section">
       <h3>Plant responses — Base / Live / Δ vs IOW &amp; SOL</h3>
-      <table style="${TABLE}"><thead><tr>
-        <th style="${THL}">KPI</th><th style="${TH}">Base</th><th style="${TH}">Live</th>
-        <th style="${TH}">Δ</th><th style="${TH}">IOW</th><th style="${TH}">SOL</th>
-        <th style="${TH}">Status</th>
+      <table style="${MTABLE}"><thead><tr>
+        <th style="${MTHL}">KPI</th><th style="${MTH}">Base</th><th style="${MTH}">Live</th>
+        <th style="${MTH}">Δ</th><th style="${MTH}">IOW</th><th style="${MTH}">SOL</th>
+        <th style="${MTH}">Status</th>
       </tr></thead><tbody>${rows}</tbody></table>
       <p style="font-size:12px;color:var(--ink-muted,#64748b)">IOW = Integrity Operating Window (amber warning); SOL = Safe Operating Limit (red, never operate beyond). Values update live with the swept variables.</p>
     </div>

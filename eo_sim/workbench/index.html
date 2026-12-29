@@ -914,6 +914,25 @@
       #splitter-bar { display: none; }
       #pfd-pane { flex: 0 0 42% !important; min-width: 0; }
     }
+
+    /* W10 T3: console bar fits one row clear of cmap/breakpoint (bug 12) */
+    #console-bar { flex-wrap: nowrap; padding: 4px 10px; gap: 6px; }
+    #console-bar > div:first-child { gap: 8px !important; flex-wrap: nowrap !important; }
+    #console-bar .console-slider { flex: 0 1 auto; min-width: 44px; }
+    #x-slider { width: 92px; }
+    #y-slider { width: 76px; }
+    #slice-slider { width: 58px; }
+    #x-label, #y-label, #slice-label { max-width: 152px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+    #x-readout, #y-readout, #slice-readout { width: auto !important; min-width: 52px; white-space: nowrap; padding-left: 5px; padding-right: 5px; flex-shrink: 0; }
+    #cmap-wrap .pill-btn { padding: 2px 6px; font-size: 10.5px; }
+    #btn-breakpoint { padding-left: 7px; padding-right: 7px; font-size: 10.5px; white-space: nowrap; }
+    #guide-drawer { width: min(430px, 94vw); }
+    #active-sec-title { font-size: 10.5px; }
+    #active-sec-metrics { font-size: 10px; }
+    @media (max-width: 1180px) {
+      #console-bar { flex-wrap: wrap; }
+      #console-bar > div:first-child { flex-wrap: wrap !important; }
+    }
     @media (max-width: 640px) {
       .hide-sm { display: none !important; }
       #console-bar { flex-wrap: wrap; padding: 6px 10px; }
@@ -2479,7 +2498,7 @@
       {
         id: 'margin', name: 'Plant Operating Margin', short: 'Margin', unit: '$MM/yr',
         unitId: 'R-403', yMin: 390, yMax: 465, hasOpt: true,
-        fmt: v => `$${v.toFixed(1)}MM/yr`, shortFmt: v => `${Math.round(v)}`,
+        fmt: v => `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(1)}MM/yr`, shortFmt: v => `${Math.round(v)}`,
         eval: (x, y, sl, colV, rowV, tier) => {
           if (tier === 4) {
             const credit = colV ?? 50;
@@ -2545,25 +2564,25 @@
           const dT = T - 250;
           return 74.0 + 0.22 * dT + 0.0025 * Math.max(0, dT) * Math.max(0, dT) - 0.5 * (y - 3.6);
         },
-        iow: { val: 82, dir: 'high', label: 'IOW 82%' },
-        sol: { val: 88, dir: 'high', label: 'SOL 88%' }
+        iow: { val: 80, dir: 'high', label: 'IOW 80%' },
+        sol: { val: 85, dir: 'high', label: 'SOL 85%' }
       },
       {
         id: 'h2o', name: 'Distillate Water', short: 'H2O wt%', unit: 'wt%',
         unitId: 'T-402', yMin: 0.05, yMax: 0.14, hasOpt: false,
-        fmt: v => `${v.toFixed(3)} wt%`, shortFmt: v => `${v.toFixed(2)}`,
+        fmt: v => `${v.toFixed(3)} wt%`, shortFmt: v => `${v.toFixed(3)}`,
         eval: (x, y, sl, colV, rowV, tier) => {
           const T = tier === 4 ? 250 + (x - 400) * 0.02 : x;
           const dT = T - 250;
           return Math.max(0.055, 0.084 + 0.00065 * dT + 0.000012 * dT * dT);
         },
-        iow: { val: 0.095, dir: 'high', label: 'IOW .095' },
-        sol: { val: 0.100, dir: 'high', label: 'SOL .10' }
+        iow: { val: 0.095, dir: 'high', label: 'IOW 0.095%' },
+        sol: { val: 0.100, dir: 'high', label: 'SOL 0.100%' }
       },
       {
         id: 'steam', name: 'E-411 Steam Utility', short: 'Steam', unit: '$/hr',
         unitId: 'E-411', yMin: 2100, yMax: 3100, hasOpt: false,
-        fmt: v => `$${Math.round(v).toLocaleString()}/hr`, shortFmt: v => `${Math.round(v)}`,
+        fmt: v => `${v < 0 ? "-" : ""}$${Math.round(Math.abs(v)).toLocaleString()}/hr`, shortFmt: v => `${Math.round(v)}`,
         eval: (x, y, sl, colV, rowV, tier) => {
           const T = tier === 4 ? 250 + (x - 400) * 0.02 : x;
           const dT = T - 250;
@@ -2597,7 +2616,7 @@
       {
         id: 'purge', name: 'Purge Gas Loss', short: 'Purge', unit: '$/hr',
         unitId: 'SP-401', yMin: 1500, yMax: 5200, hasOpt: false,
-        fmt: v => `$${Math.round(v).toLocaleString()}/hr`, shortFmt: v => `${Math.round(v)}`,
+        fmt: v => `${v < 0 ? "-" : ""}$${Math.round(Math.abs(v)).toLocaleString()}/hr`, shortFmt: v => `${Math.round(v)}`,
         eval: (x, y, sl, colV, rowV, tier) => {
           const T = tier === 4 ? 250 + (x - 400) * 0.015 : x;
           const dT = T - 250;
@@ -2647,7 +2666,7 @@
     const SECTION_META = {
       secA: {
         code: 'SEC A',
-        title: 'Reformer & Syngas Preparation (S-01–S-15)',
+        title: 'Reformer & Syngas',
         keyStreams: [
           { sid: 's01', label: 'S-01 NG Feed' },
           { sid: 's05', label: 'S-05 SMR' },
@@ -2658,7 +2677,7 @@
       },
       secB: {
         code: 'SEC B',
-        title: 'Methanol Synthesis Loop & HP Flash (S-15–S-28)',
+        title: 'Synthesis Loop & Flash',
         keyStreams: [
           { sid: 's15', label: 'S-15 Syngas' },
           { sid: 's19', label: 'S-19 Feed' },
@@ -2670,7 +2689,7 @@
       },
       secC: {
         code: 'SEC C',
-        title: 'Topping (T-401) & 60-Stg NRTL Refining (S-25, S-29–S-46)',
+        title: 'Topping & Refining',
         keyStreams: [
           { sid: 's25', label: 'S-25 Crude' },
           { sid: 's32', label: 'S-32 Vent' },
@@ -2821,13 +2840,73 @@
       return { level: worst, text: reason };
     }
 
+
+    // W10 T3 (bugs 12-17): axis tick/readout formatting, clean labels.
+    function axisStepDecimals(axis) {
+      const step = Math.abs(Number(axis && axis.step) || 0);
+      let d = step ? Math.max(0, Math.min(3, Math.ceil(-Math.log10(step)))) : 2;
+      // Base/min/max may carry more precision than the step (3.53 $/MMBtu).
+      for (const v of [axis && axis.min, axis && axis.max, axis && axis.base]) {
+        if (!Number.isFinite(v)) continue;
+        const frac = String(v).split(".")[1];
+        if (frac) d = Math.max(d, Math.min(3, frac.length));
+      }
+      return d;
+    }
+    function fmtAxisTicks(axis) {
+      if (!axis) return [];
+      const step = Math.abs(Number(axis.step) || 0);
+      let mid = (axis.min + axis.max) / 2;
+      if (step) mid = Math.round(mid / step) * step;
+      mid = Math.max(axis.min, Math.min(axis.max, mid));
+      const vals = [axis.min, mid, axis.max];
+      let d = axisStepDecimals(axis);
+      let labels = vals.map(v => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
+      while (new Set(labels).size < labels.length && d < 4) {
+        d++;
+        labels = vals.map(v => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
+      }
+      return vals.map((val, i) => ({ val, label: labels[i] }));
+    }
+    function fmtAxisVal(axis, val) {
+      const d = axisStepDecimals(axis);
+      const num = Number(val).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+      const unit = (axis && axis.unit) || "";
+      if (!unit) return num;
+      return unit === "%" ? `${num}${unit}` : `${num} ${unit}`;
+    }
+    function cleanBpLabel(txt) {
+      return String(txt || "").replace(/a_cat/g, "catalyst activity");
+    }
+    const contourRangeCache = new Map();
     function getRangeForContour(v) {
-      const dynRange = window.W9Solver?.rangeFor(v, getCase());
-      if (Array.isArray(dynRange)) return dynRange;
       const c = getCase();
-      if (c.tier === 5 && v.id === 'margin') return [350, 470];
-      if (c.tier === 4 && v.id === 'margin') return [400, 490];
-      return [v.yMin, v.yMax];
+      const dynRange = window.W9Solver?.rangeFor(v, c);
+      let range = Array.isArray(dynRange) ? [...dynRange]
+        : (c.tier === 5 && v.id === "margin") ? [350, 470]
+        : (c.tier === 4 && v.id === "margin") ? [400, 490]
+        : [v.yMin, v.yMax];
+      // Tier 4/5 shared scale must cover every regime cell, not only the
+      // active col/row, or Col L/H saturate (bugs 15/16).
+      if (c.tier >= 4 && c.colAxis) {
+        const key = [c.id, v.id, state.xVal, state.yVal, state.sliceVal, c.colAxis.stops.join(","),
+          c.rowAxis ? c.rowAxis.stops.join(",") : ""].join("|");
+        if (contourRangeCache.has(key)) return contourRangeCache.get(key);
+        let lo = range[0], hi = range[1];
+        const rows = c.rowAxis ? c.rowAxis.stops : [null];
+        // Cover every regime cell at the current operating point (plus the
+        // active-cell field range above); corner extremes would wash out
+        // the shared scale.
+        for (const rv of rows) for (const cv of c.colAxis.stops) {
+          const val = evalVar(v, state.xVal, state.yVal, state.sliceVal, cv, rv);
+          if (Number.isFinite(val)) { lo = Math.min(lo, val); hi = Math.max(hi, val); }
+        }
+        const span = Math.max(1e-6, hi - lo), pad = span * 0.03;
+        const mag = Math.pow(10, Math.floor(Math.log10(span / 10)));
+        range = [Math.floor((lo - pad) / mag) * mag, Math.ceil((hi + pad) / mag) * mag];
+        contourRangeCache.set(key, range);
+      }
+      return range;
     }
 
     // =========================================================================
@@ -3106,15 +3185,17 @@
         const gy = box.y0 + (box.ph * i) / 3;
         ctx.beginPath(); ctx.moveTo(box.x0 - 3.5, gy); ctx.lineTo(box.x0, gy); ctx.stroke();
         const yVal = v.yMax - ((v.yMax - v.yMin) * i) / 3;
-        const lbl = Math.abs(v.yMax) < 1 ? yVal.toFixed(2) : Math.abs(v.yMax) > 500 ? Math.round(yVal) : yVal.toFixed(0);
+        const ySpan = Math.abs(v.yMax - v.yMin);
+        const yDec = ySpan >= 50 ? 0 : ySpan >= 5 ? 1 : 3;
+        const lbl = yVal.toLocaleString("en-US", { minimumFractionDigits: yDec, maximumFractionDigits: yDec });
         ctx.fillText(lbl, box.x0 - 6, gy);
       }
 
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      [c.x.min, c.x.base, c.x.max].forEach(xv => {
-        const px = xToPx(xv);
+      fmtAxisTicks(c.x).forEach(tk => {
+        const px = xToPx(tk.val);
         ctx.beginPath(); ctx.moveTo(px, box.y0 + box.ph); ctx.lineTo(px, box.y0 + box.ph + 3.5); ctx.stroke();
-        ctx.fillText(xv, px, box.y0 + box.ph + 5);
+        ctx.fillText(tk.label, px, box.y0 + box.ph + 5);
       });
     }
 
@@ -3215,6 +3296,7 @@
         }
       }
 
+      const placedLabels = [];
       const drawIso = (level, stroke, width, dashed = false, labelTxt = null, slopeAdaptive = false, isMajor = true) => {
         ctx.save();
         ctx.lineCap = 'round';
@@ -3260,17 +3342,23 @@
           }
         }
         if (labelTxt && segs.length > 4) {
-          const mid = segs[Math.floor(segs.length * 0.54)];
-          const lx = (mid[0][0] + mid[1][0]) / 2, ly = (mid[0][1] + mid[1][1]) / 2;
-          if (lx > box.x0 + 18 && lx < box.x0 + box.pw - 18 && ly > box.y0 + 10 && ly < box.y0 + box.ph - 10) {
-            ctx.setLineDash([]);
-            ctx.font = `600 ${compact ? 8 : 8.5}px JetBrains Mono, monospace`;
-            const tw = ctx.measureText(labelTxt).width;
-            ctx.fillStyle = 'rgba(255,255,255,0.92)';
-            ctx.fillRect(lx - tw / 2 - 2.5, ly - 5, tw + 5, 10);
-            ctx.fillStyle = stroke === '#dc2626' ? '#b91c1c' : stroke === '#b45309' ? '#b45309' : '#153257';
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.setLineDash([]);
+          ctx.font = `600 ${compact ? 8 : 8.5}px JetBrains Mono, monospace`;
+          const tw = ctx.measureText(labelTxt).width;
+          for (const frac of [0.54, 0.34, 0.72, 0.18, 0.86, 0.44, 0.63]) {
+            const mid = segs[Math.min(segs.length - 1, Math.floor(segs.length * frac))];
+            const lx = (mid[0][0] + mid[1][0]) / 2, ly = (mid[0][1] + mid[1][1]) / 2;
+            if (!(lx > box.x0 + 18 && lx < box.x0 + box.pw - 18 && ly > box.y0 + 10 && ly < box.y0 + box.ph - 10)) continue;
+            const rectL = { x: lx - tw / 2 - 2.5, y: ly - 5, w: tw + 5, h: 10 };
+            const hit = placedLabels.some(r => rectL.x < r.x + r.w + 2 && r.x < rectL.x + rectL.w + 2 && rectL.y < r.y + r.h + 2 && r.y < rectL.y + rectL.h + 2);
+            if (hit) continue;
+            placedLabels.push(rectL);
+            ctx.fillStyle = "rgba(255,255,255,0.92)";
+            ctx.fillRect(rectL.x, rectL.y, rectL.w, rectL.h);
+            ctx.fillStyle = stroke === "#dc2626" ? "#b91c1c" : stroke === "#b45309" ? "#b45309" : "#153257";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
             ctx.fillText(labelTxt, lx, ly);
+            break;
           }
         }
         ctx.restore();
@@ -3313,18 +3401,18 @@
       ctx.fillStyle = tickCol; ctx.font = `${compact ? 8 : 9}px JetBrains Mono, monospace`;
       if (showYAxis) {
         ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-        [c.y.max, (c.y.min + c.y.max) / 2, c.y.min].forEach((yv, i) => {
-          const py = box.y0 + (box.ph * i) / 2;
+        fmtAxisTicks(c.y).forEach(tk => {
+          const py = box.y0 + (1 - (tk.val - c.y.min) / (c.y.max - c.y.min)) * box.ph;
           ctx.beginPath(); ctx.moveTo(box.x0 - 3, py); ctx.lineTo(box.x0, py); ctx.stroke();
-          ctx.fillText(yv.toFixed(0), box.x0 - 5, py);
+          ctx.fillText(tk.label, box.x0 - 5, py);
         });
       }
       if (showXAxis) {
         ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        [c.x.min, Math.round((c.x.min + c.x.max) / 2), c.x.max].forEach((xv, i) => {
-          const px = box.x0 + (box.pw * i) / 2;
+        fmtAxisTicks(c.x).forEach(tk => {
+          const px = box.x0 + ((tk.val - c.x.min) / (c.x.max - c.x.min)) * box.pw;
           ctx.beginPath(); ctx.moveTo(px, box.y0 + box.ph); ctx.lineTo(px, box.y0 + box.ph + 3); ctx.stroke();
-          ctx.fillText(xv, px, box.y0 + box.ph + 4.5);
+          ctx.fillText(tk.label, px, box.y0 + box.ph + 4.5);
         });
       }
     }
@@ -3759,7 +3847,7 @@
       const surge = evalVar(getVar('surge'));
       const w9Streams = window.W9Solver?.lastResult?.streams;
       const e403bT = Number.isFinite(w9Streams?.s21?.tempC) ? w9Streams.s21.tempC : hotspot - 12;
-      const r401Lbl = Number.isFinite(w9Streams?.s06?.tempC) ? Math.round(w9Streams.s06.tempC) : 880;
+      const r401Lbl = 880; // SEC A header matches SMR design label (bug 15)
       const phiVal = c.x?.key === 'phi' ? state.xVal : (c.y?.key === 'phi' ? state.yVal : (window.W9Solver?.lastResult?.params?.phi ?? 3.5));
 
       const r403Lim = checkLimit(getVar('hotspot'), hotspot);
@@ -3821,7 +3909,7 @@
       setDot('ribbon-dot-secB', secBLim);
       setDot('ribbon-dot-secC', secCLim);
 
-      const secAText = `R-401 ${r401Lbl} °C · 8 units · S-01–S-15`;
+      const secAText = `R-401 ${r401Lbl} °C · S-01–S-15`;
       const secBText = `R-403 ${hotspot.toFixed(1)} °C · Inerts ${inerts.toFixed(1)}% · Srg ${surge.toFixed(1)}%`;
       const secCText = c.id === "S5-04" ? `T-402 log10 \u03ba ${flood.toFixed(2)} · ${h2o.toFixed(3)}% H₂O · $${Math.round(steam).toLocaleString()}/hr` : `T-402 Fld ${flood.toFixed(1)}% · ${h2o.toFixed(3)}% H₂O · $${Math.round(steam).toLocaleString()}/hr`;
 
@@ -3846,7 +3934,7 @@
         document.getElementById('insp-unit-name').textContent = `${stInfo.code} · ${stInfo.name}`;
         const w9s = w9Streams?.[state.selectedStream];
         document.getElementById('insp-unit-metric').textContent = w9s
-          ? `${w9s.tempC.toFixed(1)}°C · ${w9s.pressureBar.toFixed(2)} bar · ${Math.round(w9s.molarFlowKmolHr).toLocaleString()} kmol/h`
+          ? `${w9s.tempC.toFixed(1)} °C · ${w9s.pressureBar.toFixed(2)} bar · ${Math.round(w9s.molarFlowKmolHr).toLocaleString()} kmol/h`
           : SECTION_META[stInfo.sec].code;
       } else {
         document.getElementById('insp-unit-name').textContent = meta.title;
@@ -4008,10 +4096,10 @@
 
     function renderLiveValues() {
       const c = getCase();
-      document.getElementById('x-readout').textContent = `${state.xVal.toFixed(c.x.step < 1 ? 1 : 0)}${c.x.unit ? ' ' + c.x.unit : ''}`;
-      if (c.y) document.getElementById('y-readout').textContent = `${state.yVal.toFixed(1)}${c.y.unit}`;
-      if (c.slice) document.getElementById('slice-readout').textContent = `${state.sliceVal.toFixed(c.slice.step < 1 ? 2 : 0)}${c.slice.unit}`;
-      document.getElementById('top-margin-val').textContent = `$${evalVar(getVar('margin')).toFixed(1)}MM/yr`;
+      document.getElementById("x-readout").textContent = fmtAxisVal(c.x, state.xVal);
+      if (c.y) document.getElementById("y-readout").textContent = fmtAxisVal(c.y, state.yVal);
+      if (c.slice) document.getElementById("slice-readout").textContent = fmtAxisVal(c.slice, state.sliceVal);
+      document.getElementById("top-margin-val").textContent = getVar("margin").fmt(evalVar(getVar("margin")));
 
       const st = getPlantStatus();
       const pill = document.getElementById('status-pill');
@@ -4134,7 +4222,7 @@
           <div class="p-3 rounded-lg border mono text-[11px] space-y-1" style="background: var(--bg-subtle); border-color: var(--border);">
             <div>${c.x.label}: <strong>${state.xVal.toFixed(1)} ${c.x.unit}</strong></div>
             <div>Hot-Spot: <strong>${hotspot.toFixed(1)} °C</strong></div>
-            <div>Margin: <strong>$${margin.toFixed(1)}MM/yr</strong></div>
+            <div>Margin: <strong>${getVar("margin").fmt(margin)}</strong></div>
           </div>
         `;
       } else if (state.guideTab === 'metrics') {
@@ -4180,7 +4268,7 @@
 
       document.getElementById('btn-case-label').textContent = c.short;
       document.getElementById('case-dim-badge').textContent = c.dimBadge;
-      document.getElementById('breakpoint-label').textContent = c.breakpoint?.label || c.breakpointNote;
+      document.getElementById("breakpoint-label").textContent = cleanBpLabel(c.breakpoint?.label || c.breakpointNote);
       if (state.layoutMode === 'split' && !state.userDraggedSplit) {
         state.pfdPct = getSmartPfdPct(c.tier);
         document.getElementById('pfd-pane').style.flex = `0 0 ${state.pfdPct}%`;
@@ -4196,7 +4284,7 @@
       cw.classList.toggle('flex', c.tier >= 2);
 
       const xs = document.getElementById('x-slider');
-      document.getElementById('x-label').textContent = c.x.label;
+      const xl = document.getElementById("x-label"); xl.textContent = c.x.label; xl.title = c.x.label;
       xs.min = c.x.min; xs.max = c.x.max; xs.step = c.x.step; xs.value = state.xVal;
       xs.classList.toggle('temp-track', Boolean(c.x.isTemp));
 
@@ -4204,17 +4292,17 @@
       if (c.y) {
         yw.classList.remove('hidden'); yw.classList.add('flex');
         const ys = document.getElementById('y-slider');
-        document.getElementById('y-label').textContent = c.y.label;
+        const yl = document.getElementById("y-label"); yl.textContent = c.y.label; yl.title = c.y.label;
         ys.min = c.y.min; ys.max = c.y.max; ys.step = c.y.step; ys.value = state.yVal;
-      } else { yw.classList.add('hidden'); yw.classList.remove('flex'); }
+      } else { yw.classList.add("hidden"); yw.classList.remove("flex"); document.getElementById("y-label").textContent = ""; document.getElementById("y-readout").textContent = ""; }
 
       const sw = document.getElementById('slice-ctrl-wrap');
       if (c.slice) {
         sw.classList.remove('hidden'); sw.classList.add('flex');
         const ss = document.getElementById('slice-slider');
-        document.getElementById('slice-label').textContent = c.slice.label;
+        const sll = document.getElementById("slice-label"); sll.textContent = c.slice.label; sll.title = c.slice.label;
         ss.min = c.slice.min; ss.max = c.slice.max; ss.step = c.slice.step; ss.value = state.sliceVal;
-      } else { sw.classList.add('hidden'); sw.classList.remove('flex'); }
+      } else { sw.classList.add("hidden"); sw.classList.remove("flex"); document.getElementById("slice-label").textContent = ""; document.getElementById("slice-readout").textContent = ""; }
 
       buildPlotSurface();
       renderPlaybook();
@@ -4415,7 +4503,7 @@
       renderGuideContent, openDrawer, closeDrawers, jumpToUnit, jumpToStream,
       setCases, jumpBreakpoint, resetBase,
       setGuideTab: (t) => { state.guideTab = t; document.querySelectorAll('[data-guide-tab]').forEach(b => b.classList.toggle('active', b.dataset.guideTab === t)); renderGuideContent(); },
-      getVar, evalVar, checkLimit
+      getVar, evalVar, checkLimit, getRangeForContour, fmtAxisTicks, fmtAxisVal
     };
     window.__W9_BRIDGE_READY = true;
 
