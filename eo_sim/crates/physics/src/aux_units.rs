@@ -48,7 +48,10 @@
 //! J/mol relative to ideal gas at 298.15 K.
 
 use crate::hx::{lmtd, stream_state};
-use crate::{h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o, H2O, MEOH, MW, NC};
+use crate::{
+    h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o, CP_LIQ_H2O_J_MOL_K, CP_LIQ_MEOH_J_MOL_K,
+    DHVAP_H2O_J_MOL, DHVAP_MEOH_J_MOL, H2O, MEOH, MW, NC, TC_K,
+};
 
 fn at(a: &[f64], i: usize) -> f64 {
     match a.get(i) {
@@ -118,10 +121,17 @@ pub fn temperature_at_enthalpy(
 /// Default hydraulic efficiency for the reflux/wastewater
 /// pumps (stated assumption; no donor pump curve exists yet).
 pub const PUMP_ETA_DEFAULT: f64 = 0.75;
-/// Liquid densities at ~25-65 degC, kg/m3, per species in plant
-/// order. Only the condensables occur in pump service; gas
-/// entries are nominal liquid densities so a stray dissolved-gas
-/// mole fraction still yields a finite mixture density.
+/// Liquid densities at the 298.15 K reference, kg/m3, per
+/// species in plant order. Only the condensables occur in pump
+/// service; gas entries are nominal liquid densities so a stray
+/// dissolved-gas mole fraction still yields a finite mixture
+/// density. Temperature dependence is in
+/// [`liquid_density_kg_m3`]: a constant density overstates pump
+/// shaft power by 4-6 % at reflux/wastewater temperatures
+/// (326-378 K), where the reference simulator liquid densities
+/// are 764.7 / 747.4 / 927.5 kg/m3 for P-401 / P-402 / P-403
+/// against 795.7 / 791.1 / 975.9 kg/m3 for the constant-density
+/// model (Lane B2 diagnostics, 2026-12-29).
 pub const RHO_LIQ_KG_M3: [f64; NC] = [
     71.0,   // H2 (liquid, nominal)
     789.0,  // CO (liquid, nominal)
@@ -132,6 +142,34 @@ pub const RHO_LIQ_KG_M3: [f64; NC] = [
     997.0,  // H2O
     791.0,  // CH3OH
 ];
+/// Volumetric thermal-expansion coefficient of liquid methanol,
+/// 1/K (standard tabulated value near ambient, 1.19e-3 /K).
+pub const ALPHA_MEOH_PER_K: f64 = 1.19e-3;
+
+/// Liquid density of species `i` at `t_k`, kg/m3.
+///
+/// Correlation (pump-service range, roughly 290-385 K):
+/// methanol and the nominal dissolved-gas entries use linear
+/// thermal expansion about 298.15 K,
+/// `rho(T) = rho_ref (1 - alpha (T - 298.15))` with
+/// [`ALPHA_MEOH_PER_K`] for methanol and a nominal 1.0e-3 /K
+/// for the gas entries (their mass fraction in pump service is
+/// negligible); water uses the quadratic
+/// `997 - 0.25 dT - 0.0035 dT^2` (dT from 298.15 K), a fit to
+/// the standard saturated-liquid densities 997 / 988 / 975 /
+/// 958 kg/m3 at 25 / 50 / 75 / 100 degC, because the water
+/// expansion coefficient itself grows strongly with T. The
+/// expansion factor is clamped so extrapolated temperatures
+/// stay finite and positive.
+pub fn liquid_density_kg_m3(i: usize, t_k: f64) -> f64 {
+    let dt = t_k - 298.15;
+    if i == H2O {
+        (997.0 - 0.25 * dt - 0.0035 * dt * dt).max(500.0)
+    } else {
+        let alpha = if i == MEOH { ALPHA_MEOH_PER_K } else { 1.0e-3 };
+        at(&RHO_LIQ_KG_M3, i) * (1.0 - alpha * dt).clamp(0.5, 1.1)
+    }
+}
 /// Liquid mass heat capacities, J/(kg K), per species in plant
 /// order (condensables at pump-service temperatures).
 pub const CP_LIQ_J_KG_K: [f64; NC] = [
@@ -158,7 +196,10 @@ pub struct PumpResult {
 
 /// Incompressible-liquid pump: feed `flows_kmol_h` at `t_in_k`,
 /// `p_in_kpa`, discharged at `p_out_kpa` with hydraulic
-/// efficiency `eta`. Shaft power `m_dot dP / (rho eta)`; the
+/// efficiency `eta`, with the temperature-dependent liquid
+/// density of [`liquid_density_kg_m3`] at `t_in_k`
+/// (mass-fraction harmonic mixture). Shaft power
+/// `m_dot dP / (rho eta)`; the
 /// fraction `(1 - eta)` of shaft work dissipates as heat in the
 /// liquid, giving the outlet temperature rise. Composition and
 /// molar flow pass through unchanged (closure is exact).
@@ -176,7 +217,7 @@ pub fn pump_liquid(
     for i in 0..NC {
         let m_i = at(flows_kmol_h, i) * at(&MW, i);
         mass_kg_h += m_i;
-        inv_rho += m_i / at(&RHO_LIQ_KG_M3, i).max(1.0);
+        inv_rho += m_i / liquid_density_kg_m3(i, t_in_k).max(1.0);
         cp_mass += m_i * at(&CP_LIQ_J_KG_K, i);
     }
     let rho = if inv_rho > 0.0 {
@@ -531,6 +572,160 @@ pub fn column_reboiler_duty_kw(
     v_boilup_kmol_h * (h_vap - h_liq) / 3600.0
 }
 
+/// Kettle-reboiler service result (feed-vaporisation basis).
+#[derive(Clone, Copy, Debug)]
+pub struct KettleReboilerResult {
+    /// Duty into the process, kW (positive).
+    pub q_kw: f64,
+    /// Equilibrium outlet temperature at the specified outlet
+    /// vapour fraction, K.
+    pub t_out_k: f64,
+    /// Outlet liquid methanol mole fraction.
+    pub x_meoh_liquid: f64,
+    /// Outlet vapour methanol mole fraction.
+    pub y_meoh_vapour: f64,
+}
+
+/// Watson-correlation latent heat at `t_k`, J/mol, from the
+/// column-basis latent heat `dhvap_ref` at its normal boiling
+/// point `t_bp_k`: `dhvap(T) = dhvap_ref *
+/// ((1 - T/Tc) / (1 - Tbp/Tc))^0.38`. The column MESH basis
+/// carries temperature-independent latent heats (MeOH
+/// 35.2 kJ/mol at 337.7 K, H2O 40.65 kJ/mol at 373.15 K);
+/// a kettle service whose outlet sits ~12 K above the water
+/// boiling point needs the temperature correction, which is
+/// the standard Watson form, not a fitted factor.
+fn dhvap_watson_j_mol(dhvap_ref: f64, t_bp_k: f64, tc_k: f64, t_k: f64) -> f64 {
+    let num = (1.0 - t_k / tc_k).max(1.0e-9);
+    let den = (1.0 - t_bp_k / tc_k).max(1.0e-9);
+    dhvap_ref * (num / den).powf(0.38)
+}
+
+/// Kettle reboiler duty on the exchanger-service definition
+/// (Lane D, 2026-12-29): liquid feed `feed_kmol_h` at methanol
+/// mole fraction `x_meoh_feed`, `t_feed_k`, `p_kpa` is heated
+/// and partially vaporised to the specified outlet vapour
+/// fraction `vapor_frac_out` (boilup / feed); the outlet
+/// temperature and phase compositions follow from the binary
+/// NRTL/Antoine equilibrium, and the duty is the full
+/// enthalpy rise of the feed stream (sensible heat of the
+/// whole feed to the outlet temperature plus latent heat of
+/// the vaporised fraction, Watson-corrected to the outlet
+/// temperature).
+///
+/// This is the service the reference HTXR donor specifies
+/// for E-411 (feed 2757.13 kmol/h at x_MeOH = 0.048558,
+/// 373.817 K, 160 kPa, outlet vapour fraction 0.973232,
+/// duty 30371 kW, outlet 385.13 K). The former
+/// [`column_reboiler_duty_kw`] latent-only form (boilup flow
+/// times latent heat at the bottoms state, 28958 kW, -4.7 %)
+/// omits the feed sensible heat and is retained only as the
+/// MESH boilup cross-check (E-409); it is not the E-411
+/// exchanger service duty.
+pub fn kettle_reboiler_duty(
+    feed_kmol_h: f64,
+    x_meoh_feed: f64,
+    t_feed_k: f64,
+    p_kpa: f64,
+    vapor_frac_out: f64,
+) -> KettleReboilerResult {
+    let z = x_meoh_feed.clamp(0.0, 1.0);
+    let psi = vapor_frac_out.clamp(0.0, 1.0);
+    // Rachford-Rice residual at given T and psi, with the
+    // liquid composition iterated to consistency with the
+    // NRTL K-values (K depends on x_MeOH).
+    let rr = |t_k: f64| -> (f64, f64, f64) {
+        let mut x = z;
+        let mut k_meoh = 1.0;
+        let mut k_h2o = 1.0;
+        for _ in 0..100 {
+            let (km, kw) = k_meoh_h2o::<f64>(x, t_k, p_kpa);
+            k_meoh = km;
+            k_h2o = kw;
+            let xm = z / (1.0 + psi * (km - 1.0));
+            let xw = (1.0 - z) / (1.0 + psi * (kw - 1.0));
+            let x_new = if xm + xw > 0.0 { xm / (xm + xw) } else { z };
+            if (x_new - x).abs() < 1.0e-14 {
+                x = x_new;
+                break;
+            }
+            x = x_new;
+        }
+        let resid = z * (k_meoh - 1.0) / (1.0 + psi * (k_meoh - 1.0))
+            + (1.0 - z) * (k_h2o - 1.0) / (1.0 + psi * (k_h2o - 1.0));
+        (resid, x, k_meoh)
+    };
+    // Bisection: residual increases with T (K-values grow).
+    let (mut lo, mut hi) = (280.0_f64, 450.0_f64);
+    for _ in 0..100 {
+        let mid = 0.5 * (lo + hi);
+        if rr(mid).0 < 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let t_out = 0.5 * (lo + hi);
+    let (_, x_liq, k_meoh) = rr(t_out);
+    let y_vap = (k_meoh * x_liq).clamp(0.0, 1.0);
+    let dt_out = t_out - 298.15;
+    let dhvap_meoh = dhvap_watson_j_mol(DHVAP_MEOH_J_MOL, 337.7, at(&TC_K, MEOH), t_out);
+    let dhvap_h2o = dhvap_watson_j_mol(DHVAP_H2O_J_MOL, 373.15, at(&TC_K, H2O), t_out);
+    let h_vap = y_vap * (CP_LIQ_MEOH_J_MOL_K * dt_out + dhvap_meoh)
+        + (1.0 - y_vap) * (CP_LIQ_H2O_J_MOL_K * dt_out + dhvap_h2o);
+    let h_liq_out = h_liq_meoh_h2o::<f64>(x_liq, t_out);
+    let h_feed = h_liq_meoh_h2o::<f64>(z, t_feed_k);
+    let h_out = psi * h_vap + (1.0 - psi) * h_liq_out;
+    KettleReboilerResult {
+        q_kw: feed_kmol_h * (h_out - h_feed) / 3600.0,
+        t_out_k: t_out,
+        x_meoh_liquid: x_liq,
+        y_meoh_vapour: y_vap,
+    }
+}
+
+/// Binary MeOH/H2O liquid-cooler duty, kW into the process
+/// (negative = cooling), with inlet/outlet molar enthalpies
+/// J/mol on the column liquid basis: feed `flows_kmol_h`
+/// treated as liquid throughout, cooled/heated from
+/// `t_in_k` to `t_out_k` at its MeOH/(MeOH+H2O) composition.
+///
+/// Service definition for E-404 (Lane D, 2026-12-29): the
+/// refined-methanol product leaves the T-402 reflux drum as
+/// liquid, but the plant stream pins carry it at
+/// s39.T = s37.T = 347.105 K while the pressure pins step
+/// down to 130 kPa, above the bubble point at that pressure,
+/// so an equilibrium-flash duty (`hx_specified_t_out`)
+/// vaporises the feed on paper and reports a condensing
+/// duty (-13990 kW) for a liquid product cooler; the
+/// reference HTXR donor fed at the same pinned state flashes
+/// likewise (-12537 kW), while its liquid-feed diagnostic
+/// (330 -> 313.15 K) gives -484 kW, i.e. sensible liquid
+/// cooling only. The pin pair itself is retained (stream
+/// table / Gate 2 basis unchanged); the duty service is the
+/// liquid sensible cooling. Residual: extrapolating the
+/// reference liquid diagnostic to 347.105 -> 313.15 K implies
+/// about -975 kW against about -916 kW here (column liquid
+/// Cp 81 J/mol/K against the donor-implied ~86), a labelled
+/// -6 % enthalpy-basis residual with no reference liquid
+/// nominal at the pinned inlet state to close it against.
+pub fn binary_liquid_cooler_duty_kw(
+    flows_kmol_h: &[f64; NC],
+    t_in_k: f64,
+    t_out_k: f64,
+) -> (f64, f64, f64) {
+    let meoh = at(flows_kmol_h, MEOH);
+    let h2o = at(flows_kmol_h, H2O);
+    let x_meoh = if meoh + h2o > 0.0 {
+        meoh / (meoh + h2o)
+    } else {
+        0.0
+    };
+    let h_in = h_liq_meoh_h2o::<f64>(x_meoh, t_in_k);
+    let h_out = h_liq_meoh_h2o::<f64>(x_meoh, t_out_k);
+    (total(flows_kmol_h) * (h_out - h_in) / 3600.0, h_in, h_out)
+}
+
 /// Species index sanity anchor (water is the other binary
 /// component in every column duty above).
 pub const COLUMN_BINARY: (usize, usize) = (MEOH, H2O);
@@ -569,7 +764,7 @@ mod tests {
         assert!(r.shaft_kw > 0.0 && r.head_m > 0.0);
         assert!((r.hydraulic_kw - PUMP_ETA_DEFAULT * r.shaft_kw).abs() < 1e-12);
         assert!(r.t_out_k >= 326.0 && r.t_out_k < 326.1);
-        assert!((780.0..830.0).contains(&r.rho_kg_m3));
+        assert!((760.0..790.0).contains(&r.rho_kg_m3));
         // Perturbed: double flow and double dP -> ~4x shaft.
         let feed2 = flows(&[(MEOH, 900.0), (H2O, 100.0)]);
         let r2 = pump_liquid(&feed2, 326.0, 165.0, 235.0, PUMP_ETA_DEFAULT);
@@ -582,7 +777,7 @@ mod tests {
             r3.shaft_kw, r3.head_m, r3.rho_kg_m3
         );
         assert!(r3.shaft_kw > r.shaft_kw);
-        assert!((950.0..1000.0).contains(&r3.rho_kg_m3));
+        assert!((920.0..960.0).contains(&r3.rho_kg_m3));
         // Zero dP -> zero power, no temperature rise.
         let r0 = pump_liquid(&feed, 326.0, 200.0, 200.0, PUMP_ETA_DEFAULT);
         assert_eq!(r0.shaft_kw, 0.0);
@@ -827,5 +1022,130 @@ mod tests {
         // E-409-like: MeOH-rich bottoms (T-401 xB ~0.81).
         let q409 = column_reboiler_duty_kw(1600.0, 0.81, 355.0, 185.0);
         assert!(q409 > 0.0);
+    }
+
+    #[test]
+    fn lane_d_nominal_reference_scalars() {
+        // Lane B/B2 nominal reference scalars (2026-12-29),
+        // thresholds species < 0.5 %, T < 0.5 K, duty/work
+        // < 1 %. Reference = donor simulator evaluations.
+        let rel = |a: f64, b: f64| (a - b).abs() / b.abs();
+        // Pumps: reference liquid densities 764.7 / 747.4 /
+        // 927.5 kg/m3; reference shaft implied by the
+        // constant-density model shaft scaled by rho ratio
+        // (shaft ~ 1/rho at fixed flow, dP, eta).
+        let p401 = pump_liquid(
+            &flows(&[
+                (H2, 0.005669),
+                (CO, 0.004913),
+                (CO2, 1.551857),
+                (CH4, 0.191809),
+                (N2, 0.001134),
+                (H2O, 5.195660),
+                (MEOH, 182.023283),
+            ]),
+            326.0,
+            165.0,
+            200.0,
+            PUMP_ETA_DEFAULT,
+        );
+        assert!(
+            rel(p401.rho_kg_m3, 764.7) < 0.01,
+            "p401 rho {}",
+            p401.rho_kg_m3
+        );
+        assert!(rel(p401.shaft_kw, 0.097702 * 795.74 / 764.7) < 0.01);
+        let p402 = pump_liquid(
+            &flows(&[(H2O, 2.765521), (MEOH, 1854.535477)]),
+            347.104983,
+            135.0,
+            170.0,
+            PUMP_ETA_DEFAULT,
+        );
+        assert!(
+            rel(p402.rho_kg_m3, 747.4) < 0.01,
+            "p402 rho {}",
+            p402.rho_kg_m3
+        );
+        assert!(rel(p402.shaft_kw, 0.974472 * 791.14 / 747.4) < 0.01);
+        let p403 = pump_liquid(
+            &flows(&[(H2O, 70.219860), (MEOH, 3.583756)]),
+            377.816897,
+            155.0,
+            900.0,
+            PUMP_ETA_DEFAULT,
+        );
+        assert!(
+            rel(p403.rho_kg_m3, 927.5) < 0.01,
+            "p403 rho {}",
+            p403.rho_kg_m3
+        );
+        assert!(rel(p403.shaft_kw, 0.390161 * 975.85 / 927.5) < 0.01);
+        // Density falls with temperature for both condensables.
+        assert!(liquid_density_kg_m3(MEOH, 347.0) < liquid_density_kg_m3(MEOH, 326.0));
+        assert!(liquid_density_kg_m3(H2O, 377.0) < liquid_density_kg_m3(H2O, 326.0));
+
+        // MX-401 donor case: condensate + CO2 make-up, both
+        // 313.15 K / 3300 kPa. Reference adiabatic outlet
+        // 313.06 K, psi 0.182551, vapour CO2 270.528 kmol/h,
+        // dissolved CO2 2.235 kmol/h.
+        let mx = mixer_adiabatic(
+            &[
+                MixerInlet {
+                    flows_kmol_h: flows(&[
+                        (H2, 0.002426),
+                        (CO2, 0.094633),
+                        (CH4, 0.004853),
+                        (H2O, 1213.140123),
+                    ]),
+                    t_k: 313.15,
+                    p_kpa: 3300.0,
+                },
+                MixerInlet {
+                    flows_kmol_h: flows(&[(CO2, 272.668401)]),
+                    t_k: 313.15,
+                    p_kpa: 3300.0,
+                },
+            ],
+            3300.0,
+        );
+        eprintln!(
+            "MX-401 donor T={:.3} psi={:.6}",
+            mx.t_out_k, mx.vapor_frac_out
+        );
+        assert!((mx.t_out_k - 313.06).abs() < 0.5);
+        assert!(rel(mx.vapor_frac_out, 0.182551) < 0.005);
+        let z = mole_fracs(&mx.flows_kmol_h);
+        let st = stream_state(mx.t_out_k, 3300.0, &z);
+        let tot = total(&mx.flows_kmol_h);
+        let vap_co2 = tot * st.vapor_frac * at(&st.y, CO2);
+        let liq_co2 = tot * (1.0 - st.vapor_frac) * at(&st.x, CO2);
+        eprintln!("MX-401 CO2 vap={vap_co2:.3} liq={liq_co2:.3}");
+        assert!(rel(vap_co2, 270.528) < 0.005);
+        assert!(rel(liq_co2, 2.235) < 0.005);
+
+        // E-411 kettle service: reference duty 30371 kW,
+        // outlet 385.131 K at outlet vapour fraction
+        // 0.973232 (feed 2757.131 kmol/h, x_MeOH 0.048558,
+        // 373.817 K, 160 kPa).
+        let e411 =
+            kettle_reboiler_duty(2757.130623, 0.048558, 373.816897, 160.0, 0.9732315947265474);
+        eprintln!("E-411 kettle q={:.1} T={:.3}", e411.q_kw, e411.t_out_k);
+        assert!(rel(e411.q_kw, 30371.0) < 0.01);
+        assert!((e411.t_out_k - 385.131).abs() < 0.5);
+        // Latent-only cross-check stays the smaller number.
+        let latent = column_reboiler_duty_kw(2683.327, 0.048558, 377.817, 157.5);
+        assert!(latent < e411.q_kw);
+
+        // E-404 liquid product cooler: sensible duty only,
+        // order -0.92 MW, not the -13.99 MW vapour-feed
+        // flash artefact.
+        let (q404, _, _) = binary_liquid_cooler_duty_kw(
+            &flows(&[(H2O, 1.784207), (MEOH, 1196.474501)]),
+            347.104983,
+            313.15,
+        );
+        eprintln!("E-404 liquid q={q404:.1}");
+        assert!((-1000.0..-850.0).contains(&q404));
     }
 }

@@ -7,9 +7,10 @@
 //! specified-outlet-T services in the plant duty report.
 
 pub use eo_physics::aux_units::{
-    column_condenser_duty_kw, column_reboiler_duty_kw, feed_effluent_hx,
-    mixer_adiabatic, pump_liquid, reflux_drum, splitter,
-    temperature_at_enthalpy, valve_letdown, DrumResult,
-    FeedEffluentResult, MixerInlet, MixerResult, PumpResult,
-    SplitterResult, ValveResult, PUMP_ETA_DEFAULT,
+    binary_liquid_cooler_duty_kw, column_condenser_duty_kw,
+    column_reboiler_duty_kw, feed_effluent_hx, kettle_reboiler_duty,
+    liquid_density_kg_m3, mixer_adiabatic, pump_liquid, reflux_drum,
+    splitter, temperature_at_enthalpy, valve_letdown, DrumResult,
+    FeedEffluentResult, KettleReboilerResult, MixerInlet, MixerResult,
+    PumpResult, SplitterResult, ValveResult, PUMP_ETA_DEFAULT,
 };

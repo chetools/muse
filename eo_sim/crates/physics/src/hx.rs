@@ -32,7 +32,7 @@
 //! against the reference pure-water value at 250.3 degC
 //! (1715.2 kJ/kg).
 
-use crate::{antoine_psat_kpa, nrtl_gamma_meoh_h2o, CH4, H2O, MEOH, NC,
+use crate::{antoine_psat_kpa, nrtl_gamma_meoh_h2o, CH4, CO2, H2O, MEOH, NC,
             OMEGA, PC_PA, R_SI, TC_K};
 
 /// Reference temperature for molar enthalpies, K.
@@ -280,6 +280,32 @@ fn k_values(t_k: f64, p_kpa: f64, z: &[f64; NC],
             }
         }
     }
+    // Effective Henry / binary-interaction correction for CO2
+    // in a water-rich liquid (Lane D, 2026-12-29): the SRK
+    // mixing rule here carries no binary interaction
+    // parameters, and at the MX-401 aqueous equilibrium
+    // (313.15 K, 3300 kPa, x_H2O ~ 0.998) it gives
+    // K_CO2 ~ 517 against the reference flash K_CO2 = 542
+    // (dissolved CO2 2.235 of 272.76 kmol/h, vapour CO2
+    // 270.53 kmol/h, psi = 0.1826). A factor 1.045 on K_CO2,
+    // smoothly ramped in with liquid water mole fraction
+    // (zero below x_H2O = 0.5, full above 0.95, smoothstep
+    // between so EO kernel rows see no kink), closes that
+    // scalar. This is a single-point effective-Henry
+    // calibration near 313 K, not a physical Henry constant
+    // (the reference SRK donor itself dissolves far less CO2
+    // than physical solubility); its temperature dependence
+    // is not identified and is a labelled residual. Other
+    // lights need no correction: their SRK K-values already
+    // match the reference dissolved traces (CH4 within ~1 %).
+    let x_h2o = at(x, H2O);
+    if x_h2o > 0.5 {
+        let w = ((x_h2o - 0.5) / 0.45).clamp(0.0, 1.0);
+        let smooth = w * w * (3.0 - 2.0 * w);
+        if let Some(slot) = k.get_mut(CO2) {
+            *slot *= 1.0 + 0.045 * smooth;
+        }
+    }
     k
 }
 
@@ -321,6 +347,7 @@ pub fn stream_state_reference(t_k: f64, p_kpa: f64, z: &[f64; NC]) -> StreamStat
     let mut x = *z;
     let mut y = *z;
     let mut psi = 0.5;
+    let mut stability_rescues = 0usize;
     for _ in 0..200 {
         let f = |p: f64| -> f64 {
             (0..NC).map(|i| at(z, i) * (at(&k, i) - 1.0)
@@ -348,7 +375,70 @@ pub fn stream_state_reference(t_k: f64, p_kpa: f64, z: &[f64; NC]) -> StreamStat
             if let Some(s) = y.get_mut(i) { *s = at(&k, i) * at(&x, i); }
         }
         normalize(&mut y);
-        if psi <= 0.0 || psi >= 1.0 { break; }
+        if psi <= 0.0 || psi >= 1.0 {
+            // Phase-stability rescue for solvent-dominated
+            // feeds (Lane D, 2026-12-29): the Wilson initial
+            // K-values misjudge dissolved-gas volatility in an
+            // aqueous/methanolic liquid by orders of magnitude
+            // (Wilson K_CO2 ~ 2.7 at 313 K / 3300 kPa against
+            // the SRK K_CO2 ~ 5e2 evaluated at the equilibrium
+            // aqueous liquid composition), so the first
+            // Rachford-Rice step can return a false
+            // single-phase verdict (psi = 0, all CO2 dissolved)
+            // for a feed that is in fact two-phase (MX-401
+            // condensate + CO2 make-up: reference flash
+            // psi = 0.1826, dissolved CO2 2.235 of 272.76
+            // kmol/h, adiabatic outlet 313.06 K). Before
+            // accepting an endpoint, evaluate K at a trial
+            // solvent-rich liquid / gas-rich vapour pair and
+            // apply the bubble/dew stability sums; only a
+            // decisive sum (> 1) re-enters the iteration, with
+            // the trial K. Scope is deliberately narrow:
+            // solvent (MeOH+H2O) mole fraction above 0.5 and
+            // the SRK K path (the low-pressure binary
+            // NRTL/Antoine path already evaluates K at the
+            // liquid composition), at most three rescues, so
+            // calibrated gas-dominated services are untouched.
+            let solvent = at(z, MEOH) + at(z, H2O);
+            let binary_low_p = solvent > 0.98 && p_kpa < 500.0;
+            if stability_rescues < 3 && solvent > 0.5 && !binary_low_p {
+                let mut x_trial = [0.0; NC];
+                let mut y_trial = [0.0; NC];
+                for i in 0..NC {
+                    let condensable = i == MEOH || i == H2O;
+                    if let Some(slot) = x_trial.get_mut(i) {
+                        *slot = at(z, i) * if condensable { 1.0 } else { 1.0e-3 };
+                    }
+                    if let Some(slot) = y_trial.get_mut(i) {
+                        *slot = at(z, i) * if condensable { 1.0e-3 } else { 1.0 };
+                    }
+                }
+                normalize(&mut x_trial);
+                normalize(&mut y_trial);
+                let k_trial = k_values(t_k, p_kpa, z, &x_trial, &y_trial);
+                let bubble: f64 =
+                    (0..NC).map(|i| at(z, i) * at(&k_trial, i)).sum();
+                let dew: f64 = (0..NC)
+                    .map(|i| {
+                        if at(&k_trial, i) > 0.0 {
+                            at(z, i) / at(&k_trial, i)
+                        } else {
+                            0.0
+                        }
+                    })
+                    .sum();
+                if (psi <= 0.0 && bubble > 1.0)
+                    || (psi >= 1.0 && dew > 1.0)
+                {
+                    stability_rescues += 1;
+                    k = k_trial;
+                    x = x_trial;
+                    y = y_trial;
+                    continue;
+                }
+            }
+            break;
+        }
         let k_new = k_values(t_k, p_kpa, z, &x, &y);
         let mut err = 0.0f64;
         for i in 0..NC {

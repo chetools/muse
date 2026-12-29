@@ -95,8 +95,9 @@ use crate::units::t401_mesh::{
     solve_t401, solve_t401_reference, T401Arena, T401Result, T401Spec,
 };
 use crate::units::aux::{
-    column_condenser_duty_kw, column_reboiler_duty_kw, feed_effluent_hx,
-    mixer_adiabatic, pump_liquid, reflux_drum, splitter, valve_letdown,
+    binary_liquid_cooler_duty_kw, column_condenser_duty_kw,
+    feed_effluent_hx, kettle_reboiler_duty, mixer_adiabatic,
+    pump_liquid, reflux_drum, splitter, valve_letdown,
     DrumResult, FeedEffluentResult, MixerInlet, MixerResult, PumpResult,
     ValveResult, PUMP_ETA_DEFAULT,
 };
@@ -3391,10 +3392,17 @@ pub struct AuxUnitsReport {
     /// E-409 T-401 kettle-reboiler duty from the MESH block.
     pub e409_q_reb_kw: f64,
     /// E-410 T-402 total-condenser duty from MESH overhead
-    /// flows (cross-check on `hx_duties[6]`).
+    /// flows on the column enthalpy basis (identical to
+    /// `hx_duties[6]` by construction).
     pub e410_q_cond_kw: f64,
-    /// E-411 T-402 kettle-reboiler duty from MESH boilup.
+    /// E-411 T-402 kettle-reboiler duty on the exchanger
+    /// feed-vaporisation service definition
+    /// (`kettle_reboiler_duty`), not the latent-only MESH
+    /// boilup cross-check.
     pub e411_q_reb_kw: f64,
+    /// E-411 kettle outlet temperature at the boilup vapour
+    /// fraction, K.
+    pub e411_t_out_k: f64,
     /// E-413 oxygen aftercooler: C-402 discharge cooled to
     /// the 150 degC ATR oxygen specification (s08).
     pub e413_o2_aftercooler: HxDuty,
@@ -4186,7 +4194,21 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     let hx_duties = [
         // E-401 feed preheater s02 -> s03.
         hx_specified_t_out(&n_ng_stream, t_c401, 653.15, 4200.0),
-        // E-402 waste-heat boiler s09 -> s10.
+        // E-402 waste-heat boiler s09 -> s10. Labelled
+        // residual (Lane D, 2026-12-29): nominal duty
+        // -47546 kW against the reference HTXR -48282 kW
+        // (+1.55 % magnitude shortfall; at the Rust duty the
+        // reference outlet is 584.28 K against the 573.15 K
+        // specification). The 1237 K inlet is outside the
+        // Gate 1 calibration envelope of the stream-enthalpy
+        // basis, and the basis is locked as a whole by the
+        // Gate 1 fixture (E-402 service at 1323 K inlet
+        // matches within 1 %): the H2O ideal-gas Cp
+        // polynomial, for example, sits below tabulated steam
+        // Cp at high T, but the departure-enthalpy scales
+        // compensate it in the calibrated sum, so no single
+        // principled term can be corrected without a donor
+        // recalibration sweep. Residual labelled, not fitted.
         hx_specified_t_out(&n_atr, t_atr_c + 273.15, 573.15, 3600.0),
         // E-412 syngas cooler s10 -> s11 (formerly untagged).
         hx_specified_t_out(&n_atr, 573.15, 313.15, 3500.0),
@@ -4204,18 +4226,70 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         },
         // E-407 loop cooler/condenser s21 -> s22.
         hx_specified_t_out(&n_converted, t_s21_k, t_flash_k, p_syn - 50.0),
-        // E-410 T-402 condenser s36 -> s37.
-        hx_specified_t_out(
-            &add(&n_reflux402, &n_dist),
-            t_top_k + 4.0,
-            t_top_k,
-            150.0,
-        ),
-        // E-404 refined-methanol product cooler s39 -> s43.
-        hx_specified_t_out(&n_dist, t_top_k, 313.15, 130.0),
+        // E-410 T-402 condenser s36 -> s37, on the verified
+        // MeOH/H2O column enthalpy basis (the same
+        // `column_condenser_duty_kw` as `aux.e410_q_cond_kw`,
+        // so the two reported duties are identical by
+        // construction; Lane D, 2026-12-29). The former
+        // stream-enthalpy route gave -32269 kW against the
+        // column-basis -30158 kW and the reference HTXR
+        // -29477 kW: the SRK stream basis overstates the
+        // methanol latent heat in low-pressure binary
+        // condenser service. Labelled residual: -30158 kW
+        // remains +2.26 % in magnitude against the reference,
+        // whose binary donor carries no NRTL BIPs (zero-BIP
+        // donor, Lane B2), so part of the gap is expected to
+        // move when the donor BIPs are loaded; not fitted here.
+        HxDuty {
+            q_kw: column_condenser_duty_kw(
+                total(&add(&n_reflux402, &n_dist)),
+                x_d,
+                t_top_k + 4.0,
+                x_d,
+                t_top_k,
+            ),
+            vapor_frac_in: 1.0,
+            vapor_frac_out: 0.0,
+            h_in_j_mol: h_vap_meoh_h2o::<f64>(x_d, t_top_k + 4.0),
+            h_out_j_mol: h_liq_meoh_h2o::<f64>(x_d, t_top_k),
+        },
+        // E-404 refined-methanol product cooler s39 -> s43:
+        // liquid sensible cooling on the column liquid basis
+        // (see `binary_liquid_cooler_duty_kw` for the
+        // vapour-feed pin artefact this replaces and its
+        // labelled -6 % residual against the extrapolated
+        // reference liquid-feed diagnostic).
+        {
+            let (q_kw, h_in_j_mol, h_out_j_mol) =
+                binary_liquid_cooler_duty_kw(&n_dist, t_top_k, 313.15);
+            HxDuty {
+                q_kw,
+                vapor_frac_in: 0.0,
+                vapor_frac_out: 0.0,
+                h_in_j_mol,
+                h_out_j_mol,
+            }
+        },
     ];
     // ---- Auxiliary units: drums, pumps, column duties ----
     let t_c402 = compressors.get(1).map(|c| c.t_out_k).unwrap_or(423.15);
+    // E-411 kettle service: feed is boilup + bottoms at the
+    // bottoms composition, entering at the s40 state
+    // (t_bot - 4 K, 160 kPa), vaporised to the boilup
+    // fraction. See `kettle_reboiler_duty` for the service
+    // definition against the reference HTXR donor.
+    let e411_feed_kmol_h = column.boilup_flow + column.bottoms_flow;
+    let e411 = kettle_reboiler_duty(
+        e411_feed_kmol_h,
+        x_b,
+        t_bot_k - 4.0,
+        160.0,
+        if e411_feed_kmol_h > 0.0 {
+            column.boilup_flow / e411_feed_kmol_h
+        } else {
+            0.0
+        },
+    );
     let aux = AuxUnitsReport {
         mx401: mixer_adiabatic(
             &[
@@ -4245,12 +4319,8 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
             x_d,
             t_top_k,
         ),
-        e411_q_reb_kw: column_reboiler_duty_kw(
-            column.boilup_flow,
-            x_b,
-            t_bot_k,
-            157.5,
-        ),
+        e411_q_reb_kw: e411.q_kw,
+        e411_t_out_k: e411.t_out_k,
         e413_o2_aftercooler: hx_specified_t_out(
             &n_o2_stream,
             t_c402,

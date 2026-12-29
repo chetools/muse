@@ -1461,10 +1461,33 @@ fn plant_aux_units_nominal() {
     // Column duties: condenser negative, reboiler positive.
     assert!(a.e408_q_cond_kw < 0.0 && a.e409_q_reb_kw > 0.0);
     assert!(a.e410_q_cond_kw < 0.0 && a.e411_q_reb_kw > 0.0);
-    // E-410 MESH-basis duty within 15% of the stream-enthalpy
-    // duty hx_duties[6] (different enthalpy bases).
+    // E-410: one duty, one basis. hx_duties[6] and the aux
+    // condenser duty are the same column-basis evaluation
+    // (Lane D reconciliation of the former -32269 vs
+    // -30158 kW internal inconsistency; reference HTXR
+    // -29477 kW, labelled +2.26 % residual, zero-BIP donor).
     let hx410 = report.hx_duties.get(6).map(|d| d.q_kw).unwrap_or(0.0);
-    assert!(((a.e410_q_cond_kw - hx410) / hx410).abs() < 0.15);
+    assert!((a.e410_q_cond_kw - hx410).abs() < 1.0e-9);
+    assert!((-31_000.0..-29_500.0).contains(&hx410), "E-410 {hx410}");
+    // E-404 liquid product cooler: sensible liquid duty
+    // (order -0.92 MW), not the former -13.99 MW vapour-feed
+    // pin artefact; feed reported as liquid.
+    let hx404 = report.hx_duties.get(7).map(|d| d.q_kw).unwrap_or(0.0);
+    assert!((-1100.0..-800.0).contains(&hx404), "E-404 {hx404}");
+    assert_eq!(
+        report.hx_duties.get(7).map(|d| d.vapor_frac_in),
+        Some(0.0)
+    );
+    // E-411 kettle feed-vaporisation service duty: nominal
+    // near the reference 30371 kW (within 1 % at the donor
+    // feed state; plant feed state is the sequential
+    // equivalent), outlet near 385.13 K.
+    assert!(
+        (29_500.0..31_000.0).contains(&a.e411_q_reb_kw),
+        "E-411 {}",
+        a.e411_q_reb_kw
+    );
+    assert!((a.e411_t_out_k - 385.13).abs() < 1.0);
     // E-413 aftercooler removes heat.
     assert!(a.e413_o2_aftercooler.q_kw < 0.0);
     // Drums: V-403 vents lights, V-404 total condenser ~liquid.
