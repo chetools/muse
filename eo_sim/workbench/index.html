@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles/onboarding.css" />
   <style>
     :root {
       --bg-app: #f8fafc;
@@ -1060,6 +1061,33 @@
       border-radius: 8px; }
     #w12-bubble-close:hover, .w12-card-head button:hover {
       background: var(--bg-subtle); color: var(--text-primary); }
+    /* W14 drag-to-peek + hold-to-peek; tabular numerals so bubble and
+       sidebar/drawer cards render numbers identically without spans. */
+    #w12-bubble, #w12-popout, #w12-kpi-card, .side-drawer {
+      font-variant-numeric: tabular-nums; }
+    .w12-bubble-head { cursor: grab; touch-action: none;
+      user-select: none; -webkit-user-select: none; }
+    #w12-bubble.w14-dragging .w12-bubble-head { cursor: grabbing; }
+    .w12-bubble-head-left, .w12-bubble-head-actions {
+      display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    /* Long anchor labels wrap instead of overflowing the head row
+       (measured scrollW-clientW up to 7px before this). */
+    .w12-bubble-head-left { flex: 1 1 auto; }
+    .w12-bubble-head-actions { flex: 0 0 auto; }
+    .w12-bubble-anchor { min-width: 0; overflow-wrap: break-word; }
+    .w14-grip { color: var(--text-muted); opacity: 0.55; font-size: 11px;
+      line-height: 1; flex: 0 0 auto; }
+    #w12-beak { transition: opacity 120ms ease; }
+    #w12-bubble-peek { border: none; background: transparent;
+      color: var(--text-muted); cursor: pointer; padding: 0;
+      min-width: 28px; min-height: 28px; width: 28px; height: 28px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 8px; touch-action: none; }
+    #w12-bubble-peek:hover { background: var(--bg-subtle);
+      color: var(--text-primary); }
+    #w12-bubble-peek svg { width: 16px; height: 16px; display: block; }
+    @media (prefers-reduced-motion: reduce) {
+      #w12-bubble, #w12-beak { transition: none; } }
     .pfd-unit.w12-unit-active { filter: drop-shadow(0 0 5px var(--accent)); }
     .pfd-unit.w12-unit-active rect.unit-box,
     .pfd-unit.w12-unit-active circle.unit-box,
@@ -1137,6 +1165,13 @@
         <button type="button" class="pill-btn" data-layout="plots" title="Wider Plots (72%) + Compact Stacked PFD (28%)">Focus Plots</button>
         <button type="button" class="pill-btn" data-layout="pfd" title="Full-width Horizontal Panoramic A → B → C PFD">Focus PFD</button>
       </div>
+
+      <button id="btn-process-intro" type="button"
+        class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
+        title="Open 10-beat Process Introduction"
+        aria-pressed="false">
+        Process Intro
+      </button>
 
       <button id="btn-tour" type="button"
         class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
@@ -5226,5 +5261,6 @@
   <script type="module" src="./data/textbook-v4.js"></script>
   <script type="module" src="./solver-adapter.js"></script>
   <script type="module" src="./drawer-v4.js"></script>
+  <script type="module" src="./onboarding-w15.js"></script>
 </body>
 </html>

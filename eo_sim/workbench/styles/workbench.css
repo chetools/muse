@@ -2370,3 +2370,8 @@
   #plot-stage > .colorbar-row, #plot-stage > .regime-summary { flex: 0 0 auto; }
   .variable-console .seg-btn { flex-direction: row; flex-wrap: nowrap; gap: 3px; }
   .variable-console .seg-btn .seg-v { white-space: nowrap; font-size: 9.5px; }
+
+  /* W14: tabular numerals on sidebar/guide cards (num-unit spans removed;
+     container-level setting keeps numbers aligned identically). */
+  .chapter-guide-card, .scen-card, .resp-card, .cg-block, .chapter-rail {
+    font-variant-numeric: tabular-nums; }

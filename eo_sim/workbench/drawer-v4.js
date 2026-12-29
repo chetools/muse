@@ -1010,9 +1010,19 @@ function w12EnsureOverlay() {
           stroke-width="1.6" stroke-linejoin="round"/>
       </svg>
       <div class="w12-bubble-head">
-        <span id="w12-bubble-anchor" class="w12-bubble-anchor"></span>
-        <button type="button" id="w12-bubble-close"
-          aria-label="Close tour">✕</button>
+        <span class="w12-bubble-head-left">
+          <span class="w14-grip" aria-hidden="true">⠿</span>
+          <span id="w12-bubble-anchor" class="w12-bubble-anchor"></span>
+        </span>
+        <span class="w12-bubble-head-actions">
+          <button type="button" id="w12-bubble-peek"
+            aria-label="Hold to peek behind the bubble"
+            title="Hold to peek (or hold Space)"><svg viewBox="0 0 24 24"
+              fill="none" stroke="currentColor" stroke-width="1.8"
+              aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          <button type="button" id="w12-bubble-close"
+            aria-label="Close tour">✕</button>
+        </span>
       </div>
       <div id="w12-bubble-title" class="w12-bubble-title"></div>
       <div id="w12-bubble-body" class="w12-bubble-body"></div>
@@ -1022,7 +1032,7 @@ function w12EnsureOverlay() {
         <span id="w12-bubble-ind" data-w12-indicator="1"></span>
         <button type="button" id="w12-bubble-next">Next →</button>
       </div>
-      <div class="w12-bubble-hint">← → to step · Esc to exit</div>
+      <div class="w12-bubble-hint">Drag header to peek · hold Space to fade · ← → step · Esc exit</div>
     </div>
     <div id="w12-popout" data-w12-popout="1" role="dialog" hidden></div>
     <div id="w12-kpi-card" data-w12-kpi-card="1" role="dialog" hidden></div>`;
@@ -1037,6 +1047,136 @@ function w12EnsureOverlay() {
   });
   w12El("w12-bubble-exit").addEventListener("click", () => w12CloseTour());
   w12El("w12-bubble-close").addEventListener("click", () => w12CloseTour());
+
+  // W14 drag-to-peek (header only, spring-back) + hold-to-peek
+  // (eye button / Spacebar). Bubble is placed by left/top with no
+  // placement transform, so drag composes translate3d on top (zero CLS).
+  const bubble = w12El("w12-bubble"), beak = w12El("w12-beak"),
+    head = bubble.querySelector(".w12-bubble-head"),
+    peekBtn = w12El("w12-bubble-peek");
+  const peek = { space: false, button: false };
+  const drag = { id: null, x0: 0, y0: 0, baseDx: 0, baseDy: 0,
+    dx: 0, dy: 0 };
+  let springTimer = 0;
+  const reducedMotion = () => !!(window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function applyDragPeek() { // peek wins over drag opacity
+    if (peek.space || peek.button) {
+      bubble.style.opacity = "0.08";
+      bubble.style.pointerEvents = "none";
+      // Keep the held eye button reachable so its hold can end cleanly.
+      peekBtn.style.pointerEvents =
+        peek.button && !peek.space ? "auto" : "";
+    } else {
+      bubble.style.opacity = drag.id !== null ? "0.9" : "";
+      bubble.style.pointerEvents = "";
+      peekBtn.style.pointerEvents = "";
+    }
+    bubble.dataset.peek = peek.space || peek.button ? "1" : "0";
+  }
+  function setPeek(source, on) {
+    if (peek[source] === on) return;
+    peek[source] = on;
+    applyDragPeek();
+  }
+  bubble._w14ResetDragPeek = () => {
+    clearTimeout(springTimer);
+    drag.id = null; drag.dx = 0; drag.dy = 0;
+    peek.space = false; peek.button = false;
+    bubble.classList.remove("w14-dragging");
+    bubble.style.transform = ""; bubble.style.transition = "";
+    if (beak) beak.style.opacity = "";
+    applyDragPeek();
+  };
+  head.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target.closest && e.target.closest("button")) return;
+    clearTimeout(springTimer);
+    // Compose with any in-flight spring-back offset: no jump on re-grab.
+    let baseDx = 0, baseDy = 0;
+    const m = /matrix\(([^)]+)\)/.exec(
+      getComputedStyle(bubble).transform || "");
+    if (m) {
+      const parts = m[1].split(",").map(Number);
+      if (parts.length === 6) { baseDx = parts[4] || 0; baseDy = parts[5] || 0; }
+    }
+    drag.id = e.pointerId; drag.x0 = e.clientX; drag.y0 = e.clientY;
+    drag.baseDx = baseDx; drag.baseDy = baseDy;
+    drag.dx = baseDx; drag.dy = baseDy;
+    bubble.style.transition = "none";
+    bubble.classList.add("w14-dragging");
+    try { head.setPointerCapture(e.pointerId); } catch (_) {}
+    applyDragPeek();
+    e.preventDefault();
+  });
+  head.addEventListener("pointermove", (e) => {
+    if (drag.id === null || e.pointerId !== drag.id) return;
+    drag.dx = drag.baseDx + e.clientX - drag.x0;
+    drag.dy = drag.baseDy + e.clientY - drag.y0;
+    bubble.style.transform =
+      `translate3d(${drag.dx}px, ${drag.dy}px, 0)`;
+    if (beak) beak.style.opacity =
+      Math.hypot(drag.dx, drag.dy) > 8 ? "0" : "";
+  });
+  const endDrag = (e) => {
+    if (drag.id === null || e.pointerId !== drag.id) return;
+    try { head.releasePointerCapture(e.pointerId); } catch (_) {}
+    drag.id = null;
+    bubble.classList.remove("w14-dragging");
+    if (beak) beak.style.opacity = "";
+    applyDragPeek();
+    if (reducedMotion() || (drag.dx === 0 && drag.dy === 0)) {
+      bubble.style.transform = ""; bubble.style.transition = "";
+      return;
+    }
+    bubble.style.transition =
+      "transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 150ms ease";
+    void bubble.offsetWidth; // commit transition before springing
+    bubble.style.transform = "translate3d(0px, 0px, 0)";
+    clearTimeout(springTimer);
+    springTimer = setTimeout(() => {
+      if (drag.id === null) {
+        bubble.style.transform = ""; bubble.style.transition = "";
+      }
+    }, 360);
+  };
+  head.addEventListener("pointerup", endDrag);
+  head.addEventListener("pointercancel", endDrag);
+
+  peekBtn.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    try { peekBtn.setPointerCapture(e.pointerId); } catch (_) {}
+    setPeek("button", true);
+    e.preventDefault();
+  });
+  const endButtonPeek = () => setPeek("button", false);
+  peekBtn.addEventListener("pointerup", endButtonPeek);
+  peekBtn.addEventListener("pointercancel", endButtonPeek);
+  peekBtn.addEventListener("pointerleave", endButtonPeek);
+  window.addEventListener("pointerup", endButtonPeek);
+  window.addEventListener("pointercancel", endButtonPeek);
+
+  const isSpace = (e) => e.key === " " || e.key === "Spacebar" ||
+    e.code === "Space";
+  window.addEventListener("keydown", (e) => {
+    if (!isSpace(e)) return;
+    if (e.repeat) { if (peek.space) e.preventDefault(); return; }
+    if (!W12.tourOpen || bubble.hidden) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target, tag = ((t && t.tagName) || "").toLowerCase();
+    if (tag === "input" || tag === "select" || tag === "textarea" ||
+        (t && t.isContentEditable)) return;
+    e.preventDefault();
+    setPeek("space", true);
+  });
+  window.addEventListener("keyup", (e) => {
+    if (!isSpace(e) || !peek.space) return;
+    e.preventDefault(); // do not activate a focused button on release
+    setPeek("space", false);
+  });
+  window.addEventListener("blur", () => {
+    setPeek("space", false); setPeek("button", false);
+  });
 }
 
 // ---- Target resolution + anchored placement ----
@@ -1108,8 +1248,42 @@ function w12PositionBubble(step, targetRect) {
   }
   x = w12Clamp(x, 8, Math.max(8, vw - bw - 8));
   y = w12Clamp(y, 100, Math.max(100, vh - bh - 8));
-  bubble.style.left = x + "px";
-  bubble.style.top = y + "px";
+  // The 150ms left/top ease must never slide the bubble across the
+  // highlight ring it points at (measured: step-5 ease path crossed
+  // the ring by up to ~84x81px mid-transition; settled overlap was
+  // already zero). If the straight ease path from the current rect
+  // to (x, y) intersects the ring rect, snap for this placement
+  // only; small moves keep the W13 ease.
+  const ringRect = { left: targetRect.left - 5, top: targetRect.top - 5,
+    right: targetRect.right + 5, bottom: targetRect.bottom + 5 };
+  let snap = false;
+  if (!bubble.hidden && !bubble.style.transform) {
+    const cur = bubble.getBoundingClientRect();
+    if (cur.width > 0 && (Math.abs(cur.left - x) > 1 ||
+        Math.abs(cur.top - y) > 1)) {
+      for (let i = 0; i <= 20 && !snap; i++) {
+        const t = i / 20;
+        const l = cur.left + (x - cur.left) * t;
+        const tp = cur.top + (y - cur.top) * t;
+        const ox = Math.min(l + bw, ringRect.right) -
+          Math.max(l, ringRect.left);
+        const oy = Math.min(tp + bh, ringRect.bottom) -
+          Math.max(tp, ringRect.top);
+        if (ox > 1 && oy > 1) snap = true;
+      }
+    }
+  }
+  if (snap) {
+    const prevTransition = bubble.style.transition;
+    bubble.style.transition = "none";
+    bubble.style.left = x + "px";
+    bubble.style.top = y + "px";
+    void bubble.offsetWidth; // commit snap before restoring ease
+    bubble.style.transition = prevTransition;
+  } else {
+    bubble.style.left = x + "px";
+    bubble.style.top = y + "px";
+  }
   bubble.dataset.placement = step.placement;
   bubble.dataset.beakDir = dir;
   // Big 24x40 flared beak on the bubble edge facing the target.
@@ -1194,6 +1368,7 @@ function w12SetTourStep(n) {
 function w12CloseTour() {
   W12.tourOpen = false;
   const b = w12El("w12-bubble"), r = w12El("w12-ring");
+  if (b && b._w14ResetDragPeek) b._w14ResetDragPeek();
   if (b) b.hidden = true;
   if (r) r.hidden = true;
   w12SyncTourBtn();
