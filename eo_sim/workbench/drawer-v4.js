@@ -51,6 +51,16 @@ export const KPI_DEFS = [
   { key: "purge",   aliases: ["purge", "purgeLoss"],        label: "Purge Gas Loss",         unit: "$/hr",   dec: 0, iow: "—",          sol: "—",         dir: "high" }
 ];
 const BREAKPOINT_KPIS = ["margin", "hotspot", "inerts", "flood", "h2o", "surge", "purge"];
+// W10 join fix: on S5-04 the flood slot carries log10 kappa(J), not Jet
+// Flood % (T2 solver/index relabel). Drawer tables must say so, with the
+// conditioning IOW/SOL (5/7) instead of the flood 80/85 thresholds.
+function displayDef(caseObj, def) {
+  if (caseObj && caseObj.id === "S5-04" && def.key === "flood") {
+    return { ...def, label: "log10 \u03ba(J) Conditioning", unit: "log10 \u03ba",
+      dec: 2, iow: "5.0", sol: "7.0", iowVal: 5, solVal: 7 };
+  }
+  return def;
+}
 const SPECIES = ["CH4", "H2O", "CO", "CO2", "H2", "CH3OH", "N2"];
 
 // Escape everything, then restore only <sub>/<sup>/<i> inline markup.
@@ -359,9 +369,10 @@ function evalKpi(ctx, def, baseOverrides) {
   return null;
 }
 
-function kpiStatus(ctx, def, live) {
+function kpiStatus(ctx, def, live, caseObj) {
   if (!isNum(live)) return "—";
-  if (ctx && typeof ctx.checkLimit === "function") {
+  const isLogK = caseObj && caseObj.id === "S5-04" && def.key === "flood";
+  if (!isLogK && ctx && typeof ctx.checkLimit === "function") {
     const v = varDefFor(ctx, def);
     for (const arg of [def.key, v]) {
       if (arg == null) continue;
@@ -468,7 +479,7 @@ function breakpointsTabHtml(ctx, caseObj, tb) {
     </tr>`).join("");
 
   const kpiRows = BREAKPOINT_KPIS.map(key => {
-    const def = KPI_DEFS.find(d => d.key === key);
+    const def = displayDef(caseObj, KPI_DEFS.find(d => d.key === key));
     const base = evalKpi(ctx, def, baseOverrides);
     const live = evalKpi(ctx, def, null);
     return `<tr>
@@ -580,10 +591,11 @@ function metricsTabHtml(ctx, caseObj) {
   const axes = axesFor(caseObj, ctx.state || {});
   const baseOverrides = {};
   axes.forEach(a => { if (isNum(a.base)) baseOverrides[a.key] = a.base; });
-  const rows = KPI_DEFS.map(def => {
+  const rows = KPI_DEFS.map(rawDef => {
+    const def = displayDef(caseObj, rawDef);
     const base = evalKpi(ctx, def, baseOverrides);
     const live = evalKpi(ctx, def, null);
-    const status = kpiStatus(ctx, def, live);
+    const status = kpiStatus(ctx, def, live, caseObj);
     return `<tr>
       <td style="${MTDL}">${esc(def.label)} (${esc(def.unit)})</td>
       <td style="${MTD}">${fmtVal(base, def.dec)}</td>
