@@ -821,33 +821,45 @@
       margin: auto;
     }
 
+    /* W11: backdrop is a non-blocking, fully transparent layer: no blur,
+       no dim, no click capture, so plots/sliders/PFD stay crisp and
+       interactive while Cases or Guide is open. */
     .drawer-backdrop {
       position: fixed;
       inset: 48px 0 0 0;
-      background: rgba(15, 23, 42, 0.28);
-      backdrop-filter: blur(1px);
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
       z-index: 35;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease;
     }
-    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .drawer-backdrop.open {
+      opacity: 1;
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      pointer-events: none;
+    }
 
     .side-drawer {
       position: fixed;
-      top: 48px;
+      /* W11: start below the 48px topbar + 44px console bar so sliders and
+         the Breakpoint button are never covered by an open drawer. */
+      top: 92px;
       bottom: 0;
       background: var(--bg-surface);
       z-index: 40;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.10);
       transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
       user-select: text;
     }
-    #playbook-drawer { left: 0; width: min(330px, 88vw); border-right: 1px solid var(--border); transform: translateX(-100%); }
+    #playbook-drawer { left: 0; width: min(330px, 88vw); border-right: 1px solid var(--border-strong); box-shadow: 4px 0 18px rgba(15, 23, 42, 0.10); transform: translateX(-100%); }
     #playbook-drawer.open { transform: translateX(0); }
-    #guide-drawer { right: 0; width: min(380px, 92vw); border-left: 1px solid var(--border); transform: translateX(100%); }
+    #guide-drawer { right: 0; width: min(380px, 92vw); border-left: 1px solid var(--border-strong); box-shadow: -4px 0 18px rgba(15, 23, 42, 0.10); transform: translateX(100%); }
     #guide-drawer.open { transform: translateX(0); }
 
     #guide-edge-tab {
@@ -871,6 +883,17 @@
       transition: background 0.15s ease, color 0.15s ease;
     }
     #guide-edge-tab:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+    /* W11 discoverability: fixed-width live case index (no layout shift)
+       and a subtle pulse on the Guide button when the case switches. */
+    #cases-count { display: inline-block; width: 44px; text-align: left;
+      font-variant-numeric: tabular-nums; white-space: nowrap; }
+    @keyframes guide-btn-pulse {
+      0% { box-shadow: 0 0 0 0 var(--accent-border); }
+      70% { box-shadow: 0 0 0 7px transparent; }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+    #btn-open-guide.guide-pulse { animation: guide-btn-pulse 0.9s ease-out 2; }
 
     .pfd-overlay {
       background: var(--overlay-bg);
@@ -948,7 +971,7 @@
         style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-primary);"
         title="Open Capstone Playbook (Ch. 1–5)">
         <span>☰</span>
-        <span class="hide-sm">Cases</span>
+        <span class="hide-sm">Cases</span><span id="cases-count" class="mono" aria-label="Current case index">· 1/20</span>
       </button>
 
       <!-- FIXED-WIDTH Case Switcher Pill -->
@@ -2325,7 +2348,7 @@
     </div>
   </main>
 
-  <button id="guide-edge-tab" type="button" title="Open Textbook / Guide Drawer">Guide · Model</button>
+  <button id="guide-edge-tab" type="button" title="Open Guide" aria-label="Open Guide"><span aria-hidden="true">‹</span> Guide</button>
   <div id="drawer-backdrop" class="drawer-backdrop"></div>
 
   <!-- PLAYBOOK DRAWER -->
@@ -2353,6 +2376,13 @@
       <button type="button" class="pill-btn" data-guide-tab="model">Model</button>
     </div>
     <div id="guide-body" class="flex-1 overflow-y-auto p-4 text-xs leading-relaxed space-y-3" style="color: var(--text-secondary);"></div>
+    <div class="px-4 py-2.5 border-t flex items-center justify-between gap-2" style="border-color: var(--border); background: var(--bg-subtle);">
+      <span id="guide-case-index" class="text-[11px] mono" style="color: var(--text-muted);">Case 1 / 20</span>
+      <button id="btn-guide-next-case" type="button"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition hover:opacity-90"
+        style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);"
+        title="Advance to the next case">Next Case →</button>
+    </div>
   </aside>
 
   <!-- EXPANDED PLOT MODAL -->
@@ -2790,6 +2820,7 @@
       guideTab: 'guide',
       playbookOpen: false,
       guideOpen: false,
+      guideAutoSuppress: false, // W11: manual Guide close suppresses auto-open for this session
       modalSlot: null,
       editingAxis: null,
       userDraggedSplit: false
@@ -4189,7 +4220,10 @@
           <div class="text-xs font-semibold mb-1" style="color: var(--text-primary);">${c.title}</div>
           <div class="text-[11px] leading-snug" style="color: var(--text-muted);">${c.summary}</div>
         `;
-        btn.addEventListener('click', () => { selectCase(idx); closeDrawers(); });
+        btn.addEventListener('click', () => {
+          selectCase(idx);
+          if (!state.guideAutoSuppress) openDrawer('guide'); else closeDrawers();
+        });
         list.appendChild(btn);
       });
     }
@@ -4251,6 +4285,7 @@
     }
 
     function selectCase(idx) {
+      const prevCaseIdx = state.caseIdx;
       state.caseIdx = (idx + CASES.length) % CASES.length;
       const c = getCase();
       state.xVal = c.x.base;
@@ -4267,6 +4302,11 @@
       }
 
       document.getElementById('btn-case-label').textContent = c.short;
+      const casesCountEl = document.getElementById('cases-count');
+      if (casesCountEl) casesCountEl.textContent = `· ${state.caseIdx + 1}/${CASES.length}`;
+      const guideIdxEl = document.getElementById('guide-case-index');
+      if (guideIdxEl) guideIdxEl.textContent = `Case ${state.caseIdx + 1} / ${CASES.length}`;
+      if (state.caseIdx !== prevCaseIdx) pulseGuideButton();
       document.getElementById('case-dim-badge').textContent = c.dimBadge;
       document.getElementById("breakpoint-label").textContent = cleanBpLabel(c.breakpoint?.label || c.breakpointNote);
       if (state.layoutMode === 'split' && !state.userDraggedSplit) {
@@ -4339,19 +4379,37 @@
     // =========================================================================
     // 7. EVENT WIRING
     // =========================================================================
-    function openDrawer(which) {
-      state.playbookOpen = which === 'playbook';
-      state.guideOpen = which === 'guide';
+    let guidePulseTimer = null;
+    function pulseGuideButton() {
+      const btn = document.getElementById('btn-open-guide');
+      if (!btn) return;
+      btn.classList.remove('guide-pulse');
+      void btn.offsetWidth; // restart animation
+      btn.classList.add('guide-pulse');
+      clearTimeout(guidePulseTimer);
+      guidePulseTimer = setTimeout(() => btn.classList.remove('guide-pulse'), 2000);
+    }
+    function syncDrawerChrome() {
       document.getElementById('playbook-drawer').classList.toggle('open', state.playbookOpen);
       document.getElementById('guide-drawer').classList.toggle('open', state.guideOpen);
       document.getElementById('drawer-backdrop').classList.toggle('open', state.playbookOpen || state.guideOpen);
+      // Right-edge Guide tab is the discoverability affordance while closed.
+      document.getElementById('guide-edge-tab').style.display = state.guideOpen ? 'none' : '';
+    }
+    function openDrawer(which) {
+      state.playbookOpen = which === 'playbook';
+      state.guideOpen = which === 'guide';
+      syncDrawerChrome();
       if (state.guideOpen) renderGuideContent();
     }
-    function closeDrawers() {
+    // manual=true only for an explicit user close of the Guide (close button
+    // or Escape while open): suppresses auto-open for the rest of the
+    // session. Explicit manual open (button/edge tab/Breakpoint) still works
+    // but does not clear the suppression for future case picks.
+    function closeDrawers(manual) {
+      if (manual && state.guideOpen) state.guideAutoSuppress = true;
       state.playbookOpen = false; state.guideOpen = false;
-      document.getElementById('playbook-drawer').classList.remove('open');
-      document.getElementById('guide-drawer').classList.remove('open');
-      document.getElementById('drawer-backdrop').classList.remove('open');
+      syncDrawerChrome();
     }
 
     function openExpandModal(slotIdx) {
@@ -4395,12 +4453,13 @@
 
     document.getElementById('btn-open-playbook').addEventListener('click', () => openDrawer('playbook'));
     document.getElementById('btn-case-label').addEventListener('click', () => openDrawer('playbook'));
-    document.getElementById('btn-close-playbook').addEventListener('click', closeDrawers);
+    document.getElementById('btn-close-playbook').addEventListener('click', () => closeDrawers());
     document.getElementById('btn-open-guide').addEventListener('click', () => openDrawer('guide'));
     document.getElementById('guide-edge-tab').addEventListener('click', () => openDrawer('guide'));
-    document.getElementById('btn-close-guide').addEventListener('click', closeDrawers);
-    document.getElementById('drawer-backdrop').addEventListener('click', closeDrawers);
+    document.getElementById('btn-close-guide').addEventListener('click', () => closeDrawers(true));
+    document.getElementById('drawer-backdrop').addEventListener('click', () => closeDrawers());
 
+    document.getElementById('btn-guide-next-case').addEventListener('click', () => selectCase(state.caseIdx + 1));
     document.getElementById('btn-prev-case').addEventListener('click', () => selectCase(state.caseIdx - 1));
     document.getElementById('btn-next-case').addEventListener('click', () => selectCase(state.caseIdx + 1));
 
@@ -4729,7 +4788,7 @@
         else openPfdPicker();
         return;
       }
-      if (e.key === 'Escape') { closePfdPicker(); closeExpandModal(); closeStopsModal(); closeDrawers(); }
+      if (e.key === 'Escape') { closePfdPicker(); closeExpandModal(); closeStopsModal(); closeDrawers(true); }
     });
     window.addEventListener('resize', () => { syncPfdOrientation(); renderLiveValues(); });
 
@@ -5009,6 +5068,11 @@
     initMiniPfdSilhouettes();
 
     selectCase(0);
+    // W11: Guide open by default on desktop so the case narrative is
+    // discoverable immediately; backdrop is non-blocking so the plant
+    // stays fully interactive underneath.
+    if (window.innerWidth >= 1280 && !state.guideAutoSuppress) openDrawer('guide');
+    else syncDrawerChrome();
   </script>
   <script type="module" src="./data/cases-v4.js"></script>
   <script type="module" src="./data/textbook-v4.js"></script>
