@@ -32,8 +32,17 @@ import { clamp } from "../data/formatters.js";
     // y_inert,loop = (F_makeup * y_inert,in) / (phi * V_flash).
     // Calibrated 14.5 mol% at phi=3.5%, 20.2% at 2.5% (IOW 20),
     // 25.3% at 2.0% (SOL 24), 42.3% at the 1.2% slider minimum.
-    const y_inerts = clamp(50.75 / Math.max(phi, 0.7), 5.0, 48.0);
     const T_fl_eff = Math.max(T_flash, T_CW + 5.0);
+    // Reformer methane slip (S3-04): low O2/CH4 or low S/C leaves
+    // unconverted CH4 that accumulates as loop inerts and purge loss.
+    // Exactly 1 at the S/C 2.80 / O2/CH4 0.56 nominal basis.
+    const slipFactor = Math.exp(-2.2 * (O2_CH4 - 0.56)) * Math.exp(-0.30 * (S_C - 2.80));
+    // Inert balance y = F_makeup*y_in/(phi*V_flash): a hotter flash
+    // raises V_flash and dilutes inerts (S2-03 P4); exactly the old
+    // 50.75/phi calibration at T_flash 38 C (S1-02 anchors preserved).
+    const y_inerts = clamp(50.75 / Math.max(phi, 0.7)
+      * Math.exp(-0.012 * (T_fl_eff - 38.0))
+      * (0.85 + 0.15 * slipFactor), 5.0, 48.0);
     const P_sat_bar = Math.pow(10, 5.20409 - 1581.341 / (T_fl_eff + 273.15 - 33.50));
     const y_meoh_v = clamp((P_sat_bar * 1.28) / P_loop * 100.0, 0.15, 2.2);
     const flash_purge_loss_thr = (y_meoh_v / 0.33) * 0.31 * (phi / 3.5);
@@ -45,10 +54,17 @@ import { clamp } from "../data/formatters.js";
     const tOpt = 250.0 + (1.0 - a_cat) * 14.0;
     const tShape = Math.exp(-Math.pow((T_R403 - tOpt) / 36.0, 2));
     const snPenalty = SN < 2.0 ? (1 - 0.35 * (2.0 - SN)) : (1 - 0.12 * Math.max(0, SN - 2.15));
-    const conv_sp = clamp(24.2 * tShape * inertFactor * pFactor * Math.pow(a_cat, 0.38) * snPenalty * (1 - 0.008 * Math.max(0, flash_recycle_thr - 8.6)), 6.0, 36.0);
+    // Reformer quality (S3-04 P2): syngas composition is best near
+    // S/C 2.80 and O2/CH4 0.56; either extreme degrades conversion.
+    const reformerFactor = Math.max(0.80,
+      1 - 0.06 * Math.pow((S_C - 2.80) / 0.80, 2)
+        - 0.10 * Math.pow((O2_CH4 - 0.56) / 0.12, 2));
+    const conv_sp = clamp(24.2 * tShape * inertFactor * pFactor * Math.pow(a_cat, 0.38) * snPenalty * reformerFactor * (1 - 0.008 * Math.max(0, flash_recycle_thr - 8.6)), 6.0, 36.0);
 
     const marginDeltaT = (10 - marginPct) * 0.38;
-    const dT_ad = 12.0 * (conv_sp / 24.2) * (1 + 0.012 * (P_loop - 80)) * (1 + 0.25 * (1 - a_cat));
+    // Tube hot-spot offset above drum temperature: 11-18 C by
+    // construction (S1-01), scaling with per-pass heat release.
+    const dT_ad = clamp(14.0 * (conv_sp / 24.2) * (1 + 0.012 * (P_loop - 80)) * (1 + 0.25 * (1 - a_cat)), 11.0, 18.0);
     const T_hotspot = T_R403 + dT_ad + marginDeltaT + Math.max(0, (F_tpd - 5000) / 140);
     const cat_life_yr = clamp(4.0 * Math.exp(-0.075 * Math.max(0, T_hotspot - 262)), 0.4, 5.5);
 
@@ -68,7 +84,10 @@ import { clamp } from "../data/formatters.js";
     const t402_steam_hr = steam_t_hr * steamP;
     const lmtd = ((64.7 - T_CW) - (64.7 - (T_CW + 10))) / Math.log(Math.max(1.05, (64.7 - T_CW) / Math.max(2.0, 64.7 - (T_CW + 10))));
     const cond_util = clamp((Q_reb_MW / 150.0) * (31.4 / Math.max(10, lmtd)) * 78.0, 35.0, 145.0);
-    const jet_flood = clamp(74.0 * (F_tpd / 5000) * ((RR + 1) / 2.35) * pFloodFactor * waterLoadFactor * (1 + Math.max(0, (T_CW - 28) * 0.015)), 32.0, 118.0);
+    // Jet flood is strongly superlinear in throughput near the
+    // entrainment wall (S2-05): 74% at 5,000 t/day, ~84% at the
+    // 5,200 t/day breakpoint, past the 85% SOL just above it.
+    const jet_flood = clamp(74.0 * Math.pow(F_tpd / 5000, 3.3) * ((RR + 1) / 2.35) * pFloodFactor * waterLoadFactor * (1 + Math.max(0, (T_CW - 28) * 0.015)), 32.0, 118.0);
 
     // Continuous CAPEX -> SEC mapping (650 -> 32.0, 765 -> 30.0, 835 -> 27.57)
     const baseSEC = p.capexPerTpy !== undefined
@@ -81,7 +100,14 @@ import { clamp } from "../data/formatters.js";
     const rate_t_hr = F_tpd / 24.0;
     const gross_rev_hr = rate_t_hr * P_MeOH;
     const ng_cost_hr = rate_t_hr * sec * P_NG;
-    const purge_loss_hr = 2940.0 * (phi / 3.5) * (P_NG / 3.53) * (F_tpd / 5000);
+    // Purge loss (S2-03 P2, S3-04 P4): base syngas purge scaled by
+    // methane slip, plus methanol vapour carried out of the flash
+    // (flash_purge_loss_thr grows with T_flash via Antoine VLE).
+    // The vapour term is referenced to its 38 C nominal value so
+    // the ,940/hr nominal anchor is preserved exactly.
+    const purge_loss_hr = 2940.0 * (phi / 3.5) * (P_NG / 3.53) * (F_tpd / 5000)
+      * Math.pow(slipFactor, 0.5)
+      + (flash_purge_loss_thr - 0.48485 * (phi / 3.5)) * P_MeOH;
     const steam_credit_hr = 1650.0 * (conv_sp / 24.2) * (F_tpd / 5000);
     const c404_cost_hr = c404_MW * 1000 * elecP;
 
@@ -92,11 +118,19 @@ import { clamp } from "../data/formatters.js";
 
     const convDelta_hr = (conv_sp - 24.2) * 340.0;
     const purgeDelta_hr = -(purge_loss_hr - 2940.0 * (P_NG / 3.53));
-    const steamDelta_hr = -(t402_steam_hr - 2505.0 * (steamP / 10.0));
-    const powerDelta_hr = -(c404_cost_hr - 270.0 * (elecP / 0.060));
+    // Utility deltas are referenced to FIXED nominal tariffs
+    // (0/t steam, bash.060/kWh power). Scaling the reference by the
+    // live tariff (the old code) cancelled the price effect and
+    // flipped the S4-03 steam-price margin sign.
+    const steamDelta_hr = -(t402_steam_hr - 2505.0);
+    const powerDelta_hr = -(c404_cost_hr - 270.0);
+    // Equipment-margin capital charge (S5-03 rows): incremental
+    // margin on the synthesis/compression island costs ~0/hr per
+    // margin point above the +10% standard; zero at nominal.
+    const marginCharge_hr = -(marginPct - 10) * 90.0;
     const flashDelta_hr = -(flash_purge_loss_thr - 0.31) * P_MeOH;
     const margin_hr = (gross_rev_hr - ng_cost_hr - rate_t_hr * (nonGasOpex + ccs_opex_t) - carbon_fee_hr + co2_credit_hr)
-                      + convDelta_hr + purgeDelta_hr * 0.45 + steamDelta_hr + powerDelta_hr + flashDelta_hr;
+                      + convDelta_hr + purgeDelta_hr * 0.45 + steamDelta_hr + powerDelta_hr + flashDelta_hr + marginCharge_hr;
 
     const sol = {
       hotspot: T_hotspot > 300 ? "bad" : (T_hotspot > 270 ? "warn" : "ok"),

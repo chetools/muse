@@ -4,9 +4,12 @@
 // Two evaluation paths, by design:
 //   * Synchronous scrub path (evalVar / rangeFor): the calibrated
 //     surrogate evalPlant() (~2 us) behind an exact-params cache, so
-//     contour/1D redraws never block the main thread. S5-04 flood
-//     returns NaN inside the solvability fold/conflict region
-//     (evalSolvability code >= 2) so contours mask with NaN.
+//     contour/1D redraws never block the main thread. This is the
+//     single KPI source of truth: the async EO point never overrides
+//     a displayed KPI, so no stale/flashing values on drawer toggle
+//     or Breakpoint jump. S5-04 flood is log10 kappa(J) (finite in
+//     every cell, Mode A/B/C via setSolvMode); singular cells are
+//     hatched via maskAt(), never NaN.
 //   * Exact live point (schedulePoint): debounced, deduped async
 //     solve through getActiveSolver().solvePoint() (Rust/WASM EO
 //     via solver/eo-worker.js, with documented surrogate merge for
@@ -134,6 +137,39 @@ function solFor(caseObj, params) {
   return sol;
 }
 
+// S5-04 specification mode (A well-posed / B single tray pinned /
+// C adjacent trays pinned). Reset to A on every case change.
+let solvMode = "A";
+export function getSolvMode() { return solvMode; }
+export function setSolvMode(mode) {
+  if (mode === "A" || mode === "B" || mode === "C") solvMode = mode;
+  return solvMode;
+}
+
+// Solvability at an S5-04 cell: { logK, code, status } with
+// code 0 converged / 1 ill-conditioned / 2 fold / 3 structural.
+export function solvabilityAt(caseObj, x, y, colV, rowV) {
+  const c = caseObj || (bridge() && bridge().getCase()) || { id: "S5-04" };
+  const params = paramsFor(c, x, y, null, colV, rowV);
+  return evalSolvability(
+    params.tray_k ?? x, params.DF ?? y,
+    params.feedWater ?? 18, params.P_col ?? 1.5, solvMode);
+}
+
+// Contour hatch mask: true where the cell must be hatched as
+// singular/infeasible (S5-04 fold or structural conflict; S2-03
+// flash below cooling water + 5 C). Values stay finite underneath.
+export function maskAt(caseObj, x, y, colV, rowV) {
+  const c = caseObj || (bridge() && bridge().getCase());
+  if (!c) return false;
+  if (c.id === "S5-04") return solvabilityAt(c, x, y, colV, rowV).code >= 2;
+  if (c.id === "S2-03") {
+    const params = paramsFor(c, x, y, null, colV, rowV);
+    return (params.T_flash ?? 38) < (params.T_CW ?? 28) + 5.0;
+  }
+  return false;
+}
+
 export function evalVar(v, x, y, sl, colV, rowV, caseObj) {
   stats.evalCalls++;
   try {
@@ -141,24 +177,19 @@ export function evalVar(v, x, y, sl, colV, rowV, caseObj) {
     const c = caseObj || (bridge() && bridge().getCase()) || { id: "S1-01" };
     const params = paramsFor(c, x, y, sl, colV, rowV);
     if (c.id === "S5-04" && v.id === "flood") {
+      // S5-04 contours/KPI are log10 kappa(J), finite in every cell
+      // (Mode C structural conflict reads 15); singular cells are
+      // hatched via maskAt(), never rendered as NaN%.
       const solv = evalSolvability(
         params.tray_k ?? x, params.DF ?? y,
-        params.feedWater ?? 18, params.P_col ?? 1.5, "A");
-      if (solv && solv.code >= 2) return NaN;
+        params.feedWater ?? 18, params.P_col ?? 1.5, solvMode);
+      return Number.isFinite(solv.logK) ? solv.logK : 15.0;
     }
     const cat = CATALOG_BY_ID[KPI_ALIAS[v.id] || v.id];
     if (!cat) return undefined;
-    // Exact live point: when params match the last EO point solve,
-    // return its EO-merged KPI (base-case parity with eo_core.wasm).
-    const lr = globalThis.W9Solver && globalThis.W9Solver.lastResult;
-    if (lr && lr.kpis && lr.params &&
-        JSON.stringify(lr.params) === JSON.stringify(params) &&
-        Number.isFinite(lr.kpis[v.id])) return lr.kpis[v.id];
-    // Hot-spot grid parity: mergeSolution sets T_hotspot to the EO
-    // reactor outlet, pinned at T_R403 when that axis is swept.
-    if (v.id === "hotspot" && Number.isFinite(params.T_R403)) {
-      return params.T_R403;
-    }
+    // No lastResult shortcut and no hot-spot parity hack: evalVar is
+    // a pure function of (case, params), identical before and after
+    // the async EO point lands (stale-KPI race guard).
     const val = cat.fn(solFor(c, params));
     return Number.isFinite(val) ? val : NaN;
   } catch (_) {
@@ -195,7 +226,7 @@ export function rangeFor(v, caseObj) {
     const sl = c.slice ? st.sliceVal : null;
     const col = c.colAxis ? c.colAxis.stops[c.colAxis.activeIdx] : null;
     const row = c.rowAxis ? c.rowAxis.stops[c.rowAxis.activeIdx] : null;
-    const key = [c.id, v.id, sl, col, row].join("|");
+    const key = [c.id, v.id, sl, col, row, c.id === "S5-04" ? solvMode : ""].join("|");
     const cached = rangeCache.get(key);
     if (cached) { stats.rangeCacheHits++; return cached; }
 
@@ -349,11 +380,37 @@ export function schedulePoint() {
   if (!lp) return;
   if (lp.key === lastKey || lp.key === inFlightKey) return;
   clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => { runPoint(lp); }, 100);
+  // Re-read the live point at fire time: a captured point can be
+  // stale if the user jumped again inside the debounce window.
+  debounceTimer = setTimeout(() => {
+    const fresh = livePoint();
+    if (fresh && fresh.key !== lastKey && fresh.key !== inFlightKey) runPoint(fresh);
+  }, 100);
 }
 
 export function onCaseChange() {
+  // Invalidate any in-flight point from the previous case and drop
+  // its result, so no stale KPI/stream/status can render against
+  // the new case while the fresh point solves.
+  pointSeq++;
   lastKey = null;
+  inFlightKey = null;
+  solvMode = "A";
+  W9Solver.lastResult = null;
+  // Cancel queued worker solves from the previous case so the
+  // fresh point is not stuck behind a stale backlog (which left
+  // lastResult null / inspector stream temps blank after cycling).
+  try { getActiveSolver().cancelAll?.(); } catch (_) { /* respawn on next solve */ }
+  if (streamWorker) {
+    streamWorker.terminate();
+    streamWorker = null;
+    const err = new Error("stream solve cancelled");
+    for (const entry of streamPending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(err);
+    }
+    streamPending.clear();
+  }
   schedulePoint();
 }
 
@@ -377,6 +434,11 @@ async function runPoint(lp) {
       : stream ? !!stream.converged
       : sol.overall !== "bad";
     const kpis = kpisFromSol(sol);
+    if (lp.caseObj.id === "S5-04") {
+      kpis.flood = evalVar({ id: "flood" },
+        lp.params.tray_k, lp.params.DF, null,
+        lp.params.P_col, lp.params.feedWater, lp.caseObj);
+    }
     result = {
       caseId: lp.caseObj.id,
       converged,
@@ -415,7 +477,19 @@ async function runPoint(lp) {
       error: String(err && err.message || err)
     };
   }
-  if (mySeq !== pointSeq) return; // superseded by a newer point
+  if (mySeq !== pointSeq) {
+    if (inFlightKey === lp.key) inFlightKey = null;
+    return; // superseded by a newer point
+  }
+  // Sequence-token + identity guard: publish only if this point is
+  // still the live case/params; otherwise discard and reschedule.
+  const now = livePoint();
+  if (now && now.key !== lp.key) {
+    inFlightKey = null;
+    if (lastKey === now.key) lastKey = null;
+    schedulePoint();
+    return;
+  }
   inFlightKey = null;
   lastKey = lp.key;
   stats.pointSolves++;
@@ -438,6 +512,7 @@ async function runPoint(lp) {
 export const W9Solver = {
   evalVar, rangeFor, schedulePoint, onCaseChange,
   paramsFor, pinsFor, swapFor,
+  getSolvMode, setSolvMode, solvabilityAt, maskAt,
   lastResult: null, ready, stats
 };
 

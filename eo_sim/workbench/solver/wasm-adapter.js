@@ -196,31 +196,15 @@ function mergeSolution(p, eo) {
   // eo.y_inerts flat-lined S1-02 Loop Inerts at ~3 mol% while margin
   // and conversion collapsed. Kernel value remains available as
   // eo.y_inerts for side-by-side comparison.
-  sol.T_hotspot = eo.T_reactor_out_C;
-  // conv_sp stays with the surrogate: the kernel exports no
-  // per-pass conversion matching the Workbench definition
-  // (net methanol per loop carbon is returned in eo.conv_sp).
-  sol.RR = eo.reflux_ratio;
-  // Absolute rate and reboiler duty stay on the 5,000 t/day
-  // Workbench basis (surrogate); kernel values remain in `eo`.
-  sol.phi = eo.phi_frac * 100;
-  sol.x_MeOH_wt = eo.x_MeOH_wt;
-  sol.x_H2O_wt = eo.x_H2O_wt;
-  sol.y_meoh_v = eo.y_meoh_v;
-  sol.P_loop = eo.P_reactor_out_bar;
-  sol.T_flash = eo.T_flash_C;
-  // Re-derive the status flags for the EO-overridden fields using
-  // the same thresholds as the surrogate, so fences stay consistent.
-  // (inerts flag follows the surrogate inert balance kept above.)
-  sol.sol = {
-    ...sol.sol,
-    hotspot: sol.T_hotspot > 300 ? "bad" : (sol.T_hotspot > 270 ? "warn" : "ok"),
-    inerts: sol.y_inerts > 24 ? "bad" : (sol.y_inerts > 20 ? "warn" : "ok"),
-    spec: (sol.x_MeOH_wt < 99.85 || sol.x_H2O_wt > 0.100) ? "bad" : "ok",
-    flood: sol.jet_flood > 85 ? "bad" : (sol.jet_flood > 80 ? "warn" : "ok")
-  };
-  const states = Object.values(sol.sol);
-  sol.overall = states.includes("bad") ? "bad" : (states.includes("warn") ? "warn" : "ok");
+  // KPI fields stay on the calibrated Workbench basis (surrogate):
+  // the kernel runs at its own verified basis, so its reactor
+  // outlet (= pinned drum temperature, no tube hot-spot offset)
+  // and distillate water (0.178 wt% at nominal pins vs the 0.080
+  // Workbench calibration) are NOT workbench KPIs. Overriding with
+  // them made Hot-Spot collapse to drum temperature (S1-01) and
+  // flipped H2O wt% into false SOL breaches whenever the async EO
+  // point landed (global stale-KPI race). Kernel outputs remain
+  // available verbatim in the returned eo object / stream state.
   return sol;
 }
 

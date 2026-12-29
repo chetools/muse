@@ -2784,6 +2784,16 @@
       return window.W9Solver?.evalVar(v, x, y, sl, colV, rowV, getCase()) ?? v.eval(x, y, sl, colV, rowV, getCase().tier);
     }
 
+    // S5-04: the flood slot carries log10 kappa(J), not Jet Flood %.
+    function isLogK(v) { return getCase().id === "S5-04" && v && v.id === "flood"; }
+    function varShort(v) { return isLogK(v) ? "log10 \u03ba(J)" : v.short; }
+    function varName(v) { return isLogK(v) ? "log10 \u03ba(J) Conditioning" : v.name; }
+    function fmtVar(v, val) {
+      if (!Number.isFinite(val)) return "\u2014";
+      return isLogK(v) ? val.toFixed(2) : v.fmt(val);
+    }
+    function shortFmtVar(v, val) { return isLogK(v) ? val.toFixed(1) : v.shortFmt(val); }
+
     function checkLimit(v, val) {
       if (v.sol && ((v.sol.dir === 'high' && val >= v.sol.val) || (v.sol.dir === 'low' && val <= v.sol.val))) return 'danger';
       if (v.iow && ((v.iow.dir === 'high' && val >= v.iow.val) || (v.iow.dir === 'low' && val <= v.iow.val))) return 'warn';
@@ -2791,7 +2801,17 @@
     }
 
     function getPlantStatus() {
-      if (window.W9Solver?.lastResult && !window.W9Solver.lastResult.converged) return { level: 'danger', text: 'SOL / Solver Diverged' };
+      const lr = window.W9Solver?.lastResult;
+      if (lr && lr.caseId === getCase().id && !lr.converged) return { level: 'danger', text: 'SOL / Solver Diverged' };
+      if (getCase().id === "S5-04" && window.W9Solver?.solvabilityAt) {
+        const sv = window.W9Solver.solvabilityAt(getCase(), state.xVal, state.yVal, curColVal(), curRowVal());
+        if (sv.code >= 3) return { level: 'danger', text: 'SOL Breach \u00b7 Structural Conflict' };
+        if (sv.code === 2) return { level: 'danger', text: 'SOL Breach \u00b7 log10 \u03ba(J) Fold' };
+        if (sv.code === 1) return { level: 'warn', text: 'IOW Warning \u00b7 log10 \u03ba(J)' };
+      }
+      if (getCase().id === "S2-03" && window.W9Solver?.maskAt?.(getCase(), state.xVal, state.yVal, curColVal(), curRowVal())) {
+        return { level: 'danger', text: 'SOL Breach \u00b7 Flash Infeasible' };
+      }
       let worst = 'ok', reason = 'Within Safe Limits';
       for (const v of VARIABLES) {
         const st = checkLimit(v, evalVar(v));
@@ -3162,6 +3182,23 @@
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(off, box.x0, box.y0, box.pw, box.ph);
 
+      // Hatched singular/infeasible cells (S5-04 fold/conflict,
+      // S2-03 flash below CW + 5 C): values stay finite underneath.
+      if (window.W9Solver?.maskAt && (c.id === "S5-04" || c.id === "S2-03")) {
+        const hatch = createHatchPattern(ctx);
+        const dx = box.pw / res, dy = box.ph / res;
+        ctx.fillStyle = hatch;
+        for (let iy = 0; iy < res; iy++) {
+          const y = c.y.max - ((iy + 0.5) / res) * (c.y.max - c.y.min);
+          for (let ix = 0; ix < res; ix++) {
+            const x = c.x.min + ((ix + 0.5) / res) * (c.x.max - c.x.min);
+            if (window.W9Solver.maskAt(c, x, y, colV, rowV)) {
+              ctx.fillRect(box.x0 + ix * dx, box.y0 + iy * dy, dx + 0.5, dy + 0.5);
+            }
+          }
+        }
+      }
+
       // Compute local gradient magnitude for Slope-Adaptive Anti-Crowding contours
       const nRow = res + 1;
       const gMag = new Float32Array(nRow * nRow);
@@ -3243,13 +3280,18 @@
       for (let k = 1; k < nLevels; k++) {
         const lvl = minV + ((maxV - minV) * k) / nLevels;
         const isMajor = compact ? (k % 2 === 0) : (k % 2 === 0);
-        drawIso(lvl, '#153257', 1.0, false, (!compact && isMajor) ? v.shortFmt(lvl) : null, true, isMajor);
+        drawIso(lvl, '#153257', 1.0, false, (!compact && isMajor) ? shortFmtVar(v, lvl) : null, true, isMajor);
       }
 
-      if (v.sol) {
-        drawIso(v.sol.val, '#dc2626', 2.0, false, compact ? null : v.sol.label, false, true);
+      if (isLogK(v)) {
+        drawIso(7.0, '#dc2626', 2.0, false, compact ? null : 'SOL log10 \u03ba=7', false, true);
+        drawIso(5.0, '#b45309', 1.5, true, compact ? null : 'IOW log10 \u03ba=5', false, true);
+      } else {
+        if (v.sol) {
+          drawIso(v.sol.val, '#dc2626', 2.0, false, compact ? null : v.sol.label, false, true);
+        }
+        if (v.iow) drawIso(v.iow.val, '#b45309', 1.5, true, compact ? null : v.iow.label, false, true);
       }
-      if (v.iow) drawIso(v.iow.val, '#b45309', 1.5, true, compact ? null : v.iow.label, false, true);
 
       const bx = box.x0 + ((c.x.base - c.x.min) / (c.x.max - c.x.min)) * box.pw;
       const by = box.y0 + (1 - (c.y.base - c.y.min) / (c.y.max - c.y.min)) * box.ph;
@@ -3320,7 +3362,7 @@
         [minV, (minV + maxV) / 2, maxV].forEach((val, i) => {
           const px = bx + (bw * i) / 2;
           ctx.textAlign = i === 0 ? 'left' : i === 2 ? 'right' : 'center';
-          ctx.fillText(v.shortFmt(val), px, by + bh + 3);
+          ctx.fillText(shortFmtVar(v, val), px, by + bh + 3);
         });
         const cx = bx + norm * bw;
         ctx.fillStyle = '#1d4ed8';
@@ -3338,7 +3380,7 @@
         [maxV, (minV + maxV) / 2, minV].forEach((val, i) => {
           const py = by + (bh * i) / 2;
           ctx.beginPath(); ctx.moveTo(bx + bw, py); ctx.lineTo(bx + bw + 3, py); ctx.stroke();
-          ctx.fillText(v.shortFmt(val), bx + bw + 5, py);
+          ctx.fillText(shortFmtVar(v, val), bx + bw + 5, py);
         });
         const cy = by + (1 - norm) * bh;
         ctx.fillStyle = '#1d4ed8';
@@ -3508,6 +3550,24 @@
       } else if (c.tier === 5) {
         // S5: 3×3 Strict 1:1 Squares + Deduplicated Outer Axes + Shared Vertical Colorbar
         const labels = ['L', 'M', 'H'];
+        if (c.id === "S5-04") {
+          const modeBar = document.createElement('div');
+          modeBar.className = 'flex items-center gap-1.5 pb-1.5 shrink-0 text-[11px]';
+          const curMode = window.W9Solver?.getSolvMode?.() || "A";
+          modeBar.innerHTML = `<span class="font-bold" style="color: var(--text-primary);">Contours: log10 \u03ba(J)</span>` +
+            ["A", "B", "C"].map(m =>
+              `<button type="button" data-solv-mode="${m}" class="px-2 py-0.5 rounded border text-[10.5px] font-semibold"
+                style="border-color: var(--border-strong); background: ${curMode === m ? 'var(--accent)' : 'transparent'}; color: ${curMode === m ? 'var(--accent-fg)' : 'var(--text-secondary)'};">Mode ${m}</button>`).join('') +
+            `<span style="color: var(--text-muted);">hatched = singular</span>`;
+          surface.appendChild(modeBar);
+          modeBar.querySelectorAll('[data-solv-mode]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              window.W9Solver?.setSolvMode?.(btn.dataset.solvMode);
+              state.contourVar = 'flood';
+              buildPlotSurface(); renderAll();
+            });
+          });
+        }
         const outerWrap = document.createElement('div');
         outerWrap.className = 'flex gap-2 flex-1 min-h-0 mx-auto w-full';
         outerWrap.style.maxWidth = 'min(100cqw, calc(100cqh + 108px))';
@@ -3642,7 +3702,11 @@
 
       VARIABLES.forEach(v => {
         const val = evalVar(v);
-        const lim = checkLimit(v, val);
+        let lim = checkLimit(v, val);
+        if (isLogK(v) && window.W9Solver?.solvabilityAt) {
+          const code = window.W9Solver.solvabilityAt(c, state.xVal, state.yVal, curColVal(), curRowVal()).code;
+          lim = code >= 2 ? 'danger' : code === 1 ? 'warn' : 'ok';
+        }
         const pinIdx = state.pins.indexOf(v.id);
         const isActive = isShared ? state.contourVar === v.id : pinIdx >= 0;
 
@@ -3658,10 +3722,10 @@
         const valColor = lim === 'danger' ? 'var(--danger)' : lim === 'warn' ? 'var(--warn)' : 'var(--text-primary)';
         chip.innerHTML = `
           <div class="flex items-center justify-between gap-1 w-full min-w-0">
-            <span class="text-[10px] font-medium truncate" style="color: var(--text-secondary);">${v.short}</span>
+            <span class="text-[10px] font-medium truncate" style="color: var(--text-secondary);">${varShort(v)}</span>
             ${badge}
           </div>
-          <div class="mono text-[11.5px] font-bold leading-tight truncate" style="color: ${valColor};">${v.fmt(val)}</div>
+          <div class="mono text-[11.5px] font-bold leading-tight truncate" style="color: ${valColor};">${fmtVar(v, val)}</div>
         `;
 
         chip.addEventListener('click', () => {
@@ -3719,7 +3783,7 @@
       document.querySelectorAll('[data-bind="E403B"]').forEach(el => { el.textContent = `${e403bT.toFixed(0)} °C`; });
       document.querySelectorAll('[data-bind="SP401"]').forEach(el => { el.textContent = `Inert ${inerts.toFixed(1)}%`; });
       document.querySelectorAll('[data-bind="C404"]').forEach(el => { el.textContent = `${surge.toFixed(1)}% srg`; });
-      document.querySelectorAll('[data-bind="T402-flood"]').forEach(el => { el.textContent = `Fld ${flood.toFixed(1)}%`; });
+      document.querySelectorAll('[data-bind="T402-flood"]').forEach(el => { el.textContent = c.id === "S5-04" ? `log10 \u03ba ${flood.toFixed(2)}` : `Fld ${flood.toFixed(1)}%`; });
       document.querySelectorAll('[data-bind="T402-h2o"]').forEach(el => { el.textContent = `${h2o.toFixed(3)}% H2O`; });
       document.querySelectorAll('[data-bind="E411"]').forEach(el => { el.textContent = `$${Math.round(steam).toLocaleString()}/hr`; });
       document.querySelectorAll('[data-bind="purge-lbl"]').forEach(el => { el.textContent = `Purge φ=${phiVal.toFixed(1)}%`; });
@@ -3759,14 +3823,14 @@
 
       const secAText = `R-401 ${r401Lbl} °C · 8 units · S-01–S-15`;
       const secBText = `R-403 ${hotspot.toFixed(1)} °C · Inerts ${inerts.toFixed(1)}% · Srg ${surge.toFixed(1)}%`;
-      const secCText = `T-402 Fld ${flood.toFixed(1)}% · ${h2o.toFixed(3)}% H₂O · $${Math.round(steam).toLocaleString()}/hr`;
+      const secCText = c.id === "S5-04" ? `T-402 log10 \u03ba ${flood.toFixed(2)} · ${h2o.toFixed(3)}% H₂O · $${Math.round(steam).toLocaleString()}/hr` : `T-402 Fld ${flood.toFixed(1)}% · ${h2o.toFixed(3)}% H₂O · $${Math.round(steam).toLocaleString()}/hr`;
 
       const elA = document.getElementById('ribbon-metrics-secA');
       const elB = document.getElementById('ribbon-metrics-secB');
       const elC = document.getElementById('ribbon-metrics-secC');
       if (elA) elA.textContent = `R-401 ${r401Lbl} °C · 8 units`;
       if (elB) elB.textContent = `R-403 ${hotspot.toFixed(1)} °C · ${inerts.toFixed(1)}% inerts`;
-      if (elC) elC.textContent = `T-402 ${flood.toFixed(1)}% fld · ${h2o.toFixed(3)}% H₂O`;
+      if (elC) elC.textContent = c.id === "S5-04" ? `T-402 log10 \u03ba ${flood.toFixed(2)} · ${h2o.toFixed(3)}% H₂O` : `T-402 ${flood.toFixed(1)}% fld · ${h2o.toFixed(3)}% H₂O`;
 
       if (state.pfdView === 'secA' || state.pfdView === 'secB' || state.pfdView === 'secC') {
         const activeLim = state.pfdView === 'secA' ? secALim : state.pfdView === 'secB' ? secBLim : secCLim;
@@ -3974,27 +4038,27 @@
         } else if (c.tier === 4) {
           const v = getVar(state.contourVar);
           const lbl = document.getElementById('shared-metric-lbl');
-          if (lbl) lbl.textContent = v.name;
+          if (lbl) lbl.textContent = varName(v);
           const unitLbl = document.getElementById('cb-unit-lbl');
           if (unitLbl) unitLbl.textContent = `Scale (${v.unit})`;
           const actSum = document.getElementById('s4-active-summary');
-          if (actSum) actSum.textContent = `Active: ${c.colAxis.fmt(curColVal())} → ${v.fmt(evalVar(v))}`;
+          if (actSum) actSum.textContent = `Active: ${c.colAxis.fmt(curColVal())} → ${fmtVar(v, evalVar(v))}`;
           c.colAxis.stops.forEach((sv, ci) => {
             const val = evalVar(v, state.xVal, state.yVal, state.sliceVal, sv, null);
             const el = document.getElementById(`s4-val-${ci}`);
-            if (el) el.textContent = v.fmt(val);
+            if (el) el.textContent = fmtVar(v, val);
             draw2DContour(document.getElementById(`s4-canvas-${ci}`), v.id, sv, null, { showYAxis: ci === 0, showXAxis: true, compact: false });
           });
           drawColorbar(document.getElementById('shared-colorbar-h'), v.id, true);
         } else if (c.tier === 5) {
           const v = getVar(state.contourVar);
           const unitLbl = document.getElementById('cb-unit-lbl');
-          if (unitLbl) unitLbl.textContent = v.unit;
+          if (unitLbl) unitLbl.textContent = isLogK(v) ? "log10 \u03ba(J)" : v.unit;
           c.rowAxis.stops.forEach((rv, ri) => {
             c.colAxis.stops.forEach((cv, ci) => {
               const val = evalVar(v, state.xVal, state.yVal, state.sliceVal, cv, rv);
               const el = document.getElementById(`s5-val-${ri}-${ci}`);
-              if (el) el.textContent = v.fmt(val);
+              if (el) el.textContent = fmtVar(v, val);
               draw2DContour(document.getElementById(`s5-canvas-${ri}-${ci}`), v.id, cv, rv, { showYAxis: ci === 0, showXAxis: ri === 2, compact: true });
             });
           });
