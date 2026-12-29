@@ -960,6 +960,80 @@
       .hide-sm { display: none !important; }
       #console-bar { flex-wrap: wrap; padding: 6px 10px; }
     }
+    /* W12 T1 overlay: bubble tour, unit pop-out, KPI card (no blur,
+       no dashed leader lines; solid flared beak + highlight ring). */
+    html[data-theme="dark"] {
+      --bg-app: #0b1220; --bg-surface: #111a2e; --bg-subtle: #16223c;
+      --border: #24365c; --border-strong: #33507f;
+      --text-primary: #e8eefc; --text-secondary: #b7c4e2;
+      --text-muted: #8fa3c8; --accent: #5b8cff; --accent-fg: #ffffff;
+      --accent-soft: #16294f; --accent-border: #33507f;
+      --ok-soft: #0e2e1c; --warn-soft: #3a2a08; --danger-soft: #3d1214;
+      --pfd-bg: #0e1730; --overlay-bg: rgba(17, 26, 46, 0.95);
+      --plot-axis: #b7c4e2; --plot-tick: #8fa3c8;
+    }
+    #w12-overlay { position: fixed; inset: 0; z-index: 45;
+      pointer-events: none; }
+    #w12-ring { position: fixed; border: 2.5px solid var(--accent);
+      border-radius: 10px; box-shadow: 0 0 0 3px var(--accent-soft),
+      0 0 14px rgba(29, 78, 216, 0.45); pointer-events: none; }
+    #w12-bubble { position: fixed; pointer-events: auto;
+      background: var(--bg-surface); color: var(--text-primary);
+      border: 1.6px solid var(--accent); border-radius: 14px;
+      box-shadow: 0 10px 32px rgba(15, 23, 42, 0.28);
+      padding: 10px 14px 10px; max-height: calc(100dvh - 116px);
+      display: flex; flex-direction: column; }
+    #w12-bubble[hidden], #w12-popout[hidden], #w12-kpi-card[hidden],
+    #w12-ring[hidden] { display: none !important; }
+    #w12-beak { position: absolute; width: 24px; height: 40px;
+      pointer-events: none; filter: drop-shadow(0 2px 3px rgba(15,23,42,0.25)); }
+    .w12-bubble-head { display: flex; justify-content: space-between;
+      align-items: flex-start; gap: 8px; }
+    .w12-bubble-anchor { font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--accent); }
+    #w12-bubble-close { border: none; background: transparent;
+      color: var(--text-muted); cursor: pointer; font-size: 13px;
+      padding: 0 2px; line-height: 1; }
+    .w12-bubble-title { font-size: 14px; font-weight: 700;
+      margin: 2px 0 6px; color: var(--text-primary); }
+    .w12-bubble-body { font-size: 12.5px; line-height: 1.55;
+      color: var(--text-secondary); white-space: pre-wrap;
+      overflow-y: auto; user-select: text; padding-right: 2px; }
+    .w12-bubble-foot { display: flex; justify-content: space-between;
+      align-items: center; margin-top: 10px; padding-top: 8px;
+      border-top: 1px solid var(--border); }
+    .w12-bubble-foot button { font-size: 11.5px; font-weight: 600;
+      padding: 5px 12px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft); color: var(--accent); }
+    .w12-bubble-foot button:disabled { opacity: 0.35; cursor: default; }
+    #w12-bubble-ind { font-size: 11px; font-weight: 600;
+      color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    #w12-popout, #w12-kpi-card { position: fixed; pointer-events: auto;
+      background: var(--bg-surface); color: var(--text-primary);
+      border: 1.4px solid var(--border-strong); border-radius: 14px;
+      box-shadow: 0 12px 36px rgba(15, 23, 42, 0.30);
+      padding: 12px 16px; max-height: min(520px, calc(100dvh - 116px));
+      overflow-y: auto; user-select: text; font-size: 12.5px;
+      line-height: 1.55; z-index: 55; }
+    #w12-kpi-card { z-index: 56; border-color: var(--accent-border); }
+    .w12-card-head { display: flex; justify-content: space-between;
+      align-items: flex-start; gap: 8px; font-size: 13.5px;
+      margin-bottom: 4px; }
+    .w12-card-head button { border: none; background: transparent;
+      color: var(--text-muted); cursor: pointer; font-size: 13px;
+      padding: 0 2px; line-height: 1; }
+    .w12-card-pin { font-size: 9.5px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--accent); margin-left: auto; }
+    .w12-card-role { color: var(--text-secondary); margin: 4px 0 8px; }
+    .w12-card-sec { margin: 9px 0; }
+    .w12-card-sec h4 { margin: 0 0 3px; font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--accent); }
+    .w12-card-sec div { color: var(--text-secondary); }
+    .w12-essay-section.w12-essay-active { background: var(--accent-soft); }
   </style>
 </head>
 <body>
@@ -1020,6 +1094,20 @@
         <button type="button" class="pill-btn" data-layout="plots" title="Wider Plots (72%) + Compact Stacked PFD (28%)">Focus Plots</button>
         <button type="button" class="pill-btn" data-layout="pfd" title="Full-width Horizontal Panoramic A → B → C PFD">Focus PFD</button>
       </div>
+
+      <button id="btn-tour" type="button"
+        class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
+        style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
+        title="Toggle guided bubble tour (arrow keys step)">
+        Tour
+      </button>
+
+      <button id="btn-copy-link" type="button"
+        class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
+        style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
+        title="Copy shareable link to this exact view">
+        <span data-copy-label>Copy Link</span>
+      </button>
 
       <button id="btn-open-guide" type="button"
         class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
@@ -4222,7 +4310,7 @@
         `;
         btn.addEventListener('click', () => {
           selectCase(idx);
-          if (!state.guideAutoSuppress) openDrawer('guide'); else closeDrawers();
+          closeDrawers(); // W12: no auto-open; Guide opens manually only
         });
         list.appendChild(btn);
       });
@@ -5068,11 +5156,10 @@
     initMiniPfdSilhouettes();
 
     selectCase(0);
-    // W11: Guide open by default on desktop so the case narrative is
-    // discoverable immediately; backdrop is non-blocking so the plant
-    // stays fully interactive underneath.
-    if (window.innerWidth >= 1280 && !state.guideAutoSuppress) openDrawer('guide');
-    else syncDrawerChrome();
+    // W12: Guide drawer starts CLOSED by default (supersedes W11
+    // auto-open); the bubble tour carries the narrative, Guide tab /
+    // edge tab open the essay manual manually.
+    syncDrawerChrome();
   </script>
   <script type="module" src="./data/cases-v4.js"></script>
   <script type="module" src="./data/textbook-v4.js"></script>

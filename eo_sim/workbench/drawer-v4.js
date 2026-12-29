@@ -437,6 +437,7 @@ function guideTabHtml(ctx, caseObj, tb) {
   return `
     ${meta ? `<p style="color:var(--ink-muted,#64748b);font-size:12px;margin:0 0 6px">${esc(meta)}</p>` : ""}
     <h2 style="margin:2px 0 8px">${esc(caseObj.id)} · ${esc(caseObj.title || "")}</h2>
+    ${w12GuideSectionsHtml(caseObj)}
     <div style="${CARD}">
       <strong>Learning objective</strong>
       <p class="reader-lead" style="margin:6px 0 0">${esc(tb.learningObjective)}</p>
@@ -492,6 +493,7 @@ function breakpointsTabHtml(ctx, caseObj, tb) {
 
   return `
     <h2 style="margin:2px 0 8px">Breakpoint · ${esc(caseObj.id)}</h2>
+    ${w12ExplainerHtml("breakpoints")}
     <div style="${CARD}">
       <strong>${esc(cleanRawLabel(bp.label || "Economic / operating breakpoint"))}</strong>
       <p class="reader-lead" style="margin:6px 0">${esc(cleanRawLabel(headline))}</p>
@@ -608,6 +610,7 @@ function metricsTabHtml(ctx, caseObj) {
   }).join("");
   return `
     <h2 style="margin:2px 0 8px">Metrics · ${esc(caseObj.id)}</h2>
+    ${w12ExplainerHtml("metrics")}
     <div class="reader-section">
       <h3>Plant responses — Base / Live / Δ vs IOW &amp; SOL</h3>
       <table style="${MTABLE}"><thead><tr>
@@ -751,6 +754,8 @@ export function renderDrawer(ctx) {
       });
     });
   }
+  if (typeof w12AfterDrawerRender === "function")
+    w12AfterDrawerRender(tab);
   return true;
 }
 
@@ -816,4 +821,788 @@ export const W9Drawer = {
 
 if (typeof window !== "undefined") {
   window.W9Drawer = W9Drawer;
+}
+
+// =========================================================================
+// W12 T1: shareable URL state, 20-scenario anchored bubble tour synced 1:1
+// with the Guide drawer essay sections, 31-unit textbook pop-outs, 11-KPI
+// hover/pin cards, Metrics/Breakpoints explainers, pointer-only sliders,
+// strict pop-out mutual exclusion and LIFO Escape. Overlay only: PFD
+// sections A/B/C are never hidden or erased by any W12 surface.
+// Data: ./data/encyclopedia-v4.json (31 units / 11 kpis / 20 scenario
+// bubbles) + ./content/scenario-guides.json (canonical essay prose; bubble
+// and drawer section bodies are generated from the same string by
+// construction via w12GuideSectionText, never duplicated).
+// =========================================================================
+const W12 = {
+  enc: null, guides: null, ready: false,
+  tourOpen: true, tourStep: 0, tourCaseId: null, suppressFocusOnce: false,
+  popoutUnit: null, kpiKey: null, kpiPinned: false, kpiHoverTimer: null,
+  theme: "light", themeInUrl: false, mode: null,
+  lastUrl: "", lastCopiedUrl: "", escStack: [], escPrev: {},
+  hydrated: false, scrollDrawerOnRender: false
+};
+const W12_KPI_KEYS = ["margin", "hotspot", "conv", "inerts", "flood", "h2o",
+  "steam", "comp", "surge", "purge", "kappa"];
+function w12Bridge() {
+  return (typeof window !== "undefined" && window.W9Bridge) || null;
+}
+function w12State() {
+  const b = w12Bridge();
+  return (b && b.getState && b.getState()) || {};
+}
+function w12Case() {
+  const b = w12Bridge();
+  return (b && b.getCase && b.getCase()) || null;
+}
+function w12El(id) { return document.getElementById(id); }
+function w12FmtNum(v) {
+  if (!isNum(v)) return "";
+  return String(parseFloat(Number(v).toFixed(4)));
+}
+function w12Clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+// ---- Essay section model: single source for bubble + Guide drawer ----
+function w12GuideSectionText(caseId, section) {
+  const g = (W12.guides && W12.guides[caseId]) || null;
+  const tb = (typeof window !== "undefined" && window.W9_TEXTBOOK &&
+    window.W9_TEXTBOOK[caseId]) || null;
+  const join = (v) => Array.isArray(v) ? v.filter(Boolean).join("\n\n")
+    : String(v || "");
+  if (g) {
+    if (section === "hook")
+      return [g.curiosityHook, g.stakesTeaser].filter(Boolean).join("\n\n");
+    if (section === "physics")
+      return String(g.processNarrative || "").split(/\n\s*\n/)[0] || "";
+    if (section === "kpis") return join(g.operatingTradeoffs);
+    if (section === "action") return join(g.whyTheseVariables);
+    if (section === "breakpoint") return join(g.commercialFlipDeepDive);
+    if (section === "takeaway") return String(g.cardSummary || "");
+  }
+  if (tb) {
+    if (section === "hook") return String(tb.learningObjective || "");
+    if (section === "physics")
+      return String(tb.processNarrative || "").split(/\n\s*\n/)[0] || "";
+    if (section === "kpis" || section === "action")
+      return join(tb.operatingTradeoffs);
+    if (section === "breakpoint")
+      return (tb.dominoChain || []).map(s => s.mechanism).join("\n\n");
+    if (section === "takeaway")
+      return String((tb.studentCheckQuestion || {}).prompt || "");
+  }
+  return "";
+}
+function w12Steps(caseId) {
+  const sb = W12.enc && W12.enc.scenarioBubbles &&
+    W12.enc.scenarioBubbles[caseId];
+  return (sb && Array.isArray(sb.steps)) ? sb.steps : [];
+}
+function w12GuideSectionsHtml(caseObj) {
+  if (!caseObj || !caseObj.id) return "";
+  const steps = w12Steps(caseObj.id);
+  if (!steps.length)
+    return `<div data-w12-essay="loading" style="font-size:12px;` +
+      `color:var(--ink-muted,#64748b)">Loading guided tour sections…</div>`;
+  const secs = steps.map((s, i) => `
+    <section data-guide-section="${esc(s.guideSection)}" data-w12-step="${i + 1}"
+      class="w12-essay-section" style="border:1px solid var(--border,#e2e8f0);
+      border-radius:10px;padding:10px 12px;margin:10px 0;
+      background:var(--bg-surface,#ffffff)">
+      <h3 style="margin:0 0 6px;font-size:12.5px">${i + 1}. ${esc(s.title)}</h3>
+      <div class="w12-essay-body" style="white-space:pre-wrap">${esc(
+        w12GuideSectionText(caseObj.id, s.guideSection))}</div>
+    </section>`).join("");
+  return `<div data-w12-essay="1"><p style="font-size:12px;` +
+    `color:var(--ink-muted,#64748b);margin:4px 0">Guided tour — ` +
+    `${steps.length} steps, synced with the on-screen bubble ` +
+    `(←/→ to step).</p>${secs}</div>`;
+}
+function w12ExplainerHtml(tab) {
+  const src = !W12.enc ? null
+    : tab === "metrics" ? W12.enc.metricsTab : W12.enc.breakpointsTab;
+  if (!src) return "";
+  const parts = [];
+  for (const [k, v] of Object.entries(src)) {
+    if (typeof v === "string" && v.trim())
+      parts.push(`<p style="margin:6px 0">${esc(v)}</p>`);
+    else if (Array.isArray(v) && v.length)
+      parts.push(`<ul style="margin:6px 0;padding-left:18px">` +
+        v.map(x => `<li style="margin:4px 0">${esc(x)}</li>`).join("") +
+        `</ul>`);
+  }
+  if (!parts.length) return "";
+  return `<div data-w12-explainer="${tab}" style="${CARD}">` +
+    `<strong>${tab === "metrics" ? "How to read these metrics"
+      : "How breakpoints work"}</strong>${parts.join("")}</div>`;
+}
+function w12AfterDrawerRender(tab) {
+  try {
+    if (tab !== "guide") return;
+    const c = w12Case();
+    if (!c || !W12.tourOpen) return;
+    const body = w12El("guide-body");
+    if (!body) return;
+    body.querySelectorAll("[data-guide-section]").forEach(el => {
+      const active = Number(el.dataset.w12Step) === W12.tourStep + 1 &&
+        W12.tourCaseId === c.id;
+      el.classList.toggle("w12-essay-active", active);
+      el.style.borderColor = active ? "var(--accent,#1d4ed8)" : "";
+      el.style.boxShadow = active
+        ? "0 0 0 2px var(--accent-border,#93c5fd)" : "";
+      if (active && W12.scrollDrawerOnRender)
+        el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    W12.scrollDrawerOnRender = false;
+  } catch (_) { /* drawer sync is best-effort */ }
+}
+
+// ---- Overlay DOM ----
+function w12EnsureOverlay() {
+  if (typeof document === "undefined" || w12El("w12-overlay")) return;
+  const ov = document.createElement("div");
+  ov.id = "w12-overlay";
+  ov.innerHTML = `
+    <div id="w12-ring" data-w12-ring="1" hidden></div>
+    <div id="w12-bubble" data-w12-bubble="1" role="dialog"
+      aria-label="Guided tour bubble" hidden>
+      <svg id="w12-beak" data-w12-beak="1" width="24" height="40"
+        viewBox="0 0 24 40" aria-hidden="true">
+        <path d="M1 1 L23 20 L1 39 Q9 20 1 1 Z"
+          fill="var(--bg-surface,#ffffff)" stroke="var(--accent,#1d4ed8)"
+          stroke-width="1.6" stroke-linejoin="round"/>
+      </svg>
+      <div class="w12-bubble-head">
+        <span id="w12-bubble-anchor" class="w12-bubble-anchor"></span>
+        <button type="button" id="w12-bubble-close"
+          aria-label="Close tour">✕</button>
+      </div>
+      <div id="w12-bubble-title" class="w12-bubble-title"></div>
+      <div id="w12-bubble-body" class="w12-bubble-body"></div>
+      <div class="w12-bubble-foot">
+        <button type="button" id="w12-bubble-prev">← Prev</button>
+        <span id="w12-bubble-ind" data-w12-indicator="1"></span>
+        <button type="button" id="w12-bubble-next">Next →</button>
+      </div>
+    </div>
+    <div id="w12-popout" data-w12-popout="1" role="dialog" hidden></div>
+    <div id="w12-kpi-card" data-w12-kpi-card="1" role="dialog" hidden></div>`;
+  document.body.appendChild(ov);
+  w12El("w12-bubble-prev").addEventListener("click",
+    () => w12SetTourStep(W12.tourStep - 1));
+  w12El("w12-bubble-next").addEventListener("click",
+    () => w12SetTourStep(W12.tourStep + 1));
+  w12El("w12-bubble-close").addEventListener("click", () => w12CloseTour());
+}
+
+// ---- Target resolution + anchored placement ----
+function w12VisibleRect(el) {
+  if (!el || !el.getBoundingClientRect) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width < 4 || r.height < 4) return null;
+  if (r.bottom < 0 || r.top > window.innerHeight ||
+      r.right < 0 || r.left > window.innerWidth) return null;
+  return r;
+}
+function w12TargetEl(step) {
+  if (!step) return null;
+  if (step.targetType === "pfd-unit") {
+    const sels = ["#pfd-svg-stacked", "#pfd-svg-wide", "#pfd-svg-folded"];
+    let best = null, bestArea = 0;
+    for (const s of sels) {
+      const el = document.querySelector(
+        `${s} .pfd-unit[data-unit="${step.targetId}"]`);
+      const r = w12VisibleRect(el);
+      if (r && r.width * r.height > bestArea) {
+        best = el; bestArea = r.width * r.height;
+      }
+    }
+    if (best) return best;
+    return document.querySelector(
+      `.pfd-unit[data-unit="${step.targetId}"]`);
+  }
+  if (step.targetType === "plot-primary" ||
+      step.targetType === "plot-secondary") {
+    const slot = step.targetId === "P2" ? "1" : "0";
+    return document.querySelector(`.plot-card[data-slot="${slot}"]`) ||
+      document.querySelector("#plot-surface .plot-card.active-regime") ||
+      document.querySelector("#plot-surface .plot-card");
+  }
+  if (step.targetType === "slider-x") return w12El("x-slider");
+  if (step.targetType === "breakpoint-btn") return w12El("btn-breakpoint");
+  return null;
+}
+function w12ApplyPfdFocus(focus) {
+  const st = w12State();
+  if (!focus || st.pfdView === focus || st.layoutMode === "pfd") return false;
+  const btn = document.querySelector(`[data-pfd-view="${focus}"]`);
+  if (!btn) return false;
+  btn.click();
+  return true;
+}
+function w12PositionBubble(step, targetRect) {
+  const bubble = w12El("w12-bubble"), ring = w12El("w12-ring"),
+    beak = w12El("w12-beak");
+  if (!bubble || !targetRect) return;
+  const bw = Math.min(348, window.innerWidth - 16);
+  bubble.style.width = bw + "px";
+  bubble.hidden = false;
+  const bh = bubble.offsetHeight || 220;
+  const gap = 26, vw = window.innerWidth, vh = window.innerHeight;
+  const tcx = targetRect.left + targetRect.width / 2;
+  const tcy = targetRect.top + targetRect.height / 2;
+  let x, y, dir;
+  if (step.placement === "left-of-pfd") {
+    dir = "right"; x = targetRect.left - bw - gap; y = tcy - bh / 2;
+    if (x < 8) { x = targetRect.right + gap; dir = "left"; }
+  } else if (step.placement === "right-of-plots") {
+    dir = "left"; x = targetRect.right + gap; y = tcy - bh / 2;
+    if (x + bw > vw - 8) { x = targetRect.left - bw - gap; dir = "right"; }
+  } else { // below-slider / below-breakpoint
+    dir = "up"; x = tcx - bw / 2; y = targetRect.bottom + gap;
+    if (y + bh > vh - 8) { y = targetRect.top - bh - gap; dir = "down"; }
+  }
+  x = w12Clamp(x, 8, Math.max(8, vw - bw - 8));
+  y = w12Clamp(y, 100, Math.max(100, vh - bh - 8));
+  bubble.style.left = x + "px";
+  bubble.style.top = y + "px";
+  bubble.dataset.placement = step.placement;
+  bubble.dataset.beakDir = dir;
+  // Big 24x40 flared beak on the bubble edge facing the target.
+  beak.style.transform = dir === "right" ? "rotate(0deg)"
+    : dir === "left" ? "rotate(180deg)"
+    : dir === "up" ? "rotate(-90deg)" : "rotate(90deg)";
+  if (dir === "right" || dir === "left") {
+    beak.style.left = dir === "right" ? (bw - 3) + "px" : "-21px";
+    beak.style.top = w12Clamp(tcy - y - 20, 14, Math.max(14, bh - 54)) + "px";
+  } else {
+    beak.style.top = dir === "up" ? "-31px" : (bh - 9) + "px";
+    beak.style.left = w12Clamp(tcx - x - 12, 14, Math.max(14, bw - 38)) + "px";
+  }
+  ring.hidden = false;
+  ring.style.left = (targetRect.left - 5) + "px";
+  ring.style.top = (targetRect.top - 5) + "px";
+  ring.style.width = (targetRect.width + 10) + "px";
+  ring.style.height = (targetRect.height + 10) + "px";
+}
+function w12RenderTour() {
+  w12EnsureOverlay();
+  const bubble = w12El("w12-bubble"), ring = w12El("w12-ring");
+  const c = w12Case();
+  if (!bubble || !c || !W12.enc) return;
+  if (W12.tourCaseId !== c.id) {
+    W12.tourCaseId = c.id;
+    W12.tourStep = w12Clamp(W12.tourStep, 0,
+      Math.max(0, w12Steps(c.id).length - 1));
+    w12ClosePopout(); w12CloseKpiCard();
+  }
+  const steps = w12Steps(c.id);
+  if (!W12.tourOpen || !steps.length) {
+    bubble.hidden = true; if (ring) ring.hidden = true;
+    return;
+  }
+  W12.tourStep = w12Clamp(W12.tourStep, 0, steps.length - 1);
+  const step = steps[W12.tourStep];
+  w12El("w12-bubble-anchor").textContent = step.anchorLabel || "";
+  w12El("w12-bubble-title").textContent = step.title || "";
+  const bodyEl = w12El("w12-bubble-body");
+  bodyEl.innerHTML = esc(w12GuideSectionText(c.id, step.guideSection));
+  bodyEl.dataset.guideSection = step.guideSection;
+  bubble.dataset.caseId = c.id;
+  bubble.dataset.step = String(W12.tourStep + 1);
+  bubble.dataset.guideSection = step.guideSection;
+  bubble.dataset.targetType = step.targetType;
+  bubble.dataset.targetId = step.targetId;
+  w12El("w12-bubble-ind").textContent =
+    `Step ${W12.tourStep + 1} / ${steps.length}`;
+  w12El("w12-bubble-prev").disabled = W12.tourStep <= 0;
+  w12El("w12-bubble-next").disabled = W12.tourStep >= steps.length - 1;
+  const moved = !W12.suppressFocusOnce && w12ApplyPfdFocus(step.pfdFocus);
+  W12.suppressFocusOnce = false;
+  const place = () => {
+    const el = w12TargetEl(step);
+    const r = w12VisibleRect(el);
+    if (r) w12PositionBubble(step, r);
+    else { bubble.hidden = false; if (ring) ring.hidden = true; }
+  };
+  if (moved) setTimeout(place, 90); else requestAnimationFrame(place);
+  W12.scrollDrawerOnRender = true;
+  const st = w12State();
+  if (st.guideOpen && normalizeTab(st.guideTab) === "guide")
+    w12AfterDrawerRender("guide");
+  else W12.scrollDrawerOnRender = false;
+  w12SyncUrl();
+}
+function w12SetTourStep(n) {
+  const c = w12Case();
+  if (!c) return;
+  const steps = w12Steps(c.id);
+  if (!steps.length) return;
+  W12.tourOpen = true;
+  W12.tourStep = w12Clamp(n, 0, steps.length - 1);
+  w12RenderTour();
+}
+function w12CloseTour() {
+  W12.tourOpen = false;
+  const b = w12El("w12-bubble"), r = w12El("w12-ring");
+  if (b) b.hidden = true;
+  if (r) r.hidden = true;
+  w12SyncUrl();
+}
+function w12OpenTour() {
+  W12.tourOpen = true;
+  w12RenderTour();
+}
+
+// ---- Unit pop-out + KPI card (strict mutual exclusion) ----
+function w12PlaceCard(el, anchorRect, width) {
+  const w = Math.min(width, window.innerWidth - 16);
+  el.style.width = w + "px";
+  el.hidden = false;
+  const h = el.offsetHeight || 260;
+  let x = anchorRect ? anchorRect.left : (window.innerWidth - w) / 2;
+  let y = anchorRect ? anchorRect.bottom + 10 : 110;
+  if (y + h > window.innerHeight - 8 && anchorRect)
+    y = anchorRect.top - h - 10;
+  el.style.left = w12Clamp(x, 8, Math.max(8, window.innerWidth - w - 8)) + "px";
+  el.style.top = w12Clamp(y, 100, Math.max(100, window.innerHeight - h - 8)) + "px";
+}
+function w12ClosePopout() {
+  W12.popoutUnit = null;
+  const el = w12El("w12-popout");
+  if (el) el.hidden = true;
+}
+function w12CloseKpiCard() {
+  W12.kpiKey = null; W12.kpiPinned = false;
+  const el = w12El("w12-kpi-card");
+  if (el) el.hidden = true;
+}
+function w12OpenUnitPopout(uid, anchorRect) {
+  w12EnsureOverlay();
+  const u = W12.enc && W12.enc.units && W12.enc.units[uid];
+  const el = w12El("w12-popout");
+  if (!u || !el) return false;
+  w12CloseKpiCard(); // one pop-out at a time
+  W12.popoutUnit = uid;
+  const sec = (h, t) => t ? `<div class="w12-card-sec"><h4>${h}</h4>` +
+    `<div style="white-space:pre-wrap">${esc(t)}</div></div>` : "";
+  el.innerHTML = `
+    <div class="w12-card-head"><strong>${esc(uid)} · ${esc(u.title || "")}</strong>
+      <button type="button" data-w12-close aria-label="Close">✕</button></div>
+    ${u.role ? `<p class="w12-card-role">${esc(u.role)}</p>` : ""}
+    ${sec("Why it exists", u.whyItExists)}
+    ${sec("What it does", u.whatItDoes)}
+    ${sec("Why we care", u.whyWeCare)}
+    ${sec("Plant fit", u.plantFit)}
+    ${sec("Real-world nuance", u.realWorldNuance)}`;
+  el.dataset.unit = uid;
+  el.querySelector("[data-w12-close]")
+    .addEventListener("click", w12ClosePopout);
+  w12PlaceCard(el, anchorRect, 380);
+  return true;
+}
+function w12KpiKeyFor(varId) {
+  const c = w12Case();
+  if (varId === "flood" && c && c.id === "S5-04") return "kappa";
+  return W12_KPI_KEYS.includes(varId) ? varId : null;
+}
+function w12OpenKpiCard(key, anchorRect, pinned) {
+  w12EnsureOverlay();
+  const k = W12.enc && W12.enc.kpis && W12.enc.kpis[key];
+  const el = w12El("w12-kpi-card");
+  if (!k || !el) return false;
+  if (W12.popoutUnit) w12ClosePopout(); // one pop-out at a time
+  W12.kpiKey = key;
+  if (pinned) W12.kpiPinned = true;
+  const sec = (h, t) => t ? `<div class="w12-card-sec"><h4>${h}</h4>` +
+    `<div style="white-space:pre-wrap">${esc(t)}</div></div>` : "";
+  el.innerHTML = `
+    <div class="w12-card-head"><strong>${esc(k.title || key)}</strong>
+      <span class="w12-card-pin">${W12.kpiPinned ? "pinned" : "hover"}</span>
+      <button type="button" data-w12-close aria-label="Close">✕</button></div>
+    ${sec("In plain English", k.plainMeaning)}
+    ${sec("How it is computed", k.howComputed)}
+    ${sec("Limits", k.limits)}
+    ${sec("What moves it", k.whatMovesIt)}
+    ${sec("Why engineers care", k.whyEngineersCare)}`;
+  el.dataset.kpi = key;
+  el.querySelector("[data-w12-close]")
+    .addEventListener("click", w12CloseKpiCard);
+  // Anchor below the whole KPI ribbon so the card never covers the chips
+  // it is explaining (hover must be able to move chip to chip).
+  const ribbon = w12El("kpi-ribbon");
+  if (anchorRect && ribbon) {
+    const rr = ribbon.getBoundingClientRect();
+    if (anchorRect.top >= rr.top - 2 && anchorRect.bottom <= rr.bottom + 2)
+      anchorRect = { left: anchorRect.left, top: rr.top, bottom: rr.bottom };
+  }
+  w12PlaceCard(el, anchorRect, 360);
+  return true;
+}
+
+// ---- Shareable URL state ----
+function w12PfdParam() {
+  const v = w12State().pfdView || "secB";
+  return v === "secA" ? "A" : v === "secC" ? "C" : v === "fit" ? "fit" : "B";
+}
+function w12CurrentMode() {
+  const c = w12Case();
+  if (c && c.id === "S5-04" && window.W9Solver &&
+      typeof window.W9Solver.getSolvMode === "function") {
+    try { return window.W9Solver.getSolvMode() || W12.mode || "A"; }
+    catch (_) { /* fall through */ }
+  }
+  return W12.mode;
+}
+function w12SyncUrl() {
+  if (!W12.hydrated) return; // never clobber incoming share params
+  try {
+    const c = w12Case(), st = w12State();
+    if (!c || !c.id) return;
+    const p = new URLSearchParams();
+    p.set("case", c.id);
+    p.set("x", w12FmtNum(st.xVal));
+    if (c.y) p.set("y", w12FmtNum(st.yVal));
+    if (c.slice) p.set("slice", w12FmtNum(st.sliceVal));
+    const mode = w12CurrentMode();
+    if (mode && (c.id === "S5-04" || W12.mode)) p.set("mode", mode);
+    if (c.rowAxis) p.set("row", String(c.rowAxis.activeIdx));
+    if (c.colAxis) p.set("col", String(c.colAxis.activeIdx));
+    p.set("pfd", w12PfdParam());
+    if (W12.theme === "dark" || W12.themeInUrl) p.set("theme", W12.theme);
+    p.set("tour", W12.tourOpen ? String(W12.tourStep + 1) : "off");
+    const qs = "?" + p.toString();
+    if (qs !== window.location.search) {
+      window.history.replaceState(null, "",
+        window.location.pathname + qs + window.location.hash);
+    }
+    W12.lastUrl = window.location.href;
+  } catch (_) { /* URL sync never breaks the workbench */ }
+}
+function w12ApplyMode(mode) {
+  if (!mode) return;
+  W12.mode = mode;
+  const btn = document.querySelector(`[data-solv-mode="${mode}"]`);
+  if (btn) { btn.click(); return; }
+  let tries = 0;
+  const tick = () => {
+    const b2 = document.querySelector(`[data-solv-mode="${mode}"]`);
+    if (b2) { b2.click(); return; }
+    if (window.W9Solver && window.W9Solver.setSolvMode) {
+      try { window.W9Solver.setSolvMode(mode); } catch (_) {}
+      const br = w12Bridge();
+      if (br && br.renderAll) br.renderAll();
+      return;
+    }
+    if (++tries < 25) setTimeout(tick, 200);
+  };
+  tick();
+}
+function w12HydrateFromUrl() {
+  const br = w12Bridge();
+  const cases = (typeof window !== "undefined" && window.W9_CASES) || null;
+  if (!br || !cases || !cases.length) return false;
+  const p = new URLSearchParams(window.location.search);
+  const caseId = p.get("case");
+  let idx = caseId ? cases.findIndex(c => c.id === caseId) : -1;
+  if (idx < 0) idx = Math.min(w12State().caseIdx || 0, cases.length - 1);
+  const c = cases[idx];
+  const row = parseInt(p.get("row"), 10), col = parseInt(p.get("col"), 10);
+  if (c.rowAxis && Number.isFinite(row))
+    c.rowAxis.activeIdx = w12Clamp(row, 0, c.rowAxis.stops.length - 1);
+  if (c.colAxis && Number.isFinite(col))
+    c.colAxis.activeIdx = w12Clamp(col, 0, c.colAxis.stops.length - 1);
+  br.selectCase(idx);
+  const st = w12State();
+  const num = (name, axis, key, sliderId) => {
+    const v = parseFloat(p.get(name));
+    if (!Number.isFinite(v) || !axis) return;
+    st[key] = w12Clamp(v, axis.min, axis.max);
+    const s = w12El(sliderId);
+    if (s) s.value = st[key];
+  };
+  num("x", c.x, "xVal", "x-slider");
+  num("y", c.y, "yVal", "y-slider");
+  num("slice", c.slice, "sliceVal", "slice-slider");
+  if (p.get("theme")) {
+    W12.themeInUrl = true;
+    W12.theme = p.get("theme") === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = W12.theme;
+  }
+  const tour = p.get("tour");
+  if (tour === "off") W12.tourOpen = false;
+  else {
+    W12.tourOpen = true;
+    const t = parseInt(tour, 10);
+    W12.tourStep = Number.isFinite(t) ? Math.max(0, t - 1) : 0;
+  }
+  W12.tourCaseId = c.id;
+  const pfd = (p.get("pfd") || "").toUpperCase();
+  const focus = pfd === "A" ? "secA" : pfd === "B" ? "secB"
+    : pfd === "C" ? "secC" : pfd === "FIT" ? "fit" : null;
+  if (focus) {
+    W12.suppressFocusOnce = true;
+    w12ApplyPfdFocus(focus);
+  }
+  if (p.get("mode")) w12ApplyMode(p.get("mode").toUpperCase());
+  if (br.renderAll) br.renderAll();
+  if (br.renderLiveValues) br.renderLiveValues();
+  W12.hydrated = true;
+  w12SyncUrl();
+  return true;
+}
+
+// ---- LIFO Escape stack ----
+function w12EscWatchers() {
+  const st = w12State();
+  return [
+    ["popout", () => !!W12.popoutUnit, w12ClosePopout],
+    ["kpi", () => !!W12.kpiKey, w12CloseKpiCard],
+    ["tour", () => W12.tourOpen && W12.ready, w12CloseTour],
+    ["guide", () => !!st.guideOpen,
+      () => { const b = w12Bridge(); if (b) b.closeDrawers(true); }],
+    ["playbook", () => !!st.playbookOpen,
+      () => { const b = w12Bridge(); if (b) b.closeDrawers(); }],
+    ["picker", () => { const e = w12El("pfd-picker-backdrop");
+        return !!(e && e.classList.contains("open")); },
+      () => { const e = w12El("pfd-picker-backdrop");
+        if (e) e.dispatchEvent(new MouseEvent("click",
+          { bubbles: true })); }],
+    ["expand", () => { const e = w12El("expand-modal");
+        return !!(e && e.classList.contains("open")); },
+      () => { const e = w12El("btn-close-modal"); if (e) e.click(); }],
+    ["stops", () => { const e = w12El("stops-modal");
+        return !!(e && e.classList.contains("open")); },
+      () => { const e = w12El("btn-close-stops"); if (e) e.click(); }]
+  ];
+}
+function w12EscPoll() {
+  for (const [id, isOpen] of w12EscWatchers()) {
+    let open = false;
+    try { open = !!isOpen(); } catch (_) {}
+    if (open && !W12.escPrev[id]) {
+      W12.escStack = W12.escStack.filter(x => x !== id);
+      W12.escStack.push(id);
+    } else if (!open) {
+      W12.escStack = W12.escStack.filter(x => x !== id);
+    }
+    W12.escPrev[id] = open;
+  }
+}
+function w12HandleEscape() {
+  w12EscPoll();
+  const watchers = Object.fromEntries(
+    w12EscWatchers().map(([id, isOpen, close]) => [id, { isOpen, close }]));
+  while (W12.escStack.length) {
+    const id = W12.escStack[W12.escStack.length - 1];
+    const w = watchers[id];
+    if (w && w.isOpen()) { w.close(); w12EscPoll(); return true; }
+    W12.escStack.pop();
+  }
+  return false;
+}
+
+// ---- Wiring ----
+function w12IsTextEntry(t) {
+  if (!t) return false;
+  if (t.isContentEditable) return true;
+  const tag = (t.tagName || "").toLowerCase();
+  if (tag === "textarea" || tag === "select") return true;
+  if (tag === "input")
+    return !["range", "button", "checkbox", "radio"].includes(
+      (t.type || "").toLowerCase());
+  return false;
+}
+function w12Init() {
+  if (typeof document === "undefined" || W12._inited) return;
+  W12._inited = true;
+  w12EnsureOverlay();
+  // Guide drawer starts closed (W12 supersedes W11 auto-open).
+  const br0 = w12Bridge();
+  if (br0 && w12State().guideOpen) br0.closeDrawers();
+
+  const copyBtn = w12El("btn-copy-link");
+  if (copyBtn) copyBtn.addEventListener("click", async () => {
+    w12SyncUrl();
+    const url = window.location.href;
+    W12.lastCopiedUrl = url;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch (_) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand("copy");
+        ta.remove();
+      } catch (_) {}
+    }
+    const label = copyBtn.querySelector("[data-copy-label]") || copyBtn;
+    const prev = label.textContent;
+    label.textContent = ok ? "Copied ✓" : "Copy failed";
+    setTimeout(() => { label.textContent = prev; }, 1600);
+  });
+  const tourBtn = w12El("btn-tour");
+  if (tourBtn) tourBtn.addEventListener("click", () => {
+    if (W12.tourOpen) w12CloseTour(); else w12OpenTour();
+  });
+
+  // Pointer-only sliders + tour arrows + LIFO Escape (capture phase).
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (w12HandleEscape()) { e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
+    const t = e.target;
+    const isRange = t && (t.tagName || "").toLowerCase() === "input" &&
+      (t.type || "").toLowerCase() === "range";
+    if (isRange && ["ArrowUp", "ArrowDown", "Home", "End",
+        "PageUp", "PageDown"].includes(e.key)) {
+      e.preventDefault(); // sliders are pointer-only
+      return;
+    }
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+        !w12IsTextEntry(t) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault(); // arrows step the tour, never the sliders
+      if (W12.tourOpen)
+        w12SetTourStep(W12.tourStep + (e.key === "ArrowRight" ? 1 : -1));
+    }
+  }, true);
+
+  // Unit pop-out: any PFD unit click (focus, panoramic, folded, mini).
+  document.addEventListener("click", (e) => {
+    const unitEl = e.target.closest &&
+      e.target.closest(".pfd-unit[data-unit]");
+    if (unitEl) {
+      w12OpenUnitPopout(unitEl.dataset.unit,
+        unitEl.getBoundingClientRect());
+      return;
+    }
+    // Stream hit-paths overlay some unit centres (e.g. T-402): a click
+    // inside a visible unit bounds still opens its textbook pop-out.
+    if (e.target.closest && e.target.closest(".pfd-stream-hit")) {
+      let best = null, bestArea = Infinity;
+      document.querySelectorAll(".pfd-unit[data-unit]").forEach(el => {
+        const r = el.getBoundingClientRect();
+        const area = r.width * r.height;
+        if (area > 600 && e.clientX >= r.left && e.clientX <= r.right &&
+            e.clientY >= r.top && e.clientY <= r.bottom &&
+            area < bestArea) { best = el; bestArea = area; }
+      });
+      if (best) {
+        w12OpenUnitPopout(best.dataset.unit,
+          best.getBoundingClientRect());
+        return;
+      }
+    }
+    const chip = e.target.closest &&
+      e.target.closest(".kpi-chip[data-var-id]");
+    if (chip) {
+      const key = w12KpiKeyFor(chip.dataset.varId);
+      if (key) w12OpenKpiCard(key, chip.getBoundingClientRect(), true);
+    }
+  });
+  // KPI hover card (unpinned follows hover; pinned stays).
+  document.addEventListener("mouseover", (e) => {
+    const chip = e.target.closest &&
+      e.target.closest(".kpi-chip[data-var-id]");
+    if (chip) {
+      const key = w12KpiKeyFor(chip.dataset.varId);
+      if (key && (W12.kpiKey !== key || !W12.kpiPinned)) {
+        clearTimeout(W12.kpiHoverTimer);
+        const rect = chip.getBoundingClientRect();
+        W12.kpiHoverTimer = setTimeout(
+          () => w12OpenKpiCard(key, rect, false), 90);
+      }
+      return;
+    }
+    if (W12.kpiKey && !W12.kpiPinned &&
+        !(e.target.closest && e.target.closest("#w12-kpi-card"))) {
+      clearTimeout(W12.kpiHoverTimer);
+      w12CloseKpiCard();
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (W12.tourOpen && W12.ready) w12RenderTour();
+  });
+
+  // Hydrate once bridge + cases exist; then keep URL live by polling
+  // (state changes arrive via many existing paths).
+  let tries = 0;
+  const hydrateTick = () => {
+    if (w12HydrateFromUrl()) { if (W12.ready) w12RenderTour(); return; }
+    if (++tries < 50) setTimeout(hydrateTick, 100);
+  };
+  hydrateTick();
+  let lastCaseId = null;
+  setInterval(() => {
+    w12EscPoll();
+    const c = w12Case();
+    if (c && lastCaseId && c.id !== lastCaseId && W12.ready) {
+      W12.tourStep = 0;
+      W12.tourCaseId = null; // w12RenderTour resets per-case surfaces
+      w12RenderTour();
+    }
+    if (c) lastCaseId = c.id;
+    w12SyncUrl();
+  }, 300);
+
+  // Load encyclopedia + canonical essay prose.
+  const encUrl = new URL("./data/encyclopedia-v4.json", import.meta.url);
+  const guidesUrl = new URL("./content/scenario-guides.json",
+    import.meta.url);
+  Promise.all([
+    fetch(encUrl).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(guidesUrl).then(r => r.ok ? r.json() : null).catch(() => null)
+  ]).then(([enc, guides]) => {
+    W12.enc = enc;
+    W12.guides = guides;
+    W12.ready = !!enc;
+    if (typeof window !== "undefined") {
+      window.__W12_READY = W12.ready;
+      window.W12 = {
+        counts: () => ({
+          units: W12.enc ? Object.keys(W12.enc.units || {}).length : 0,
+          kpis: W12.enc ? Object.keys(W12.enc.kpis || {}).length : 0,
+          cases: W12.enc
+            ? Object.keys(W12.enc.scenarioBubbles || {}).length : 0,
+          steps: W12.enc ? Object.values(W12.enc.scenarioBubbles || {})
+            .reduce((a, v) => a + (v.steps || []).length, 0) : 0
+        }),
+        state: () => ({
+          tourOpen: W12.tourOpen, tourStep: W12.tourStep,
+          tourCaseId: W12.tourCaseId, popoutUnit: W12.popoutUnit,
+          kpiKey: W12.kpiKey, kpiPinned: W12.kpiPinned,
+          theme: W12.theme, mode: w12CurrentMode(),
+          escStack: [...W12.escStack], lastCopiedUrl: W12.lastCopiedUrl
+        }),
+        setTourStep: w12SetTourStep, openTour: w12OpenTour,
+        closeTour: w12CloseTour, openUnit: (uid) =>
+          w12OpenUnitPopout(uid, null),
+        openKpi: (key) => w12OpenKpiCard(key, null, true),
+        closePopout: w12ClosePopout, closeKpi: w12CloseKpiCard,
+        syncUrl: w12SyncUrl, sectionText: w12GuideSectionText
+      };
+    }
+    const br = w12Bridge();
+    if (br && w12State().guideOpen && br.renderGuideContent)
+      br.renderGuideContent();
+    if (W12.hydrated) w12RenderTour();
+    else {
+      let t2 = 0;
+      const wait = () => {
+        if (W12.hydrated) { w12RenderTour(); return; }
+        if (++t2 < 50) setTimeout(wait, 100);
+      };
+      wait();
+    }
+  });
+}
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", w12Init);
+  else w12Init();
 }

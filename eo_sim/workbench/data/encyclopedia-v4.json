@@ -1,0 +1,598 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-29T00:25:00-05:00",
+  "units": {
+    "C-401": {
+      "title": "C-401: Natural Gas Feed Compressor",
+      "role": "Boosts incoming pipeline natural gas up to reforming pressure so it can enter the front end of the plant.",
+      "whyItExists": "Pipeline natural gas typically arrives at lower pressure than the reforming section requires, and gas cannot flow uphill against pressure. Without C-401, natural gas could not enter the preheater and reformers or overcome downstream pressure drops across catalysts, heat exchangers, and piping.",
+      "whatItDoes": "Compresses dry, desulfurized natural gas from typical pipeline pressure (around 20 to 30 bar) up to roughly 32 to 35 bar for a 5,000 t/day methanol train. Because compression adds work to the gas, the temperature rises significantly during the step before the stream moves forward into heat recovery.",
+      "whyWeCare": "Higher reforming pressure saves expensive downstream syngas compression power in C-403, yet it also fights Le Chatelier's principle because steam methane reforming produces more moles of gas than it consumes. Operators must also watch suction pressure swings, discharge temperature limits, and electricity or steam-turbine driver costs.",
+      "plantFit": "Takes pipeline natural gas entering Section A and discharges the pressurized feed directly into E-401, the natural gas preheater.",
+      "realWorldNuance": "Real mega-methanol plants often operate upstream hydrodesulfurization and zinc oxide guard beds before or right after compression to strip sulfur below 0.1 ppmv so it never poisons the nickel reforming catalyst."
+    },
+    "E-401": {
+      "title": "E-401: Natural Gas Preheater",
+      "role": "Heats the pressurized natural gas and steam feed to reforming temperature before it reaches the primary reformer.",
+      "whyItExists": "Steam methane reforming is strongly endothermic, so feeding cold gas into R-401 wastes furnace tubes and can cause severe thermal shock on the nickel catalyst and alloy tubes. Preheating the mixture recovers waste heat from hot plant streams and keeps the reformer tubes operating smoothly.",
+      "whatItDoes": "Transfers heat to the pressurized natural gas feed (mixed with process steam) to raise its temperature from near compressor discharge conditions (around 100 to 150 C) up to roughly 500 to 550 C at about 30 to 32 bar. At this temperature, the gas is hot enough to begin reacting as soon as it enters the catalyst-filled reformer tubes without cracking prematurely.",
+      "whyWeCare": "A close heat-exchanger pinch or fouled tube wall forces the R-401 fired furnace to burn more fuel, raising operating costs and carbon emissions. Conversely, overheating natural gas above about 600 C before sufficient steam is present can trigger thermal cracking and lay down carbon soot inside the heater coils.",
+      "plantFit": "Receives compressed natural gas from C-401 (with steam added) and feeds the preheated mixture straight into R-401, the steam methane reformer.",
+      "realWorldNuance": "In an integrated plant, this preheating duty is usually built into the convection section of the SMR furnace alongside steam superheating and boiler feedwater heating, rather than standing as a separate shell-and-tube exchanger."
+    },
+    "R-401": {
+      "title": "R-401: Steam Methane Reformer (SMR)",
+      "role": "Converts a portion of the methane and steam feed into hydrogen-rich synthesis gas inside externally fired catalyst tubes.",
+      "whyItExists": "Methanol synthesis requires a reactive mixture of H2, CO, and CO2 rather than chemically stubborn methane. Relying on an autothermal reformer alone produces syngas that is too low in hydrogen for efficient methanol synthesis, so R-401 acts as the primary hydrogen engine of the front end.",
+      "whatItDoes": "Passes methane and steam over a nickel catalyst inside alloy tubes heated from the outside, running at roughly 28 to 30 bar and exiting near 800 to 880 C. The strongly endothermic reforming reaction generates excess H2, so pairing SMR with the downstream ATR hits the target stoichiometric number SN = (H2 - CO2) / (CO + CO2) near 2.05, ideal for methanol synthesis.",
+      "whyWeCare": "Running with a low steam-to-carbon ratio (below 2.40) risks carbon coking on the nickel catalyst via the Boudouard and methane-cracking reactions, which rapidly fouls tubes and spikes pressure drop. Tube wall metal temperature is also strictly limited because even a small hotspot can shorten expensive high-alloy tube life by years.",
+      "plantFit": "Accepts preheated natural gas and steam from E-401 and sends the partially reformed, hydrogen-rich gas onward to R-402, the autothermal reformer.",
+      "realWorldNuance": "Industrial SMR furnaces contain hundreds of vertical catalyst-packed tubes suspended in a radiant firebox fired partly by natural gas and partly by recycled purge gas from SP-401, making fuel integration tightly coupled to synthesis loop performance."
+    },
+    "C-402": {
+      "title": "C-402: Oxygen Compressor",
+      "role": "Pressurizes pure oxygen from the air separation unit so it can safely enter the autothermal reformer.",
+      "whyItExists": "The autothermal reformer runs at roughly 28 to 30 bar, whereas large air separation units typically supply oxygen at lower delivery pressure. Without C-402, oxygen cannot enter R-402 to drive the internal partial oxidation that finishes methane conversion.",
+      "whatItDoes": "Compresses dry, high-purity oxygen (typically 99.5% O2 or higher) up to approximately 32 to 35 bar so it enters the R-402 burner with enough pressure margin for safe mixing and flow control. Because oxygen raises fire risk when compressed, stage discharge temperatures are kept strictly controlled with intercooling.",
+      "whyWeCare": "Oxygen compression carries extreme safety hazards because ordinary carbon steel, oil, or tiny metal particles can ignite violently in pressurized O2, so every wetted component must be oxygen-clean and made of special alloys. It also represents a major electricity consumer and depends closely on the air separation unit capital cost.",
+      "plantFit": "Takes high-purity oxygen from the upstream air separation unit (battery limit) and delivers it under pressure to the burner of R-402.",
+      "realWorldNuance": "Real O2 compressors follow strict API and EIGA/CGA safety guidelines, using non-sparking labyrinth seals, dry gas barriers, vibration trips, and continuous bearing and casing temperature monitoring."
+    },
+    "R-402": {
+      "title": "R-402: Autothermal Reformer (ATR)",
+      "role": "Finishes converting remaining methane into syngas using internal partial oxidation with oxygen over a nickel catalyst bed.",
+      "whyItExists": "A standalone SMR leaves too much unreacted methane unless its furnace becomes enormous and extremely expensive. Combining SMR with ATR cuts total plant capital cost, drives residual methane slip low enough to protect the synthesis loop, and locks in the right H2/CO/CO2 balance.",
+      "whatItDoes": "Partially burns remaining methane with compressed oxygen from C-402 in a top combustion chamber, raising the gas above 1,100 C before it equilibrates across a fixed nickel catalyst bed at about 28 to 30 bar and leaves near 950 to 1,030 C. Together, R-401 and R-402 tune the syngas stoichiometric number SN = (H2 - CO2) / (CO + CO2) near 2.05 so almost all carbon can convert to methanol without wasting H2.",
+      "whyWeCare": "Just like R-401, operating at a low steam-to-carbon ratio (below 2.40) risks carbon coking and soot formation on the nickel catalyst, especially in oxygen-starved zones near the burner. Too much oxygen wastes methane by burning it all the way to CO2 and H2O, while too little leaves excessive methane slip that accumulates as an inert in the synthesis loop.",
+      "plantFit": "Combines partially reformed gas from R-401 with compressed oxygen from C-402, discharging very hot raw syngas into E-402, the waste-heat boiler cooler.",
+      "realWorldNuance": "The internal burner is one of the most mechanically demanding pieces of equipment in the plant, engineered to mix O2 and hot fuel in milliseconds so flames never impinge on the refractory lining or damage the catalyst bed below."
+    },
+    "E-402": {
+      "title": "E-402: Waste-Heat Boiler (WHB) Syngas Cooler",
+      "role": "Rapidly quenches very hot ATR syngas while turning that heat into valuable high-pressure steam.",
+      "whyItExists": "Syngas leaves R-402 near 1,000 C, far too hot for knock-out drums, piping, or downstream compressors. Simply wasting that heat to cooling water would ruin plant economics, so E-402 captures it to generate the steam that drives reforming and massive steam-turbine compressors.",
+      "whatItDoes": "Cools the 28 to 30 bar syngas from roughly 950 to 1,030 C down toward 200 to 300 C (and further heat recovery downstream cools it toward 40 C before knock-out) by boiling pressurized boiler feedwater on the shell side. That steam generation produces high-pressure steam (often 40 to 100 bar) for turbines in C-403 and process steam for R-401.",
+      "whyWeCare": "Between roughly 400 and 700 C, CO-rich syngas can undergo metal dusting, a severe corrosion attack that breaks steel alloys into black soot and iron dust. Keeping heat-flux limits safe, water quality ultra-pure, and refractory-lined inlet ferrules intact prevents catastrophic tube leaks.",
+      "plantFit": "Takes blazing-hot raw syngas from R-402 and sends cooled, steam-laden syngas onward to downstream cooling and V-401, the syngas knock-out drum.",
+      "realWorldNuance": "Real waste-heat boilers in 5,000 t/day plants often use specialized gas-tube designs with internal bypass valves so operators can fine-tune the exit temperature and avoid excessive steam-side dryout."
+    },
+    "V-401": {
+      "title": "V-401: Syngas Knock-Out (KO) Drum",
+      "role": "Separates condensed process water from cool raw syngas before the gas enters the main compressor.",
+      "whyItExists": "Raw syngas contains large amounts of unreacted steam that condense into liquid droplets once the gas is cooled near 40 C. Sending liquid water into the high-speed centrifugal syngas compressor C-403 would violently erode impeller blades and damage bearings within minutes.",
+      "whatItDoes": "Slows the cool syngas (around 26 to 28 bar and roughly 40 C) inside a large vertical pressure vessel so gravity and an internal wire-mesh demister pad pull liquid water droplets out of the vapor. Dry overhead syngas leaves the top while condensed process condensate drains off the bottom for stripping and reuse.",
+      "whyWeCare": "If the liquid level runs too high, the drum floods and carries water slugs straight into C-403. Conversely, a clogged demister pad increases pressure drop and raises suction power demand on the compressor.",
+      "plantFit": "Receives cooled raw syngas from the E-402 heat recovery train and delivers dry syngas to MX-401, where make-up CO2 can be blended before compression.",
+      "realWorldNuance": "Condensed process water from V-401 holds dissolved CO2, traces of ammonia, and tiny quantities of methanol, so industrial plants route it to a process condensate stripper before returning it to the boiler feedwater system."
+    },
+    "MX-401": {
+      "title": "MX-401: CO2 Make-Up Mixer",
+      "role": "Blends external or captured CO2 into the dry syngas stream to fine-tune the hydrogen-to-carbon ratio before compression.",
+      "whyItExists": "Because R-401 and R-402 can leave the syngas slightly hydrogen-rich relative to carbon (SN above 2.05), adding CO2 puts that spare hydrogen to work making extra methanol. Without CO2 addition, excess hydrogen simply accumulates and gets burned as low-value purge fuel.",
+      "whatItDoes": "Combines dry syngas from V-401 (around 26 to 28 bar and 40 C) with a controlled make-up CO2 stream to adjust the stoichiometric number SN = (H2 - CO2) / (CO + CO2) directly toward 2.00 to 2.05. In physical equipment, this is a carefully engineered mixing tee or static mixer that ensures uniform composition before entering C-403.",
+      "whyWeCare": "Too much CO2 slows reaction kinetics inside R-403 and produces extra reaction water, which increases crude methanol water content and drives up distillation reboiler steam costs in T-402. Too little CO2 leaves hydrogen unutilized and cuts overall plant methanol yield.",
+      "plantFit": "Sits right between Section A and Section B, blending dry syngas from V-401 with make-up CO2 and sending the balanced feed gas to C-403.",
+      "realWorldNuance": "On a real plant site, make-up CO2 is typically captured from the SMR flue gas stack or imported from a nearby industrial source, turning a greenhouse gas emission into salable IMPCA Grade AA methanol."
+    },
+    "C-403": {
+      "title": "C-403: Main Syngas Compressor",
+      "role": "Raises balanced make-up syngas from reforming pressure up to the 80 bar synthesis loop pressure.",
+      "whyItExists": "Methanol synthesis reduces total moles of gas (CO + 2 H2 to CH3OH), so high pressure strongly shifts equilibrium toward product formation and shrinks reactor volume. Without C-403 boosting pressure from roughly 27 bar to 80 bar, per-pass conversion would collapse.",
+      "whatItDoes": "Uses a multi-stage centrifugal compressor (often driven by a steam turbine fed by E-402 steam) to compress make-up syngas from about 26 to 28 bar up to roughly 80 bar for a 5,000 t/day train. Compression heats the gas sharply, requiring interstage cooling in real trains and final aftercooling in E-405.",
+      "whyWeCare": "Main syngas compression is one of the single biggest power sinks in the entire plant (tens of megawatts across C-403 and C-404 combined). Even a 1 bar drop in suction pressure from upstream fouling noticeably increases shaft power and cuts plant operating margin.",
+      "plantFit": "Draws balanced dry syngas from MX-401 at the end of Section A and discharges high-pressure syngas into E-405, the syngas aftercooler.",
+      "realWorldNuance": "Mega-scale 5,000 t/day plants commonly house C-403 and the C-404 recycle wheel on a single tandem steam-turbine shaft to minimize mechanical losses and footprint, using dry gas seals to stop flammable syngas leaks."
+    },
+    "E-405": {
+      "title": "E-405: Syngas Aftercooler",
+      "role": "Cools the hot, freshly compressed 80 bar make-up syngas before it mixes into the synthesis loop.",
+      "whyItExists": "Multi-stage compression leaves syngas significantly warmer than loop mixing temperature, and injecting overly hot gas can upset the thermal balance of the recycle loop and increase compressor volume flow if any gas recirculates. Cooling the stream stabilizes inlet conditions entering MX-402.",
+      "whatItDoes": "Removes compression heat from the 80 bar make-up syngas using cooling water, bringing its temperature down from compressor discharge conditions (often 100 to 140 C) to roughly 40 to 50 C. Keeping the gas cool ensures dense flow and steady blending with the cold recycle stream.",
+      "whyWeCare": "Fouled cooling-water tubes or warm summer river/cooling-tower water reduce heat transfer, driving up downstream loop temperatures and eroding margin against catalyst hotspots in R-403. Operators also watch water-side scaling because mineral deposits rapidly hurt overall heat-transfer coefficients.",
+      "plantFit": "Accepts hot 80 bar make-up gas from C-403 and passes the cooled syngas directly into MX-402, where it joins the loop recycle gas.",
+      "realWorldNuance": "If significant water remained in the syngas leaving V-401, cooling at 80 bar would condense it out here, so real plants often install a compact aftercooler knock-out pot downstream of E-405."
+    },
+    "MX-402": {
+      "title": "MX-402: Synthesis Loop Mixer",
+      "role": "Blends fresh 80 bar make-up syngas with the much larger stream of unreacted recycle gas returning around the loop.",
+      "whyItExists": "Equilibrium limits methanol conversion per pass through R-403 to only around 20 to 25%, meaning most syngas must ride around the loop multiple times. MX-402 is where fresh feed replenishes the CO, CO2, and H2 consumed in each pass.",
+      "whatItDoes": "Combines the fresh make-up stream from E-405 with the high-flow recycle gas discharged by C-404 (typically 3 to 5 times larger in molar flow) at roughly 80 bar. The blended reactor feed carries a controlled concentration of inerts (CH4, N2, and Ar, commonly around 10 to 15 mol%) into the feed-effluent heat exchanger.",
+      "whyWeCare": "Because the recycle stream is far larger than the make-up stream, composition swings in inerts or stoichiometric number take time to settle across the whole loop. Poor mixing or wrong purge ratio allows inerts to build up, diluting reactants and driving down partial pressures inside R-403.",
+      "plantFit": "Joins fresh syngas from E-405 and recycle gas from C-404, sending the combined loop feed straight to E-403A, the cold pass of the feed-effluent heat exchanger.",
+      "realWorldNuance": "In actual piping layouts, this blend happens in a thick-walled, high-pressure forged tee at 80 bar with inline analyzers downstream to track real-time H2, CO, CO2, and CH4 levels."
+    },
+    "E-403A": {
+      "title": "E-403A: Feed-Effluent Heat Exchanger (Cold Pass)",
+      "role": "Preheats the combined 80 bar loop feed up to catalyst light-off temperature using heat from the reactor outlet gas.",
+      "whyItExists": "The Cu/ZnO/Al2O3 catalyst inside R-403 requires gas entering near 210 to 230 C before reactions take off at practical speed. Without recovering heat from the hot reactor effluent, the plant would need a massive external fired heater just to start and sustain every single pass.",
+      "whatItDoes": "Carries the cold mixed feed from MX-402 (around 45 to 60 C and 80 bar) through the cold side of the feed-effluent heat exchanger, warming it to roughly 210 to 230 C. It is thermally paired with E-403B, the hot pass carrying reactor effluent out of R-403.",
+      "whyWeCare": "The temperature approach between E-403A and E-403B controls autothermal loop stability: if the exchanger fouls or loses heat-transfer area, inlet temperature drops and R-403 can extinguish or drop sharply in conversion. Too small a bypass margin makes it harder to trim reactor inlet temperature when the catalyst ages.",
+      "plantFit": "Receives combined feed gas from MX-402 and delivers preheated feed gas directly into the top of R-403, the boiling-water methanol converter.",
+      "realWorldNuance": "Industrial FEHE units include a cold-shot bypass line around the exchanger so operators can blend a small amount of cool gas to fine-tune the R-403 inlet temperature as catalyst activity slowly declines over 3 to 5 years."
+    },
+    "R-403": {
+      "title": "R-403: Boiling-Water Methanol Converter",
+      "role": "Reacts CO, CO2, and H2 over copper catalyst inside steam-cooled tubes to produce methanol near 80 bar.",
+      "whyItExists": "Methanol synthesis is strongly exothermic, so an uncooled reactor would rapidly overheat, hit thermodynamic equilibrium early, and permanently destroy the delicate copper catalyst. A boiling-water reactor (BWR) pulls reaction heat straight out into boiling water, keeping temperature nearly flat for maximum conversion.",
+      "whatItDoes": "Passes 80 bar preheated syngas through catalyst-filled vertical tubes packed with Cu/ZnO/Al2O3 pellets surrounded by boiling water on the shell side. Boiling water at roughly 240 to 255 C holds the catalyst hot-spot near 260 to 270 C, achieving roughly 20 to 25% per-pass CO/CO2 conversion while exporting useful medium-pressure steam.",
+      "whyWeCare": "Keeping the hot-spot below 270 to 280 C is critical because higher temperatures rapidly sinter the tiny copper crystallites, permanently ruining catalyst activity. Operators adjust boiler drum steam pressure by fractions of a bar to steer catalyst temperature smoothly as the bed ages over years.",
+      "plantFit": "Accepts preheated 80 bar syngas from E-403A and discharges hot methanol-rich effluent into E-403B, the hot pass of the feed-effluent heat exchanger.",
+      "realWorldNuance": "In real methanol reactors over Cu/ZnO/Al2O3 catalyst, trace side-products including ethanol, dimethyl ether (DME), acetone, methyl formate, and higher alcohols also form alongside methanol. This model omits those trace components for clarity because their quantities are very small, but real plants must remove them downstream (light ends like DME in T-401 and ethanol and higher alcohols as a fusel-oil side-draw in T-402)."
+    },
+    "E-403B": {
+      "title": "E-403B: Feed-Effluent Heat Exchanger (Hot Pass)",
+      "role": "Recovers thermal energy from hot R-403 reactor effluent to preheat the incoming loop feed.",
+      "whyItExists": "After leaving R-403 near 255 to 270 C, the product gas must be cooled all the way down to 40 C to condense liquid methanol. Dumping all of that high-temperature heat into cooling water would be hugely wasteful, so E-403B recycles it directly into E-403A.",
+      "whatItDoes": "Passes hot reactor effluent from R-403 at roughly 76 to 78 bar and 255 to 270 C through the hot side of the feed-effluent exchanger, cooling it toward roughly 100 to 130 C. That exact heat duty supplies the energy absorbed by the cold feed in E-403A.",
+      "whyWeCare": "High-pressure differential, thermal cycling, and fouling determine both heat recovery and mechanical reliability in this paired exchanger. Noticeable pressure drop across E-403B increases the compression head that C-404 must make up around the loop.",
+      "plantFit": "Takes hot product gas straight from R-403, hands off its thermal energy to E-403A, and sends the partially cooled effluent onward to E-407.",
+      "realWorldNuance": "In the physical plant, E-403A and E-403B are two sides of the exact same high-pressure shell-and-tube heat exchanger (shown separately in the workbench PFD so the heat pairing is easy to trace)."
+    },
+    "E-407": {
+      "title": "E-407: Synthesis Loop Cooler and Condenser",
+      "role": "Chills the reactor effluent down to 40 C so methanol and water condense into liquid while unreacted gases stay vapor.",
+      "whyItExists": "Even after E-403B heat recovery, the effluent is still too warm to liquefy methanol at 80 bar. Without cooling it thoroughly to near 40 C, valuable methanol vapor would stay trapped in the recycle gas and build up around the loop instead of being recovered as product.",
+      "whatItDoes": "Transfers remaining sensible heat and latent heat of condensation out of the 76 to 78 bar reactor effluent using cooling water (or air coolers followed by trim water cooling). The stream leaves near 40 C as a two-phase mixture of liquid crude methanol-water plus unreacted H2, CO, CO2, and inerts.",
+      "whyWeCare": "Every extra degree above 40 C lets more uncondensed methanol slip back into the vapor recycle, cutting recovery and increasing loop circulation duty. Summer cooling-water temperature peaks are a classic production bottleneck in warm climates.",
+      "plantFit": "Receives partially cooled effluent from E-403B and sends the two-phase condensed stream straight into V-402, the high-pressure flash separator.",
+      "realWorldNuance": "In large commercial trains, part of the duty between 130 C and 60 C is often recovered to preheat boiler feedwater before cooling water or air-fin coolers finish dropping the temperature to 40 C."
+    },
+    "V-402": {
+      "title": "V-402: High-Pressure Flash Separator (40 C)",
+      "role": "Separates condensed liquid crude methanol from unreacted synthesis gas at loop pressure.",
+      "whyItExists": "Only the unreacted gas should go back around the 80 bar loop to C-404; liquid methanol must leave Section B so it can be refined to IMPCA Grade AA purity. V-402 performs this clean vapor-liquid split using gravity at nearly full loop pressure.",
+      "whatItDoes": "Holds the two-phase stream from E-407 at roughly 75 to 78 bar and 40 C inside a thick-walled vertical knockout vessel. Unreacted syngas and inerts exit out the top to SP-401, while liquid crude methanol (roughly 75 to 80 wt% MeOH and 20 to 25 wt% water, plus small amounts of dissolved gases) drains from the bottom toward VLV-401.",
+      "whyWeCare": "Liquid carryover into the overhead vapor would send methanol droplets straight into C-404, risking impeller damage and lost product. Operating at higher pressure or lower temperature reduces dissolved methanol in the overhead vapor, while keeping pressure steady avoids level-control upsets.",
+      "plantFit": "Accepts chilled two-phase effluent from E-407, routes overhead gas to SP-401 (purge splitter), and sends bottom liquid crude methanol through VLV-401 into Section C.",
+      "realWorldNuance": "Because separation happens at nearly 80 bar, the liquid crude methanol holds dissolved H2, CO, CO2, and CH4 that later flash off as off-gas when the pressure drops down to the topping section."
+    },
+    "SP-401": {
+      "title": "SP-401: Synthesis Loop Purge Splitter",
+      "role": "Bleeds a small fraction of overhead loop gas out of the recycle stream to prevent inert gases from choking the reactor.",
+      "whyItExists": "Unreactive gases entering with the feed (mainly CH4, N2, and Ar) cannot condense into liquid methanol in V-402, so they would accumulate endlessly around the loop until they completely stopped the reaction. Purging 3 to 5% of loop gas is unavoidable to bleed these CH4, N2, and Ar inerts even though it burns valuable H2 and CO fuel.",
+      "whatItDoes": "Splits the 40 C overhead vapor from V-402 into two streams: a small purge stream (typically 3 to 5% of loop flow) sent to fuel gas, and the main recycle stream (95 to 97%) sent to C-404. At steady state, the rate of inerts leaving in the purge equals the rate of inerts entering with the make-up syngas.",
+      "whyWeCare": "Purging too little allows inerts to climb above roughly 15 to 20 mol%, depressing reactant partial pressures and starving R-403. Purging too much discards expensive H2 and CO that cost fuel and compression work to make, directly eroding plant margin by thousands of dollars per hour.",
+      "plantFit": "Takes overhead vapor from V-402, sends the small purge bleed to the SMR furnace fuel header (or H2 recovery unit), and passes the main recycle stream to C-404.",
+      "realWorldNuance": "Modern 5,000 t/day plants frequently route the purge gas through a membrane or PSA hydrogen-recovery unit before burning the tail gas in R-401, rescuing valuable H2 back into the synthesis loop."
+    },
+    "C-404": {
+      "title": "C-404: Synthesis Loop Recycle Compressor",
+      "role": "Restores the small pressure drop lost around the synthesis loop so unreacted gas keeps circulating back to R-403.",
+      "whyItExists": "Even though V-402 sits near loop pressure, flowing massive quantities of gas through E-403A, R-403, E-403B, E-407, and piping consumes several bar of pressure drop. Without C-404 pumping the gas back up to 80 bar, circulation stops immediately.",
+      "whatItDoes": "Compresses the dry recycle gas from SP-401 from roughly 72 to 76 bar back up to about 80 bar with a small temperature rise (typically 10 to 20 C). Even with a low pressure ratio, the sheer molar flow rate of the loop requires multiple megawatts of shaft power.",
+      "whyWeCare": "Under API 617, centrifugal compressors must maintain at least a 10% surge margin above the minimum stable flow rate. Surge happens when flow drops too low for the compressor to push against loop pressure, causing gas to slam violently backward and forward through the wheel every second, which can destroy bearings and seals in moments.",
+      "plantFit": "Draws main recycle gas from SP-401 and returns pressurized gas into MX-402 to blend with fresh make-up syngas from E-405.",
+      "realWorldNuance": "An anti-surge recycle valve protects C-404 automatically by opening before flow approaches the surge line, trading temporary efficiency loss for guaranteed mechanical safety."
+    },
+    "VLV-401": {
+      "title": "VLV-401: High-Pressure Let-Down Valve",
+      "role": "Drops liquid crude methanol from 80 bar loop pressure down toward low distillation pressure so dissolved gases can flash away.",
+      "whyItExists": "Section C distillation columns (T-401 and T-402) operate near atmospheric to slightly above atmospheric pressure (roughly 1 to 2.2 bar), not 80 bar. VLV-401 safely absorbs that huge pressure drop and helps maintain a steady liquid level in V-402.",
+      "whatItDoes": "Throttles liquid crude methanol from V-402 (around 75 to 78 bar and 40 C) down to near 2 to 5 bar (and onward into the topping section feed). As pressure collapses across the valve, dissolved light gases (H2, CO, CO2, and CH4) immediately flash out of solution while the liquid cools slightly.",
+      "whyWeCare": "Flashing across a 70+ bar pressure drop creates high-velocity two-phase flow that can cause severe cavitation, vibration, noise, and trim erosion inside the valve body. Keeping the valve properly sized and opening smoothly also prevents pressure surges inside the downstream topping column T-401.",
+      "plantFit": "Acts as the bridge between Section B and Section C, taking high-pressure liquid crude methanol from V-402 and letting it down toward T-401, the topping column.",
+      "realWorldNuance": "Real 5,000 t/day plants normally install a separate low-pressure flash drum right after VLV-401 so dissolved H2, CO, and CH4 can be routed cleanly to fuel gas before the liquid crude methanol enters T-401."
+    },
+    "T-401": {
+      "title": "T-401: Topping Column",
+      "role": "Strips dissolved light gases and trace volatile organics out of crude methanol before the main refining tower.",
+      "whyItExists": "Crude methanol coming straight from high-pressure synthesis carries dissolved CO2, CO, CH4, and H2, plus trace light organics such as dimethyl ether (DME) and methyl formate in real plants. If these light ends enter T-402, they accumulate in the overhead condenser, blanket the heat transfer tubes, drive up tower pressure, and contaminate IMPCA Grade AA methanol.",
+      "whatItDoes": "Operating slightly above atmospheric pressure (about 1.6 to 2.0 bar) with roughly 15 to 25 theoretical stages, T-401 gently boils the crude feed so low-boiling gases and light organics rise overhead while liquid methanol and water stay in the bottom. For a 5,000 t/day plant, it handles roughly 265 to 275 t/h of crude liquid containing around 22 wt% water, sending topped crude (stream S-35) straight to T-402.",
+      "whyWeCare": "Too little boilup leaves dissolved gases in the bottoms to foul T-402, while too much boilup wastes steam and carries valuable methanol out the vent (stream S-32). Operators also watch hydraulic loading to keep tray jet flood below the 80% IOW warning and 85% SOL limit during feed swings.",
+      "plantFit": "T-401 receives depressurized crude methanol from Section B (stream S-26), vents light ends through E-408 and V-403, and delivers degassed topped methanol (stream S-35) to the feed tray of T-402.",
+      "realWorldNuance": "Industrial topping columns often inject a small stream of caustic (NaOH) to neutralize trace organic acids like formic acid and prevent corrosion downstream, and they may add a little dilution water to help push hydrophobic light organics out the top."
+    },
+    "E-408": {
+      "title": "E-408: T-401 Condenser",
+      "role": "Cools T-401 overhead vapor to knock back methanol while letting non-condensable light gases pass through to the vent.",
+      "whyItExists": "Without partial condensation at the top of T-401, every cubic meter of vented light gas would carry large amounts of evaporated methanol straight out to the flare or fuel header. That would destroy plant yield and violate environmental emissions limits.",
+      "whatItDoes": "E-408 is a cooling-water partial condenser that lowers the overhead vapor from roughly 70 to 80 C down to about 40 to 45 C. Methanol condenses into liquid reflux, while CO2, CO, CH4, H2, and very light organics remain in the vapor phase heading into V-403.",
+      "whyWeCare": "Because non-condensable gases are present, they form a stagnant film on the tube surface that sharply reduces the heat transfer coefficient compared to pure methanol condensation. If cooling water warms up in summer or fouls the tubes, methanol vapor slips out the vent and plant revenue drops immediately.",
+      "plantFit": "E-408 takes the overhead vapor from T-401 and feeds the cooled two-phase mixture directly into the reflux drum V-403.",
+      "realWorldNuance": "Real plants often use a primary water-cooled condenser followed by a smaller chilled-water or refrigerated vent condenser to recover the last traces of methanol and dimethyl ether before the vent gas goes to a thermal oxidizer or reformer fuel."
+    },
+    "V-403": {
+      "title": "V-403: T-401 Reflux Drum",
+      "role": "Separates condensed methanol liquid from uncondensed light-end gases and gives the reflux pump a steady liquid level.",
+      "whyItExists": "T-401 needs a clean break between vapor leaving the plant and liquid returning to the tower. Sending two-phase fluid straight to the vent would waste methanol, and sending gas bubbles into P-401 would cause immediate pump cavitation and loss of reflux.",
+      "whatItDoes": "V-403 is a horizontal pressure vessel sized for several minutes of liquid residence time at roughly 1.6 to 2.0 bar and 40 to 45 C. Condensed liquid settles to the bottom to supply P-401, while non-condensable light gases exit from the top through a back-pressure control valve as stream S-32.",
+      "whyWeCare": "The overhead vent valve on V-403 effectively controls the operating pressure of the entire topping column. If liquid level drops too low, gas breaks through into P-401; if level climbs too high, liquid floods the vapor outlet and slugs into the flare or fuel header.",
+      "plantFit": "V-403 sits downstream of condenser E-408, vents light ends (stream S-32) out of the refining section, and feeds liquid methanol to reflux pump P-401.",
+      "realWorldNuance": "In commercial plants, V-403 often includes an internal coalescer pad or demister mesh to catch fine methanol droplets, plus an automated pressure-swing relief line routed to a closed flare stack."
+    },
+    "P-401": {
+      "title": "P-401: T-401 Reflux Pump",
+      "role": "Returns condensed liquid methanol from V-403 back to the top tray of T-401.",
+      "whyItExists": "Gravity alone cannot reliably push reflux from a ground-mounted drum back up to the top of a tall distillation column. Without forced reflux, T-401 loses its rectifying section and vents far too much methanol along with the light gases.",
+      "whatItDoes": "P-401 is a centrifugal pump drawing saturated methanol liquid from V-403 at about 40 to 45 C and boosting its discharge pressure enough to overcome column height, line friction, and control-valve drop back to the top of T-401.",
+      "whyWeCare": "Because the liquid in V-403 sits right at its bubble point, P-401 has very tight net positive suction head (NPSH) margin. Any sudden drop in drum pressure or hot suction line causes vapor bubbles to flash inside the impeller, leading to cavitation, vibration, and sudden loss of column reflux.",
+      "plantFit": "P-401 pulls liquid from the bottom of reflux drum V-403 and discharges reflux directly to the top stage of topping column T-401.",
+      "realWorldNuance": "Real 5,000 t/day methanol plants install two full-capacity pumps (one running, one spared) with dual mechanical seals and seal-flush systems because methanol is both toxic and highly flammable."
+    },
+    "E-409": {
+      "title": "E-409: T-401 Kettle Reboiler",
+      "role": "Supplies steam-driven heat to the bottom of T-401 to boil off dissolved gases and light ends.",
+      "whyItExists": "Stripping requires upward vapor flow through the bottom section of T-401 so dissolved CO2, CO, CH4, and H2 actually leave the liquid. Without E-409, crude methanol would simply pass through the column unchanged and carry light gases into T-402.",
+      "whatItDoes": "E-409 is a shell-and-tube kettle reboiler heated by low-pressure steam. Bottom liquid from T-401 spills into the shell side where a fraction vaporizes at about 75 to 85 C and returns to the tower as stripping vapor, while the remaining degassed methanol-water liquid overflows an internal weir as topped crude (stream S-35).",
+      "whyWeCare": "Reboiler duty sets the balance between clean degassing and wasted energy. Running E-409 too cold leaves light ends in stream S-35, while running it too hot spikes steam costs and risks overloading T-401 trays toward the 80% IOW and 85% SOL jet flood limits.",
+      "plantFit": "E-409 circulates bottom liquid from T-401, returns boilup vapor back under the bottom tray, and sends degassed topped methanol (stream S-35) onward to T-402.",
+      "realWorldNuance": "In real natural-gas-to-methanol plants, E-409 is often a vertical thermosiphon reboiler rather than a kettle, and it frequently runs on waste heat recovered from synthesis reactor effluent or hot process condensate rather than fresh utility steam."
+    },
+    "T-402": {
+      "title": "T-402: 60-Stage NRTL Refining Column",
+      "role": "Separates degassed crude methanol from roughly 22 wt% water to produce IMPCA Grade AA methanol overhead.",
+      "whyItExists": "Crude methanol from synthesis contains around 22 wt% water (ranging from 18 to 26 wt% across plant cases), which makes it completely unusable for chemical-grade sales. T-402 is the heart of the entire refining train, hitting the strict IMPCA Grade AA water ceiling of 0.10 wt% (0.080 wt% base case, or 99.92 wt% methanol).",
+      "whatItDoes": "Even though methanol and water form no azeotrope and have a large relative volatility gap, T-402 is built absurdly tall with 60 theoretical stages operating at a nominal 1.5 bar (tested across 1.1 to 2.2 bar). Pushing distillate water below the IMPCA Grade AA limit of 0.10 wt% (0.080 wt% base) by pure distillation takes many top-end polishing stages, and industry insists on pure distillation rather than chemical entrainers or molecular sieves so zero foreign impurities enter chemical-grade methanol. Overhead vapor exits near 75 C at 1.5 bar, while water exits the bottom near 111 C.",
+      "whyWeCare": "T-402 is both an energy giant and a numerical balancing act, with nominal reboiler steam cost near $2,494/hr and tight sensitivity to tray-spec pairing (reflected in the workbench Jacobian condition number warning). Running too hard pushes trays past the 80% IOW warning and 85% SOL jet flood limit, while running short on reflux lets water breach the 0.10 wt% Grade AA limit and makes the entire 5,000 t/day product stream off-spec.",
+      "plantFit": "T-402 receives topped crude methanol (stream S-35) from E-409, sends pure methanol vapor overhead to E-410 and V-404 for Grade AA production, and sends bottom water to E-411 and P-403.",
+      "realWorldNuance": "Real world-scale methanol plants often split refining into a two-column pressure-cascaded pair (a pressurized column plus an atmospheric column) so the pressurized overhead vapor boils the atmospheric reboiler and slashes steam use roughly in half. They also pull a fusel-oil side-draw (trace ethanol and higher alcohols formed in R-403) a few trays above the bottom to keep heavy alcohols out of the Grade AA product."
+    },
+    "E-410": {
+      "title": "E-410: T-402 Condenser",
+      "role": "Totally condenses pure methanol vapor from the top of T-402 into liquid distillate and reflux.",
+      "whyItExists": "Every kilogram of liquid reflux returning to T-402 and every kilogram of Grade AA methanol product sent to storage must first be condensed from vapor back into liquid. Because T-402 carries zero light-gas load after T-401, E-410 acts as a high-duty total condenser.",
+      "whatItDoes": "At 1.5 bar nominal pressure, E-410 removes the latent heat of vaporization from nearly pure methanol vapor at about 75 C, producing saturated liquid heading into V-404. At a 5,000 t/day product rate plus reflux ratio above 1.0, this condenser rejects well over 100 MW of low-grade heat to cooling water or air coolers.",
+      "whyWeCare": "Over-cooling the condensate causes subcooling, which forces extra steam duty in E-411 just to reheat cold reflux inside the top of the tower. Under-cooling leaves uncondensed vapor that spikes column pressure and threatens product loss through the drum relief valve.",
+      "plantFit": "E-410 takes overhead vapor from the top of T-402 and discharges condensed liquid methanol straight into reflux drum V-404.",
+      "realWorldNuance": "In two-column pressure-cascaded refineries, the condenser of the high-pressure column is actually the reboiler of the atmospheric column, turning this massive heat-rejection duty into free energy integration."
+    },
+    "V-404": {
+      "title": "V-404: T-402 Reflux Drum",
+      "role": "Collects condensed pure methanol liquid and provides stable surge volume for both reflux and product takeoff.",
+      "whyItExists": "A 5,000 t/day tower cannot smoothly balance overhead vapor flow against separate reflux and product lines without a buffer vessel. V-404 absorbs small flow and pressure swings so neither P-402 nor the product control valve hunts or runs dry.",
+      "whatItDoes": "V-404 is a horizontal drum operating at about 1.5 bar and 75 C with several minutes of liquid holdup. Its single liquid outlet splits into two destinations: internal reflux fed to P-402 and net Grade AA distillate (stream S-39) routed through product cooler E-404.",
+      "whyWeCare": "Level control in V-404 is usually tied directly to the distillate takeoff or reflux valve, making it central to maintaining steady methanol purity below 0.10 wt% water. A sudden level drop risks cavitating P-402, while flooding the drum backs liquid up into E-410 tubes and causes immediate pressure spikes in T-402.",
+      "plantFit": "V-404 receives total condensate from E-410, feeds reflux to P-402, and sends net Grade AA distillate (stream S-39) to product cooler E-404.",
+      "realWorldNuance": "Commercial plants frequently keep a small nitrogen blanket on V-404 to hold rock-steady column pressure and prevent air ingress that could form explosive vapor mixtures with pure methanol."
+    },
+    "P-402": {
+      "title": "P-402: T-402 Reflux Pump",
+      "role": "Pumps condensed methanol from V-404 back to the top stage of T-402 to drive high-purity separation.",
+      "whyItExists": "Without continuous liquid reflux flowing down through all 60 theoretical stages, T-402 cannot wash water downward and pure methanol overhead purity collapses within minutes. P-402 provides the head needed to lift high-volume reflux to the top of the tower.",
+      "whatItDoes": "P-402 is a high-flow centrifugal pump handling saturated liquid methanol near 75 C and 1.5 bar. It delivers controlled reflux back to stage 1 of T-402, working alongside the distillate takeoff control to hold the chosen reflux ratio.",
+      "whyWeCare": "Because methanol in V-404 is right at its boiling point, NPSH margin is a constant concern; elevated drum placement and low-friction suction piping are mandatory to prevent cavitation. Tripping P-402 immediately sends water surging into the Grade AA product line and trips off-spec diversion.",
+      "plantFit": "P-402 draws pure methanol liquid from reflux drum V-404 and returns it to the top tray of refining column T-402.",
+      "realWorldNuance": "Plants run P-402 in an A/B spared arrangement with auto-start interlocks, and often route a tiny slipstream to online moisture and conductivity analyzers so operators spot water breakthroughs in seconds."
+    },
+    "E-404": {
+      "title": "E-404: Product Cooler",
+      "role": "Cools hot Grade AA methanol distillate from column condensation temperature down to safe storage temperature.",
+      "whyItExists": "Distillate leaving V-404 at 1.5 bar is roughly 75 C, which is above the atmospheric boiling point of methanol (64.7 C). Sending it straight to atmospheric storage tanks would cause violent flashing, massive vapor loss, and serious fire and toxicity hazards.",
+      "whatItDoes": "E-404 is a cooling-water shell-and-tube exchanger (or plate cooler) that brings roughly 208 t/h (5,000 t/day) of Grade AA methanol (stream S-39) down from about 75 C to roughly 35 to 40 C, exiting as cooled product stream S-43 at 99.92 wt% purity (0.080 wt% water).",
+      "whyWeCare": "The outlet temperature must stay safely below the normal boiling point even on the hottest summer day with fouled tubes. Otherwise, tank breathing losses soar and emissions controls on the tank farm overload.",
+      "plantFit": "E-404 receives warm Grade AA distillate (stream S-39) from reflux drum V-404 and sends cooled IMPCA Grade AA methanol (stream S-43) to day tanks and shipping storage.",
+      "realWorldNuance": "Real refineries place a dedicated heat-recovery exchanger ahead of E-404 so the hot Grade AA product preheats incoming crude feed or boiler makeup water, saving utility energy before final trim cooling."
+    },
+    "E-411": {
+      "title": "E-411: T-402 Kettle Reboiler",
+      "role": "Boils bottom water using low-pressure steam to generate the entire upward vapor traffic for T-402.",
+      "whyItExists": "Distillation is powered by thermal energy at the bottom of the tower. E-411 provides the exact boilup vapor required to strip the last traces of methanol out of wastewater and push pure Grade AA methanol all the way up 60 stages.",
+      "whatItDoes": "E-411 is a massive kettle reboiler using low-pressure steam on the tube side to boil nearly pure water at about 111 C (1.5 bar bottom pressure) on the shell side. At nominal 5,000 t/day operation (0.080 wt% water in the product), its steam bill sits near $2,494/hr, making it the single largest steam consumer in Section C.",
+      "whyWeCare": "Reboiler steam duty hits a brutal cost cliff whenever the reflux ratio is pushed above 1.80 or when operators try to squeeze product purity from 99.88 wt% up to 99.99 wt%. Every extra bit of boilup burns thousands of dollars more steam per hour while shoving T-402 trays straight into the 80% IOW warning and 85% SOL jet flood ceiling.",
+      "plantFit": "E-411 receives bottom liquid from T-402, returns saturated water vapor boilup beneath the bottom tray, and overflows cooled wastewater liquid toward pump P-403.",
+      "realWorldNuance": "Industrial methanol plants avoid dumping this huge low-pressure steam bill into a single tower by using pressure-cascaded distillation and recovering exothermic heat from the synthesis loop to generate part of the reboiler steam."
+    },
+    "P-403": {
+      "title": "P-403: Wastewater Pump",
+      "role": "Discharges hot bottom water from E-411 out of the refining section to wastewater treatment or water recovery.",
+      "whyItExists": "Roughly 55 to 60 t/h of reaction-formed water (at nominal 22 wt% water in crude feed) must leave T-402 continuously so water does not build up in the bottom sump and drown the reboiler or climb up into the methanol product.",
+      "whatItDoes": "P-403 is a centrifugal pump drawing near-boiling water (about 111 C at 1.5 bar) from the bottoms discharge of E-411 and boosting pressure to push wastewater stream S-44 across the battery limit to cooling and biological treatment.",
+      "whyWeCare": "Because the suction water is right at its saturation temperature, P-403 faces high cavitation risk if the sump level dips or suction piping flashes. Trace methanol slipping into stream S-44 also represents lost product and adds biological oxygen demand (BOD) load to the wastewater plant.",
+      "plantFit": "P-403 takes the liquid bottoms overflow from kettle reboiler E-411 and pumps wastewater (stream S-44) off-plot to water treatment or boiler-feed recycle.",
+      "realWorldNuance": "In real plants, hot wastewater from P-403 is routed through a feed-bottoms cross-exchanger to preheat the cold crude methanol entering T-401 or T-402, recovering useful heat and cooling the effluent before biological treatment."
+    }
+  },
+  "kpis": {
+    "margin": {
+      "title": "Plant Operating Margin",
+      "plainMeaning": "Operating margin is the cash the plant earns each year after subtracting raw materials and utilities from product sales. At 5,000 metric tons per day of methanol, even a tiny improvement in efficiency turns into millions of dollars. It is the single scoreboard that combines every engineering trade-off across the plant into one dollar number.",
+      "howComputed": "It equals annual revenue from selling Grade AA methanol minus the annual costs of natural gas feedstock, E-411 reboiler steam, compression power, and other variable utilities. The simulation updates this number live as flows, duties, and purge losses shift.",
+      "limits": "The normal base case operates at $446.4MM/yr. This is an economic KPI with no amber IOW warning threshold or red SOL hard trip, though engineers aim to keep it as high as possible without violating equipment limits.",
+      "whatMovesIt": "Anything that boosts methanol production or cuts wasted energy raises margin, including lower purge loss, lower reboiler steam, and lower compression power. Pushing reactor temperature, reflux, or purge too far eventually drags margin down.",
+      "whyEngineersCare": "A plant can run safely and still lose money if operators waste steam or vent valuable synthesis gas. Tracking margin alongside safety limits keeps the plant both profitable and reliable."
+    },
+    "hotspot": {
+      "title": "R-403 Hot-Spot",
+      "plainMeaning": "The hot-spot is the single highest temperature measured anywhere inside the R-403 methanol synthesis catalyst bed. Because turning synthesis gas into methanol releases heat (an exothermic reaction), the gas heats up quickly as it hits fresh catalyst before cooling down near the exit. Think of it as the peak fever point inside the reactor.",
+      "howComputed": "The solver tracks the axial temperature profile down the R-403 catalyst bed and reports its maximum value in degrees Celsius. Heat released by the reaction competes directly against heat removed by the boiling-water cooling jacket.",
+      "limits": "The normal base case sits at 263.5 C. The amber IOW warning threshold is 270 C, and the red SOL hard limit is 300 C.",
+      "whatMovesIt": "Higher reactor inlet temperature, higher pressure, or lower loop inerts speed up the reaction and push the hot-spot higher. Lowering inlet temperature, adding inert gas dilution, or increasing cooling duty pulls the peak temperature back down.",
+      "whyEngineersCare": "Above 270 C, copper-based methanol catalyst slowly sinters (its tiny active metal crystals clump together and permanently lose surface area). Above 300 C, reaction heat can outrun cooling and trigger a thermal runaway that damages the reactor and forces an emergency shutdown."
+    },
+    "conv": {
+      "title": "Single-Pass Conversion",
+      "plainMeaning": "Single-pass conversion tells you what fraction of the carbon oxides (CO and CO2) entering R-403 actually react to form methanol in one trip through the catalyst bed. It is surprisingly low because the reaction hits chemical equilibrium and releases heat that fights further conversion. The unreacted gas is not wasted; it is cooled, separated from liquid methanol, and recycled back to the reactor.",
+      "howComputed": "It is calculated as moles of CO and CO2 converted to methanol divided by total moles of CO and CO2 entering the R-403 reactor inlet, expressed as a percentage. It measures one pass through the reactor rather than overall plant yield.",
+      "limits": "The normal base case operates at 23.3%. This is a performance and diagnostic KPI with no amber IOW warning threshold or red SOL hard limit.",
+      "whatMovesIt": "Higher pressure, fresh active catalyst, and moderate temperature increases raise single-pass conversion by pushing kinetics and equilibrium favorably. Higher inert concentrations, overly hot beds (which hurt equilibrium), or excessive flow rates lower it.",
+      "whyEngineersCare": "When single-pass conversion drops, the recycle loop must circulate more gas to make the same amount of methanol. That quietly drives up C-404 compression power and raises the amount of gas lost to purge."
+    },
+    "inerts": {
+      "title": "Loop Inerts",
+      "plainMeaning": "Loop inerts are non-reacting gases such as methane, nitrogen, and argon trapped inside the synthesis recycle loop. Because they never turn into methanol and never condense out with the liquid product, they build up every time gas goes around the loop, much like dirt collecting in a recirculating pool. A small bleed stream called the purge vents them continuously so they stay in balance.",
+      "howComputed": "It is the total mole fraction of non-reacting species in the R-403 recycle loop gas, reported in mole percent. At steady state, inerts entering with fresh synthesis gas exactly equal inerts leaving through the purge valve.",
+      "limits": "The normal base case runs at 14.5 mol%. The amber IOW warning threshold is 20.0 mol%, and the red SOL hard limit is 25.0 mol%.",
+      "whatMovesIt": "Pinching down the purge valve traps inerts inside the loop and pushes this number up, while opening the purge flushes them out faster. Higher methane slip from the upstream reformer also feeds more inerts into the loop.",
+      "whyEngineersCare": "High inerts dilute the reactive hydrogen and carbon oxides, forcing the compressor to spend megawatts pumping dead weight around the loop. If inerts cross 25.0 mol%, synthesis gas density and reaction performance degrade severely, starving methanol production."
+    },
+    "flood": {
+      "title": "T-402 Jet Flood",
+      "plainMeaning": "Jet flood measures how close the upward vapor flow inside the 60-stage methanol refining column T-402 is to blowing liquid off the trays instead of letting it trickle downward. At normal load, vapor bubbles gently through a shallow layer of liquid on each tray so vapor and liquid can swap methanol and water. At 100% jet flood, the vapor moves so fast that it sprays liquid up to the tray above, choking the column like a flooded drain.",
+      "howComputed": "It compares the actual vapor velocity rising between trays in T-402 to the theoretical flooding velocity set by tray spacing and liquid and vapor densities, reported as a percentage. Engineers use standard hydraulic correlations (such as Fair's method) to find that limit.",
+      "limits": "The normal base case operates at 74.0%. The amber IOW warning threshold is 80%, and the red SOL hard limit is 85%.",
+      "whatMovesIt": "Higher reboiler duty in E-411, higher reflux rate, higher feed rate, or lower column pressure all increase vapor traffic and push jet flood upward. Backing off heat input, lowering reflux, or reducing throughput lowers jet flood.",
+      "whyEngineersCare": "Once T-402 exceeds 80%, liquid droplets begin riding upward with the vapor, which ruins separation and makes water sneak into the methanol product. Above 85%, liquid accumulates inside the column, pressure drop spikes rapidly, and the column can violently lose control."
+    },
+    "h2o": {
+      "title": "Distillate Water",
+      "plainMeaning": "Distillate water is the tiny fraction of water left in the finished methanol product leaving the top of refining column T-402. Commercial Grade AA methanol must be almost completely dry so it works cleanly in chemical plants and fuel blending. Even a small rise in this number can turn an entire day of production into off-spec product that customers refuse to buy.",
+      "howComputed": "It is the mass percent of water in the purified methanol distillate stream drawn from the V-404 reflux drum after condensation. The simulation solves vapor-liquid equilibrium across all 60 stages of T-402 using the NRTL thermodynamic model.",
+      "limits": "The normal base case holds at 0.080 wt%, giving a safe cushion below the IMPCA Grade AA specification limit of 0.10 wt%. Exceeding 0.10 wt% puts the product out of commercial spec.",
+      "whatMovesIt": "Higher reflux ratio, more E-411 reboiler steam, or a cleaner feed from T-401 drive more water down into wastewater and lower distillate water. Too little reflux, too little heat, or pulling too much distillate off the top lets water climb into the product.",
+      "whyEngineersCare": "If distillate water climbs above 0.10 wt%, the plant cannot sell the output as Grade AA methanol and must either blend it away, re-run it through the column at extra steam cost, or sell it at a steep discount."
+    },
+    "steam": {
+      "title": "E-411 Steam Utility",
+      "plainMeaning": "E-411 steam utility is the hourly bill for heating the reboiler at the bottom of the T-402 refining column. Boiling water-methanol mixtures requires a huge amount of latent heat just to keep vapor rising through 60 stages. Think of it as the gas stove bill that keeps the entire distillation separation running.",
+      "howComputed": "It equals the heat duty supplied to reboiler E-411 multiplied by the unit price of plant steam (accounting for steam consumption per unit of heat), reported in dollars per hour. Higher boilup directly translates into a larger hourly bill.",
+      "limits": "The normal base case costs $2,494/hr. This is an economic KPI with no amber IOW warning threshold or red SOL hard limit, though it competes directly with distillate purity and T-402 flood margin.",
+      "whatMovesIt": "Demanding drier methanol product, raising the reflux ratio, or feeding wetter crude methanol into T-402 forces E-411 to burn more steam. Lowering reflux or accepting slightly higher distillate water (still below 0.10 wt%) trims steam cost.",
+      "whyEngineersCare": "Over-purifying methanol beyond what the contract requires wastes millions of dollars a year in steam and pushes T-402 closer to jet flood. Engineers aim for just enough steam to keep distillate water safely below 0.10 wt%."
+    },
+    "comp": {
+      "title": "Compression Power",
+      "plainMeaning": "Compression power is the total mechanical power needed by the synthesis compressors (including recycle compressor C-404) to squeeze gas up to reactor pressure and push it around the loop. Compressing gas takes far more energy than pumping liquid because gas volume is huge and pressure drops continuously through pipes, exchangers, and catalyst beds. It is one of the largest electricity or steam-turbine loads on the site.",
+      "howComputed": "It is the sum of shaft power consumed by the synthesis compression stages, calculated from gas mass flow rate, inlet temperature, pressure ratio, and compressor efficiency, reported in megawatts (MW). Even a few percent shift in recycle flow changes total megawatts noticeably.",
+      "limits": "The normal base case draws 39.5 MW. This is an economic and equipment-load KPI with no standalone amber IOW warning threshold or red SOL hard limit in this view, though compressor driver capacity always caps maximum power.",
+      "whatMovesIt": "Higher loop inerts, higher recycle flow rate, lower single-pass conversion, or higher pressure drop across the loop all increase compression power. Keeping inerts low and conversion healthy lets the compressor move less gas for the same methanol output.",
+      "whyEngineersCare": "At 39.5 MW, every extra megawatt adds heavy annual energy expense and eats into plant operating margin. Rising power demand can also signal fouling or excess inert buildup long before a hard trip occurs."
+    },
+    "surge": {
+      "title": "C-404 Surge Margin",
+      "plainMeaning": "Surge margin measures how far the gas flow through centrifugal compressor C-404 sits above its minimum stable flow. If flow drops too low, the spinning impeller can no longer hold back the high downstream pressure, and gas violently reverses direction through the compressor for a split second before rushing forward again. That rapid back-and-forth hammering is called surge, and it feels like a giant piston slamming inside the machine.",
+      "howComputed": "Following API 617 industry practice, surge margin is the percentage gap between the actual volumetric flow through C-404 and the surge line flow at the same head or pressure ratio. A larger percentage means a wider safety cushion above instability.",
+      "limits": "The normal base case sits at 18.5%. The amber IOW warning threshold is 12%, and the red SOL hard limit is 10% per API 617.",
+      "whatMovesIt": "Cutting plant throughput, lowering recycle gas flow, or raising discharge pressure pushes C-404 toward the surge line and shrinks surge margin. Opening an anti-surge recycle valve or increasing loop flow restores margin.",
+      "whyEngineersCare": "Operating below 12% leaves very little room to ride out normal process upsets. Below 10%, a sudden valve dip can trigger destructive surge cycles that bend rotor shafts, wipe out thrust bearings, and shut the plant down for weeks."
+    },
+    "purge": {
+      "title": "Purge Gas Loss",
+      "plainMeaning": "Purge gas loss is the dollar value of useful fuel and synthesis gas thrown out of the recycle loop every hour just to keep inert gases under control. Because inerts are mixed evenly with unreacted hydrogen and carbon oxides, every time you vent a bubble of inert gas you also lose valuable reactants right alongside it. That makes purge a classic chemical engineering tug-of-war between purity and waste.",
+      "howComputed": "It equals the hourly flow rate of the purge gas stream multiplied by the economic value of its lost hydrogen, CO, and CO2 (net of any fuel credit), reported in dollars per hour. It captures the opportunity cost of gas that never became methanol.",
+      "limits": "The normal base case loses $2,940/hr. This is an economic KPI with no amber IOW warning threshold or red SOL hard limit, because engineers balance it against loop inerts and compression power.",
+      "whatMovesIt": "Opening the purge valve higher removes inerts faster but sends purge gas loss shooting upward. Pinching the purge valve saves gas immediately, at the cost of higher loop inerts and more compression work.",
+      "whyEngineersCare": "Over-purging quietly bleeds millions of dollars a year out the flare or fuel header. Under-purging saves purge dollars temporarily, but builds up inerts until conversion drops and compression costs erase the savings."
+    },
+    "kappa": {
+      "title": "Jacobian Condition Number log10 kappa(J)",
+      "plainMeaning": "In an equation-oriented (EO) simulation, the Jacobian matrix J maps how small nudges to every operating variable move every equation residual. Its base-10 log condition number, log10 kappa(J), measures how sensitive and tangled those equations have become. When you ask two column specs in T-402 to fight each other, such as pinning a tray specification on a flat region of the column while also fixing the distillate-to-feed ratio D/F, the matrix becomes nearly singular and the solver can barely tell which way to move.",
+      "howComputed": "It is the base-10 logarithm of the ratio between the largest and smallest singular values of the Jacobian matrix J. Each increase of 1.0 means roughly one extra digit of numerical sensitivity is lost during the Newton solve.",
+      "limits": "In case S5-04 (Tray Spec Conflict), the amber IOW warning threshold is 5.0, and the red SOL hard limit is 7.0. Above 7.0, the system is effectively ill-conditioned or singular, matching the hatched warning zones on the contour plot.",
+      "whatMovesIt": "Moving the specified tray k into a pinched or insensitive region (such as near the top or bottom ends where composition barely changes) or setting D/F to a conflicting value spikes log10 kappa(J). Placing the temperature or composition spec on a sensitive middle tray where changes register clearly drops the number right back down.",
+      "whyEngineersCare": "A high condition number means real-world measurements and model tweaks get wildly amplified, causing tiny errors to throw off the entire column solution. Above 5.0 the solver slows down and loses accuracy, and above 7.0 it can diverge or converge to a misleading answer even when the real column looks calm."
+    }
+  },
+  "metricsTab": {
+    "headline": "The Metrics tab puts every plant KPI side by side so you can compare your live operating point against the base case at a glance.",
+    "overview": "While the PFD shows where units connect and the contour plots show how two knobs shape one metric, the Metrics table gathers all 11 KPIs into one compact scorecard. It highlights which numbers improved, which degraded, and which crossed into amber warning or red danger territory after you move a slider. Use it to audit the whole plant at once before committing to an operating change.",
+    "howToRead": [
+      "Base vs Live vs Delta: Base shows the frozen starting design point, Live updates immediately when you drag a knob, and Delta shows the exact difference (Live minus Base) so you can measure cause and effect cleanly.",
+      "Scale matters at 5,000 t/day: On a world-scale methanol plant, a seemingly tiny change like 0.5% in conversion or a few hundred dollars per hour in steam adds up to millions of dollars over a full operating year.",
+      "Safe, IOW, and SOL badges: Green Safe means comfortably inside design bounds, amber IOW warns of slow chronic wear or declining efficiency, and red SOL flags an immediate physical, quality, or numerical limit violation.",
+      "Spot hidden trade-offs: Rarely does a knob improve everything at once. Always scan the whole table for pairs moving in opposite directions, such as lower purge loss paired with rising inerts, or drier distillate paired with higher steam and jet flood."
+    ]
+  },
+  "breakpointsTab": {
+    "headline": "The Breakpoints tab pinpoints the exact knob setting where a gentle trade-off suddenly snaps into a constraint violation or steep economic penalty.",
+    "overview": "In a real chemical plant, operating performance does not change smoothly forever. A breakpoint is the tipping point along a slider where a hidden limit finally bites, such as R-403 hitting its catalyst warning temperature, T-402 starting to flood, or the S5-04 column specs colliding into a singular Jacobian. Knowing where those cliffs sit helps you steer confidently without walking blindly over the edge.",
+    "iowVsSol": "An Integrity Operating Window (amber IOW) protects long-term equipment health from slow, chronic damage like catalyst sintering, tray fouling, or shrinking operating margin. A Safe Operating Limit (red SOL) marks an acute, hard physical boundary where failure happens fast, such as column flooding, compressor surge, thermal runaway, or a broken numerical solve. You can cross an IOW briefly while planning a correction, but you should never cross an SOL.",
+    "howToUse": [
+      "Click the Breakpoint jump button (for example, Breakpoint @ 260 C or Breakpoint @ Tray 55) to snap the sliders straight to the exact tipping point on the contour plot and PFD.",
+      "Compare Base vs Breakpoint deltas in the Metrics table to see which single KPI triggered the cliff and what secondary KPIs shifted along with it.",
+      "Practice recovering back inside the safe green envelope by nudging the active slider away from the red or amber zone until every IOW and SOL badge clears."
+    ]
+  },
+  "scenarioBubbles": {
+    "S1-01": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Start at Synthesis Reactor R-403", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
+        {"step": 2, "title": "Read the Output Peak Curve", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Primary Plot"},
+        {"step": 3, "title": "Check Equilibrium Rollover Metrics", "guideSection": "kpis", "targetType": "plot-secondary", "targetId": "P2", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P2 Secondary Plot"},
+        {"step": 4, "title": "Sweep R-403 Drum Temperature", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Drum Temp"},
+        {"step": 5, "title": "Jump to Breakpoint @ 260 C", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ 260 C"},
+        {"step": 6, "title": "Trace Downstream Flash and Column", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "V-402", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: V-402 HP Flash"}
+      ]
+    },
+    "S1-02": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Inspect Loop Purge Splitter SP-401", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "SP-401", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: SP-401 Purge Splitter"},
+        {"step": 2, "title": "Track Inert Buildup Response Curve", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Primary Plot"},
+        {"step": 3, "title": "Cut Purge Fraction phi Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Purge phi"},
+        {"step": 4, "title": "Jump to Breakpoint @ phi 2.5%", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ phi 2.5%"},
+        {"step": 5, "title": "Check Diluted Feed at R-403", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"}
+      ]
+    },
+    "S1-03": {
+      "primarySection": "secC",
+      "steps": [
+        {"step": 1, "title": "Inspect Refining Column T-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"},
+        {"step": 2, "title": "Watch Steam and Flood Wall", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Primary Plot"},
+        {"step": 3, "title": "Push Distillate Purity wt% Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Purity wt%"},
+        {"step": 4, "title": "Jump to Breakpoint @ 99.99 wt%", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ 99.99 wt%"},
+        {"step": 5, "title": "Review Reboiler Duty at E-411", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"}
+      ]
+    },
+    "S2-01": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Compare R-403 Against Purge Loop", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
+        {"step": 2, "title": "Scan Temp vs Purge Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Contour Map"},
+        {"step": 3, "title": "Adjust X Slider R-403 Temp", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
+        {"step": 4, "title": "Jump to 255 C, phi 2.5%", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ 255 C, phi 2.5%"},
+        {"step": 5, "title": "Verify Vent Loss at SP-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "SP-401", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: SP-401 Purge Splitter"}
+      ]
+    },
+    "S2-02": {
+      "primarySection": "secC",
+      "steps": [
+        {"step": 1, "title": "Locate Refining Column T-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"},
+        {"step": 2, "title": "Read Reflux vs Duty Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Contour Map"},
+        {"step": 3, "title": "Sweep Reflux Ratio R Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Reflux Ratio"},
+        {"step": 4, "title": "Jump to Breakpoint @ R 1.80", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ R 1.80"},
+        {"step": 5, "title": "Check Steam Load at E-411", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"}
+      ]
+    },
+    "S2-03": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Check Loop Cooler E-407 Duty", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "E-407", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-407 Loop Cooler"},
+        {"step": 2, "title": "Inspect CW vs Flash Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Contour Map"},
+        {"step": 3, "title": "Raise Cooling Water Temp Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider CW Temp"},
+        {"step": 4, "title": "Jump to Breakpoint @ Flash 45 C", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ Flash 45 C"},
+        {"step": 5, "title": "Verify Vapor Carryover in V-402", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "V-402", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: V-402 HP Flash"}
+      ]
+    },
+    "S2-04": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Inspect Recycle Compressor C-404 Margin", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "C-404", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-404 Recycle Comp"},
+        {"step": 2, "title": "Read API 617 Surge Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Surge Contour"},
+        {"step": 3, "title": "Vary Loop Pressure X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Loop Pressure"},
+        {"step": 4, "title": "Jump to Breakpoint @ Recycle 2.7", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ Recycle 2.7"},
+        {"step": 5, "title": "Check Makeup Load on C-403", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "C-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-403 Makeup Comp"}
+      ]
+    },
+    "S2-05": {
+      "primarySection": "secC",
+      "steps": [
+        {"step": 1, "title": "Focus on T-402 Flood Limit", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"},
+        {"step": 2, "title": "Read Rate vs Pressure Map", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Flood Contour"},
+        {"step": 3, "title": "Increase Plant Rate t/day Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Plant Rate"},
+        {"step": 4, "title": "Jump to Breakpoint @ 5,200 t/day", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ 5,200 t/day"},
+        {"step": 5, "title": "Cross-Check Synthesis Load at R-403", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"}
+      ]
+    },
+    "S3-01": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Spot Syngas Ratio at R-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-402", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-402 Reformer"},
+        {"step": 2, "title": "Slice Contour by Stoichiometric SN", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 SN Slice Plot"},
+        {"step": 3, "title": "Adjust R-403 Temp X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
+        {"step": 4, "title": "Jump to Breakpoint @ SN 1.95", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ SN 1.95"},
+        {"step": 5, "title": "Balance Purge Loss at SP-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "SP-401", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: SP-401 Purge Splitter"}
+      ]
+    },
+    "S3-02": {
+      "primarySection": "secC",
+      "steps": [
+        {"step": 1, "title": "Check Overhead Condenser E-410 Limit", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "E-410", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-410 Condenser"},
+        {"step": 2, "title": "Read Cooling-Water Derate Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 CW Slice Plot"},
+        {"step": 3, "title": "Tune Reflux Ratio X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Reflux Ratio"},
+        {"step": 4, "title": "Jump to Breakpoint @ CW 32 C", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ CW 32 C"},
+        {"step": 5, "title": "Verify Loop Cooling at E-407", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-407", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-407 Loop Cooler"}
+      ]
+    },
+    "S3-03": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Inspect Catalyst Aging in R-403", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
+        {"step": 2, "title": "Check Activity Slice Contour Map", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Activity Slice"},
+        {"step": 3, "title": "Compensate with R-403 Temp Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
+        {"step": 4, "title": "Jump to Breakpoint @ a_cat 0.50", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ a_cat 0.50"},
+        {"step": 5, "title": "Check Head Demand on C-403", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "C-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-403 Makeup Comp"}
+      ]
+    },
+    "S3-04": {
+      "primarySection": "secA",
+      "steps": [
+        {"step": 1, "title": "Start at Primary Reformer R-401", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-401", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-401 Reformer"},
+        {"step": 2, "title": "Compare S/C vs O2/C Margin", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secA", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Gas Price Slice"},
+        {"step": 3, "title": "Shift Steam-to-Carbon Ratio Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secA", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider S/C Ratio"},
+        {"step": 4, "title": "Jump to Breakpoint @ $11.65/MMBtu", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secA", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $11.65/MMBtu"},
+        {"step": 5, "title": "Check Secondary Shift in R-402", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "R-402", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-402 ATR Reformer"}
+      ]
+    },
+    "S3-05": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Watch C-404 Surge Floor Limit", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "C-404", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-404 Recycle Comp"},
+        {"step": 2, "title": "Read Netback Turndown Contour Map", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Netback Slice"},
+        {"step": 3, "title": "Reduce Loop Pressure X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Loop Pressure"},
+        {"step": 4, "title": "Jump to Breakpoint @ $280/t", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $280/t"},
+        {"step": 5, "title": "Adjust Purge Economics at SP-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "SP-401", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: SP-401 Purge Splitter"}
+      ]
+    },
+    "S4-01": {
+      "primarySection": "secA",
+      "steps": [
+        {"step": 1, "title": "Locate CO2 Import Mixer MX-401", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "MX-401", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: MX-401 CO2 Mixer"},
+        {"step": 2, "title": "Compare 1x3 Carbon Credit Panels", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secA", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 1x3 Credit Strip"},
+        {"step": 3, "title": "Sweep CO2 Import t/day Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secA", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider CO2 Import"},
+        {"step": 4, "title": "Jump to Breakpoint @ $50/t CO2", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secA", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $50/t CO2"},
+        {"step": 5, "title": "Check Water Load in T-402", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"}
+      ]
+    },
+    "S4-02": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Inspect Catalyst Aging in R-403", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
+        {"step": 2, "title": "Compare SOR, MOR, EOR Strip", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 1x3 Life Strip"},
+        {"step": 3, "title": "Adjust R-403 Temp X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
+        {"step": 4, "title": "Jump to EOR a_cat 0.45", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ EOR a_cat 0.45"},
+        {"step": 5, "title": "Check Feed-Effluent Duty at E-403A", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-403A", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-403A Exchanger"}
+      ]
+    },
+    "S4-03": {
+      "primarySection": "secC",
+      "steps": [
+        {"step": 1, "title": "Check Steam Cost at E-411", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"},
+        {"step": 2, "title": "Compare 1x3 Steam Price Strip", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 1x3 Steam Strip"},
+        {"step": 3, "title": "Adjust Reflux Ratio X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Reflux Ratio"},
+        {"step": 4, "title": "Jump to Breakpoint @ $38/t steam", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $38/t steam"},
+        {"step": 5, "title": "Confirm Separation Margin in T-402", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"}
+      ]
+    },
+    "S5-01": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Inspect Heat Recovery Exchanger E-403A", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "E-403A", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-403A Exchanger"},
+        {"step": 2, "title": "Scan 3x3 CAPEX vs NG Matrix", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 3x3 Matrix"},
+        {"step": 3, "title": "Vary R-403 Temp X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
+        {"step": 4, "title": "Jump to Breakpoint @ NG $7.06", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ NG $7.06 or more"},
+        {"step": 5, "title": "Link E-403B Savings to R-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "R-401", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-401 Reformer"}
+      ]
+    },
+    "S5-02": {
+      "primarySection": "secA",
+      "steps": [
+        {"step": 1, "title": "Start at ATR Reformer R-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-402", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-402 ATR Reformer"},
+        {"step": 2, "title": "Scan 3x3 EU ETS Matrix", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secA", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 3x3 CCS Matrix"},
+        {"step": 3, "title": "Adjust Loop Pressure X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secA", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Loop Pressure"},
+        {"step": 4, "title": "Jump to Breakpoint @ $90/t CO2", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secA", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $90/t CO2"},
+        {"step": 5, "title": "Check CO2 Recycle at V-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "V-401", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: V-401 Knockout Drum"}
+      ]
+    },
+    "S5-03": {
+      "primarySection": "secB",
+      "steps": [
+        {"step": 1, "title": "Review Oversized Reactor R-403 Margin", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
+        {"step": 2, "title": "Compare 3x3 Margin vs Aging", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 3x3 Margin Matrix"},
+        {"step": 3, "title": "Adjust R-403 Temp X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
+        {"step": 4, "title": "Jump to EOR +10% margin", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ EOR +10% margin"},
+        {"step": 5, "title": "Verify Recycle Load on C-404", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "C-404", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-404 Recycle Comp"}
+      ]
+    },
+    "S5-04": {
+      "primarySection": "secC",
+      "steps": [
+        {"step": 1, "title": "Locate 60-Stage Column T-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"},
+        {"step": 2, "title": "Spot Singular Band on Matrix", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 3x3 Singularity"},
+        {"step": 3, "title": "Move Specified Tray k Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Tray k"},
+        {"step": 4, "title": "Jump to Breakpoint @ Tray 55", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ Tray 55"},
+        {"step": 5, "title": "Check Reboiler Sensitivity at E-411", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"}
+      ]
+    }
+  }
+}
