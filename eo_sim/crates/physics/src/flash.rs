@@ -399,12 +399,18 @@ fn flash_impl(
         let mut max_dln = 0.0f64;
         let mut k_new = k;
         for i in 0..NC {
-            if get(&z, i) <= 0.0 {
-                continue;
-            }
+            // Update K for absent species too: ln phi is finite at
+            // infinite dilution, and leaving K at the Wilson seed
+            // makes the exported K (and any split fraction derived
+            // from it) discontinuous as z_i crosses zero.
             let ln_k_new = get(&ln_l, i) - get(&ln_v, i);
             let dln = ln_k_new - get(&k, i).ln();
-            max_dln = max_dln.max(dln.abs());
+            // Absent species do not gate convergence (their K is
+            // still updated above the Wilson seed); present-species
+            // trajectory is unchanged.
+            if get(&z, i) > 0.0 {
+                max_dln = max_dln.max(dln.abs());
+            }
             set(
                 &mut k_new,
                 i,

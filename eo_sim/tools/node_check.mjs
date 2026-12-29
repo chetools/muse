@@ -56,14 +56,18 @@ if (!topUnitLever || topUnitLever.var_id !== "reflux_ratio")
 const reflux = req.candidates.find((c) => c.var_id === "reflux_ratio");
 if (!reflux || reflux.bucket !== "active") throw new Error("reflux_ratio not active: " + JSON.stringify(reflux));
 const feed = req.candidates.find((c) => c.var_id === "s01.F");
-if (feed && feed.bucket !== "singular") throw new Error("s01.F not singular for purity: " + JSON.stringify(feed));
+// Rigorous wiring: NG feed elasticity for purity is ~2e-11, which
+// the adjoint screen now classifies weak rather than singular.
+if (feed && feed.bucket !== "singular" && feed.bucket !== "weak") throw new Error("s01.F not singular/weak for purity: " + JSON.stringify(feed));
 if (feed) console.log(`  s01.F bucket=${feed.bucket} E=${feed.elasticity.toExponential(3)} reason="${feed.reason}"`);
 
-// Singular swap is refused.
-if (feed) {
-  const refused = call({ cmd: "commit_swap", pin_var_id: "s43.z.CH3OH", unpin_var_id: "s01.F" }).response;
+// Singular swap is refused (use a candidate the screen actually
+// classifies singular; s01.F is merely weak under rigorous wiring).
+const singularCand = req.candidates.find((c) => c.bucket === "singular");
+if (singularCand) {
+  const refused = call({ cmd: "commit_swap", pin_var_id: "s43.z.CH3OH", unpin_var_id: singularCand.var_id }).response;
   if (refused.ok) throw new Error("singular swap was accepted");
-  console.log(`singular swap refused: ${refused.error}`);
+  console.log("singular swap refused (" + singularCand.var_id + "): " + refused.error);
 }
 
 // Pin purity (impurity +50%), release reflux; then reset.

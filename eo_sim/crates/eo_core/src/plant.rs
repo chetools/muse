@@ -851,7 +851,6 @@ pub fn base_pin_indices() -> Vec<usize> {
     pins.push(SC_RATIO);
     pins.push(PHI);
     pins.push(T401_REFLUX_RATIO);
-    pins.push(T401_BOILUP_RATIO);
     pins.push(REFLUX_RATIO);
     // Stream temperature/pressure specifications (0-based stream,
     // pin T, pin P); the rest follow from unit equations.
@@ -888,9 +887,9 @@ pub fn base_pin_indices() -> Vec<usize> {
         (29, true, true),    // s30
         (30, true, true),    // s31
         (31, true, true),    // s32
-        (32, true, true),    // s33
-        (33, true, true),    // s34
-        (34, true, true),    // s35
+        (32, false, true),   // s33 T from T-401 MESH bottom
+        (33, false, true),   // s34 T from T-401 MESH bottom
+        (34, false, true),   // s35 T from T-401 MESH bottom
         (35, false, true),   // s36 T = T37 + 4 K
         (36, false, true),   // s37 T bubble point
         (37, false, true),   // s38 T = T37
@@ -989,6 +988,19 @@ pub enum EqKind {
     /// T-401 reflux (s31) component: condenser liquid L0 at the
     /// stage-0 liquid composition, from the same MESH solve.
     T401RefluxComp { i: usize, scale: f64 },
+    /// T-401 boilup (s34) component: bottoms component scaled by
+    /// the MESH boilup ratio V_last / B, from the same MESH solve.
+    T401BoilupComp { i: usize, scale: f64 },
+    /// Boilup-ratio definition: t401_boilup_ratio - F_s34 / F_s35.
+    /// The ratio is calculated, not pinned: pinning it at the base
+    /// sequential value breaks EO-vs-sequential parity off base,
+    /// where the MESH boilup ratio moves.
+    T401BoilupRatioDef,
+    /// T-401 bottoms temperature (s33/s34/s35) from the MESH
+    /// last-stage temperature, scaled by 100 K.
+    /// Calculated, not pinned at the base value (same parity
+    /// reason as the boilup ratio).
+    T401BottomTemp { s: usize },
     /// Converter component balance from the verified R-403 PFR.
     ConverterComp { i: usize, scale: f64 },
     /// Converter extent definition j (1 or 2) from the R-403 outlet.
@@ -1055,6 +1067,7 @@ impl EqBuilder {
             | EqKind::T401OverComp { scale, .. }
             | EqKind::T401BotComp { scale, .. }
             | EqKind::T401RefluxComp { scale, .. }
+            | EqKind::T401BoilupComp { scale, .. }
             | EqKind::ConverterComp { scale, .. }
             | EqKind::FlashVapComp { scale, .. }
             | EqKind::FlashLiqComp { scale, .. } => *scale,
@@ -1500,7 +1513,33 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
             EqKind::T401BotComp { i, scale },
         );
     }
-    b.ratio_comp("t401", 33, 34, T401_BOILUP_RATIO, false); // s34 boilup
+    for i in 0..NC {
+        let scale = b.comp_scale(33);
+        let mut vars = vec![f_idx(33), z_idx(33, i), f_idx(24), T401_REFLUX_RATIO, t_idx(29), p_idx(34)];
+        for k in 0..NC { vars.push(z_idx(24, k)); }
+        b.push(
+            format!("t401.s34.balance.{}", species_name(i)),
+            "t401",
+            vars,
+            EqKind::T401BoilupComp { i, scale },
+        );
+    }
+    for s_idx in [32usize, 33, 34] {
+        let mut vars = vec![t_idx(s_idx), f_idx(24), T401_REFLUX_RATIO, t_idx(29), p_idx(34)];
+        for k in 0..NC { vars.push(z_idx(24, k)); }
+        b.push(
+            format!("t401.s{:02}.temperature", s_idx + 1),
+            "t401",
+            vars,
+            EqKind::T401BottomTemp { s: s_idx },
+        );
+    }
+    b.push(
+        "t401.boilup_ratio".to_string(),
+        "t401",
+        vec![T401_BOILUP_RATIO, f_idx(33), f_idx(34)],
+        EqKind::T401BoilupRatioDef,
+    );
     b.mix_comp("t401", 32, 33, 34); // s33 bottoms to reboiler
     // T-402 refining: rigorous tray-level NRTL MESH block.
     b.push(
@@ -2138,6 +2177,8 @@ struct KernelBlock<S> {
     t401_over: [S; NC],
     t401_bot: [S; NC],
     t401_reflux: [S; NC],
+    t401_boilup: [S; NC],
+    t401_bottom_t: S,
     comp_t_out: [S; 4],
 }
 
@@ -2204,7 +2245,6 @@ fn kernel_block_f64(
             _ => None,
         }
     });
-    key.extend(x.iter().map(|v| v.to_bits()));
     if use_cache {
     if let Some(block) = cached {
         return block;
@@ -2217,6 +2257,8 @@ fn kernel_block_f64(
         t401_over: [0.0; NC],
         t401_bot: [0.0; NC],
         t401_reflux: [0.0; NC],
+        t401_boilup: [0.0; NC],
+        t401_bottom_t: 0.0,
         comp_t_out: [0.0; 4],
     };
     if need_sep {
@@ -2262,6 +2304,7 @@ fn kernel_block_f64(
         };
         let mut arena = T401Arena::new();
         let out = solve_t401(&spec, &mut arena, None);
+        block.t401_bottom_t = out.t_k.last().copied().unwrap_or(373.15);
         for i in 0..NC {
             if let Some(slot) = block.t401_over.get_mut(i) {
                 *slot = out.d_kmol_h * at(&out.y_overhead, i);
@@ -2272,6 +2315,13 @@ fn kernel_block_f64(
             if let Some(slot) = block.t401_reflux.get_mut(i) {
                 let x0 = out.x.first().map(|row| at(row, i)).unwrap_or(0.0);
                 *slot = out.l_kmol_h.first().copied().unwrap_or(0.0) * x0;
+            }
+            if let Some(slot) = block.t401_boilup.get_mut(i) {
+                // Sequential form: bottoms component scaled by the
+                // MESH boilup ratio V_last / B.
+                let ratio = out.v_kmol_h.last().copied().unwrap_or(0.0)
+                    / out.b_kmol_h.max(1e-12);
+                *slot = out.b_kmol_h * at(&out.x_bottoms, i) * ratio;
             }
         }
     }
@@ -2321,9 +2371,11 @@ fn kernel_block_f64(
             *slot = out.t_out_k;
         }
     }
-    KERNEL_CACHE.with(|cache| {
-        *cache.borrow_mut() = Some((key, block));
-    });
+    if use_cache {
+        KERNEL_CACHE.with(|cache| {
+            *cache.borrow_mut() = Some((key, block));
+        });
+    }
     block
 }
 
@@ -2332,7 +2384,37 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
     let base = kernel_block_f64(&vals, need_sep, need_flash, need_t401, need_comp, true);
     let ders: Vec<f64> = x.iter().map(|v| v.dual_parts().map(|p| p.1).unwrap_or(0.0)).collect();
     let nz: Vec<usize> = ders.iter().enumerate().filter(|(_, d)| **d != 0.0).map(|(i, _)| i).collect();
-    if nz.is_empty() {
+    // Skip the perturbed kernel evaluation when no seeded variable
+    // is a kernel input: the FD derivative is then exactly zero.
+    // Most Jacobian columns touch no kernel input, and each
+    // perturbed evaluation re-runs the flash/T-401/compressor
+    // inner solves.
+    let stream_comp = |i: usize, s: usize| {
+        i == f_idx(s) || (0..NC).any(|k| i == z_idx(s, k))
+    };
+    let seeded_sep = need_sep
+        && nz.iter().any(|&i| stream_comp(i, 10) || i == t_idx(11) || i == p_idx(11));
+    let seeded_flash = need_flash
+        && nz.iter().any(|&i| stream_comp(i, 21) || i == t_idx(22) || i == p_idx(22));
+    let seeded_t401 = need_t401
+        && nz.iter().any(|&i| {
+            stream_comp(i, 24) || i == T401_REFLUX_RATIO || i == t_idx(29) || i == p_idx(34)
+        });
+    let mut seeded_comp = [false; 4];
+    for (unit, s_in, s_out) in [(0usize, 0usize, 1usize), (2, 14, 15), (3, 26, 27)] {
+        if need_comp.get(unit).copied().unwrap_or(false)
+            && nz.iter().any(|&i| {
+                stream_comp(i, s_in) || i == t_idx(s_in) || i == p_idx(s_in) || i == p_idx(s_out)
+            })
+        {
+            if let Some(slot) = seeded_comp.get_mut(unit) {
+                *slot = true;
+            }
+        }
+    }
+    let seeded_kernel_input =
+        seeded_sep || seeded_flash || seeded_t401 || seeded_comp.iter().any(|f| *f);
+    if nz.is_empty() || !seeded_kernel_input {
         return KernelBlock {
             sep_vap: {
                 let mut it = base.sep_vap.iter();
@@ -2369,6 +2451,14 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
                     None => S::c(0.0),
                 })
             },
+            t401_boilup: {
+                let mut it = base.t401_boilup.iter();
+                core::array::from_fn(|_| match it.next() {
+                    Some(b) => S::c(*b),
+                    None => S::c(0.0),
+                })
+            },
+            t401_bottom_t: S::c(base.t401_bottom_t),
             t401_reflux: {
                 let mut it = base.t401_reflux.iter();
                 core::array::from_fn(|_| match it.next() {
@@ -2385,21 +2475,59 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
             },
         };
     }
+    // FD step 5e-5 relative: kernel inner solves (MESH, flash)
+    // carry iteration noise that swamps smaller steps in weakly
+    // sensitive outputs (T-401 bottom temperature at 1e-6, T-401
+    // bottoms methanol at 1e-5), stagnating the s43.F and s35.F
+    // swaps; 5e-5 clears the noise floor on both.
     let (pert_vals, scale) = if nz.len() == 1 {
         let i = nz.first().copied().unwrap_or(0);
         let vi = vals.get(i).copied().unwrap_or(0.0);
         let di = ders.get(i).copied().unwrap_or(0.0);
-        let h = 1e-6 * vi.abs().max(1.0);
+        let h = 5e-5 * vi.abs().max(1.0);
         let mut pv = vals.clone();
         if let Some(v) = pv.get_mut(i) {
             *v += h;
         }
         (pv, di / h)
     } else {
-        let h = 1e-6;
+        let h = 5e-5;
         (vals.iter().zip(&ders).map(|(v, d)| v + h * d).collect::<Vec<f64>>(), 1.0 / h)
     };
-    let pert = kernel_block_f64(&pert_vals, need_sep, need_flash, need_t401, need_comp, false);
+    // Perturbed evaluation runs only the kernels whose inputs are
+    // seeded; unseeded blocks keep base values (zero derivative).
+    let mut pert = kernel_block_f64(
+        &pert_vals,
+        seeded_sep,
+        seeded_flash,
+        seeded_t401,
+        seeded_comp,
+        false,
+    );
+    if !seeded_sep {
+        pert.sep_vap = base.sep_vap;
+        pert.sep_liq = base.sep_liq;
+    }
+    if !seeded_flash {
+        pert.flash_split = base.flash_split;
+    }
+    if !seeded_t401 {
+        pert.t401_over = base.t401_over;
+        pert.t401_bot = base.t401_bot;
+        pert.t401_reflux = base.t401_reflux;
+        pert.t401_boilup = base.t401_boilup;
+        pert.t401_bottom_t = base.t401_bottom_t;
+    }
+    for unit in 0..4 {
+        if !seeded_comp.get(unit).copied().unwrap_or(false) {
+            if let (Some(slot), Some(v)) = (
+                pert.comp_t_out.get_mut(unit),
+                base.comp_t_out.get(unit),
+            ) {
+                *slot = *v;
+            }
+        }
+    }
     KernelBlock {
             sep_vap: {
                 let mut it = base.sep_vap.iter().zip(pert.sep_vap.iter());
@@ -2436,6 +2564,17 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
                     None => S::c(0.0),
                 })
             },
+            t401_boilup: {
+                let mut it = base.t401_boilup.iter().zip(pert.t401_boilup.iter());
+                core::array::from_fn(|_| match it.next() {
+                    Some((b, q)) => S::from_dual(*b, (*q - *b) * scale),
+                    None => S::c(0.0),
+                })
+            },
+            t401_bottom_t: S::from_dual(
+                base.t401_bottom_t,
+                (pert.t401_bottom_t - base.t401_bottom_t) * scale,
+            ),
             t401_reflux: {
                 let mut it = base.t401_reflux.iter().zip(pert.t401_reflux.iter());
                 core::array::from_fn(|_| match it.next() {
@@ -2501,7 +2640,9 @@ fn residuals_impl<S: Scalar>(
                 Some(EqKind::SplitDef { .. }) => need_flash = true,
                 Some(EqKind::T401OverComp { .. })
                 | Some(EqKind::T401BotComp { .. })
-                | Some(EqKind::T401RefluxComp { .. }) => need_t401 = true,
+                | Some(EqKind::T401RefluxComp { .. })
+                | Some(EqKind::T401BoilupComp { .. })
+                | Some(EqKind::T401BottomTemp { .. }) => need_t401 = true,
                 Some(EqKind::CompressorTemp { unit }) => {
                     if let Some(slot) = need_comp.get_mut(*unit) {
                         *slot = true;
@@ -2645,6 +2786,15 @@ fn residuals_impl<S: Scalar>(
             }
             EqKind::T401RefluxComp { i, scale } => {
                 (comp(x, 30, *i) - at(&kernels.t401_reflux, *i)) / S::c(*scale)
+            }
+            EqKind::T401BoilupComp { i, scale } => {
+                (comp(x, 33, *i) - at(&kernels.t401_boilup, *i)) / S::c(*scale)
+            }
+            EqKind::T401BottomTemp { s } => {
+                (gv(x, t_idx(*s)) - kernels.t401_bottom_t) / S::c(100.0)
+            }
+            EqKind::T401BoilupRatioDef => {
+                gv(x, T401_BOILUP_RATIO) - gv(x, f_idx(33)) / gv(x, f_idx(34))
             }
             EqKind::ConverterComp { i, scale } => {
                 (comp(x, 19, *i) - at_s(&reactors.conv_out_kmol_h, *i)) / S::c(*scale)

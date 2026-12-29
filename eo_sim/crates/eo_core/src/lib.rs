@@ -2,8 +2,8 @@
 //! implemented against the contract in `eo_sim/DESIGN.md`.
 //!
 //! Phase 2 dispatch default is the full 46-stream Methanol Synthesis
-//! plant ([`plant`]): 776 registry variables, 662 scaled residual
-//! equations, 114 base pins (DOF 0; the 11 promoted model
+//! plant ([`plant`]): 776 registry variables, 669 scaled residual
+//! equations, 107 base pins (DOF 0; the 11 promoted model
 //! parameters of P0b are default-pinned), solved simultaneously with a
 //! structural degrees-of-freedom (DOF) engine (Hopcroft–Karp matching,
 //! Dulmage–Mendelsohn alternating-path swap candidates, block lower
