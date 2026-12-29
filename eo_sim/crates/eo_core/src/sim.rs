@@ -301,7 +301,7 @@ impl Sim {
         // Finite total iteration budget: an infeasible edit must
         // fail in bounded time, not subdivide forever.
         let mut report =
-            self.solve_trial(trial_pinned, trial_values, &from_values, 2000, 1);
+            self.solve_trial(trial_pinned, trial_values, &from_values, 2000, 1, true);
         if !report.converged {
             // Tier 3 hub-via-base fallback (P10): a stalled A -> B
             // jump retries as A -> base -> B, warm-started from the
@@ -317,6 +317,7 @@ impl Sim {
                     &self.base_values.clone(),
                     600,
                     2,
+                    true,
                 );
                 if hub.converged {
                     report = SolveReport {
@@ -324,6 +325,39 @@ impl Sim {
                         ..hub
                     };
                 }
+            }
+        }
+        if !report.converged {
+            // Finer-continuation retry (Lane C merge, 2026-12-29):
+            // with the every-unit auxiliary kernels on the Gate 2
+            // r5 calibration, a single-stage product-flow swap
+            // (s43.F +1 % releasing s01.F) stagnates in the line
+            // search although the target is sequentially feasible
+            // and quarter-percent continuation steps converge
+            // readily. Retry the same edit from the same state
+            // with four times the continuation stages and no secant
+            // predictor (extrapolation overshoots near the fold;
+            // plain warm-started quarter steps are what converge) before
+            // reporting failure; caches clear first so the retry
+            // is independent of the stalled attempt. Failure-path
+            // only, same bounded iteration budget as the hub
+            // fallback, no tolerance change.
+            crate::solver::blt_fail_cache_clear();
+            plant::kernel_cache_clear();
+            eo_physics::dual_k_cache_clear();
+            let finer = self.solve_trial(
+                trial_pinned,
+                trial_values,
+                &from_values,
+                600,
+                4,
+                false,
+            );
+            if finer.converged {
+                report = SolveReport {
+                    iterations: report.iterations + finer.iterations,
+                    ..finer
+                };
             }
         }
         self.solve_ms = (now_ms() - start).max(0.0);
@@ -361,6 +395,7 @@ impl Sim {
         from_values: &[f64],
         iteration_budget: usize,
         stage_multiplier: usize,
+        secant_predictor: bool,
     ) -> SolveReport {
         let mut trial_vars = self.vars.clone();
         for (i, var) in trial_vars.iter_mut().enumerate() {
@@ -518,12 +553,12 @@ impl Sim {
                 // bounds so extrapolation cannot leave the feasible
                 // composition/flow region.
                 let mut guess: Vec<f64> = match &prev_warm {
-                    Some(prev) => warm
+                    Some(prev) if secant_predictor => warm
                         .iter()
                         .zip(prev.iter())
                         .map(|(w, p)| w + (w - p))
                         .collect(),
-                    None => warm.clone(),
+                    _ => warm.clone(),
                 };
                 for (i, var) in trial_vars.iter().enumerate() {
                     if let Some((lo, hi)) = var_bounds(&var.id) {
@@ -1378,7 +1413,7 @@ impl Sim {
                 }
                 let mut trial_values = warm.clone();
                 if let Some(slot) = trial_values.get_mut(var_idx) { *slot = cand; }
-                let report = self.solve_trial(&pinned, &trial_values, &warm, budget.iteration_cap, 1);
+                let report = self.solve_trial(&pinned, &trial_values, &warm, budget.iteration_cap, 1, true);
                 probe.solves += 1;
                 if report.converged {
                     probe.points.push(ProbePoint { x: cand, converged: true, reason: None });
@@ -1787,6 +1822,7 @@ impl Sim {
                     &guess,
                     SWEEP_POINT_ITERATION_CAP,
                     1,
+                    true,
                 );
                 let ys: Vec<Option<f64>> = y_idx
                     .iter()
