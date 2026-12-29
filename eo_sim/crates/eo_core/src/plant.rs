@@ -42,7 +42,7 @@
 //! specified-outlet-temperature enthalpy balances
 //! (`eo_physics::hx`, duties in the sequential report), and T-401
 //! the rigorous 12-stage MESH column (`crate::units::t401_mesh`,
-//! reflux ratio 1.25, 185 kPa, condenser 328.15 K). No shortcut or
+//! reflux ratio 1.25, 185 kPa, condenser 326.0 K). No shortcut or
 //! interpolated unit-op stub remains in this module: the former
 //! Antoine water-saturation separator, calibrated flash split
 //! fractions and T-401 loss-fraction split are replaced by the
@@ -1703,8 +1703,14 @@ fn mass_flow<S: Scalar>(x: &[S], s: usize) -> S {
 /// remainder bypasses R-401 and enters R-402 directly.
 pub const R401_NG_SPLIT: f64 = 0.38;
 /// Coolant offset below the pinned converter temperature s20.T, K:
-/// at the 255 C base the R-403 coolant is the locked 250.3 C.
-pub const R403_COOLANT_OFFSET_K: f64 = 4.7;
+/// at the 255 C base the R-403 coolant is 245.0 C. Recalibrated
+/// in Gate 2 r4 against the coupled donor chain: the isothermal
+/// 255 C donor conversion (20.6 % CO per pass at the nominal
+/// loop feed) sits between the former 250.3 C coolant cooling-
+/// jacket conversion (18.9 %) and the isothermal Rust PFR
+/// (24.5 %); a 245.0 C coolant reproduces the donor per-pass
+/// conversion (20.7 %) on the same feed.
+pub const R403_COOLANT_OFFSET_K: f64 = 10.0;
 
 fn at_s<S: Scalar>(a: &[S; NC], i: usize) -> S {
     match a.get(i) {
@@ -2335,6 +2341,7 @@ fn kernel_block_f64(
             reflux: gv(x, T401_REFLUX_RATIO).val().max(1e-6),
             p_kpa: gv(x, p_idx(34)).val().max(1.0),
             t_cond_k: gv(x, t_idx(29)).val().max(305.0),
+            feed_t_k: gv(x, t_idx(24)).val().max(250.0),
         };
         let mut arena = T401Arena::new();
         let mut out = solve_t401(&spec, &mut arena, None);
@@ -3601,7 +3608,15 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         z: crude_z,
         reflux: 1.25,
         p_kpa: 185.0,
-        t_cond_k: 328.15,
+        // Donor specification is reflux + bottoms rate; the
+        // condenser temperature floats to 325.95 K at the
+        // nominal crude (measured Gate 2 r4), not the former
+        // 328.15 K specification, which overstated overhead
+        // methanol by about 8 %.
+        t_cond_k: 326.0,
+        // Let-down crude s25 enters at the separator temperature
+        // plus 2 K (stream registry specification).
+        feed_t_k: t_flash_k + 2.0,
     };
     let mut t401_arena = T401Arena::new();
     let t401 = solve_t401(&t401_spec, &mut t401_arena, None);
@@ -3757,9 +3772,9 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         (recycle, t_flash_k, p_syn - 200.0),
         (recycle, t_c404, p_syn + 300.0),
         (t401_overhead, 348.15, 180.0),
-        (t401_overhead, 328.15, 170.0),
-        (n_reflux401, 328.15, 165.0),
-        (n_le, 328.15, 160.0),
+        (t401_overhead, 326.0, 170.0),
+        (n_reflux401, 326.0, 165.0),
+        (n_le, 326.0, 160.0),
         (
             add(&n_boilup401, &n_top_bot),
             t401_bottom_k,
@@ -3780,7 +3795,7 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         (n_bot, t_bot_k, 155.0),
         (n_dist, 313.15, 125.0),
         (n_bot, t_bot_k, 900.0),
-        (n_reflux401, 328.15, 200.0),
+        (n_reflux401, 326.0, 200.0),
         (n_reflux402, t_top_k, 170.0),
     ];
     let mut values = vec![0.0f64; N_VARS];

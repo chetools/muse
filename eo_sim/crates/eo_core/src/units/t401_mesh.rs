@@ -78,11 +78,16 @@ const DHVAP: [f64; NC] = [
 /// 250 kPa): the unscaled NRTL/Antoine pair under-predicts
 /// overhead methanol by about 2.2%.
 const K_MEOH_SCALE: f64 = 1.022;
-/// Feed liquid enthalpy reference temperature (K): the feed
-/// enthalpy is a specification at this fixed temperature, not a
-/// function of the feed-stage temperature. Fitted with the
-/// Gate 1 sweep feed enthalpy.
-const FEED_LIQ_T_K: f64 = 327.6;
+/// Feed liquid enthalpy reference offset (K): the effective feed
+/// liquid enthalpy temperature is the specified feed temperature
+/// minus this offset, fitted with the Gate 1 sweep (feed at
+/// 333.4 K, effective liquid reference 327.6 K; the dissolved
+/// light gas flashes on entry, see FEED_LIGHT_DH_J_MOL). The
+/// plant crude feed enters at the separator temperature plus
+/// 2 K (315.15 K at base), not at the Gate 1 feed temperature:
+/// holding the reference fixed at 327.6 K understated the
+/// coupled reboiler duty by about 30 % (Gate 2 r3).
+const FEED_LIQ_T_OFFSET_K: f64 = 5.8;
 /// Extra molar enthalpy (J/mol) carried by each light-gas mole
 /// in the feed, above the liquid reference: the dissolved light
 /// gas flashes on entry, so the feed enthalpy rises with the
@@ -111,6 +116,9 @@ pub struct T401Spec {
     pub reflux: f64,
     pub p_kpa: f64,
     pub t_cond_k: f64,
+    /// Feed temperature `T_feed` (K) of the crude entering the
+    /// feed stage; sets the feed enthalpy specification.
+    pub feed_t_k: f64,
 }
 
 impl T401Spec {
@@ -125,6 +133,7 @@ impl T401Spec {
             reflux,
             p_kpa: P_KPA,
             t_cond_k: T_COND_K,
+            feed_t_k: 333.4,
         }
     }
 
@@ -564,7 +573,7 @@ fn residuals(spec: &T401Spec, u: &[f64], out: &mut [f64]) {
             let hl_in = stage_l(u, j - 1) * at(&hls, j - 1);
             let hv_in = stage_v(u, j + 1) * at(&hvs, j + 1);
             let feed_h = if j == FEED_STAGE {
-                f * (h_liq::<f64>(&spec.z, FEED_LIQ_T_K)
+                f * (h_liq::<f64>(&spec.z, spec.feed_t_k - FEED_LIQ_T_OFFSET_K)
                     + spec.feed_gas_kmol_h() / f * FEED_LIGHT_DH_J_MOL)
             } else {
                 0.0
