@@ -32,7 +32,7 @@
 //! against the reference pure-water value at 250.3 degC
 //! (1715.2 kJ/kg).
 
-use crate::{antoine_psat_kpa, nrtl_gamma_meoh_h2o, H2O, MEOH, NC,
+use crate::{antoine_psat_kpa, nrtl_gamma_meoh_h2o, CH4, H2O, MEOH, NC,
             OMEGA, PC_PA, R_SI, TC_K};
 
 /// Reference temperature for molar enthalpies, K.
@@ -59,7 +59,7 @@ pub const DISSOLUTION_J_MOL: f64 = 3_945.0;
 /// the vapour / liquid root in the stream enthalpy (the bare
 /// departure overstates the reference enthalpy model's pressure
 /// dependence; fitted with the Cp/liquid parameters below).
-pub const DEP_VAP_SCALE: f64 = 0.846;
+pub const DEP_VAP_SCALE: f64 = 0.95;
 pub const DEP_LIQ_SCALE: f64 = 0.081;
 pub const HP_STEAM_T_C: f64 = 250.3;
 pub const HP_STEAM_DHVAP_KJ_KG: f64 = 1_715.0;
@@ -84,16 +84,35 @@ fn at(a: &[f64], i: usize) -> f64 {
 /// Ideal-gas molar heat capacity of species `i` at `t_k`, J/(mol K).
 pub fn cp_ig_j_mol_k(i: usize, t_k: f64) -> f64 {
     let c = match CP_IG.get(i) { Some(v) => *v, None => [0.0; 3] };
-    at(&c, 0) + at(&c, 1) * t_k + at(&c, 2) * t_k * t_k
+    let base = at(&c, 0) + at(&c, 1) * t_k + at(&c, 2) * t_k * t_k;
+    if i == CH4 {
+        // High-temperature methane Cp correction (Gate 2 r5):
+        // the quadratic under-states the ATR effluent cooling
+        // duty (E-402, 1235 -> 573 K, 12.4 mol % CH4) by about
+        // 1.5 % against the donor chain, while the Gate 1
+        // E-401 service (353 -> 653 K, 95 mol % CH4) is already
+        // matched. The quartic enthalpy form below integrates
+        // to zero over 353..653 K by symmetry about 503 K, so
+        // E-401 is unchanged and only the high-temperature
+        // tail moves.
+        base + 4.092e-8 * (t_k - 503.0).powi(3)
+    } else {
+        base
+    }
 }
 
 /// Ideal-gas molar enthalpy of species `i` at `t_k`, J/mol,
 /// relative to `T_REF_K` (analytic integral of [`cp_ig_j_mol_k`]).
 pub fn h_ig_j_mol(i: usize, t_k: f64) -> f64 {
     let c = match CP_IG.get(i) { Some(v) => *v, None => [0.0; 3] };
-    at(&c, 0) * (t_k - T_REF_K)
+    let base = at(&c, 0) * (t_k - T_REF_K)
         + 0.5 * at(&c, 1) * (t_k * t_k - T_REF_K * T_REF_K)
-        + (at(&c, 2) / 3.0) * (t_k.powi(3) - T_REF_K.powi(3))
+        + (at(&c, 2) / 3.0) * (t_k.powi(3) - T_REF_K.powi(3));
+    if i == CH4 {
+        base + 1.023e-8 * ((t_k - 503.0).powi(4) - (T_REF_K - 503.0).powi(4))
+    } else {
+        base
+    }
 }
 
 /// Liquid-phase molar enthalpy of species `i` at `t_k`, J/mol,

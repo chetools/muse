@@ -392,6 +392,11 @@ fn dual_k_cache_put(key: DualKKey, k1: (f64, f64), k2: (f64, f64)) {
     });
 }
 
+/// Clear the stage-local Dual K cache.
+pub fn dual_k_cache_clear() {
+    DUAL_K_CACHE.with(|cache| cache.borrow_mut().clear());
+}
+
 /// Number of entries in the stage-local Dual K cache (tests/profile).
 pub fn dual_k_cache_len() -> usize {
     DUAL_K_CACHE.with(|cache| cache.borrow().len())

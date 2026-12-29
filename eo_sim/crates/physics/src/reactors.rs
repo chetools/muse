@@ -517,6 +517,15 @@ fn apply_extents<S: Scalar>(n_in: &[S; NC], xi_smr: S, xi_wgs: S) -> [S; NC] {
 /// With these two offsets the model reproduces all twelve fixture
 /// cases to 0.05% in duty, 0.21% in species flows and 0.16 K in
 /// adiabatic outlet temperature; see the parity test below.
+///
+/// Gate 2 r5: the SMR offset also carries a small pressure term,
+/// `0.028 * (P_bar - 38)`, zero at the 38 bar fixture pressure.
+/// The coupled ATR runs at 36 bar, where the pressure-independent
+/// offset under-converted methane (slip +0.36 %, adiabatic outlet
+/// +2.49 K against the donor chain at every sweep point); the
+/// term is the fugacity-coefficient pressure dependence the
+/// effective-equilibrium form omits, and leaves every fixture
+/// case unchanged.
 fn eq_residuals<S: Scalar>(n_in: &[S; NC], xi_smr: S, xi_wgs: S, t_k: S, p_bar: S) -> (S, S) {
     let n = apply_extents(n_in, xi_smr, xi_wgs);
     let mut n_tot = S::c(0.0);
@@ -535,7 +544,7 @@ fn eq_residuals<S: Scalar>(n_in: &[S; NC], xi_smr: S, xi_wgs: S, t_k: S, p_bar: 
     let z_h2o = n_h2o / n_non_ch4;
     let q_smr = z_co * z_h2.powi(3) / z_h2o * p_bar.powi(2);
     let q_wgs = n_co2 * n_h2 / (n_co * n_h2o);
-    let smr_offset = S::c(10.3213) - t_k.ln();
+    let smr_offset = S::c(10.3213) - t_k.ln() + S::c(0.028) * (p_bar - S::c(38.0));
     let wgs_offset = S::c(-2.140335) + S::c(0.320318) * t_k.ln();
     (
         q_smr.ln() - ln_k_smr(t_k) + smr_offset,

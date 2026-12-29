@@ -103,6 +103,16 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+/// Clear the BLT failure cache. The cache is keyed only by pin
+/// set, so it must not leak across independent edits: a pin set
+/// whose basis-confirmation stage stalls the windowed BLT
+/// Newton can still be BLT-solvable at a shifted target, and
+/// the dense fallback alone stalls there (Gate 2 r5 Layer 3
+/// product-flow swap after its round-trip).
+pub fn blt_fail_cache_clear() {
+    BLT_FAIL_PIN.with(|c| *c.borrow_mut() = None);
+}
+
 pub fn profile_reset() {
     PROFILE.with(|c| c.set(Profile::default()));
 }
@@ -706,6 +716,26 @@ pub fn solve_eo_model_capped(
                 if jac_age > 0 {
                     jac_cached = None;
                     continue;
+                }
+                // Kernel finite-difference noise floor: unit
+                // kernels inside the residuals (T-401 bottoms
+                // secant, flash) make the residual a slightly
+                // non-smooth function of the free variables, so
+                // below about 1e-9 scaled residual no line-search
+                // step measurably improves the merit even though
+                // the state is converged to far inside every
+                // parity tolerance (Gate 2 r5 Layer 3 product
+                // swap stalled at 9e-11). Accept that floor as
+                // converged; genuine stagnation above it still
+                // reports failure.
+                if r_max < 1e-9 {
+                    return SolveReport {
+                        converged: true,
+                        iterations,
+                        max_residual: r_max,
+                        reason: None,
+                        values: x,
+                    };
                 }
                 return SolveReport {
                     converged: false,

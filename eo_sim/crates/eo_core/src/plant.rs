@@ -42,7 +42,8 @@
 //! specified-outlet-temperature enthalpy balances
 //! (`eo_physics::hx`, duties in the sequential report), and T-401
 //! the rigorous 12-stage MESH column (`crate::units::t401_mesh`,
-//! reflux ratio 1.25, 185 kPa, condenser 326.0 K). No shortcut or
+//! reflux ratio 1.25, 185 kPa, bottoms fraction 0.9047 of crude
+//! feed, condenser temperature floating). No shortcut or
 //! interpolated unit-op stub remains in this module: the former
 //! Antoine water-saturation separator, calibrated flash split
 //! fractions and T-401 loss-fraction split are replaced by the
@@ -51,7 +52,7 @@
 //! Dual derivatives through those rows are the explicit-assignment
 //! part only).
 //!
-//! Reactor wiring (r4): R-401, R-402 and R-403 are the verified
+//! Reactor wiring (r5): R-401, R-402 and R-403 are the verified
 //! eo_physics reactors models in both the sequential solver and
 //! the EO residuals, evaluated once per residual call and cached
 //! across rows. The natural-gas feed splits 38 % to R-401 with all
@@ -59,9 +60,10 @@
 //! R-402 at 380 C, matching the locked reactor fixture basis; the
 //! registry stream set is unchanged, so s05 is the R-401 feed and
 //! the bypass enters the ATR balance directly from s03. R-403 runs
-//! the analytical cooling-jacket mode with coolant temperature
-//! T_s20 - 4.7 K, so the pinned converter temperature lever sets
-//! 250.3 C coolant at the 255 C base. The promoted reformer / ATR /
+//! the analytical cooling-jacket mode at the locked fixture
+//! space velocity (see [`R403_FIXTURE_FEED_KMOL_H`]) with coolant
+//! at the pinned converter temperature T_s20. The promoted
+//! reformer / ATR /
 //! converter model parameters remain as calibration factors that
 //! are exactly unity at their base values.
 
@@ -1702,15 +1704,30 @@ fn mass_flow<S: Scalar>(x: &[S], s: usize) -> S {
 /// Natural-gas fraction routed to R-401 (locked fixture basis); the
 /// remainder bypasses R-401 and enters R-402 directly.
 pub const R401_NG_SPLIT: f64 = 0.38;
-/// Coolant offset below the pinned converter temperature s20.T, K:
-/// at the 255 C base the R-403 coolant is 245.0 C. Recalibrated
-/// in Gate 2 r4 against the coupled donor chain: the isothermal
-/// 255 C donor conversion (20.6 % CO per pass at the nominal
-/// loop feed) sits between the former 250.3 C coolant cooling-
-/// jacket conversion (18.9 %) and the isothermal Rust PFR
-/// (24.5 %); a 245.0 C coolant reproduces the donor per-pass
-/// conversion (20.7 %) on the same feed.
-pub const R403_COOLANT_OFFSET_K: f64 = 10.0;
+/// Coolant offset below the pinned converter temperature s20.T, K.
+/// Zero since Gate 2 r5: at the fixture space velocity below, a
+/// jacket held at the specification temperature reproduces the
+/// isothermal donor conversion at every coupled sweep point
+/// (the bed equilibrates to the coolant over the fixture-length
+/// bed). The former 10 K offset compensated two scale errors
+/// that cancelled at the nominal point only: the plant feed ran
+/// through the unscaled fixture geometry (space velocity about
+/// 400x the fixture basis) while the donor chain scaled its
+/// feed to the fixture total, and the donor unit pressure sat
+/// at its 65 bar default instead of the loop pressure.
+pub const R403_COOLANT_OFFSET_K: f64 = 0.0;
+/// Fixture feed total (kmol/h) the locked R-403 geometry
+/// ([`R403_BASE_GEOM`], 3000 tubes) is sized for: the Gate 1
+/// parity fixture feed. The plant converter is that geometry
+/// scaled in parallel to the plant throughput, so the kernel
+/// normalises the feed to this total, solves the fixture bed,
+/// and scales the outlet back; catalyst inventory and jacket
+/// area per unit feed are the fixture values at every operating
+/// point, matching the donor chain's fixture-scale evaluation.
+pub const R403_FIXTURE_FEED_KMOL_H: f64 = 133.809749;
+/// T-401 bottoms fraction of crude feed (plant design basis,
+/// the donor column specification alongside reflux 1.25).
+pub const T401_BOTTOMS_FRACTION: f64 = 0.9047;
 
 fn at_s<S: Scalar>(a: &[S; NC], i: usize) -> S {
     match a.get(i) {
@@ -1750,6 +1767,118 @@ fn to_kmol_h<S: Scalar>(n: &[S; NC]) -> [S; NC] {
         }
     }
     out
+}
+
+/// R-403 plant outlet (kmol/h) for feed `feed_kmol_h` entering at
+/// `t_in_k` (K) and `p_bar` (bar) with converter specification
+/// temperature `t_spec_k` (K): fixture-space-velocity jacket PFR
+/// per [`R403_FIXTURE_FEED_KMOL_H`], coolant at the specification
+/// temperature. The normalisation is a smooth function of the
+/// feed, so `Dual` derivatives propagate through it.
+fn r403_plant_out_kmol_h<S: Scalar>(
+    feed_kmol_h: &[S; NC],
+    t_in_k: S,
+    p_bar: S,
+    t_spec_k: S,
+) -> [S; NC] {
+    let mut total = S::c(0.0);
+    for i in 0..NC {
+        total = total + at_s(feed_kmol_h, i);
+    }
+    if total.val() <= 1e-9 || total.val().is_nan() {
+        return *feed_kmol_h;
+    }
+    let scale = S::c(R403_FIXTURE_FEED_KMOL_H) / total;
+    let feed_mol_s = to_mol_s(feed_kmol_h);
+    let mut scaled = [S::c(0.0); NC];
+    for i in 0..NC {
+        if let Some(slot) = scaled.get_mut(i) {
+            *slot = at_s(&feed_mol_s, i) * scale;
+        }
+    }
+    let out = solve_r403_pfr(
+        &R403_BASE_GEOM,
+        &scaled,
+        t_in_k,
+        p_bar,
+        t_spec_k - S::c(R403_COOLANT_OFFSET_K),
+    );
+    let out_kmol_h = to_kmol_h(&out.n_out);
+    let mut reactor_out = [S::c(0.0); NC];
+    for i in 0..NC {
+        if let Some(slot) = reactor_out.get_mut(i) {
+            *slot = at_s(&out_kmol_h, i) / scale;
+        }
+    }
+    reactor_out
+}
+
+/// T-401 solve on the plant specification (reflux + bottoms
+/// fraction [`T401_BOTTOMS_FRACTION`]): the MESH kernel takes a
+/// condenser temperature, so iterate it (secant, warm-started
+/// from the specification's initial `t_cond_k`) until the
+/// bottoms rate meets the fraction. At the donor overhead
+/// temperature the kernel overhead composition already matches
+/// the donor column to about 0.1 % (Gate 2 r5); the former fixed
+/// 326.0 K condenser specification let the bottoms fraction
+/// drift with crude composition and overstated or understated
+/// overhead methanol by up to about 17 % off-nominal.
+fn solve_t401_bottoms_spec(spec: &T401Spec) -> T401Result {
+    let target_b = T401_BOTTOMS_FRACTION * spec.feed_kmol_h;
+    let mut arena = T401Arena::new();
+    let mut t_cond = spec.t_cond_k.clamp(305.0, 345.0);
+    let mut prev: Option<(f64, f64)> = None;
+    let mut best: Option<T401Result> = None;
+    let mut warm: Option<[f64; crate::units::t401_mesh::N_UNKNOWNS]> = None;
+    for _ in 0..6 {
+        let mut trial = *spec;
+        trial.t_cond_k = t_cond;
+        let mut out = solve_t401(&trial, &mut arena, warm.as_ref());
+        if !out.converged {
+            let reference = solve_t401_reference(&trial);
+            if reference.converged || reference.max_residual < out.max_residual {
+                out = reference;
+            }
+        }
+        let err = out.b_kmol_h - target_b;
+        if out.converged {
+            warm = Some(out.profile());
+        }
+        let done = out.converged && err.abs() <= 2e-5 * spec.feed_kmol_h.max(1.0);
+        if best
+            .as_ref()
+            .map(|b| err.abs() < (b.b_kmol_h - target_b).abs())
+            .unwrap_or(true)
+        {
+            best = Some(out);
+        }
+        if done {
+            break;
+        }
+        // Bottoms rate falls as condenser temperature rises;
+        // secant step with a bounded move, bisection-like
+        // fallback slope from the nominal sensitivity.
+        let slope = match prev {
+            Some((t_prev, err_prev)) if (t_cond - t_prev).abs() > 1e-9 => {
+                (err - err_prev) / (t_cond - t_prev)
+            }
+            _ => -0.02 * spec.feed_kmol_h,
+        };
+        prev = Some((t_cond, err));
+        let step = if slope.abs() > 1e-9 {
+            (-err / slope).clamp(-3.0, 3.0)
+        } else {
+            0.0
+        };
+        if step.abs() < 1e-7 {
+            break;
+        }
+        t_cond = (t_cond + step).clamp(305.0, 345.0);
+    }
+    match best {
+        Some(out) => out,
+        None => solve_t401_reference(spec),
+    }
 }
 
 /// Enthalpy-mixed temperature (K) of feed parts (mol/s at their own
@@ -1866,16 +1995,13 @@ fn reactor_block<S: Scalar>(
     }
     if need_conv {
         let feed_kmol_h = comp_array(x, 18);
-        let feed = to_mol_s(&feed_kmol_h);
         let t_spec_k = gv(x, t_idx(19));
-        let out = solve_r403_pfr(
-            &R403_BASE_GEOM,
-            &feed,
+        let reactor_out = r403_plant_out_kmol_h(
+            &feed_kmol_h,
             gv(x, t_idx(18)),
             gv(x, p_idx(19)) / S::c(100.0),
-            t_spec_k - S::c(R403_COOLANT_OFFSET_K),
+            t_spec_k,
         );
-        let reactor_out = to_kmol_h(&out.n_out);
         // Kinetic calibration activity, unity at base parameters:
         // approach-factor ratio blending feed to PFR outlet.
         let eta = eta_kinetic_params(
@@ -2210,6 +2336,15 @@ thread_local! {
 /// identity at physical compositions, so converged solutions
 /// and sequential parity are unchanged; the EO summation rows
 /// still enforce the exact registry composition.
+/// Clear the value-keyed kernel cache. Called at the start of
+/// each simulator edit so a solve never depends on cache state
+/// left by an earlier edit or a sequential cross-check in the
+/// same thread (Gate 2 r5 Layer 3 product-flow swap converged
+/// in a fresh process but stalled after preceding swaps).
+pub(crate) fn kernel_cache_clear() {
+    KERNEL_CACHE.with(|cache| *cache.borrow_mut() = None);
+}
+
 fn simplex_project(z: &mut [f64; NC]) {
     let mut sum = 0.0f64;
     for v in z.iter_mut() {
@@ -2260,6 +2395,7 @@ fn kernel_block_f64(
         key.push(gv(x, T401_REFLUX_RATIO).val().to_bits());
         key.push(gv(x, t_idx(29)).val().to_bits());
         key.push(gv(x, p_idx(34)).val().to_bits());
+        key.push(gv(x, t_idx(24)).val().to_bits());
     }
     for (unit, s_in, s_out) in [(0usize, 0usize, 1usize), (2, 14, 15), (3, 26, 27)] {
         if need_comp.get(unit).copied().unwrap_or(false) {
@@ -2343,19 +2479,11 @@ fn kernel_block_f64(
             t_cond_k: gv(x, t_idx(29)).val().max(305.0),
             feed_t_k: gv(x, t_idx(24)).val().max(250.0),
         };
-        let mut arena = T401Arena::new();
-        let mut out = solve_t401(&spec, &mut arena, None);
-        if !out.converged {
-            // Never feed an unconverged kernel profile into the EO
-            // residuals silently: retry on the reference path and
-            // keep whichever solve actually converged (or came
-            // closer), so a stalled inner Newton cannot masquerade
-            // as a discontinuous residual jump.
-            let reference = solve_t401_reference(&spec);
-            if reference.converged || reference.max_residual < out.max_residual {
-                out = reference;
-            }
-        }
+        // Plant specification is reflux + bottoms fraction; the
+        // pinned s30 temperature only seeds the condenser
+        // iteration (see solve_t401_bottoms_spec, which retries
+        // unconverged trials on the reference path).
+        let out = solve_t401_bottoms_spec(&spec);
         block.t401_bottom_t = out.t_k.last().copied().unwrap_or(373.15);
         for i in 0..NC {
             if let Some(slot) = block.t401_over.get_mut(i) {
@@ -3388,16 +3516,15 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         String,
     > {
         let feed = add(&n_fresh, recycle);
-        // Verified R-403 cooling-jacket PFR: feed at 220 C, coolant
-        // 4.7 K below the converter temperature specification.
-        let conv = solve_r403_pfr::<f64>(
-            &R403_BASE_GEOM,
-            &to_mol_s(&feed),
+        // Verified R-403 cooling-jacket PFR at fixture space
+        // velocity: feed at 220 C, coolant at the converter
+        // temperature specification.
+        let converted = r403_plant_out_kmol_h::<f64>(
+            &feed,
             493.15,
             inp.p_syn_kpa / 100.0,
-            t_conv_k - R403_COOLANT_OFFSET_K,
+            t_conv_k,
         );
-        let converted = to_kmol_h(&conv.n_out);
         let d_co = at(&converted, CO) - at(&feed, CO);
         let d_meoh = at(&converted, MEOH) - at(&feed, MEOH);
         let xi = [-d_co, d_meoh + d_co];
@@ -3425,11 +3552,11 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         ))
     };
     let fresh_total = total(&n_fresh);
-    let scale = fresh_total / 5930.170;
+    let scale = fresh_total / 5940.271;
     // Base-case recycle component flows (kmol/h) on the reactor
     // basis, scaled by fresh syngas flow for off-base inputs.
     let base_guess: [f64; NC] = [
-        12526.5, 3517.4, 5481.3, 21386.2, 940.9, 0.0, 0.6, 18.7,
+        12729.2, 3356.9, 6488.3, 22147.8, 934.0, 0.0, 44.3, 352.0,
     ];
     let mut recycle = scale_n(&base_guess, scale);
     let mut state = eval_loop(&recycle)?;
@@ -3609,17 +3736,15 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         reflux: 1.25,
         p_kpa: 185.0,
         // Donor specification is reflux + bottoms rate; the
-        // condenser temperature floats to 325.95 K at the
-        // nominal crude (measured Gate 2 r4), not the former
-        // 328.15 K specification, which overstated overhead
-        // methanol by about 8 %.
+        // condenser temperature floats (325.95 K at the nominal
+        // crude, measured Gate 2 r4). 326.0 K only seeds the
+        // bottoms-fraction iteration.
         t_cond_k: 326.0,
         // Let-down crude s25 enters at the separator temperature
         // plus 2 K (stream registry specification).
         feed_t_k: t_flash_k + 2.0,
     };
-    let mut t401_arena = T401Arena::new();
-    let t401 = solve_t401(&t401_spec, &mut t401_arena, None);
+    let t401 = solve_t401_bottoms_spec(&t401_spec);
     if !t401.converged {
         return Err(format!(
             "sequential plant T-401 MESH did not converge: {:?}",

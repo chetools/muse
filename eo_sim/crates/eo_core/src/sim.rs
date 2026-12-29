@@ -293,6 +293,9 @@ impl Sim {
     /// committed; on failure the last converged values and pins stay
     /// in place and the report fields record the failure.
     fn attempt(&mut self, trial_pinned: &[bool], trial_values: &[f64]) {
+        crate::solver::blt_fail_cache_clear();
+        plant::kernel_cache_clear();
+        eo_physics::dual_k_cache_clear();
         let start = now_ms();
         let from_values = self.values();
         // Finite total iteration budget: an infeasible edit must

@@ -326,6 +326,11 @@ def run_r403(cc, flows, t_in_k, p_bar, t_spec_k, tag):
         cc.put_par(1, 29, 1.0)
         cc.put_par(1, 4, 1.0)
         cc.put_par(1, 7, t_spec_k * 9.0 / 5.0)
+        # Par 5 is the unit pressure (psi). The donor default is
+        # 65 bar; leaving it unset ran every coupled point at
+        # 65 bar regardless of the loop pressure (inlet-stream
+        # pressure is ignored by this unit, measured Gate 2 r5).
+        cc.put_par(1, 5, p_bar * BAR)
         cc.put_stream(1, t_in_k, p_bar, scale(flows, k))
         run_rc = cc.run_unit(1)
         err = cc.unit_error(1)
@@ -407,12 +412,15 @@ def run_binary_hx(cc, jobs, tag):
         cc.close()
 
 
-def run_t401(cc, flows, tag):
+def run_t401(cc, flows, tag, feed_t_k=315.15):
     """T-401 TOWR donor: 12 stages, feed stage 5, reflux 1.25,
-    185 kPa, condenser 328.15 K (plant specification)."""
+    185 kPa, bottoms fraction 0.9047 (plant specification).
+    Feed enters at the let-down crude temperature (separator
+    temperature plus 2 K); fixing it at 315.15 K understated
+    the t_flash-point reboiler duty by about 530 kW (Gate 2 r5)."""
     cc.load(DONORS["t401"], tag)
     try:
-        cc.put_stream(1, 315.15, 1.90, flows, vf=0.0)
+        cc.put_stream(1, feed_t_k, 1.90, flows, vf=0.0)
         # Par 22 is the bottoms-flow specification (lbmol/h);
         # donor default 8 lbmol/h forced B=3.63 kmol/h and all
         # feed overhead (measured 2026-12-29). Plant design
@@ -656,7 +664,7 @@ def chain_point(cc, point, recycle_guess, log):
     out["hx"]["E-405"] = hx3[0]
     out["hx"]["E-406"] = hx3[1]
 
-    t401 = run_t401(cc, crude, "t401")
+    t401 = run_t401(cc, crude, "t401", feed_t_k=t_flash_k + 2.0)
     out["t401"] = t401
     log("T-401 D=%.2f B=%.2f qcond=%.1f qreb=%.1f closure=%.2e"
         % (sum(t401["over"]["flows"]), sum(t401["bot"]["flows"]),

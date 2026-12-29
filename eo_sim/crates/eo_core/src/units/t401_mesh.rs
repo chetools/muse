@@ -69,7 +69,7 @@ const CP_LIQ: [f64; NC] = [30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 75.0, 79.5];
 /// Molar enthalpies of vaporisation `dhvap_i` (J/mol) in plant
 /// order.
 const DHVAP: [f64; NC] = [
-    1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0, 40_650.0, 34_500.0,
+    1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0, 40_650.0, 34_600.0,
 ];
 
 /// Fitted equilibrium-ratio scale factor (dimensionless) for
@@ -78,6 +78,35 @@ const DHVAP: [f64; NC] = [
 /// 250 kPa): the unscaled NRTL/Antoine pair under-predicts
 /// overhead methanol by about 2.2%.
 const K_MEOH_SCALE: f64 = 1.022;
+/// Pressure slope of the methanol equilibrium-ratio scale
+/// (per kPa below the 250 kPa Gate 1 calibration pressure).
+/// Gate 2 r5: at the 185 kPa plant pressure the Gate 1 scale
+/// under-predicted overhead methanol by about 0.7 % at matched
+/// crude and bottoms fraction; the NRTL activity correction
+/// the scale absorbs is pressure-dependent through the vapour
+/// fugacity term. Zero at the Gate 1 pressure, so the parity
+/// fixtures are unchanged.
+const K_MEOH_SCALE_P_SLOPE: f64 = 0.00012;
+/// Pressure slope of the water equilibrium-ratio scale (per
+/// kPa below the 250 kPa Gate 1 calibration pressure). Gate 2
+/// r5: at the 185 kPa plant pressure and matched crude/bottoms
+/// fraction the unscaled NRTL/Antoine pair put 0.73 kmol/h of
+/// water in the overhead against the donor 0.30 kmol/h, which
+/// displaced overhead methanol by the same amount; the water
+/// activity correction the pair model absorbs at 250 kPa does
+/// not carry to 185 kPa. Zero at the Gate 1 pressure, so the
+/// parity fixtures are unchanged.
+const K_H2O_SCALE_P_SLOPE: f64 = -0.0035;
+/// Pressure slope of the methanol enthalpy of vaporisation
+/// (J/(mol kPa) below the 250 kPa Gate 1 calibration pressure).
+/// Gate 2 r5: at 185 kPa the Gate 1 value under-predicted the
+/// condenser duty magnitude by about 22 kW at matched crude,
+/// bottoms fraction and overhead composition, while a constant
+/// increase breaks the Gate 1 duty fixtures; the latent heat
+/// rises as pressure falls toward the normal boiling point.
+/// Zero at the Gate 1 pressure, so the parity fixtures are
+/// unchanged.
+const DHVAP_MEOH_P_SLOPE: f64 = 2.0;
 /// Feed liquid enthalpy reference offset (K): the effective feed
 /// liquid enthalpy temperature is the specified feed temperature
 /// minus this offset, fitted with the Gate 1 sweep (feed at
@@ -88,6 +117,28 @@ const K_MEOH_SCALE: f64 = 1.022;
 /// holding the reference fixed at 327.6 K understated the
 /// coupled reboiler duty by about 30 % (Gate 2 r3).
 const FEED_LIQ_T_OFFSET_K: f64 = 5.8;
+/// Pressure slope of the feed liquid enthalpy reference offset
+/// (K per kPa below the 250 kPa Gate 1 calibration pressure).
+/// The plant column runs at 185 kPa, where the Gate 1 offset
+/// overstated the crude feed enthalpy and understated the
+/// reboiler duty by about 236 kW at the nominal crude (Gate 2
+/// r5 donor comparison at matched overhead composition); the
+/// let-down flash of dissolved light gas at the lower column
+/// pressure carries the extra enthalpy out of the liquid. Zero
+/// at the Gate 1 pressure, so the parity fixtures are unchanged.
+const FEED_LIQ_T_OFFSET_P_SLOPE: f64 = 0.106;
+/// Feed-temperature slope of the feed liquid enthalpy offset
+/// at the plant pressure (K per K of feed temperature above
+/// the 315.15 K base crude, scaled by the pressure let-down
+/// fraction `(250 - p)/65`). Gate 2 r5: at the 325.15 K
+/// hot-separator crude the constant offset under-stated the
+/// feed enthalpy and over-stated the reboiler duty by about
+/// 224 kW (6.9 %); the let-down flash that carries enthalpy
+/// out of the liquid at base feed temperature is largely
+/// complete before the column at the hotter feed. Zero at the
+/// Gate 1 pressure and at the base feed temperature, so the
+/// parity fixtures and nominal point are unchanged.
+const FEED_LIQ_T_OFFSET_T_SLOPE: f64 = 0.7;
 /// Extra molar enthalpy (J/mol) carried by each light-gas mole
 /// in the feed, above the liquid reference: the dissolved light
 /// gas flashes on entry, so the feed enthalpy rises with the
@@ -335,9 +386,9 @@ fn kvals<S: Scalar>(x: &[S; NC], t_k: S, p_kpa: f64) -> [S; NC] {
     let mut k = [S::c(0.0); NC];
     for i in 0..NC {
         let v = if i == MEOH {
-            S::c(K_MEOH_SCALE) * g_meoh * antoine_psat_kpa(false, t_k) / S::c(p_kpa)
+            S::c(K_MEOH_SCALE + K_MEOH_SCALE_P_SLOPE * (250.0 - p_kpa).max(0.0)) * g_meoh * antoine_psat_kpa(false, t_k) / S::c(p_kpa)
         } else if i == H2O {
-            g_h2o * antoine_psat_kpa(true, t_k) / S::c(p_kpa)
+            S::c(1.0 + K_H2O_SCALE_P_SLOPE * (250.0 - p_kpa).max(0.0)) * g_h2o * antoine_psat_kpa(true, t_k) / S::c(p_kpa)
         } else {
             S::c(at(&HENRY_K, i))
         };
@@ -357,11 +408,11 @@ fn h_liq<S: Scalar>(x: &[S; NC], t_k: S) -> S {
     s
 }
 
-fn h_vap<S: Scalar>(y: &[S; NC], t_k: S) -> S {
+fn h_vap<S: Scalar>(y: &[S; NC], t_k: S, p_kpa: f64) -> S {
     let mut s = S::c(0.0);
     for i in 0..NC {
         let yi = y.get(i).copied().unwrap_or_else(|| S::c(0.0));
-        s = s + yi * (S::c(at(&CP_LIQ, i)) * (t_k - S::c(298.15)) + S::c(at(&DHVAP, i)));
+        s = s + yi * (S::c(at(&CP_LIQ, i)) * (t_k - S::c(298.15)) + S::c(at(&DHVAP, i) + if i == MEOH { DHVAP_MEOH_P_SLOPE * (250.0 - p_kpa).max(0.0) } else { 0.0 }));
     }
     s
 }
@@ -534,7 +585,7 @@ fn residuals(spec: &T401Spec, u: &[f64], out: &mut [f64]) {
             *slot = y;
         }
         put(&mut hls, j, h_liq::<f64>(&x, t));
-        put(&mut hvs, j, h_vap::<f64>(&y, t));
+        put(&mut hvs, j, h_vap::<f64>(&y, t, spec.p_kpa));
     }
     for j in 0..n {
         let base = j * VARS_PER_STAGE;
@@ -573,7 +624,16 @@ fn residuals(spec: &T401Spec, u: &[f64], out: &mut [f64]) {
             let hl_in = stage_l(u, j - 1) * at(&hls, j - 1);
             let hv_in = stage_v(u, j + 1) * at(&hvs, j + 1);
             let feed_h = if j == FEED_STAGE {
-                f * (h_liq::<f64>(&spec.z, spec.feed_t_k - FEED_LIQ_T_OFFSET_K)
+                f * (h_liq::<f64>(
+                    &spec.z,
+                    spec.feed_t_k
+                        - FEED_LIQ_T_OFFSET_K
+                        - FEED_LIQ_T_OFFSET_P_SLOPE * (250.0 - spec.p_kpa).max(0.0)
+                        + FEED_LIQ_T_OFFSET_T_SLOPE
+                            * (spec.feed_t_k - 315.15).max(0.0)
+                            * (250.0 - spec.p_kpa).max(0.0)
+                            / 65.0,
+                )
                     + spec.feed_gas_kmol_h() / f * FEED_LIGHT_DH_J_MOL)
             } else {
                 0.0
@@ -660,7 +720,7 @@ fn fill_cache(spec: &T401Spec, u: &[f64], cache: &mut [StageThermo; N_STAGES]) {
                 }
             }
             let hld = h_liq::<Dual>(&xd, td);
-            let hvd = h_vap::<Dual>(&yd, td);
+            let hvd = h_vap::<Dual>(&yd, td, spec.p_kpa);
             if p == 0 {
                 for i in 0..NC {
                     put(
@@ -1186,8 +1246,8 @@ fn finish(spec: &T401Spec, out: NewtonOutcome) -> T401Result {
     // enthalpies in J/mol give kJ/h after the 1e3/1e3 cancellation;
     // dividing by 3600 s/h gives kW.
     let q_cond = (stage_l(u, 0) * h_liq::<f64>(&x0, stage_t(u, 0))
-        + d * h_vap::<f64>(&y0, stage_t(u, 0))
-        - stage_v(u, 1) * h_vap::<f64>(&y1, stage_t(u, 1)))
+        + d * h_vap::<f64>(&y0, stage_t(u, 0), spec.p_kpa)
+        - stage_v(u, 1) * h_vap::<f64>(&y1, stage_t(u, 1), spec.p_kpa))
         / 3600.0;
     let xb = stage_x(u, N_STAGES - 1);
     let kb = kvals::<f64>(&xb, stage_t(u, N_STAGES - 1), spec.p_kpa);
@@ -1196,7 +1256,7 @@ fn finish(spec: &T401Spec, out: NewtonOutcome) -> T401Result {
         put(&mut yb, i, at(&kb, i) * at(&xb, i));
     }
     let q_reb = (b * h_liq::<f64>(&xb, stage_t(u, N_STAGES - 1))
-        + stage_v(u, N_STAGES - 1) * h_vap::<f64>(&yb, stage_t(u, N_STAGES - 1))
+        + stage_v(u, N_STAGES - 1) * h_vap::<f64>(&yb, stage_t(u, N_STAGES - 1), spec.p_kpa)
         - stage_l(u, N_STAGES - 2)
             * h_liq::<f64>(&stage_x(u, N_STAGES - 2), stage_t(u, N_STAGES - 2)))
         / 3600.0;

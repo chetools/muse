@@ -83,6 +83,66 @@ pub const KIJ_DT: [[f64; NC]; NC] = [
     ],
 ];
 
+/// Methane-composition slope of `k_ij` (dimensionless per unit
+/// squared phase methane mole fraction), same layout as [`KIJ`]:
+/// The composition terms add KIJ_CH4 z_CH4^2 and the cross
+/// term KIJ_H2CH4 z_H2 z_CH4 to the temperature form above.
+/// Gate 2 r5: the Gate 1 sweep vapour is hydrogen-rich
+/// (z_CH4 about 0.04) while the coupled loop vapour is
+/// methane-rich (about 0.46); constant pairs fitted to Gate 1
+/// under-predicted dissolved crude CO2 by about 3.5 % and
+/// crude CH4 by about 1.7 % at the loop composition, and no
+/// constant-pair refit holds both bases inside 0.5 %. The
+/// slope form is the first-order composition dependence a
+/// Huron-Vidal-type mixing rule gives the effective pair
+/// parameter; it vanishes toward the Gate 1 basis. The
+/// hydrogen-methane cross term below carries the residual
+/// composition trend across the coupled sweep: dissolved crude
+/// CO2 was under-predicted by 0.9 % at the hydrogen-richer
+/// purge and hot-converter loop compositions against 0.25 % at
+/// nominal, at fixed methane fraction.
+pub const KIJ_CH4: [[f64; NC]; NC] = [
+    [0.0, 0.0, -0.75, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [-0.75, 0.15, 0.0, 0.75, 0.0, 0.0, -0.074, 0.0],
+    [0.0, 0.0, 0.75, 0.0, 0.0, 0.0, 0.0, -0.009],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, -0.074, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, -0.009, 0.0, 0.0, 0.0, 0.0],
+];
+
+/// Pressure slope of the methane-composition slope (per bar
+/// above 70 bar, clamped at 75 bar), same layout as [`KIJ`]:
+/// the CO2-CH4 composition slope fitted at the 70 bar loop
+/// over-predicted dissolved crude CO2 by 0.7 % at the 76.5 bar
+/// loop point (Gate 2 r5); the clamp keeps the Gate 1 sweep
+/// (to 105 bar, methane-lean) on the fitted basis.
+pub const KIJ_CH4_P_SLOPE: [[f64; NC]; NC] = [
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, -0.025, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, -0.025, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+];
+
+/// Hydrogen-methane cross-composition slope of `k_ij`
+/// (dimensionless per unit phase `z_H2 z_CH4` product), same
+/// layout as [`KIJ`]; see [`KIJ_CH4`].
+pub const KIJ_H2CH4: [[f64; NC]; NC] = [
+    [0.0, 0.0, 0.35, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.35, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+];
+
 /// Additive correction to the Soave alpha `m` coefficient per
 /// species (dimensionless), same Gate 1 calibration as [`KIJ`].
 pub const ALPHA_DM: [f64; NC] = [
@@ -104,7 +164,7 @@ fn set(a: &mut [f64; NC], i: usize, v: f64) {
         *s = v;
     }
 }
-fn kij(i: usize, j: usize, t_k: f64) -> f64 {
+fn kij(i: usize, j: usize, t_k: f64, p_pa: f64, z_h2: f64, z_ch4: f64) -> f64 {
     let base = match KIJ.get(i) {
         Some(row) => at_f64(row, j),
         None => 0.0,
@@ -113,7 +173,19 @@ fn kij(i: usize, j: usize, t_k: f64) -> f64 {
         Some(row) => at_f64(row, j),
         None => 0.0,
     };
-    base + slope * (t_k - 313.15) / 100.0
+    let ch4_slope = match KIJ_CH4.get(i) {
+        Some(row) => at_f64(row, j),
+        None => 0.0,
+    };
+    let ch4_p_slope = match KIJ_CH4_P_SLOPE.get(i) {
+        Some(row) => at_f64(row, j),
+        None => 0.0,
+    };
+    let h2ch4_slope = match KIJ_H2CH4.get(i) {
+        Some(row) => at_f64(row, j),
+        None => 0.0,
+    };
+    base + slope * (t_k - 313.15) / 100.0 + (ch4_slope + ch4_p_slope * (p_pa / 1e5 - 70.0).clamp(0.0, 5.0)) * z_ch4 * z_ch4 + h2ch4_slope * z_h2 * z_ch4
 }
 
 /// Wilson correlation K-values (dimensionless) at `t_k` (K) and
@@ -260,7 +332,7 @@ fn ln_phi_pure(z: &[f64; NC], t_k: f64, p_pa: f64, vapour: bool, pure: &Pure) ->
         b_mix += get(z, i) * get(&pure.b, i);
         let mut s = 0.0;
         for j in 0..NC {
-            s += get(z, j) * (get(&pure.a, i) * get(&pure.a, j)).sqrt() * (1.0 - kij(i, j, t_k));
+            s += get(z, j) * (get(&pure.a, i) * get(&pure.a, j)).sqrt() * (1.0 - kij(i, j, t_k, p_pa, get(z, 0), get(z, 3)));
         }
         set(&mut cross, i, s);
         a_mix += get(z, i) * s;

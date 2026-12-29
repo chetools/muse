@@ -199,9 +199,9 @@ fn plant_registry_shape_and_structure() {
     );
     // Fresh syngas on the verified-reactor basis (38 % R-401 split,
     // R-402 adiabatic equilibrium) with the rigorous SRK V-401
-    // flash separator (Gate 2): 5930.170 kmol/h at base (the former
+    // flash separator (Gate 2): 5940.271 kmol/h at base (Gate 2 r5 ATR pressure term) (the former
     // Antoine-saturation separator gave 5931.541).
-    assert!((val(&vars, &values, "s15.F") - 5930.170).abs() < 1.0);
+    assert!((val(&vars, &values, "s15.F") - 5940.271).abs() < 1.0);
     assert!((val(&vars, &values, "s43.z.CH3OH") - 0.9985114360884075).abs() < 1e-8);
 }
 
@@ -813,7 +813,12 @@ fn plant_layer3_pin_and_swap_suite() {
     plant_swap("s09.z.H2", "s07.F", base("s09.z.H2") * 1.02);
     plant_swap("s15.z.H2", "s14.F", base("s15.z.H2") * 1.02);
     // Refining feed releasing the natural-gas feed (cross-section).
-    plant_swap("s35.F", "s01.F", base("s35.F") * 1.03);
+    // Gate 2 r5 feasibility: against the natural-gas feed alone,
+    // s35.F peaks near +0.54 % (sequential scan 2026-12-29, peak
+    // at 0.85x feed), so the former +3 % target is infeasible at
+    // the coupled-parity calibration; +0.5 % exercises the same
+    // swap on the feasible branch.
+    plant_swap("s35.F", "s01.F", base("s35.F") * 1.005);
 }
 
 #[test]
