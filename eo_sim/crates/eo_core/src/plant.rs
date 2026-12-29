@@ -38,8 +38,10 @@
 //! (`crate::units::compressor`; discharge temperatures of C-401,
 //! C-403 and C-404 are EO equations replacing their temperature
 //! pins, C-402 discharge is cooled to the 150 C ATR oxygen
-//! specification and reported), E-401..E-407/E-411 the two-phase
-//! specified-outlet-temperature enthalpy balances
+//! specification and reported; the C-402 discharge cooler is
+//! E-413), the specified-outlet-temperature exchangers (UI tags
+//! E-401, E-402, E-404, E-405, E-407, E-410, E-412) the two-phase
+//! enthalpy balances
 //! (`eo_physics::hx`, duties in the sequential report), and T-401
 //! the rigorous 12-stage MESH column (`crate::units::t401_mesh`,
 //! reflux ratio 1.25, 185 kPa, bottoms fraction 0.9047 of crude
@@ -66,6 +68,22 @@
 //! reformer / ATR /
 //! converter model parameters remain as calibration factors that
 //! are exactly unity at their base values.
+//!
+//! Auxiliary units (2026-12-29, `crate::units::aux`): no unit is
+//! left pin-only. MX-402 is adiabatic enthalpy-flash mixing
+//! (EO `MixTemp` kernel row, replacing mass-weighted T), VLV-401
+//! is an isenthalpic let-down flash (s25.T is an EO kernel row,
+//! not a pin; the T-401 feed temperature is the predicted JT
+//! outlet), and E-403A/E-403B are ONE coupled feed-effluent
+//! exchanger (cold outlet s19.T specified, hot outlet s21.T an
+//! EO kernel row, not a pin). MX-401, SP-401, drums V-403/V-404,
+//! pumps P-401/P-402/P-403, column condenser/reboiler duties
+//! E-408/E-409/E-410/E-411 and the E-413 oxygen aftercooler are
+//! evaluated in the sequential report (`PlantSeqReport::aux`);
+//! their stream T/P specifications are unchanged, so they move
+//! no converged plant number. Kernel exchanger tags equal UI
+//! tags keyed by stream pair (E-412 = syngas cooler s10 -> s11,
+//! formerly untagged).
 
 use crate::linalg::solve_dense;
 use crate::registry::{Equation, Variable};
@@ -75,6 +93,12 @@ use crate::units::compressor::{
 use crate::units::flash::{flash_separator, StreamState as FlashStreamState};
 use crate::units::t401_mesh::{
     solve_t401, solve_t401_reference, T401Arena, T401Result, T401Spec,
+};
+use crate::units::aux::{
+    column_condenser_duty_kw, column_reboiler_duty_kw, feed_effluent_hx,
+    mixer_adiabatic, pump_liquid, reflux_drum, splitter, valve_letdown,
+    DrumResult, FeedEffluentResult, MixerInlet, MixerResult, PumpResult,
+    ValveResult, PUMP_ETA_DEFAULT,
 };
 use eo_physics::hx::{hx_specified_t_out, HxDuty};
 use eo_physics::reactors::{
@@ -876,14 +900,14 @@ pub fn base_pin_indices() -> Vec<usize> {
         (14, true, true),    // s15
         (15, false, false),  // s16 T from C-403, P from converter
         (16, true, false),   // s17
-        (17, false, false),  // s18 mixer T, P from converter
+        (17, false, false),  // s18 MX-402 adiabatic-mix T, P from converter
         (18, true, false),   // s19
         (19, true, true),    // s20 converter T, P (plant inputs)
-        (20, true, false),   // s21
+        (20, false, false),  // s21 T from E-403B feed-effluent kernel
         (21, true, false),   // s22
         (22, true, false),   // s23 flash T; P from converter
         (23, false, false),  // s24 = s23 T, P
-        (24, true, true),    // s25 let-down
+        (24, false, true),   // s25 T from VLV-401 JT kernel, P pin
         (25, false, false),  // s26 purge T, P equations
         (26, false, false),  // s27 recycle T, P equations
         (27, false, false),  // s28 T from C-404 compressor
@@ -956,8 +980,16 @@ pub enum EqKind {
     /// `delta_P_flash` (kPa, model parameter):
     /// `(P_s23 - P_s20 + delta_P_flash) / 100 = 0`, pressures kPa.
     FlashDeltaP,
-    /// Loop-mixer temperature: mass-weighted inlet temperature.
+    /// Loop-mixer MX-402 temperature: adiabatic enthalpy-flash
+    /// mixing of s17 and s28 at s18 pressure (kernel row).
     MixTemp,
+    /// Let-down valve VLV-401 outlet temperature s25.T:
+    /// isenthalpic flash of s24 to s25 pressure (kernel row).
+    ValveTemp,
+    /// Feed-effluent exchanger E-403B hot outlet temperature
+    /// s21.T: coupled balance with cold pass E-403A heating
+    /// s18 to the s19 specification (kernel row).
+    FeedEffluentTemp,
     /// Steam flow from the steam-to-carbon ratio.
     ScRatio,
     /// R-401 feed component: 38 % of s03 plus all of s04 steam.
@@ -1364,7 +1396,7 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     b.press_eq("syngas-compressor", 16, 19, 250.0);
     b.mix_comp("loop-mixer", 17, 16, 27); // s18 = s17 + s28
     {
-        let mut vars = vec![t_idx(17), t_idx(16), t_idx(27)];
+        let mut vars = vec![t_idx(17), t_idx(16), t_idx(27), p_idx(16), p_idx(27), p_idx(17)];
         for s in [16usize, 27, 17] {
             vars.push(f_idx(s));
             for i in 0..NC {
@@ -1412,6 +1444,24 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
         );
     }
     b.copy_comp("effluent-cooler", 20, 19); // s21 = s20
+    {
+        // E-403A/E-403B one exchanger: cold s18 -> s19 spec,
+        // hot s20 -> s21 predicted.
+        let mut vars = vec![
+            t_idx(20), t_idx(17), t_idx(18), t_idx(19),
+            p_idx(18), p_idx(19), f_idx(17), f_idx(19),
+        ];
+        for k in 0..NC {
+            vars.push(z_idx(17, k));
+            vars.push(z_idx(19, k));
+        }
+        b.push(
+            "effluent-cooler.s21.temperature".to_string(),
+            "effluent-cooler",
+            vars,
+            EqKind::FeedEffluentTemp,
+        );
+    }
     b.press_eq("effluent-cooler", 20, 19, -50.0);
     b.copy_comp("effluent-cooler", 21, 20); // s22 = s21
     b.press_eq("effluent-cooler", 21, 19, -100.0);
@@ -1462,6 +1512,16 @@ pub fn build_equations(base: &[f64]) -> (Vec<Equation>, Vec<EqKind>) {
     b.temp_eq("flash", 23, 22, 0.0);
     b.press_eq("flash", 23, 22, 0.0);
     b.copy_comp("letdown", 24, 23); // s25 = s24
+    {
+        let mut vars = vec![t_idx(24), t_idx(23), p_idx(23), p_idx(24), f_idx(23)];
+        for k in 0..NC { vars.push(z_idx(23, k)); }
+        b.push(
+            "letdown.s25.temperature".to_string(),
+            "letdown",
+            vars,
+            EqKind::ValveTemp,
+        );
+    }
     // Purge/recycle splitter on s23.
     b.ratio_comp("purge-splitter", 25, 22, PHI, false); // s26 = phi s23
     b.temp_eq("purge-splitter", 25, 22, 0.0);
@@ -1690,15 +1750,6 @@ fn gv<S: Scalar>(x: &[S], idx: usize) -> S {
 /// Component molar flow of species `i` in stream `s`, kmol/h.
 fn comp<S: Scalar>(x: &[S], s: usize, i: usize) -> S {
     gv(x, f_idx(s)) * gv(x, z_idx(s, i))
-}
-
-/// Mass flow of stream `s`, kg/h.
-fn mass_flow<S: Scalar>(x: &[S], s: usize) -> S {
-    let mut total = S::c(0.0);
-    for i in 0..NC {
-        total = total + comp(x, s, i) * S::c(mw(i));
-    }
-    total
 }
 
 /// Natural-gas fraction routed to R-401 (locked fixture basis); the
@@ -2314,6 +2365,12 @@ struct KernelBlock<S> {
     t401_boilup: [S; NC],
     t401_bottom_t: S,
     comp_t_out: [S; 4],
+    /// MX-402 adiabatic outlet temperature, K.
+    mix_t: S,
+    /// VLV-401 isenthalpic outlet temperature, K.
+    valve_t: S,
+    /// E-403B predicted hot outlet temperature, K.
+    fe_hot_t: S,
 }
 
 thread_local! {
@@ -2364,6 +2421,7 @@ fn kernel_block_f64(
     need_flash: bool,
     need_t401: bool,
     need_comp: [bool; 4],
+    need_aux: [bool; 3],
     use_cache: bool,
 ) -> KernelBlock<f64> {
     // Cache key over every plain value the kernels read.
@@ -2373,6 +2431,37 @@ fn kernel_block_f64(
     key.push(need_t401 as u64);
     for flag in need_comp {
         key.push(flag as u64);
+    }
+    for flag in need_aux {
+        key.push(flag as u64);
+    }
+    if need_aux.first().copied().unwrap_or(false) {
+        for s in [16usize, 27] {
+            for v in comp_array_val(x, s) {
+                key.push(v.to_bits());
+            }
+            key.push(gv(x, t_idx(s)).val().to_bits());
+            key.push(gv(x, p_idx(s)).val().to_bits());
+        }
+        key.push(gv(x, p_idx(17)).val().to_bits());
+    }
+    if need_aux.get(1).copied().unwrap_or(false) {
+        for v in comp_array_val(x, 23) {
+            key.push(v.to_bits());
+        }
+        key.push(gv(x, t_idx(23)).val().to_bits());
+        key.push(gv(x, p_idx(23)).val().to_bits());
+        key.push(gv(x, p_idx(24)).val().to_bits());
+    }
+    if need_aux.get(2).copied().unwrap_or(false) {
+        for s in [17usize, 19] {
+            for v in comp_array_val(x, s) {
+                key.push(v.to_bits());
+            }
+        }
+        for idx in [t_idx(17), t_idx(18), p_idx(18), t_idx(19), p_idx(19)] {
+            key.push(gv(x, idx).val().to_bits());
+        }
     }
     if need_sep {
         for v in comp_array_val(x, 10) {
@@ -2429,6 +2518,9 @@ fn kernel_block_f64(
         t401_boilup: [0.0; NC],
         t401_bottom_t: 0.0,
         comp_t_out: [0.0; 4],
+        mix_t: 0.0,
+        valve_t: 0.0,
+        fe_hot_t: 0.0,
     };
     if need_sep {
         let mut feed = comp_array_val(x, 10);
@@ -2505,6 +2597,57 @@ fn kernel_block_f64(
             }
         }
     }
+    // Auxiliary kernels: MX-402 adiabatic mix (s17 + s28 at
+    // s18 pressure), VLV-401 isenthalpic let-down (s24 to s25
+    // pressure), E-403A/B feed-effluent (cold s18 to s19 spec,
+    // hot s20 predicted outlet). Negative trace flows from EO
+    // Newton iterates clamp to zero, as in the flash kernels.
+    let clamped = |s: usize| -> [f64; NC] {
+        let mut feed = comp_array_val(x, s);
+        for v in feed.iter_mut() {
+            *v = v.max(0.0);
+        }
+        feed
+    };
+    if need_aux.first().copied().unwrap_or(false) {
+        block.mix_t = mixer_adiabatic(
+            &[
+                MixerInlet {
+                    flows_kmol_h: clamped(16),
+                    t_k: gv(x, t_idx(16)).val(),
+                    p_kpa: gv(x, p_idx(16)).val(),
+                },
+                MixerInlet {
+                    flows_kmol_h: clamped(27),
+                    t_k: gv(x, t_idx(27)).val(),
+                    p_kpa: gv(x, p_idx(27)).val(),
+                },
+            ],
+            gv(x, p_idx(17)).val(),
+        )
+        .t_out_k;
+    }
+    if need_aux.get(1).copied().unwrap_or(false) {
+        block.valve_t = valve_letdown(
+            &clamped(23),
+            gv(x, t_idx(23)).val(),
+            gv(x, p_idx(23)).val(),
+            gv(x, p_idx(24)).val(),
+        )
+        .t_out_k;
+    }
+    if need_aux.get(2).copied().unwrap_or(false) {
+        block.fe_hot_t = feed_effluent_hx(
+            &clamped(17),
+            gv(x, t_idx(17)).val(),
+            gv(x, t_idx(18)).val(),
+            gv(x, p_idx(18)).val(),
+            &clamped(19),
+            gv(x, t_idx(19)).val(),
+            gv(x, p_idx(19)).val(),
+        )
+        .t_hot_out_k;
+    }
     // Compressor discharge temperatures: (id, inlet stream,
     // outlet stream) for C-401, C-403, C-404.
     let duties = [
@@ -2560,9 +2703,9 @@ fn kernel_block_f64(
     block
 }
 
-fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401: bool, need_comp: [bool; 4]) -> KernelBlock<S> {
+fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401: bool, need_comp: [bool; 4], need_aux: [bool; 3]) -> KernelBlock<S> {
     let vals: Vec<f64> = x.iter().map(|v| v.val()).collect();
-    let base = kernel_block_f64(&vals, need_sep, need_flash, need_t401, need_comp, true);
+    let base = kernel_block_f64(&vals, need_sep, need_flash, need_t401, need_comp, need_aux, true);
     let ders: Vec<f64> = x.iter().map(|v| v.dual_parts().map(|p| p.1).unwrap_or(0.0)).collect();
     let nz: Vec<usize> = ders.iter().enumerate().filter(|(_, d)| **d != 0.0).map(|(i, _)| i).collect();
     // Skip the perturbed kernel evaluation when no seeded variable
@@ -2593,8 +2736,30 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
             }
         }
     }
-    let seeded_kernel_input =
-        seeded_sep || seeded_flash || seeded_t401 || seeded_comp.iter().any(|f| *f);
+    let seeded_aux = [
+        need_aux.first().copied().unwrap_or(false)
+            && nz.iter().any(|&i| {
+                stream_comp(i, 16) || stream_comp(i, 27)
+                    || i == t_idx(16) || i == t_idx(27)
+                    || i == p_idx(16) || i == p_idx(27) || i == p_idx(17)
+            }),
+        need_aux.get(1).copied().unwrap_or(false)
+            && nz.iter().any(|&i| {
+                stream_comp(i, 23) || i == t_idx(23)
+                    || i == p_idx(23) || i == p_idx(24)
+            }),
+        need_aux.get(2).copied().unwrap_or(false)
+            && nz.iter().any(|&i| {
+                stream_comp(i, 17) || stream_comp(i, 19)
+                    || i == t_idx(17) || i == t_idx(18) || i == p_idx(18)
+                    || i == t_idx(19) || i == p_idx(19)
+            }),
+    ];
+    let seeded_kernel_input = seeded_sep
+        || seeded_flash
+        || seeded_t401
+        || seeded_comp.iter().any(|f| *f)
+        || seeded_aux.iter().any(|f| *f);
     if nz.is_empty() || !seeded_kernel_input {
         return KernelBlock {
             sep_vap: {
@@ -2654,6 +2819,9 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
                     None => S::c(0.0),
                 })
             },
+            mix_t: S::c(base.mix_t),
+            valve_t: S::c(base.valve_t),
+            fe_hot_t: S::c(base.fe_hot_t),
         };
     }
     // FD step 5e-5 relative: kernel inner solves (MESH, flash)
@@ -2683,6 +2851,7 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
         seeded_flash,
         seeded_t401,
         seeded_comp,
+        seeded_aux,
         false,
     );
     if !seeded_sep {
@@ -2699,6 +2868,15 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
         pert.t401_boilup = base.t401_boilup;
         pert.t401_bottom_t = base.t401_bottom_t;
     }
+    if !seeded_aux.first().copied().unwrap_or(false) {
+        pert.mix_t = base.mix_t;
+    }
+    if !seeded_aux.get(1).copied().unwrap_or(false) {
+        pert.valve_t = base.valve_t;
+    }
+    if !seeded_aux.get(2).copied().unwrap_or(false) {
+        pert.fe_hot_t = base.fe_hot_t;
+    }
     for unit in 0..4 {
         if !seeded_comp.get(unit).copied().unwrap_or(false) {
             if let (Some(slot), Some(v)) = (
@@ -2709,6 +2887,56 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
             }
         }
     }
+    // Auxiliary enthalpy-flash kernels have high curvature in
+    // temperature (flash vapour fraction), so their FD
+    // derivatives use central differences; forward differences
+    // disagreed with colored seeding by ~5e-7 (truncation, not
+    // noise). Other kernels keep the forward form above.
+    let aux_derivs: [f64; 3] = if seeded_aux.iter().any(|f| *f) {
+        let minus_vals: Vec<f64> = if nz.len() == 1 {
+            let i = nz.first().copied().unwrap_or(0);
+            let vi = vals.get(i).copied().unwrap_or(0.0);
+            let h = 5e-5 * vi.abs().max(1.0);
+            let mut mv = vals.clone();
+            if let Some(v) = mv.get_mut(i) {
+                *v -= h;
+            }
+            mv
+        } else {
+            vals.iter()
+                .zip(&ders)
+                .map(|(v, d)| v - 5e-5 * d)
+                .collect::<Vec<f64>>()
+        };
+        let minus = kernel_block_f64(
+            &minus_vals,
+            false,
+            false,
+            false,
+            [false; 4],
+            seeded_aux,
+            false,
+        );
+        [
+            if seeded_aux.first().copied().unwrap_or(false) {
+                (pert.mix_t - minus.mix_t) * scale / 2.0
+            } else {
+                0.0
+            },
+            if seeded_aux.get(1).copied().unwrap_or(false) {
+                (pert.valve_t - minus.valve_t) * scale / 2.0
+            } else {
+                0.0
+            },
+            if seeded_aux.get(2).copied().unwrap_or(false) {
+                (pert.fe_hot_t - minus.fe_hot_t) * scale / 2.0
+            } else {
+                0.0
+            },
+        ]
+    } else {
+        [0.0; 3]
+    };
     KernelBlock {
             sep_vap: {
                 let mut it = base.sep_vap.iter().zip(pert.sep_vap.iter());
@@ -2770,6 +2998,15 @@ fn kernel_block<S: Scalar>(x: &[S], need_sep: bool, need_flash: bool, need_t401:
                     None => S::c(0.0),
                 })
             },
+            mix_t: S::from_dual(base.mix_t, aux_derivs.first().copied().unwrap_or(0.0)),
+            valve_t: S::from_dual(
+                base.valve_t,
+                aux_derivs.get(1).copied().unwrap_or(0.0),
+            ),
+            fe_hot_t: S::from_dual(
+                base.fe_hot_t,
+                aux_derivs.get(2).copied().unwrap_or(0.0),
+            ),
     }
 }
 
@@ -2813,6 +3050,7 @@ fn residuals_impl<S: Scalar>(
     let (mut need_sep, mut need_flash, mut need_t401) =
         (rows.is_none(), rows.is_none(), rows.is_none());
     let mut need_comp = [rows.is_none(); 4];
+    let mut need_aux = [rows.is_none(); 3];
     if let Some(rows) = rows {
         for &r in rows {
             match kinds.get(r) {
@@ -2829,11 +3067,26 @@ fn residuals_impl<S: Scalar>(
                         *slot = true;
                     }
                 }
+                Some(EqKind::MixTemp) => {
+                    if let Some(slot) = need_aux.get_mut(0) {
+                        *slot = true;
+                    }
+                }
+                Some(EqKind::ValveTemp) => {
+                    if let Some(slot) = need_aux.get_mut(1) {
+                        *slot = true;
+                    }
+                }
+                Some(EqKind::FeedEffluentTemp) => {
+                    if let Some(slot) = need_aux.get_mut(2) {
+                        *slot = true;
+                    }
+                }
                 _ => {}
             }
         }
     }
-    let kernels = kernel_block(x, need_sep, need_flash, need_t401, need_comp);
+    let kernels = kernel_block(x, need_sep, need_flash, need_t401, need_comp, need_aux);
     let n_out = match rows {
         Some(rows) => rows.len(),
         None => kinds.len(),
@@ -2890,16 +3143,20 @@ fn residuals_impl<S: Scalar>(
                     / S::c(100.0)
             }
             EqKind::MixTemp => {
-                // s18 (index 17) from s17 (16) and s28 (27, C-404
-                // discharge), mass-weighted at their registry
-                // temperatures, as in the stream assembly.
-                let m17 = mass_flow(x, 16);
-                let m28 = mass_flow(x, 27);
-                let m18 = mass_flow(x, 17);
-                ((gv(x, t_idx(17)) - S::c(273.15)) * m18
-                    - (gv(x, t_idx(16)) - S::c(273.15)) * m17
-                    - (gv(x, t_idx(27)) - S::c(273.15)) * m28)
-                    / S::c(80_000_000.0)
+                // MX-402: s18 (index 17) adiabatic enthalpy-flash
+                // mix of s17 (16) and s28 (27, C-404 discharge),
+                // kernel row on the two-phase enthalpy basis.
+                (gv(x, t_idx(17)) - kernels.mix_t) / S::c(100.0)
+            }
+            EqKind::ValveTemp => {
+                // VLV-401: s25 (index 24) isenthalpic let-down
+                // of s24 (23) to s25 pressure, kernel row.
+                (gv(x, t_idx(24)) - kernels.valve_t) / S::c(100.0)
+            }
+            EqKind::FeedEffluentTemp => {
+                // E-403B: s21 (index 20) predicted hot outlet of
+                // the coupled feed-effluent exchanger, kernel row.
+                (gv(x, t_idx(20)) - kernels.fe_hot_t) / S::c(100.0)
             }
             EqKind::ScRatio => {
                 (comp(x, 3, H2O) - gv(x, SC_RATIO) * comp(x, 2, CH4)) / S::c(1000.0)
@@ -3089,8 +3346,17 @@ pub struct PlantSeqReport {
     pub vapor_frac_v402: f64,
     /// C-401..C-404 evaluations in tag order.
     pub compressors: [CompressorUnitResult; 4],
-    /// E-401..E-407, E-411 duties in tag order (kW into process).
+    /// Specified-outlet-T exchanger duties (kW into process) in
+    /// stream-pair order, UI tags: [E-401 s02->s03, E-402
+    /// s09->s10, E-412 s10->s11, E-405 s16->s17, E-403B
+    /// s20->s21 (coupled feed-effluent, see `aux.e403`),
+    /// E-407 s21->s22, E-410 s36->s37, E-404 s39->s43].
     pub hx_duties: [HxDuty; 8],
+    /// Auxiliary-unit evaluations: every formerly pin-only /
+    /// UI-only unit (MX-401, MX-402, SP-401, VLV-401,
+    /// E-403A/E-403B, E-408, E-409, E-410, E-411, E-413,
+    /// V-403, V-404, P-401, P-402, P-403).
+    pub aux: AuxUnitsReport,
     /// T-401 MESH solve on the let-down crude.
     pub t401: T401Result,
     /// Overall atom-balance closure: largest absolute C/H/O/N
@@ -3101,12 +3367,51 @@ pub struct PlantSeqReport {
     pub mass_closure_kmol_h: f64,
 }
 
-fn total(n: &[f64; NC]) -> f64 {
-    n.iter().sum()
+/// Auxiliary-unit report: real model evaluations for every
+/// unit that previously had no Rust model or only a stream
+/// T/P pin. Duties/powers in kW into the process (condensers
+/// negative), temperatures K, pressures kPa.
+#[derive(Clone, Debug)]
+pub struct AuxUnitsReport {
+    /// MX-401 CO2 make-up mixer (adiabatic; s15.T stays the
+    /// 313.15 K specification, this is its model check).
+    pub mx401: MixerResult,
+    /// MX-402 loop mixer (adiabatic; sets s18.T).
+    pub mx402: MixerResult,
+    /// SP-401 purge flow, kmol/h (splitter model).
+    pub sp401_purge_kmol_h: f64,
+    /// VLV-401 let-down valve (isenthalpic; sets s25.T and the
+    /// T-401 feed temperature).
+    pub vlv401: ValveResult,
+    /// E-403A/E-403B coupled feed-effluent exchanger (cold
+    /// outlet specified, hot outlet predicted; sets s21.T).
+    pub e403: FeedEffluentResult,
+    /// E-408 T-401 partial-condenser duty from the MESH block.
+    pub e408_q_cond_kw: f64,
+    /// E-409 T-401 kettle-reboiler duty from the MESH block.
+    pub e409_q_reb_kw: f64,
+    /// E-410 T-402 total-condenser duty from MESH overhead
+    /// flows (cross-check on `hx_duties[6]`).
+    pub e410_q_cond_kw: f64,
+    /// E-411 T-402 kettle-reboiler duty from MESH boilup.
+    pub e411_q_reb_kw: f64,
+    /// E-413 oxygen aftercooler: C-402 discharge cooled to
+    /// the 150 degC ATR oxygen specification (s08).
+    pub e413_o2_aftercooler: HxDuty,
+    /// V-403 T-401 reflux drum flash at 326 K / 165 kPa.
+    pub v403: DrumResult,
+    /// V-404 T-402 reflux drum flash at distillate bubble T.
+    pub v404: DrumResult,
+    /// P-401 T-401 reflux pump, 165 -> 200 kPa.
+    pub p401: PumpResult,
+    /// P-402 T-402 reflux pump, 135 -> 170 kPa.
+    pub p402: PumpResult,
+    /// P-403 wastewater pump, 155 -> 900 kPa.
+    pub p403: PumpResult,
 }
 
-fn mass_of(n: &[f64; NC]) -> f64 {
-    (0..NC).map(|i| at(n, i) * mw(i)).sum()
+fn total(n: &[f64; NC]) -> f64 {
+    n.iter().sum()
 }
 
 fn add(a: &[f64; NC], b: &[f64; NC]) -> [f64; NC] {
@@ -3723,13 +4028,20 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     }
     let (n_feed, n_converted, n_vapour, n_crude, _recycle_new, xi, splits, vapor_frac_v402) =
         state;
-    let n_purge = scale_n(&n_vapour, phi);
+    // SP-401 purge splitter model (exact closure).
+    let sp401 = splitter(&n_vapour, phi);
+    let n_purge = sp401.branch_kmol_h;
     // ---- Section C: T-401 topping, rigorous 12-stage MESH ----
     let crude_total = total(&n_crude);
     let mut crude_z = [0.0; NC];
     for i in 0..NC {
         set_at(&mut crude_z, i, at(&n_crude, i) / crude_total);
     }
+    // VLV-401 let-down valve: isenthalpic flash of the crude
+    // from separator pressure to the T-401 feed pressure; the
+    // predicted outlet temperature is the column feed
+    // temperature (replacing the former separator-T + 2 K pin).
+    let vlv401 = valve_letdown(&n_crude, t_flash_k, p_sep, 190.0);
     let t401_spec = T401Spec {
         feed_kmol_h: crude_total,
         z: crude_z,
@@ -3740,9 +4052,9 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         // crude, measured Gate 2 r4). 326.0 K only seeds the
         // bottoms-fraction iteration.
         t_cond_k: 326.0,
-        // Let-down crude s25 enters at the separator temperature
-        // plus 2 K (stream registry specification).
-        feed_t_k: t_flash_k + 2.0,
+        // Let-down crude s25 enters at the VLV-401 predicted
+        // Joule-Thomson outlet temperature.
+        feed_t_k: vlv401.t_out_k,
     };
     let t401 = solve_t401_bottoms_spec(&t401_spec);
     if !t401.converged {
@@ -3840,33 +4152,123 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     let t_c401 = compressors.first().map(|c| c.t_out_k).unwrap_or(353.15);
     let t_c403 = compressors.get(2).map(|c| c.t_out_k).unwrap_or(403.15);
     let t_c404 = compressors.get(3).map(|c| c.t_out_k).unwrap_or(328.15);
-    let t_mix_c = (mass_of(&n_fresh) * 45.0
-        + mass_of(&recycle) * (t_c404 - 273.15))
-        / mass_of(&n_feed).max(1.0);
-    // ---- Exchangers E-401..E-407/E-411 (two-phase enthalpy) ----
+    // MX-402 adiabatic enthalpy-flash mixing (replaces the
+    // former mass-weighted temperature); sets s18.T.
+    let mx402 = mixer_adiabatic(
+        &[
+            MixerInlet {
+                flows_kmol_h: n_fresh,
+                t_k: 318.15,
+                p_kpa: p_syn + 250.0,
+            },
+            MixerInlet {
+                flows_kmol_h: recycle,
+                t_k: t_c404,
+                p_kpa: p_syn + 300.0,
+            },
+        ],
+        p_syn + 200.0,
+    );
+    // E-403A/E-403B ONE feed-effluent exchanger: cold pass
+    // heats the mixed feed to the 220 degC converter-feed
+    // specification, hot pass outlet s21.T is predicted.
+    let e403 = feed_effluent_hx(
+        &n_feed,
+        mx402.t_out_k,
+        493.15,
+        p_syn + 150.0,
+        &n_converted,
+        t_conv_k,
+        p_syn,
+    );
+    let t_s21_k = e403.t_hot_out_k;
+    // ---- Exchangers (two-phase enthalpy, UI tags) ----
     let hx_duties = [
         // E-401 feed preheater s02 -> s03.
         hx_specified_t_out(&n_ng_stream, t_c401, 653.15, 4200.0),
         // E-402 waste-heat boiler s09 -> s10.
         hx_specified_t_out(&n_atr, t_atr_c + 273.15, 573.15, 3600.0),
-        // E-403 syngas cooler s10 -> s11.
+        // E-412 syngas cooler s10 -> s11 (formerly untagged).
         hx_specified_t_out(&n_atr, 573.15, 313.15, 3500.0),
-        // E-404 make-up cooler s16 -> s17.
+        // E-405 syngas aftercooler s16 -> s17.
         hx_specified_t_out(&n_fresh, t_c403, 318.15, p_syn + 350.0),
-        // E-405 effluent cooler s20 -> s21.
-        hx_specified_t_out(&n_converted, t_conv_k, 393.15, p_syn),
-        // E-406 separator-feed cooler s21 -> s22.
-        hx_specified_t_out(&n_converted, 393.15, t_flash_k, p_syn - 50.0),
-        // E-407 T-402 condenser s36 -> s37.
+        // E-403B feed-effluent hot pass s20 -> s21: duty from
+        // the coupled exchanger balance (into the hot stream,
+        // hence negative), outlet predicted above.
+        HxDuty {
+            q_kw: -e403.q_kw,
+            vapor_frac_in: 1.0,
+            vapor_frac_out: e403.vapor_frac_hot_out,
+            h_in_j_mol: 0.0,
+            h_out_j_mol: 0.0,
+        },
+        // E-407 loop cooler/condenser s21 -> s22.
+        hx_specified_t_out(&n_converted, t_s21_k, t_flash_k, p_syn - 50.0),
+        // E-410 T-402 condenser s36 -> s37.
         hx_specified_t_out(
             &add(&n_reflux402, &n_dist),
             t_top_k + 4.0,
             t_top_k,
             150.0,
         ),
-        // E-411 refined-methanol cooler s39 -> s43.
+        // E-404 refined-methanol product cooler s39 -> s43.
         hx_specified_t_out(&n_dist, t_top_k, 313.15, 130.0),
     ];
+    // ---- Auxiliary units: drums, pumps, column duties ----
+    let t_c402 = compressors.get(1).map(|c| c.t_out_k).unwrap_or(423.15);
+    let aux = AuxUnitsReport {
+        mx401: mixer_adiabatic(
+            &[
+                MixerInlet {
+                    flows_kmol_h: n_sep,
+                    t_k: 313.15,
+                    p_kpa: 3350.0,
+                },
+                MixerInlet {
+                    flows_kmol_h: n_co2_stream,
+                    t_k: 313.15,
+                    p_kpa: 3300.0,
+                },
+            ],
+            3300.0,
+        ),
+        mx402,
+        sp401_purge_kmol_h: total(&n_purge),
+        vlv401,
+        e403,
+        e408_q_cond_kw: t401.q_cond_kw,
+        e409_q_reb_kw: t401.q_reb_kw,
+        e410_q_cond_kw: column_condenser_duty_kw(
+            total(&add(&n_reflux402, &n_dist)),
+            x_d,
+            t_top_k + 4.0,
+            x_d,
+            t_top_k,
+        ),
+        e411_q_reb_kw: column_reboiler_duty_kw(
+            column.boilup_flow,
+            x_b,
+            t_bot_k,
+            157.5,
+        ),
+        e413_o2_aftercooler: hx_specified_t_out(
+            &n_o2_stream,
+            t_c402,
+            423.15,
+            3900.0,
+        ),
+        v403: reflux_drum(&t401_overhead, 326.0, 165.0),
+        // Total-condenser drum: the feed is saturated liquid
+        // at the distillate bubble temperature (145 kPa basis),
+        // where a TP flash vapour fraction is ill-posed
+        // (psi -> 1 numerically). Evaluated with 1 K of
+        // condenser-to-drum subcooling, the physical drum
+        // state: essentially all liquid.
+        v404: reflux_drum(&add(&n_reflux402, &n_dist), t_top_k - 1.0, 145.0),
+        p401: pump_liquid(&n_reflux401, 326.0, 165.0, 200.0, PUMP_ETA_DEFAULT),
+        p402: pump_liquid(&n_reflux402, t_top_k, 135.0, 170.0, PUMP_ETA_DEFAULT),
+        p403: pump_liquid(&n_bot, t_bot_k, 155.0, 900.0, PUMP_ETA_DEFAULT),
+    };
     let streams: [([f64; NC], f64, f64); N_STREAMS] = [
         (n_ng_stream, 298.15, 2800.0),
         (n_ng_stream, t_c401, 4200.0),
@@ -3885,14 +4287,14 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         (n_fresh, 313.15, 3300.0),
         (n_fresh, t_c403, p_syn + 350.0),
         (n_fresh, 318.15, p_syn + 250.0),
-        (n_feed, t_mix_c + 273.15, p_syn + 200.0),
+        (n_feed, mx402.t_out_k, p_syn + 200.0),
         (n_feed, 493.15, p_syn + 150.0),
         (n_converted, t_conv_k, p_syn),
-        (n_converted, 393.15, p_syn - 50.0),
+        (n_converted, t_s21_k, p_syn - 50.0),
         (n_converted, t_flash_k, p_syn - 100.0),
         (n_vapour, t_flash_k, p_sep),
         (n_crude, t_flash_k, p_sep),
-        (n_crude, t_flash_k + 2.0, 190.0),
+        (n_crude, vlv401.t_out_k, 190.0),
         (n_purge, t_flash_k, p_syn - 200.0),
         (recycle, t_flash_k, p_syn - 200.0),
         (recycle, t_c404, p_syn + 300.0),
@@ -4027,6 +4429,7 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         vapor_frac_v402,
         compressors,
         hx_duties,
+        aux,
         t401,
         mass_closure_kmol_h,
     })
