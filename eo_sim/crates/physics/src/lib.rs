@@ -315,8 +315,52 @@ pub fn antoine_psat_kpa<S: Scalar>(water: bool, t_k: S) -> S {
 /// donor-recalibrated [`nrtl_gamma_meoh_h2o_t402`] instead (P1 r3,
 /// 2026-12-29), because applying the donor BIPs here regressed the
 /// validated T-401 parity fixtures.
+/// Binary NRTL pair parameters: `alpha` (dimensionless),
+/// `tau12 = a12 + b12_k / T`, `tau21 = a21 + b21_k / T` (T in K).
+#[derive(Clone, Copy, Debug)]
+pub struct NrtlPairParams {
+    pub alpha: f64,
+    pub a12: f64,
+    pub b12_k: f64,
+    pub a21: f64,
+    pub b21_k: f64,
+}
+
+impl NrtlPairParams {
+    /// BIP record order used by the chain input check:
+    /// `[a12, b12, 0, a21, b21, 0, 0, 0, alpha]`.
+    pub fn bip_values(&self) -> [f64; 9] {
+        [
+            self.a12, self.b12_k, 0.0, self.a21, self.b21_k, 0.0, 0.0, 0.0, self.alpha,
+        ]
+    }
+}
+
+/// Shared verified-kernel MeOH/H2O NRTL parameters (see
+/// [`nrtl_gamma_meoh_h2o`]).
+pub const NRTL_MEOH_H2O: NrtlPairParams = NrtlPairParams {
+    alpha: 0.2994,
+    a12: -0.35,
+    b12_k: 115.0,
+    a21: 0.92,
+    b21_k: 125.0,
+};
+
+/// T-402 MeOH/H2O NRTL parameters fitted to donor VLE in P1 r3
+/// (see [`nrtl_gamma_meoh_h2o_t402`]): fitted values, not donor
+/// databank parameters.  Fitting is not validation; parity needs
+/// the actual donor parameters extracted and used unchanged.
+pub const NRTL_MEOH_H2O_T402_FITTED: NrtlPairParams = NrtlPairParams {
+    alpha: 0.29189,
+    a12: -1.37625,
+    b12_k: 419.22161,
+    a21: 0.14373,
+    b21_k: 325.59906,
+};
+
 pub fn nrtl_gamma_meoh_h2o<S: Scalar>(x_meoh_in: S, t_k: S) -> (S, S) {
-    nrtl_gamma_params(x_meoh_in, t_k, 0.2994, -0.35, 115.0, 0.92, 125.0)
+    let p = NRTL_MEOH_H2O;
+    nrtl_gamma_params(x_meoh_in, t_k, p.alpha, p.a12, p.b12_k, p.a21, p.b21_k)
 }
 
 /// T-402 binary NRTL activity coefficients `(gamma_MeOH, gamma_H2O)`
@@ -336,15 +380,8 @@ pub fn nrtl_gamma_meoh_h2o<S: Scalar>(x_meoh_in: S, t_k: S) -> (S, S) {
 /// parameters give alpha = 9.78 at x_MeOH = 0.05 against the donor
 /// 6.2608, which was the T-402 species/T parity residual.
 pub fn nrtl_gamma_meoh_h2o_t402<S: Scalar>(x_meoh_in: S, t_k: S) -> (S, S) {
-    nrtl_gamma_params(
-        x_meoh_in,
-        t_k,
-        0.29189,
-        -1.37625,
-        419.22161,
-        0.14373,
-        325.59906,
-    )
+    let p = NRTL_MEOH_H2O_T402_FITTED;
+    nrtl_gamma_params(x_meoh_in, t_k, p.alpha, p.a12, p.b12_k, p.a21, p.b21_k)
 }
 
 fn nrtl_gamma_params<S: Scalar>(

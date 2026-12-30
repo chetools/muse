@@ -18,6 +18,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 pub mod bounds;
+pub mod input_record;
 pub mod column;
 pub mod json;
 pub mod plant;

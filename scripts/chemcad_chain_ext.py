@@ -53,7 +53,15 @@ at the same T_R403 specification.
 T-402 basis and replica principle (user 2026-12-30): Rust is to
 be a replica of the ChemCAD calculation -- same model form, same
 parameters, same inputs, read back and verified before any output
-comparison (chain_input_check, fail-closed in compare/main).
+comparison (chain_input_check, fail-closed: main pre-checks
+every point before any ChemCAD sweep and runs no chain, stores no
+chain outputs and computes no metrics on mismatch; compare also
+refuses without a passing token).  The Rust T-402 solver basis is
+uniform pressure (its T402_P_KPA constant), fitted BIPs and a
+calibrated Murphree efficiency; the donor column is 145-to-170 kPa
+with empty/ideal BIPs and harness-set tray efficiency, so the
+check trips on pressure profile, BIP provenance and efficiency
+provenance as well.
 The salvage T-402 NRTL BIPs were fitted to donor VLE alpha/outputs
 (regularised least-squares, P1 r3), not ChemCAD's actual
 parameters; fitting is not validation and does not close parity.
@@ -83,6 +91,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chain_input_check import check_inputs, require_pass
+from chain_input_records import chemcad_inputs as _chemcad_inputs_record
 
 BAR = 14.503773773
 KMOL = 2.2046226218
@@ -664,14 +673,18 @@ def build_t402_donor():
 T402_DONOR = [None]
 
 def run_t402(cc, meoh_bot, bot_total, bot_h2o, t_bot_k, tag):
-    """T-402 SCDS donor on the matched Rust stream basis. Feed per
+    """T-402 SCDS donor. Feed per
     Rust plant spec: MeOH = chained T-401 bottoms MeOH, feed water
     = 0.06*MeOH (w_wash definition), bottoms spec = feed -
     0.9985*MeOH, RR 1.55, 60 stg feed 40, eff 0.79308685, top
     145 kPa + 25 kPa column drop (par 24; bottoms 170 kPa),
     saturated-liquid feed (vf=0) at the chained bottoms
-    temperature and feed-stage pressure 161.5 kPa. BIP CAVEAT:
-    ideal-solution column; Rust BIPs recalibrated to it (P1 r3)."""
+    temperature and feed-stage pressure 161.5 kPa.  Tray
+    efficiency pars 32/33 are set by this harness from the Rust
+    calibrated Murphree value, not a donor basis.  BIP CAVEAT:
+    ideal-solution column (empty column-effective BIPs); the Rust
+    BIPs were fitted to its VLE (P1 r3), which is not validation
+    and does not close parity."""
     if T402_DONOR[0] is None:
         staged = os.path.join(JOIN_DIR, "t402_ideal_donor.ccsim")
         T402_DONOR[0] = staged if os.path.exists(staged) \
@@ -714,113 +727,16 @@ def run_t402(cc, meoh_bot, bot_total, bot_h2o, t_bot_k, tag):
         cc.close()
 
 
-def donor_thermo(path):
-    """Read back thermo model actually in a donor file: TLK
-    ThermalModes + Settings k/h model options + BIP table state
-    ($BIPTBL/$SRK.UF members).  BIP values inside the .ppdb are
-    not readable here (ACE OLEDB extraction route); bip_values is
-    None (unreadable) unless the table member itself is empty."""
-    try:
-        with zipfile.ZipFile(path) as z:
-            names = z.namelist()
-            xmls = [n for n in names if n.lower().endswith(".xml")
-                    and "economics" not in n.lower()
-                    and "_last" not in n.lower()
-                    and "upconvert" not in n.lower()]
-            root = ET.fromstring(z.read(xmls[0]))
-            settings = {}
-            for e in root.iter():
-                if e.tag == "setting":
-                    settings[e.get("type_label")] = e.get("value")
-            bip_members = {n: len(z.read(n)) for n in names
-                           if "BIP" in n.upper() or n.upper().endswith(".UF")}
-        return {"k_model": settings.get("k value option"),
-                "h_model": settings.get("h model option"),
-                "bip_members": bip_members}
-    except Exception as e:
-        return {"k_model": None, "h_model": None, "error": repr(e)}
-
 
 def chemcad_inputs(point, out):
-    """Per-unit input readback record for chain_input_check.
-
-    Spec fields are the exact values passed to the donor runs in
-    chain_point; thermo fields are read back from the donor files;
-    chained feed values are this side's actual upstream outlets.
-    bip_values is None where the actual ChemCAD BIP values live
-    only in the donor .ppdb (extraction needed, unreadable here),
-    and [] for T-402 whose SCDS column-effective BIP set is
-    measured empty/ideal."""
-    p_loop = point["p_loop_kpa"]
-    t_flash_k = point["t_flash_c"] + 273.15
-    thermo = {k: donor_thermo(v) for k, v in DONORS.items()}
-    def rec(donor_key, model=None, bip_state="loaded", bip_values=None,
-            **kw):
-        r = {"thermo_model": model or thermo[donor_key]["k_model"],
-             "bip_state": bip_state, "bip_values": bip_values,
-             "feed_definition": "chained_upstream_outlet",
-             "chained_feed_flows": None, "chained_feed_t_k": None,
-             "chained_feed_p_kpa": None,
-             "note_donor_thermo": thermo[donor_key]}
-        r.update(kw)
-        return r
-    units = {
-        "C-401": rec("compressor", feed_definition="plant_ng_feed",
-                     feed_t_k=298.15, p_in_kpa=2800.0, p_out_kpa=4200.0,
-                     eta=0.75),
-        "C-402": rec("compressor", feed_definition="plant_o2_feed",
-                     feed_t_k=298.15, p_in_kpa=101.0, p_out_kpa=3900.0,
-                     eta=0.75),
-        "R-401": rec("r401", feed_definition="38pct_ng_plus_steam",
-                     feed_t_k=653.15, p_kpa=3800.0,
-                     thermal_spec="t_out", t_out_spec_k=1123.15,
-                     ng_split_frac=0.38),
-        "R-402": rec("r402",
-                     feed_definition="r401_out_plus_bypass_plus_o2",
-                     p_kpa=3600.0, thermal_spec="adiabatic",
-                     feed_parts_t_k=[1123.15, 653.15, 423.15]),
-        "E-401": rec("compressor", t_out_spec_k=653.15, p_kpa=4200.0),
-        "E-402": rec("compressor", t_out_spec_k=573.15, p_kpa=3600.0),
-        "E-403": rec("compressor", t_out_spec_k=313.15, p_kpa=3500.0),
-        "V-401": rec("compressor", t_k=313.15, p_kpa=3350.0),
-        "C-403": rec("compressor", feed_t_k=313.15, p_in_kpa=3300.0,
-                     p_out_kpa=p_loop + 350.0, eta=0.75),
-        "E-404": rec("compressor", t_out_spec_k=318.15,
-                     p_kpa=p_loop + 350.0),
-        "R-403": rec("r403", feed_t_k=493.15, p_kpa=p_loop,
-                     t_spec_k=point["t_r403_c"] + 273.15,
-                     fixture_total_kmol_h=R403_FIXTURE_TOTAL,
-                     note_model_form="isothermal_krea"),
-        "V-402": rec("compressor", t_k=t_flash_k, p_kpa=p_loop - 150.0),
-        "SP-401": rec("compressor", model="none", bip_state="empty", bip_values=[], purge_frac=point["purge_frac"]),
-        "C-404": rec("compressor", feed_t_k=t_flash_k,
-                     p_in_kpa=p_loop - 200.0, p_out_kpa=p_loop + 300.0,
-                     eta=0.75),
-        "E-405": rec("compressor",
-                     t_in_spec_k=point["t_r403_c"] + 273.15,
-                     t_out_spec_k=393.15, p_kpa=p_loop),
-        "E-406": rec("compressor", t_in_spec_k=393.15,
-                     t_out_spec_k=t_flash_k, p_kpa=p_loop - 50.0),
-        "T-401": rec("t401", feed_definition="letdown_crude_190kpa",
-                     feed_p_kpa=190.0,
-                     pressure_profile_kpa=[185.0] * 12,
-                     stages=12, feed_stage=5, reflux_ratio=1.25,
-                     bottoms_frac=0.9047),
-        "T-402": rec("binary", model="NRTL_modek_ideal_column",
-                     bip_state="empty", bip_values=[],
-                     feed_definition="t401_bottoms_meoh_plus_wash_water_0.06",
-                     feed_vf=0.0,
-                     pressure_profile_kpa=[145.0 + 25.0 * j / 59.0
-                                           for j in range(60)],
-                     stages=60, feed_stage=40, efficiency=0.79308685,
-                     reflux_ratio=1.55, distillate_recovery=0.9985),
-        "E-410": rec("binary",
-                     feed_definition="reflux_plus_distillate_vapour",
-                     p_kpa=150.0),
-        "E-404bin": rec("binary", feed_definition="distillate_liquid",
-                        t_out_spec_k=313.15, p_kpa=130.0),
-    }
-    return units
+    """ChemCAD input-basis record (production builder in
+    chain_input_records, pure Python and unit-tested there).
+    Donor readbacks are from the actual donor files, including
+    the built T-402 donor run by run_t402."""
+    donors = dict(DONORS)
+    donors["t402"] = os.path.join(JOIN_DIR, "t402_ideal_donor.ccsim")
+    return _chemcad_inputs_record(point, out, donors,
+                                  R403_FIXTURE_TOTAL)
 
 
 def solve_linear(mat, rhs):
@@ -1048,12 +964,12 @@ def chain_point(cc, point, recycle_guess, log, rust_point=None):
            t401["q_cond_kW"], t401["q_reb_kW"], t401["closure"]))
     t402 = run_t402(cc, t401["bot"]["flows"][7], sum(t401["bot"]["flows"]), t401["bot"]["flows"][6], t401["bot"]["T_K"], "t402")
     out["t402"] = t402
-    log("T-402(matched 145/170) D=[MeOH %.3f H2O %.4f] T=%.2f B=[MeOH %.3f H2O %.3f] T=%.2f qcond=%.1f qreb=%.1f closure=%.2e"
+    log("T-402(donor 145/170) D=[MeOH %.3f H2O %.4f] T=%.2f B=[MeOH %.3f H2O %.3f] T=%.2f qcond=%.1f qreb=%.1f closure=%.2e"
         % (t402["D"]["flows"][7], t402["D"]["flows"][6], t402["D"]["T_K"],
            t402["B"]["flows"][7], t402["B"]["flows"][6], t402["B"]["T_K"],
            t402["q_cond_kW"], t402["q_reb_kW"], t402["closure"]))
     # Binary enthalpy HX E-410 (T-402 overhead vapour s36 ->
-    # condensed distillate s37, 1.45 bar) and E-404 (distillate
+    # condensed distillate s37, 1.50 bar) and E-404 (distillate
     # liquid s37 -> 313.15 K, 1.30 bar) on the Rust stream
     # temperatures for this point (matched stream spec, not the
     # stale pre-r3 constants), ideal-BIP binary donor, labelled.
@@ -1068,6 +984,8 @@ def chain_point(cc, point, recycle_guess, log, rust_point=None):
     ], "bhx")
     out["hx"]["E-410"] = bhx[0]
     out["hx"]["E-404bin"] = bhx[1]
+    out["e410_feed_t_k"] = t_s36
+    out["e404bin_feed_t_k"] = t_s37
     out["inputs"] = chemcad_inputs(point, out)
     log("E-410 q=%.1f E-404bin q=%.1f (ideal-BIP binary donor)"
         % (bhx[0]["q_kW"], bhx[1]["q_kW"]))
@@ -1133,7 +1051,8 @@ def compare(chain, rust, input_check=None):
     m["mass_closure_kmol_h"] = max(
         chain["tear_residual_kmol_h"],
         chain["v401"]["closure"], chain["t401"]["closure"])
-    # Extended T-402 (matched-basis donor) vs Rust s39/s42 flows
+    # Extended T-402 donor column vs Rust s39/s42 flows
+    # (basis asserted by the input check before compare runs)
     # and s37/s42 temperatures (145/170 kPa bubble basis; s36/s41
     # are the +4 K vapour streams and must not be used here).
     if "t402" in chain:
@@ -1181,16 +1100,13 @@ def compare(chain, rust, input_check=None):
     return m
 
 
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rust-json", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--points", default="nominal,t_r403,purge,p_loop,t_flash")
     args = ap.parse_args()
-    import ctypes
-    sid = ctypes.c_ulong(0)
-    ctypes.windll.kernel32.ProcessIdToSessionId(
-        os.getpid(), ctypes.byref(sid))
     rust = json.load(open(args.rust_json))
     nominal = {"t_r403_c": 255.0, "purge_frac": 0.036,
                "p_loop_kpa": 7150.0, "t_flash_c": 40.0}
@@ -1201,29 +1117,76 @@ def main():
         "p_loop": dict(nominal, p_loop_kpa=7650.0),
         "t_flash": dict(nominal, t_flash_c=50.0),
     }
+    result = {"session": None, "points": {}, "errors": [],
+              "masters_sha256_before": {}, "pre_pids": {},
+              "watchdog_events": [], "post_pids": {},
+              "masters_sha256_after": {}}
+    # Input check FIRST, before any ChemCAD sweep: stage the
+    # built T-402 donor file (zip staging only, no COM) so its
+    # thermo readback is from the actual donor, then pre-check
+    # every point.  On mismatch: no chain run, no chain outputs
+    # stored, no metrics -- only the input-check record.
+    staged = os.path.join(JOIN_DIR, "t402_ideal_donor.ccsim")
+    if not os.path.exists(staged):
+        try:
+            build_t402_donor()
+        except Exception as e:
+            print("T-402 donor staging failed (%r); readback will "
+                  "trip unreadable" % (e,), flush=True)
+    runnable = []
+    for name in args.points.split(","):
+        point = points[name]
+        print("POINT %s %s" % (name, point), flush=True)
+        input_check = check_inputs(chemcad_inputs(point, None),
+                                   rust[name].get("inputs", {}))
+        if not input_check["passed"]:
+            result["points"][name] = {"input_check": input_check}
+            result["errors"].append({
+                "point": name,
+                "input_mismatches": input_check["mismatches"]})
+            print("POINT %s INPUT CHECK FAILED %d mismatches; "
+                  "no chain run, no parity numbers" % (
+                      name, len(input_check["mismatches"])),
+                  flush=True)
+            for m in input_check["mismatches"]:
+                print("  MISMATCH %s %s chemcad=%r rust=%r (%s)"
+                      % (m["unit"], m["field"], m["chemcad"],
+                         m["rust"], m["reason"]), flush=True)
+        else:
+            runnable.append(name)
+    if not runnable:
+        with open(args.out, "w") as f:
+            json.dump(result, f, indent=1, default=str)
+        print("GATE2_CHAIN_DONE passed=0/%d errors=%d (input "
+              "check failed for every point; no ChemCAD sweep)"
+              % (len(result["points"]), len(result["errors"])),
+              flush=True)
+        return 3
+    import ctypes
+    sid = ctypes.c_ulong(0)
+    ctypes.windll.kernel32.ProcessIdToSessionId(
+        os.getpid(), ctypes.byref(sid))
+    if sid.value != 1:
+        raise SystemExit("not Session 1 (sid=%d); refusing COM run" % sid.value)
+    result["session"] = sid.value
     start_watchdog()
     masters = {}
     for fn, fp in (("sim_c_nrtl.ccsim", DONORS["binary"]),
                    ("probe18_stoich.ccsim", DONORS["r403"]),
-                   ("t402_ideal_donor.ccsim",
-                    os.path.join(JOIN_DIR, "t402_ideal_donor.ccsim"))):
+                   ("t402_ideal_donor.ccsim", staged)):
         if os.path.exists(fp):
             masters[fn] = hashlib.sha256(open(fp, "rb").read()).hexdigest()
-    result = {"session": sid.value, "points": {}, "errors": [],
-              "masters_sha256_before": masters,
-              "pre_pids": WATCH["pre_pids"]}
+    result["masters_sha256_before"] = masters
+    result["pre_pids"] = WATCH["pre_pids"]
     cc = CC()
     nominal_recycle = rust["nominal"]["streams"]["s27"]
-    if sid.value != 1:
-        raise SystemExit("not Session 1 (sid=%d); refusing COM run" % sid.value)
-    for name in args.points.split(","):
+    for name in runnable:
         if WATCH.get("abort"):
             result["errors"].append({"point": name, "traceback": "watchdog modal abort; stopped"})
             break
         point = points[name]
         # Precondition: nominal reset before each perturbation.
         guess = list(nominal_recycle)
-        print("POINT %s %s" % (name, point), flush=True)
         try:
             chain = chain_point(
                 cc, point, guess,
@@ -1231,23 +1194,21 @@ def main():
                 rust_point=rust[name])
             if name == "nominal":
                 nominal_recycle = chain["recycle"]
+            # Re-check with chained values recorded from the
+            # actual chain outputs; asserted fields are the same
+            # basis the pre-check passed.
             input_check = check_inputs(
                 chain.get("inputs", {}),
                 rust[name].get("inputs", {}))
             if not input_check["passed"]:
-                result["points"][name] = {
-                    "chain": chain, "input_check": input_check}
+                result["points"][name] = {"input_check": input_check}
                 result["errors"].append({
                     "point": name,
                     "input_mismatches": input_check["mismatches"]})
-                print("POINT %s INPUT CHECK FAILED %d mismatches; "
-                      "no parity numbers" % (
+                print("POINT %s POST-RUN INPUT CHECK FAILED %d "
+                      "mismatches; no parity numbers" % (
                           name, len(input_check["mismatches"])),
                       flush=True)
-                for m in input_check["mismatches"]:
-                    print("  MISMATCH %s %s chemcad=%r rust=%r (%s)"
-                          % (m["unit"], m["field"], m["chemcad"],
-                             m["rust"], m["reason"]), flush=True)
             else:
                 metrics = compare(chain, rust[name], input_check)
                 result["points"][name] = {
@@ -1273,8 +1234,7 @@ def main():
     masters_after = {}
     for fn, fp in (("sim_c_nrtl.ccsim", DONORS["binary"]),
                    ("probe18_stoich.ccsim", DONORS["r403"]),
-                   ("t402_ideal_donor.ccsim",
-                    os.path.join(JOIN_DIR, "t402_ideal_donor.ccsim"))):
+                   ("t402_ideal_donor.ccsim", staged)):
         if os.path.exists(fp):
             masters_after[fn] = hashlib.sha256(open(fp, "rb").read()).hexdigest()
     result["masters_sha256_after"] = masters_after

@@ -2,48 +2,70 @@
 
 Before any ChemCAD-vs-Rust output comparison, the harness reads back
 the inputs each side actually used, per unit, and asserts the
-specified basis matches.  A mismatch or an unreadable readback stops
-the comparison: no parity numbers are produced (``compare`` in
-``chemcad_chain_ext`` refuses to run without a passing check token
-from :func:`require_pass`).
+specified basis matches.  The check runs FIRST, before any ChemCAD
+sweep (``main`` in ``chemcad_chain_ext`` pre-checks every point and
+runs no chain, stores no chain outputs and computes no metrics on
+mismatch); ``compare`` also refuses to run without a passing check
+token from :func:`require_pass`.
 
 What is asserted, per unit, with tight input tolerances (these are
 input tolerances, not parity gates; nothing here loosens a parity
 gate):
 
-* feed definition/rule and, for plant-boundary feeds, the feed
-  composition/flow/T/P values themselves;
-* pressure profile per stage/point for columns (never a mean), and
-  inlet/outlet pressure for non-columns;
-* thermo model family and the actual binary-interaction-parameter
-  values in use on both sides, asserted equal (replica principle,
-  user 2026-12-30: Rust is to be a replica of the ChemCAD
-  calculation -- same model form, same parameters, same inputs.
-  Fitting Rust parameters to ChemCAD outputs is not validation.
-  An empty/zero BIP set on one side against loaded values on the
-  other trips, and so does a calibrated effective parameter set
-  against databank values: both are parameter-provenance
-  mismatches, reported with both values, never fitted away);
+* feed definition/rule and, for plant-boundary feeds (C-401 NG,
+  C-402 O2, R-401 split NG + steam), the feed composition/flow/T/P
+  values themselves;
+* pressure profile per stage for columns (never a mean: the Rust
+  T-402 solver is uniform at its ``T402_P_KPA`` constant while the
+  donor column is top pressure plus column drop, and that profile
+  difference must trip, not be recorded as a matching linear
+  profile), and inlet/outlet pressure for non-columns;
+* thermo model family, the actual binary-interaction-parameter
+  values in use on both sides, and parameter provenance
+  (``bip_provenance``, ``efficiency_provenance``, ``model_form``),
+  all asserted equal (replica principle, user 2026-12-30: Rust is
+  to be a replica of the ChemCAD calculation -- same model form,
+  same parameters, same inputs.  Fitting Rust parameters to ChemCAD
+  outputs is not validation.  An empty/zero BIP set on one side
+  against fitted values on the other trips, a calibrated efficiency
+  against a harness-set donor efficiency trips, and unreadable
+  donor BIP values (``bip_values=None``, extraction needed) trip:
+  all are provenance mismatches, reported with both values, never
+  fitted away or hidden in a record-only note);
 * stages, feed stage and efficiency where applicable;
 * specs: reflux ratio, distillate/bottoms targets, duty/T specs,
-  split/purge fractions, thermal spec mode.
+  split/purge fractions, thermal spec mode;
+* genuine one-sided readbacks (``readback_*``, e.g. the donor-file
+  thermo settings read back from the donor .ccsim): asserted
+  present and readable on the side that carries them (a missing
+  donor file, an unreadable settings block, or a ``None`` k/h model
+  trips), recorded verbatim, and compared for equality if both
+  sides carry the field.  They are not record-only notes.
 
 Chained feeds (a unit fed by the upstream unit's outlet on each
 side) cannot be numerically identical by construction: each side's
 feed is its own upstream output.  For those, the feed *definition*
 is asserted and both sides' actual feed composition/flow/T/P are
-recorded in the check record with their delta, so a definition
-mismatch (vapour versus liquid feed, wrong wash-water rule, wrong
-scaling) trips while ordinary upstream parity drift is visible but
-is not disguised as an input assert.
+recorded in the check record (``chained_*`` fields, with
+``chained_reason`` stating why the values are record-only and
+``chained_delta`` giving rust-minus-chemcad where both values are
+numeric), so a definition mismatch trips while ordinary upstream
+parity drift is visible but is not disguised as an input assert.
+In the pre-check, before any chain run, the ChemCAD chained values
+do not exist yet and are recorded as ``None`` with that reason;
+they are filled from the actual chain outputs only after a passing
+pre-check lets the chain run.
 
-Field naming conventions drive the comparison:
-``chained_*`` record-only, ``bip_values`` record-only unless the
-unit record sets ``bip_assert_exact``, ``*_kpa``/``*_bar`` relative,
+Field naming conventions drive the comparison: ``chained_*``
+record-only (definition asserted separately), ``readback_*``
+asserted-readable one-sided readback, ``*_kpa``/``*_bar`` relative,
 ``*_k``/``*_K`` absolute kelvin, lists elementwise (pressure
-profiles, compositions), strings exact, everything else relative
-with a small absolute floor.  Missing unit, missing field, or a
-``None`` readback is a mismatch (unreadable), never a pass.
+profiles, compositions, BIP values), strings exact, everything
+else relative with a small absolute floor.  There is no ``note_``
+exemption: a field that matters is asserted, a field that does not
+is not recorded.  Missing unit, missing asserted field, or a
+``None`` asserted readback is a mismatch (unreadable), never a
+pass.
 """
 
 UNITS = [
@@ -109,13 +131,53 @@ def _field_mismatch(unit, field, cc, rust):
     return None
 
 
+def _readback_mismatch(unit, field, side, value):
+    """Assert a one-sided genuine readback is present/readable."""
+    shown = {"chemcad": "<not carried>", "rust": "<not carried>"}
+    shown[side] = value
+    if value is None:
+        return {"unit": unit, "field": field,
+                "chemcad": shown["chemcad"], "rust": shown["rust"],
+                "reason": "unreadable readback: %s value is None"
+                          % side}
+    if isinstance(value, dict):
+        if "error" in value:
+            return {"unit": unit, "field": field,
+                    "chemcad": shown["chemcad"],
+                    "rust": shown["rust"],
+                    "reason": "unreadable readback: %s %s"
+                              % (side, value["error"])}
+        for key in ("k_model", "h_model"):
+            if key in value and value[key] is None:
+                return {"unit": unit, "field": field,
+                        "chemcad": shown["chemcad"],
+                        "rust": shown["rust"],
+                        "reason": "unreadable readback: %s %s is None"
+                                  % (side, key)}
+    return None
+
+
+def _chained_delta(a, b):
+    if _is_number(a) and _is_number(b):
+        return b - a
+    if (isinstance(a, (list, tuple)) and isinstance(b, (list, tuple))
+            and len(a) == len(b)
+            and all(_is_number(x) and _is_number(y)
+                    for x, y in zip(a, b))):
+        return [y - x for x, y in zip(a, b)]
+    return None
+
+
 def check_inputs(chemcad, rust):
     """Assert per-unit input basis match.
 
     ``chemcad``/``rust``: {unit: {field: value}} readback records.
     Returns {"passed": bool, "mismatches": [...], "records": {...}}.
     Every unit in UNITS must be present on both sides; extra units
-    are checked too.  Record-only fields are copied into records.
+    are checked too.  ``chained_*`` values are recorded with their
+    delta (definition asserted via ``feed_definition``);
+    ``readback_*`` values are asserted readable on the carrying
+    side and recorded; every other field is asserted equal.
     """
     mismatches = []
     records = {}
@@ -133,17 +195,31 @@ def check_inputs(chemcad, rust):
                 "rust": None if ru is None else "present",
                 "reason": "unreadable readback: unit missing"})
             continue
-        rec = {"chemcad": {}, "rust": {}}
+        rec = {"chemcad": {}, "rust": {}, "chained_delta": {}}
         fields = sorted(set(cc) | set(ru))
         for field in fields:
             a = cc.get(field)
             b = ru.get(field)
-            record_only = (
-                field.startswith("chained_")
-                or field.startswith("note_"))
-            if record_only:
+            if field.startswith("chained_"):
                 rec["chemcad"][field] = a
                 rec["rust"][field] = b
+                delta = _chained_delta(a, b)
+                if delta is not None:
+                    rec["chained_delta"][field] = delta
+                continue
+            if field.startswith("readback_"):
+                for side, record, value in (
+                        ("chemcad", cc, a), ("rust", ru, b)):
+                    if field in record:
+                        rec[side][field] = value
+                        m = _readback_mismatch(unit, field, side,
+                                               value)
+                        if m:
+                            mismatches.append(m)
+                if field in cc and field in ru and a != b:
+                    mismatches.append({
+                        "unit": unit, "field": field, "chemcad": a,
+                        "rust": b, "reason": "readback mismatch"})
                 continue
             if field not in cc or field not in ru:
                 mismatches.append({
@@ -160,7 +236,6 @@ def check_inputs(chemcad, rust):
         records[unit] = rec
     return {"passed": not mismatches, "mismatches": mismatches,
             "records": records}
-
 
 def require_pass(check):
     """Gate token for parity computation; raises on any mismatch."""
