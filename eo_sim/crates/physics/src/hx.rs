@@ -946,6 +946,34 @@ mod tests {
     }
 
     #[test]
+    fn hx_e402_donor_state_duty_parity() {
+        // E-402 waste-heat boiler at the reference HTXR donor
+        // inlet state (ATR effluent, 1237.10 K, 3600 kPa,
+        // cooled to the 573.15 K specification): donor duty
+        // -48282 kW. The former -47546 kW (-1.52 %) value was
+        // measured on a branch predating the high-temperature
+        // methane Cp correction above (Gate 2 r5, merged
+        // 2026-12-29); at the merged basis the donor-state
+        // duty is -48274 kW (-0.02 %). This test locks the
+        // donor-state parity so the stale residual cannot
+        // silently return. Tolerance: duty <1.0 % (same gate
+        // as the Gate 1 fixture), exit vapour fraction 1.
+        let flows = [3303.907659880474, 1133.4187056204069,
+                     319.675152103203, 854.2603367173369,
+                     35.136989873745996, 0.0, 1224.353015549822, 0.0];
+        let d = hx_specified_t_out(&flows, 1237.100749, 573.15, 3600.0);
+        let q_ref = -48282.0;
+        let q_err = (d.q_kw - q_ref) / q_ref;
+        eprintln!("E-402 donor-state q={:.1} kW vs ref {q_ref} ({:.3}%)",
+                  d.q_kw, q_err * 100.0);
+        assert!(q_err.abs() < 0.01,
+                "E-402 donor-state q {} vs ref {q_ref} ({:.3}%)",
+                d.q_kw, q_err * 100.0);
+        assert_eq!(d.vapor_frac_in, 1.0);
+        assert_eq!(d.vapor_frac_out, 1.0);
+    }
+
+    #[test]
     fn hx_hp_steam_from_e402() {
         let e402 = hx_service_duty(svc_at(1));
         let steam = hp_steam_kg_h(-e402.q_kw);
