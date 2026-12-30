@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-30T17:23:35.141972+00:00",
+  "policy": "HASH_AND_PRESENCE_ONLY_ZERO_NUMERIC_VALUES",
+  "base_dir": "C:\\Program Files (x86)\\Chemstations\\CHEMCAD NXT",
+  "discovered_mdb_files": [],
+  "discovered_uf_files": [
+    {
+      "path": "C:\\Program Files (x86)\\Chemstations\\CHEMCAD NXT\\reactors.uf",
+      "size_bytes": 4615
+    }
+  ],
+  "bipnames": [
+    {
+      "path": "C:\\Program Files (x86)\\Chemstations\\CHEMCAD NXT\\BIPNAMES.SF",
+      "exists": true,
+      "size_bytes": 65,
+      "sha256": "ee343d02ff3a9f966160cd526347bc57e2ba241072e6f88a63a443c0eba1d8c7",
+      "line_count": 8,
+      "non_empty_lines": 8,
+      "model_labels": [
+        "NRTL",
+        "PR",
+        "SRK",
+        "UNIQUAC",
+        "WILSON",
+        "BWRS",
+        "ESD",
+        "SAFT"
+      ]
+    }
+  ],
+  "uf_audits": {}
+}

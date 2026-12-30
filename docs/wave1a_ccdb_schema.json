@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-30T17:21:03.080959+00:00",
+  "policy": "METADATA_AND_COUNTS_ONLY_ZERO_NUMERIC_VALUES",
+  "databases": {
+    "CCDB.mdb": {
+      "path": "C:\\Program Files (x86)\\Chemstations\\CHEMCAD NXT\\Databases\\Databank\\CCDB.mdb",
+      "exists": false,
+      "size_bytes": 0,
+      "sha256": null,
+      "status": "MISSING",
+      "error": null,
+      "tables": {}
+    },
+    "Databases_ppdb.mdb": {
+      "path": "C:\\Program Files (x86)\\Chemstations\\CHEMCAD NXT\\Databases\\ppdb.mdb",
+      "exists": false,
+      "size_bytes": 0,
+      "sha256": null,
+      "status": "MISSING",
+      "error": null,
+      "tables": {}
+    }
+  }
+}
