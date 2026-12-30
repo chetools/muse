@@ -435,14 +435,31 @@ impl Sim {
         // the impurity by at most about 2.2 instead of taking equal
         // absolute steps into the pinch.
         let mut max_log_change = 0.0f64;
+        let mut max_saturated_log_stages = 0.0f64;
         for (i, var) in trial_vars.iter().enumerate() {
             if var.pinned && is_fraction_id(&var.id) {
                 let old = match current_values.get(i) {
                     Some(v) => *v,
                     None => 0.0,
                 };
-                max_log_change =
-                    max_log_change.max(log_fraction_change(old, var.value));
+                let change = log_fraction_change(old, var.value);
+                max_log_change = max_log_change.max(change);
+                // Saturated fraction pin (P1 r3): within 1e-3 of 0
+                // or 1 the released lever must move far for a
+                // small absolute pin move (T-402 impurity 5.2e-6
+                // doubled releases Murphree efficiency by 0.068),
+                // and the Newton basin is narrow in log space:
+                // measured on the donor-BIP basis, x1.41 impurity
+                // stages stall past the iteration budget while
+                // x1.19 stages converge in ~6 iterations. Stage
+                // saturated log moves at <=0.17 (x1.19) per stage
+                // instead of the generic x2.2.
+                let saturated = old.min(var.value) < 1e-3
+                    || (1.0 - old).min(1.0 - var.value) < 1e-3;
+                if saturated && change > 0.0 {
+                    max_saturated_log_stages =
+                        max_saturated_log_stages.max(change / 0.17);
+                }
             }
         }
         // Stage size: 4 % relative/span per stage. The verified
@@ -452,6 +469,7 @@ impl Sim {
         let stages = (((max_rel_change / 0.04)
             .max(max_span_change / 0.04)
             .max(max_log_change / 2.2f64.ln())
+            .max(max_saturated_log_stages)
             .ceil() as usize)
             .clamp(1, 24)
             * stage_multiplier.max(1))
