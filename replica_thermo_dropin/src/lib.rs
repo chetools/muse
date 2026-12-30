@@ -5,3 +5,4 @@ pub mod dippr_late;
 pub mod gibbs_thermo_bridge;
 pub mod nrtl_gamma_phi;
 pub mod open_literature_methanol;
+pub mod srk_vapor;
