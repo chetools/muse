@@ -21,13 +21,15 @@
 
 use crate::registry::{f_idx, z_idx, CRUDE, RECYCLE};
 use crate::sequential::{base_inputs, solve_extents, solve_sequential, SeqInputs};
-use eo_physics::{eta_kinetic, flash_split_fraction, NC, NU1, NU2};
+use eo_physics::{eta_kinetic, NC, NU1, NU2};
 
 /// Converter outlet temperature (K) above which the equilibrium
 /// ceiling message is shown: at and above this temperature the
 /// equilibrium extents fall fast enough with temperature that
 /// raising the temperature lowers the once-through methanol
 /// yield, even though the kinetic approach factor still rises.
+use crate::replica_thermo::{replica_flash_split as flash_split_fraction};
+
 pub const CONVERTER_CEILING_T_K: f64 = 553.15;
 
 /// Friendly ceiling message shown on the high-temperature branch.

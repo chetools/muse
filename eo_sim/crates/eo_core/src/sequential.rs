@@ -13,13 +13,15 @@ use crate::registry::{
     RECYCLE, VAPOUR, XI_1, XI_2,
 };
 use eo_physics::{
-    equilibrium_residuals, eta_kinetic, flash_split_fraction, Dual, CP_J_MOL_K, NC, NU1,
+    eta_kinetic, Dual, NC, NU1,
     NU2,
 };
 
 /// Sequential-solver inputs: fresh component molar flows (kmol/h), fresh
 /// temperature (K) and pressure (kPa), converter outlet temperature (K),
 /// flash vapour temperature (K), and purge fraction phi (dimensionless).
+use crate::replica_thermo::{replica_equilibrium_residuals as equilibrium_residuals, replica_flash_split as flash_split_fraction};
+
 #[derive(Clone, Debug)]
 pub struct SeqInputs {
     pub fresh_n: [f64; NC],
@@ -234,21 +236,33 @@ fn eval_loop(
     for i in 0..NC {
         set_at(&mut mixed_n, i, at(&inputs.fresh_n, i) + at(recycle_n, i));
     }
-    // Mixer temperature from the sensible-enthalpy balance with constant
-    // molar heat capacities; recycle enters at the flash temperature.
+    // Mixer temperature from the sensible-enthalpy balance on replica
+    // ideal-gas enthalpies; recycle enters at the flash temperature.
     let mut h_in = 0.0f64;
-    let mut cp_flow = 0.0f64;
     for i in 0..NC {
-        let cp = at(&CP_J_MOL_K, i);
-        h_in += cp
-            * (at(&inputs.fresh_n, i) * (inputs.fresh_t - 298.15)
-                + at(recycle_n, i) * (inputs.flash_t - 298.15));
-        cp_flow += cp * at(&mixed_n, i);
+        h_in += at(&inputs.fresh_n, i)
+            * crate::replica_thermo::replica_molar_enthalpy::<f64>(i, inputs.fresh_t)
+            + at(recycle_n, i)
+                * crate::replica_thermo::replica_molar_enthalpy::<f64>(i, inputs.flash_t);
     }
-    if !matches!(cp_flow.partial_cmp(&0.0), Some(std::cmp::Ordering::Greater)) {
-        return Err("mixer: non-positive heat-capacity flow".to_string());
+    let h_mixed = |t: f64| -> f64 {
+        let mut h = 0.0f64;
+        for i in 0..NC {
+            h += at(&mixed_n, i)
+                * crate::replica_thermo::replica_molar_enthalpy::<f64>(i, t);
+        }
+        h
+    };
+    let (mut lo, mut hi) = (250.0f64, 900.0f64);
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        if h_mixed(mid) < h_in {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
     }
-    let mixed_t = 298.15 + h_in / cp_flow;
+    let mixed_t = 0.5 * (lo + hi);
     // Converter.
     let xi = solve_extents(&mixed_n, inputs.converter_t, inputs.fresh_p, *xi_warm)?;
     *xi_warm = xi;

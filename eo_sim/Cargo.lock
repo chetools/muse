@@ -7,8 +7,13 @@ name = "eo_core"
 version = "0.1.0"
 dependencies = [
  "eo_physics",
+ "replica_thermo_dropin",
 ]
 
 [[package]]
 name = "eo_physics"
+version = "0.1.0"
+
+[[package]]
+name = "replica_thermo_dropin"
 version = "0.1.0"

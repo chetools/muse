@@ -34,9 +34,11 @@
 //! feasible reflux, and the applied slack is reported, never hidden.
 
 use crate::plant::{bubble_t_k, T402_MURPHREE_EFF, T402_P_KPA};
-use eo_physics::{h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o, Scalar};
+use eo_physics::{Scalar};
 
 /// Maximum stage count `N_max` (dimensionless count).
+use crate::replica_thermo::{replica_k_meoh_h2o as k_meoh_h2o, replica_h_liq as h_liq_meoh_h2o, replica_h_vap as h_vap_meoh_h2o};
+
 pub const N_MAX: usize = 60;
 /// Maximum component count `N_c,max` (dimensionless count).
 pub const NC_MAX: usize = 8;

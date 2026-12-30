@@ -38,14 +38,15 @@ use crate::linalg::solve_dense;
 use crate::registry::{Equation, Variable};
 use crate::sequential::solve_extents;
 use eo_physics::{
-    antoine_psat_kpa, equilibrium_residuals, eta_kinetic, eta_kinetic_params,
-    flash_split_fraction, h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o,
-    nrtl_gamma_meoh_h2o, Scalar, CH4, CO, CO2, CONVERTER_ALPHA_BASE,
+    eta_kinetic, eta_kinetic_params,
+    Scalar, CH4, CO, CO2, CONVERTER_ALPHA_BASE,
     CONVERTER_EA_BASE_J_MOL, CONVERTER_K_REF_BASE, H2, H2O, MEOH, MW, N2, NC, NU1,
     NU2, O2, SPECIES,
 };
 
 /// Number of streams.
+use crate::replica_thermo::{replica_psat_kpa as antoine_psat_kpa, replica_nrtl_gamma as nrtl_gamma_meoh_h2o, replica_k_meoh_h2o as k_meoh_h2o, replica_h_liq as h_liq_meoh_h2o, replica_h_vap as h_vap_meoh_h2o, replica_equilibrium_residuals as equilibrium_residuals, replica_flash_split as flash_split_fraction};
+
 pub const N_STREAMS: usize = 46;
 /// Variables per stream: F, z[8], T, P.
 pub const VARS_PER_STREAM: usize = 11;
@@ -1627,15 +1628,16 @@ fn mass_flow<S: Scalar>(x: &[S], s: usize) -> S {
     total
 }
 
-/// Antoine boiling point (degrees Celsius) of water or methanol at
-/// pressure `p_kpa`; constants as in `eo_physics::antoine_psat_kpa`.
+/// Boiling point (degrees Celsius) of water or methanol at pressure
+/// `p_kpa`, Newton solve on the replica DIPPR-101 saturation pressure.
 fn boiling_point_c(water: bool, p_kpa: f64) -> f64 {
-    let (a, b, c) = if water {
-        (5.11564, 1687.537, 230.170)
-    } else {
-        (5.20409, 1581.341, 239.650)
-    };
-    b / (a - (p_kpa / 100.0).log10()) - c
+    let mut t_k = 350.0;
+    for _ in 0..12 {
+        let psat = antoine_psat_kpa::<f64>(water, t_k);
+        let slope = crate::replica_thermo::replica_dln_psat_dt(water, t_k);
+        t_k += (p_kpa / psat).ln() / slope;
+    }
+    t_k - 273.15
 }
 
 /// Bubble-point temperature (K) of a binary MeOH/H2O liquid at methanol
@@ -1655,10 +1657,8 @@ pub fn bubble_t_k<S: Scalar>(x1_in: S, p_kpa: f64) -> S {
         let p1 = x1 * g1 * antoine_psat_kpa(false, t_k);
         let p2 = x2 * g2 * antoine_psat_kpa(true, t_k);
         let p_calc = p1 + p2;
-        let slope1 = S::c(core::f64::consts::LN_10 * 1581.341)
-            / (t_c + S::c(239.650)).powi(2);
-        let slope2 = S::c(core::f64::consts::LN_10 * 1687.537)
-            / (t_c + S::c(230.170)).powi(2);
+        let slope1 = S::c(crate::replica_thermo::replica_dln_psat_dt(false, t_k.val()));
+        let slope2 = S::c(crate::replica_thermo::replica_dln_psat_dt(true, t_k.val()));
         let slope = (p1 * slope1 + p2 * slope2) / p_calc;
         t_c = t_c + (S::c(p_kpa) / p_calc).ln() / slope;
     }

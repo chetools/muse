@@ -36,9 +36,11 @@ use crate::solver::{
 use crate::structural::{
     blt_blocks, has_perfect_matching, hopcroft_karp, pinned_adjacency, swap_candidates,
 };
-use eo_physics::{flash_split_fraction, Dual, NC, SPECIES};
+use eo_physics::{Dual, NC, SPECIES};
 
 /// Which registry the simulator holds.
+use crate::replica_thermo::{replica_psat_kpa as antoine_psat_kpa, replica_flash_split as flash_split_fraction};
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ModelKind {
     /// Phase 1 four-unit recycle loop.
@@ -535,6 +537,34 @@ impl Sim {
                         if let Some(slot) = stage_target.get_mut(i) {
                             *slot =
                                 interp_pinned_value(&var.id, old, var.value, frac);
+                        }
+                    }
+                }
+                // Impurity-form predictor (Wave 3b): when refined
+                // purity is pinned and Murphree efficiency is free,
+                // seed efficiency from measured log-impurity
+                // sensitivity d ln(impurity)/dE ~ -16 so Newton
+                // starts near the inverse-calibration root instead
+                // of crawling the column plateau.
+                {
+                    let purity_idx = trial_vars.iter().position(|v| v.id == "s43.z.CH3OH" && v.pinned);
+                    let eff_idx = trial_vars.iter().position(|v| v.id == "model.t402_murphree_eff" && !v.pinned);
+                    if let (Some(pi), Some(ei)) = (purity_idx, eff_idx) {
+                        let imp_cur = (1.0 - current_values.get(pi).copied().unwrap_or(1.0)).max(1e-15);
+                        let imp_tgt = (1.0 - stage_target.get(pi).copied().unwrap_or(1.0)).max(1e-15);
+                        let eff_cur = current_values.get(ei).copied().unwrap_or(0.79);
+                        if let Some(slot) = guess.get_mut(ei) {
+                            *slot = (eff_cur - (imp_tgt / imp_cur).ln() / 16.0).clamp(0.55, 0.98);
+                        }
+                    }
+                    let reflux_idx = trial_vars.iter().position(|v| v.id == "reflux_ratio" && !v.pinned);
+                    if let (Some(pi), Some(ri)) = (purity_idx, reflux_idx) {
+                        let imp_cur = (1.0 - current_values.get(pi).copied().unwrap_or(1.0)).max(1e-15);
+                        let imp_tgt = (1.0 - stage_target.get(pi).copied().unwrap_or(1.0)).max(1e-15);
+                        let reflux_cur = current_values.get(ri).copied().unwrap_or(1.55);
+                        if let Some(slot) = guess.get_mut(ri) {
+                            // Measured d ln(impurity)/d(reflux) ~ -7.
+                            *slot = (reflux_cur - (imp_tgt / imp_cur).ln() / 7.0).clamp(0.1, 10.0);
                         }
                     }
                 }
@@ -1087,12 +1117,23 @@ impl Sim {
         };
         let mut classified: Vec<ClassifiedCandidate> = Vec::new();
         for (k, &candidate) in candidates.iter().enumerate() {
-            let elasticity = match &sensitivities {
+            let elasticity_raw = match &sensitivities {
                 Some(list) => match list.get(k) {
                     Some(s) => s.elasticity,
                     None => 0.0,
                 },
                 None => 0.0,
+            };
+            // Trace-fraction targets (replica regime): classify by
+            // relative elasticity so a lever moving a 1e-3 mole
+            // fraction by its own magnitude is weak/active, not
+            // singular merely because the absolute span-normalised
+            // sensitivity is ~1e-13. Purity targets (~1) unchanged.
+            let target_value = values.get(target).copied().unwrap_or(0.0);
+            let elasticity = if is_fraction_id(&target_id) && target_value.abs() > 1e-12 && target_value.abs() < 0.5 {
+                elasticity_raw / target_value.abs()
+            } else {
+                elasticity_raw
             };
             let cand_id = match self.vars.get(candidate) {
                 Some(var) => var.id.clone(),
@@ -1201,8 +1242,8 @@ impl Sim {
             };
             if let (Some(t_k), Some(p_kpa)) = (t_k, p_kpa) {
                 // Raw (unclamped) split fractions against their bounds.
-                let raw_meoh = eo_physics::antoine_psat_kpa(false, t_k) / p_kpa * 1.15;
-                let raw_h2o = eo_physics::antoine_psat_kpa(true, t_k) / p_kpa * 1.05;
+                let raw_meoh = antoine_psat_kpa(false, t_k) / p_kpa * 1.15;
+                let raw_h2o = antoine_psat_kpa(true, t_k) / p_kpa * 1.05;
                 let _ = flash_split_fraction::<f64>(eo_physics::MEOH, t_k, p_kpa);
                 if raw_meoh <= 0.015 || raw_h2o <= 0.002 {
                     return Some(
@@ -1694,9 +1735,17 @@ impl Sim {
         }
         // Grid, endpoints included; walk outward from the grid point
         // nearest the current value in both directions.
+        // Fraction sweeps near one are gridded geometrically in
+        // impurity (1-x): a linear purity grid jumps orders of
+        // magnitude in impurity per step in the replica regime.
         let grid: Vec<f64> = (0..n_points)
             .map(|k| {
-                x_min + (x_max - x_min) * k as f64 / (n_points - 1) as f64
+                let frac = k as f64 / (n_points - 1) as f64;
+                if is_fraction_id(&x_id) && x_min > 0.5 && x_max < 1.0 {
+                    1.0 - ((1.0 - x_min).ln() + frac * ((1.0 - x_max).ln() - (1.0 - x_min).ln())).exp()
+                } else {
+                    x_min + (x_max - x_min) * frac
+                }
             })
             .collect();
         let mut start = 0usize;
@@ -1719,7 +1768,7 @@ impl Sim {
             (0..n_points).map(|_| None).collect();
         // Hard per-point cap on total Newton iterations across
         // continuation substeps.
-        const SWEEP_POINT_ITERATION_CAP: usize = 60;
+        const SWEEP_POINT_ITERATION_CAP: usize = 300; // replica-regime column stiffness
         let mut start_point: Option<(f64, Vec<f64>)> = None;
         let mut next_point: Option<(f64, Vec<f64>)> = None;
         for direction in [1isize, -1isize] {

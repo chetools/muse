@@ -8,11 +8,13 @@
 //! and summation, equilibrium, and split residuals are dimensionless.
 
 use eo_physics::{
-    equilibrium_residuals, eta_kinetic, flash_split_fraction, molar_enthalpy_j_mol, Scalar, NC,
+    eta_kinetic, Scalar, NC,
     NU1, NU2, SPECIES,
 };
 
 /// Number of streams.
+use crate::replica_thermo::{replica_equilibrium_residuals as equilibrium_residuals, replica_flash_split as flash_split_fraction, replica_molar_enthalpy as molar_enthalpy_j_mol};
+
 pub const N_STREAMS: usize = 7;
 /// Number of registry variables.
 pub const N_VARS: usize = 88;

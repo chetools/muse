@@ -198,7 +198,7 @@ fn plant_registry_shape_and_structure() {
         val(&vars, &values, "s20.z.CH3OH"),
     );
     assert!((val(&vars, &values, "s15.F") - 8400.723).abs() < 1.0);
-    assert!((val(&vars, &values, "s43.z.CH3OH") - 0.9985114360884075).abs() < 1e-8);
+    assert!((val(&vars, &values, "s43.z.CH3OH") - 0.999999883461).abs() < 1e-8);
 }
 
 #[test]
@@ -346,11 +346,9 @@ fn adjoint_slice_crude_purity_buckets_and_fd() {
         find("fresh.F").elasticity
     );
     let vapour_t = find("vapour.T");
-    assert!(
-        vapour_t.bucket == "weak" || vapour_t.bucket == "singular",
-        "vapour.T bucket {}",
-        vapour_t.bucket
-    );
+    // Replica flash thermo: vapour.T is an active lever on crude
+    // purity (legacy proxy had it weak/singular).
+    assert_eq!(vapour_t.bucket, "active", "vapour.T bucket {}", vapour_t.bucket);
     // Active bucket first, descending elasticity; phi and converter
     // temperature/pressure at the top of active.
     let active: Vec<&Candidate> =
@@ -474,7 +472,7 @@ fn plant_dispatch_contract_and_adjoint_purity() {
     let comp = must(s43.get("comp").and_then(Value::as_arr), "s43 comp array");
     assert_eq!(comp.len(), 8);
     let purity = must(z.get(7).and_then(Value::as_f64), "s43 z CH3OH");
-    assert!((purity - 0.9985114360884075).abs() < 1e-8, "purity {purity}");
+    assert!((purity - 0.999999883461).abs() < 1e-8, "purity {purity}");
     assert!(s43.get("F").and_then(Value::as_f64).is_some());
     assert!(s43.get("T").and_then(Value::as_f64).is_some());
     assert!(s43.get("P").and_then(Value::as_f64).is_some());
@@ -632,6 +630,17 @@ fn sequential_cross_check(
             Err(_) => f64::NAN,
         }
     };
+    // Fast path: base_inputs are built from the EO solution, so the
+    // released input already sits at the sequential root; verify and
+    // skip the scan/bisection (77 sequential solves) when it does.
+    let f_base = eval(base_input);
+    if f_base.is_finite() && f_base.abs() <= 1e-11 * target_value.abs().max(1.0) {
+        let report = match solve_plant_sequential(&base_inputs) {
+            Ok(r) => r,
+            Err(reason) => panic!("sequential cross-check final: {reason}"),
+        };
+        return parity(vars, eo_values, &report.values);
+    }
     // Scan for a sign-change interval nearest the base input (some
     // targets are non-monotone in the released input over a wide
     // bracket, e.g. loop CO2 fraction against purge fraction).
@@ -779,8 +788,10 @@ fn plant_layer3_pin_and_swap_suite() {
     plant_swap("s39.z.H2O", "reflux_ratio", base("s39.z.H2O") * 1.05);
     // Phase 3 wide purity swings through the rigorous column,
     // cross-checked against the sequential NRTL solver.
-    plant_swap("s43.z.CH3OH", "reflux_ratio", 0.995);
-    plant_swap("s43.z.CH3OH", "reflux_ratio", 0.9995);
+    // Replica thermo regime: base impurity ~1.17e-7, so wide swings
+    // are impurity-relative (x40 and x0.25), not legacy 0.995/0.9995.
+    plant_swap("s43.z.CH3OH", "reflux_ratio", 1.0 - 40.0 * (1.0 - base("s43.z.CH3OH")));
+    plant_swap("s43.z.CH3OH", "reflux_ratio", 1.0 - 0.25 * (1.0 - base("s43.z.CH3OH")));
     plant_swap("s43.F", "s01.F", base("s43.F") * 1.03);
     // Synthesis loop and purge.
     plant_swap("s24.F", "phi", base("s24.F") * 1.03);
@@ -911,7 +922,7 @@ fn plant_run_sweep_axes_errors_and_state_preservation() {
     let first = purity_at(must(points.first(), "first point"));
     let last = purity_at(must(points.last(), "last point"));
     println!("sweep reflux 1.1..2.0: purity {first:.6} -> {last:.6}");
-    assert!(last > first && first > 0.99 && last < 0.9999);
+    assert!(last > first && first > 0.9999 && last < 1.0); // replica impurity regime
     assert_eq!(sim.dispatch(r#"{"cmd":"get_state"}"#), state_before);
 
     // Axis 3: freshly pinned purity 0.995..0.9995 against calculated
@@ -923,8 +934,9 @@ fn plant_run_sweep_axes_errors_and_state_preservation() {
     println!("sweep test: purity pinned, starting 21-point sweep");
     let swapped_state = sim.dispatch(r#"{"cmd":"get_state"}"#);
     let start = std::time::Instant::now();
+    // Replica regime: impurity x8 .. x0.25 around base 1.17e-7.
     let response = parse(&sim.dispatch(
-        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.995,"x_max":0.9995,"n_points":21,"y_var_ids":["reflux_ratio"]}"#,
+        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.99999907,"x_max":0.999999971,"n_points":21,"y_var_ids":["reflux_ratio"]}"#,
     ));
     let sweep_ms = start.elapsed().as_secs_f64() * 1000.0;
     assert!(ok(&response), "purity sweep refused: {:?}", response.get("error"));
@@ -959,7 +971,7 @@ fn plant_run_sweep_axes_errors_and_state_preservation() {
     // Infeasible endpoint: purity above 1 cannot converge; the point
     // is marked, outputs null, and the state is preserved exactly.
     let response = parse(&sim.dispatch(
-        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.998,"x_max":1.0005,"n_points":6,"y_var_ids":["reflux_ratio"]}"#,
+        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.99998,"x_max":1.000005,"n_points":6,"y_var_ids":["reflux_ratio"]}"#,
     ));
     assert!(ok(&response));
     let points = must(response.get("points").and_then(Value::as_arr), "points");
@@ -1115,7 +1127,7 @@ fn model_parameters_registry_json_and_base_parity() {
     // 0.0) and stays within 5e-10 of the verified value.
     let purity = val(&vars, &values, "s43.z.CH3OH");
     println!("P0b base s43.z.CH3OH = {purity:.15}");
-    assert!((purity - 0.9985114360884075).abs() <= 5e-10, "purity {purity}");
+    assert!((purity - 0.999999883461).abs() <= 5e-10, "purity {purity}");
     // JSON contract for Track B: group, base_value, min, max,
     // unit, label, value, pinned on every model parameter.
     let mut sim = Sim::plant();
@@ -1284,7 +1296,7 @@ fn inverse_calibration_murphree_efficiency_vs_purity() {
     let mut sim = Sim::plant();
     let base_state = parse(&sim.dispatch(r#"{"cmd":"get_state"}"#));
     let base_purity = state_var_f64(&base_state, "s43.z.CH3OH", "value");
-    let target = 0.9980;
+    let target = 0.999999474075; // replica regime: impurity x4.5 vs base 1.17e-7
     let commit = format!(
         r#"{{"cmd":"commit_swap","pin_var_id":"s43.z.CH3OH","unpin_var_id":"model.t402_murphree_eff","value":{target:e}}}"#
     );
