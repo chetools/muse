@@ -1,0 +1,165 @@
+{
+ "started": "2026-12-29T20:47:02",
+ "dialog_events": [],
+ "pre_pids": {
+  "13672": "EXCEL.EXE"
+ },
+ "session_id": 1,
+ "donor_exists": true,
+ "donor": "C:\\ChemCAD-scratch\\join\\t402_ideal_donor.ccsim",
+ "donor_sha256": "59f05c78fdaf6e78a1a86f09c571d22df25a65b647f532c685ec205f7723a66a",
+ "donor_inspect": {
+  "entries": 35,
+  "ppdb_entries": [
+   "t402_ideal_donor.ppdb"
+  ],
+  "xml_entries": [
+   "economics.xml",
+   "Propane-propylene splitter.xml",
+   "Propane-propylene splitter_Last.xml"
+  ],
+  "main_xml_candidates": [
+   "Propane-propylene splitter.xml"
+  ],
+  "modek": [
+   "10"
+  ],
+  "ncomp_attr": "2",
+  "component_ids": [
+   "117",
+   "62"
+  ]
+ },
+ "donor_ppdb": {
+  "ppdb": "t402_ideal_donor.ppdb",
+  "bytes": 1060864,
+  "bips_count": 0,
+  "bip_labels_count": 17
+ },
+ "nrtl_dat_search": [],
+ "scratch": "C:\\ChemCAD-scratch\\p1-com-r2\\t402_hyd_r2_204703.ccsim",
+ "scratch_inspect_pre": {
+  "entries": 34,
+  "ppdb_entries": [],
+  "xml_entries": [
+   "economics.xml",
+   "Propane-propylene splitter.xml",
+   "Propane-propylene splitter_Last.xml"
+  ],
+  "main_xml_candidates": [
+   "Propane-propylene splitter.xml"
+  ],
+  "modek": [
+   "10"
+  ],
+  "ncomp_attr": "2",
+  "component_ids": [
+   "117",
+   "62"
+  ]
+ },
+ "mutex_wait": 0,
+ "pids_after_dispatch": {
+  "13672": "EXCEL.EXE",
+  "18948": "CCNXT.exe"
+ },
+ "hyd_load_rc": 0,
+ "hyd_save_rc": 0,
+ "hyd_close_rc": 0,
+ "scratch_inspect_post_save": {
+  "entries": 35,
+  "ppdb_entries": [
+   "t402_hyd_r2_204703.ppdb"
+  ],
+  "xml_entries": [
+   "economics.xml",
+   "t402_hyd_r2_204703.xml",
+   "t402_hyd_r2_204703_last.xml"
+  ],
+  "main_xml_candidates": [
+   "t402_hyd_r2_204703.xml"
+  ],
+  "modek": [
+   "10"
+  ],
+  "ncomp_attr": "2",
+  "component_ids": [
+   "117",
+   "62"
+  ]
+ },
+ "scratch_ppdb_post_save": {
+  "ppdb": "t402_hyd_r2_204703.ppdb",
+  "bytes": 1060864,
+  "bips_count": 0,
+  "bip_labels_count": 17
+ },
+ "reload_load_rc": 0,
+ "nc": 2,
+ "comp_ids": [
+  117,
+  62
+ ],
+ "vle": {
+  "0.99": {
+   "T_K": 349.47697952389717,
+   "y_meoh": 0.0,
+   "x_meoh_liq": 0.9900000007461995,
+   "alpha": 0.0
+  },
+  "0.5": {
+   "T_K": 357.86782160401344,
+   "y_meoh": 0.7773568203149818,
+   "x_meoh_liq": 0.49972110412145127,
+   "alpha": 3.495388953121911
+  },
+  "0.05": {
+   "T_K": 378.92006769776344,
+   "y_meoh": 0.24707010076188748,
+   "x_meoh_liq": 0.04980252036785361,
+   "alpha": 6.26077651088861
+  }
+ },
+ "feed_rc": 2,
+ "run_all_rc": 0,
+ "run_all_sec": 0.11,
+ "run_selected_rc": 0,
+ "run_selected_sec": 0.09,
+ "unit_error": [
+  0,
+  ""
+ ],
+ "D": {
+  "rc": 2,
+  "T_K": 349.2724609375,
+  "P_kPa": 157.49999465288812,
+  "vf": 0.0,
+  "flows_meoh_h2o_kmol_h": [
+   1198.2460824814689,
+   0.011881039745067734
+  ]
+ },
+ "B": {
+  "rc": 2,
+  "T_K": 382.17034233940973,
+  "P_kPa": 157.49999465288812,
+  "vf": 0.0,
+  "flows_meoh_h2o_kmol_h": [
+   1.8119013983111185,
+   71.99211898314674
+  ]
+ },
+ "q_cond_kW": -29185.21756970272,
+ "q_reb_kW": 16835.7782714842,
+ "closure_kmol_h": 1.609732817087206e-05,
+ "closure_lbmol_h": 3.548853383604296e-05,
+ "messages": "Run finished.",
+ "final_close_rc": 0,
+ "donor_sha256_after": "59f05c78fdaf6e78a1a86f09c571d22df25a65b647f532c685ec205f7723a66a",
+ "donor_unchanged": true,
+ "status": "DONE",
+ "post_pids": {
+  "13672": "EXCEL.EXE"
+ },
+ "finished": "2026-12-29T20:47:51"
+}

@@ -1,0 +1,58 @@
+{
+ "started": "2026-12-29T21:00:39",
+ "dialog_events": [],
+ "cases": [
+  {
+   "name": "ethyl_chain_nom",
+   "spec": {
+    "stages": 60,
+    "feed_stage": 40,
+    "rr": 1.55
+   },
+   "attrs": null,
+   "hyd_load_rc": 0,
+   "hyd_save_rc": 0,
+   "hyd_close_rc": 0,
+   "load_rc": 0,
+   "run_rc": 0,
+   "unit_error": [
+    0,
+    ""
+   ],
+   "D": {
+    "T_K": 349.2722913953993,
+    "flows": [
+     1215.9844676934335,
+     1.4273288856242678e-09
+    ]
+   },
+   "B": {
+    "T_K": 384.3934122721354,
+    "flows": [
+     1.8268130588705829,
+     73.06867412853966
+    ]
+   },
+   "S2": {
+    "T_K": 355.51398383246527,
+    "flows": [
+     0.0,
+     0.0
+    ]
+   },
+   "q_cond_kW": -29616.899532969917,
+   "q_reb_kW": 17069.37467082268,
+   "close_rc": 0
+  }
+ ],
+ "pre_pids": {
+  "13672": "EXCEL.EXE"
+ },
+ "session_id": 1,
+ "mutex_wait": 0,
+ "status": "DONE",
+ "post_pids": {
+  "13672": "EXCEL.EXE"
+ },
+ "finished": "2026-12-29T21:01:19"
+}
