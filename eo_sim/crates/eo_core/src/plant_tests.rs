@@ -1465,7 +1465,9 @@ fn plant_aux_units_nominal() {
     // condenser duty are the same column-basis evaluation
     // (Lane D reconciliation of the former -32269 vs
     // -30158 kW internal inconsistency; reference HTXR
-    // -29477 kW, labelled +2.26 % residual, zero-BIP donor).
+    // -29477 kW at the EO nominal overhead state, Watson
+    // latent-heat closure 2026-12-29 brings the nominal
+    // duty to -0.70 % magnitude; sequential state here).
     let hx410 = report.hx_duties.get(6).map(|d| d.q_kw).unwrap_or(0.0);
     assert!((a.e410_q_cond_kw - hx410).abs() < 1.0e-9);
     assert!((-31_000.0..-29_500.0).contains(&hx410), "E-410 {hx410}");

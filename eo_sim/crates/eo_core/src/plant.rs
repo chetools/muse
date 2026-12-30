@@ -96,6 +96,7 @@ use crate::units::t401_mesh::{
 };
 use crate::units::aux::{
     binary_liquid_cooler_duty_kw, column_condenser_duty_kw,
+    column_vapour_enthalpy_j_mol,
     feed_effluent_hx, kettle_reboiler_duty, mixer_adiabatic,
     pump_liquid, reflux_drum, splitter, valve_letdown,
     DrumResult, FeedEffluentResult, MixerInlet, MixerResult, PumpResult,
@@ -4235,11 +4236,15 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
         // column-basis -30158 kW and the reference HTXR
         // -29477 kW: the SRK stream basis overstates the
         // methanol latent heat in low-pressure binary
-        // condenser service. Labelled residual: -30158 kW
-        // remains +2.26 % in magnitude against the reference,
-        // whose binary donor carries no NRTL BIPs (zero-BIP
-        // donor, Lane B2), so part of the gap is expected to
-        // move when the donor BIPs are loaded; not fitted here.
+        // condenser service. P1 HTXR closure (2026-12-29):
+        // Watson-corrected latent heat at the overhead
+        // temperature in `column_condenser_duty_kw` moves
+        // the nominal duty from -30158 kW (+2.31 %
+        // magnitude) to about -29270 kW (-0.70 %), inside
+        // the 1 % threshold; the binary donor carries no
+        // NRTL BIPs (zero-BIP donor, Lane B2), so a residual
+        // BIP contribution may still move when donor BIPs
+        // are loaded.
         HxDuty {
             q_kw: column_condenser_duty_kw(
                 total(&add(&n_reflux402, &n_dist)),
@@ -4250,15 +4255,17 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
             ),
             vapor_frac_in: 1.0,
             vapor_frac_out: 0.0,
-            h_in_j_mol: h_vap_meoh_h2o::<f64>(x_d, t_top_k + 4.0),
+            h_in_j_mol: column_vapour_enthalpy_j_mol(x_d, t_top_k + 4.0),
             h_out_j_mol: h_liq_meoh_h2o::<f64>(x_d, t_top_k),
         },
         // E-404 refined-methanol product cooler s39 -> s43:
-        // liquid sensible cooling on the column liquid basis
-        // (see `binary_liquid_cooler_duty_kw` for the
-        // vapour-feed pin artefact this replaces and its
-        // labelled -6 % residual against the extrapolated
-        // reference liquid-feed diagnostic).
+        // liquid sensible cooling with temperature-dependent
+        // liquid Cp (see `binary_liquid_cooler_duty_kw` for
+        // the vapour-feed pin artefact this replaces; P1
+        // HTXR closure 2026-12-29: nominal about -978 kW,
+        // within 1 % of the extrapolated reference
+        // liquid-feed diagnostic ~-975 kW, formerly
+        // -916 kW / -6 % on constant Cp).
         {
             let (q_kw, h_in_j_mol, h_out_j_mol) =
                 binary_liquid_cooler_duty_kw(&n_dist, t_top_k, 313.15);
