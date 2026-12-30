@@ -38,6 +38,8 @@
 // Importing this module touches no DOM except publishing window.W9Drawer
 // in a browser.
 
+import { verificationTabHtml, renderVerificationMath } from "./verification-v5.js";
+
 export const KPI_DEFS = [
   { key: "margin",  aliases: ["margin"],                    label: "Plant Operating Margin", unit: "$MM/yr", dec: 1, iow: "—",          sol: "$0MM/yr",   dir: "low" },
   { key: "hotspot", aliases: ["hotspot", "hotSpot"],        label: "R-403 Hot Spot",         unit: "°C",     dec: 1, iow: "270 °C",     sol: "300 °C",    dir: "high", iowVal: 270, solVal: 300 },
@@ -678,6 +680,7 @@ function normalizeTab(raw) {
   if (t === "metric" || t === "metrics") return "metrics";
   if (t === "system" || t === "model") return "model";
   if (t === "flip" || t === "breakpoint" || t === "breakpoints") return "breakpoints";
+  if (t === "verification" || t === "verify") return "verification";
   return "guide";
 }
 
@@ -715,6 +718,7 @@ export function renderDrawer(ctx) {
     tab === "breakpoints" ? breakpointsTabHtml(ctx, caseObj, tb)
     : tab === "metrics" ? metricsTabHtml(ctx, caseObj)
     : tab === "model" ? modelTabHtml(ctx, caseObj, tb)
+    : tab === "verification" ? verificationTabHtml()
     : guideTabHtml(ctx, caseObj, tb);
 
   if (typeof body.querySelectorAll === "function") {
@@ -754,6 +758,7 @@ export function renderDrawer(ctx) {
       });
     });
   }
+  if (tab === "verification") renderVerificationMath(body);
   if (typeof w12AfterDrawerRender === "function")
     w12AfterDrawerRender(tab);
   return true;
@@ -1521,6 +1526,9 @@ function w12SyncUrl() {
     p.set("pfd", w12PfdParam());
     if (W12.theme === "dark" || W12.themeInUrl) p.set("theme", W12.theme);
     p.set("tour", W12.tourOpen ? String(W12.tourStep + 1) : "off");
+    // Preserve onboarding skip flag: W15 boot reads it after URL sync.
+    const incoming = new URLSearchParams(window.location.search);
+    if (incoming.get("skip_intro") === "1") p.set("skip_intro", "1");
     const qs = "?" + p.toString();
     if (qs !== window.location.search) {
       window.history.replaceState(null, "",

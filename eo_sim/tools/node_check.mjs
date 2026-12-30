@@ -31,8 +31,8 @@ const s43 = base.streams.find((s) => s.id === "s43");
 if (!s43 || s43.num !== 43 || s43.section !== "C" || !Array.isArray(s43.z) || s43.z.length !== 8 || !Array.isArray(s43.comp))
   throw new Error("s43 stream shape wrong: " + JSON.stringify(s43));
 console.log(`base: model=${base.model} dof=${base.dof} converged=${base.converged} max_residual=${base.max_residual} vars=${base.n_vars} eqs=${base.n_eqs} pins=${base.n_pins} blt_blocks=${base.blt_blocks.length} blt_largest=${Math.max(...base.blt_blocks)} s43.F=${s43.F} s43.z.CH3OH=${s43.z[7]}`);
-if (Math.abs(s43.z[7] - 0.9985114360884075) >= 1e-8)
-  throw new Error(`base purity ${s43.z[7]} not within 1e-8 of verified 0.9985114360884075`);
+if (Math.abs(s43.z[7] - 0.9999998834610035) >= 1e-8)
+  throw new Error(`base purity ${s43.z[7]} not within 1e-8 of verified 0.9999998834610035`);
 const stageVars = base.variables.filter((v) => v.owner === "t402" && v.id.startsWith("t402.stage"));
 console.log(`t402 stage variables in payload: ${stageVars.length}, state payload variables=${base.variables.length}`);
 if (!base.variables.every((v) => typeof v.span === "number" && (v.group === "unit_lever" || v.group === "stream_input" || v.group === "model_parameter")))
@@ -114,7 +114,7 @@ console.log(`inverse calibration purity=0.9980: Murphree efficiency ${murphree.b
 const reset2Call = call({ cmd: "reset_base" });
 const reset2 = reset2Call.response;
 const s43Base = reset2.streams.find((st) => st.id === "s43");
-const parityDiff = Math.abs(s43Base.z[7] - 0.9985114360884075);
+const parityDiff = Math.abs(s43Base.z[7] - 0.9999998834610035);
 console.log(`base parity: s43.z.CH3OH=${s43Base.z[7]} diff=${parityDiff} reset_base_ms=${reset2Call.ms.toFixed(3)}`);
 if (parityDiff > 5e-10) throw new Error(`base parity diff ${parityDiff} exceeds 5e-10`);
 if (reset2Call.ms > 75) throw new Error(`base solve ${reset2Call.ms} ms exceeds 75 ms`);

@@ -34,7 +34,7 @@ os.environ.pop("DISPLAY", None); os.environ.pop("WAYLAND_DISPLAY", None)
 from playwright.sync_api import sync_playwright
 from PIL import Image, ImageDraw
 port, proof = sys.argv[1], sys.argv[2]
-url = f"http://127.0.0.1:{port}/workbench/"
+url = f"http://127.0.0.1:{port}/workbench/?skip_intro=1"
 out = {"checks": {}, "console_errors": [], "page_errors": []}
 shots = []
 with sync_playwright() as pw:

@@ -70,7 +70,7 @@ with sync_playwright() as pw:
     # ---- url_roundtrip (+ drawer closed at load, folded into parity) ----
     drawer_closed_at_load = False
     try:
-        pg.goto(base_url + "?case=S5-04&x=42&y=0.8&pfd=C",
+        pg.goto(base_url + "?skip_intro=1&case=S5-04&x=42&y=0.8&pfd=C",
                 wait_until="networkidle", timeout=60000)
         wait_ready()
         st1 = pg.evaluate("""() => { const br = window.W9Bridge, st = br.getState();

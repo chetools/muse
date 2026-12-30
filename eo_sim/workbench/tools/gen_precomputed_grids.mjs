@@ -34,7 +34,7 @@ const NX = 10, NY = 10; // 11x11 points
 
 const bytes = readFileSync(WASM_PATH);
 const wasmPrefix = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
-if (wasmPrefix !== "d964bef6") throw new Error("eo_core.wasm prefix " + wasmPrefix + " != d964bef6");
+if (wasmPrefix !== "cb1f2058") throw new Error("eo_core.wasm prefix " + wasmPrefix + " != cb1f2058");
 const { instance } = await WebAssembly.instantiate(bytes, {});
 const ex = instance.exports;
 

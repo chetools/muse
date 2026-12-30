@@ -272,7 +272,7 @@ function eoPinKey(sc, baseParams) {
 // baseParams is within 1e-9 of the stored signature; economics /
 // surrogate-only entries are ignored and re-merged per cell.
 function precomputedOk() {
-  return !!(PRECOMPUTED_GRIDS && PRECOMPUTED_GRIDS.wasm_sha256_prefix === "d964bef6");
+  return !!(PRECOMPUTED_GRIDS && PRECOMPUTED_GRIDS.wasm_sha256_prefix === "cb1f2058");
 }
 function signatureMatches(sig, baseParams, keys) {
   for (const key of keys) {
