@@ -5,6 +5,7 @@
 [workspace]
 resolver = "2"
 members = ["eo_sim/crates/physics", "eo_sim/crates/eo_core"]
+exclude = ["replica_thermo_dropin"]
 
 # The plant Newton solves are arithmetic-heavy; unoptimised debug
 # builds run the suite an order of magnitude slower and exceed the

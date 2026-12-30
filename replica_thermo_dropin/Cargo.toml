@@ -1,0 +1,7 @@
+[package]
+name = "replica_thermo_dropin"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-panic, zero-fitted-constant equation-form replica modules for process simulation thermo and unit operations (std-only, native and wasm32)."
+
+[dependencies]
