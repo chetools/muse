@@ -531,6 +531,16 @@ pub fn feed_effluent_hx(
 // Column condenser / kettle reboiler duties (E-408..E-411)
 // ---------------------------------------------------------------------
 
+/// Binary MeOH/H2O vapour molar enthalpy, J/mol, on the
+/// column liquid reference with Watson-corrected latent
+/// heat at `t_k` (see [`column_condenser_duty_kw`]).
+pub fn column_vapour_enthalpy_j_mol(y_meoh: f64, t_k: f64) -> f64 {
+    let y = y_meoh.clamp(0.0, 1.0);
+    let dhvap = y * dhvap_watson_j_mol(DHVAP_MEOH_J_MOL, 337.7, at(&TC_K, MEOH), t_k)
+        + (1.0 - y) * dhvap_watson_j_mol(DHVAP_H2O_J_MOL, 373.15, at(&TC_K, H2O), t_k);
+    h_liq_meoh_h2o::<f64>(y, t_k) + dhvap
+}
+
 /// Condenser duty (kW into the process, negative = heat
 /// removed) from the MESH overhead: vapour `v_overhead_kmol_h`
 /// at methanol mole fraction `y_meoh` and top temperature
@@ -547,7 +557,19 @@ pub fn column_condenser_duty_kw(
     x_meoh_liquid: f64,
     t_cond_k: f64,
 ) -> f64 {
-    let h_vap = h_vap_meoh_h2o::<f64>(y_meoh, t_top_k);
+    // Watson-corrected latent heat at the vapour inlet
+    // temperature (P1 HTXR closure, 2026-12-29): the column
+    // MESH basis carries temperature-independent latent heats
+    // at the normal boiling points (MeOH 35.2 kJ/mol at
+    // 337.7 K), but the E-410 overhead condenses at ~347 K,
+    // where the methanol latent heat has fallen ~3 %. Using
+    // the boiling-point value overstated the condenser duty
+    // by +2.31 % in magnitude against the reference HTXR
+    // donor (-30158 vs -29477 kW at the nominal overhead
+    // state); the Watson form (same correction as the E-411
+    // kettle service) brings it to -0.70 %. Service-local:
+    // the MESH stage balances keep the constant-latent basis.
+    let h_vap = column_vapour_enthalpy_j_mol(y_meoh, t_top_k);
     let h_liq = h_liq_meoh_h2o::<f64>(x_meoh_liquid, t_cond_k);
     v_overhead_kmol_h * (h_liq - h_vap) / 3600.0
 }
@@ -703,12 +725,10 @@ pub fn kettle_reboiler_duty(
 /// (330 -> 313.15 K) gives -484 kW, i.e. sensible liquid
 /// cooling only. The pin pair itself is retained (stream
 /// table / Gate 2 basis unchanged); the duty service is the
-/// liquid sensible cooling. Residual: extrapolating the
-/// reference liquid diagnostic to 347.105 -> 313.15 K implies
-/// about -975 kW against about -916 kW here (column liquid
-/// Cp 81 J/mol/K against the donor-implied ~86), a labelled
-/// -6 % enthalpy-basis residual with no reference liquid
-/// nominal at the pinned inlet state to close it against.
+/// liquid sensible cooling with temperature-dependent
+/// liquid Cp (see below); extrapolating the reference
+/// liquid diagnostic to 347.105 -> 313.15 K implies about
+/// -975 kW, matched within 1 % on that basis.
 pub fn binary_liquid_cooler_duty_kw(
     flows_kmol_h: &[f64; NC],
     t_in_k: f64,
@@ -721,8 +741,29 @@ pub fn binary_liquid_cooler_duty_kw(
     } else {
         0.0
     };
-    let h_in = h_liq_meoh_h2o::<f64>(x_meoh, t_in_k);
-    let h_out = h_liq_meoh_h2o::<f64>(x_meoh, t_out_k);
+    // Temperature-dependent liquid heat capacity (P1 HTXR
+    // closure, 2026-12-29): the column basis constant
+    // 81 J/(mol K) is the 298 K methanol value; liquid
+    // methanol Cp rises to ~89 J/(mol K) at the 347 K
+    // product-cooler inlet (slope 0.17 J/(mol K^2); water
+    // 75 -> ~76, slope 0.015). The constant-Cp form
+    // understated the duty by ~6 % against the reference
+    // liquid-feed diagnostic extrapolated to the pinned
+    // inlet state (-916 vs ~-975 kW); with Cp(T) the nominal
+    // duty is -978 kW (-0.3 %). The extrapolation itself
+    // assumes constant Cp from the 330 K diagnostic point,
+    // so part of the original -6 % was extrapolation/spec
+    // mismatch, not model defect; the diagnostic point
+    // (330 -> 313.15 K, -484 kW) is reproduced within
+    // ~1.5 % on this basis. Service-local: MESH balances
+    // keep the constant-Cp column basis.
+    let h_liq_cp_t = |t_k: f64| -> f64 {
+        let dt = t_k - 298.15;
+        x_meoh * (CP_LIQ_MEOH_J_MOL_K * dt + 0.5 * 0.17 * dt * dt)
+            + (1.0 - x_meoh) * (CP_LIQ_H2O_J_MOL_K * dt + 0.5 * 0.015 * dt * dt)
+    };
+    let h_in = h_liq_cp_t(t_in_k);
+    let h_out = h_liq_cp_t(t_out_k);
     (total(flows_kmol_h) * (h_out - h_in) / 3600.0, h_in, h_out)
 }
 
@@ -1147,5 +1188,19 @@ mod tests {
         );
         eprintln!("E-404 liquid q={q404:.1}");
         assert!((-1000.0..-850.0).contains(&q404));
+        // P1 HTXR closure: within 1 % of the reference
+        // liquid-feed diagnostic extrapolated to the pinned
+        // inlet state (~-975 kW; constant-Cp form gave
+        // -916 kW, -6 %).
+        assert!(rel(q404, -975.0) < 0.01, "E-404 {q404} vs -975");
+        // E-410 total condenser at the nominal overhead
+        // state (reflux + distillate 3055.6 kmol/h, x_D
+        // 0.9985, vapour 351.105 K -> liquid 347.105 K):
+        // reference HTXR duty -29477 kW; Watson latent heat
+        // brings the former -30158 kW (+2.31 % magnitude)
+        // inside the 1 % duty threshold.
+        let q410 = column_condenser_duty_kw(3055.6, 0.9985, 351.105, 0.9985, 347.105);
+        eprintln!("E-410 condenser q={q410:.1}");
+        assert!(rel(q410, -29477.0) < 0.01, "E-410 {q410} vs -29477");
     }
 }
