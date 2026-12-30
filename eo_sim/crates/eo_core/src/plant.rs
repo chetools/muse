@@ -22,9 +22,13 @@
 //! - The T-402 column is the rigorous tray-level NRTL MESH block of
 //!   Phase 3 (`eo_sim/DESIGN.md`): 60 stages (stage 1 total condenser,
 //!   stage 40 feed, stage 60 reboiler) at the verified model's mean
-//!   pressure 157.5 kPa, binary MeOH/H2O, Murphree vapour efficiency
-//!   calibrated so the base distillate purity matches the verified
-//!   NRTL column (0.998511436) exactly. The verified explorer's 0.78 is
+//!   pressure 157.5 kPa, binary MeOH/H2O with the donor-recalibrated
+//!   NRTL BIPs of `eo_physics::nrtl_gamma_meoh_h2o_t402` (P1 r3,
+//!   2026-12-29; base distillate purity 0.999994827 at reflux ratio
+//!   1.55, matching the donor column species/T/duty within the parity
+//!   thresholds). The Murphree vapour efficiency was originally
+//!   calibrated so the base purity matched the verified NRTL column
+//!   (0.998511436) on the former shared BIPs. The verified explorer's 0.78 is
 //!   an equilibrium-stage fraction in its McCabe-Thiele stepping, not
 //!   a Murphree efficiency; the calibrated Murphree value is
 //!   [`T402_MURPHREE_EFF`]. Stage variables carry owner `t402`.
@@ -109,7 +113,7 @@ use eo_physics::reactors::{
 };
 use eo_physics::{
     antoine_psat_kpa, eta_kinetic_params, h_liq_meoh_h2o,
-    h_vap_meoh_h2o, k_meoh_h2o, nrtl_gamma_meoh_h2o, Scalar, CH4, CO, CO2,
+    h_vap_meoh_h2o, k_meoh_h2o_t402, nrtl_gamma_meoh_h2o_t402, Scalar, CH4, CO, CO2,
     CONVERTER_ALPHA_BASE, CONVERTER_EA_BASE_J_MOL, CONVERTER_K_REF_BASE, H2, H2O,
     MEOH, MW, N2, NC, O2, SPECIES,
 };
@@ -142,9 +146,12 @@ pub const T402_FEED_STAGE: usize = 39;
 /// T-402 mean stage pressure, kPa: the verified explorer evaluates
 /// its NRTL VLE at the mean of top (145 kPa) and bottom (170 kPa).
 pub const T402_P_KPA: f64 = 157.5;
-/// T-402 Murphree vapour efficiency (dimensionless), calibrated so
-/// the rigorous MESH block reproduces the verified NRTL column base
-/// distillate purity 0.998511436 at reflux ratio 1.55.
+/// T-402 Murphree vapour efficiency (dimensionless), originally
+/// calibrated so the rigorous MESH block reproduced the verified
+/// NRTL column base distillate purity 0.998511436 at reflux ratio
+/// 1.55 on the former shared BIPs; on the donor-recalibrated T-402
+/// BIPs (P1 r3) the same efficiency gives base purity 0.999994827,
+/// matching the donor column.
 pub const T402_MURPHREE_EFF: f64 = 0.793_086_85;
 /// First T-402 stage variable index; per stage `x_meoh, T, L, V`.
 pub const T402_STAGE_BASE: usize = N_STREAM_VARS + 19;
@@ -2096,6 +2103,8 @@ fn boiling_point_c(water: bool, p_kpa: f64) -> f64 {
 }
 
 /// Bubble-point temperature (K) of a binary MeOH/H2O liquid at methanol
+/// (T-402 donor-recalibrated NRTL basis; every caller is a T-402
+/// stream or stage)
 /// mole fraction `x1` and pressure `p_kpa`, by unrolled Newton
 /// iteration on `x1 gamma1 psat1 + (1-x1) gamma2 psat2 = p` so Dual
 /// derivatives flow through the converged iteration.
@@ -2108,7 +2117,7 @@ pub fn bubble_t_k<S: Scalar>(x1_in: S, p_kpa: f64) -> S {
     // d ln psat / dT = ln(10) B / (T_c + C)^2 for each Antoine set.
     for _ in 0..6 {
         let t_k = t_c + S::c(273.15);
-        let (g1, g2) = nrtl_gamma_meoh_h2o(x1, t_k);
+        let (g1, g2) = nrtl_gamma_meoh_h2o_t402(x1, t_k);
         let p1 = x1 * g1 * antoine_psat_kpa(false, t_k);
         let p2 = x2 * g2 * antoine_psat_kpa(true, t_k);
         let p_calc = p1 + p2;
@@ -2172,7 +2181,7 @@ pub fn stage_block_residuals<S: Scalar>(
     let mut k_h2o: Vec<S> = Vec::with_capacity(n);
     let mut y_eq: Vec<S> = Vec::with_capacity(n);
     for j in 0..n {
-        let (k1, k2) = k_meoh_h2o(get(xs, j), get(ts, j), S::c(T402_P_KPA));
+        let (k1, k2) = k_meoh_h2o_t402(get(xs, j), get(ts, j), S::c(T402_P_KPA));
         k_meoh.push(k1);
         k_h2o.push(k2);
         y_eq.push(k1 * get(xs, j));

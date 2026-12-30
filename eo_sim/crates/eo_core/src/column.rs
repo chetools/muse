@@ -34,7 +34,7 @@
 //! feasible reflux, and the applied slack is reported, never hidden.
 
 use crate::plant::{bubble_t_k, T402_MURPHREE_EFF, T402_P_KPA};
-use eo_physics::{h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o, Scalar};
+use eo_physics::{h_liq_meoh_h2o, h_vap_meoh_h2o, k_meoh_h2o_t402, Scalar};
 
 /// Maximum stage count `N_max` (dimensionless count).
 pub const N_MAX: usize = 60;
@@ -237,7 +237,7 @@ fn column_residuals<S: Scalar>(
     let mut k_h2o: Vec<S> = Vec::with_capacity(n);
     let mut y_eq: Vec<S> = Vec::with_capacity(n);
     for j in 0..n {
-        let (k1, k2) = k_meoh_h2o(get(xs, j), get(ts, j), S::c(T402_P_KPA));
+        let (k1, k2) = k_meoh_h2o_t402(get(xs, j), get(ts, j), S::c(T402_P_KPA));
         k_meoh.push(k1);
         k_h2o.push(k2);
         y_eq.push(k1 * get(xs, j));
@@ -392,7 +392,7 @@ pub struct Sidecar {
 
 fn alpha_at(x_meoh: f64) -> f64 {
     let t = bubble_t_k::<f64>(x_meoh.clamp(1e-9, 1.0 - 1e-9), T402_P_KPA);
-    let (k1, k2) = k_meoh_h2o::<f64>(x_meoh.clamp(1e-9, 1.0 - 1e-9), t, T402_P_KPA);
+    let (k1, k2) = k_meoh_h2o_t402::<f64>(x_meoh.clamp(1e-9, 1.0 - 1e-9), t, T402_P_KPA);
     if k2 > 0.0 && k1.is_finite() && k2.is_finite() {
         (k1 / k2).max(1.000_1)
     } else {

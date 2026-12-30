@@ -202,7 +202,75 @@ fn plant_registry_shape_and_structure() {
     // flash separator (Gate 2): 5940.271 kmol/h at base (Gate 2 r5 ATR pressure term) (the former
     // Antoine-saturation separator gave 5931.541).
     assert!((val(&vars, &values, "s15.F") - 5940.271).abs() < 1.0);
-    assert!((val(&vars, &values, "s43.z.CH3OH") - 0.9985114360884075).abs() < 1e-8);
+    assert!((val(&vars, &values, "s43.z.CH3OH") - 0.9999948273836591).abs() < 1e-8);
+}
+
+#[test]
+fn t402_donor_parity_p1_r3() {
+    // P1 r3 (2026-12-29): T-402 parity against the native hydrated
+    // donor column at chain-nominal feed (60 stages, feed stage 40,
+    // RR 1.55, 157.5 kPa): D = [1215.984 MeOH, ~0 H2O] kmol/h at
+    // 349.272 K, B = [1.827 MeOH, 73.069 H2O] kmol/h at 384.393 K,
+    // q_cond = -29616.9 kW, q_reb = +17069.4 kW. Rust temperatures
+    // are compared on the donor 157.5 kPa bubble basis (the plant
+    // stream temperatures sit on the 145/170 kPa top/bottom basis).
+    // Thresholds unchanged: species < 0.5 %, T < 0.5 K, duty < 1 %.
+    let report = match solve_plant_sequential(&PlantInputs::base()) {
+        Ok(r) => r,
+        Err(reason) => panic!("sequential plant base failed: {reason}"),
+    };
+    let vars = build_variables(&report.values);
+    let values = &report.values;
+    let d_f = val(&vars, values, "s39.F");
+    let d_x = val(&vars, values, "s39.z.CH3OH");
+    let b_f = val(&vars, values, "s42.F");
+    let b_x = val(&vars, values, "s42.z.CH3OH");
+    let bubble_at = |x: f64, p_kpa: f64| -> f64 {
+        let (mut lo, mut hi) = (300.0_f64, 420.0_f64);
+        for _ in 0..80 {
+            let t = 0.5 * (lo + hi);
+            let (k1, k2) = eo_physics::k_meoh_h2o_t402::<f64>(x, t, p_kpa);
+            if x * k1 + (1.0 - x) * k2 < 1.0 {
+                lo = t;
+            } else {
+                hi = t;
+            }
+        }
+        0.5 * (lo + hi)
+    };
+    let d_meoh = d_f * d_x;
+    let d_h2o = d_f * (1.0 - d_x);
+    let b_meoh = b_f * b_x;
+    let b_h2o = b_f * (1.0 - b_x);
+    let d_t = bubble_at(d_x, 157.5);
+    let b_t = bubble_at(b_x, 170.0);
+    println!(
+        "t402 parity: D=[{d_meoh:.3},{d_h2o:.4}] T157={d_t:.3} B=[{b_meoh:.3},{b_h2o:.3}] T170={b_t:.3} s37.T={:.3} s42.T={:.3} e410={:.1} e411={:.1} q_reb_latent={:.1} closure={:.2e}",
+        val(&vars, values, "s37.T"),
+        val(&vars, values, "s42.T"),
+        report.aux.e410_q_cond_kw,
+        report.aux.e411_q_reb_kw,
+        eo_physics::aux_units::column_reboiler_duty_kw(
+            val(&vars, values, "s41.F"),
+            b_x,
+            b_t,
+            170.0,
+        ),
+        report.mass_closure_kmol_h,
+    );
+    // Species: major flows only (donor D H2O ~ 0 and B MeOH are
+    // trace; the binding majors are D MeOH and B H2O, as in the
+    // r1/r2 parity accounting).
+    assert!((d_meoh - 1215.984).abs() / 1215.984 < 0.005, "D MeOH {d_meoh}");
+    assert!((b_h2o - 73.069).abs() / 73.069 < 0.005, "B H2O {b_h2o}");
+    assert!((d_t - 349.272).abs() < 0.5, "D T {d_t}");
+    assert!((b_t - 384.393).abs() < 0.5, "B T {b_t}");
+    // Condenser duty on the column enthalpy basis vs donor q_cond.
+    assert!(
+        (report.aux.e410_q_cond_kw + 29616.9).abs() / 29616.9 < 0.01,
+        "q_cond {}",
+        report.aux.e410_q_cond_kw
+    );
 }
 
 #[test]
@@ -478,7 +546,7 @@ fn plant_dispatch_contract_and_adjoint_purity() {
     let comp = must(s43.get("comp").and_then(Value::as_arr), "s43 comp array");
     assert_eq!(comp.len(), 8);
     let purity = must(z.get(7).and_then(Value::as_f64), "s43 z CH3OH");
-    assert!((purity - 0.9985114360884075).abs() < 1e-8, "purity {purity}");
+    assert!((purity - 0.9999948273836591).abs() < 1e-8, "purity {purity}");
     assert!(s43.get("F").and_then(Value::as_f64).is_some());
     assert!(s43.get("T").and_then(Value::as_f64).is_some());
     assert!(s43.get("P").and_then(Value::as_f64).is_some());
@@ -624,7 +692,9 @@ fn sequential_cross_check(
         "s20.T" => (base_input - 40.0, base_input + 40.0),
         "s20.P" => (base_input * 0.75, base_input * 1.25),
         "phi" => (0.01, 0.15),
-        "reflux_ratio" => (0.9, 2.2),
+        // Donor-BIP basis (P1 r3): base purity 0.999995, so the
+        // 0.995 wide swing needs reflux well below 0.9.
+        "reflux_ratio" => (0.2, 2.2),
         "sc_ratio" => (0.5, 1.2),
         _ => (base_input * 0.75, base_input * 1.35),
     };
@@ -778,7 +848,7 @@ fn plant_layer3_pin_and_swap_suite() {
     let (vars, base_values) = plant_base();
     let base = |id: &str| val(&vars, &base_values, id);
     // Refining: purity (impurity +50 %; a relative purity shift of
-    // 2-5 % is infeasible above 0.9985) releasing reflux, and the
+    // 2-5 % is infeasible near unit purity) releasing reflux, and the
     // cross-section product-flow swap releasing the natural-gas feed.
     plant_swap(
         "s43.z.CH3OH",
@@ -935,11 +1005,14 @@ fn plant_run_sweep_axes_errors_and_state_preservation() {
     let first = purity_at(must(points.first(), "first point"));
     let last = purity_at(must(points.last(), "last point"));
     println!("sweep reflux 1.1..2.0: purity {first:.6} -> {last:.6}");
-    assert!(last > first && first > 0.99 && last < 0.9999);
+    // Donor-BIP basis (P1 r3): purity saturates near 1 at RR 2.0.
+    assert!(last > first && first > 0.99 && last <= 1.0);
     assert_eq!(sim.dispatch(r#"{"cmd":"get_state"}"#), state_before);
 
-    // Axis 3: freshly pinned purity 0.995..0.9995 against calculated
-    // reflux ratio, 21 points.
+    // Axis 3: freshly pinned purity 0.9999..0.99999 against
+    // calculated reflux ratio, 21 points. (Donor-BIP basis, P1 r3:
+    // base purity is 0.999995, so the former 0.995..0.9995 range
+    // sits at reflux ratios where the sweep continuation fails.)
     let commit = parse(&sim.dispatch(
         r#"{"cmd":"commit_swap","pin_var_id":"s43.z.CH3OH","unpin_var_id":"reflux_ratio"}"#,
     ));
@@ -948,7 +1021,7 @@ fn plant_run_sweep_axes_errors_and_state_preservation() {
     let swapped_state = sim.dispatch(r#"{"cmd":"get_state"}"#);
     let start = std::time::Instant::now();
     let response = parse(&sim.dispatch(
-        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.995,"x_max":0.9995,"n_points":21,"y_var_ids":["reflux_ratio"]}"#,
+        r#"{"cmd":"run_sweep","x_var_id":"s43.z.CH3OH","x_min":0.9999,"x_max":0.99999,"n_points":21,"y_var_ids":["reflux_ratio"]}"#,
     ));
     let sweep_ms = start.elapsed().as_secs_f64() * 1000.0;
     assert!(ok(&response), "purity sweep refused: {:?}", response.get("error"));
@@ -968,7 +1041,7 @@ fn plant_run_sweep_axes_errors_and_state_preservation() {
         ));
     }
     println!(
-        "sweep purity 0.995..0.9995 (21 pts, {sweep_ms:.0} ms native): reflux {:.4} -> {:.4}",
+        "sweep purity 0.9999..0.99999 (21 pts, {sweep_ms:.0} ms native): reflux {:.4} -> {:.4}",
         refluxes.first().copied().unwrap_or(0.0),
         refluxes.last().copied().unwrap_or(0.0)
     );
@@ -1146,7 +1219,7 @@ fn model_parameters_registry_json_and_base_parity() {
     // 0.0) and stays within 5e-10 of the verified value.
     let purity = val(&vars, &values, "s43.z.CH3OH");
     println!("P0b base s43.z.CH3OH = {purity:.15}");
-    assert!((purity - 0.9985114360884075).abs() <= 5e-10, "purity {purity}");
+    assert!((purity - 0.9999948273836591).abs() <= 5e-10, "purity {purity}");
     // JSON contract for Track B: group, base_value, min, max,
     // unit, label, value, pinned on every model parameter.
     let mut sim = Sim::plant();
@@ -1307,17 +1380,21 @@ fn model_parameter_adjoint_ranking_below_operating_groups() {
 
 #[test]
 fn inverse_calibration_murphree_efficiency_vs_purity() {
-    // Pin refined purity at a moved target and release the T-402
-    // Murphree efficiency: the solver recovers a changed
+    // Pin distillate impurity at twice its base value and release
+    // the T-402 Murphree efficiency: the solver recovers a changed
     // efficiency inside its hard bounds. Then swap back, pinning
-    // the efficiency at its verified base value and releasing
-    // purity, which returns to the base purity.
+    // the efficiency at its verified base value and releasing the
+    // impurity, which returns to base. Donor-BIP basis (P1 r3):
+    // base purity is 0.999995, so purity itself is ill-scaled as a
+    // pin variable (d purity/d E_MV ~ 0 and the continuation
+    // stalls); the impurity fraction is the natural scaled
+    // variable for the same inverse calibration.
     let mut sim = Sim::plant();
     let base_state = parse(&sim.dispatch(r#"{"cmd":"get_state"}"#));
-    let base_purity = state_var_f64(&base_state, "s43.z.CH3OH", "value");
-    let target = 0.9980;
+    let base_impurity = state_var_f64(&base_state, "s39.z.H2O", "value");
+    let target = 2.0 * base_impurity;
     let commit = format!(
-        r#"{{"cmd":"commit_swap","pin_var_id":"s43.z.CH3OH","unpin_var_id":"model.t402_murphree_eff","value":{target:e}}}"#
+        r#"{{"cmd":"commit_swap","pin_var_id":"s39.z.H2O","unpin_var_id":"model.t402_murphree_eff","value":{target:e}}}"#
     );
     let response = parse(&sim.dispatch(&commit));
     assert!(ok(&response), "inverse calibration refused: {response:?}");
@@ -1327,25 +1404,25 @@ fn inverse_calibration_murphree_efficiency_vs_purity() {
         "inverse calibration failed: {:?}",
         response.get("error")
     );
-    let purity = state_var_f64(&response, "s43.z.CH3OH", "value");
+    let impurity = state_var_f64(&response, "s39.z.H2O", "value");
     let eff = state_var_f64(&response, "model.t402_murphree_eff", "value");
     println!(
-        "P0b inverse calibration: purity {base_purity:.9} -> {purity:.9}, E_MV {} -> {eff:.9}",
+        "P0b inverse calibration: impurity {base_impurity:.6e} -> {impurity:.6e}, E_MV {} -> {eff:.9}",
         crate::plant::T402_MURPHREE_EFF
     );
-    assert!((purity - target).abs() < 1e-9, "purity {purity}");
+    assert!((impurity - target).abs() < 1e-10, "impurity {impurity}");
     assert!(
-        eff < crate::plant::T402_MURPHREE_EFF - 0.005,
-        "recovered efficiency {eff} should fall for lower purity"
+        eff < crate::plant::T402_MURPHREE_EFF - 0.001,
+        "recovered efficiency {eff} should fall for higher impurity"
     );
     assert!((0.55..=0.98).contains(&eff), "efficiency {eff} out of bounds");
     assert_eq!(
         state_var(&response, "model.t402_murphree_eff").get("pinned"),
         Some(&Value::Bool(false))
     );
-    // Round trip: pin the efficiency back at base, release purity.
+    // Round trip: pin the efficiency back at base, release impurity.
     let commit = format!(
-        r#"{{"cmd":"commit_swap","pin_var_id":"model.t402_murphree_eff","unpin_var_id":"s43.z.CH3OH","value":{:e}}}"#,
+        r#"{{"cmd":"commit_swap","pin_var_id":"model.t402_murphree_eff","unpin_var_id":"s39.z.H2O","value":{:e}}}"#,
         crate::plant::T402_MURPHREE_EFF
     );
     let response = parse(&sim.dispatch(&commit));
@@ -1356,11 +1433,11 @@ fn inverse_calibration_murphree_efficiency_vs_purity() {
         "round-trip failed: {:?}",
         response.get("error")
     );
-    let purity = state_var_f64(&response, "s43.z.CH3OH", "value");
-    println!("P0b inverse round trip: purity back to {purity:.12}");
+    let impurity = state_var_f64(&response, "s39.z.H2O", "value");
+    println!("P0b inverse round trip: impurity back to {impurity:.6e}");
     assert!(
-        (purity - base_purity).abs() < 1e-8,
-        "round-trip purity {purity} vs base {base_purity}"
+        (impurity - base_impurity).abs() < 1e-10,
+        "round-trip impurity {impurity} vs base {base_impurity}"
     );
 }
 

@@ -309,13 +309,57 @@ pub fn antoine_psat_kpa<S: Scalar>(water: bool, t_k: S) -> S {
 /// (alpha = 0.2994, tau12 = -0.35 + 115/T, tau21 = 0.92 + 125/T, T in K),
 /// as in the verified kernel's `nrtl_gamma` / column `nrtl_pair_gamma`.
 /// Generic over `Scalar`, so Dual derivatives flow through both the
-/// composition and temperature dependence.
+/// composition and temperature dependence. This shared pair model is
+/// the one the T-401 MESH correction factors and the heat-exchanger
+/// flashes were calibrated against; the T-402 column uses the
+/// donor-recalibrated [`nrtl_gamma_meoh_h2o_t402`] instead (P1 r3,
+/// 2026-12-29), because applying the donor BIPs here regressed the
+/// validated T-401 parity fixtures.
 pub fn nrtl_gamma_meoh_h2o<S: Scalar>(x_meoh_in: S, t_k: S) -> (S, S) {
+    nrtl_gamma_params(x_meoh_in, t_k, 0.2994, -0.35, 115.0, 0.92, 125.0)
+}
+
+/// T-402 binary NRTL activity coefficients `(gamma_MeOH, gamma_H2O)`
+/// (dimensionless) at methanol liquid mole fraction `x_meoh_in`
+/// (dimensionless) and temperature `t_k` (K), recalibrated
+/// 2026-12-29 (P1 r3) against the native hydrated donor VLE at
+/// 157.5 kPa: bubble alpha 6.2608 / T 378.920 K at x_MeOH = 0.05,
+/// alpha 3.4954 / T 357.868 K at x_MeOH = 0.50, T 349.477 K at
+/// x_MeOH = 0.99. Regularised least-squares fit (alpha_NRTL held near
+/// 0.30, tau temperature coefficients bounded so the fit cannot hide
+/// in tau cancellation) gives alpha = 0.29189,
+/// tau12 = -1.37625 + 419.22161/T, tau21 = 0.14373 + 325.59906/T
+/// (T in K), reproducing alpha within 0.5 % (6.292 at x = 0.05) and
+/// bubble T within 0.14 K at the three donor points; the residual is
+/// the Antoine-vs-donor pure-component vapour-pressure basis, not
+/// removable with sane tau values. The shared verified-kernel
+/// parameters give alpha = 9.78 at x_MeOH = 0.05 against the donor
+/// 6.2608, which was the T-402 species/T parity residual.
+pub fn nrtl_gamma_meoh_h2o_t402<S: Scalar>(x_meoh_in: S, t_k: S) -> (S, S) {
+    nrtl_gamma_params(
+        x_meoh_in,
+        t_k,
+        0.29189,
+        -1.37625,
+        419.22161,
+        0.14373,
+        325.59906,
+    )
+}
+
+fn nrtl_gamma_params<S: Scalar>(
+    x_meoh_in: S,
+    t_k: S,
+    alpha: f64,
+    a12: f64,
+    b12: f64,
+    a21: f64,
+    b21: f64,
+) -> (S, S) {
     let x1 = x_meoh_in.clamp(1e-12, 1.0 - 1e-12);
     let x2 = S::c(1.0) - x1;
-    let alpha = 0.2994;
-    let tau12 = S::c(-0.35) + S::c(115.0) / t_k;
-    let tau21 = S::c(0.92) + S::c(125.0) / t_k;
+    let tau12 = S::c(a12) + S::c(b12) / t_k;
+    let tau21 = S::c(a21) + S::c(b21) / t_k;
     let g12 = (S::c(-alpha) * tau12).exp();
     let g21 = (S::c(-alpha) * tau21).exp();
     let d1 = x1 + x2 * g21;
@@ -331,6 +375,17 @@ pub fn nrtl_gamma_meoh_h2o<S: Scalar>(x_meoh_in: S, t_k: S) -> (S, S) {
 /// `K_i = gamma_i P_i^sat(T) / P`, NRTL gamma and Antoine saturation
 /// pressure from the verified kernel.
 pub fn k_meoh_h2o<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S) -> (S, S) {
+    k_meoh_h2o_variant(x_meoh, t_k, p_kpa, false)
+}
+
+/// T-402 vapour-liquid equilibrium ratios `(K_MeOH, K_H2O)`
+/// (dimensionless), as [`k_meoh_h2o`] but with the donor-recalibrated
+/// [`nrtl_gamma_meoh_h2o_t402`] activity model.
+pub fn k_meoh_h2o_t402<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S) -> (S, S) {
+    k_meoh_h2o_variant(x_meoh, t_k, p_kpa, true)
+}
+
+fn k_meoh_h2o_variant<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S, t402: bool) -> (S, S) {
     // Stage-local Dual-AD cache (P10): during graph-coloured Jacobian
     // seeding, a stage's (x, T) Dual inputs repeat across colours
     // with derivative zero except when that stage's own variable is
@@ -344,6 +399,7 @@ pub fn k_meoh_h2o<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S) -> (S, S) {
         p_kpa.dual_parts(),
     ) {
         let key = (
+            t402,
             xv.to_bits(),
             xd.to_bits(),
             tv.to_bits(),
@@ -354,24 +410,28 @@ pub fn k_meoh_h2o<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S) -> (S, S) {
         if let Some((k1, k2)) = dual_k_cache_get(key) {
             return (S::from_dual(k1.0, k1.1), S::from_dual(k2.0, k2.1));
         }
-        let out = k_meoh_h2o_uncached(x_meoh, t_k, p_kpa);
+        let out = k_meoh_h2o_uncached(x_meoh, t_k, p_kpa, t402);
         if let (Some(a), Some(b)) = (out.0.dual_parts(), out.1.dual_parts()) {
             dual_k_cache_put(key, a, b);
         }
         return out;
     }
-    k_meoh_h2o_uncached(x_meoh, t_k, p_kpa)
+    k_meoh_h2o_uncached(x_meoh, t_k, p_kpa, t402)
 }
 
-fn k_meoh_h2o_uncached<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S) -> (S, S) {
-    let (g_meoh, g_h2o) = nrtl_gamma_meoh_h2o(x_meoh, t_k);
+fn k_meoh_h2o_uncached<S: Scalar>(x_meoh: S, t_k: S, p_kpa: S, t402: bool) -> (S, S) {
+    let (g_meoh, g_h2o) = if t402 {
+        nrtl_gamma_meoh_h2o_t402(x_meoh, t_k)
+    } else {
+        nrtl_gamma_meoh_h2o(x_meoh, t_k)
+    };
     (
         g_meoh * antoine_psat_kpa(false, t_k) / p_kpa,
         g_h2o * antoine_psat_kpa(true, t_k) / p_kpa,
     )
 }
 
-type DualKKey = (u64, u64, u64, u64, u64, u64);
+type DualKKey = (bool, u64, u64, u64, u64, u64, u64);
 type DualKValue = ((f64, f64), (f64, f64));
 
 thread_local! {
@@ -847,6 +907,45 @@ mod tests {
                         assert!(k_forward > 0.0 && k_reverse > 0.0);
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn t402_nrtl_matches_donor_vle() {
+        // P1 r3 donor VLE at 157.5 kPa (native hydrated basis):
+        // (x_MeOH, bubble T K, alpha or None). The recalibrated
+        // T-402 BIPs must reproduce alpha within 0.6 % and bubble
+        // T within 0.2 K; the shared verified-kernel BIPs miss
+        // alpha at x = 0.05 by 56 % (9.78 vs 6.2608).
+        let cases = [
+            (0.05, 378.920_067_7, Some(6.260_776_5)),
+            (0.50, 357.867_821_6, Some(3.495_389_0)),
+            (0.99, 349.476_979_5, None),
+        ];
+        for (x, t_donor, alpha_donor) in cases {
+            let (mut lo, mut hi) = (300.0_f64, 420.0_f64);
+            for _ in 0..80 {
+                let t = 0.5 * (lo + hi);
+                let (k1, k2) = k_meoh_h2o_t402::<f64>(x, t, 157.5);
+                if x * k1 + (1.0 - x) * k2 < 1.0 {
+                    lo = t;
+                } else {
+                    hi = t;
+                }
+            }
+            let t_bubble = 0.5 * (lo + hi);
+            assert!(
+                (t_bubble - t_donor).abs() < 0.2,
+                "x={x} bubble T {t_bubble} vs donor {t_donor}"
+            );
+            if let Some(alpha_donor) = alpha_donor {
+                let (k1, k2) = k_meoh_h2o_t402::<f64>(x, t_bubble, 157.5);
+                let alpha = k1 / k2;
+                assert!(
+                    (alpha - alpha_donor).abs() / alpha_donor < 0.006,
+                    "x={x} alpha {alpha} vs donor {alpha_donor}"
+                );
             }
         }
     }
