@@ -65,3 +65,30 @@ r403_noniso_status=fallback_locked.
 savebip_4060.py / savebip2_4060.py (COM scripts, watchdog+mutex),
 savebip_result.json / savebip2_result.json (scalars, TLB dump trimmed).
 No master .ccsim committed; eo_sim untouched (vendor_hits=0).
+
+## Track 2b lg-laptop verification (2026-12-29 20:09 EST)
+
+User reported lg ChemCAD operational again. Re-ran savebip_4060.py on
+lg-laptop as savebip_lg.py (host-path adaptation only: BASE
+work4060->join, donor path, OUT name; 3 lines). Identical donor
+transferred 4060->lg scratch, sha256
+031c9f49ec53ee2d1f568d06ee66eafaa54188edcf9102f07f3023e9235af2ad
+verified both ends (lg join/t402_ideal_donor.ccsim hash differs, not
+used). Session 1, mutex_wait 0, pre PIDs {13672 EXCEL} untouched,
+dialog_events [], post PIDs {13672} only.
+LoadSim rc=0, PutBIP rc=0, SaveBIP com_error -2147417851 (same as
+4060), SaveSimulation rc=2, reload rc=0, reload2 rc=0.
+Alpha after reload: x=0.05 -> 6.2608, x=0.50 -> 3.4954 (157.5 kPa),
+bit-identical to 4060 (max_abs_diff 0.0 on vle_after_reload,
+t402_1575, t402_150, t402_150_reload2 numeric fields).
+T-402 157.5 kPa: D=[1215.973, 0.01208] 349.272 K,
+B=[1.839, 73.057] 382.170 K, q_cond -29617 kW, q_reb +17066 kW,
+run rc=0. Parity unchanged FAIL: species 2.490%, T 1.833 K,
+closure PASS; extended chain not re-run (bit-identical output
+cannot change chain metrics). Conclusion: lg rc=100 was a transient
+host/session defect, now cleared; T-402 BIP blocker is donor-model
+(SCDS does not consume PutBIP BIPs), not host-specific.
+R-403: no new Excel run — no genuinely untried variant exists
+(modes 2/3/5 + V/10 + native Standard all tried, ODE 4813; next
+routes are GUI-seed/.434-surgery/vendor route, out of bound).
+Two-mode fallback stays locked.
