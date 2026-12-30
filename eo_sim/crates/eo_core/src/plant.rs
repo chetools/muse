@@ -4195,21 +4195,18 @@ pub fn solve_plant_sequential(inp: &PlantInputs) -> Result<PlantSeqReport, Strin
     let hx_duties = [
         // E-401 feed preheater s02 -> s03.
         hx_specified_t_out(&n_ng_stream, t_c401, 653.15, 4200.0),
-        // E-402 waste-heat boiler s09 -> s10. Labelled
-        // residual (Lane D, 2026-12-29): nominal duty
-        // -47546 kW against the reference HTXR -48282 kW
-        // (+1.55 % magnitude shortfall; at the Rust duty the
-        // reference outlet is 584.28 K against the 573.15 K
-        // specification). The 1237 K inlet is outside the
-        // Gate 1 calibration envelope of the stream-enthalpy
-        // basis, and the basis is locked as a whole by the
-        // Gate 1 fixture (E-402 service at 1323 K inlet
-        // matches within 1 %): the H2O ideal-gas Cp
-        // polynomial, for example, sits below tabulated steam
-        // Cp at high T, but the departure-enthalpy scales
-        // compensate it in the calibrated sum, so no single
-        // principled term can be corrected without a donor
-        // recalibration sweep. Residual labelled, not fitted.
+        // E-402 waste-heat boiler s09 -> s10. Donor-state
+        // parity closed (P1 r2, 2026-12-29): at the reference
+        // HTXR donor inlet (1237.10 K, 3600 kPa) the duty is
+        // -48274 kW against the donor -48282 kW (-0.02 %),
+        // locked by `hx_e402_donor_state_duty_parity` in the
+        // physics crate; the sequential nominal state here
+        // gives about -48089 kW. The formerly labelled
+        // -47546 kW / -1.52 % residual was measured before
+        // the Gate 2 r5 high-temperature methane Cp
+        // correction merged into this basis and was stale at
+        // the merged head; no enthalpy-basis change was
+        // needed (the Gate 1 fixture basis stays locked).
         hx_specified_t_out(&n_atr, t_atr_c + 273.15, 573.15, 3600.0),
         // E-412 syngas cooler s10 -> s11 (formerly untagged).
         hx_specified_t_out(&n_atr, 573.15, 313.15, 3500.0),
