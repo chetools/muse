@@ -1,0 +1,193 @@
+{
+ "mode": "putbip",
+ "started": "2026-12-29T19:42:30",
+ "dialog_events": [],
+ "pre_pids": {},
+ "session_id": 1,
+ "tlb_path": "C:\\Program Files (x86)\\Chemstations\\CHEMCAD NXT\\chemcad.tlb",
+ "type_info_count": 77,
+ "mutex_wait": 0,
+ "pids_after_dispatch": {
+  "17756": "CCNXT.exe"
+ },
+ "scratch": "C:\\ChemCAD-scratch\\work4060\\savebip_scratch_1798591366.ccsim",
+ "donor_sha256": "031c9f49ec53ee2d1f568d06ee66eafaa54188edcf9102f07f3023e9235af2ad",
+ "loadsim_rc": 0,
+ "pp_getter": "GetCompPPData",
+ "pp_ncomp": 2,
+ "putbip_attempt": "id_id_array",
+ "putbip_rc": 0,
+ "vle_before_save": {
+  "0.99": {
+   "T_K": 349.47697952389717,
+   "psi": 0.0,
+   "y_meoh": 0.0,
+   "x_meoh_liq": 0.9900000007461995,
+   "alpha": 0.0
+  },
+  "0.5": {
+   "T_K": 357.86782160401344,
+   "psi": 0.0010044992668554187,
+   "y_meoh": 0.7773568203149818,
+   "x_meoh_liq": 0.49972110412145127,
+   "alpha": 3.495388953121911
+  },
+  "0.05": {
+   "T_K": 378.92006769776344,
+   "psi": 0.0010010615224018693,
+   "y_meoh": 0.24707010076188748,
+   "x_meoh_liq": 0.04980252036785361,
+   "alpha": 6.26077651088861
+  }
+ },
+ "savebip_err": "com_error(-2147417851, 'The server threw an exception.', None, None)",
+ "savesim_rc": 2,
+ "close1_rc": 0,
+ "scratch_zip": {
+  "$PR.UF": 902,
+  "economics.xml": 88,
+  "Propane-propylene splitter.400": 6600,
+  "Propane-propylene splitter.412": 778,
+  "Propane-propylene splitter.COP": 0,
+  "Propane-propylene splitter.EGU": 204,
+  "propane-propylene splitter.eqs_old": 1148,
+  "Propane-propylene splitter.flwshtcc7": 28174,
+  "Propane-propylene splitter.OUT": 0,
+  "Propane-propylene splitter.REC": 572,
+  "Propane-propylene splitter.sch": 808,
+  "Propane-propylene splitter.snx": 33,
+  "Propane-propylene splitter.SPE": 0,
+  "propane-propylene splitter.str_old": 2874,
+  "propane-propylene splitter.tlk_old": 881,
+  "Propane-propylene splitter.txt": 384,
+  "Propane-propylene splitter.XDR": 277,
+  "Propane-propylene splitter.xml": 17590,
+  "Propane-propylene splitter_Last.400": 6600,
+  "Propane-propylene splitter_Last.412": 778,
+  "Propane-propylene splitter_Last.COP": 0,
+  "Propane-propylene splitter_Last.EGU": 204,
+  "Propane-propylene splitter_Last.eqs_old": 1148,
+  "Propane-propylene splitter_Last.OUT": 0,
+  "Propane-propylene splitter_Last.REC": 572,
+  "Propane-propylene splitter_Last.sch": 808,
+  "Propane-propylene splitter_Last.snx": 33,
+  "Propane-propylene splitter_Last.SPE": 0,
+  "Propane-propylene splitter_Last.str_old": 2874,
+  "Propane-propylene splitter_Last.tlk_old": 881,
+  "Propane-propylene splitter_Last.txt": 384,
+  "Propane-propylene splitter_Last.XDR": 277,
+  "Propane-propylene splitter_Last.xml": 18543,
+  "{3959F505-0014-4EE8-9B45-F71D0C059A77}.cv6": 30720,
+  "laneB_t402_scds.ppdb": 1060864
+ },
+ "scratch_size": 105682,
+ "reload_rc": 0,
+ "vle_after_reload": {
+  "0.99": {
+   "T_K": 349.47697952389717,
+   "psi": 0.0,
+   "y_meoh": 0.0,
+   "x_meoh_liq": 0.9900000007461995,
+   "alpha": 0.0
+  },
+  "0.5": {
+   "T_K": 357.86782160401344,
+   "psi": 0.0010044992668554187,
+   "y_meoh": 0.7773568203149818,
+   "x_meoh_liq": 0.49972110412145127,
+   "alpha": 3.495388953121911
+  },
+  "0.05": {
+   "T_K": 378.92006769776344,
+   "psi": 0.0010010615224018693,
+   "y_meoh": 0.24707010076188748,
+   "x_meoh_liq": 0.04980252036785361,
+   "alpha": 6.26077651088861
+  }
+ },
+ "putbip2_rc": 0,
+ "t402_1575": {
+  "run_rc": 0,
+  "unit_error": [
+   0,
+   ""
+  ],
+  "D": {
+   "T_K": 349.2724609375,
+   "vf": 0.0,
+   "flows_meoh_h2o": [
+    1215.972507738365,
+    0.012076955966194921
+   ]
+  },
+  "B": {
+   "T_K": 382.1702406141493,
+   "vf": 0.0,
+   "flows_meoh_h2o": [
+    1.8387477080446932,
+    73.05658959060574
+   ]
+  },
+  "q_cond_kW": -29616.986282006637,
+  "q_reb_kW": 17065.88712508968
+ },
+ "t402_150": {
+  "run_rc": 0,
+  "unit_error": [
+   0,
+   ""
+  ],
+  "D": {
+   "T_K": 347.93996175130206,
+   "vf": 0.0,
+   "flows_meoh_h2o": [
+    1215.974058102911,
+    0.010351732183942844
+   ]
+  },
+  "B": {
+   "T_K": 380.69586859809027,
+   "vf": 0.0,
+   "flows_meoh_h2o": [
+    1.8371828520890816,
+    73.05831990817933
+   ]
+  },
+  "q_cond_kW": -29706.56990211568,
+  "q_reb_kW": 17096.2305313932
+ },
+ "close2_rc": 0,
+ "reload2_rc": 0,
+ "t402_150_reload2": {
+  "run_rc": 0,
+  "unit_error": [
+   0,
+   ""
+  ],
+  "D": {
+   "T_K": 347.93996175130206,
+   "vf": 0.0,
+   "flows_meoh_h2o": [
+    1215.974058102911,
+    0.010351732183942844
+   ]
+  },
+  "B": {
+   "T_K": 380.69586859809027,
+   "vf": 0.0,
+   "flows_meoh_h2o": [
+    1.8371828520890816,
+    73.05831990817933
+   ]
+  },
+  "q_cond_kW": -29706.56990211568,
+  "q_reb_kW": 17096.2305313932
+ },
+ "verdict": "savebip+reload done",
+ "close_rc": 0,
+ "status": "DONE",
+ "post_pids": {
+  "17756": "CCNXT.exe"
+ },
+ "finished": "2026-12-29T19:43:08"
+}
