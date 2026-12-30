@@ -15,6 +15,8 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+pub mod gibbs;
+
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
 fn at_f64(a: &[f64], i: usize) -> f64 {

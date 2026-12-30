@@ -23,6 +23,7 @@ pub mod json;
 pub mod plant;
 pub mod linalg;
 pub mod registry;
+pub mod replica_thermo;
 pub mod sequential;
 pub mod subflowsheet;
 pub mod sim;
