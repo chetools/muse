@@ -456,9 +456,24 @@ impl Sim {
                 // instead of the generic x2.2.
                 let saturated = old.min(var.value) < 1e-3
                     || (1.0 - old).min(1.0 - var.value) < 1e-3;
-                if saturated && change > 0.0 {
-                    max_saturated_log_stages =
-                        max_saturated_log_stages.max(change / 0.17);
+                // Absolute-move floor: warm-start drift in a
+                // pinned trace fraction can have a large log
+                // ratio at negligible absolute size; staging for
+                // that exhausts sweep-point budgets (measured
+                // regression). The inverse-calibration move is
+                // 5.2e-6 absolute, above this floor.
+                if saturated && change > 0.0 && (var.value - old).abs() > 1e-7 {
+                    // Full edits only (budget >= 600): sweep
+                    // points run on a 60-iteration cap with
+                    // warm chaining between points, and finer
+                    // saturated staging there exhausts the cap
+                    // (measured regression: purity sweep points
+                    // failed on budget). Their proven generic
+                    // staging is unchanged.
+                    if iteration_budget >= 600 {
+                        max_saturated_log_stages =
+                            max_saturated_log_stages.max(change / 0.17);
+                    }
                 }
             }
         }
