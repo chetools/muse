@@ -41,6 +41,8 @@
       --plot-grid: rgba(15, 23, 42, 0.07);
       --plot-axis: #334155;
       --plot-tick: #475569;
+      --pfd-mini-h: 116px;
+      --eo-table-h: 210px;
     }
 
     * { box-sizing: border-box; }
@@ -371,20 +373,63 @@
 
     #pfd-mini-dock {
       display: none;
-      flex: 0 0 142px;
-      height: 142px;
+      flex: 0 0 var(--pfd-mini-h, 116px);
+      height: var(--pfd-mini-h, 116px);
       width: 100%;
       grid-template-columns: 1fr 1fr;
       gap: 6px;
       order: 1;
-      min-height: 0;
+      min-height: 44px;
     }
     #pfd-pane.pfd-accordion-active #pfd-mini-dock {
       display: grid;
     }
+    .wb-h-splitter {
+      display: none;
+      flex: 0 0 8px;
+      height: 8px;
+      width: 100%;
+      cursor: row-resize;
+      position: relative;
+      touch-action: none;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border-radius: 4px;
+      z-index: 6;
+    }
+    .wb-h-splitter::after {
+      content: '';
+      width: 44px;
+      height: 3px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      transition: background 0.14s ease, width 0.14s ease;
+    }
+    .wb-h-splitter:hover, .wb-h-splitter:focus-visible, .wb-h-splitter.active {
+      background: var(--accent-soft);
+      outline: none;
+    }
+    .wb-h-splitter:hover::after, .wb-h-splitter:focus-visible::after, .wb-h-splitter.active::after {
+      background: var(--accent);
+      width: 60px;
+    }
+    #pfd-mini-splitter { order: 2; }
+    #pfd-pane.pfd-accordion-active #pfd-mini-splitter {
+      display: flex;
+    }
+    body.eo-advanced-on #stage-body:not(.focus-pfd) #pfd-eo-splitter {
+      display: flex;
+    }
+    body.eo-advanced-on #stage-body:not(.focus-pfd) #pfd-main-row:has(#eo-unit-table.hidden) #pfd-eo-splitter {
+      display: none !important;
+    }
+    @media (max-width: 767px) {
+      .wb-h-splitter { display: none !important; }
+    }
     #pfd-pane.pfd-accordion-active #pfd-active-sec-header {
-      flex: 0 0 24px;
-      height: 24px;
+      flex: 0 0 26px;
+      height: 26px;
       padding: 0 10px;
       font-size: 10.5px;
     }
@@ -395,7 +440,8 @@
     }
     .pfd-mini-card {
       position: relative;
-      height: 142px;
+      height: 100%;
+      min-height: 44px;
       width: 100%;
       padding: 0;
       border-radius: 9px;
@@ -1283,11 +1329,26 @@
     #pfd-main-row { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; gap: 6px; }
     #pfd-main-row > #pfd-accordion-shell { flex: 1 1 0%; min-height: 0; min-width: 0; }
     body.eo-advanced-on #eo-unit-table:not(.hidden) {
-      display: flex; flex-direction: column; flex: 0 0 clamp(170px, 34%, 250px);
-      min-height: 150px; min-width: 0; overflow: hidden;
+      display: flex; flex-direction: column; flex: 0 0 var(--eo-table-h, 210px);
+      min-height: 120px; min-width: 0; overflow: hidden;
       border-top: 1px solid var(--border-strong); background: var(--bg-surface);
       border-radius: 8px; border: 1px solid var(--border);
     }
+    #pfd-zoom-group {
+      display: inline-flex; align-items: center; gap: 1px;
+      border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg-surface); padding: 1px;
+    }
+    #pfd-zoom-group button {
+      border: none; background: transparent; color: var(--text-secondary);
+      font-size: 10.5px; font-weight: 700; line-height: 1;
+      padding: 2px 5px; border-radius: 4px; cursor: pointer;
+    }
+    #pfd-zoom-group button:hover {
+      background: var(--accent-soft); color: var(--accent);
+    }
+    #pfd-svg-stage.pfd-zoomed { cursor: grab; }
+    #pfd-svg-stage.pfd-panning { cursor: grabbing; }
     #stage-body.focus-pfd #pfd-main-row { flex-direction: row; }
     body.eo-advanced-on #stage-body.focus-pfd #eo-unit-table:not(.hidden) {
       flex: 0 0 320px; max-height: none; height: auto;
@@ -1410,13 +1471,34 @@
       background: var(--bg-surface); color: var(--text-primary);
       border: 1.4px solid var(--border-strong); border-radius: 14px;
       box-shadow: 0 12px 36px rgba(15, 23, 42, 0.30);
-      padding: 12px 16px; max-height: min(520px, calc(100dvh - 116px));
-      overflow-y: auto; user-select: text; font-size: 12.5px;
+      padding: 10px 14px 10px; max-height: min(540px, calc(100dvh - 88px));
+      display: flex; flex-direction: column; overflow: hidden;
+      user-select: text; font-size: 12.5px;
       line-height: 1.55; z-index: 55; }
     #w12-kpi-card { z-index: 56; border-color: var(--accent-border); }
     .w12-card-head { display: flex; justify-content: space-between;
       align-items: flex-start; gap: 8px; font-size: 13.5px;
-      margin-bottom: 4px; }
+      margin-bottom: 4px; flex: 0 0 auto; }
+    .w12-card-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto;
+      padding-right: 4px; overscroll-behavior: contain; }
+    .w12-card-foot { flex: 0 0 auto; }
+    .kpi-info-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 15px; height: 15px; border-radius: 999px;
+      border: 1px solid var(--border-strong); background: var(--bg-surface);
+      color: var(--text-muted); font-size: 9.5px; font-weight: 700;
+      font-family: Georgia, serif; line-height: 1; padding: 0;
+      margin-left: 3px; cursor: pointer; flex: 0 0 auto;
+    }
+    .kpi-info-btn:hover, .kpi-info-btn:focus-visible {
+      border-color: var(--accent); color: var(--accent);
+      background: var(--accent-soft); outline: none;
+    }
+    .wb-longpress-active {
+      outline: 2px solid var(--accent) !important;
+      outline-offset: 1px;
+      transition: outline 0.12s ease;
+    }
     .w12-card-head button { border: none; background: transparent;
       color: var(--text-muted); cursor: pointer; font-size: 13px;
       padding: 0 2px; line-height: 1; }
@@ -1430,15 +1512,13 @@
       color: var(--accent); }
     .w12-card-sec div { color: var(--text-secondary); }
     .w12-essay-section.w12-essay-active { background: var(--accent-soft); }
-    /* W13 ergonomics: accent Tour button, full-size Exit/Finish,
-       150ms bubble ease, >=28px close targets, active-unit ring,
-       subtle hover affordances, per-case Start Tour buttons. */
-    #btn-tour { background: var(--accent); color: var(--accent-fg);
-      border-color: var(--accent); font-weight: 700; min-width: 96px;
-      justify-content: center; box-shadow: 0 1px 4px rgba(29,78,216,0.35); }
-    #btn-tour:hover { filter: brightness(1.08);
-      box-shadow: 0 2px 8px rgba(29,78,216,0.45); }
-    #btn-tour.w13-tour-active { background: var(--accent-soft);
+    /* W13/R4-6 ergonomics: compact case-level Start button, full-size Exit/Finish,
+       150ms bubble ease, >=28px close targets, active-unit ring. */
+    #btn-case-tour-start { background: var(--accent); color: var(--accent-fg);
+      border-color: var(--accent); font-weight: 700; min-width: 56px;
+      justify-content: center; box-shadow: 0 1px 3px rgba(29,78,216,0.28); }
+    #btn-case-tour-start:hover { filter: brightness(1.08); }
+    #btn-case-tour-start.w13-tour-active { background: var(--accent-soft);
       color: var(--accent); border-color: var(--accent); }
     #w12-bubble { transition: left 150ms ease, top 150ms ease,
       opacity 150ms ease; }
@@ -1897,6 +1977,14 @@
         1-Var · 2×2
       </span>
 
+      <button id="btn-case-tour-start" type="button"
+        class="hide-sm flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition shrink-0"
+        title="Start guided tour for this case"
+        aria-label="Start guided tour"
+        aria-pressed="false">
+        Start
+      </button>
+
       <button id="status-pill" type="button"
         class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 cursor-pointer"
         style="background: var(--ok-soft); border-color: var(--ok); color: var(--ok);"
@@ -1933,13 +2021,6 @@
         title="Open 10-step Process Introduction"
         aria-pressed="false">
         Process Intro
-      </button>
-
-      <button id="btn-tour" type="button"
-        class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
-        title="Toggle guided bubble tour (arrow keys step)"
-        aria-pressed="false">
-        Start Tour
       </button>
 
       <button id="btn-advanced-eo" type="button"
@@ -2166,15 +2247,25 @@
             </div>
           </div>
 
+          <!-- Draggable horizontal divider between mini-PFD dock and focused PFD (R4-2) -->
+          <div id="pfd-mini-splitter" class="wb-h-splitter" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize plant context thumbnails" title="Drag up/down to resize thumbnails (double-click to reset)"></div>
+
           <!-- Expanded Active Focus Card (Hosts #pfd-svg-stage with exact Dual ViewBoxes) -->
           <div id="pfd-focus-card">
             <div id="pfd-active-sec-header">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="ribbon-status-dot" id="active-sec-dot"></span>
                 <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" id="active-sec-code" style="background: var(--accent); color: #ffffff;">SEC B</span>
-                <span class="font-semibold " id="active-sec-title" style="color: var(--text-primary);">Methanol Synthesis Loop &amp; HP Flash</span>
+                <span class="font-semibold truncate" id="active-sec-title" style="color: var(--text-primary);">Methanol Synthesis Loop &amp; HP Flash</span>
               </div>
-              <span class="mono text-[10.5px] font-semibold truncate shrink-0" id="active-sec-metrics" style="color: var(--text-secondary);">R-403 250.0 °C · Conv 23.3% · Inerts 14.5%</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="mono text-[10.5px] font-semibold truncate shrink-0" id="active-sec-metrics" style="color: var(--text-secondary);">R-403 250.0 °C · Conv 23.3% · Inerts 14.5%</span>
+                <span id="pfd-zoom-group" role="group" aria-label="PFD zoom controls">
+                  <button id="btn-pfd-zoom-out" type="button" aria-label="Zoom out PFD" title="Zoom out">−</button>
+                  <button id="btn-pfd-zoom-fit" type="button" aria-label="Fit PFD" title="Reset zoom (Fit)">Fit</button>
+                  <button id="btn-pfd-zoom-in" type="button" aria-label="Zoom in PFD" title="Zoom in">+</button>
+                </span>
+              </div>
             </div>
 
             <!-- SVG CONTAINER: Hosts BOTH Stacked Portrait SVG and Panoramic Landscape SVG (auto-selected by pane aspect ratio!) -->
@@ -3252,6 +3343,9 @@
           </div>
         </div>
 
+        <!-- Draggable horizontal divider between PFD and EO Variables table (R4-2) -->
+        <div id="pfd-eo-splitter" class="wb-h-splitter" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize EO Variables table" title="Drag up/down to resize EO Variables table (double-click to reset)"></div>
+
         <!-- Phase 2: PFD-Docked Unit Variable Table (bottom flex in Split, 320px right rail in Focus PFD) -->
         <aside id="eo-unit-table" class="hidden" aria-label="EO Unit Variable Table"></aside>
         </div>
@@ -3750,6 +3844,11 @@
       secB: '0 332 1160 378',
       secC: '0 706 1160 534'
     };
+    const PFD_VB_STACKED_FOCUS = {
+      secA: '12 28 1136 300',
+      secB: '12 356 1136 346',
+      secC: '12 736 1136 488'
+    };
     const PFD_VB_FOLDED = {
       secA: '0 0 660 500',
       secB: '0 510 660 520',
@@ -3760,6 +3859,11 @@
       secA: '0 0 1780 268',
       secB: '0 268 1780 306',
       secC: '0 574 1780 406'
+    };
+    const PFD_VB_WIDE_FOCUS = {
+      secA: '14 26 1752 240',
+      secB: '14 292 1752 278',
+      secC: '14 602 1752 366'
     };
 
     const EXPAND_SVG = `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4v4M14 2L9.5 6.5M6 14H2v-4M2 14l4.5-4.5"/></svg>`;
@@ -3808,6 +3912,7 @@
       pfdWide: false, // auto-set by PFD container aspect ratio!
       pfdView: 'secB',
       lastSplitView: 'secB',
+      pfdTransform: { zoom: 1, panX: 0, panY: 0 },
       showTags: true,
       cmap: 'whisper',
       selectedUnit: 'R-403',
@@ -4029,6 +4134,7 @@
     // =========================================================================
     function setPfdView(view, rememberSplit = true) {
       state.pfdView = view;
+      state.pfdTransform = { zoom: 1, panX: 0, panY: 0 };
       if (rememberSplit && !state.pfdWide && state.layoutMode !== 'pfd') {
         state.lastSplitView = view;
       }
@@ -4036,6 +4142,31 @@
       syncPfdOrientation();
       updatePfdLiveState();
       applyCrossHighlight();
+    }
+
+    function applyPfdZoomViewBox(svgEl, baseVbStr) {
+      if (!svgEl || !baseVbStr) return baseVbStr;
+      const parts = baseVbStr.split(' ').map(Number);
+      if (parts.length !== 4 || parts[2] <= 0 || parts[3] <= 0) return baseVbStr;
+      const [bx, by, bw, bh] = parts;
+      const tr = state.pfdTransform || { zoom: 1, panX: 0, panY: 0 };
+      const z = Math.max(0.75, Math.min(4.0, tr.zoom || 1));
+      const vw = bw / z;
+      const vh = bh / z;
+      const maxPanX = Math.max(0, (bw - vw) / 2);
+      const maxPanY = Math.max(0, (bh - vh) / 2);
+      const px = Math.max(-maxPanX, Math.min(maxPanX, tr.panX || 0));
+      const py = Math.max(-maxPanY, Math.min(maxPanY, tr.panY || 0));
+      tr.zoom = z; tr.panX = px; tr.panY = py;
+      const vx = bx + (bw - vw) / 2 + px;
+      const vy = by + (bh - vh) / 2 + py;
+      const out = `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`;
+      svgEl.setAttribute('viewBox', out);
+      const stageEl = document.getElementById('pfd-svg-stage');
+      if (stageEl) stageEl.classList.toggle('pfd-zoomed', z > 1.02);
+      const fitBtn = document.getElementById('btn-pfd-zoom-fit');
+      if (fitBtn) fitBtn.textContent = Math.abs(z - 1) < 0.03 ? 'Fit' : `${Math.round(z * 100)}%`;
+      return out;
     }
 
     function syncPfdOrientation() {
@@ -4053,11 +4184,28 @@
       const isSectionFocus = isFocusedSec;
       const isMacroAll = !shouldBeWide && state.pfdView === 'fit';
 
-      svgW.classList.toggle('hidden', !shouldBeWide);
-      svgF.classList.toggle('hidden', !isSectionFocus);
-      svgS.classList.toggle('hidden', shouldBeWide || isSectionFocus);
-      if (isSectionFocus) {
-        svgF.setAttribute('viewBox', PFD_VB_FOLDED[state.pfdView]);
+      // R4-1: For focused sections, pick the SVG whose natural aspect ratio matches #pfd-svg-stage
+      // so SEC C (and SEC A/B) fill the card width instead of shrinking to a narrow vertical strip.
+      let focusMode = 'folded';
+      const stageMeasure = document.getElementById('pfd-svg-stage');
+      if (isSectionFocus && stageMeasure) {
+        const srM = stageMeasure.getBoundingClientRect();
+        const stageW = srM.width > 40 ? srM.width : Math.max(100, rect.width - 24);
+        const stageH = srM.height > 40 ? srM.height : Math.max(160, rect.height - 230);
+        const stageAspect = stageW / Math.max(1, stageH);
+        if (stageAspect >= 3.4) focusMode = 'wide';
+        else if (stageAspect >= 1.55) focusMode = 'stacked';
+        else focusMode = 'folded';
+      }
+
+      const showWide = shouldBeWide || (isSectionFocus && focusMode === 'wide');
+      const showFolded = isSectionFocus && focusMode === 'folded';
+      const showStacked = (!shouldBeWide && !isSectionFocus) || (isSectionFocus && focusMode === 'stacked');
+
+      svgW.classList.toggle('hidden', !showWide);
+      svgF.classList.toggle('hidden', !showFolded);
+      svgS.classList.toggle('hidden', !showStacked);
+      if (isSectionFocus && showFolded) {
         const ft = document.getElementById('pfd-fmask-top');
         const fb = document.getElementById('pfd-fmask-bot');
         if (state.pfdView === 'secA') { ft.setAttribute('height', '0'); fb.setAttribute('y', '504'); fb.setAttribute('height', '1090'); }
@@ -4077,7 +4225,7 @@
         badge.textContent = 'All · Macro';
       }
 
-      // Position the 42px ribbons and active focus card in true A -> B -> C order
+      // Position the mini-PFD dock, horizontal splitter, and active focus card in order
       const rA = document.getElementById('pfd-ribbon-secA');
       const rB = document.getElementById('pfd-ribbon-secB');
       const rC = document.getElementById('pfd-ribbon-secC');
@@ -4090,7 +4238,7 @@
         rA.style.order = '1';
         rB.style.order = '2';
         rC.style.order = '3';
-        card.style.order = '2';
+        card.style.order = '3';
         requestAnimationFrame(() => layoutMiniPfdKeyLabels());
 
         // Populate active section header & quick-stream footer
@@ -4115,7 +4263,9 @@
       }
 
       document.querySelectorAll('[data-pfd-view]').forEach(b => b.classList.toggle('active', b.dataset.pfdView === state.pfdView));
-      svgS.setAttribute('viewBox', PFD_VB_STACKED[state.pfdView] || PFD_VB_STACKED.fit);
+      const baseStackedVb = isSectionFocus ? (PFD_VB_STACKED_FOCUS[state.pfdView] || PFD_VB_STACKED[state.pfdView]) : (PFD_VB_STACKED[state.pfdView] || PFD_VB_STACKED.fit);
+      const baseWideVb = isSectionFocus ? (PFD_VB_WIDE_FOCUS[state.pfdView] || PFD_VB_WIDE[state.pfdView]) : (PFD_VB_WIDE[state.pfdView] || PFD_VB_WIDE.fit);
+      const baseFoldedVb = PFD_VB_FOLDED[state.pfdView] || PFD_VB_FOLDED.secB;
       const mTop = document.getElementById('pfd-mask-top');
       const mBot = document.getElementById('pfd-mask-bot');
       if (mTop && mBot) {
@@ -4133,14 +4283,18 @@
           mBot.setAttribute('y', '1240'); mBot.setAttribute('height', '0');
         }
       }
-      svgW.setAttribute('viewBox', PFD_VB_WIDE[state.pfdView] || PFD_VB_WIDE.fit);
+      const activeSvg = showWide ? svgW : (showFolded ? svgF : svgS);
+      const activeBaseVb = showWide ? baseWideVb : (showFolded ? baseFoldedVb : baseStackedVb);
+      if (!showStacked) svgS.setAttribute('viewBox', baseStackedVb);
+      if (!showWide) svgW.setAttribute('viewBox', baseWideVb);
+      if (!showFolded && isSectionFocus) svgF.setAttribute('viewBox', baseFoldedVb);
+      const appliedVbStr = applyPfdZoomViewBox(activeSvg, activeBaseVb);
+      state.pfdActiveBaseVb = activeBaseVb;
+      state.pfdActiveSvgId = activeSvg ? activeSvg.id : 'pfd-svg-stacked';
       // Aux-stream declutter: badge text is 10.5 viewBox units; below a
       // rendered ~7px (scale < 0.67) the diamonds are illegible clutter.
       const stage = document.getElementById('pfd-svg-stage');
-      const vb = (shouldBeWide ? PFD_VB_WIDE[state.pfdView]
-        : isSectionFocus ? PFD_VB_FOLDED[state.pfdView]
-        : PFD_VB_STACKED[state.pfdView] || PFD_VB_STACKED.fit)
-        .split(' ').map(Number);
+      const vb = appliedVbStr.split(' ').map(Number);
       if (stage && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
         const sr = stage.getBoundingClientRect();
         const scale = Math.min(sr.width / vb[2], sr.height / vb[3]);
@@ -5237,7 +5391,14 @@
         label.className = 'kpi-chip-label';
         const badge = document.createElement('span');
         badge.className = 'kpi-chip-badge';
-        head.append(label, badge);
+        const infoBtn = document.createElement('button');
+        infoBtn.type = 'button';
+        infoBtn.className = 'kpi-info-btn';
+        infoBtn.dataset.kpiInfoBtn = v.id;
+        infoBtn.textContent = 'i';
+        infoBtn.title = `Details for ${v.label || v.id} (or right-click / long-press)`;
+        infoBtn.setAttribute('aria-label', `Details for ${v.label || v.id}`);
+        head.append(label, badge, infoBtn);
 
         const heroRow = document.createElement('div');
         heroRow.className = 'kpi-hero-row';
@@ -5814,7 +5975,7 @@
         tourBtn.className = 'w13-case-tour-btn';
         tourBtn.dataset.startTour = c.id;
         tourBtn.dataset.caseIdx = String(idx);
-        tourBtn.textContent = 'Start Tour';
+        tourBtn.textContent = 'Start';
         tourBtn.title = `Load ${c.id} and start its guided tour at Step 1`;
         tourBtn.addEventListener('click', () => {
           selectCase(idx);
@@ -7623,47 +7784,179 @@
         ring.style.height = `${bh.toFixed(1)}px`;
         hvOv.appendChild(ring);
 
-        // If this KPI is unit-centric (not stream-centric), place callout pill right beside the pulsing unit
-        if (!smeta) {
-          const pill = document.createElement('div');
-          pill.className = `pfd-mini-callout${sevCls}`;
-          pill.textContent = hv ? `${state.hoveredUnit} · ${hv.fmt(val)}` : state.hoveredUnit;
-          const estW = pill.textContent.length * 6.5 + 16;
-          const placeRight = (bx + bw + 8 + estW) < (vpRect.width - 4);
-          const px = placeRight ? (bx + bw + 7) : Math.max(4, bx - estW - 7);
-          const py = Math.max(4, Math.min(vpRect.height - 22, cy - 10));
-          pill.style.left = `${px.toFixed(1)}px`;
-          pill.style.top = `${py.toFixed(1)}px`;
-          hvOv.appendChild(pill);
-        }
-      }
-
-      // 2. For stream-bound KPIs (S-26 Purge, S-27 Recycle, S-43 Grade AA MeOH), place enlarged stream pill right on the highlighted pipe!
-      if (smeta) {
-        const svg = vp.querySelector('.pfd-mini-svg');
-        const pipe = vp.querySelector(`.pfd-mini-svg .pfd-pipe[data-sid="${smeta.sid}"]`)
-                  || vp.querySelector(`.pfd-mini-svg .pfd-pipe[data-stream="${smeta.stream}"]`);
-        if (svg && pipe && typeof pipe.getTotalLength === 'function') {
-          const len = pipe.getTotalLength();
-          const pt = pipe.getPointAtLength(len * 0.5);
-          const ctm = pipe.getScreenCTM();
-          if (ctm) {
-            const sx = pt.x * ctm.a + pt.y * ctm.c + ctm.e - vpRect.left;
-            const sy = pt.x * ctm.b + pt.y * ctm.d + ctm.f - vpRect.top;
-            const sp = document.createElement('div');
-            sp.className = `pfd-mini-stream-pill${sevCls}`;
-            const valStr = hv ? hv.fmt(val) : smeta.label;
-            sp.textContent = `◆ ${smeta.code} · ${valStr}`;
-            const estW = sp.textContent.length * 6.5 + 18;
-            const clampedX = Math.max(estW / 2 + 4, Math.min(vpRect.width - estW / 2 - 4, sx));
-            const clampedY = Math.max(14, Math.min(vpRect.height - 14, sy + (sy < 30 ? 18 : -16)));
-            sp.style.left = `${clampedX.toFixed(1)}px`;
-            sp.style.top = `${clampedY.toFixed(1)}px`;
-            hvOv.appendChild(sp);
-          }
-        }
+        // R4-1: Metrics already appear in the thumbnail header's .ribbon-hover-badge,
+        // so avoid floating pills over the schematic inside mini-PFDs.
       }
     }
+
+    // R4-1: PFD zoom/pan controls (+, -, Fit, wheel, drag when zoomed)
+    (() => {
+      const stage = document.getElementById('pfd-svg-stage');
+      const btnOut = document.getElementById('btn-pfd-zoom-out');
+      const btnFit = document.getElementById('btn-pfd-zoom-fit');
+      const btnIn = document.getElementById('btn-pfd-zoom-in');
+      const redrawZoom = () => {
+        const activeSvg = document.getElementById(state.pfdActiveSvgId || 'pfd-svg-stacked');
+        if (activeSvg && state.pfdActiveBaseVb) {
+          applyPfdZoomViewBox(activeSvg, state.pfdActiveBaseVb);
+        } else {
+          syncPfdOrientation();
+        }
+      };
+      if (btnIn) btnIn.addEventListener('click', () => {
+        state.pfdTransform.zoom = Math.min(4.0, (state.pfdTransform.zoom || 1) * 1.25);
+        redrawZoom();
+      });
+      if (btnOut) btnOut.addEventListener('click', () => {
+        state.pfdTransform.zoom = Math.max(0.8, (state.pfdTransform.zoom || 1) / 1.25);
+        if (state.pfdTransform.zoom <= 1.02) { state.pfdTransform.panX = 0; state.pfdTransform.panY = 0; }
+        redrawZoom();
+      });
+      if (btnFit) btnFit.addEventListener('click', () => {
+        state.pfdTransform = { zoom: 1, panX: 0, panY: 0 };
+        redrawZoom();
+      });
+      if (stage) {
+        stage.addEventListener('dblclick', e => {
+          if (e.target.closest && e.target.closest('.pfd-unit, .pfd-stream-hit')) return;
+          state.pfdTransform = { zoom: 1, panX: 0, panY: 0 };
+          redrawZoom();
+        });
+        stage.addEventListener('wheel', e => {
+          if (!(e.ctrlKey || e.metaKey || (state.pfdTransform.zoom || 1) > 1.02)) return;
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+          state.pfdTransform.zoom = Math.max(0.8, Math.min(4.0, (state.pfdTransform.zoom || 1) * factor));
+          if (state.pfdTransform.zoom <= 1.02) { state.pfdTransform.panX = 0; state.pfdTransform.panY = 0; }
+          redrawZoom();
+        }, { passive: false });
+        let panning = false, startX = 0, startY = 0, startPanX = 0, startPanY = 0;
+        stage.addEventListener('pointerdown', e => {
+          if ((state.pfdTransform.zoom || 1) <= 1.02) return;
+          if (e.target.closest && e.target.closest('.pfd-unit, .pfd-stream-hit')) return;
+          panning = true;
+          startX = e.clientX; startY = e.clientY;
+          startPanX = state.pfdTransform.panX || 0;
+          startPanY = state.pfdTransform.panY || 0;
+          stage.classList.add('pfd-panning');
+          try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        stage.addEventListener('pointermove', e => {
+          if (!panning) return;
+          const activeSvg = document.getElementById(state.pfdActiveSvgId || 'pfd-svg-stacked');
+          const sr = stage.getBoundingClientRect();
+          if (!activeSvg || !sr.width || !sr.height) return;
+          const vb = (activeSvg.getAttribute('viewBox') || '').split(' ').map(Number);
+          if (vb.length !== 4) return;
+          const dx = (e.clientX - startX) * (vb[2] / sr.width);
+          const dy = (e.clientY - startY) * (vb[3] / sr.height);
+          state.pfdTransform.panX = startPanX - dx;
+          state.pfdTransform.panY = startPanY - dy;
+          redrawZoom();
+        });
+        const stopPan = () => { panning = false; stage.classList.remove('pfd-panning'); };
+        stage.addEventListener('pointerup', stopPan);
+        stage.addEventListener('pointercancel', stopPan);
+      }
+    })();
+
+    // R4-2: Horizontal splitters for vertical resizing (#pfd-mini-splitter and #pfd-eo-splitter)
+    (() => {
+      function bindHSplitter({ id, cssVar, storageKey, defaultPx, getBounds, dir, onApply }) {
+        const bar = document.getElementById(id);
+        if (!bar) return;
+        const apply = (val, persist) => {
+          const [lo, hi] = getBounds();
+          const clamped = Math.round(Math.max(lo, Math.min(hi, val)));
+          document.documentElement.style.setProperty(cssVar, `${clamped}px`);
+          bar.setAttribute('aria-valuemin', String(Math.round(lo)));
+          bar.setAttribute('aria-valuemax', String(Math.round(hi)));
+          bar.setAttribute('aria-valuenow', String(clamped));
+          if (persist) {
+            try { localStorage.setItem(storageKey, String(clamped)); } catch (_) {}
+          }
+          if (typeof onApply === 'function') onApply(clamped);
+        };
+        let saved = defaultPx;
+        try {
+          const raw = localStorage.getItem(storageKey);
+          if (raw !== null && Number.isFinite(parseFloat(raw))) saved = parseFloat(raw);
+        } catch (_) {}
+        apply(saved, false);
+
+        let dragging = false, y0 = 0, startPx = defaultPx;
+        bar.addEventListener('pointerdown', e => {
+          dragging = true;
+          y0 = e.clientY;
+          startPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || defaultPx;
+          bar.classList.add('active');
+          try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        bar.addEventListener('pointermove', e => {
+          if (!dragging) return;
+          const dy = e.clientY - y0;
+          apply(startPx + dir * dy, false);
+        });
+        const stop = () => {
+          if (!dragging) return;
+          dragging = false;
+          bar.classList.remove('active');
+          const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || defaultPx;
+          apply(cur, true);
+        };
+        bar.addEventListener('pointerup', stop);
+        bar.addEventListener('pointercancel', stop);
+        bar.addEventListener('dblclick', () => apply(defaultPx, true));
+        bar.addEventListener('keydown', e => {
+          const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || defaultPx;
+          const step = id === 'pfd-mini-splitter' ? 12 : 16;
+          if (e.key === 'ArrowUp') { e.preventDefault(); apply(cur - dir * step, true); }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); apply(cur + dir * step, true); }
+          else if (e.key === 'Home') { e.preventDefault(); apply(getBounds()[0], true); }
+          else if (e.key === 'End') { e.preventDefault(); apply(getBounds()[1], true); }
+          else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apply(defaultPx, true); }
+        });
+        window.addEventListener('resize', () => {
+          const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || defaultPx;
+          apply(cur, false);
+        });
+      }
+
+      bindHSplitter({
+        id: 'pfd-mini-splitter',
+        cssVar: '--pfd-mini-h',
+        storageKey: 'wb_pfd_mini_h_v1',
+        defaultPx: 116,
+        dir: 1,
+        getBounds: () => {
+          const shell = document.getElementById('pfd-accordion-shell');
+          const sh = shell ? shell.getBoundingClientRect().height : 560;
+          const maxH = Math.max(88, Math.min(240, (sh || 560) - 180));
+          return [44, maxH];
+        },
+        onApply: () => {
+          if (typeof syncPfdOrientation === 'function') syncPfdOrientation();
+          if (typeof layoutMiniPfdKeyLabels === 'function') requestAnimationFrame(() => layoutMiniPfdKeyLabels());
+        }
+      });
+
+      bindHSplitter({
+        id: 'pfd-eo-splitter',
+        cssVar: '--eo-table-h',
+        storageKey: 'wb_eo_table_h_v1',
+        defaultPx: 210,
+        dir: -1,
+        getBounds: () => {
+          const row = document.getElementById('pfd-main-row');
+          const rh = row ? row.getBoundingClientRect().height : 580;
+          const maxH = Math.max(160, (rh || 580) - 200);
+          return [120, maxH];
+        },
+        onApply: () => {
+          if (typeof syncPfdOrientation === 'function') syncPfdOrientation();
+        }
+      });
+    })();
 
     initMiniPfdSilhouettes();
 

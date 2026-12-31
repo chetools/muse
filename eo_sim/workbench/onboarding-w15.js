@@ -144,7 +144,7 @@ const STEPS = [
     pfdView: "secB",
     units: ["R-403"],
     caseId: "S1-01",
-    spotlightIds: ["btn-tour", "x-slider"],
+    spotlightIds: ["btn-case-tour-start", "x-slider"],
     title: "Step Into Scenario 1 Guided Tour",
     bubble: "Click Start Scenario 1 to jump straight into Step 1 of Scenario 1's guided tour. You can reopen Process Intro from the top bar anytime.",
     paragraphs: [
@@ -833,7 +833,7 @@ function finishOnboarding(opts = { startScenarioTour: true }) {
       if (window.W12 && typeof window.W12.startTourForCase === "function") {
         window.W12.startTourForCase("S1-01");
       } else {
-        const btnTour = document.getElementById("btn-tour");
+        const btnTour = document.getElementById("btn-case-tour-start");
         if (btnTour && btnTour.getAttribute("aria-pressed") !== "true") btnTour.click();
       }
     }, 100);
