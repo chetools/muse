@@ -1915,6 +1915,25 @@ function w12PlaceCard(el, anchorRect, width) {
     else if (anchorRect.left - 10 - w >= 8)
       x = anchorRect.left - 10 - w;
   }
+  // For KPI cards on desktop split view, dock cleanly over the PFD diagram
+  // canvas area (outside plot tiles and PFD header/footer bars) so zero text
+  // or plot headers are occluded while keeping the KPI ribbon clickable.
+  if (el.id === "w12-kpi-card") {
+    const pfdEl = document.getElementById("pfd-pane");
+    const pfdR = pfdEl && window.getComputedStyle(pfdEl).display !== "none" ? pfdEl.getBoundingClientRect() : null;
+    const activeHdr = document.getElementById("pfd-active-sec-header");
+    const hdrBot = activeHdr && window.getComputedStyle(activeHdr).display !== "none" ? activeHdr.getBoundingClientRect().bottom : 0;
+    const botBar = document.getElementById("pfd-bottom-bar");
+    const botTop = botBar ? botBar.getBoundingClientRect().top : window.innerHeight - 36;
+    const streamFoot = document.getElementById("pfd-active-sec-footer");
+    const footTop = streamFoot && window.getComputedStyle(streamFoot).display !== "none" ? streamFoot.getBoundingClientRect().top : botTop;
+    const safeTop = Math.max(100, hdrBot + 10);
+    const safeBot = Math.min(botTop, footTop) - 10;
+    if (pfdR && pfdR.width >= w + 24 && safeBot - safeTop >= h) {
+      x = w12Clamp(pfdR.right - w - 16, 8, window.innerWidth - w - 8);
+      y = w12Clamp(safeTop, 8, Math.max(8, safeBot - h));
+    }
+  }
   el.style.left = x + "px";
   el.style.top = y + "px";
 }
