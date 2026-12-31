@@ -216,7 +216,7 @@ function buildCase(sc, guide, stats) {
     ? g.dominoChain.map((s, i) => ({
         step: Number(s.step) || i + 1,
         unitId: String(s.unitId),
-        ...(s.streamSid ? { streamSid: String(s.streamSid) } : {}),
+        ...(s.streamSid !== undefined ? { streamSid: s.streamSid === null ? null : String(s.streamSid) } : {}),
         mechanism: String(s.mechanism)
       }))
     : null;
