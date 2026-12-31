@@ -112,7 +112,21 @@ function compact(state) {
 let lastPoint = null;
 
 function swapKeyOf(point) {
-  return point.swap ? point.swap.pin_var_id + "=" + point.swap.value : "";
+  return point && point.swap
+    ? `${point.swap.pin_var_id}|${point.swap.unpin_var_id}|${point.swap.value}`
+    : "";
+}
+
+function extractWatch(state, watchIds) {
+  if (!Array.isArray(watchIds) || !watchIds.length || !state || !Array.isArray(state.variables)) {
+    return undefined;
+  }
+  const want = new Set(watchIds);
+  const watch = {};
+  for (const v of state.variables) {
+    if (want.has(v.id)) watch[v.id] = v.value;
+  }
+  return watch;
 }
 
 function applyPointWarm(ex, point) {
@@ -290,7 +304,7 @@ function solvability(ex, cell) {
   return { ...classified, dm_singular_candidates: nSingular, dm_weak_candidates: nWeak };
 }
 
-onmessage = async (event) => {
+const _workerHandler = async (event) => {
   const job = event.data || {};
   if (job.type === "ping") { postMessage({ type: "pong" }); return; }
   try {
@@ -300,7 +314,10 @@ onmessage = async (event) => {
     if (job.type === "point") {
       const t0 = performance.now();
       const state = applyPointWarm(ex, job);
-      postMessage({ type: "result", id: job.id, result: { eo: compact(state), ms: performance.now() - t0 } });
+      const watch = extractWatch(state, job.watchIds);
+      const payload = { eo: compact(state), ms: performance.now() - t0 };
+      if (watch) payload.watch = watch;
+      postMessage({ type: "result", id: job.id, result: payload });
     } else if (job.type === "points") {
       lastPoint = null;
       // Continuation batch: points arrive in sweep order (adjacent
@@ -313,7 +330,7 @@ onmessage = async (event) => {
       let currentSwap = undefined;
       let started = false;
       const results = job.points.map((point) => {
-        const swapKey = point.swap ? point.swap.pin_var_id + "=" + point.swap.value : "";
+        const swapKey = swapKeyOf(point);
         const want = new Map(point.pins || []);
         let reset = !started || swapKey !== currentSwap;
         if (!reset) {
@@ -351,3 +368,10 @@ onmessage = async (event) => {
     postMessage({ type: "error", id: job.id, error: String(error && error.message || error) });
   }
 };
+
+if (typeof DedicatedWorkerGlobalScope !== "undefined" &&
+    typeof self !== "undefined" && self instanceof DedicatedWorkerGlobalScope) {
+  self.onmessage = _workerHandler;
+}
+
+export { swapKeyOf, extractWatch };

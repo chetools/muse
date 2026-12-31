@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./vendor/katex/katex.min.css">
   <script defer src="./vendor/katex/katex.min.js"></script>
   <link rel="stylesheet" href="./styles/onboarding.css" />
+  <link rel="stylesheet" href="./styles/eo-studio.css" />
   <style>
     :root {
       --bg-app: #f8fafc;
@@ -41,6 +42,8 @@
       --plot-grid: rgba(15, 23, 42, 0.07);
       --plot-axis: #334155;
       --plot-tick: #475569;
+      --pfd-mini-h: 116px;
+      --eo-table-h: 210px;
     }
 
     * { box-sizing: border-box; }
@@ -371,20 +374,63 @@
 
     #pfd-mini-dock {
       display: none;
-      flex: 0 0 142px;
-      height: 142px;
+      flex: 0 0 var(--pfd-mini-h, 116px);
+      height: var(--pfd-mini-h, 116px);
       width: 100%;
       grid-template-columns: 1fr 1fr;
       gap: 6px;
       order: 1;
-      min-height: 0;
+      min-height: 44px;
     }
     #pfd-pane.pfd-accordion-active #pfd-mini-dock {
       display: grid;
     }
+    .wb-h-splitter {
+      display: none;
+      flex: 0 0 8px;
+      height: 8px;
+      width: 100%;
+      cursor: row-resize;
+      position: relative;
+      touch-action: none;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border-radius: 4px;
+      z-index: 6;
+    }
+    .wb-h-splitter::after {
+      content: '';
+      width: 44px;
+      height: 3px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      transition: background 0.14s ease, width 0.14s ease;
+    }
+    .wb-h-splitter:hover, .wb-h-splitter:focus-visible, .wb-h-splitter.active {
+      background: var(--accent-soft);
+      outline: none;
+    }
+    .wb-h-splitter:hover::after, .wb-h-splitter:focus-visible::after, .wb-h-splitter.active::after {
+      background: var(--accent);
+      width: 60px;
+    }
+    #pfd-mini-splitter { order: 2; }
+    #pfd-pane.pfd-accordion-active #pfd-mini-splitter {
+      display: flex;
+    }
+    body.eo-advanced-on #stage-body:not(.focus-pfd) #pfd-eo-splitter {
+      display: flex;
+    }
+    body.eo-advanced-on #stage-body:not(.focus-pfd) #pfd-main-row:has(#eo-unit-table.hidden) #pfd-eo-splitter {
+      display: none !important;
+    }
+    @media (max-width: 767px) {
+      .wb-h-splitter { display: none !important; }
+    }
     #pfd-pane.pfd-accordion-active #pfd-active-sec-header {
-      flex: 0 0 24px;
-      height: 24px;
+      flex: 0 0 26px;
+      height: 26px;
       padding: 0 10px;
       font-size: 10.5px;
     }
@@ -395,7 +441,8 @@
     }
     .pfd-mini-card {
       position: relative;
-      height: 142px;
+      height: 100%;
+      min-height: 44px;
       width: 100%;
       padding: 0;
       border-radius: 9px;
@@ -444,14 +491,34 @@
       flex: 0 0 24px;
       height: 24px;
       width: 100%;
-      padding: 0 8px;
+      padding: 0 6px;
       background: #f8fafc;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 4px;
+      overflow: hidden;
       transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .pfd-mini-head > div:first-child {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .pfd-mini-head > div:last-child {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      flex-shrink: 1 !important;
+    }
+    .pfd-mini-head .ribbon-default-metrics {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 9.5px;
+      line-height: 1.2;
     }
     .pfd-mini-card.ribbon-cross-hover .ribbon-default-metrics {
       display: none;
@@ -1039,6 +1106,7 @@
       box-shadow: 0 0 0 1.5px var(--accent-border);
     }
     #plot-surface {
+      position: relative;
       container-type: size; display: flex; flex-direction: column;
       flex: 1 1 auto; min-height: 0;
     }
@@ -1063,7 +1131,7 @@
       gap: 10px;
       width: min(100cqw, 100cqh);
       height: min(100cqw, 100cqh);
-      margin: auto;
+      margin: 0 auto;
     }
 
     /* W11: backdrop is a non-blocking, fully transparent layer: no blur,
@@ -1199,6 +1267,128 @@
     .wb-inline-pill-opt { padding: 2px 7px; border-radius: 5px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; }
     .wb-inline-pill-opt:hover { background: var(--accent-soft); color: var(--accent); }
     .wb-inline-pill-opt.active { background: var(--accent); color: var(--accent-fg); }
+
+    /* =====================================================================
+       Phase 2: Advanced (EO) Mode, Custom Strip, Unit Table & Spec-Swap
+       ===================================================================== */
+    #eo-plot-mode-bar,
+    #eo-custom-strip,
+    #eo-custom-strip-pfd,
+    #eo-unit-table { display: none; }
+
+    body.eo-advanced-on #eo-plot-mode-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 2px 6px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--bg-subtle); font-size: 10.5px; flex-shrink: 0; max-height: 30px;
+    }
+    body.eo-advanced-on #eo-custom-strip {
+      display: flex; align-items: center; gap: 6px;
+      padding: 3px 6px; border-radius: 7px; border: 1px dashed var(--accent-border);
+      background: var(--bg-surface); flex-shrink: 0; max-height: 42px; min-height: 30px;
+      overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+    }
+    body.eo-advanced-on #stage-body.focus-pfd #eo-custom-strip-pfd,
+    body.eo-advanced-on.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="pfd"] #eo-custom-strip-pfd {
+      display: flex; align-items: center; gap: 6px;
+      padding: 3px 8px; margin: 0 8px 4px; border-radius: 7px; border: 1px dashed var(--accent-border);
+      background: var(--bg-surface); flex-shrink: 0; max-height: 38px; min-height: 28px;
+      overflow-x: auto; overflow-y: hidden;
+    }
+    #eo-custom-strip.eo-drop-hover,
+    #eo-custom-strip-pfd.eo-drop-hover {
+      border-style: solid; border-color: var(--accent); background: var(--accent-soft);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.16);
+    }
+    .eo-strip-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); flex-shrink: 0; }
+    .eo-strip-hint { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .eo-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); font-size: 10.5px; flex-shrink: 0; white-space: nowrap; }
+    .eo-chip-swap { border-color: var(--accent); background: var(--accent-soft); }
+    .eo-chip-locked { border-color: var(--warn); background: var(--warn-soft); }
+    .eo-chip-role { font-size: 9px; font-weight: 800; padding: 0 3px; border-radius: 3px; background: var(--bg-surface); color: var(--text-secondary); }
+    .eo-chip-swap .eo-chip-role { background: var(--accent); color: #fff; }
+    .eo-chip-locked .eo-chip-role { background: var(--warn); color: #fff; }
+    .eo-chip-lbl { font-weight: 700; color: var(--text-primary); }
+    .eo-chip-val { cursor: text; padding: 0 2px; border-radius: 3px; color: var(--text-primary); }
+    .eo-chip-val:hover { background: var(--bg-surface); }
+    .eo-chip-btn { padding: 0 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--accent); cursor: pointer; }
+    .eo-chip-btn:disabled { opacity: 0.65; cursor: default; }
+    .eo-chip-x { width: 16px; height: 16px; line-height: 14px; border-radius: 4px; border: none; background: transparent; color: var(--text-muted); font-size: 13px; cursor: pointer; }
+    .eo-chip-x:hover { background: rgba(15, 23, 42, 0.08); color: var(--text-primary); }
+    .eo-stale-badge { margin-left: auto; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; white-space: nowrap; flex-shrink: 0; }
+    .eo-freed-badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); white-space: nowrap; }
+    .eo-slider-freed input[type="range"] { opacity: 0.45; cursor: not-allowed; }
+    .eo-drag-ghost { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 9999; padding: 4px 9px; border-radius: 7px; background: var(--accent); color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.25); }
+
+    /* Overlay delta card so plotBox.height is never compressed */
+    #plots-pane { position: relative; }
+    #eo-delta-card {
+      position: absolute; top: 138px; left: 10px; right: 10px; max-width: 460px; max-height: 62%;
+      overflow-y: auto; z-index: 40; padding: 10px; border-radius: 10px;
+      background: var(--bg-surface); border: 1px solid var(--accent-border);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18); font-size: 11px;
+    }
+    .eo-delta-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .eo-kernel-banner { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+    .eo-delta-msg { font-size: 10.5px; padding: 5px 7px; border-radius: 6px; background: var(--warn-soft); color: #92400e; margin-bottom: 6px; }
+    .eo-delta-sub { font-size: 10.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
+    .eo-cand-list { display: flex; flex-direction: column; gap: 3px; max-height: 190px; overflow-y: auto; }
+    .eo-cand-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-subtle); cursor: pointer; font-size: 10.5px; text-align: left; }
+    .eo-cand-item:hover { border-color: var(--accent); }
+    .eo-cand-item.eo-bucket-singular { opacity: 0.72; }
+    .eo-bucket-pill { font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 99px; text-transform: uppercase; background: #e2e8f0; color: #334155; }
+    .eo-bucket-active .eo-bucket-pill { background: var(--ok-soft); color: var(--ok); }
+    .eo-bucket-weak .eo-bucket-pill { background: var(--warn-soft); color: var(--warn); }
+    .eo-bucket-singular .eo-bucket-pill { background: var(--danger-soft); color: var(--danger); }
+    .eo-delta-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 3px 8px; padding: 5px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 10.5px; }
+    .eo-dg-hdr { font-weight: 700; color: var(--text-muted); font-size: 9.5px; text-transform: uppercase; }
+    .eo-delta-meta { font-size: 10px; color: var(--text-muted); margin-top: 4px; }
+    .eo-bounds-box { margin-top: 6px; padding: 6px; border-radius: 6px; background: var(--bg-subtle); border: 1px solid var(--border); }
+    .eo-reason-badge { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; padding: 1px 5px; border-radius: 4px; background: var(--bg-surface); border: 1px solid var(--border-strong); color: var(--text-secondary); }
+    .eo-action-btn { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text-primary); cursor: pointer; }
+    .eo-action-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* PFD main row container & docked #eo-unit-table */
+    #pfd-main-row { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; gap: 6px; }
+    #pfd-main-row > #pfd-accordion-shell { flex: 1 1 0%; min-height: 0; min-width: 0; }
+    body.eo-advanced-on #eo-unit-table:not(.hidden) {
+      display: flex; flex-direction: column; flex: 0 0 var(--eo-table-h, 210px);
+      min-height: 120px; min-width: 0; overflow: hidden;
+      border-top: 1px solid var(--border-strong); background: var(--bg-surface);
+      border-radius: 8px; border: 1px solid var(--border);
+    }
+    #pfd-zoom-group {
+      display: inline-flex; align-items: center; gap: 1px;
+      border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg-surface); padding: 1px;
+    }
+    #pfd-zoom-group button {
+      border: none; background: transparent; color: var(--text-secondary);
+      font-size: 10.5px; font-weight: 700; line-height: 1;
+      padding: 2px 5px; border-radius: 4px; cursor: pointer;
+    }
+    #pfd-zoom-group button:hover {
+      background: var(--accent-soft); color: var(--accent);
+    }
+    #pfd-svg-stage.pfd-zoomed { cursor: grab; }
+    #pfd-svg-stage.pfd-panning { cursor: grabbing; }
+    #stage-body.focus-pfd #pfd-main-row { flex-direction: row; }
+    body.eo-advanced-on #stage-body.focus-pfd #eo-unit-table:not(.hidden) {
+      flex: 0 0 320px; max-height: none; height: auto;
+    }
+    .eo-ut-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); flex-shrink: 0; }
+    .eo-ut-body { flex: 1 1 auto; overflow-y: auto; padding: 4px 6px; font-size: 10.5px; }
+    .eo-ut-subhdr { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin: 6px 0 3px; }
+    .eo-spark-wrap { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; padding: 2px 4px; border-radius: 5px; background: var(--bg-subtle); }
+    .eo-ut-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    .eo-ut-table th { position: sticky; top: 0; background: var(--bg-subtle); text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--border-strong); color: var(--text-secondary); font-weight: 700; }
+    .eo-ut-table td { padding: 2px 4px; border-bottom: 1px solid var(--border); }
+    .eo-ut-cell { cursor: grab; white-space: nowrap; }
+    .eo-ut-cell:hover { background: var(--accent-soft); }
+    .eo-add-btn { margin-left: 3px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--accent); font-size: 9.5px; font-weight: 700; cursor: pointer; }
+    .eo-add-btn.added { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+    .eo-role-pill { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 3px; }
+    .eo-role-pill.pinned { background: var(--accent-soft); color: var(--accent); }
+    .eo-role-pill.free { background: #f1f5f9; color: #64748b; }
     #cmap-wrap .pill-btn { padding: 2px 6px; font-size: 10.5px; }
     #btn-breakpoint { padding-left: 7px; padding-right: 7px; font-size: 10.5px; white-space: nowrap; min-width: 0; }
     #breakpoint-label { overflow: hidden; text-overflow: ellipsis; }
@@ -1303,13 +1493,34 @@
       background: var(--bg-surface); color: var(--text-primary);
       border: 1.4px solid var(--border-strong); border-radius: 14px;
       box-shadow: 0 12px 36px rgba(15, 23, 42, 0.30);
-      padding: 12px 16px; max-height: min(520px, calc(100dvh - 116px));
-      overflow-y: auto; user-select: text; font-size: 12.5px;
+      padding: 10px 14px 10px; max-height: min(540px, calc(100dvh - 88px));
+      display: flex; flex-direction: column; overflow: hidden;
+      user-select: text; font-size: 12.5px;
       line-height: 1.55; z-index: 55; }
     #w12-kpi-card { z-index: 56; border-color: var(--accent-border); }
     .w12-card-head { display: flex; justify-content: space-between;
       align-items: flex-start; gap: 8px; font-size: 13.5px;
-      margin-bottom: 4px; }
+      margin-bottom: 4px; flex: 0 0 auto; }
+    .w12-card-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto;
+      padding-right: 4px; overscroll-behavior: contain; }
+    .w12-card-foot { flex: 0 0 auto; }
+    .kpi-info-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 15px; height: 15px; border-radius: 999px;
+      border: 1px solid var(--border-strong); background: var(--bg-surface);
+      color: var(--text-muted); font-size: 9.5px; font-weight: 700;
+      font-family: Georgia, serif; line-height: 1; padding: 0;
+      margin-left: 3px; cursor: pointer; flex: 0 0 auto;
+    }
+    .kpi-info-btn:hover, .kpi-info-btn:focus-visible {
+      border-color: var(--accent); color: var(--accent);
+      background: var(--accent-soft); outline: none;
+    }
+    .wb-longpress-active {
+      outline: 2px solid var(--accent) !important;
+      outline-offset: 1px;
+      transition: outline 0.12s ease;
+    }
     .w12-card-head button { border: none; background: transparent;
       color: var(--text-muted); cursor: pointer; font-size: 13px;
       padding: 0 2px; line-height: 1; }
@@ -1323,15 +1534,13 @@
       color: var(--accent); }
     .w12-card-sec div { color: var(--text-secondary); }
     .w12-essay-section.w12-essay-active { background: var(--accent-soft); }
-    /* W13 ergonomics: accent Tour button, full-size Exit/Finish,
-       150ms bubble ease, >=28px close targets, active-unit ring,
-       subtle hover affordances, per-case Start Tour buttons. */
-    #btn-tour { background: var(--accent); color: var(--accent-fg);
-      border-color: var(--accent); font-weight: 700; min-width: 96px;
-      justify-content: center; box-shadow: 0 1px 4px rgba(29,78,216,0.35); }
-    #btn-tour:hover { filter: brightness(1.08);
-      box-shadow: 0 2px 8px rgba(29,78,216,0.45); }
-    #btn-tour.w13-tour-active { background: var(--accent-soft);
+    /* W13/R4-6 ergonomics: compact case-level Start button, full-size Exit/Finish,
+       150ms bubble ease, >=28px close targets, active-unit ring. */
+    #btn-case-tour-start { background: var(--accent); color: var(--accent-fg);
+      border-color: var(--accent); font-weight: 700; min-width: 56px;
+      justify-content: center; box-shadow: 0 1px 3px rgba(29,78,216,0.28); }
+    #btn-case-tour-start:hover { filter: brightness(1.08); }
+    #btn-case-tour-start.w13-tour-active { background: var(--accent-soft);
       color: var(--accent); border-color: var(--accent); }
     #w12-bubble { transition: left 150ms ease, top 150ms ease,
       opacity 150ms ease; }
@@ -1431,6 +1640,14 @@
     #masthead .masthead-text { min-width: 0; overflow: hidden;
       text-overflow: ellipsis; }
     #masthead .masthead-title { font-weight: 700; color: var(--text-primary); }
+    #build-commit-hash {
+      font-size: 10px;
+      color: var(--text-muted);
+      opacity: 0.72;
+      letter-spacing: 0.02em;
+      user-select: text;
+      line-height: 1;
+    }
     #btn-about-build {
       flex: 0 0 auto; height: 19px; padding: 0 9px; border-radius: 999px;
       border: 1px solid var(--border-strong); background: var(--bg-surface);
@@ -1493,7 +1710,7 @@
     #status-text { white-space: nowrap; }
     #cases-count { width: 52px; }
     @media (max-width: 1560px) { .hide-xl { display: none !important; } }
-    @media (max-width: 1240px) { .hide-lg { display: none !important; } }
+    @media (max-width: 1380px) { .hide-lg { display: none !important; } }
     @media (max-width: 1080px) {
       .hide-ipad { display: none !important; }
       #btn-case-label { width: 150px !important; }
@@ -1758,7 +1975,12 @@
   <!-- MASTHEAD (25px) -->
   <div id="masthead">
     <span class="masthead-text"><span class="masthead-title">Methanol Synthesis Workbench</span> · Carlos Co, Chemical Engineering, University of Cincinnati</span>
-    <button id="btn-about-build" type="button" aria-haspopup="dialog">About &amp; Build</button>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <span id="build-version" class="mono" title="Workbench version" style="font-size:10.5px;font-weight:600;color:var(--text-secondary);">v2.1.2</span>
+      <span class="opacity-50" aria-hidden="true">·</span>
+      <span id="build-commit-hash" class="mono" title="Build commit">172958c</span>
+      <button id="btn-about-build" type="button" aria-haspopup="dialog">About &amp; Build</button>
+    </div>
   </div>
 
   <!-- TOP HEADER (48px) -->
@@ -1773,7 +1995,7 @@
       </button>
 
       <!-- FIXED-WIDTH Case Switcher Pill -->
-      <div class="flex items-center rounded-lg border overflow-hidden shrink-0"
+      <div id="case-switcher-pill" class="flex items-center rounded-lg border overflow-hidden shrink-0"
         style="background: var(--bg-subtle); border-color: var(--border-strong);">
         <button id="btn-prev-case" type="button" class="w-7 h-7 flex items-center justify-center text-xs hover:bg-blue-500/10 shrink-0" title="Previous case">◀</button>
         <button id="btn-case-label" type="button"
@@ -1789,6 +2011,24 @@
         style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);">
         1-Var · 2×2
       </span>
+
+      <button id="btn-case-tour-start" type="button"
+        class="hide-sm flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition shrink-0"
+        title="Start guided tour for this case"
+        aria-label="Start guided tour"
+        aria-pressed="false">
+        Start
+      </button>
+
+      <!-- Track B: Advanced Mode Topbar Controls (shown only when body.eo-custom-launched) -->
+      <div id="eo-custom-topbar-controls" aria-label="Advanced Mode controls">
+        <span class="eo-custom-badge">Advanced Mode · <span id="eo-custom-scenario-name">Scenario</span></span>
+        <span id="eo-custom-dirty-badge" class="eo-dirty-badge hidden">Modified</span>
+        <span id="eo-custom-swap-pill" class="eo-custom-swap-pill">Base Spec (DOF 0)</span>
+        <button id="btn-eo-edit-setup" type="button" class="eo-st-btn eo-st-btn-sm">Spec-Swap View</button>
+        <button id="btn-eo-save-load-wb" type="button" class="eo-st-btn eo-st-btn-sm">Save / Load</button>
+        <button id="btn-eo-exit-mode" type="button" class="eo-st-btn eo-st-btn-sm">Exit Advanced Mode</button>
+      </div>
 
       <button id="status-pill" type="button"
         class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 cursor-pointer"
@@ -1828,11 +2068,12 @@
         Process Intro
       </button>
 
-      <button id="btn-tour" type="button"
+      <button id="btn-advanced-eo" type="button"
         class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
-        title="Toggle guided bubble tour (arrow keys step)"
+        style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
+        title="Open Advanced Mode: variable rail, spec swaps, and custom plots"
         aria-pressed="false">
-        Start Tour
+        Advanced Mode
       </button>
 
       <button id="btn-open-guide" type="button"
@@ -1911,8 +2152,29 @@
     <div id="stage-body">
       <!-- LEFT PANE: PLOTS & PINNED/CONTOUR KPI RIBBON -->
       <section id="plots-pane">
+        <!-- Advanced (EO) Plot-Mode Bar (hidden unless body.eo-advanced-on) -->
+        <div id="eo-plot-mode-bar" aria-label="Advanced EO plot topology and source">
+          <div class="flex items-center gap-1">
+            <span class="font-bold text-[10px] uppercase tracking-wide mr-1" style="color: var(--accent);">EO Plots</span>
+            <button type="button" class="pill-btn active" data-eo-topo="auto">Auto</button>
+            <button type="button" class="pill-btn" data-eo-topo="1d-2x2">1-Var 2×2</button>
+            <button type="button" class="pill-btn" data-eo-topo="2d-contour">2-Var Contour</button>
+            <button type="button" class="pill-btn" data-eo-topo="3d-3x3">3-Var 3×3</button>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" class="pill-btn active" data-eo-src="surrogate">Surrogate</button>
+            <button type="button" class="pill-btn" data-eo-src="eo-preview">EO Preview</button>
+          </div>
+        </div>
+
         <!-- Fixed 2×5 Plant Response KPI Grid (All 10 metrics always visible, zero scroll) -->
         <div id="kpi-ribbon" class="shrink-0"></div>
+
+        <!-- Phase 2: 1-row EO Custom Strip (max-height 42px, 1 Spec-Swap + 4 Watch slots) -->
+        <div id="eo-custom-strip" aria-label="EO Custom Strip drop target"></div>
+
+        <!-- Phase 2: Overlay Before -> After EO State & Spec-Swap Card -->
+        <div id="eo-delta-card" class="hidden" role="region" aria-label="EO Spec-Swap state and bounds"></div>
 
         <!-- Compact Publication Micro-Legend Row (Drag any KPI card onto a plot to display it) -->
         <div class="flex items-center justify-between gap-2 shrink-0 text-[10.5px]" style="color: var(--text-muted);">
@@ -1964,6 +2226,10 @@
         </div>
         </div>
 
+        <!-- Mirrored compact EO Custom Strip when #plots-pane is hidden (Focus PFD / Guide-on-PFD) -->
+        <div id="eo-custom-strip-pfd" aria-label="EO Custom Strip (PFD mirror)"></div>
+
+        <div id="pfd-main-row">
         <!-- ACCORDION FOCUS-BAND SHELL (42px Live Telemetry Ribbons + ~75% Expanded Focus Stage) -->
         <div id="pfd-accordion-shell">
           <!-- Upgraded 148px 2-Up Mini-PFD Silhouette Dock -->
@@ -2026,15 +2292,25 @@
             </div>
           </div>
 
+          <!-- Draggable horizontal divider between mini-PFD dock and focused PFD (R4-2) -->
+          <div id="pfd-mini-splitter" class="wb-h-splitter" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize plant context thumbnails" title="Drag up/down to resize thumbnails (double-click to reset)"></div>
+
           <!-- Expanded Active Focus Card (Hosts #pfd-svg-stage with exact Dual ViewBoxes) -->
           <div id="pfd-focus-card">
             <div id="pfd-active-sec-header">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="ribbon-status-dot" id="active-sec-dot"></span>
                 <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" id="active-sec-code" style="background: var(--accent); color: #ffffff;">SEC B</span>
-                <span class="font-semibold " id="active-sec-title" style="color: var(--text-primary);">Methanol Synthesis Loop &amp; HP Flash</span>
+                <span class="font-semibold truncate" id="active-sec-title" style="color: var(--text-primary);">Methanol Synthesis Loop &amp; HP Flash</span>
               </div>
-              <span class="mono text-[10.5px] font-semibold truncate shrink-0" id="active-sec-metrics" style="color: var(--text-secondary);">R-403 250.0 °C · Conv 23.3% · Inerts 14.5%</span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="mono text-[10.5px] font-semibold truncate shrink-0" id="active-sec-metrics" style="color: var(--text-secondary);">R-403 250.0 °C · Conv 23.3% · Inerts 14.5%</span>
+                <span id="pfd-zoom-group" role="group" aria-label="PFD zoom controls">
+                  <button id="btn-pfd-zoom-out" type="button" aria-label="Zoom out PFD" title="Zoom out">−</button>
+                  <button id="btn-pfd-zoom-fit" type="button" aria-label="Fit PFD" title="Reset zoom (Fit)">Fit</button>
+                  <button id="btn-pfd-zoom-in" type="button" aria-label="Zoom in PFD" title="Zoom in">+</button>
+                </span>
+              </div>
             </div>
 
             <!-- SVG CONTAINER: Hosts BOTH Stacked Portrait SVG and Panoramic Landscape SVG (auto-selected by pane aspect ratio!) -->
@@ -3112,6 +3388,13 @@
           </div>
         </div>
 
+        <!-- Draggable horizontal divider between PFD and EO Variables table (R4-2) -->
+        <div id="pfd-eo-splitter" class="wb-h-splitter" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Resize EO Variables table" title="Drag up/down to resize EO Variables table (double-click to reset)"></div>
+
+        <!-- Phase 2: PFD-Docked Unit Variable Table (bottom flex in Split, 320px right rail in Focus PFD) -->
+        <aside id="eo-unit-table" class="hidden" aria-label="EO Unit Variable Table"></aside>
+        </div>
+
         <!-- Cmd+K / Ctrl+K Zero-Squint 31-Unit & 46-Stream Picker Overlay -->
         <div id="pfd-picker-backdrop" role="dialog" aria-modal="true" aria-label="Jump to PFD Unit or Stream">
           <div id="pfd-picker-panel">
@@ -3157,6 +3440,11 @@
           <span class="mono" style="color: var(--text-muted);" id="insp-unit-metric">250.0 °C</span>
           <button id="insp-pin-btn" type="button" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold transition"
             style="background: var(--accent); color: var(--accent-fg);">Pinned → P2</button>
+          <button id="insp-details-btn" type="button" class="w-5 h-5 rounded-full border text-[11px] font-bold flex items-center justify-center transition"
+            style="border-color: var(--border-strong); color: var(--accent); background: var(--bg-surface);"
+            title="Open details for selected unit or stream"
+            aria-label="Open unit or stream details"
+            onclick="event.stopPropagation(); window.W9Drawer?.openSelectedDetails?.();">?</button>
           <button id="insp-calc-btn" type="button" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold border transition"
             style="border-color: var(--border-strong); color: var(--accent); background: var(--bg-surface);"
             title="Open governing equations for this unit in the Model tab"
@@ -3606,6 +3894,11 @@
       secB: '0 332 1160 378',
       secC: '0 706 1160 534'
     };
+    const PFD_VB_STACKED_FOCUS = {
+      secA: '12 28 1136 300',
+      secB: '12 356 1136 346',
+      secC: '12 736 1136 488'
+    };
     const PFD_VB_FOLDED = {
       secA: '0 0 660 500',
       secB: '0 510 660 520',
@@ -3616,6 +3909,11 @@
       secA: '0 0 1780 268',
       secB: '0 268 1780 306',
       secC: '0 574 1780 406'
+    };
+    const PFD_VB_WIDE_FOCUS = {
+      secA: '14 26 1752 240',
+      secB: '14 292 1752 278',
+      secC: '14 602 1752 366'
     };
 
     const EXPAND_SVG = `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4v4M14 2L9.5 6.5M6 14H2v-4M2 14l4.5-4.5"/></svg>`;
@@ -3664,6 +3962,7 @@
       pfdWide: false, // auto-set by PFD container aspect ratio!
       pfdView: 'secB',
       lastSplitView: 'secB',
+      pfdTransform: { zoom: 1, panX: 0, panY: 0 },
       showTags: true,
       cmap: 'whisper',
       selectedUnit: 'R-403',
@@ -3693,11 +3992,53 @@
       openKpiCardVar: null,
       modalSlot: null,
       editingAxis: null,
-      userDraggedSplit: false
+      userDraggedSplit: false,
+      customEoCase: null,
+      customKpiIds: null,
+      savedGuidedCaseIdx: 0
     };
 
-    function getCase() { return CASES[state.caseIdx]; }
-    function getVar(id) { return VARIABLES.find(v => v.id === id); }
+    function getCase() { return state.customEoCase || CASES[state.caseIdx]; }
+    function makeEoVarDef(id) {
+      const rawId = String(id).slice(3);
+      const meta = window.EOStudio?.getEoKpiValue?.(rawId) || { id: rawId, value: NaN, unit: '', owner: '' };
+      const label = rawId.length > 14 ? rawId.slice(0, 13) + '…' : rawId;
+      return {
+        id,
+        isCustomEoVar: true,
+        eoVarId: rawId,
+        name: rawId,
+        short: label,
+        unit: meta.unit || '',
+        unitId: 'T-402',
+        yMin: 0,
+        yMax: 100,
+        hasOpt: false,
+        fmt: (val) => Number.isFinite(val) ? `${val.toPrecision(4)}` : '—',
+        shortFmt: (val) => Number.isFinite(val) ? `${val.toPrecision(3)}` : '—',
+        eval: () => {
+          const cur = window.EOStudio?.getEoKpiValue?.(rawId);
+          return cur && Number.isFinite(cur.value) ? cur.value : NaN;
+        },
+        iow: null,
+        sol: null,
+      };
+    }
+    function getKpiItemsForRibbon() {
+      if (!Array.isArray(state.customKpiIds) || state.customKpiIds.length === 0) return VARIABLES;
+      return state.customKpiIds.map((id) => {
+        const std = VARIABLES.find((v) => v.id === id);
+        if (std) return std;
+        if (String(id).startsWith('eo:')) return makeEoVarDef(id);
+        return VARIABLES[0];
+      });
+    }
+    function getVar(id) {
+      const std = VARIABLES.find(v => v.id === id);
+      if (std) return std;
+      if (String(id).startsWith('eo:')) return makeEoVarDef(id);
+      return undefined;
+    }
     function curColVal() { const c = getCase(); return c.colAxis ? c.colAxis.stops[c.colAxis.activeIdx] : null; }
     function curRowVal() { const c = getCase(); return c.rowAxis ? c.rowAxis.stops[c.rowAxis.activeIdx] : null; }
     function evalVar(v, x = state.xVal, y = state.yVal, sl = state.sliceVal, colV = curColVal(), rowV = curRowVal()) {
@@ -3885,6 +4226,7 @@
     // =========================================================================
     function setPfdView(view, rememberSplit = true) {
       state.pfdView = view;
+      state.pfdTransform = { zoom: 1, panX: 0, panY: 0 };
       if (rememberSplit && !state.pfdWide && state.layoutMode !== 'pfd') {
         state.lastSplitView = view;
       }
@@ -3892,6 +4234,31 @@
       syncPfdOrientation();
       updatePfdLiveState();
       applyCrossHighlight();
+    }
+
+    function applyPfdZoomViewBox(svgEl, baseVbStr) {
+      if (!svgEl || !baseVbStr) return baseVbStr;
+      const parts = baseVbStr.split(' ').map(Number);
+      if (parts.length !== 4 || parts[2] <= 0 || parts[3] <= 0) return baseVbStr;
+      const [bx, by, bw, bh] = parts;
+      const tr = state.pfdTransform || { zoom: 1, panX: 0, panY: 0 };
+      const z = Math.max(0.75, Math.min(4.0, tr.zoom || 1));
+      const vw = bw / z;
+      const vh = bh / z;
+      const maxPanX = Math.max(0, (bw - vw) / 2);
+      const maxPanY = Math.max(0, (bh - vh) / 2);
+      const px = Math.max(-maxPanX, Math.min(maxPanX, tr.panX || 0));
+      const py = Math.max(-maxPanY, Math.min(maxPanY, tr.panY || 0));
+      tr.zoom = z; tr.panX = px; tr.panY = py;
+      const vx = bx + (bw - vw) / 2 + px;
+      const vy = by + (bh - vh) / 2 + py;
+      const out = `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`;
+      svgEl.setAttribute('viewBox', out);
+      const stageEl = document.getElementById('pfd-svg-stage');
+      if (stageEl) stageEl.classList.toggle('pfd-zoomed', z > 1.02);
+      const fitBtn = document.getElementById('btn-pfd-zoom-fit');
+      if (fitBtn) fitBtn.textContent = Math.abs(z - 1) < 0.03 ? 'Fit' : `${Math.round(z * 100)}%`;
+      return out;
     }
 
     function syncPfdOrientation() {
@@ -3909,11 +4276,28 @@
       const isSectionFocus = isFocusedSec;
       const isMacroAll = !shouldBeWide && state.pfdView === 'fit';
 
-      svgW.classList.toggle('hidden', !shouldBeWide);
-      svgF.classList.toggle('hidden', !isSectionFocus);
-      svgS.classList.toggle('hidden', shouldBeWide || isSectionFocus);
-      if (isSectionFocus) {
-        svgF.setAttribute('viewBox', PFD_VB_FOLDED[state.pfdView]);
+      // R4-1: For focused sections, pick the SVG whose natural aspect ratio matches #pfd-svg-stage
+      // so SEC C (and SEC A/B) fill the card width instead of shrinking to a narrow vertical strip.
+      let focusMode = 'folded';
+      const stageMeasure = document.getElementById('pfd-svg-stage');
+      if (isSectionFocus && stageMeasure) {
+        const srM = stageMeasure.getBoundingClientRect();
+        const stageW = srM.width > 40 ? srM.width : Math.max(100, rect.width - 24);
+        const stageH = srM.height > 40 ? srM.height : Math.max(160, rect.height - 230);
+        const stageAspect = stageW / Math.max(1, stageH);
+        if (stageAspect >= 3.4) focusMode = 'wide';
+        else if (stageAspect >= 1.55) focusMode = 'stacked';
+        else focusMode = 'folded';
+      }
+
+      const showWide = shouldBeWide || (isSectionFocus && focusMode === 'wide');
+      const showFolded = isSectionFocus && focusMode === 'folded';
+      const showStacked = (!shouldBeWide && !isSectionFocus) || (isSectionFocus && focusMode === 'stacked');
+
+      svgW.classList.toggle('hidden', !showWide);
+      svgF.classList.toggle('hidden', !showFolded);
+      svgS.classList.toggle('hidden', !showStacked);
+      if (isSectionFocus && showFolded) {
         const ft = document.getElementById('pfd-fmask-top');
         const fb = document.getElementById('pfd-fmask-bot');
         if (state.pfdView === 'secA') { ft.setAttribute('height', '0'); fb.setAttribute('y', '504'); fb.setAttribute('height', '1090'); }
@@ -3933,7 +4317,7 @@
         badge.textContent = 'All · Macro';
       }
 
-      // Position the 42px ribbons and active focus card in true A -> B -> C order
+      // Position the mini-PFD dock, horizontal splitter, and active focus card in order
       const rA = document.getElementById('pfd-ribbon-secA');
       const rB = document.getElementById('pfd-ribbon-secB');
       const rC = document.getElementById('pfd-ribbon-secC');
@@ -3946,7 +4330,7 @@
         rA.style.order = '1';
         rB.style.order = '2';
         rC.style.order = '3';
-        card.style.order = '2';
+        card.style.order = '3';
         requestAnimationFrame(() => layoutMiniPfdKeyLabels());
 
         // Populate active section header & quick-stream footer
@@ -3971,7 +4355,9 @@
       }
 
       document.querySelectorAll('[data-pfd-view]').forEach(b => b.classList.toggle('active', b.dataset.pfdView === state.pfdView));
-      svgS.setAttribute('viewBox', PFD_VB_STACKED[state.pfdView] || PFD_VB_STACKED.fit);
+      const baseStackedVb = isSectionFocus ? (PFD_VB_STACKED_FOCUS[state.pfdView] || PFD_VB_STACKED[state.pfdView]) : (PFD_VB_STACKED[state.pfdView] || PFD_VB_STACKED.fit);
+      const baseWideVb = isSectionFocus ? (PFD_VB_WIDE_FOCUS[state.pfdView] || PFD_VB_WIDE[state.pfdView]) : (PFD_VB_WIDE[state.pfdView] || PFD_VB_WIDE.fit);
+      const baseFoldedVb = PFD_VB_FOLDED[state.pfdView] || PFD_VB_FOLDED.secB;
       const mTop = document.getElementById('pfd-mask-top');
       const mBot = document.getElementById('pfd-mask-bot');
       if (mTop && mBot) {
@@ -3989,14 +4375,18 @@
           mBot.setAttribute('y', '1240'); mBot.setAttribute('height', '0');
         }
       }
-      svgW.setAttribute('viewBox', PFD_VB_WIDE[state.pfdView] || PFD_VB_WIDE.fit);
+      const activeSvg = showWide ? svgW : (showFolded ? svgF : svgS);
+      const activeBaseVb = showWide ? baseWideVb : (showFolded ? baseFoldedVb : baseStackedVb);
+      if (!showStacked) svgS.setAttribute('viewBox', baseStackedVb);
+      if (!showWide) svgW.setAttribute('viewBox', baseWideVb);
+      if (!showFolded && isSectionFocus) svgF.setAttribute('viewBox', baseFoldedVb);
+      const appliedVbStr = applyPfdZoomViewBox(activeSvg, activeBaseVb);
+      state.pfdActiveBaseVb = activeBaseVb;
+      state.pfdActiveSvgId = activeSvg ? activeSvg.id : 'pfd-svg-stacked';
       // Aux-stream declutter: badge text is 10.5 viewBox units; below a
       // rendered ~7px (scale < 0.67) the diamonds are illegible clutter.
       const stage = document.getElementById('pfd-svg-stage');
-      const vb = (shouldBeWide ? PFD_VB_WIDE[state.pfdView]
-        : isSectionFocus ? PFD_VB_FOLDED[state.pfdView]
-        : PFD_VB_STACKED[state.pfdView] || PFD_VB_STACKED.fit)
-        .split(' ').map(Number);
+      const vb = appliedVbStr.split(' ').map(Number);
       if (stage && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
         const sr = stage.getBoundingClientRect();
         const scale = Math.min(sr.width / vb[2], sr.height / vb[3]);
@@ -4171,6 +4561,29 @@
       ctx.strokeStyle = axisCol; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(box.x0, box.y0); ctx.lineTo(box.x0, box.y0 + box.ph); ctx.lineTo(box.x0 + box.pw, box.y0 + box.ph); ctx.stroke();
 
+      // Phase 2: In-plot progressive EO pending band + frontier marker (1D)
+      const _prog1 = window.__eoProgressiveState;
+      if (_prog1 && _prog1.active && _prog1.total > 0 && !_prog1.done) {
+        const frac = Math.min(1, _prog1.solved / _prog1.total);
+        const fx = box.x0 + frac * box.pw;
+        ctx.save();
+        ctx.fillStyle = createPendingPattern(ctx);
+        ctx.fillRect(fx, box.y0, Math.max(0, box.x0 + box.pw - fx), box.ph);
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(fx, box.y0); ctx.lineTo(fx, box.y0 + box.ph); ctx.stroke();
+        ctx.setLineDash([]);
+        const badgeTxt = `EO ${_prog1.solved}/${_prog1.total}`;
+        ctx.font = '700 9.5px JetBrains Mono, monospace';
+        const bw = ctx.measureText(badgeTxt).width + 10;
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+        ctx.fillRect(box.x0 + box.pw - bw - 4, box.y0 + 4, bw, 15);
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.8;
+        ctx.strokeRect(box.x0 + box.pw - bw - 4, box.y0 + 4, bw, 15);
+        ctx.fillStyle = '#334155'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(badgeTxt, box.x0 + box.pw - bw / 2 - 4, box.y0 + 11.5);
+        ctx.restore();
+      }
+
       ctx.fillStyle = tickCol; ctx.font = `${isModal ? 11 : 10}px JetBrains Mono, monospace`;
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (let i = 0; i <= 3; i++) {
@@ -4189,6 +4602,18 @@
         ctx.beginPath(); ctx.moveTo(px, box.y0 + box.ph); ctx.lineTo(px, box.y0 + box.ph + 3.5); ctx.stroke();
         ctx.fillText(tk.label, px, box.y0 + box.ph + 5);
       });
+    }
+
+    function createPendingPattern(ctx) {
+      const p = document.createElement('canvas');
+      p.width = 10; p.height = 10;
+      const pc = p.getContext('2d');
+      pc.fillStyle = 'rgba(241, 245, 249, 0.86)';
+      pc.fillRect(0, 0, 10, 10);
+      pc.fillStyle = 'rgba(148, 163, 184, 0.52)';
+      pc.beginPath(); pc.arc(2.5, 2.5, 1.0, 0, Math.PI * 2); pc.fill();
+      pc.beginPath(); pc.arc(7.5, 7.5, 1.0, 0, Math.PI * 2); pc.fill();
+      return ctx.createPattern(p, 'repeat');
     }
 
     function draw2DContour(canvas, varId, colV, rowV, opts = {}) {
@@ -4270,6 +4695,33 @@
             }
           }
         }
+      }
+
+      // Low-contrast neutral pending pattern (distinct from both colormap & MASKED hatch)
+      const _prog2 = window.__eoProgressiveState;
+      if (_prog2 && _prog2.active && _prog2.total > 0 && !_prog2.done && _prog2.ny > 0) {
+        const pnx = _prog2.nx + 1, pny = _prog2.ny + 1;
+        const cw = box.pw / pnx, ch = box.ph / pny;
+        ctx.fillStyle = createPendingPattern(ctx);
+        for (let py = 0; py < pny; py++) {
+          for (let px = 0; px < pnx; px++) {
+            const valP = _prog2.values[py * pnx + px];
+            if (!Number.isFinite(valP)) {
+              ctx.fillRect(box.x0 + px * cw, box.y0 + (pny - 1 - py) * ch, cw + 0.5, ch + 0.5);
+            }
+          }
+        }
+        const badgeTxt = `EO ${_prog2.solved}/${_prog2.total}`;
+        ctx.save();
+        ctx.font = '700 9.5px JetBrains Mono, monospace';
+        const bw = ctx.measureText(badgeTxt).width + 10;
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+        ctx.fillRect(box.x0 + box.pw - bw - 4, box.y0 + 4, bw, 15);
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.8;
+        ctx.strokeRect(box.x0 + box.pw - bw - 4, box.y0 + 4, bw, 15);
+        ctx.fillStyle = '#334155'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(badgeTxt, box.x0 + box.pw - bw / 2 - 4, box.y0 + 11.5);
+        ctx.restore();
       }
 
       // Compute local gradient magnitude for Slope-Adaptive Anti-Crowding contours
@@ -4356,7 +4808,10 @@
         ctx.restore();
       };
 
-      const nLevels = compact ? 7 : 10;
+      // Guard against flat / zero-range contour plots (Issue 15.1):
+      // still draw base & live markers + clean axes without fake contour noise
+      const fieldRange = maxV - minV;
+      const nLevels = fieldRange < 1e-6 ? 0 : (compact ? 7 : 10);
       for (let k = 1; k < nLevels; k++) {
         const lvl = minV + ((maxV - minV) * k) / nLevels;
         const isMajor = compact ? (k % 2 === 0) : (k % 2 === 0);
@@ -4406,10 +4861,33 @@
         });
       }
       if (showXAxis) {
-        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        fmtAxisTicks(c.x).forEach(tk => {
+        let ticks = fmtAxisTicks(c.x);
+        const span = Math.abs(c.x.max - c.x.min);
+        const fmtCompactTick = (val) => {
+          if (Math.abs(val) >= 1000) {
+            const k = val / 1000;
+            return (Math.abs(k - Math.round(k)) < 0.05 ? Math.round(k) : k.toFixed(1)) + 'k';
+          }
+          if (span >= 100) return String(Math.round(val));
+          if (span >= 10) return Number(val.toFixed(1)).toString();
+          return Number(val.toFixed(2)).toString();
+        };
+        if (compact && ticks.length === 3) {
+          const wSum = ticks.reduce((acc, tk, i) => acc + ctx.measureText(tk.label).width * (i === 1 ? 1 : 0.5), 0);
+          if (wSum + 10 > box.pw) {
+            ticks = ticks.map(tk => ({ val: tk.val, label: fmtCompactTick(tk.val) }));
+            const wSum2 = ticks.reduce((acc, tk, i) => acc + ctx.measureText(tk.label).width * (i === 1 ? 1 : 0.5), 0);
+            if (wSum2 + 10 > box.pw) {
+              ticks = [ticks[0], ticks[2]];
+            }
+          }
+        }
+        ctx.textBaseline = 'top';
+        ticks.forEach((tk, idx) => {
           const px = box.x0 + ((tk.val - c.x.min) / (c.x.max - c.x.min)) * box.pw;
           ctx.beginPath(); ctx.moveTo(px, box.y0 + box.ph); ctx.lineTo(px, box.y0 + box.ph + 3); ctx.stroke();
+          if (ticks.length === 2) ctx.textAlign = idx === 0 ? 'left' : 'right';
+          else ctx.textAlign = idx === 0 ? 'left' : (idx === ticks.length - 1 ? 'right' : 'center');
           ctx.fillText(tk.label, px, box.y0 + box.ph + 4.5);
         });
       }
@@ -4504,13 +4982,16 @@
 
     function buildPlotSurface() {
       const surface = document.getElementById('plot-surface');
+      const preservedEoDlg = document.getElementById('eo-entity-dialog');
       const c = getCase();
       surface.innerHTML = '';
+      if (preservedEoDlg) surface.appendChild(preservedEoDlg);
 
       if (c.tier <= 3) {
         // Unified 2×2 grid for S1 (4:3 curves) and S2/S3 (strict 1:1 square contours)
         const grid = document.createElement('div');
         grid.className = 'plots-grid-2x2';
+        const isAdvanced = document.body.classList.contains('eo-custom-launched');
 
         state.pins.forEach((varId, idx) => {
           const card = document.createElement('div');
@@ -4518,17 +4999,30 @@
           card.dataset.slot = idx;
           card.dataset.varId = varId;
 
-          const optionsHtml = VARIABLES.map(item =>
+          const selectPool = [...VARIABLES];
+          if (Array.isArray(state.customKpiIds)) {
+            state.customKpiIds.forEach(cid => {
+              if (String(cid).startsWith('eo:') && !selectPool.some(item => item.id === cid)) {
+                selectPool.push(makeEoVarDef(cid));
+              }
+            });
+          }
+          const curItem = selectPool.find(item => item.id === varId);
+          const curName = curItem ? curItem.name : String(varId).replace(/^eo:/, '');
+          const optionsHtml = selectPool.map(item =>
             `<option value="${item.id}" ${item.id === varId ? 'selected' : ''}>${item.name}</option>`
           ).join('');
+
+          const titleCtrlHtml = isAdvanced
+            ? `<span class="text-[11px] font-semibold truncate min-w-0 flex-1" style="color: var(--text-primary);" title="Drag a variable onto this plot to replace">${curName}</span>`
+            : `<select class="var-select text-[11px] font-semibold bg-transparent truncate min-w-0 flex-1 outline-none cursor-pointer"
+                  data-slot="${idx}" style="color: var(--text-primary);">${optionsHtml}</select>`;
 
           card.innerHTML = `
             <div class="px-2.5 py-1.5 border-b flex items-center justify-between gap-1.5 shrink-0" style="border-color: var(--border);">
               <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold mono shrink-0"
-                  style="background: var(--bg-subtle); color: var(--text-secondary);">P${idx + 1}</span>
-                <select class="var-select text-[11px] font-semibold bg-transparent truncate min-w-0 flex-1 outline-none cursor-pointer"
-                  data-slot="${idx}" style="color: var(--text-primary);">${optionsHtml}</select>
+                ${isAdvanced ? '' : `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold mono shrink-0" style="background: var(--bg-subtle); color: var(--text-secondary);">P${idx + 1}</span>`}
+                ${titleCtrlHtml}
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <span class="plot-val mono text-[11px] font-bold" id="plot-val-${idx}"></span>
@@ -4545,29 +5039,79 @@
         surface.appendChild(grid);
 
         grid.querySelectorAll('.var-select').forEach(sel => {
-          sel.addEventListener('change', () => { state.pins[Number(sel.dataset.slot)] = sel.value; buildPlotSurface(); renderAll(); });
+          sel.addEventListener('change', () => {
+            const slot = Number(sel.dataset.slot);
+            state.pins[slot] = sel.value;
+            if (document.body.classList.contains('eo-custom-launched')) {
+              window.EOStudio?.syncPlotSlotFromWorkbench?.(slot, sel.value);
+            }
+            buildPlotSurface();
+            renderAll();
+          });
         });
         grid.querySelectorAll('.btn-expand-plot').forEach(btn => {
           btn.addEventListener('click', () => openExpandModal(Number(btn.dataset.slot)));
         });
         grid.querySelectorAll('.plot-card').forEach(card => {
           const v = getVar(card.dataset.varId);
+          if (!v) return;
           card.addEventListener('mouseenter', () => { state.hoveredVar = v.id; state.hoveredUnit = v.unitId; applyCrossHighlight(); });
           card.addEventListener('mouseleave', () => { state.hoveredVar = null; state.hoveredUnit = null; applyCrossHighlight(); });
         });
         state.pins.forEach((_, idx) => bindScrub(document.getElementById(`plot-canvas-${idx}`), c.tier >= 2));
 
       } else if (c.tier === 4) {
+        // Shared inline click-to-edit stop handler (Issue 12 & Issue 15.4)
+        const startInlineStopEdit = (spanEl, axisObj, stopIdx) => {
+          if (!spanEl || spanEl.querySelector('input')) return;
+          const origVal = axisObj.stops[stopIdx];
+          const origText = spanEl.textContent;
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.inputMode = 'decimal';
+          inp.className = 'stop-inline-input';
+          inp.value = String(origVal);
+          inp.setAttribute('aria-label', `Edit ${axisObj.label} stop ${stopIdx + 1}`);
+          spanEl.textContent = '';
+          spanEl.appendChild(inp);
+          let done = false;
+          const commit = () => {
+            if (done) return;
+            done = true;
+            const parsed = parseFloat(inp.value.replace(/,/g, '').trim());
+            if (!Number.isFinite(parsed)) {
+              inp.remove();
+              spanEl.textContent = origText;
+              return;
+            }
+            const lo = Number.isFinite(axisObj.min) ? axisObj.min : -Infinity;
+            const hi = Number.isFinite(axisObj.max) ? axisObj.max : Infinity;
+            axisObj.stops[stopIdx] = Math.max(lo, Math.min(hi, parsed));
+            contourRangeCache.clear();
+            recomputeKpiCurves();
+            buildPlotSurface();
+            renderAll();
+          };
+          inp.addEventListener('click', e => e.stopPropagation());
+          inp.addEventListener('pointerdown', e => e.stopPropagation());
+          inp.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Enter') { e.preventDefault(); commit(); }
+            else if (e.key === 'Escape') { e.preventDefault(); done = true; inp.remove(); spanEl.textContent = origText; }
+          });
+          inp.addEventListener('blur', commit);
+          inp.focus();
+          inp.select();
+        };
+
         // S4: 1×3 Strict 1:1 Squares + Shared Horizontal Colorbar + Regime Breakpoint Card below!
         const hdr = document.createElement('div');
         hdr.className = 'flex items-center justify-between gap-2 pb-1.5 shrink-0 text-[11px]';
         hdr.innerHTML = `
           <div class="flex items-center gap-2">
             <span class="font-bold" style="color: var(--text-primary);">Contours: <span id="shared-metric-lbl" style="color: var(--accent);"></span></span>
-            <span class="hide-sm" style="color: var(--text-muted);">1:1 shared scale · click any regime</span>
+            <span class="hide-sm" style="color: var(--text-muted);">1:1 shared scale · click any stop value to edit inline</span>
           </div>
-          <button id="btn-edit-col-stops" type="button" class="px-2 py-0.5 rounded border text-[10.5px] font-semibold hover:bg-blue-500/10"
-            style="border-color: var(--border-strong); color: var(--text-secondary);">Edit ${c.colAxis.label} Stops</button>
         `;
         surface.appendChild(hdr);
 
@@ -4581,13 +5125,13 @@
           card.style.aspectRatio = '1 / 1';
           card.style.maxHeight = '290px';
           card.innerHTML = `
-            <button type="button" class="regime-hdr px-2 py-1 border-b flex items-center justify-between text-left shrink-0"
+            <div class="regime-hdr px-2 py-1 border-b flex items-center justify-between text-left shrink-0 cursor-pointer"
               data-ci="${ci}" style="border-color: var(--border); background: ${isActive ? 'var(--accent-soft)' : 'var(--bg-subtle)'};">
               <span class="text-[10.5px] font-bold" style="color: ${isActive ? 'var(--accent)' : 'var(--text-primary)'};">
-                ${labels[ci]}: ${c.colAxis.fmt(stopVal)}
+                ${labels[ci]}: <span class="stop-chip-edit" data-stop-col="${ci}" title="Click to edit stop value">${c.colAxis.fmt(stopVal)}</span>
               </span>
               <span class="mono text-[10.5px] font-bold" id="s4-val-${ci}" style="color: var(--text-primary);"></span>
-            </button>
+            </div>
             <div class="relative flex-1 min-h-0 p-1">
               <canvas id="s4-canvas-${ci}" class="w-full h-full block cursor-crosshair"></canvas>
             </div>
@@ -4614,12 +5158,15 @@
           </div>
         `;
         surface.appendChild(footerBox);
-        // Scenario-specific Regime Shift Summary (W10 P1 #11): text from case
-        // data, set via textContent so plain-text prose can never inject HTML.
         footerBox.querySelector('#s4-regime-summary').textContent =
           c.regimeSummary || 'Regime summary for this case is in the Guide drawer.';
 
-        document.getElementById('btn-edit-col-stops').addEventListener('click', () => openStopsModal('col'));
+        strip.querySelectorAll('[data-stop-col]').forEach(sp => {
+          sp.addEventListener('click', e => {
+            e.stopPropagation();
+            startInlineStopEdit(sp, c.colAxis, Number(sp.dataset.stopCol));
+          });
+        });
         strip.querySelectorAll('.regime-hdr').forEach(btn => {
           btn.addEventListener('click', () => { c.colAxis.activeIdx = Number(btn.dataset.ci); recomputeKpiCurves(); buildPlotSurface(); renderAll(); });
         });
@@ -4666,20 +5213,63 @@
         const leftMat = document.createElement('div');
         leftMat.className = 'flex-1 min-h-0 flex flex-col gap-1 s5-left';
 
+        const startInlineStopEdit5 = (spanEl, axisObj, stopIdx) => {
+          if (!spanEl || spanEl.querySelector('input')) return;
+          const origVal = axisObj.stops[stopIdx];
+          const origText = spanEl.textContent;
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.inputMode = 'decimal';
+          inp.className = 'stop-inline-input';
+          inp.value = String(origVal);
+          inp.setAttribute('aria-label', `Edit ${axisObj.label} stop ${stopIdx + 1}`);
+          spanEl.textContent = '';
+          spanEl.appendChild(inp);
+          let done = false;
+          const commit = () => {
+            if (done) return;
+            done = true;
+            const parsed = parseFloat(inp.value.replace(/,/g, '').trim());
+            if (!Number.isFinite(parsed)) {
+              inp.remove();
+              spanEl.textContent = origText;
+              return;
+            }
+            const lo = Number.isFinite(axisObj.min) ? axisObj.min : -Infinity;
+            const hi = Number.isFinite(axisObj.max) ? axisObj.max : Infinity;
+            axisObj.stops[stopIdx] = Math.max(lo, Math.min(hi, parsed));
+            contourRangeCache.clear();
+            recomputeKpiCurves();
+            buildPlotSurface();
+            renderAll();
+          };
+          inp.addEventListener('click', e => e.stopPropagation());
+          inp.addEventListener('pointerdown', e => e.stopPropagation());
+          inp.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Enter') { e.preventDefault(); commit(); }
+            else if (e.key === 'Escape') { e.preventDefault(); done = true; inp.remove(); spanEl.textContent = origText; }
+          });
+          inp.addEventListener('blur', commit);
+          inp.focus();
+          inp.select();
+        };
+
+        const yTicks5 = fmtAxisTicks(c.y);
+
         const topRow = document.createElement('div');
         topRow.className = 'grid gap-1 shrink-0 items-center s5-toprow';
-        topRow.style.gridTemplateColumns = '66px repeat(3, minmax(0, 1fr))';
+        topRow.style.gridTemplateColumns = '62px 26px repeat(3, minmax(0, 1fr))';
         topRow.innerHTML = `
-          <div class="text-[10.5px] font-bold leading-tight" style="color: var(--text-muted);">
+          <div class="text-[10px] font-bold leading-tight" style="color: var(--text-muted);" title="Click any stop value to edit inline">
             <div>${c.rowAxis.label} ↓</div>
-            <button id="btn-edit-row-stops" type="button" class="underline text-[10.5px] font-semibold" style="color: var(--accent);">Edit rows</button>
           </div>
+          <div></div>
           ${c.colAxis.stops.map((sv, ci) => `
-            <div class="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] font-semibold cursor-pointer col-hdr-btn"
+            <div class="flex items-center justify-center gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] font-semibold cursor-pointer col-hdr-btn"
               data-ci="${ci}"
               style="background: ${ci === c.colAxis.activeIdx ? 'var(--accent-soft)' : 'var(--bg-surface)'}; border-color: ${ci === c.colAxis.activeIdx ? 'var(--accent)' : 'var(--border)'}; color: ${ci === c.colAxis.activeIdx ? 'var(--accent)' : 'var(--text-primary)'};">
-              <span>${labels[ci]} ${c.colAxis.fmt(sv)}</span>
-              ${ci === 2 ? `<button id="btn-edit-col-stops" type="button" class="underline text-[10.5px]" style="color: var(--accent);">Edit</button>` : ''}
+              <span>${labels[ci]} <span class="stop-chip-edit" data-stop-col="${ci}" title="Click to edit stop value">${c.colAxis.fmt(sv)}</span></span>
             </div>
           `).join('')}
         `;
@@ -4687,22 +5277,27 @@
 
         const matrix = document.createElement('div');
         matrix.className = 'grid gap-1 flex-1 min-h-0 s5-matrix';
-        matrix.style.gridTemplateColumns = '66px repeat(3, minmax(0, 1fr))';
+        matrix.style.gridTemplateColumns = '62px 26px repeat(3, minmax(0, 1fr))';
         matrix.style.gridTemplateRows = 'repeat(3, minmax(0, 1fr))';
 
         c.rowAxis.stops.forEach((rv, ri) => {
           const isRowAct = ri === c.rowAxis.activeIdx;
-          const rowHdr = document.createElement('button');
-          rowHdr.type = 'button';
-          rowHdr.className = 'rounded-lg border px-1.5 py-1 text-left flex flex-col justify-center transition s5-rowhdr';
+          const rowHdr = document.createElement('div');
+          rowHdr.className = 'rounded-lg border px-1.5 py-1 text-left flex flex-col justify-center cursor-pointer transition s5-rowhdr';
           rowHdr.style.background = isRowAct ? 'var(--accent-soft)' : 'var(--bg-surface)';
           rowHdr.style.borderColor = isRowAct ? 'var(--accent)' : 'var(--border)';
           rowHdr.innerHTML = `
-            <span class="text-[10.5px] font-bold" style="color: ${isRowAct ? 'var(--accent)' : 'var(--text-muted)'};">ROW ${labels[ri]}</span>
-            <span class="mono text-[10.5px] font-bold" style="color: var(--text-primary);">${c.rowAxis.fmt(rv)}</span>
+            <span class="text-[10px] font-bold" style="color: ${isRowAct ? 'var(--accent)' : 'var(--text-muted)'};">ROW ${labels[ri]}</span>
+            <span class="mono text-[10.5px] font-bold stop-chip-edit" data-stop-row="${ri}" title="Click to edit stop value" style="color: var(--text-primary);">${c.rowAxis.fmt(rv)}</span>
           `;
           rowHdr.addEventListener('click', () => { c.rowAxis.activeIdx = ri; buildPlotSurface(); renderAll(); });
           matrix.appendChild(rowHdr);
+
+          // Dedicated Y-axis tick gutter so ALL 3 columns share identical 1:1 square dimensions (Issue 15.3)
+          const yGutter = document.createElement('div');
+          yGutter.className = 's5-ygutter';
+          yGutter.innerHTML = yTicks5.slice().reverse().map(tk => `<span>${tk.label}</span>`).join('');
+          matrix.appendChild(yGutter);
 
           c.colAxis.stops.forEach((cv, ci) => {
             const isCellAct = ri === c.rowAxis.activeIdx && ci === c.colAxis.activeIdx;
@@ -4729,8 +5324,18 @@
         outerWrap.appendChild(cbWrap);
         surface.appendChild(outerWrap);
 
-        document.getElementById('btn-edit-row-stops').addEventListener('click', e => { e.stopPropagation(); openStopsModal('row'); });
-        document.getElementById('btn-edit-col-stops').addEventListener('click', e => { e.stopPropagation(); openStopsModal('col'); });
+        topRow.querySelectorAll('[data-stop-col]').forEach(sp => {
+          sp.addEventListener('click', e => {
+            e.stopPropagation();
+            startInlineStopEdit5(sp, c.colAxis, Number(sp.dataset.stopCol));
+          });
+        });
+        matrix.querySelectorAll('[data-stop-row]').forEach(sp => {
+          sp.addEventListener('click', e => {
+            e.stopPropagation();
+            startInlineStopEdit5(sp, c.rowAxis, Number(sp.dataset.stopRow));
+          });
+        });
         topRow.querySelectorAll('.col-hdr-btn').forEach(el => {
           el.addEventListener('click', () => { c.colAxis.activeIdx = Number(el.dataset.ci); recomputeKpiCurves(); buildPlotSurface(); renderAll(); });
         });
@@ -5011,18 +5616,22 @@
         el.setAttribute(attr, String(val));
       }
     }
+    let builtKpiSignature = '';
     function buildKpiRibbonOnce() {
       const ribbon = document.getElementById('kpi-ribbon');
       if (!ribbon) return;
-      if (kpiChipRefs.size === VARIABLES.length && ribbon.children.length === VARIABLES.length) return;
+      const kpiItems = getKpiItemsForRibbon();
+      const sig = kpiItems.map((v) => v.id).join('|');
+      if (builtKpiSignature === sig && kpiChipRefs.size === kpiItems.length && ribbon.children.length === kpiItems.length) return;
+      builtKpiSignature = sig;
       ribbon.innerHTML = '';
       kpiChipRefs.clear();
 
-      VARIABLES.forEach(v => {
+      kpiItems.forEach(v => {
         const chip = document.createElement('div');
         chip.setAttribute('role', 'button');
         chip.tabIndex = 0;
-        chip.className = 'kpi-chip';
+        chip.className = 'kpi-chip' + (v.isCustomEoVar ? ' eo-custom-kpi-chip' : '');
         chip.dataset.varId = v.id;
 
         const head = document.createElement('div');
@@ -5031,7 +5640,14 @@
         label.className = 'kpi-chip-label';
         const badge = document.createElement('span');
         badge.className = 'kpi-chip-badge';
-        head.append(label, badge);
+        const infoBtn = document.createElement('button');
+        infoBtn.type = 'button';
+        infoBtn.className = 'kpi-info-btn';
+        infoBtn.dataset.kpiInfoBtn = v.id;
+        infoBtn.textContent = 'i';
+        infoBtn.title = `Details for ${v.label || v.id} (or right-click / long-press)`;
+        infoBtn.setAttribute('aria-label', `Details for ${v.label || v.id}`);
+        head.append(label, badge, infoBtn);
 
         const heroRow = document.createElement('div');
         heroRow.className = 'kpi-hero-row';
@@ -5154,7 +5770,7 @@
       const ribbon = document.getElementById('kpi-ribbon');
       if (ribbon) ribbon.classList.toggle('sweeping', bpAnimRaf !== null);
 
-      VARIABLES.forEach(v => {
+      getKpiItemsForRibbon().forEach(v => {
         const ref = kpiChipRefs.get(v.id);
         if (!ref) return;
         const val = evalVar(v);
@@ -5276,7 +5892,7 @@
       document.querySelectorAll('[data-bind="E411"]').forEach(el => { el.textContent = `$${Math.round(steam).toLocaleString()}/hr`; });
       document.querySelectorAll('[data-bind="purge-lbl"]').forEach(el => { el.textContent = `Purge φ=${phiVal.toFixed(1)}%`; });
 
-      document.querySelectorAll('.pfd-unit').forEach(el => {
+      document.querySelectorAll('#pfd-pane .pfd-unit').forEach(el => {
         const uid = el.dataset.unit;
         const isActive = c.activeUnits.includes(uid);
         el.classList.toggle('dimmed', !isActive && state.hoveredUnit !== uid && state.selectedUnit !== uid);
@@ -5489,6 +6105,9 @@
       const c = getCase();
       const _xr = document.getElementById("x-readout");
       if (_xr && !_xr.querySelector('input')) _xr.textContent = fmtAxisVal(c.x, state.xVal);
+      if (document.body.classList.contains('eo-custom-launched')) {
+        window.EOStudio?.refreshRailValues?.();
+      }
       if (c.y) {
         const _yr = document.getElementById("y-readout");
         if (_yr && !_yr.querySelector('input')) _yr.textContent = fmtAxisVal(c.y, state.yVal);
@@ -5552,7 +6171,7 @@
               const val = evalVar(v, state.xVal, state.yVal, state.sliceVal, cv, rv);
               const el = document.getElementById(`s5-val-${ri}-${ci}`);
               if (el) el.textContent = fmtVar(v, val);
-              draw2DContour(document.getElementById(`s5-canvas-${ri}-${ci}`), v.id, cv, rv, { showYAxis: ci === 0, showXAxis: ri === 2, compact: true });
+              draw2DContour(document.getElementById(`s5-canvas-${ri}-${ci}`), v.id, cv, rv, { showYAxis: false, showXAxis: ri === 2, compact: true });
             });
           });
           drawColorbar(document.getElementById('shared-colorbar-v'), v.id, false);
@@ -5608,7 +6227,7 @@
         tourBtn.className = 'w13-case-tour-btn';
         tourBtn.dataset.startTour = c.id;
         tourBtn.dataset.caseIdx = String(idx);
-        tourBtn.textContent = 'Start Tour';
+        tourBtn.textContent = 'Start';
         tourBtn.title = `Load ${c.id} and start its guided tour at Step 1`;
         tourBtn.addEventListener('click', () => {
           selectCase(idx);
@@ -5803,6 +6422,7 @@
       setTimeout(() => { syncPfdOrientation(); renderAll(); }, 35);
       window.W9Solver?.onCaseChange?.(c);
       window.W9Drawer?.onCaseChange?.(c);
+      window.EOUnitTable?.onCaseChange?.(c);
       caseInitialized = true;
       syncChromeOffset();
       return true;
@@ -6641,6 +7261,20 @@
       const findDropTarget = (clientX, clientY) => {
         const els = document.elementsFromPoint ? document.elementsFromPoint(clientX, clientY) : [];
         const cNow = getCase();
+        if (document.body.classList.contains('eo-custom-launched')) {
+          for (const el of els) {
+            if (el.closest) {
+              const axisSlot = el.closest('.eo-wb-pb-slot[data-drop-role="x"], .eo-wb-pb-slot[data-drop-role="y"], .eo-wb-pb-slot[data-drop-role="slice"]');
+              if (axisSlot) return { el: axisSlot, kind: 'axis', role: axisSlot.dataset.dropRole };
+              const xWrap = el.closest('#x-ctrl-wrap');
+              if (xWrap) return { el: xWrap, kind: 'axis', role: 'x' };
+              const yWrap = el.closest('#y-ctrl-wrap');
+              if (yWrap) return { el: yWrap, kind: 'axis', role: 'y' };
+              const slWrap = el.closest('#slice-ctrl-wrap');
+              if (slWrap) return { el: slWrap, kind: 'axis', role: 'slice' };
+            }
+          }
+        }
         if (cNow.tier <= 3) {
           for (const el of els) {
             if (el.closest) {
@@ -6724,7 +7358,10 @@
           const hit = findDropTarget(e.clientX, e.clientY);
           const v = getVar(varId);
           const vName = v ? varShort(v) : varId;
-          if (hit && (hit.kind === 'slot' || hit.kind === 'modal')) {
+          if (hit && hit.kind === 'axis') {
+            window.EOStudio?.assignChipToAxis?.(varId, hit.role, hit.el);
+            announce(`Assigned ${vName} to ${hit.role.toUpperCase()} axis`);
+          } else if (hit && (hit.kind === 'slot' || hit.kind === 'modal')) {
             const slotIdx = hit.kind === 'modal' ? state.modalSlot : hit.slot;
             if (slotIdx !== null && slotIdx >= 0 && slotIdx < state.pins.length) {
               const existingIdx = state.pins.indexOf(varId);
@@ -6732,9 +7369,16 @@
                 const prev = state.pins[slotIdx];
                 state.pins[slotIdx] = varId;
                 state.pins[existingIdx] = prev;
+                if (document.body.classList.contains('eo-custom-launched')) {
+                  window.EOStudio?.syncPlotSlotFromWorkbench?.(slotIdx, varId);
+                  window.EOStudio?.syncPlotSlotFromWorkbench?.(existingIdx, prev);
+                }
                 announce(`Swapped ${vName} into plot P${slotIdx + 1}`);
               } else {
                 state.pins[slotIdx] = varId;
+                if (document.body.classList.contains('eo-custom-launched')) {
+                  window.EOStudio?.syncPlotSlotFromWorkbench?.(slotIdx, varId);
+                }
                 announce(`Displayed ${vName} in plot P${slotIdx + 1}`);
               }
               buildPlotSurface();
@@ -6817,7 +7461,7 @@
       getCase, getState: () => state, VARIABLES, UNIT_META, SECTION_META,
       STREAM_INDEX_MAP, selectCase, renderLiveValues, renderAll,
       renderGuideContent, openDrawer, closeDrawers, jumpToUnit, jumpToStream,
-      buildPlotSurface, openExpandModal, syncPfdOrientation, syncWorkbenchUI,
+      buildPlotSurface, openExpandModal, syncPfdOrientation, syncWorkbenchUI, setPfdView,
       syncPersistentHighlights,
       setCases, jumpBreakpoint, playBreakpoint, resetBase,
       setDrawerLeftPane: (pane, manual = true) => {
@@ -6844,7 +7488,44 @@
       recomputeKpiCurves, getActiveControlAxis, setActiveControlAxis,
       setKpiCardOpen, formatAxesTag,
       fmtBareVar, varUnitShort,
-      openInlineNumberEditor, openInlinePillPicker, bindInlineReadoutEditor
+      openInlineNumberEditor, openInlinePillPicker, bindInlineReadoutEditor,
+      enterCustomEoCase: (customCase) => {
+        if (!state.customEoCase) state.savedGuidedCaseIdx = state.caseIdx;
+        state.customEoCase = customCase;
+        state.customKpiIds = Array.isArray(customCase.customKpis) && customCase.customKpis.length > 0
+          ? [...customCase.customKpis]
+          : null;
+        state.xVal = customCase.x ? customCase.x.base : 250;
+        state.yVal = customCase.y ? customCase.y.base : 3.5;
+        state.sliceVal = customCase.slice ? customCase.slice.base : 2.05;
+        state.pins = [...(customCase.defaultPins || ['margin', 'hotspot', 'conv', 'inerts'])];
+        state.contourVar = customCase.defaultContourVar || 'margin';
+        state.selectedUnit = (customCase.activeUnits && customCase.activeUnits[0]) || 'R-403';
+        state.selectedStream = null;
+        state.activeTarget = null;
+        state.activeControlAxis = 'x';
+        builtKpiSignature = '';
+        cancelAxisSweep();
+        recomputeKpiCurves();
+        if (state.modalSlot !== null) closeExpandModal();
+        const bpBtn = document.getElementById('btn-breakpoint');
+        if (bpBtn) bpBtn.classList.add('hidden');
+        document.getElementById('aspect-badge').textContent = customCase.tier === 1
+          ? '2×2 · 1:1 Open-L'
+          : customCase.tier === 4 ? '1×3 · Strict 1:1' : customCase.tier === 5 ? '3×3 · Strict 1:1' : '2×2 · Strict 1:1';
+        document.getElementById('legend-opt-item').style.display = customCase.tier === 1 ? 'flex' : 'none';
+        buildPlotSurface();
+        syncWorkbenchUI({ forceRedraw: true });
+        renderAll();
+      },
+      exitCustomEoCase: () => {
+        if (!state.customEoCase && !state.customKpiIds) return;
+        const restoreIdx = state.savedGuidedCaseIdx || 0;
+        state.customEoCase = null;
+        state.customKpiIds = null;
+        builtKpiSignature = '';
+        selectCase(restoreIdx, { force: true });
+      }
     };
     window.__W9_BRIDGE_READY = true;
 
@@ -7416,47 +8097,179 @@
         ring.style.height = `${bh.toFixed(1)}px`;
         hvOv.appendChild(ring);
 
-        // If this KPI is unit-centric (not stream-centric), place callout pill right beside the pulsing unit
-        if (!smeta) {
-          const pill = document.createElement('div');
-          pill.className = `pfd-mini-callout${sevCls}`;
-          pill.textContent = hv ? `${state.hoveredUnit} · ${hv.fmt(val)}` : state.hoveredUnit;
-          const estW = pill.textContent.length * 6.5 + 16;
-          const placeRight = (bx + bw + 8 + estW) < (vpRect.width - 4);
-          const px = placeRight ? (bx + bw + 7) : Math.max(4, bx - estW - 7);
-          const py = Math.max(4, Math.min(vpRect.height - 22, cy - 10));
-          pill.style.left = `${px.toFixed(1)}px`;
-          pill.style.top = `${py.toFixed(1)}px`;
-          hvOv.appendChild(pill);
-        }
-      }
-
-      // 2. For stream-bound KPIs (S-26 Purge, S-27 Recycle, S-43 Grade AA MeOH), place enlarged stream pill right on the highlighted pipe!
-      if (smeta) {
-        const svg = vp.querySelector('.pfd-mini-svg');
-        const pipe = vp.querySelector(`.pfd-mini-svg .pfd-pipe[data-sid="${smeta.sid}"]`)
-                  || vp.querySelector(`.pfd-mini-svg .pfd-pipe[data-stream="${smeta.stream}"]`);
-        if (svg && pipe && typeof pipe.getTotalLength === 'function') {
-          const len = pipe.getTotalLength();
-          const pt = pipe.getPointAtLength(len * 0.5);
-          const ctm = pipe.getScreenCTM();
-          if (ctm) {
-            const sx = pt.x * ctm.a + pt.y * ctm.c + ctm.e - vpRect.left;
-            const sy = pt.x * ctm.b + pt.y * ctm.d + ctm.f - vpRect.top;
-            const sp = document.createElement('div');
-            sp.className = `pfd-mini-stream-pill${sevCls}`;
-            const valStr = hv ? hv.fmt(val) : smeta.label;
-            sp.textContent = `◆ ${smeta.code} · ${valStr}`;
-            const estW = sp.textContent.length * 6.5 + 18;
-            const clampedX = Math.max(estW / 2 + 4, Math.min(vpRect.width - estW / 2 - 4, sx));
-            const clampedY = Math.max(14, Math.min(vpRect.height - 14, sy + (sy < 30 ? 18 : -16)));
-            sp.style.left = `${clampedX.toFixed(1)}px`;
-            sp.style.top = `${clampedY.toFixed(1)}px`;
-            hvOv.appendChild(sp);
-          }
-        }
+        // R4-1: Metrics already appear in the thumbnail header's .ribbon-hover-badge,
+        // so avoid floating pills over the schematic inside mini-PFDs.
       }
     }
+
+    // R4-1: PFD zoom/pan controls (+, -, Fit, wheel, drag when zoomed)
+    (() => {
+      const stage = document.getElementById('pfd-svg-stage');
+      const btnOut = document.getElementById('btn-pfd-zoom-out');
+      const btnFit = document.getElementById('btn-pfd-zoom-fit');
+      const btnIn = document.getElementById('btn-pfd-zoom-in');
+      const redrawZoom = () => {
+        const activeSvg = document.getElementById(state.pfdActiveSvgId || 'pfd-svg-stacked');
+        if (activeSvg && state.pfdActiveBaseVb) {
+          applyPfdZoomViewBox(activeSvg, state.pfdActiveBaseVb);
+        } else {
+          syncPfdOrientation();
+        }
+      };
+      if (btnIn) btnIn.addEventListener('click', () => {
+        state.pfdTransform.zoom = Math.min(4.0, (state.pfdTransform.zoom || 1) * 1.25);
+        redrawZoom();
+      });
+      if (btnOut) btnOut.addEventListener('click', () => {
+        state.pfdTransform.zoom = Math.max(0.8, (state.pfdTransform.zoom || 1) / 1.25);
+        if (state.pfdTransform.zoom <= 1.02) { state.pfdTransform.panX = 0; state.pfdTransform.panY = 0; }
+        redrawZoom();
+      });
+      if (btnFit) btnFit.addEventListener('click', () => {
+        state.pfdTransform = { zoom: 1, panX: 0, panY: 0 };
+        redrawZoom();
+      });
+      if (stage) {
+        stage.addEventListener('dblclick', e => {
+          if (e.target.closest && e.target.closest('.pfd-unit, .pfd-stream-hit')) return;
+          state.pfdTransform = { zoom: 1, panX: 0, panY: 0 };
+          redrawZoom();
+        });
+        stage.addEventListener('wheel', e => {
+          if (!(e.ctrlKey || e.metaKey || (state.pfdTransform.zoom || 1) > 1.02)) return;
+          e.preventDefault();
+          const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+          state.pfdTransform.zoom = Math.max(0.8, Math.min(4.0, (state.pfdTransform.zoom || 1) * factor));
+          if (state.pfdTransform.zoom <= 1.02) { state.pfdTransform.panX = 0; state.pfdTransform.panY = 0; }
+          redrawZoom();
+        }, { passive: false });
+        let panning = false, startX = 0, startY = 0, startPanX = 0, startPanY = 0;
+        stage.addEventListener('pointerdown', e => {
+          if ((state.pfdTransform.zoom || 1) <= 1.02) return;
+          if (e.target.closest && e.target.closest('.pfd-unit, .pfd-stream-hit')) return;
+          panning = true;
+          startX = e.clientX; startY = e.clientY;
+          startPanX = state.pfdTransform.panX || 0;
+          startPanY = state.pfdTransform.panY || 0;
+          stage.classList.add('pfd-panning');
+          try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        stage.addEventListener('pointermove', e => {
+          if (!panning) return;
+          const activeSvg = document.getElementById(state.pfdActiveSvgId || 'pfd-svg-stacked');
+          const sr = stage.getBoundingClientRect();
+          if (!activeSvg || !sr.width || !sr.height) return;
+          const vb = (activeSvg.getAttribute('viewBox') || '').split(' ').map(Number);
+          if (vb.length !== 4) return;
+          const dx = (e.clientX - startX) * (vb[2] / sr.width);
+          const dy = (e.clientY - startY) * (vb[3] / sr.height);
+          state.pfdTransform.panX = startPanX - dx;
+          state.pfdTransform.panY = startPanY - dy;
+          redrawZoom();
+        });
+        const stopPan = () => { panning = false; stage.classList.remove('pfd-panning'); };
+        stage.addEventListener('pointerup', stopPan);
+        stage.addEventListener('pointercancel', stopPan);
+      }
+    })();
+
+    // R4-2: Horizontal splitters for vertical resizing (#pfd-mini-splitter and #pfd-eo-splitter)
+    (() => {
+      function bindHSplitter({ id, cssVar, storageKey, defaultPx, getBounds, dir, onApply }) {
+        const bar = document.getElementById(id);
+        if (!bar) return;
+        const apply = (val, persist) => {
+          const [lo, hi] = getBounds();
+          const clamped = Math.round(Math.max(lo, Math.min(hi, val)));
+          document.documentElement.style.setProperty(cssVar, `${clamped}px`);
+          bar.setAttribute('aria-valuemin', String(Math.round(lo)));
+          bar.setAttribute('aria-valuemax', String(Math.round(hi)));
+          bar.setAttribute('aria-valuenow', String(clamped));
+          if (persist) {
+            try { localStorage.setItem(storageKey, String(clamped)); } catch (_) {}
+          }
+          if (typeof onApply === 'function') onApply(clamped);
+        };
+        let saved = defaultPx;
+        try {
+          const raw = localStorage.getItem(storageKey);
+          if (raw !== null && Number.isFinite(parseFloat(raw))) saved = parseFloat(raw);
+        } catch (_) {}
+        apply(saved, false);
+
+        let dragging = false, y0 = 0, startPx = defaultPx;
+        bar.addEventListener('pointerdown', e => {
+          dragging = true;
+          y0 = e.clientY;
+          startPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || defaultPx;
+          bar.classList.add('active');
+          try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        bar.addEventListener('pointermove', e => {
+          if (!dragging) return;
+          const dy = e.clientY - y0;
+          apply(startPx + dir * dy, false);
+        });
+        const stop = () => {
+          if (!dragging) return;
+          dragging = false;
+          bar.classList.remove('active');
+          const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || defaultPx;
+          apply(cur, true);
+        };
+        bar.addEventListener('pointerup', stop);
+        bar.addEventListener('pointercancel', stop);
+        bar.addEventListener('dblclick', () => apply(defaultPx, true));
+        bar.addEventListener('keydown', e => {
+          const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || defaultPx;
+          const step = id === 'pfd-mini-splitter' ? 12 : 16;
+          if (e.key === 'ArrowUp') { e.preventDefault(); apply(cur - dir * step, true); }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); apply(cur + dir * step, true); }
+          else if (e.key === 'Home') { e.preventDefault(); apply(getBounds()[0], true); }
+          else if (e.key === 'End') { e.preventDefault(); apply(getBounds()[1], true); }
+          else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apply(defaultPx, true); }
+        });
+        window.addEventListener('resize', () => {
+          const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar)) || defaultPx;
+          apply(cur, false);
+        });
+      }
+
+      bindHSplitter({
+        id: 'pfd-mini-splitter',
+        cssVar: '--pfd-mini-h',
+        storageKey: 'wb_pfd_mini_h_v1',
+        defaultPx: 116,
+        dir: 1,
+        getBounds: () => {
+          const shell = document.getElementById('pfd-accordion-shell');
+          const sh = shell ? shell.getBoundingClientRect().height : 560;
+          const maxH = Math.max(88, Math.min(240, (sh || 560) - 180));
+          return [44, maxH];
+        },
+        onApply: () => {
+          if (typeof syncPfdOrientation === 'function') syncPfdOrientation();
+          if (typeof layoutMiniPfdKeyLabels === 'function') requestAnimationFrame(() => layoutMiniPfdKeyLabels());
+        }
+      });
+
+      bindHSplitter({
+        id: 'pfd-eo-splitter',
+        cssVar: '--eo-table-h',
+        storageKey: 'wb_eo_table_h_v1',
+        defaultPx: 210,
+        dir: -1,
+        getBounds: () => {
+          const row = document.getElementById('pfd-main-row');
+          const rh = row ? row.getBoundingClientRect().height : 580;
+          const maxH = Math.max(160, (rh || 580) - 200);
+          return [120, maxH];
+        },
+        onApply: () => {
+          if (typeof syncPfdOrientation === 'function') syncPfdOrientation();
+        }
+      });
+    })();
 
     initMiniPfdSilhouettes();
 
@@ -7470,6 +8283,8 @@
   <script type="module" src="./data/textbook-v4.js"></script>
   <script type="module" src="./solver-adapter.js"></script>
   <script type="module" src="./drawer-v4.js"></script>
+  <script type="module" src="./eo-unit-table.js"></script>
+  <script type="module" src="./eo-studio.js"></script>
   <script type="module" src="./onboarding-w15.js"></script>
 </body>
 </html>

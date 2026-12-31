@@ -430,7 +430,7 @@ function breakpointCardHtml(ctx, caseObj, tb) {
   if (!bp) {
     return `<section id="guide-breakpoint-card" data-guide-section="breakpoint" style="${CARD}">
       <strong>Scenario breakpoint</strong>
-      <p style="margin:6px 0;color:var(--ink-muted,#64748b)">No breakpoint preset is configured for this scenario.</p>
+      ${document.body.classList.contains("eo-advanced-on") || caseObj.isCustomEo ? "" : `<p style="margin:6px 0;color:var(--ink-muted,#64748b)">No breakpoint preset is configured for this scenario.</p>`}
       <div style="margin-top:8px">
         <button type="button" style="${BTN_PRIMARY};opacity:0.45;cursor:not-allowed" data-w9-play-breakpoint="1" disabled>Play to breakpoint</button>
         <button type="button" style="${BTN}" data-w9-reset-base="1">Reset to base</button>
@@ -761,7 +761,7 @@ function modelTabHtml(ctx, caseObj, tb) {
         <tr><td style="${TDL}">Residual norm</td><td style="${TD}">${
           isNum(result.residualNorm) ? result.residualNorm.toExponential(2) : "—"}</td></tr>
         <tr><td style="${TDL}">Degrees of freedom</td><td style="${TD}">${fmtVal(result.dof, 0)}</td></tr>
-        <tr><td style="${TDL}">Variables / equations / fixed specs</td><td style="${TD}">${
+        <tr><td style="${TDL}">Variables / equations / specified vars</td><td style="${TD}">${
           fmtVal(result.totalVars, 0)} / ${fmtVal(result.totalEqns, 0)} / ${fmtVal(result.fixedSpecs, 0)}</td></tr>
         <tr><td style="${TDL}">Units / streams in result</td><td style="${TD}">${
           result.units ? Object.keys(result.units).length : "—"} / ${
@@ -1150,13 +1150,22 @@ export function augmentInspector(ctx) {
   return true;
 }
 
+export function openSelectedDetails() {
+  if (typeof document === "undefined") return false;
+  const uid = (typeof window !== "undefined" && window.W9Bridge?.getState?.()?.selectedUnit) || "R-403";
+  const el = document.querySelector(`.pfd-unit[data-unit="${uid}"]`) || document.getElementById("pfd-unit-inspector");
+  const rect = el ? el.getBoundingClientRect() : { left: 100, top: 100, right: 200, bottom: 140, width: 100, height: 40 };
+  return w12OpenUnitPopout(uid, rect, document.getElementById("insp-details-btn") || el);
+}
+
 export const W9Drawer = {
   render: renderDrawer,
   renderDrawer,
   onCaseChange,
   onSelectUnit,
   onSelectStream,
-  augmentInspector
+  augmentInspector,
+  openSelectedDetails
 };
 
 if (typeof window !== "undefined") {
@@ -1268,16 +1277,16 @@ function w12ReconcileNarrator() {
 }
 // W13: honest Tour button state (never claims running during intro or behind drawer).
 function w12SyncTourBtn() {
-  const btn = typeof document !== "undefined" && w12El("btn-tour");
+  const btn = typeof document !== "undefined" && w12El("btn-case-tour-start");
   if (!btn) return;
   const c = w12Case();
   const n = c ? w12Steps(c.id).length : 0;
   const introOn = w12IntroActive();
   const pausedByDrawer = !!(W12.tourOpen && !introOn && (W12.tourPausedBy === "drawer" || w12DrawerOpen()));
   const trulyRunning = !!(W12.tourOpen && !introOn && !pausedByDrawer && !W12.tourPausedBy);
-  let label = "Start Tour";
-  if (trulyRunning) label = n ? `Tour ${W12.tourStep + 1}/${n}` : "Tour";
-  else if (pausedByDrawer) label = n ? `Resume Tour (${W12.tourStep + 1}/${n})` : "Resume Tour";
+  let label = "Start";
+  if (trulyRunning) label = n ? `${W12.tourStep + 1}/${n}` : "Tour";
+  else if (pausedByDrawer) label = n ? `Resume ${W12.tourStep + 1}/${n}` : "Resume";
   if (btn.textContent.trim() !== label) btn.textContent = label;
   btn.classList.toggle("w13-tour-active", trulyRunning);
   btn.setAttribute("aria-pressed", trulyRunning ? "true" : "false");
@@ -1288,8 +1297,9 @@ function w12SyncCaseTourButtons() {
     .forEach(btn => {
       const n = w12Steps(btn.dataset.startTour).length;
       if (!n) return;
-      const label = `Start Tour (${n} steps)`;
-      if (btn.textContent !== label) btn.textContent = label;
+      if (btn.textContent !== "Start") btn.textContent = "Start";
+      btn.setAttribute("aria-label", `Start tour (${n} steps)`);
+      btn.setAttribute("title", `Start tour (${n} steps)`);
     });
 }
 function w12SyncUnitActive() {
@@ -1443,13 +1453,7 @@ function w12EnsureGlossUi() {
   tip.addEventListener("mouseleave", scheduleHide);
 
   const TRIGGER_SEL = "abbr.w12-gloss, [data-gloss], [data-popover-html]";
-  document.addEventListener("mouseover", (e) => {
-    if (window._wbSuppressHoverUntil && Date.now() < window._wbSuppressHoverUntil) return;
-    const el = e.target.closest && e.target.closest(TRIGGER_SEL);
-    if (el) { show(el, false); return; }
-    if (e.target.closest && e.target.closest("#w12-gloss-tip")) { clearTimeout(hideTimer); return; }
-    scheduleHide();
-  });
+  // Hover highlights only: floating glossary/info pop-ups open on click or focus, never mouseover.
   document.addEventListener("focusin", (e) => {
     const el = e.target.closest && e.target.closest(TRIGGER_SEL);
     if (el) show(el, false);
@@ -1612,7 +1616,7 @@ function w12GuideSectionsHtml(caseObj) {
        </div>`
     : `<div id="w12-guide-tour-bar">
          <span id="w12-guide-step-lbl" class="mono" style="font-weight:700">Step ${activeStepNum} / ${steps.length}</span>
-         <button type="button" id="btn-guide-start-tour" style="${BTN_PRIMARY};margin:0;padding:4px 10px;font-size:11px">Start Bubble Tour</button>
+         <button type="button" id="btn-guide-start-tour" style="${BTN_PRIMARY};margin:0;padding:4px 10px;font-size:11px">Start</button>
        </div>`;
   const secs = steps.map((s, i) => {
     const surfaceLbl = s.targetType === "pfd-unit" ? "PFD" : "Plots";
@@ -1710,7 +1714,7 @@ function w12EnsureOverlay() {
         <span id="w12-bubble-ind" data-w12-indicator="1"></span>
         <button type="button" id="w12-bubble-next">Next →</button>
       </div>
-      <div class="w12-bubble-hint">Drag header to peek · hold Space to fade · ← → step · Esc exit</div>
+      <div class="w12-bubble-hint">Click middle to advance · ← → step · Esc exit</div>
     </div>
     <div id="w12-popout" data-w12-popout="1" role="dialog" hidden></div>
     <div id="w12-kpi-card" data-w12-kpi-card="1" role="dialog" hidden></div>`;
@@ -2362,7 +2366,7 @@ function w12PlaceCard(el, anchorRect, width) {
     if (pfdR && pfdR.width >= w + 24 && safeBot - safeTop >= 180) {
       const availH = Math.floor(safeBot - safeTop);
       el.style.maxHeight = availH + "px";
-      el.style.overflowY = "auto";
+      el.style.overflowY = "hidden";
       const effH = Math.min(h, availH);
       x = w12Clamp(pfdR.right - w - 36, 8, window.innerWidth - w - 36);
       y = w12Clamp(safeTop, 8, Math.max(8, safeBot - effH));
@@ -2414,14 +2418,16 @@ function w12OpenUnitPopout(uid, anchorRect, triggerEl) {
   el.innerHTML = `
     <div class="w12-card-head"><strong>${esc(headTitle)}</strong>
       <button type="button" data-w12-close aria-label="Close">✕</button></div>
-    ${u.role ? `<p class="w12-card-role">${esc(u.role)}</p>` : ""}
-    ${sec("Why it exists", u.whyItExists)}
-    ${sec("What it does", u.whatItDoes)}
-    ${sec("Why we care", u.whyWeCare)}
-    ${sec("Plant fit", u.plantFit)}
-    ${sec("Real-world nuance", u.realWorldNuance)}
-    <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border,#e2e8f0)">
-      <button type="button" class="wb-calc-link" data-calc-anchor="${/^R-403/.test(uid) ? 'calc-pfr' : /^T-40/.test(uid) ? 'calc-mesh' : /^V-402/.test(uid) ? 'calc-vle' : /^(C-404|SP-401|MX-402)/.test(uid) ? 'calc-recycle' : /^E-/.test(uid) ? 'calc-heat' : 'calc-jacobian'}" style="font-size:11.5px;font-weight:600;color:var(--accent,#1d4ed8);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">How this unit is calculated in Rust/WASM →</button>
+    <div class="w12-card-scroll">
+      ${u.role ? `<p class="w12-card-role">${esc(u.role)}</p>` : ""}
+      ${sec("Why it exists", u.whyItExists)}
+      ${sec("What it does", u.whatItDoes)}
+      ${sec("Why we care", u.whyWeCare)}
+      ${sec("Plant fit", u.plantFit)}
+      ${sec("Real-world nuance", u.realWorldNuance)}
+      <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border,#e2e8f0)">
+        <button type="button" class="wb-calc-link" data-calc-anchor="${/^R-403/.test(uid) ? 'calc-pfr' : /^T-40/.test(uid) ? 'calc-mesh' : /^V-402/.test(uid) ? 'calc-vle' : /^(C-404|SP-401|MX-402)/.test(uid) ? 'calc-recycle' : /^E-/.test(uid) ? 'calc-heat' : 'calc-jacobian'}" style="font-size:11.5px;font-weight:600;color:var(--accent,#1d4ed8);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">How this unit is calculated in Rust/WASM →</button>
+      </div>
     </div>
     <div class="w12-card-foot">
       <span class="w12-card-hint">Click outside or press Esc to close</span>
@@ -2434,7 +2440,8 @@ function w12OpenUnitPopout(uid, anchorRect, triggerEl) {
   const uCalcBtn = el.querySelector("[data-calc-anchor]");
   if (uCalcBtn) uCalcBtn.addEventListener("click", () => { w12ClosePopout(false); w12OpenCalcDoc(uCalcBtn.getAttribute("data-calc-anchor")); });
   w12SyncUnitActive();
-  w12PlaceCard(el, anchorRect, 380);
+  el.classList.add("w12-docked-panel");
+  el.hidden = false;
   return true;
 }
 function w12KpiKeyFor(varId) {
@@ -2463,15 +2470,17 @@ function w12OpenKpiCard(key, anchorRect, pinned, triggerEl) {
 
   el.innerHTML = `
     <div class="w12-card-head"><strong>${esc(k.title || key)}</strong>
-      <span class="w12-card-pin">${W12.kpiPinned ? "pinned" : "hover"}</span>
+      <span class="w12-card-pin">INFO</span>
       <button type="button" data-w12-close aria-label="Close">✕</button></div>
-    ${k.plainMeaning ? `<p class="w12-card-role" style="white-space:pre-wrap">${esc(k.plainMeaning)}</p>` : ""}
-    ${sec("How it is computed", k.howComputed)}
-    ${sec("Limits", k.limits)}
-    ${sec("What moves it", k.whatMovesIt)}
-    ${sec("Why engineers care", k.whyEngineersCare)}
-    <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border,#e2e8f0)">
-      <button type="button" class="wb-calc-link" data-calc-anchor="${key === 'hotspot' || key === 'conv' ? 'calc-pfr' : key === 'flood' || key === 'water' || key === 'steam' ? 'calc-mesh' : key === 'kappa' ? 'calc-jacobian' : key === 'inerts' || key === 'surge' || key === 'purge' || key === 'comp' ? 'calc-recycle' : 'calc-heat'}" style="font-size:11.5px;font-weight:600;color:var(--accent,#1d4ed8);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">Explain Rust/WASM calculation in Guide →</button>
+    <div class="w12-card-scroll">
+      ${k.plainMeaning ? `<p class="w12-card-role" style="white-space:pre-wrap">${esc(k.plainMeaning)}</p>` : ""}
+      ${sec("How it is computed", k.howComputed)}
+      ${sec("Limits", k.limits)}
+      ${sec("What moves it", k.whatMovesIt)}
+      ${sec("Why engineers care", k.whyEngineersCare)}
+      <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border,#e2e8f0)">
+        <button type="button" class="wb-calc-link" data-calc-anchor="${key === 'hotspot' || key === 'conv' ? 'calc-pfr' : key === 'flood' || key === 'water' || key === 'steam' ? 'calc-mesh' : key === 'kappa' ? 'calc-jacobian' : key === 'inerts' || key === 'surge' || key === 'purge' || key === 'comp' ? 'calc-recycle' : 'calc-heat'}" style="font-size:11.5px;font-weight:600;color:var(--accent,#1d4ed8);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">Explain Rust/WASM calculation in Guide →</button>
+      </div>
     </div>
     <div class="w12-card-foot">
       <span class="w12-card-hint">Click outside or press Esc to close</span>
@@ -2802,7 +2811,7 @@ function w12Init() {
   });
   window.addEventListener("w15:intro-finish", (e) => {
     const nextOwner = (e && e.detail && e.detail.nextOwner) || null;
-    if (nextOwner === "drawer") {
+    if (nextOwner === "drawer" || nextOwner === "eo") {
       W12.deferredGuideTab = null;
       if (W12.pfdPinFromIntro) { W12.pfdPin = null; W12.pfdPinFromIntro = false; }
       if (W12.tourOpen) w12PauseTour("drawer");
@@ -2827,7 +2836,7 @@ function w12Init() {
     w12SyncUrl();
   });
 
-  const tourBtn = w12El("btn-tour");
+  const tourBtn = w12El("btn-case-tour-start");
   if (tourBtn) tourBtn.addEventListener("click", () => {
     if (w12IntroActive()) {
       if (window.W15Onboarding && window.W15Onboarding.finish) {
@@ -2886,9 +2895,10 @@ function w12Init() {
     }
   }, true);
 
-  // Unit pop-out: any PFD unit click (focus, panoramic, folded, mini).
-  // W13: re-clicking the same unit toggles its pop-out closed.
+  // Unit pop-out: any PFD unit click (focus, panoramic, folded, mini) in Guided Mode.
+  // In Advanced Mode, left-click stays dedicated to spec-swapping and selection.
   document.addEventListener("click", (e) => {
+    if (document.body.classList.contains("eo-studio-open") || document.body.classList.contains("eo-advanced-on")) return;
     const unitEl = e.target.closest &&
       e.target.closest(".pfd-unit[data-unit]");
     if (unitEl) {
@@ -2917,75 +2927,101 @@ function w12Init() {
     }
     if (window._wbSuppressChipClickUntil && Date.now() < window._wbSuppressChipClickUntil) return;
     if (e.target.closest && e.target.closest("[data-kpi-slider], .kpi-slider-wrap")) return;
+    // R4-3: Accessible inline info icon button or Shift+Click opens KPI card
+    const infoBtn = e.target.closest && e.target.closest(".kpi-info-btn[data-kpi-info-btn]");
+    if (infoBtn) {
+      e.stopPropagation();
+      const chipEl = infoBtn.closest(".kpi-chip[data-var-id]") || infoBtn;
+      const key = w12KpiKeyFor(infoBtn.dataset.kpiInfoBtn);
+      if (key && W12.kpiKey === key && W12.kpiPinned) w12CloseKpiCard(true);
+      else if (key) w12OpenKpiCard(key, chipEl.getBoundingClientRect(), true, infoBtn);
+      return;
+    }
     const chip = e.target.closest &&
       e.target.closest(".kpi-chip[data-var-id]");
-    if (chip) {
+    if (chip && e.shiftKey) {
       const key = w12KpiKeyFor(chip.dataset.varId);
-      if (key && W12.kpiKey === key && W12.kpiPinned) {
-        // W13: re-clicking the pinned KPI toggles it closed; suppress
-        // hover-reopen until the pointer leaves this chip.
-        W12.kpiHoverSuppressKey = key;
-        w12CloseKpiCard(true);
-      } else if (key) {
-        W12.kpiHoverSuppressKey = null;
-        clearTimeout(W12.kpiHoverTimer);
-        w12OpenKpiCard(key, chip.getBoundingClientRect(), true, chip);
-      }
+      if (key && W12.kpiKey === key && W12.kpiPinned) w12CloseKpiCard(true);
+      else if (key) w12OpenKpiCard(key, chip.getBoundingClientRect(), true, chip);
       return;
     }
     // R3-2: clicking anywhere outside a non-blocking pop-up dismisses it.
-    if (W12.popoutUnit && !(e.target.closest && e.target.closest("#w12-popout"))) {
+    if (W12.popoutUnit && !(e.target.closest && e.target.closest("#w12-popout, #insp-details-btn"))) {
       w12ClosePopout(false);
     }
     if (W12.kpiKey && !(e.target.closest && e.target.closest("#w12-kpi-card"))) {
       w12CloseKpiCard(false);
     }
+    // R4-6: Click anywhere in the middle area (#stage-body) to advance an active tour
+    if (W12.tourOpen && !W12.tourPausedBy && !w12IntroActive() && !w12DrawerOpen() && !document.body.classList.contains("eo-studio-open")) {
+      const inStage = e.target.closest && e.target.closest("#stage-body");
+      const inInteractive = e.target.closest && e.target.closest(
+        'button, a, input, select, textarea, [role="separator"], [role="button"], .pfd-unit, .pfd-stream-hit, .kpi-chip, .kpi-info-btn, #w12-bubble, #w12-popout, #w12-kpi-card, .eo-ut-cell'
+      );
+      if (inStage && !inInteractive) {
+        const c = w12Case();
+        const steps = c ? w12Steps(c.id) : [];
+        if (steps.length && W12.tourStep >= steps.length - 1) w12CloseTour();
+        else w12SetTourStep(W12.tourStep + 1);
+      }
+    }
   });
-  // KPI hover card (unpinned follows hover; pinned stays).
-  // W13: opens after 480ms dwell, 220ms close grace, suppressed while
-  // dragging a slider or while the tour / unit pop-out is open.
-  document.addEventListener("mouseover", (e) => {
-    if (window._wbKpiDragging) {
-      clearTimeout(W12.kpiHoverTimer);
-      return;
-    }
-    if (e.target.closest && e.target.closest("[data-kpi-slider], .kpi-slider-wrap")) {
-      clearTimeout(W12.kpiHoverTimer);
-      return;
-    }
-    const chip = e.target.closest &&
-      e.target.closest(".kpi-chip[data-var-id]");
+  // Hover never spawns floating KPI pop-up cards (Item 6 / R4-3);
+  // Desktop right-click (contextmenu) opens full KPI or unit info card intentionally.
+  document.addEventListener("contextmenu", (e) => {
+    if (document.body.classList.contains("eo-studio-open")) return;
+    const chip = e.target.closest && e.target.closest(".kpi-chip[data-var-id]");
     if (chip) {
       const key = w12KpiKeyFor(chip.dataset.varId);
-      clearTimeout(W12.kpiCloseTimer);
-      if (!key || key === W12.kpiHoverSuppressKey) return;
-      if (W12.kpiKey === key) return; // already showing this KPI
-      if (w12KpiHoverSuppressed()) {
-        clearTimeout(W12.kpiHoverTimer);
+      if (key) {
+        e.preventDefault();
+        w12OpenKpiCard(key, chip.getBoundingClientRect(), true, chip);
         return;
       }
-      clearTimeout(W12.kpiHoverTimer);
-      const rect = chip.getBoundingClientRect();
-      W12.kpiHoverTimer = setTimeout(() => {
-        if (!w12KpiHoverSuppressed() &&
-            key !== W12.kpiHoverSuppressKey)
-          w12OpenKpiCard(key, rect, false);
-      }, 480);
-      return;
     }
-    if (e.target.closest && e.target.closest("#w12-kpi-card")) {
-      clearTimeout(W12.kpiCloseTimer);
-      return;
-    }
-    W12.kpiHoverSuppressKey = null;
-    clearTimeout(W12.kpiHoverTimer);
-    if (W12.kpiKey && !W12.kpiPinned) {
-      clearTimeout(W12.kpiCloseTimer);
-      W12.kpiCloseTimer = setTimeout(() => {
-        if (W12.kpiKey && !W12.kpiPinned) w12CloseKpiCard();
-      }, 220);
+    const unitEl = e.target.closest && e.target.closest(".pfd-unit[data-unit]");
+    if (unitEl) {
+      e.preventDefault();
+      w12OpenUnitPopout(unitEl.dataset.unit, unitEl.getBoundingClientRect(), unitEl);
     }
   });
+  // R4-3: Tablet/touch long-press (~480 ms) opens full KPI or unit info card
+  (() => {
+    let lpTimer = 0, lpEl = null, lpX = 0, lpY = 0;
+    const clearLp = () => {
+      if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; }
+      if (lpEl) { lpEl.classList.remove("wb-longpress-active"); lpEl = null; }
+    };
+    document.addEventListener("pointerdown", (e) => {
+      if (document.body.classList.contains("eo-studio-open")) return;
+      if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+      if (e.target.closest && e.target.closest("[data-kpi-slider], .kpi-slider-wrap")) return;
+      const chip = e.target.closest && e.target.closest(".kpi-chip[data-var-id]");
+      const unitEl = !chip && e.target.closest && e.target.closest(".pfd-unit[data-unit]");
+      const target = chip || unitEl;
+      if (!target) return;
+      clearLp();
+      lpEl = target; lpX = e.clientX; lpY = e.clientY;
+      target.classList.add("wb-longpress-active");
+      lpTimer = setTimeout(() => {
+        const cur = lpEl;
+        clearLp();
+        if (!cur) return;
+        if (chip) {
+          const key = w12KpiKeyFor(cur.dataset.varId);
+          if (key) w12OpenKpiCard(key, cur.getBoundingClientRect(), true, cur);
+        } else if (unitEl) {
+          w12OpenUnitPopout(cur.dataset.unit, cur.getBoundingClientRect(), cur);
+        }
+      }, 480);
+    }, true);
+    document.addEventListener("pointermove", (e) => {
+      if (!lpTimer) return;
+      if (Math.hypot(e.clientX - lpX, e.clientY - lpY) > 8) clearLp();
+    }, true);
+    document.addEventListener("pointerup", clearLp, true);
+    document.addEventListener("pointercancel", clearLp, true);
+  })();
   window.addEventListener("resize", () => {
     if (W12.tourOpen && W12.ready) w12RenderTour();
   });

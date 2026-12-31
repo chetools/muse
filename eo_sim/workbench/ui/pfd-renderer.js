@@ -1037,20 +1037,16 @@ import { state, getScenario } from "./state.js";
   }
 
   function onEnter(key) {
+    // Highlight only on hover; never spawn floating pop-ups on hover.
     clearTimeout(leaveTimer);
-    if (pinnedKey || key === suppressKey) return;
-    if (tagMode === "Off" && key.startsWith("s:")) return;
     clearTimeout(enterTimer);
-    enterTimer = setTimeout(() => { previewKey = key; showPopover(key, false); refreshTagHighlight(); }, 100);
+    refreshTagHighlight();
   }
   function onLeave(key) {
     clearTimeout(enterTimer);
-    if (suppressKey === key) suppressKey = null;
-    if (pinnedKey) return;
     clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => {
-      if (!pinnedKey && previewKey === key) { previewKey = null; hidePopover(); refreshTagHighlight(); }
-    }, 120);
+    if (suppressKey === key) suppressKey = null;
+    refreshTagHighlight();
   }
   function onClickKey(key) {
     clearTimeout(enterTimer); clearTimeout(leaveTimer);
