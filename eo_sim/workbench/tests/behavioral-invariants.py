@@ -880,45 +880,31 @@ def run_profile(browser: Any, base_url: str, profile_name: str, vw: int, vh: int
         rctx.close()
 
     # -------------------------------------------------------------------------
-    # PART 5: Copy Link 4-Preset Popover & Free-Mode B1 Control Sweep
+    # PART 5: Copy Link Removal (R3-5) & Live URL Sync + Free-Mode B1 Sweep
     # -------------------------------------------------------------------------
     goto_clean("intro=0&case=S1-01&tour=off")
     if profile_name == "desktop-1440x900":
-        c_btn = page.locator("#btn-copy-link").first
-        c_btn.click()
-        page.wait_for_timeout(200)
-        pop = page.locator("#copy-link-popover")
-        if pop.count() == 0 or not pop.is_visible():
-            record(findings, "BROKEN_TRANSITION", "B4", profile_name, "copy_link_popover",
-                   "#copy-link-popover did not open on #btn-copy-link click")
-        else:
-            cnt = pop.locator("button[data-copy-preset]").count()
-            if cnt != 4:
-                record(findings, "BROKEN_TRANSITION", "B4", profile_name, "copy_link_presets",
-                       f"Expected 4 copy-link presets, got {cnt}")
-            save_shot(page, shots_dir, f"{profile_name}-copy-link-popover.png", saved_shots)
-            findings.extend(stage_a_checks(page, profile_name, "copy_link_popover"))
-            page.keyboard.press("Escape")
-            page.wait_for_timeout(120)
-            if pop.is_visible():
-                record(findings, "BROKEN_TRANSITION", "B4", profile_name, "copy_link_esc",
-                       "Escape did not close #copy-link-popover")
-            # Verify exact URLs emitted by all 4 copy-link presets
-            expected_presets = [
-                ("intro", lambda u: u.endswith("?intro=1")),
-                ("tour", lambda u: u.endswith("?intro=0&case=S1-01&tour=1")),
-                ("free", lambda u: u.endswith("?intro=0&case=S1-01&tour=off")),
-                ("current", lambda u: "case=S1-01" in u),
-            ]
-            for preset_key, pred in expected_presets:
-                c_btn.click()
-                page.wait_for_timeout(120)
-                pop.locator(f"button[data-copy-preset='{preset_key}']").click()
-                page.wait_for_timeout(180)
-                copied = page.evaluate("window.W12?.state?.()?.lastCopiedUrl || ''")
-                if not pred(copied):
-                    record(findings, "DEEP_LINK_DRIFT", "B4", profile_name, f"copy_preset_{preset_key}",
-                           f"Preset '{preset_key}' copied unexpected URL: '{copied}'")
+        if page.locator("#btn-copy-link").count() > 0:
+            record(findings, "BROKEN_TRANSITION", "B4", profile_name, "copy_link_removed",
+                   "#btn-copy-link should be removed per R3-5")
+        if page.locator("#copy-link-popover").count() > 0:
+            record(findings, "BROKEN_TRANSITION", "B4", profile_name, "copy_link_popover_removed",
+                   "#copy-link-popover should be removed per R3-5")
+        page.click("#btn-next-case")
+        page.wait_for_timeout(350)
+        synced_url = page.url
+        if "case=S1-02" not in synced_url:
+            record(findings, "DEEP_LINK_DRIFT", "B4", profile_name, "live_url_sync",
+                   f"Expected synced URL to contain case=S1-02, got '{synced_url}'")
+        rctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        rpage = rctx.new_page()
+        rpage.goto(synced_url, wait_until="networkidle")
+        rpage.wait_for_timeout(600)
+        rcase = rpage.evaluate("window.W9Bridge?.getCase?.()?.id || ''")
+        if rcase != "S1-02":
+            record(findings, "DEEP_LINK_DRIFT", "B4", profile_name, "live_url_reload",
+                   f"Reloading synced URL '{synced_url}' loaded case '{rcase}' instead of S1-02")
+        rctx.close()
 
         # Console-bar #btn-breakpoint routing check (S1-01 -> Guide tab, Plots pane, X -> 260)
         goto_clean("intro=0&case=S1-01&tour=off")
@@ -965,7 +951,7 @@ def run_profile(browser: Any, base_url: str, profile_name: str, vw: int, vh: int
         "[data-layout='split']", "[data-pfd-view='secA']", "[data-pfd-view='secC']",
         "[data-pfd-view='fit']", "[data-pfd-view='secB']", "#btn-tags-toggle",
         "#btn-pfd-picker", "#btn-about-build", "#btn-open-playbook", "#btn-close-playbook",
-        "#btn-open-guide", "#btn-close-guide", "#btn-tour", "#btn-tour", "#btn-copy-link",
+        "#btn-open-guide", "#btn-close-guide", "#btn-tour", "#btn-tour",
     ])
     stats[f"{profile_name}_free_controls_tested"] = tested
     check_honest_indicators(page, findings, profile_name, "free_mode_end")

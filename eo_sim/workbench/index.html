@@ -1116,12 +1116,35 @@
     #w12-bubble-ind { flex: 1; text-align: center; }
     .w12-bubble-hint { margin-top: 6px; text-align: center;
       font-size: 10.5px; color: var(--text-muted); letter-spacing: 0.02em; }
-    #w12-bubble-close, .w12-card-head button { min-width: 28px;
-      min-height: 28px; width: 28px; height: 28px; flex: 0 0 auto;
+    #w12-bubble-close, .w12-card-head button { min-width: 40px;
+      min-height: 40px; width: 40px; height: 40px; flex: 0 0 auto;
       display: inline-flex; align-items: center; justify-content: center;
       border-radius: 8px; }
     #w12-bubble-close:hover, .w12-card-head button:hover {
       background: var(--bg-subtle); color: var(--text-primary); }
+    .w12-card-foot { position: sticky; bottom: -12px;
+      background: var(--bg-surface); margin: 10px -16px -12px;
+      padding: 8px 16px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; z-index: 2; }
+    .w12-card-hint { font-size: 10.5px; color: var(--text-muted); }
+    .w12-card-close-btn { min-height: 34px; padding: 6px 14px;
+      border-radius: 8px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border-strong); background: var(--bg-subtle);
+      color: var(--text-primary); cursor: pointer; flex-shrink: 0; }
+    .w12-card-close-btn:hover, .w12-card-close-btn:focus-visible {
+      background: var(--accent-soft); border-color: var(--accent-border);
+      color: var(--accent); outline: none; }
+    #btn-close-about, #btn-close-modal, #btn-close-stops,
+    #btn-close-guide, #btn-close-playbook {
+      min-width: 40px; min-height: 40px;
+      display: inline-flex; align-items: center; justify-content: center; }
+    @media (pointer: coarse) {
+      .w12-card-close-btn, .w12-bubble-foot button,
+      #btn-close-about-foot, #btn-close-modal-foot, #btn-close-picker-foot {
+        min-height: 44px; min-width: 44px;
+      }
+    }
     /* W14 drag-to-peek + hold-to-peek; tabular numerals so bubble and
        sidebar/drawer cards render numbers identically without spans. */
     #w12-bubble, #w12-popout, #w12-kpi-card, .side-drawer {
@@ -1284,49 +1307,15 @@
       #guide-header-title { white-space: normal !important; line-height: 1.25 !important; }
     }
 
-    /* ===== Batched UX Coherence: Honest Toolbar States, 50/50 2-Pane Split, Persistent Highlights & Breakpoint Sweep ===== */
+    /* ===== Batched UX Coherence: Honest Toolbar States, Resizable 2-Pane Split, Persistent Highlights & Breakpoint Sweep ===== */
     .wb-btn-active {
       background: var(--accent-soft) !important;
       border-color: var(--accent-border) !important;
       color: var(--accent) !important;
     }
-    #copy-link-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
-    #copy-link-popover {
-      position: fixed;
-      z-index: 98;
-      width: min(296px, calc(100vw - 16px));
-      padding: 6px;
-      border-radius: 10px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-strong);
-      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    #copy-link-popover[hidden] { display: none !important; }
-    .copy-preset-btn {
-      width: 100%;
-      text-align: left;
-      padding: 7px 9px;
-      border-radius: 7px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-primary);
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-    }
-    .copy-preset-btn:hover, .copy-preset-btn:focus-visible {
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
-      outline: none;
-    }
-    .copy-preset-title { font-size: 12px; font-weight: 650; color: var(--text-primary); }
-    .copy-preset-sub { font-size: 10.5px; color: var(--text-muted); font-family: 'JetBrains Mono', ui-monospace, monospace; }
 
-    /* Unified 50/50 2-Pane Split for Guide/Metrics/Model drawer */
+    /* Unified Resizable 2-Pane Split for Guide/Metrics/Model drawer */
+    #drawer-splitter { display: none; }
     #guide-drawer {
       display: none;
       position: static;
@@ -1340,28 +1329,61 @@
     }
     #guide-drawer.open { display: flex; }
     body.wb-guide-open:not(.w15-onboarding-active) #splitter-bar { display: none !important; }
+    body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter {
+      display: flex;
+      flex: 0 0 8px;
+      width: 8px;
+      cursor: col-resize;
+      position: relative;
+      z-index: 25;
+      background: transparent;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: none;
+    }
+    body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter::after {
+      content: "";
+      width: 2px;
+      height: 44px;
+      border-radius: 2px;
+      background: var(--border-strong);
+      transition: background 0.14s ease, height 0.14s ease;
+    }
+    body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter:hover,
+    body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter:focus-visible,
+    body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter.active {
+      background: var(--accent-soft);
+      outline: none;
+    }
+    body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter:hover::after,
+    body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter:focus-visible::after,
+    body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter.active::after {
+      background: var(--accent);
+      height: 64px;
+    }
     body.wb-guide-open:not(.w15-onboarding-active) #guide-drawer.open {
       position: static !important;
       transform: none !important;
-      flex: 0 0 50% !important;
-      width: 50% !important;
+      flex: 1 1 calc(100% - var(--drawer-left-pct, 50%) - 4px) !important;
+      width: auto !important;
       max-width: none !important;
       height: 100% !important;
-      min-width: 0 !important;
+      min-width: 320px !important;
     }
     body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="pfd"] #plots-pane { display: none !important; }
     body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="pfd"] #pfd-pane {
       display: flex !important;
-      flex: 0 0 50% !important;
-      width: 50% !important;
-      min-width: 0 !important;
+      flex: 0 0 calc(var(--drawer-left-pct, 50%) - 4px) !important;
+      width: auto !important;
+      min-width: 40% !important;
     }
     body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="plots"] #pfd-pane { display: none !important; }
     body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="plots"] #plots-pane {
       display: flex !important;
-      flex: 0 0 50% !important;
-      width: 50% !important;
-      min-width: 0 !important;
+      flex: 0 0 calc(var(--drawer-left-pct, 50%) - 4px) !important;
+      width: auto !important;
+      min-width: 40% !important;
     }
     /* Dock Cases drawer cleanly on desktop/iPad landscape (zero occlusion over plots) */
     #playbook-drawer { display: none; position: static; transform: none; box-shadow: none; }
@@ -1378,16 +1400,19 @@
     }
     @media (max-width: 900px) {
       body.wb-guide-open:not(.w15-onboarding-active) #stage-body { flex-direction: column !important; }
+      body.wb-guide-open:not(.w15-onboarding-active) #drawer-splitter { display: none !important; }
       body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="pfd"] #pfd-pane,
       body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="plots"] #plots-pane {
         flex: 0 0 44% !important;
         width: 100% !important;
+        min-width: 0 !important;
         max-height: 46%;
         border-bottom: 1px solid var(--border-strong);
       }
       body.wb-guide-open:not(.w15-onboarding-active) #guide-drawer.open {
         flex: 1 1 56% !important;
         width: 100% !important;
+        min-width: 0 !important;
         border-left: none !important;
         height: auto !important;
       }
@@ -1582,35 +1607,6 @@
         aria-pressed="false">
         Start Tour
       </button>
-
-      <div id="copy-link-wrap">
-        <button id="btn-copy-link" type="button"
-          class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
-          style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
-          aria-expanded="false"
-          title="Shareable link presets">
-          <span data-copy-label>Copy Link</span>
-          <span aria-hidden="true" style="font-size: 9px; opacity: 0.7;">▾</span>
-        </button>
-        <div id="copy-link-popover" hidden aria-label="Shareable link presets">
-          <button type="button" class="copy-preset-btn" data-copy-preset="intro">
-            <span class="copy-preset-title">Process Intro (Step 1)</span>
-            <span class="copy-preset-sub">?intro=1</span>
-          </button>
-          <button type="button" class="copy-preset-btn" data-copy-preset="tour">
-            <span class="copy-preset-title">Scenario 1 Guided Tour</span>
-            <span class="copy-preset-sub">?intro=0&amp;case=S1-01&amp;tour=1</span>
-          </button>
-          <button type="button" class="copy-preset-btn" data-copy-preset="free">
-            <span class="copy-preset-title">Scenario 1 Workbench (No Tour)</span>
-            <span class="copy-preset-sub">?intro=0&amp;case=S1-01&amp;tour=off</span>
-          </button>
-          <button type="button" class="copy-preset-btn" data-copy-preset="current">
-            <span class="copy-preset-title">Current Exact View</span>
-            <span class="copy-preset-sub">Case, sliders, PFD &amp; step</span>
-          </button>
-        </div>
-      </div>
 
       <button id="btn-open-guide" type="button"
         class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
@@ -2891,8 +2887,9 @@
 
             <!-- Active Section Quick-Stream Footer (shown only in Accordion Focus-Band mode) -->
             <div id="pfd-active-sec-footer">
+              <span class="text-[10.5px] font-semibold shrink-0" style="color: var(--text-muted);" title="Click any stream chip to highlight and inspect its process data">Key streams:</span>
               <div id="active-sec-streams" class="flex items-center gap-1.5 min-w-0 overflow-x-auto flex-1" style="scrollbar-width: none;"></div>
-              <button id="btn-footer-picker" type="button" class="mono text-[10.5px] font-semibold shrink-0 px-1.5 py-0.5 rounded hover:bg-blue-50 transition" style="color: var(--accent);">⌘K All 77</button>
+              <button id="btn-footer-picker" type="button" class="mono text-[10.5px] font-semibold shrink-0 px-1.5 py-0.5 rounded hover:bg-blue-50 transition" style="color: var(--accent);" title="Search all 31 units and 46 streams on the PFD">Search 77 items</button>
             </div>
           </div>
         </div>
@@ -2917,8 +2914,8 @@
             </div>
             <div id="pfd-picker-list" class="p-1.5 overflow-y-auto flex-1 space-y-0.5" style="max-height: 310px;"></div>
             <div class="px-3 py-1.5 border-t flex items-center justify-between text-[10.5px]" style="border-color: var(--border); background: var(--bg-app); color: var(--text-muted);">
-              <span>↑↓ Navigate · ↵ Jump &amp; Highlight</span>
-              <span class="mono">31 Units · 46 Streams</span>
+              <span>↑↓ Navigate · ↵ Jump &amp; Highlight · 31 Units · 46 Streams</span>
+              <button id="btn-close-picker-foot" type="button" class="w12-card-close-btn">Close</button>
             </div>
           </div>
         </div>
@@ -2926,10 +2923,14 @@
         <div id="pfd-bottom-bar">
         <!-- Bottom-Left Legend -->
         <div class="pfd-overlay px-2 py-0.5 flex items-center gap-2.5 text-[10.5px]" style="color: var(--text-secondary);">
-          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-700"></span>Active</span>
-          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-700"></span>Safe</span>
-          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-600"></span>IOW</span>
-          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-700"></span>SOL</span>
+          <button type="button" class="flex items-center gap-1 bg-transparent border-0 p-0 cursor-help text-[10.5px]" style="color: inherit;"
+            data-popover-html="&lt;strong&gt;Selected&lt;/strong&gt;: Currently selected unit or stream on the PFD."><span class="w-2 h-2 rounded-full bg-blue-700"></span>Selected</button>
+          <button type="button" class="flex items-center gap-1 bg-transparent border-0 p-0 cursor-help text-[10.5px]" style="color: inherit;"
+            data-popover-html="&lt;strong&gt;Safe&lt;/strong&gt;: Within normal operating envelope."><span class="w-2 h-2 rounded-full bg-green-700"></span>Safe</button>
+          <button type="button" class="flex items-center gap-1 bg-transparent border-0 p-0 cursor-help text-[10.5px]" style="color: inherit;"
+            data-popover-html="&lt;strong&gt;IOW (Integrity Operating Window)&lt;/strong&gt;: Early warning / reliability limit."><span class="w-2 h-2 rounded-full bg-amber-600"></span>IOW</button>
+          <button type="button" class="flex items-center gap-1 bg-transparent border-0 p-0 cursor-help text-[10.5px]" style="color: inherit;"
+            data-popover-html="&lt;strong&gt;SOL (Safe Operating Limit)&lt;/strong&gt;: Hard safety or equipment trip boundary."><span class="w-2 h-2 rounded-full bg-red-700"></span>SOL</button>
         </div>
 
         <!-- Bottom-Right Unit Quick-Inspector -->
@@ -2940,7 +2941,8 @@
             style="background: var(--accent); color: var(--accent-fg);">Pinned → P2</button>
           <button id="insp-calc-btn" type="button" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold border transition"
             style="border-color: var(--border-strong); color: var(--accent); background: var(--bg-surface);"
-            onclick="const u = (document.getElementById('insp-unit-name')?.textContent || ''); const anc = /^R-403/.test(u) ? 'calc-pfr' : /^T-40/.test(u) ? 'calc-mesh' : /^V-402/.test(u) ? 'calc-vle' : /^(C-404|SP-401|MX-402)/.test(u) ? 'calc-recycle' : /^E-/.test(u) ? 'calc-heat' : 'calc-jacobian'; window.W12OpenCalcDoc?.(anc);">Model?</button>
+            title="Open governing equations for this unit in the Model tab"
+            onclick="const u = (document.getElementById('insp-unit-name')?.textContent || ''); const anc = /^R-403/.test(u) ? 'calc-pfr' : /^T-40/.test(u) ? 'calc-mesh' : /^V-402/.test(u) ? 'calc-vle' : /^(C-404|SP-401|MX-402)/.test(u) ? 'calc-recycle' : /^E-/.test(u) ? 'calc-heat' : 'calc-jacobian'; window.W12OpenCalcDoc?.(anc);">Equations →</button>
         </div>
         </div>
 
@@ -2964,7 +2966,11 @@
         <div id="playbook-list" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
       </aside>
 
-      <!-- GUIDE DRAWER (50/50 2-pane split: Guide | Metrics | Model) -->
+      <div id="drawer-splitter" role="separator" aria-orientation="vertical"
+        aria-label="Resize diagram and guide drawer" aria-valuemin="40" aria-valuemax="78" aria-valuenow="50"
+        tabindex="0" title="Drag left or right to resize · Double-click to reset 50/50"></div>
+
+      <!-- GUIDE DRAWER (resizable 2-pane split: Guide | Metrics | Model) -->
       <aside id="guide-drawer" class="side-drawer" aria-label="Textbook and Analysis Guide">
         <div class="px-4 py-2.5 border-b flex items-center justify-between" style="border-color: var(--border);">
           <div class="text-xs font-bold " style="color: var(--text-primary);" id="guide-header-title">S1-01 · Reactor Temperature</div>
@@ -3007,7 +3013,10 @@
         <li>Independent verification gates: Rather than trusting self-reported accuracy, separate auditing agents ran deterministic Playwright sweeps across all 20 cases and 101 guided tour steps, literal-to-model consistency checks, and blind student and faculty reviews to catch physical, numerical, and UX defects before release.</li>
       </ul>
       <p>Why this matters for fourth-year engineers and faculty: AI can draft an 85% prototype quickly, but closing the gap to a reliable engineering tool requires human domain judgment, independent physical oracles, and deterministic verification gates. The figures above are approximate order-of-magnitude totals across the project's build and audit logs, not exact telemetry.</p>
-      <button id="btn-about-cta" type="button">Open Benchmark &amp; Parity Details (Build &amp; QA)</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap;">
+        <button id="btn-about-cta" type="button">Open Benchmark &amp; Parity Details (Build &amp; QA)</button>
+        <button id="btn-close-about-foot" type="button" class="w12-card-close-btn">Close</button>
+      </div>
     </div>
   </div>
   <div id="case-toast" role="status" aria-live="polite"></div>
@@ -3022,14 +3031,17 @@
           <span id="modal-plot-title" class="text-sm font-bold" style="color: var(--text-primary);">Plot</span>
           <span id="modal-plot-val" class="mono text-sm font-bold ml-2" style="color: var(--accent);"></span>
         </div>
-        <button id="btn-close-modal" type="button" class="w-8 h-8 rounded-lg hover:bg-slate-500/10 text-base">✕</button>
+        <button id="btn-close-modal" type="button" class="w-8 h-8 rounded-lg hover:bg-slate-500/10 text-base" aria-label="Close">✕</button>
       </div>
       <div class="flex-1 relative p-4 min-h-0 flex items-center justify-center">
         <canvas id="modal-canvas" class="w-full h-full cursor-crosshair"></canvas>
       </div>
-      <div class="px-4 py-2 border-t text-[11px] flex items-center justify-between" style="border-color: var(--border); color: var(--text-muted);">
+      <div class="px-4 py-2 border-t text-[11px] flex items-center justify-between gap-3" style="border-color: var(--border); color: var(--text-muted);">
         <span id="modal-hint">Drag across the plot to sweep live.</span>
-        <span id="modal-limits-info" class="mono"></span>
+        <div class="flex items-center gap-3">
+          <span id="modal-limits-info" class="mono"></span>
+          <button id="btn-close-modal-foot" type="button" class="w12-card-close-btn">Close</button>
+        </div>
       </div>
     </div>
   </div>
@@ -3723,7 +3735,7 @@
         if (streamWrap.dataset.sec !== state.pfdView) {
           streamWrap.dataset.sec = state.pfdView;
           streamWrap.innerHTML = sm.keyStreams.map(st =>
-            `<button type="button" class="pfd-stream-chip mono${state.selectedStream === st.sid ? ' active' : ''}" data-quick-sid="${st.sid}">${st.label}</button>`
+            `<button type="button" class="pfd-stream-chip mono${state.selectedStream === st.sid ? ' active' : ''}" data-quick-sid="${st.sid}" title="Click to highlight and inspect ${st.label}">${st.label}</button>`
           ).join('');
           streamWrap.querySelectorAll('[data-quick-sid]').forEach(btn => {
             btn.addEventListener('click', () => jumpToStream(btn.dataset.quickSid));
@@ -4715,12 +4727,18 @@
 
       const pinBtn = document.getElementById('insp-pin-btn');
       if (c.tier >= 4) {
-        pinBtn.textContent = state.contourVar === mv.id ? 'Active' : `Plot ${mv.short}`;
+        pinBtn.textContent = state.contourVar === mv.id ? 'On Plot' : `Plot ${mv.short}`;
+        pinBtn.title = state.contourVar === mv.id
+          ? 'Currently plotted on the contour surface'
+          : `Click to plot ${mv.short} on the contour surface`;
         pinBtn.style.background = state.contourVar === mv.id ? 'var(--bg-subtle)' : 'var(--accent)';
         pinBtn.style.color = state.contourVar === mv.id ? 'var(--accent)' : 'var(--accent-fg)';
       } else {
         const pinIdx = state.pins.indexOf(mv.id);
         pinBtn.textContent = pinIdx >= 0 ? `→ P${pinIdx + 1}` : `Pin → P${state.targetSlot + 1}`;
+        pinBtn.title = pinIdx >= 0
+          ? `Pinned to plot slot P${pinIdx + 1}`
+          : `Pin ${mv.short} to plot slot P${state.targetSlot + 1}`;
         pinBtn.style.background = pinIdx >= 0 ? 'var(--bg-subtle)' : 'var(--accent)';
         pinBtn.style.color = pinIdx >= 0 ? 'var(--accent)' : 'var(--accent-fg)';
       }
@@ -5995,6 +6013,93 @@
       bar.addEventListener('pointercancel', stop);
     })();
 
+    // R3-3: Resizable vertical divider between PFD/Plots pane and right drawer
+    (() => {
+      const bar = document.getElementById('drawer-splitter');
+      const body = document.getElementById('stage-body');
+      if (!bar || !body) return;
+      const STORAGE_KEY = 'wb_drawer_split_pct';
+      const MIN_LEFT_PCT = 40;
+      const MIN_DRAWER_PX = 320;
+      const DIVIDER_PX = 8;
+
+      const getMaxLeftPct = () => {
+        const w = body.getBoundingClientRect().width;
+        if (!w || w <= 560) return 68;
+        return Math.max(MIN_LEFT_PCT, Math.min(78, ((w - MIN_DRAWER_PX - DIVIDER_PX) / w) * 100));
+      };
+      const applyDrawerSplit = (pct, persist) => {
+        const maxPct = getMaxLeftPct();
+        const clamped = Math.max(MIN_LEFT_PCT, Math.min(maxPct, Number(pct) || 50));
+        document.documentElement.style.setProperty('--drawer-left-pct', clamped.toFixed(2) + '%');
+        bar.setAttribute('aria-valuemax', String(Math.round(maxPct)));
+        bar.setAttribute('aria-valuenow', String(Math.round(clamped)));
+        if (persist) {
+          try { localStorage.setItem(STORAGE_KEY, clamped.toFixed(2)); } catch (_) {}
+        }
+        if (typeof syncPfdOrientation === 'function') syncPfdOrientation();
+        if (typeof renderLiveValues === 'function') renderLiveValues();
+      };
+      let saved = 50;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw !== null && Number.isFinite(parseFloat(raw))) saved = parseFloat(raw);
+      } catch (_) {}
+      applyDrawerSplit(saved, false);
+
+      let dragging = false;
+      bar.addEventListener('pointerdown', e => {
+        dragging = true;
+        bar.classList.add('active');
+        try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      bar.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        const rect = body.getBoundingClientRect();
+        if (!rect.width) return;
+        const pct = ((e.clientX - rect.left) / rect.width) * 100;
+        applyDrawerSplit(pct, false);
+      });
+      const stop = () => {
+        if (!dragging) return;
+        dragging = false;
+        bar.classList.remove('active');
+        const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--drawer-left-pct')) || 50;
+        applyDrawerSplit(cur, true);
+      };
+      bar.addEventListener('pointerup', stop);
+      bar.addEventListener('pointercancel', stop);
+      bar.addEventListener('dblclick', () => applyDrawerSplit(50, true));
+      bar.addEventListener('keydown', e => {
+        const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--drawer-left-pct')) || 50;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); applyDrawerSplit(cur - 2, true); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); applyDrawerSplit(cur + 2, true); }
+        else if (e.key === 'Home') { e.preventDefault(); applyDrawerSplit(MIN_LEFT_PCT, true); }
+        else if (e.key === 'End') { e.preventDefault(); applyDrawerSplit(getMaxLeftPct(), true); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); applyDrawerSplit(50, true); }
+      });
+      window.addEventListener('resize', () => {
+        const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--drawer-left-pct')) || 50;
+        applyDrawerSplit(cur, false);
+      });
+    })();
+
+    // R3-2: Wire footer Close buttons on About, Expand Plot, and PFD Picker
+    document.getElementById('btn-close-about-foot')?.addEventListener('click', () => {
+      document.getElementById('about-modal')?.classList.remove('open');
+    });
+    document.getElementById('btn-close-modal-foot')?.addEventListener('click', closeExpandModal);
+    document.getElementById('btn-close-picker-foot')?.addEventListener('click', closePfdPicker);
+
+    // R3-4: Platform-aware search button label
+    (() => {
+      const btn = document.getElementById('btn-footer-picker');
+      if (!btn) return;
+      const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+      btn.textContent = isTouch ? 'Search 77 items' : (isMac ? 'Search 77 items (⌘K)' : 'Search 77 items (Ctrl+K)');
+    })();
+
     document.getElementById('btn-close-modal').addEventListener('click', closeExpandModal);
     document.getElementById('expand-modal').addEventListener('click', e => { if (e.target.id === 'expand-modal') closeExpandModal(); });
     bindScrub(document.getElementById('modal-canvas'), true);
@@ -6007,12 +6112,6 @@
         return;
       }
       if (e.key === 'Escape') {
-        const clp = document.getElementById('copy-link-popover');
-        if (clp && !clp.hidden) {
-          clp.hidden = true;
-          document.getElementById('btn-copy-link')?.setAttribute('aria-expanded', 'false');
-          return;
-        }
         closePfdPicker(); closeExpandModal(); closeStopsModal(); closeDrawers(true);
       }
     });
