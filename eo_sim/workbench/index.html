@@ -301,7 +301,23 @@
     #pfd-pane.pfd-accordion-active #pfd-active-sec-footer {
       display: flex;
     }
+    #active-sec-streams {
+      flex: 1 1 0%;
+      min-width: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+    }
+    #active-sec-streams::-webkit-scrollbar {
+      display: none;
+    }
+    #btn-footer-picker {
+      position: relative;
+      z-index: 1;
+      background: #f8fafc;
+    }
     .pfd-stream-chip {
+      flex-shrink: 0;
       padding: 2px 7px;
       border-radius: 999px;
       border: 1px solid var(--border);
