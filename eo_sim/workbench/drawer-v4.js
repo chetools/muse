@@ -420,6 +420,98 @@ function paragraphs(text) {
     .map(p => `<p>${esc(p.trim())}</p>`).join("");
 }
 
+function breakpointCardHtml(ctx, caseObj, tb) {
+  const bp = caseObj.breakpoint || null;
+  const axes = axesFor(caseObj, ctx.state || {});
+  const baseOverrides = {};
+  axes.forEach(a => { if (isNum(a.base)) baseOverrides[a.key] = a.base; });
+
+  if (!bp) {
+    return `<section id="guide-breakpoint-card" data-guide-section="breakpoint" style="${CARD}">
+      <strong>Scenario breakpoint</strong>
+      <p style="margin:6px 0;color:var(--ink-muted,#64748b)">No breakpoint preset is configured for this scenario.</p>
+      <div style="margin-top:8px">
+        <button type="button" style="${BTN_PRIMARY};opacity:0.45;cursor:not-allowed" data-w9-play-breakpoint="1" disabled>Play to breakpoint</button>
+        <button type="button" style="${BTN}" data-w9-reset-base="1">Reset to base</button>
+      </div>
+    </section>`;
+  }
+
+  const headline = bp.headline || bp.label ||
+    String(caseObj.flip || "").split(/(?<=[.!?])\s/)[0] || "Breakpoint";
+  const explanation = bp.explanation ||
+    (tb.operatingTradeoffs && tb.operatingTradeoffs[0]) || caseObj.flip || "";
+
+  // Explicit from -> to summary for every axis that changes from base to breakpoint
+  const transitions = [];
+  const bpOverrides = { ...baseOverrides };
+  const targetForAxis = (a) => {
+    if (a.role === "X" && isNum(bp.x)) return bp.x;
+    if (a.role === "Y" && isNum(bp.y ?? bp.yVal)) return bp.y ?? bp.yVal;
+    if (a.role === "Slice" && isNum(bp.slice ?? bp.sliceVal)) return bp.slice ?? bp.sliceVal;
+    if (a.role === "Col" && isNum(bp.colIdx) && caseObj.colAxis && caseObj.colAxis.stops) return caseObj.colAxis.stops[bp.colIdx];
+    if (a.role === "Row" && isNum(bp.rowIdx) && caseObj.rowAxis && caseObj.rowAxis.stops) return caseObj.rowAxis.stops[bp.rowIdx];
+    return a.base;
+  };
+  axes.forEach(a => {
+    const tgt = targetForAxis(a);
+    if (isNum(tgt)) bpOverrides[a.key] = tgt;
+    if (isNum(a.base) && isNum(tgt) && Math.abs(tgt - a.base) > 1e-6) {
+      const unitStr = a.unit ? ` ${a.unit}` : "";
+      transitions.push(`${a.label}: ${fmtVal(a.base, a.dec)}${unitStr} \u2192 ${fmtVal(tgt, a.dec)}${unitStr}`);
+    }
+  });
+
+  // Identify binding limit note at breakpoint
+  let limitNote = "";
+  for (const key of BREAKPOINT_KPIS) {
+    const def = displayDef(caseObj, KPI_DEFS.find(d => d.key === key));
+    const bpVal = evalKpi(ctx, def, bpOverrides);
+    const st = kpiStatus(ctx, def, bpVal, caseObj);
+    if (st === "SOL" || st === "IOW") {
+      limitNote = `${def.label} reaches ${fmtVal(bpVal, def.dec)} ${def.unit} (${st === "SOL" ? "red SOL" : "amber IOW"}: ${st === "SOL" ? def.sol : def.iow})`;
+      break;
+    }
+  }
+
+  const axisRows = axes.map(a => `<tr>
+      <td style="${TDL}">${esc(a.role)} · ${esc(a.label)}${a.unit ? ` (${esc(a.unit)})` : ""}</td>
+      <td style="${TD}">${fmtVal(a.base, a.dec)}</td>
+      <td style="${TD}" data-bp-live-axis="${esc(a.role.toLowerCase())}">${fmtVal(a.live, a.dec)}</td>
+    </tr>`).join("");
+
+  const kpiRows = BREAKPOINT_KPIS.map(key => {
+    const def = displayDef(caseObj, KPI_DEFS.find(d => d.key === key));
+    const base = evalKpi(ctx, def, baseOverrides);
+    const live = evalKpi(ctx, def, null);
+    return `<tr>
+      <td style="${TDL}">${esc(def.label)} (${esc(def.unit)})</td>
+      <td style="${TD}">${fmtVal(base, def.dec)}</td>
+      <td style="${TD}" data-bp-live-kpi="${esc(def.key)}">${fmtVal(live, def.dec)}</td>
+    </tr>`;
+  }).join("");
+
+  return `<section id="guide-breakpoint-card" style="${CARD};border-color:var(--warn,#b45309);border-left:4px solid var(--warn,#b45309);background:var(--warn-soft,#fffbeb)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+        <strong>${esc(cleanRawLabel(bp.label || "Scenario breakpoint"))}</strong>
+        <span class="wb-surface-chip">Plots</span>
+      </div>
+      ${transitions.length ? `<div style="margin:6px 0;font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--warn,#b45309)">${esc(transitions.join(" · "))}</div>` : ""}
+      ${limitNote ? `<p style="margin:3px 0 6px;font-size:11.5px;color:var(--text-primary,#0f172a)"><strong>Binding limit:</strong> ${esc(limitNote)}</p>` : ""}
+      <p class="reader-lead" style="margin:6px 0;border:none;padding:0;font-style:normal">${esc(cleanRawLabel(headline))}</p>
+      <p style="margin:6px 0;font-size:12px">${esc(explanation)}</p>
+      <div style="margin:8px 0">
+        <button type="button" style="${BTN_PRIMARY}" data-w9-play-breakpoint="1">Play to breakpoint</button>
+        <button type="button" style="${BTN}" data-w9-reset-base="1">Reset to base</button>
+      </div>
+      <details style="margin-top:6px"><summary style="cursor:pointer;font-size:11.5px;font-weight:600">Base vs Live readout</summary>
+        <table style="${TABLE}"><thead><tr>
+          <th style="${THL}">Variable / Response</th><th style="${TH}">Base</th><th style="${TH}">Live</th>
+        </tr></thead><tbody>${axisRows}${kpiRows}</tbody></table>
+      </details>
+    </section>`;
+}
+
 function guideTabHtml(ctx, caseObj, tb) {
   const chapter = caseObj.chapter ||
     (caseObj.tier ? `Chapter ${caseObj.tier}` : "");
@@ -429,7 +521,7 @@ function guideTabHtml(ctx, caseObj, tb) {
     <div style="margin:8px 0">
       <button type="button" style="${CHIP}" data-domino-unit="${esc(step.unitId)}"${
         step.streamSid ? ` data-domino-stream="${esc(step.streamSid)}"` : ""
-      } title="Highlight ${esc(step.unitId)}${step.streamSid ? " / " + esc(step.streamSid) : ""} on the PFD">${
+      } aria-label="Highlight ${esc(step.unitId)}${step.streamSid ? " / " + esc(step.streamSid) : ""} on the PFD">${
         esc(step.step)}. ${esc(step.unitId)}${step.streamSid ? " · " + esc(step.streamSid) : ""}</button>
       <span>${esc(step.mechanism)}</span>
     </div>`).join("");
@@ -440,6 +532,7 @@ function guideTabHtml(ctx, caseObj, tb) {
     ${meta ? `<p style="color:var(--ink-muted,#64748b);font-size:12px;margin:0 0 6px">${esc(meta)}</p>` : ""}
     <h2 style="margin:2px 0 8px">${esc(caseObj.id)} · ${esc(caseObj.title || "")}</h2>
     ${w12GuideSectionsHtml(caseObj)}
+    ${breakpointCardHtml(ctx, caseObj, tb)}
     <div style="${CARD}">
       <strong>Learning objective</strong>
       <p class="reader-lead" style="margin:6px 0 0">${esc(tb.learningObjective)}</p>
@@ -449,7 +542,7 @@ function guideTabHtml(ctx, caseObj, tb) {
       ${paragraphs(tb.processNarrative)}
     </div>
     <div class="reader-section">
-      <h3>Domino chain — click a chip to focus the PFD</h3>
+      <h3>Domino chain: click a chip to focus the PFD</h3>
       ${domino || "<p>No active units recorded for this case.</p>"}
     </div>
     <div class="reader-section">
@@ -595,12 +688,14 @@ function metricsTabHtml(ctx, caseObj) {
   const axes = axesFor(caseObj, ctx.state || {});
   const baseOverrides = {};
   axes.forEach(a => { if (isNum(a.base)) baseOverrides[a.key] = a.base; });
+  const selectedKpi = (ctx.state && ctx.state.metricsSelectedKpi) || "";
   const rows = KPI_DEFS.map(rawDef => {
     const def = displayDef(caseObj, rawDef);
     const base = evalKpi(ctx, def, baseOverrides);
     const live = evalKpi(ctx, def, null);
     const status = kpiStatus(ctx, def, live, caseObj);
-    return `<tr>
+    const isSel = selectedKpi === def.key;
+    return `<tr data-metrics-kpi="${esc(def.key)}" tabindex="0" aria-selected="${isSel ? "true" : "false"}" class="${isSel ? "wb-metric-row-active" : ""}">
       <td style="${MTDL}">${esc(def.label)} (${esc(def.unit)})</td>
       <td style="${MTD}">${fmtVal(base, def.dec)}</td>
       <td style="${MTD}">${fmtVal(live, def.dec)}</td>
@@ -612,9 +707,10 @@ function metricsTabHtml(ctx, caseObj) {
   }).join("");
   return `
     <h2 style="margin:2px 0 8px">Metrics · ${esc(caseObj.id)}</h2>
+    <p style="font-size:12px;margin:0 0 8px;padding:7px 10px;border-radius:8px;background:var(--accent-soft,#eff6ff);border:1px solid var(--accent-border,#93c5fd);color:var(--text-primary,#0f172a)">These 10 rows correspond directly to the <strong>2×5 readout boxes</strong> outlined at the top-left of the plots. Hover or click any row to highlight its box.</p>
     ${w12ExplainerHtml("metrics")}
     <div class="reader-section">
-      <h3>Plant responses — Base / Live / Δ vs IOW &amp; SOL</h3>
+      <h3>Plant responses: Base / Live / Δ vs IOW &amp; SOL</h3>
       <table style="${MTABLE}"><thead><tr>
         <th style="${MTHL}">KPI</th><th style="${MTH}">Base</th><th style="${MTH}">Live</th>
         <th style="${MTH}">Δ</th><th style="${MTH}">IOW</th><th style="${MTH}">SOL</th>
@@ -626,15 +722,38 @@ function metricsTabHtml(ctx, caseObj) {
 }
 
 const PHYSICS_SUMMARY = [
-  ["Reforming", "SMR + ATR syngas generation; steam-to-carbon ratio guards against coking (S/C SOL 2.40) and sets the stoichiometric number SN ≈ 2.05 into the loop."],
-  ["Synthesis kinetics", "Bussche–Froment Cu/ZnO/Al2O3 kinetics for CO and CO2 hydrogenation in R-403, equilibrium-limited at high drum temperature; hot spot, not drum gauge, drives sintering."],
-  ["Flash / loop balance", "PR/SRK fugacity flash in V-402 splits crude methanol from recycle gas; loop inerts follow the 1/φ purge hyperbola and dilute reactant partial pressures."],
-  ["Refining", "NRTL MESH column T-402 with Fair jet-flood hydraulics; reflux ratio trades E-411 steam against distillate water and flood margin."],
-  ["Compression", "C-404 recycle compressor on its head–flow curve with API 617 surge margin (IOW 12%, SOL 10%)."],
-  ["Economics", "Operating margin = methanol revenue + CO2 credits − feed/fuel gas − steam, power and purge losses, at 8,400 hr/yr."]
+  { id: "phys-reforming", name: "Reforming", units: ["R-401", "R-402"], streams: [], text: "SMR + ATR syngas generation; steam-to-carbon ratio guards against coking (S/C SOL 2.40) and sets the stoichiometric number SN ≈ 2.05 into the loop." },
+  { id: "phys-kinetics", name: "Synthesis kinetics", units: ["R-403", "E-403A", "E-403B"], streams: ["s19", "s20"], text: "Bussche-Froment Cu/ZnO/Al2O3 kinetics for CO and CO2 hydrogenation in R-403, equilibrium-limited at high drum temperature; hot spot, not drum gauge, drives sintering." },
+  { id: "phys-flash", name: "Flash / loop balance", units: ["V-402", "E-407", "SP-401"], streams: ["s23", "s26", "s27"], text: "PR/SRK fugacity flash in V-402 splits crude methanol from recycle gas; loop inerts follow the 1/φ purge hyperbola and dilute reactant partial pressures." },
+  { id: "phys-refining", name: "Refining", units: ["T-402", "E-411", "E-404"], streams: ["s35", "s43"], text: "NRTL MESH column T-402 with Fair jet-flood hydraulics; reflux ratio trades E-411 steam against distillate water and flood margin." },
+  { id: "phys-comp", name: "Compression", units: ["C-404"], streams: ["s27", "s28"], text: "C-404 recycle compressor on its head-flow curve with API 617 surge margin (IOW 12%, SOL 10%)." },
+  { id: "phys-econ", name: "Economics", units: [], streams: [], text: "Operating margin = methanol revenue + CO2 credits - feed/fuel gas - steam, power and purge losses, at 8,400 hr/yr." }
 ];
 
+function inferEqTargets(eq, caseObj) {
+  const txt = `${eq.name || ""} ${eq.formula || ""} ${eq.note || ""}`;
+  const found = [];
+  const rx = /\b(?:R|E|T|V|C|P|SP|MX|VLV)-40\d[AB]?\b/g;
+  let m;
+  while ((m = rx.exec(txt))) {
+    if (!found.includes(m[0])) found.push(m[0]);
+  }
+  if (!found.length) {
+    if (/reflux|flood|NRTL|distill|reboil|T-402/i.test(txt)) found.push("T-402", "E-411");
+    else if (/purge|inert|recycle/i.test(txt)) found.push("SP-401", "C-404");
+    else if (/flash|V-402|cool/i.test(txt)) found.push("V-402", "E-407");
+    else if (/reform|SMR|ATR|coking|S\/C/i.test(txt)) found.push("R-401", "R-402");
+    else if (/surge|compress/i.test(txt)) found.push("C-404");
+    else if (/rate|Arrhenius|kinet|hot\s*spot|convert|R-403/i.test(txt)) found.push("R-403");
+    else if (caseObj && Array.isArray(caseObj.activeUnits) && caseObj.activeUnits.length) {
+      found.push(...caseObj.activeUnits.slice(0, 2));
+    }
+  }
+  return found;
+}
+
 function modelTabHtml(ctx, caseObj, tb) {
+  const activeId = (ctx.state && ctx.state.modelActiveId) || "";
   const result = solverResult(ctx);
   const statsRows = result ? `
         <tr><td style="${TDL}">Converged</td><td style="${TD}">${result.converged ? "yes" : "no"}</td></tr>
@@ -649,21 +768,48 @@ function modelTabHtml(ctx, caseObj, tb) {
         <tr><td style="${TDL}">Solve time</td><td style="${TD}">${
           isNum(result.solveMs) ? fmtVal(result.solveMs, 1) + " ms" : "—"}</td></tr>
         <tr><td style="${TDL}">Source</td><td style="${TD}">${esc(result.source || "Rust EO kernel (WASM)")}</td></tr>`
-    : `<tr><td style="${TDL}" colspan="2">Solver loading — live EO statistics appear with the first kernel result.</td></tr>`;
-  const equations = (tb.governingEquations || []).map(eq => `
-      <div style="margin:8px 0">
-        <strong>${esc(eq.name)}</strong>
+    : `<tr><td style="${TDL}" colspan="2">Solver loading; live EO statistics appear with the first kernel result.</td></tr>`;
+  const equations = (tb.governingEquations || []).map((eq, i) => {
+    const mid = `eq-${i}`;
+    const units = inferEqTargets(eq, caseObj);
+    const act = activeId === mid;
+    return `
+      <div class="wb-model-item${act ? " wb-model-active" : ""}" style="margin:8px 0" tabindex="0" role="button" aria-pressed="${act ? "true" : "false"}"
+        data-model-id="${mid}" data-model-units="${esc(units.join(","))}" data-model-streams="">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <strong>${esc(eq.name)}</strong>
+          <span class="wb-surface-chip">${units.length ? esc(units.join(", ")) : "All"}</span>
+        </div>
         <div class="eq-callout mono" style="margin:4px 0;font-size:11px;white-space:pre-wrap">${esc(plainFormula(eq.formula))}</div>
         ${eq.note ? `<p style="font-size:12px;color:var(--ink-muted,#64748b);margin:2px 0">${esc(eq.note)}</p>` : ""}
-      </div>`).join("");
-  const physics = PHYSICS_SUMMARY.map(([name, text]) =>
-    `<li style="margin:6px 0"><strong>${esc(name)}:</strong> ${esc(text)}</li>`).join("");
+      </div>`;
+  }).join("");
+  const physics = PHYSICS_SUMMARY.map(item => {
+    const act = activeId === item.id;
+    return `<li class="wb-model-item${act ? " wb-model-active" : ""}" style="margin:6px 0;list-style:none" tabindex="0" role="button" aria-pressed="${act ? "true" : "false"}"
+      data-model-id="${item.id}" data-model-units="${esc(item.units.join(","))}" data-model-streams="${esc(item.streams.join(","))}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+        <strong>${esc(item.name)}</strong>
+        <span class="wb-surface-chip">${item.units.length ? esc(item.units.join(", ")) : "Plant-wide"}</span>
+      </div>
+      <div style="margin-top:3px;font-size:12px">${esc(item.text)}</div>
+    </li>`;
+  }).join("");
+  const eoAct = activeId === "eo-summary";
   return `
     <h2 style="margin:2px 0 8px">Model · ${esc(caseObj.id)}</h2>
+    <p style="font-size:12px;color:var(--ink-muted,#64748b);margin:0 0 8px">Click any equation, physics summary, or calculation card below to highlight its linked equipment on the PFD on the left.</p>
     <div class="reader-section">
       <h3>Live equation-oriented solver</h3>
-      <table style="${TABLE}"><tbody>${statsRows}</tbody></table>
-      <p style="font-size:12px;color:var(--ink-muted,#64748b)">All 31 units and 46 streams are solved simultaneously; the fixed specifications exactly close the degrees of freedom (DOF = 0 in rating mode, spec swaps re-close it by freeing a different variable).</p>
+      <div class="wb-model-item${eoAct ? " wb-model-active" : ""}" tabindex="0" role="button" aria-pressed="${eoAct ? "true" : "false"}"
+        data-model-id="eo-summary" data-model-units="" data-model-streams="">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <strong>Global flowsheet summary</strong>
+          <span class="wb-surface-chip">All Plant</span>
+        </div>
+        <table style="${TABLE}"><tbody>${statsRows}</tbody></table>
+        <p style="font-size:12px;color:var(--ink-muted,#64748b);margin:4px 0 0">All 31 units and 46 streams are solved simultaneously; click here to clear dimming and view the full plant.</p>
+      </div>
     </div>
     <div class="reader-section">
       <h3>Governing equations for this case</h3>
@@ -671,72 +817,73 @@ function modelTabHtml(ctx, caseObj, tb) {
     </div>
     <div class="reader-section">
       <h3>Plant physics in the kernel</h3>
-      <ul style="margin:6px 0;padding-left:18px">${physics}</ul>
+      <ul style="margin:6px 0;padding-left:0">${physics}</ul>
     </div>
     <div class="reader-section" id="calc-docs-root">
       <h3>Rust/WASM Calculation Reference</h3>
       <p style="font-size:12px;color:var(--ink-muted,#64748b);margin:0 0 8px">Every number on the workbench is solved live in the browser by the compiled Rust Equation-Oriented (EO) WebAssembly kernel. Each unit model below lists its governing balances, assumptions, numerical method, and what failure or singularity means.</p>
 
-      <div id="calc-pfr" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+      <div id="calc-pfr" class="calc-doc-card wb-model-item${activeId === "calc-pfr" ? " wb-model-active" : ""}" style="margin:10px 0" tabindex="0" role="button" aria-pressed="${activeId === "calc-pfr" ? "true" : "false"}" data-model-id="calc-pfr" data-model-units="R-403" data-model-streams="s19,s20">
         <h4 style="margin:0 0 4px;font-size:13px">1. PFR Kinetics &amp; Energy Balance (R-403 Boiling-Water Reactor)</h4>
         <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Axial plug-flow mole balances for CO, CO₂, H₂, CH₃OH, H₂O, and inerts coupled to the tubular energy balance with shell-side boiling-water heat removal (U·A·(T − T_drum)).</p>
-        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> 1-D pseudo-homogeneous catalytic bed, Bussche–Froment LHHW rate law on Cu/ZnO/Al₂O₃, negligible axial dispersion, uniform shell drum temperature T_drum.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> 1-D pseudo-homogeneous catalytic bed, Bussche-Froment LHHW rate law on Cu/ZnO/Al₂O₃, negligible axial dispersion, uniform shell drum temperature T_drum.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Discretized axial collocation/integration embedded directly inside the global EO Newton-Raphson residual vector with analytical/dual-number Jacobian entries.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> Above 270 °C (IOW) copper crystallites sinter; above 300 °C (SOL) exothermic heat generation outruns shell heat removal, causing thermal runaway or an equilibrium-limited fold where small T_drum changes sharply collapse conversion.</p>
       </div>
 
-      <div id="calc-mesh" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+      <div id="calc-mesh" class="calc-doc-card wb-model-item${activeId === "calc-mesh" ? " wb-model-active" : ""}" style="margin:10px 0" tabindex="0" role="button" aria-pressed="${activeId === "calc-mesh" ? "true" : "false"}" data-model-id="calc-mesh" data-model-units="T-401,T-402" data-model-streams="s35,s43">
         <h4 style="margin:0 0 4px;font-size:13px">2. MESH Distillation Column (T-401 Topping &amp; T-402 60-Stage Refining)</h4>
         <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Stage-by-stage Material (M), Equilibrium (E), Summation (S), and Heat (H) balances across 60 equilibrium stages plus Fair jet-flooding hydraulic correlation for tray capacity.</p>
-        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Equilibrium stages with NRTL liquid activity coefficients for methanol–water non-ideality, constant stage pressure drop, total condenser (E-404) and partial thermosiphon reboiler (E-411).</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Equilibrium stages with NRTL liquid activity coefficients for methanol-water non-ideality, constant stage pressure drop, total condenser (E-404) and partial thermosiphon reboiler (E-411).</p>
         <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Simultaneous block-tridiagonal / sparse EO Newton solve of all stage temperatures, flows, and compositions alongside column specifications.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> Jet flood above 80% (IOW) or 85% (SOL) indicates liquid entrainment and hydraulic flooding; distillate water above 0.100 wt% (SOL) breaches Grade AA purity. Specifying insensitive or conflicting tray temperatures drives the column Jacobian singular.</p>
       </div>
 
-      <div id="calc-vle" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+      <div id="calc-vle" class="calc-doc-card wb-model-item${activeId === "calc-vle" ? " wb-model-active" : ""}" style="margin:10px 0" tabindex="0" role="button" aria-pressed="${activeId === "calc-vle" ? "true" : "false"}" data-model-id="calc-vle" data-model-units="V-402,E-407" data-model-streams="s22,s23,s24">
         <h4 style="margin:0 0 4px;font-size:13px">3. VLE / High-Pressure Flash Equilibrium (V-402)</h4>
-        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Component mole balances z_i = V·y_i + L·x_i, phase equilibrium y_i = K_i(T, P, x, y)·x_i, Rachford–Rice vapor fraction balance, and flash enthalpy closure.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Component mole balances z_i = V·y_i + L·x_i, phase equilibrium y_i = K_i(T, P, x, y)·x_i, Rachford-Rice vapor fraction balance, and flash enthalpy closure.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Cubic equation-of-state (PR/SRK) vapor fugacities with non-ideal liquid fugacities; cooling-water approach enforces T_flash ≥ T_CW + 5 °C without mechanical refrigeration.</p>
-        <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Simultaneous EO flash equations solved with bounded Rachford–Rice initialization inside the Rust WASM kernel.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Simultaneous EO flash equations solved with bounded Rachford-Rice initialization inside the Rust WASM kernel.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> "Flash Infeasible" occurs when the requested T_flash violates the cooling-water thermal approach (T_flash &lt; T_CW + 5 °C), meaning heat exchanger E-407 cannot reject heat to available cooling water.</p>
       </div>
 
-      <div id="calc-jacobian" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+      <div id="calc-jacobian" class="calc-doc-card wb-model-item${activeId === "calc-jacobian" ? " wb-model-active" : ""}" style="margin:10px 0" tabindex="0" role="button" aria-pressed="${activeId === "calc-jacobian" ? "true" : "false"}" data-model-id="calc-jacobian" data-model-units="T-402" data-model-streams="">
         <h4 style="margin:0 0 4px;font-size:13px">4. EO Jacobian, log₁₀ κ(J) Conditioning, Singularity &amp; Spec Modes A / B / C</h4>
         <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> The entire flowsheet is written as F(x) = 0 with zero degrees of freedom (DOF = 0: variables = equations + fixed specifications). Each Newton step solves J(x)·Δx = −F(x), where J = ∂F/∂x is the flowsheet Jacobian.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Conditioning &amp; Spec Modes (Case S5-04):</strong></p>
         <ul style="margin:3px 0 4px;padding-left:18px;font-size:12px">
           <li><strong>A: Well-Posed</strong>: Standard reflux/distillate specification. Jacobian is well-conditioned (log₁₀ κ(J) ≈ 3.9, far below IOW 6.0 and SOL 8.0).</li>
           <li><strong>B: 1-Tray Temp</strong>: Replaces one standard spec with a single tray temperature T_k. Near the top of T-402 (k ≤ 7) where purity is flat, temperature barely responds to reflux, causing ill-conditioning (log₁₀ κ(J) &gt; 7, approaching a numerical fold).</li>
-          <li><strong>C: 2-Tray Conflict</strong>: Fixes two adjacent tray temperatures (T_k and T_{k+1}). This over-constrains the local VLE/energy block and leaves another block under-specified, creating a Dulmage–Mendelsohn <strong>Structural Conflict</strong> (|M⁺| &gt; 0, det(J) ≡ 0 identically).</li>
+          <li><strong>C: 2-Tray Conflict</strong>: Fixes two adjacent tray temperatures (T_k and T_{k+1}). This over-constrains the local VLE/energy block and leaves another block under-specified, creating a Dulmage-Mendelsohn <strong>Structural Conflict</strong> (|M⁺| &gt; 0, det(J) ≡ 0 identically).</li>
         </ul>
         <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> <strong>Singular / Fold</strong> (hatched region, log₁₀ κ(J) ≥ 8) means J cannot be inverted accurately, so Newton steps blow up or diverge. <strong>Structural Conflict</strong> means the specification set is mathematically inconsistent, so no initial guess or solver tuning can solve it until a conflicting spec is replaced.</p>
       </div>
 
-      <div id="calc-recycle" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+      <div id="calc-recycle" class="calc-doc-card wb-model-item${activeId === "calc-recycle" ? " wb-model-active" : ""}" style="margin:10px 0" tabindex="0" role="button" aria-pressed="${activeId === "calc-recycle" ? "true" : "false"}" data-model-id="calc-recycle" data-model-units="SP-401,C-404,MX-402" data-model-streams="s26,s27,s28">
         <h4 style="margin:0 0 4px;font-size:13px">5. Recycle Loop Closure &amp; Compressor Surge (SP-401, C-404, MX-402)</h4>
-        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Overall loop inert balance (inerts in make-up gas = inerts leaving purge stream S-26, scaling as 1/φ), recycle mixer mass/enthalpy balance, and C-404 polytropic head–flow curve.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Overall loop inert balance (inerts in make-up gas = inerts leaving purge stream S-26, scaling as 1/φ), recycle mixer mass/enthalpy balance, and C-404 polytropic head-flow curve.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Steady-state tear-free EO closure (no sequential tear-stream oscillation), API 617 centrifugal compressor surge boundary at 10% SOL (12% IOW).</p>
         <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Closed simultaneously inside the global sparse LU factorization of J(x) rather than successive substitution.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> Pinching purge φ too low drives loop inerts past 20 mol% (IOW) / 24 mol% (SOL), choking reactor partial pressures; cutting recycle flow too far pushes C-404 below 10% surge margin, risking aerodynamic flow reversal and compressor trip.</p>
       </div>
 
-      <div id="calc-heat" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+      <div id="calc-heat" class="calc-doc-card wb-model-item${activeId === "calc-heat" ? " wb-model-active" : ""}" style="margin:10px 0" tabindex="0" role="button" aria-pressed="${activeId === "calc-heat" ? "true" : "false"}" data-model-id="calc-heat" data-model-units="E-403A,E-403B,E-407,E-404,E-411" data-model-streams="">
         <h4 style="margin:0 0 4px;font-size:13px">6. Heat Integration &amp; Utilities (E-403A/B FEHE, E-407, E-404, E-411)</h4>
-        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Counter-current exchanger energy balances Q = U·A·ΔT_lm = m·Δh for the feed–effluent heat exchanger (FEHE), cooling-water trim coolers, overhead condenser, and steam reboiler.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Counter-current exchanger energy balances Q = U·A·ΔT_lm = m·Δh for the feed-effluent heat exchanger (FEHE), cooling-water trim coolers, overhead condenser, and steam reboiler.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Fixed exchanger UA areas, positive approach temperature ΔT_min ≥ 5 °C, utility pricing at plant steam, power, and cooling-water rates (8,400 hr/yr).</p>
         <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Coupled directly into the EO residual equations so FEHE duty adjusts simultaneously with reactor conversion and recycle flow.</p>
         <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> Rising cooling-water temperature T_CW pinches E-407 and E-404 driving force, forcing higher flash temperature or reduced column throughput to avoid condenser bottlenecking and tray flooding.</p>
       </div>
+    </div>
+    <div id="build-qa-section" class="reader-section" style="border-top:1px solid var(--border,#cbd5e1);padding-top:12px;margin-top:14px">
+      ${verificationTabHtml()}
     </div>`;
 }
 
 function normalizeTab(raw) {
   const t = String(raw || "guide").toLowerCase();
   if (t === "metric" || t === "metrics") return "metrics";
-  if (t === "system" || t === "model") return "model";
-  if (t === "flip" || t === "breakpoint" || t === "breakpoints") return "breakpoints";
-  if (t === "verification" || t === "verify") return "verification";
+  if (t === "system" || t === "model" || t === "verification" || t === "verify") return "model";
   return "guide";
 }
 
@@ -783,21 +930,19 @@ export function renderDrawer(ctx) {
         const unitId = btn.dataset.dominoUnit;
         const sid = btn.dataset.dominoStream;
         try {
-          if (typeof bridge.jumpToUnit === "function") bridge.jumpToUnit(unitId);
+          if (typeof bridge.setDrawerLeftPane === "function") bridge.setDrawerLeftPane("pfd", false);
+          if (typeof bridge.jumpToUnit === "function") bridge.jumpToUnit(unitId, { persistent: true });
           else if (typeof bridge.selectUnit === "function") bridge.selectUnit(unitId);
           if (sid && typeof bridge.jumpToStream === "function") bridge.jumpToStream(sid);
         } catch (_) { /* PFD focus is best-effort; never break the drawer */ }
       });
     });
-    body.querySelectorAll("[data-w9-jump-breakpoint]").forEach(btn => {
+    body.querySelectorAll("[data-w9-play-breakpoint], [data-w9-jump-breakpoint]").forEach(btn => {
       btn.addEventListener("click", () => {
         try {
-          if (typeof bridge.jumpBreakpoint === "function") bridge.jumpBreakpoint();
-          else if (typeof bridge.jumpToBreakpoint === "function") bridge.jumpToBreakpoint();
-          else if (typeof document.dispatchEvent === "function" &&
-                   typeof CustomEvent === "function") {
-            document.dispatchEvent(new CustomEvent("wb:jump-breakpoint"));
-          }
+          if (btn.disabled) return;
+          if (typeof bridge.playBreakpoint === "function") bridge.playBreakpoint();
+          else if (typeof bridge.jumpBreakpoint === "function") bridge.jumpBreakpoint();
         } catch (_) {}
       });
     });
@@ -806,19 +951,147 @@ export function renderDrawer(ctx) {
         try {
           if (typeof bridge.resetBase === "function") bridge.resetBase();
           else if (typeof bridge.reset === "function") bridge.reset();
-          else if (typeof document.dispatchEvent === "function" &&
-                   typeof CustomEvent === "function") {
-            document.dispatchEvent(new CustomEvent("wb:reset-base"));
-          }
         } catch (_) {}
       });
     });
+    // Clickable Model equations / physics / calculation cards (persistent PFD highlight)
+    body.querySelectorAll("[data-model-units]").forEach(el => {
+      const activateModel = () => {
+        const st = w12State();
+        const mid = el.dataset.modelId || "";
+        const units = (el.dataset.modelUnits || "").split(",").map(s => s.trim()).filter(Boolean);
+        const streams = (el.dataset.modelStreams || "").split(",").map(s => s.trim()).filter(Boolean);
+        st.modelActiveId = mid;
+        st.modelHighlightUnits = units;
+        st.modelHighlightStreams = streams;
+        body.querySelectorAll("[data-model-units]").forEach(item => {
+          const isAct = item === el;
+          item.classList.toggle("wb-model-active", isAct);
+          item.setAttribute("aria-pressed", isAct ? "true" : "false");
+        });
+        if (typeof bridge.setDrawerLeftPane === "function") bridge.setDrawerLeftPane("pfd", false);
+        if (units.length && typeof bridge.jumpToUnit === "function") {
+          const uMeta = (bridge.UNIT_META && bridge.UNIT_META[units[0]]) || null;
+          if (uMeta && uMeta.sec) {
+            const pfdBtn = document.querySelector(`[data-pfd-view="${uMeta.sec}"]`);
+            if (pfdBtn && !pfdBtn.classList.contains("active")) pfdBtn.click();
+          }
+        }
+        if (typeof window.syncPersistentHighlights === "function") window.syncPersistentHighlights();
+      };
+      el.addEventListener("click", activateModel);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activateModel(); }
+      });
+    });
+    // Metrics rows: hover + click cross-highlight against top-left #kpi-ribbon
+    body.querySelectorAll("tr[data-metrics-kpi]").forEach(row => {
+      const key = row.dataset.metricsKpi;
+      const chipFor = () => document.querySelector(`#kpi-ribbon .kpi-chip[data-var-id="${key}"]`);
+      row.addEventListener("mouseenter", () => {
+        const ch = chipFor();
+        if (ch) ch.classList.add("cross-hover");
+      });
+      row.addEventListener("mouseleave", () => {
+        const ch = chipFor();
+        if (ch && w12State().metricsSelectedKpi !== key) ch.classList.remove("cross-hover");
+      });
+      const toggleMetric = () => {
+        const st = w12State();
+        st.metricsSelectedKpi = st.metricsSelectedKpi === key ? "" : key;
+        body.querySelectorAll("tr[data-metrics-kpi]").forEach(r => {
+          const act = r.dataset.metricsKpi === st.metricsSelectedKpi;
+          r.classList.toggle("wb-metric-row-active", act);
+          r.setAttribute("aria-selected", act ? "true" : "false");
+        });
+        document.querySelectorAll("#kpi-ribbon .kpi-chip").forEach(ch => {
+          const act = ch.dataset.varId === st.metricsSelectedKpi;
+          ch.classList.toggle("metrics-selected", act);
+          ch.classList.toggle("cross-hover", act);
+        });
+      };
+      row.addEventListener("click", toggleMetric);
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMetric(); }
+      });
+    });
+    // Guide clickable tour sections & Resume Tour bar
+    body.querySelectorAll("[data-guide-section][data-w12-step]").forEach(secEl => {
+      const activateSec = () => {
+        const stepIdx = Math.max(0, (parseInt(secEl.dataset.w12Step, 10) || 1) - 1);
+        const steps = w12Steps(caseObj.id);
+        const step = steps[stepIdx];
+        if (!step) return;
+        W12.tourCaseId = caseObj.id;
+        W12.tourStep = stepIdx;
+        const st = w12State();
+        const isPfdStep = step.targetType === "pfd-unit";
+        st.drawerLeftPane = isPfdStep ? "pfd" : "plots";
+        st.drawerLeftManual = false;
+        if (isPfdStep && step.targetId) {
+          st.guideHighlightUnits = [step.targetId];
+          st.guideHighlightStreams = [];
+          if (step.pfdFocus) {
+            const pfdBtn = document.querySelector(`[data-pfd-view="${step.pfdFocus}"]`);
+            if (pfdBtn && !pfdBtn.classList.contains("active")) pfdBtn.click();
+          }
+        } else {
+          st.guideHighlightUnits = [];
+          st.guideHighlightStreams = [];
+        }
+        body.querySelectorAll("[data-guide-section][data-w12-step]").forEach(s => {
+          const active = Number(s.dataset.w12Step) === stepIdx + 1;
+          s.classList.toggle("w12-essay-active", active);
+          s.style.borderColor = active ? "var(--accent,#1d4ed8)" : "";
+          s.style.boxShadow = active ? "0 0 0 2px var(--accent-border,#93c5fd)" : "";
+        });
+        const stepLbl = body.querySelector("#w12-guide-step-lbl");
+        if (stepLbl) stepLbl.textContent = `Step ${stepIdx + 1} / ${steps.length}`;
+        if (typeof window.syncWorkbenchUI === "function") {
+          window.syncWorkbenchUI({ preserveLeftPane: true, forceRedraw: true });
+        }
+        w12SyncUrl();
+      };
+      secEl.addEventListener("click", activateSec);
+      secEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activateSec(); }
+      });
+    });
+    const resumeBtn = body.querySelector("#btn-guide-resume-tour");
+    if (resumeBtn) {
+      resumeBtn.addEventListener("click", () => {
+        if (typeof bridge.closeDrawers === "function") bridge.closeDrawers();
+        W12.tourOpen = true;
+        w12ResumeTour();
+      });
+    }
+    const startTourBtn = body.querySelector("#btn-guide-start-tour");
+    if (startTourBtn) {
+      startTourBtn.addEventListener("click", () => {
+        if (typeof bridge.closeDrawers === "function") bridge.closeDrawers();
+        w12StartTourForCase(caseObj.id);
+      });
+    }
+    const gPrev = body.querySelector("#btn-guide-prev-step");
+    if (gPrev) gPrev.addEventListener("click", () => {
+      const idx = Math.max(0, W12.tourStep - 1);
+      const target = body.querySelector(`[data-guide-section][data-w12-step="${idx + 1}"]`);
+      if (target) target.click();
+    });
+    const gNext = body.querySelector("#btn-guide-next-step");
+    if (gNext) gNext.addEventListener("click", () => {
+      const steps = w12Steps(caseObj.id);
+      const idx = Math.min(steps.length - 1, W12.tourStep + 1);
+      const target = body.querySelector(`[data-guide-section][data-w12-step="${idx + 1}"]`);
+      if (target) target.click();
+    });
   }
-  relabelVerificationTab();
   glossifyElement(body);
-  if (tab === "verification") renderVerificationMath(body);
+  if (tab === "model") renderVerificationMath(body);
   if (typeof w12AfterDrawerRender === "function")
     w12AfterDrawerRender(tab);
+  if (typeof window.syncPersistentHighlights === "function")
+    window.syncPersistentHighlights();
   return true;
 }
 
@@ -986,18 +1259,21 @@ function w12ReconcileNarrator() {
     w12ResumeTour();
   }
 }
-// W13: live Tour button label + per-case Start Tour step counts.
+// W13: honest Tour button state (never claims running during intro or behind drawer).
 function w12SyncTourBtn() {
   const btn = typeof document !== "undefined" && w12El("btn-tour");
   if (!btn) return;
   const c = w12Case();
   const n = c ? w12Steps(c.id).length : 0;
-  const label = W12.tourOpen
-    ? (n ? `Tour ${W12.tourStep + 1}/${n}` : "Tour")
-    : "Start Tour";
+  const introOn = w12IntroActive();
+  const pausedByDrawer = !!(W12.tourOpen && !introOn && (W12.tourPausedBy === "drawer" || w12DrawerOpen()));
+  const trulyRunning = !!(W12.tourOpen && !introOn && !pausedByDrawer && !W12.tourPausedBy);
+  let label = "Start Tour";
+  if (trulyRunning) label = n ? `Tour ${W12.tourStep + 1}/${n}` : "Tour";
+  else if (pausedByDrawer) label = "Resume Tour";
   if (btn.textContent.trim() !== label) btn.textContent = label;
-  btn.classList.toggle("w13-tour-active", !!W12.tourOpen);
-  btn.setAttribute("aria-pressed", W12.tourOpen ? "true" : "false");
+  btn.classList.toggle("w13-tour-active", trulyRunning);
+  btn.setAttribute("aria-pressed", trulyRunning ? "true" : "false");
 }
 function w12SyncCaseTourButtons() {
   if (typeof document === "undefined" || !W12.enc) return;
@@ -1011,6 +1287,10 @@ function w12SyncCaseTourButtons() {
 }
 function w12SyncUnitActive() {
   if (typeof document === "undefined") return;
+  if (typeof window.syncPersistentHighlights === "function") {
+    window.syncPersistentHighlights();
+    return;
+  }
   document.querySelectorAll(".pfd-unit.w12-unit-active").forEach(el => {
     if (!W12.popoutUnit || el.dataset.unit !== W12.popoutUnit)
       el.classList.remove("w12-unit-active");
@@ -1313,19 +1593,35 @@ function w12GuideSectionsHtml(caseObj) {
   if (!steps.length)
     return `<div data-w12-essay="loading" style="font-size:12px;` +
       `color:var(--ink-muted,#64748b)">Loading guided tour sections…</div>`;
-  const secs = steps.map((s, i) => `
-    <section data-guide-section="${esc(s.guideSection)}" data-w12-step="${i + 1}"
-      class="w12-essay-section" style="border:1px solid var(--border,#e2e8f0);
-      border-radius:10px;padding:10px 12px;margin:10px 0;
-      background:var(--bg-surface,#ffffff)">
-      <h3 style="margin:0 0 6px;font-size:12.5px">${i + 1}. ${esc(s.title)}</h3>
+  const activeStepNum = W12.tourCaseId === caseObj.id ? W12.tourStep + 1 : 1;
+  const pausedBar = W12.tourOpen
+    ? `<div id="w12-guide-tour-bar">
+         <div style="display:flex;align-items:center;gap:6px">
+           <button type="button" id="btn-guide-prev-step" style="${BTN};margin:0;padding:3px 8px;font-size:11px">← Prev</button>
+           <strong id="w12-guide-step-lbl" class="mono">Step ${activeStepNum} / ${steps.length}</strong>
+           <button type="button" id="btn-guide-next-step" style="${BTN};margin:0;padding:3px 8px;font-size:11px">Next →</button>
+         </div>
+         <button type="button" id="btn-guide-resume-tour" style="${BTN_PRIMARY};margin:0;padding:4px 10px;font-size:11px">Resume Tour</button>
+       </div>`
+    : `<div id="w12-guide-tour-bar">
+         <span id="w12-guide-step-lbl" class="mono" style="font-weight:700">Step ${activeStepNum} / ${steps.length}</span>
+         <button type="button" id="btn-guide-start-tour" style="${BTN_PRIMARY};margin:0;padding:4px 10px;font-size:11px">Start Bubble Tour</button>
+       </div>`;
+  const secs = steps.map((s, i) => {
+    const surfaceLbl = s.targetType === "pfd-unit" ? "PFD" : "Plots";
+    return `<section data-guide-section="${esc(s.guideSection)}" data-w12-step="${i + 1}"
+      tabindex="0" role="button" class="w12-essay-section"
+      style="border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--bg-surface,#ffffff)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+        <h3 style="margin:0 0 6px;font-size:12.5px">${i + 1}. ${esc(s.title)}</h3>
+        <span class="wb-surface-chip">${surfaceLbl}</span>
+      </div>
       <div class="w12-essay-body" style="white-space:pre-wrap">${esc(
         w12GuideSectionText(caseObj.id, s.guideSection))}</div>
-    </section>`).join("");
-  return `<div data-w12-essay="1"><p style="font-size:12px;` +
-    `color:var(--ink-muted,#64748b);margin:4px 0">Guided tour — ` +
-    `${steps.length} steps, synced with the on-screen bubble ` +
-    `(←/→ to step).</p>${secs}</div>`;
+    </section>`;
+  }).join("");
+  return `<div data-w12-essay="1">${pausedBar}<p style="font-size:11.5px;` +
+    `color:var(--ink-muted,#64748b);margin:4px 0 8px">Click any step below to sync the companion pane (${steps.length} steps).</p>${secs}</div>`;
 }
 function w12ExplainerHtml(tab) {
   const src = !W12.enc ? null
@@ -2096,9 +2392,14 @@ function w12SyncUrl() {
     if (st.playbookOpen && !st.guideOpen) p.set("playbook", "1");
     // Paused/deferred tours serialize at their step, not "off".
     p.set("tour", W12.tourOpen ? String(W12.tourStep + 1) : "off");
-    // Preserve onboarding skip flag: W15 boot reads it after URL sync.
-    const incoming = new URLSearchParams(window.location.search);
-    if (incoming.get("skip_intro") === "1") p.set("skip_intro", "1");
+    // Preserve onboarding state so shared links open the exact intro step.
+    if (w12IntroActive() && window.W15Onboarding && window.W15Onboarding.getCurrentStep) {
+      p.set("intro", "1");
+      p.set("intro_step", String(window.W15Onboarding.getCurrentStep()));
+    } else {
+      const incoming = new URLSearchParams(window.location.search);
+      if (incoming.get("skip_intro") === "1") p.set("skip_intro", "1");
+    }
     const qs = "?" + p.toString();
     if (qs !== window.location.search) {
       window.history.replaceState(null, "",
@@ -2308,18 +2609,18 @@ function w12Init() {
   const br0 = w12Bridge();
   if (br0 && w12State().guideOpen) br0.closeDrawers();
 
-  // MW-001/MW-003: drawer openers pause the tour synchronously, before
-  // the drawer slides over its target; while the intro owns narration
-  // the drawer yields entirely. The poll reconciler is the backstop
-  // for programmatic opens.
+  // Auto-exit Process Intro on explicit opener click (no dead clicks),
+  // and pause the tour synchronously before the drawer opens.
   document.addEventListener("click", (e) => {
     const opener = e.target.closest && e.target.closest(
       "#btn-open-guide, #guide-edge-tab, #btn-breakpoint, " +
       "#btn-open-playbook, #btn-case-label");
     if (!opener) return;
     if (w12IntroActive()) {
-      e.preventDefault();
-      e.stopPropagation();
+      if (W12.tourOpen) w12PauseTour("drawer");
+      if (window.W15Onboarding && window.W15Onboarding.finish) {
+        window.W15Onboarding.finish({ startScenarioTour: false, skipReset: true, nextOwner: "drawer" });
+      }
       return;
     }
     if (W12.tourOpen) w12PauseTour("drawer");
@@ -2337,12 +2638,18 @@ function w12Init() {
     if (W12.tourOpen) w12PauseTour("intro");
     w12SyncUrl();
   });
-  window.addEventListener("w15:intro-finish", () => {
+  window.addEventListener("w15:intro-finish", (e) => {
+    const nextOwner = (e && e.detail && e.detail.nextOwner) || null;
+    if (nextOwner === "drawer") {
+      W12.deferredGuideTab = null;
+      if (W12.pfdPinFromIntro) { W12.pfdPin = null; W12.pfdPinFromIntro = false; }
+      if (W12.tourOpen) w12PauseTour("drawer");
+      w12SyncUrl();
+      return;
+    }
     if (W12.deferredGuideTab) {
       const tab = W12.deferredGuideTab;
       W12.deferredGuideTab = null;
-      // Intro finish forces PFD fit; restore the pinned section so the
-      // Guide view that was deferred comes back as it was (MW-004).
       if (W12.pfdPin) w12ApplyPfdFocus(W12.pfdPin);
       if (W12.pfdPinFromIntro) {
         W12.pfdPin = null; W12.pfdPinFromIntro = false;
@@ -2358,15 +2665,23 @@ function w12Init() {
     w12SyncUrl();
   });
 
+  // 4-Preset Copy Link popover (singleton overlay rule, Escape/outside/scroll/resize close)
   const copyBtn = w12El("btn-copy-link");
-  // MW-004 flagged wording: the URL now carries case/sliders/PFD/
-  // layout/Guide+tab/tour, but not pins, expanded plot, selection or
-  // intro beat, so "exact view" overpromises. Qualify at runtime;
-  // the source title in index.html should be updated to match.
-  if (copyBtn) copyBtn.title = "Copy shareable link to this view";
-  if (copyBtn) copyBtn.addEventListener("click", async () => {
-    w12SyncUrl();
-    const url = window.location.href;
+  const copyPop = w12El("copy-link-popover");
+  const closeCopyPop = () => {
+    if (copyPop) copyPop.hidden = true;
+    if (copyBtn) copyBtn.setAttribute("aria-expanded", "false");
+  };
+  const positionCopyPop = () => {
+    if (!copyBtn || !copyPop) return;
+    const r = copyBtn.getBoundingClientRect();
+    const pw = copyPop.offsetWidth || 296;
+    const left = Math.max(8, Math.min(r.right - pw, window.innerWidth - pw - 8));
+    const top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - (copyPop.offsetHeight || 200) - 8));
+    copyPop.style.left = Math.round(left) + "px";
+    copyPop.style.top = Math.round(top) + "px";
+  };
+  const copyText = async (url) => {
     W12.lastCopiedUrl = url;
     let ok = false;
     try {
@@ -2383,13 +2698,64 @@ function w12Init() {
         ta.remove();
       } catch (_) {}
     }
-    const label = copyBtn.querySelector("[data-copy-label]") || copyBtn;
-    const prev = label.textContent;
-    label.textContent = ok ? "Copied ✓" : "Copy failed";
-    setTimeout(() => { label.textContent = prev; }, 1600);
-  });
+    if (copyBtn) {
+      const label = copyBtn.querySelector("[data-copy-label]") || copyBtn;
+      const prev = label.textContent;
+      label.textContent = ok ? "Copied ✓" : "Copied link";
+      setTimeout(() => { label.textContent = prev; }, 1600);
+    }
+  };
+  if (copyBtn && copyPop) {
+    copyBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const willOpen = copyPop.hidden;
+      if (willOpen) {
+        w12HideGlossTip();
+        w12CloseKpiCard();
+        w12ClosePopout();
+        copyPop.hidden = false;
+        copyBtn.setAttribute("aria-expanded", "true");
+        positionCopyPop();
+      } else {
+        closeCopyPop();
+      }
+    });
+    copyPop.querySelectorAll("button[data-copy-preset]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const preset = btn.dataset.copyPreset;
+        const base = window.location.origin + window.location.pathname;
+        let url = base;
+        if (preset === "intro") url = `${base}?intro=1`;
+        else if (preset === "tour") url = `${base}?intro=0&case=S1-01&tour=1`;
+        else if (preset === "free") url = `${base}?intro=0&case=S1-01&tour=off`;
+        else { w12SyncUrl(); url = window.location.href; }
+        closeCopyPop();
+        await copyText(url);
+      });
+    });
+    document.addEventListener("click", (ev) => {
+      if (!copyPop.hidden && !copyPop.contains(ev.target) && !copyBtn.contains(ev.target)) {
+        closeCopyPop();
+      }
+    });
+    window.addEventListener("resize", closeCopyPop);
+    window.addEventListener("scroll", closeCopyPop, true);
+  }
   const tourBtn = w12El("btn-tour");
   if (tourBtn) tourBtn.addEventListener("click", () => {
+    if (w12IntroActive()) {
+      if (window.W15Onboarding && window.W15Onboarding.finish) {
+        window.W15Onboarding.finish({ startScenarioTour: false, skipReset: true, nextOwner: "tour" });
+      }
+      w12OpenTour();
+      return;
+    }
+    if (W12.tourOpen && (W12.tourPausedBy === "drawer" || w12DrawerOpen())) {
+      const br = w12Bridge();
+      if (br && br.closeDrawers) br.closeDrawers();
+      w12ResumeTour();
+      return;
+    }
     if (W12.tourOpen) w12CloseTour(); else w12OpenTour();
   });
   w12SyncTourBtn();
@@ -2603,7 +2969,7 @@ function w12Init() {
           w12OpenUnitPopout(uid, null),
         openKpi: (key) => w12OpenKpiCard(key, null, true),
         closePopout: w12ClosePopout, closeKpi: w12CloseKpiCard,
-        syncUrl: w12SyncUrl, sectionText: w12GuideSectionText
+        syncUrl: w12SyncUrl, syncTourBtn: w12SyncTourBtn, sectionText: w12GuideSectionText
       };
     }
     w12SyncCaseTourButtons();

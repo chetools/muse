@@ -1,10 +1,10 @@
-// W15 Guided Process Onboarding (Upgrade on W14 4a9a92c0)
-// Synced scrolling process guide beside the live ISO 10628-2 PFD, transitioning
-// smoothly into Scenario 1 (S1-01) and a teaser of the 20-scenario 3x3 ladder.
+// W15 Guided Process Onboarding
+// Steps 1-7: Scrolling Plant Guide synced via IntersectionObserver scroll-spy beside the live ISO 10628-2 PFD.
+// Steps 8-10: Live Workbench preview with floating, draggable card (Space-hold-to-peek, ring-avoidance placement).
 
 const STORAGE_KEY = "meoh_wb_w15_intro_done";
 
-const BEATS = [
+const STEPS = [
   {
     id: 1,
     phase: "process",
@@ -67,6 +67,7 @@ const BEATS = [
     tag: "Section B · Recycle & Purge",
     pfdView: "secB",
     units: ["C-404", "SP-401"],
+    streams: ["s23", "s27", "s28"],
     traceStream: "recycle",
     title: "Why Build Four Reactors? The Recycle Loop and Purge",
     bubble: "Follow the pointer tracing the recycle loop: instead of building a row of reactors in series, we separate out methanol and send unreacted gas right back to R-403.",
@@ -154,27 +155,41 @@ const BEATS = [
 
 let active = false;
 let currentIdx = 0;
-let userScrolling = false;
-let scrollPauseTimer = null;
+let programmaticScroll = false;
+let programmaticScrollTimer = null;
+let scrollObserver = null;
 let dragOffset = { x: 0, y: 0 };
 let isDragging = false;
 let dragStart = { x: 0, y: 0 };
+let springTimer = null;
 
 function bridge() {
   return window.W9Bridge || null;
 }
 
+function reducedMotion() {
+  return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+function getInitialParams() {
+  return new URLSearchParams(window.__WB_INITIAL_SEARCH ?? window.location.search);
+}
+
+function parseInitialStep() {
+  const raw = getInitialParams().get("intro_step");
+  if (!raw) return 0;
+  const n = parseInt(raw, 10);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(STEPS.length - 1, n - 1));
+}
+
 function shouldSkipOnBoot() {
   try {
-    // Drawer URL-sync rewrites the query (dropping intro=1) before this
-    // module boots; index.html captured the original search in <head>.
-    const params = new URLSearchParams(
-      window.__WB_INITIAL_SEARCH ?? window.location.search);
+    const params = getInitialParams();
     if (params.get("skip_intro") === "1" || params.get("tour") === "off") return true;
     if (params.get("intro") === "1") return false;
     if (params.get("intro") === "0") return true;
-    // Deep link to a specific case (other than the default S1-01) must
-    // not be hijacked by the first-visit intro; intro=1 forces it.
+    if (params.get("intro_step")) return false;
     const deepCase = params.get("case");
     if (deepCase && deepCase.toUpperCase() !== "S1-01") return true;
     return localStorage.getItem(STORAGE_KEY) === "1";
@@ -213,6 +228,8 @@ function startRecycleTracer() {
   let targetSvg = null;
   let segs = [];
   for (const svg of svgs) {
+    const st = window.getComputedStyle(svg);
+    if (st.display === "none" || svg.classList.contains("hidden")) continue;
     const rect = svg.getBoundingClientRect();
     if (rect.width < 20 || rect.height < 20) continue;
     const found = ["s23", "s27", "s28"]
@@ -243,7 +260,7 @@ function startRecycleTracer() {
     hi.setAttribute("stroke-width", "3.2");
     hi.setAttribute("stroke-dasharray", "7 5");
     hi.setAttribute("stroke-linecap", "round");
-    hi.setAttribute("opacity", "0.9");
+    hi.setAttribute("opacity", "0.95");
     g.appendChild(hi);
     segMeta.push({ el: p, start: totalLen, len });
     totalLen += len;
@@ -264,14 +281,7 @@ function startRecycleTracer() {
   g.appendChild(pointer);
   targetSvg.appendChild(g);
 
-  const periodMs = 3400;
-  const t0 = performance.now();
-  const step = (now) => {
-    if (!active || !g.isConnected) {
-      clearRecycleTracer();
-      return;
-    }
-    const dist = (((now - t0) % periodMs) / periodMs) * totalLen;
+  const placeAt = (dist) => {
     let chosen = segMeta[segMeta.length - 1];
     for (const s of segMeta) {
       if (dist >= s.start && dist <= s.start + s.len) {
@@ -284,6 +294,21 @@ function startRecycleTracer() {
     const p2 = chosen.el.getPointAtLength(Math.min(chosen.len, localD + 2));
     const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x) * (180 / Math.PI);
     pointer.setAttribute("transform", `translate(${p1.x.toFixed(1)}, ${p1.y.toFixed(1)}) rotate(${angle.toFixed(1)})`);
+  };
+
+  if (reducedMotion()) {
+    placeAt(totalLen * 0.5);
+    return;
+  }
+
+  const periodMs = 3400;
+  const t0 = performance.now();
+  const step = (now) => {
+    if (!active || !g.isConnected) {
+      clearRecycleTracer();
+      return;
+    }
+    placeAt((((now - t0) % periodMs) / periodMs) * totalLen);
     tracerRaf = requestAnimationFrame(step);
   };
   tracerRaf = requestAnimationFrame(step);
@@ -294,10 +319,7 @@ function selectCaseById(caseId, caseState) {
   if (!b || !caseId) return;
   const cur = b.getCase ? b.getCase() : null;
   if (!cur || cur.id !== caseId) {
-    // Scope to the playbook: the tour bubble also carries data-case-id
-    // and clicking it does not switch cases (Beat 10 return bug).
-    const caseBtn = document.querySelector(
-      `#playbook-drawer [data-case-id="${caseId}"]`);
+    const caseBtn = document.querySelector(`#playbook-drawer [data-case-id="${caseId}"]`);
     if (caseBtn) {
       caseBtn.click();
     } else if (caseId === "S1-01") {
@@ -327,6 +349,10 @@ function selectCaseById(caseId, caseState) {
 }
 
 function applyUnitSpotlight(units) {
+  if (typeof window.syncPersistentHighlights === "function") {
+    window.syncPersistentHighlights();
+    return;
+  }
   document.querySelectorAll("#pfd-pane .pfd-unit.w12-unit-active").forEach(el => {
     el.classList.remove("w12-unit-active");
   });
@@ -357,6 +383,112 @@ function applyUiSpotlights(ids) {
   });
 }
 
+// Ring-avoidance placement for floating Steps 8-10 card (zero overlap with plots/spotlights)
+function placeOnboardingBubble(step) {
+  const bubble = document.getElementById("onboarding-bubble");
+  if (!bubble || !active || !step || step.phase === "process") return;
+  if (bubble.classList.contains("w15-docked-footer")) return;
+  if (isDragging) return;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const bw = Math.min(348, vw - 24);
+  bubble.style.width = `${bw}px`;
+  bubble.style.maxHeight = `${Math.max(140, Math.min(280, vh - 120))}px`;
+  const bh = bubble.offsetHeight || 190;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const inter = (bx, by, r) => Math.max(0, Math.min(bx + bw, r.right) - Math.max(bx, r.left))
+    * Math.max(0, Math.min(by + bh, r.bottom) - Math.max(by, r.top));
+
+  const avoid = [];
+  const pushEl = (el, weight) => {
+    if (!el) return;
+    const st = getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden") return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 8 && r.height > 8) avoid.push({ r, w: weight });
+  };
+  document.querySelectorAll(".plot-card, #plot-surface, #kpi-ribbon").forEach(el => pushEl(el, 12));
+  pushEl(document.getElementById("console-bar"), 8);
+  pushEl(document.querySelector("header.topbar"), 8);
+  pushEl(document.getElementById("pfd-top-bar"), 4);
+  pushEl(document.getElementById("pfd-active-sec-header"), 4);
+  pushEl(document.getElementById("pfd-active-sec-footer"), 4);
+  pushEl(document.getElementById("pfd-bottom-bar"), 4);
+  (step.spotlightIds || []).forEach(id => pushEl(document.getElementById(id), 14));
+  (step.units || []).forEach(uid => {
+    document.querySelectorAll(`#pfd-pane .pfd-unit[data-unit="${uid}"]`).forEach(el => pushEl(el, 6));
+  });
+
+  const pfdEl = document.getElementById("pfd-pane");
+  const pfdR = pfdEl && getComputedStyle(pfdEl).display !== "none" ? pfdEl.getBoundingClientRect() : null;
+  const consoleEl = document.getElementById("console-bar");
+  const safeTop = (consoleEl ? consoleEl.getBoundingClientRect().bottom : 96) + 10;
+
+  const cands = [
+    pfdR ? [pfdR.right - bw - 14, pfdR.bottom - bh - 44] : [vw - bw - 16, vh - bh - 16],
+    pfdR ? [pfdR.left + 12, pfdR.bottom - bh - 44] : [16, vh - bh - 16],
+    pfdR ? [pfdR.right - bw - 14, Math.max(safeTop, pfdR.top + 56)] : [vw - bw - 16, safeTop],
+    pfdR ? [pfdR.left + 12, Math.max(safeTop, pfdR.top + 56)] : [16, safeTop],
+    [vw - bw - 16, vh - bh - 16],
+    [16, vh - bh - 16],
+    [vw - bw - 16, safeTop]
+  ].map(([x, y]) => [clamp(x, 8, Math.max(8, vw - bw - 8)), clamp(y, 8, Math.max(8, vh - bh - 8))]);
+
+  let best = cands[0];
+  let bestScore = Infinity;
+  for (const [cx, cy] of cands) {
+    let score = 0;
+    for (const item of avoid) score += inter(cx, cy, item.r) * item.w;
+    if (score < bestScore) {
+      bestScore = score;
+      best = [cx, cy];
+    }
+    if (score === 0) break;
+  }
+
+  bubble.style.left = `${Math.round(best[0])}px`;
+  bubble.style.top = `${Math.round(best[1])}px`;
+  bubble.style.right = "auto";
+  bubble.style.bottom = "auto";
+}
+
+function syncScrollSpyFromPosition(scroller) {
+  if (!active || programmaticScroll) return;
+  const curStep = STEPS[currentIdx];
+  if (!curStep || curStep.phase !== "process") return;
+  const cards = Array.from(scroller.querySelectorAll(".w15-beat-card"));
+  if (!cards.length) return;
+
+  const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 24;
+  let pickedIdx = 0;
+  if (atBottom) {
+    pickedIdx = cards.length - 1;
+  } else {
+    const scRect = scroller.getBoundingClientRect();
+    const anchorY = scRect.top + Math.min(scRect.height * 0.28, 160);
+    let bestDist = Infinity;
+    cards.forEach((card, i) => {
+      const r = card.getBoundingClientRect();
+      const contains = r.top <= anchorY && r.bottom >= anchorY;
+      const dist = contains ? 0 : Math.min(Math.abs(r.top - anchorY), Math.abs(r.bottom - anchorY));
+      if (dist < bestDist) {
+        bestDist = dist;
+        pickedIdx = i;
+      }
+    });
+  }
+  if (pickedIdx !== currentIdx) {
+    goToStep(pickedIdx, { scrollDoc: false });
+  }
+}
+
+function pauseScrollSpyBriefly() {
+  programmaticScroll = true;
+  clearTimeout(programmaticScrollTimer);
+  programmaticScrollTimer = setTimeout(() => { programmaticScroll = false; }, 450);
+}
+
 function buildDom() {
   if (document.getElementById("onboarding-doc-pane")) return;
 
@@ -364,7 +496,6 @@ function buildDom() {
   const plotsPane = document.getElementById("plots-pane");
   if (!stageBody || !plotsPane) return;
 
-  // 1. Left Process Introduction Document Pane
   const docPane = document.createElement("aside");
   docPane.id = "onboarding-doc-pane";
   docPane.setAttribute("aria-label", "Process Introduction Guide");
@@ -373,7 +504,7 @@ function buildDom() {
   header.className = "w15-doc-header";
   header.innerHTML = `
     <div class="w15-doc-title-group">
-      <p class="w15-doc-kicker">Process Introduction · 10-Step Walkthrough</p>
+      <p class="w15-doc-kicker">Process Introduction · Steps 1–7 Plant Guide · Steps 8–10 Live Workbench</p>
       <h1 class="w15-doc-title">How a Commercial Methanol Plant Works</h1>
     </div>
     <button id="btn-skip-onboarding" type="button">Skip to Scenario 1</button>
@@ -384,37 +515,38 @@ function buildDom() {
   scroller.id = "w15-doc-scroll";
   scroller.className = "w15-doc-scroll";
 
-  BEATS.filter(b => b.phase === "process").forEach(beat => {
+  STEPS.filter(s => s.phase === "process").forEach(stepObj => {
     const card = document.createElement("article");
     card.className = "w15-beat-card";
-    card.dataset.onboardBeat = String(beat.id);
+    card.dataset.onboardBeat = String(stepObj.id);
+    card.dataset.onboardStep = String(stepObj.id);
     card.setAttribute("tabindex", "0");
 
     const meta = document.createElement("div");
     meta.className = "w15-beat-meta";
     const numSpan = document.createElement("span");
     numSpan.className = "w15-beat-num";
-    numSpan.textContent = `Step ${beat.id} of ${BEATS.length}`;
+    numSpan.textContent = `Step ${stepObj.id} of ${STEPS.length} · Plant Guide`;
     const tagSpan = document.createElement("span");
     tagSpan.className = "w15-beat-tag";
-    tagSpan.textContent = beat.tag;
+    tagSpan.textContent = stepObj.tag;
     meta.appendChild(numSpan);
     meta.appendChild(tagSpan);
     card.appendChild(meta);
 
     const h2 = document.createElement("h2");
     h2.className = "w15-beat-heading";
-    h2.textContent = beat.title;
+    h2.textContent = stepObj.title;
     card.appendChild(h2);
 
-    if (beat.rxn) {
+    if (stepObj.rxn) {
       const rxn = document.createElement("div");
       rxn.className = "w15-rxn-box";
-      rxn.textContent = beat.rxn;
+      rxn.textContent = stepObj.rxn;
       card.appendChild(rxn);
     }
 
-    beat.paragraphs.forEach(pText => {
+    stepObj.paragraphs.forEach(pText => {
       const p = document.createElement("p");
       p.className = "w15-beat-body";
       p.textContent = pText;
@@ -422,34 +554,48 @@ function buildDom() {
     });
 
     card.addEventListener("click", () => {
-      goToBeat(beat.id - 1, { scrollDoc: false });
+      goToStep(stepObj.id - 1, { scrollDoc: false });
     });
     card.addEventListener("keydown", e => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        goToBeat(beat.id - 1, { scrollDoc: false });
+        goToStep(stepObj.id - 1, { scrollDoc: false });
       }
     });
     scroller.appendChild(card);
   });
 
-  scroller.addEventListener("wheel", () => {
-    userScrolling = true;
-    clearTimeout(scrollPauseTimer);
-    scrollPauseTimer = setTimeout(() => { userScrolling = false; }, 1200);
-  }, { passive: true });
+  // Explicit phase transition divider after Step 7
+  const divider = document.createElement("div");
+  divider.id = "w15-phase-divider";
+  divider.className = "w15-phase-divider";
+  divider.innerHTML = `
+    <span class="w15-phase-divider-label">End of Plant Guide (Steps 1–7)</span>
+    <p class="w15-phase-divider-text">Next: Steps 8–10 switch to the live workbench to preview Scenario 1 margin, the 3×3 capstone array (S5-04), and the guided scenario tour.</p>
+    <button type="button" id="w15-btn-continue-live" class="w15-btn w15-btn-primary">Continue to Step 8 (Live Workbench) →</button>
+  `;
+  scroller.appendChild(divider);
+
+  // Scroll-spy: IntersectionObserver + passive scroll fallback for instant programmatic scrolls
+  if (typeof IntersectionObserver !== "undefined") {
+    scrollObserver = new IntersectionObserver(() => {
+      syncScrollSpyFromPosition(scroller);
+    }, { root: scroller, threshold: [0.15, 0.4, 0.7] });
+    scroller.querySelectorAll(".w15-beat-card").forEach(card => scrollObserver.observe(card));
+  }
+  scroller.addEventListener("scroll", () => syncScrollSpyFromPosition(scroller), { passive: true });
 
   docPane.appendChild(scroller);
   stageBody.insertBefore(docPane, plotsPane);
 
-  // 2. Floating Synced Bubble
+  // Docked footer (Steps 1-7) / Floating draggable card (Steps 8-10)
   const bubble = document.createElement("section");
   bubble.id = "onboarding-bubble";
   bubble.setAttribute("role", "dialog");
   bubble.setAttribute("aria-label", "Guided Process Walkthrough");
   bubble.innerHTML = `
     <div class="w15-bubble-head" id="w15-bubble-drag">
-      <span class="w15-bubble-step" id="w15-bubble-step">Step 1 / 10</span>
+      <span class="w15-bubble-step" id="w15-bubble-step">Step 1 / 10 · Plant Guide</span>
       <span class="w15-bubble-peek">Hold Space or drag to peek</span>
     </div>
     <div class="w15-bubble-content">
@@ -466,61 +612,84 @@ function buildDom() {
   `;
   document.body.appendChild(bubble);
 
-  // Wire controls
   document.getElementById("btn-skip-onboarding").addEventListener("click", () => finishOnboarding({ startScenarioTour: false }));
   document.getElementById("w15-btn-skip-bubble").addEventListener("click", () => finishOnboarding({ startScenarioTour: false }));
-  document.getElementById("w15-btn-prev").addEventListener("click", () => goToBeat(currentIdx - 1));
+  document.getElementById("w15-btn-continue-live").addEventListener("click", () => goToStep(7));
+  document.getElementById("w15-btn-prev").addEventListener("click", () => goToStep(currentIdx - 1));
   document.getElementById("w15-btn-next").addEventListener("click", () => {
-    if (currentIdx >= BEATS.length - 1) finishOnboarding({ startScenarioTour: true });
-    else goToBeat(currentIdx + 1);
+    if (currentIdx >= STEPS.length - 1) finishOnboarding({ startScenarioTour: true });
+    else goToStep(currentIdx + 1);
   });
 
-  // Wire W14-style drag-to-peek spring-back on bubble header
+  // Drag-to-peek spring-back ONLY when floating (Steps 8-10, not docked footer)
   const dragHead = document.getElementById("w15-bubble-drag");
   dragHead.addEventListener("pointerdown", e => {
+    if (bubble.classList.contains("w15-docked-footer")) return;
+    if (e.target && e.target.closest && e.target.closest("button")) return;
+    clearTimeout(springTimer);
     isDragging = true;
     dragStart = { x: e.clientX, y: e.clientY };
     bubble.style.transition = "none";
-    dragHead.setPointerCapture(e.pointerId);
+    try { dragHead.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
   });
   dragHead.addEventListener("pointermove", e => {
     if (!isDragging) return;
     dragOffset.x = e.clientX - dragStart.x;
     dragOffset.y = e.clientY - dragStart.y;
-    bubble.style.transform = `translate(${dragOffset.x}px, ${dragOffset.y}px)`;
+    bubble.style.transform = `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`;
   });
   const springBack = () => {
     if (!isDragging) return;
     isDragging = false;
     dragOffset = { x: 0, y: 0 };
-    bubble.style.transition = "transform 0.22s ease, opacity 0.14s ease";
-    bubble.style.transform = "translate(0px, 0px)";
+    if (reducedMotion()) {
+      bubble.style.transition = "";
+      bubble.style.transform = "";
+      return;
+    }
+    bubble.style.transition = "transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1), opacity 0.14s ease";
+    bubble.style.transform = "translate3d(0px, 0px, 0)";
+    springTimer = setTimeout(() => {
+      if (!isDragging) {
+        bubble.style.transform = "";
+        bubble.style.transition = "";
+      }
+    }, 300);
   };
   dragHead.addEventListener("pointerup", springBack);
   dragHead.addEventListener("pointercancel", springBack);
 
-  // Wire topbar Process Intro re-entry button
+  // Topbar Process Intro toggles cleanly on/off
   const introBtn = document.getElementById("btn-process-intro");
   if (introBtn) {
-    introBtn.addEventListener("click", () => startOnboarding(0));
+    introBtn.addEventListener("click", () => {
+      if (active) finishOnboarding({ startScenarioTour: false });
+      else startOnboarding(0);
+    });
   }
 
-  // Keyboard navigation + Space hold-to-peek while onboarding is open
+  window.addEventListener("resize", () => {
+    if (active && STEPS[currentIdx].phase === "workbench") {
+      placeOnboardingBubble(STEPS[currentIdx]);
+    }
+  });
+
   document.addEventListener("keydown", e => {
     if (!active) return;
     const tag = (e.target && e.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      if (currentIdx >= BEATS.length - 1) finishOnboarding({ startScenarioTour: true });
-      else goToBeat(currentIdx + 1);
+      if (currentIdx >= STEPS.length - 1) finishOnboarding({ startScenarioTour: true });
+      else goToStep(currentIdx + 1);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      goToBeat(currentIdx - 1);
+      goToStep(currentIdx - 1);
     } else if (e.key === "Escape") {
       e.preventDefault();
       finishOnboarding({ startScenarioTour: false });
-    } else if (e.code === "Space" && !e.repeat) {
+    } else if (e.code === "Space" && !e.repeat && !bubble.classList.contains("w15-docked-footer")) {
       e.preventDefault();
       bubble.classList.add("w15-peeking");
     }
@@ -533,74 +702,96 @@ function buildDom() {
   });
 }
 
-function goToBeat(idx, opts = { scrollDoc: true }) {
-  const clamped = Math.max(0, Math.min(BEATS.length - 1, idx));
+function goToStep(idx, opts = { scrollDoc: true }) {
+  const clamped = Math.max(0, Math.min(STEPS.length - 1, idx));
   currentIdx = clamped;
-  const beat = BEATS[clamped];
+  const stepObj = STEPS[clamped];
+  const inProcessDoc = stepObj.phase === "process";
+  const phaseLabel = inProcessDoc ? "Plant Guide" : "Live Workbench";
 
-  // Toggle left onboarding doc vs live workbench plots/console
-  const inProcessDoc = beat.phase === "process";
   document.body.classList.toggle("w15-onboarding-active", inProcessDoc);
-  // Dock navigation bar into a dedicated non-overlapping flex footer during Steps 1-7;
-  // float over the right PFD area (outside the plot grid) during Steps 8-10.
   const bubbleEl = document.getElementById("onboarding-bubble");
   const docPaneEl = document.getElementById("onboarding-doc-pane");
   if (bubbleEl) {
     bubbleEl.classList.toggle("w15-docked-footer", inProcessDoc);
+    bubbleEl.classList.remove("w15-peeking");
     bubbleEl.style.transform = "";
     const mainEl = document.querySelector("main") || document.body;
-    if (inProcessDoc && docPaneEl && bubbleEl.parentElement !== docPaneEl) {
-      docPaneEl.appendChild(bubbleEl);
+    if (inProcessDoc && docPaneEl) {
+      bubbleEl.style.left = "";
+      bubbleEl.style.top = "";
+      bubbleEl.style.right = "";
+      bubbleEl.style.bottom = "";
+      bubbleEl.style.width = "";
+      bubbleEl.style.maxHeight = "";
+      if (bubbleEl.parentElement !== docPaneEl) docPaneEl.appendChild(bubbleEl);
     } else if (!inProcessDoc && bubbleEl.parentElement !== mainEl) {
       mainEl.appendChild(bubbleEl);
     }
   }
 
-  // Switch case when transitioning to workbench preview beats (Beats 8-10)
-  if (!inProcessDoc && beat.caseId) {
-    selectCaseById(beat.caseId, beat.caseState);
+  if (!inProcessDoc && stepObj.caseId) {
+    selectCaseById(stepObj.caseId, stepObj.caseState);
   }
 
-  // Sync PFD section, unit spotlight, and optional active stream tracer
-  if (beat.pfdView) setPfdSection(beat.pfdView);
-  applyUnitSpotlight(beat.units);
-  applyUiSpotlights(beat.spotlightIds || []);
-  if (beat.traceStream === "recycle") {
-    setTimeout(() => { if (active && BEATS[currentIdx].traceStream === "recycle") startRecycleTracer(); }, 80);
+  if (stepObj.pfdView) setPfdSection(stepObj.pfdView);
+  applyUnitSpotlight(stepObj.units);
+  applyUiSpotlights(stepObj.spotlightIds || []);
+  if (stepObj.traceStream === "recycle") {
+    setTimeout(() => {
+      if (active && STEPS[currentIdx].traceStream === "recycle") startRecycleTracer();
+    }, 90);
   } else {
     clearRecycleTracer();
   }
 
-  // Update active card & smooth scroll in document pane
   document.querySelectorAll(".w15-beat-card").forEach(card => {
-    const isMatch = Number(card.dataset.onboardBeat) === beat.id;
+    const isMatch = Number(card.dataset.onboardBeat) === stepObj.id;
     card.classList.toggle("active", isMatch);
-    if (isMatch && opts.scrollDoc && !userScrolling && inProcessDoc) {
-      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (isMatch && opts.scrollDoc && inProcessDoc) {
+      pauseScrollSpyBriefly();
+      card.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "nearest" });
     }
   });
 
-  // Update floating bubble content
   const stepEl = document.getElementById("w15-bubble-step");
   const titleEl = document.getElementById("w15-bubble-title");
   const textEl = document.getElementById("w15-bubble-text");
   const prevBtn = document.getElementById("w15-btn-prev");
   const nextBtn = document.getElementById("w15-btn-next");
-  if (stepEl) stepEl.textContent = `Step ${beat.id} / ${BEATS.length} · ${beat.tag}`;
-  if (titleEl) titleEl.textContent = beat.title;
-  if (textEl) textEl.textContent = beat.bubble;
+  if (stepEl) stepEl.textContent = `Step ${stepObj.id} / ${STEPS.length} · ${phaseLabel} · ${stepObj.tag}`;
+  if (titleEl) titleEl.textContent = stepObj.title;
+  if (textEl) textEl.textContent = stepObj.bubble;
   if (prevBtn) prevBtn.disabled = clamped === 0;
-  if (nextBtn) nextBtn.textContent = clamped === BEATS.length - 1 ? "Start Scenario 1" : "Next";
+  if (nextBtn) {
+    if (clamped === 6) nextBtn.textContent = "Next: Live Workbench →";
+    else if (clamped === STEPS.length - 1) nextBtn.textContent = "Start Scenario 1";
+    else nextBtn.textContent = "Next";
+  }
+
+  // Ensure plots and PFD redraw at exact dimensions after layout shift (Steps 8-10)
+  const b = bridge();
+  if (typeof window.syncWorkbenchUI === "function") {
+    window.syncWorkbenchUI({ skipGuideRerender: true });
+  }
+  if (!inProcessDoc) {
+    requestAnimationFrame(() => {
+      if (b && b.syncPfdOrientation) b.syncPfdOrientation();
+      if (b && b.renderLiveValues) b.renderLiveValues({ skipGuideRerender: true });
+      placeOnboardingBubble(stepObj);
+    });
+    setTimeout(() => {
+      if (!active || STEPS[currentIdx].phase !== "workbench") return;
+      if (b && b.syncPfdOrientation) b.syncPfdOrientation();
+      if (b && b.renderLiveValues) b.renderLiveValues({ skipGuideRerender: true });
+      placeOnboardingBubble(STEPS[currentIdx]);
+    }, 120);
+  }
 }
 
 function startOnboarding(startIndex = 0) {
   buildDom();
   const b = bridge();
-  // One narrator at a time: tell the tour/drawer state machine in
-  // drawer-v4.js to defer the tour (and remember an open Guide for
-  // restoration) before the intro surfaces open. Intro first, tour
-  // after, is the existing hand-off grammar; this makes the boot
-  // sequence match it instead of stacking all three (MW-001).
   const st = (b && b.getState && b.getState()) || {};
   window.dispatchEvent(new CustomEvent("w15:intro-start", {
     detail: { guideOpen: !!st.guideOpen, guideTab: st.guideTab || "guide" }
@@ -609,53 +800,64 @@ function startOnboarding(startIndex = 0) {
   active = true;
   const bubble = document.getElementById("onboarding-bubble");
   if (bubble) bubble.classList.add("open");
-  goToBeat(startIndex, { scrollDoc: true });
+  goToStep(startIndex, { scrollDoc: true });
 }
 
 function finishOnboarding(opts = { startScenarioTour: true }) {
-  const launchTour = opts && opts.startScenarioTour !== false;
+  const launchTour = !!(opts && opts.startScenarioTour !== false);
+  const skipReset = !!(opts && opts.skipReset);
+  const nextOwner = (opts && opts.nextOwner) || null;
   active = false;
   markCompleted();
   clearRecycleTracer();
   document.body.classList.remove("w15-onboarding-active", "w15-pfd-spotlight");
-  applyUnitSpotlight([]);
   clearUiSpotlights();
   const bubble = document.getElementById("onboarding-bubble");
   if (bubble) {
     bubble.classList.remove("open", "w15-peeking");
   }
-  selectCaseById("S1-01");
-  setPfdSection("fit");
-  const b = bridge();
-  if (b && b.resetBase) b.resetBase();
-  // Hand narration back: drawer-v4.js restores a deferred Guide, or
-  // resumes a deferred tour at its step. If neither was deferred, the
-  // launch below starts the Scenario 1 tour as before. Skipping the
-  // intro also lands here, so a tour requested in the URL (tour=1)
-  // still appears after Skip, just never alongside the intro.
-  window.dispatchEvent(new CustomEvent("w15:intro-finish"));
+  if (!skipReset) {
+    selectCaseById("S1-01");
+    setPfdSection("fit");
+    const b = bridge();
+    if (b && b.resetBase) b.resetBase();
+  }
+  window.dispatchEvent(new CustomEvent("w15:intro-finish", {
+    detail: { startScenarioTour: launchTour, nextOwner }
+  }));
+  if (typeof window.syncWorkbenchUI === "function") {
+    window.syncWorkbenchUI();
+  }
   if (launchTour) {
     setTimeout(() => {
-      const btnTour = document.getElementById("btn-tour");
-      if (btnTour && btnTour.getAttribute("aria-pressed") !== "true") {
-        btnTour.click();
+      if (window.W12 && typeof window.W12.startTourForCase === "function") {
+        window.W12.startTourForCase("S1-01");
+      } else {
+        const btnTour = document.getElementById("btn-tour");
+        if (btnTour && btnTour.getAttribute("aria-pressed") !== "true") btnTour.click();
       }
-    }, 120);
+    }, 100);
   }
 }
 
 window.W15Onboarding = {
   start: startOnboarding,
   finish: finishOnboarding,
-  goToBeat,
-  getBeatCount: () => BEATS.length,
+  goToBeat: goToStep,
+  goToStep,
+  getBeatCount: () => STEPS.length,
+  getStepCount: () => STEPS.length,
+  getCurrentIdx: () => currentIdx,
+  getCurrentStep: () => currentIdx + 1,
+  getActiveUnits: () => (active && STEPS[currentIdx] ? [...(STEPS[currentIdx].units || [])] : []),
+  getActiveStreams: () => (active && STEPS[currentIdx] ? [...(STEPS[currentIdx].streams || [])] : []),
   isActive: () => active
 };
 
 function boot() {
   buildDom();
   if (!shouldSkipOnBoot()) {
-    startOnboarding(0);
+    startOnboarding(parseInitialStep());
   }
 }
 

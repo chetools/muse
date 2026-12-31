@@ -1207,7 +1207,7 @@
     .side-drawer { top: var(--chrome-bottom); }
     /* Case-switch discard toast */
     #case-toast {
-      position: fixed; left: 50%; bottom: 18px; z-index: 75;
+      position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 75;
       transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
       max-width: min(560px, 92vw); padding: 8px 14px; border-radius: 999px;
       background: var(--text-primary); color: var(--bg-surface);
@@ -1263,6 +1263,223 @@
     @media (max-width: 900px) {
       #btn-case-label { font-size: 10.5px !important; }
       #guide-header-title { white-space: normal !important; line-height: 1.25 !important; }
+    }
+
+    /* ===== Batched UX Coherence: Honest Toolbar States, 50/50 2-Pane Split, Persistent Highlights & Breakpoint Sweep ===== */
+    .wb-btn-active {
+      background: var(--accent-soft) !important;
+      border-color: var(--accent-border) !important;
+      color: var(--accent) !important;
+    }
+    #copy-link-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
+    #copy-link-popover {
+      position: fixed;
+      z-index: 98;
+      width: min(296px, calc(100vw - 16px));
+      padding: 6px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    #copy-link-popover[hidden] { display: none !important; }
+    .copy-preset-btn {
+      width: 100%;
+      text-align: left;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-primary);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .copy-preset-btn:hover, .copy-preset-btn:focus-visible {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      outline: none;
+    }
+    .copy-preset-title { font-size: 12px; font-weight: 650; color: var(--text-primary); }
+    .copy-preset-sub { font-size: 10.5px; color: var(--text-muted); font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+    /* Unified 50/50 2-Pane Split for Guide/Metrics/Model drawer */
+    #guide-drawer {
+      display: none;
+      position: static;
+      transform: none;
+      width: auto;
+      border-left: 1px solid var(--border-strong);
+      box-shadow: none;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+    #guide-drawer.open { display: flex; }
+    body.wb-guide-open:not(.w15-onboarding-active) #splitter-bar { display: none !important; }
+    body.wb-guide-open:not(.w15-onboarding-active) #guide-drawer.open {
+      position: static !important;
+      transform: none !important;
+      flex: 0 0 50% !important;
+      width: 50% !important;
+      max-width: none !important;
+      height: 100% !important;
+      min-width: 0 !important;
+    }
+    body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="pfd"] #plots-pane { display: none !important; }
+    body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="pfd"] #pfd-pane {
+      display: flex !important;
+      flex: 0 0 50% !important;
+      width: 50% !important;
+      min-width: 0 !important;
+    }
+    body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="plots"] #pfd-pane { display: none !important; }
+    body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="plots"] #plots-pane {
+      display: flex !important;
+      flex: 0 0 50% !important;
+      width: 50% !important;
+      min-width: 0 !important;
+    }
+    /* Dock Cases drawer cleanly on desktop/iPad landscape (zero occlusion over plots) */
+    #playbook-drawer { display: none; position: static; transform: none; box-shadow: none; }
+    #playbook-drawer.open {
+      display: flex;
+      flex: 0 0 310px;
+      width: 310px;
+      max-width: 40vw;
+      order: -1;
+      height: 100%;
+      min-height: 0;
+      border-right: 1px solid var(--border-strong);
+      z-index: 20;
+    }
+    @media (max-width: 900px) {
+      body.wb-guide-open:not(.w15-onboarding-active) #stage-body { flex-direction: column !important; }
+      body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="pfd"] #pfd-pane,
+      body.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="plots"] #plots-pane {
+        flex: 0 0 44% !important;
+        width: 100% !important;
+        max-height: 46%;
+        border-bottom: 1px solid var(--border-strong);
+      }
+      body.wb-guide-open:not(.w15-onboarding-active) #guide-drawer.open {
+        flex: 1 1 56% !important;
+        width: 100% !important;
+        border-left: none !important;
+        height: auto !important;
+      }
+      #playbook-drawer.open {
+        position: fixed !important;
+        top: var(--chrome-bottom) !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        width: min(330px, 88vw) !important;
+        max-width: 88vw !important;
+        height: auto !important;
+        z-index: 45 !important;
+        box-shadow: 4px 0 24px rgba(15, 23, 42, 0.22) !important;
+      }
+      body.wb-playbook-open #drawer-backdrop {
+        background: rgba(15, 23, 42, 0.30) !important;
+        pointer-events: auto !important;
+      }
+    }
+
+    /* Manual PFD | Plots toggle inside Guide drawer header tab bar */
+    #drawer-left-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 7px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+    #drawer-left-switcher .pill-btn { padding: 2px 7px; font-size: 10.5px; }
+
+    /* Metrics tab persistent outline on #kpi-ribbon + active row/chip highlights */
+    body.wb-metrics-active #kpi-ribbon {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 8px;
+      box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.12);
+    }
+    .kpi-chip.metrics-selected {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      background: var(--accent-soft) !important;
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.18) !important;
+    }
+    tr[data-metrics-kpi] { cursor: pointer; transition: background 0.12s ease; }
+    tr[data-metrics-kpi]:hover { background: var(--accent-soft); }
+    tr[data-metrics-kpi].wb-metric-row-active {
+      background: var(--accent-soft);
+      outline: 1.5px solid var(--accent);
+      outline-offset: -1px;
+    }
+
+    /* Moved slider knob/readout highlight after Play to Breakpoint */
+    input[type="range"].console-slider.bp-slider-moved::-webkit-slider-thumb {
+      background: #f59e0b !important;
+      border-color: #b45309 !important;
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.34) !important;
+    }
+    input[type="range"].console-slider.bp-slider-moved::-moz-range-thumb {
+      background: #f59e0b !important;
+      border-color: #b45309 !important;
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.34) !important;
+    }
+    .bp-readout-moved {
+      background: var(--warn-soft) !important;
+      border-color: var(--warn) !important;
+      color: var(--warn) !important;
+    }
+
+    /* Clickable Guide & Model sections */
+    .w12-essay-section { cursor: pointer; transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease; }
+    .w12-essay-section:hover { border-color: var(--accent-border) !important; background: #f8fbff; }
+    .wb-model-item {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+    }
+    .wb-model-item:hover { border-color: var(--accent-border); background: #f8fbff; }
+    .wb-model-item.wb-model-active {
+      border-color: var(--accent) !important;
+      background: var(--accent-soft) !important;
+      box-shadow: 0 0 0 2px var(--accent-border);
+    }
+    #w12-guide-tour-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+      border-radius: 9px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      font-size: 11.5px;
+    }
+    #guide-body .wb-surface-chip {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      margin-left: 6px;
     }
   </style>
 </head>
@@ -1347,16 +1564,39 @@
         Start Tour
       </button>
 
-      <button id="btn-copy-link" type="button"
-        class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
-        style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
-        title="Copy shareable link to this view">
-        <span data-copy-label>Copy Link</span>
-      </button>
+      <div id="copy-link-wrap">
+        <button id="btn-copy-link" type="button"
+          class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
+          style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
+          aria-expanded="false"
+          title="Shareable link presets">
+          <span data-copy-label>Copy Link</span>
+          <span aria-hidden="true" style="font-size: 9px; opacity: 0.7;">▾</span>
+        </button>
+        <div id="copy-link-popover" hidden aria-label="Shareable link presets">
+          <button type="button" class="copy-preset-btn" data-copy-preset="intro">
+            <span class="copy-preset-title">Process Intro (Step 1)</span>
+            <span class="copy-preset-sub">?intro=1</span>
+          </button>
+          <button type="button" class="copy-preset-btn" data-copy-preset="tour">
+            <span class="copy-preset-title">Scenario 1 Guided Tour</span>
+            <span class="copy-preset-sub">?intro=0&amp;case=S1-01&amp;tour=1</span>
+          </button>
+          <button type="button" class="copy-preset-btn" data-copy-preset="free">
+            <span class="copy-preset-title">Scenario 1 Workbench (No Tour)</span>
+            <span class="copy-preset-sub">?intro=0&amp;case=S1-01&amp;tour=off</span>
+          </button>
+          <button type="button" class="copy-preset-btn" data-copy-preset="current">
+            <span class="copy-preset-title">Current Exact View</span>
+            <span class="copy-preset-sub">Case, sliders, PFD &amp; step</span>
+          </button>
+        </div>
+      </div>
 
       <button id="btn-open-guide" type="button"
         class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
-        style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);">
+        style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
+        aria-pressed="false">
         Guide
       </button>
 
@@ -2692,46 +2932,48 @@
           <button id="btn-focus-pfd-split" type="button" class="pill-btn" style="border-color: var(--border-strong);">Split view</button>
         </div>
       </section>
+
+      <!-- PLAYBOOK DRAWER (docked left on desktop/iPad landscape, overlay on narrow) -->
+      <aside id="playbook-drawer" class="side-drawer" aria-label="Capstone Playbook">
+        <div class="px-4 py-3 border-b flex items-center justify-between" style="border-color: var(--border);">
+          <div>
+            <div class="text-xs font-bold" style="color: var(--text-primary);">Capstone Playbook · Ch. 1–5</div>
+            <div class="text-[11px]" style="color: var(--text-muted);">Unified Left Plots + Right Stacked PFD across all cases</div>
+          </div>
+          <button id="btn-close-playbook" type="button" class="w-7 h-7 rounded-md hover:bg-slate-500/10 text-sm">✕</button>
+        </div>
+        <div id="playbook-list" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+      </aside>
+
+      <!-- GUIDE DRAWER (50/50 2-pane split: Guide | Metrics | Model) -->
+      <aside id="guide-drawer" class="side-drawer" aria-label="Textbook and Analysis Guide">
+        <div class="px-4 py-2.5 border-b flex items-center justify-between" style="border-color: var(--border);">
+          <div class="text-xs font-bold " style="color: var(--text-primary);" id="guide-header-title">S1-01 · Reactor Temperature</div>
+          <button id="btn-close-guide" type="button" class="w-7 h-7 rounded-md hover:bg-slate-500/10 text-sm" aria-label="Close Guide">✕</button>
+        </div>
+        <div class="px-3 py-2 border-b flex items-center gap-1 flex-wrap" style="border-color: var(--border); background: var(--bg-subtle);" role="tablist" aria-label="Guide tabs">
+          <button type="button" role="tab" aria-selected="true" class="pill-btn active" data-guide-tab="guide">Guide</button>
+          <button type="button" role="tab" aria-selected="false" class="pill-btn" data-guide-tab="metrics">Metrics</button>
+          <button type="button" role="tab" aria-selected="false" class="pill-btn" data-guide-tab="model">Model</button>
+          <div id="drawer-left-switcher" role="group" aria-label="Companion pane view">
+            <button type="button" class="pill-btn active" data-drawer-left="pfd" aria-pressed="true">PFD</button>
+            <button type="button" class="pill-btn" data-drawer-left="plots" aria-pressed="false">Plots</button>
+          </div>
+        </div>
+        <div id="guide-body" class="flex-1 overflow-y-auto p-4 text-xs leading-relaxed space-y-3" style="color: var(--text-secondary);"></div>
+        <div class="px-4 py-2.5 border-t flex items-center justify-between gap-2" style="border-color: var(--border); background: var(--bg-subtle);">
+          <span id="guide-case-index" class="text-[11px] mono" style="color: var(--text-muted);">Case 1 / 20</span>
+          <button id="btn-guide-next-case" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition hover:opacity-90"
+            style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);"
+            title="Advance to the next case">Next Case →</button>
+        </div>
+      </aside>
     </div>
   </main>
 
   <button id="guide-edge-tab" type="button" title="Open Guide" aria-label="Open Guide"><span aria-hidden="true">‹</span> Guide</button>
   <div id="drawer-backdrop" class="drawer-backdrop"></div>
-
-  <!-- PLAYBOOK DRAWER -->
-  <aside id="playbook-drawer" class="side-drawer" aria-label="Capstone Playbook">
-    <div class="px-4 py-3 border-b flex items-center justify-between" style="border-color: var(--border);">
-      <div>
-        <div class="text-xs font-bold" style="color: var(--text-primary);">Capstone Playbook · Ch. 1–5</div>
-        <div class="text-[11px]" style="color: var(--text-muted);">Unified Left Plots + Right Stacked PFD across all cases</div>
-      </div>
-      <button id="btn-close-playbook" type="button" class="w-7 h-7 rounded-md hover:bg-slate-500/10 text-sm">✕</button>
-    </div>
-    <div id="playbook-list" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
-  </aside>
-
-  <!-- GUIDE DRAWER -->
-  <aside id="guide-drawer" class="side-drawer" aria-label="Textbook and Analysis Guide">
-    <div class="px-4 py-2.5 border-b flex items-center justify-between" style="border-color: var(--border);">
-      <div class="text-xs font-bold " style="color: var(--text-primary);" id="guide-header-title">S1-01 · Reactor Temperature</div>
-      <button id="btn-close-guide" type="button" class="w-7 h-7 rounded-md hover:bg-slate-500/10 text-sm">✕</button>
-    </div>
-    <div class="px-3 py-2 border-b flex items-center gap-1" style="border-color: var(--border); background: var(--bg-subtle);">
-      <button type="button" class="pill-btn active" data-guide-tab="guide">Guide</button>
-      <button type="button" class="pill-btn" data-guide-tab="breakpoints">Breakpoints</button>
-      <button type="button" class="pill-btn" data-guide-tab="metrics">Metrics</button>
-      <button type="button" class="pill-btn" data-guide-tab="model">Model</button>
-      <button type="button" class="pill-btn" data-guide-tab="verification">Build &amp; QA</button>
-    </div>
-    <div id="guide-body" class="flex-1 overflow-y-auto p-4 text-xs leading-relaxed space-y-3" style="color: var(--text-secondary);"></div>
-    <div class="px-4 py-2.5 border-t flex items-center justify-between gap-2" style="border-color: var(--border); background: var(--bg-subtle);">
-      <span id="guide-case-index" class="text-[11px] mono" style="color: var(--text-muted);">Case 1 / 20</span>
-      <button id="btn-guide-next-case" type="button"
-        class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition hover:opacity-90"
-        style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);"
-        title="Advance to the next case">Next Case →</button>
-    </div>
-  </aside>
 
   <!-- ABOUT & BUILD MODAL -->
   <div id="about-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
@@ -2886,7 +3128,7 @@
     function setCases(cases) {
       if (Array.isArray(cases) && cases.length) {
         CASES = cases;
-        selectCase(Math.min(state.caseIdx, CASES.length - 1));
+        selectCase(Math.min(state.caseIdx, CASES.length - 1), { force: true });
       }
     }
 
@@ -3187,6 +3429,15 @@
       playbookOpen: false,
       guideOpen: false,
       guideAutoSuppress: false, // W11: manual Guide close suppresses auto-open for this session
+      drawerLeftPane: 'pfd', // 'pfd' | 'plots'
+      drawerLeftManual: false,
+      guideHighlightUnits: [],
+      guideHighlightStreams: [],
+      modelHighlightUnits: [],
+      modelHighlightStreams: [],
+      modelActiveId: '',
+      metricsSelectedKpi: '',
+      bpMovedKeys: [],
       modalSlot: null,
       editingAxis: null,
       userDraggedSplit: false
@@ -4577,6 +4828,7 @@
         const v = getVar(el.dataset.varId);
         el.classList.toggle('cross-hover', Boolean((state.hoveredVar && el.dataset.varId === state.hoveredVar) || (state.hoveredUnit && v.unitId === state.hoveredUnit)));
       });
+      if (typeof syncPersistentHighlights === 'function') syncPersistentHighlights();
     }
 
     function syncTargetSlotUI() {
@@ -4595,7 +4847,7 @@
       updatePfdLiveState();
     }
 
-    function renderLiveValues() {
+    function renderLiveValues(opts = {}) {
       const c = getCase();
       document.getElementById("x-readout").textContent = fmtAxisVal(c.x, state.xVal);
       if (c.y) document.getElementById("y-readout").textContent = fmtAxisVal(c.y, state.yVal);
@@ -4674,8 +4926,13 @@
       renderKpiRibbon();
       updatePfdLiveState();
       applyCrossHighlight();
+      if (state.metricsSelectedKpi) {
+        document.querySelectorAll('#kpi-ribbon .kpi-chip').forEach(ch => {
+          ch.classList.toggle('metrics-selected', ch.dataset.varId === state.metricsSelectedKpi);
+        });
+      }
       window.W9Solver?.schedulePoint?.();
-      if (state.guideOpen) renderGuideContent();
+      if (state.guideOpen && !opts.skipGuideRerender) renderGuideContent();
     }
 
     function renderPlaybook() {
@@ -4820,6 +5077,13 @@
       state.contourVar = c.defaultContourVar || 'margin';
       state.selectedUnit = c.activeUnits[0];
       state.selectedStream = null;
+      state.guideHighlightUnits = [];
+      state.guideHighlightStreams = [];
+      state.modelHighlightUnits = [];
+      state.modelHighlightStreams = [];
+      state.modelActiveId = '';
+      state.metricsSelectedKpi = '';
+      clearBpSliderHighlights();
       // Wave2 CS-03: expanded-plot modal must not survive a case switch
       // with the previous case's title over the new case's values.
       if (state.modalSlot !== null) closeExpandModal();
@@ -4844,7 +5108,14 @@
       if (guideIdxEl) guideIdxEl.textContent = `Case ${state.caseIdx + 1} / ${CASES.length}`;
       if (state.caseIdx !== prevCaseIdx) pulseGuideButton();
       document.getElementById('case-dim-badge').textContent = c.dimBadge;
-      document.getElementById("breakpoint-label").textContent = cleanBpLabel(c.breakpoint?.label || c.breakpointNote);
+      const bpBtn = document.getElementById("btn-breakpoint");
+      if (bpBtn) {
+        bpBtn.disabled = !c.breakpoint;
+        bpBtn.title = c.breakpoint ? "Open Guide breakpoint card and play sweep" : "No breakpoint preset for this scenario";
+      }
+      document.getElementById("breakpoint-label").textContent = c.breakpoint
+        ? cleanBpLabel(c.breakpoint?.label || c.breakpointNote)
+        : "No Breakpoint";
       if (state.layoutMode === 'split' && !state.userDraggedSplit) {
         state.pfdPct = getSmartPfdPct(c.tier);
         document.getElementById('pfd-pane').style.flex = `0 0 ${state.pfdPct}%`;
@@ -4893,31 +5164,276 @@
 
     function renderAll() { renderLiveValues(); syncTargetSlotUI(); }
 
+    let bpAnimRaf = null;
+    function clearBpSliderHighlights() {
+      if (bpAnimRaf !== null) { cancelAnimationFrame(bpAnimRaf); bpAnimRaf = null; }
+      state.bpMovedKeys = [];
+      ['x-slider', 'y-slider', 'slice-slider'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('bp-slider-moved');
+      });
+      ['x-readout', 'y-readout', 'slice-readout'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('bp-readout-moved');
+      });
+    }
+    function applyBpSliderHighlights(keys) {
+      ['x-slider', 'y-slider', 'slice-slider'].forEach(id => {
+        const k = id.split('-')[0];
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('bp-slider-moved', keys.includes(k));
+      });
+      ['x-readout', 'y-readout', 'slice-readout'].forEach(id => {
+        const k = id.split('-')[0];
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('bp-readout-moved', keys.includes(k));
+      });
+    }
+    function updateBpTableLiveCells() {
+      const card = document.getElementById('guide-breakpoint-card');
+      if (!card) return;
+      const c = getCase();
+      card.querySelectorAll('[data-bp-live-axis]').forEach(td => {
+        const k = td.dataset.bpLiveAxis;
+        if (k === 'x') td.textContent = fmtAxisVal(c.x, state.xVal);
+        else if (k === 'y' && c.y) td.textContent = fmtAxisVal(c.y, state.yVal);
+        else if (k === 'slice' && c.slice) td.textContent = fmtAxisVal(c.slice, state.sliceVal);
+      });
+      card.querySelectorAll('[data-bp-live-kpi]').forEach(td => {
+        const v = getVar(td.dataset.bpLiveKpi);
+        if (v) td.textContent = fmtVar(v, evalVar(v));
+      });
+    }
     function jumpBreakpoint() {
       const c = getCase();
       const bp = c.breakpoint;
       if (!bp) return false;
+      const moved = [];
+      if (bp.x !== undefined && bp.x !== null && Math.abs((bp.x) - c.x.base) > 1e-6) moved.push('x');
       state.xVal = bp.x ?? state.xVal;
       const bpY = bp.y ?? bp.yVal;
-      if (bpY !== undefined && bpY !== null) state.yVal = bpY;
+      if (bpY !== undefined && bpY !== null) {
+        if (c.y && Math.abs(bpY - c.y.base) > 1e-6) moved.push('y');
+        state.yVal = bpY;
+      }
       const bpSlice = bp.slice ?? bp.sliceVal;
-      if (bpSlice !== undefined && bpSlice !== null) state.sliceVal = bpSlice;
+      if (bpSlice !== undefined && bpSlice !== null) {
+        if (c.slice && Math.abs(bpSlice - c.slice.base) > 1e-6) moved.push('slice');
+        state.sliceVal = bpSlice;
+      }
       let stopsChanged = false;
       if (c.colAxis && bp.colIdx !== undefined && bp.colIdx !== null && bp.colIdx !== c.colAxis.activeIdx) { c.colAxis.activeIdx = bp.colIdx; stopsChanged = true; }
       if (c.rowAxis && bp.rowIdx !== undefined && bp.rowIdx !== null && bp.rowIdx !== c.rowAxis.activeIdx) { c.rowAxis.activeIdx = bp.rowIdx; stopsChanged = true; }
       document.getElementById('x-slider').value = state.xVal;
       document.getElementById('y-slider').value = state.yVal;
       document.getElementById('slice-slider').value = state.sliceVal;
+      state.bpMovedKeys = moved;
+      applyBpSliderHighlights(moved);
       if (stopsChanged) buildPlotSurface();
       renderLiveValues();
       return true;
     }
+    function playBreakpoint() {
+      const c = getCase();
+      const bp = c.breakpoint;
+      if (!bp) return false;
+      if (bpAnimRaf !== null) { cancelAnimationFrame(bpAnimRaf); bpAnimRaf = null; }
+      // Pair breakpoint playback with plots pane so live dot & KPI strip are visible
+      if (state.guideOpen && state.guideTab === 'guide') {
+        state.drawerLeftPane = 'plots';
+        state.drawerLeftManual = true;
+        syncWorkbenchUI({ skipGuideRerender: true });
+      }
+      const x0 = c.x.base;
+      const x1 = bp.x ?? x0;
+      const y0 = c.y ? c.y.base : state.yVal;
+      const y1 = (bp.y ?? bp.yVal) !== undefined && (bp.y ?? bp.yVal) !== null ? (bp.y ?? bp.yVal) : y0;
+      const s0 = c.slice ? c.slice.base : state.sliceVal;
+      const s1 = (bp.slice ?? bp.sliceVal) !== undefined && (bp.slice ?? bp.sliceVal) !== null ? (bp.slice ?? bp.sliceVal) : s0;
+      const moved = [];
+      if (Math.abs(x1 - x0) > 1e-6) moved.push('x');
+      if (c.y && Math.abs(y1 - y0) > 1e-6) moved.push('y');
+      if (c.slice && Math.abs(s1 - s0) > 1e-6) moved.push('slice');
+      state.bpMovedKeys = moved;
+      applyBpSliderHighlights(moved);
 
-    function resetBase() { selectCase(state.caseIdx, { force: true }); }
+      const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (reduce) {
+        return jumpBreakpoint();
+      }
+      let stopsChanged = false;
+      if (c.colAxis && bp.colIdx !== undefined && bp.colIdx !== null && bp.colIdx !== c.colAxis.activeIdx) { c.colAxis.activeIdx = bp.colIdx; stopsChanged = true; }
+      if (c.rowAxis && bp.rowIdx !== undefined && bp.rowIdx !== null && bp.rowIdx !== c.rowAxis.activeIdx) { c.rowAxis.activeIdx = bp.rowIdx; stopsChanged = true; }
+      if (stopsChanged) buildPlotSurface();
+
+      const durationMs = 1700;
+      const t0 = performance.now();
+      const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const snap = (val, axis) => axis && axis.step ? Math.round(val / axis.step) * axis.step : val;
+
+      const stepFrame = (now) => {
+        const u = Math.min(1, (now - t0) / durationMs);
+        const e = ease(u);
+        state.xVal = u >= 1 ? x1 : snap(x0 + (x1 - x0) * e, c.x);
+        if (c.y) state.yVal = u >= 1 ? y1 : snap(y0 + (y1 - y0) * e, c.y);
+        if (c.slice) state.sliceVal = u >= 1 ? s1 : snap(s0 + (s1 - s0) * e, c.slice);
+        document.getElementById('x-slider').value = state.xVal;
+        if (c.y) document.getElementById('y-slider').value = state.yVal;
+        if (c.slice) document.getElementById('slice-slider').value = state.sliceVal;
+        if (u < 1) {
+          renderLiveValues({ skipGuideRerender: true });
+          updateBpTableLiveCells();
+          bpAnimRaf = requestAnimationFrame(stepFrame);
+        } else {
+          bpAnimRaf = null;
+          renderLiveValues();
+          updateBpTableLiveCells();
+        }
+      };
+      bpAnimRaf = requestAnimationFrame(stepFrame);
+      return true;
+    }
+
+    function resetBase() {
+      clearBpSliderHighlights();
+      selectCase(state.caseIdx, { force: true });
+    }
 
     // =========================================================================
-    // 7. EVENT WIRING
+    // 7. EVENT WIRING & SINGLE UI STATE COORDINATOR
     // =========================================================================
+    function syncPersistentHighlights() {
+      const introActive = !!(window.W15Onboarding && window.W15Onboarding.isActive && window.W15Onboarding.isActive());
+      let units = [];
+      let streams = [];
+      let dimPfd = false;
+
+      if (introActive) {
+        units = window.W15Onboarding.getActiveUnits ? window.W15Onboarding.getActiveUnits() : [];
+        streams = window.W15Onboarding.getActiveStreams ? window.W15Onboarding.getActiveStreams() : [];
+        dimPfd = units.length > 0;
+      } else if (window.W12 && window.W12.state && window.W12.state().popoutUnit) {
+        units = [window.W12.state().popoutUnit];
+      } else if (state.guideOpen && state.guideTab === 'model') {
+        units = [...(state.modelHighlightUnits || [])];
+        streams = [...(state.modelHighlightStreams || [])];
+        dimPfd = units.length > 0;
+      } else if (state.guideOpen && state.guideTab === 'guide') {
+        units = [...(state.guideHighlightUnits || [])];
+        streams = [...(state.guideHighlightStreams || [])];
+        dimPfd = units.length > 0;
+      }
+
+      document.body.classList.toggle('w15-pfd-spotlight', dimPfd);
+      const uSet = new Set(units);
+      document.querySelectorAll('#pfd-pane .pfd-unit').forEach(el => {
+        el.classList.toggle('w12-unit-active', uSet.has(el.dataset.unit));
+      });
+      if (streams.length > 0) {
+        const sSet = new Set(streams);
+        document.querySelectorAll('#pfd-pane .pfd-pipe').forEach(el => {
+          if (sSet.has(el.dataset.sid)) el.classList.add('pfd-stream-active');
+        });
+      }
+      if (state.metricsSelectedKpi) {
+        document.querySelectorAll('#kpi-ribbon .kpi-chip').forEach(el => {
+          el.classList.toggle('metrics-selected', el.dataset.varId === state.metricsSelectedKpi);
+        });
+      } else {
+        document.querySelectorAll('#kpi-ribbon .kpi-chip.metrics-selected').forEach(el => {
+          el.classList.remove('metrics-selected');
+        });
+      }
+    }
+    window.syncPersistentHighlights = syncPersistentHighlights;
+
+    let lastLayoutSig = '';
+    function syncWorkbenchUI(opts = {}) {
+      const introActive = !!(window.W15Onboarding && window.W15Onboarding.isActive && window.W15Onboarding.isActive());
+      const guideVis = !!(state.guideOpen && !introActive);
+      const pbVis = !!(state.playbookOpen && !introActive);
+
+      // Default companion surface for each drawer tab
+      if (guideVis && !opts.preserveLeftPane) {
+        if (state.guideTab === 'model') {
+          state.drawerLeftPane = 'pfd';
+          state.drawerLeftManual = false;
+        } else if (state.guideTab === 'metrics') {
+          state.drawerLeftPane = 'plots';
+          state.drawerLeftManual = false;
+        }
+      }
+
+      document.body.classList.toggle('wb-guide-open', guideVis);
+      document.body.classList.toggle('wb-playbook-open', pbVis);
+      document.body.classList.toggle('wb-metrics-active', guideVis && state.guideTab === 'metrics');
+      if (guideVis) document.body.dataset.drawerLeft = state.drawerLeftPane;
+      else delete document.body.dataset.drawerLeft;
+
+      // Honest toolbar buttons
+      const guideBtn = document.getElementById('btn-open-guide');
+      if (guideBtn) {
+        guideBtn.classList.toggle('wb-btn-active', guideVis);
+        guideBtn.setAttribute('aria-pressed', guideVis ? 'true' : 'false');
+      }
+      const introBtn = document.getElementById('btn-process-intro');
+      if (introBtn) {
+        introBtn.classList.toggle('wb-btn-active', introActive);
+        introBtn.setAttribute('aria-pressed', introActive ? 'true' : 'false');
+      }
+      const pbBtn = document.getElementById('btn-open-playbook');
+      if (pbBtn) {
+        pbBtn.classList.toggle('wb-btn-active', pbVis);
+        pbBtn.setAttribute('aria-pressed', pbVis ? 'true' : 'false');
+      }
+      const curCase = getCase();
+      const bpBtn = document.getElementById('btn-breakpoint');
+      if (bpBtn && curCase) {
+        bpBtn.disabled = !curCase.breakpoint;
+        bpBtn.title = curCase.breakpoint ? 'Open Guide breakpoint card and play sweep' : 'No breakpoint preset for this scenario';
+        const bpLbl = document.getElementById('breakpoint-label');
+        if (bpLbl) bpLbl.textContent = curCase.breakpoint ? cleanBpLabel(curCase.breakpoint?.label || curCase.breakpointNote) : 'No Breakpoint';
+      }
+
+      // Sync 3 tabs + PFD/Plots toggle buttons
+      document.querySelectorAll('[data-guide-tab]').forEach(b => {
+        const isAct = b.dataset.guideTab === state.guideTab;
+        b.classList.toggle('active', isAct);
+        b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
+      document.querySelectorAll('[data-drawer-left]').forEach(b => {
+        const isAct = b.dataset.drawerLeft === state.drawerLeftPane;
+        b.classList.toggle('active', isAct);
+        b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+      });
+
+      document.getElementById('playbook-drawer').classList.toggle('open', pbVis);
+      document.getElementById('guide-drawer').classList.toggle('open', guideVis);
+      document.getElementById('drawer-backdrop').classList.toggle('open', pbVis || guideVis);
+      document.getElementById('guide-edge-tab').style.display = (guideVis || pbVis) ? 'none' : '';
+
+      // Restore inline flex on panes when exiting Guide split
+      if (!guideVis && !introActive) {
+        const pfdEl = document.getElementById('pfd-pane');
+        const plotsEl = document.getElementById('plots-pane');
+        if (plotsEl) plotsEl.style.flex = '';
+        if (pfdEl && state.layoutMode !== 'pfd') pfdEl.style.flex = `0 0 ${state.pfdPct}%`;
+      }
+
+      syncPersistentHighlights();
+      if (window.W12 && typeof window.W12.syncTourBtn === 'function') window.W12.syncTourBtn();
+
+      const layoutSig = `${introActive}|${guideVis}|${pbVis}|${state.drawerLeftPane}|${state.guideTab}|${state.layoutMode}`;
+      if (layoutSig !== lastLayoutSig || opts.forceRedraw) {
+        lastLayoutSig = layoutSig;
+        requestAnimationFrame(() => {
+          syncPfdOrientation();
+          renderLiveValues({ skipGuideRerender: true });
+          syncPersistentHighlights();
+        });
+      }
+    }
+    window.syncWorkbenchUI = syncWorkbenchUI;
     let guidePulseTimer = null;
     function pulseGuideButton() {
       const btn = document.getElementById('btn-open-guide');
@@ -4929,16 +5445,18 @@
       guidePulseTimer = setTimeout(() => btn.classList.remove('guide-pulse'), 2000);
     }
     function syncDrawerChrome() {
-      document.getElementById('playbook-drawer').classList.toggle('open', state.playbookOpen);
-      document.getElementById('guide-drawer').classList.toggle('open', state.guideOpen);
-      document.getElementById('drawer-backdrop').classList.toggle('open', state.playbookOpen || state.guideOpen);
-      // Right-edge Guide tab is the discoverability affordance while closed.
-      document.getElementById('guide-edge-tab').style.display = state.guideOpen ? 'none' : '';
+      syncWorkbenchUI({ preserveLeftPane: true });
     }
     function openDrawer(which) {
       state.playbookOpen = which === 'playbook';
       state.guideOpen = which === 'guide';
-      syncDrawerChrome();
+      if (state.guideOpen) {
+        if (state.guideTab === 'breakpoints') state.guideTab = 'guide';
+        if (state.guideTab === 'verification') state.guideTab = 'model';
+        if (state.guideTab === 'model') state.drawerLeftPane = 'pfd';
+        else if (state.guideTab === 'metrics') state.drawerLeftPane = 'plots';
+      }
+      syncWorkbenchUI({ preserveLeftPane: state.guideTab === 'guide' && state.drawerLeftManual, forceRedraw: true });
       if (state.guideOpen) renderGuideContent();
     }
     // manual=true only for an explicit user close of the Guide (close button
@@ -4947,8 +5465,10 @@
     // but does not clear the suppression for future case picks.
     function closeDrawers(manual) {
       if (manual && state.guideOpen) state.guideAutoSuppress = true;
-      state.playbookOpen = false; state.guideOpen = false;
-      syncDrawerChrome();
+      state.playbookOpen = false;
+      state.guideOpen = false;
+      state.metricsSelectedKpi = '';
+      syncWorkbenchUI({ forceRedraw: true });
     }
 
     function openExpandModal(slotIdx) {
@@ -4990,10 +5510,16 @@
     document.getElementById('btn-close-stops').addEventListener('click', closeStopsModal);
     document.getElementById('btn-cancel-stops').addEventListener('click', closeStopsModal);
 
-    document.getElementById('btn-open-playbook').addEventListener('click', () => openDrawer('playbook'));
+    document.getElementById('btn-open-playbook').addEventListener('click', () => {
+      if (state.playbookOpen) closeDrawers();
+      else openDrawer('playbook');
+    });
     document.getElementById('btn-case-label').addEventListener('click', () => openDrawer('playbook'));
     document.getElementById('btn-close-playbook').addEventListener('click', () => closeDrawers());
-    document.getElementById('btn-open-guide').addEventListener('click', () => openDrawer('guide'));
+    document.getElementById('btn-open-guide').addEventListener('click', () => {
+      if (state.guideOpen) closeDrawers(true);
+      else openDrawer('guide');
+    });
     document.getElementById('guide-edge-tab').addEventListener('click', () => openDrawer('guide'));
     document.getElementById('btn-close-guide').addEventListener('click', () => closeDrawers(true));
     document.getElementById('drawer-backdrop').addEventListener('click', () => closeDrawers());
@@ -5045,10 +5571,12 @@
       }, true);
       document.getElementById('btn-about-cta').addEventListener('click', () => {
         aboutModal.classList.remove('open');
-        state.guideTab = 'verification';
-        document.querySelectorAll('[data-guide-tab]').forEach(b =>
-          b.classList.toggle('active', b.dataset.guideTab === 'verification'));
+        state.guideTab = 'model';
+        state.drawerLeftPane = 'pfd';
         openDrawer('guide');
+        setTimeout(() => {
+          document.getElementById('build-qa-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
       });
     }
 
@@ -5057,17 +5585,33 @@
     document.getElementById('btn-next-case').addEventListener('click', () => selectCase(state.caseIdx + 1));
 
     document.getElementById('btn-breakpoint').addEventListener('click', () => {
-      jumpBreakpoint();
-      state.guideTab = 'breakpoints';
-      document.querySelectorAll('[data-guide-tab]').forEach(b => b.classList.toggle('active', b.dataset.guideTab === 'breakpoints'));
+      if (!getCase().breakpoint) return;
+      state.guideTab = 'guide';
+      state.drawerLeftPane = 'plots';
+      state.drawerLeftManual = true;
       openDrawer('guide');
+      setTimeout(() => {
+        document.getElementById('guide-breakpoint-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        playBreakpoint();
+      }, 80);
     });
 
     document.querySelectorAll('[data-guide-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.guideTab = btn.dataset.guideTab;
-        document.querySelectorAll('[data-guide-tab]').forEach(b => b.classList.toggle('active', b === btn));
+        if (state.guideTab === 'model') state.drawerLeftPane = 'pfd';
+        else if (state.guideTab === 'metrics') state.drawerLeftPane = 'plots';
+        state.drawerLeftManual = false;
+        syncWorkbenchUI({ preserveLeftPane: true, forceRedraw: true });
         renderGuideContent();
+      });
+    });
+
+    document.querySelectorAll('[data-drawer-left]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.drawerLeftPane = btn.dataset.drawerLeft;
+        state.drawerLeftManual = true;
+        syncWorkbenchUI({ preserveLeftPane: true, forceRedraw: true });
       });
     });
 
@@ -5155,15 +5699,30 @@
       getCase, getState: () => state, VARIABLES, UNIT_META, SECTION_META,
       STREAM_INDEX_MAP, selectCase, renderLiveValues, renderAll,
       renderGuideContent, openDrawer, closeDrawers, jumpToUnit, jumpToStream,
-      buildPlotSurface, openExpandModal, // MW-004 wave2 URL hydrate
-      setCases, jumpBreakpoint, resetBase,
-      setGuideTab: (t) => { state.guideTab = t; document.querySelectorAll('[data-guide-tab]').forEach(b => b.classList.toggle('active', b.dataset.guideTab === t)); renderGuideContent(); },
+      buildPlotSurface, openExpandModal, syncPfdOrientation, syncWorkbenchUI,
+      syncPersistentHighlights,
+      setCases, jumpBreakpoint, playBreakpoint, resetBase,
+      setDrawerLeftPane: (pane, manual = true) => {
+        if (pane !== 'pfd' && pane !== 'plots') return;
+        state.drawerLeftPane = pane;
+        state.drawerLeftManual = manual;
+        syncWorkbenchUI({ preserveLeftPane: true, forceRedraw: true });
+      },
+      setGuideTab: (t) => {
+        const mapped = t === 'breakpoints' ? 'guide' : t === 'verification' ? 'model' : t;
+        state.guideTab = mapped;
+        if (mapped === 'model') state.drawerLeftPane = 'pfd';
+        else if (mapped === 'metrics') state.drawerLeftPane = 'plots';
+        state.drawerLeftManual = false;
+        syncWorkbenchUI({ preserveLeftPane: true, forceRedraw: true });
+        renderGuideContent();
+      },
       getVar, evalVar, checkLimit, getRangeForContour, fmtAxisTicks, fmtAxisVal
     };
     window.__W9_BRIDGE_READY = true;
 
     let jumpFlashTimer = null;
-    function jumpToUnit(uid) {
+    function jumpToUnit(uid, opts = {}) {
       closePfdPicker();
       state.selectedUnit = uid;
       state.selectedStream = null;
@@ -5173,17 +5732,27 @@
       } else {
         updatePfdLiveState();
       }
-      state.hoveredUnit = uid;
-      state.hoveredVar = (UNIT_META[uid] && UNIT_META[uid].varId) || null;
-      applyCrossHighlight();
-      clearTimeout(jumpFlashTimer);
-      jumpFlashTimer = setTimeout(() => {
-        if (state.hoveredUnit === uid) {
-          state.hoveredUnit = null;
-          state.hoveredVar = null;
-          applyCrossHighlight();
+      if (opts && opts.persistent) {
+        clearTimeout(jumpFlashTimer);
+        if (state.guideTab === 'model') {
+          state.modelHighlightUnits = [uid];
+        } else {
+          state.guideHighlightUnits = [uid];
         }
-      }, 1900);
+        syncPersistentHighlights();
+      } else {
+        state.hoveredUnit = uid;
+        state.hoveredVar = (UNIT_META[uid] && UNIT_META[uid].varId) || null;
+        applyCrossHighlight();
+        clearTimeout(jumpFlashTimer);
+        jumpFlashTimer = setTimeout(() => {
+          if (state.hoveredUnit === uid) {
+            state.hoveredUnit = null;
+            state.hoveredVar = null;
+            applyCrossHighlight();
+          }
+        }, 1900);
+      }
       window.W9Drawer?.onSelectUnit?.(uid);
     }
 
@@ -5389,7 +5958,15 @@
         else openPfdPicker();
         return;
       }
-      if (e.key === 'Escape') { closePfdPicker(); closeExpandModal(); closeStopsModal(); closeDrawers(true); }
+      if (e.key === 'Escape') {
+        const clp = document.getElementById('copy-link-popover');
+        if (clp && !clp.hidden) {
+          clp.hidden = true;
+          document.getElementById('btn-copy-link')?.setAttribute('aria-expanded', 'false');
+          return;
+        }
+        closePfdPicker(); closeExpandModal(); closeStopsModal(); closeDrawers(true);
+      }
     });
     window.addEventListener('resize', () => { syncPfdOrientation(); renderLiveValues(); });
 
