@@ -445,14 +445,34 @@
       flex: 0 0 24px;
       height: 24px;
       width: 100%;
-      padding: 0 8px;
+      padding: 0 6px;
       background: #f8fafc;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 4px;
+      overflow: hidden;
       transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .pfd-mini-head > div:first-child {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .pfd-mini-head > div:last-child {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      flex-shrink: 1 !important;
+    }
+    .pfd-mini-head .ribbon-default-metrics {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 9.5px;
+      line-height: 1.2;
     }
     .pfd-mini-card.ribbon-cross-hover .ribbon-default-metrics {
       display: none;
@@ -1040,6 +1060,7 @@
       box-shadow: 0 0 0 1.5px var(--accent-border);
     }
     #plot-surface {
+      position: relative;
       container-type: size; display: flex; flex-direction: column;
       flex: 1 1 auto; min-height: 0;
     }
@@ -1064,7 +1085,7 @@
       gap: 10px;
       width: min(100cqw, 100cqh);
       height: min(100cqw, 100cqh);
-      margin: auto;
+      margin: 0 auto;
     }
 
     /* W11: backdrop is a non-blocking, fully transparent layer: no blur,
@@ -1539,6 +1560,14 @@
     #masthead .masthead-text { min-width: 0; overflow: hidden;
       text-overflow: ellipsis; }
     #masthead .masthead-title { font-weight: 700; color: var(--text-primary); }
+    #build-commit-hash {
+      font-size: 10px;
+      color: var(--text-muted);
+      opacity: 0.72;
+      letter-spacing: 0.02em;
+      user-select: text;
+      line-height: 1;
+    }
     #btn-about-build {
       flex: 0 0 auto; height: 19px; padding: 0 9px; border-radius: 999px;
       border: 1px solid var(--border-strong); background: var(--bg-surface);
@@ -1601,7 +1630,7 @@
     #status-text { white-space: nowrap; }
     #cases-count { width: 52px; }
     @media (max-width: 1560px) { .hide-xl { display: none !important; } }
-    @media (max-width: 1240px) { .hide-lg { display: none !important; } }
+    @media (max-width: 1380px) { .hide-lg { display: none !important; } }
     @media (max-width: 1080px) {
       .hide-ipad { display: none !important; }
       #btn-case-label { width: 150px !important; }
@@ -1866,7 +1895,12 @@
   <!-- MASTHEAD (25px) -->
   <div id="masthead">
     <span class="masthead-text"><span class="masthead-title">Methanol Synthesis Workbench</span> · Carlos Co, Chemical Engineering, University of Cincinnati</span>
-    <button id="btn-about-build" type="button" aria-haspopup="dialog">About &amp; Build</button>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <span id="build-version" class="mono" title="Workbench version" style="font-size:10.5px;font-weight:600;color:var(--text-secondary);">v2.1.2</span>
+      <span class="opacity-50" aria-hidden="true">·</span>
+      <span id="build-commit-hash" class="mono" title="Build commit">172958c</span>
+      <button id="btn-about-build" type="button" aria-haspopup="dialog">About &amp; Build</button>
+    </div>
   </div>
 
   <!-- TOP HEADER (48px) -->
@@ -1898,12 +1932,14 @@
         1-Var · 2×2
       </span>
 
-      <!-- Track B: Custom EO Scenario Topbar Controls (shown only when body.eo-custom-launched) -->
-      <div id="eo-custom-topbar-controls" aria-label="Custom EO scenario controls">
-        <span class="eo-custom-badge">Custom EO · <span id="eo-custom-scenario-name">Scenario</span></span>
-        <span id="eo-custom-swap-pill" class="eo-custom-swap-pill">Base EO (DOF 0)</span>
-        <button id="btn-eo-edit-setup" type="button" class="eo-st-btn eo-st-btn-sm">← Edit Setup</button>
-        <button id="btn-eo-exit-mode" type="button" class="eo-st-btn eo-st-btn-sm">Exit EO</button>
+      <!-- Track B: Advanced Mode Topbar Controls (shown only when body.eo-custom-launched) -->
+      <div id="eo-custom-topbar-controls" aria-label="Advanced Mode controls">
+        <span class="eo-custom-badge">Advanced Mode · <span id="eo-custom-scenario-name">Scenario</span></span>
+        <span id="eo-custom-dirty-badge" class="eo-dirty-badge hidden">Modified</span>
+        <span id="eo-custom-swap-pill" class="eo-custom-swap-pill">Base Spec (DOF 0)</span>
+        <button id="btn-eo-edit-setup" type="button" class="eo-st-btn eo-st-btn-sm">Spec-Swap View</button>
+        <button id="btn-eo-save-load-wb" type="button" class="eo-st-btn eo-st-btn-sm">Save / Load</button>
+        <button id="btn-eo-exit-mode" type="button" class="eo-st-btn eo-st-btn-sm">Exit Advanced Mode</button>
       </div>
 
       <button id="status-pill" type="button"
@@ -1954,9 +1990,9 @@
       <button id="btn-advanced-eo" type="button"
         class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
         style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
-        title="Toggle Advanced (EO) mode: 776-var kernel Unit Table, EO Custom Strip, and Spec-Swap Explorer"
+        title="Open Advanced Mode: variable rail, spec swaps, and custom plots"
         aria-pressed="false">
-        Advanced (EO)
+        Advanced Mode
       </button>
 
       <button id="btn-open-guide" type="button"
@@ -3310,6 +3346,11 @@
           <span class="mono" style="color: var(--text-muted);" id="insp-unit-metric">250.0 °C</span>
           <button id="insp-pin-btn" type="button" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold transition"
             style="background: var(--accent); color: var(--accent-fg);">Pinned → P2</button>
+          <button id="insp-details-btn" type="button" class="w-5 h-5 rounded-full border text-[11px] font-bold flex items-center justify-center transition"
+            style="border-color: var(--border-strong); color: var(--accent); background: var(--bg-surface);"
+            title="Open details for selected unit or stream"
+            aria-label="Open unit or stream details"
+            onclick="event.stopPropagation(); window.W9Drawer?.openSelectedDetails?.();">?</button>
           <button id="insp-calc-btn" type="button" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold border transition"
             style="border-color: var(--border-strong); color: var(--accent); background: var(--bg-surface);"
             title="Open governing equations for this unit in the Model tab"
@@ -3853,40 +3894,46 @@
     };
 
     function getCase() { return state.customEoCase || CASES[state.caseIdx]; }
+    function makeEoVarDef(id) {
+      const rawId = String(id).slice(3);
+      const meta = window.EOStudio?.getEoKpiValue?.(rawId) || { id: rawId, value: NaN, unit: '', owner: '' };
+      const label = rawId.length > 14 ? rawId.slice(0, 13) + '…' : rawId;
+      return {
+        id,
+        isCustomEoVar: true,
+        eoVarId: rawId,
+        name: rawId,
+        short: label,
+        unit: meta.unit || '',
+        unitId: 'T-402',
+        yMin: 0,
+        yMax: 100,
+        hasOpt: false,
+        fmt: (val) => Number.isFinite(val) ? `${val.toPrecision(4)}` : '—',
+        shortFmt: (val) => Number.isFinite(val) ? `${val.toPrecision(3)}` : '—',
+        eval: () => {
+          const cur = window.EOStudio?.getEoKpiValue?.(rawId);
+          return cur && Number.isFinite(cur.value) ? cur.value : NaN;
+        },
+        iow: null,
+        sol: null,
+      };
+    }
     function getKpiItemsForRibbon() {
-      if (!Array.isArray(state.customKpiIds) || state.customKpiIds.length !== 10) return VARIABLES;
+      if (!Array.isArray(state.customKpiIds) || state.customKpiIds.length === 0) return VARIABLES;
       return state.customKpiIds.map((id) => {
         const std = VARIABLES.find((v) => v.id === id);
         if (std) return std;
-        if (String(id).startsWith('eo:')) {
-          const rawId = String(id).slice(3);
-          const meta = window.EOStudio?.getEoKpiValue?.(rawId) || { id: rawId, value: NaN, unit: '', owner: '' };
-          const label = rawId.length > 14 ? rawId.slice(0, 13) + '…' : rawId;
-          return {
-            id,
-            isCustomEoVar: true,
-            eoVarId: rawId,
-            name: rawId,
-            short: label,
-            unit: meta.unit || '',
-            unitId: 'T-402',
-            yMin: 0,
-            yMax: 100,
-            hasOpt: false,
-            fmt: (val) => Number.isFinite(val) ? `${val.toPrecision(4)}` : '—',
-            shortFmt: (val) => Number.isFinite(val) ? `${val.toPrecision(3)}` : '—',
-            eval: () => {
-              const cur = window.EOStudio?.getEoKpiValue?.(rawId);
-              return cur && Number.isFinite(cur.value) ? cur.value : NaN;
-            },
-            iow: null,
-            sol: null,
-          };
-        }
+        if (String(id).startsWith('eo:')) return makeEoVarDef(id);
         return VARIABLES[0];
       });
     }
-    function getVar(id) { return VARIABLES.find(v => v.id === id); }
+    function getVar(id) {
+      const std = VARIABLES.find(v => v.id === id);
+      if (std) return std;
+      if (String(id).startsWith('eo:')) return makeEoVarDef(id);
+      return undefined;
+    }
     function curColVal() { const c = getCase(); return c.colAxis ? c.colAxis.stops[c.colAxis.activeIdx] : null; }
     function curRowVal() { const c = getCase(); return c.rowAxis ? c.rowAxis.stops[c.rowAxis.activeIdx] : null; }
     function evalVar(v, x = state.xVal, y = state.yVal, sl = state.sliceVal, colV = curColVal(), rowV = curRowVal()) {
@@ -4607,7 +4654,10 @@
         ctx.restore();
       };
 
-      const nLevels = compact ? 7 : 10;
+      // Guard against flat / zero-range contour plots (Issue 15.1):
+      // still draw base & live markers + clean axes without fake contour noise
+      const fieldRange = maxV - minV;
+      const nLevels = fieldRange < 1e-6 ? 0 : (compact ? 7 : 10);
       for (let k = 1; k < nLevels; k++) {
         const lvl = minV + ((maxV - minV) * k) / nLevels;
         const isMajor = compact ? (k % 2 === 0) : (k % 2 === 0);
@@ -4657,10 +4707,33 @@
         });
       }
       if (showXAxis) {
-        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        fmtAxisTicks(c.x).forEach(tk => {
+        let ticks = fmtAxisTicks(c.x);
+        const span = Math.abs(c.x.max - c.x.min);
+        const fmtCompactTick = (val) => {
+          if (Math.abs(val) >= 1000) {
+            const k = val / 1000;
+            return (Math.abs(k - Math.round(k)) < 0.05 ? Math.round(k) : k.toFixed(1)) + 'k';
+          }
+          if (span >= 100) return String(Math.round(val));
+          if (span >= 10) return Number(val.toFixed(1)).toString();
+          return Number(val.toFixed(2)).toString();
+        };
+        if (compact && ticks.length === 3) {
+          const wSum = ticks.reduce((acc, tk, i) => acc + ctx.measureText(tk.label).width * (i === 1 ? 1 : 0.5), 0);
+          if (wSum + 10 > box.pw) {
+            ticks = ticks.map(tk => ({ val: tk.val, label: fmtCompactTick(tk.val) }));
+            const wSum2 = ticks.reduce((acc, tk, i) => acc + ctx.measureText(tk.label).width * (i === 1 ? 1 : 0.5), 0);
+            if (wSum2 + 10 > box.pw) {
+              ticks = [ticks[0], ticks[2]];
+            }
+          }
+        }
+        ctx.textBaseline = 'top';
+        ticks.forEach((tk, idx) => {
           const px = box.x0 + ((tk.val - c.x.min) / (c.x.max - c.x.min)) * box.pw;
           ctx.beginPath(); ctx.moveTo(px, box.y0 + box.ph); ctx.lineTo(px, box.y0 + box.ph + 3); ctx.stroke();
+          if (ticks.length === 2) ctx.textAlign = idx === 0 ? 'left' : 'right';
+          else ctx.textAlign = idx === 0 ? 'left' : (idx === ticks.length - 1 ? 'right' : 'center');
           ctx.fillText(tk.label, px, box.y0 + box.ph + 4.5);
         });
       }
@@ -4755,13 +4828,16 @@
 
     function buildPlotSurface() {
       const surface = document.getElementById('plot-surface');
+      const preservedEoDlg = document.getElementById('eo-entity-dialog');
       const c = getCase();
       surface.innerHTML = '';
+      if (preservedEoDlg) surface.appendChild(preservedEoDlg);
 
       if (c.tier <= 3) {
         // Unified 2×2 grid for S1 (4:3 curves) and S2/S3 (strict 1:1 square contours)
         const grid = document.createElement('div');
         grid.className = 'plots-grid-2x2';
+        const isAdvanced = document.body.classList.contains('eo-custom-launched');
 
         state.pins.forEach((varId, idx) => {
           const card = document.createElement('div');
@@ -4769,17 +4845,30 @@
           card.dataset.slot = idx;
           card.dataset.varId = varId;
 
-          const optionsHtml = VARIABLES.map(item =>
+          const selectPool = [...VARIABLES];
+          if (Array.isArray(state.customKpiIds)) {
+            state.customKpiIds.forEach(cid => {
+              if (String(cid).startsWith('eo:') && !selectPool.some(item => item.id === cid)) {
+                selectPool.push(makeEoVarDef(cid));
+              }
+            });
+          }
+          const curItem = selectPool.find(item => item.id === varId);
+          const curName = curItem ? curItem.name : String(varId).replace(/^eo:/, '');
+          const optionsHtml = selectPool.map(item =>
             `<option value="${item.id}" ${item.id === varId ? 'selected' : ''}>${item.name}</option>`
           ).join('');
+
+          const titleCtrlHtml = isAdvanced
+            ? `<span class="text-[11px] font-semibold truncate min-w-0 flex-1" style="color: var(--text-primary);" title="Drag a variable onto this plot to replace">${curName}</span>`
+            : `<select class="var-select text-[11px] font-semibold bg-transparent truncate min-w-0 flex-1 outline-none cursor-pointer"
+                  data-slot="${idx}" style="color: var(--text-primary);">${optionsHtml}</select>`;
 
           card.innerHTML = `
             <div class="px-2.5 py-1.5 border-b flex items-center justify-between gap-1.5 shrink-0" style="border-color: var(--border);">
               <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold mono shrink-0"
-                  style="background: var(--bg-subtle); color: var(--text-secondary);">P${idx + 1}</span>
-                <select class="var-select text-[11px] font-semibold bg-transparent truncate min-w-0 flex-1 outline-none cursor-pointer"
-                  data-slot="${idx}" style="color: var(--text-primary);">${optionsHtml}</select>
+                ${isAdvanced ? '' : `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold mono shrink-0" style="background: var(--bg-subtle); color: var(--text-secondary);">P${idx + 1}</span>`}
+                ${titleCtrlHtml}
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <span class="plot-val mono text-[11px] font-bold" id="plot-val-${idx}"></span>
@@ -4796,29 +4885,79 @@
         surface.appendChild(grid);
 
         grid.querySelectorAll('.var-select').forEach(sel => {
-          sel.addEventListener('change', () => { state.pins[Number(sel.dataset.slot)] = sel.value; buildPlotSurface(); renderAll(); });
+          sel.addEventListener('change', () => {
+            const slot = Number(sel.dataset.slot);
+            state.pins[slot] = sel.value;
+            if (document.body.classList.contains('eo-custom-launched')) {
+              window.EOStudio?.syncPlotSlotFromWorkbench?.(slot, sel.value);
+            }
+            buildPlotSurface();
+            renderAll();
+          });
         });
         grid.querySelectorAll('.btn-expand-plot').forEach(btn => {
           btn.addEventListener('click', () => openExpandModal(Number(btn.dataset.slot)));
         });
         grid.querySelectorAll('.plot-card').forEach(card => {
           const v = getVar(card.dataset.varId);
+          if (!v) return;
           card.addEventListener('mouseenter', () => { state.hoveredVar = v.id; state.hoveredUnit = v.unitId; applyCrossHighlight(); });
           card.addEventListener('mouseleave', () => { state.hoveredVar = null; state.hoveredUnit = null; applyCrossHighlight(); });
         });
         state.pins.forEach((_, idx) => bindScrub(document.getElementById(`plot-canvas-${idx}`), c.tier >= 2));
 
       } else if (c.tier === 4) {
+        // Shared inline click-to-edit stop handler (Issue 12 & Issue 15.4)
+        const startInlineStopEdit = (spanEl, axisObj, stopIdx) => {
+          if (!spanEl || spanEl.querySelector('input')) return;
+          const origVal = axisObj.stops[stopIdx];
+          const origText = spanEl.textContent;
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.inputMode = 'decimal';
+          inp.className = 'stop-inline-input';
+          inp.value = String(origVal);
+          inp.setAttribute('aria-label', `Edit ${axisObj.label} stop ${stopIdx + 1}`);
+          spanEl.textContent = '';
+          spanEl.appendChild(inp);
+          let done = false;
+          const commit = () => {
+            if (done) return;
+            done = true;
+            const parsed = parseFloat(inp.value.replace(/,/g, '').trim());
+            if (!Number.isFinite(parsed)) {
+              inp.remove();
+              spanEl.textContent = origText;
+              return;
+            }
+            const lo = Number.isFinite(axisObj.min) ? axisObj.min : -Infinity;
+            const hi = Number.isFinite(axisObj.max) ? axisObj.max : Infinity;
+            axisObj.stops[stopIdx] = Math.max(lo, Math.min(hi, parsed));
+            contourRangeCache.clear();
+            recomputeKpiCurves();
+            buildPlotSurface();
+            renderAll();
+          };
+          inp.addEventListener('click', e => e.stopPropagation());
+          inp.addEventListener('pointerdown', e => e.stopPropagation());
+          inp.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Enter') { e.preventDefault(); commit(); }
+            else if (e.key === 'Escape') { e.preventDefault(); done = true; inp.remove(); spanEl.textContent = origText; }
+          });
+          inp.addEventListener('blur', commit);
+          inp.focus();
+          inp.select();
+        };
+
         // S4: 1×3 Strict 1:1 Squares + Shared Horizontal Colorbar + Regime Breakpoint Card below!
         const hdr = document.createElement('div');
         hdr.className = 'flex items-center justify-between gap-2 pb-1.5 shrink-0 text-[11px]';
         hdr.innerHTML = `
           <div class="flex items-center gap-2">
             <span class="font-bold" style="color: var(--text-primary);">Contours: <span id="shared-metric-lbl" style="color: var(--accent);"></span></span>
-            <span class="hide-sm" style="color: var(--text-muted);">1:1 shared scale · click any regime</span>
+            <span class="hide-sm" style="color: var(--text-muted);">1:1 shared scale · click any stop value to edit inline</span>
           </div>
-          <button id="btn-edit-col-stops" type="button" class="px-2 py-0.5 rounded border text-[10.5px] font-semibold hover:bg-blue-500/10"
-            style="border-color: var(--border-strong); color: var(--text-secondary);">Edit ${c.colAxis.label} Stops</button>
         `;
         surface.appendChild(hdr);
 
@@ -4832,13 +4971,13 @@
           card.style.aspectRatio = '1 / 1';
           card.style.maxHeight = '290px';
           card.innerHTML = `
-            <button type="button" class="regime-hdr px-2 py-1 border-b flex items-center justify-between text-left shrink-0"
+            <div class="regime-hdr px-2 py-1 border-b flex items-center justify-between text-left shrink-0 cursor-pointer"
               data-ci="${ci}" style="border-color: var(--border); background: ${isActive ? 'var(--accent-soft)' : 'var(--bg-subtle)'};">
               <span class="text-[10.5px] font-bold" style="color: ${isActive ? 'var(--accent)' : 'var(--text-primary)'};">
-                ${labels[ci]}: ${c.colAxis.fmt(stopVal)}
+                ${labels[ci]}: <span class="stop-chip-edit" data-stop-col="${ci}" title="Click to edit stop value">${c.colAxis.fmt(stopVal)}</span>
               </span>
               <span class="mono text-[10.5px] font-bold" id="s4-val-${ci}" style="color: var(--text-primary);"></span>
-            </button>
+            </div>
             <div class="relative flex-1 min-h-0 p-1">
               <canvas id="s4-canvas-${ci}" class="w-full h-full block cursor-crosshair"></canvas>
             </div>
@@ -4865,12 +5004,15 @@
           </div>
         `;
         surface.appendChild(footerBox);
-        // Scenario-specific Regime Shift Summary (W10 P1 #11): text from case
-        // data, set via textContent so plain-text prose can never inject HTML.
         footerBox.querySelector('#s4-regime-summary').textContent =
           c.regimeSummary || 'Regime summary for this case is in the Guide drawer.';
 
-        document.getElementById('btn-edit-col-stops').addEventListener('click', () => openStopsModal('col'));
+        strip.querySelectorAll('[data-stop-col]').forEach(sp => {
+          sp.addEventListener('click', e => {
+            e.stopPropagation();
+            startInlineStopEdit(sp, c.colAxis, Number(sp.dataset.stopCol));
+          });
+        });
         strip.querySelectorAll('.regime-hdr').forEach(btn => {
           btn.addEventListener('click', () => { c.colAxis.activeIdx = Number(btn.dataset.ci); recomputeKpiCurves(); buildPlotSurface(); renderAll(); });
         });
@@ -4917,20 +5059,63 @@
         const leftMat = document.createElement('div');
         leftMat.className = 'flex-1 min-h-0 flex flex-col gap-1 s5-left';
 
+        const startInlineStopEdit5 = (spanEl, axisObj, stopIdx) => {
+          if (!spanEl || spanEl.querySelector('input')) return;
+          const origVal = axisObj.stops[stopIdx];
+          const origText = spanEl.textContent;
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.inputMode = 'decimal';
+          inp.className = 'stop-inline-input';
+          inp.value = String(origVal);
+          inp.setAttribute('aria-label', `Edit ${axisObj.label} stop ${stopIdx + 1}`);
+          spanEl.textContent = '';
+          spanEl.appendChild(inp);
+          let done = false;
+          const commit = () => {
+            if (done) return;
+            done = true;
+            const parsed = parseFloat(inp.value.replace(/,/g, '').trim());
+            if (!Number.isFinite(parsed)) {
+              inp.remove();
+              spanEl.textContent = origText;
+              return;
+            }
+            const lo = Number.isFinite(axisObj.min) ? axisObj.min : -Infinity;
+            const hi = Number.isFinite(axisObj.max) ? axisObj.max : Infinity;
+            axisObj.stops[stopIdx] = Math.max(lo, Math.min(hi, parsed));
+            contourRangeCache.clear();
+            recomputeKpiCurves();
+            buildPlotSurface();
+            renderAll();
+          };
+          inp.addEventListener('click', e => e.stopPropagation());
+          inp.addEventListener('pointerdown', e => e.stopPropagation());
+          inp.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (e.key === 'Enter') { e.preventDefault(); commit(); }
+            else if (e.key === 'Escape') { e.preventDefault(); done = true; inp.remove(); spanEl.textContent = origText; }
+          });
+          inp.addEventListener('blur', commit);
+          inp.focus();
+          inp.select();
+        };
+
+        const yTicks5 = fmtAxisTicks(c.y);
+
         const topRow = document.createElement('div');
         topRow.className = 'grid gap-1 shrink-0 items-center s5-toprow';
-        topRow.style.gridTemplateColumns = '66px repeat(3, minmax(0, 1fr))';
+        topRow.style.gridTemplateColumns = '62px 26px repeat(3, minmax(0, 1fr))';
         topRow.innerHTML = `
-          <div class="text-[10.5px] font-bold leading-tight" style="color: var(--text-muted);">
+          <div class="text-[10px] font-bold leading-tight" style="color: var(--text-muted);" title="Click any stop value to edit inline">
             <div>${c.rowAxis.label} ↓</div>
-            <button id="btn-edit-row-stops" type="button" class="underline text-[10.5px] font-semibold" style="color: var(--accent);">Edit rows</button>
           </div>
+          <div></div>
           ${c.colAxis.stops.map((sv, ci) => `
-            <div class="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] font-semibold cursor-pointer col-hdr-btn"
+            <div class="flex items-center justify-center gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] font-semibold cursor-pointer col-hdr-btn"
               data-ci="${ci}"
               style="background: ${ci === c.colAxis.activeIdx ? 'var(--accent-soft)' : 'var(--bg-surface)'}; border-color: ${ci === c.colAxis.activeIdx ? 'var(--accent)' : 'var(--border)'}; color: ${ci === c.colAxis.activeIdx ? 'var(--accent)' : 'var(--text-primary)'};">
-              <span>${labels[ci]} ${c.colAxis.fmt(sv)}</span>
-              ${ci === 2 ? `<button id="btn-edit-col-stops" type="button" class="underline text-[10.5px]" style="color: var(--accent);">Edit</button>` : ''}
+              <span>${labels[ci]} <span class="stop-chip-edit" data-stop-col="${ci}" title="Click to edit stop value">${c.colAxis.fmt(sv)}</span></span>
             </div>
           `).join('')}
         `;
@@ -4938,22 +5123,27 @@
 
         const matrix = document.createElement('div');
         matrix.className = 'grid gap-1 flex-1 min-h-0 s5-matrix';
-        matrix.style.gridTemplateColumns = '66px repeat(3, minmax(0, 1fr))';
+        matrix.style.gridTemplateColumns = '62px 26px repeat(3, minmax(0, 1fr))';
         matrix.style.gridTemplateRows = 'repeat(3, minmax(0, 1fr))';
 
         c.rowAxis.stops.forEach((rv, ri) => {
           const isRowAct = ri === c.rowAxis.activeIdx;
-          const rowHdr = document.createElement('button');
-          rowHdr.type = 'button';
-          rowHdr.className = 'rounded-lg border px-1.5 py-1 text-left flex flex-col justify-center transition s5-rowhdr';
+          const rowHdr = document.createElement('div');
+          rowHdr.className = 'rounded-lg border px-1.5 py-1 text-left flex flex-col justify-center cursor-pointer transition s5-rowhdr';
           rowHdr.style.background = isRowAct ? 'var(--accent-soft)' : 'var(--bg-surface)';
           rowHdr.style.borderColor = isRowAct ? 'var(--accent)' : 'var(--border)';
           rowHdr.innerHTML = `
-            <span class="text-[10.5px] font-bold" style="color: ${isRowAct ? 'var(--accent)' : 'var(--text-muted)'};">ROW ${labels[ri]}</span>
-            <span class="mono text-[10.5px] font-bold" style="color: var(--text-primary);">${c.rowAxis.fmt(rv)}</span>
+            <span class="text-[10px] font-bold" style="color: ${isRowAct ? 'var(--accent)' : 'var(--text-muted)'};">ROW ${labels[ri]}</span>
+            <span class="mono text-[10.5px] font-bold stop-chip-edit" data-stop-row="${ri}" title="Click to edit stop value" style="color: var(--text-primary);">${c.rowAxis.fmt(rv)}</span>
           `;
           rowHdr.addEventListener('click', () => { c.rowAxis.activeIdx = ri; buildPlotSurface(); renderAll(); });
           matrix.appendChild(rowHdr);
+
+          // Dedicated Y-axis tick gutter so ALL 3 columns share identical 1:1 square dimensions (Issue 15.3)
+          const yGutter = document.createElement('div');
+          yGutter.className = 's5-ygutter';
+          yGutter.innerHTML = yTicks5.slice().reverse().map(tk => `<span>${tk.label}</span>`).join('');
+          matrix.appendChild(yGutter);
 
           c.colAxis.stops.forEach((cv, ci) => {
             const isCellAct = ri === c.rowAxis.activeIdx && ci === c.colAxis.activeIdx;
@@ -4980,8 +5170,18 @@
         outerWrap.appendChild(cbWrap);
         surface.appendChild(outerWrap);
 
-        document.getElementById('btn-edit-row-stops').addEventListener('click', e => { e.stopPropagation(); openStopsModal('row'); });
-        document.getElementById('btn-edit-col-stops').addEventListener('click', e => { e.stopPropagation(); openStopsModal('col'); });
+        topRow.querySelectorAll('[data-stop-col]').forEach(sp => {
+          sp.addEventListener('click', e => {
+            e.stopPropagation();
+            startInlineStopEdit5(sp, c.colAxis, Number(sp.dataset.stopCol));
+          });
+        });
+        matrix.querySelectorAll('[data-stop-row]').forEach(sp => {
+          sp.addEventListener('click', e => {
+            e.stopPropagation();
+            startInlineStopEdit5(sp, c.rowAxis, Number(sp.dataset.stopRow));
+          });
+        });
         topRow.querySelectorAll('.col-hdr-btn').forEach(el => {
           el.addEventListener('click', () => { c.colAxis.activeIdx = Number(el.dataset.ci); recomputeKpiCurves(); buildPlotSurface(); renderAll(); });
         });
@@ -5531,7 +5731,7 @@
       document.querySelectorAll('[data-bind="E411"]').forEach(el => { el.textContent = `$${Math.round(steam).toLocaleString()}/hr`; });
       document.querySelectorAll('[data-bind="purge-lbl"]').forEach(el => { el.textContent = `Purge φ=${phiVal.toFixed(1)}%`; });
 
-      document.querySelectorAll('.pfd-unit').forEach(el => {
+      document.querySelectorAll('#pfd-pane .pfd-unit').forEach(el => {
         const uid = el.dataset.unit;
         const isActive = c.activeUnits.includes(uid);
         el.classList.toggle('dimmed', !isActive && state.hoveredUnit !== uid && state.selectedUnit !== uid);
@@ -5744,6 +5944,9 @@
       const c = getCase();
       const _xr = document.getElementById("x-readout");
       if (_xr && !_xr.querySelector('input')) _xr.textContent = fmtAxisVal(c.x, state.xVal);
+      if (document.body.classList.contains('eo-custom-launched')) {
+        window.EOStudio?.refreshRailValues?.();
+      }
       if (c.y) {
         const _yr = document.getElementById("y-readout");
         if (_yr && !_yr.querySelector('input')) _yr.textContent = fmtAxisVal(c.y, state.yVal);
@@ -5807,7 +6010,7 @@
               const val = evalVar(v, state.xVal, state.yVal, state.sliceVal, cv, rv);
               const el = document.getElementById(`s5-val-${ri}-${ci}`);
               if (el) el.textContent = fmtVar(v, val);
-              draw2DContour(document.getElementById(`s5-canvas-${ri}-${ci}`), v.id, cv, rv, { showYAxis: ci === 0, showXAxis: ri === 2, compact: true });
+              draw2DContour(document.getElementById(`s5-canvas-${ri}-${ci}`), v.id, cv, rv, { showYAxis: false, showXAxis: ri === 2, compact: true });
             });
           });
           drawColorbar(document.getElementById('shared-colorbar-v'), v.id, false);
@@ -6897,6 +7100,20 @@
       const findDropTarget = (clientX, clientY) => {
         const els = document.elementsFromPoint ? document.elementsFromPoint(clientX, clientY) : [];
         const cNow = getCase();
+        if (document.body.classList.contains('eo-custom-launched')) {
+          for (const el of els) {
+            if (el.closest) {
+              const axisSlot = el.closest('.eo-wb-pb-slot[data-drop-role="x"], .eo-wb-pb-slot[data-drop-role="y"], .eo-wb-pb-slot[data-drop-role="slice"]');
+              if (axisSlot) return { el: axisSlot, kind: 'axis', role: axisSlot.dataset.dropRole };
+              const xWrap = el.closest('#x-ctrl-wrap');
+              if (xWrap) return { el: xWrap, kind: 'axis', role: 'x' };
+              const yWrap = el.closest('#y-ctrl-wrap');
+              if (yWrap) return { el: yWrap, kind: 'axis', role: 'y' };
+              const slWrap = el.closest('#slice-ctrl-wrap');
+              if (slWrap) return { el: slWrap, kind: 'axis', role: 'slice' };
+            }
+          }
+        }
         if (cNow.tier <= 3) {
           for (const el of els) {
             if (el.closest) {
@@ -6980,7 +7197,10 @@
           const hit = findDropTarget(e.clientX, e.clientY);
           const v = getVar(varId);
           const vName = v ? varShort(v) : varId;
-          if (hit && (hit.kind === 'slot' || hit.kind === 'modal')) {
+          if (hit && hit.kind === 'axis') {
+            window.EOStudio?.assignChipToAxis?.(varId, hit.role, hit.el);
+            announce(`Assigned ${vName} to ${hit.role.toUpperCase()} axis`);
+          } else if (hit && (hit.kind === 'slot' || hit.kind === 'modal')) {
             const slotIdx = hit.kind === 'modal' ? state.modalSlot : hit.slot;
             if (slotIdx !== null && slotIdx >= 0 && slotIdx < state.pins.length) {
               const existingIdx = state.pins.indexOf(varId);
@@ -6988,9 +7208,16 @@
                 const prev = state.pins[slotIdx];
                 state.pins[slotIdx] = varId;
                 state.pins[existingIdx] = prev;
+                if (document.body.classList.contains('eo-custom-launched')) {
+                  window.EOStudio?.syncPlotSlotFromWorkbench?.(slotIdx, varId);
+                  window.EOStudio?.syncPlotSlotFromWorkbench?.(existingIdx, prev);
+                }
                 announce(`Swapped ${vName} into plot P${slotIdx + 1}`);
               } else {
                 state.pins[slotIdx] = varId;
+                if (document.body.classList.contains('eo-custom-launched')) {
+                  window.EOStudio?.syncPlotSlotFromWorkbench?.(slotIdx, varId);
+                }
                 announce(`Displayed ${vName} in plot P${slotIdx + 1}`);
               }
               buildPlotSurface();
@@ -7073,7 +7300,7 @@
       getCase, getState: () => state, VARIABLES, UNIT_META, SECTION_META,
       STREAM_INDEX_MAP, selectCase, renderLiveValues, renderAll,
       renderGuideContent, openDrawer, closeDrawers, jumpToUnit, jumpToStream,
-      buildPlotSurface, openExpandModal, syncPfdOrientation, syncWorkbenchUI,
+      buildPlotSurface, openExpandModal, syncPfdOrientation, syncWorkbenchUI, setPfdView,
       syncPersistentHighlights,
       setCases, jumpBreakpoint, playBreakpoint, resetBase,
       setDrawerLeftPane: (pane, manual = true) => {
@@ -7104,7 +7331,7 @@
       enterCustomEoCase: (customCase) => {
         if (!state.customEoCase) state.savedGuidedCaseIdx = state.caseIdx;
         state.customEoCase = customCase;
-        state.customKpiIds = Array.isArray(customCase.customKpis) && customCase.customKpis.length === 10
+        state.customKpiIds = Array.isArray(customCase.customKpis) && customCase.customKpis.length > 0
           ? [...customCase.customKpis]
           : null;
         state.xVal = customCase.x ? customCase.x.base : 250;
@@ -7121,9 +7348,7 @@
         recomputeKpiCurves();
         if (state.modalSlot !== null) closeExpandModal();
         const bpBtn = document.getElementById('btn-breakpoint');
-        if (bpBtn) { bpBtn.disabled = true; bpBtn.title = 'Custom EO Scenario'; }
-        const bpLbl = document.getElementById('breakpoint-label');
-        if (bpLbl) bpLbl.textContent = 'Custom EO';
+        if (bpBtn) bpBtn.classList.add('hidden');
         document.getElementById('aspect-badge').textContent = customCase.tier === 1
           ? '2×2 · 1:1 Open-L'
           : customCase.tier === 4 ? '1×3 · Strict 1:1' : customCase.tier === 5 ? '3×3 · Strict 1:1' : '2×2 · Strict 1:1';

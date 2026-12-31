@@ -119,8 +119,8 @@ function syncFreedSliderLock() {
       if (!badge) {
         badge = document.createElement("span");
         badge.className = "eo-freed-badge";
-        badge.textContent = "EO-freed";
-        badge.title = `Unpinned by active Spec-Swap (${eoState.activeSwap.pin_var_id})`;
+        badge.textContent = "EO-calc";
+        badge.title = `Released to Calculated by active Spec-Swap (${eoState.activeSwap.pin_var_id})`;
         wrap.appendChild(badge);
       }
     } else if (badge) {
@@ -474,7 +474,7 @@ function buildChipEl(chip, isSwap, compact) {
   badge.type = "button";
   badge.className = "eo-chip-role";
   const studioRoleLbl = window.EOStudio?.getRoleLabel?.(chip.id);
-  const roleText = chip.locked ? "Lock" : isSwap ? "Pin" : (studioRoleLbl || "Watch");
+  const roleText = chip.locked ? "Lock" : isSwap ? "Spec" : (studioRoleLbl || "Watch");
   badge.textContent = roleText;
   badge.title = chip.locked ? "Locked scenario swap" : "Click to assign role: Plot (Z), X, Y, Slice, Pin, or Remove";
   badge.style.cursor = chip.locked ? "default" : "pointer";
@@ -542,7 +542,7 @@ function buildChipEl(chip, isSwap, compact) {
         renderDeltaCard();
       });
     } else {
-      actionBtn.textContent = "Pin";
+      actionBtn.textContent = "Specify";
       actionBtn.title = "Promote watch chip to active Spec-Swap";
       actionBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -601,14 +601,17 @@ function renderStripInto(container, compact) {
   if (eoState.staleSurrogate) {
     const stale = document.createElement("span");
     stale.className = "eo-stale-badge";
-    stale.textContent = "Surrogate-only edit · EO pins unchanged";
+    stale.textContent = "Surrogate-only edit · EO specified values unchanged";
     container.appendChild(stale);
   }
 }
 
 function renderAllStrips() {
-  renderStripInto(document.getElementById("eo-custom-strip"), false);
-  renderStripInto(document.getElementById("eo-custom-strip-pfd"), true);
+  // Unified ribbon replaces the separate dashed EO STRIP row.
+  const s1 = document.getElementById("eo-custom-strip");
+  const s2 = document.getElementById("eo-custom-strip-pfd");
+  if (s1) s1.innerHTML = "";
+  if (s2) s2.innerHTML = "";
 }
 
 // =========================================================================
@@ -653,7 +656,7 @@ function renderDeltaCard() {
   if (eoState.pickerVarId && eoState.pickerCandidates.length) {
     const title = document.createElement("div");
     title.className = "eo-delta-sub";
-    title.textContent = `Choose knob to free for ${eoState.pickerVarId}:`;
+    title.textContent = `Choose specified variable to release for ${eoState.pickerVarId}:`;
     card.appendChild(title);
 
     const list = document.createElement("div");
@@ -1110,6 +1113,9 @@ async function setAdvancedMode(on) {
     btn.setAttribute("aria-pressed", eoState.enabled ? "true" : "false");
   }
   if (eoState.enabled) {
+    if (window.W15Onboarding?.isActive?.()) {
+      window.W15Onboarding.finish?.({ startScenarioTour: false, skipReset: true, nextOwner: "eo" });
+    }
     try {
       await ensureInitialized();
       updateScenarioLockedChip();

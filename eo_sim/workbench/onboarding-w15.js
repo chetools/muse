@@ -16,7 +16,7 @@ const STEPS = [
     rxn: "CO + 2 H2 <-> CH3OH   (exothermic, equilibrium-limited)",
     paragraphs: [
       "If you are exploring chemical engineering for the first time, start with a simple contrast. In a chemistry lab, making methanol looks like a single balanced equation on a whiteboard.",
-      "At industrial scale (5,000 metric tons per day of commercial methanol), you cannot just mix carbon monoxide and hydrogen in one giant vessel. You have to supply raw materials safely, manage intense reaction heat, recycle unreacted gas, and purify the product to strict commercial specifications. Everything on the right side of your screen is the live Process Flow Diagram (PFD) for that complete plant."
+      "At industrial scale (5,000 metric tons per day of commercial methanol), you cannot just mix carbon monoxide and hydrogen in one giant vessel. You have to supply raw materials safely, manage intense reaction heat, recycle unreacted gas, and purify the product to strict commercial specifications. Everything on the right side of your screen is the live Process Flow Diagram (PFD) for that complete plant. Hovering highlights units and streams on the PFD; click any unit, stream, or the ? icon in the bottom-right inspector bar to open full details."
     ]
   },
   {
@@ -115,7 +115,7 @@ const STEPS = [
     caseId: "S1-01",
     spotlightIds: ["top-margin-val", "status-pill"],
     title: "Now You Are Ready for Scenario 1: Quality and Margin",
-    bubble: "We just revealed the live workbench on Scenario 1. Watch the Operating Margin and safety pill: every engineering decision balances purity, profit, and safe limits.",
+    bubble: "We just revealed the live workbench on Scenario 1. Hovering highlights units and streams on the PFD; click a unit, stream, or the ? icon for full details.",
     paragraphs: [
       "Now the introductory guide steps aside and reveals the live Equation-Oriented workbench on Scenario 1 (Reactor Temperature Trade-Off).",
       "Ultimately, every chemical plant is a commercial process. Off-spec methanol cannot be sold, and exceeding equipment Integrity Operating Windows (IOW) or Safe Operating Limits (SOL) damages catalysts or floods towers. Use the sliders to watch live Operating Margin and safety status respond."
@@ -856,6 +856,10 @@ window.W15Onboarding = {
 
 function boot() {
   buildDom();
+  const cls = document.body.classList;
+  if (cls.contains("eo-advanced-on") || cls.contains("eo-studio-open") || cls.contains("eo-custom-launched")) {
+    return;
+  }
   if (!shouldSkipOnBoot()) {
     startOnboarding(parseInitialStep());
   }

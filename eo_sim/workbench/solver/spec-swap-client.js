@@ -161,6 +161,21 @@ export function createSpecSwapClient(options = {}) {
     return { epoch, ...res };
   }
 
+  let sweep1DEpoch = 0;
+
+  async function sweep1D({ axisVarId, values = [], pins = [], swaps = [], watchIds = null } = {}) {
+    const myEpoch = ++sweep1DEpoch;
+    const res = await call({
+      type: "sweep_1d",
+      axisVarId,
+      values,
+      pins,
+      swaps,
+      watchIds,
+    });
+    return { epoch: myEpoch, stale: myEpoch !== sweep1DEpoch, ...res };
+  }
+
   async function runProgressiveSweep({ points = [], varId = null, chunkSize = 5, onChunk = null }) {
     const myEpoch = ++sweepEpoch;
     const total = points.length;
@@ -209,6 +224,7 @@ export function createSpecSwapClient(options = {}) {
     probeBoundsProgressive,
     probeFurther,
     resetBase,
+    sweep1D,
     runProgressiveSweep,
     dispose,
   };

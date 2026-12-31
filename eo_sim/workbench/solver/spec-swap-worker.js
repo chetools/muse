@@ -336,6 +336,54 @@ function handleJob(ex, job) {
     return call(ex, req);
   }
 
+  if (job.type === "sweep_1d") {
+    const axisVarId = String(job.axisVarId || "");
+    const values = Array.isArray(job.values) ? job.values : [];
+    const watchIds = Array.isArray(job.watchIds) && job.watchIds.length ? job.watchIds : null;
+    const basePins = Array.isArray(job.pins) ? job.pins : [];
+    const swapList = Array.isArray(job.swaps) ? job.swaps : [];
+    const series = {};
+    const converged = [];
+    const axisValues = [];
+
+    for (let i = 0; i < values.length; i++) {
+      const av = Number(values[i]);
+      axisValues.push(av);
+      try {
+        let state = call(ex, { cmd: "reset_base" });
+        if (basePins.length) {
+          state = applyPins(ex, basePins, null) || state;
+        }
+        for (const s of swapList) {
+          const sw = call(ex, {
+            cmd: "commit_swap",
+            pin_var_id: s.pin_var_id,
+            unpin_var_id: s.unpin_var_id,
+            value: Number.isFinite(s.value) ? s.value : (findVar(state, s.pin_var_id)?.value ?? NaN),
+          });
+          if (sw.ok) state = sw;
+        }
+        if (axisVarId && Number.isFinite(av)) {
+          const stepped = call(ex, { cmd: "set_pinned_value", var_id: axisVarId, value: av });
+          if (stepped.ok) state = stepped;
+        }
+        const ok = !!(state && state.ok && state.converged);
+        converged.push(ok);
+        if (Array.isArray(state?.variables)) {
+          const want = watchIds ? new Set(watchIds) : null;
+          for (const v of state.variables) {
+            if (want && !want.has(v.id)) continue;
+            if (!series[v.id]) series[v.id] = new Array(values.length).fill(NaN);
+            series[v.id][i] = ok && Number.isFinite(v.value) ? v.value : NaN;
+          }
+        }
+      } catch (_) {
+        converged.push(false);
+      }
+    }
+    return { ok: true, axisVarId, axisValues, converged, series };
+  }
+
   if (job.type === "eo_batch_chunk") {
     const points = Array.isArray(job.points) ? job.points : [];
     const results = [];
