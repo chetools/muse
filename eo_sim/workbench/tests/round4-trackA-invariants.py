@@ -176,9 +176,16 @@ def check_r4_2(page: Any, findings: list[dict[str, str]]) -> None:
         if eo_sp.count() == 0:
             record(findings, "R4_2_EO_SPLITTER_MISSING", "#pfd-eo-splitter missing from DOM")
 
-    # Turn off Advanced (EO) for clean R4-6 test
-    page.click("#btn-advanced-eo")
-    page.wait_for_timeout(200)
+    # Turn off Advanced (EO) for clean R4-6 test (supports Track B Spec-Swap Studio overlay)
+    if page.evaluate("() => document.body.classList.contains('eo-studio-open')"):
+        close_btn = page.locator("#eo-studio-overlay button:has-text('Back'), #eo-studio-overlay button:has-text('Close'), #eo-studio-overlay button:has-text('Exit'), #btn-eo-studio-close").first
+        if close_btn.count() > 0 and close_btn.is_visible():
+            close_btn.click()
+        else:
+            page.keyboard.press("Escape")
+    else:
+        page.click("#btn-advanced-eo")
+    page.wait_for_timeout(250)
 
 
 def check_r4_3(page: Any, findings: list[dict[str, str]]) -> None:
