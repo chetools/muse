@@ -2460,76 +2460,12 @@ function w12OpenKpiCard(key, anchorRect, pinned, triggerEl) {
   }
   const sec = (h, t) => t ? `<div class="w12-card-sec"><h4>${h}</h4>` +
     `<div style="white-space:pre-wrap">${esc(t)}</div></div>` : "";
-  const brTarget = w12Bridge();
-  const cTarget = w12Case();
-  const targetVarId = key === "kappa" ? "flood" : key;
-  const vTarget = brTarget && brTarget.getVar ? brTarget.getVar(targetVarId) : null;
-  const stTarget = brTarget && brTarget.getState ? brTarget.getState() : null;
-  const bTarget = stTarget && stTarget.feasibleBounds ? stTarget.feasibleBounds[targetVarId] : null;
-  const epTarget = stTarget && stTarget.kpiEndpoints ? stTarget.kpiEndpoints[targetVarId] : null;
-  const hasTargetMeta = !!(brTarget && cTarget && vTarget && bTarget && epTarget);
-  const isSens = !!(hasTargetMeta && bTarget.isSensitive);
-  const isLogKTarget = !!(hasTargetMeta && brTarget.isLogK && brTarget.isLogK(vTarget));
-  const unitTxt = isLogKTarget ? "" : (vTarget && vTarget.unit ? vTarget.unit : "");
-  const fmtBare = (val) => brTarget.fmtBareVar ? brTarget.fmtBareVar(vTarget, val) : String(val);
-
-  let targetStripHtml = "";
-  const buildPresetPillsHtml = (bObj) => {
-    const list = (!isLogKTarget && bObj && Array.isArray(bObj.limitHits))
-      ? bObj.limitHits.filter(h => !h.isMaskBoundary && Number.isFinite(h.val))
-      : [];
-    return list.map(pr => `<button type="button" class="wb-target-pill ${esc(pr.kind || "")}" data-wb-ep-preset="${esc(String(pr.val))}">${esc(pr.label)} ${esc(String(pr.val))}</button>`).join("");
-  };
-  if (hasTargetMeta && !isSens) {
-    targetStripHtml = `<div class="wb-target-strip wb-target-const" data-wb-target-strip="1">Constant across current controls (${esc(brTarget.fmtVar(vTarget, epTarget.valA))}).</div>`;
-  } else if (hasTargetMeta && isSens && W12.kpiPinned) {
-    const canPlay = Math.abs(epTarget.valB - epTarget.valA) > (bTarget.tol || 0.05);
-    const hasY = !!(cTarget.y);
-    const hasS = !!(cTarget.slice);
-    const axState = epTarget.axes || { x: true, y: hasY, s: false };
-    const fmtPath = () => {
-      const a = epTarget.stateA, b = epTarget.stateB;
-      const parts = [];
-      if (Math.abs(b.x - a.x) > 1e-6) parts.push(`${cTarget.x.label}: ${a.x.toFixed(1)} → ${b.x.toFixed(1)} ${cTarget.x.unit || ""}`.trim());
-      if (hasY && Math.abs(b.y - a.y) > 1e-6) parts.push(`${cTarget.y.label}: ${a.y.toFixed(1)} → ${b.y.toFixed(1)} ${cTarget.y.unit || ""}`.trim());
-      if (hasS && axState.s && Math.abs(b.s - a.s) > 1e-6) parts.push(`${cTarget.slice.label}: ${a.s.toFixed(2)} → ${b.s.toFixed(2)}`);
-      return parts.length ? parts.join(" · ") : "Set distinct L and U values (or drag L/U directly on the KPI box).";
-    };
-    targetStripHtml = `
-      <div class="wb-target-strip" data-wb-target-strip="1">
-        <div class="wb-target-row">
-          <span class="wb-target-label">L</span>
-          <input type="number" step="any" class="wb-target-input" data-wb-ep-input="A" value="${esc(fmtBare(Math.min(epTarget.valA, epTarget.valB)))}" aria-label="Lower bound (L)" />
-          <span class="wb-target-label">⇄ U</span>
-          <input type="number" step="any" class="wb-target-input" data-wb-ep-input="B" value="${esc(fmtBare(Math.max(epTarget.valA, epTarget.valB)))}" aria-label="Upper bound (U)" />
-          ${unitTxt ? `<span class="wb-target-unit">${esc(unitTxt)}</span>` : ""}
-        </div>
-        <div class="wb-target-row">
-          <span class="wb-target-result" data-wb-feasible-lbl>Feasible: ${esc(fmtBare(bTarget.feasibleMin))} – ${esc(fmtBare(bTarget.feasibleMax))}${unitTxt ? " " + esc(unitTxt) : ""}</span>
-          <span data-wb-presets-wrap>${buildPresetPillsHtml(bTarget)}</span>
-        </div>
-        ${hasY ? `
-        <div class="wb-target-row" data-wb-axis-row>
-          <span class="wb-target-label">Vary:</span>
-          <button type="button" class="wb-target-pill${axState.x ? " active" : ""}" data-wb-ep-axis="x" aria-pressed="${axState.x ? "true" : "false"}">${esc(cTarget.x.short || "X")}</button>
-          <button type="button" class="wb-target-pill${axState.y ? " active" : ""}" data-wb-ep-axis="y" aria-pressed="${axState.y ? "true" : "false"}">${esc(cTarget.y.short || "Y")}</button>
-          ${hasS ? `<button type="button" class="wb-target-pill${axState.s ? " active" : ""}" data-wb-ep-axis="s" aria-pressed="${axState.s ? "true" : "false"}">${esc(cTarget.slice.short || "Slice")}</button>` : ""}
-        </div>` : ""}
-        <div class="wb-target-note" data-wb-clamp-note style="display:${epTarget.clampNote ? "block" : "none"};font-size:10.5px;color:var(--warn,#b45309);margin-top:2px;">${esc(epTarget.clampNote || "")}</div>
-        <div class="wb-target-row">
-          <span class="wb-target-result" data-wb-ep-path>${esc(fmtPath())}</span>
-          <button type="button" class="wb-target-btn" data-wb-ep-play ${canPlay ? "" : "disabled"}>Play L ⇄ U</button>
-          <button type="button" class="wb-target-btn secondary" data-wb-ep-reset>Reset</button>
-        </div>
-      </div>`;
-  }
 
   el.innerHTML = `
     <div class="w12-card-head"><strong>${esc(k.title || key)}</strong>
       <span class="w12-card-pin">${W12.kpiPinned ? "pinned" : "hover"}</span>
       <button type="button" data-w12-close aria-label="Close">✕</button></div>
-    ${targetStripHtml}
-    ${sec("In plain English", k.plainMeaning)}
+    ${k.plainMeaning ? `<p class="w12-card-role" style="white-space:pre-wrap">${esc(k.plainMeaning)}</p>` : ""}
     ${sec("How it is computed", k.howComputed)}
     ${sec("Limits", k.limits)}
     ${sec("What moves it", k.whatMovesIt)}
@@ -2541,99 +2477,7 @@ function w12OpenKpiCard(key, anchorRect, pinned, triggerEl) {
       <span class="w12-card-hint">Click outside or press Esc to close</span>
       <button type="button" class="w12-card-close-btn" data-w12-close>Close</button>
     </div>`;
-  el.querySelectorAll(".w12-card-sec").forEach(secEl => glossifyElement(secEl));
-  if (hasTargetMeta && isSens && W12.kpiPinned) {
-    const strip = el.querySelector("[data-wb-target-strip]");
-    const inpA = strip.querySelector('[data-wb-ep-input="A"]');
-    const inpB = strip.querySelector('[data-wb-ep-input="B"]');
-    const pathEl = strip.querySelector("[data-wb-ep-path]");
-    const playBtn = strip.querySelector("[data-wb-ep-play]");
-    const resetBtn = strip.querySelector("[data-wb-ep-reset]");
-    let lastSide = "B";
-
-    const presetsWrap = strip.querySelector("[data-wb-presets-wrap]");
-    const clampNoteEl = strip.querySelector("[data-wb-clamp-note]");
-    const feasibleLbl = strip.querySelector("[data-wb-feasible-lbl]");
-    const bindPresetButtons = () => {
-      if (!presetsWrap) return;
-      presetsWrap.querySelectorAll("[data-wb-ep-preset]").forEach(btn => {
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const val = parseFloat(btn.getAttribute("data-wb-ep-preset"));
-          brTarget.setKpiEndpointValue(targetVarId, lastSide, val, { applyLive: false, forceActive: true });
-          syncStrip();
-        });
-      });
-    };
-    const syncStrip = () => {
-      const b = brTarget.getState().feasibleBounds[targetVarId];
-      const ep = brTarget.getState().kpiEndpoints[targetVarId];
-      if (!b || !ep) return;
-      const axNow = ep.axes || { x: true, y: !!cTarget.y, s: false };
-      if (document.activeElement !== inpA) inpA.value = fmtBare(Math.min(ep.valA, ep.valB));
-      if (document.activeElement !== inpB) inpB.value = fmtBare(Math.max(ep.valA, ep.valB));
-      if (feasibleLbl) feasibleLbl.textContent = `Feasible: ${fmtBare(b.feasibleMin)} – ${fmtBare(b.feasibleMax)}${unitTxt ? " " + unitTxt : ""}`;
-      if (clampNoteEl) {
-        clampNoteEl.textContent = ep.clampNote || "";
-        clampNoteEl.style.display = ep.clampNote ? "block" : "none";
-      }
-      playBtn.disabled = !ep.boundsActive || Math.abs(ep.valB - ep.valA) <= (b.tol || 0.05);
-      strip.querySelectorAll("[data-wb-ep-axis]").forEach(btn => {
-        const axKey = btn.getAttribute("data-wb-ep-axis");
-        const on = !!axNow[axKey];
-        btn.classList.toggle("active", on);
-        btn.setAttribute("aria-pressed", on ? "true" : "false");
-      });
-      const a = ep.stateA, bb = ep.stateB;
-      const parts = [];
-      if (Math.abs(bb.x - a.x) > 1e-6) parts.push(`${cTarget.x.label}: ${a.x.toFixed(1)} → ${bb.x.toFixed(1)} ${cTarget.x.unit || ""}`.trim());
-      if (cTarget.y && Math.abs(bb.y - a.y) > 1e-6) parts.push(`${cTarget.y.label}: ${a.y.toFixed(1)} → ${bb.y.toFixed(1)} ${cTarget.y.unit || ""}`.trim());
-      if (cTarget.slice && axNow.s && Math.abs(bb.s - a.s) > 1e-6) parts.push(`${cTarget.slice.label}: ${a.s.toFixed(2)} → ${bb.s.toFixed(2)}`);
-      pathEl.textContent = parts.length ? parts.join(" · ") : "Set distinct L and U values (or drag L/U directly on the KPI box).";
-    };
-    const applyInput = (side, inp) => {
-      lastSide = side;
-      const raw = parseFloat(inp.value);
-      const b = brTarget.getState().feasibleBounds[targetVarId];
-      if (!Number.isFinite(raw) || !b) return;
-      const clamped = Math.min(b.feasibleMax, Math.max(b.feasibleMin, raw));
-      brTarget.setKpiEndpointValue(targetVarId, side, clamped, { applyLive: false, forceActive: true });
-      syncStrip();
-    };
-    inpA.addEventListener("focus", () => { lastSide = "A"; });
-    inpB.addEventListener("focus", () => { lastSide = "B"; });
-    inpA.addEventListener("change", () => applyInput("A", inpA));
-    inpB.addEventListener("change", () => applyInput("B", inpB));
-    bindPresetButtons();
-    strip.querySelectorAll("[data-wb-ep-axis]").forEach(btn => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const axKey = btn.getAttribute("data-wb-ep-axis");
-        const curEp = brTarget.getState().kpiEndpoints[targetVarId];
-        const curAxes = { ...(curEp?.axes || { x: true, y: !!cTarget.y, s: false }) };
-        const activeCount = (curAxes.x ? 1 : 0) + (curAxes.y ? 1 : 0) + (curAxes.s ? 1 : 0);
-        // Enforce at least 1 active axis
-        if (curAxes[axKey] && activeCount <= 1) return;
-        curAxes[axKey] = !curAxes[axKey];
-        brTarget.setKpiEndpointMode(targetVarId, { axes: curAxes });
-        const nb = brTarget.getState().feasibleBounds[targetVarId];
-        if (presetsWrap) {
-          presetsWrap.innerHTML = buildPresetPillsHtml(nb);
-          bindPresetButtons();
-        }
-        syncStrip();
-      });
-    });
-    playBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      brTarget.sweepKpiEndpoints(targetVarId);
-    });
-    resetBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      brTarget.resetKpiEndpoints(targetVarId);
-      syncStrip();
-    });
-  }
+  el.querySelectorAll(".w12-card-role, .w12-card-sec").forEach(secEl => glossifyElement(secEl));
   el.dataset.kpi = key;
   el.querySelectorAll("[data-w12-close]").forEach(btn =>
     btn.addEventListener("click", () => w12CloseKpiCard(true)));
@@ -2705,7 +2549,6 @@ function w12SyncUrl() {
     if (c.tier >= 4 && st.contourVar &&
         st.contourVar !== (c.defaultContourVar || "margin"))
       p.set("ctr", st.contourVar);
-    if (st.targetSlot) p.set("slot", String(st.targetSlot));
     if (st.modalSlot !== null && st.modalSlot !== undefined)
       p.set("modal", String(st.modalSlot));
     if (st.selectedUnit && st.selectedUnit !== (c.activeUnits || [])[0])
@@ -2830,9 +2673,6 @@ function w12HydrateFromUrl() {
     w12State().contourVar = p.get("ctr");
     if (br.buildPlotSurface) br.buildPlotSurface();
   }
-  const slot = parseInt(p.get("slot"), 10);
-  if (Number.isFinite(slot) && slot >= 0 && slot <= 3)
-    w12State().targetSlot = slot;
   if (p.get("unit") && br.UNIT_META && br.UNIT_META[p.get("unit")])
     w12State().selectedUnit = p.get("unit");
   if (p.get("stream") && br.STREAM_INDEX_MAP &&
@@ -3076,7 +2916,7 @@ function w12Init() {
       }
     }
     if (window._wbSuppressChipClickUntil && Date.now() < window._wbSuppressChipClickUntil) return;
-    if (e.target.closest && e.target.closest("[data-sweep-trigger]")) return;
+    if (e.target.closest && e.target.closest("[data-kpi-slider], .kpi-slider-wrap")) return;
     const chip = e.target.closest &&
       e.target.closest(".kpi-chip[data-var-id]");
     if (chip) {
@@ -3105,6 +2945,14 @@ function w12Init() {
   // W13: opens after 480ms dwell, 220ms close grace, suppressed while
   // dragging a slider or while the tour / unit pop-out is open.
   document.addEventListener("mouseover", (e) => {
+    if (window._wbKpiDragging) {
+      clearTimeout(W12.kpiHoverTimer);
+      return;
+    }
+    if (e.target.closest && e.target.closest("[data-kpi-slider], .kpi-slider-wrap")) {
+      clearTimeout(W12.kpiHoverTimer);
+      return;
+    }
     const chip = e.target.closest &&
       e.target.closest(".kpi-chip[data-var-id]");
     if (chip) {

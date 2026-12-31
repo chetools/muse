@@ -825,14 +825,17 @@
       gap: 1px;
       min-width: 0;
       text-align: left;
-      cursor: pointer;
+      cursor: grab;
+      -webkit-user-select: none;
+      user-select: none;
       contain: layout style;
-      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease, opacity 0.15s ease;
     }
     .kpi-chip:hover { border-color: var(--accent); transform: translateY(-1px); }
     .kpi-chip.pinned { background: var(--accent-soft); border-color: var(--accent-border); }
     .kpi-chip.card-open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-border); }
     .kpi-chip.cross-hover { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
+    .kpi-chip.kpi-dragging-source { opacity: 0.45; }
     .kpi-chip.status-warn { border-left: 3px solid var(--warn); }
     .kpi-chip.status-danger { border-left: 3px solid var(--danger); }
     .kpi-chip-head {
@@ -842,6 +845,7 @@
       gap: 3px;
       width: 100%;
       min-width: 0;
+      touch-action: none;
     }
     .kpi-chip-label {
       font-size: 10px;
@@ -852,19 +856,6 @@
       white-space: nowrap;
       min-width: 0;
       flex: 1 1 auto;
-    }
-    .kpi-axis-tag {
-      display: none;
-      font-family: var(--font-mono, ui-monospace, monospace);
-      font-size: 8.5px;
-      font-weight: 600;
-      line-height: 1.1;
-      padding: 0 3px;
-      border-radius: 3px;
-      background: rgba(15, 23, 42, 0.06);
-      color: var(--text-secondary);
-      flex: 0 0 auto;
-      white-space: nowrap;
     }
     .kpi-chip-badge {
       flex: 0 0 auto;
@@ -877,6 +868,7 @@
       gap: 3px;
       width: 100%;
       min-width: 0;
+      touch-action: none;
     }
     .kpi-hero-val {
       font-family: var(--font-mono, ui-monospace, monospace);
@@ -890,34 +882,82 @@
       white-space: nowrap;
       min-width: 0;
     }
-    .kpi-range-bar {
+    .kpi-slider-wrap {
       position: relative;
-      height: 3px;
+      height: 18px;
       width: 100%;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.09);
-      margin-top: 1px;
+      display: flex;
+      align-items: center;
+      margin-top: 2px;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+    .kpi-sparkline {
+      position: absolute;
+      inset: 1px 4px;
+      width: calc(100% - 8px);
+      height: calc(100% - 2px);
+      pointer-events: none;
       overflow: visible;
     }
-    .kpi-range-fill {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      border-radius: 999px;
-      background: rgba(29, 78, 216, 0.34);
-      pointer-events: none;
-      display: none;
+    .kpi-spark-path {
+      fill: none;
+      stroke: var(--kpi-axis-accent, var(--accent));
+      stroke-opacity: 0.45;
+      stroke-width: 1.15;
+      vector-effect: non-scaling-stroke;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
-    .kpi-range-dot {
-      position: absolute;
-      top: 50%;
-      width: 5px;
-      height: 5px;
+    .kpi-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 18px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: ew-resize;
+      touch-action: none;
+    }
+    .kpi-slider::-webkit-slider-runnable-track {
+      height: 2px;
       border-radius: 999px;
-      background: var(--accent);
-      transform: translate(-50%, -50%);
-      pointer-events: none;
-      box-shadow: 0 0 0 1px var(--bg-surface);
+      background: rgba(15, 23, 42, 0.14);
+    }
+    .kpi-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 10px;
+      margin-top: -4px;
+      border-radius: 50%;
+      background: var(--kpi-axis-accent, var(--accent));
+      border: 1.5px solid var(--bg-surface);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+      cursor: ew-resize;
+    }
+    .kpi-slider::-moz-range-track {
+      height: 2px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.14);
+    }
+    .kpi-slider::-moz-range-thumb {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--kpi-axis-accent, var(--accent));
+      border: 1.5px solid var(--bg-surface);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+      cursor: ew-resize;
+    }
+    .kpi-slider:focus-visible {
+      outline: 2px solid var(--kpi-axis-accent, var(--accent));
+      outline-offset: 2px;
+      border-radius: 4px;
     }
     .kpi-const-note {
       display: none;
@@ -928,184 +968,48 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      margin-top: 1px;
+      margin-top: 2px;
     }
     .kpi-chip.kpi-insensitive {
       opacity: 0.78;
     }
-    .kpi-chip.kpi-insensitive .kpi-range-bar,
-    .kpi-chip.kpi-insensitive .kpi-ep-row,
-    .kpi-chip.kpi-insensitive .kpi-axis-tag {
+    .kpi-chip.kpi-insensitive .kpi-slider-wrap {
       display: none !important;
     }
     .kpi-chip.kpi-insensitive .kpi-const-note {
       display: block;
     }
-    .kpi-ep-row {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 2px;
-      width: 100%;
-      min-width: 0;
-      margin-top: 1px;
-      font-family: var(--font-mono, ui-monospace, monospace);
-      font-variant-numeric: tabular-nums;
-      font-size: 9.5px;
+    body.kpi-dnd-active, body.kpi-dnd-active * {
+      cursor: grabbing !important;
+      -webkit-user-select: none !important;
+      user-select: none !important;
+    }
+    .kpi-drag-ghost {
+      position: fixed;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      z-index: 9999;
+      padding: 5px 9px;
+      border-radius: 7px;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+      color: var(--text-primary);
+      font-size: 11px;
       font-weight: 700;
-      line-height: 1.2;
-    }
-    .kpi-chip:not(.kpi-insensitive):is(:hover, :focus-within, .card-open, .bounds-active, .sweeping-chip) .kpi-ep-row {
       display: flex;
-    }
-    .kpi-chip:not(.kpi-insensitive):is(:hover, :focus-within, .card-open, .bounds-active, .sweeping-chip) .kpi-axis-tag {
-      display: inline-block;
-    }
-    .kpi-ep {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      align-items: center;
+      gap: 6px;
       white-space: nowrap;
-      border-radius: 3px;
-      padding: 0 2px;
-      font-variant-numeric: tabular-nums;
-      display: inline-flex;
-      align-items: baseline;
-      gap: 1px;
     }
-    .kpi-ep-tag {
-      font-size: 8px;
-      font-weight: 600;
-      opacity: 0.6;
-      flex: 0 0 auto;
-    }
-    .kpi-ep-scrub {
-      cursor: ns-resize;
-      user-select: none;
-      touch-action: none;
-      transition: background 0.1s ease;
-    }
-    .kpi-ep-scrub:hover {
-      background: rgba(29, 78, 216, 0.12);
-    }
-    .kpi-ep-arrow {
-      font-size: 9.5px;
-      line-height: 1;
-      padding: 0 3px;
-      border-radius: 3px;
-      color: var(--text-tertiary, #94a3b8);
-      flex: 0 0 auto;
-      user-select: none;
-    }
-    .kpi-ep-arrow.ready {
-      background: var(--accent-soft);
+    .kpi-drag-ghost-val {
+      font-family: var(--font-mono, ui-monospace, monospace);
       color: var(--accent);
-      border: 1px solid var(--accent-border);
-      cursor: pointer;
-    }
-    .kpi-ep-arrow.ready:hover, .kpi-ep-arrow.ready:focus-visible {
-      background: var(--accent);
-      color: var(--accent-fg);
-      outline: none;
     }
     @media (max-width: 1080px) {
       .kpi-chip { padding: 3px 5px 4px; }
       .kpi-hero-val { font-size: 12px; }
-      .kpi-ep-row { font-size: 8.5px; }
-      .kpi-ep-tag { display: none; }
-    }
-    .wb-target-const {
-      color: var(--text-secondary, #475569);
-      font-style: italic;
-      font-size: 11px;
-    }
-    .wb-target-strip {
-      margin: 6px 0 8px;
-      padding: 7px 8px;
-      border-radius: 8px;
-      background: var(--bg-subtle, #f8fafc);
-      border: 1px solid var(--border, #e2e8f0);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 11px;
-    }
-    .wb-target-row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-    .wb-target-label {
-      font-weight: 700;
-      font-size: 10.5px;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-      color: var(--text-secondary, #475569);
-    }
-    .wb-target-input {
-      width: 78px;
-      padding: 2px 6px;
-      border-radius: 5px;
-      border: 1px solid var(--border-strong, #cbd5e1);
-      background: var(--bg-surface, #ffffff);
-      color: var(--text-primary, #0f172a);
-      font-family: var(--font-mono, ui-monospace, monospace);
-      font-size: 11.5px;
-      font-weight: 600;
-    }
-    .wb-target-input:focus {
-      outline: 2px solid var(--accent, #1d4ed8);
-      outline-offset: 0;
-    }
-    .wb-target-unit {
-      font-size: 10.5px;
-      color: var(--text-secondary, #475569);
-      font-family: var(--font-mono, ui-monospace, monospace);
-    }
-    .wb-target-pill {
-      padding: 2px 6px;
-      border-radius: 5px;
-      font-size: 10.5px;
-      font-weight: 700;
-      border: 1px solid var(--border, #cbd5e1);
-      background: var(--bg-surface, #ffffff);
-      color: var(--text-primary, #0f172a);
-      cursor: pointer;
-    }
-    .wb-target-pill.warn { border-color: var(--warn, #d97706); color: var(--warn, #b45309); background: var(--warn-soft, #fffbeb); }
-    .wb-target-pill.danger { border-color: var(--danger, #dc2626); color: var(--danger, #b91c1c); background: var(--danger-soft, #fef2f2); }
-    .wb-target-pill.active { background: var(--accent, #1d4ed8); color: var(--accent-fg, #ffffff); border-color: var(--accent, #1d4ed8); }
-    .wb-target-result {
-      font-size: 10.5px;
-      line-height: 1.3;
-      color: var(--text-primary, #0f172a);
-      flex: 1 1 auto;
-      min-width: 110px;
-    }
-    .wb-target-result.warn { color: var(--warn, #b45309); font-weight: 600; }
-    .wb-target-btn {
-      padding: 2px 7px;
-      border-radius: 5px;
-      font-size: 10.5px;
-      font-weight: 700;
-      border: 1px solid var(--accent-border, #93c5fd);
-      background: var(--accent-soft, #eff6ff);
-      color: var(--accent, #1d4ed8);
-      cursor: pointer;
-    }
-    .wb-target-btn:hover:not(:disabled) {
-      background: var(--accent, #1d4ed8);
-      color: var(--accent-fg, #ffffff);
-    }
-    .wb-target-btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-    .wb-target-btn.secondary {
-      border-color: var(--border, #cbd5e1);
-      background: var(--bg-surface, #ffffff);
-      color: var(--text-secondary, #475569);
     }
 
     .plot-card {
@@ -1119,9 +1023,16 @@
       overflow: hidden;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .plot-card.target-slot, .plot-card.active-regime {
+    .plot-card.active-regime {
       border-color: var(--accent);
       box-shadow: 0 0 0 1.5px var(--accent);
+    }
+    .plot-card.kpi-drop-hover,
+    #plot-surface.kpi-drop-hover,
+    #expand-modal .modal-box.kpi-drop-hover {
+      outline: 2.5px dashed var(--accent) !important;
+      outline-offset: -2px;
+      box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.16) !important;
     }
     .plot-card.cross-hover {
       border-color: var(--accent);
@@ -1280,7 +1191,14 @@
     #y-slider { width: 76px; }
     #slice-slider { width: 58px; }
     #x-label, #y-label, #slice-label { max-width: 152px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
-    #x-readout, #y-readout, #slice-readout { width: auto !important; min-width: 52px; white-space: nowrap; padding-left: 5px; padding-right: 5px; flex-shrink: 0; }
+    #x-readout, #y-readout, #slice-readout { width: auto !important; min-width: 52px; white-space: nowrap; padding-left: 5px; padding-right: 5px; flex-shrink: 0; cursor: text; transition: border-color 0.12s ease, box-shadow 0.12s ease; }
+    #x-readout:hover, #y-readout:hover, #slice-readout:hover { border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent-soft); }
+    #x-readout:focus-visible, #y-readout:focus-visible, #slice-readout:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .wb-inline-readout-input { width: 64px; min-width: 44px; padding: 0 3px; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; text-align: center; background: var(--bg-surface); color: var(--text-primary); border: none; outline: none; border-radius: 3px; }
+    .wb-inline-pill-picker { position: fixed; z-index: 9998; display: inline-flex; align-items: center; gap: 3px; padding: 3px; border-radius: 8px; background: var(--bg-surface); border: 1px solid var(--border-strong); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14); }
+    .wb-inline-pill-opt { padding: 2px 7px; border-radius: 5px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; }
+    .wb-inline-pill-opt:hover { background: var(--accent-soft); color: var(--accent); }
+    .wb-inline-pill-opt.active { background: var(--accent); color: var(--accent-fg); }
     #cmap-wrap .pill-btn { padding: 2px 6px; font-size: 10.5px; }
     #btn-breakpoint { padding-left: 7px; padding-right: 7px; font-size: 10.5px; white-space: nowrap; min-width: 0; }
     #breakpoint-label { overflow: hidden; text-overflow: ellipsis; }
@@ -1323,8 +1241,38 @@
       display: flex; flex-direction: column; }
     #w12-bubble[hidden], #w12-popout[hidden], #w12-kpi-card[hidden],
     #w12-ring[hidden] { display: none !important; }
-    .wb-ctrl-group { border-radius: 8px; padding: 2px 6px; transition: box-shadow 0.16s ease, background 0.16s ease; }
+    .wb-ctrl-group { border-radius: 8px; padding: 2px 6px; border: 1.5px solid transparent; transition: box-shadow 0.16s ease, background 0.16s ease, border-color 0.15s ease, opacity 0.15s ease; }
     .wb-ctrl-group.wb-ctrl-highlight { box-shadow: 0 0 0 2.5px var(--accent, #1d4ed8), 0 0 12px rgba(29, 78, 216, 0.28); background: var(--accent-soft, #eff6ff); }
+    .wb-ctrl-group.ctrl-selectable { cursor: pointer; padding: 2px 7px; }
+    .wb-ctrl-group.ctrl-selectable.ctrl-inactive { opacity: 0.78; }
+    .wb-ctrl-group.ctrl-selectable.ctrl-inactive:hover { opacity: 1; border-color: var(--border-strong); }
+    .wb-ctrl-group.ctrl-selectable.ctrl-active[data-ctrl-role="x"] {
+      border-color: rgba(29, 78, 216, 0.72);
+      background: rgba(29, 78, 216, 0.08);
+      opacity: 1;
+    }
+    .wb-ctrl-group.ctrl-selectable.ctrl-active[data-ctrl-role="y"] {
+      border-color: rgba(15, 118, 110, 0.72);
+      background: rgba(15, 118, 110, 0.08);
+      opacity: 1;
+    }
+    .wb-ctrl-group.ctrl-selectable.ctrl-active[data-ctrl-role="slice"] {
+      border-color: rgba(109, 40, 217, 0.72);
+      background: rgba(109, 40, 217, 0.08);
+      opacity: 1;
+    }
+    .ctrl-active-dot {
+      display: none;
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex: 0 0 auto;
+    }
+    .wb-ctrl-group.ctrl-selectable.ctrl-active .ctrl-active-dot { display: inline-block; }
+    .wb-ctrl-group[data-ctrl-role="x"] .ctrl-active-dot { background: #1d4ed8; }
+    .wb-ctrl-group[data-ctrl-role="y"] .ctrl-active-dot { background: #0f766e; }
+    .wb-ctrl-group[data-ctrl-role="slice"] .ctrl-active-dot { background: #6d28d9; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     .pfd-unit.w12-unit-secondary rect, .pfd-unit.w12-unit-secondary circle, .pfd-unit.w12-unit-secondary path, .pfd-unit.w12-unit-secondary polygon { stroke: var(--accent, #1d4ed8) !important; stroke-width: 2.2 !important; stroke-dasharray: 5 3 !important; }
     #w12-beak { position: absolute; width: 24px; height: 40px;
       pointer-events: none; filter: drop-shadow(0 2px 3px rgba(15,23,42,0.25)); }
@@ -1907,7 +1855,8 @@
     <!-- UNIFIED CONTROL CONSOLE BAR -->
     <div id="console-bar">
       <div class="flex items-center gap-3 flex-1 min-w-0 flex-wrap lg:flex-nowrap">
-        <div id="x-ctrl-wrap" class="wb-ctrl-group flex items-center gap-2 shrink-0">
+        <div id="x-ctrl-wrap" data-ctrl-role="x" class="wb-ctrl-group flex items-center gap-2 shrink-0">
+          <span class="ctrl-active-dot" aria-hidden="true"></span>
           <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: var(--accent); color: var(--accent-fg);">X</span>
           <span id="x-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">R-403 Temp</span>
           <input id="x-slider" type="range" min="220" max="305" step="0.5" value="250"
@@ -1916,7 +1865,8 @@
             style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);">250.0 °C</span>
         </div>
 
-        <div id="y-ctrl-wrap" class="wb-ctrl-group hidden items-center gap-2 border-l pl-3 shrink-0" style="border-color: var(--border);">
+        <div id="y-ctrl-wrap" data-ctrl-role="y" class="wb-ctrl-group hidden items-center gap-2 border-l pl-3 shrink-0" style="border-color: var(--border);">
+          <span class="ctrl-active-dot" aria-hidden="true"></span>
           <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: #0f766e; color: #ffffff;">Y</span>
           <span id="y-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">Purge φ</span>
           <input id="y-slider" type="range" min="1.5" max="14" step="0.2" value="5.0"
@@ -1925,7 +1875,8 @@
             style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-primary);">5.0%</span>
         </div>
 
-        <div id="slice-ctrl-wrap" class="wb-ctrl-group hidden items-center gap-1.5 border-l pl-3 shrink-0" style="border-color: var(--border);">
+        <div id="slice-ctrl-wrap" data-ctrl-role="slice" class="wb-ctrl-group hidden items-center gap-1.5 border-l pl-3 shrink-0" style="border-color: var(--border);">
+          <span class="ctrl-active-dot" aria-hidden="true"></span>
           <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: #6d28d9; color: #ffffff;">Slice</span>
           <span id="slice-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">Syngas SN</span>
           <button id="btn-slice-dec" type="button" class="w-5 h-5 rounded border text-xs font-bold flex items-center justify-center hover:bg-slate-500/10"
@@ -1963,22 +1914,9 @@
         <!-- Fixed 2×5 Plant Response KPI Grid (All 10 metrics always visible, zero scroll) -->
         <div id="kpi-ribbon" class="shrink-0"></div>
 
-        <!-- Compact Pin Target + Publication Micro-Legend Row -->
+        <!-- Compact Publication Micro-Legend Row (Drag any KPI card onto a plot to display it) -->
         <div class="flex items-center justify-between gap-2 shrink-0 text-[10.5px]" style="color: var(--text-muted);">
           <div class="flex items-center gap-2 min-w-0 flex-wrap">
-            <div id="kpi-mode-prefix" class="flex items-center gap-1 shrink-0 pr-2 border-r" style="border-color: var(--border);">
-              <span class="text-[10.5px] font-semibold uppercase tracking-wide" style="color: var(--text-muted);">Pin</span>
-              <div id="slot-target-pills" class="flex items-center gap-0.5">
-                <button type="button" class="pill-btn active mono" data-target-slot="0" style="padding: 1px 6px; font-size: 10.5px;">P1</button>
-                <button type="button" class="pill-btn mono" data-target-slot="1" style="padding: 1px 6px; font-size: 10.5px;">P2</button>
-                <button type="button" class="pill-btn mono" data-target-slot="2" style="padding: 1px 6px; font-size: 10.5px;">P3</button>
-                <button type="button" class="pill-btn mono" data-target-slot="3" style="padding: 1px 6px; font-size: 10.5px;">P4</button>
-              </div>
-            </div>
-            <div id="contour-mode-prefix" class="hidden items-center gap-1 shrink-0 pr-2 border-r" style="border-color: var(--border);">
-              <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase" style="background: var(--accent); color: var(--accent-fg);">Contour</span>
-              <span class="text-[10.5px] font-medium" style="color: var(--text-muted);">Click any tile</span>
-            </div>
             <div class="flex items-center gap-2.5 flex-wrap">
               <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full border-2 border-slate-600 bg-white"></span>Base</span>
               <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full bg-blue-700"></span>Live</span>
@@ -1989,6 +1927,7 @@
           </div>
           <span id="aspect-badge" class="mono text-[10.5px] font-semibold shrink-0" style="color: var(--text-secondary);">2×2 · 1:1 Open-L</span>
         </div>
+        <div id="wb-dnd-live" class="sr-only" aria-live="polite"></div>
 
         <!-- Adaptive Plot Surface (2×2 for S1–S3, 1×3 for S4, 3×3 for S5) -->
         <div id="plot-surface" class="flex-1 min-h-0 flex flex-col"></div>
@@ -3720,7 +3659,6 @@
       sliceVal: 2.05,
       pins: ['margin', 'hotspot', 'conv', 'inerts'],
       contourVar: 'margin',
-      targetSlot: 0,
       layoutMode: 'split', // 'split' | 'plots' | 'pfd'
       pfdPct: 49,
       pfdWide: false, // auto-set by PFD container aspect ratio!
@@ -3749,10 +3687,10 @@
       metricsSelectedKpi: '',
       bpMovedKeys: [],
       activeTarget: null,
+      activeControlAxis: 'x',
+      kpiCurves: {},
       feasibleBounds: {},
-      kpiEndpoints: {},
       openKpiCardVar: null,
-      activeSweepVar: null,
       modalSlot: null,
       editingAxis: null,
       userDraggedSplit: false
@@ -4202,49 +4140,6 @@
         ctx.restore();
       }
 
-      const boundsOv1D = getActiveBoundsOverlay(varId);
-      if (boundsOv1D) {
-        const pyL = Math.max(box.y0, Math.min(box.y0 + box.ph, yToPx(boundsOv1D.valL)));
-        const pyU = Math.max(box.y0, Math.min(box.y0 + box.ph, yToPx(boundsOv1D.valU)));
-        const bandTop = Math.min(pyL, pyU);
-        const bandH = Math.abs(pyU - pyL);
-        ctx.save();
-        ctx.fillStyle = 'rgba(29, 78, 216, 0.09)';
-        ctx.fillRect(box.x0, bandTop, box.pw, bandH);
-        ctx.strokeStyle = 'rgba(29, 78, 216, 0.55)';
-        ctx.setLineDash([3, 3]);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(box.x0, pyL); ctx.lineTo(box.x0 + box.pw, pyL);
-        ctx.moveTo(box.x0, pyU); ctx.lineTo(box.x0 + box.pw, pyU);
-        ctx.stroke();
-        const ptsLU = [
-          { tag: 'L', px: xToPx(boundsOv1D.stateL.x), py: pyL },
-          { tag: 'U', px: xToPx(boundsOv1D.stateU.x), py: pyU },
-        ];
-        ptsLU.forEach(pt => {
-          const cxp = Math.max(box.x0 + 3, Math.min(box.x0 + box.pw - 3, pt.px));
-          ctx.beginPath();
-          ctx.moveTo(cxp, pt.py); ctx.lineTo(cxp, box.y0 + box.ph);
-          ctx.stroke();
-        });
-        ctx.setLineDash([]);
-        ctx.font = '700 9px JetBrains Mono, monospace';
-        ptsLU.forEach(pt => {
-          const cxp = Math.max(box.x0 + 4, Math.min(box.x0 + box.pw - 4, pt.px));
-          ctx.fillStyle = surfCol;
-          ctx.strokeStyle = accent;
-          ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.arc(cxp, pt.py, isModal ? 4.2 : 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = accent;
-          ctx.textAlign = cxp > box.x0 + box.pw - 18 ? 'right' : 'left';
-          ctx.textBaseline = 'bottom';
-          const tx = cxp > box.x0 + box.pw - 18 ? cxp - 5 : cxp + 5;
-          ctx.fillText(pt.tag, tx, Math.max(box.y0 + 10, pt.py - 3));
-        });
-        ctx.restore();
-      }
-
       const baseY = evalVar(v, c.x.base, state.yVal, state.sliceVal);
       const bx = xToPx(c.x.base), by = yToPx(baseY);
       ctx.save(); ctx.fillStyle = surfCol; ctx.strokeStyle = tickCol; ctx.lineWidth = 1.8;
@@ -4478,39 +4373,6 @@
         if (v.iow) drawIso(v.iow.val, '#b45309', 1.5, true, compact ? null : v.iow.label, false, true);
       }
 
-      const boundsOv2D = getActiveBoundsOverlay(varId);
-      if (boundsOv2D) {
-        const lx = box.x0 + ((boundsOv2D.stateL.x - c.x.min) / (c.x.max - c.x.min)) * box.pw;
-        const ly = box.y0 + (1 - (boundsOv2D.stateL.y - c.y.min) / (c.y.max - c.y.min)) * box.ph;
-        const ux = box.x0 + ((boundsOv2D.stateU.x - c.x.min) / (c.x.max - c.x.min)) * box.pw;
-        const uy = box.y0 + (1 - (boundsOv2D.stateU.y - c.y.min) / (c.y.max - c.y.min)) * box.ph;
-        ctx.save();
-        ctx.strokeStyle = '#1d4ed8';
-        ctx.setLineDash([4, 3]);
-        ctx.lineWidth = compact ? 1.2 : 1.5;
-        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(ux, uy); ctx.stroke();
-        ctx.setLineDash([]);
-        [{ tag: 'L', px: lx, py: ly }, { tag: 'U', px: ux, py: uy }].forEach(pt => {
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = '#1d4ed8';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.arc(pt.px, pt.py, compact ? 2.8 : 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          if (!compact) {
-            ctx.font = '700 9px JetBrains Mono, monospace';
-            const tw = ctx.measureText(pt.tag).width;
-            const tx = pt.px > box.x0 + box.pw - 18 ? pt.px - 6 - tw : pt.px + 6;
-            const ty = Math.max(box.y0 + 7, Math.min(box.y0 + box.ph - 7, pt.py - 5));
-            ctx.fillStyle = 'rgba(255,255,255,0.9)';
-            ctx.fillRect(tx - 1.5, ty - 5.5, tw + 3, 11);
-            ctx.fillStyle = '#1d4ed8';
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(pt.tag, tx, ty);
-          }
-        });
-        ctx.restore();
-      }
-
       const bx = box.x0 + ((c.x.base - c.x.min) / (c.x.max - c.x.min)) * box.pw;
       const by = box.y0 + (1 - (c.y.base - c.y.min) / (c.y.max - c.y.min)) * box.ph;
       ctx.fillStyle = 'rgba(255,255,255,0.86)'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5;
@@ -4652,7 +4514,7 @@
 
         state.pins.forEach((varId, idx) => {
           const card = document.createElement('div');
-          card.className = `plot-card${state.targetSlot === idx ? ' target-slot' : ''}`;
+          card.className = 'plot-card';
           card.dataset.slot = idx;
           card.dataset.varId = varId;
 
@@ -4663,9 +4525,8 @@
           card.innerHTML = `
             <div class="px-2.5 py-1.5 border-b flex items-center justify-between gap-1.5 shrink-0" style="border-color: var(--border);">
               <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                <button type="button" class="slot-pick px-1.5 py-0.5 rounded text-[10.5px] font-bold mono shrink-0"
-                  data-slot="${idx}"
-                  style="background: ${state.targetSlot === idx ? 'var(--accent)' : 'var(--bg-subtle)'}; color: ${state.targetSlot === idx ? 'var(--accent-fg)' : 'var(--text-secondary)'};">P${idx + 1}</button>
+                <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold mono shrink-0"
+                  style="background: var(--bg-subtle); color: var(--text-secondary);">P${idx + 1}</span>
                 <select class="var-select text-[11px] font-semibold bg-transparent truncate min-w-0 flex-1 outline-none cursor-pointer"
                   data-slot="${idx}" style="color: var(--text-primary);">${optionsHtml}</select>
               </div>
@@ -4683,9 +4544,6 @@
         });
         surface.appendChild(grid);
 
-        grid.querySelectorAll('.slot-pick').forEach(btn => {
-          btn.addEventListener('click', () => { state.targetSlot = Number(btn.dataset.slot); syncTargetSlotUI(); });
-        });
         grid.querySelectorAll('.var-select').forEach(sel => {
           sel.addEventListener('change', () => { state.pins[Number(sel.dataset.slot)] = sel.value; buildPlotSurface(); renderAll(); });
         });
@@ -4763,7 +4621,7 @@
 
         document.getElementById('btn-edit-col-stops').addEventListener('click', () => openStopsModal('col'));
         strip.querySelectorAll('.regime-hdr').forEach(btn => {
-          btn.addEventListener('click', () => { c.colAxis.activeIdx = Number(btn.dataset.ci); buildPlotSurface(); renderAll(); });
+          btn.addEventListener('click', () => { c.colAxis.activeIdx = Number(btn.dataset.ci); recomputeKpiCurves(); buildPlotSurface(); renderAll(); });
         });
         c.colAxis.stops.forEach((_, ci) => {
           bindScrub(document.getElementById(`s4-canvas-${ci}`), true, () => {
@@ -4796,6 +4654,7 @@
               window.WBPopover?.hide?.();
               window.W9Solver?.setSolvMode?.(btn.dataset.solvMode);
               state.contourVar = 'flood';
+              recomputeKpiCurves();
               buildPlotSurface(); renderAll();
             });
           });
@@ -4873,7 +4732,7 @@
         document.getElementById('btn-edit-row-stops').addEventListener('click', e => { e.stopPropagation(); openStopsModal('row'); });
         document.getElementById('btn-edit-col-stops').addEventListener('click', e => { e.stopPropagation(); openStopsModal('col'); });
         topRow.querySelectorAll('.col-hdr-btn').forEach(el => {
-          el.addEventListener('click', () => { c.colAxis.activeIdx = Number(el.dataset.ci); buildPlotSurface(); renderAll(); });
+          el.addEventListener('click', () => { c.colAxis.activeIdx = Number(el.dataset.ci); recomputeKpiCurves(); buildPlotSurface(); renderAll(); });
         });
         c.rowAxis.stops.forEach((_, ri) => {
           c.colAxis.stops.forEach((_, ci) => {
@@ -4949,47 +4808,67 @@
       if (m.s) parts.push('S');
       return parts.join('·') || 'X';
     }
-    function getActiveBoundsOverlay(varId) {
-      const ep = state.kpiEndpoints[varId];
-      const b = state.feasibleBounds[varId];
-      if (!ep || !b || !b.isSensitive || !ep.boundsActive) return null;
-      const tol = b.tol || 0.05;
-      if (Math.abs(ep.valB - ep.valA) <= tol) return null;
-      return {
-        valL: Math.min(ep.valA, ep.valB),
-        valU: Math.max(ep.valA, ep.valB),
-        stateL: ep.valA <= ep.valB ? ep.stateA : ep.stateB,
-        stateU: ep.valA <= ep.valB ? ep.stateB : ep.stateA,
-      };
+    const AXIS_THEME = {
+      x: { accent: '#1d4ed8', soft: 'rgba(29, 78, 216, 0.14)' },
+      y: { accent: '#0f766e', soft: 'rgba(15, 118, 110, 0.14)' },
+      slice: { accent: '#6d28d9', soft: 'rgba(109, 40, 217, 0.14)' }
+    };
+    function getActiveControlAxis() {
+      const c = getCase();
+      if (!c) return 'x';
+      if (!c.y && !c.slice) return 'x';
+      const cur = state.activeControlAxis || 'x';
+      if (cur === 'y' && !c.y) return 'x';
+      if (cur === 'slice' && !c.slice) return 'x';
+      return cur;
     }
-    function getFeasibleTableCached(c, targetVars, curS, mask) {
-      if (!feasibleEngine || !feasibleEngine.computeFeasibleTable) return null;
-      if (!feasibleCache && feasibleEngine.createFeasibleCache) {
-        feasibleCache = feasibleEngine.createFeasibleCache(96);
+    function syncActiveControlBoxUI() {
+      const c = getCase();
+      const isMulti = !!(c && (c.y || c.slice));
+      const active = getActiveControlAxis();
+      const wraps = [
+        ['x', document.getElementById('x-ctrl-wrap'), true],
+        ['y', document.getElementById('y-ctrl-wrap'), !!(c && c.y)],
+        ['slice', document.getElementById('slice-ctrl-wrap'), !!(c && c.slice)],
+      ];
+      wraps.forEach(([role, el, visible]) => {
+        if (!el) return;
+        if (!isMulti || !visible) {
+          el.classList.remove('ctrl-selectable', 'ctrl-active', 'ctrl-inactive');
+          el.removeAttribute('aria-current');
+        } else {
+          const isAct = role === active;
+          el.classList.add('ctrl-selectable');
+          el.classList.toggle('ctrl-active', isAct);
+          el.classList.toggle('ctrl-inactive', !isAct);
+          if (isAct) el.setAttribute('aria-current', 'true');
+          else el.removeAttribute('aria-current');
+        }
+      });
+      const ribbon = document.getElementById('kpi-ribbon');
+      if (ribbon) {
+        const theme = AXIS_THEME[active] || AXIS_THEME.x;
+        ribbon.style.setProperty('--kpi-axis-accent', theme.accent);
       }
-      const computeAll = () => feasibleEngine.computeFeasibleTable(
-        VARIABLES,
-        c,
-        (v) => (x, y, sl) => evalVarAt(v, x, y, sl),
-        (x, y, sl) => maskAtXYZ(x, y, sl),
-        { current: curS, axes: { x: mask.x, y: mask.y, s: mask.s }, freezeSlice: !mask.s, isLogK }
-      );
-      if (feasibleCache) {
-        const key = feasibleCache.makeKey(c.id, curColVal(), curRowVal(), mask, curS);
-        return feasibleCache.getOrCompute(key, computeAll);
-      }
-      return feasibleEngine.computeFeasibleTable(
-        targetVars,
-        c,
-        (v) => (x, y, sl) => evalVarAt(v, x, y, sl),
-        (x, y, sl) => maskAtXYZ(x, y, sl),
-        { current: curS, axes: { x: mask.x, y: mask.y, s: mask.s }, freezeSlice: !mask.s, isLogK }
-      );
+    }
+    function setActiveControlAxis(role) {
+      const c = getCase();
+      if (!c || (!c.y && !c.slice)) return;
+      if (role === 'y' && !c.y) return;
+      if (role === 'slice' && !c.slice) return;
+      if (state.activeControlAxis === role) return;
+      state.activeControlAxis = role;
+      syncActiveControlBoxUI();
+      recomputeKpiCurves();
+      renderKpiRibbon();
+    }
+    function recomputeFeasibleBounds() {
+      recomputeKpiCurves();
     }
     function setFeasibleEngine(eng) {
       feasibleEngine = eng;
       feasibleCache = (eng && eng.createFeasibleCache) ? eng.createFeasibleCache(96) : null;
-      recomputeFeasibleBounds({ resetEndpoints: true });
+      recomputeKpiCurves();
       renderKpiRibbon();
     }
     function setKpiCardOpen(varIdOrNull) {
@@ -5017,261 +4896,110 @@
     function maskAtXYZ(x, y, sl) {
       return !!(window.W9Solver?.maskAt?.(getCase(), x, y, curColVal(), curRowVal()));
     }
-    function ensureEndpoint(v) {
-      if (!state.kpiEndpoints[v.id]) {
-        const c = getCase();
-        const val = evalVar(v);
-        const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
-        const axes = defaultAxesForCase(c);
-        state.kpiEndpoints[v.id] = {
-          valA: val, valB: val,
-          stateA: { ...curS }, stateB: { ...curS },
-          axes,
-          role: axes.y ? 'auto' : 'x',
-          freezeSlice: !axes.s,
-          dir: 'AtoB',
-          boundsActive: false,
-          clampNote: ''
-        };
-      }
-      return state.kpiEndpoints[v.id];
-    }
-    function syncEndpointsFromLive() {
-      const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
-      for (const v of VARIABLES) {
-        const ep = ensureEndpoint(v);
-        const b = state.feasibleBounds[v.id];
-        if (state.activeSweepVar === v.id) continue;
-        if (!ep.boundsActive || (b && !b.isSensitive)) {
-          const valNow = evalVar(v);
-          ep.valA = valNow;
-          ep.valB = valNow;
-          ep.stateA = { ...curS };
-          ep.stateB = { ...curS };
-          ep.dir = 'AtoB';
-        }
-      }
-    }
-    function recomputeFeasibleBounds(opts = {}) {
-      if (!feasibleEngine || !feasibleEngine.computeFeasibleTable) return;
+    function recomputeKpiCurves(opts = {}) {
       const c = getCase();
       if (!c || !c.x) return;
-      const {
-        resetEndpoints = false,
-        varIdOnly = null,
-        freezeSliceOverride = null,
-        axesOverride = null,
-      } = opts;
-      const targetVars = varIdOnly ? VARIABLES.filter(v => v.id === varIdOnly) : VARIABLES;
-      const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
-
-      // Pre-calculate feasible tables grouped by active axis mask
-      const defAxes = defaultAxesForCase(c);
-      if (resetEndpoints && feasibleCache) {
-        const warmMasks = [defAxes];
-        if (c.y) {
-          warmMasks.push({ x: true, y: false, s: false }, { x: false, y: true, s: false });
-          if (c.slice) {
-            warmMasks.push({ x: true, y: true, s: true });
+      const role = getActiveControlAxis();
+      const axis = getAxisSpec(role);
+      if (!axis) return;
+      const N = opts.samples || 65;
+      const aMin = axis.min;
+      const aMax = axis.max;
+      const aSpan = Math.max(1e-12, aMax - aMin);
+      const axisGrid = new Array(N);
+      const unmasked = new Array(N);
+      for (let i = 0; i < N; i++) {
+        const a = aMin + (i / (N - 1)) * aSpan;
+        axisGrid[i] = a;
+        unmasked[i] = !maskAxis1D(role, a);
+      }
+      VARIABLES.forEach(v => {
+        const ys = new Array(N);
+        let yMin = Infinity;
+        let yMax = -Infinity;
+        const validSamples = [];
+        for (let i = 0; i < N; i++) {
+          if (!unmasked[i]) { ys[i] = NaN; continue; }
+          const y = evalAxis1D(v, role, axisGrid[i]);
+          if (!Number.isFinite(y)) { ys[i] = NaN; continue; }
+          ys[i] = y;
+          if (y < yMin) yMin = y;
+          if (y > yMax) yMax = y;
+          validSamples.push({ a: axisGrid[i], y });
+        }
+        const span = Number.isFinite(yMin) && Number.isFinite(yMax) ? (yMax - yMin) : 0;
+        const tol = isLogK(v) ? 0.02 : (v.id === 'h2o' ? 0.002 : (v.id === 'steam' || v.id === 'purge' ? 2.0 : 0.05));
+        const isSensitive = validSamples.length >= 2 && span > tol;
+        let incSteps = 0;
+        let decSteps = 0;
+        let prevY = NaN;
+        if (isSensitive) {
+          for (let i = 0; i < N; i++) {
+            const y = ys[i];
+            if (!Number.isFinite(y)) { prevY = NaN; continue; }
+            if (Number.isFinite(prevY)) {
+              const dy = y - prevY;
+              if (dy > 0.005 * span) incSteps++;
+              else if (dy < -0.005 * span) decSteps++;
+            }
+            prevY = y;
           }
         }
-        warmMasks.forEach(ax => {
-          const wm = normalizeAxesForCase(c, ax, !ax.s);
-          getFeasibleTableCached(c, VARIABLES, curS, wm);
-        });
-      }
-
-      for (const v of targetVars) {
-        const prevEp = state.kpiEndpoints[v.id];
-        let rawAxes = axesOverride || (resetEndpoints ? defAxes : (prevEp?.axes || defAxes));
-        if (freezeSliceOverride !== null) {
-          rawAxes = { ...rawAxes, s: !freezeSliceOverride && !!c.slice };
-        }
-        const mask = normalizeAxesForCase(c, rawAxes, !rawAxes.s);
-        const tbl = getFeasibleTableCached(c, [v], curS, mask);
-        const b = tbl ? tbl[v.id] : null;
-        if (!b) continue;
-        state.feasibleBounds[v.id] = b;
-        const valNow = evalVar(v);
-        if (resetEndpoints || !prevEp) {
-          state.kpiEndpoints[v.id] = {
-            valA: valNow, valB: valNow,
-            stateA: { ...curS }, stateB: { ...curS },
-            axes: { x: mask.x, y: mask.y, s: mask.s },
-            role: (mask.x && !mask.y && !mask.s) ? 'x' : (!mask.x && mask.y && !mask.s) ? 'y' : (!mask.x && !mask.y && mask.s) ? 'slice' : 'auto',
-            freezeSlice: !mask.s,
-            dir: 'AtoB',
-            boundsActive: false,
-            clampNote: ''
-          };
-        } else {
-          prevEp.axes = { x: mask.x, y: mask.y, s: mask.s };
-          prevEp.freezeSlice = !mask.s;
-          prevEp.role = (mask.x && !mask.y && !mask.s) ? 'x' : (!mask.x && mask.y && !mask.s) ? 'y' : (!mask.x && !mask.y && mask.s) ? 'slice' : 'auto';
-          if (!b.isSensitive || !prevEp.boundsActive) {
-            prevEp.valA = valNow;
-            prevEp.valB = valNow;
-            prevEp.stateA = { ...curS };
-            prevEp.stateB = { ...curS };
-            prevEp.dir = 'AtoB';
-            prevEp.clampNote = '';
-          } else {
-            const rawA = Math.min(prevEp.valA, prevEp.valB);
-            const rawB = Math.max(prevEp.valA, prevEp.valB);
-            const cA = Math.min(b.feasibleMax, Math.max(b.feasibleMin, rawA));
-            const cB = Math.min(b.feasibleMax, Math.max(b.feasibleMin, rawB));
-            const tol = b.tol ?? 0.05;
-            const didClamp = Math.abs(cA - rawA) > tol * 0.25 || Math.abs(cB - rawB) > tol * 0.25;
-            prevEp.valA = cA;
-            prevEp.valB = cB;
-            prevEp.clampNote = didClamp ? 'Bounds clamped to new feasible range.' : '';
-            setKpiEndpointValue(v.id, 'A', cA, { applyLive: false, skipRender: true, preserveClampNote: true });
-            setKpiEndpointValue(v.id, 'B', cB, { applyLive: false, skipRender: true, preserveClampNote: true });
+        const reversed = isSensitive && decSteps > 0 && incSteps === 0;
+        let sparkPath = '';
+        if (isSensitive) {
+          const padY = 2.0;
+          const hPlot = 18 - padY * 2;
+          let inSeg = false;
+          const parts = [];
+          for (let idx = 0; idx < N; idx++) {
+            const i = reversed ? (N - 1 - idx) : idx;
+            const y = ys[i];
+            if (!Number.isFinite(y)) { inSeg = false; continue; }
+            const px = ((idx / (N - 1)) * 100).toFixed(1);
+            const py = (padY + (1 - (y - yMin) / Math.max(1e-12, span)) * hPlot).toFixed(1);
+            parts.push(`${inSeg ? 'L' : 'M'}${px},${py}`);
+            inSeg = true;
           }
+          sparkPath = parts.join('');
         }
-      }
-    }
-    function setKpiEndpointValue(varId, side, rawVal, opts = {}) {
-      const v = getVar(varId);
-      const c = getCase();
-      const b = state.feasibleBounds[varId];
-      if (!v || !c || !b || !b.isSensitive || !feasibleEngine) return false;
-      const ep = ensureEndpoint(v);
-      const mask = normalizeAxesForCase(c, ep.axes, ep.freezeSlice !== false);
-      const clamped = Math.min(b.feasibleMax, Math.max(b.feasibleMin, rawVal));
-      const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
-      // If bounds weren't distinct yet, anchor the untouched bound at the current operating point
-      if (!ep.boundsActive && !opts.preserveClampNote) {
-        const valNow = evalVar(v);
-        ep.valA = valNow;
-        ep.valB = valNow;
-        ep.stateA = { ...curS };
-        ep.stateB = { ...curS };
-      }
-      const fromState = opts.applyLive
-        ? { ...curS }
-        : (side === 'A'
-            ? { x: mask.x ? ep.stateB.x : curS.x, y: mask.y ? ep.stateB.y : curS.y, s: mask.s ? ep.stateB.s : curS.s }
-            : { x: mask.x ? ep.stateA.x : curS.x, y: mask.y ? ep.stateA.y : curS.y, s: mask.s ? ep.stateA.s : curS.s });
-      const res = feasibleEngine.solveTargetState(
-        clamped, c,
-        (x, y, sl) => evalVarAt(v, x, y, sl),
-        (x, y, sl) => maskAtXYZ(x, y, sl),
-        { axes: { x: mask.x, y: mask.y, s: mask.s }, fromState, freezeSlice: !mask.s }
-      );
-      if (!res || !res.ok) return false;
-      const solvedState = {
-        x: mask.x ? res.xSnapped : curS.x,
-        y: mask.y ? res.ySnapped : curS.y,
-        s: mask.s ? res.sSnapped : curS.s,
-      };
-      const exactState = {
-        x: mask.x ? res.x : curS.x,
-        y: mask.y ? res.y : curS.y,
-        s: mask.s ? res.s : curS.s,
-      };
-      if (side === 'A') {
-        ep.valA = clamped;
-        ep.stateA = exactState;
-      } else {
-        ep.valB = clamped;
-        ep.stateB = exactState;
-      }
-      // Enforce L <= U cleanly by swapping endpoints if crossed
-      if (ep.valA > ep.valB) {
-        const tv = ep.valA; ep.valA = ep.valB; ep.valB = tv;
-        const ts = ep.stateA; ep.stateA = ep.stateB; ep.stateB = ts;
-      }
-      if (!opts.preserveClampNote) ep.clampNote = '';
-      ep.boundsActive = Math.abs(ep.valB - ep.valA) > (b.tol || 0.05) || !!opts.forceActive;
-      if (opts.applyLive) {
-        if (mask.x) { state.xVal = solvedState.x; document.getElementById('x-slider').value = state.xVal; }
-        if (c.y && mask.y) { state.yVal = solvedState.y; document.getElementById('y-slider').value = state.yVal; }
-        if (c.slice && mask.s) { state.sliceVal = solvedState.s; document.getElementById('slice-slider').value = state.sliceVal; }
-        renderLiveValues({ skipGuideRerender: !!opts.skipGuideRerender, skipSchedulePoint: !!opts.skipSchedulePoint });
-      } else if (!opts.skipRender) {
-        renderLiveValues({ skipGuideRerender: true, skipSchedulePoint: true });
-      }
-      return true;
-    }
-    function resetKpiEndpoints(varId) {
-      const v = getVar(varId);
-      if (!v) return;
-      cancelAxisSweep();
-      state.activeSweepVar = null;
-      const c = getCase();
-      const valNow = evalVar(v);
-      const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
-      const prev = state.kpiEndpoints[varId];
-      const axes = prev?.axes || defaultAxesForCase(c);
-      state.kpiEndpoints[varId] = {
-        valA: valNow, valB: valNow,
-        stateA: { ...curS }, stateB: { ...curS },
-        axes: { ...axes },
-        role: prev?.role || (axes.y ? 'auto' : 'x'),
-        freezeSlice: !axes.s,
-        dir: 'AtoB',
-        boundsActive: false,
-        clampNote: ''
-      };
-      renderLiveValues({ skipGuideRerender: true, skipSchedulePoint: true });
-    }
-    function setKpiEndpointMode(varId, patch = {}) {
-      const v = getVar(varId);
-      const c = getCase();
-      if (!v || !c) return;
-      const ep = ensureEndpoint(v);
-      let nextAxes = { ...(ep.axes || defaultAxesForCase(c)) };
-      if (patch.axes && typeof patch.axes === 'object') {
-        nextAxes = normalizeAxesForCase(c, patch.axes, !patch.axes.s);
-      } else {
-        if (patch.role === 'x') nextAxes = { x: true, y: false, s: false };
-        else if (patch.role === 'y' && c.y) nextAxes = { x: false, y: true, s: false };
-        else if (patch.role === 'slice' && c.slice) nextAxes = { x: false, y: false, s: true };
-        else if (patch.role === 'auto') nextAxes = { x: true, y: !!c.y, s: !!nextAxes.s && !!c.slice };
-        if (typeof patch.freezeSlice === 'boolean') {
-          nextAxes.s = !patch.freezeSlice && !!c.slice;
-        }
-        nextAxes = normalizeAxesForCase(c, nextAxes, !nextAxes.s);
-      }
-      ep.axes = { x: nextAxes.x, y: nextAxes.y, s: nextAxes.s };
-      ep.freezeSlice = !nextAxes.s;
-      recomputeFeasibleBounds({ varIdOnly: varId, axesOverride: ep.axes });
-      renderLiveValues({ skipGuideRerender: true, skipSchedulePoint: true });
-    }
-    function sweepKpiEndpoints(varId) {
-      if (bpAnimRaf !== null) {
-        cancelAxisSweep();
-        state.activeSweepVar = null;
-        patchKpiRibbon();
-        return false;
-      }
-      const b = state.feasibleBounds[varId];
-      const ep = state.kpiEndpoints[varId];
-      if (!b || !b.isSensitive || !ep) return false;
-      if (Math.abs(ep.valB - ep.valA) <= (b.tol ?? 0.05)) return false;
-      const c = getCase();
-      const mask = normalizeAxesForCase(c, ep.axes, ep.freezeSlice !== false);
-      const toB = ep.dir === 'AtoB';
-      const dest = toB ? ep.stateB : ep.stateA;
-      ep.dir = toB ? 'BtoA' : 'AtoB';
-      state.activeSweepVar = varId;
-      patchKpiRibbon();
-      return playAxisSweep({
-        x0: state.xVal, x1: mask.x ? dest.x : state.xVal,
-        y0: state.yVal, y1: (c.y && mask.y) ? dest.y : state.yVal,
-        s0: state.sliceVal, s1: (c.slice && mask.s) ? dest.s : state.sliceVal,
-        durationMs: 1200,
-        onDone: () => {
-          state.activeSweepVar = null;
-          patchKpiRibbon();
-        }
+        state.kpiCurves[v.id] = {
+          role, axisMin: aMin, axisMax: aMax, step: axis.step,
+          isSensitive, reversed, yMin, yMax, validSamples, sparkPath
+        };
       });
+    }
+    function sliderTToAxisVal(curve, t) {
+      if (!curve) return NaN;
+      const tc = Math.max(0, Math.min(1, t));
+      let a = curve.reversed
+        ? (curve.axisMax - tc * (curve.axisMax - curve.axisMin))
+        : (curve.axisMin + tc * (curve.axisMax - curve.axisMin));
+      if (maskAxis1D(curve.role, a) && curve.validSamples && curve.validSamples.length) {
+        let best = curve.validSamples[0].a;
+        let bestD = Infinity;
+        for (let i = 0; i < curve.validSamples.length; i++) {
+          const d = Math.abs(curve.validSamples[i].a - a);
+          if (d < bestD) { bestD = d; best = curve.validSamples[i].a; }
+        }
+        a = best;
+      }
+      if (curve.step && curve.step > 0) {
+        a = Math.round(a / curve.step) * curve.step;
+      }
+      return Math.min(curve.axisMax, Math.max(curve.axisMin, a));
+    }
+    function axisValToSliderT(curve, a) {
+      if (!curve || !Number.isFinite(a)) return 0.5;
+      const span = Math.max(1e-12, curve.axisMax - curve.axisMin);
+      const frac = Math.max(0, Math.min(1, (a - curve.axisMin) / span));
+      return curve.reversed ? (1 - frac) : frac;
     }
 
     // Persistent DOM node cache for flicker-free in-place KPI patching
     const kpiChipRefs = new Map();
     let kpiPatchRaf = null;
+    let activeKpiSliderVar = null;
     function setTextIfChanged(el, txt) {
       if (el && el.textContent !== txt) el.textContent = txt;
     }
@@ -5301,11 +5029,9 @@
         head.className = 'kpi-chip-head';
         const label = document.createElement('span');
         label.className = 'kpi-chip-label';
-        const axisTag = document.createElement('span');
-        axisTag.className = 'kpi-axis-tag';
         const badge = document.createElement('span');
         badge.className = 'kpi-chip-badge';
-        head.append(label, axisTag, badge);
+        head.append(label, badge);
 
         const heroRow = document.createElement('div');
         heroRow.className = 'kpi-hero-row';
@@ -5313,64 +5039,81 @@
         heroVal.className = 'kpi-hero-val';
         heroRow.append(heroVal);
 
-        const rangeBar = document.createElement('div');
-        rangeBar.className = 'kpi-range-bar';
-        const rangeFill = document.createElement('div');
-        rangeFill.className = 'kpi-range-fill';
-        const rangeDot = document.createElement('div');
-        rangeDot.className = 'kpi-range-dot';
-        rangeBar.append(rangeFill, rangeDot);
+        const sliderWrap = document.createElement('div');
+        sliderWrap.className = 'kpi-slider-wrap';
+        const sparkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        sparkSvg.setAttribute('class', 'kpi-sparkline');
+        sparkSvg.setAttribute('viewBox', '0 0 100 18');
+        sparkSvg.setAttribute('preserveAspectRatio', 'none');
+        sparkSvg.setAttribute('aria-hidden', 'true');
+        const sparkPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        sparkPath.setAttribute('class', 'kpi-spark-path');
+        sparkSvg.appendChild(sparkPath);
+
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.className = 'kpi-slider';
+        slider.min = '0';
+        slider.max = '1';
+        slider.step = '0.002';
+        slider.value = '0.5';
+        slider.dataset.kpiSlider = '1';
+        slider.dataset.varId = v.id;
+        sliderWrap.append(sparkSvg, slider);
 
         const constNote = document.createElement('div');
         constNote.className = 'kpi-const-note';
         constNote.textContent = 'Constant across current controls';
 
-        const epRow = document.createElement('div');
-        epRow.className = 'kpi-ep-row';
+        chip.append(head, heroRow, sliderWrap, constNote);
 
-        const epA = document.createElement('span');
-        epA.className = 'kpi-ep kpi-ep-scrub';
-        epA.dataset.ep = 'A';
-        epA.dataset.varId = v.id;
-        const epATag = document.createElement('span');
-        epATag.className = 'kpi-ep-tag';
-        epATag.textContent = 'L';
-        const epAVal = document.createElement('span');
-        epA.append(epATag, epAVal);
-
-        const sweepTrig = document.createElement('span');
-        sweepTrig.className = 'kpi-ep-arrow';
-        sweepTrig.setAttribute('role', 'button');
-        sweepTrig.tabIndex = -1;
-        sweepTrig.dataset.sweepTrigger = '1';
-        sweepTrig.dataset.varId = v.id;
-        sweepTrig.textContent = '⇄';
-
-        const epB = document.createElement('span');
-        epB.className = 'kpi-ep kpi-ep-scrub';
-        epB.dataset.ep = 'B';
-        epB.dataset.varId = v.id;
-        const epBTag = document.createElement('span');
-        epBTag.className = 'kpi-ep-tag';
-        epBTag.textContent = 'U';
-        const epBVal = document.createElement('span');
-        epB.append(epBTag, epBVal);
-
-        epRow.append(epA, sweepTrig, epB);
-        chip.append(head, heroRow, rangeBar, constNote, epRow);
-
-        sweepTrig.addEventListener('click', (e) => {
+        // Strict target separation: slider interaction never drags or clicks the card
+        sliderWrap.addEventListener('pointerdown', (e) => {
           e.stopPropagation();
-          e.preventDefault();
-          sweepKpiEndpoints(v.id);
+          activeKpiSliderVar = v.id;
+          window._wbSuppressKpiHoverUntil = Date.now() + 260;
         });
-        sweepTrig.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.stopPropagation();
-            e.preventDefault();
-            sweepKpiEndpoints(v.id);
+        sliderWrap.addEventListener('click', (e) => { e.stopPropagation(); });
+        slider.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          activeKpiSliderVar = v.id;
+          window._wbSuppressKpiHoverUntil = Date.now() + 260;
+        });
+        slider.addEventListener('click', (e) => { e.stopPropagation(); });
+        slider.addEventListener('input', (e) => {
+          e.stopPropagation();
+          const curve = state.kpiCurves[v.id];
+          if (!curve || !curve.isSensitive) return;
+          cancelAxisSweep();
+          const nextA = sliderTToAxisVal(curve, parseFloat(slider.value));
+          if (!Number.isFinite(nextA)) return;
+          if (curve.role === 'x') {
+            state.xVal = nextA;
+            const xs = document.getElementById('x-slider');
+            if (xs) xs.value = nextA;
+          } else if (curve.role === 'y' && getCase().y) {
+            state.yVal = nextA;
+            const ys = document.getElementById('y-slider');
+            if (ys) ys.value = nextA;
+          } else if (curve.role === 'slice' && getCase().slice) {
+            state.sliceVal = nextA;
+            const ss = document.getElementById('slice-slider');
+            if (ss) ss.value = nextA;
           }
+          renderLiveValues({ skipGuideRerender: true, skipSchedulePoint: true });
         });
+        slider.addEventListener('change', (e) => {
+          e.stopPropagation();
+          activeKpiSliderVar = null;
+          renderLiveValues();
+        });
+        const releaseKpiSlider = () => {
+          if (activeKpiSliderVar === v.id) activeKpiSliderVar = null;
+        };
+        slider.addEventListener('pointerup', releaseKpiSlider);
+        slider.addEventListener('pointercancel', releaseKpiSlider);
+        slider.addEventListener('blur', releaseKpiSlider);
+
         chip.addEventListener('keydown', (e) => {
           if (e.target !== chip) return;
           if (e.key === 'Enter' || e.key === ' ') {
@@ -5378,14 +5121,11 @@
             chip.click();
           }
         });
-        chip.addEventListener('click', () => {
+        chip.addEventListener('click', (e) => {
+          if (e.target && e.target.closest && e.target.closest('.kpi-slider-wrap, [data-kpi-slider]')) return;
           if (window._wbSuppressChipClickUntil && Date.now() < window._wbSuppressChipClickUntil) return;
           const cNow = getCase();
-          const isSharedNow = cNow.tier >= 4;
-          const pinIdxNow = state.pins.indexOf(v.id);
-          if (isSharedNow) { state.contourVar = v.id; renderLiveValues(); }
-          else if (pinIdxNow >= 0) { state.targetSlot = pinIdxNow; syncTargetSlotUI(); }
-          else { state.pins[state.targetSlot] = v.id; buildPlotSurface(); renderAll(); }
+          if (cNow.tier >= 4) { state.contourVar = v.id; renderLiveValues(); }
           if (!state.pfdWide && state.pfdView !== 'fit') {
             const targetSec = getUnitSection(v.unitId);
             if (targetSec !== state.pfdView) {
@@ -5400,21 +5140,17 @@
 
         ribbon.appendChild(chip);
         kpiChipRefs.set(v.id, {
-          chip, label, axisTag, badge, heroVal,
-          rangeBar, rangeFill, rangeDot,
-          epA, epAVal, epB, epBVal, sweepTrig,
-          prevBadgeKey: ''
+          chip, label, badge, heroVal,
+          sliderWrap, sparkPath, slider,
+          prevBadgeKey: '', prevSparkD: ''
         });
       });
     }
     function patchKpiRibbon() {
       buildKpiRibbonOnce();
+      syncActiveControlBoxUI();
       const c = getCase();
       const isShared = c.tier >= 4;
-      const kpiPref = document.getElementById('kpi-mode-prefix');
-      const ctrPref = document.getElementById('contour-mode-prefix');
-      if (kpiPref) { kpiPref.classList.toggle('hidden', isShared); kpiPref.classList.toggle('flex', !isShared); }
-      if (ctrPref) { ctrPref.classList.toggle('hidden', !isShared); ctrPref.classList.toggle('flex', isShared); }
       const ribbon = document.getElementById('kpi-ribbon');
       if (ribbon) ribbon.classList.toggle('sweeping', bpAnimRaf !== null);
 
@@ -5429,36 +5165,29 @@
         }
         const pinIdx = state.pins.indexOf(v.id);
         const isActive = isShared ? state.contourVar === v.id : pinIdx >= 0;
-        const b = state.feasibleBounds[v.id];
-        const ep = ensureEndpoint(v);
-        const isSens = !b || b.isSensitive;
-        const tol = (b && b.tol) || 0.05;
-        const boundsActive = isSens && !!ep.boundsActive && Math.abs(ep.valB - ep.valA) > tol;
-        const isSweeping = state.activeSweepVar === v.id && bpAnimRaf !== null;
+        const curve = state.kpiCurves[v.id];
+        const isSens = !curve || curve.isSensitive;
 
         ref.chip.classList.toggle('pinned', isActive);
         ref.chip.classList.toggle('status-warn', lim === 'warn');
         ref.chip.classList.toggle('status-danger', lim === 'danger');
         ref.chip.classList.toggle('kpi-insensitive', !isSens);
-        ref.chip.classList.toggle('bounds-active', boundsActive);
         ref.chip.classList.toggle('card-open', state.openKpiCardVar === v.id);
-        ref.chip.classList.toggle('sweeping-chip', isSweeping);
         ref.chip.classList.toggle('metrics-selected', state.metricsSelectedKpi === v.id);
         setAttrIfChanged(ref.chip, 'data-insensitive', isSens ? null : '1');
 
         const uShort = varUnitShort(v);
         const titleLbl = uShort ? `${varShort(v)} (${uShort})` : varShort(v);
         setTextIfChanged(ref.label, titleLbl);
-        setTextIfChanged(ref.axisTag, c.y ? formatAxesTag(ep.axes, c) : 'X');
 
-        const badgeKey = isShared && state.contourVar === v.id ? 'CTR' : (!isShared && pinIdx >= 0 ? `P${pinIdx + 1}` : '+');
+        const badgeKey = isShared && state.contourVar === v.id ? 'CTR' : (!isShared && pinIdx >= 0 ? `P${pinIdx + 1}` : '');
         if (ref.prevBadgeKey !== badgeKey) {
           ref.prevBadgeKey = badgeKey;
-          if (badgeKey === '+') {
-            ref.badge.className = 'kpi-chip-badge text-[10.5px] font-semibold opacity-45 leading-tight';
+          if (!badgeKey) {
+            ref.badge.className = 'kpi-chip-badge';
             ref.badge.style.background = '';
             ref.badge.style.color = '';
-            ref.badge.textContent = '+';
+            ref.badge.textContent = '';
           } else {
             ref.badge.className = `kpi-chip-badge px-1 rounded text-[10px] font-bold${badgeKey === 'CTR' ? ' uppercase' : ' mono'} leading-tight`;
             ref.badge.style.background = 'var(--accent)';
@@ -5475,39 +5204,20 @@
           setAttrIfChanged(ref.chip, 'aria-label', `${varShort(v)} constant across current controls`);
           setAttrIfChanged(ref.chip, 'title', `${titleLbl}: Constant across current controls`);
         } else {
-          setAttrIfChanged(ref.chip, 'aria-label', null);
-          if (b && Number.isFinite(b.feasibleMin) && Number.isFinite(b.feasibleMax)) {
-            const span = Math.max(1e-9, b.feasibleMax - b.feasibleMin);
-            const dotPct = Math.max(0, Math.min(100, ((val - b.feasibleMin) / span) * 100));
-            const dotLeft = `${dotPct.toFixed(1)}%`;
-            if (ref.rangeDot.style.left !== dotLeft) ref.rangeDot.style.left = dotLeft;
-            if (ref.rangeDot.style.background !== (lim === 'danger' ? 'var(--danger)' : lim === 'warn' ? 'var(--warn)' : 'var(--accent)')) {
-              ref.rangeDot.style.background = lim === 'danger' ? 'var(--danger)' : lim === 'warn' ? 'var(--warn)' : 'var(--accent)';
+          setAttrIfChanged(ref.chip, 'aria-label', `${varShort(v)} ${fmtBareVar(v, val)}${uShort ? ' ' + uShort : ''}. Drag card onto a plot to display.`);
+          setAttrIfChanged(ref.chip, 'title', `${titleLbl} · Drag card onto a plot to display`);
+          if (curve) {
+            if (ref.prevSparkD !== curve.sparkPath) {
+              ref.prevSparkD = curve.sparkPath;
+              ref.sparkPath.setAttribute('d', curve.sparkPath || '');
             }
-            if (boundsActive) {
-              const pL = Math.max(0, Math.min(100, ((Math.min(ep.valA, ep.valB) - b.feasibleMin) / span) * 100));
-              const pU = Math.max(0, Math.min(100, ((Math.max(ep.valA, ep.valB) - b.feasibleMin) / span) * 100));
-              const fL = `${pL.toFixed(1)}%`;
-              const fW = `${Math.max(1, pU - pL).toFixed(1)}%`;
-              if (ref.rangeFill.style.display !== 'block') ref.rangeFill.style.display = 'block';
-              if (ref.rangeFill.style.left !== fL) ref.rangeFill.style.left = fL;
-              if (ref.rangeFill.style.width !== fW) ref.rangeFill.style.width = fW;
-            } else if (ref.rangeFill.style.display !== 'none') {
-              ref.rangeFill.style.display = 'none';
+            if (activeKpiSliderVar !== v.id) {
+              const tNow = axisValToSliderT(curve, getAxisValue(curve.role));
+              ref.slider.value = String(tNow.toFixed(3));
             }
-            setAttrIfChanged(ref.chip, 'title', `Feasible: ${fmtBareVar(v, b.feasibleMin)} – ${fmtBareVar(v, b.feasibleMax)}${uShort ? ' ' + uShort : ''} · Drag L or U vertically`);
+            setAttrIfChanged(ref.slider, 'aria-label', `${varShort(v)} slider`);
+            setAttrIfChanged(ref.slider, 'aria-valuetext', `${fmtBareVar(v, val)}${uShort ? ' ' + uShort : ''}`);
           }
-          const limA = checkLimit(v, ep.valA);
-          const limB = checkLimit(v, ep.valB);
-          const colA = limA === 'danger' ? 'var(--danger)' : limA === 'warn' ? 'var(--warn)' : 'var(--text-primary)';
-          const colB = limB === 'danger' ? 'var(--danger)' : limB === 'warn' ? 'var(--warn)' : 'var(--text-primary)';
-          setTextIfChanged(ref.epAVal, fmtBareVar(v, ep.valA));
-          setTextIfChanged(ref.epBVal, fmtBareVar(v, ep.valB));
-          if (ref.epA.style.color !== colA) ref.epA.style.color = colA;
-          if (ref.epB.style.color !== colB) ref.epB.style.color = colB;
-          ref.sweepTrig.classList.toggle('ready', boundsActive);
-          setAttrIfChanged(ref.sweepTrig, 'tabindex', boundsActive ? '0' : '-1');
-          setAttrIfChanged(ref.sweepTrig, 'aria-label', `Sweep ${varShort(v)} between L and U`);
         }
       });
     }
@@ -5641,10 +5351,10 @@
         pinBtn.style.color = state.contourVar === mv.id ? 'var(--accent)' : 'var(--accent-fg)';
       } else {
         const pinIdx = state.pins.indexOf(mv.id);
-        pinBtn.textContent = pinIdx >= 0 ? `→ P${pinIdx + 1}` : `Pin → P${state.targetSlot + 1}`;
+        pinBtn.textContent = pinIdx >= 0 ? `On P${pinIdx + 1}` : `Plot ${mv.short}`;
         pinBtn.title = pinIdx >= 0
-          ? `Pinned to plot slot P${pinIdx + 1}`
-          : `Pin ${mv.short} to plot slot P${state.targetSlot + 1}`;
+          ? `Displayed in plot slot P${pinIdx + 1}`
+          : `Show ${mv.short} in plot slot P1`;
         pinBtn.style.background = pinIdx >= 0 ? 'var(--bg-subtle)' : 'var(--accent)';
         pinBtn.style.color = pinIdx >= 0 ? 'var(--accent)' : 'var(--accent-fg)';
       }
@@ -5775,27 +5485,18 @@
       if (typeof syncPersistentHighlights === 'function') syncPersistentHighlights();
     }
 
-    function syncTargetSlotUI() {
-      document.querySelectorAll('#slot-target-pills button').forEach(b => {
-        b.classList.toggle('active', Number(b.dataset.targetSlot) === state.targetSlot);
-      });
-      document.querySelectorAll('.plot-card[data-slot]').forEach(card => {
-        const isTarget = Number(card.dataset.slot) === state.targetSlot;
-        card.classList.toggle('target-slot', isTarget);
-        const badge = card.querySelector('.slot-pick');
-        if (badge) {
-          badge.style.background = isTarget ? 'var(--accent)' : 'var(--bg-subtle)';
-          badge.style.color = isTarget ? 'var(--accent-fg)' : 'var(--text-secondary)';
-        }
-      });
-      updatePfdLiveState();
-    }
-
     function renderLiveValues(opts = {}) {
       const c = getCase();
-      document.getElementById("x-readout").textContent = fmtAxisVal(c.x, state.xVal);
-      if (c.y) document.getElementById("y-readout").textContent = fmtAxisVal(c.y, state.yVal);
-      if (c.slice) document.getElementById("slice-readout").textContent = fmtAxisVal(c.slice, state.sliceVal);
+      const _xr = document.getElementById("x-readout");
+      if (_xr && !_xr.querySelector('input')) _xr.textContent = fmtAxisVal(c.x, state.xVal);
+      if (c.y) {
+        const _yr = document.getElementById("y-readout");
+        if (_yr && !_yr.querySelector('input')) _yr.textContent = fmtAxisVal(c.y, state.yVal);
+      }
+      if (c.slice) {
+        const _sr = document.getElementById("slice-readout");
+        if (_sr && !_sr.querySelector('input')) _sr.textContent = fmtAxisVal(c.slice, state.sliceVal);
+      }
       document.getElementById("top-margin-val").textContent = getVar("margin").fmt(evalVar(getVar("margin")));
 
       const st = getPlantStatus();
@@ -5867,7 +5568,6 @@
         else draw2DContour(mc, varId, null, null, { showYAxis: true, showXAxis: true, compact: false });
       }
 
-      if (bpAnimRaf === null) syncEndpointsFromLive();
       renderKpiRibbon();
       updatePfdLiveState();
       applyCrossHighlight();
@@ -6025,10 +5725,11 @@
       state.modelActiveId = '';
       state.metricsSelectedKpi = '';
       state.activeTarget = null;
-      state.activeSweepVar = null;
+      state.activeControlAxis = 'x';
       cancelAxisSweep();
       clearBpSliderHighlights();
-      recomputeFeasibleBounds({ resetEndpoints: true });
+      syncActiveControlBoxUI();
+      recomputeKpiCurves();
       // Wave2 CS-03: expanded-plot modal must not survive a case switch
       // with the previous case's title over the new case's values.
       if (state.modalSlot !== null) closeExpandModal();
@@ -6107,7 +5808,7 @@
       return true;
     }
 
-    function renderAll() { renderLiveValues(); syncTargetSlotUI(); }
+    function renderAll() { renderLiveValues(); }
 
     let bpAnimRaf = null;
     function cancelAxisSweep() {
@@ -6576,7 +6277,7 @@
       const axis = state.editingAxis === 'row' ? c.rowAxis : c.colAxis;
       if (axis) {
         const vals = [0, 1, 2].map(i => parseFloat(document.getElementById(`stop-input-${i}`).value));
-        if (vals.every(n => !Number.isNaN(n))) { axis.stops = vals; buildPlotSurface(); renderAll(); }
+        if (vals.every(n => !Number.isNaN(n))) { axis.stops = vals; recomputeKpiCurves(); buildPlotSurface(); renderAll(); }
       }
       closeStopsModal();
     });
@@ -6706,14 +6407,8 @@
       });
     });
 
-    document.querySelectorAll('#slot-target-pills button').forEach(btn => {
-      btn.addEventListener('click', () => { state.targetSlot = Number(btn.dataset.targetSlot); syncTargetSlotUI(); });
-    });
-
     const onManualSliderMove = (role) => {
       cancelAxisSweep();
-      state.activeSweepVar = null;
-      syncEndpointsFromLive();
       const at = state.activeTarget;
       if (!at) return;
       if (at.role === role) {
@@ -6725,86 +6420,349 @@
         state.activeTarget = null;
       }
     };
-    const recomputeIfAxisFixed = (axisKey) => {
-      const cNow = getCase();
-      if (!cNow.y) return;
-      for (const v of VARIABLES) {
-        const ep = state.kpiEndpoints[v.id];
-        if (ep && ep.axes && ep.axes[axisKey] === false) {
-          recomputeFeasibleBounds({ varIdOnly: v.id });
-        }
-      }
+    const maybeRecomputeForHeldControl = (role) => {
+      if (getActiveControlAxis() !== role) recomputeKpiCurves();
     };
-    document.getElementById('x-slider').addEventListener('input', e => { onManualSliderMove('x'); state.xVal = parseFloat(e.target.value); recomputeIfAxisFixed('x'); renderLiveValues(); if (state.guideOpen) renderGuideContent(); });
-    document.getElementById('y-slider').addEventListener('input', e => { onManualSliderMove('y'); state.yVal = parseFloat(e.target.value); recomputeIfAxisFixed('y'); renderLiveValues(); if (state.guideOpen) renderGuideContent(); });
+    document.getElementById('x-slider').addEventListener('input', e => {
+      onManualSliderMove('x');
+      state.xVal = parseFloat(e.target.value);
+      maybeRecomputeForHeldControl('x');
+      renderLiveValues();
+      if (state.guideOpen) renderGuideContent();
+    });
+    document.getElementById('y-slider').addEventListener('input', e => {
+      onManualSliderMove('y');
+      state.yVal = parseFloat(e.target.value);
+      maybeRecomputeForHeldControl('y');
+      renderLiveValues();
+      if (state.guideOpen) renderGuideContent();
+    });
     const setSlice = val => {
       const c = getCase(); if (!c.slice) return;
       cancelAxisSweep();
       state.sliceVal = Math.max(c.slice.min, Math.min(c.slice.max, Math.round(val / c.slice.step) * c.slice.step));
       onManualSliderMove('slice');
       document.getElementById('slice-slider').value = state.sliceVal;
-      recomputeFeasibleBounds({ resetEndpoints: false });
+      maybeRecomputeForHeldControl('slice');
       renderLiveValues();
     };
 
-    // Direct vertical scrubbing on #kpi-ribbon .kpi-ep-scrub
-    let epDrag = null;
-    document.getElementById('kpi-ribbon').addEventListener('pointerdown', (e) => {
-      const el = e.target.closest && e.target.closest('.kpi-ep-scrub[data-ep][data-var-id]');
-      if (!el) return;
-      const varId = el.dataset.varId;
-      const side = el.dataset.ep;
-      const b = state.feasibleBounds[varId];
-      if (!b || !b.isSensitive) return;
-      const ep = ensureEndpoint(getVar(varId));
-      epDrag = {
-        varId, side,
-        startY: e.clientY,
-        startVal: side === 'A' ? ep.valA : ep.valB,
-        dragged: false,
-        pointerId: e.pointerId
-      };
-      e.stopPropagation();
-    });
-    window.addEventListener('pointermove', (e) => {
-      if (!epDrag) return;
-      const dy = epDrag.startY - e.clientY;
-      if (!epDrag.dragged && Math.abs(dy) < 4) return;
-      epDrag.dragged = true;
-      cancelAxisSweep();
-      document.body.style.cursor = 'ns-resize';
-      const b = state.feasibleBounds[epDrag.varId];
-      if (!b || !b.isSensitive) return;
-      const span = b.feasibleMax - b.feasibleMin;
-      let raw = epDrag.startVal + (dy / 140) * span;
-      if (Array.isArray(b.limitHits)) {
-        for (const h of b.limitHits) {
-          if (!h.isMaskBoundary && Number.isFinite(h.val) && Math.abs(raw - h.val) <= 0.02 * span) {
-            raw = h.val;
-            break;
-          }
+    // Global inline click-to-type editor (reused by #x-readout, #y-readout, #slice-readout, and Phase 2 EO chips/unit table)
+    function openInlineNumberEditor(el, opts = {}) {
+      if (!el || el.querySelector('input.wb-inline-readout-input')) return false;
+      const origText = el.textContent;
+      const rawVal = Number(opts.value);
+      const min = Number.isFinite(opts.min) ? opts.min : -Infinity;
+      const max = Number.isFinite(opts.max) ? opts.max : Infinity;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.inputMode = 'decimal';
+      input.className = 'wb-inline-readout-input';
+      input.setAttribute('aria-label', opts.ariaLabel || 'Exact numeric value');
+      input.value = Number.isFinite(rawVal) ? String(Number(rawVal.toPrecision(6))) : '';
+      el.textContent = '';
+      el.appendChild(input);
+      el.dataset.inlineEditing = '1';
+      let done = false;
+      const finish = (commit) => {
+        if (done) return;
+        done = true;
+        delete el.dataset.inlineEditing;
+        const txt = input.value;
+        input.remove();
+        if (!commit) {
+          el.textContent = origText;
+          if (typeof opts.onCancel === 'function') opts.onCancel();
+          return;
         }
-      }
-      const clamped = Math.min(b.feasibleMax, Math.max(b.feasibleMin, raw));
-      setKpiEndpointValue(epDrag.varId, epDrag.side, clamped, {
-        applyLive: true,
-        forceActive: true,
-        skipGuideRerender: true,
-        skipSchedulePoint: true
+        const m = String(txt).replace(/,/g, '').match(/[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/);
+        const parsed = m ? parseFloat(m[0]) : NaN;
+        if (!Number.isFinite(parsed)) {
+          el.textContent = origText;
+          if (typeof opts.onCancel === 'function') opts.onCancel();
+          return;
+        }
+        const clamped = Math.min(max, Math.max(min, parsed));
+        if (typeof opts.onCommit === 'function') opts.onCommit(clamped);
+      };
+      input.addEventListener('keydown', (ev) => {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+      });
+      input.addEventListener('click', (ev) => ev.stopPropagation());
+      input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      input.addEventListener('blur', () => finish(true));
+      input.focus();
+      input.select();
+      return true;
+    }
+
+    function openInlinePillPicker(el, opts = {}) {
+      if (!el || !Array.isArray(opts.options) || !opts.options.length) return false;
+      const existing = document.querySelector('.wb-inline-pill-picker');
+      if (existing) existing.remove();
+      const rect = el.getBoundingClientRect();
+      const picker = document.createElement('div');
+      picker.className = 'wb-inline-pill-picker';
+      picker.setAttribute('role', 'listbox');
+      picker.style.top = `${Math.round(rect.bottom + 4)}px`;
+      picker.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - 180, rect.left)))}px`;
+      const close = () => {
+        picker.remove();
+        document.removeEventListener('pointerdown', onOutside, true);
+        document.removeEventListener('keydown', onKey, true);
+      };
+      const onOutside = (ev) => { if (!picker.contains(ev.target) && ev.target !== el) close(); };
+      const onKey = (ev) => {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          close();
+          if (typeof opts.onCancel === 'function') opts.onCancel();
+        }
+      };
+      opts.options.forEach(opt => {
+        const val = typeof opt === 'object' ? opt.value : opt;
+        const label = typeof opt === 'object' ? (opt.label ?? String(opt.value)) : String(opt);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wb-inline-pill-opt' + (val === opts.current ? ' active' : '');
+        btn.textContent = label;
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          close();
+          if (typeof opts.onPick === 'function') opts.onPick(val);
+        });
+        picker.appendChild(btn);
+      });
+      document.body.appendChild(picker);
+      setTimeout(() => {
+        document.addEventListener('pointerdown', onOutside, true);
+        document.addEventListener('keydown', onKey, true);
+      }, 0);
+      return true;
+    }
+
+    function bindInlineReadoutEditor(elId, role) {
+      const el = document.getElementById(elId);
+      if (!el || el.dataset.inlineBound === '1') return;
+      el.dataset.inlineBound = '1';
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('role', 'button');
+      el.setAttribute('title', 'Click to type exact value');
+      const activate = (e) => {
+        e.stopPropagation();
+        const cNow = getCase();
+        const axis = getAxisSpec(role);
+        if (!axis) return;
+        const enumOpts = axis.options || axis.modes || (cNow && cNow.id === 'S5-04' && role === 'slice' ? ['A', 'B', 'C'] : null);
+        if (Array.isArray(enumOpts) && enumOpts.length) {
+          openInlinePillPicker(el, {
+            options: enumOpts,
+            current: getAxisValue(role),
+            onPick: (val) => {
+              if (cNow && cNow.id === 'S5-04' && (val === 'A' || val === 'B' || val === 'C')) {
+                window.W9Solver?.setSolvMode?.(val);
+                renderLiveValues();
+              } else {
+                setAxisValue(role, Number(val));
+              }
+            }
+          });
+          return;
+        }
+        openInlineNumberEditor(el, {
+          value: getAxisValue(role),
+          min: axis.min,
+          max: axis.max,
+          ariaLabel: `${axis.label || role} exact value`,
+          onCommit: (clamped) => {
+            onManualSliderMove(role);
+            if (role === 'x') {
+              state.xVal = clamped;
+              document.getElementById('x-slider').value = clamped;
+            } else if (role === 'y') {
+              state.yVal = clamped;
+              document.getElementById('y-slider').value = clamped;
+            } else if (role === 'slice') {
+              state.sliceVal = clamped;
+              document.getElementById('slice-slider').value = clamped;
+            }
+            maybeRecomputeForHeldControl(role);
+            renderLiveValues();
+            if (state.guideOpen) renderGuideContent();
+          },
+          onCancel: () => {
+            el.textContent = fmtAxisVal(axis, getAxisValue(role));
+          }
+        });
+      };
+      el.addEventListener('click', activate);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(e); }
+      });
+    }
+    bindInlineReadoutEditor('x-readout', 'x');
+    bindInlineReadoutEditor('y-readout', 'y');
+    bindInlineReadoutEditor('slice-readout', 'slice');
+
+    // Selectable active independent-variable box in #console-bar (multi-slider cases)
+    [['x', 'x-ctrl-wrap'], ['y', 'y-ctrl-wrap'], ['slice', 'slice-ctrl-wrap']].forEach(([role, id]) => {
+      const wrap = document.getElementById(id);
+      if (!wrap) return;
+      wrap.addEventListener('click', (e) => {
+        const cNow = getCase();
+        if (!cNow || (!cNow.y && !cNow.slice)) return;
+        if (e.target && e.target.closest && e.target.closest('input[type="range"], input[type="number"], button')) return;
+        setActiveControlAxis(role);
       });
     });
-    const endEpDrag = () => {
-      if (!epDrag) return;
-      const wasDragged = epDrag.dragged;
-      epDrag = null;
-      document.body.style.cursor = '';
-      if (wasDragged) {
-        window._wbSuppressChipClickUntil = Date.now() + 120;
-        renderLiveValues();
-      }
-    };
-    window.addEventListener('pointerup', endEpDrag);
-    window.addEventListener('pointercancel', endEpDrag);
+
+    // Pointer Events Drag-and-Drop: KPI card -> Plot slot (Tier 1-3) or shared figure (Tier 4-5)
+    (() => {
+      const ribbon = document.getElementById('kpi-ribbon');
+      if (!ribbon) return;
+      let drag = null;
+      let ghost = null;
+      let currentTarget = null;
+      const announce = (msg) => {
+        const live = document.getElementById('wb-dnd-live');
+        if (!live) return;
+        live.textContent = msg;
+        setTimeout(() => { if (live.textContent === msg) live.textContent = ''; }, 1400);
+      };
+      const clearDropHighlight = () => {
+        if (currentTarget) {
+          currentTarget.classList.remove('kpi-drop-hover');
+          currentTarget = null;
+        }
+      };
+      const findDropTarget = (clientX, clientY) => {
+        const els = document.elementsFromPoint ? document.elementsFromPoint(clientX, clientY) : [];
+        const cNow = getCase();
+        if (cNow.tier <= 3) {
+          for (const el of els) {
+            if (el.closest) {
+              const modalBox = el.closest('#expand-modal.open .modal-box');
+              if (modalBox) return { el: modalBox, kind: 'modal' };
+              const card = el.closest('.plot-card[data-slot]');
+              if (card) return { el: card, kind: 'slot', slot: Number(card.dataset.slot) };
+            }
+          }
+        } else {
+          for (const el of els) {
+            if (el.closest) {
+              const surf = el.closest('#plot-surface');
+              if (surf) return { el: surf, kind: 'surface' };
+            }
+          }
+        }
+        return null;
+      };
+      const cleanupDrag = () => {
+        clearDropHighlight();
+        if (ghost) { ghost.remove(); ghost = null; }
+        if (drag && drag.chip) drag.chip.classList.remove('kpi-dragging-source');
+        document.body.classList.remove('kpi-dnd-active');
+        window._wbKpiDragging = false;
+        drag = null;
+      };
+      ribbon.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest('.kpi-slider-wrap, [data-kpi-slider], input, button, select')) return;
+        const chip = e.target && e.target.closest && e.target.closest('.kpi-chip[data-var-id]');
+        if (!chip) return;
+        drag = {
+          pointerId: e.pointerId,
+          varId: chip.dataset.varId,
+          chip,
+          startX: e.clientX,
+          startY: e.clientY,
+          active: false
+        };
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+        if (!drag.active) {
+          if (Math.hypot(dx, dy) < 6) return;
+          drag.active = true;
+          window._wbKpiDragging = true;
+          window._wbSuppressKpiHoverUntil = Date.now() + 500;
+          drag.chip.classList.add('kpi-dragging-source');
+          document.body.classList.add('kpi-dnd-active');
+          const v = getVar(drag.varId);
+          ghost = document.createElement('div');
+          ghost.className = 'kpi-drag-ghost';
+          const lbl = document.createElement('span');
+          lbl.textContent = v ? varShort(v) : drag.varId;
+          const valEl = document.createElement('span');
+          valEl.className = 'kpi-drag-ghost-val';
+          valEl.textContent = v ? fmtBareVar(v, evalVar(v)) : '';
+          ghost.append(lbl, valEl);
+          document.body.appendChild(ghost);
+        }
+        if (ghost) {
+          ghost.style.transform = `translate3d(${Math.round(e.clientX + 12)}px, ${Math.round(e.clientY + 12)}px, 0)`;
+        }
+        const hit = findDropTarget(e.clientX, e.clientY);
+        if (hit && hit.el !== currentTarget) {
+          clearDropHighlight();
+          currentTarget = hit.el;
+          currentTarget.classList.add('kpi-drop-hover');
+        } else if (!hit) {
+          clearDropHighlight();
+        }
+      });
+      const finishDrag = (e, cancelled) => {
+        if (!drag || (e && e.pointerId !== drag.pointerId)) return;
+        const wasActive = drag.active;
+        const varId = drag.varId;
+        if (wasActive && !cancelled && e) {
+          const hit = findDropTarget(e.clientX, e.clientY);
+          const v = getVar(varId);
+          const vName = v ? varShort(v) : varId;
+          if (hit && (hit.kind === 'slot' || hit.kind === 'modal')) {
+            const slotIdx = hit.kind === 'modal' ? state.modalSlot : hit.slot;
+            if (slotIdx !== null && slotIdx >= 0 && slotIdx < state.pins.length) {
+              const existingIdx = state.pins.indexOf(varId);
+              if (existingIdx >= 0 && existingIdx !== slotIdx) {
+                const prev = state.pins[slotIdx];
+                state.pins[slotIdx] = varId;
+                state.pins[existingIdx] = prev;
+                announce(`Swapped ${vName} into plot P${slotIdx + 1}`);
+              } else {
+                state.pins[slotIdx] = varId;
+                announce(`Displayed ${vName} in plot P${slotIdx + 1}`);
+              }
+              buildPlotSurface();
+              renderAll();
+              if (state.modalSlot !== null && v) {
+                const mv = getVar(state.pins[state.modalSlot]);
+                if (mv) {
+                  document.getElementById('modal-plot-title').textContent = mv.name;
+                  document.getElementById('modal-limits-info').textContent =
+                    [mv.iow ? mv.iow.label : null, mv.sol ? mv.sol.label : null].filter(Boolean).join(' · ') || 'No hard operating limit';
+                }
+              }
+            }
+          } else if (hit && hit.kind === 'surface') {
+            state.contourVar = varId;
+            renderLiveValues();
+            announce(`Displayed ${vName} on all contour tiles`);
+          }
+        }
+        cleanupDrag();
+        if (wasActive) {
+          window._wbSuppressChipClickUntil = Date.now() + 220;
+          window._wbSuppressKpiHoverUntil = Date.now() + 300;
+        }
+      };
+      window.addEventListener('pointerup', (e) => finishDrag(e, false));
+      window.addEventListener('pointercancel', (e) => finishDrag(e, true));
+    })();
     document.getElementById('slice-slider').addEventListener('input', e => setSlice(parseFloat(e.target.value)));
     document.getElementById('btn-slice-dec').addEventListener('click', () => setSlice(state.sliceVal - (getCase().slice?.step || 0.05)));
     document.getElementById('btn-slice-inc').addEventListener('click', () => setSlice(state.sliceVal + (getCase().slice?.step || 0.05)));
@@ -6882,10 +6840,11 @@
       playAxisSweep, cancelAxisSweep, evalAxis1D, maskAxis1D,
       getAxisSpec, getAxisValue, setAxisValue,
       setActiveTarget, clearActiveTarget, toggleActiveTargetSweep,
-      setFeasibleEngine, recomputeFeasibleBounds, setKpiEndpointValue,
-      resetKpiEndpoints, setKpiEndpointMode, sweepKpiEndpoints,
-      setKpiCardOpen, getActiveBoundsOverlay, formatAxesTag,
-      fmtBareVar, varUnitShort
+      setFeasibleEngine, recomputeFeasibleBounds,
+      recomputeKpiCurves, getActiveControlAxis, setActiveControlAxis,
+      setKpiCardOpen, formatAxesTag,
+      fmtBareVar, varUnitShort,
+      openInlineNumberEditor, openInlinePillPicker, bindInlineReadoutEditor
     };
     window.__W9_BRIDGE_READY = true;
 
@@ -7077,8 +7036,11 @@
       if (c.tier >= 4) { state.contourVar = meta.varId; renderLiveValues(); }
       else {
         const existing = state.pins.indexOf(meta.varId);
-        if (existing >= 0) { state.targetSlot = existing; syncTargetSlotUI(); }
-        else { state.pins[state.targetSlot] = meta.varId; buildPlotSurface(); renderAll(); }
+        if (existing < 0) {
+          state.pins[0] = meta.varId;
+          buildPlotSurface();
+          renderAll();
+        }
       }
     });
 
@@ -7214,9 +7176,8 @@
         return;
       }
       if (e.key === 'Escape') {
-        if (bpAnimRaf !== null || state.activeSweepVar) {
+        if (bpAnimRaf !== null) {
           cancelAxisSweep();
-          state.activeSweepVar = null;
           patchKpiRibbon();
         }
         closePfdPicker(); closeExpandModal(); closeStopsModal(); closeDrawers(true);
