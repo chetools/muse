@@ -31,19 +31,19 @@
         "step": 1,
         "unitId": "R-403",
         "streamSid": "s20",
-        "mechanism": "Raising drum temperature T_drum past 250.0 °C lowers equilibrium conversion inside the boiling-water methanol converter, sending more unreacted CO and H₂ out in stream s18."
+        "mechanism": "Raising drum temperature T_drum past 250.0 °C lowers equilibrium conversion inside the boiling-water methanol converter, sending more unreacted CO and H₂ out in stream s20."
       },
       {
         "step": 2,
         "unitId": "E-403B",
         "streamSid": "s21",
-        "mechanism": "Effluent cooler E-403B must reject extra sensible heat from the hotter reactor outlet before the mixture can condense cleanly in stream s19."
+        "mechanism": "Effluent cooler E-403B must reject extra sensible heat from the hotter reactor outlet before the mixture can condense cleanly in stream s21."
       },
       {
         "step": 3,
         "unitId": "V-402",
         "streamSid": "s23",
-        "mechanism": "High-pressure flash drum V-402 separates less liquid crude methanol when conversion falls, pushing a larger fraction of uncondensed gas overhead into stream s20."
+        "mechanism": "High-pressure flash drum V-402 separates less liquid crude methanol when conversion falls, pushing a larger fraction of uncondensed gas overhead into stream s23."
       },
       {
         "step": 4,
@@ -55,7 +55,7 @@
         "step": 5,
         "unitId": "C-404",
         "streamSid": "s28",
-        "mechanism": "Recycle compressor C-404 handles the remaining recycle gas and returns it to the reactor loop via stream s22, spending work to push unconverted synthesis gas around again."
+        "mechanism": "Recycle compressor C-404 handles the remaining recycle gas and returns it to the reactor loop via stream s28, spending work to push unconverted synthesis gas around again."
       }
     ],
     "operatingTradeoffs": [
@@ -97,7 +97,7 @@
         "step": 1,
         "unitId": "SP-401",
         "streamSid": "s26",
-        "mechanism": "Pinching purge splitter SP-401 lowers the fraction of gas leaving the loop in stream s22, cutting immediate purge loss from $2,940/hr to $2,100/hr at φ = 2.5%."
+        "mechanism": "Pinching purge splitter SP-401 lowers the fraction of gas leaving the loop in stream s26, cutting immediate purge loss from $2,940/hr to $2,100/hr at φ = 2.5%."
       },
       {
         "step": 2,
@@ -109,13 +109,13 @@
         "step": 3,
         "unitId": "C-404",
         "streamSid": "s28",
-        "mechanism": "Recycle compressor C-404 must pump a heavier share of dead-weight inerts around the loop via stream s26, raising shaft power from 37.7 MW to 39.9 MW."
+        "mechanism": "Recycle compressor C-404 must pump a heavier share of dead-weight inerts around the loop via stream s28, raising shaft power from 37.7 MW to 39.9 MW."
       },
       {
         "step": 4,
         "unitId": "R-403",
         "streamSid": "s19",
-        "mechanism": "Diluted reactant gas enters R-403 through stream s27 with a smaller cubic partial-pressure driving force, depressing single-pass conversion from 23.3% to 20.7%."
+        "mechanism": "Diluted reactant gas enters R-403 through stream s19 with a smaller cubic partial-pressure driving force, depressing single-pass conversion from 23.3% to 20.7%."
       }
     ],
     "operatingTradeoffs": [
@@ -169,7 +169,7 @@
         "step": 3,
         "unitId": "E-411",
         "streamSid": "s41",
-        "mechanism": "Reboiler E-411 matches the extra boilup demand from the bottom of the column, lifting steam utility cost from $2,494/hr to $4,257/hr through stream s37."
+        "mechanism": "Reboiler E-411 matches the extra boilup demand from the bottom of the column, lifting steam utility cost from $2,494/hr to $4,257/hr through stream s41."
       }
     ],
     "operatingTradeoffs": [

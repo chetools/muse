@@ -308,6 +308,7 @@
     .pfd-stream-hit:hover { stroke: rgba(29, 78, 216, 0.22); }
     .pfd-halo text { paint-order: stroke; stroke: #ffffff; stroke-width: 3.5px; stroke-linejoin: round; }
     .stream-badge { opacity: 1 !important; transition: opacity 0.15s ease; }
+    .stream-badge text { font-size: 10.5px; } /* MW-009 interim: baked 8.4 viewBox units */
     body.hide-pfd-tags .stream-badge.aux-stream { display: none; }
 
     /* Task 2: 2-Tier Semantic Declutter in Macro "All" Mode (Split/Plots only) */
@@ -815,8 +816,23 @@
       box-shadow: 0 0 0 1.5px var(--accent-border);
     }
     #plot-surface {
-      container-type: size;
+      container-type: size; display: flex; flex-direction: column;
+      flex: 1 1 auto; min-height: 0;
     }
+    /* MW-014: tier-4/5 plot geometry must not depend on Tailwind CDN */
+    .s4-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;flex-shrink:0;align-items:start}
+    .s5-modebar{display:flex;align-items:center;gap:6px;padding-bottom:6px;flex-shrink:0;font-size:11px}
+    .s5-outer{display:flex;gap:8px;flex:1 1 auto;min-height:0;margin:0 auto;width:100%}
+    .s5-left{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:4px}
+    .s5-toprow{display:grid;gap:4px;flex-shrink:0;align-items:center;font-size:10.5px}
+    .s5-matrix{display:grid;gap:4px;flex:1 1 auto;min-height:0;font-size:10.5px}
+    .s5-matrix .plot-card{position:relative}
+    .s5-matrix .plot-card>div{position:absolute;top:4px;right:4px;z-index:10;font-size:10.5px;pointer-events:none}
+    .s5-matrix button{font-size:10.5px}
+    .s5-rowhdr{display:flex;flex-direction:column;justify-content:center;text-align:left;padding:4px 6px}
+    .s5-cb{width:54px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;padding:4px 0}
+    .s5-cb canvas{width:100%;flex:1 1 auto;min-height:0}
+    .plot-card canvas{width:100%;height:100%;display:block;flex:1 1 auto;min-height:0}
     .plots-grid-2x2 {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3806,7 +3822,7 @@
         surface.appendChild(hdr);
 
         const strip = document.createElement('div');
-        strip.className = 'grid grid-cols-3 gap-2.5 shrink-0 items-start';
+        strip.className = 'grid grid-cols-3 gap-2.5 shrink-0 items-start s4-strip';
         const labels = ['L', 'M', 'H'];
         c.colAxis.stops.forEach((stopVal, ci) => {
           const isActive = ci === c.colAxis.activeIdx;
@@ -3868,7 +3884,7 @@
         const labels = ['L', 'M', 'H'];
         if (c.id === "S5-04") {
           const modeBar = document.createElement('div');
-          modeBar.className = 'flex items-center gap-1.5 pb-1.5 shrink-0 text-[11px]';
+          modeBar.className = 'flex items-center gap-1.5 pb-1.5 shrink-0 text-[11px] s5-modebar';
           const curMode = window.W9Solver?.getSolvMode?.() || "A";
           modeBar.innerHTML = `<span class="font-bold" style="color: var(--text-primary);">Contours: log10 \u03ba(J)</span>` +
             ["A", "B", "C"].map(m =>
@@ -3885,14 +3901,14 @@
           });
         }
         const outerWrap = document.createElement('div');
-        outerWrap.className = 'flex gap-2 flex-1 min-h-0 mx-auto w-full';
+        outerWrap.className = 'flex gap-2 flex-1 min-h-0 mx-auto w-full s5-outer';
         outerWrap.style.maxWidth = 'min(100cqw, calc(100cqh + 108px))';
 
         const leftMat = document.createElement('div');
-        leftMat.className = 'flex-1 min-h-0 flex flex-col gap-1';
+        leftMat.className = 'flex-1 min-h-0 flex flex-col gap-1 s5-left';
 
         const topRow = document.createElement('div');
-        topRow.className = 'grid gap-1 shrink-0 items-center';
+        topRow.className = 'grid gap-1 shrink-0 items-center s5-toprow';
         topRow.style.gridTemplateColumns = '66px repeat(3, minmax(0, 1fr))';
         topRow.innerHTML = `
           <div class="text-[10.5px] font-bold leading-tight" style="color: var(--text-muted);">
@@ -3911,7 +3927,7 @@
         leftMat.appendChild(topRow);
 
         const matrix = document.createElement('div');
-        matrix.className = 'grid gap-1 flex-1 min-h-0';
+        matrix.className = 'grid gap-1 flex-1 min-h-0 s5-matrix';
         matrix.style.gridTemplateColumns = '66px repeat(3, minmax(0, 1fr))';
         matrix.style.gridTemplateRows = 'repeat(3, minmax(0, 1fr))';
 
@@ -3919,7 +3935,7 @@
           const isRowAct = ri === c.rowAxis.activeIdx;
           const rowHdr = document.createElement('button');
           rowHdr.type = 'button';
-          rowHdr.className = 'rounded-lg border px-1.5 py-1 text-left flex flex-col justify-center transition';
+          rowHdr.className = 'rounded-lg border px-1.5 py-1 text-left flex flex-col justify-center transition s5-rowhdr';
           rowHdr.style.background = isRowAct ? 'var(--accent-soft)' : 'var(--bg-surface)';
           rowHdr.style.borderColor = isRowAct ? 'var(--accent)' : 'var(--border)';
           rowHdr.innerHTML = `
@@ -3945,7 +3961,7 @@
         leftMat.appendChild(matrix);
 
         const cbWrap = document.createElement('div');
-        cbWrap.className = 'w-[54px] shrink-0 rounded-lg border flex flex-col items-center py-1';
+        cbWrap.className = 'w-[54px] shrink-0 rounded-lg border flex flex-col items-center py-1 s5-cb';
         cbWrap.style.background = 'var(--bg-surface)';
         cbWrap.style.borderColor = 'var(--border)';
         cbWrap.innerHTML = `<span class="text-[10.5px] font-bold uppercase" style="color: var(--text-muted);" id="cb-unit-lbl">Unit</span><canvas id="shared-colorbar-v" class="w-full flex-1 min-h-0"></canvas>`;
@@ -4510,6 +4526,14 @@
       state.contourVar = c.defaultContourVar || 'margin';
       state.selectedUnit = c.activeUnits[0];
       state.selectedStream = null;
+      // Wave2 CS-03: expanded-plot modal must not survive a case switch
+      // with the previous case's title over the new case's values.
+      if (state.modalSlot !== null) closeExpandModal();
+      // Wave2 CS-02: col/row stops reset with x/y/pins (default middle
+      // stop, data/cases-v4.js stopAxis); URL hydrate/breakpoint may
+      // re-apply a non-default stop afterwards, explicitly.
+      if (c.colAxis) c.colAxis.activeIdx = 1;
+      if (c.rowAxis) c.rowAxis.activeIdx = 1;
       const primarySec = c.primarySection || getUnitSection(c.activeUnits[0]) || 'secB';
       if (state.layoutMode !== 'pfd') {
         state.pfdView = primarySec;
@@ -4777,6 +4801,7 @@
       getCase, getState: () => state, VARIABLES, UNIT_META, SECTION_META,
       STREAM_INDEX_MAP, selectCase, renderLiveValues, renderAll,
       renderGuideContent, openDrawer, closeDrawers, jumpToUnit, jumpToStream,
+      buildPlotSurface, openExpandModal, // MW-004 wave2 URL hydrate
       setCases, jumpBreakpoint, resetBase,
       setGuideTab: (t) => { state.guideTab = t; document.querySelectorAll('[data-guide-tab]').forEach(b => b.classList.toggle('active', b.dataset.guideTab === t)); renderGuideContent(); },
       getVar, evalVar, checkLimit, getRangeForContour, fmtAxisTicks, fmtAxisVal

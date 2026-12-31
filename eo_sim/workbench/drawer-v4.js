@@ -1314,6 +1314,33 @@ function w12PositionBubble(step, targetRect) {
   }
   x = w12Clamp(x, 8, Math.max(8, vw - bw - 8));
   y = w12Clamp(y, 100, Math.max(100, vh - bh - 8));
+  // Wave2 MW-016: clamping must not leave the bubble covering its target
+  // (iPad-portrait tier-4/5 physics steps). Try the other sides and keep
+  // the first zero-overlap placement, else the least-overlap one.
+  const overlapArea = (bx, by) => Math.max(0,
+      Math.min(bx + bw, targetRect.right) - Math.max(bx, targetRect.left)) *
+    Math.max(0, Math.min(by + bh, targetRect.bottom) -
+      Math.max(by, targetRect.top));
+  if (overlapArea(x, y) > 0) {
+    const cands = [
+      [tcx - bw / 2, targetRect.bottom + gap, "up"],
+      [tcx - bw / 2, targetRect.top - bh - gap, "down"],
+      [targetRect.right + gap, tcy - bh / 2, "left"],
+      [targetRect.left - bw - gap, tcy - bh / 2, "right"],
+    ].map(([cx, cy, cd]) => [w12Clamp(cx, 8, Math.max(8, vw - bw - 8)),
+      w12Clamp(cy, 100, Math.max(100, vh - bh - 8)), cd]);
+    cands.sort((a, b) => overlapArea(a[0], a[1]) - overlapArea(b[0], b[1]));
+    if (overlapArea(cands[0][0], cands[0][1]) < overlapArea(x, y)) {
+      [x, y, dir] = cands[0];
+    }
+  }
+  // Wave2 MW-015: anchor text direction must match actual placement
+  // (fallback flips bubble+beak; static label kept the original word).
+  const anchorEl = w12El("w12-bubble-anchor");
+  if (anchorEl && anchorEl.textContent) {
+    anchorEl.textContent = anchorEl.textContent.replace(
+      /POINTING (LEFT|RIGHT|UP|DOWN)/i, "POINTING " + dir.toUpperCase());
+  }
   // The 150ms left/top ease must never slide the bubble across the
   // highlight ring it points at (measured: step-5 ease path crossed
   // the ring by up to ~84x81px mid-transition; settled overlap was
@@ -1636,6 +1663,21 @@ function w12SyncUrl() {
     const tab = normalizeTab(W12.deferredGuideTab || st.guideTab);
     if (tab !== "guide") p.set("tab", tab);
     if (W12.theme === "dark" || W12.themeInUrl) p.set("theme", W12.theme);
+    // MW-004 wave2: pins/contour/slot/modal/selection/playbook, only
+    // when non-default so ordinary URLs stay short.
+    if (c.tier <= 3 && Array.isArray(st.pins) &&
+        st.pins.join(",") !== (c.defaultPins || []).join(","))
+      p.set("pins", st.pins.join(","));
+    if (c.tier >= 4 && st.contourVar &&
+        st.contourVar !== (c.defaultContourVar || "margin"))
+      p.set("ctr", st.contourVar);
+    if (st.targetSlot) p.set("slot", String(st.targetSlot));
+    if (st.modalSlot !== null && st.modalSlot !== undefined)
+      p.set("modal", String(st.modalSlot));
+    if (st.selectedUnit && st.selectedUnit !== (c.activeUnits || [])[0])
+      p.set("unit", st.selectedUnit);
+    if (st.selectedStream) p.set("stream", st.selectedStream);
+    if (st.playbookOpen && !st.guideOpen) p.set("playbook", "1");
     // Paused/deferred tours serialize at their step, not "off".
     p.set("tour", W12.tourOpen ? String(W12.tourStep + 1) : "off");
     // Preserve onboarding skip flag: W15 boot reads it after URL sync.
@@ -1678,11 +1720,11 @@ function w12HydrateFromUrl() {
   if (idx < 0) idx = Math.min(w12State().caseIdx || 0, cases.length - 1);
   const c = cases[idx];
   const row = parseInt(p.get("row"), 10), col = parseInt(p.get("col"), 10);
+  br.selectCase(idx);
   if (c.rowAxis && Number.isFinite(row))
     c.rowAxis.activeIdx = w12Clamp(row, 0, c.rowAxis.stops.length - 1);
   if (c.colAxis && Number.isFinite(col))
     c.colAxis.activeIdx = w12Clamp(col, 0, c.colAxis.stops.length - 1);
-  br.selectCase(idx);
   const st = w12State();
   const num = (name, axis, key, sliderId) => {
     const v = parseFloat(p.get(name));
@@ -1736,10 +1778,38 @@ function w12HydrateFromUrl() {
     if (br.setGuideTab) br.setGuideTab(tab);
     else w12State().guideTab = tab;
   }
+  // MW-004 wave2 hydrate (after selectCase reset, validated, direct
+  // assignment — jumpTo* would move PFD/flash/drawer side effects).
+  const varIds = new Set(((br.VARIABLES) || []).map(v => v.id));
+  const pinsParam = (p.get("pins") || "").split(",").filter(Boolean);
+  if (c.tier <= 3 && pinsParam.length === 4 &&
+      pinsParam.every(id => varIds.has(id))) {
+    w12State().pins = pinsParam;
+    if (br.buildPlotSurface) br.buildPlotSurface();
+  }
+  if (c.tier >= 4 && p.get("ctr") && varIds.has(p.get("ctr"))) {
+    w12State().contourVar = p.get("ctr");
+    if (br.buildPlotSurface) br.buildPlotSurface();
+  }
+  const slot = parseInt(p.get("slot"), 10);
+  if (Number.isFinite(slot) && slot >= 0 && slot <= 3)
+    w12State().targetSlot = slot;
+  if (p.get("unit") && br.UNIT_META && br.UNIT_META[p.get("unit")])
+    w12State().selectedUnit = p.get("unit");
+  if (p.get("stream") && br.STREAM_INDEX_MAP &&
+      br.STREAM_INDEX_MAP[p.get("stream")])
+    w12State().selectedStream = p.get("stream");
+  if (p.get("playbook") === "1" && p.get("guide") !== "1" && br.openDrawer) {
+    br.openDrawer("playbook");
+    if (W12.tourOpen) W12.tourPausedBy = "drawer";
+  }
   if (p.get("guide") === "1" && br.openDrawer) {
     br.openDrawer("guide");
     if (W12.tourOpen) W12.tourPausedBy = "drawer";
   }
+  const modal = parseInt(p.get("modal"), 10);
+  if (c.tier <= 3 && Number.isFinite(modal) && modal >= 0 && modal <= 3 &&
+      br.openExpandModal) br.openExpandModal(modal);
   if (p.get("mode")) w12ApplyMode(p.get("mode").toUpperCase());
   if (br.renderAll) br.renderAll();
   if (br.renderLiveValues) br.renderLiveValues();

@@ -160,18 +160,16 @@ with sync_playwright() as pw:
                 steps_total += 1
                 dashed_max = max(dashed_max, d["dashed"])
                 bv, rv, kv = d["bubble"], d["ring"], d["beak"]
+                # MW-003 (wave2): Guide open PAUSES the tour — bubble/ring/
+                # beak must be hidden while the drawer owns the screen;
+                # identity/step/parity still tracked. Resume asserted below.
+                hidden_ok = (v) => !v || v["hidden"] || v["display"] == "none"
+                    || v["visibility"] != "visible" || v["w"] == 0;
                 bubble_ok = (d["caseId"] == cid and d["step"] == str(n + 1)
-                    and bv and not bv["hidden"] and bv["display"] != "none"
-                    and bv["visibility"] == "visible" and bv["w"] > 50
-                    and bv["h"] > 30)
-                ring_ok = (rv and not rv["hidden"] and rv["display"] != "none"
-                    and rv["visibility"] == "visible" and rv["w"] > 4
-                    and rv["h"] > 4)
-                beak_ok = (kv and kv["display"] != "none"
-                    and kv["visibility"] == "visible"
+                    and hidden_ok(bv))
+                ring_ok = hidden_ok(rv)
+                beak_ok = (hidden_ok(kv)
                     and d["beakAttrW"] == "24" and d["beakAttrH"] == "40"
-                    and abs(max(kv["w"], kv["h"]) - 40) < 1.5
-                    and abs(min(kv["w"], kv["h"]) - 24) < 1.5
                     and d["beakFlared"])
                 if not (bubble_ok and ring_ok and beak_ok):
                     bubble_fail.append(cid + "#" + str(n + 1) + ":"
@@ -182,6 +180,16 @@ with sync_playwright() as pw:
                     parity_fail.append(cid + "#" + str(n + 1))
             if idx == 0:
                 shots.append(("guide essay + bubble", pg.screenshot()))
+        # MW-003 resume: closing Guide restores the same tour step, visible.
+        pg.click("#btn-close-guide"); pg.wait_for_timeout(700)
+        resume = pg.evaluate("""() => { const b = document.getElementById('w12-bubble');
+          const r = b.getBoundingClientRect();
+          return {caseId: b.dataset.caseId, step: b.dataset.step,
+                  hidden: !!b.hidden, w: r.width, h: r.height}; }""")
+        check("guide_close_resumes_tour",
+              resume["caseId"] == case_ids[case_ids.length - 1]
+              and not resume["hidden"] and resume["w"] > 50
+              and resume["h"] > 30, resume)
         check("bubbles_20",
               counts["cases"] == 20 and counts["steps"] == 101
               and steps_total == 101 and not bubble_fail,
