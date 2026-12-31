@@ -56,7 +56,7 @@ All required commands already exist in `eo_sim/crates/eo_core/src/sim.rs`:
 2. **Unit Variable Table Docking & Drag Mechanics:**
    - *Desktop Split:* Collapsible bottom flex panel inside `#pfd-pane` (`flex: 0 0 clamp(170px, 34%, 250px); overflow-y: auto`) directly above `#pfd-bottom-bar` (zero occlusion of `#eo-custom-strip` in `#plots-pane`).
    - *Focus PFD:* Right-side flex rail inside `#pfd-pane` (`flex: 0 0 320px`).
-   - *Mobile/iPad (`<= 768px`):* Fixed bottom sheet (`max-height: 45vh; z-index: 40`), drag disabled on `@media (pointer: coarse)`, `44x44px` `+` buttons.
+   - *Scope:* Desktop-only (`1280x720` and `1440x900`; mobile is out of scope for this workbench).
    - **Pointer Events, not HTML5 Drag API:** Use `pointerdown/move/up` + `setPointerCapture` with a `6px` drag threshold and a `position: fixed; pointer-events: none; z-index: 9999` ghost chip mounted on `document.body`. Every cell/row also has a keyboard-focusable `+`/`check` button.
 3. **1 Active Spec-Swap + 4-5 Watch Slots (No Stacked Swaps):**
    - Pinning chip B while chip A is pinned performs an **atomic replace**: increment `swapEpoch` -> demote A to `WATCH` and re-enable A's freed slider -> `reset_base` + mapped pins -> `request_pin(B)` -> zero-move `commit_swap` -> progressive `probe_bounds(B)`.

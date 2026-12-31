@@ -86,8 +86,8 @@ Added after extending Phase 2 with an explicit **Advanced (EO)** mode, a PFD-doc
 - **Gate:** Playwright asserts `stripBox.width > 0 && stripBox.height > 0` in Desktop Split, Focus PFD, and Guide-on-PFD modes.
 
 ### 13. Unit table occlusion and `overflow: hidden` drag-ghost clipping
-- **Failure:** A floating popover for the 60-stage `T-402` table covers `#eo-custom-strip`, or HTML5 Drag API ghosts clip at `#pfd-pane` / `#plots-pane` `overflow: hidden` boundaries (and fail on iPadOS Safari).
-- **Mitigation:** Dock `#eo-unit-table` as a collapsible bottom flex panel inside `#pfd-pane` (`flex: 0 0 clamp(170px, 34%, 250px)`) in Desktop Split (right-side `320px` rail in Focus PFD; fixed bottom sheet `<= 45vh` on mobile). Use **Pointer Events** (`pointerdown/move/up` + `setPointerCapture`) with a `position: fixed; pointer-events: none; z-index: 9999` ghost on `document.body`, plus a keyboard/touch `+` button on every cell/row.
+- **Failure:** A floating popover for the 60-stage `T-402` table covers `#eo-custom-strip`, or HTML5 Drag API ghosts clip at `#pfd-pane` / `#plots-pane` `overflow: hidden` boundaries.
+- **Mitigation:** Dock `#eo-unit-table` as a collapsible bottom flex panel inside `#pfd-pane` (`flex: 0 0 clamp(170px, 34%, 250px)`) in Desktop Split (right-side `320px` rail in Focus PFD). Use **Pointer Events** (`pointerdown/move/up` + `setPointerCapture`) with a `position: fixed; pointer-events: none; z-index: 9999` ghost on `document.body`, plus a keyboard-accessible `+` button on every cell/row.
 - **Gate:** Playwright asserts zero bounding-box overlap between `#eo-unit-table` and `#eo-custom-strip` at `1280x720` and `1440x900`.
 
 ### 14. Vertical compression at `1280x720`

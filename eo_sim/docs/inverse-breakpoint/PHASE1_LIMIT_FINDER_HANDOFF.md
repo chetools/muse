@@ -93,4 +93,4 @@ Add a real **1D inverse Limit Finder** to `eo_sim/workbench/drawer-v4.js` aligne
 - All `FOUND` / `MULTI` roots satisfy `|f(x*) - target| <= tol` and respect `maskAt()`.
 - `NO_CROSSING` never renders `NaN`, `undefined`, or a bogus clamped slider endpoint.
 - Clicking **Jump** moves the live slider, updates contour/1D plots and KPIs consistently, and triggers the existing async EO live-point check.
-- `browser-ux-audit-loop` pass on desktop and mobile shows zero overflow, zero overlapping text, and readable status badges.
+- `browser-ux-audit-loop` pass on desktop (1280x720 and 1440x900; desktop-only, no mobile) shows zero overflow, zero overlapping text, and readable status badges.
