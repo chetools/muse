@@ -48,30 +48,30 @@ const BREAKPOINTS = {
   // flip: >5,200 t/day floods T-402 (>85%).
   "S2-05": { label: "⚡ Breakpoint @ 5,200 t/day", x: 5200, y: 80 },
   // flip: below SN = 2.00 optimal purge shifts to 8-10%.
-  "S3-01": { label: "⚡ Breakpoint @ SN 1.95", x: 250.5, y: 9, slice: 1.95 },
+  "S3-01": { label: "⚡ Breakpoint @ SN 2.00", x: 250.5, y: 9, slice: 2.00 },
   // flip: above T_CW = 32 °C cut rate to ~4,500 t/day, keep RR >= 1.15.
   "S3-02": { label: "⚡ Breakpoint @ CW 32 °C", x: 1.3, y: 4500, slice: 32 },
   // flip/story: activity halves (EOR); +10 bar over 75 bar base beats overheating.
   "S3-03": { label: "⚡ Breakpoint @ a_cat 0.50", x: 250.5, y: 85, slice: 0.5 },
   // flip: above ~$11.65/MMBtu gas loses cash; never cut S/C below 2.40 (coking).
-  "S3-04": { label: "⚡ Breakpoint @ $11.65/MMBtu", x: 2.4, y: 0.56, slice: 11.7 },
-  // flip: below ~$280/t netback trim recycle to the 10% surge floor.
-  "S3-05": { label: "⚡ Breakpoint @ $280/t", x: 75, y: 2.6, slice: 280 },
-  // flip: credits win above $42-55/t CO2 -> middle stop $50/t; x at 1,050 t/day flood limit.
-  "S4-01": { label: "⚡ Breakpoint @ $50/t CO₂", x: 1050, y: 5, slice: 75, colIdx: 1 },
+  "S3-04": { label: "⚡ Breakpoint @ $12.24/MMBtu", x: 2.4, y: 0.56, slice: 12.2 },
+  // flip: below ~$280/t trim recycle to R_rec 2.9 (surge 12.2%, inside 12% IOW).
+  "S3-05": { label: "⚡ Breakpoint @ $280/t", x: 75, y: 2.9, slice: 280 },
+  // flip: credits win above $42-55/t CO2 -> $50/t; x 650 keeps flood 79.8% inside 80% IOW.
+  "S4-01": { label: "⚡ Breakpoint @ $50/t CO₂", x: 650, y: 5, slice: 75, colIdx: 1 },
   // story/flip: EOR column (a_cat 0.45) forces drum temp up toward sintering.
-  "S4-02": { label: "⚡ Breakpoint @ EOR a_cat 0.45", x: 262, y: 5, slice: 75, colIdx: 0 },
-  // flip: RR 1.60 -> 1.20 saves $36.5k/day at $38/t steam (high stop).
-  "S4-03": { label: "⚡ Breakpoint @ $38/t steam", x: 1.2, y: 75, slice: 5, colIdx: 2 },
+  "S4-02": { label: "⚡ Breakpoint @ EOR a_cat 0.45", x: 258, y: 5, slice: 75, colIdx: 0 },
+  // flip: RR 1.60 -> 1.28 saves $31.0k/day at $38/t steam, water 0.093 inside 0.095 hairline.
+  "S4-03": { label: "⚡ Breakpoint @ $38/t steam", x: 1.28, y: 75, slice: 5, colIdx: 2 },
   // flip: +$120M integration pays back <=4.0 yr only when NG >= $7.06/MMBtu
-  // -> high NG stop ($12) is the first stop past the flip; mid CAPEX row.
-  "S5-01": { label: "⚡ Breakpoint @ NG ≥$7.06", x: 254, y: 5, slice: 2.05, colIdx: 2, rowIdx: 1 },
+  // -> high NG stop ($12) past the flip; High-Integration CAPEX row ($835, rowIdx 2).
+  "S5-01": { label: "⚡ Breakpoint @ NG ≥$7.06", x: 250.5, y: 5, slice: 2.05, colIdx: 2, rowIdx: 2 },
   // story: at $90/t CO2 (EU ETS) full CCS capture (0.58 t/t) beats unabated.
   "S5-02": { label: "⚡ Breakpoint @ $90/t CO₂", x: 70, y: 5, slice: 150, colIdx: 2, rowIdx: 2 },
   // story/flip: EOR column (a_cat 0.48) + Standard +10% margin row pays back
   // in 45-75 avoided outage days.
-  "S5-03": { label: "⚡ Breakpoint @ EOR +10% margin", x: 262, y: 5, slice: 70, colIdx: 0, rowIdx: 1 },
-  // flip: 1.5 bar optimal (middle col stop); Mode B on top trays spikes κ > 1e7.
+  "S5-03": { label: "⚡ Breakpoint @ EOR +10% margin", x: 258, y: 5, slice: 70, colIdx: 0, rowIdx: 1 },
+  // flip: 1.5 bar / design 18 wt% water optimal (middle col/row); top trays spike κ.
   // No zVar in catalog -> slice: null (frozen selectCase hides slice control).
   "S5-04": { label: "⚡ Breakpoint @ Tray 55", x: 55, y: 0.8, colIdx: 1, rowIdx: 1 },
 };
