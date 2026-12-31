@@ -807,12 +807,17 @@
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 5px;
+      contain: layout style;
+    }
+    #kpi-ribbon.sweeping .kpi-chip,
+    #kpi-ribbon.sweeping .kpi-chip * {
+      transition: none !important;
     }
     .kpi-chip {
       background: var(--bg-surface);
       border: 1px solid var(--border);
       border-radius: 7px;
-      padding: 4px 7px;
+      padding: 4px 7px 5px;
       display: flex;
       flex-direction: column;
       align-items: stretch;
@@ -821,13 +826,287 @@
       min-width: 0;
       text-align: left;
       cursor: pointer;
+      contain: layout style;
       transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
     }
     .kpi-chip:hover { border-color: var(--accent); transform: translateY(-1px); }
     .kpi-chip.pinned { background: var(--accent-soft); border-color: var(--accent-border); }
+    .kpi-chip.card-open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-border); }
     .kpi-chip.cross-hover { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
     .kpi-chip.status-warn { border-left: 3px solid var(--warn); }
     .kpi-chip.status-danger { border-left: 3px solid var(--danger); }
+    .kpi-chip-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+      width: 100%;
+      min-width: 0;
+    }
+    .kpi-chip-label {
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .kpi-axis-tag {
+      display: none;
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 8.5px;
+      font-weight: 600;
+      line-height: 1.1;
+      padding: 0 3px;
+      border-radius: 3px;
+      background: rgba(15, 23, 42, 0.06);
+      color: var(--text-secondary);
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+    .kpi-chip-badge {
+      flex: 0 0 auto;
+      line-height: 1.15;
+    }
+    .kpi-hero-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 3px;
+      width: 100%;
+      min-width: 0;
+    }
+    .kpi-hero-val {
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(12.5px, 1.12vw, 15px);
+      font-weight: 700;
+      line-height: 1.18;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .kpi-range-bar {
+      position: relative;
+      height: 3px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.09);
+      margin-top: 1px;
+      overflow: visible;
+    }
+    .kpi-range-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: 999px;
+      background: rgba(29, 78, 216, 0.34);
+      pointer-events: none;
+      display: none;
+    }
+    .kpi-range-dot {
+      position: absolute;
+      top: 50%;
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--accent);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      box-shadow: 0 0 0 1px var(--bg-surface);
+    }
+    .kpi-const-note {
+      display: none;
+      font-size: 8.5px;
+      line-height: 1.15;
+      color: var(--text-secondary);
+      font-style: italic;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 1px;
+    }
+    .kpi-chip.kpi-insensitive {
+      opacity: 0.78;
+    }
+    .kpi-chip.kpi-insensitive .kpi-range-bar,
+    .kpi-chip.kpi-insensitive .kpi-ep-row,
+    .kpi-chip.kpi-insensitive .kpi-axis-tag {
+      display: none !important;
+    }
+    .kpi-chip.kpi-insensitive .kpi-const-note {
+      display: block;
+    }
+    .kpi-ep-row {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2px;
+      width: 100%;
+      min-width: 0;
+      margin-top: 1px;
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-variant-numeric: tabular-nums;
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .kpi-chip:not(.kpi-insensitive):is(:hover, :focus-within, .card-open, .bounds-active, .sweeping-chip) .kpi-ep-row {
+      display: flex;
+    }
+    .kpi-chip:not(.kpi-insensitive):is(:hover, :focus-within, .card-open, .bounds-active, .sweeping-chip) .kpi-axis-tag {
+      display: inline-block;
+    }
+    .kpi-ep {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border-radius: 3px;
+      padding: 0 2px;
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 1px;
+    }
+    .kpi-ep-tag {
+      font-size: 8px;
+      font-weight: 600;
+      opacity: 0.6;
+      flex: 0 0 auto;
+    }
+    .kpi-ep-scrub {
+      cursor: ns-resize;
+      user-select: none;
+      touch-action: none;
+      transition: background 0.1s ease;
+    }
+    .kpi-ep-scrub:hover {
+      background: rgba(29, 78, 216, 0.12);
+    }
+    .kpi-ep-arrow {
+      font-size: 9.5px;
+      line-height: 1;
+      padding: 0 3px;
+      border-radius: 3px;
+      color: var(--text-tertiary, #94a3b8);
+      flex: 0 0 auto;
+      user-select: none;
+    }
+    .kpi-ep-arrow.ready {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+      cursor: pointer;
+    }
+    .kpi-ep-arrow.ready:hover, .kpi-ep-arrow.ready:focus-visible {
+      background: var(--accent);
+      color: var(--accent-fg);
+      outline: none;
+    }
+    @media (max-width: 1080px) {
+      .kpi-chip { padding: 3px 5px 4px; }
+      .kpi-hero-val { font-size: 12px; }
+      .kpi-ep-row { font-size: 8.5px; }
+      .kpi-ep-tag { display: none; }
+    }
+    .wb-target-const {
+      color: var(--text-secondary, #475569);
+      font-style: italic;
+      font-size: 11px;
+    }
+    .wb-target-strip {
+      margin: 6px 0 8px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      background: var(--bg-subtle, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .wb-target-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .wb-target-label {
+      font-weight: 700;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary, #475569);
+    }
+    .wb-target-input {
+      width: 78px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong, #cbd5e1);
+      background: var(--bg-surface, #ffffff);
+      color: var(--text-primary, #0f172a);
+      font-family: var(--font-mono, ui-monospace, monospace);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .wb-target-input:focus {
+      outline: 2px solid var(--accent, #1d4ed8);
+      outline-offset: 0;
+    }
+    .wb-target-unit {
+      font-size: 10.5px;
+      color: var(--text-secondary, #475569);
+      font-family: var(--font-mono, ui-monospace, monospace);
+    }
+    .wb-target-pill {
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border: 1px solid var(--border, #cbd5e1);
+      background: var(--bg-surface, #ffffff);
+      color: var(--text-primary, #0f172a);
+      cursor: pointer;
+    }
+    .wb-target-pill.warn { border-color: var(--warn, #d97706); color: var(--warn, #b45309); background: var(--warn-soft, #fffbeb); }
+    .wb-target-pill.danger { border-color: var(--danger, #dc2626); color: var(--danger, #b91c1c); background: var(--danger-soft, #fef2f2); }
+    .wb-target-pill.active { background: var(--accent, #1d4ed8); color: var(--accent-fg, #ffffff); border-color: var(--accent, #1d4ed8); }
+    .wb-target-result {
+      font-size: 10.5px;
+      line-height: 1.3;
+      color: var(--text-primary, #0f172a);
+      flex: 1 1 auto;
+      min-width: 110px;
+    }
+    .wb-target-result.warn { color: var(--warn, #b45309); font-weight: 600; }
+    .wb-target-btn {
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border: 1px solid var(--accent-border, #93c5fd);
+      background: var(--accent-soft, #eff6ff);
+      color: var(--accent, #1d4ed8);
+      cursor: pointer;
+    }
+    .wb-target-btn:hover:not(:disabled) {
+      background: var(--accent, #1d4ed8);
+      color: var(--accent-fg, #ffffff);
+    }
+    .wb-target-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .wb-target-btn.secondary {
+      border-color: var(--border, #cbd5e1);
+      background: var(--bg-surface, #ffffff);
+      color: var(--text-secondary, #475569);
+    }
 
     .plot-card {
       background: var(--bg-surface);
@@ -3469,6 +3748,11 @@
       modelActiveId: '',
       metricsSelectedKpi: '',
       bpMovedKeys: [],
+      activeTarget: null,
+      feasibleBounds: {},
+      kpiEndpoints: {},
+      openKpiCardVar: null,
+      activeSweepVar: null,
       modalSlot: null,
       editingAxis: null,
       userDraggedSplit: false
@@ -3918,6 +4202,49 @@
         ctx.restore();
       }
 
+      const boundsOv1D = getActiveBoundsOverlay(varId);
+      if (boundsOv1D) {
+        const pyL = Math.max(box.y0, Math.min(box.y0 + box.ph, yToPx(boundsOv1D.valL)));
+        const pyU = Math.max(box.y0, Math.min(box.y0 + box.ph, yToPx(boundsOv1D.valU)));
+        const bandTop = Math.min(pyL, pyU);
+        const bandH = Math.abs(pyU - pyL);
+        ctx.save();
+        ctx.fillStyle = 'rgba(29, 78, 216, 0.09)';
+        ctx.fillRect(box.x0, bandTop, box.pw, bandH);
+        ctx.strokeStyle = 'rgba(29, 78, 216, 0.55)';
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(box.x0, pyL); ctx.lineTo(box.x0 + box.pw, pyL);
+        ctx.moveTo(box.x0, pyU); ctx.lineTo(box.x0 + box.pw, pyU);
+        ctx.stroke();
+        const ptsLU = [
+          { tag: 'L', px: xToPx(boundsOv1D.stateL.x), py: pyL },
+          { tag: 'U', px: xToPx(boundsOv1D.stateU.x), py: pyU },
+        ];
+        ptsLU.forEach(pt => {
+          const cxp = Math.max(box.x0 + 3, Math.min(box.x0 + box.pw - 3, pt.px));
+          ctx.beginPath();
+          ctx.moveTo(cxp, pt.py); ctx.lineTo(cxp, box.y0 + box.ph);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+        ctx.font = '700 9px JetBrains Mono, monospace';
+        ptsLU.forEach(pt => {
+          const cxp = Math.max(box.x0 + 4, Math.min(box.x0 + box.pw - 4, pt.px));
+          ctx.fillStyle = surfCol;
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(cxp, pt.py, isModal ? 4.2 : 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = accent;
+          ctx.textAlign = cxp > box.x0 + box.pw - 18 ? 'right' : 'left';
+          ctx.textBaseline = 'bottom';
+          const tx = cxp > box.x0 + box.pw - 18 ? cxp - 5 : cxp + 5;
+          ctx.fillText(pt.tag, tx, Math.max(box.y0 + 10, pt.py - 3));
+        });
+        ctx.restore();
+      }
+
       const baseY = evalVar(v, c.x.base, state.yVal, state.sliceVal);
       const bx = xToPx(c.x.base), by = yToPx(baseY);
       ctx.save(); ctx.fillStyle = surfCol; ctx.strokeStyle = tickCol; ctx.lineWidth = 1.8;
@@ -4149,6 +4476,39 @@
           drawIso(v.sol.val, '#dc2626', 2.0, false, compact ? null : v.sol.label, false, true);
         }
         if (v.iow) drawIso(v.iow.val, '#b45309', 1.5, true, compact ? null : v.iow.label, false, true);
+      }
+
+      const boundsOv2D = getActiveBoundsOverlay(varId);
+      if (boundsOv2D) {
+        const lx = box.x0 + ((boundsOv2D.stateL.x - c.x.min) / (c.x.max - c.x.min)) * box.pw;
+        const ly = box.y0 + (1 - (boundsOv2D.stateL.y - c.y.min) / (c.y.max - c.y.min)) * box.ph;
+        const ux = box.x0 + ((boundsOv2D.stateU.x - c.x.min) / (c.x.max - c.x.min)) * box.pw;
+        const uy = box.y0 + (1 - (boundsOv2D.stateU.y - c.y.min) / (c.y.max - c.y.min)) * box.ph;
+        ctx.save();
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = compact ? 1.2 : 1.5;
+        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(ux, uy); ctx.stroke();
+        ctx.setLineDash([]);
+        [{ tag: 'L', px: lx, py: ly }, { tag: 'U', px: ux, py: uy }].forEach(pt => {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(pt.px, pt.py, compact ? 2.8 : 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          if (!compact) {
+            ctx.font = '700 9px JetBrains Mono, monospace';
+            const tw = ctx.measureText(pt.tag).width;
+            const tx = pt.px > box.x0 + box.pw - 18 ? pt.px - 6 - tw : pt.px + 6;
+            const ty = Math.max(box.y0 + 7, Math.min(box.y0 + box.ph - 7, pt.py - 5));
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            ctx.fillRect(tx - 1.5, ty - 5.5, tw + 3, 11);
+            ctx.fillStyle = '#1d4ed8';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(pt.tag, tx, ty);
+          }
+        });
+        ctx.restore();
       }
 
       const bx = box.x0 + ((c.x.base - c.x.min) / (c.x.max - c.x.min)) * box.pw;
@@ -4561,50 +4921,471 @@
       setTimeout(() => { syncPfdOrientation(); renderLiveValues(); }, 200);
     }
 
-    function renderKpiRibbon() {
+    let feasibleEngine = null;
+    let feasibleCache = null;
+    function defaultAxesForCase(c) {
+      return { x: true, y: !!(c && c.y), s: false };
+    }
+    function normalizeAxesForCase(c, axes, fallbackFreeze = true) {
+      if (feasibleEngine && feasibleEngine.normalizeAxesMask) {
+        return feasibleEngine.normalizeAxesMask(c, axes, fallbackFreeze);
+      }
+      const hasY = !!(c && c.y);
+      const hasS = !!(c && c.slice);
+      let x = true, y = hasY, s = hasY && hasS && !fallbackFreeze;
+      if (axes && typeof axes === 'object') {
+        x = !!axes.x;
+        y = hasY && !!axes.y;
+        s = hasS && !!axes.s;
+        if (!x && !y && !s) x = true;
+      }
+      return { x, y, s, key: (x ? 'x' : '') + (y ? 'y' : '') + (s ? 's' : '') };
+    }
+    function formatAxesTag(axes, c) {
+      const m = normalizeAxesForCase(c, axes, !(axes && axes.s));
+      const parts = [];
+      if (m.x) parts.push('X');
+      if (m.y) parts.push('Y');
+      if (m.s) parts.push('S');
+      return parts.join('·') || 'X';
+    }
+    function getActiveBoundsOverlay(varId) {
+      const ep = state.kpiEndpoints[varId];
+      const b = state.feasibleBounds[varId];
+      if (!ep || !b || !b.isSensitive || !ep.boundsActive) return null;
+      const tol = b.tol || 0.05;
+      if (Math.abs(ep.valB - ep.valA) <= tol) return null;
+      return {
+        valL: Math.min(ep.valA, ep.valB),
+        valU: Math.max(ep.valA, ep.valB),
+        stateL: ep.valA <= ep.valB ? ep.stateA : ep.stateB,
+        stateU: ep.valA <= ep.valB ? ep.stateB : ep.stateA,
+      };
+    }
+    function getFeasibleTableCached(c, targetVars, curS, mask) {
+      if (!feasibleEngine || !feasibleEngine.computeFeasibleTable) return null;
+      if (!feasibleCache && feasibleEngine.createFeasibleCache) {
+        feasibleCache = feasibleEngine.createFeasibleCache(96);
+      }
+      const computeAll = () => feasibleEngine.computeFeasibleTable(
+        VARIABLES,
+        c,
+        (v) => (x, y, sl) => evalVarAt(v, x, y, sl),
+        (x, y, sl) => maskAtXYZ(x, y, sl),
+        { current: curS, axes: { x: mask.x, y: mask.y, s: mask.s }, freezeSlice: !mask.s, isLogK }
+      );
+      if (feasibleCache) {
+        const key = feasibleCache.makeKey(c.id, curColVal(), curRowVal(), mask, curS);
+        return feasibleCache.getOrCompute(key, computeAll);
+      }
+      return feasibleEngine.computeFeasibleTable(
+        targetVars,
+        c,
+        (v) => (x, y, sl) => evalVarAt(v, x, y, sl),
+        (x, y, sl) => maskAtXYZ(x, y, sl),
+        { current: curS, axes: { x: mask.x, y: mask.y, s: mask.s }, freezeSlice: !mask.s, isLogK }
+      );
+    }
+    function setFeasibleEngine(eng) {
+      feasibleEngine = eng;
+      feasibleCache = (eng && eng.createFeasibleCache) ? eng.createFeasibleCache(96) : null;
+      recomputeFeasibleBounds({ resetEndpoints: true });
+      renderKpiRibbon();
+    }
+    function setKpiCardOpen(varIdOrNull) {
+      const next = varIdOrNull || null;
+      if (state.openKpiCardVar === next) return;
+      state.openKpiCardVar = next;
+      patchKpiRibbon();
+    }
+    function varUnitShort(v) {
+      if (!v || isLogK(v)) return '';
+      const u = v.unit || '';
+      if (u && varShort(v).includes(u)) return '';
+      return u;
+    }
+    function fmtBareVar(v, val) {
+      if (!Number.isFinite(val)) return '—';
+      if (isLogK(v)) return val.toFixed(2);
+      if (v.id === 'h2o') return val.toFixed(3);
+      if (v.id === 'steam' || v.id === 'purge') return Math.round(val).toLocaleString('en-US');
+      return val.toFixed(1);
+    }
+    function evalVarAt(v, x, y, sl) {
+      return evalVar(v, x, y, sl, curColVal(), curRowVal());
+    }
+    function maskAtXYZ(x, y, sl) {
+      return !!(window.W9Solver?.maskAt?.(getCase(), x, y, curColVal(), curRowVal()));
+    }
+    function ensureEndpoint(v) {
+      if (!state.kpiEndpoints[v.id]) {
+        const c = getCase();
+        const val = evalVar(v);
+        const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
+        const axes = defaultAxesForCase(c);
+        state.kpiEndpoints[v.id] = {
+          valA: val, valB: val,
+          stateA: { ...curS }, stateB: { ...curS },
+          axes,
+          role: axes.y ? 'auto' : 'x',
+          freezeSlice: !axes.s,
+          dir: 'AtoB',
+          boundsActive: false,
+          clampNote: ''
+        };
+      }
+      return state.kpiEndpoints[v.id];
+    }
+    function syncEndpointsFromLive() {
+      const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
+      for (const v of VARIABLES) {
+        const ep = ensureEndpoint(v);
+        const b = state.feasibleBounds[v.id];
+        if (state.activeSweepVar === v.id) continue;
+        if (!ep.boundsActive || (b && !b.isSensitive)) {
+          const valNow = evalVar(v);
+          ep.valA = valNow;
+          ep.valB = valNow;
+          ep.stateA = { ...curS };
+          ep.stateB = { ...curS };
+          ep.dir = 'AtoB';
+        }
+      }
+    }
+    function recomputeFeasibleBounds(opts = {}) {
+      if (!feasibleEngine || !feasibleEngine.computeFeasibleTable) return;
       const c = getCase();
-      const isShared = c.tier >= 4;
-      document.getElementById('kpi-mode-prefix').classList.toggle('hidden', isShared);
-      document.getElementById('kpi-mode-prefix').classList.toggle('flex', !isShared);
-      document.getElementById('contour-mode-prefix').classList.toggle('hidden', !isShared);
-      document.getElementById('contour-mode-prefix').classList.toggle('flex', isShared);
+      if (!c || !c.x) return;
+      const {
+        resetEndpoints = false,
+        varIdOnly = null,
+        freezeSliceOverride = null,
+        axesOverride = null,
+      } = opts;
+      const targetVars = varIdOnly ? VARIABLES.filter(v => v.id === varIdOnly) : VARIABLES;
+      const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
 
+      // Pre-calculate feasible tables grouped by active axis mask
+      const defAxes = defaultAxesForCase(c);
+      if (resetEndpoints && feasibleCache) {
+        const warmMasks = [defAxes];
+        if (c.y) {
+          warmMasks.push({ x: true, y: false, s: false }, { x: false, y: true, s: false });
+          if (c.slice) {
+            warmMasks.push({ x: true, y: true, s: true });
+          }
+        }
+        warmMasks.forEach(ax => {
+          const wm = normalizeAxesForCase(c, ax, !ax.s);
+          getFeasibleTableCached(c, VARIABLES, curS, wm);
+        });
+      }
+
+      for (const v of targetVars) {
+        const prevEp = state.kpiEndpoints[v.id];
+        let rawAxes = axesOverride || (resetEndpoints ? defAxes : (prevEp?.axes || defAxes));
+        if (freezeSliceOverride !== null) {
+          rawAxes = { ...rawAxes, s: !freezeSliceOverride && !!c.slice };
+        }
+        const mask = normalizeAxesForCase(c, rawAxes, !rawAxes.s);
+        const tbl = getFeasibleTableCached(c, [v], curS, mask);
+        const b = tbl ? tbl[v.id] : null;
+        if (!b) continue;
+        state.feasibleBounds[v.id] = b;
+        const valNow = evalVar(v);
+        if (resetEndpoints || !prevEp) {
+          state.kpiEndpoints[v.id] = {
+            valA: valNow, valB: valNow,
+            stateA: { ...curS }, stateB: { ...curS },
+            axes: { x: mask.x, y: mask.y, s: mask.s },
+            role: (mask.x && !mask.y && !mask.s) ? 'x' : (!mask.x && mask.y && !mask.s) ? 'y' : (!mask.x && !mask.y && mask.s) ? 'slice' : 'auto',
+            freezeSlice: !mask.s,
+            dir: 'AtoB',
+            boundsActive: false,
+            clampNote: ''
+          };
+        } else {
+          prevEp.axes = { x: mask.x, y: mask.y, s: mask.s };
+          prevEp.freezeSlice = !mask.s;
+          prevEp.role = (mask.x && !mask.y && !mask.s) ? 'x' : (!mask.x && mask.y && !mask.s) ? 'y' : (!mask.x && !mask.y && mask.s) ? 'slice' : 'auto';
+          if (!b.isSensitive || !prevEp.boundsActive) {
+            prevEp.valA = valNow;
+            prevEp.valB = valNow;
+            prevEp.stateA = { ...curS };
+            prevEp.stateB = { ...curS };
+            prevEp.dir = 'AtoB';
+            prevEp.clampNote = '';
+          } else {
+            const rawA = Math.min(prevEp.valA, prevEp.valB);
+            const rawB = Math.max(prevEp.valA, prevEp.valB);
+            const cA = Math.min(b.feasibleMax, Math.max(b.feasibleMin, rawA));
+            const cB = Math.min(b.feasibleMax, Math.max(b.feasibleMin, rawB));
+            const tol = b.tol ?? 0.05;
+            const didClamp = Math.abs(cA - rawA) > tol * 0.25 || Math.abs(cB - rawB) > tol * 0.25;
+            prevEp.valA = cA;
+            prevEp.valB = cB;
+            prevEp.clampNote = didClamp ? 'Bounds clamped to new feasible range.' : '';
+            setKpiEndpointValue(v.id, 'A', cA, { applyLive: false, skipRender: true, preserveClampNote: true });
+            setKpiEndpointValue(v.id, 'B', cB, { applyLive: false, skipRender: true, preserveClampNote: true });
+          }
+        }
+      }
+    }
+    function setKpiEndpointValue(varId, side, rawVal, opts = {}) {
+      const v = getVar(varId);
+      const c = getCase();
+      const b = state.feasibleBounds[varId];
+      if (!v || !c || !b || !b.isSensitive || !feasibleEngine) return false;
+      const ep = ensureEndpoint(v);
+      const mask = normalizeAxesForCase(c, ep.axes, ep.freezeSlice !== false);
+      const clamped = Math.min(b.feasibleMax, Math.max(b.feasibleMin, rawVal));
+      const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
+      // If bounds weren't distinct yet, anchor the untouched bound at the current operating point
+      if (!ep.boundsActive && !opts.preserveClampNote) {
+        const valNow = evalVar(v);
+        ep.valA = valNow;
+        ep.valB = valNow;
+        ep.stateA = { ...curS };
+        ep.stateB = { ...curS };
+      }
+      const fromState = opts.applyLive
+        ? { ...curS }
+        : (side === 'A'
+            ? { x: mask.x ? ep.stateB.x : curS.x, y: mask.y ? ep.stateB.y : curS.y, s: mask.s ? ep.stateB.s : curS.s }
+            : { x: mask.x ? ep.stateA.x : curS.x, y: mask.y ? ep.stateA.y : curS.y, s: mask.s ? ep.stateA.s : curS.s });
+      const res = feasibleEngine.solveTargetState(
+        clamped, c,
+        (x, y, sl) => evalVarAt(v, x, y, sl),
+        (x, y, sl) => maskAtXYZ(x, y, sl),
+        { axes: { x: mask.x, y: mask.y, s: mask.s }, fromState, freezeSlice: !mask.s }
+      );
+      if (!res || !res.ok) return false;
+      const solvedState = {
+        x: mask.x ? res.xSnapped : curS.x,
+        y: mask.y ? res.ySnapped : curS.y,
+        s: mask.s ? res.sSnapped : curS.s,
+      };
+      const exactState = {
+        x: mask.x ? res.x : curS.x,
+        y: mask.y ? res.y : curS.y,
+        s: mask.s ? res.s : curS.s,
+      };
+      if (side === 'A') {
+        ep.valA = clamped;
+        ep.stateA = exactState;
+      } else {
+        ep.valB = clamped;
+        ep.stateB = exactState;
+      }
+      // Enforce L <= U cleanly by swapping endpoints if crossed
+      if (ep.valA > ep.valB) {
+        const tv = ep.valA; ep.valA = ep.valB; ep.valB = tv;
+        const ts = ep.stateA; ep.stateA = ep.stateB; ep.stateB = ts;
+      }
+      if (!opts.preserveClampNote) ep.clampNote = '';
+      ep.boundsActive = Math.abs(ep.valB - ep.valA) > (b.tol || 0.05) || !!opts.forceActive;
+      if (opts.applyLive) {
+        if (mask.x) { state.xVal = solvedState.x; document.getElementById('x-slider').value = state.xVal; }
+        if (c.y && mask.y) { state.yVal = solvedState.y; document.getElementById('y-slider').value = state.yVal; }
+        if (c.slice && mask.s) { state.sliceVal = solvedState.s; document.getElementById('slice-slider').value = state.sliceVal; }
+        renderLiveValues({ skipGuideRerender: !!opts.skipGuideRerender, skipSchedulePoint: !!opts.skipSchedulePoint });
+      } else if (!opts.skipRender) {
+        renderLiveValues({ skipGuideRerender: true, skipSchedulePoint: true });
+      }
+      return true;
+    }
+    function resetKpiEndpoints(varId) {
+      const v = getVar(varId);
+      if (!v) return;
+      cancelAxisSweep();
+      state.activeSweepVar = null;
+      const c = getCase();
+      const valNow = evalVar(v);
+      const curS = { x: state.xVal, y: state.yVal, s: state.sliceVal };
+      const prev = state.kpiEndpoints[varId];
+      const axes = prev?.axes || defaultAxesForCase(c);
+      state.kpiEndpoints[varId] = {
+        valA: valNow, valB: valNow,
+        stateA: { ...curS }, stateB: { ...curS },
+        axes: { ...axes },
+        role: prev?.role || (axes.y ? 'auto' : 'x'),
+        freezeSlice: !axes.s,
+        dir: 'AtoB',
+        boundsActive: false,
+        clampNote: ''
+      };
+      renderLiveValues({ skipGuideRerender: true, skipSchedulePoint: true });
+    }
+    function setKpiEndpointMode(varId, patch = {}) {
+      const v = getVar(varId);
+      const c = getCase();
+      if (!v || !c) return;
+      const ep = ensureEndpoint(v);
+      let nextAxes = { ...(ep.axes || defaultAxesForCase(c)) };
+      if (patch.axes && typeof patch.axes === 'object') {
+        nextAxes = normalizeAxesForCase(c, patch.axes, !patch.axes.s);
+      } else {
+        if (patch.role === 'x') nextAxes = { x: true, y: false, s: false };
+        else if (patch.role === 'y' && c.y) nextAxes = { x: false, y: true, s: false };
+        else if (patch.role === 'slice' && c.slice) nextAxes = { x: false, y: false, s: true };
+        else if (patch.role === 'auto') nextAxes = { x: true, y: !!c.y, s: !!nextAxes.s && !!c.slice };
+        if (typeof patch.freezeSlice === 'boolean') {
+          nextAxes.s = !patch.freezeSlice && !!c.slice;
+        }
+        nextAxes = normalizeAxesForCase(c, nextAxes, !nextAxes.s);
+      }
+      ep.axes = { x: nextAxes.x, y: nextAxes.y, s: nextAxes.s };
+      ep.freezeSlice = !nextAxes.s;
+      recomputeFeasibleBounds({ varIdOnly: varId, axesOverride: ep.axes });
+      renderLiveValues({ skipGuideRerender: true, skipSchedulePoint: true });
+    }
+    function sweepKpiEndpoints(varId) {
+      if (bpAnimRaf !== null) {
+        cancelAxisSweep();
+        state.activeSweepVar = null;
+        patchKpiRibbon();
+        return false;
+      }
+      const b = state.feasibleBounds[varId];
+      const ep = state.kpiEndpoints[varId];
+      if (!b || !b.isSensitive || !ep) return false;
+      if (Math.abs(ep.valB - ep.valA) <= (b.tol ?? 0.05)) return false;
+      const c = getCase();
+      const mask = normalizeAxesForCase(c, ep.axes, ep.freezeSlice !== false);
+      const toB = ep.dir === 'AtoB';
+      const dest = toB ? ep.stateB : ep.stateA;
+      ep.dir = toB ? 'BtoA' : 'AtoB';
+      state.activeSweepVar = varId;
+      patchKpiRibbon();
+      return playAxisSweep({
+        x0: state.xVal, x1: mask.x ? dest.x : state.xVal,
+        y0: state.yVal, y1: (c.y && mask.y) ? dest.y : state.yVal,
+        s0: state.sliceVal, s1: (c.slice && mask.s) ? dest.s : state.sliceVal,
+        durationMs: 1200,
+        onDone: () => {
+          state.activeSweepVar = null;
+          patchKpiRibbon();
+        }
+      });
+    }
+
+    // Persistent DOM node cache for flicker-free in-place KPI patching
+    const kpiChipRefs = new Map();
+    let kpiPatchRaf = null;
+    function setTextIfChanged(el, txt) {
+      if (el && el.textContent !== txt) el.textContent = txt;
+    }
+    function setAttrIfChanged(el, attr, val) {
+      if (!el) return;
+      if (val === null || val === undefined) {
+        if (el.hasAttribute(attr)) el.removeAttribute(attr);
+      } else if (el.getAttribute(attr) !== String(val)) {
+        el.setAttribute(attr, String(val));
+      }
+    }
+    function buildKpiRibbonOnce() {
       const ribbon = document.getElementById('kpi-ribbon');
+      if (!ribbon) return;
+      if (kpiChipRefs.size === VARIABLES.length && ribbon.children.length === VARIABLES.length) return;
       ribbon.innerHTML = '';
+      kpiChipRefs.clear();
 
       VARIABLES.forEach(v => {
-        const val = evalVar(v);
-        let lim = checkLimit(v, val);
-        if (isLogK(v) && window.W9Solver?.solvabilityAt) {
-          const code = window.W9Solver.solvabilityAt(c, state.xVal, state.yVal, curColVal(), curRowVal()).code;
-          lim = code >= 2 ? 'danger' : code === 1 ? 'warn' : 'ok';
-        }
-        const pinIdx = state.pins.indexOf(v.id);
-        const isActive = isShared ? state.contourVar === v.id : pinIdx >= 0;
-
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = `kpi-chip${isActive ? ' pinned' : ''}${lim === 'warn' ? ' status-warn' : ''}${lim === 'danger' ? ' status-danger' : ''}`;
+        const chip = document.createElement('div');
+        chip.setAttribute('role', 'button');
+        chip.tabIndex = 0;
+        chip.className = 'kpi-chip';
         chip.dataset.varId = v.id;
 
-        let badge = `<span class="text-[10.5px] font-semibold opacity-45 shrink-0">+</span>`;
-        if (isShared && state.contourVar === v.id) badge = `<span class="px-1 rounded text-[10.5px] font-bold uppercase shrink-0 leading-tight" style="background: var(--accent); color: var(--accent-fg);">CTR</span>`;
-        else if (!isShared && pinIdx >= 0) badge = `<span class="px-1 rounded text-[10.5px] font-bold mono shrink-0 leading-tight" style="background: var(--accent); color: var(--accent-fg);">P${pinIdx + 1}</span>`;
+        const head = document.createElement('div');
+        head.className = 'kpi-chip-head';
+        const label = document.createElement('span');
+        label.className = 'kpi-chip-label';
+        const axisTag = document.createElement('span');
+        axisTag.className = 'kpi-axis-tag';
+        const badge = document.createElement('span');
+        badge.className = 'kpi-chip-badge';
+        head.append(label, axisTag, badge);
 
-        const valColor = lim === 'danger' ? 'var(--danger)' : lim === 'warn' ? 'var(--warn)' : 'var(--text-primary)';
-        chip.innerHTML = `
-          <div class="flex items-center justify-between gap-1 w-full min-w-0">
-            <span class="text-[10.5px] font-medium truncate" style="color: var(--text-secondary);">${varShort(v)}</span>
-            ${badge}
-          </div>
-          <div class="mono text-[11.5px] font-bold leading-tight truncate" style="color: ${valColor};">${fmtVar(v, val)}</div>
-        `;
+        const heroRow = document.createElement('div');
+        heroRow.className = 'kpi-hero-row';
+        const heroVal = document.createElement('span');
+        heroVal.className = 'kpi-hero-val';
+        heroRow.append(heroVal);
 
+        const rangeBar = document.createElement('div');
+        rangeBar.className = 'kpi-range-bar';
+        const rangeFill = document.createElement('div');
+        rangeFill.className = 'kpi-range-fill';
+        const rangeDot = document.createElement('div');
+        rangeDot.className = 'kpi-range-dot';
+        rangeBar.append(rangeFill, rangeDot);
+
+        const constNote = document.createElement('div');
+        constNote.className = 'kpi-const-note';
+        constNote.textContent = 'Constant across current controls';
+
+        const epRow = document.createElement('div');
+        epRow.className = 'kpi-ep-row';
+
+        const epA = document.createElement('span');
+        epA.className = 'kpi-ep kpi-ep-scrub';
+        epA.dataset.ep = 'A';
+        epA.dataset.varId = v.id;
+        const epATag = document.createElement('span');
+        epATag.className = 'kpi-ep-tag';
+        epATag.textContent = 'L';
+        const epAVal = document.createElement('span');
+        epA.append(epATag, epAVal);
+
+        const sweepTrig = document.createElement('span');
+        sweepTrig.className = 'kpi-ep-arrow';
+        sweepTrig.setAttribute('role', 'button');
+        sweepTrig.tabIndex = -1;
+        sweepTrig.dataset.sweepTrigger = '1';
+        sweepTrig.dataset.varId = v.id;
+        sweepTrig.textContent = '⇄';
+
+        const epB = document.createElement('span');
+        epB.className = 'kpi-ep kpi-ep-scrub';
+        epB.dataset.ep = 'B';
+        epB.dataset.varId = v.id;
+        const epBTag = document.createElement('span');
+        epBTag.className = 'kpi-ep-tag';
+        epBTag.textContent = 'U';
+        const epBVal = document.createElement('span');
+        epB.append(epBTag, epBVal);
+
+        epRow.append(epA, sweepTrig, epB);
+        chip.append(head, heroRow, rangeBar, constNote, epRow);
+
+        sweepTrig.addEventListener('click', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          sweepKpiEndpoints(v.id);
+        });
+        sweepTrig.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.stopPropagation();
+            e.preventDefault();
+            sweepKpiEndpoints(v.id);
+          }
+        });
+        chip.addEventListener('keydown', (e) => {
+          if (e.target !== chip) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            chip.click();
+          }
+        });
         chip.addEventListener('click', () => {
-          if (isShared) { state.contourVar = v.id; renderLiveValues(); }
-          else if (pinIdx >= 0) { state.targetSlot = pinIdx; syncTargetSlotUI(); }
+          if (window._wbSuppressChipClickUntil && Date.now() < window._wbSuppressChipClickUntil) return;
+          const cNow = getCase();
+          const isSharedNow = cNow.tier >= 4;
+          const pinIdxNow = state.pins.indexOf(v.id);
+          if (isSharedNow) { state.contourVar = v.id; renderLiveValues(); }
+          else if (pinIdxNow >= 0) { state.targetSlot = pinIdxNow; syncTargetSlotUI(); }
           else { state.pins[state.targetSlot] = v.id; buildPlotSurface(); renderAll(); }
-          // Task 3: Clicking a KPI whose unit lives in a collapsed section promotes that section
           if (!state.pfdWide && state.pfdView !== 'fit') {
             const targetSec = getUnitSection(v.unitId);
             if (targetSec !== state.pfdView) {
@@ -4616,8 +5397,133 @@
         });
         chip.addEventListener('mouseenter', () => { state.hoveredVar = v.id; state.hoveredUnit = v.unitId; applyCrossHighlight(); });
         chip.addEventListener('mouseleave', () => { state.hoveredVar = null; state.hoveredUnit = null; applyCrossHighlight(); });
+
         ribbon.appendChild(chip);
+        kpiChipRefs.set(v.id, {
+          chip, label, axisTag, badge, heroVal,
+          rangeBar, rangeFill, rangeDot,
+          epA, epAVal, epB, epBVal, sweepTrig,
+          prevBadgeKey: ''
+        });
       });
+    }
+    function patchKpiRibbon() {
+      buildKpiRibbonOnce();
+      const c = getCase();
+      const isShared = c.tier >= 4;
+      const kpiPref = document.getElementById('kpi-mode-prefix');
+      const ctrPref = document.getElementById('contour-mode-prefix');
+      if (kpiPref) { kpiPref.classList.toggle('hidden', isShared); kpiPref.classList.toggle('flex', !isShared); }
+      if (ctrPref) { ctrPref.classList.toggle('hidden', !isShared); ctrPref.classList.toggle('flex', isShared); }
+      const ribbon = document.getElementById('kpi-ribbon');
+      if (ribbon) ribbon.classList.toggle('sweeping', bpAnimRaf !== null);
+
+      VARIABLES.forEach(v => {
+        const ref = kpiChipRefs.get(v.id);
+        if (!ref) return;
+        const val = evalVar(v);
+        let lim = checkLimit(v, val);
+        if (isLogK(v) && window.W9Solver?.solvabilityAt) {
+          const code = window.W9Solver.solvabilityAt(c, state.xVal, state.yVal, curColVal(), curRowVal()).code;
+          lim = code >= 2 ? 'danger' : code === 1 ? 'warn' : 'ok';
+        }
+        const pinIdx = state.pins.indexOf(v.id);
+        const isActive = isShared ? state.contourVar === v.id : pinIdx >= 0;
+        const b = state.feasibleBounds[v.id];
+        const ep = ensureEndpoint(v);
+        const isSens = !b || b.isSensitive;
+        const tol = (b && b.tol) || 0.05;
+        const boundsActive = isSens && !!ep.boundsActive && Math.abs(ep.valB - ep.valA) > tol;
+        const isSweeping = state.activeSweepVar === v.id && bpAnimRaf !== null;
+
+        ref.chip.classList.toggle('pinned', isActive);
+        ref.chip.classList.toggle('status-warn', lim === 'warn');
+        ref.chip.classList.toggle('status-danger', lim === 'danger');
+        ref.chip.classList.toggle('kpi-insensitive', !isSens);
+        ref.chip.classList.toggle('bounds-active', boundsActive);
+        ref.chip.classList.toggle('card-open', state.openKpiCardVar === v.id);
+        ref.chip.classList.toggle('sweeping-chip', isSweeping);
+        ref.chip.classList.toggle('metrics-selected', state.metricsSelectedKpi === v.id);
+        setAttrIfChanged(ref.chip, 'data-insensitive', isSens ? null : '1');
+
+        const uShort = varUnitShort(v);
+        const titleLbl = uShort ? `${varShort(v)} (${uShort})` : varShort(v);
+        setTextIfChanged(ref.label, titleLbl);
+        setTextIfChanged(ref.axisTag, c.y ? formatAxesTag(ep.axes, c) : 'X');
+
+        const badgeKey = isShared && state.contourVar === v.id ? 'CTR' : (!isShared && pinIdx >= 0 ? `P${pinIdx + 1}` : '+');
+        if (ref.prevBadgeKey !== badgeKey) {
+          ref.prevBadgeKey = badgeKey;
+          if (badgeKey === '+') {
+            ref.badge.className = 'kpi-chip-badge text-[10.5px] font-semibold opacity-45 leading-tight';
+            ref.badge.style.background = '';
+            ref.badge.style.color = '';
+            ref.badge.textContent = '+';
+          } else {
+            ref.badge.className = `kpi-chip-badge px-1 rounded text-[10px] font-bold${badgeKey === 'CTR' ? ' uppercase' : ' mono'} leading-tight`;
+            ref.badge.style.background = 'var(--accent)';
+            ref.badge.style.color = 'var(--accent-fg)';
+            ref.badge.textContent = badgeKey;
+          }
+        }
+
+        const heroCol = lim === 'danger' ? 'var(--danger)' : lim === 'warn' ? 'var(--warn)' : 'var(--text-primary)';
+        setTextIfChanged(ref.heroVal, fmtBareVar(v, val));
+        if (ref.heroVal.style.color !== heroCol) ref.heroVal.style.color = heroCol;
+
+        if (!isSens) {
+          setAttrIfChanged(ref.chip, 'aria-label', `${varShort(v)} constant across current controls`);
+          setAttrIfChanged(ref.chip, 'title', `${titleLbl}: Constant across current controls`);
+        } else {
+          setAttrIfChanged(ref.chip, 'aria-label', null);
+          if (b && Number.isFinite(b.feasibleMin) && Number.isFinite(b.feasibleMax)) {
+            const span = Math.max(1e-9, b.feasibleMax - b.feasibleMin);
+            const dotPct = Math.max(0, Math.min(100, ((val - b.feasibleMin) / span) * 100));
+            const dotLeft = `${dotPct.toFixed(1)}%`;
+            if (ref.rangeDot.style.left !== dotLeft) ref.rangeDot.style.left = dotLeft;
+            if (ref.rangeDot.style.background !== (lim === 'danger' ? 'var(--danger)' : lim === 'warn' ? 'var(--warn)' : 'var(--accent)')) {
+              ref.rangeDot.style.background = lim === 'danger' ? 'var(--danger)' : lim === 'warn' ? 'var(--warn)' : 'var(--accent)';
+            }
+            if (boundsActive) {
+              const pL = Math.max(0, Math.min(100, ((Math.min(ep.valA, ep.valB) - b.feasibleMin) / span) * 100));
+              const pU = Math.max(0, Math.min(100, ((Math.max(ep.valA, ep.valB) - b.feasibleMin) / span) * 100));
+              const fL = `${pL.toFixed(1)}%`;
+              const fW = `${Math.max(1, pU - pL).toFixed(1)}%`;
+              if (ref.rangeFill.style.display !== 'block') ref.rangeFill.style.display = 'block';
+              if (ref.rangeFill.style.left !== fL) ref.rangeFill.style.left = fL;
+              if (ref.rangeFill.style.width !== fW) ref.rangeFill.style.width = fW;
+            } else if (ref.rangeFill.style.display !== 'none') {
+              ref.rangeFill.style.display = 'none';
+            }
+            setAttrIfChanged(ref.chip, 'title', `Feasible: ${fmtBareVar(v, b.feasibleMin)} – ${fmtBareVar(v, b.feasibleMax)}${uShort ? ' ' + uShort : ''} · Drag L or U vertically`);
+          }
+          const limA = checkLimit(v, ep.valA);
+          const limB = checkLimit(v, ep.valB);
+          const colA = limA === 'danger' ? 'var(--danger)' : limA === 'warn' ? 'var(--warn)' : 'var(--text-primary)';
+          const colB = limB === 'danger' ? 'var(--danger)' : limB === 'warn' ? 'var(--warn)' : 'var(--text-primary)';
+          setTextIfChanged(ref.epAVal, fmtBareVar(v, ep.valA));
+          setTextIfChanged(ref.epBVal, fmtBareVar(v, ep.valB));
+          if (ref.epA.style.color !== colA) ref.epA.style.color = colA;
+          if (ref.epB.style.color !== colB) ref.epB.style.color = colB;
+          ref.sweepTrig.classList.toggle('ready', boundsActive);
+          setAttrIfChanged(ref.sweepTrig, 'tabindex', boundsActive ? '0' : '-1');
+          setAttrIfChanged(ref.sweepTrig, 'aria-label', `Sweep ${varShort(v)} between L and U`);
+        }
+      });
+    }
+    function scheduleKpiRibbonPatch() {
+      if (kpiPatchRaf !== null) return;
+      kpiPatchRaf = requestAnimationFrame(() => {
+        kpiPatchRaf = null;
+        patchKpiRibbon();
+      });
+    }
+    function renderKpiRibbon(opts = {}) {
+      if (opts && opts.coalesce) {
+        scheduleKpiRibbonPatch();
+        return;
+      }
+      patchKpiRibbon();
     }
 
     function updatePfdLiveState() {
@@ -4961,15 +5867,12 @@
         else draw2DContour(mc, varId, null, null, { showYAxis: true, showXAxis: true, compact: false });
       }
 
+      if (bpAnimRaf === null) syncEndpointsFromLive();
       renderKpiRibbon();
       updatePfdLiveState();
       applyCrossHighlight();
-      if (state.metricsSelectedKpi) {
-        document.querySelectorAll('#kpi-ribbon .kpi-chip').forEach(ch => {
-          ch.classList.toggle('metrics-selected', ch.dataset.varId === state.metricsSelectedKpi);
-        });
-      }
-      window.W9Solver?.schedulePoint?.();
+      // metrics-selected toggled in-place inside patchKpiRibbon()
+      if (!opts.skipSchedulePoint) window.W9Solver?.schedulePoint?.();
       if (state.guideOpen && !opts.skipGuideRerender) renderGuideContent();
     }
 
@@ -5121,7 +6024,11 @@
       state.modelHighlightStreams = [];
       state.modelActiveId = '';
       state.metricsSelectedKpi = '';
+      state.activeTarget = null;
+      state.activeSweepVar = null;
+      cancelAxisSweep();
       clearBpSliderHighlights();
+      recomputeFeasibleBounds({ resetEndpoints: true });
       // Wave2 CS-03: expanded-plot modal must not survive a case switch
       // with the previous case's title over the new case's values.
       if (state.modalSlot !== null) closeExpandModal();
@@ -5203,8 +6110,13 @@
     function renderAll() { renderLiveValues(); syncTargetSlotUI(); }
 
     let bpAnimRaf = null;
-    function clearBpSliderHighlights() {
+    function cancelAxisSweep() {
       if (bpAnimRaf !== null) { cancelAnimationFrame(bpAnimRaf); bpAnimRaf = null; }
+      const r = document.getElementById('kpi-ribbon');
+      if (r) r.classList.remove('sweeping');
+    }
+    function clearBpSliderHighlights() {
+      cancelAxisSweep();
       state.bpMovedKeys = [];
       ['x-slider', 'y-slider', 'slice-slider'].forEach(id => {
         const el = document.getElementById(id);
@@ -5271,11 +6183,135 @@
       renderLiveValues();
       return true;
     }
+    function getAxisSpec(role) {
+      const c = getCase();
+      if (role === 'x') return c.x || null;
+      if (role === 'y') return c.y || null;
+      if (role === 'slice') return c.slice || null;
+      return null;
+    }
+    function getAxisValue(role) {
+      if (role === 'x') return state.xVal;
+      if (role === 'y') return state.yVal;
+      if (role === 'slice') return state.sliceVal;
+      return NaN;
+    }
+    function setAxisValue(role, val) {
+      const axis = getAxisSpec(role);
+      if (!axis || !Number.isFinite(val)) return false;
+      const clamped = Math.min(axis.max, Math.max(axis.min, val));
+      if (role === 'x') { state.xVal = clamped; document.getElementById('x-slider').value = clamped; }
+      else if (role === 'y') { state.yVal = clamped; document.getElementById('y-slider').value = clamped; }
+      else if (role === 'slice') { state.sliceVal = clamped; document.getElementById('slice-slider').value = clamped; }
+      renderLiveValues();
+      return true;
+    }
+    function evalAxis1D(v, role, axisVal) {
+      const x = role === 'x' ? axisVal : state.xVal;
+      const y = role === 'y' ? axisVal : state.yVal;
+      const sl = role === 'slice' ? axisVal : state.sliceVal;
+      return evalVar(v, x, y, sl, curColVal(), curRowVal());
+    }
+    function maskAxis1D(role, axisVal) {
+      const x = role === 'x' ? axisVal : state.xVal;
+      const y = role === 'y' ? axisVal : state.yVal;
+      return !!(window.W9Solver?.maskAt?.(getCase(), x, y, curColVal(), curRowVal()));
+    }
+    function setActiveTarget(targetObj) {
+      state.activeTarget = targetObj ? { ...targetObj } : null;
+      renderKpiRibbon();
+    }
+    function clearActiveTarget() {
+      state.activeTarget = null;
+      cancelAxisSweep();
+      clearBpSliderHighlights();
+      renderKpiRibbon();
+    }
+    function playAxisSweep({ x0, x1, y0, y1, s0, s1, durationMs = 1700, onFrame, onDone }) {
+      const c = getCase();
+      cancelAxisSweep();
+      const tx0 = x0 ?? state.xVal;
+      const tx1 = x1 ?? tx0;
+      const ty0 = y0 ?? state.yVal;
+      const ty1 = y1 ?? ty0;
+      const ts0 = s0 ?? state.sliceVal;
+      const ts1 = s1 ?? ts0;
+      const moved = [];
+      if (Math.abs(tx1 - tx0) > 1e-6) moved.push('x');
+      if (c.y && Math.abs(ty1 - ty0) > 1e-6) moved.push('y');
+      if (c.slice && Math.abs(ts1 - ts0) > 1e-6) moved.push('slice');
+      state.bpMovedKeys = moved;
+      applyBpSliderHighlights(moved);
+
+      const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (reduce) {
+        state.xVal = tx1;
+        if (c.y) state.yVal = ty1;
+        if (c.slice) state.sliceVal = ts1;
+        document.getElementById('x-slider').value = state.xVal;
+        if (c.y) document.getElementById('y-slider').value = state.yVal;
+        if (c.slice) document.getElementById('slice-slider').value = state.sliceVal;
+        renderLiveValues();
+        if (typeof onDone === 'function') onDone();
+        return true;
+      }
+
+      const t0 = performance.now();
+      const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const snap = (val, axis) => axis && axis.step ? Math.round(val / axis.step) * axis.step : val;
+
+      const stepFrame = (now) => {
+        const u = Math.min(1, (now - t0) / durationMs);
+        const e = ease(u);
+        state.xVal = u >= 1 ? tx1 : snap(tx0 + (tx1 - tx0) * e, c.x);
+        if (c.y) state.yVal = u >= 1 ? ty1 : snap(ty0 + (ty1 - ty0) * e, c.y);
+        if (c.slice) state.sliceVal = u >= 1 ? ts1 : snap(ts0 + (ts1 - ts0) * e, c.slice);
+        document.getElementById('x-slider').value = state.xVal;
+        if (c.y) document.getElementById('y-slider').value = state.yVal;
+        if (c.slice) document.getElementById('slice-slider').value = state.sliceVal;
+        if (u < 1) {
+          renderLiveValues({ skipGuideRerender: true, skipSchedulePoint: true });
+          if (typeof onFrame === 'function') onFrame(u);
+          bpAnimRaf = requestAnimationFrame(stepFrame);
+        } else {
+          bpAnimRaf = null;
+          renderLiveValues();
+          if (typeof onDone === 'function') onDone();
+        }
+      };
+      const rib = document.getElementById('kpi-ribbon');
+      if (rib) rib.classList.add('sweeping');
+      bpAnimRaf = requestAnimationFrame(stepFrame);
+      return true;
+    }
+    function toggleActiveTargetSweep() {
+      if (bpAnimRaf !== null) {
+        cancelAxisSweep();
+        return false;
+      }
+      const t = state.activeTarget;
+      if (!t || !getAxisSpec(t.role)) return false;
+      const cur = getAxisValue(t.role);
+      const toB = t.dir === 'AtoB';
+      const dest = toB ? (t.xBSnapped ?? t.xB) : t.xA;
+      t.dir = toB ? 'BtoA' : 'AtoB';
+      const params = {
+        x0: state.xVal, x1: state.xVal,
+        y0: state.yVal, y1: state.yVal,
+        s0: state.sliceVal, s1: state.sliceVal,
+        durationMs: 1200,
+        onDone: () => renderKpiRibbon()
+      };
+      if (t.role === 'x') { params.x0 = cur; params.x1 = dest; }
+      else if (t.role === 'y') { params.y0 = cur; params.y1 = dest; }
+      else if (t.role === 'slice') { params.s0 = cur; params.s1 = dest; }
+      return playAxisSweep(params);
+    }
     function playBreakpoint() {
       const c = getCase();
       const bp = c.breakpoint;
       if (!bp) return false;
-      if (bpAnimRaf !== null) { cancelAnimationFrame(bpAnimRaf); bpAnimRaf = null; }
+      cancelAxisSweep();
       // Pair breakpoint playback with plots pane so live dot & KPI strip are visible
       if (state.guideOpen && state.guideTab === 'guide') {
         state.drawerLeftPane = 'plots';
@@ -5288,13 +6324,6 @@
       const y1 = (bp.y ?? bp.yVal) !== undefined && (bp.y ?? bp.yVal) !== null ? (bp.y ?? bp.yVal) : y0;
       const s0 = c.slice ? c.slice.base : state.sliceVal;
       const s1 = (bp.slice ?? bp.sliceVal) !== undefined && (bp.slice ?? bp.sliceVal) !== null ? (bp.slice ?? bp.sliceVal) : s0;
-      const moved = [];
-      if (Math.abs(x1 - x0) > 1e-6) moved.push('x');
-      if (c.y && Math.abs(y1 - y0) > 1e-6) moved.push('y');
-      if (c.slice && Math.abs(s1 - s0) > 1e-6) moved.push('slice');
-      state.bpMovedKeys = moved;
-      applyBpSliderHighlights(moved);
-
       const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       if (reduce) {
         return jumpBreakpoint();
@@ -5303,33 +6332,11 @@
       if (c.colAxis && bp.colIdx !== undefined && bp.colIdx !== null && bp.colIdx !== c.colAxis.activeIdx) { c.colAxis.activeIdx = bp.colIdx; stopsChanged = true; }
       if (c.rowAxis && bp.rowIdx !== undefined && bp.rowIdx !== null && bp.rowIdx !== c.rowAxis.activeIdx) { c.rowAxis.activeIdx = bp.rowIdx; stopsChanged = true; }
       if (stopsChanged) buildPlotSurface();
-
-      const durationMs = 1700;
-      const t0 = performance.now();
-      const ease = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      const snap = (val, axis) => axis && axis.step ? Math.round(val / axis.step) * axis.step : val;
-
-      const stepFrame = (now) => {
-        const u = Math.min(1, (now - t0) / durationMs);
-        const e = ease(u);
-        state.xVal = u >= 1 ? x1 : snap(x0 + (x1 - x0) * e, c.x);
-        if (c.y) state.yVal = u >= 1 ? y1 : snap(y0 + (y1 - y0) * e, c.y);
-        if (c.slice) state.sliceVal = u >= 1 ? s1 : snap(s0 + (s1 - s0) * e, c.slice);
-        document.getElementById('x-slider').value = state.xVal;
-        if (c.y) document.getElementById('y-slider').value = state.yVal;
-        if (c.slice) document.getElementById('slice-slider').value = state.sliceVal;
-        if (u < 1) {
-          renderLiveValues({ skipGuideRerender: true });
-          updateBpTableLiveCells();
-          bpAnimRaf = requestAnimationFrame(stepFrame);
-        } else {
-          bpAnimRaf = null;
-          renderLiveValues();
-          updateBpTableLiveCells();
-        }
-      };
-      bpAnimRaf = requestAnimationFrame(stepFrame);
-      return true;
+      return playAxisSweep({
+        x0, x1, y0, y1, s0, s1, durationMs: 1700,
+        onFrame: () => updateBpTableLiveCells(),
+        onDone: () => updateBpTableLiveCells()
+      });
     }
 
     function resetBase() {
@@ -5703,14 +6710,101 @@
       btn.addEventListener('click', () => { state.targetSlot = Number(btn.dataset.targetSlot); syncTargetSlotUI(); });
     });
 
-    document.getElementById('x-slider').addEventListener('input', e => { state.xVal = parseFloat(e.target.value); renderLiveValues(); if (state.guideOpen) renderGuideContent(); });
-    document.getElementById('y-slider').addEventListener('input', e => { state.yVal = parseFloat(e.target.value); renderLiveValues(); if (state.guideOpen) renderGuideContent(); });
+    const onManualSliderMove = (role) => {
+      cancelAxisSweep();
+      state.activeSweepVar = null;
+      syncEndpointsFromLive();
+      const at = state.activeTarget;
+      if (!at) return;
+      if (at.role === role) {
+        at.xA = getAxisValue(role);
+        const tv = getVar(at.varId);
+        if (tv) at.yA = evalVar(tv);
+        at.dir = 'AtoB';
+      } else {
+        state.activeTarget = null;
+      }
+    };
+    const recomputeIfAxisFixed = (axisKey) => {
+      const cNow = getCase();
+      if (!cNow.y) return;
+      for (const v of VARIABLES) {
+        const ep = state.kpiEndpoints[v.id];
+        if (ep && ep.axes && ep.axes[axisKey] === false) {
+          recomputeFeasibleBounds({ varIdOnly: v.id });
+        }
+      }
+    };
+    document.getElementById('x-slider').addEventListener('input', e => { onManualSliderMove('x'); state.xVal = parseFloat(e.target.value); recomputeIfAxisFixed('x'); renderLiveValues(); if (state.guideOpen) renderGuideContent(); });
+    document.getElementById('y-slider').addEventListener('input', e => { onManualSliderMove('y'); state.yVal = parseFloat(e.target.value); recomputeIfAxisFixed('y'); renderLiveValues(); if (state.guideOpen) renderGuideContent(); });
     const setSlice = val => {
       const c = getCase(); if (!c.slice) return;
+      cancelAxisSweep();
       state.sliceVal = Math.max(c.slice.min, Math.min(c.slice.max, Math.round(val / c.slice.step) * c.slice.step));
+      onManualSliderMove('slice');
       document.getElementById('slice-slider').value = state.sliceVal;
+      recomputeFeasibleBounds({ resetEndpoints: false });
       renderLiveValues();
     };
+
+    // Direct vertical scrubbing on #kpi-ribbon .kpi-ep-scrub
+    let epDrag = null;
+    document.getElementById('kpi-ribbon').addEventListener('pointerdown', (e) => {
+      const el = e.target.closest && e.target.closest('.kpi-ep-scrub[data-ep][data-var-id]');
+      if (!el) return;
+      const varId = el.dataset.varId;
+      const side = el.dataset.ep;
+      const b = state.feasibleBounds[varId];
+      if (!b || !b.isSensitive) return;
+      const ep = ensureEndpoint(getVar(varId));
+      epDrag = {
+        varId, side,
+        startY: e.clientY,
+        startVal: side === 'A' ? ep.valA : ep.valB,
+        dragged: false,
+        pointerId: e.pointerId
+      };
+      e.stopPropagation();
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!epDrag) return;
+      const dy = epDrag.startY - e.clientY;
+      if (!epDrag.dragged && Math.abs(dy) < 4) return;
+      epDrag.dragged = true;
+      cancelAxisSweep();
+      document.body.style.cursor = 'ns-resize';
+      const b = state.feasibleBounds[epDrag.varId];
+      if (!b || !b.isSensitive) return;
+      const span = b.feasibleMax - b.feasibleMin;
+      let raw = epDrag.startVal + (dy / 140) * span;
+      if (Array.isArray(b.limitHits)) {
+        for (const h of b.limitHits) {
+          if (!h.isMaskBoundary && Number.isFinite(h.val) && Math.abs(raw - h.val) <= 0.02 * span) {
+            raw = h.val;
+            break;
+          }
+        }
+      }
+      const clamped = Math.min(b.feasibleMax, Math.max(b.feasibleMin, raw));
+      setKpiEndpointValue(epDrag.varId, epDrag.side, clamped, {
+        applyLive: true,
+        forceActive: true,
+        skipGuideRerender: true,
+        skipSchedulePoint: true
+      });
+    });
+    const endEpDrag = () => {
+      if (!epDrag) return;
+      const wasDragged = epDrag.dragged;
+      epDrag = null;
+      document.body.style.cursor = '';
+      if (wasDragged) {
+        window._wbSuppressChipClickUntil = Date.now() + 120;
+        renderLiveValues();
+      }
+    };
+    window.addEventListener('pointerup', endEpDrag);
+    window.addEventListener('pointercancel', endEpDrag);
     document.getElementById('slice-slider').addEventListener('input', e => setSlice(parseFloat(e.target.value)));
     document.getElementById('btn-slice-dec').addEventListener('click', () => setSlice(state.sliceVal - (getCase().slice?.step || 0.05)));
     document.getElementById('btn-slice-inc').addEventListener('click', () => setSlice(state.sliceVal + (getCase().slice?.step || 0.05)));
@@ -5783,7 +6877,15 @@
         syncWorkbenchUI({ preserveLeftPane: true, forceRedraw: true });
         renderGuideContent();
       },
-      getVar, evalVar, checkLimit, getRangeForContour, fmtAxisTicks, fmtAxisVal
+      getVar, evalVar, checkLimit, getRangeForContour, fmtAxisTicks, fmtAxisVal,
+      isLogK, fmtVar, shortFmtVar, varShort, varName,
+      playAxisSweep, cancelAxisSweep, evalAxis1D, maskAxis1D,
+      getAxisSpec, getAxisValue, setAxisValue,
+      setActiveTarget, clearActiveTarget, toggleActiveTargetSweep,
+      setFeasibleEngine, recomputeFeasibleBounds, setKpiEndpointValue,
+      resetKpiEndpoints, setKpiEndpointMode, sweepKpiEndpoints,
+      setKpiCardOpen, getActiveBoundsOverlay, formatAxesTag,
+      fmtBareVar, varUnitShort
     };
     window.__W9_BRIDGE_READY = true;
 
@@ -6112,6 +7214,11 @@
         return;
       }
       if (e.key === 'Escape') {
+        if (bpAnimRaf !== null || state.activeSweepVar) {
+          cancelAxisSweep();
+          state.activeSweepVar = null;
+          patchKpiRibbon();
+        }
         closePfdPicker(); closeExpandModal(); closeStopsModal(); closeDrawers(true);
       }
     });
