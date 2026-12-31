@@ -166,9 +166,17 @@ function bridge() {
 
 function shouldSkipOnBoot() {
   try {
-    const params = new URLSearchParams(window.location.search);
+    // Drawer URL-sync rewrites the query (dropping intro=1) before this
+    // module boots; index.html captured the original search in <head>.
+    const params = new URLSearchParams(
+      window.__WB_INITIAL_SEARCH ?? window.location.search);
     if (params.get("skip_intro") === "1" || params.get("tour") === "off") return true;
     if (params.get("intro") === "1") return false;
+    if (params.get("intro") === "0") return true;
+    // Deep link to a specific case (other than the default S1-01) must
+    // not be hijacked by the first-visit intro; intro=1 forces it.
+    const deepCase = params.get("case");
+    if (deepCase && deepCase.toUpperCase() !== "S1-01") return true;
     return localStorage.getItem(STORAGE_KEY) === "1";
   } catch (_) {
     return false;
@@ -286,7 +294,10 @@ function selectCaseById(caseId, caseState) {
   if (!b || !caseId) return;
   const cur = b.getCase ? b.getCase() : null;
   if (!cur || cur.id !== caseId) {
-    const caseBtn = document.querySelector(`[data-case-id="${caseId}"]`);
+    // Scope to the playbook: the tour bubble also carries data-case-id
+    // and clicking it does not switch cases (Beat 10 return bug).
+    const caseBtn = document.querySelector(
+      `#playbook-drawer [data-case-id="${caseId}"]`);
     if (caseBtn) {
       caseBtn.click();
     } else if (caseId === "S1-01") {
