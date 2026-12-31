@@ -1,7 +1,7 @@
 # Phase 1 Handoff: Surrogate 1D Limit Finder + Custom Limit
 
 **Target repo:** `chetools/muse`
-**Base branch:** `main` (wait until `fix/methanol-workbench-zero-defect` is merged)
+**Base branch:** `main` (wait until `fix/methanol-workbench-batch` lands on `main`)
 **Rust/WASM changes:** None
 **Estimated size:** ~220-320 lines of JS + 1 Node verification script
 
@@ -9,8 +9,9 @@
 
 ## 1. Goal
 
-Replace the static single-point card inside the **Breakpoints** tab of `eo_sim/workbench/drawer-v4.js` (lines 467-523) with a real **1D inverse Limit Finder**:
-1. Keep the hardcoded scenario story breakpoint folded into the **Guide** tab as a Base -> Breakpoint progression (handled separately if not already done).
+Add a real **1D inverse Limit Finder** to `eo_sim/workbench/drawer-v4.js` aligned with the consolidated **3-tab 50/50 drawer** (`Guide | Metrics | Model`) from `fix/methanol-workbench-batch`:
+1. The scenario story breakpoint card (`#guide-breakpoint-card`, `Play to breakpoint`) already lives inside the **Guide** tab; do not duplicate it.
+2. Mount the Limit Finder as a segmented sub-view inside the **Metrics** tab (`Live KPIs | Limit Finder`, which already pairs automatically with the `Plots` left companion pane) OR, if preferred, as a dedicated `Limits` tab. Do not reuse the name `Breakpoints`, since the top-bar `Breakpoint` button animates `#guide-breakpoint-card` in `Guide`.
 2. Given the current pinned plant state and a user-selected swept variable (`X`, `Y`, or `Slice` on the active scenario), solve backward along that axis for **all standard IOW / SOL / break-even limits** at once, sorted by distance from the current point.
 3. Provide a **"Define your own custom limit"** row (`KPI` dropdown + target value input + clickable example chips + `Solve` / `Jump`) so users can invert any catalog output to any numeric target.
 
@@ -50,7 +51,7 @@ Replace the static single-point card inside the **Breakpoints** tab of `eo_sim/w
        - Splits results into `activeRows` (sorted nearest root first, then closest `NO_CROSSING`) and `insensitiveCount`.
 
 2. **Modify** `eo_sim/workbench/drawer-v4.js`
-   - Update `breakpointsTabHtml(ctx, caseObj, tb)` (lines 467-523):
+   - Add `limitFinderHtml(ctx, caseObj, tb)` (replacing the unreachable legacy `breakpointsTabHtml`) and mount it inside the **Metrics** tab sub-toggle (`Live KPIs | Limit Finder`):
      - Sweep axis selector (`X`, `Y`, `Slice`; hide roles absent on the active case).
      - All-Limits table: `Constraint | Limit | Exact x* | Δ vs Live | Status | Jump`.
        - Show secondary root badge if `status === "MULTI"`.
@@ -75,7 +76,7 @@ Replace the static single-point card inside the **Breakpoints** tab of `eo_sim/w
 
 - Do **not** touch `crates/eo_core/` or rebuild `eo_core.wasm`.
 - Do **not** add `request_pin` or `probe_bounds` calls in Phase 1.
-- Do **not** add a new top-level tab; reuse the existing **Breakpoints** drawer tab.
+- Do **not** add a new top-level tab unless explicitly opted in; default to a sub-toggle inside the existing **Metrics** drawer tab (keeping the 3-tab drawer compact).
 - Do **not** fabricate EO residual or stream values inside the surrogate Limit Finder.
 
 ---

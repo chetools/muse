@@ -1,7 +1,7 @@
 # Pre-Mortem: Inverse Breakpoint Solver & EO Spec-Swap Explorer
 
 **Date:** 2026-12-31
-**Base commit:** `b631d69` (`chetools/muse`, `eo_sim/workbench/` and `eo_sim/crates/eo_core/`)
+**Base commits:** `b631d69` (initial audit) + `4f2241d` (`fix/methanol-workbench-batch`, 3-tab 50/50 drawer)
 **Scope:** Two-phase implementation plan
 - **Phase 1:** Surrogate 1D Limit Finder + Custom Limit (inside the existing Breakpoints tab of `drawer-v4.js`)
 - **Phase 2:** EO Any-Variable Spec-Swap Explorer + background `probe_bounds` (wiring existing `eo_core.wasm` commands through `solver/eo-worker.js`)
@@ -74,3 +74,53 @@ This document imagines that Phase 1 and Phase 2 shipped and failed in front of C
 
 ### 11. Already-breached base/live state hides the recovery point
 - **Mitigation:** Compute whether the current operating point already violates each limit (`ALREADY_BREACHED`). Still show `x*` if a crossing back into the safe region exists inside `[min, max]`.
+---
+
+## Phase 2 Advanced (EO) UI & State-Machine Addendum (1-Wave, 3-Lens Discovery Pass)
+
+Added after extending Phase 2 with an explicit **Advanced (EO)** mode, a PFD-docked Unit Variable Table (flagship: 60-stage `T-402` matrix), and Pointer-Events drag-and-drop onto a 1-row `#eo-custom-strip` below the 2x5 `#kpi-ribbon`.
+
+### 12. Hidden drop target in Focus PFD and Guide-on-PFD modes
+- **Failure:** User clicks `T-402` and tries to drag a stage variable onto `#eo-custom-strip`, but `#plots-pane` is `display: none` in both `#stage-body.focus-pfd` (`index.html:161`) and `body.wb-guide-open[data-drawer-left="pfd"]` (`index.html:1374`).
+- **Mitigation:** Mirror a compact `#eo-custom-strip` bar directly below `#pfd-top-bar` whenever `#plots-pane` is hidden, backed by the same watched/pinned state.
+- **Gate:** Playwright asserts `stripBox.width > 0 && stripBox.height > 0` in Desktop Split, Focus PFD, and Guide-on-PFD modes.
+
+### 13. Unit table occlusion and `overflow: hidden` drag-ghost clipping
+- **Failure:** A floating popover for the 60-stage `T-402` table covers `#eo-custom-strip`, or HTML5 Drag API ghosts clip at `#pfd-pane` / `#plots-pane` `overflow: hidden` boundaries (and fail on iPadOS Safari).
+- **Mitigation:** Dock `#eo-unit-table` as a collapsible bottom flex panel inside `#pfd-pane` (`flex: 0 0 clamp(170px, 34%, 250px)`) in Desktop Split (right-side `320px` rail in Focus PFD; fixed bottom sheet `<= 45vh` on mobile). Use **Pointer Events** (`pointerdown/move/up` + `setPointerCapture`) with a `position: fixed; pointer-events: none; z-index: 9999` ghost on `document.body`, plus a keyboard/touch `+` button on every cell/row.
+- **Gate:** Playwright asserts zero bounding-box overlap between `#eo-unit-table` and `#eo-custom-strip` at `1280x720` and `1440x900`.
+
+### 14. Vertical compression at `1280x720`
+- **Failure:** Adding `#eo-custom-strip` and `#eo-unit-table` squeezes contour plots or PFD SVG height below usable thresholds on laptop viewports.
+- **Mitigation:** Keep the 2x5 `#kpi-ribbon` intact (do not grow to 3x5/4x5), lock `#eo-custom-strip` to 1 row (`max-height: 42px; flex-shrink: 0`) visible only in Advanced (EO) mode, and cap `#eo-unit-table` at `<= 34%` of `#pfd-pane`.
+- **Gate:** Playwright asserts `plotBox.height >= 240` and `svgBox.height >= 220` with both `#eo-custom-strip` and `T-402` table open at `1280x720`.
+
+### 15. `swapKeyOf` omits `unpin_var_id` (`eo-worker.js:115`)
+- **Failure:** Swapping the same `pin_var_id` at the same `value` against a *different* freed knob (`unpin_var_id`) hits a stale warm cache entry in `eo-worker.js` / `eoPointCache`.
+- **Mitigation:** Key both `swapKeyOf` and `eoPointCache` on `[pin_var_id, unpin_var_id, value]`.
+- **Gate:** Automated test swaps the same `pin_var_id` against two distinct candidate knobs and asserts `dof === 0`, `n_pins === 114`, and the freed variable switches in `get_state`.
+
+### 16. Freed-slider pin collision and `S1-03` double-swap collision
+- **Failure:** Moving the console `RR` slider while `reflux_ratio` is unpinned by an active Spec-Swap throws `set_pinned_value failed`; on `S1-03` (which already swaps `s43.z.CH3OH` / `reflux_ratio`), stacking a second swap fails in `sim.rs:1943`.
+- **Mitigation:** Enforce **1 active Spec-Swap + up to 4-5 Watch slots** (atomic replace when pinning a new chip). Filter `activeSwap.unpin_var_id` out of `pinsFor` and lock its console slider as `EO-freed`. Render `S1-03`'s scenario swap as a locked chip in `#eo-custom-strip` (never stacking a second `commit_swap`).
+- **Gate:** Pin `t402.stage45.T` (unpinning `reflux_ratio`), trigger an `RR` update, and assert zero worker errors and `reflux_ratio` solves freely.
+
+### 17. Shared-worker termination and stale `probe_bounds` race
+- **Failure:** `wasm-adapter.js:128` (`cancelAll`) terminates `eo-worker.js` on sweep aborts, and `points`/`solvability` call `reset_base` (`eo-worker.js:223,305`), killing progressive `probe_bounds` continuations or allowing a late chunk from chip A to overwrite chip B's `[lo, hi]`.
+- **Mitigation:** Run Spec-Swap and `probe_bounds` in a **dedicated Spec-Swap worker** separate from `eo-worker.js`, and tag every chunk with a monotonic `swapEpoch` (dropping mismatched replies).
+- **Gate:** Abort `probe_bounds(A)` mid-stream by pinning B and assert B's `[lo, hi]` slider bounds never reflect A.
+
+### 18. Silent `K`/`degC` or `mol frac`/`mol%` unit swap bug
+- **Failure:** User enters `75` (`degC`) for a stage temperature and the kernel receives `75 K`, or enters `55` (`mol%`) and the kernel receives `55.0` mole fraction.
+- **Mitigation:** Keep kernel SI (`K`, `mol/mol`) as the sole source of truth in state and drag payloads; convert strictly at the UI boundary via one shared `UnitRegistry` (`toDisplay` / `toKernel`), showing raw SI on hover.
+- **Gate:** Unit test asserts entering `75 degC` emits `348.15` to `commit_swap` and `55 mol%` emits `0.55`.
+
+### 19. Stage-numbering inversion on `T-402`
+- **Failure:** Students misread stage 1 as the reboiler instead of the condenser (or vice versa).
+- **Mitigation:** Order the pivoted 60-row matrix top-down and explicitly label `1 (Cond)` and `60 (Reb)` in the Stage column.
+- **Gate:** DOM test asserts `T[1] < T[60]` and `x_MeOH[1] > x_MeOH[60]` in the rendered `T-402` table.
+
+### 20. Gibbs phase-rule over-specification (`T[i]` + `x_MeOH[i]` at fixed `P`)
+- **Failure:** A student attempts to pin a thermodynamically dependent variable pair at fixed column pressure and hits a cryptic Newton singularity.
+- **Mitigation:** Surface the pre-commit DM/rank bucket check (`singular`) with a clear pedagogy message (`"Dependent T-x pair at Stage i"` or kernel `reason`) before commit.
+- **Gate:** Attempting a singular pair blocks commit with a readable explanation instead of solver divergence.
