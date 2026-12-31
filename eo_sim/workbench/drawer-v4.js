@@ -1934,7 +1934,7 @@ function w12PlaceCard(el, anchorRect, width) {
       el.style.maxHeight = availH + "px";
       el.style.overflowY = "auto";
       const effH = Math.min(h, availH);
-      x = w12Clamp(pfdR.right - w - 16, 8, window.innerWidth - w - 8);
+      x = w12Clamp(pfdR.right - w - 36, 8, window.innerWidth - w - 36);
       y = w12Clamp(safeTop, 8, Math.max(8, safeBot - effH));
     }
   }
