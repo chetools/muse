@@ -594,5 +594,27 @@
         {"step": 5, "title": "Check Reboiler Sensitivity at E-411", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"}
       ]
     }
+  },
+  "acronymGlossary": {
+      "IOW": "Integrity Operating Window — amber warning band; investigate before it becomes a limit breach.",
+      "SOL": "Safe Operating Limit — red limit; never operate beyond it.",
+      "DOF": "Degrees of freedom — variables minus independent equations and fixed specifications; zero means exactly specified.",
+      "SN": "Stoichiometric number, (H2 - CO2)/(CO + CO2) in synthesis gas; about 2.05 suits methanol synthesis.",
+      "SEC": "Specific energy consumption — energy used per tonne of methanol produced.",
+      "FEHE": "Feed-effluent heat exchanger — hot reactor effluent preheats the incoming feed.",
+      "BWR": "Boiling-water reactor — methanol converter cooled by boiling water, raising steam and capping the hot spot.",
+      "EO": "Equation-oriented — all unit equations solved simultaneously, not unit by unit.",
+      "MESH": "Material, Equilibrium, Summation and Heat equations written for every column tray.",
+      "kappa(J)": "Condition number of the Jacobian — how strongly small specification changes amplify into solution changes.",
+      "SOR": "Start of run — fresh catalyst, highest activity.",
+      "MOR": "Middle of run — aged catalyst, part-way through its life.",
+      "EOR": "End of run — spent catalyst, lowest activity before change-out.",
+      "45Q": "U.S. tax credit paid per tonne of CO2 captured and stored or used.",
+      "NRTL": "Non-random two-liquid activity-coefficient model for liquid-phase non-ideality.",
+      "SRK": "Soave-Redlich-Kwong equation of state for gas-phase fugacity.",
+      "WHB": "Waste-heat boiler — raises steam from hot process gas.",
+      "CAPEX": "Capital expenditure — one-off cost to build the plant.",
+      "NPV": "Net present value — discounted future cash flows minus investment; positive creates value.",
+      "IMPCA": "International Methanol Producers and Consumers Association — source of the reference methanol price."
   }
 }
