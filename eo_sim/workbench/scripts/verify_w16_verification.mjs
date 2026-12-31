@@ -62,11 +62,21 @@ with sync_playwright() as p:
         docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         katexLoaded: typeof window.katex !== 'undefined',
         tabActive: document.querySelector("[data-guide-tab='verification']").classList.contains('active'),
+        tabLabel: document.querySelector("[data-guide-tab='verification']").textContent.trim(),
+        heading: (body.querySelector("h2") || {}).textContent || "",
+        provenanceCollapsed: (() => { const d = body.querySelector("details[data-provenance]"); return !!d && !d.open; })(),
+        glossAcronyms: [...body.querySelectorAll("abbr.w12-gloss")].map(e => e.dataset.acronym),
       };
     }""")
     out.update({k: v for k, v in d.items() if k != "text"})
     leaks = re.findall(r"\$\$|\\\(|\\\)|\\frac|\\sum|\\Delta|\\[a-zA-Z]{2,}", d["text"])
     out["raw_latex_leaks"] = len(leaks); out["leak_samples"] = leaks[:5]
+    leaked = re.findall(r"\.(?:json|js|mjs|py|rs|toml)\b|SECTION_[A-Z]|hero_grid|\bfixture\b|\breplica\b|[a-z]{2,}_[a-z]{2,}", d["text"])
+    out["leaked_tokens"] = len(leaked); out["leaked_samples"] = leaked[:5]
+    out["tab_label"] = d["tabLabel"]; out["gloss_acronyms"] = d["glossAcronyms"]
+    pg.evaluate("document.querySelector('details[data-provenance] summary').click()")
+    pg.wait_for_timeout(400)
+    full_text = pg.evaluate("document.getElementById('guide-body').innerText || ''")
     out["checks"] = {
       "http_200": out["http_status"] == 200,
       "katex_loaded_local": d["katexLoaded"],
@@ -77,8 +87,13 @@ with sync_playwright() as p:
       "console_errors_0": len(out["console_errors"]) == 0,
       "page_errors_0": len(out["page_errors"]) == 0,
       "verdict_labelled": "labelled model-form differences" in d["text"],
-      "citations_present": "Sander" in d["text"] and "Graboski" in d["text"],
-      "benchmark_present": "R-403" in d["text"] and "T-402" in d["text"],
+      "citations_present": "Sander" in full_text and "Graboski" in full_text,
+      "benchmark_present": "R-403" in full_text and "T-402" in full_text,
+      "tab_label_build_qa": d["tabLabel"] == "Build & QA",
+      "heading_build_qa": d["heading"].strip() == "Build & QA",
+      "provenance_collapsed_default": d["provenanceCollapsed"],
+      "leaked_tokens_0": len(leaked) == 0,
+      "gloss_wired_ge_4": len(set(d["glossAcronyms"])) >= 4,
     }
     br.close()
 out["pass"] = all(out["checks"].values())

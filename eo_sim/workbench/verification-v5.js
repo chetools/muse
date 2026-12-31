@@ -1,4 +1,4 @@
-// Verification tab: open-literature thermo parameters, governing
+// Build & QA tab (key: verification): open-literature thermo parameters, governing
 // equations (KaTeX, vendored locally), and Rust-vs-reference-model
 // benchmark. Presentation layer only: internal provenance strings in the
 // data (filenames, raw config keys, audit notes) are not shown to students.
@@ -112,7 +112,8 @@ export function verificationTabHtml() {
   const cfgNote = /Two decoupled models, not one integrated flowsheet\./.test(cfg.source || "")
     ? "Two decoupled models, not one integrated flowsheet." : "";
 
-  return `<style>#guide-body .eq-callout{overflow-x:auto;max-width:100%}#guide-body .katex-display{overflow-x:auto;overflow-y:hidden;max-width:100%;margin:0.4em 0}#guide-body p,#guide-body li{overflow-wrap:anywhere}</style><h2 style="margin:2px 0 8px">Verification</h2>
+  return `<style>#guide-body .eq-callout{overflow-x:auto;max-width:100%}#guide-body .katex-display{overflow-x:auto;overflow-y:hidden;max-width:100%;margin:0.4em 0}#guide-body p,#guide-body li{overflow-wrap:anywhere}</style><h2 style="margin:2px 0 8px">Build &amp; QA</h2>
+  <p style="font-size:12px;color:var(--ink-muted,#64748b);margin:0 0 8px">How this model was built and checked. Students: the verdict and governing equations (SRK and NRTL thermodynamics, MESH tray equations, solved by the EO kernel). Faculty: open Technical provenance for parameters, benchmark tables and reference-model configuration.</p>
   <div class="reader-section" style="border-left:3px solid var(--accent,#2563eb);padding-left:8px">
     <p><b>Verdict: labelled model-form differences</b> — the Rust open-literature model is
     verified for internal consistency (off-grid gate ${D.offgrid.points_passed}/${D.offgrid.points_total},
@@ -122,6 +123,7 @@ export function verificationTabHtml() {
     differences, not fitted away; this is not claimed as exact agreement.</p>
   </div>
   ${sec("Governing equations", EQUATIONS.map(eq).join(""))}
+  <details class="reader-section" data-provenance="1"><summary style="cursor:pointer;font-weight:700">Technical provenance for faculty — parameters, benchmark tables and reference-model configuration</summary>
   ${sec("Pure-component parameters (298.15 K, 1 atm formation)",
     table(["Species", "CAS", "MW g/mol", "Tc K", "Pc bar", "omega", "Tb K", "dHf kJ/mol", "dGf kJ/mol"], speciesRows))}
   ${sec("Ideal-gas heat capacity Cp/R polynomial coefficients (50–1500 K)",
@@ -165,6 +167,7 @@ export function verificationTabHtml() {
      <p>Pressure profile: ${studentNote(cc.pressure_profile_note)}</p>
      <h4>Rust model</h4><p>${studentNote(b.rust_model_configuration.r403)}</p>
      <p>${studentNote(b.rust_model_configuration.t402)}</p>`)}
+  </details>
   ${sec("Verified references", `<ol style="padding-left:18px;margin:6px 0">${
     CITATIONS.map((c) => `<li style="margin-bottom:4px">${c}</li>`).join("")}</ol>`)}`;
 }

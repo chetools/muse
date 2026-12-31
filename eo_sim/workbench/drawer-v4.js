@@ -758,6 +758,8 @@ export function renderDrawer(ctx) {
       });
     });
   }
+  relabelVerificationTab();
+  glossifyElement(body);
   if (tab === "verification") renderVerificationMath(body);
   if (typeof w12AfterDrawerRender === "function")
     w12AfterDrawerRender(tab);
@@ -964,6 +966,154 @@ function w12SyncUnitActive() {
 }
 function w12KpiHoverSuppressed() {
   return !!(W12.sliderDown || W12.tourOpen || W12.popoutUnit);
+}
+
+
+// ---- MW-025 acronym glosses + MW-011 tab label + MW-016 concise bubble ----
+// First load-bearing use per surface gets a hover/tap abbr gloss; later
+// uses stay plain so prose is not bloated. Canonical map also lives in
+// data/encyclopedia-v4.json (acronymGlossary); this copy is the fallback
+// before that fetch resolves.
+const ACRONYM_GLOSSARY = {
+  "IOW": "Integrity Operating Window — amber warning band; investigate before it becomes a limit breach.",
+  "SOL": "Safe Operating Limit — red limit; never operate beyond it.",
+  "DOF": "Degrees of freedom — variables minus independent equations and fixed specifications; zero means exactly specified.",
+  "SN": "Stoichiometric number, (H2 - CO2)/(CO + CO2) in synthesis gas; about 2.05 suits methanol synthesis.",
+  "SEC": "Specific energy consumption — energy used per tonne of methanol produced.",
+  "FEHE": "Feed-effluent heat exchanger — hot reactor effluent preheats the incoming feed.",
+  "BWR": "Boiling-water reactor — methanol converter cooled by boiling water, raising steam and capping the hot spot.",
+  "EO": "Equation-oriented — all unit equations solved simultaneously, not unit by unit.",
+  "MESH": "Material, Equilibrium, Summation and Heat equations written for every column tray.",
+  "kappa(J)": "Condition number of the Jacobian — how strongly small specification changes amplify into solution changes.",
+  "SOR": "Start of run — fresh catalyst, highest activity.",
+  "MOR": "Middle of run — aged catalyst, part-way through its life.",
+  "EOR": "End of run — spent catalyst, lowest activity before change-out.",
+  "45Q": "U.S. tax credit paid per tonne of CO2 captured and stored or used.",
+  "NRTL": "Non-random two-liquid activity-coefficient model for liquid-phase non-ideality.",
+  "SRK": "Soave-Redlich-Kwong equation of state for gas-phase fugacity.",
+  "WHB": "Waste-heat boiler — raises steam from hot process gas.",
+  "CAPEX": "Capital expenditure — one-off cost to build the plant.",
+  "NPV": "Net present value — discounted future cash flows minus investment; positive creates value.",
+  "IMPCA": "International Methanol Producers and Consumers Association — source of the reference methanol price."
+};
+function acronymGlossary() {
+  const fromEnc = W12.enc && W12.enc.acronymGlossary;
+  return (fromEnc && typeof fromEnc === "object") ? fromEnc : ACRONYM_GLOSSARY;
+}
+function w12EnsureGlossUi() {
+  if (typeof document === "undefined" || document.getElementById("w12-gloss-ui")) return;
+  const st = document.createElement("style"); st.id = "w12-gloss-ui";
+  st.textContent = "abbr.w12-gloss{text-decoration:underline dotted;" +
+    "text-underline-offset:2px;cursor:help}" +
+    "#w12-gloss-tip{position:fixed;z-index:90;max-width:280px;padding:7px 10px;" +
+    "border-radius:8px;font-size:12px;line-height:1.45;pointer-events:none;" +
+    "background:var(--bg-surface,#fff);color:var(--text-primary,#0f172a);" +
+    "border:1.4px solid var(--accent,#1d4ed8);box-shadow:0 8px 24px rgba(15,23,42,.25)}";
+  document.head.appendChild(st);
+  const tip = document.createElement("div");
+  tip.id = "w12-gloss-tip"; tip.hidden = true; tip.setAttribute("role", "tooltip");
+  document.body.appendChild(tip);
+  const show = (el) => {
+    tip.textContent = el.dataset.gloss || el.title || "";
+    if (!tip.textContent) return;
+    tip.hidden = false;
+    const r = el.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(r.left,
+      window.innerWidth - tip.offsetWidth - 8)) + "px";
+    tip.style.top = (r.bottom + 6 + tip.offsetHeight > window.innerHeight
+      ? Math.max(8, r.top - tip.offsetHeight - 6) : r.bottom + 6) + "px";
+  };
+  const hide = () => { tip.hidden = true; };
+  document.addEventListener("mouseover", (e) => {
+    const el = e.target.closest && e.target.closest("abbr.w12-gloss");
+    if (el) show(el); else hide();
+  });
+  document.addEventListener("focusin", (e) => {
+    const el = e.target.closest && e.target.closest("abbr.w12-gloss");
+    if (el) show(el);
+  });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest && e.target.closest("abbr.w12-gloss");
+    if (el) { if (tip.hidden) show(el); else hide(); }
+    else hide();
+  });
+}
+function glossifyElement(root) {
+  if (!root || typeof document === "undefined" ||
+      typeof document.createTreeWalker !== "function") return 0;
+  w12EnsureGlossUi();
+  const gloss = acronymGlossary();
+  const terms = Object.keys(gloss).sort((a, b) => b.length - a.length);
+  const seen = new Set(); let wired = 0;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => {
+      const par = n.parentElement;
+      if (!par || !n.nodeValue || !n.nodeValue.trim())
+        return NodeFilter.FILTER_REJECT;
+      if (par.closest("button, code, abbr, script, style, .katex, [data-tex]"))
+        return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const startNode of nodes) {
+    let node = startNode;
+    for (const term of terms) {
+      if (seen.has(term) || !node.parentNode) continue;
+      const pat = term === "kappa(J)"
+        ? /(?:kappa|κ)\s*\(J\)/
+        : new RegExp("\\b" + term.replace(/[^A-Za-z0-9]/g,
+            "\\" + String.fromCharCode(36) + "&") + "\\b");
+      const m = pat.exec(node.nodeValue);
+      if (!m) continue;
+      const abbr = document.createElement("abbr");
+      abbr.className = "w12-gloss"; abbr.tabIndex = 0;
+      abbr.title = gloss[term]; abbr.dataset.gloss = gloss[term];
+      abbr.dataset.acronym = term;
+      abbr.setAttribute("aria-label", m[0] + ": " + gloss[term]);
+      abbr.textContent = m[0];
+      const after = document.createTextNode(
+        node.nodeValue.slice(m.index + m[0].length));
+      node.nodeValue = node.nodeValue.slice(0, m.index);
+      node.parentNode.insertBefore(abbr, node.nextSibling);
+      node.parentNode.insertBefore(after, abbr.nextSibling);
+      seen.add(term); wired++;
+      node = after;
+    }
+  }
+  return wired;
+}
+function relabelVerificationTab() {
+  if (typeof document === "undefined") return false;
+  let ok = false;
+  document.querySelectorAll(
+    "[data-guide-tab=verification], [data-rtab=verification]")
+    .forEach(el => {
+      if (el.textContent.trim() !== "Build & QA") el.textContent = "Build & QA";
+      el.setAttribute("aria-label", "Build & QA");
+      ok = el.textContent.trim() === "Build & QA";
+    });
+  return ok;
+}
+function w12ConciseBubbleText(full) {
+  const text = String(full || "").replace(/\s+/g, " ").trim();
+  if (!text) return { text: "", words: 0, truncated: false };
+  const sentences = text.match(/[^.!?]+[.!?]+[")\]]*\s*|[^.!?]+$/g) || [text];
+  const picked = []; let words = 0;
+  for (const raw of sentences) {
+    const sent = raw.trim(); if (!sent) continue;
+    const n = sent.split(/\s+/).length;
+    if (picked.length && (picked.length >= 3 || words + n > 60)) break;
+    if (!picked.length && n > 60) {
+      return { text: sent.split(/\s+/).slice(0, 57).join(" ") + " …",
+        words: 57, truncated: true };
+    }
+    picked.push(sent); words += n;
+    if (picked.length >= 2 && words >= 40) break;
+  }
+  const joined = picked.join(" ");
+  return { text: joined, words: words, truncated: joined.length < text.length };
 }
 
 // ---- Essay section model: single source for bubble + Guide drawer ----
@@ -1294,59 +1444,72 @@ function w12PositionBubble(step, targetRect) {
   const bubble = w12El("w12-bubble"), ring = w12El("w12-ring"),
     beak = w12El("w12-beak");
   if (!bubble || !targetRect) return;
-  const bw = Math.min(348, window.innerWidth - 16);
-  bubble.style.width = bw + "px";
-  bubble.hidden = false;
-  const bh = bubble.offsetHeight || 220;
-  const gap = 26, vw = window.innerWidth, vh = window.innerHeight;
+  const vw = window.innerWidth, vh = window.innerHeight, gap = 26;
+  const portrait = vh > vw;
+  // MW-016 concise portrait sizing: narrower, height-capped bubble in
+  // portrait so it can sit beside/above/below its target instead of
+  // covering it; shrink further only if no zero-overlap spot exists.
+  const widths = portrait
+    ? [Math.min(300, vw - 16), Math.min(262, vw - 16), Math.min(224, vw - 16)]
+    : [Math.min(348, vw - 16), Math.min(300, vw - 16), Math.min(252, vw - 16)];
   const tcx = targetRect.left + targetRect.width / 2;
   const tcy = targetRect.top + targetRect.height / 2;
-  let x, y, dir;
-  if (step.placement === "left-of-pfd") {
-    dir = "right"; x = targetRect.left - bw - gap; y = tcy - bh / 2;
-    if (x < 8) { x = targetRect.right + gap; dir = "left"; }
-  } else if (step.placement === "right-of-plots") {
-    dir = "left"; x = targetRect.right + gap; y = tcy - bh / 2;
-    if (x + bw > vw - 8) { x = targetRect.left - bw - gap; dir = "right"; }
-  } else { // below-slider / below-breakpoint
-    dir = "up"; x = tcx - bw / 2; y = targetRect.bottom + gap;
-    if (y + bh > vh - 8) { y = targetRect.top - bh - gap; dir = "down"; }
-  }
-  x = w12Clamp(x, 8, Math.max(8, vw - bw - 8));
-  y = w12Clamp(y, 100, Math.max(100, vh - bh - 8));
-  // Wave2 MW-016: clamping must not leave the bubble covering its target
-  // (iPad-portrait tier-4/5 physics steps). Try the other sides and keep
-  // the first zero-overlap placement, else the least-overlap one.
-  const overlapArea = (bx, by) => Math.max(0,
+  const overlapArea = (bx, by, bw, bh) => Math.max(0,
       Math.min(bx + bw, targetRect.right) - Math.max(bx, targetRect.left)) *
     Math.max(0, Math.min(by + bh, targetRect.bottom) -
       Math.max(by, targetRect.top));
-  if (overlapArea(x, y) > 0) {
-    const cands = [
-      [tcx - bw / 2, targetRect.bottom + gap, "up"],
-      [tcx - bw / 2, targetRect.top - bh - gap, "down"],
-      [targetRect.right + gap, tcy - bh / 2, "left"],
-      [targetRect.left - bw - gap, tcy - bh / 2, "right"],
-    ].map(([cx, cy, cd]) => [w12Clamp(cx, 8, Math.max(8, vw - bw - 8)),
-      w12Clamp(cy, 100, Math.max(100, vh - bh - 8)), cd]);
-    cands.sort((a, b) => overlapArea(a[0], a[1]) - overlapArea(b[0], b[1]));
-    if (overlapArea(cands[0][0], cands[0][1]) < overlapArea(x, y)) {
-      [x, y, dir] = cands[0];
+  let best = null;
+  for (const bw of widths) {
+    bubble.style.width = bw + "px";
+    bubble.style.maxHeight = Math.floor(portrait
+      ? Math.min(vh - 116, vh * 0.55) : vh - 116) + "px";
+    bubble.hidden = false;
+    const bh = bubble.offsetHeight || 220;
+    const clampX = (x) => w12Clamp(x, 8, Math.max(8, vw - bw - 8));
+    const clampY = (y) => w12Clamp(y, 100, Math.max(100, vh - bh - 8));
+    let px, py, pdir;
+    if (step.placement === "left-of-pfd") {
+      pdir = "right"; px = targetRect.left - bw - gap; py = tcy - bh / 2;
+      if (px < 8) { px = targetRect.right + gap; pdir = "left"; }
+    } else if (step.placement === "right-of-plots") {
+      pdir = "left"; px = targetRect.right + gap; py = tcy - bh / 2;
+      if (px + bw > vw - 8) { px = targetRect.left - bw - gap; pdir = "right"; }
+    } else {
+      pdir = "up"; px = tcx - bw / 2; py = targetRect.bottom + gap;
+      if (py + bh > vh - 8) { py = targetRect.top - bh - gap; pdir = "down"; }
     }
+    const cands = [
+      [clampX(px), clampY(py), pdir],
+      [clampX(tcx - bw / 2), clampY(targetRect.bottom + gap), "up"],
+      [clampX(tcx - bw / 2), clampY(targetRect.top - bh - gap), "down"],
+      [clampX(targetRect.right + gap), clampY(tcy - bh / 2), "left"],
+      [clampX(targetRect.left - bw - gap), clampY(tcy - bh / 2), "right"],
+      [8, 100, "right"], [Math.max(8, vw - bw - 8), 100, "left"],
+      [8, clampY(vh - bh - 8), "right"],
+      [Math.max(8, vw - bw - 8), clampY(vh - bh - 8), "left"]
+    ];
+    let pick = cands[0];
+    if (overlapArea(pick[0], pick[1], bw, bh) > 0) {
+      const scored = cands.map(c => ({ c: c,
+        ov: overlapArea(c[0], c[1], bw, bh),
+        dist: Math.hypot(c[0] + bw / 2 - tcx, c[1] + bh / 2 - tcy) }));
+      scored.sort((a, b) => (a.ov - b.ov) || (a.dist - b.dist));
+      pick = scored[0].c;
+    }
+    const ov = overlapArea(pick[0], pick[1], bw, bh);
+    if (!best || ov < best.ov)
+      best = { x: pick[0], y: pick[1], dir: pick[2], bw: bw, bh: bh, ov: ov };
+    if (ov === 0) break;
   }
-  // Wave2 MW-015: anchor text direction must match actual placement
-  // (fallback flips bubble+beak; static label kept the original word).
+  const x = best.x, y = best.y, dir = best.dir, bw = best.bw, bh = best.bh;
+  bubble.style.width = bw + "px";
+  bubble.dataset.overlapPx2 = String(Math.round(best.ov));
+  bubble.dataset.portrait = portrait ? "1" : "0";
   const anchorEl = w12El("w12-bubble-anchor");
   if (anchorEl && anchorEl.textContent) {
     anchorEl.textContent = anchorEl.textContent.replace(
       /POINTING (LEFT|RIGHT|UP|DOWN)/i, "POINTING " + dir.toUpperCase());
   }
-  // The 150ms left/top ease must never slide the bubble across the
-  // highlight ring it points at (measured: step-5 ease path crossed
-  // the ring by up to ~84x81px mid-transition; settled overlap was
-  // already zero). If the straight ease path from the current rect
-  // to (x, y) intersects the ring rect, snap for this placement
-  // only; small moves keep the W13 ease.
   const ringRect = { left: targetRect.left - 5, top: targetRect.top - 5,
     right: targetRect.right + 5, bottom: targetRect.bottom + 5 };
   let snap = false;
@@ -1371,7 +1534,7 @@ function w12PositionBubble(step, targetRect) {
     bubble.style.transition = "none";
     bubble.style.left = x + "px";
     bubble.style.top = y + "px";
-    void bubble.offsetWidth; // commit snap before restoring ease
+    void bubble.offsetWidth;
     bubble.style.transition = prevTransition;
   } else {
     bubble.style.left = x + "px";
@@ -1379,7 +1542,6 @@ function w12PositionBubble(step, targetRect) {
   }
   bubble.dataset.placement = step.placement;
   bubble.dataset.beakDir = dir;
-  // Big 24x40 flared beak on the bubble edge facing the target.
   beak.style.transform = dir === "right" ? "rotate(0deg)"
     : dir === "left" ? "rotate(180deg)"
     : dir === "up" ? "rotate(-90deg)" : "rotate(90deg)";
@@ -1427,7 +1589,12 @@ function w12RenderTour() {
   w12El("w12-bubble-anchor").textContent = step.anchorLabel || "";
   w12El("w12-bubble-title").textContent = step.title || "";
   const bodyEl = w12El("w12-bubble-body");
-  bodyEl.innerHTML = esc(w12GuideSectionText(c.id, step.guideSection));
+  const concise = w12ConciseBubbleText(
+    w12GuideSectionText(c.id, step.guideSection));
+  bodyEl.textContent = concise.text;
+  bodyEl.dataset.bubbleWords = String(concise.words);
+  bodyEl.dataset.truncated = concise.truncated ? "1" : "0";
+  glossifyElement(bodyEl);
   bodyEl.dataset.guideSection = step.guideSection;
   bubble.dataset.caseId = c.id;
   bubble.dataset.step = String(W12.tourStep + 1);
@@ -1570,6 +1737,7 @@ function w12OpenUnitPopout(uid, anchorRect) {
     ${sec("Why we care", u.whyWeCare)}
     ${sec("Plant fit", u.plantFit)}
     ${sec("Real-world nuance", u.realWorldNuance)}`;
+  glossifyElement(el);
   el.dataset.unit = uid;
   el.querySelector("[data-w12-close]")
     .addEventListener("click", w12ClosePopout);
@@ -1602,6 +1770,7 @@ function w12OpenKpiCard(key, anchorRect, pinned) {
     ${sec("Limits", k.limits)}
     ${sec("What moves it", k.whatMovesIt)}
     ${sec("Why engineers care", k.whyEngineersCare)}`;
+  glossifyElement(el);
   el.dataset.kpi = key;
   el.querySelector("[data-w12-close]")
     .addEventListener("click", w12CloseKpiCard);
@@ -1886,6 +2055,7 @@ function w12Init() {
   if (typeof document === "undefined" || W12._inited) return;
   W12._inited = true;
   w12EnsureOverlay();
+  relabelVerificationTab();
   // Guide drawer starts closed (W12 supersedes W11 auto-open), unless
   // hydration below reopens it from an explicit ?guide=1.
   const br0 = w12Bridge();
