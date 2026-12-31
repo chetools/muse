@@ -104,8 +104,13 @@ const MW_CH3OH = 32.042;
 const MW_H2O = 18.015;
 
 export function pinsFor(p, sc) {
+  const sw = globalThis.__mwbActiveSwap || null;
+  const freedId = sw && sw.unpin_var_id ? sw.unpin_var_id : null;
   const pins = [];
-  const add = (id, value) => { if (Number.isFinite(value)) pins.push([id, value]); };
+  const add = (id, value) => {
+    if (freedId && id === freedId) return;
+    if (Number.isFinite(value)) pins.push([id, value]);
+  };
   if (p.T_R403 !== undefined) add("s20.T", p.T_R403 + 273.15);
   if (p.phi !== undefined) add("phi", p.phi / 100);
   if (p.T_flash !== undefined) { add("s22.T", p.T_flash + 273.15); add("s23.T", p.T_flash + 273.15); }
@@ -116,6 +121,14 @@ export function pinsFor(p, sc) {
 }
 
 export function swapFor(p, sc) {
+  const sw = globalThis.__mwbActiveSwap || null;
+  if (sw && sw.pin_var_id && sw.unpin_var_id) {
+    return {
+      pin_var_id: sw.pin_var_id,
+      unpin_var_id: sw.unpin_var_id,
+      value: sw.value,
+    };
+  }
   if (!(sc && sc.isSpecSwap && sc.id === "S1-03" && p.x_target !== undefined)) return undefined;
   const xw = p.x_target / 100;
   const moleFrac = (xw / MW_CH3OH) / (xw / MW_CH3OH + (1 - xw) / MW_H2O);

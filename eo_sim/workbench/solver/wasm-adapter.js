@@ -131,9 +131,24 @@ export function cancelAll() {
   pending.clear();
 }
 
-function pinsFor(p, sc) {
+let activeSwap = null;
+export function setActiveSwap(swap) {
+  activeSwap = swap ? { ...swap } : null;
+  globalThis.__mwbActiveSwap = activeSwap;
+  return activeSwap;
+}
+export function getActiveSwap() {
+  return activeSwap;
+}
+
+export function pinsFor(p, sc, swapOverride) {
+  const sw = swapOverride !== undefined ? swapOverride : activeSwap;
+  const freedId = sw && sw.unpin_var_id ? sw.unpin_var_id : null;
   const pins = [];
-  const add = (id, value) => { if (Number.isFinite(value)) pins.push([id, value]); };
+  const add = (id, value) => {
+    if (freedId && id === freedId) return;
+    if (Number.isFinite(value)) pins.push([id, value]);
+  };
   if (p.T_R403 !== undefined) add("s20.T", p.T_R403 + 273.15);
   if (p.phi !== undefined) add("phi", p.phi / 100);
   if (p.T_flash !== undefined) { add("s22.T", p.T_flash + 273.15); add("s23.T", p.T_flash + 273.15); }
@@ -149,6 +164,13 @@ function pinsFor(p, sc) {
 }
 
 function swapFor(p, sc) {
+  if (activeSwap && activeSwap.pin_var_id && activeSwap.unpin_var_id) {
+    return {
+      pin_var_id: activeSwap.pin_var_id,
+      unpin_var_id: activeSwap.unpin_var_id,
+      value: activeSwap.value,
+    };
+  }
   if (!(sc && sc.isSpecSwap && sc.id === "S1-03" && p.x_target !== undefined)) return undefined;
   const xw = p.x_target / 100;
   const moleFrac = (xw / MW_CH3OH) / (xw / MW_CH3OH + (1 - xw) / MW_H2O);
@@ -162,16 +184,20 @@ async function feedPinsFor(p, sc) {
   return [];
 }
 
-async function eoPoint(p, sc, wasmUrl) {
+async function eoPoint(p, sc, wasmUrl, watchIds) {
   const feedPins = await feedPinsFor(p, sc);
-  const pins = [...feedPins, ...pinsFor(p, sc)];
   const swap = swapFor(p, sc);
-  const cacheKey = JSON.stringify([pins, swap || null]);
+  const pins = [...feedPins, ...pinsFor(p, sc, swap)];
+  const swapKey = swap ? [swap.pin_var_id, swap.unpin_var_id, swap.value] : null;
+  const wKey = Array.isArray(watchIds) && watchIds.length ? [...watchIds].sort() : null;
+  const cacheKey = JSON.stringify([pins, swapKey, wKey]);
   const cached = lruGet(eoPointCache, cacheKey);
-  if (cached) return { eo: cached, ms: 0, source: "cache" };
-  const { eo, ms } = await callWorker({ type: "point", pins, swap, wasmUrl });
-  lruSet(eoPointCache, cacheKey, eo, EO_POINT_CACHE_MAX);
-  return { eo, ms, source: "live" };
+  if (cached) return { eo: cached.eo, watch: cached.watch, ms: 0, source: "cache" };
+  const job = { type: "point", pins, swap, wasmUrl };
+  if (wKey) job.watchIds = wKey;
+  const { eo, watch, ms } = await callWorker(job);
+  lruSet(eoPointCache, cacheKey, { eo, watch }, EO_POINT_CACHE_MAX);
+  return { eo, watch, ms, source: "live" };
 }
 
 function mergeSolution(p, eo) {
@@ -414,18 +440,21 @@ export function createWasmEOSolverAdapter(options = {}) {
     description: "Rigorous 46-stream Equation-Oriented plant & 60-stage MESH column (eo_core.wasm via Web Worker, 776 variables / 662 equations / 114 pins). Economics and unpinned parameters use the calibrated surrogate (see adapter header for the pin map and gaps).",
     cancelAll,
 
-    async solvePoint(params, sc) {
-      const preEo = precomputedBasePointFor(sc, params);
-      if (preEo) {
-        noteEo("precomputed", 0);
-        return { sol: mergeSolution(params, preEo), ms: 0, eo: preEo, precomputed: true };
+    async solvePoint(params, sc, opts = {}) {
+      const watchIds = opts && Array.isArray(opts.watchIds) && opts.watchIds.length ? opts.watchIds : null;
+      if (!activeSwap && !watchIds) {
+        const preEo = precomputedBasePointFor(sc, params);
+        if (preEo) {
+          noteEo("precomputed", 0);
+          return { sol: mergeSolution(params, preEo), ms: 0, eo: preEo, precomputed: true };
+        }
       }
       const t0 = performance.now();
-      const { eo, source } = await eoPoint(params, sc, wasmUrl);
+      const { eo, watch, source } = await eoPoint(params, sc, wasmUrl, watchIds);
       const ms = source === "cache" ? 0 : performance.now() - t0;
       noteEo(source, ms);
       const sol = mergeSolution(params, eo);
-      return { sol, ms, eo };
+      return { sol, ms, eo, watch };
     },
 
     async solveSolvabilityPoint(tray_k, DF, feedWater, P_col, mode) {

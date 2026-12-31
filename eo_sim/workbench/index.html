@@ -1199,6 +1199,113 @@
     .wb-inline-pill-opt { padding: 2px 7px; border-radius: 5px; font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700; border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; }
     .wb-inline-pill-opt:hover { background: var(--accent-soft); color: var(--accent); }
     .wb-inline-pill-opt.active { background: var(--accent); color: var(--accent-fg); }
+
+    /* =====================================================================
+       Phase 2: Advanced (EO) Mode, Custom Strip, Unit Table & Spec-Swap
+       ===================================================================== */
+    #eo-plot-mode-bar,
+    #eo-custom-strip,
+    #eo-custom-strip-pfd,
+    #eo-unit-table { display: none; }
+
+    body.eo-advanced-on #eo-plot-mode-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 2px 6px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--bg-subtle); font-size: 10.5px; flex-shrink: 0; max-height: 30px;
+    }
+    body.eo-advanced-on #eo-custom-strip {
+      display: flex; align-items: center; gap: 6px;
+      padding: 3px 6px; border-radius: 7px; border: 1px dashed var(--accent-border);
+      background: var(--bg-surface); flex-shrink: 0; max-height: 42px; min-height: 30px;
+      overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+    }
+    body.eo-advanced-on #stage-body.focus-pfd #eo-custom-strip-pfd,
+    body.eo-advanced-on.wb-guide-open:not(.w15-onboarding-active)[data-drawer-left="pfd"] #eo-custom-strip-pfd {
+      display: flex; align-items: center; gap: 6px;
+      padding: 3px 8px; margin: 0 8px 4px; border-radius: 7px; border: 1px dashed var(--accent-border);
+      background: var(--bg-surface); flex-shrink: 0; max-height: 38px; min-height: 28px;
+      overflow-x: auto; overflow-y: hidden;
+    }
+    #eo-custom-strip.eo-drop-hover,
+    #eo-custom-strip-pfd.eo-drop-hover {
+      border-style: solid; border-color: var(--accent); background: var(--accent-soft);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.16);
+    }
+    .eo-strip-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); flex-shrink: 0; }
+    .eo-strip-hint { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .eo-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--bg-subtle); font-size: 10.5px; flex-shrink: 0; white-space: nowrap; }
+    .eo-chip-swap { border-color: var(--accent); background: var(--accent-soft); }
+    .eo-chip-locked { border-color: var(--warn); background: var(--warn-soft); }
+    .eo-chip-role { font-size: 9px; font-weight: 800; padding: 0 3px; border-radius: 3px; background: var(--bg-surface); color: var(--text-secondary); }
+    .eo-chip-swap .eo-chip-role { background: var(--accent); color: #fff; }
+    .eo-chip-locked .eo-chip-role { background: var(--warn); color: #fff; }
+    .eo-chip-lbl { font-weight: 700; color: var(--text-primary); }
+    .eo-chip-val { cursor: text; padding: 0 2px; border-radius: 3px; color: var(--text-primary); }
+    .eo-chip-val:hover { background: var(--bg-surface); }
+    .eo-chip-btn { padding: 0 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--accent); cursor: pointer; }
+    .eo-chip-btn:disabled { opacity: 0.65; cursor: default; }
+    .eo-chip-x { width: 16px; height: 16px; line-height: 14px; border-radius: 4px; border: none; background: transparent; color: var(--text-muted); font-size: 13px; cursor: pointer; }
+    .eo-chip-x:hover { background: rgba(15, 23, 42, 0.08); color: var(--text-primary); }
+    .eo-stale-badge { margin-left: auto; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; white-space: nowrap; flex-shrink: 0; }
+    .eo-freed-badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); white-space: nowrap; }
+    .eo-slider-freed input[type="range"] { opacity: 0.45; cursor: not-allowed; }
+    .eo-drag-ghost { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 9999; padding: 4px 9px; border-radius: 7px; background: var(--accent); color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; box-shadow: 0 8px 22px rgba(15, 23, 42, 0.25); }
+
+    /* Overlay delta card so plotBox.height is never compressed */
+    #plots-pane { position: relative; }
+    #eo-delta-card {
+      position: absolute; top: 138px; left: 10px; right: 10px; max-width: 460px; max-height: 62%;
+      overflow-y: auto; z-index: 40; padding: 10px; border-radius: 10px;
+      background: var(--bg-surface); border: 1px solid var(--accent-border);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18); font-size: 11px;
+    }
+    .eo-delta-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .eo-kernel-banner { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+    .eo-delta-msg { font-size: 10.5px; padding: 5px 7px; border-radius: 6px; background: var(--warn-soft); color: #92400e; margin-bottom: 6px; }
+    .eo-delta-sub { font-size: 10.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
+    .eo-cand-list { display: flex; flex-direction: column; gap: 3px; max-height: 190px; overflow-y: auto; }
+    .eo-cand-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-subtle); cursor: pointer; font-size: 10.5px; text-align: left; }
+    .eo-cand-item:hover { border-color: var(--accent); }
+    .eo-cand-item.eo-bucket-singular { opacity: 0.72; }
+    .eo-bucket-pill { font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 99px; text-transform: uppercase; background: #e2e8f0; color: #334155; }
+    .eo-bucket-active .eo-bucket-pill { background: var(--ok-soft); color: var(--ok); }
+    .eo-bucket-weak .eo-bucket-pill { background: var(--warn-soft); color: var(--warn); }
+    .eo-bucket-singular .eo-bucket-pill { background: var(--danger-soft); color: var(--danger); }
+    .eo-delta-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 3px 8px; padding: 5px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 10.5px; }
+    .eo-dg-hdr { font-weight: 700; color: var(--text-muted); font-size: 9.5px; text-transform: uppercase; }
+    .eo-delta-meta { font-size: 10px; color: var(--text-muted); margin-top: 4px; }
+    .eo-bounds-box { margin-top: 6px; padding: 6px; border-radius: 6px; background: var(--bg-subtle); border: 1px solid var(--border); }
+    .eo-reason-badge { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; padding: 1px 5px; border-radius: 4px; background: var(--bg-surface); border: 1px solid var(--border-strong); color: var(--text-secondary); }
+    .eo-action-btn { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 5px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text-primary); cursor: pointer; }
+    .eo-action-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* PFD main row container & docked #eo-unit-table */
+    #pfd-main-row { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; gap: 6px; }
+    #pfd-main-row > #pfd-accordion-shell { flex: 1 1 0%; min-height: 0; min-width: 0; }
+    body.eo-advanced-on #eo-unit-table:not(.hidden) {
+      display: flex; flex-direction: column; flex: 0 0 clamp(170px, 34%, 250px);
+      min-height: 150px; min-width: 0; overflow: hidden;
+      border-top: 1px solid var(--border-strong); background: var(--bg-surface);
+      border-radius: 8px; border: 1px solid var(--border);
+    }
+    #stage-body.focus-pfd #pfd-main-row { flex-direction: row; }
+    body.eo-advanced-on #stage-body.focus-pfd #eo-unit-table:not(.hidden) {
+      flex: 0 0 320px; max-height: none; height: auto;
+    }
+    .eo-ut-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); flex-shrink: 0; }
+    .eo-ut-body { flex: 1 1 auto; overflow-y: auto; padding: 4px 6px; font-size: 10.5px; }
+    .eo-ut-subhdr { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin: 6px 0 3px; }
+    .eo-spark-wrap { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; padding: 2px 4px; border-radius: 5px; background: var(--bg-subtle); }
+    .eo-ut-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    .eo-ut-table th { position: sticky; top: 0; background: var(--bg-subtle); text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--border-strong); color: var(--text-secondary); font-weight: 700; }
+    .eo-ut-table td { padding: 2px 4px; border-bottom: 1px solid var(--border); }
+    .eo-ut-cell { cursor: grab; white-space: nowrap; }
+    .eo-ut-cell:hover { background: var(--accent-soft); }
+    .eo-add-btn { margin-left: 3px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--accent); font-size: 9.5px; font-weight: 700; cursor: pointer; }
+    .eo-add-btn.added { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+    .eo-role-pill { font-size: 9px; font-weight: 700; padding: 0 4px; border-radius: 3px; }
+    .eo-role-pill.pinned { background: var(--accent-soft); color: var(--accent); }
+    .eo-role-pill.free { background: #f1f5f9; color: #64748b; }
     #cmap-wrap .pill-btn { padding: 2px 6px; font-size: 10.5px; }
     #btn-breakpoint { padding-left: 7px; padding-right: 7px; font-size: 10.5px; white-space: nowrap; min-width: 0; }
     #breakpoint-label { overflow: hidden; text-overflow: ellipsis; }
@@ -1835,6 +1942,14 @@
         Start Tour
       </button>
 
+      <button id="btn-advanced-eo" type="button"
+        class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
+        style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
+        title="Toggle Advanced (EO) mode: 776-var kernel Unit Table, EO Custom Strip, and Spec-Swap Explorer"
+        aria-pressed="false">
+        Advanced (EO)
+      </button>
+
       <button id="btn-open-guide" type="button"
         class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
         style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
@@ -1911,8 +2026,29 @@
     <div id="stage-body">
       <!-- LEFT PANE: PLOTS & PINNED/CONTOUR KPI RIBBON -->
       <section id="plots-pane">
+        <!-- Advanced (EO) Plot-Mode Bar (hidden unless body.eo-advanced-on) -->
+        <div id="eo-plot-mode-bar" aria-label="Advanced EO plot topology and source">
+          <div class="flex items-center gap-1">
+            <span class="font-bold text-[10px] uppercase tracking-wide mr-1" style="color: var(--accent);">EO Plots</span>
+            <button type="button" class="pill-btn active" data-eo-topo="auto">Auto</button>
+            <button type="button" class="pill-btn" data-eo-topo="1d-2x2">1-Var 2×2</button>
+            <button type="button" class="pill-btn" data-eo-topo="2d-contour">2-Var Contour</button>
+            <button type="button" class="pill-btn" data-eo-topo="3d-3x3">3-Var 3×3</button>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" class="pill-btn active" data-eo-src="surrogate">Surrogate</button>
+            <button type="button" class="pill-btn" data-eo-src="eo-preview">EO Preview</button>
+          </div>
+        </div>
+
         <!-- Fixed 2×5 Plant Response KPI Grid (All 10 metrics always visible, zero scroll) -->
         <div id="kpi-ribbon" class="shrink-0"></div>
+
+        <!-- Phase 2: 1-row EO Custom Strip (max-height 42px, 1 Spec-Swap + 4 Watch slots) -->
+        <div id="eo-custom-strip" aria-label="EO Custom Strip drop target"></div>
+
+        <!-- Phase 2: Overlay Before -> After EO State & Spec-Swap Card -->
+        <div id="eo-delta-card" class="hidden" role="region" aria-label="EO Spec-Swap state and bounds"></div>
 
         <!-- Compact Publication Micro-Legend Row (Drag any KPI card onto a plot to display it) -->
         <div class="flex items-center justify-between gap-2 shrink-0 text-[10.5px]" style="color: var(--text-muted);">
@@ -1964,6 +2100,10 @@
         </div>
         </div>
 
+        <!-- Mirrored compact EO Custom Strip when #plots-pane is hidden (Focus PFD / Guide-on-PFD) -->
+        <div id="eo-custom-strip-pfd" aria-label="EO Custom Strip (PFD mirror)"></div>
+
+        <div id="pfd-main-row">
         <!-- ACCORDION FOCUS-BAND SHELL (42px Live Telemetry Ribbons + ~75% Expanded Focus Stage) -->
         <div id="pfd-accordion-shell">
           <!-- Upgraded 148px 2-Up Mini-PFD Silhouette Dock -->
@@ -3112,6 +3252,10 @@
           </div>
         </div>
 
+        <!-- Phase 2: PFD-Docked Unit Variable Table (bottom flex in Split, 320px right rail in Focus PFD) -->
+        <aside id="eo-unit-table" class="hidden" aria-label="EO Unit Variable Table"></aside>
+        </div>
+
         <!-- Cmd+K / Ctrl+K Zero-Squint 31-Unit & 46-Stream Picker Overlay -->
         <div id="pfd-picker-backdrop" role="dialog" aria-modal="true" aria-label="Jump to PFD Unit or Stream">
           <div id="pfd-picker-panel">
@@ -4171,6 +4315,29 @@
       ctx.strokeStyle = axisCol; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(box.x0, box.y0); ctx.lineTo(box.x0, box.y0 + box.ph); ctx.lineTo(box.x0 + box.pw, box.y0 + box.ph); ctx.stroke();
 
+      // Phase 2: In-plot progressive EO pending band + frontier marker (1D)
+      const _prog1 = window.__eoProgressiveState;
+      if (_prog1 && _prog1.active && _prog1.total > 0 && !_prog1.done) {
+        const frac = Math.min(1, _prog1.solved / _prog1.total);
+        const fx = box.x0 + frac * box.pw;
+        ctx.save();
+        ctx.fillStyle = createPendingPattern(ctx);
+        ctx.fillRect(fx, box.y0, Math.max(0, box.x0 + box.pw - fx), box.ph);
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(fx, box.y0); ctx.lineTo(fx, box.y0 + box.ph); ctx.stroke();
+        ctx.setLineDash([]);
+        const badgeTxt = `EO ${_prog1.solved}/${_prog1.total}`;
+        ctx.font = '700 9.5px JetBrains Mono, monospace';
+        const bw = ctx.measureText(badgeTxt).width + 10;
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+        ctx.fillRect(box.x0 + box.pw - bw - 4, box.y0 + 4, bw, 15);
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.8;
+        ctx.strokeRect(box.x0 + box.pw - bw - 4, box.y0 + 4, bw, 15);
+        ctx.fillStyle = '#334155'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(badgeTxt, box.x0 + box.pw - bw / 2 - 4, box.y0 + 11.5);
+        ctx.restore();
+      }
+
       ctx.fillStyle = tickCol; ctx.font = `${isModal ? 11 : 10}px JetBrains Mono, monospace`;
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (let i = 0; i <= 3; i++) {
@@ -4189,6 +4356,18 @@
         ctx.beginPath(); ctx.moveTo(px, box.y0 + box.ph); ctx.lineTo(px, box.y0 + box.ph + 3.5); ctx.stroke();
         ctx.fillText(tk.label, px, box.y0 + box.ph + 5);
       });
+    }
+
+    function createPendingPattern(ctx) {
+      const p = document.createElement('canvas');
+      p.width = 10; p.height = 10;
+      const pc = p.getContext('2d');
+      pc.fillStyle = 'rgba(241, 245, 249, 0.86)';
+      pc.fillRect(0, 0, 10, 10);
+      pc.fillStyle = 'rgba(148, 163, 184, 0.52)';
+      pc.beginPath(); pc.arc(2.5, 2.5, 1.0, 0, Math.PI * 2); pc.fill();
+      pc.beginPath(); pc.arc(7.5, 7.5, 1.0, 0, Math.PI * 2); pc.fill();
+      return ctx.createPattern(p, 'repeat');
     }
 
     function draw2DContour(canvas, varId, colV, rowV, opts = {}) {
@@ -4270,6 +4449,33 @@
             }
           }
         }
+      }
+
+      // Low-contrast neutral pending pattern (distinct from both colormap & MASKED hatch)
+      const _prog2 = window.__eoProgressiveState;
+      if (_prog2 && _prog2.active && _prog2.total > 0 && !_prog2.done && _prog2.ny > 0) {
+        const pnx = _prog2.nx + 1, pny = _prog2.ny + 1;
+        const cw = box.pw / pnx, ch = box.ph / pny;
+        ctx.fillStyle = createPendingPattern(ctx);
+        for (let py = 0; py < pny; py++) {
+          for (let px = 0; px < pnx; px++) {
+            const valP = _prog2.values[py * pnx + px];
+            if (!Number.isFinite(valP)) {
+              ctx.fillRect(box.x0 + px * cw, box.y0 + (pny - 1 - py) * ch, cw + 0.5, ch + 0.5);
+            }
+          }
+        }
+        const badgeTxt = `EO ${_prog2.solved}/${_prog2.total}`;
+        ctx.save();
+        ctx.font = '700 9.5px JetBrains Mono, monospace';
+        const bw = ctx.measureText(badgeTxt).width + 10;
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+        ctx.fillRect(box.x0 + box.pw - bw - 4, box.y0 + 4, bw, 15);
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.8;
+        ctx.strokeRect(box.x0 + box.pw - bw - 4, box.y0 + 4, bw, 15);
+        ctx.fillStyle = '#334155'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(badgeTxt, box.x0 + box.pw - bw / 2 - 4, box.y0 + 11.5);
+        ctx.restore();
       }
 
       // Compute local gradient magnitude for Slope-Adaptive Anti-Crowding contours
@@ -5803,6 +6009,7 @@
       setTimeout(() => { syncPfdOrientation(); renderAll(); }, 35);
       window.W9Solver?.onCaseChange?.(c);
       window.W9Drawer?.onCaseChange?.(c);
+      window.EOUnitTable?.onCaseChange?.(c);
       caseInitialized = true;
       syncChromeOffset();
       return true;
@@ -7470,6 +7677,7 @@
   <script type="module" src="./data/textbook-v4.js"></script>
   <script type="module" src="./solver-adapter.js"></script>
   <script type="module" src="./drawer-v4.js"></script>
+  <script type="module" src="./eo-unit-table.js"></script>
   <script type="module" src="./onboarding-w15.js"></script>
 </body>
 </html>
