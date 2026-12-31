@@ -571,6 +571,15 @@ function goToBeat(idx, opts = { scrollDoc: true }) {
 function startOnboarding(startIndex = 0) {
   buildDom();
   const b = bridge();
+  // One narrator at a time: tell the tour/drawer state machine in
+  // drawer-v4.js to defer the tour (and remember an open Guide for
+  // restoration) before the intro surfaces open. Intro first, tour
+  // after, is the existing hand-off grammar; this makes the boot
+  // sequence match it instead of stacking all three (MW-001).
+  const st = (b && b.getState && b.getState()) || {};
+  window.dispatchEvent(new CustomEvent("w15:intro-start", {
+    detail: { guideOpen: !!st.guideOpen, guideTab: st.guideTab || "guide" }
+  }));
   if (b && b.closeDrawers) b.closeDrawers();
   active = true;
   const bubble = document.getElementById("onboarding-bubble");
@@ -594,6 +603,12 @@ function finishOnboarding(opts = { startScenarioTour: true }) {
   setPfdSection("fit");
   const b = bridge();
   if (b && b.resetBase) b.resetBase();
+  // Hand narration back: drawer-v4.js restores a deferred Guide, or
+  // resumes a deferred tour at its step. If neither was deferred, the
+  // launch below starts the Scenario 1 tour as before. Skipping the
+  // intro also lands here, so a tour requested in the URL (tour=1)
+  // still appears after Skip, just never alongside the intro.
+  window.dispatchEvent(new CustomEvent("w15:intro-finish"));
   if (launchTour) {
     setTimeout(() => {
       const btnTour = document.getElementById("btn-tour");

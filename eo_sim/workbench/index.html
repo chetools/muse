@@ -167,6 +167,9 @@
     #stage-body.focus-pfd #pfd-pane {
       flex: 1 1 100% !important;
     }
+    /* MW-010: Focus PFD hides the plots; say so in place and offer the way back. */
+    #focus-pfd-caption { display: none; }
+    #stage-body.focus-pfd #focus-pfd-caption { display: flex; }
 
     input[type="range"].console-slider {
       -webkit-appearance: none;
@@ -287,7 +290,7 @@
       border: 1px solid var(--border);
       background: #ffffff;
       color: var(--text-secondary);
-      font-size: 10px;
+      font-size: 10.5px;
       font-weight: 600;
       white-space: nowrap;
       cursor: pointer;
@@ -550,7 +553,7 @@
       border: 1px solid rgba(148, 163, 184, 0.45);
       color: #1e293b;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 9.5px;
+      font-size: 10px;
       font-weight: 700;
       line-height: 1.25;
       letter-spacing: -0.01em;
@@ -634,7 +637,7 @@
       background: rgba(255, 255, 255, 0.94);
       border: 1px solid var(--accent-border);
       color: var(--accent);
-      font-size: 9.5px;
+      font-size: 10px;
       font-weight: 700;
       opacity: 0;
       transition: opacity 0.14s ease;
@@ -951,11 +954,13 @@
     #x-label, #y-label, #slice-label { max-width: 152px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
     #x-readout, #y-readout, #slice-readout { width: auto !important; min-width: 52px; white-space: nowrap; padding-left: 5px; padding-right: 5px; flex-shrink: 0; }
     #cmap-wrap .pill-btn { padding: 2px 6px; font-size: 10.5px; }
-    #btn-breakpoint { padding-left: 7px; padding-right: 7px; font-size: 10.5px; white-space: nowrap; }
+    #btn-breakpoint { padding-left: 7px; padding-right: 7px; font-size: 10.5px; white-space: nowrap; min-width: 0; }
+    #breakpoint-label { overflow: hidden; text-overflow: ellipsis; }
+    #console-bar > div:last-child { flex-shrink: 1; min-width: 0; }
     #guide-drawer { width: min(430px, 94vw); }
     #active-sec-title { font-size: 10.5px; }
-    #active-sec-metrics { font-size: 10px; }
-    @media (max-width: 1180px) {
+    #active-sec-metrics { font-size: 10.5px; }
+    @media (max-width: 1440px) {
       #console-bar { flex-wrap: wrap; }
       #console-bar > div:first-child { flex-wrap: wrap !important; }
     }
@@ -994,7 +999,7 @@
       pointer-events: none; filter: drop-shadow(0 2px 3px rgba(15,23,42,0.25)); }
     .w12-bubble-head { display: flex; justify-content: space-between;
       align-items: flex-start; gap: 8px; }
-    .w12-bubble-anchor { font-size: 10px; font-weight: 700;
+    .w12-bubble-anchor { font-size: 10.5px; font-weight: 700;
       text-transform: uppercase; letter-spacing: 0.06em;
       color: var(--accent); }
     #w12-bubble-close { border: none; background: transparent;
@@ -1029,7 +1034,7 @@
     .w12-card-head button { border: none; background: transparent;
       color: var(--text-muted); cursor: pointer; font-size: 13px;
       padding: 0 2px; line-height: 1; }
-    .w12-card-pin { font-size: 9.5px; font-weight: 700;
+    .w12-card-pin { font-size: 10px; font-weight: 700;
       text-transform: uppercase; letter-spacing: 0.06em;
       color: var(--accent); margin-left: auto; }
     .w12-card-role { color: var(--text-secondary); margin: 4px 0 8px; }
@@ -1058,7 +1063,7 @@
       background: var(--accent); color: var(--accent-fg); }
     #w12-bubble-ind { flex: 1; text-align: center; }
     .w12-bubble-hint { margin-top: 6px; text-align: center;
-      font-size: 10px; color: var(--text-muted); letter-spacing: 0.02em; }
+      font-size: 10.5px; color: var(--text-muted); letter-spacing: 0.02em; }
     #w12-bubble-close, .w12-card-head button { min-width: 28px;
       min-height: 28px; width: 28px; height: 28px; flex: 0 0 auto;
       display: inline-flex; align-items: center; justify-content: center;
@@ -1211,7 +1216,7 @@
     <div id="console-bar">
       <div class="flex items-center gap-3 flex-1 min-w-0 flex-wrap lg:flex-nowrap">
         <div class="flex items-center gap-2 shrink-0">
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wide" style="background: var(--accent); color: var(--accent-fg);">X</span>
+          <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: var(--accent); color: var(--accent-fg);">X</span>
           <span id="x-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">R-403 Temp</span>
           <input id="x-slider" type="range" min="220" max="305" step="0.5" value="250"
             class="console-slider temp-track w-28 sm:w-36" aria-label="X-Axis Slider" />
@@ -1220,7 +1225,7 @@
         </div>
 
         <div id="y-ctrl-wrap" class="hidden items-center gap-2 border-l pl-3 shrink-0" style="border-color: var(--border);">
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wide" style="background: #0f766e; color: #ffffff;">Y</span>
+          <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: #0f766e; color: #ffffff;">Y</span>
           <span id="y-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">Purge φ</span>
           <input id="y-slider" type="range" min="1.5" max="14" step="0.2" value="5.0"
             class="console-slider w-24 sm:w-28" aria-label="Y-Axis Slider" />
@@ -1229,7 +1234,7 @@
         </div>
 
         <div id="slice-ctrl-wrap" class="hidden items-center gap-1.5 border-l pl-3 shrink-0" style="border-color: var(--border);">
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wide" style="background: #6d28d9; color: #ffffff;">Slice</span>
+          <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: #6d28d9; color: #ffffff;">Slice</span>
           <span id="slice-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">Syngas SN</span>
           <button id="btn-slice-dec" type="button" class="w-5 h-5 rounded border text-xs font-bold flex items-center justify-center hover:bg-slate-500/10"
             style="border-color: var(--border-strong);">−</button>
@@ -1270,17 +1275,17 @@
         <div class="flex items-center justify-between gap-2 shrink-0 text-[10.5px]" style="color: var(--text-muted);">
           <div class="flex items-center gap-2 min-w-0 flex-wrap">
             <div id="kpi-mode-prefix" class="flex items-center gap-1 shrink-0 pr-2 border-r" style="border-color: var(--border);">
-              <span class="text-[10px] font-semibold uppercase tracking-wide" style="color: var(--text-muted);">Pin</span>
+              <span class="text-[10.5px] font-semibold uppercase tracking-wide" style="color: var(--text-muted);">Pin</span>
               <div id="slot-target-pills" class="flex items-center gap-0.5">
-                <button type="button" class="pill-btn active mono" data-target-slot="0" style="padding: 1px 6px; font-size: 10px;">P1</button>
-                <button type="button" class="pill-btn mono" data-target-slot="1" style="padding: 1px 6px; font-size: 10px;">P2</button>
-                <button type="button" class="pill-btn mono" data-target-slot="2" style="padding: 1px 6px; font-size: 10px;">P3</button>
-                <button type="button" class="pill-btn mono" data-target-slot="3" style="padding: 1px 6px; font-size: 10px;">P4</button>
+                <button type="button" class="pill-btn active mono" data-target-slot="0" style="padding: 1px 6px; font-size: 10.5px;">P1</button>
+                <button type="button" class="pill-btn mono" data-target-slot="1" style="padding: 1px 6px; font-size: 10.5px;">P2</button>
+                <button type="button" class="pill-btn mono" data-target-slot="2" style="padding: 1px 6px; font-size: 10.5px;">P3</button>
+                <button type="button" class="pill-btn mono" data-target-slot="3" style="padding: 1px 6px; font-size: 10.5px;">P4</button>
               </div>
             </div>
             <div id="contour-mode-prefix" class="hidden items-center gap-1 shrink-0 pr-2 border-r" style="border-color: var(--border);">
-              <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase" style="background: var(--accent); color: var(--accent-fg);">Contour</span>
-              <span class="text-[10px] font-medium" style="color: var(--text-muted);">Click any tile</span>
+              <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase" style="background: var(--accent); color: var(--accent-fg);">Contour</span>
+              <span class="text-[10.5px] font-medium" style="color: var(--text-muted);">Click any tile</span>
             </div>
             <div class="flex items-center gap-2.5 flex-wrap">
               <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-full border-2 border-slate-600 bg-white"></span>Base</span>
@@ -1290,7 +1295,7 @@
               <span class="flex items-center gap-1"><span class="inline-block w-3 h-0" style="border-top: 2px solid var(--danger);"></span>SOL</span>
             </div>
           </div>
-          <span id="aspect-badge" class="mono text-[10px] font-semibold shrink-0" style="color: var(--text-secondary);">2×2 · 1:1 Open-L</span>
+          <span id="aspect-badge" class="mono text-[10.5px] font-semibold shrink-0" style="color: var(--text-secondary);">2×2 · 1:1 Open-L</span>
         </div>
 
         <!-- Adaptive Plot Surface (2×2 for S1–S3, 1×3 for S4, 3×3 for S5) -->
@@ -1305,7 +1310,7 @@
         <!-- Top-Left Overlay -->
         <div class="pfd-overlay absolute top-2 left-2.5 z-10 px-2.5 py-1 flex items-center gap-2 text-xs">
           <span class="font-semibold" style="color: var(--text-primary);">PFD</span>
-          <span id="pfd-orient-badge" class="text-[10px] px-1.5 py-0.5 rounded font-bold mono"
+          <span id="pfd-orient-badge" class="text-[10.5px] px-1.5 py-0.5 rounded font-bold mono"
             style="background: var(--accent-soft); color: var(--accent);">
             Stack A/B/C
           </span>
@@ -1321,7 +1326,7 @@
           <button id="btn-tags-toggle" type="button" class="pill-btn active">Tags</button>
           <button id="btn-pfd-picker" type="button" class="pill-btn inline-flex items-center gap-1 mono" title="Search 31 Units & 46 Streams (Cmd+K / Ctrl+K)" aria-label="Search units and streams">
             <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><line x1="10.8" y1="10.8" x2="14.2" y2="14.2"/></svg>
-            <span class="text-[10px]">⌘K</span>
+            <span class="text-[10.5px]">⌘K</span>
           </button>
           <button id="btn-pfd-expand" type="button" class="pill-btn inline-flex items-center justify-center" title="Toggle Focus PFD (Horizontal Panoramic)" aria-label="Toggle Focus PFD"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="10 2 14 2 14 6"/><polyline points="6 14 2 14 2 10"/><line x1="14" y1="2" x2="9.5" y2="6.5"/><line x1="2" y1="14" x2="6.5" y2="9.5"/></svg></button>
         </div>
@@ -1334,11 +1339,11 @@
               <div class="pfd-mini-head">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="ribbon-status-dot" id="ribbon-dot-secA"></span>
-                  <span class="mono text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC A</span>
+                  <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC A</span>
                   <span class="text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Reformer</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
-                  <span class="ribbon-default-metrics mono text-[10px] truncate" id="ribbon-metrics-secA" style="color: var(--text-secondary);">R-401 880 °C</span>
+                  <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secA" style="color: var(--text-secondary);">R-401 880 °C</span>
                   <span class="ribbon-hover-badge mono" id="ribbon-hover-secA"></span>
                 </div>
               </div>
@@ -1353,11 +1358,11 @@
               <div class="pfd-mini-head">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="ribbon-status-dot" id="ribbon-dot-secB"></span>
-                  <span class="mono text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC B</span>
+                  <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC B</span>
                   <span class="text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Synthesis</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
-                  <span class="ribbon-default-metrics mono text-[10px] truncate" id="ribbon-metrics-secB" style="color: var(--text-secondary);">R-403 250.0 °C · 14.5%</span>
+                  <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secB" style="color: var(--text-secondary);">R-403 250.0 °C · 14.5%</span>
                   <span class="ribbon-hover-badge mono" id="ribbon-hover-secB"></span>
                 </div>
               </div>
@@ -1372,11 +1377,11 @@
               <div class="pfd-mini-head">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="ribbon-status-dot" id="ribbon-dot-secC"></span>
-                  <span class="mono text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC C</span>
+                  <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC C</span>
                   <span class="text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Distillation</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
-                  <span class="ribbon-default-metrics mono text-[10px] truncate" id="ribbon-metrics-secC" style="color: var(--text-secondary);">T-402 74.0% · 0.084%</span>
+                  <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secC" style="color: var(--text-secondary);">T-402 74.0% · 0.084%</span>
                   <span class="ribbon-hover-badge mono" id="ribbon-hover-secC"></span>
                 </div>
               </div>
@@ -1393,7 +1398,7 @@
             <div id="pfd-active-sec-header">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="ribbon-status-dot" id="active-sec-dot"></span>
-                <span class="mono text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0" id="active-sec-code" style="background: var(--accent); color: #ffffff;">SEC B</span>
+                <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" id="active-sec-code" style="background: var(--accent); color: #ffffff;">SEC B</span>
                 <span class="font-semibold truncate" id="active-sec-title" style="color: var(--text-primary);">Methanol Synthesis Loop &amp; HP Flash</span>
               </div>
               <span class="mono text-[10.5px] font-semibold truncate shrink-0" id="active-sec-metrics" style="color: var(--text-secondary);">R-403 250.0 °C · Conv 23.3% · Inerts 14.5%</span>
@@ -2468,7 +2473,7 @@
             <!-- Active Section Quick-Stream Footer (shown only in Accordion Focus-Band mode) -->
             <div id="pfd-active-sec-footer">
               <div id="active-sec-streams" class="flex items-center gap-1.5 min-w-0 overflow-hidden"></div>
-              <button id="btn-footer-picker" type="button" class="mono text-[10px] font-semibold shrink-0 px-1.5 py-0.5 rounded hover:bg-blue-50 transition" style="color: var(--accent);">⌘K All 77</button>
+              <button id="btn-footer-picker" type="button" class="mono text-[10.5px] font-semibold shrink-0 px-1.5 py-0.5 rounded hover:bg-blue-50 transition" style="color: var(--accent);">⌘K All 77</button>
             </div>
           </div>
         </div>
@@ -2481,7 +2486,7 @@
               <input id="pfd-picker-input" type="text" autocomplete="off" spellcheck="false"
                 placeholder="Jump to unit (R-403, T-402) or stream (S-01..S-46, Purge)…"
                 class="flex-1 bg-transparent text-xs outline-none font-medium" style="color: var(--text-primary);" />
-              <span class="mono text-[9.5px] px-1.5 py-0.5 rounded border" style="color: var(--text-muted); border-color: var(--border);">ESC</span>
+              <span class="mono text-[10.5px] px-1.5 py-0.5 rounded border" style="color: var(--text-muted); border-color: var(--border);">ESC</span>
             </div>
             <div class="px-3 py-1.5 border-b flex items-center justify-between gap-2 text-[10.5px]" style="border-color: var(--border); background: var(--bg-app);">
               <div class="flex items-center gap-1" id="pfd-picker-tabs">
@@ -2489,10 +2494,10 @@
                 <button type="button" class="pill-btn" data-picker-filter="unit">Units (31)</button>
                 <button type="button" class="pill-btn" data-picker-filter="stream">Streams (46)</button>
               </div>
-              <span id="pfd-picker-count" class="mono text-[10px]" style="color: var(--text-muted);">77 items</span>
+              <span id="pfd-picker-count" class="mono text-[10.5px]" style="color: var(--text-muted);">77 items</span>
             </div>
             <div id="pfd-picker-list" class="p-1.5 overflow-y-auto flex-1 space-y-0.5" style="max-height: 310px;"></div>
-            <div class="px-3 py-1.5 border-t flex items-center justify-between text-[10px]" style="border-color: var(--border); background: var(--bg-app); color: var(--text-muted);">
+            <div class="px-3 py-1.5 border-t flex items-center justify-between text-[10.5px]" style="border-color: var(--border); background: var(--bg-app); color: var(--text-muted);">
               <span>↑↓ Navigate · ↵ Jump &amp; Highlight</span>
               <span class="mono">31 Units · 46 Streams</span>
             </div>
@@ -2500,7 +2505,7 @@
         </div>
 
         <!-- Bottom-Left Legend -->
-        <div class="pfd-overlay absolute bottom-1.5 left-2.5 z-10 px-2 py-0.5 flex items-center gap-2.5 text-[10px]" style="color: var(--text-secondary);">
+        <div class="pfd-overlay absolute bottom-1.5 left-2.5 z-10 px-2 py-0.5 flex items-center gap-2.5 text-[10.5px]" style="color: var(--text-secondary);">
           <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-700"></span>Active</span>
           <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-700"></span>Safe</span>
           <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-600"></span>IOW</span>
@@ -2508,11 +2513,19 @@
         </div>
 
         <!-- Bottom-Right Unit Quick-Inspector -->
-        <div id="pfd-unit-inspector" class="pfd-overlay absolute bottom-1.5 right-2.5 z-10 px-2 py-0.5 flex items-center gap-2 text-[10.5px]">
+        <div id="pfd-unit-inspector" class="pfd-overlay absolute bottom-1.5 right-2.5 z-10 px-2 py-0.5 flex items-center gap-2 text-[11px]">
           <span class="font-semibold" style="color: var(--text-primary);" id="insp-unit-name">R-403</span>
           <span class="mono" style="color: var(--text-muted);" id="insp-unit-metric">250.0 °C</span>
-          <button id="insp-pin-btn" type="button" class="px-1.5 py-0.5 rounded text-[10px] font-semibold transition"
+          <button id="insp-pin-btn" type="button" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold transition"
             style="background: var(--accent); color: var(--accent-fg);">Pinned → P2</button>
+        </div>
+
+        <!-- Focus PFD caption: plots are hidden in this layout; Split brings them back -->
+        <div id="focus-pfd-caption" class="pfd-overlay absolute bottom-9 left-1/2 z-10 px-2.5 py-1 items-center justify-center flex-wrap gap-x-2 gap-y-1 text-[11px] text-center max-w-[94vw]"
+          style="transform: translateX(-50%); color: var(--text-secondary);" role="status">
+          <span>Plots are hidden in Focus PFD — choose</span>
+          <button id="btn-focus-pfd-split" type="button" class="pill-btn" style="border-color: var(--border-strong);">Split</button>
+          <span>to bring them back</span>
         </div>
       </section>
     </div>
@@ -2676,7 +2689,7 @@
         chapter: 'Ch. 5 · Boardroom & Solvability',
         title: 'Build Cheap or Build Smart? (CAPEX vs. Gas)',
         short: 'S5-01 · CAPEX vs Gas',
-        x: { label: 'R-403 Temp', unit: '°C', min: 242, max: 270, base: 256, step: 0.5, isTemp: true },
+        x: { label: 'R-403 Temp', unit: '°C', min: 242, max: 270, base: 254, step: 0.5, isTemp: true },
         y: { label: 'Purge φ', unit: '%', min: 2.0, max: 15.0, base: 5.0, step: 0.2 },
         slice: { label: 'Syngas SN', unit: '', min: 1.90, max: 2.35, base: 2.05, step: 0.05 },
         colAxis: { label: 'NG Price', stops: [2.20, 3.53, 12.00], fmt: v => `$${Number(v).toFixed(2)}`, activeIdx: 1 },
@@ -3256,7 +3269,7 @@
       ctx.scale(dpr, dpr);
 
       const W = rect.width, H = rect.height;
-      const padL = isModal ? 54 : 36, padR = isModal ? 22 : 14, padT = isModal ? 18 : 10, padB = isModal ? 32 : 22;
+      const padL = isModal ? 58 : 40, padR = isModal ? 22 : 14, padT = isModal ? 18 : 10, padB = isModal ? 32 : 22;
       const box = computePlotBox(W, H, { padL, padR, padT, padB, aspect: isModal ? 1.35 : 1.05 });
       canvas._plotBox = box;
 
@@ -3313,7 +3326,7 @@
         const py = yToPx(v.iow.val);
         ctx.save(); ctx.strokeStyle = warnCol; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.15;
         ctx.beginPath(); ctx.moveTo(box.x0, py); ctx.lineTo(lineRight, py); ctx.stroke();
-        ctx.fillStyle = warnCol; ctx.font = `600 ${isModal ? 10 : 8.5}px Inter, sans-serif`;
+        ctx.fillStyle = warnCol; ctx.font = `600 ${isModal ? 11 : 10}px Inter, sans-serif`;
         ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
         ctx.fillText(v.iow.label, lineRight - 4, py - 2.5); ctx.restore();
       }
@@ -3321,7 +3334,7 @@
         const py = yToPx(v.sol.val);
         ctx.save(); ctx.strokeStyle = dangerCol; ctx.lineWidth = 1.3;
         ctx.beginPath(); ctx.moveTo(box.x0, py); ctx.lineTo(lineRight, py); ctx.stroke();
-        ctx.fillStyle = dangerCol; ctx.font = `600 ${isModal ? 10 : 8.5}px Inter, sans-serif`;
+        ctx.fillStyle = dangerCol; ctx.font = `600 ${isModal ? 11 : 10}px Inter, sans-serif`;
         ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
         ctx.fillText(v.sol.label, lineRight - 4, py - 2.5); ctx.restore();
       }
@@ -3376,12 +3389,19 @@
 
       ctx.fillStyle = dotCol; ctx.beginPath(); ctx.arc(curPx, curPy, isModal ? 5.2 : 4.2, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = surfCol; ctx.lineWidth = 1.8; ctx.stroke();
+      // MW-012: at/near the base point the live dot covers the hollow Base marker;
+      // ring the base centre so both markers stay visible (exact coincidence at load).
+      if (Math.hypot(curPx - bx, curPy - by) < (isModal ? 5.2 : 4.2) + 4) {
+        ctx.beginPath(); ctx.arc(bx, by, isModal ? 8.6 : 7.6, 0, Math.PI * 2);
+        ctx.strokeStyle = surfCol; ctx.lineWidth = 3.4; ctx.stroke();
+        ctx.strokeStyle = tickCol; ctx.lineWidth = 1.8; ctx.stroke();
+      }
       ctx.restore();
 
       ctx.strokeStyle = axisCol; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(box.x0, box.y0); ctx.lineTo(box.x0, box.y0 + box.ph); ctx.lineTo(box.x0 + box.pw, box.y0 + box.ph); ctx.stroke();
 
-      ctx.fillStyle = tickCol; ctx.font = `${isModal ? 10.5 : 9}px JetBrains Mono, monospace`;
+      ctx.fillStyle = tickCol; ctx.font = `${isModal ? 11 : 10}px JetBrains Mono, monospace`;
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (let i = 0; i <= 3; i++) {
         const gy = box.y0 + (box.ph * i) / 3;
@@ -3412,7 +3432,7 @@
       ctx.scale(dpr, dpr);
 
       const { showYAxis = true, showXAxis = true, compact = false } = opts;
-      const padL = showYAxis ? (compact ? 26 : 32) : 6;
+      const padL = showYAxis ? (compact ? 30 : 34) : 6;
       const padR = 6, padT = 6;
       const padB = showXAxis ? (compact ? 16 : 20) : 6;
 
@@ -3545,13 +3565,13 @@
         }
         if (labelTxt && segs.length > 4) {
           ctx.setLineDash([]);
-          ctx.font = `600 ${compact ? 8 : 8.5}px JetBrains Mono, monospace`;
+          ctx.font = '600 10px JetBrains Mono, monospace';
           const tw = ctx.measureText(labelTxt).width;
           for (const frac of [0.54, 0.34, 0.72, 0.18, 0.86, 0.44, 0.63]) {
             const mid = segs[Math.min(segs.length - 1, Math.floor(segs.length * frac))];
             const lx = (mid[0][0] + mid[1][0]) / 2, ly = (mid[0][1] + mid[1][1]) / 2;
-            if (!(lx > box.x0 + 18 && lx < box.x0 + box.pw - 18 && ly > box.y0 + 10 && ly < box.y0 + box.ph - 10)) continue;
-            const rectL = { x: lx - tw / 2 - 2.5, y: ly - 5, w: tw + 5, h: 10 };
+            if (!(lx > box.x0 + tw / 2 + 3 && lx < box.x0 + box.pw - tw / 2 - 3 && ly > box.y0 + 9 && ly < box.y0 + box.ph - 9)) continue;
+            const rectL = { x: lx - tw / 2 - 2.5, y: ly - 6.5, w: tw + 5, h: 13 };
             const hit = placedLabels.some(r => rectL.x < r.x + r.w + 2 && r.x < rectL.x + rectL.w + 2 && rectL.y < r.y + r.h + 2 && r.y < rectL.y + rectL.h + 2);
             if (hit) continue;
             placedLabels.push(rectL);
@@ -3595,12 +3615,18 @@
       ctx.setLineDash([]);
       ctx.fillStyle = '#1d4ed8'; ctx.beginPath(); ctx.arc(cx, cy, compact ? 3.6 : 4.6, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+      // MW-012: ring the base centre when the live dot would cover the Base marker.
+      if (Math.hypot(cx - bx, cy - by) < (compact ? 3.6 : 4.6) + (compact ? 3 : 3.8)) {
+        ctx.beginPath(); ctx.arc(bx, by, compact ? 6.6 : 7.6, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.2; ctx.stroke();
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6; ctx.stroke();
+      }
       ctx.restore();
 
       ctx.strokeStyle = axisCol; ctx.lineWidth = 1;
       ctx.strokeRect(box.x0 + 0.5, box.y0 + 0.5, box.pw - 1, box.ph - 1);
 
-      ctx.fillStyle = tickCol; ctx.font = `${compact ? 8 : 9}px JetBrains Mono, monospace`;
+      ctx.fillStyle = tickCol; ctx.font = '10px JetBrains Mono, monospace';
       if (showYAxis) {
         ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
         fmtAxisTicks(c.y).forEach(tk => {
@@ -3648,7 +3674,7 @@
         }
         ctx.strokeStyle = axisCol; ctx.lineWidth = 0.9;
         ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-        ctx.fillStyle = tickCol; ctx.font = '9px JetBrains Mono, monospace'; ctx.textBaseline = 'top';
+        ctx.fillStyle = tickCol; ctx.font = '10px JetBrains Mono, monospace'; ctx.textBaseline = 'top';
         [minV, (minV + maxV) / 2, maxV].forEach((val, i) => {
           const px = bx + (bw * i) / 2;
           ctx.textAlign = i === 0 ? 'left' : i === 2 ? 'right' : 'center';
@@ -3658,7 +3684,7 @@
         ctx.fillStyle = '#1d4ed8';
         ctx.beginPath(); ctx.moveTo(cx, by - 1); ctx.lineTo(cx - 4, by - 6); ctx.lineTo(cx + 4, by - 6); ctx.closePath(); ctx.fill();
       } else {
-        const bx = 6, bw = 12, by = 14, bh = Math.max(20, H - 28);
+        const bx = 4, bw = 12, by = 14, bh = Math.max(20, H - 28);
         for (let y = 0; y < bh; y++) {
           const [r, g, b] = sampleCmapRGB(1 - y / Math.max(1, bh - 1));
           ctx.fillStyle = `rgb(${r},${g},${b})`;
@@ -3666,11 +3692,11 @@
         }
         ctx.strokeStyle = axisCol; ctx.lineWidth = 0.9;
         ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-        ctx.fillStyle = tickCol; ctx.font = '8.5px JetBrains Mono, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = tickCol; ctx.font = '10px JetBrains Mono, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         [maxV, (minV + maxV) / 2, minV].forEach((val, i) => {
           const py = by + (bh * i) / 2;
           ctx.beginPath(); ctx.moveTo(bx + bw, py); ctx.lineTo(bx + bw + 3, py); ctx.stroke();
-          ctx.fillText(shortFmtVar(v, val), bx + bw + 5, py);
+          ctx.fillText(shortFmtVar(v, val), bx + bw + 4, py);
         });
         const cy = by + (1 - norm) * bh;
         ctx.fillStyle = '#1d4ed8';
@@ -3729,7 +3755,7 @@
           card.innerHTML = `
             <div class="px-2.5 py-1.5 border-b flex items-center justify-between gap-1.5 shrink-0" style="border-color: var(--border);">
               <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                <button type="button" class="slot-pick px-1.5 py-0.5 rounded text-[10px] font-bold mono shrink-0"
+                <button type="button" class="slot-pick px-1.5 py-0.5 rounded text-[10.5px] font-bold mono shrink-0"
                   data-slot="${idx}"
                   style="background: ${state.targetSlot === idx ? 'var(--accent)' : 'var(--bg-subtle)'}; color: ${state.targetSlot === idx ? 'var(--accent-fg)' : 'var(--text-secondary)'};">P${idx + 1}</button>
                 <select class="var-select text-[11px] font-semibold bg-transparent truncate min-w-0 flex-1 outline-none cursor-pointer"
@@ -3809,7 +3835,7 @@
         footerBox.className = 'mt-2.5 flex-1 min-h-0 flex flex-col gap-2';
         footerBox.innerHTML = `
           <div class="rounded-lg border px-3 py-1.5 flex items-center gap-3 shrink-0" style="background: var(--bg-surface); border-color: var(--border);">
-            <span class="text-[10px] font-bold uppercase shrink-0" style="color: var(--text-muted);" id="cb-unit-lbl">Shared Scale</span>
+            <span class="text-[10.5px] font-bold uppercase shrink-0" style="color: var(--text-muted);" id="cb-unit-lbl">Shared Scale</span>
             <canvas id="shared-colorbar-h" class="flex-1 h-8"></canvas>
           </div>
           <div class="rounded-lg border p-3 flex-1 min-h-0 overflow-y-auto text-xs leading-relaxed"
@@ -3869,16 +3895,16 @@
         topRow.className = 'grid gap-1 shrink-0 items-center';
         topRow.style.gridTemplateColumns = '66px repeat(3, minmax(0, 1fr))';
         topRow.innerHTML = `
-          <div class="text-[9.5px] font-bold leading-tight" style="color: var(--text-muted);">
+          <div class="text-[10.5px] font-bold leading-tight" style="color: var(--text-muted);">
             <div>${c.rowAxis.label} ↓</div>
-            <button id="btn-edit-row-stops" type="button" class="underline text-[9px] font-semibold" style="color: var(--accent);">Edit rows</button>
+            <button id="btn-edit-row-stops" type="button" class="underline text-[10.5px] font-semibold" style="color: var(--accent);">Edit rows</button>
           </div>
           ${c.colAxis.stops.map((sv, ci) => `
-            <div class="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer col-hdr-btn"
+            <div class="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-md border text-[10.5px] font-semibold cursor-pointer col-hdr-btn"
               data-ci="${ci}"
               style="background: ${ci === c.colAxis.activeIdx ? 'var(--accent-soft)' : 'var(--bg-surface)'}; border-color: ${ci === c.colAxis.activeIdx ? 'var(--accent)' : 'var(--border)'}; color: ${ci === c.colAxis.activeIdx ? 'var(--accent)' : 'var(--text-primary)'};">
               <span>${labels[ci]} ${c.colAxis.fmt(sv)}</span>
-              ${ci === 2 ? `<button id="btn-edit-col-stops" type="button" class="underline text-[9px]" style="color: var(--accent);">Edit</button>` : ''}
+              ${ci === 2 ? `<button id="btn-edit-col-stops" type="button" class="underline text-[10.5px]" style="color: var(--accent);">Edit</button>` : ''}
             </div>
           `).join('')}
         `;
@@ -3897,7 +3923,7 @@
           rowHdr.style.background = isRowAct ? 'var(--accent-soft)' : 'var(--bg-surface)';
           rowHdr.style.borderColor = isRowAct ? 'var(--accent)' : 'var(--border)';
           rowHdr.innerHTML = `
-            <span class="text-[9.5px] font-bold" style="color: ${isRowAct ? 'var(--accent)' : 'var(--text-muted)'};">ROW ${labels[ri]}</span>
+            <span class="text-[10.5px] font-bold" style="color: ${isRowAct ? 'var(--accent)' : 'var(--text-muted)'};">ROW ${labels[ri]}</span>
             <span class="mono text-[10.5px] font-bold" style="color: var(--text-primary);">${c.rowAxis.fmt(rv)}</span>
           `;
           rowHdr.addEventListener('click', () => { c.rowAxis.activeIdx = ri; buildPlotSurface(); renderAll(); });
@@ -3908,7 +3934,7 @@
             const cell = document.createElement('div');
             cell.className = `plot-card relative${isCellAct ? ' active-regime' : ''}`;
             cell.innerHTML = `
-              <div class="absolute top-1 right-1 z-10 px-1 rounded text-[9px] font-bold mono pointer-events-none"
+              <div class="absolute top-1 right-1 z-10 px-1 rounded text-[10.5px] font-bold mono pointer-events-none"
                 id="s5-val-${ri}-${ci}"
                 style="background: var(--overlay-bg); color: ${isCellAct ? 'var(--accent)' : 'var(--text-primary)'};"></div>
               <canvas id="s5-canvas-${ri}-${ci}" class="w-full h-full block cursor-crosshair"></canvas>
@@ -3922,7 +3948,7 @@
         cbWrap.className = 'w-[54px] shrink-0 rounded-lg border flex flex-col items-center py-1';
         cbWrap.style.background = 'var(--bg-surface)';
         cbWrap.style.borderColor = 'var(--border)';
-        cbWrap.innerHTML = `<span class="text-[9px] font-bold uppercase" style="color: var(--text-muted);" id="cb-unit-lbl">Unit</span><canvas id="shared-colorbar-v" class="w-full flex-1 min-h-0"></canvas>`;
+        cbWrap.innerHTML = `<span class="text-[10.5px] font-bold uppercase" style="color: var(--text-muted);" id="cb-unit-lbl">Unit</span><canvas id="shared-colorbar-v" class="w-full flex-1 min-h-0"></canvas>`;
 
         outerWrap.appendChild(leftMat);
         outerWrap.appendChild(cbWrap);
@@ -4005,14 +4031,14 @@
         chip.className = `kpi-chip${isActive ? ' pinned' : ''}${lim === 'warn' ? ' status-warn' : ''}${lim === 'danger' ? ' status-danger' : ''}`;
         chip.dataset.varId = v.id;
 
-        let badge = `<span class="text-[9px] font-semibold opacity-45 shrink-0">+</span>`;
-        if (isShared && state.contourVar === v.id) badge = `<span class="px-1 rounded text-[8.5px] font-bold uppercase shrink-0 leading-tight" style="background: var(--accent); color: var(--accent-fg);">CTR</span>`;
-        else if (!isShared && pinIdx >= 0) badge = `<span class="px-1 rounded text-[8.5px] font-bold mono shrink-0 leading-tight" style="background: var(--accent); color: var(--accent-fg);">P${pinIdx + 1}</span>`;
+        let badge = `<span class="text-[10.5px] font-semibold opacity-45 shrink-0">+</span>`;
+        if (isShared && state.contourVar === v.id) badge = `<span class="px-1 rounded text-[10.5px] font-bold uppercase shrink-0 leading-tight" style="background: var(--accent); color: var(--accent-fg);">CTR</span>`;
+        else if (!isShared && pinIdx >= 0) badge = `<span class="px-1 rounded text-[10.5px] font-bold mono shrink-0 leading-tight" style="background: var(--accent); color: var(--accent-fg);">P${pinIdx + 1}</span>`;
 
         const valColor = lim === 'danger' ? 'var(--danger)' : lim === 'warn' ? 'var(--warn)' : 'var(--text-primary)';
         chip.innerHTML = `
           <div class="flex items-center justify-between gap-1 w-full min-w-0">
-            <span class="text-[10px] font-medium truncate" style="color: var(--text-secondary);">${varShort(v)}</span>
+            <span class="text-[10.5px] font-medium truncate" style="color: var(--text-secondary);">${varShort(v)}</span>
             ${badge}
           </div>
           <div class="mono text-[11.5px] font-bold leading-tight truncate" style="color: ${valColor};">${fmtVar(v, val)}</div>
@@ -4386,10 +4412,10 @@
         btn.className = 'w-full text-left p-2.5 rounded-lg transition';
         btn.style.background = 'transparent';
         btn.innerHTML = `
-          <div class="text-[10px] font-bold uppercase tracking-wide mb-0.5" style="color: var(--text-muted);">${c.chapter}</div>
+          <div class="text-[10.5px] font-bold uppercase tracking-wide mb-0.5" style="color: var(--text-muted);">${c.chapter}</div>
           <div class="flex items-center justify-between gap-2 mb-0.5">
             <span class="mono text-[11px] font-bold" style="color: var(--accent);">${c.id}</span>
-            <span class="text-[10px] px-1.5 py-0.5 rounded font-semibold mono" style="background: var(--bg-surface); color: var(--text-secondary);">${c.dimBadge}</span>
+            <span class="text-[10.5px] px-1.5 py-0.5 rounded font-semibold mono" style="background: var(--bg-surface); color: var(--text-secondary);">${c.dimBadge}</span>
           </div>
           <div class="text-xs font-semibold mb-1" style="color: var(--text-primary);">${c.title}</div>
           <div class="text-[11px] leading-snug" style="color: var(--text-muted);">${c.summary}</div>
@@ -4675,6 +4701,8 @@
       applyLayoutMode(state.layoutMode === 'pfd' ? 'split' : 'pfd');
     });
 
+    document.getElementById('btn-focus-pfd-split').addEventListener('click', () => applyLayoutMode('split'));
+
     document.querySelectorAll('[data-cmap]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.cmap = btn.dataset.cmap;
@@ -4829,7 +4857,12 @@
         const isUnit = item.kind === 'unit';
         const pillBg = isUnit ? 'var(--accent-soft)' : '#f1f5f9';
         const pillCol = isUnit ? 'var(--accent)' : '#334155';
-        const liveVal = isUnit && item.varId ? getVar(item.varId).fmt(evalVar(getVar(item.varId))) : '';
+        const pickerVar = isUnit && item.varId ? getVar(item.varId) : null;
+        // MW-006: varId is a related-KPI pointer, not a per-unit metric. Name the KPI,
+        // and mark values shown on a unit that does not own the KPI as plant-level.
+        const liveVal = pickerVar
+          ? `${pickerVar.short} ${pickerVar.fmt(evalVar(pickerVar))}${pickerVar.unitId !== item.id ? ' · plant' : ''}`
+          : '';
         return `
           <button type="button" class="picker-item${idx === state.pickerActiveIdx ? ' active' : ''}" data-picker-idx="${idx}">
             <div class="flex items-center gap-2 min-w-0">
@@ -4837,8 +4870,8 @@
               <span class="text-xs font-medium truncate" style="color: var(--text-primary);">${item.name}</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              ${liveVal ? `<span class="mono text-[10.5px] font-semibold" style="color: var(--text-secondary);">${liveVal}</span>` : ''}
-              <span class="mono text-[9.5px] font-bold px-1.5 py-0.5 rounded" style="background: var(--bg-subtle); color: var(--text-muted);">${SECTION_META[item.sec].code}</span>
+              ${liveVal ? `<span class="mono text-[10.5px] font-semibold whitespace-nowrap" style="color: var(--text-secondary);">${liveVal}</span>` : ''}
+              <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded" style="background: var(--bg-subtle); color: var(--text-muted);">${SECTION_META[item.sec].code}</span>
             </div>
           </button>`;
       }).join('');

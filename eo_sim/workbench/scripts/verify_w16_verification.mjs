@@ -76,7 +76,7 @@ with sync_playwright() as p:
       "no_horizontal_overflow": d["bodyScrollW"] <= d["bodyClientW"] + 1 and d["docOverflow"] <= 1,
       "console_errors_0": len(out["console_errors"]) == 0,
       "page_errors_0": len(out["page_errors"]) == 0,
-      "verdict_labelled": "model_difference_labelled" in d["text"],
+      "verdict_labelled": "labelled model-form differences" in d["text"],
       "citations_present": "Sander" in d["text"] and "Graboski" in d["text"],
       "benchmark_present": "R-403" in d["text"] and "T-402" in d["text"],
     }

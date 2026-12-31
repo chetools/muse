@@ -30,19 +30,19 @@
       {
         "step": 1,
         "unitId": "R-403",
-        "streamSid": "s18",
+        "streamSid": "s20",
         "mechanism": "Raising drum temperature T_drum past 250.0 °C lowers equilibrium conversion inside the boiling-water methanol converter, sending more unreacted CO and H₂ out in stream s18."
       },
       {
         "step": 2,
         "unitId": "E-403B",
-        "streamSid": "s19",
+        "streamSid": "s21",
         "mechanism": "Effluent cooler E-403B must reject extra sensible heat from the hotter reactor outlet before the mixture can condense cleanly in stream s19."
       },
       {
         "step": 3,
         "unitId": "V-402",
-        "streamSid": "s20",
+        "streamSid": "s23",
         "mechanism": "High-pressure flash drum V-402 separates less liquid crude methanol when conversion falls, pushing a larger fraction of uncondensed gas overhead into stream s20."
       },
       {
@@ -54,7 +54,7 @@
       {
         "step": 5,
         "unitId": "C-404",
-        "streamSid": "s22",
+        "streamSid": "s28",
         "mechanism": "Recycle compressor C-404 handles the remaining recycle gas and returns it to the reactor loop via stream s22, spending work to push unconverted synthesis gas around again."
       }
     ],
@@ -96,7 +96,7 @@
       {
         "step": 1,
         "unitId": "SP-401",
-        "streamSid": "s22",
+        "streamSid": "s26",
         "mechanism": "Pinching purge splitter SP-401 lowers the fraction of gas leaving the loop in stream s22, cutting immediate purge loss from $2,940/hr to $2,100/hr at φ = 2.5%."
       },
       {
@@ -108,13 +108,13 @@
       {
         "step": 3,
         "unitId": "C-404",
-        "streamSid": "s26",
+        "streamSid": "s28",
         "mechanism": "Recycle compressor C-404 must pump a heavier share of dead-weight inerts around the loop via stream s26, raising shaft power from 37.7 MW to 39.9 MW."
       },
       {
         "step": 4,
         "unitId": "R-403",
-        "streamSid": "s27",
+        "streamSid": "s19",
         "mechanism": "Diluted reactant gas enters R-403 through stream s27 with a smaller cubic partial-pressure driving force, depressing single-pass conversion from 23.3% to 20.7%."
       }
     ],
@@ -168,7 +168,7 @@
       {
         "step": 3,
         "unitId": "E-411",
-        "streamSid": "s37",
+        "streamSid": "s41",
         "mechanism": "Reboiler E-411 matches the extra boilup demand from the bottom of the column, lifting steam utility cost from $2,494/hr to $4,257/hr through stream s37."
       }
     ],
@@ -222,7 +222,7 @@
       {
         "step": 3,
         "unitId": "V-402",
-        "streamSid": "s20",
+        "streamSid": "s23",
         "mechanism": "Higher inert partial pressure drops single-pass conversion from 23.3% to 20.3%, leaving more unreacted gas flowing through the flash separator."
       },
       {
@@ -318,7 +318,7 @@
       {
         "step": 1,
         "unitId": "V-402",
-        "streamSid": "s20",
+        "streamSid": "s23",
         "mechanism": "Warmer flash conditions raise methanol vapor pressure, allowing more uncondensed product vapor to exit overhead instead of dropping into the crude liquid stream."
       },
       {
@@ -330,13 +330,13 @@
       {
         "step": 3,
         "unitId": "SP-401",
-        "streamSid": "s22",
+        "streamSid": "s26",
         "mechanism": "The 3.5% purge split vents a share of the extra vapor methanol carried overhead from the warmer flash drum."
       },
       {
         "step": 4,
         "unitId": "R-403",
-        "streamSid": "s23",
+        "streamSid": "s19",
         "mechanism": "Methanol returning via the 96.5% recycle stream raises product concentration at the reactor inlet, cutting single-pass conversion from 23.3% to 22.3%."
       }
     ],
@@ -378,7 +378,7 @@
       {
         "step": 1,
         "unitId": "C-404",
-        "streamSid": "s15",
+        "streamSid": "s27",
         "mechanism": "Lowering R_rec or raising gas density shrinks volumetric flow, pushing surge margin down from 18.5% to 10.2% near the API 617 trip floor."
       },
       {
@@ -456,13 +456,13 @@
       {
         "step": 4,
         "unitId": "C-404",
-        "streamSid": "s19",
+        "streamSid": "s27",
         "mechanism": "Higher throughput nudges surge margin up slightly (18.5% to 19.3% at 5,200 t/day), whereas turndown to 2,800 to 3,100 t/day pulls flow across the diagonal surge limits."
       },
       {
         "step": 5,
         "unitId": "T-402",
-        "streamSid": "s20",
+        "streamSid": "s35",
         "mechanism": "Additional crude methanol pushes distillation Jet Flood from 74.0% to 77.0%, stepping closer to the column hydraulic limit."
       }
     ],
@@ -516,7 +516,7 @@
       {
         "step": 3,
         "unitId": "R-403",
-        "streamSid": "s15",
+        "streamSid": "s19",
         "mechanism": "Lower loop SN increases CO partial pressure at the catalyst bed, elevating wax formation and metal carbonyl poisoning risk."
       },
       {
@@ -642,7 +642,7 @@
       {
         "step": 3,
         "unitId": "C-403",
-        "streamSid": "s18",
+        "streamSid": "s16",
         "mechanism": "Higher recycle compression demand couples upstream syngas delivery pressure with the tighter loop operating point."
       }
     ],
@@ -684,7 +684,7 @@
       {
         "step": 1,
         "unitId": "R-401",
-        "streamSid": "s01",
+        "streamSid": "s05",
         "mechanism": "Cutting S/C toward 2.40 trims steam-raising fuel load, yet dropping below 2.40 triggers Boudouard coking that cracks reformer tubes."
       },
       {
@@ -744,13 +744,13 @@
       {
         "step": 1,
         "unitId": "C-404",
-        "streamSid": "s16",
+        "streamSid": "s27",
         "mechanism": "Lowering R_rec reduces volumetric flow through the recycle compressor, cutting shaft power by 1.4 MW while driving surge margin down from 17.9% to 10.2%."
       },
       {
         "step": 2,
         "unitId": "C-403",
-        "streamSid": "s17",
+        "streamSid": "s16",
         "mechanism": "Upstream makeup compression holds synthesis loop pressure at 75 bar, keeping gas density fixed while recycle volume shrinks."
       },
       {
@@ -804,7 +804,7 @@
       {
         "step": 2,
         "unitId": "R-403",
-        "streamSid": "s15",
+        "streamSid": "s20",
         "mechanism": "Reverse water-gas shift and CO₂ hydrogenation generate 0.562 t H₂O per t CH₃OH, increasing reactor effluent water content per pass while holding conversion at 24.4%."
       },
       {
@@ -865,13 +865,13 @@
       {
         "step": 2,
         "unitId": "SP-401",
-        "streamSid": "s19",
+        "streamSid": "s27",
         "mechanism": "Weaker conversion drops the liquid methanol fraction leaving the high-pressure separator, returning larger volumes of unreacted H₂ and CO into the recycle gas header."
       },
       {
         "step": 3,
         "unitId": "C-404",
-        "streamSid": "s20",
+        "streamSid": "s27",
         "mechanism": "Higher recycle flow loads the synthesis loop compressor and trims surge margin from 17.4% to 15.6% (-1.8%), narrowing dynamic operating headroom."
       }
     ],
@@ -971,7 +971,7 @@
     "navLabel": "CAPEX vs. Gas Price",
     "cardSummary": "Compares three methanol plant heat-integration tiers ($650, $765, and $835 per t/yr) across natural gas prices from $2.20 to $12.00/MMBtu to locate the payback crossover for incremental capital.",
     "learningObjective": "At what natural gas price does $120M in extra heat-integration capital pay back in four years or less?",
-    "processNarrative": "Thermal efficiency and installed capital trade directly against one another during greenfield methanol design. Adding fired-heater air preheat, tighter economizer approaches, and multi-pressure steam recovery lowers specific natural gas consumption, yet adds alloy exchanger area and piping cost before a single tonne of product ships. This 3×3 matrix plots annual gross margin ($MM/yr) across three CAPEX tiers on the vertical axis ($650, $765 default, and $835 per t/yr) and three gas prices on the horizontal axis ($2.20, $3.53 default, and $12.00/MMBtu).\n\nScan across the columns before comparing rows. At $2.20/MMBtu (Col L), all three plants earn between $426.8MM/yr and $443.8MM/yr; the $835/(t/yr) High-Integration design gains only $17.0MM/yr over the $650/(t/yr) Low-CAPEX plant. At the $3.53/MMBtu base case (Col M, concentric contour ovals), the High-Integration tier earns $377.9MM/yr against $362.9MM/yr for the Standard $765/(t/yr) plant and $350.5MM/yr for Low-CAPEX. Jump to the $12.00/MMBtu stress case (Col H) and every row turns negative, from -$42.2MM/yr for High-Integration down to -$93.2MM/yr for Standard and -$135.3MM/yr for Low-CAPEX.\n\nThe governing energy balance links those rows through specific fuel duty at 1.749M t/yr nameplate capacity (208.2 t/hr at 8,400 hr/yr). Standard integration requires 30.0 MMBtu/t, whereas High-Integration drops to 27.57 MMBtu/t. That 2.43 MMBtu/t reduction saves 4.249M MMBtu/yr. Multiplying annual fuel savings by gas price P_NG gives annual cash savings of $15.0MM/yr at $3.53/MMBtu (8.0 yr simple payback on $120M incremental CAPEX) and $51.0MM/yr at $12.00/MMBtu (2.35 yr payback). Setting simple payback τ_inc = $120M / (4.249M · P_NG) equal to 4.0 yr fixes the investment flip threshold at P_NG ≥ $7.06/MMBtu. On the lower tier, Low-CAPEX requires 32.0 MMBtu/t, burning 2.0 MMBtu/t more fuel than Standard and adding $1,471/hr at $3.53/MMBtu or $5,000/hr at $12.00/MMBtu in avoidable fuel cost.\n\nBecause the plant is solved equation-oriented rather than sequentially, swapping the natural gas price or R-403 drum temperature does not wait for outer-loop tear convergence around the synthesis recycle. Click the Breakpoint jump labeled NG ≥ $7.06 to shift directly from Col M ($3.53/MMBtu) to Col H ($12.00/MMBtu) at Row M ($765): gross margin collapses from $362.9MM/yr to -$93.2MM/yr (-$456.1MM/yr) while purge gas loss jumps from $4,200/hr to $14,278/hr (+$10,078/hr). Compare Δ Base while sliding R-403 Drum Temp (242 to 270 °C, base 256.0 °C), Purge φ (2 to 15%, base 5.0%), and Syngas SN (1.9 to 2.35, base 2.05) to test whether tighter loop operation can offset high feedstock prices.",
+    "processNarrative": "Thermal efficiency and installed capital trade directly against one another during greenfield methanol design. Adding fired-heater air preheat, tighter economizer approaches, and multi-pressure steam recovery lowers specific natural gas consumption, yet adds alloy exchanger area and piping cost before a single tonne of product ships. This 3×3 matrix plots annual gross margin ($MM/yr) across three CAPEX tiers on the vertical axis ($650, $765 default, and $835 per t/yr) and three gas prices on the horizontal axis ($2.20, $3.53 default, and $12.00/MMBtu).\n\nScan across the columns before comparing rows. At $2.20/MMBtu (Col L), all three plants earn between $426.8MM/yr and $443.8MM/yr; the $835/(t/yr) High-Integration design gains only $17.0MM/yr over the $650/(t/yr) Low-CAPEX plant. At the $3.53/MMBtu base case (Col M, concentric contour ovals), the High-Integration tier earns $377.9MM/yr against $362.9MM/yr for the Standard $765/(t/yr) plant and $350.5MM/yr for Low-CAPEX. Jump to the $12.00/MMBtu stress case (Col H) and every row turns negative, from -$42.2MM/yr for High-Integration down to -$93.2MM/yr for Standard and -$135.3MM/yr for Low-CAPEX.\n\nThe governing energy balance links those rows through specific fuel duty at 1.749M t/yr nameplate capacity (208.2 t/hr at 8,400 hr/yr). Standard integration requires 30.0 MMBtu/t, whereas High-Integration drops to 27.57 MMBtu/t. That 2.43 MMBtu/t reduction saves 4.249M MMBtu/yr. Multiplying annual fuel savings by gas price P_NG gives annual cash savings of $15.0MM/yr at $3.53/MMBtu (8.0 yr simple payback on $120M incremental CAPEX) and $51.0MM/yr at $12.00/MMBtu (2.35 yr payback). Setting simple payback τ_inc = $120M / (4.249M · P_NG) equal to 4.0 yr fixes the investment flip threshold at P_NG ≥ $7.06/MMBtu. On the lower tier, Low-CAPEX requires 32.0 MMBtu/t, burning 2.0 MMBtu/t more fuel than Standard and adding $1,471/hr at $3.53/MMBtu or $5,000/hr at $12.00/MMBtu in avoidable fuel cost.\n\nBecause the plant is solved equation-oriented rather than sequentially, swapping the natural gas price or R-403 drum temperature does not wait for outer-loop tear convergence around the synthesis recycle. Click the Breakpoint jump labeled NG ≥ $7.06 to shift directly from Col M ($3.53/MMBtu) to Col H ($12.00/MMBtu) at Row M ($765): gross margin collapses from $362.9MM/yr to -$93.2MM/yr (-$456.1MM/yr) while purge gas loss jumps from $4,200/hr to $14,278/hr (+$10,078/hr). Compare Δ Base while sliding R-403 Drum Temp (242 to 270 °C, base 254.0 °C), Purge φ (2 to 15%, base 5.0%), and Syngas SN (1.9 to 2.35, base 2.05) to test whether tighter loop operation can offset high feedstock prices.",
     "dominoChain": [
       {
         "step": 1,
@@ -1000,7 +1000,7 @@
       {
         "step": 5,
         "unitId": "SP-401",
-        "streamSid": "s19",
+        "streamSid": "s26",
         "mechanism": "Purge split φ governs unreacted H₂ and CH₄ rejected to fuel; at $12.00/MMBtu, the base 5.0% purge incurs a $14,278/hr fuel penalty instead of $4,200/hr."
       }
     ],
@@ -1066,7 +1066,7 @@
       {
         "step": 5,
         "unitId": "SP-401",
-        "streamSid": "s18",
+        "streamSid": "s26",
         "mechanism": "Purge gas sends uncaptured carbon to fuel; tight coordination between φ and capture fraction controls residual emissions (0.07 t/t at Row H) and fee exposure."
       }
     ],
@@ -1114,13 +1114,13 @@
       {
         "step": 2,
         "unitId": "C-404",
-        "streamSid": "s19",
+        "streamSid": "s27",
         "mechanism": "Dropping from +10% to +0% equipment margin cuts 4.0 percentage points of compressor surge headroom, leaving little buffer above the 10% API 617 surge floor as recycle flows shift at EOR."
       },
       {
         "step": 3,
         "unitId": "SP-401",
-        "streamSid": "s20",
+        "streamSid": "s26",
         "mechanism": "Raising purge split φ clears inerts to relieve converter heat load slightly, yet the Purge KPI chip ($4,200/hr at base) shows how quickly fuel-gas losses erode margin once R-403 and C-404 are boxed in."
       }
     ],

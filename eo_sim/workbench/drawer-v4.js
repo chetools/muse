@@ -841,7 +841,18 @@ if (typeof window !== "undefined") {
 // =========================================================================
 const W12 = {
   enc: null, guides: null, ready: false,
-  tourOpen: true, tourStep: 0, tourCaseId: null, suppressFocusOnce: false,
+  tourOpen: true, tourStep: 0, tourCaseId: null,
+  // One-narrator state machine (MW-001..MW-003): tourOpen is the intent;
+  // tourPausedBy ("intro" | "drawer" | null) says which surface currently
+  // owns narration instead. A paused tour keeps its step, hides its
+  // bubble/ring, and resumes when the owner yields. deferredGuideTab
+  // remembers a Guide drawer that was open when the intro took over, so
+  // it can be restored (with the tour paused behind it) at hand-off.
+  // pfdPin is an explicit ?pfd= view the tour must not override until
+  // the user steps the tour (MW-004); pfdPinFromIntro marks a pin taken
+  // at intro start purely to hold the shared URL steady during beats.
+  tourPausedBy: null, deferredGuideTab: null,
+  pfdPin: null, pfdPinFromIntro: false,
   popoutUnit: null, kpiKey: null, kpiPinned: false, kpiHoverTimer: null,
   kpiCloseTimer: null, kpiHoverSuppressKey: null, sliderDown: false,
   theme: "light", themeInUrl: false, mode: null,
@@ -867,6 +878,56 @@ function w12FmtNum(v) {
   return String(parseFloat(Number(v).toFixed(4)));
 }
 function w12Clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+// ---- One narrator at a time: intro > drawer > tour (MW-001..MW-003) ----
+function w12IntroActive() {
+  if (typeof document === "undefined") return false;
+  if (document.body &&
+      document.body.classList.contains("w15-onboarding-active"))
+    return true;
+  const w15 = typeof window !== "undefined" && window.W15Onboarding;
+  return !!(w15 && w15.isActive && w15.isActive());
+}
+function w12DrawerOpen() {
+  const st = w12State();
+  return !!(st.guideOpen || st.playbookOpen);
+}
+function w12HideTourBubble() {
+  const b = w12El("w12-bubble"), r = w12El("w12-ring");
+  if (b) b.hidden = true;
+  if (r) r.hidden = true;
+}
+function w12PauseTour(reason) {
+  if (!W12.tourOpen) { W12.tourPausedBy = null; return false; }
+  W12.tourPausedBy = reason;
+  w12HideTourBubble();
+  w12SyncTourBtn();
+  return true;
+}
+function w12ResumeTour() {
+  if (!W12.tourOpen || !W12.tourPausedBy) return false;
+  const wasIntro = W12.tourPausedBy === "intro";
+  W12.tourPausedBy = null;
+  // Intro hand-off gives the tour PFD ownership; resuming from behind
+  // the Guide drawer does not (the shared ?pfd= view stays pinned
+  // until the user actually steps the tour).
+  if (wasIntro) { W12.pfdPin = null; W12.pfdPinFromIntro = false; }
+  if (W12.ready) w12RenderTour(); else w12SyncTourBtn();
+  return true;
+}
+// Reconcile tour visibility with whoever owns narration right now.
+// Called from the 300 ms poll and the W15 intro start/finish events,
+// so no opener path (button, edge tab, Breakpoint, bridge, URL) can
+// leave two narrators on screen.
+function w12ReconcileNarrator() {
+  if (!W12.tourOpen) { W12.tourPausedBy = null; return; }
+  if (w12IntroActive()) {
+    if (W12.tourPausedBy !== "intro") w12PauseTour("intro");
+  } else if (w12DrawerOpen()) {
+    if (W12.tourPausedBy !== "drawer") w12PauseTour("drawer");
+  } else if (W12.tourPausedBy) {
+    w12ResumeTour();
+  }
+}
 // W13: live Tour button label + per-case Start Tour step counts.
 function w12SyncTourBtn() {
   const btn = typeof document !== "undefined" && w12El("btn-tour");
@@ -1313,6 +1374,15 @@ function w12RenderTour() {
   const bubble = w12El("w12-bubble"), ring = w12El("w12-ring");
   const c = w12Case();
   if (!bubble || !c || !W12.enc) { w12SyncTourBtn(); return; }
+  // MW-001/MW-003: while the intro or a drawer owns narration the tour
+  // waits, hidden, at its current step. Returning before the anchor
+  // text is set also means a hidden target is never announced (MW-002).
+  if (W12.tourOpen && (w12IntroActive() || w12DrawerOpen())) {
+    w12PauseTour(w12IntroActive() ? "intro" : "drawer");
+    w12SyncUrl();
+    return;
+  }
+  W12.tourPausedBy = null;
   if (W12.tourCaseId !== c.id) {
     W12.tourCaseId = c.id;
     W12.tourStep = w12Clamp(W12.tourStep, 0,
@@ -1345,13 +1415,24 @@ function w12RenderTour() {
   nextBtn.disabled = false; // final step: clickable Finish closes tour
   nextBtn.textContent = isFinal ? "Finish ✓" : "Next →";
   w12SyncTourBtn();
-  const moved = !W12.suppressFocusOnce && w12ApplyPfdFocus(step.pfdFocus);
-  W12.suppressFocusOnce = false;
+  // MW-004: an explicit ?pfd= view outranks the step's pfdFocus until
+  // the user steps the tour; re-renders (resize, poll, drawer resume)
+  // must not rewrite it.
+  const moved = !W12.pfdPin && w12ApplyPfdFocus(step.pfdFocus);
   const place = () => {
+    // The owner may have changed while placement was deferred.
+    if (!W12.tourOpen || w12IntroActive() || w12DrawerOpen()) {
+      w12ReconcileNarrator();
+      return;
+    }
     const el = w12TargetEl(step);
     const r = w12VisibleRect(el);
     if (r) w12PositionBubble(step, r);
-    else { bubble.hidden = false; if (ring) ring.hidden = true; }
+    // MW-002: target hidden (e.g. plots pane during intro beats, or a
+    // plot step in Focus PFD layout): wait hidden instead of showing
+    // an unanchored bubble claiming to point at it. The poll retries
+    // placement, so the step appears when its target does.
+    else w12HideTourBubble();
   };
   if (moved) setTimeout(place, 90); else requestAnimationFrame(place);
   W12.scrollDrawerOnRender = true;
@@ -1368,10 +1449,20 @@ function w12SetTourStep(n) {
   if (!steps.length) return;
   W12.tourOpen = true;
   W12.tourStep = w12Clamp(n, 0, steps.length - 1);
+  // Stepping is the user handing PFD ownership to the tour (MW-004).
+  W12.pfdPin = null; W12.pfdPinFromIntro = false;
   w12RenderTour();
+  // While paused behind the Guide, keep its essay section in sync.
+  const st = w12State();
+  if (W12.tourPausedBy === "drawer" && st.guideOpen &&
+      normalizeTab(st.guideTab) === "guide") {
+    W12.scrollDrawerOnRender = true;
+    w12AfterDrawerRender("guide");
+  }
 }
 function w12CloseTour() {
   W12.tourOpen = false;
+  W12.tourPausedBy = null;
   const b = w12El("w12-bubble"), r = w12El("w12-ring");
   if (b && b._w14ResetDragPeek) b._w14ResetDragPeek();
   if (b) b.hidden = true;
@@ -1381,12 +1472,16 @@ function w12CloseTour() {
 }
 function w12OpenTour() {
   W12.tourOpen = true;
+  W12.pfdPin = null; W12.pfdPinFromIntro = false;
+  // If the intro or a drawer owns narration, render pauses the tour
+  // behind it instead of stacking a second narrator.
   w12RenderTour();
   w12SyncTourBtn();
 }
 function w12StartTourForCase(caseId) {
   W12.tourOpen = true;
   W12.tourStep = 0;
+  W12.pfdPin = null; W12.pfdPinFromIntro = false;
   if (caseId) W12.tourCaseId = caseId;
   w12ClosePopout(); w12CloseKpiCard();
   w12RenderTour();
@@ -1497,7 +1592,15 @@ function w12OpenKpiCard(key, anchorRect, pinned) {
 
 // ---- Shareable URL state ----
 function w12PfdParam() {
-  const v = w12State().pfdView || "secB";
+  const st = w12State();
+  // MW-004: intro beats move the PFD for their own narration; the
+  // shared URL keeps the pinned view instead of rewriting ?pfd=B to
+  // the beat's fit/secA/secC and back.
+  let v = (W12.pfdPin && w12IntroActive()) ? W12.pfdPin
+    // Focus PFD forces pfdView="fit" live; serialize the split view it
+    // will return to, so ?layout=pfd&pfd=B reconstructs both.
+    : (st.layoutMode === "pfd" && st.lastSplitView) ? st.lastSplitView
+    : (st.pfdView || "secB");
   return v === "secA" ? "A" : v === "secC" ? "C" : v === "fit" ? "fit" : "B";
 }
 function w12CurrentMode() {
@@ -1524,7 +1627,16 @@ function w12SyncUrl() {
     if (c.rowAxis) p.set("row", String(c.rowAxis.activeIdx));
     if (c.colAxis) p.set("col", String(c.colAxis.activeIdx));
     p.set("pfd", w12PfdParam());
+    // MW-004: layout mode and Guide drawer open/tab are view state.
+    // A Guide deferred behind the intro still serializes as open: it
+    // is the view the recipient lands in once the intro hands off.
+    if (st.layoutMode && st.layoutMode !== "split")
+      p.set("layout", st.layoutMode);
+    if (st.guideOpen || W12.deferredGuideTab) p.set("guide", "1");
+    const tab = normalizeTab(W12.deferredGuideTab || st.guideTab);
+    if (tab !== "guide") p.set("tab", tab);
     if (W12.theme === "dark" || W12.themeInUrl) p.set("theme", W12.theme);
+    // Paused/deferred tours serialize at their step, not "off".
     p.set("tour", W12.tourOpen ? String(W12.tourStep + 1) : "off");
     // Preserve onboarding skip flag: W15 boot reads it after URL sync.
     const incoming = new URLSearchParams(window.location.search);
@@ -1599,8 +1711,34 @@ function w12HydrateFromUrl() {
   const focus = pfd === "A" ? "secA" : pfd === "B" ? "secB"
     : pfd === "C" ? "secC" : pfd === "FIT" ? "fit" : null;
   if (focus) {
-    W12.suppressFocusOnce = true;
+    // Pin before applying: tour renders, intro beats and resizes must
+    // not rewrite the shared section (MW-004). Applied while still in
+    // split layout so it also becomes the Focus-PFD return view.
+    W12.pfdPin = focus;
+    W12.pfdPinFromIntro = false;
     w12ApplyPfdFocus(focus);
+    if (focus !== "fit" && w12State().layoutMode !== "pfd")
+      w12State().lastSplitView = focus;
+  }
+  // MW-004: layout mode, then Guide tab/open. Guide opens last so the
+  // tour pauses behind it (one narrator) instead of covering its
+  // target; if the intro then boots, W15 defers the Guide and it is
+  // restored at hand-off. Absent guide= means closed (the default).
+  const layout = (p.get("layout") || "").toLowerCase();
+  if (["split", "plots", "pfd"].includes(layout) &&
+      layout !== w12State().layoutMode) {
+    const layoutBtn = document.querySelector(
+      `[data-layout="${layout}"]`);
+    if (layoutBtn) layoutBtn.click();
+  }
+  if (p.get("tab")) {
+    const tab = normalizeTab(p.get("tab"));
+    if (br.setGuideTab) br.setGuideTab(tab);
+    else w12State().guideTab = tab;
+  }
+  if (p.get("guide") === "1" && br.openDrawer) {
+    br.openDrawer("guide");
+    if (W12.tourOpen) W12.tourPausedBy = "drawer";
   }
   if (p.get("mode")) w12ApplyMode(p.get("mode").toUpperCase());
   if (br.renderAll) br.renderAll();
@@ -1616,7 +1754,10 @@ function w12EscWatchers() {
   return [
     ["popout", () => !!W12.popoutUnit, w12ClosePopout],
     ["kpi", () => !!W12.kpiKey, w12CloseKpiCard],
-    ["tour", () => W12.tourOpen && W12.ready, w12CloseTour],
+    // A paused tour is not a visible layer: Escape belongs to the
+    // intro/drawer that owns narration, not the tour behind it.
+    ["tour", () => W12.tourOpen && W12.ready && !W12.tourPausedBy &&
+      !w12IntroActive() && !w12DrawerOpen(), w12CloseTour],
     ["guide", () => !!st.guideOpen,
       () => { const b = w12Bridge(); if (b) b.closeDrawers(true); }],
     ["playbook", () => !!st.playbookOpen,
@@ -1675,11 +1816,67 @@ function w12Init() {
   if (typeof document === "undefined" || W12._inited) return;
   W12._inited = true;
   w12EnsureOverlay();
-  // Guide drawer starts closed (W12 supersedes W11 auto-open).
+  // Guide drawer starts closed (W12 supersedes W11 auto-open), unless
+  // hydration below reopens it from an explicit ?guide=1.
   const br0 = w12Bridge();
   if (br0 && w12State().guideOpen) br0.closeDrawers();
 
+  // MW-001/MW-003: drawer openers pause the tour synchronously, before
+  // the drawer slides over its target; while the intro owns narration
+  // the drawer yields entirely. The poll reconciler is the backstop
+  // for programmatic opens.
+  document.addEventListener("click", (e) => {
+    const opener = e.target.closest && e.target.closest(
+      "#btn-open-guide, #guide-edge-tab, #btn-breakpoint, " +
+      "#btn-open-playbook, #btn-case-label");
+    if (!opener) return;
+    if (w12IntroActive()) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (W12.tourOpen) w12PauseTour("drawer");
+  }, true);
+
+  // W15 intro hand-off: defer tour (and an open Guide) at intro start,
+  // restore exactly one narrator at intro finish.
+  window.addEventListener("w15:intro-start", (e) => {
+    const d = (e && e.detail) || {};
+    if (d.guideOpen) W12.deferredGuideTab = normalizeTab(d.guideTab);
+    if (!W12.pfdPin) {
+      W12.pfdPin = w12State().pfdView || "secB";
+      W12.pfdPinFromIntro = true;
+    }
+    if (W12.tourOpen) w12PauseTour("intro");
+    w12SyncUrl();
+  });
+  window.addEventListener("w15:intro-finish", () => {
+    if (W12.deferredGuideTab) {
+      const tab = W12.deferredGuideTab;
+      W12.deferredGuideTab = null;
+      // Intro finish forces PFD fit; restore the pinned section so the
+      // Guide view that was deferred comes back as it was (MW-004).
+      if (W12.pfdPin) w12ApplyPfdFocus(W12.pfdPin);
+      if (W12.pfdPinFromIntro) {
+        W12.pfdPin = null; W12.pfdPinFromIntro = false;
+      }
+      const br = w12Bridge();
+      if (br && br.setGuideTab) br.setGuideTab(tab);
+      if (br && br.openDrawer) br.openDrawer("guide");
+      if (W12.tourOpen) w12PauseTour("drawer");
+      w12SyncUrl();
+      return;
+    }
+    w12ReconcileNarrator();
+    w12SyncUrl();
+  });
+
   const copyBtn = w12El("btn-copy-link");
+  // MW-004 flagged wording: the URL now carries case/sliders/PFD/
+  // layout/Guide+tab/tour, but not pins, expanded plot, selection or
+  // intro beat, so "exact view" overpromises. Qualify at runtime;
+  // the source title in index.html should be updated to match.
+  if (copyBtn) copyBtn.title = "Copy shareable link to this view";
   if (copyBtn) copyBtn.addEventListener("click", async () => {
     w12SyncUrl();
     const url = window.location.href;
@@ -1741,8 +1938,11 @@ function w12Init() {
     }
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") &&
         !w12IsTextEntry(t) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // MW-001: during the intro, arrows belong to the beats alone;
+      // do not also step the deferred tour behind them.
+      if (w12IntroActive()) return;
       e.preventDefault(); // arrows step the tour, never the sliders
-      if (W12.tourOpen)
+      if (W12.tourOpen && !W12.tourPausedBy && !w12DrawerOpen())
         w12SetTourStep(W12.tourStep + (e.key === "ArrowRight" ? 1 : -1));
     }
   }, true);
@@ -1855,12 +2055,23 @@ function w12Init() {
   setInterval(() => {
     w12EscPoll();
     const c = w12Case();
-    if (c && lastCaseId && c.id !== lastCaseId && W12.ready) {
+    // Intro preview beats switch cases (S1-01 -> S5-04 -> S1-01); that
+    // must not reset a tour deferred behind the intro (MW-001/MW-002).
+    if (c && lastCaseId && c.id !== lastCaseId && W12.ready &&
+        !w12IntroActive()) {
       W12.tourStep = 0;
       W12.tourCaseId = null; // w12RenderTour resets per-case surfaces
+      W12.pfdPin = null; W12.pfdPinFromIntro = false;
       w12RenderTour();
     }
     if (c) lastCaseId = c.id;
+    // Backstop for every opener/closer path, and placement retry for
+    // a step whose target was hidden when it was reached (MW-002).
+    w12ReconcileNarrator();
+    const bubble = w12El("w12-bubble");
+    if (W12.ready && W12.tourOpen && !W12.tourPausedBy &&
+        bubble && bubble.hidden)
+      w12RenderTour();
     w12SyncTourBtn();
     w12SyncCaseTourButtons();
     w12SyncUnitActive();
@@ -1891,6 +2102,8 @@ function w12Init() {
         }),
         state: () => ({
           tourOpen: W12.tourOpen, tourStep: W12.tourStep,
+          tourPausedBy: W12.tourPausedBy,
+          deferredGuideTab: W12.deferredGuideTab, pfdPin: W12.pfdPin,
           tourCaseId: W12.tourCaseId, popoutUnit: W12.popoutUnit,
           kpiKey: W12.kpiKey, kpiPinned: W12.kpiPinned,
           theme: W12.theme, mode: w12CurrentMode(),
@@ -1898,6 +2111,7 @@ function w12Init() {
         }),
         setTourStep: w12SetTourStep, openTour: w12OpenTour,
         startTourForCase: w12StartTourForCase,
+        pauseTour: w12PauseTour, resumeTour: w12ResumeTour,
         closeTour: w12CloseTour, openUnit: (uid) =>
           w12OpenUnitPopout(uid, null),
         openKpi: (key) => w12OpenKpiCard(key, null, true),

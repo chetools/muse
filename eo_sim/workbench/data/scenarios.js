@@ -315,7 +315,7 @@ export const SCENARIOS = [
       activeStreams: ["s01","s05","s09","s18","s19","s20","s26","s43"], zoomView: "fit", isSpecSwap: false,
       story: "At $3.53/MMBtu gas, a +$120M heat-integration upgrade has an 8.0 yr payback. At $12.00/MMBtu LNG, payback drops to 2.35 yr.",
       flip: "Economic breakpoint: +$120M heat integration clears a ≤ 4.0 yr simple payback only when NG ≥ $7.06/MMBtu.",
-      xVar: { key: "T_R403", label: "R-403 Drum Temp (X)", unit: "°C", min: 242, max: 270, step: 0.5, base: 256 },
+      xVar: { key: "T_R403", label: "R-403 Drum Temp (X)", unit: "°C", min: 242, max: 270, step: 0.5, base: 254 },
       yVar: { key: "phi",    label: "Purge Fraction φ (Y)", unit: "%", min: 2.0, max: 15.0, step: 0.2, base: 5.0 },
       zVar: { key: "SN",     label: "Var 3: Syngas SN", unit: "", min: 1.90, max: 2.35, step: 0.01, base: 2.05 },
       var4: { key: "P_NG",        label: "Var 4 (Cols): NG Price",    unit: "$/MMBtu", min: 1.50, max: 14.00, step: 0.25, stops: [2.20, 3.53, 12.00], fmtStop: v => `$${v.toFixed(2)}`, extraPatch: () => ({ includeNonGas: true }) },

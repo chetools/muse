@@ -1,6 +1,6 @@
 {
   "margin": {
-    "unitTag": "Full Plant (S-01 to S-43)",
+    "unitTag": "Full Plant (S-01 to S-46)",
     "whatItMeans": [
       "Plant Operating Margin is the plant's gross operating cash margin, reported in $MM/yr at 8,400 hr/yr on-stream and in $/t MeOH. It equals Grade AA methanol revenue plus any CO<sub>2</sub> capture credits minus natural gas feedstock and fuel, variable utilities (T-402 steam, C-404 recycle power, purge losses), and (in Chapter 5 boardroom cases) non-gas OPEX and carbon fees.",
       "The subtitle also tracks live natural gas cost ($/hr) and Specific Energy Consumption (SEC, MMBtu/t MeOH) so you can tie fuel efficiency directly to plant margin. A move that raises conversion or purity is only a <em>good</em> engineering move if Plant Operating Margin rises without crossing an IOW or SOL wall."

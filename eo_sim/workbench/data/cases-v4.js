@@ -65,7 +65,7 @@ const BREAKPOINTS = {
   "S4-03": { label: "⚡ Breakpoint @ $38/t steam", x: 1.2, y: 75, slice: 5, colIdx: 2 },
   // flip: +$120M integration pays back <=4.0 yr only when NG >= $7.06/MMBtu
   // -> high NG stop ($12) is the first stop past the flip; mid CAPEX row.
-  "S5-01": { label: "⚡ Breakpoint @ NG ≥$7.06", x: 256, y: 5, slice: 2.05, colIdx: 2, rowIdx: 1 },
+  "S5-01": { label: "⚡ Breakpoint @ NG ≥$7.06", x: 254, y: 5, slice: 2.05, colIdx: 2, rowIdx: 1 },
   // story: at $90/t CO2 (EU ETS) full CCS capture (0.58 t/t) beats unabated.
   "S5-02": { label: "⚡ Breakpoint @ $90/t CO₂", x: 70, y: 5, slice: 150, colIdx: 2, rowIdx: 2 },
   // story/flip: EOR column (a_cat 0.48) + Standard +10% margin row pays back
