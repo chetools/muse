@@ -9,6 +9,7 @@ export function createSpecSwapClient(options = {}) {
   let nextId = 1;
   let swapEpoch = 0;
   let sweepEpoch = 0;
+  let unpinProbeEpoch = 0;
   const pending = new Map();
 
   function ensureWorker() {
@@ -66,6 +67,22 @@ export function createSpecSwapClient(options = {}) {
 
   async function requestPin(varId, pins = []) {
     return call({ type: "request_pin", var_id: varId, pins });
+  }
+
+  async function probeUnpinTargets({ unpin_var_id, candidate_free_ids = [], pins = [], swap = null }) {
+    const epoch = ++unpinProbeEpoch;
+    const res = await call({
+      type: "probe_unpin_targets",
+      unpin_var_id,
+      candidate_free_ids,
+      pins,
+      swap,
+    });
+    return { epoch, stale: epoch !== unpinProbeEpoch, ...res };
+  }
+
+  async function getStateSummary({ pins = [], swap = null, swaps = null } = {}) {
+    return call({ type: "state_summary", pins, swap, swaps });
   }
 
   async function commitSwap({ pin_var_id, unpin_var_id, value, pins = [], watchIds = [], includeVars = false }) {
@@ -185,6 +202,8 @@ export function createSpecSwapClient(options = {}) {
     listVars,
     watchState,
     requestPin,
+    probeUnpinTargets,
+    getStateSummary,
     commitSwap,
     setTargetValue,
     probeBoundsProgressive,

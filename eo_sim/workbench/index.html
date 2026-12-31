@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./vendor/katex/katex.min.css">
   <script defer src="./vendor/katex/katex.min.js"></script>
   <link rel="stylesheet" href="./styles/onboarding.css" />
+  <link rel="stylesheet" href="./styles/eo-studio.css" />
   <style>
     :root {
       --bg-app: #f8fafc;
@@ -1880,7 +1881,7 @@
       </button>
 
       <!-- FIXED-WIDTH Case Switcher Pill -->
-      <div class="flex items-center rounded-lg border overflow-hidden shrink-0"
+      <div id="case-switcher-pill" class="flex items-center rounded-lg border overflow-hidden shrink-0"
         style="background: var(--bg-subtle); border-color: var(--border-strong);">
         <button id="btn-prev-case" type="button" class="w-7 h-7 flex items-center justify-center text-xs hover:bg-blue-500/10 shrink-0" title="Previous case">◀</button>
         <button id="btn-case-label" type="button"
@@ -1896,6 +1897,14 @@
         style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);">
         1-Var · 2×2
       </span>
+
+      <!-- Track B: Custom EO Scenario Topbar Controls (shown only when body.eo-custom-launched) -->
+      <div id="eo-custom-topbar-controls" aria-label="Custom EO scenario controls">
+        <span class="eo-custom-badge">Custom EO · <span id="eo-custom-scenario-name">Scenario</span></span>
+        <span id="eo-custom-swap-pill" class="eo-custom-swap-pill">Base EO (DOF 0)</span>
+        <button id="btn-eo-edit-setup" type="button" class="eo-st-btn eo-st-btn-sm">← Edit Setup</button>
+        <button id="btn-eo-exit-mode" type="button" class="eo-st-btn eo-st-btn-sm">Exit EO</button>
+      </div>
 
       <button id="status-pill" type="button"
         class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 cursor-pointer"
@@ -3837,10 +3846,46 @@
       openKpiCardVar: null,
       modalSlot: null,
       editingAxis: null,
-      userDraggedSplit: false
+      userDraggedSplit: false,
+      customEoCase: null,
+      customKpiIds: null,
+      savedGuidedCaseIdx: 0
     };
 
-    function getCase() { return CASES[state.caseIdx]; }
+    function getCase() { return state.customEoCase || CASES[state.caseIdx]; }
+    function getKpiItemsForRibbon() {
+      if (!Array.isArray(state.customKpiIds) || state.customKpiIds.length !== 10) return VARIABLES;
+      return state.customKpiIds.map((id) => {
+        const std = VARIABLES.find((v) => v.id === id);
+        if (std) return std;
+        if (String(id).startsWith('eo:')) {
+          const rawId = String(id).slice(3);
+          const meta = window.EOStudio?.getEoKpiValue?.(rawId) || { id: rawId, value: NaN, unit: '', owner: '' };
+          const label = rawId.length > 14 ? rawId.slice(0, 13) + '…' : rawId;
+          return {
+            id,
+            isCustomEoVar: true,
+            eoVarId: rawId,
+            name: rawId,
+            short: label,
+            unit: meta.unit || '',
+            unitId: 'T-402',
+            yMin: 0,
+            yMax: 100,
+            hasOpt: false,
+            fmt: (val) => Number.isFinite(val) ? `${val.toPrecision(4)}` : '—',
+            shortFmt: (val) => Number.isFinite(val) ? `${val.toPrecision(3)}` : '—',
+            eval: () => {
+              const cur = window.EOStudio?.getEoKpiValue?.(rawId);
+              return cur && Number.isFinite(cur.value) ? cur.value : NaN;
+            },
+            iow: null,
+            sol: null,
+          };
+        }
+        return VARIABLES[0];
+      });
+    }
     function getVar(id) { return VARIABLES.find(v => v.id === id); }
     function curColVal() { const c = getCase(); return c.colAxis ? c.colAxis.stops[c.colAxis.activeIdx] : null; }
     function curRowVal() { const c = getCase(); return c.rowAxis ? c.rowAxis.stops[c.rowAxis.activeIdx] : null; }
@@ -5217,18 +5262,22 @@
         el.setAttribute(attr, String(val));
       }
     }
+    let builtKpiSignature = '';
     function buildKpiRibbonOnce() {
       const ribbon = document.getElementById('kpi-ribbon');
       if (!ribbon) return;
-      if (kpiChipRefs.size === VARIABLES.length && ribbon.children.length === VARIABLES.length) return;
+      const kpiItems = getKpiItemsForRibbon();
+      const sig = kpiItems.map((v) => v.id).join('|');
+      if (builtKpiSignature === sig && kpiChipRefs.size === kpiItems.length && ribbon.children.length === kpiItems.length) return;
+      builtKpiSignature = sig;
       ribbon.innerHTML = '';
       kpiChipRefs.clear();
 
-      VARIABLES.forEach(v => {
+      kpiItems.forEach(v => {
         const chip = document.createElement('div');
         chip.setAttribute('role', 'button');
         chip.tabIndex = 0;
-        chip.className = 'kpi-chip';
+        chip.className = 'kpi-chip' + (v.isCustomEoVar ? ' eo-custom-kpi-chip' : '');
         chip.dataset.varId = v.id;
 
         const head = document.createElement('div');
@@ -5360,7 +5409,7 @@
       const ribbon = document.getElementById('kpi-ribbon');
       if (ribbon) ribbon.classList.toggle('sweeping', bpAnimRaf !== null);
 
-      VARIABLES.forEach(v => {
+      getKpiItemsForRibbon().forEach(v => {
         const ref = kpiChipRefs.get(v.id);
         if (!ref) return;
         const val = evalVar(v);
@@ -7051,7 +7100,46 @@
       recomputeKpiCurves, getActiveControlAxis, setActiveControlAxis,
       setKpiCardOpen, formatAxesTag,
       fmtBareVar, varUnitShort,
-      openInlineNumberEditor, openInlinePillPicker, bindInlineReadoutEditor
+      openInlineNumberEditor, openInlinePillPicker, bindInlineReadoutEditor,
+      enterCustomEoCase: (customCase) => {
+        if (!state.customEoCase) state.savedGuidedCaseIdx = state.caseIdx;
+        state.customEoCase = customCase;
+        state.customKpiIds = Array.isArray(customCase.customKpis) && customCase.customKpis.length === 10
+          ? [...customCase.customKpis]
+          : null;
+        state.xVal = customCase.x ? customCase.x.base : 250;
+        state.yVal = customCase.y ? customCase.y.base : 3.5;
+        state.sliceVal = customCase.slice ? customCase.slice.base : 2.05;
+        state.pins = [...(customCase.defaultPins || ['margin', 'hotspot', 'conv', 'inerts'])];
+        state.contourVar = customCase.defaultContourVar || 'margin';
+        state.selectedUnit = (customCase.activeUnits && customCase.activeUnits[0]) || 'R-403';
+        state.selectedStream = null;
+        state.activeTarget = null;
+        state.activeControlAxis = 'x';
+        builtKpiSignature = '';
+        cancelAxisSweep();
+        recomputeKpiCurves();
+        if (state.modalSlot !== null) closeExpandModal();
+        const bpBtn = document.getElementById('btn-breakpoint');
+        if (bpBtn) { bpBtn.disabled = true; bpBtn.title = 'Custom EO Scenario'; }
+        const bpLbl = document.getElementById('breakpoint-label');
+        if (bpLbl) bpLbl.textContent = 'Custom EO';
+        document.getElementById('aspect-badge').textContent = customCase.tier === 1
+          ? '2×2 · 1:1 Open-L'
+          : customCase.tier === 4 ? '1×3 · Strict 1:1' : customCase.tier === 5 ? '3×3 · Strict 1:1' : '2×2 · Strict 1:1';
+        document.getElementById('legend-opt-item').style.display = customCase.tier === 1 ? 'flex' : 'none';
+        buildPlotSurface();
+        syncWorkbenchUI({ forceRedraw: true });
+        renderAll();
+      },
+      exitCustomEoCase: () => {
+        if (!state.customEoCase && !state.customKpiIds) return;
+        const restoreIdx = state.savedGuidedCaseIdx || 0;
+        state.customEoCase = null;
+        state.customKpiIds = null;
+        builtKpiSignature = '';
+        selectCase(restoreIdx, { force: true });
+      }
     };
     window.__W9_BRIDGE_READY = true;
 
@@ -7678,6 +7766,7 @@
   <script type="module" src="./solver-adapter.js"></script>
   <script type="module" src="./drawer-v4.js"></script>
   <script type="module" src="./eo-unit-table.js"></script>
+  <script type="module" src="./eo-studio.js"></script>
   <script type="module" src="./onboarding-w15.js"></script>
 </body>
 </html>

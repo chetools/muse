@@ -1,0 +1,1245 @@
+/* Track B: Advanced (EO) Bidirectional 3-Column Spec-Swap Configurator
+ * & Custom Scenario Workbench (R4-4 & R4-5).
+ * Uses Daylight Engineering Paper tokens from index.html.
+ */
+
+/* Hide Guided Case chrome when a custom EO scenario is launched */
+body.eo-custom-launched #btn-open-playbook,
+body.eo-custom-launched #case-switcher-pill,
+body.eo-custom-launched #case-dim-badge,
+body.eo-custom-launched #btn-tour,
+body.eo-custom-launched #btn-process-intro {
+  display: none !important;
+}
+
+body.eo-studio-open #stage-shell {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#eo-custom-topbar-controls {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+body.eo-custom-launched #eo-custom-topbar-controls {
+  display: inline-flex;
+}
+
+.eo-custom-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.eo-custom-swap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Full-viewport Studio Overlay below masthead (25px) */
+#eo-studio-overlay {
+  position: fixed;
+  top: 25px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#eo-studio-overlay.hidden {
+  display: none !important;
+}
+
+/* Studio Header */
+.eo-st-header {
+  flex: 0 0 auto;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-strong);
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.eo-st-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.eo-st-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.eo-st-dof-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+  white-space: nowrap;
+}
+.eo-st-dof-pill.warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.eo-st-dof-pill.bad {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.eo-st-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.eo-st-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.eo-st-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: #94a3b8;
+}
+.eo-st-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.eo-st-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.eo-st-btn-primary:hover:not(:disabled) {
+  background: #1e40af;
+  border-color: #1e40af;
+}
+.eo-st-btn-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.eo-st-btn-sm {
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+/* Preset & Step Navigation Bar */
+.eo-st-subbar {
+  flex: 0 0 auto;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.eo-st-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+.eo-st-step-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.eo-st-step-btn.active {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.eo-st-presets {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.eo-st-presets-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 2px;
+}
+.eo-preset-pill {
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.eo-preset-pill:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.eo-preset-pill.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+
+/* Status Toast inside Studio */
+.eo-st-toast {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+.eo-st-toast.warn {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.eo-st-toast.bad {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Body container */
+.eo-st-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.eo-st-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: none;
+  overflow: hidden;
+}
+.eo-st-panel.active {
+  display: flex;
+}
+
+/* =====================================================================
+ * STEP 1: Bidirectional 3-Column Spec-Swap Configurator
+ * ===================================================================== */
+.eo-swap-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(250px, 28%) minmax(340px, 1fr) minmax(250px, 28%);
+  gap: 8px;
+  padding: 8px 10px;
+  overflow: hidden;
+}
+
+@media (max-width: 1024px) {
+  .eo-swap-grid {
+    grid-template-columns: minmax(210px, 30%) minmax(280px, 1fr) minmax(210px, 30%);
+  }
+}
+@media (max-width: 820px) {
+  .eo-swap-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .eo-var-col {
+    max-height: 300px;
+  }
+  .eo-center-col {
+    min-height: 520px;
+  }
+}
+
+.eo-var-col {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.eo-col-head {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.eo-col-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.eo-col-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.eo-col-count {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+.eo-col-count.out {
+  background: var(--warn-soft);
+  border-color: #fcd34d;
+  color: var(--warn);
+}
+.eo-col-count.in {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.eo-filter-banner {
+  font-size: 10px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.eo-filter-banner.out {
+  background: var(--warn-soft);
+  border-color: #fcd34d;
+  color: var(--warn);
+}
+.eo-col-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.eo-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  outline: none;
+}
+.eo-search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
+}
+.eo-sec-tabs {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.eo-sec-tab {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.eo-sec-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.eo-var-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.eo-var-group-hdr {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding: 5px 6px 2px;
+}
+.eo-var-row {
+  width: 100%;
+  text-align: left;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  transition: border-color 0.1s ease, background 0.1s ease, opacity 0.12s ease;
+}
+.eo-var-row:hover {
+  border-color: var(--accent-border);
+  background: #f8fafc;
+}
+.eo-var-row.selected-out {
+  border-color: #d97706 !important;
+  background: #fffbeb !important;
+  box-shadow: 0 0 0 1.5px rgba(217, 119, 6, 0.35);
+}
+.eo-var-row.selected-in {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+  box-shadow: 0 0 0 1.5px rgba(29, 78, 216, 0.35);
+}
+.eo-var-row.cand-active {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+.eo-var-row.cand-weak {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+.eo-var-row.cand-singular,
+.eo-var-row.cand-unpaired {
+  opacity: 0.52;
+  background: #f8fafc;
+  border-style: dashed;
+}
+.eo-var-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.eo-var-id {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eo-var-val {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.eo-var-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+.eo-cand-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  white-space: nowrap;
+}
+.eo-cand-badge.active { background: #dcfce7; color: #15803d; }
+.eo-cand-badge.weak { background: #fef3c7; color: #b45309; }
+.eo-cand-badge.singular, .eo-cand-badge.unpaired { background: #fee2e2; color: #b91c1c; }
+.eo-var-reason {
+  font-size: 9.5px;
+  color: var(--danger);
+  line-height: 1.25;
+}
+
+/* Center Column: Stacked SEC A/B/C PFD + Resizable Divider + Equipment/Swap Details */
+.eo-center-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  gap: 0;
+}
+.eo-pfd-card {
+  flex: 1 1 62%;
+  min-height: 180px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+.eo-pfd-toolbar {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+}
+.eo-pfd-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.eo-dot-out {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d97706;
+}
+.eo-dot-in {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1d4ed8;
+}
+.eo-pfd-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--pfd-bg);
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 6px;
+}
+.eo-pfd-stage {
+  position: relative;
+  transform-origin: top center;
+  width: 100%;
+  max-width: 720px;
+}
+.eo-pfd-stage svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.eo-pfd-overlay-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.eo-pfd-marker {
+  position: absolute;
+  transform: translate(-50%, -110%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.22);
+  border: 1.5px solid #ffffff;
+}
+.eo-pfd-marker.out {
+  background: #d97706;
+  color: #ffffff;
+}
+.eo-pfd-marker.in {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+/* Cloned PFD Highlight Classes */
+.eo-pfd-stage .pfd-unit.eo-pfd-out rect.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-out circle.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-out polygon.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-out path.unit-box {
+  stroke: #d97706 !important;
+  stroke-width: 5px !important;
+  filter: drop-shadow(0 0 8px rgba(217, 119, 6, 0.72));
+}
+.eo-pfd-stage .pfd-unit.eo-pfd-in rect.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-in circle.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-in polygon.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-in path.unit-box {
+  stroke: #1d4ed8 !important;
+  stroke-width: 5px !important;
+  filter: drop-shadow(0 0 8px rgba(29, 78, 216, 0.72));
+}
+.eo-pfd-stage .pfd-unit.eo-pfd-both rect.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-both circle.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-both polygon.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-both path.unit-box {
+  stroke: #7c3aed !important;
+  stroke-width: 5.5px !important;
+  filter: drop-shadow(0 0 9px rgba(124, 58, 237, 0.75));
+}
+.eo-pfd-stage .pfd-unit.eo-pfd-hover rect.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-hover circle.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-hover polygon.unit-box,
+.eo-pfd-stage .pfd-unit.eo-pfd-hover path.unit-box {
+  stroke: #0f766e !important;
+  stroke-width: 4px !important;
+  filter: drop-shadow(0 0 5px rgba(15, 118, 110, 0.55));
+}
+.eo-pfd-stage .pfd-pipe.eo-pfd-out {
+  stroke: #d97706 !important;
+  stroke-width: 6px !important;
+}
+.eo-pfd-stage .pfd-pipe.eo-pfd-in {
+  stroke: #1d4ed8 !important;
+  stroke-width: 6px !important;
+}
+.eo-pfd-stage .pfd-pipe.eo-pfd-hover {
+  stroke: #0f766e !important;
+  stroke-width: 5px !important;
+}
+
+/* Horizontal Vertical-Resize Divider (R4-2 convention) */
+#eo-studio-vsplit {
+  flex: 0 0 8px;
+  height: 8px;
+  background: var(--bg-subtle);
+  border-left: 1px solid var(--border-strong);
+  border-right: 1px solid var(--border-strong);
+  cursor: row-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  outline: none;
+}
+#eo-studio-vsplit::after {
+  content: '';
+  width: 44px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+#eo-studio-vsplit:hover,
+#eo-studio-vsplit:focus-visible,
+#eo-studio-vsplit.dragging {
+  background: var(--accent-soft);
+}
+#eo-studio-vsplit:hover::after,
+#eo-studio-vsplit:focus-visible::after,
+#eo-studio-vsplit.dragging::after {
+  background: var(--accent);
+}
+
+/* Bottom Details Panel */
+.eo-details-card {
+  flex: 0 0 215px;
+  min-height: 140px;
+  max-height: 60%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.eo-details-head {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.eo-details-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11px;
+}
+.eo-swap-pair-box {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+}
+.eo-pair-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.eo-pair-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.eo-pair-lbl.out { color: #b45309; }
+.eo-pair-lbl.in { color: var(--accent); }
+.eo-pair-val {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eo-pair-unit {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.eo-diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.eo-kappa-badge {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+.eo-kappa-badge.ok { border-color: #86efac; background: #f0fdf4; color: #15803d; }
+.eo-kappa-badge.warn { border-color: #fcd34d; background: #fffbeb; color: #b45309; }
+.eo-kappa-badge.bad { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
+.eo-swap-error-box {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--danger-soft);
+  border: 1px solid #fca5a5;
+  color: var(--danger);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.eo-swap-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.eo-target-input {
+  width: 96px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+.eo-history-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.eo-hist-pill {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 9.5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+
+/* =====================================================================
+ * STEP 2: Select the 10 KPIs
+ * ===================================================================== */
+.eo-step2-wrap,
+.eo-step3-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.eo-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.eo-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.eo-card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.eo-card-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.eo-kpi-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+.eo-kpi-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.eo-kpi-opt:hover {
+  border-color: var(--accent-border);
+  background: #f8fafc;
+}
+.eo-kpi-opt.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.eo-kpi-opt-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.eo-kpi-opt-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.eo-kpi-opt-sub {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+.eo-selected-kpis-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.eo-sel-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.eo-sel-kpi-pill button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* =====================================================================
+ * STEP 3: Plot Template, Case (1-20) Starter, Axes & Role Drop Zones
+ * ===================================================================== */
+.eo-template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+.eo-tpl-card {
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.eo-tpl-card:hover {
+  border-color: var(--accent);
+  background: #f8fafc;
+}
+.eo-tpl-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+.eo-tpl-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.eo-tpl-desc {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.eo-axes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.eo-axis-zone {
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1.5px dashed var(--border-strong);
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.eo-axis-zone.eo-drop-active,
+.eo-drop-active {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.2) !important;
+}
+.eo-axis-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+}
+.eo-role-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #ffffff;
+  background: var(--accent);
+}
+.eo-role-tag.role-y { background: #0f766e; }
+.eo-role-tag.role-slice { background: #6d28d9; }
+.eo-role-tag.role-plot { background: #0369a1; }
+.eo-role-tag.role-watch { background: #475569; }
+.eo-role-tag.role-pin { background: #d97706; }
+
+.eo-axis-select,
+.eo-num-input,
+.eo-case-select {
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+.eo-range-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.eo-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.eo-strip-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.eo-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-size: 11px;
+  cursor: pointer;
+  user-select: none;
+}
+.eo-role-chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.eo-role-chip-lbl {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Save / Load Drawer Modal */
+.eo-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(15, 23, 42, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.eo-modal-backdrop.hidden {
+  display: none !important;
+}
+.eo-modal-card {
+  width: 100%;
+  max-width: 520px;
+  max-height: 82vh;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.eo-modal-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+.eo-modal-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 11.5px;
+}
+.eo-saved-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+}
+
+/* Click-to-Assign Role Picker Popover (R4-4) */
+#eo-role-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 240px;
+  max-width: 340px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.2);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#eo-role-menu.hidden {
+  display: none !important;
+}
+.eo-rm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+}
+.eo-rm-title {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.eo-rm-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.eo-rm-btn {
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+}
+.eo-rm-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.eo-rm-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.eo-rm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.eo-rm-note {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+.eo-rm-swap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.eo-rm-swap-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  font-size: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.eo-rm-swap-item:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.eo-rm-swap-item.singular {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+/* Custom EO KPI badge inside #kpi-ribbon */
+.kpi-chip.eo-custom-kpi-chip .kpi-chip-label::after {
+  content: ' EO';
+  font-size: 8.5px;
+  color: var(--accent);
+  font-weight: 800;
+}

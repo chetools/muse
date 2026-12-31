@@ -9,6 +9,8 @@
 //   { type: "list_vars", id, wasmUrl }
 //   { type: "watch_state", id, pins, swap, watchIds, wasmUrl }
 //   { type: "request_pin", id, var_id, pins, wasmUrl }
+//   { type: "probe_unpin_targets", id, unpin_var_id, candidate_free_ids, pins, swap, wasmUrl }
+//   { type: "state_summary", id, pins, swap, swaps, wasmUrl }
 //   { type: "spec_swap", id, pin_var_id, unpin_var_id, value, pins, watchIds, wasmUrl }
 //   { type: "set_pinned_value", id, var_id, value, watchIds, wasmUrl }
 //   { type: "probe_bounds", id, var_id, max_solves, time_cap_ms, cancelled, continuation, wasmUrl }
@@ -76,6 +78,13 @@ function applyPins(ex, pins, excludeId) {
   return state;
 }
 
+function computeLog10Kappa(bucket, elasticity) {
+  if (bucket === "singular") return 15.0;
+  const el = Math.abs(Number(elasticity));
+  if (!Number.isFinite(el) || el <= 0) return 10.2;
+  return Math.min(10.2, Math.max(2.0, 1.3 - Math.log10(el)));
+}
+
 function summarizeState(state) {
   return {
     converged: !!state.converged,
@@ -86,6 +95,7 @@ function summarizeState(state) {
     n_pins: state.n_pins ?? 114,
     iterations: state.iterations ?? null,
     solve_ms: state.solve_ms ?? null,
+    blt_blocks: state.blt_blocks ?? null,
     error: state.error ?? null,
   };
 }
@@ -141,7 +151,105 @@ function handleJob(ex, job) {
       try { applyPins(ex, job.pins, null); } catch (_) { /* probe base if pin fails */ call(ex, { cmd: "reset_base" }); }
     }
     const rp = call(ex, { cmd: "request_pin", var_id: job.var_id });
+    if (rp && Array.isArray(rp.candidates)) {
+      rp.candidates = rp.candidates.map((c) => ({
+        ...c,
+        log10_kappa: computeLog10Kappa(c.bucket, c.elasticity),
+      }));
+    }
     return rp;
+  }
+
+  if (job.type === "probe_unpin_targets") {
+    const unpinId = String(job.unpin_var_id || "");
+    const freeIds = Array.isArray(job.candidate_free_ids) ? job.candidate_free_ids : [];
+    let state = call(ex, { cmd: "reset_base" });
+    if (Array.isArray(job.pins) && job.pins.length) {
+      try {
+        applyPins(ex, job.pins, job.swap ? job.swap.unpin_var_id : null);
+      } catch (_) {
+        state = call(ex, { cmd: "reset_base" });
+      }
+    }
+    if (job.swap && job.swap.pin_var_id && job.swap.unpin_var_id && Number.isFinite(job.swap.value)) {
+      const sw = call(ex, {
+        cmd: "commit_swap",
+        pin_var_id: job.swap.pin_var_id,
+        unpin_var_id: job.swap.unpin_var_id,
+        value: job.swap.value,
+      });
+      if (sw.ok) state = sw;
+    }
+    const matches = [];
+    for (const freeId of freeIds) {
+      const rp = call(ex, { cmd: "request_pin", var_id: freeId });
+      const cands = (rp && rp.ok && Array.isArray(rp.candidates)) ? rp.candidates : [];
+      const hit = cands.find((c) => (c.var_id || c.id) === unpinId);
+      if (hit) {
+        matches.push({
+          var_id: freeId,
+          id: freeId,
+          bucket: hit.bucket || "weak",
+          elasticity: Number.isFinite(hit.elasticity) ? hit.elasticity : 0,
+          log10_kappa: computeLog10Kappa(hit.bucket, hit.elasticity),
+          reason: hit.reason || "",
+        });
+      } else {
+        matches.push({
+          var_id: freeId,
+          id: freeId,
+          bucket: "unpaired",
+          elasticity: 0,
+          log10_kappa: 15.0,
+          reason: "Structurally decoupled from " + unpinId + " (no valid Dulmage-Mendelsohn matching)",
+        });
+      }
+    }
+    return {
+      ok: true,
+      unpin_var_id: unpinId,
+      matches,
+      dof: state.dof ?? 0,
+    };
+  }
+
+  if (job.type === "state_summary") {
+    let state = call(ex, { cmd: "reset_base" });
+    if (Array.isArray(job.pins) && job.pins.length) {
+      const excludeId = job.swap ? job.swap.unpin_var_id : null;
+      state = applyPins(ex, job.pins, excludeId) || state;
+    }
+    const swapList = Array.isArray(job.swaps) && job.swaps.length
+      ? job.swaps
+      : (job.swap ? [job.swap] : []);
+    const appliedSwaps = [];
+    for (const s of swapList) {
+      const sw = call(ex, {
+        cmd: "commit_swap",
+        pin_var_id: s.pin_var_id,
+        unpin_var_id: s.unpin_var_id,
+        value: Number.isFinite(s.value) ? s.value : (findVar(state, s.pin_var_id)?.value ?? NaN),
+      });
+      if (!sw.ok) {
+        return {
+          ok: false,
+          error: sw.error || ("commit_swap refused for " + s.pin_var_id + " <-> " + s.unpin_var_id),
+          failed_swap: s,
+          applied_swaps: appliedSwaps,
+          variables: state.variables || [],
+          ...summarizeState(sw),
+        };
+      }
+      state = sw;
+      appliedSwaps.push(s);
+    }
+    return {
+      ok: !!state.ok,
+      applied_swaps: appliedSwaps,
+      variables: state.variables || [],
+      streams: state.streams || [],
+      ...summarizeState(state),
+    };
   }
 
   if (job.type === "spec_swap") {
@@ -277,4 +385,4 @@ if (typeof DedicatedWorkerGlobalScope !== "undefined" &&
   };
 }
 
-export { handleJob, extractWatch, summarizeState };
+export { handleJob, extractWatch, summarizeState, computeLog10Kappa };

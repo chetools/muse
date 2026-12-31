@@ -461,11 +461,34 @@ function buildChipEl(chip, isSwap, compact) {
   const wrap = document.createElement("div");
   wrap.className = "eo-chip" + (isSwap ? " eo-chip-swap" : "") + (chip.locked ? " eo-chip-locked" : "");
   wrap.dataset.eoChipId = chip.id;
-  wrap.title = UnitRegistry.formatSiTooltip(chip.id, chip.value, chip.unit);
+  wrap.draggable = !chip.locked;
+  wrap.title = `${UnitRegistry.formatSiTooltip(chip.id, chip.value, chip.unit)} · Click role badge to assign Plot (Z), X, Y, Slice, Pin, or drag onto an axis.`;
+  wrap.addEventListener("dragstart", (e) => {
+    if (e.dataTransfer) {
+      e.dataTransfer.setData("text/x-eo-var", chip.id);
+      e.dataTransfer.effectAllowed = "copyMove";
+    }
+  });
 
-  const badge = document.createElement("span");
+  const badge = document.createElement("button");
+  badge.type = "button";
   badge.className = "eo-chip-role";
-  badge.textContent = chip.locked ? "LOCK" : isSwap ? "PIN" : "W";
+  const studioRoleLbl = window.EOStudio?.getRoleLabel?.(chip.id);
+  const roleText = chip.locked ? "Lock" : isSwap ? "Pin" : (studioRoleLbl || "Watch");
+  badge.textContent = roleText;
+  badge.title = chip.locked ? "Locked scenario swap" : "Click to assign role: Plot (Z), X, Y, Slice, Pin, or Remove";
+  badge.style.cursor = chip.locked ? "default" : "pointer";
+  badge.style.border = "none";
+  if (!chip.locked) {
+    badge.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (window.EOStudio?.openRoleMenu) {
+        window.EOStudio.openRoleMenu(chip.id, wrap);
+      } else {
+        openPinPickerFor(chip.id);
+      }
+    });
+  }
   wrap.appendChild(badge);
 
   const lbl = document.createElement("span");
@@ -1120,7 +1143,14 @@ function wireControls() {
   const toggleBtn = document.getElementById("btn-advanced-eo");
   if (toggleBtn && !toggleBtn.dataset.eoBound) {
     toggleBtn.dataset.eoBound = "1";
-    toggleBtn.addEventListener("click", () => setAdvancedMode(!eoState.enabled));
+    toggleBtn.addEventListener("click", () => {
+      if (window.EOStudio && !document.body.classList.contains("eo-custom-launched")) {
+        if (window.EOStudio.isOpen()) window.EOStudio.close();
+        else window.EOStudio.open();
+      } else {
+        setAdvancedMode(!eoState.enabled);
+      }
+    });
   }
 
   // Plot-mode bar controls
@@ -1180,6 +1210,37 @@ export const EOUnitTable = {
   },
   addWatchChip,
   removeWatchChip,
+  refreshStrips: renderAllStrips,
+  syncFromStudio: ({ watchChips = [], activeSwap = null } = {}) => {
+    eoState.enabled = true;
+    eoState.watchChips = watchChips.map((id) => {
+      const m = getVarMeta(id);
+      return { id, unit: m.unit || "", value: m.value };
+    });
+    if (activeSwap) {
+      eoState.activeSwap = {
+        pin_var_id: activeSwap.pin_var_id,
+        unpin_var_id: activeSwap.unpin_var_id,
+        unit: activeSwap.unit || "",
+        unpin_unit: activeSwap.unpin_unit || "",
+        before: activeSwap.before || { pin: activeSwap.value, unpin: NaN },
+        after: activeSwap.after || { pin: activeSwap.value, unpin: NaN },
+        bounds: null,
+        epoch: client.getEpoch(),
+        iterations: activeSwap.iterations ?? 0,
+        max_residual: activeSwap.max_residual ?? null,
+        dof: 0,
+        n_pins: 114,
+        converged: !!activeSwap.converged,
+        locked: false,
+      };
+    } else {
+      eoState.activeSwap = null;
+    }
+    ensureInitialized().then(() => {
+      renderAllStrips();
+    }).catch(() => renderAllStrips());
+  },
   pinVar: openPinPickerFor,
   executeSpecSwap,
   clearActiveSwap,
