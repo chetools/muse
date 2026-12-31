@@ -70,6 +70,12 @@ Add a real **1D inverse Limit Finder** to `eo_sim/workbench/drawer-v4.js` aligne
      - `NO_CROSSING`, `INSENSITIVE`, `MASKED` (`S2-03` flash approach and `S5-04`).
      - For every `FOUND`/`MULTI` root across all 20 scenarios and all active axes, assert `|evalVar(x*) - target| <= tol`.
 
+4. **Modify** `eo_sim/workbench/index.html` (Global Click-to-Type Readouts, All Modes)
+   - Make `#x-readout`, `#y-readout`, and `#slice-readout` directly clickable to edit in place across **every mode** (Standard and Advanced, `2x2`, `1x3`, and `3x3`):
+     - Hover displays a subtle dotted underline and `cursor: text`.
+     - Single click swaps the readout badge in place to a pre-selected `<input type="text" inputmode="decimal">`; `Enter` or blur commits (clamping to `[min, max]` with a brief inline hint if out of range), `Esc` reverts.
+     - For true categorical / discrete-enum axes (e.g., `S5-04` modes `A / B / C`), clicking the value opens an inline pill picker right on the badge (with arrow-key / type-to-select support) instead of a separate Edit button.
+
 ---
 
 ## 3. Explicit Non-Goals for Phase 1

@@ -124,3 +124,7 @@ Added after extending Phase 2 with an explicit **Advanced (EO)** mode, a PFD-doc
 - **Failure:** A student attempts to pin a thermodynamically dependent variable pair at fixed column pressure and hits a cryptic Newton singularity.
 - **Mitigation:** Surface the pre-commit DM/rank bucket check (`singular`) with a clear pedagogy message (`"Dependent T-x pair at Stage i"` or kernel `reason`) before commit.
 - **Gate:** Attempting a singular pair blocks commit with a readable explanation instead of solver divergence.
+### 21. Progressive EO pending cells misread as infeasible/masked regions
+- **Failure:** During a progressive 2D/3D EO contour calculation, uncalculated regions look identical to `MASKED` / diverged cells, causing students to think part of the operating window is physically infeasible before the solver finishes.
+- **Mitigation:** Render uncalculated cells with a distinct low-contrast pending tint/pattern and a subtle live progress counter (`EO solved/total`) separate from the `MASKED`/infeasible hatch, clearing the pending overlay cleanly as each chunk lands.
+- **Gate:** Playwright / canvas inspection test verifies pending cells use a distinct style from `MASKED` cells mid-solve and zero pending cells remain once the final chunk completes.

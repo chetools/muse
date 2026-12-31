@@ -70,6 +70,15 @@ All required commands already exist in `eo_sim/crates/eo_core/src/sim.rs`:
    - Store SI values (`K`, `mol/mol`) in state and drag payloads; convert exclusively at the UI boundary (`toDisplay` / `toKernel`) with raw SI on hover.
    - Shared table shell for every PFD unit: (a) **Scalar Grid** (`Var | Value | Unit | Role`) for `R-403`, `V-402`, `T-401`, `reformer`, `atr`, and `T-402` scalars (`RR`, `Q_cond`, `Q_reb`, `D`, `B`), plus (b) optional **Stage Matrix** (`1 (Cond)` top-down to `60 (Reb)`, Key Stages default with live `SENS = argmax |T[i+1] - T[i]|` + `FEED` tag + dual-curve sparkline).
 
+6. **Advanced (EO) Plot-Mode Bar & Progressive In-Plot Rendering:**
+   - Provide a compact **Advanced (EO)** control row above `#kpi-ribbon` allowing users to pick the plot topology (`1-var 2x2`, `2-var Contour`, and `3-var 3x3` on surrogate or coarse progressive EO preview) and assign variables to `X` / `Y` / `Slice` and `P1..P4` / `Contour`.
+   - **In-plot progressive calculation visual:** While async EO continuation solves stream in from the dedicated worker, render **uncalculated regions distinctly from calculated regions** inside the plot canvas so progress is visible directly on the chart:
+     - *2D Contours (`1x3` / `Contour` / `3x3`):* Paint uncalculated grid cells with a low-contrast neutral pending pattern (visually distinct from both the active colormap and solid/hatched `MASKED` infeasible cells) plus a subtle corner counter (`EO 180/400`) that fades out on completion.
+     - *1D Curves (`2x2`):* Render solved segments solid with a leading-edge frontier marker and a faint neutral pending band across the uncalculated X span.
+7. **Direct Click-to-Type Everywhere (Including EO Chips & Unit Table):**
+   - Extend the Phase 1 global click-to-type pattern to all EO Custom Strip chips and Unit Variable Table cells (no separate "Edit" button).
+   - Because Pointer Events use a `6px` drag threshold, a click (`<6px`) opens inline click-to-type (or inline pill picker for discrete enums) while a drag (`>=6px`) picks up the variable chip to drop onto `#eo-custom-strip`.
+
 ---
 
 ## 4. Files to Create / Modify
