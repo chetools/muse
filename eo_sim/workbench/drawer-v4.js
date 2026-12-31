@@ -1929,9 +1929,13 @@ function w12PlaceCard(el, anchorRect, width) {
     const footTop = streamFoot && window.getComputedStyle(streamFoot).display !== "none" ? streamFoot.getBoundingClientRect().top : botTop;
     const safeTop = Math.max(100, hdrBot + 10);
     const safeBot = Math.min(botTop, footTop) - 10;
-    if (pfdR && pfdR.width >= w + 24 && safeBot - safeTop >= h) {
+    if (pfdR && pfdR.width >= w + 24 && safeBot - safeTop >= 180) {
+      const availH = Math.floor(safeBot - safeTop);
+      el.style.maxHeight = availH + "px";
+      el.style.overflowY = "auto";
+      const effH = Math.min(h, availH);
       x = w12Clamp(pfdR.right - w - 16, 8, window.innerWidth - w - 8);
-      y = w12Clamp(safeTop, 8, Math.max(8, safeBot - h));
+      y = w12Clamp(safeTop, 8, Math.max(8, safeBot - effH));
     }
   }
   el.style.left = x + "px";
