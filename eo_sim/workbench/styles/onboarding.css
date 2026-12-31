@@ -225,6 +225,7 @@ body.w15-onboarding-active #onboarding-doc-pane {
 #onboarding-bubble:not(.w15-docked-footer).w15-peeking {
   opacity: 0.14;
   pointer-events: none;
+  transition: opacity 0.06s ease;
 }
 
 .w15-bubble-head {

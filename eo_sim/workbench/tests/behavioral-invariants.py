@@ -578,10 +578,10 @@ def run_profile(browser: Any, base_url: str, profile_name: str, vw: int, vh: int
                    f"Floating Step 8 bubble overlaps #plot-surface by {rect_overlap_ratio(s8_info['rect'], plots_r)*100:.1f}%")
     # Space-to-peek test on Step 8
     page.keyboard.down("Space")
-    page.wait_for_timeout(120)
+    page.wait_for_timeout(240)
     peek_op = page.evaluate("parseFloat(getComputedStyle(document.getElementById('onboarding-bubble')).opacity)")
     page.keyboard.up("Space")
-    page.wait_for_timeout(100)
+    page.wait_for_timeout(120)
     if peek_op > 0.3:
         record(findings, "STEPS_8_10_SPACE_PEEK_BROKEN", "B2", profile_name, "intro_step8",
                f"Holding Space on Step 8 gave opacity={peek_op:.2f} (expected <=0.30)")
