@@ -1097,8 +1097,11 @@ function relabelVerificationTab() {
   return ok;
 }
 function w12ConciseBubbleText(full) {
-  const text = String(full || "").replace(/\s+/g, " ").trim();
-  if (!text) return { text: "", words: 0, truncated: false };
+  const rawText = String(full || "").replace(/\s+/g, " ").trim();
+  if (!rawText) return { text: "", words: 0, truncated: false };
+  // Protect decimal points in numbers from the sentence split,
+  // else bubbles end mid-number.
+  const text = rawText.replace(/((?:\b[A-Z]\.){2,})/g, m => m.replace(/\./g, "\u0001")).replace(/(\d)\.(\d)/g, "$1\u0001$2");
   const sentences = text.match(/[^.!?]+[.!?]+[")\]]*\s*|[^.!?]+$/g) || [text];
   const picked = []; let words = 0;
   for (const raw of sentences) {
@@ -1106,14 +1109,14 @@ function w12ConciseBubbleText(full) {
     const n = sent.split(/\s+/).length;
     if (picked.length && (picked.length >= 3 || words + n > 60)) break;
     if (!picked.length && n > 60) {
-      return { text: sent.split(/\s+/).slice(0, 57).join(" ") + " …",
+      return { text: sent.split(/\s+/).slice(0, 57).join(" ").replace(//g, ".") + " …",
         words: 57, truncated: true };
     }
     picked.push(sent); words += n;
     if (picked.length >= 2 && words >= 40) break;
   }
-  const joined = picked.join(" ");
-  return { text: joined, words: words, truncated: joined.length < text.length };
+  const joined = picked.join(" ").replace(//g, ".");
+  return { text: joined, words: words, truncated: joined.length < rawText.length };
 }
 
 // ---- Essay section model: single source for bubble + Guide drawer ----
@@ -1568,6 +1571,28 @@ function w12RenderTour() {
   // text is set also means a hidden target is never announced (MW-002).
   if (W12.tourOpen && (w12IntroActive() || w12DrawerOpen())) {
     w12PauseTour(w12IntroActive() ? "intro" : "drawer");
+    // Keep paused identity/text in sync with the current case so a
+    // case switch behind the Guide never leaves a stale bubble
+    // (dataset/body) that resume or parity checks would read.
+    const psteps = w12Steps(c.id);
+    if (psteps.length) {
+      W12.tourCaseId = c.id;
+      W12.tourStep = w12Clamp(W12.tourStep, 0, psteps.length - 1);
+      const pstep = psteps[W12.tourStep];
+      const pbody = w12El("w12-bubble-body");
+      const pconcise = w12ConciseBubbleText(
+        w12GuideSectionText(c.id, pstep.guideSection));
+      pbody.textContent = pconcise.text;
+      pbody.dataset.bubbleWords = String(pconcise.words);
+      pbody.dataset.truncated = pconcise.truncated ? "1" : "0";
+      glossifyElement(pbody);
+      pbody.dataset.guideSection = pstep.guideSection;
+      bubble.dataset.caseId = c.id;
+      bubble.dataset.step = String(W12.tourStep + 1);
+      bubble.dataset.guideSection = pstep.guideSection;
+      bubble.dataset.targetType = pstep.targetType;
+      bubble.dataset.targetId = pstep.targetId;
+    }
     w12SyncUrl();
     return;
   }

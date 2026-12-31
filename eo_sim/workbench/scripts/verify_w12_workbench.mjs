@@ -163,8 +163,7 @@ with sync_playwright() as pw:
                 # MW-003 (wave2): Guide open PAUSES the tour — bubble/ring/
                 # beak must be hidden while the drawer owns the screen;
                 # identity/step/parity still tracked. Resume asserted below.
-                hidden_ok = (v) => !v || v["hidden"] || v["display"] == "none"
-                    || v["visibility"] != "visible" || v["w"] == 0;
+                hidden_ok = lambda v: (not v) or v["hidden"] or v["display"] == "none" or v["visibility"] != "visible" or v["w"] == 0
                 bubble_ok = (d["caseId"] == cid and d["step"] == str(n + 1)
                     and hidden_ok(bv))
                 ring_ok = hidden_ok(rv)
@@ -176,7 +175,15 @@ with sync_playwright() as pw:
                         + ("bubble" if not bubble_ok else "")
                         + ("ring" if not ring_ok else "")
                         + ("beak" if not beak_ok else ""))
-                if d["drawerText"] is None or d["bubbleText"] != d["drawerText"]:
+                # Bubble is the concise (<=60w) leading-sentences form
+                # of the same single-source essay section shown full
+                # in the drawer: parity = bubble (minus truncation
+                # ellipsis) is a verbatim substring of the drawer
+                # section, whitespace-normalised.
+                import re as _re
+                _norm = lambda t: _re.sub(r"\s+", " ", t or "").strip()
+                _bub = _norm(d["bubbleText"]).removesuffix(" …")
+                if d["drawerText"] is None or not _bub or _bub not in _norm(d["drawerText"]):
                     parity_fail.append(cid + "#" + str(n + 1))
             if idx == 0:
                 shots.append(("guide essay + bubble", pg.screenshot()))
@@ -187,7 +194,7 @@ with sync_playwright() as pw:
           return {caseId: b.dataset.caseId, step: b.dataset.step,
                   hidden: !!b.hidden, w: r.width, h: r.height}; }""")
         check("guide_close_resumes_tour",
-              resume["caseId"] == case_ids[case_ids.length - 1]
+              resume["caseId"] == case_ids[-1]
               and not resume["hidden"] and resume["w"] > 50
               and resume["h"] > 30, resume)
         check("bubbles_20",

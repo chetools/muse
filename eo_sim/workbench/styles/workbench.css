@@ -545,7 +545,7 @@
   }
   .role-badge {
     display: inline-block;
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 800;
     font-family: var(--mono);
     padding: 1.5px 5px;
@@ -659,7 +659,7 @@
     font-family: var(--mono);
     margin-top: 2px;
   }
-  .tier-hint-tag { font-size: 9.5px; color: var(--muted); font-family: var(--mono); }
+  .tier-hint-tag { font-size: 10px; color: var(--muted); font-family: var(--mono); }
 
   /* Segmented L / M / H + Progressive-Disclosure Edit Inputs */
   .seg-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 2px; }
@@ -697,7 +697,7 @@
   }
   .stops-editor-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   .stop-input-box { display: flex; flex-direction: column; gap: 2px; }
-  .stop-input-box label { font-size: 9.5px; font-weight: 700; color: var(--muted); font-family: var(--mono); }
+  .stop-input-box label { font-size: 10px; font-weight: 700; color: var(--muted); font-family: var(--mono); }
   .stop-input-box input {
     width: 100%;
     font-family: var(--mono);
@@ -764,7 +764,7 @@
   }
   .calc-tile.warn .calc-tile-val { color: var(--amber); }
   .calc-tile.bad .calc-tile-val { color: var(--bad); }
-  .calc-tile-sub { font-size: 9.5px; color: var(--muted); margin-top: 1px; }
+  .calc-tile-sub { font-size: 10px; color: var(--muted); margin-top: 1px; }
 
   /* ---------- Plot Stage Layouts (Widened, Shared Outer Axes, Targetable Slots) ---------- */
   .multi-axis-shell {
@@ -841,7 +841,7 @@
   .panel-head-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
   .slot-badge {
     font-family: var(--mono);
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 800;
     padding: 1px 5px;
     border-radius: 4px;
@@ -919,7 +919,7 @@
   .regime-col-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
   .regime-col-title { font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
   .active-dot-pill {
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 800;
     font-family: var(--mono);
     background: var(--blue);
@@ -1500,7 +1500,7 @@
     color: var(--accent-strong);
     border-radius: 999px;
     padding: 1px 6px;
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 750;
     line-height: 1.3;
     cursor: pointer;
@@ -1703,7 +1703,7 @@
   }
   .calc-tile-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .calc-tile-val { font-size: 12px; margin-top: 0; line-height: 1.15; }
-  .calc-tile-sub { font-size: 9.5px; line-height: 1.15; }
+  .calc-tile-sub { font-size: 10px; line-height: 1.15; }
   .tile-explain-btn {
     flex: 0 0 auto; width: 18px; height: 18px; padding: 0; border-radius: 50%;
     justify-content: center; font-size: 10px; font-weight: 700;
@@ -1980,7 +1980,7 @@
   }
   .calc-grid .resp-card:first-child .calc-tile-val { font-size: 16px; }
   .resp-card .calc-tile-sub, .calc-tile .calc-tile-sub {
-    display: block; font-size: 9.5px; line-height: 1.15; margin-top: 1px;
+    display: block; font-size: 10px; line-height: 1.15; margin-top: 1px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .resp-card .tile-explain-btn, .calc-tile .tile-explain-btn {
@@ -2369,7 +2369,7 @@
   .variable-console .seg-btn { padding: 0 2px; line-height: 1.2; }
   #plot-stage > .colorbar-row, #plot-stage > .regime-summary { flex: 0 0 auto; }
   .variable-console .seg-btn { flex-direction: row; flex-wrap: nowrap; gap: 3px; }
-  .variable-console .seg-btn .seg-v { white-space: nowrap; font-size: 9.5px; }
+  .variable-console .seg-btn .seg-v { white-space: nowrap; font-size: 10px; }
 
   /* W14: tabular numerals on sidebar/guide cards (num-unit spans removed;
      container-level setting keeps numbers aligned identically). */
