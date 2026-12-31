@@ -30,8 +30,8 @@ import { clamp } from "../data/formatters.js";
 
     // Hyperbolic inert accumulation at fixed circulation:
     // y_inert,loop = (F_makeup * y_inert,in) / (phi * V_flash).
-    // Calibrated 14.5 mol% at phi=3.5%, 20.2% at 2.5% (IOW 20),
-    // 25.3% at 2.0% (SOL 24), 42.3% at the 1.2% slider minimum.
+    // Calibrated 14.5 mol% at phi=3.5%, 20.3% at 2.5% (IOW 20),
+    // 25.4% at 2.0% (SOL 24), 42.3% at the 1.2% slider minimum.
     const T_fl_eff = Math.max(T_flash, T_CW + 5.0);
     // Reformer methane slip (S3-04): low O2/CH4 or low S/C leaves
     // unconverted CH4 that accumulates as loop inerts and purge loss.
@@ -137,7 +137,7 @@ import { clamp } from "../data/formatters.js";
       inerts:  y_inerts > 24 ? "bad" : (y_inerts > 20 ? "warn" : "ok"),
       surge:   surge_margin < 10 ? "bad" : (surge_margin < 12 ? "warn" : "ok"),
       flood:   jet_flood > 85 ? "bad" : (jet_flood > 80 ? "warn" : "ok"),
-      spec:    (x_MeOH_wt < 99.85 || x_H2O_wt > 0.100) ? "bad" : "ok",
+      spec:    (x_MeOH_wt < 99.85 || x_H2O_wt > 0.100) ? "bad" : (x_H2O_wt > 0.095 ? "warn" : "ok"),
       sn:      SN < 2.00 ? "bad" : "ok",
       coking:  S_C < 2.40 ? "bad" : "ok"
     };
@@ -159,6 +159,12 @@ import { clamp } from "../data/formatters.js";
 // depend on BOTH tray_k and DF, plus P_col and feedWater. A pinch
 // ridge whose tray location moves with DF and a fold DF that shifts
 // with tray position replace the old 1D stripes / identical badges.
+// Direction (verified 2026-12-30): tray k counts from the top, so the
+// flat high-purity top profile is ill-conditioned and the steep zone
+// near k=42 is well-conditioned at design 18 wt% feed water
+// (log10 kappa 3.92, Mode A, 1.5 bar); raising P_col lowers relative
+// volatility so kappa rises while jet flood falls (hydraulic trade);
+// DF approaching the feed MeOH fraction is the turning-point fold.
 function coupledSolvLogK(tray_k, DF, feedWater, P_col, mode) {
   const tray = Math.min(60, Math.max(1, tray_k ?? 42));
   const df = DF ?? 0.8, fw = feedWater ?? 18, p = P_col ?? 1.5;
