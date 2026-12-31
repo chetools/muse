@@ -355,3 +355,27 @@ body.w15-pfd-spotlight #pfd-pane .pfd-unit.w12-unit-active {
     width: auto;
   }
 }
+
+
+/* Site-perfect r2 T1: single Beat narrator. While the process doc pane
+   is the narrator (Beats 1-7), the floating bubble is a slim control
+   bar anchored over the doc pane, not a duplicate card over the PFD.
+   It regains its full narrator form for the workbench beats (8-10). */
+body.w15-onboarding-active #onboarding-bubble {
+  left: 18px;
+  right: auto;
+  bottom: 18px;
+  width: min(360px, calc(46vw - 36px));
+}
+body.w15-onboarding-active #onboarding-bubble .w15-bubble-content,
+body.w15-onboarding-active #onboarding-bubble .w15-bubble-peek {
+  display: none;
+}
+@media (max-width: 900px) {
+  body.w15-onboarding-active #onboarding-bubble {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+  }
+}

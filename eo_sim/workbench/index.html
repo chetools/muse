@@ -4,12 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Methanol Synthesis Workbench — Unified Left Plots + Right Stacked A/B/C PFD</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>window.__WB_INITIAL_SEARCH = window.location.search;</script>
+  <link rel="stylesheet" href="./styles/tailwind-vendored.css" />
   <link rel="stylesheet" href="./vendor/katex/katex.min.css">
   <script defer src="./vendor/katex/katex.min.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles/onboarding.css" />
   <style>
     :root {
@@ -1130,9 +1128,123 @@
       transition: background 0.12s ease, color 0.12s ease; }
     .w13-case-tour-btn:hover { background: var(--accent);
       color: var(--accent-fg); border-color: var(--accent); }
+
+    /* Site-perfect r2 T1: razor-thin masthead + About modal + chrome fit.
+       Daylight Engineering Paper: warm paper strip, ink text, one accent. */
+    :root { --masthead-h: 25px; --chrome-bottom: 117px; }
+    #masthead {
+      height: var(--masthead-h); flex: 0 0 var(--masthead-h);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 0 12px; z-index: 31; white-space: nowrap;
+      overflow: hidden; font-size: 11px; color: var(--text-secondary);
+      background: #f6f1e7; border-bottom: 1px solid var(--border-strong);
+    }
+    html[data-theme="dark"] #masthead { background: var(--bg-subtle); }
+    #masthead .masthead-text { min-width: 0; overflow: hidden;
+      text-overflow: ellipsis; }
+    #masthead .masthead-title { font-weight: 700; color: var(--text-primary); }
+    #btn-about-build {
+      flex: 0 0 auto; height: 19px; padding: 0 9px; border-radius: 999px;
+      border: 1px solid var(--border-strong); background: var(--bg-surface);
+      color: var(--accent); font-size: 11px; font-weight: 600;
+      line-height: 1; cursor: pointer;
+    }
+    #btn-about-build:hover { border-color: var(--accent);
+      background: var(--accent-soft); }
+    #about-modal { z-index: 80; }
+    .about-card {
+      position: relative; width: min(640px, 94vw);
+      max-height: 88dvh; overflow-y: auto; user-select: text;
+      background: var(--bg-surface); color: var(--text-secondary);
+      border: 1px solid var(--border-strong); border-radius: 14px;
+      box-shadow: 0 18px 48px rgba(15, 23, 42, 0.28);
+      padding: 22px 26px 24px; font-size: 13px; line-height: 1.55;
+    }
+    .about-card h2 { margin: 0 36px 6px 0; font-size: 18px;
+      line-height: 1.3; color: var(--text-primary); }
+    .about-byline { margin: 0 0 12px; font-size: 12px;
+      color: var(--text-muted); }
+    .about-card p { margin: 0 0 10px; }
+    .about-card ul { margin: 0 0 12px; padding-left: 18px; }
+    .about-card li { margin: 0 0 8px; }
+    #btn-close-about {
+      position: absolute; top: 12px; right: 12px; width: 28px; height: 28px;
+      border-radius: 8px; border: none; background: transparent;
+      color: var(--text-muted); font-size: 14px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    #btn-close-about:hover { background: var(--bg-subtle);
+      color: var(--text-primary); }
+    #btn-about-cta {
+      margin-top: 4px; padding: 8px 14px; border-radius: 9px;
+      border: 1px solid var(--accent); background: var(--accent);
+      color: var(--accent-fg); font-size: 12.5px; font-weight: 700;
+      cursor: pointer;
+    }
+    #btn-about-cta:hover { filter: brightness(1.08); }
+    /* Drawers start below masthead + topbar + console (JS keeps
+       --chrome-bottom equal to the console bar's measured bottom). */
+    .drawer-backdrop { inset: calc(var(--masthead-h) + 48px) 0 0 0; }
+    .side-drawer { top: var(--chrome-bottom); }
+    /* Case-switch discard toast */
+    #case-toast {
+      position: fixed; left: 50%; bottom: 18px; z-index: 75;
+      transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+      max-width: min(560px, 92vw); padding: 8px 14px; border-radius: 999px;
+      background: var(--text-primary); color: var(--bg-surface);
+      font-size: 12px; font-weight: 600; text-align: center;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.30);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    #case-toast.show { opacity: 1; transform: translate(-50%, 0); }
+    /* Topbar fit: never wrap, never clip the status (IOW) pill;
+       secondary chrome yields by breakpoint instead. */
+    header.topbar { flex-wrap: nowrap; overflow: hidden; }
+    header.topbar > div { flex-wrap: nowrap; min-width: 0; }
+    #status-pill { flex: 0 0 auto; white-space: nowrap; }
+    #status-text { white-space: nowrap; }
+    #cases-count { width: 52px; }
+    @media (max-width: 1560px) { .hide-xl { display: none !important; } }
+    @media (max-width: 1240px) { .hide-lg { display: none !important; } }
+    @media (max-width: 1080px) {
+      .hide-ipad { display: none !important; }
+      #btn-case-label { width: 150px !important; }
+    }
+    @media (max-width: 640px) {
+      #btn-case-label { width: 132px !important; }
+      #masthead { padding: 0 8px; gap: 8px; }
+    }
+    /* Ribbon head: metrics ellipsize on one line, never wrap/clip. */
+    .pfd-mini-head { overflow: hidden; }
+    .pfd-mini-head > div { min-width: 0; }
+    .pfd-mini-head > div:last-child { flex: 1 1 auto;
+      justify-content: flex-end; }
+    .ribbon-default-metrics { white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+    /* Aux stream badges auto-hide below the legible scale threshold
+       (class set in syncPfdOrientation from measured SVG scale). */
+    #pfd-pane.pfd-aux-declutter .stream-badge.aux-stream { display: none; }
+    .pfd-mini-card { container-type: inline-size; }
+    @container (max-width: 300px) {
+      .pfd-mini-head .ribbon-sec-title { display: none; }
+      .ribbon-default-metrics { font-size: 10px; letter-spacing: -0.02em; }
+    }
+    @container (max-width: 230px) {
+      .ribbon-default-metrics { font-size: 9px; }
+    }
+    #active-sec-metrics, #active-sec-title {
+      min-width: 0; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis;
+    }
   </style>
 </head>
 <body>
+  <!-- MASTHEAD (25px) -->
+  <div id="masthead">
+    <span class="masthead-text"><span class="masthead-title">Methanol Synthesis Workbench</span> · Carlos Co, Chemical Engineering, University of Cincinnati</span>
+    <button id="btn-about-build" type="button" aria-haspopup="dialog">About &amp; Build</button>
+  </div>
+
   <!-- TOP HEADER (48px) -->
   <header class="topbar">
     <div class="flex items-center gap-2 min-w-0">
@@ -1141,7 +1253,7 @@
         style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-primary);"
         title="Open Capstone Playbook (Ch. 1–5)">
         <span>☰</span>
-        <span class="hide-sm">Cases</span><span id="cases-count" class="mono" aria-label="Current case index">· 1/20</span>
+        <span class="hide-sm hide-ipad">Cases</span><span id="cases-count" class="mono" aria-label="Current case index">· 1/20</span>
       </button>
 
       <!-- FIXED-WIDTH Case Switcher Pill -->
@@ -1157,7 +1269,7 @@
         <button id="btn-next-case" type="button" class="w-7 h-7 flex items-center justify-center text-xs hover:bg-blue-500/10 shrink-0" title="Next case">▶</button>
       </div>
 
-      <span id="case-dim-badge" class="hide-sm px-2 py-0.5 rounded-md text-[10.5px] font-bold mono border shrink-0"
+      <span id="case-dim-badge" class="hide-sm hide-ipad px-2 py-0.5 rounded-md text-[10.5px] font-bold mono border shrink-0"
         style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);">
         1-Var · 2×2
       </span>
@@ -1169,7 +1281,7 @@
         <span id="status-text">Within Safe Limits</span>
       </div>
 
-      <div class="hide-md px-2 py-1 rounded-md text-[11px] mono border shrink-0"
+      <div class="hide-md hide-xl px-2 py-1 rounded-md text-[11px] mono border shrink-0"
         style="background: var(--bg-subtle); border-color: var(--border); color: var(--text-muted);"
         title="Equation-Oriented Degrees of Freedom">
         DOF: 0
@@ -1177,14 +1289,14 @@
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
-      <div class="hide-sm flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs"
+      <div class="hide-sm hide-xl flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs"
         style="background: var(--bg-subtle); border-color: var(--border);">
         <span style="color: var(--text-muted);">Margin</span>
         <span id="top-margin-val" class="font-bold mono" style="color: var(--text-primary);">$446.4MM/yr</span>
       </div>
 
       <!-- View Presets: Split (Left Plots + Right Stacked PFD) | Focus Plots | Focus PFD (Auto-Panoramic!) -->
-      <div class="hide-md flex items-center p-0.5 rounded-lg border"
+      <div class="hide-md hide-lg flex items-center p-0.5 rounded-lg border"
         style="background: var(--bg-subtle); border-color: var(--border);">
         <button type="button" class="pill-btn active" data-layout="split" title="Left Plots + Right Stacked A/B/C PFD">Split</button>
         <button type="button" class="pill-btn" data-layout="plots" title="Wider Plots (72%) + Compact Stacked PFD (28%)">Focus Plots</button>
@@ -1192,7 +1304,7 @@
       </div>
 
       <button id="btn-process-intro" type="button"
-        class="hide-sm flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
+        class="hide-sm hide-ipad flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
         title="Open 10-beat Process Introduction"
         aria-pressed="false">
         Process Intro
@@ -1208,7 +1320,7 @@
       <button id="btn-copy-link" type="button"
         class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
         style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);"
-        title="Copy shareable link to this exact view">
+        title="Copy shareable link to this view">
         <span data-copy-label>Copy Link</span>
       </button>
 
@@ -1219,7 +1331,7 @@
       </button>
 
       <button id="btn-reset" type="button"
-        class="hide-sm px-2.5 py-1.5 rounded-lg text-xs font-medium border"
+        class="hide-sm hide-ipad px-2.5 py-1.5 rounded-lg text-xs font-medium border"
         style="background: var(--bg-surface); border-color: var(--border-strong); color: var(--text-secondary);">
         Reset
       </button>
@@ -1356,7 +1468,7 @@
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="ribbon-status-dot" id="ribbon-dot-secA"></span>
                   <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC A</span>
-                  <span class="text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Reformer</span>
+                  <span class="ribbon-sec-title text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Reformer</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
                   <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secA" style="color: var(--text-secondary);">R-401 880 °C</span>
@@ -1375,7 +1487,7 @@
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="ribbon-status-dot" id="ribbon-dot-secB"></span>
                   <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC B</span>
-                  <span class="text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Synthesis</span>
+                  <span class="ribbon-sec-title text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Synthesis</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
                   <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secB" style="color: var(--text-secondary);">R-403 250.0 °C · 14.5%</span>
@@ -1394,7 +1506,7 @@
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="ribbon-status-dot" id="ribbon-dot-secC"></span>
                   <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: #e2e8f0; color: var(--text-primary);">SEC C</span>
-                  <span class="text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Distillation</span>
+                  <span class="ribbon-sec-title text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Distillation</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
                   <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secC" style="color: var(--text-secondary);">T-402 74.0% · 0.084%</span>
@@ -2539,9 +2651,8 @@
         <!-- Focus PFD caption: plots are hidden in this layout; Split brings them back -->
         <div id="focus-pfd-caption" class="pfd-overlay absolute bottom-9 left-1/2 z-10 px-2.5 py-1 items-center justify-center flex-wrap gap-x-2 gap-y-1 text-[11px] text-center max-w-[94vw]"
           style="transform: translateX(-50%); color: var(--text-secondary);" role="status">
-          <span>Plots are hidden in Focus PFD — choose</span>
-          <button id="btn-focus-pfd-split" type="button" class="pill-btn" style="border-color: var(--border-strong);">Split</button>
-          <span>to bring them back</span>
+          <span>Plots hidden ·</span>
+          <button id="btn-focus-pfd-split" type="button" class="pill-btn" style="border-color: var(--border-strong);">Split view</button>
         </div>
       </section>
     </div>
@@ -2573,7 +2684,7 @@
       <button type="button" class="pill-btn" data-guide-tab="breakpoints">Breakpoints</button>
       <button type="button" class="pill-btn" data-guide-tab="metrics">Metrics</button>
       <button type="button" class="pill-btn" data-guide-tab="model">Model</button>
-      <button type="button" class="pill-btn" data-guide-tab="verification">Verification</button>
+      <button type="button" class="pill-btn" data-guide-tab="verification">Build &amp; QA</button>
     </div>
     <div id="guide-body" class="flex-1 overflow-y-auto p-4 text-xs leading-relaxed space-y-3" style="color: var(--text-secondary);"></div>
     <div class="px-4 py-2.5 border-t flex items-center justify-between gap-2" style="border-color: var(--border); background: var(--bg-subtle);">
@@ -2584,6 +2695,24 @@
         title="Advance to the next case">Next Case →</button>
     </div>
   </aside>
+
+  <!-- ABOUT & BUILD MODAL -->
+  <div id="about-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
+    <div class="about-card">
+      <button id="btn-close-about" type="button" aria-label="Close About &amp; Build">✕</button>
+      <h2 id="about-modal-title">How This Workbench Was Built &amp; Verified</h2>
+      <p class="about-byline">Architect &amp; Domain Oversight: Carlos Co · Chemical Engineering, University of Cincinnati (built in collaboration with AI coding and auditing agents under faculty direction).</p>
+      <p>This simulator was built using a human-directed, multi-agent engineering workflow rather than a single-pass prompt. The division of labor mirrors supervisory process engineering:</p>
+      <ul>
+        <li>Human direction (approx. 80–150 steering prompts): Carlos Co defined the 5-chapter curriculum, operating envelopes (IOW/SOL), thermodynamic and unit-operation parity tolerances against commercial flowsheet benchmarks, visual clarity standards, and final acceptance decisions.</li>
+        <li>Multi-agent execution (order-of-magnitude estimates): Roughly 300–450 separate agentic sessions across 16+ workbench build waves and 35+ equation-oriented Rust/WASM solver iterations, coordinated through ~400–700 agent-to-agent task briefs and ~4,500–8,000 internal tool-and-reasoning turns.</li>
+        <li>Independent verification gates: Rather than trusting self-reported accuracy, separate auditing agents ran deterministic Playwright sweeps across all 20 cases and 101 guided tour steps, literal-to-model consistency checks, and blind student and faculty reviews to catch physical, numerical, and UX defects before release.</li>
+      </ul>
+      <p>Why this matters for fourth-year engineers and faculty: AI can draft an 85% prototype quickly, but closing the gap to a reliable engineering tool requires human domain judgment, independent physical oracles, and deterministic verification gates. The figures above are approximate order-of-magnitude totals across the project's build and audit logs, not exact telemetry.</p>
+      <button id="btn-about-cta" type="button">Open Benchmark &amp; Parity Details (Build &amp; QA)</button>
+    </div>
+  </div>
+  <div id="case-toast" role="status" aria-live="polite"></div>
 
   <!-- EXPANDED PLOT MODAL -->
   <div id="expand-modal" class="modal-overlay">
@@ -3249,6 +3378,19 @@
         }
       }
       svgW.setAttribute('viewBox', PFD_VB_WIDE[state.pfdView] || PFD_VB_WIDE.fit);
+      // Aux-stream declutter: badge text is 10.5 viewBox units; below a
+      // rendered ~7px (scale < 0.67) the diamonds are illegible clutter.
+      const stage = document.getElementById('pfd-svg-stage');
+      const vb = (shouldBeWide ? PFD_VB_WIDE[state.pfdView]
+        : isSectionFocus ? PFD_VB_FOLDED[state.pfdView]
+        : PFD_VB_STACKED[state.pfdView] || PFD_VB_STACKED.fit)
+        .split(' ').map(Number);
+      if (stage && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+        const sr = stage.getBoundingClientRect();
+        const scale = Math.min(sr.width / vb[2], sr.height / vb[3]);
+        pane.classList.toggle('pfd-aux-declutter', scale < 0.67);
+        pane.dataset.auxScale = scale.toFixed(3);
+      }
     }
 
     // =========================================================================
@@ -4160,9 +4302,9 @@
       const elA = document.getElementById('ribbon-metrics-secA');
       const elB = document.getElementById('ribbon-metrics-secB');
       const elC = document.getElementById('ribbon-metrics-secC');
-      if (elA) elA.textContent = `R-401 ${r401Lbl} °C · 8 units`;
-      if (elB) elB.textContent = `R-403 ${hotspot.toFixed(1)} °C · ${inerts.toFixed(1)}% inerts`;
-      if (elC) elC.textContent = c.id === "S5-04" ? `T-402 log10 \u03ba ${flood.toFixed(2)} · ${h2o.toFixed(3)}% H₂O` : `T-402 ${flood.toFixed(1)}% fld · ${h2o.toFixed(3)}% H₂O`;
+      if (elA) elA.textContent = `R-401 ${r401Lbl} °C`;
+      if (elB) elB.textContent = `R-403 ${hotspot.toFixed(1)} °C · ${inerts.toFixed(1)}%`;
+      if (elC) elC.textContent = c.id === "S5-04" ? `T-402 log10 \u03ba ${flood.toFixed(2)} · ${h2o.toFixed(3)}%` : `T-402 ${flood.toFixed(1)}% · ${h2o.toFixed(3)}%`;
 
       if (state.pfdView === 'secA' || state.pfdView === 'secB' || state.pfdView === 'secC') {
         const activeLim = state.pfdView === 'secA' ? secALim : state.pfdView === 'secB' ? secBLim : secCLim;
@@ -4515,10 +4657,40 @@
       }
     }
 
-    function selectCase(idx) {
+    let caseToastTimer = null;
+    let caseInitialized = false;
+    function showCaseToast(msg) {
+      const el = document.getElementById('case-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(caseToastTimer);
+      caseToastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+    }
+    function selectCase(idx, opts = {}) {
       const prevCaseIdx = state.caseIdx;
-      state.caseIdx = (idx + CASES.length) % CASES.length;
+      const nextIdx = ((idx % CASES.length) + CASES.length) % CASES.length;
+      // MW-018: re-selecting the current case is a no-op (sliders, pins
+      // and view survive); explicit resets pass { force: true }.
+      if (caseInitialized && nextIdx === prevCaseIdx && !opts.force) return false;
+      // MW-020: switching away discards case-local adjustments; say so.
+      const prevCase = CASES[prevCaseIdx];
+      const eps = 1e-9;
+      const discarded = nextIdx !== prevCaseIdx && prevCase && (
+        Math.abs(state.xVal - prevCase.x.base) > eps ||
+        (prevCase.y && Math.abs(state.yVal - prevCase.y.base) > eps) ||
+        (prevCase.slice && Math.abs(state.sliceVal - prevCase.slice.base) > eps) ||
+        state.pins.join(',') !== (prevCase.defaultPins || []).join(',') ||
+        state.contourVar !== (prevCase.defaultContourVar || 'margin'));
+      state.caseIdx = nextIdx;
       const c = getCase();
+      // MW-021: every case lands on its Guide tab, deterministically.
+      state.guideTab = 'guide';
+      document.querySelectorAll('[data-guide-tab]').forEach(b =>
+        b.classList.toggle('active', b.dataset.guideTab === 'guide'));
+      if (discarded) {
+        showCaseToast(`Switched to ${c.id} · previous case adjustments discarded`);
+      }
       state.xVal = c.x.base;
       state.yVal = c.y ? c.y.base : 3.6;
       state.sliceVal = c.slice ? c.slice.base : 2.05;
@@ -4535,10 +4707,13 @@
       if (c.colAxis) c.colAxis.activeIdx = 1;
       if (c.rowAxis) c.rowAxis.activeIdx = 1;
       const primarySec = c.primarySection || getUnitSection(c.activeUnits[0]) || 'secB';
-      if (state.layoutMode !== 'pfd') {
-        state.pfdView = primarySec;
-        state.lastSplitView = primarySec;
-      }
+      // Deterministic destination view: the case's primary section in
+      // split/plots, full panoramic fit in Focus PFD (returning to
+      // split restores the primary section via lastSplitView).
+      state.lastSplitView = primarySec;
+      state.pfdView = state.layoutMode === 'pfd' ? 'fit' : primarySec;
+      document.querySelectorAll('[data-pfd-view]').forEach(b =>
+        b.classList.toggle('active', b.dataset.pfdView === state.pfdView));
 
       document.getElementById('btn-case-label').textContent = c.short;
       const casesCountEl = document.getElementById('cases-count');
@@ -4589,6 +4764,9 @@
       setTimeout(() => { syncPfdOrientation(); renderAll(); }, 35);
       window.W9Solver?.onCaseChange?.(c);
       window.W9Drawer?.onCaseChange?.(c);
+      caseInitialized = true;
+      syncChromeOffset();
+      return true;
     }
 
     function renderAll() { renderLiveValues(); syncTargetSlotUI(); }
@@ -4613,7 +4791,7 @@
       return true;
     }
 
-    function resetBase() { selectCase(state.caseIdx); }
+    function resetBase() { selectCase(state.caseIdx, { force: true }); }
 
     // =========================================================================
     // 7. EVENT WIRING
@@ -4698,6 +4876,60 @@
     document.getElementById('btn-close-guide').addEventListener('click', () => closeDrawers(true));
     document.getElementById('drawer-backdrop').addEventListener('click', () => closeDrawers());
 
+    // Drawers never cover masthead/topbar/console: pin drawer top to the
+    // console bar's measured bottom (it wraps taller on tier-4/5 cases).
+    function syncChromeOffset() {
+      const bar = document.getElementById('console-bar');
+      if (!bar) return;
+      const bottom = Math.round(bar.getBoundingClientRect().bottom);
+      if (bottom > 0) {
+        document.documentElement.style.setProperty(
+          '--chrome-bottom', bottom + 'px');
+      }
+    }
+    syncChromeOffset();
+    window.addEventListener('resize', syncChromeOffset);
+    if (window.ResizeObserver) {
+      const bar = document.getElementById('console-bar');
+      if (bar) new ResizeObserver(syncChromeOffset).observe(bar);
+    }
+
+    // About & Build modal: X / backdrop / Esc close; CTA opens the Guide
+    // drawer on its verification tab (labeled Build & QA).
+    const aboutModal = document.getElementById('about-modal');
+    const aboutBtn = document.getElementById('btn-about-build');
+    function closeAbout() {
+      aboutModal.classList.remove('open');
+      if (aboutBtn) aboutBtn.focus();
+    }
+    if (aboutBtn && aboutModal) {
+      aboutBtn.addEventListener('click', () => {
+        aboutModal.classList.add('open');
+        document.getElementById('btn-close-about')?.focus();
+      });
+      document.getElementById('btn-close-about')
+        .addEventListener('click', closeAbout);
+      aboutModal.addEventListener('click', (e) => {
+        if (e.target === aboutModal) closeAbout();
+      });
+      // Window capture, registered before the drawer module: the modal
+      // is the topmost layer, so its Escape wins over the tour LIFO stack.
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && aboutModal.classList.contains('open')) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          closeAbout();
+        }
+      }, true);
+      document.getElementById('btn-about-cta').addEventListener('click', () => {
+        aboutModal.classList.remove('open');
+        state.guideTab = 'verification';
+        document.querySelectorAll('[data-guide-tab]').forEach(b =>
+          b.classList.toggle('active', b.dataset.guideTab === 'verification'));
+        openDrawer('guide');
+      });
+    }
+
     document.getElementById('btn-guide-next-case').addEventListener('click', () => selectCase(state.caseIdx + 1));
     document.getElementById('btn-prev-case').addEventListener('click', () => selectCase(state.caseIdx - 1));
     document.getElementById('btn-next-case').addEventListener('click', () => selectCase(state.caseIdx + 1));
@@ -4751,7 +4983,7 @@
     document.getElementById('btn-slice-dec').addEventListener('click', () => setSlice(state.sliceVal - (getCase().slice?.step || 0.05)));
     document.getElementById('btn-slice-inc').addEventListener('click', () => setSlice(state.sliceVal + (getCase().slice?.step || 0.05)));
 
-    document.getElementById('btn-reset').addEventListener('click', () => { applyLayoutMode('split'); selectCase(state.caseIdx); });
+    document.getElementById('btn-reset').addEventListener('click', () => { applyLayoutMode('split'); selectCase(state.caseIdx, { force: true }); });
 
     // Build complete 77-item index (31 Rust WASM units + 46 streams S-01..S-46) directly from SVG DOM
     const STREAM_INDEX_MAP = {};
@@ -4886,7 +5118,7 @@
         // MW-006: varId is a related-KPI pointer, not a per-unit metric. Name the KPI,
         // and mark values shown on a unit that does not own the KPI as plant-level.
         const liveVal = pickerVar
-          ? `${pickerVar.short} ${pickerVar.fmt(evalVar(pickerVar))}${pickerVar.unitId !== item.id ? ' · plant' : ''}`
+          ? `${pickerVar.short} ${pickerVar.fmt(evalVar(pickerVar))}${pickerVar.unitId !== item.id ? ' (plant-wide)' : ''}`
           : '';
         return `
           <button type="button" class="picker-item${idx === state.pickerActiveIdx ? ' active' : ''}" data-picker-idx="${idx}">
