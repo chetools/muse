@@ -2375,3 +2375,32 @@
      container-level setting keeps numbers aligned identically). */
   .chapter-guide-card, .scen-card, .resp-card, .cg-block, .chapter-rail {
     font-variant-numeric: tabular-nums; }
+
+
+/* Zero-clipping overrides: display math scrolls cleanly on iPad portrait; labels never clip */
+.katex-display {
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  max-width: 100%;
+  padding-bottom: 2px;
+}
+#ribbon-metrics-secA,
+#ribbon-metrics-secB,
+#ribbon-metrics-secC,
+#active-sec-title,
+#guide-header-title,
+#btn-case-label {
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  #btn-case-label {
+    font-size: 11px !important;
+    max-width: none !important;
+  }
+  #guide-header-title {
+    white-space: normal !important;
+    line-height: 1.25 !important;
+  }
+}

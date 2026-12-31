@@ -545,7 +545,7 @@
     "stakesTeaser": "T_CW > 32 °C cuts condenser LMTD 41%; cut rate to ~4,500 t/day rather than RR < 1.15",
     "commercialRelevance": [
       "Refining tower T-402 is the gatekeeper for IMPCA Grade AA methanol (≥99.85 wt% MeOH, ≤0.100 wt% H₂O). Slipping past 0.100 wt% H₂O ruins an entire storage tank, halts custody transfer, and forces costly reprocessing.",
-      "At 36 °C cooling water, the overhead condenser loses 41% of its thermal driving force against 64.7 °C condensing methanol. Cutting throughput from 5,000 to 4,500 t/day sacrifices ~$128k/day in gross margin, which beats pushing past 85% jet flood or running off-spec water and risking a $0.53M-$0.88M/day tower shutdown."
+      "At 36 °C cooling water, the overhead condenser loses 41% of its thermal driving force against 64.7 °C condensing methanol. Cutting throughput from 5,000 to 4,500 t/day sacrifices ~$128k/day in gross margin, which outperforms pushing past 85% jet flood or running off-spec water and risking a $0.53M-$0.88M/day tower shutdown."
     ],
     "whyTheseVariables": [
       "Compare three 2D contour slices of Cooling Water Temperature T_CW (18-36 °C, base 28 °C): spring (20 °C), base (28 °C), and heat wave (36 °C). Fixed axes: T-402 Reflux Ratio RR (1.00-2.00, X) and Refined Rate F_product (3,000-5,200 t/day, Y).",
@@ -593,7 +593,7 @@
       }
     ],
     "operatingTradeoffs": [
-      "Trimming RR looks cheaper on P1 than cutting throughput, yet P3 shows steep vertical water contours right next to the 0.100 wt% product limit. Giving up $128k/day in margin via a controlled 10% rate cut beats risking a $1.8M off-spec storage blend or a $0.53M to $0.88M/day flooded-column outage. Lower throughput also saves 4.0 MW of compression and $244/hr in reboiler steam, softening part of the lost revenue."
+      "Trimming RR looks cheaper on P1 than cutting throughput, yet P3 shows steep vertical water contours right next to the 0.100 wt% product limit. Giving up $128k/day in margin via a controlled 10% rate cut outperforms risking a $1.8M off-spec storage blend or a $0.53M to $0.88M/day flooded-column outage. Lower throughput also saves 4.0 MW of compression and $244/hr in reboiler steam, softening part of the lost revenue."
     ],
     "checkYourself": {
       "prompt": "At T_CW = 32 °C, predict the direction and approximate size of the changes in Jet Flood, E-411 Steam, and Margin when you cut refined rate from 5,000 to 4,500 t/day while holding RR at 1.30.",
@@ -647,7 +647,7 @@
       }
     ],
     "operatingTradeoffs": [
-      "Spending $3k to $6.5k/day on +10 bar of compression power beats forfeiting $40k to $64k/day in production margin from a 5% throughput cut by roughly 10:1. Holding drum temperature near 250.5 °C avoids crossing 270 °C, where accelerated Cu sintering destroys future activity and advances a $7.4M to $12.3M turnaround. Higher P_loop also tightens C-404 surge margin by 4.6 percentage points, so compression limits eventually cap this compensation strategy."
+      "Spending $3k to $6.5k/day on +10 bar of compression power outperforms forfeiting $40k to $64k/day in production margin from a 5% throughput cut by roughly 10:1. Holding drum temperature near 250.5 °C avoids crossing 270 °C, where accelerated Cu sintering destroys future activity and advances a $7.4M to $12.3M turnaround. Higher P_loop also tightens C-404 surge margin by 4.6 percentage points, so compression limits eventually cap this compensation strategy."
     ],
     "checkYourself": {
       "prompt": "When catalyst activity drops from 1.00 to 0.50 and you raise loop pressure from 75 bar to 85 bar at 250.5 °C, predict the changes in Compression Power (MW), Single-Pass Conversion (%), and C-404 Surge Margin (%).",
@@ -716,7 +716,7 @@
   },
   "S3-05": {
     "curiosityHook": "In a $450/t boom you run compressors hard for extra output, so why does a $250/t slump push you down onto C-404's 10% API 617 surge floor?",
-    "stakesTeaser": "Below ~$280/t netback, cutting recycle power beats chasing conversion until 10% surge",
+    "stakesTeaser": "Below ~$280/t netback, cutting recycle power outperforms chasing conversion until 10% surge",
     "commercialRelevance": [
       "Methanol netback prices cycle from $450/t during tight supply down to $250/t in oversupplied markets. At $450/t, each extra percentage point of conversion is worth ~$500/hr or more, easily paying for added shaft megawatts on C-403 and C-404.",
       "At $250/t, gross margin compresses and electricity becomes a major lever. Trimming recycle ratio R_rec cuts C-404 shaft power right away until the centrifugal compressor nears its 10% API 617 surge floor. Further turndown opens the anti-surge spillback, recycling discharge gas to C-404 suction to hold compressor volumetric flow while net forward loop flow falls, or risks a $0.53M-$0.88M/day mechanical trip."
@@ -761,7 +761,7 @@
       }
     ],
     "operatingTradeoffs": [
-      "Below roughly $280/t netback, trimming recycle compressor power beats chasing marginal conversion down to C-404's 10% API 617 surge floor. Riding right on that 10% line saves a few hundred dollars per hour, yet a single pressure blip that trips C-404 costs $0.53M to $0.88M/day and erases months of electricity savings. Keeping a small buffer near the 12% IOW protects uptime during market troughs."
+      "Below roughly $280/t netback, trimming recycle compressor power outperforms chasing marginal conversion down to C-404's 10% API 617 surge floor. Riding right on that 10% line saves a few hundred dollars per hour, yet a single pressure blip that trips C-404 costs $0.53M to $0.88M/day and erases months of electricity savings. Keeping a small buffer near the 12% IOW protects uptime during market troughs."
     ],
     "checkYourself": {
       "prompt": "When netback drops to $280/t at 75 bar and you cut recycle ratio from 3.8 to 2.6, predict how much compressor power you save and how close C-404 comes to its 10% SOL surge limit.",
@@ -793,7 +793,7 @@
     "navLabel": "Carbon Credit Regimes",
     "cardSummary": "Imported CO₂ becomes profitable only when policy credits outpace extra H₂ consumption and crude column reboiler duty. Sweep the three side-by-side CO₂ price columns to locate the pricing threshold and watch the methanol refining tower T-402 approach jet flood.",
     "learningObjective": "Above what CO₂ credit price does extra water production in T-402 stop erasing the revenue earned by injecting more CO₂ into the synthesis loop?",
-    "processNarrative": "Read the three panels from left to right as a single policy sweep with identical axis scales: L is $0/t CO₂, M is $50/t (default), and H is $85/t (the U.S. 45Q sequestration benchmark; a CO₂-to-methanol utilization credit may be lower and eligibility-dependent, so this panel is a price sensitivity, not a claim of 45Q qualification). Every panel maps CO₂ injection F_CO2 from 0 to 1,200 t/day (base 400 t/day) horizontally against purge fraction φ from 2% to 14% (base 5.0%) vertically, at a fixed loop pressure P_loop slice of 75 bar.\n\nAt L ($0/t), the map sits in a flat light-blue band near $443.9MM/yr with a single $426MM/yr contour hugging high purge near φ = 12%. Without a credit, moving left to right along F_CO2 barely shifts operating margin because added CO₂ adds water and H₂ demand without paying for itself. Step right to M ($50/t): the contours tilt diagonally downward toward high F_CO2 and low φ, and margin climbs from $450.9MM/yr at base to $462.3MM/yr at high injection. At H ($85/t), those diagonal lines steepen and pull left, opening a dark-blue high-margin pocket in the lower-right corner reaching $475.2MM/yr.\n\nThe stoichiometry sets that threshold between $42/t and $55/t CO₂. Standard SMR syngas leaves the reformer slightly H₂-rich (stoichiometric number above 2.05), giving the loop modest capacity to hydrogenate CO₂. However, CO₂ + 3 H₂ ⇌ CH₃OH + H₂O consumes 50% more H₂ per carbon atom than CO hydrogenation and forms 0.562 t H₂O per t CH₃OH (1.374 t CO₂ per t CH₃OH). Once P_CO2 clears $42/t to $55/t, credit revenue (F_CO2 / 24) × P_CO2 beats the added H₂ and T-402 steam costs. At $85/t, pushing F_CO2 from 700 to 1,050 t/day adds $2,480/hr to $3,720/hr in credit revenue, or $21M/yr to $31M/yr at 8,400 hr/yr.\n\nToggle Δ Base and jump to the CO₂ Injection 1,050 t/day breakpoint on M ($50/t) to watch where the physical plant pushes back. Operating margin gains $11.4MM/yr ($450.9MM/yr to $462.3MM/yr), while the extra reaction water loads T-402 (sized for roughly 18 wt% crude water) until jet flood rises from 77.6% to 83.3%, triggering the amber IOW warning just shy of the 85% ceiling. Switch KPI chips to inspect the supporting loop state at that point: 24.4% conversion, 10.2% inerts, $2,494/hr steam, 38.6 MW compression, 19.2% compressor surge margin, and $4,200/hr purge value.",
+    "processNarrative": "Read the three panels from left to right as a single policy sweep with identical axis scales: L is $0/t CO₂, M is $50/t (default), and H is $85/t (the U.S. 45Q sequestration benchmark; a CO₂-to-methanol utilization credit may be lower and eligibility-dependent, so this panel is a price sensitivity, not a claim of 45Q qualification). Every panel maps CO₂ injection F_CO2 from 0 to 1,200 t/day (base 400 t/day) horizontally against purge fraction φ from 2% to 14% (base 5.0%) vertically, at a fixed loop pressure P_loop slice of 75 bar.\n\nAt L ($0/t), the map sits in a flat light-blue band near $443.9MM/yr with a single $426MM/yr contour hugging high purge near φ = 12%. Without a credit, moving left to right along F_CO2 barely shifts operating margin because added CO₂ adds water and H₂ demand without paying for itself. Step right to M ($50/t): the contours tilt diagonally downward toward high F_CO2 and low φ, and margin climbs from $450.9MM/yr at base to $462.3MM/yr at high injection. At H ($85/t), those diagonal lines steepen and pull left, opening a dark-blue high-margin pocket in the lower-right corner reaching $475.2MM/yr.\n\nThe stoichiometry sets that threshold between $42/t and $55/t CO₂. Standard SMR syngas leaves the reformer slightly H₂-rich (stoichiometric number above 2.05), giving the loop modest capacity to hydrogenate CO₂. However, CO₂ + 3 H₂ ⇌ CH₃OH + H₂O consumes 50% more H₂ per carbon atom than CO hydrogenation and forms 0.562 t H₂O per t CH₃OH (1.374 t CO₂ per t CH₃OH). Once P_CO2 clears $42/t to $55/t, credit revenue (F_CO2 / 24) × P_CO2 outperforms the added H₂ and T-402 steam costs. At $85/t, pushing F_CO2 from 700 to 1,050 t/day adds $2,480/hr to $3,720/hr in credit revenue, or $21M/yr to $31M/yr at 8,400 hr/yr.\n\nToggle Δ Base and jump to the CO₂ Injection 1,050 t/day breakpoint on M ($50/t) to watch where the physical plant pushes back. Operating margin gains $11.4MM/yr ($450.9MM/yr to $462.3MM/yr), while the extra reaction water loads T-402 (sized for roughly 18 wt% crude water) until jet flood rises from 77.6% to 83.3%, triggering the amber IOW warning just shy of the 85% ceiling. Switch KPI chips to inspect the supporting loop state at that point: 24.4% conversion, 10.2% inerts, $2,494/hr steam, 38.6 MW compression, 19.2% compressor surge margin, and $4,200/hr purge value.",
     "dominoChain": [
       {
         "step": 1,
@@ -1021,7 +1021,7 @@
     ],
     "whyTheseVariables": [
       "This 3x3 matrix crosses Carbon Fee (columns: $0, $50, $90/t CO₂) against CCS Capture Intensity (rows: 0.00 Unabated, 0.28 Partial Flue, 0.58 t/t Full ATR Blue CCS). Inside each cell, adjust Loop Pressure (X), Purge φ (Y), and CO₂ Make-Up FCO2 (Slice Z, 0-900 t/day).",
-      "Scan left to right. At $0/t, Unabated wins cleanly. At $50/t, an existing CCS unit beats operating breakeven. At $90/t, Full ATR Blue CCS leads every cell. Push FCO2 past 750 t/day (Slice Z) to trigger the red CO₂ limit fence."
+      "Scan left to right. At $0/t, Unabated wins cleanly. At $50/t, an existing CCS unit outperforms operating breakeven. At $90/t, Full ATR Blue CCS leads every cell. Push FCO2 past 750 t/day (Slice Z) to trigger the red CO₂ limit fence."
     ],
     "commercialFlipDeepDive": [
       "Keep two thresholds separate. Operating breakeven is $31-$43/t CO₂, where avoided carbon fees cover variable amine steam, power, and solvent OPEX. An existing CCS unit runs cash-positive at $50/t CO₂.",

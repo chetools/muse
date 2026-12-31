@@ -373,7 +373,7 @@ function buildDom() {
   header.className = "w15-doc-header";
   header.innerHTML = `
     <div class="w15-doc-title-group">
-      <p class="w15-doc-kicker">Process Introduction · 10-Beat Walkthrough</p>
+      <p class="w15-doc-kicker">Process Introduction · 10-Step Walkthrough</p>
       <h1 class="w15-doc-title">How a Commercial Methanol Plant Works</h1>
     </div>
     <button id="btn-skip-onboarding" type="button">Skip to Scenario 1</button>
@@ -394,7 +394,7 @@ function buildDom() {
     meta.className = "w15-beat-meta";
     const numSpan = document.createElement("span");
     numSpan.className = "w15-beat-num";
-    numSpan.textContent = `Beat ${beat.id} of ${BEATS.length}`;
+    numSpan.textContent = `Step ${beat.id} of ${BEATS.length}`;
     const tagSpan = document.createElement("span");
     tagSpan.className = "w15-beat-tag";
     tagSpan.textContent = beat.tag;
@@ -448,8 +448,8 @@ function buildDom() {
   bubble.setAttribute("role", "dialog");
   bubble.setAttribute("aria-label", "Guided Process Walkthrough");
   bubble.innerHTML = `
-    <div class="w15-bubble-head" id="w15-bubble-drag" title="Drag to peek underneath (or hold Space)">
-      <span class="w15-bubble-step" id="w15-bubble-step">Beat 1 / 10</span>
+    <div class="w15-bubble-head" id="w15-bubble-drag">
+      <span class="w15-bubble-step" id="w15-bubble-step">Step 1 / 10</span>
       <span class="w15-bubble-peek">Hold Space or drag to peek</span>
     </div>
     <div class="w15-bubble-content">
@@ -541,6 +541,20 @@ function goToBeat(idx, opts = { scrollDoc: true }) {
   // Toggle left onboarding doc vs live workbench plots/console
   const inProcessDoc = beat.phase === "process";
   document.body.classList.toggle("w15-onboarding-active", inProcessDoc);
+  // Dock navigation bar into a dedicated non-overlapping flex footer during Steps 1-7;
+  // float over the right PFD area (outside the plot grid) during Steps 8-10.
+  const bubbleEl = document.getElementById("onboarding-bubble");
+  const docPaneEl = document.getElementById("onboarding-doc-pane");
+  if (bubbleEl) {
+    bubbleEl.classList.toggle("w15-docked-footer", inProcessDoc);
+    bubbleEl.style.transform = "";
+    const mainEl = document.querySelector("main") || document.body;
+    if (inProcessDoc && docPaneEl && bubbleEl.parentElement !== docPaneEl) {
+      docPaneEl.appendChild(bubbleEl);
+    } else if (!inProcessDoc && bubbleEl.parentElement !== mainEl) {
+      mainEl.appendChild(bubbleEl);
+    }
+  }
 
   // Switch case when transitioning to workbench preview beats (Beats 8-10)
   if (!inProcessDoc && beat.caseId) {
@@ -572,7 +586,7 @@ function goToBeat(idx, opts = { scrollDoc: true }) {
   const textEl = document.getElementById("w15-bubble-text");
   const prevBtn = document.getElementById("w15-btn-prev");
   const nextBtn = document.getElementById("w15-btn-next");
-  if (stepEl) stepEl.textContent = `Beat ${beat.id} / ${BEATS.length} · ${beat.tag}`;
+  if (stepEl) stepEl.textContent = `Step ${beat.id} / ${BEATS.length} · ${beat.tag}`;
   if (titleEl) titleEl.textContent = beat.title;
   if (textEl) textEl.textContent = beat.bubble;
   if (prevBtn) prevBtn.disabled = clamped === 0;

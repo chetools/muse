@@ -51,7 +51,7 @@ const BREAKPOINTS = {
   "S3-01": { label: "⚡ Breakpoint @ SN 2.00", x: 250.5, y: 9, slice: 2.00 },
   // flip: above T_CW = 32 °C cut rate to ~4,500 t/day, keep RR >= 1.15.
   "S3-02": { label: "⚡ Breakpoint @ CW 32 °C", x: 1.3, y: 4500, slice: 32 },
-  // flip/story: activity halves (EOR); +10 bar over 75 bar base beats overheating.
+  // flip/story: activity halves (EOR); +10 bar over 75 bar base outperforms overheating.
   "S3-03": { label: "⚡ Breakpoint @ a_cat 0.50", x: 250.5, y: 85, slice: 0.5 },
   // flip: above ~$11.65/MMBtu gas loses cash; never cut S/C below 2.40 (coking).
   "S3-04": { label: "⚡ Breakpoint @ $12.24/MMBtu", x: 2.4, y: 0.56, slice: 12.2 },
@@ -66,7 +66,7 @@ const BREAKPOINTS = {
   // flip: +$120M integration pays back <=4.0 yr only when NG >= $7.06/MMBtu
   // -> high NG stop ($12) past the flip; High-Integration CAPEX row ($835, rowIdx 2).
   "S5-01": { label: "⚡ Breakpoint @ NG ≥$7.06", x: 250.5, y: 5, slice: 2.05, colIdx: 2, rowIdx: 2 },
-  // story: at $90/t CO2 (EU ETS) full CCS capture (0.58 t/t) beats unabated.
+  // story: at $90/t CO2 (EU ETS) full CCS capture (0.58 t/t) outperforms unabated.
   "S5-02": { label: "⚡ Breakpoint @ $90/t CO₂", x: 70, y: 5, slice: 150, colIdx: 2, rowIdx: 2 },
   // story/flip: EOR column (a_cat 0.48) + Standard +10% margin row pays back
   // in 45-75 avoided outage days.

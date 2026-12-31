@@ -221,12 +221,31 @@
       to { stroke-dashoffset: -18; }
     }
         .hidden { display: none !important; }
+    #pfd-pane {
+      display: flex !important;
+      flex-direction: column;
+      overflow: hidden !important;
+    }
+    #pfd-top-bar, #pfd-bottom-bar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      z-index: 5;
+    }
+    #pfd-top-bar { padding: 6px 10px 4px; }
+    #pfd-bottom-bar { padding: 4px 10px 6px; }
+    #pfd-top-bar .pfd-overlay, #pfd-bottom-bar .pfd-overlay {
+      position: static !important;
+      top: auto !important; right: auto !important; bottom: auto !important; left: auto !important;
+      z-index: auto !important;
+    }
     #pfd-accordion-shell {
-      position: absolute;
-      top: 42px;
-      right: 10px;
-      bottom: 28px;
-      left: 10px;
+      position: relative;
+      flex: 1 1 auto;
+      padding: 0 10px;
       display: flex;
       flex-direction: column;
       gap: 5px;
@@ -1236,6 +1255,15 @@
       min-width: 0; white-space: nowrap; overflow: hidden;
       text-overflow: ellipsis;
     }
+
+    .katex-display { overflow-x: auto !important; overflow-y: hidden !important; max-width: 100%; padding-bottom: 2px; }
+    #ribbon-metrics-secA, #ribbon-metrics-secB, #ribbon-metrics-secC, .ribbon-sec-title, #active-sec-title, #guide-header-title, #btn-case-label {
+      overflow: visible !important; text-overflow: clip !important;
+    }
+    @media (max-width: 900px) {
+      #btn-case-label { font-size: 10.5px !important; }
+      #guide-header-title { white-space: normal !important; line-height: 1.25 !important; }
+    }
   </style>
 </head>
 <body>
@@ -1261,7 +1289,7 @@
         style="background: var(--bg-subtle); border-color: var(--border-strong);">
         <button id="btn-prev-case" type="button" class="w-7 h-7 flex items-center justify-center text-xs hover:bg-blue-500/10 shrink-0" title="Previous case">◀</button>
         <button id="btn-case-label" type="button"
-          class="w-[216px] px-2 py-1 text-xs font-semibold truncate text-center hover:bg-blue-500/10 shrink-0"
+          class="w-[216px] px-2 py-1 text-xs font-semibold  text-center hover:bg-blue-500/10 shrink-0"
           style="color: var(--text-primary);"
           title="Click to browse all chapters">
           S1-01 · Reactor Temp
@@ -1274,12 +1302,14 @@
         1-Var · 2×2
       </span>
 
-      <div id="status-pill"
-        class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0"
-        style="background: var(--ok-soft); border-color: var(--ok); color: var(--ok);">
+      <button id="status-pill" type="button"
+        class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 cursor-pointer"
+        style="background: var(--ok-soft); border-color: var(--ok); color: var(--ok);"
+        aria-label="Plant safety status details">
         <span class="w-2 h-2 rounded-full" style="background: currentColor;"></span>
         <span id="status-text">Within Safe Limits</span>
-      </div>
+        <span aria-hidden="true" style="opacity:0.75;font-size:10px;margin-left:1px">ⓘ</span>
+      </button>
 
       <div class="hide-md hide-xl px-2 py-1 rounded-md text-[11px] mono border shrink-0"
         style="background: var(--bg-subtle); border-color: var(--border); color: var(--text-muted);"
@@ -1305,7 +1335,7 @@
 
       <button id="btn-process-intro" type="button"
         class="hide-sm hide-ipad flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
-        title="Open 10-beat Process Introduction"
+        title="Open 10-step Process Introduction"
         aria-pressed="false">
         Process Intro
       </button>
@@ -1435,8 +1465,9 @@
 
       <!-- RIGHT PANE: CONTAINER-AWARE PFD (Vertical A/B/C Stack in Split, Horizontal Panoramic in Focus PFD!) -->
       <section id="pfd-pane" style="flex: 0 0 49%;">
-        <!-- Top-Left Overlay -->
-        <div class="pfd-overlay absolute top-2 left-2.5 z-10 px-2.5 py-1 flex items-center gap-2 text-xs">
+        <div id="pfd-top-bar">
+        <!-- Top-Left Badge -->
+        <div class="pfd-overlay px-2.5 py-1 flex items-center gap-2 text-xs">
           <span class="font-semibold" style="color: var(--text-primary);">PFD</span>
           <span id="pfd-orient-badge" class="text-[10.5px] px-1.5 py-0.5 rounded font-bold mono"
             style="background: var(--accent-soft); color: var(--accent);">
@@ -1445,7 +1476,7 @@
         </div>
 
         <!-- Top-Right View Controls -->
-        <div class="pfd-overlay absolute top-2 right-2.5 z-10 p-1 flex items-center gap-0.5">
+        <div class="pfd-overlay p-1 flex items-center gap-0.5">
           <button type="button" class="pill-btn" data-pfd-view="fit">All</button>
           <button type="button" class="pill-btn" data-pfd-view="secA">A</button>
           <button type="button" class="pill-btn active" data-pfd-view="secB">B</button>
@@ -1457,6 +1488,7 @@
             <span class="text-[10.5px]">⌘K</span>
           </button>
           <button id="btn-pfd-expand" type="button" class="pill-btn inline-flex items-center justify-center" title="Toggle Focus PFD (Horizontal Panoramic)" aria-label="Toggle Focus PFD"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="10 2 14 2 14 6"/><polyline points="6 14 2 14 2 10"/><line x1="14" y1="2" x2="9.5" y2="6.5"/><line x1="2" y1="14" x2="6.5" y2="9.5"/></svg></button>
+        </div>
         </div>
 
         <!-- ACCORDION FOCUS-BAND SHELL (42px Live Telemetry Ribbons + ~75% Expanded Focus Stage) -->
@@ -1471,7 +1503,7 @@
                   <span class="ribbon-sec-title text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Reformer</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
-                  <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secA" style="color: var(--text-secondary);">R-401 880 °C</span>
+                  <span class="ribbon-default-metrics mono text-[10px]" id="ribbon-metrics-secA" style="color: var(--text-secondary);">R-401 880 °C</span>
                   <span class="ribbon-hover-badge mono" id="ribbon-hover-secA"></span>
                 </div>
               </div>
@@ -1490,7 +1522,7 @@
                   <span class="ribbon-sec-title text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Synthesis</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
-                  <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secB" style="color: var(--text-secondary);">R-403 250.0 °C · 14.5%</span>
+                  <span class="ribbon-default-metrics mono text-[10px]" id="ribbon-metrics-secB" style="color: var(--text-secondary);">R-403 250.0 °C · 14.5%</span>
                   <span class="ribbon-hover-badge mono" id="ribbon-hover-secB"></span>
                 </div>
               </div>
@@ -1509,7 +1541,7 @@
                   <span class="ribbon-sec-title text-[10.5px] font-semibold truncate" style="color: var(--text-primary);">Distillation</span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0 shrink-0">
-                  <span class="ribbon-default-metrics mono text-[10.5px] truncate" id="ribbon-metrics-secC" style="color: var(--text-secondary);">T-402 74.0% · 0.084%</span>
+                  <span class="ribbon-default-metrics mono text-[10px]" id="ribbon-metrics-secC" style="color: var(--text-secondary);">T-402 74.0% · 0.084%</span>
                   <span class="ribbon-hover-badge mono" id="ribbon-hover-secC"></span>
                 </div>
               </div>
@@ -1527,7 +1559,7 @@
               <div class="flex items-center gap-2 min-w-0">
                 <span class="ribbon-status-dot" id="active-sec-dot"></span>
                 <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" id="active-sec-code" style="background: var(--accent); color: #ffffff;">SEC B</span>
-                <span class="font-semibold truncate" id="active-sec-title" style="color: var(--text-primary);">Methanol Synthesis Loop &amp; HP Flash</span>
+                <span class="font-semibold " id="active-sec-title" style="color: var(--text-primary);">Methanol Synthesis Loop &amp; HP Flash</span>
               </div>
               <span class="mono text-[10.5px] font-semibold truncate shrink-0" id="active-sec-metrics" style="color: var(--text-secondary);">R-403 250.0 °C · Conv 23.3% · Inerts 14.5%</span>
             </div>
@@ -2632,8 +2664,9 @@
           </div>
         </div>
 
+        <div id="pfd-bottom-bar">
         <!-- Bottom-Left Legend -->
-        <div class="pfd-overlay absolute bottom-1.5 left-2.5 z-10 px-2 py-0.5 flex items-center gap-2.5 text-[10.5px]" style="color: var(--text-secondary);">
+        <div class="pfd-overlay px-2 py-0.5 flex items-center gap-2.5 text-[10.5px]" style="color: var(--text-secondary);">
           <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-700"></span>Active</span>
           <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-700"></span>Safe</span>
           <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-600"></span>IOW</span>
@@ -2641,11 +2674,15 @@
         </div>
 
         <!-- Bottom-Right Unit Quick-Inspector -->
-        <div id="pfd-unit-inspector" class="pfd-overlay absolute bottom-1.5 right-2.5 z-10 px-2 py-0.5 flex items-center gap-2 text-[11px]">
+        <div id="pfd-unit-inspector" class="pfd-overlay px-2 py-0.5 flex items-center gap-2 text-[11px]">
           <span class="font-semibold" style="color: var(--text-primary);" id="insp-unit-name">R-403</span>
           <span class="mono" style="color: var(--text-muted);" id="insp-unit-metric">250.0 °C</span>
           <button id="insp-pin-btn" type="button" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold transition"
             style="background: var(--accent); color: var(--accent-fg);">Pinned → P2</button>
+          <button id="insp-calc-btn" type="button" class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold border transition"
+            style="border-color: var(--border-strong); color: var(--accent); background: var(--bg-surface);"
+            onclick="const u = (document.getElementById('insp-unit-name')?.textContent || ''); const anc = /^R-403/.test(u) ? 'calc-pfr' : /^T-40/.test(u) ? 'calc-mesh' : /^V-402/.test(u) ? 'calc-vle' : /^(C-404|SP-401|MX-402)/.test(u) ? 'calc-recycle' : /^E-/.test(u) ? 'calc-heat' : 'calc-jacobian'; window.W12OpenCalcDoc?.(anc);">Model?</button>
+        </div>
         </div>
 
         <!-- Focus PFD caption: plots are hidden in this layout; Split brings them back -->
@@ -2676,7 +2713,7 @@
   <!-- GUIDE DRAWER -->
   <aside id="guide-drawer" class="side-drawer" aria-label="Textbook and Analysis Guide">
     <div class="px-4 py-2.5 border-b flex items-center justify-between" style="border-color: var(--border);">
-      <div class="text-xs font-bold truncate" style="color: var(--text-primary);" id="guide-header-title">S1-01 · Reactor Temperature</div>
+      <div class="text-xs font-bold " style="color: var(--text-primary);" id="guide-header-title">S1-01 · Reactor Temperature</div>
       <button id="btn-close-guide" type="button" class="w-7 h-7 rounded-md hover:bg-slate-500/10 text-sm">✕</button>
     </div>
     <div class="px-3 py-2 border-b flex items-center gap-1" style="border-color: var(--border); background: var(--bg-subtle);">
@@ -3181,23 +3218,93 @@
 
     function getPlantStatus() {
       const lr = window.W9Solver?.lastResult;
-      if (lr && lr.caseId === getCase().id && !lr.converged) return { level: 'danger', text: 'SOL / Solver Diverged' };
+      const fmtLim = (v) => {
+        const parts = [];
+        if (v.iow != null) { const iv = typeof v.iow === 'object' ? v.iow.val : v.iow; const idir = (v.iow && v.iow.dir) || v.dir; parts.push(`IOW ${idir === 'low' ? '≥' : '≤'} ${v.fmt(iv)}`); }
+        if (v.sol != null) { const sv2 = typeof v.sol === 'object' ? v.sol.val : v.sol; const sdir = (v.sol && v.sol.dir) || v.dir; parts.push(`SOL ${sdir === 'low' ? '≥' : '≤'} ${v.fmt(sv2)}`); }
+        return parts.join(' · ') || 'Monitored KPI';
+      };
+      const calcAnchorFor = (id) => (
+        id === 'hotspot' || id === 'conv' ? 'calc-pfr' :
+        id === 'flood' || id === 'water' || id === 'steam' ? 'calc-mesh' :
+        id === 'inerts' || id === 'surge' || id === 'purge' || id === 'comp' ? 'calc-recycle' : 'calc-heat'
+      );
+      if (lr && lr.caseId === getCase().id && !lr.converged) {
+        return {
+          level: 'danger', text: 'SOL / Solver Diverged',
+          constraint: 'Global EO Newton-Raphson residual convergence',
+          reading: `Residual norm failed to close below tolerance`,
+          meaning: 'The simultaneous flowsheet equations did not converge at this operating point, indicating a physically infeasible or singular specification.',
+          calcAnchor: 'calc-jacobian'
+        };
+      }
       if (getCase().id === "S5-04" && window.W9Solver?.solvabilityAt) {
         const sv = window.W9Solver.solvabilityAt(getCase(), state.xVal, state.yVal, curColVal(), curRowVal());
-        if (sv.code >= 3) return { level: 'danger', text: 'SOL Breach \u00b7 Structural Conflict' };
-        if (sv.code === 2) return { level: 'danger', text: 'SOL Breach \u00b7 log10 \u03ba(J) Fold' };
-        if (sv.code === 1) return { level: 'warn', text: 'IOW Warning \u00b7 log10 \u03ba(J)' };
+        const logK = Number.isFinite(sv.log10Kappa) ? sv.log10Kappa.toFixed(2) : '∞';
+        if (sv.code >= 3) return {
+          level: 'danger', text: 'SOL Breach \u00b7 Structural Conflict',
+          constraint: 'T-402 Column Specification Independence (Mode C)',
+          reading: `log₁₀ κ(J) = ${logK} vs. IOW 6.0 / SOL 8.0 (det J ≡ 0)`,
+          meaning: 'Structural Conflict (Dulmage–Mendelsohn |M⁺| > 0) means two fixed specs (adjacent tray temperatures T_k and T_{k+1}) mathematically contradict each other in the same VLE/energy block. No initial guess can converge until a conflicting spec is replaced.',
+          calcAnchor: 'calc-jacobian'
+        };
+        if (sv.code === 2) return {
+          level: 'danger', text: 'SOL Breach \u00b7 log10 \u03ba(J) Fold',
+          constraint: 'EO Jacobian Condition Number log₁₀ κ(J)',
+          reading: `log₁₀ κ(J) = ${logK} vs. SOL 8.0 (IOW 6.0)`,
+          meaning: 'A Jacobian Fold / Singular point means ∂F/∂x is nearly non-invertible (κ(J) ≥ 10⁸): tiny perturbations cause huge Newton steps and loss of numerical convergence.',
+          calcAnchor: 'calc-jacobian'
+        };
+        if (sv.code === 1) return {
+          level: 'warn', text: 'IOW Warning \u00b7 log10 \u03ba(J)',
+          constraint: 'EO Jacobian Condition Number log₁₀ κ(J)',
+          reading: `log₁₀ κ(J) = ${logK} vs. IOW 6.0 / SOL 8.0`,
+          meaning: 'Integrity Operating Window (IOW) warning: the column specification is becoming ill-conditioned near the top trays where temperature sensitivity is weak.',
+          calcAnchor: 'calc-jacobian'
+        };
       }
       if (getCase().id === "S2-03" && window.W9Solver?.maskAt?.(getCase(), state.xVal, state.yVal, curColVal(), curRowVal())) {
-        return { level: 'danger', text: 'SOL Breach \u00b7 Flash Infeasible' };
+        return {
+          level: 'danger', text: 'SOL Breach \u00b7 Flash Infeasible',
+          constraint: 'V-402 Cooling-Water Thermal Approach (T_flash ≥ T_CW + 5 °C)',
+          reading: `T_flash = ${state.yVal.toFixed(1)} °C vs. min ${(state.xVal + 5).toFixed(1)} °C (T_CW = ${state.xVal.toFixed(1)} °C)`,
+          meaning: 'Flash Infeasible means E-407 cannot cool the reactor effluent below cooling-water supply temperature plus a 5 °C exchanger approach without mechanical refrigeration.',
+          calcAnchor: 'calc-vle'
+        };
       }
-      let worst = 'ok', reason = 'Within Safe Limits';
+      let worst = 'ok', reason = 'Within Safe Limits', warnObj = null;
       for (const v of VARIABLES) {
-        const st = checkLimit(v, evalVar(v));
-        if (st === 'danger') return { level: 'danger', text: `SOL Breach · ${v.short}` };
-        if (st === 'warn' && worst === 'ok') { worst = 'warn'; reason = `IOW Warning · ${v.short}`; }
+        const val = evalVar(v);
+        const st = checkLimit(v, val);
+        if (st === 'danger') {
+          return {
+            level: 'danger', text: `SOL Breach · ${v.short}`,
+            constraint: `${v.name} Safe Operating Limit (SOL)`,
+            reading: `Current ${v.fmt(val)} vs. ${fmtLim(v)}`,
+            meaning: 'Safe Operating Limit (SOL) Breach: equipment or product-quality limit exceeded. Continuous operation here risks catalyst damage, hydraulic flooding, compressor surge, or off-spec methanol.',
+            calcAnchor: calcAnchorFor(v.id)
+          };
+        }
+        if (st === 'warn' && worst === 'ok') {
+          worst = 'warn'; reason = `IOW Warning · ${v.short}`;
+          warnObj = {
+            level: 'warn', text: reason,
+            constraint: `${v.name} Integrity Operating Window (IOW)`,
+            reading: `Current ${v.fmt(val)} vs. ${fmtLim(v)}`,
+            meaning: 'Integrity Operating Window (IOW) Warning: approaching a hard equipment or purity limit. Operating margin is shrinking and a small upset can trigger an SOL breach.',
+            calcAnchor: calcAnchorFor(v.id)
+          };
+        }
       }
-      return { level: worst, text: reason };
+      if (warnObj) return warnObj;
+      const hs = getVar('hotspot'), fl = getVar('flood'), sg = getVar('surge');
+      return {
+        level: 'ok', text: 'Within Safe Limits',
+        constraint: 'All monitored IOW & SOL limits satisfied',
+        reading: `Hot-Spot ${hs ? hs.fmt(evalVar(hs)) : '—'} (IOW 270 °C) · Flood ${fl ? fl.fmt(evalVar(fl)) : '—'} (IOW 80%) · Surge ${sg ? sg.fmt(evalVar(sg)) : '—'} (IOW 12%)`,
+        meaning: 'Every reactor, flash, compressor, and distillation constraint is inside its Integrity Operating Window (IOW) with margin to its Safe Operating Limit (SOL).',
+        calcAnchor: 'calc-pfr'
+      };
     }
 
 
@@ -4028,14 +4135,22 @@
           const modeBar = document.createElement('div');
           modeBar.className = 'flex items-center gap-1.5 pb-1.5 shrink-0 text-[11px] s5-modebar';
           const curMode = window.W9Solver?.getSolvMode?.() || "A";
+          const modeMeta = [
+            { id: "A", label: "A: Well-Posed", pop: "<div class='wb-pop-title'>Mode A: Well-Posed Specification</div><div class='wb-pop-row'>Standard reflux + distillate spec on T-402. The EO Jacobian is well-conditioned (log₁₀ κ(J) ≈ 3.9, well below IOW 6.0 and SOL 8.0).</div><button type='button' class='wb-pop-link' data-calc-doc='calc-jacobian'>Read Jacobian &amp; Spec Modes in Guide →</button>" },
+            { id: "B", label: "B: 1-Tray Temp", pop: "<div class='wb-pop-title'>Mode B: Single Tray Temperature (T_k)</div><div class='wb-pop-row'>Replaces one standard spec with temperature on tray k. Near top trays (k ≤ 7) where purity is flat, the Jacobian becomes ill-conditioned (log₁₀ κ(J) &gt; 7) and approaches a numerical fold.</div><button type='button' class='wb-pop-link' data-calc-doc='calc-jacobian'>Read Jacobian &amp; Spec Modes in Guide →</button>" },
+            { id: "C", label: "C: 2-Tray Conflict", pop: "<div class='wb-pop-title'>Mode C: Adjacent Tray Structural Conflict</div><div class='wb-pop-row'>Fixes two adjacent tray temperatures (T_k and T_{k+1}), over-constraining the local VLE/energy block. Dulmage–Mendelsohn decomposition gives |M⁺| &gt; 0 and det(J) ≡ 0, unsolvable from any initial guess.</div><button type='button' class='wb-pop-link' data-calc-doc='calc-jacobian'>Read Structural Conflict in Guide →</button>" }
+          ];
+          const singPop = "<div class='wb-pop-title'>Hatched = Singular / Unsolvable</div><div class='wb-pop-row'>The flowsheet Jacobian J = ∂F/∂x is singular or numerically non-invertible (log₁₀ κ(J) ≥ 8 or det(J) ≡ 0), so Newton-Raphson cannot converge.</div><button type='button' class='wb-pop-link' data-calc-doc='calc-jacobian'>Explain EO Singularity in Guide →</button>";
           modeBar.innerHTML = `<span class="font-bold" style="color: var(--text-primary);">Contours: log10 \u03ba(J)</span>` +
-            ["A", "B", "C"].map(m =>
-              `<button type="button" data-solv-mode="${m}" class="px-2 py-0.5 rounded border text-[10.5px] font-semibold"
-                style="border-color: var(--border-strong); background: ${curMode === m ? 'var(--accent)' : 'transparent'}; color: ${curMode === m ? 'var(--accent-fg)' : 'var(--text-secondary)'};">Mode ${m}</button>`).join('') +
-            `<span style="color: var(--text-muted);">hatched = singular</span>`;
+            modeMeta.map(m =>
+              `<button type="button" data-solv-mode="${m.id}" data-popover-html="${m.pop.replace(/"/g, '&quot;')}" class="px-2 py-0.5 rounded border text-[10.5px] font-semibold"
+                style="border-color: var(--border-strong); background: ${curMode === m.id ? 'var(--accent)' : 'transparent'}; color: ${curMode === m.id ? 'var(--accent-fg)' : 'var(--text-secondary)'};">${m.label}</button>`).join('') +
+            `<button type="button" data-popover-html="${singPop.replace(/"/g, '&quot;')}" class="underline decoration-dotted text-[10.5px]" style="color: var(--text-muted); background:none; border:0; cursor:help;">hatched = singular ⓘ</button>`;
           surface.appendChild(modeBar);
           modeBar.querySelectorAll('[data-solv-mode]').forEach(btn => {
             btn.addEventListener('click', () => {
+              window._wbSuppressHoverUntil = Date.now() + 400;
+              window.WBPopover?.hide?.();
               window.W9Solver?.setSolvMode?.(btn.dataset.solvMode);
               state.contourVar = 'flood';
               buildPlotSurface(); renderAll();
@@ -4493,6 +4608,13 @@
       pill.style.background = st.level === 'danger' ? 'var(--danger-soft)' : st.level === 'warn' ? 'var(--warn-soft)' : 'var(--ok-soft)';
       pill.style.borderColor = st.level === 'danger' ? 'var(--danger)' : st.level === 'warn' ? 'var(--warn)' : 'var(--ok)';
       pill.style.color = st.level === 'danger' ? 'var(--danger)' : st.level === 'warn' ? 'var(--warn)' : 'var(--ok)';
+      const escPop = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      pill.dataset.popoverHtml =
+        `<div class="wb-pop-title">${escPop(st.text)}</div>` +
+        `<div class="wb-pop-row"><strong>Constraint:</strong> ${escPop(st.constraint)}</div>` +
+        `<div class="wb-pop-row"><strong>Current vs. threshold:</strong> ${escPop(st.reading)}</div>` +
+        `<div class="wb-pop-row"><strong>Meaning:</strong> ${escPop(st.meaning)}</div>` +
+        `<button type="button" class="wb-pop-link" data-calc-doc="${escPop(st.calcAnchor || 'calc-jacobian')}">Explain in Guide →</button>`;
 
       if (state.layoutMode !== 'pfd') {
         if (c.tier <= 3) {
@@ -5124,7 +5246,7 @@
           <button type="button" class="picker-item${idx === state.pickerActiveIdx ? ' active' : ''}" data-picker-idx="${idx}">
             <div class="flex items-center gap-2 min-w-0">
               <span class="mono text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0" style="background: ${pillBg}; color: ${pillCol};">${item.code}</span>
-              <span class="text-xs font-medium truncate" style="color: var(--text-primary);">${item.name}</span>
+              <span class="text-xs font-medium leading-tight" style="color: var(--text-primary);">${item.name}</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
               ${liveVal ? `<span class="mono text-[10.5px] font-semibold whitespace-nowrap" style="color: var(--text-secondary);">${liveVal}</span>` : ''}

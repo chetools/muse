@@ -672,6 +672,62 @@ function modelTabHtml(ctx, caseObj, tb) {
     <div class="reader-section">
       <h3>Plant physics in the kernel</h3>
       <ul style="margin:6px 0;padding-left:18px">${physics}</ul>
+    </div>
+    <div class="reader-section" id="calc-docs-root">
+      <h3>Rust/WASM Calculation Reference</h3>
+      <p style="font-size:12px;color:var(--ink-muted,#64748b);margin:0 0 8px">Every number on the workbench is solved live in the browser by the compiled Rust Equation-Oriented (EO) WebAssembly kernel. Each unit model below lists its governing balances, assumptions, numerical method, and what failure or singularity means.</p>
+
+      <div id="calc-pfr" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+        <h4 style="margin:0 0 4px;font-size:13px">1. PFR Kinetics &amp; Energy Balance (R-403 Boiling-Water Reactor)</h4>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Axial plug-flow mole balances for CO, CO₂, H₂, CH₃OH, H₂O, and inerts coupled to the tubular energy balance with shell-side boiling-water heat removal (U·A·(T − T_drum)).</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> 1-D pseudo-homogeneous catalytic bed, Bussche–Froment LHHW rate law on Cu/ZnO/Al₂O₃, negligible axial dispersion, uniform shell drum temperature T_drum.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Discretized axial collocation/integration embedded directly inside the global EO Newton-Raphson residual vector with analytical/dual-number Jacobian entries.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> Above 270 °C (IOW) copper crystallites sinter; above 300 °C (SOL) exothermic heat generation outruns shell heat removal, causing thermal runaway or an equilibrium-limited fold where small T_drum changes sharply collapse conversion.</p>
+      </div>
+
+      <div id="calc-mesh" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+        <h4 style="margin:0 0 4px;font-size:13px">2. MESH Distillation Column (T-401 Topping &amp; T-402 60-Stage Refining)</h4>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Stage-by-stage Material (M), Equilibrium (E), Summation (S), and Heat (H) balances across 60 equilibrium stages plus Fair jet-flooding hydraulic correlation for tray capacity.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Equilibrium stages with NRTL liquid activity coefficients for methanol–water non-ideality, constant stage pressure drop, total condenser (E-404) and partial thermosiphon reboiler (E-411).</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Simultaneous block-tridiagonal / sparse EO Newton solve of all stage temperatures, flows, and compositions alongside column specifications.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> Jet flood above 80% (IOW) or 85% (SOL) indicates liquid entrainment and hydraulic flooding; distillate water above 0.100 wt% (SOL) breaches Grade AA purity. Specifying insensitive or conflicting tray temperatures drives the column Jacobian singular.</p>
+      </div>
+
+      <div id="calc-vle" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+        <h4 style="margin:0 0 4px;font-size:13px">3. VLE / High-Pressure Flash Equilibrium (V-402)</h4>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Component mole balances z_i = V·y_i + L·x_i, phase equilibrium y_i = K_i(T, P, x, y)·x_i, Rachford–Rice vapor fraction balance, and flash enthalpy closure.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Cubic equation-of-state (PR/SRK) vapor fugacities with non-ideal liquid fugacities; cooling-water approach enforces T_flash ≥ T_CW + 5 °C without mechanical refrigeration.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Simultaneous EO flash equations solved with bounded Rachford–Rice initialization inside the Rust WASM kernel.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> "Flash Infeasible" occurs when the requested T_flash violates the cooling-water thermal approach (T_flash &lt; T_CW + 5 °C), meaning heat exchanger E-407 cannot reject heat to available cooling water.</p>
+      </div>
+
+      <div id="calc-jacobian" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+        <h4 style="margin:0 0 4px;font-size:13px">4. EO Jacobian, log₁₀ κ(J) Conditioning, Singularity &amp; Spec Modes A / B / C</h4>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> The entire flowsheet is written as F(x) = 0 with zero degrees of freedom (DOF = 0: variables = equations + fixed specifications). Each Newton step solves J(x)·Δx = −F(x), where J = ∂F/∂x is the flowsheet Jacobian.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Conditioning &amp; Spec Modes (Case S5-04):</strong></p>
+        <ul style="margin:3px 0 4px;padding-left:18px;font-size:12px">
+          <li><strong>A: Well-Posed</strong>: Standard reflux/distillate specification. Jacobian is well-conditioned (log₁₀ κ(J) ≈ 3.9, far below IOW 6.0 and SOL 8.0).</li>
+          <li><strong>B: 1-Tray Temp</strong>: Replaces one standard spec with a single tray temperature T_k. Near the top of T-402 (k ≤ 7) where purity is flat, temperature barely responds to reflux, causing ill-conditioning (log₁₀ κ(J) &gt; 7, approaching a numerical fold).</li>
+          <li><strong>C: 2-Tray Conflict</strong>: Fixes two adjacent tray temperatures (T_k and T_{k+1}). This over-constrains the local VLE/energy block and leaves another block under-specified, creating a Dulmage–Mendelsohn <strong>Structural Conflict</strong> (|M⁺| &gt; 0, det(J) ≡ 0 identically).</li>
+        </ul>
+        <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> <strong>Singular / Fold</strong> (hatched region, log₁₀ κ(J) ≥ 8) means J cannot be inverted accurately, so Newton steps blow up or diverge. <strong>Structural Conflict</strong> means the specification set is mathematically inconsistent, so no initial guess or solver tuning can solve it until a conflicting spec is replaced.</p>
+      </div>
+
+      <div id="calc-recycle" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+        <h4 style="margin:0 0 4px;font-size:13px">5. Recycle Loop Closure &amp; Compressor Surge (SP-401, C-404, MX-402)</h4>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Overall loop inert balance (inerts in make-up gas = inerts leaving purge stream S-26, scaling as 1/φ), recycle mixer mass/enthalpy balance, and C-404 polytropic head–flow curve.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Steady-state tear-free EO closure (no sequential tear-stream oscillation), API 617 centrifugal compressor surge boundary at 10% SOL (12% IOW).</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Closed simultaneously inside the global sparse LU factorization of J(x) rather than successive substitution.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> Pinching purge φ too low drives loop inerts past 20 mol% (IOW) / 24 mol% (SOL), choking reactor partial pressures; cutting recycle flow too far pushes C-404 below 10% surge margin, risking aerodynamic flow reversal and compressor trip.</p>
+      </div>
+
+      <div id="calc-heat" class="calc-doc-card" style="margin:10px 0;padding:10px;border:1px solid var(--border,#cbd5e1);border-radius:8px">
+        <h4 style="margin:0 0 4px;font-size:13px">6. Heat Integration &amp; Utilities (E-403A/B FEHE, E-407, E-404, E-411)</h4>
+        <p style="margin:3px 0;font-size:12px"><strong>Governing balances:</strong> Counter-current exchanger energy balances Q = U·A·ΔT_lm = m·Δh for the feed–effluent heat exchanger (FEHE), cooling-water trim coolers, overhead condenser, and steam reboiler.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Assumptions:</strong> Fixed exchanger UA areas, positive approach temperature ΔT_min ≥ 5 °C, utility pricing at plant steam, power, and cooling-water rates (8,400 hr/yr).</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Numerical method:</strong> Coupled directly into the EO residual equations so FEHE duty adjusts simultaneously with reactor conversion and recycle flow.</p>
+        <p style="margin:3px 0;font-size:12px"><strong>Failure / singularity meaning:</strong> Rising cooling-water temperature T_CW pinches E-407 and E-404 driving force, forcing higher flash temperature or reduced column throughput to avoid condenser bottlenecking and tray flooding.</p>
+      </div>
     </div>`;
 }
 
@@ -1000,44 +1056,141 @@ function acronymGlossary() {
   const fromEnc = W12.enc && W12.enc.acronymGlossary;
   return (fromEnc && typeof fromEnc === "object") ? fromEnc : ACRONYM_GLOSSARY;
 }
+function w12OpenCalcDoc(anchorId) {
+  const b = w12Bridge();
+  if (b && b.openGuide) b.openGuide("model");
+  else {
+    const tabBtn = document.querySelector("[data-guide-tab='model']");
+    if (tabBtn) tabBtn.click();
+  }
+  w12HideGlossTip();
+  if (anchorId) {
+    setTimeout(() => {
+      const target = document.getElementById(anchorId);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+  }
+}
+if (typeof window !== "undefined") window.W12OpenCalcDoc = w12OpenCalcDoc;
+
+function w12HideGlossTip() {
+  const tip = typeof document !== "undefined" && document.getElementById("w12-gloss-tip");
+  if (tip) {
+    tip.hidden = true;
+    tip.dataset.pinned = "0";
+  }
+}
+
 function w12EnsureGlossUi() {
   if (typeof document === "undefined" || document.getElementById("w12-gloss-ui")) return;
   const st = document.createElement("style"); st.id = "w12-gloss-ui";
   st.textContent = "abbr.w12-gloss{text-decoration:underline dotted;" +
     "text-underline-offset:2px;cursor:help}" +
-    "#w12-gloss-tip{position:fixed;z-index:90;max-width:280px;padding:7px 10px;" +
-    "border-radius:8px;font-size:12px;line-height:1.45;pointer-events:none;" +
+    "#w12-gloss-tip{position:fixed;z-index:95;max-width:min(340px,calc(100vw - 16px));" +
+    "max-height:calc(100dvh - 16px);overflow-y:auto;padding:8px 11px;" +
+    "border-radius:8px;font-size:12px;line-height:1.45;pointer-events:auto;" +
     "background:var(--bg-surface,#fff);color:var(--text-primary,#0f172a);" +
-    "border:1.4px solid var(--accent,#1d4ed8);box-shadow:0 8px 24px rgba(15,23,42,.25)}";
+    "border:1.4px solid var(--accent,#1d4ed8);box-shadow:0 8px 24px rgba(15,23,42,.25)}" +
+    "#w12-gloss-tip .wb-pop-title{font-weight:700;margin-bottom:3px;font-size:12.5px}" +
+    "#w12-gloss-tip .wb-pop-row{margin:3px 0;font-size:11.5px}" +
+    "#w12-gloss-tip .wb-pop-link{display:inline-block;margin-top:5px;color:var(--accent,#1d4ed8);" +
+    "font-weight:600;text-decoration:underline;cursor:pointer;background:none;border:0;padding:0;font-size:11.5px}";
   document.head.appendChild(st);
   const tip = document.createElement("div");
   tip.id = "w12-gloss-tip"; tip.hidden = true; tip.setAttribute("role", "tooltip");
   document.body.appendChild(tip);
-  const show = (el) => {
-    tip.textContent = el.dataset.gloss || el.title || "";
-    if (!tip.textContent) return;
-    tip.hidden = false;
+  let hideTimer = null;
+  let activeTrigger = null;
+
+  const positionTip = (el) => {
+    const vw = window.innerWidth, vh = window.innerHeight;
     const r = el.getBoundingClientRect();
-    tip.style.left = Math.max(8, Math.min(r.left,
-      window.innerWidth - tip.offsetWidth - 8)) + "px";
-    tip.style.top = (r.bottom + 6 + tip.offsetHeight > window.innerHeight
-      ? Math.max(8, r.top - tip.offsetHeight - 6) : r.bottom + 6) + "px";
+    const tw = tip.offsetWidth || 260;
+    const th = tip.offsetHeight || 60;
+    const left = Math.max(8, Math.min(r.left, vw - tw - 8));
+    let top = r.bottom + 8;
+    if (top + th > vh - 8) {
+      top = Math.max(8, r.top - th - 8);
+    }
+    top = Math.max(8, Math.min(top, vh - th - 8));
+    tip.style.left = Math.round(left) + "px";
+    tip.style.top = Math.round(top) + "px";
   };
-  const hide = () => { tip.hidden = true; };
+
+  const show = (el, pinned = false) => {
+    clearTimeout(hideTimer);
+    if (!el) return;
+    // Enforce Singleton Overlay Rule: close any open KPI card or unit popout
+    if (typeof w12CloseKpiCard === "function") w12CloseKpiCard();
+    if (typeof w12ClosePopout === "function") w12ClosePopout();
+    const htmlPayload = el.dataset.popoverHtml;
+    const plainText = el.dataset.gloss || "";
+    if (!htmlPayload && !plainText) return;
+    if (htmlPayload) tip.innerHTML = htmlPayload;
+    else tip.textContent = plainText;
+    activeTrigger = el;
+    tip.dataset.pinned = pinned ? "1" : "0";
+    tip.hidden = false;
+    positionTip(el);
+    // Wire any Guide jump links inside rich popover
+    tip.querySelectorAll("[data-calc-doc]").forEach(btn => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        w12OpenCalcDoc(btn.getAttribute("data-calc-doc"));
+      });
+    });
+  };
+  const hide = () => {
+    clearTimeout(hideTimer);
+    tip.hidden = true;
+    tip.dataset.pinned = "0";
+    activeTrigger = null;
+  };
+  const scheduleHide = () => {
+    clearTimeout(hideTimer);
+    if (tip.dataset.pinned === "1") return;
+    hideTimer = setTimeout(hide, 140);
+  };
+
+  tip.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+  tip.addEventListener("mouseleave", scheduleHide);
+
+  const TRIGGER_SEL = "abbr.w12-gloss, [data-gloss], [data-popover-html]";
   document.addEventListener("mouseover", (e) => {
-    const el = e.target.closest && e.target.closest("abbr.w12-gloss");
-    if (el) show(el); else hide();
+    if (window._wbSuppressHoverUntil && Date.now() < window._wbSuppressHoverUntil) return;
+    const el = e.target.closest && e.target.closest(TRIGGER_SEL);
+    if (el) { show(el, false); return; }
+    if (e.target.closest && e.target.closest("#w12-gloss-tip")) { clearTimeout(hideTimer); return; }
+    scheduleHide();
   });
   document.addEventListener("focusin", (e) => {
-    const el = e.target.closest && e.target.closest("abbr.w12-gloss");
-    if (el) show(el);
+    const el = e.target.closest && e.target.closest(TRIGGER_SEL);
+    if (el) show(el, false);
   });
-  document.addEventListener("focusout", hide);
+  document.addEventListener("focusout", (e) => {
+    if (!tip.contains(e.relatedTarget)) scheduleHide();
+  });
   document.addEventListener("click", (e) => {
-    const el = e.target.closest && e.target.closest("abbr.w12-gloss");
-    if (el) { if (tip.hidden) show(el); else hide(); }
-    else hide();
+    if (e.target.closest && e.target.closest("#w12-gloss-tip")) return;
+    const el = e.target.closest && e.target.closest(TRIGGER_SEL);
+    if (el) {
+      if (el.hasAttribute("data-solv-mode")) { hide(); return; }
+      if (!tip.hidden && activeTrigger === el && tip.dataset.pinned === "1") hide();
+      else show(el, true);
+    } else {
+      hide();
+      if (!e.target.closest(".kpi-chip, #w12-kpi-card") && typeof w12CloseKpiCard === "function") {
+        window._wbSuppressKpiHoverUntil = Date.now() + 400;
+        w12CloseKpiCard();
+      }
+    }
   });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hide();
+  });
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
+  if (typeof window !== "undefined") window.WBPopover = { show, hide };
 }
 function glossifyElement(root) {
   if (!root || typeof document === "undefined" ||
@@ -1069,7 +1222,7 @@ function glossifyElement(root) {
       if (!m) continue;
       const abbr = document.createElement("abbr");
       abbr.className = "w12-gloss"; abbr.tabIndex = 0;
-      abbr.title = gloss[term]; abbr.dataset.gloss = gloss[term];
+      abbr.dataset.gloss = gloss[term];
       abbr.dataset.acronym = term;
       abbr.setAttribute("aria-label", m[0] + ": " + gloss[term]);
       abbr.textContent = m[0];
@@ -1235,8 +1388,7 @@ function w12EnsureOverlay() {
         </span>
         <span class="w12-bubble-head-actions">
           <button type="button" id="w12-bubble-peek"
-            aria-label="Hold to peek behind the bubble"
-            title="Hold to peek (or hold Space)"><svg viewBox="0 0 24 24"
+            aria-label="Hold to peek behind the bubble"><svg viewBox="0 0 24 24"
               fill="none" stroke="currentColor" stroke-width="1.8"
               aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
           <button type="button" id="w12-bubble-close"
@@ -1457,10 +1609,33 @@ function w12PositionBubble(step, targetRect) {
     : [Math.min(348, vw - 16), Math.min(300, vw - 16), Math.min(252, vw - 16)];
   const tcx = targetRect.left + targetRect.width / 2;
   const tcy = targetRect.top + targetRect.height / 2;
-  const overlapArea = (bx, by, bw, bh) => Math.max(0,
-      Math.min(bx + bw, targetRect.right) - Math.max(bx, targetRect.left)) *
-    Math.max(0, Math.min(by + bh, targetRect.bottom) -
-      Math.max(by, targetRect.top));
+  w12HideGlossTip();
+  w12CloseKpiCard();
+  w12ClosePopout();
+  const rectOv = (bx, by, bw, bh, r) => Math.max(0,
+      Math.min(bx + bw, r.right) - Math.max(bx, r.left)) *
+    Math.max(0, Math.min(by + bh, r.bottom) - Math.max(by, r.top));
+  const overlapArea = (bx, by, bw, bh) => rectOv(bx, by, bw, bh, targetRect);
+  // Collect visible plot tiles and key header/footer text bars to avoid occluding them
+  const plotRects = [];
+  document.querySelectorAll(".plot-card, .s4-panel, .s5-cell, #plots-grid").forEach(el => {
+    const st = window.getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden") return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 40 && r.height > 40) plotRects.push(r);
+  });
+  const textBarRects = [];
+  document.querySelectorAll("#pfd-pane .pfd-mini-card, #pfd-pane header, #pfd-bottom-bar, #pfd-top-bar, #pfd-active-sec-header, #pfd-active-sec-footer, .pfd-active-head, .kpi-ribbon").forEach(el => {
+    const st = window.getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden") return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 30 && r.height > 14) textBarRects.push(r);
+  });
+  const plotOvArea = (bx, by, bw, bh) => plotRects.reduce((acc, r) => acc + rectOv(bx, by, bw, bh, r), 0);
+  const barOvArea = (bx, by, bw, bh) => textBarRects.reduce((acc, r) => acc + rectOv(bx, by, bw, bh, r), 0);
+  const pfdEl = document.getElementById("pfd-pane");
+  const pfdRect = pfdEl && window.getComputedStyle(pfdEl).display !== "none" ? pfdEl.getBoundingClientRect() : null;
+
   let best = null;
   for (const bw of widths) {
     bubble.style.width = bw + "px";
@@ -1469,7 +1644,7 @@ function w12PositionBubble(step, targetRect) {
     bubble.hidden = false;
     const bh = bubble.offsetHeight || 220;
     const clampX = (x) => w12Clamp(x, 8, Math.max(8, vw - bw - 8));
-    const clampY = (y) => w12Clamp(y, 100, Math.max(100, vh - bh - 8));
+    const clampY = (y) => w12Clamp(y, 8, Math.max(8, vh - bh - 8));
     let px, py, pdir;
     if (step.placement === "left-of-pfd") {
       pdir = "right"; px = targetRect.left - bw - gap; py = tcy - bh / 2;
@@ -1487,22 +1662,33 @@ function w12PositionBubble(step, targetRect) {
       [clampX(tcx - bw / 2), clampY(targetRect.top - bh - gap), "down"],
       [clampX(targetRect.right + gap), clampY(tcy - bh / 2), "left"],
       [clampX(targetRect.left - bw - gap), clampY(tcy - bh / 2), "right"],
-      [8, 100, "right"], [Math.max(8, vw - bw - 8), 100, "left"],
-      [8, clampY(vh - bh - 8), "right"],
-      [Math.max(8, vw - bw - 8), clampY(vh - bh - 8), "left"]
+      [Math.max(8, vw - bw - 8), clampY(vh - bh - 48), "left"],
+      [Math.max(8, vw - bw - 8), clampY(120), "left"],
+      [8, clampY(vh - bh - 48), "right"],
+      [8, clampY(120), "right"]
     ];
-    let pick = cands[0];
-    if (overlapArea(pick[0], pick[1], bw, bh) > 0) {
-      const scored = cands.map(c => ({ c: c,
-        ov: overlapArea(c[0], c[1], bw, bh),
-        dist: Math.hypot(c[0] + bw / 2 - tcx, c[1] + bh / 2 - tcy) }));
-      scored.sort((a, b) => (a.ov - b.ov) || (a.dist - b.dist));
-      pick = scored[0].c;
+    if (pfdRect && pfdRect.width > bw + 16) {
+      cands.push([clampX(pfdRect.right - bw - 12), clampY(pfdRect.bottom - bh - 44), "left"]);
+      cands.push([clampX(pfdRect.left + 12), clampY(pfdRect.bottom - bh - 44), "right"]);
+      cands.push([clampX(pfdRect.right - bw - 12), clampY(pfdRect.top + 60), "left"]);
     }
-    const ov = overlapArea(pick[0], pick[1], bw, bh);
-    if (!best || ov < best.ov)
-      best = { x: pick[0], y: pick[1], dir: pick[2], bw: bw, bh: bh, ov: ov };
-    if (ov === 0) break;
+    const scored = cands.map(c => {
+      const tOv = overlapArea(c[0], c[1], bw, bh);
+      const pOv = plotOvArea(c[0], c[1], bw, bh);
+      const bOv = barOvArea(c[0], c[1], bw, bh);
+      return {
+        c,
+        ov: tOv,
+        penalty: pOv * 10 + tOv * 5 + bOv * 4,
+        dist: Math.hypot(c[0] + bw / 2 - tcx, c[1] + bh / 2 - tcy)
+      };
+    });
+    scored.sort((a, b) => (a.penalty - b.penalty) || (a.dist - b.dist));
+    const pick = scored[0];
+    if (!best || pick.penalty < best.penalty) {
+      best = { x: pick.c[0], y: pick.c[1], dir: pick.c[2], bw, bh, ov: pick.ov, penalty: pick.penalty };
+    }
+    if (best.penalty === 0) break;
   }
   const x = best.x, y = best.y, dir = best.dir, bw = best.bw, bh = best.bh;
   bubble.style.width = bw + "px";
@@ -1749,6 +1935,7 @@ function w12OpenUnitPopout(uid, anchorRect) {
   const u = W12.enc && W12.enc.units && W12.enc.units[uid];
   const el = w12El("w12-popout");
   if (!u || !el) return false;
+  w12HideGlossTip();
   w12CloseKpiCard(); // one pop-out at a time
   W12.popoutUnit = uid;
   const sec = (h, t) => t ? `<div class="w12-card-sec"><h4>${h}</h4>` +
@@ -1761,11 +1948,16 @@ function w12OpenUnitPopout(uid, anchorRect) {
     ${sec("What it does", u.whatItDoes)}
     ${sec("Why we care", u.whyWeCare)}
     ${sec("Plant fit", u.plantFit)}
-    ${sec("Real-world nuance", u.realWorldNuance)}`;
+    ${sec("Real-world nuance", u.realWorldNuance)}
+    <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border,#e2e8f0)">
+      <button type="button" class="wb-calc-link" data-calc-anchor="${/^R-403/.test(uid) ? 'calc-pfr' : /^T-40/.test(uid) ? 'calc-mesh' : /^V-402/.test(uid) ? 'calc-vle' : /^(C-404|SP-401|MX-402)/.test(uid) ? 'calc-recycle' : /^E-/.test(uid) ? 'calc-heat' : 'calc-jacobian'}" style="font-size:11.5px;font-weight:600;color:var(--accent,#1d4ed8);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">How this unit is calculated in Rust/WASM →</button>
+    </div>`;
   glossifyElement(el);
   el.dataset.unit = uid;
   el.querySelector("[data-w12-close]")
     .addEventListener("click", w12ClosePopout);
+  const uCalcBtn = el.querySelector("[data-calc-anchor]");
+  if (uCalcBtn) uCalcBtn.addEventListener("click", () => { w12ClosePopout(); w12OpenCalcDoc(uCalcBtn.getAttribute("data-calc-anchor")); });
   w12SyncUnitActive();
   w12PlaceCard(el, anchorRect, 380);
   return true;
@@ -1776,10 +1968,12 @@ function w12KpiKeyFor(varId) {
   return W12_KPI_KEYS.includes(varId) ? varId : null;
 }
 function w12OpenKpiCard(key, anchorRect, pinned) {
+  if (!pinned && window._wbSuppressKpiHoverUntil && Date.now() < window._wbSuppressKpiHoverUntil) return false;
   w12EnsureOverlay();
   const k = W12.enc && W12.enc.kpis && W12.enc.kpis[key];
   const el = w12El("w12-kpi-card");
   if (!k || !el) return false;
+  w12HideGlossTip();
   if (W12.popoutUnit) w12ClosePopout(); // one pop-out at a time
   clearTimeout(W12.kpiCloseTimer);
   W12.kpiKey = key;
@@ -1794,11 +1988,16 @@ function w12OpenKpiCard(key, anchorRect, pinned) {
     ${sec("How it is computed", k.howComputed)}
     ${sec("Limits", k.limits)}
     ${sec("What moves it", k.whatMovesIt)}
-    ${sec("Why engineers care", k.whyEngineersCare)}`;
+    ${sec("Why engineers care", k.whyEngineersCare)}
+    <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border,#e2e8f0)">
+      <button type="button" class="wb-calc-link" data-calc-anchor="${key === 'hotspot' || key === 'conv' ? 'calc-pfr' : key === 'flood' || key === 'water' || key === 'steam' ? 'calc-mesh' : key === 'kappa' ? 'calc-jacobian' : key === 'inerts' || key === 'surge' || key === 'purge' || key === 'comp' ? 'calc-recycle' : 'calc-heat'}" style="font-size:11.5px;font-weight:600;color:var(--accent,#1d4ed8);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">Explain Rust/WASM calculation in Guide →</button>
+    </div>`;
   glossifyElement(el);
   el.dataset.kpi = key;
   el.querySelector("[data-w12-close]")
     .addEventListener("click", w12CloseKpiCard);
+  const kCalcBtn = el.querySelector("[data-calc-anchor]");
+  if (kCalcBtn) kCalcBtn.addEventListener("click", () => { w12CloseKpiCard(); w12OpenCalcDoc(kCalcBtn.getAttribute("data-calc-anchor")); });
   // Anchor below the whole KPI ribbon so the card never covers the chips
   // it is explaining (hover must be able to move chip to chip).
   const ribbon = w12El("kpi-ribbon");

@@ -357,25 +357,64 @@ body.w15-pfd-spotlight #pfd-pane .pfd-unit.w12-unit-active {
 }
 
 
-/* Site-perfect r2 T1: single Beat narrator. While the process doc pane
-   is the narrator (Beats 1-7), the floating bubble is a slim control
-   bar anchored over the doc pane, not a duplicate card over the PFD.
-   It regains its full narrator form for the workbench beats (8-10). */
-body.w15-onboarding-active #onboarding-bubble {
-  left: 18px;
-  right: auto;
-  bottom: 18px;
-  width: min(360px, calc(46vw - 36px));
+/* Dedicated non-overlapping flex footer row inside #onboarding-doc-pane for Steps 1-7.
+   Never floats over scrollable text at 0%, 50%, or 100% scroll on desktop or iPad portrait.
+   Regains its compact floating card form (docked outside plot grid) for Steps 8-10. */
+#onboarding-bubble.w15-docked-footer {
+  position: static !important;
+  flex: 0 0 auto;
+  width: 100% !important;
+  max-width: none !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  top: auto !important;
+  margin: 0;
+  border-radius: 0;
+  border: none;
+  border-top: 1px solid var(--border, #e2e8f0);
+  box-shadow: none;
+  background: var(--bg-surface, #ffffff);
+  z-index: 2;
 }
-body.w15-onboarding-active #onboarding-bubble .w15-bubble-content,
-body.w15-onboarding-active #onboarding-bubble .w15-bubble-peek {
-  display: none;
+#onboarding-bubble.w15-docked-footer .w15-bubble-content,
+#onboarding-bubble.w15-docked-footer .w15-bubble-peek {
+  display: none !important;
 }
-@media (max-width: 900px) {
-  body.w15-onboarding-active #onboarding-bubble {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
-    width: auto;
-  }
+#onboarding-bubble.w15-docked-footer .w15-bubble-head {
+  cursor: default;
+  padding: 6px 16px 2px;
+}
+#onboarding-bubble.w15-docked-footer .w15-bubble-foot {
+  padding: 6px 16px 10px;
+}
+#onboarding-bubble:not(.w15-docked-footer) {
+  position: static !important;
+  flex: 0 0 auto;
+  width: 100% !important;
+  max-width: none !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  top: auto !important;
+  margin: 0;
+  border-radius: 0;
+  border: none;
+  border-top: 1.5px solid var(--accent, #1d4ed8);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.08);
+  background: var(--bg-surface, #ffffff);
+  z-index: 5;
+}
+#onboarding-bubble:not(.w15-docked-footer) .w15-bubble-peek {
+  display: none !important;
+}
+#onboarding-bubble:not(.w15-docked-footer) .w15-bubble-head {
+  cursor: default;
+  padding: 6px 16px 2px;
+}
+#onboarding-bubble:not(.w15-docked-footer) .w15-bubble-content {
+  padding: 2px 16px 4px;
+}
+#onboarding-bubble:not(.w15-docked-footer) .w15-bubble-foot {
+  padding: 4px 16px 8px;
 }
