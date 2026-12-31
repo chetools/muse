@@ -1050,6 +1050,9 @@ export function renderDrawer(ctx) {
         if (typeof window.syncWorkbenchUI === "function") {
           window.syncWorkbenchUI({ preserveLeftPane: true, forceRedraw: true });
         }
+        if (typeof window.syncPersistentHighlights === "function") {
+          window.syncPersistentHighlights();
+        }
         w12SyncUrl();
       };
       secEl.addEventListener("click", activateSec);
@@ -1223,9 +1226,12 @@ function w12DrawerOpen() {
   return !!(st.guideOpen || st.playbookOpen);
 }
 function w12HideTourBubble() {
-  const b = w12El("w12-bubble"), r = w12El("w12-ring");
+  const b = w12El("w12-bubble"), r = w12El("w12-ring"), ls = w12El("w12-leader-svg"), ll = w12El("w12-leader-line"), ld = w12El("w12-leader-dot");
   if (b) b.hidden = true;
   if (r) r.hidden = true;
+  if (ls) ls.hidden = true;
+  if (ll) ll.hidden = true;
+  if (ld) ld.hidden = true;
 }
 function w12PauseTour(reason) {
   if (!W12.tourOpen) { W12.tourPausedBy = null; return false; }
@@ -1270,7 +1276,7 @@ function w12SyncTourBtn() {
   const trulyRunning = !!(W12.tourOpen && !introOn && !pausedByDrawer && !W12.tourPausedBy);
   let label = "Start Tour";
   if (trulyRunning) label = n ? `Tour ${W12.tourStep + 1}/${n}` : "Tour";
-  else if (pausedByDrawer) label = "Resume Tour";
+  else if (pausedByDrawer) label = n ? `Resume Tour (${W12.tourStep + 1}/${n})` : "Resume Tour";
   if (btn.textContent.trim() !== label) btn.textContent = label;
   btn.classList.toggle("w13-tour-active", trulyRunning);
   btn.setAttribute("aria-pressed", trulyRunning ? "true" : "false");
@@ -1601,7 +1607,7 @@ function w12GuideSectionsHtml(caseObj) {
            <strong id="w12-guide-step-lbl" class="mono">Step ${activeStepNum} / ${steps.length}</strong>
            <button type="button" id="btn-guide-next-step" style="${BTN};margin:0;padding:3px 8px;font-size:11px">Next →</button>
          </div>
-         <button type="button" id="btn-guide-resume-tour" style="${BTN_PRIMARY};margin:0;padding:4px 10px;font-size:11px">Resume Tour</button>
+         <button type="button" id="btn-guide-resume-tour" style="${BTN_PRIMARY};margin:0;padding:4px 10px;font-size:11px">Resume Tour (${activeStepNum}/${steps.length})</button>
        </div>`
     : `<div id="w12-guide-tour-bar">
          <span id="w12-guide-step-lbl" class="mono" style="font-weight:700">Step ${activeStepNum} / ${steps.length}</span>
@@ -1617,7 +1623,7 @@ function w12GuideSectionsHtml(caseObj) {
         <span class="wb-surface-chip">${surfaceLbl}</span>
       </div>
       <div class="w12-essay-body" style="white-space:pre-wrap">${esc(
-        w12GuideSectionText(caseObj.id, s.guideSection))}</div>
+        s.body || w12GuideSectionText(caseObj.id, s.guideSection))}</div>
     </section>`;
   }).join("");
   return `<div data-w12-essay="1">${pausedBar}<p style="font-size:11.5px;` +
@@ -1668,6 +1674,10 @@ function w12EnsureOverlay() {
   const ov = document.createElement("div");
   ov.id = "w12-overlay";
   ov.innerHTML = `
+    <svg id="w12-leader-svg" aria-hidden="true" hidden style="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:44">
+      <line id="w12-leader-line" x1="0" y1="0" x2="0" y2="0" stroke="var(--accent,#1d4ed8)" stroke-width="1.6" stroke-dasharray="4 3" hidden />
+      <circle id="w12-leader-dot" cx="0" cy="0" r="3.5" fill="var(--accent,#1d4ed8)" hidden />
+    </svg>
     <div id="w12-ring" data-w12-ring="1" hidden></div>
     <div id="w12-bubble" data-w12-bubble="1" role="dialog"
       aria-label="Guided tour bubble" hidden>
@@ -1902,7 +1912,7 @@ function w12PositionBubble(step, targetRect) {
   // covering it; shrink further only if no zero-overlap spot exists.
   const widths = portrait
     ? [Math.min(300, vw - 16), Math.min(262, vw - 16), Math.min(224, vw - 16)]
-    : [Math.min(348, vw - 16), Math.min(300, vw - 16), Math.min(252, vw - 16)];
+    : [Math.min(348, vw - 16), Math.min(308, vw - 16), Math.min(286, vw - 16)];
   const tcx = targetRect.left + targetRect.width / 2;
   const tcy = targetRect.top + targetRect.height / 2;
   w12HideGlossTip();
@@ -1921,14 +1931,22 @@ function w12PositionBubble(step, targetRect) {
     if (r.width > 40 && r.height > 40) plotRects.push(r);
   });
   const textBarRects = [];
-  document.querySelectorAll("#pfd-pane .pfd-mini-card, #pfd-pane header, #pfd-bottom-bar, #pfd-top-bar, #pfd-active-sec-header, #pfd-active-sec-footer, .pfd-active-head, .kpi-ribbon").forEach(el => {
+  document.querySelectorAll("#pfd-pane .pfd-mini-card, #pfd-pane header, #pfd-bottom-bar, #pfd-top-bar, #pfd-active-sec-header, #pfd-active-sec-footer, .pfd-active-head, .kpi-ribbon, #kpi-ribbon").forEach(el => {
     const st = window.getComputedStyle(el);
     if (st.display === "none" || st.visibility === "hidden") return;
     const r = el.getBoundingClientRect();
     if (r.width > 30 && r.height > 14) textBarRects.push(r);
   });
   const plotOvArea = (bx, by, bw, bh) => plotRects.reduce((acc, r) => acc + rectOv(bx, by, bw, bh, r), 0);
+  const kpiBarRects = [];
+  document.querySelectorAll("#kpi-ribbon, header, #console-bar, #pfd-active-sec-header, #pfd-active-sec-footer").forEach(el => {
+    const st = window.getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden") return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 30 && r.height > 14) kpiBarRects.push(r);
+  });
   const barOvArea = (bx, by, bw, bh) => textBarRects.reduce((acc, r) => acc + rectOv(bx, by, bw, bh, r), 0);
+  const kpiOvArea = (bx, by, bw, bh) => kpiBarRects.reduce((acc, r) => acc + rectOv(bx, by, bw, bh, r), 0);
   const pfdEl = document.getElementById("pfd-pane");
   const pfdRect = pfdEl && window.getComputedStyle(pfdEl).display !== "none" ? pfdEl.getBoundingClientRect() : null;
 
@@ -1966,16 +1984,21 @@ function w12PositionBubble(step, targetRect) {
     if (pfdRect && pfdRect.width > bw + 16) {
       cands.push([clampX(pfdRect.right - bw - 12), clampY(pfdRect.bottom - bh - 44), "left"]);
       cands.push([clampX(pfdRect.left + 12), clampY(pfdRect.bottom - bh - 44), "right"]);
+      if (portrait) {
+        cands.push([clampX(pfdRect.left + 8), clampY(pfdRect.bottom - bh - 34), "right"]);
+        cands.push([clampX(pfdRect.right - bw - 8), clampY(pfdRect.bottom - bh - 34), "left"]);
+      }
       cands.push([clampX(pfdRect.right - bw - 12), clampY(pfdRect.top + 60), "left"]);
     }
     const scored = cands.map(c => {
       const tOv = overlapArea(c[0], c[1], bw, bh);
       const pOv = plotOvArea(c[0], c[1], bw, bh);
       const bOv = barOvArea(c[0], c[1], bw, bh);
+      const kpiOv = kpiOvArea(c[0], c[1], bw, bh);
       return {
         c,
         ov: tOv,
-        penalty: pOv * 10 + tOv * 5 + bOv * 4,
+        penalty: tOv * 500 + kpiOv * 300 + bOv * 40 + pOv * 10,
         dist: Math.hypot(c[0] + bw / 2 - tcx, c[1] + bh / 2 - tcy)
       };
     });
@@ -1990,11 +2013,7 @@ function w12PositionBubble(step, targetRect) {
   bubble.style.width = bw + "px";
   bubble.dataset.overlapPx2 = String(Math.round(best.ov));
   bubble.dataset.portrait = portrait ? "1" : "0";
-  const anchorEl = w12El("w12-bubble-anchor");
-  if (anchorEl && anchorEl.textContent) {
-    anchorEl.textContent = anchorEl.textContent.replace(
-      /POINTING (LEFT|RIGHT|UP|DOWN)/i, "POINTING " + dir.toUpperCase());
-  }
+  // R2-1: keep anchorLabel direction-agnostic (never rewrite to POINTING LEFT/RIGHT/UP/DOWN).
   const ringRect = { left: targetRect.left - 5, top: targetRect.top - 5,
     right: targetRect.right + 5, bottom: targetRect.bottom + 5 };
   let snap = false;
@@ -2027,15 +2046,50 @@ function w12PositionBubble(step, targetRect) {
   }
   bubble.dataset.placement = step.placement;
   bubble.dataset.beakDir = dir;
-  beak.style.transform = dir === "right" ? "rotate(0deg)"
-    : dir === "left" ? "rotate(180deg)"
-    : dir === "up" ? "rotate(-90deg)" : "rotate(90deg)";
-  if (dir === "right" || dir === "left") {
-    beak.style.left = dir === "right" ? (bw - 3) + "px" : "-21px";
-    beak.style.top = w12Clamp(tcy - y - 20, 14, Math.max(14, bh - 54)) + "px";
+  // R2-1: Show caret only when tip sits within 16px of target edge; otherwise hide caret and draw SVG leader line.
+  let tipX = x + bw / 2, tipY = y + bh / 2;
+  if (dir === "right") { tipX = x + bw + 21; tipY = y + w12Clamp(tcy - y, 34, Math.max(34, bh - 34)); }
+  else if (dir === "left") { tipX = x - 21; tipY = y + w12Clamp(tcy - y, 34, Math.max(34, bh - 34)); }
+  else if (dir === "up") { tipX = x + w12Clamp(tcx - x, 26, Math.max(26, bw - 26)); tipY = y - 31; }
+  else { tipX = x + w12Clamp(tcx - x, 26, Math.max(26, bw - 26)); tipY = y + bh + 31; }
+  const cdx = Math.max(targetRect.left - tipX, 0, tipX - targetRect.right);
+  const cdy = Math.max(targetRect.top - tipY, 0, tipY - targetRect.bottom);
+  const caretDist = Math.hypot(cdx, cdy);
+  const leaderSvg = w12El("w12-leader-svg");
+  const leaderLine = w12El("w12-leader-line");
+  const leaderDot = w12El("w12-leader-dot");
+  if (caretDist <= 16) {
+    beak.style.display = "";
+    beak.style.transform = dir === "right" ? "rotate(0deg)"
+      : dir === "left" ? "rotate(180deg)"
+      : dir === "up" ? "rotate(-90deg)" : "rotate(90deg)";
+    if (dir === "right" || dir === "left") {
+      beak.style.left = dir === "right" ? (bw - 3) + "px" : "-21px";
+      beak.style.top = w12Clamp(tcy - y - 20, 14, Math.max(14, bh - 54)) + "px";
+    } else {
+      beak.style.top = dir === "up" ? "-31px" : (bh - 9) + "px";
+      beak.style.left = w12Clamp(tcx - x - 12, 14, Math.max(14, bw - 38)) + "px";
+    }
+    if (leaderSvg) leaderSvg.hidden = true;
+    if (leaderLine) leaderLine.hidden = true;
+    if (leaderDot) leaderDot.hidden = true;
   } else {
-    beak.style.top = dir === "up" ? "-31px" : (bh - 9) + "px";
-    beak.style.left = w12Clamp(tcx - x - 12, 14, Math.max(14, bw - 38)) + "px";
+    beak.style.display = "none";
+    if (leaderSvg && leaderLine && leaderDot) {
+      const startX = w12Clamp(tcx, x + 8, x + bw - 8);
+      const startY = w12Clamp(tcy, y + 8, y + bh - 8);
+      const endX = w12Clamp(startX, targetRect.left, targetRect.right);
+      const endY = w12Clamp(startY, targetRect.top, targetRect.bottom);
+      leaderLine.setAttribute("x1", String(Math.round(startX)));
+      leaderLine.setAttribute("y1", String(Math.round(startY)));
+      leaderLine.setAttribute("x2", String(Math.round(endX)));
+      leaderLine.setAttribute("y2", String(Math.round(endY)));
+      leaderDot.setAttribute("cx", String(Math.round(endX)));
+      leaderDot.setAttribute("cy", String(Math.round(endY)));
+      leaderSvg.hidden = false;
+      leaderLine.hidden = false;
+      leaderDot.hidden = false;
+    }
   }
   ring.hidden = false;
   ring.style.left = (targetRect.left - 5) + "px";
@@ -2097,7 +2151,7 @@ function w12RenderTour() {
   w12El("w12-bubble-title").textContent = step.title || "";
   const bodyEl = w12El("w12-bubble-body");
   const concise = w12ConciseBubbleText(
-    w12GuideSectionText(c.id, step.guideSection));
+    step.body || w12GuideSectionText(c.id, step.guideSection));
   bodyEl.textContent = concise.text;
   bodyEl.dataset.bubbleWords = String(concise.words);
   bodyEl.dataset.truncated = concise.truncated ? "1" : "0";
@@ -2116,6 +2170,7 @@ function w12RenderTour() {
   nextBtn.disabled = false; // final step: clickable Finish closes tour
   nextBtn.textContent = isFinal ? "Finish ✓" : "Next →";
   w12SyncTourBtn();
+  if (typeof window.syncPersistentHighlights === "function") window.syncPersistentHighlights();
   // MW-004: an explicit ?pfd= view outranks the step's pfdFocus until
   // the user steps the tour; re-renders (resize, poll, drawer resume)
   // must not rewrite it.
@@ -2127,6 +2182,12 @@ function w12RenderTour() {
       return;
     }
     const el = w12TargetEl(step);
+    if (el && el.scrollIntoView) {
+      const pre = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (pre && (pre.top < 0 || pre.bottom > window.innerHeight || pre.left < 0 || pre.right > window.innerWidth)) {
+        try { el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {}
+      }
+    }
     const r = w12VisibleRect(el);
     if (r) w12PositionBubble(step, r);
     // MW-002: target hidden (e.g. plots pane during intro beats, or a
@@ -2163,15 +2224,21 @@ function w12SetTourStep(n) {
 }
 function w12CloseTour() {
   W12.tourOpen = false;
+  W12.tourStep = 0;
   W12.tourPausedBy = null;
-  const b = w12El("w12-bubble"), r = w12El("w12-ring");
+  w12HideTourBubble();
+  const b = w12El("w12-bubble");
   if (b && b._w14ResetDragPeek) b._w14ResetDragPeek();
-  if (b) b.hidden = true;
-  if (r) r.hidden = true;
+  if (typeof window.syncPersistentHighlights === "function") window.syncPersistentHighlights();
   w12SyncTourBtn();
   w12SyncUrl();
 }
 function w12OpenTour() {
+  const c = w12Case();
+  const steps = c ? w12Steps(c.id) : [];
+  if (!W12.tourOpen || (steps.length && W12.tourStep >= steps.length - 1)) {
+    W12.tourStep = 0;
+  }
   W12.tourOpen = true;
   W12.pfdPin = null; W12.pfdPinFromIntro = false;
   // If the intro or a drawer owns narration, render pauses the tour
@@ -2944,7 +3011,14 @@ function w12Init() {
     W12.ready = !!enc;
     if (typeof window !== "undefined") {
       window.__W12_READY = W12.ready;
-      window.W12 = {
+      window.__W12_GET_ACTIVE_STEP = () => {
+    const c = w12Case();
+    if (!c) return null;
+    const steps = w12Steps(c.id);
+    if (!steps.length) return null;
+    return steps[w12Clamp(W12.tourStep, 0, steps.length - 1)] || null;
+  };
+  window.W12 = {
         counts: () => ({
           units: W12.enc ? Object.keys(W12.enc.units || {}).length : 0,
           kpis: W12.enc ? Object.keys(W12.enc.kpis || {}).length : 0,

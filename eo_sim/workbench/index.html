@@ -1044,6 +1044,9 @@
       display: flex; flex-direction: column; }
     #w12-bubble[hidden], #w12-popout[hidden], #w12-kpi-card[hidden],
     #w12-ring[hidden] { display: none !important; }
+    .wb-ctrl-group { border-radius: 8px; padding: 2px 6px; transition: box-shadow 0.16s ease, background 0.16s ease; }
+    .wb-ctrl-group.wb-ctrl-highlight { box-shadow: 0 0 0 2.5px var(--accent, #1d4ed8), 0 0 12px rgba(29, 78, 216, 0.28); background: var(--accent-soft, #eff6ff); }
+    .pfd-unit.w12-unit-secondary rect, .pfd-unit.w12-unit-secondary circle, .pfd-unit.w12-unit-secondary path, .pfd-unit.w12-unit-secondary polygon { stroke: var(--accent, #1d4ed8) !important; stroke-width: 2.2 !important; stroke-dasharray: 5 3 !important; }
     #w12-beak { position: absolute; width: 24px; height: 40px;
       pointer-events: none; filter: drop-shadow(0 2px 3px rgba(15,23,42,0.25)); }
     .w12-bubble-head { display: flex; justify-content: space-between;
@@ -1629,7 +1632,7 @@
     <!-- UNIFIED CONTROL CONSOLE BAR -->
     <div id="console-bar">
       <div class="flex items-center gap-3 flex-1 min-w-0 flex-wrap lg:flex-nowrap">
-        <div class="flex items-center gap-2 shrink-0">
+        <div id="x-ctrl-wrap" class="wb-ctrl-group flex items-center gap-2 shrink-0">
           <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: var(--accent); color: var(--accent-fg);">X</span>
           <span id="x-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">R-403 Temp</span>
           <input id="x-slider" type="range" min="220" max="305" step="0.5" value="250"
@@ -1638,7 +1641,7 @@
             style="background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);">250.0 °C</span>
         </div>
 
-        <div id="y-ctrl-wrap" class="hidden items-center gap-2 border-l pl-3 shrink-0" style="border-color: var(--border);">
+        <div id="y-ctrl-wrap" class="wb-ctrl-group hidden items-center gap-2 border-l pl-3 shrink-0" style="border-color: var(--border);">
           <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: #0f766e; color: #ffffff;">Y</span>
           <span id="y-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">Purge φ</span>
           <input id="y-slider" type="range" min="1.5" max="14" step="0.2" value="5.0"
@@ -1647,7 +1650,7 @@
             style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-primary);">5.0%</span>
         </div>
 
-        <div id="slice-ctrl-wrap" class="hidden items-center gap-1.5 border-l pl-3 shrink-0" style="border-color: var(--border);">
+        <div id="slice-ctrl-wrap" class="wb-ctrl-group hidden items-center gap-1.5 border-l pl-3 shrink-0" style="border-color: var(--border);">
           <span class="px-1.5 py-0.5 rounded text-[10.5px] font-bold uppercase tracking-wide" style="background: #6d28d9; color: #ffffff;">Slice</span>
           <span id="slice-label" class="text-[11.5px] font-semibold" style="color: var(--text-primary);">Syngas SN</span>
           <button id="btn-slice-dec" type="button" class="w-5 h-5 rounded border text-xs font-bold flex items-center justify-center hover:bg-slate-500/10"
@@ -3662,13 +3665,14 @@
       const rect = pane.getBoundingClientRect();
       if (rect.width < 10 || rect.height < 10) return;
       const aspect = rect.width / rect.height;
-      const shouldBeWide = state.layoutMode === 'pfd' || aspect >= 1.22;
+      const isFocusedSec = state.pfdView === 'secA' || state.pfdView === 'secB' || state.pfdView === 'secC';
+      const shouldBeWide = !isFocusedSec && (state.layoutMode === 'pfd' || aspect >= 1.22);
       state.pfdWide = shouldBeWide;
 
       const svgS = document.getElementById('pfd-svg-stacked');
       const svgW = document.getElementById('pfd-svg-wide');
       const svgF = document.getElementById('pfd-svg-folded');
-      const isSectionFocus = !shouldBeWide && (state.pfdView === 'secA' || state.pfdView === 'secB' || state.pfdView === 'secC');
+      const isSectionFocus = isFocusedSec;
       const isMacroAll = !shouldBeWide && state.pfdView === 'fit';
 
       svgW.classList.toggle('hidden', !shouldBeWide);
@@ -5318,9 +5322,27 @@
     // =========================================================================
     // 7. EVENT WIRING & SINGLE UI STATE COORDINATOR
     // =========================================================================
+    function syncActionControlHighlight(activeStep, introActive) {
+      const lit = new Set();
+      const tourRunning = !!(window.W12 && window.W12.state && window.W12.state().tourOpen && !introActive && !state.guideOpen && !state.playbookOpen);
+      const guideActive = !!(state.guideOpen && state.guideTab === 'guide' && !introActive);
+      if ((tourRunning || guideActive) && activeStep && activeStep.targetType) {
+        if (activeStep.targetType === 'slider-x') lit.add('x');
+        else if (activeStep.targetType === 'slider-y') lit.add('y');
+        else if (activeStep.targetType === 'slider-slice') lit.add('slice');
+      }
+      [['x', 'x-ctrl-wrap'], ['y', 'y-ctrl-wrap'], ['slice', 'slice-ctrl-wrap']].forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('wb-ctrl-highlight', lit.has(k));
+      });
+    }
+
     function syncPersistentHighlights() {
       const introActive = !!(window.W15Onboarding && window.W15Onboarding.isActive && window.W15Onboarding.isActive());
+      const activeStep = (typeof window.__W12_GET_ACTIVE_STEP === 'function') ? window.__W12_GET_ACTIVE_STEP() : null;
+      const tourRunning = !!(window.W12 && window.W12.state && window.W12.state().tourOpen && !introActive && !state.guideOpen && !state.playbookOpen);
       let units = [];
+      let secondaryUnits = [];
       let streams = [];
       let dimPfd = false;
 
@@ -5337,14 +5359,24 @@
       } else if (state.guideOpen && state.guideTab === 'guide') {
         units = [...(state.guideHighlightUnits || [])];
         streams = [...(state.guideHighlightStreams || [])];
+        if (activeStep && activeStep.targetType === 'pfd-unit' && Array.isArray(activeStep.secondaryUnits)) {
+          secondaryUnits = [...activeStep.secondaryUnits];
+        }
         dimPfd = units.length > 0;
+      } else if (tourRunning && activeStep && activeStep.targetType === 'pfd-unit' && activeStep.targetId) {
+        units = [activeStep.targetId];
+        if (Array.isArray(activeStep.secondaryUnits)) secondaryUnits = [...activeStep.secondaryUnits];
+        dimPfd = true;
       }
 
       document.body.classList.toggle('w15-pfd-spotlight', dimPfd);
       const uSet = new Set(units);
+      const sUnitSet = new Set(secondaryUnits);
       document.querySelectorAll('#pfd-pane .pfd-unit').forEach(el => {
         el.classList.toggle('w12-unit-active', uSet.has(el.dataset.unit));
+        el.classList.toggle('w12-unit-secondary', sUnitSet.has(el.dataset.unit));
       });
+      syncActionControlHighlight(activeStep, introActive);
       if (streams.length > 0) {
         const sSet = new Set(streams);
         document.querySelectorAll('#pfd-pane .pfd-pipe').forEach(el => {

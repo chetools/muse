@@ -396,225 +396,1139 @@
     "S1-01": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Start at Synthesis Reactor R-403", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
-        {"step": 2, "title": "Read the Output Peak Curve", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Primary Plot"},
-        {"step": 3, "title": "Check Equilibrium Rollover Metrics", "guideSection": "kpis", "targetType": "plot-secondary", "targetId": "P2", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P2 Secondary Plot"},
-        {"step": 4, "title": "Sweep R-403 Drum Temperature", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Drum Temp"},
-        {"step": 5, "title": "Jump to Breakpoint @ 260 C", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ 260 C"},
-        {"step": 6, "title": "Trace Downstream Flash and Column", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "V-402", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: V-402 HP Flash"}
+        {
+          "step": 1,
+          "title": "Start at Synthesis Reactor R-403",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "R-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-403 Converter"
+        },
+        {
+          "step": 2,
+          "title": "Read the Output Peak Curve",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Primary Plot"
+        },
+        {
+          "step": 3,
+          "title": "Check Equilibrium Rollover Metrics",
+          "guideSection": "kpis",
+          "targetType": "plot-secondary",
+          "targetId": "P2",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P2 Secondary Plot"
+        },
+        {
+          "step": 4,
+          "title": "Sweep R-403 Drum Temperature",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Drum Temp"
+        },
+        {
+          "step": 5,
+          "title": "Jump to Breakpoint @ 260 C",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ 260 C"
+        },
+        {
+          "step": 6,
+          "title": "Trace Downstream Flash and Column",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "V-402",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: V-402 HP Flash",
+          "secondaryUnits": [
+            "T-401",
+            "T-402"
+          ],
+          "body": "After R-403 and cooler E-403B, the cooled effluent enters HP flash drum V-402. Unreacted gas recycles overhead while crude methanol and water flow to Section C distillation (T-401 and T-402) to remove light ends and water for AA-grade purity."
+        }
       ]
     },
     "S1-02": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Inspect Loop Purge Splitter SP-401", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "SP-401", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: SP-401 Purge Splitter"},
-        {"step": 2, "title": "Track Inert Buildup Response Curve", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Primary Plot"},
-        {"step": 3, "title": "Cut Purge Fraction phi Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Purge phi"},
-        {"step": 4, "title": "Jump to Breakpoint @ phi 2.5%", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ phi 2.5%"},
-        {"step": 5, "title": "Check Diluted Feed at R-403", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"}
+        {
+          "step": 1,
+          "title": "Inspect Loop Purge Splitter SP-401",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "SP-401",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: SP-401 Purge Splitter"
+        },
+        {
+          "step": 2,
+          "title": "Track Inert Buildup Response Curve",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Primary Plot"
+        },
+        {
+          "step": 3,
+          "title": "Cut Purge Fraction phi Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Purge phi"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ phi 2.5%",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ phi 2.5%"
+        },
+        {
+          "step": 5,
+          "title": "Check Diluted Feed at R-403",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "R-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-403 Converter"
+        }
       ]
     },
     "S1-03": {
       "primarySection": "secC",
       "steps": [
-        {"step": 1, "title": "Inspect Refining Column T-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"},
-        {"step": 2, "title": "Watch Steam and Flood Wall", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Primary Plot"},
-        {"step": 3, "title": "Push Distillate Purity wt% Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Purity wt%"},
-        {"step": 4, "title": "Jump to Breakpoint @ 99.99 wt%", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ 99.99 wt%"},
-        {"step": 5, "title": "Review Reboiler Duty at E-411", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"}
+        {
+          "step": 1,
+          "title": "Inspect Refining Column T-402",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "T-402",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: T-402 Column"
+        },
+        {
+          "step": 2,
+          "title": "Watch Steam and Flood Wall",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secC",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Primary Plot"
+        },
+        {
+          "step": 3,
+          "title": "Push Distillate Purity wt% Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secC",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Purity wt%"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ 99.99 wt%",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secC",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ 99.99 wt%"
+        },
+        {
+          "step": 5,
+          "title": "Review Reboiler Duty at E-411",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "E-411",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-411 Reboiler"
+        }
       ]
     },
     "S2-01": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Compare R-403 Against Purge Loop", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
-        {"step": 2, "title": "Scan Temp vs Purge Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Contour Map"},
-        {"step": 3, "title": "Adjust X Slider R-403 Temp", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
-        {"step": 4, "title": "Jump to 255 C, phi 2.5%", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ 255 C, phi 2.5%"},
-        {"step": 5, "title": "Verify Vent Loss at SP-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "SP-401", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: SP-401 Purge Splitter"}
+        {
+          "step": 1,
+          "title": "Compare R-403 Against Purge Loop",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "R-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-403 Converter"
+        },
+        {
+          "step": 2,
+          "title": "Scan Temp vs Purge Contour",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Contour Map"
+        },
+        {
+          "step": 3,
+          "title": "Adjust X Slider R-403 Temp",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider R-403 Temp"
+        },
+        {
+          "step": 4,
+          "title": "Jump to 255 C, phi 2.5%",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ 255 C, phi 2.5%"
+        },
+        {
+          "step": 5,
+          "title": "Verify Vent Loss at SP-401",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "SP-401",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: SP-401 Purge Splitter"
+        }
       ]
     },
     "S2-02": {
       "primarySection": "secC",
       "steps": [
-        {"step": 1, "title": "Locate Refining Column T-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"},
-        {"step": 2, "title": "Read Reflux vs Duty Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Contour Map"},
-        {"step": 3, "title": "Sweep Reflux Ratio R Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Reflux Ratio"},
-        {"step": 4, "title": "Jump to Breakpoint @ R 1.80", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ R 1.80"},
-        {"step": 5, "title": "Check Steam Load at E-411", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"}
+        {
+          "step": 1,
+          "title": "Locate Refining Column T-402",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "T-402",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: T-402 Column"
+        },
+        {
+          "step": 2,
+          "title": "Read Reflux vs Duty Contour",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secC",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Contour Map"
+        },
+        {
+          "step": 3,
+          "title": "Sweep Reflux Ratio R Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secC",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Reflux Ratio"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ R 1.80",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secC",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ R 1.80"
+        },
+        {
+          "step": 5,
+          "title": "Check Steam Load at E-411",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "E-411",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-411 Reboiler"
+        }
       ]
     },
     "S2-03": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Check Loop Cooler E-407 Duty", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "E-407", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-407 Loop Cooler"},
-        {"step": 2, "title": "Inspect CW vs Flash Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Contour Map"},
-        {"step": 3, "title": "Raise Cooling Water Temp Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider CW Temp"},
-        {"step": 4, "title": "Jump to Breakpoint @ Flash 45 C", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ Flash 45 C"},
-        {"step": 5, "title": "Verify Vapor Carryover in V-402", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "V-402", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: V-402 HP Flash"}
+        {
+          "step": 1,
+          "title": "Check Loop Cooler E-407 Duty",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "E-407",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-407 Loop Cooler"
+        },
+        {
+          "step": 2,
+          "title": "Inspect CW vs Flash Contour",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Contour Map"
+        },
+        {
+          "step": 3,
+          "title": "Raise Cooling Water Temp Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider CW Temp"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ Flash 45 C",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ Flash 45 C"
+        },
+        {
+          "step": 5,
+          "title": "Verify Vapor Carryover in V-402",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "V-402",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: V-402 HP Flash"
+        }
       ]
     },
     "S2-04": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Inspect Recycle Compressor C-404 Margin", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "C-404", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-404 Recycle Comp"},
-        {"step": 2, "title": "Read API 617 Surge Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Surge Contour"},
-        {"step": 3, "title": "Vary Loop Pressure X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Loop Pressure"},
-        {"step": 4, "title": "Jump to Breakpoint @ Recycle 2.7", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ Recycle 2.7"},
-        {"step": 5, "title": "Check Makeup Load on C-403", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "C-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-403 Makeup Comp"}
+        {
+          "step": 1,
+          "title": "Inspect Recycle Compressor C-404 Margin",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "C-404",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: C-404 Recycle Comp"
+        },
+        {
+          "step": 2,
+          "title": "Read API 617 Surge Contour",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Surge Contour"
+        },
+        {
+          "step": 3,
+          "title": "Vary Loop Pressure X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Loop Pressure"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ Recycle 2.7",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ Recycle 2.7"
+        },
+        {
+          "step": 5,
+          "title": "Check Makeup Load on C-403",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "C-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: C-403 Makeup Comp"
+        }
       ]
     },
     "S2-05": {
       "primarySection": "secC",
       "steps": [
-        {"step": 1, "title": "Focus on T-402 Flood Limit", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"},
-        {"step": 2, "title": "Read Rate vs Pressure Map", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Flood Contour"},
-        {"step": 3, "title": "Increase Plant Rate t/day Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Plant Rate"},
-        {"step": 4, "title": "Jump to Breakpoint @ 5,200 t/day", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ 5,200 t/day"},
-        {"step": 5, "title": "Cross-Check Synthesis Load at R-403", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"}
+        {
+          "step": 1,
+          "title": "Focus on T-402 Flood Limit",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "T-402",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: T-402 Column"
+        },
+        {
+          "step": 2,
+          "title": "Read Rate vs Pressure Map",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secC",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Flood Contour"
+        },
+        {
+          "step": 3,
+          "title": "Increase Plant Rate t/day Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secC",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Plant Rate"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ 5,200 t/day",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secC",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ 5,200 t/day"
+        },
+        {
+          "step": 5,
+          "title": "Cross-Check Synthesis Load at R-403",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "R-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-403 Converter"
+        }
       ]
     },
     "S3-01": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Spot Syngas Ratio at R-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-402", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-402 Reformer"},
-        {"step": 2, "title": "Slice Contour by Stoichiometric SN", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 SN Slice Plot"},
-        {"step": 3, "title": "Adjust R-403 Temp X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
-        {"step": 4, "title": "Jump to Breakpoint @ SN 1.95", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ SN 1.95"},
-        {"step": 5, "title": "Balance Purge Loss at SP-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "SP-401", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: SP-401 Purge Splitter"}
+        {
+          "step": 1,
+          "title": "Spot Syngas Ratio at R-402",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "R-402",
+          "pfdFocus": "secA",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-402 Reformer"
+        },
+        {
+          "step": 2,
+          "title": "Slice Contour by Stoichiometric SN",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 SN Slice Plot"
+        },
+        {
+          "step": 3,
+          "title": "Adjust R-403 Temp X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider R-403 Temp"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ SN 1.95",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ SN 1.95"
+        },
+        {
+          "step": 5,
+          "title": "Balance Purge Loss at SP-401",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "SP-401",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: SP-401 Purge Splitter"
+        }
       ]
     },
     "S3-02": {
       "primarySection": "secC",
       "steps": [
-        {"step": 1, "title": "Check Overhead Condenser E-410 Limit", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "E-410", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-410 Condenser"},
-        {"step": 2, "title": "Read Cooling-Water Derate Contour", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 CW Slice Plot"},
-        {"step": 3, "title": "Tune Reflux Ratio X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Reflux Ratio"},
-        {"step": 4, "title": "Jump to Breakpoint @ CW 32 C", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ CW 32 C"},
-        {"step": 5, "title": "Verify Loop Cooling at E-407", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-407", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-407 Loop Cooler"}
+        {
+          "step": 1,
+          "title": "Check Overhead Condenser E-410 Limit",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "E-410",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-410 Condenser"
+        },
+        {
+          "step": 2,
+          "title": "Read Cooling-Water Derate Contour",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secC",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 CW Slice Plot"
+        },
+        {
+          "step": 3,
+          "title": "Tune Reflux Ratio X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secC",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Reflux Ratio"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ CW 32 C",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secC",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ CW 32 C"
+        },
+        {
+          "step": 5,
+          "title": "Verify Loop Cooling at E-407",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "E-407",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-407 Loop Cooler"
+        }
       ]
     },
     "S3-03": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Inspect Catalyst Aging in R-403", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
-        {"step": 2, "title": "Check Activity Slice Contour Map", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Activity Slice"},
-        {"step": 3, "title": "Compensate with R-403 Temp Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
-        {"step": 4, "title": "Jump to Breakpoint @ a_cat 0.50", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ a_cat 0.50"},
-        {"step": 5, "title": "Check Head Demand on C-403", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "C-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-403 Makeup Comp"}
+        {
+          "step": 1,
+          "title": "Inspect Catalyst Aging in R-403",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "R-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-403 Converter"
+        },
+        {
+          "step": 2,
+          "title": "Check Activity Slice Contour Map",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Activity Slice"
+        },
+        {
+          "step": 3,
+          "title": "Compensate with R-403 Temp Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider R-403 Temp"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ a_cat 0.50",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ a_cat 0.50"
+        },
+        {
+          "step": 5,
+          "title": "Check Head Demand on C-403",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "C-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: C-403 Makeup Comp"
+        }
       ]
     },
     "S3-04": {
       "primarySection": "secA",
       "steps": [
-        {"step": 1, "title": "Start at Primary Reformer R-401", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-401", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-401 Reformer"},
-        {"step": 2, "title": "Compare S/C vs O2/C Margin", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secA", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Gas Price Slice"},
-        {"step": 3, "title": "Shift Steam-to-Carbon Ratio Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secA", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider S/C Ratio"},
-        {"step": 4, "title": "Jump to Breakpoint @ $11.65/MMBtu", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secA", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $11.65/MMBtu"},
-        {"step": 5, "title": "Check Secondary Shift in R-402", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "R-402", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-402 ATR Reformer"}
+        {
+          "step": 1,
+          "title": "Start at Primary Reformer R-401",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "R-401",
+          "pfdFocus": "secA",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-401 Reformer"
+        },
+        {
+          "step": 2,
+          "title": "Compare S/C vs O2/C Margin",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secA",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Gas Price Slice"
+        },
+        {
+          "step": 3,
+          "title": "Shift Steam-to-Carbon Ratio Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secA",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider S/C Ratio"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ $11.65/MMBtu",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secA",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ $11.65/MMBtu"
+        },
+        {
+          "step": 5,
+          "title": "Check Secondary Shift in R-402",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "R-402",
+          "pfdFocus": "secA",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-402 ATR Reformer"
+        }
       ]
     },
     "S3-05": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Watch C-404 Surge Floor Limit", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "C-404", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-404 Recycle Comp"},
-        {"step": 2, "title": "Read Netback Turndown Contour Map", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 Netback Slice"},
-        {"step": 3, "title": "Reduce Loop Pressure X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Loop Pressure"},
-        {"step": 4, "title": "Jump to Breakpoint @ $280/t", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $280/t"},
-        {"step": 5, "title": "Adjust Purge Economics at SP-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "SP-401", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: SP-401 Purge Splitter"}
+        {
+          "step": 1,
+          "title": "Watch C-404 Surge Floor Limit",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "C-404",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: C-404 Recycle Comp"
+        },
+        {
+          "step": 2,
+          "title": "Read Netback Turndown Contour Map",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 Netback Slice"
+        },
+        {
+          "step": 3,
+          "title": "Reduce Loop Pressure X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Loop Pressure"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ $280/t",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ $280/t"
+        },
+        {
+          "step": 5,
+          "title": "Adjust Purge Economics at SP-401",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "SP-401",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: SP-401 Purge Splitter"
+        }
       ]
     },
     "S4-01": {
       "primarySection": "secA",
       "steps": [
-        {"step": 1, "title": "Locate CO2 Import Mixer MX-401", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "MX-401", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: MX-401 CO2 Mixer"},
-        {"step": 2, "title": "Compare 1x3 Carbon Credit Panels", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secA", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 1x3 Credit Strip"},
-        {"step": 3, "title": "Sweep CO2 Import t/day Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secA", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider CO2 Import"},
-        {"step": 4, "title": "Jump to Breakpoint @ $50/t CO2", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secA", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $50/t CO2"},
-        {"step": 5, "title": "Check Water Load in T-402", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"}
+        {
+          "step": 1,
+          "title": "Locate CO2 Import Mixer MX-401",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "MX-401",
+          "pfdFocus": "secA",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: MX-401 CO2 Mixer"
+        },
+        {
+          "step": 2,
+          "title": "Compare 1x3 Carbon Credit Panels",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secA",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 1x3 Credit Strip"
+        },
+        {
+          "step": 3,
+          "title": "Sweep CO2 Import t/day Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secA",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider CO2 Import"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ $50/t CO2",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secA",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ $50/t CO2"
+        },
+        {
+          "step": 5,
+          "title": "Check Water Load in T-402",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "T-402",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: T-402 Column"
+        }
       ]
     },
     "S4-02": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Inspect Catalyst Aging in R-403", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
-        {"step": 2, "title": "Compare SOR, MOR, EOR Strip", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 1x3 Life Strip"},
-        {"step": 3, "title": "Adjust R-403 Temp X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
-        {"step": 4, "title": "Jump to EOR a_cat 0.45", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ EOR a_cat 0.45"},
-        {"step": 5, "title": "Check Feed-Effluent Duty at E-403A", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-403A", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-403A Exchanger"}
+        {
+          "step": 1,
+          "title": "Inspect Catalyst Aging in R-403",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "R-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-403 Converter"
+        },
+        {
+          "step": 2,
+          "title": "Compare SOR, MOR, EOR Strip",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 1x3 Life Strip"
+        },
+        {
+          "step": 3,
+          "title": "Adjust R-403 Temp X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider R-403 Temp"
+        },
+        {
+          "step": 4,
+          "title": "Jump to EOR a_cat 0.45",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ EOR a_cat 0.45"
+        },
+        {
+          "step": 5,
+          "title": "Check Feed-Effluent Duty at E-403A",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "E-403A",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-403A Exchanger"
+        }
       ]
     },
     "S4-03": {
       "primarySection": "secC",
       "steps": [
-        {"step": 1, "title": "Check Steam Cost at E-411", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"},
-        {"step": 2, "title": "Compare 1x3 Steam Price Strip", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 1x3 Steam Strip"},
-        {"step": 3, "title": "Adjust Reflux Ratio X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Reflux Ratio"},
-        {"step": 4, "title": "Jump to Breakpoint @ $38/t steam", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $38/t steam"},
-        {"step": 5, "title": "Confirm Separation Margin in T-402", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"}
+        {
+          "step": 1,
+          "title": "Check Steam Cost at E-411",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "E-411",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-411 Reboiler"
+        },
+        {
+          "step": 2,
+          "title": "Compare 1x3 Steam Price Strip",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secC",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 1x3 Steam Strip"
+        },
+        {
+          "step": 3,
+          "title": "Adjust Reflux Ratio X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secC",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Reflux Ratio"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ $38/t steam",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secC",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ $38/t steam"
+        },
+        {
+          "step": 5,
+          "title": "Confirm Separation Margin in T-402",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "T-402",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: T-402 Column"
+        }
       ]
     },
     "S5-01": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Inspect Heat Recovery Exchanger E-403A", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "E-403A", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-403A Exchanger"},
-        {"step": 2, "title": "Scan 3x3 CAPEX vs NG Matrix", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 3x3 Matrix"},
-        {"step": 3, "title": "Vary R-403 Temp X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
-        {"step": 4, "title": "Jump to Breakpoint @ NG $7.06", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ NG $7.06 or more"},
-        {"step": 5, "title": "Link E-403B Savings to R-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "R-401", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-401 Reformer"}
+        {
+          "step": 1,
+          "title": "Inspect Heat Recovery Exchanger E-403A",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "E-403A",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-403A Exchanger"
+        },
+        {
+          "step": 2,
+          "title": "Scan 3x3 CAPEX vs NG Matrix",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 3x3 Matrix"
+        },
+        {
+          "step": 3,
+          "title": "Vary R-403 Temp X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider R-403 Temp"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ NG $7.06",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ NG $7.06 or more"
+        },
+        {
+          "step": 5,
+          "title": "Link E-403B Savings to R-401",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "R-401",
+          "pfdFocus": "secA",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-401 Reformer"
+        }
       ]
     },
     "S5-02": {
       "primarySection": "secA",
       "steps": [
-        {"step": 1, "title": "Start at ATR Reformer R-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-402", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-402 ATR Reformer"},
-        {"step": 2, "title": "Scan 3x3 EU ETS Matrix", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secA", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 3x3 CCS Matrix"},
-        {"step": 3, "title": "Adjust Loop Pressure X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secA", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Loop Pressure"},
-        {"step": 4, "title": "Jump to Breakpoint @ $90/t CO2", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secA", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ $90/t CO2"},
-        {"step": 5, "title": "Check CO2 Recycle at V-401", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "V-401", "pfdFocus": "secA", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: V-401 Knockout Drum"}
+        {
+          "step": 1,
+          "title": "Start at ATR Reformer R-402",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "R-402",
+          "pfdFocus": "secA",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-402 ATR Reformer"
+        },
+        {
+          "step": 2,
+          "title": "Scan 3x3 EU ETS Matrix",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secA",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 3x3 CCS Matrix"
+        },
+        {
+          "step": 3,
+          "title": "Adjust Loop Pressure X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secA",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Loop Pressure"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ $90/t CO2",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secA",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ $90/t CO2"
+        },
+        {
+          "step": 5,
+          "title": "Check CO2 Recycle at V-401",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "V-401",
+          "pfdFocus": "secA",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: V-401 Knockout Drum"
+        }
       ]
     },
     "S5-03": {
       "primarySection": "secB",
       "steps": [
-        {"step": 1, "title": "Review Oversized Reactor R-403 Margin", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "R-403", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: R-403 Converter"},
-        {"step": 2, "title": "Compare 3x3 Margin vs Aging", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secB", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 3x3 Margin Matrix"},
-        {"step": 3, "title": "Adjust R-403 Temp X Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secB", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider R-403 Temp"},
-        {"step": 4, "title": "Jump to EOR +10% margin", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secB", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ EOR +10% margin"},
-        {"step": 5, "title": "Verify Recycle Load on C-404", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "C-404", "pfdFocus": "secB", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: C-404 Recycle Comp"}
+        {
+          "step": 1,
+          "title": "Review Oversized Reactor R-403 Margin",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "R-403",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: R-403 Converter"
+        },
+        {
+          "step": 2,
+          "title": "Compare 3x3 Margin vs Aging",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secB",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 3x3 Margin Matrix"
+        },
+        {
+          "step": 3,
+          "title": "Adjust R-403 Temp X Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secB",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider R-403 Temp"
+        },
+        {
+          "step": 4,
+          "title": "Jump to EOR +10% margin",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secB",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ EOR +10% margin"
+        },
+        {
+          "step": 5,
+          "title": "Verify Recycle Load on C-404",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "C-404",
+          "pfdFocus": "secB",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: C-404 Recycle Comp"
+        }
       ]
     },
     "S5-04": {
       "primarySection": "secC",
       "steps": [
-        {"step": 1, "title": "Locate 60-Stage Column T-402", "guideSection": "hook", "targetType": "pfd-unit", "targetId": "T-402", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: T-402 Column"},
-        {"step": 2, "title": "Spot Singular Band on Matrix", "guideSection": "physics", "targetType": "plot-primary", "targetId": "P1", "pfdFocus": "secC", "placement": "right-of-plots", "anchorLabel": "Pointing left at: P1 3x3 Singularity"},
-        {"step": 3, "title": "Move Specified Tray k Slider", "guideSection": "action", "targetType": "slider-x", "targetId": "slider-x", "pfdFocus": "secC", "placement": "below-slider", "anchorLabel": "Pointing up at: X Slider Tray k"},
-        {"step": 4, "title": "Jump to Breakpoint @ Tray 55", "guideSection": "breakpoint", "targetType": "breakpoint-btn", "targetId": "btn-breakpoint", "pfdFocus": "secC", "placement": "below-breakpoint", "anchorLabel": "Pointing up at: Breakpoint @ Tray 55"},
-        {"step": 5, "title": "Check Reboiler Sensitivity at E-411", "guideSection": "takeaway", "targetType": "pfd-unit", "targetId": "E-411", "pfdFocus": "secC", "placement": "left-of-pfd", "anchorLabel": "Pointing right at: E-411 Reboiler"}
+        {
+          "step": 1,
+          "title": "Locate 60-Stage Column T-402",
+          "guideSection": "hook",
+          "targetType": "pfd-unit",
+          "targetId": "T-402",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: T-402 Column"
+        },
+        {
+          "step": 2,
+          "title": "Spot Singular Band on Matrix",
+          "guideSection": "physics",
+          "targetType": "plot-primary",
+          "targetId": "P1",
+          "pfdFocus": "secC",
+          "placement": "right-of-plots",
+          "anchorLabel": "Plot: P1 3x3 Singularity"
+        },
+        {
+          "step": 3,
+          "title": "Move Specified Tray k Slider",
+          "guideSection": "action",
+          "targetType": "slider-x",
+          "targetId": "slider-x",
+          "pfdFocus": "secC",
+          "placement": "below-slider",
+          "anchorLabel": "Control: X Slider Tray k"
+        },
+        {
+          "step": 4,
+          "title": "Jump to Breakpoint @ Tray 55",
+          "guideSection": "breakpoint",
+          "targetType": "breakpoint-btn",
+          "targetId": "btn-breakpoint",
+          "pfdFocus": "secC",
+          "placement": "below-breakpoint",
+          "anchorLabel": "Action: Breakpoint @ Tray 55"
+        },
+        {
+          "step": 5,
+          "title": "Check Reboiler Sensitivity at E-411",
+          "guideSection": "takeaway",
+          "targetType": "pfd-unit",
+          "targetId": "E-411",
+          "pfdFocus": "secC",
+          "placement": "left-of-pfd",
+          "anchorLabel": "Unit: E-411 Reboiler"
+        }
       ]
     }
   },
   "acronymGlossary": {
-      "IOW": "Integrity Operating Window — amber warning band; investigate before it becomes a limit breach.",
-      "SOL": "Safe Operating Limit — red limit; never operate beyond it.",
-      "DOF": "Degrees of freedom — variables minus independent equations and fixed specifications; zero means exactly specified.",
-      "SN": "Stoichiometric number, (H2 - CO2)/(CO + CO2) in synthesis gas; about 2.05 suits methanol synthesis.",
-      "SEC": "Specific energy consumption — energy used per tonne of methanol produced.",
-      "FEHE": "Feed-effluent heat exchanger — hot reactor effluent preheats the incoming feed.",
-      "BWR": "Boiling-water reactor — methanol converter cooled by boiling water, raising steam and capping the hot spot.",
-      "EO": "Equation-oriented — all unit equations solved simultaneously, not unit by unit.",
-      "MESH": "Material, Equilibrium, Summation and Heat equations written for every column tray.",
-      "kappa(J)": "Condition number of the Jacobian — how strongly small specification changes amplify into solution changes.",
-      "SOR": "Start of run — fresh catalyst, highest activity.",
-      "MOR": "Middle of run — aged catalyst, part-way through its life.",
-      "EOR": "End of run — spent catalyst, lowest activity before change-out.",
-      "45Q": "U.S. tax credit paid per tonne of CO2 captured and stored or used.",
-      "NRTL": "Non-random two-liquid activity-coefficient model for liquid-phase non-ideality.",
-      "SRK": "Soave-Redlich-Kwong equation of state for gas-phase fugacity.",
-      "WHB": "Waste-heat boiler — raises steam from hot process gas.",
-      "CAPEX": "Capital expenditure — one-off cost to build the plant.",
-      "NPV": "Net present value — discounted future cash flows minus investment; positive creates value.",
-      "IMPCA": "International Methanol Producers and Consumers Association — source of the reference methanol price."
+    "IOW": "Integrity Operating Window — amber warning band; investigate before it becomes a limit breach.",
+    "SOL": "Safe Operating Limit — red limit; never operate beyond it.",
+    "DOF": "Degrees of freedom — variables minus independent equations and fixed specifications; zero means exactly specified.",
+    "SN": "Stoichiometric number, (H2 - CO2)/(CO + CO2) in synthesis gas; about 2.05 suits methanol synthesis.",
+    "SEC": "Specific energy consumption — energy used per tonne of methanol produced.",
+    "FEHE": "Feed-effluent heat exchanger — hot reactor effluent preheats the incoming feed.",
+    "BWR": "Boiling-water reactor — methanol converter cooled by boiling water, raising steam and capping the hot spot.",
+    "EO": "Equation-oriented — all unit equations solved simultaneously, not unit by unit.",
+    "MESH": "Material, Equilibrium, Summation and Heat equations written for every column tray.",
+    "kappa(J)": "Condition number of the Jacobian — how strongly small specification changes amplify into solution changes.",
+    "SOR": "Start of run — fresh catalyst, highest activity.",
+    "MOR": "Middle of run — aged catalyst, part-way through its life.",
+    "EOR": "End of run — spent catalyst, lowest activity before change-out.",
+    "45Q": "U.S. tax credit paid per tonne of CO2 captured and stored or used.",
+    "NRTL": "Non-random two-liquid activity-coefficient model for liquid-phase non-ideality.",
+    "SRK": "Soave-Redlich-Kwong equation of state for gas-phase fugacity.",
+    "WHB": "Waste-heat boiler — raises steam from hot process gas.",
+    "CAPEX": "Capital expenditure — one-off cost to build the plant.",
+    "NPV": "Net present value — discounted future cash flows minus investment; positive creates value.",
+    "IMPCA": "International Methanol Producers and Consumers Association — source of the reference methanol price."
   }
 }

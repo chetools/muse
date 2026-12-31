@@ -8,7 +8,7 @@
     ],
     "whyTheseVariables": [
       "Knob: R-403 steam-drum temperature, T_R-403 (220-280 °C, base 250 °C). Board operators adjust boiling-water shell pressure to set reaction severity.",
-      "What to do: Drag T_R-403 left to 220 °C, then sweep right past 260 °C to 280 °C. Watch the four curves together: Margin ($MM/yr) forms a dome peaking near 250 °C; Hot Spot (°C) climbs past the amber 270 °C line while the drum looks mild; Single-Pass Conv. (%) rises on the kinetically limited left side and falls on the equilibrium-limited right side; and note which of the four curves the temperature move actually drives and which one is held by another controller."
+      "What to do: Drag [X] R-403 Drum Temp (T_R-403) left to 220 °C, then sweep right past 260 °C to 280 °C. Watch the four curves together: Margin ($MM/yr) forms a dome peaking near 250 °C; Hot Spot (°C) climbs past the amber 270 °C line while the drum looks mild; Single-Pass Conv. (%) rises on the kinetically limited left side and falls on the equilibrium-limited right side; and note which of the four curves the temperature move actually drives and which one is held by another controller."
     ],
     "commercialFlipDeepDive": [
       "The Economic Breakpoint falls at 256-260 °C drum temperature (T_hotspot > 270 °C). Below ~250 °C, methanol synthesis is kinetically limited: equilibrium headroom is wide, so raising T_R-403 increases the Arrhenius rate constant and boosts conversion. Above ~250-255 °C, the reactor becomes equilibrium-limited. Because both CO and CO₂ hydrogenation release heat, the van 't Hoff relation forces K_eq down exponentially as temperature rises.",
