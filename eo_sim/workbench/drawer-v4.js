@@ -39,6 +39,7 @@
 // in a browser.
 
 import { verificationTabHtml, renderVerificationMath } from "./verification-v5.js";
+import { solve1DBreakpoint, LIMIT_PRESETS, computeFeasibleTable, solveTargetState } from "./solver/breakpoint-solver.js";
 
 export const KPI_DEFS = [
   { key: "margin",  aliases: ["margin"],                    label: "Plant Operating Margin", unit: "$MM/yr", dec: 1, iow: "—",          sol: "$0MM/yr",   dir: "low" },
@@ -2385,6 +2386,8 @@ function w12CloseKpiCard(restoreFocus) {
   clearTimeout(W12.kpiHoverTimer); clearTimeout(W12.kpiCloseTimer);
   const trig = W12.kpiTrigger;
   W12.kpiKey = null; W12.kpiPinned = false;
+  const _brClose = w12Bridge();
+  if (_brClose && _brClose.setKpiCardOpen) _brClose.setKpiCardOpen(null);
   W12.kpiTrigger = null;
   const el = w12El("w12-kpi-card");
   if (el) el.hidden = true;
@@ -2452,14 +2455,17 @@ function w12OpenKpiCard(key, anchorRect, pinned, triggerEl) {
   if (pinned) {
     W12.kpiPinned = true;
     W12.kpiTrigger = triggerEl || document.activeElement;
+    const _brOpen = w12Bridge();
+    if (_brOpen && _brOpen.setKpiCardOpen) _brOpen.setKpiCardOpen(key === "kappa" ? "flood" : key);
   }
   const sec = (h, t) => t ? `<div class="w12-card-sec"><h4>${h}</h4>` +
     `<div style="white-space:pre-wrap">${esc(t)}</div></div>` : "";
+
   el.innerHTML = `
     <div class="w12-card-head"><strong>${esc(k.title || key)}</strong>
       <span class="w12-card-pin">${W12.kpiPinned ? "pinned" : "hover"}</span>
       <button type="button" data-w12-close aria-label="Close">✕</button></div>
-    ${sec("In plain English", k.plainMeaning)}
+    ${k.plainMeaning ? `<p class="w12-card-role" style="white-space:pre-wrap">${esc(k.plainMeaning)}</p>` : ""}
     ${sec("How it is computed", k.howComputed)}
     ${sec("Limits", k.limits)}
     ${sec("What moves it", k.whatMovesIt)}
@@ -2471,7 +2477,7 @@ function w12OpenKpiCard(key, anchorRect, pinned, triggerEl) {
       <span class="w12-card-hint">Click outside or press Esc to close</span>
       <button type="button" class="w12-card-close-btn" data-w12-close>Close</button>
     </div>`;
-  glossifyElement(el);
+  el.querySelectorAll(".w12-card-role, .w12-card-sec").forEach(secEl => glossifyElement(secEl));
   el.dataset.kpi = key;
   el.querySelectorAll("[data-w12-close]").forEach(btn =>
     btn.addEventListener("click", () => w12CloseKpiCard(true)));
@@ -2543,7 +2549,6 @@ function w12SyncUrl() {
     if (c.tier >= 4 && st.contourVar &&
         st.contourVar !== (c.defaultContourVar || "margin"))
       p.set("ctr", st.contourVar);
-    if (st.targetSlot) p.set("slot", String(st.targetSlot));
     if (st.modalSlot !== null && st.modalSlot !== undefined)
       p.set("modal", String(st.modalSlot));
     if (st.selectedUnit && st.selectedUnit !== (c.activeUnits || [])[0])
@@ -2668,9 +2673,6 @@ function w12HydrateFromUrl() {
     w12State().contourVar = p.get("ctr");
     if (br.buildPlotSurface) br.buildPlotSurface();
   }
-  const slot = parseInt(p.get("slot"), 10);
-  if (Number.isFinite(slot) && slot >= 0 && slot <= 3)
-    w12State().targetSlot = slot;
   if (p.get("unit") && br.UNIT_META && br.UNIT_META[p.get("unit")])
     w12State().selectedUnit = p.get("unit");
   if (p.get("stream") && br.STREAM_INDEX_MAP &&
@@ -2913,6 +2915,8 @@ function w12Init() {
         return;
       }
     }
+    if (window._wbSuppressChipClickUntil && Date.now() < window._wbSuppressChipClickUntil) return;
+    if (e.target.closest && e.target.closest("[data-kpi-slider], .kpi-slider-wrap")) return;
     const chip = e.target.closest &&
       e.target.closest(".kpi-chip[data-var-id]");
     if (chip) {
@@ -2941,6 +2945,14 @@ function w12Init() {
   // W13: opens after 480ms dwell, 220ms close grace, suppressed while
   // dragging a slider or while the tour / unit pop-out is open.
   document.addEventListener("mouseover", (e) => {
+    if (window._wbKpiDragging) {
+      clearTimeout(W12.kpiHoverTimer);
+      return;
+    }
+    if (e.target.closest && e.target.closest("[data-kpi-slider], .kpi-slider-wrap")) {
+      clearTimeout(W12.kpiHoverTimer);
+      return;
+    }
     const chip = e.target.closest &&
       e.target.closest(".kpi-chip[data-var-id]");
     if (chip) {
@@ -3060,6 +3072,9 @@ function w12Init() {
         closePopout: w12ClosePopout, closeKpi: w12CloseKpiCard,
         syncUrl: w12SyncUrl, syncTourBtn: w12SyncTourBtn, sectionText: w12GuideSectionText
       };
+    }
+    if (window.W9Bridge && window.W9Bridge.setFeasibleEngine) {
+      window.W9Bridge.setFeasibleEngine({ computeFeasibleTable, solveTargetState, LIMIT_PRESETS });
     }
     w12SyncCaseTourButtons();
     w12SyncTourBtn();
